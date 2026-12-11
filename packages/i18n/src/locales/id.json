@@ -45,6 +45,8 @@
     "appUpdateProgressSize": "Mengunduh · {{size}} MB",
     "appUpdateReopening": "Membuka ulang DougBot…",
     "appUpdateFailed": "Pembaruan tidak terunduh. Periksa internet Anda lalu coba lagi.",
+    "appUpdateInstallFailed": "Pembaruan tidak bisa dipasang dari sini. Unduh versi baru dari situs.",
+    "appUpdateDownload": "Unduh dari situs",
     "copy": "Salin",
     "copied": "Disalin",
     "code": "Kode",
@@ -152,7 +154,7 @@
       "closedNoSignUp": "Aplikasi ini tidak membuat akun di {{server}}. Di servermu sendiri, DougBot gratis.",
       "ownServer": "Masuk ke server saya",
       "getServer": "Pasang punya saya, gratis",
-      "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
+      "closedRefused": "Email ini belum punya akun di sini. Jika DougBot kamu ada di alamat lain, masuk di sana. Jika tidak, minta undangan kepada orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",
       "expiredLeadAsk": "Minta yang baru ke orang yang mengundangmu.",
@@ -400,6 +402,7 @@
     "collapseNav": "Ciutkan sidebar",
     "expandNav": "Bentangkan sidebar",
     "resizeNav": "Ubah lebar bilah sisi",
+    "resizePanel": "Ubah lebar panel",
     "searchWorkspace": "Cari di ruang kerja",
     "summary_other": "{{people}} anggota · {{agents}} agen",
     "waiting": "Menunggumu",
@@ -959,6 +962,10 @@
     "sessionNewWith": "Sesi baru dengan {{name}}",
     "sessionAlreadyNew": "Sesi ini sudah baru",
     "sessionClose": "Tutup sesi ini dan kembali ke sesi sebelumnya",
+    "sessionCloseTab": "Tutup tab",
+    "sessionRename": "Ganti nama tab",
+    "sessionRenameLabel": "Nama tab",
+    "sessionsTabs": "Sesi",
     "sessions": "Sesi lainnya",
     "sessionUntitled": "Sesi tanpa judul",
     "sessionFirst": "Percakapan",
@@ -1458,7 +1465,6 @@
       },
       "resetsAt": "direset pukul {{time}}",
       "resetsOn": "direset {{day}} pukul {{time}}",
-      "allModels": "Semua model",
       "onlyModels": "Hanya {{name}}",
       "limited": "Mencapai batas",
       "limitedUntil": "Mencapai batas sampai {{when}}",
@@ -1526,6 +1532,7 @@
       "cursor": "Cursor",
       "grok": "Grok",
       "antigravity": "Gemini",
+      "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Perbarui DougBot di komputer untuk memakai kunci paket"
@@ -1567,6 +1574,8 @@
       "rename": "Ganti nama",
       "signInAgain": "Masuk lagi",
       "newKey": "Ganti kunci",
+      "recheck": "Periksa lagi",
+      "rechecked": "Memeriksa {{label}} lagi.",
       "copies_other": "{{count}} login lain dari akun ini, tanpa agen.",
       "removeCopies": "Hapus",
       "copiesRemoved_other": "{{count}} login yang tidak dipakai dihapus.",
@@ -2435,6 +2444,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Suara Google, dengan kunci Gemini workspace ini. Ditagih per token dari anggaran setiap agen.",
       "geminiPlatform": "Suara Google, dengan kunci Gemini milik instalasi ini sendiri. Ditagih per token dari anggaran setiap agen.",
+      "geminiWallet": "Suara Google lewat DougBot, dibayar dengan kredit dari Doug Wallet.",
       "geminiNoKey": "Gemini Live butuh kunci Gemini. Tambahkan satu, atau pilih suara lain.",
       "geminiAddKey": "Tambahkan kunci Gemini",
       "geminiPhone": "Gemini Live menelepon dari web dan aplikasi desktop. Dari ponsel, panggilan memakai GPT-Live jika ada kuncinya.",
@@ -3628,6 +3638,7 @@
       "grok_female": "Grok belum masuk di komputer ini. Hubungkan akun Grok di halaman {{name}}.",
       "antigravity": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
       "antigravity_female": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
+      "devin": "Devin belum masuk di komputer ini. Hubungkan akun Devin di halaman {{name}}.",
       "opencode": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}.",
       "opencode_female": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}."
     },
@@ -5118,6 +5129,14 @@
         "name": "Tempat",
         "line": "alamat dan usaha di peta"
       },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "suara Google dalam panggilan"
+      },
+      "phone-call": {
+        "name": "Panggilan telepon",
+        "line": "Doug menelepon ponsel orang"
+      },
       "other": {
         "name": "Lainnya",
         "line": "penggunaan dompet lainnya"
@@ -5819,10 +5838,13 @@
       "workspaceHelp": "Yang tidak punya paket sendiri berbicara dengan {{name}} lewat AI ini.",
       "noPlans": "Hubungkan paket di AI dan pemakaian untuk memakainya di sini.",
       "groupMine": "Hanya untukmu",
+      "groupMineHelp": "Hanya berlaku untuk percakapanmu dengan {{name}}, tanpa mengubah pengaturan orang lain.",
       "groupWorkspace": "Untuk seluruh workspace",
       "groupAdmins": "khusus admin"
     },
     "computerYours": "Tempat Anda sendiri di komputer workspace. Hanya Anda yang bisa melihat atau mengendalikannya.",
+    "computerYoursShort": "Ruangmu sendiri",
+    "computerNoneShort": "Tanpa komputer",
     "sharedName": "{{name}} (bersama)",
     "sharedPlace": "Dipakai di kanal dan untuk pekerjaan yang berjalan sendiri. Seluruh workspace berbagi tempat ini. Jangan simpan apa pun yang pribadi di sini.",
     "computerNoHome": "Belum ada komputer. Komputer tersedia setelah workspace ini punya komputer sendiri.",
@@ -5843,6 +5865,8 @@
       "dismiss": "Abaikan",
       "decline": "Tolak",
       "askAdmin": "Minta ke admin",
+      "applyAll": "Terapkan semua",
+      "dismissAll": "Abaikan semua",
       "sentTo": "Dikirim ke {{names}} · {{when}}",
       "sentToAny": "Dikirim ke yang memutuskan · {{when}}",
       "appliedBy": "Diterapkan oleh {{name}}",
@@ -8013,6 +8037,7 @@
     "guidanceHelp": "{{name}} membaca ini sebelum memutuskan. Opsional.",
     "guidancePlaceholder": "Mis.: jangan ada agen ganda\nHanya model murah untuk agen baru\nJangan pernah di kanal pelanggan",
     "paused": "Dijeda: kamu membatalkan 3 keputusannya minggu ini. Nyalakan lagi kapan pun kamu mau.",
+    "neverWithoutYou": "Tidak pernah tanpamu: uang, orang dan peran, kunci, email, penghapusan.",
     "card": {
       "deciding": "{{name}} sedang meninjaunya atas nama {{for}}…",
       "approvedForYou": "Disetujui oleh {{name}} atas namamu",
@@ -8383,6 +8408,7 @@
       "cursor": "Hubungkan paket Cursor-mu",
       "grok": "Hubungkan paket Grok-mu",
       "gemini": "Hubungkan paket Gemini-mu",
+      "devin": "Hubungkan paket Devin-mu",
       "zen": "Hubungkan OpenCode",
       "api_key": "Tambahkan kunci API"
     },
@@ -8497,6 +8523,10 @@
         "title": "Paket Grok-mu",
         "tiers": "SuperGrok, SuperGrok Heavy, atau X Premium+"
       },
+      "devin": {
+        "title": "Paket Devin-mu",
+        "tiers": "Paket Devin atau Windsurf apa pun"
+      },
       "gemini": {
         "title": "Paket Gemini-mu",
         "tiers": "Google AI Pro, Google AI Ultra, atau Gemini Enterprise",
@@ -8604,6 +8634,7 @@
       "cursor": "Cursor masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Cursor lalu coba lagi.",
       "grok": "Grok masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Grok lalu coba lagi.",
       "antigravity": "Gemini masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Google lalu coba lagi.",
+      "devin": "Devin masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Devin lalu coba lagi.",
       "opencode": "OpenCode masuk sebagai {{email}}, bukan {{account}}. Coba lagi dengan kunci yang benar."
     },
     "useAnyway": "Pakai {{email}}",
@@ -10302,6 +10333,77 @@
       "pick": "Pilih agennya"
     }
   },
+  "aiCockpit": {
+    "title": "Paket AI dan kontrol",
+    "subtitle": "Urutan akun yang tepat, batas pemakaian per akun, dan aturan per konteks untuk setiap agen.",
+    "connectAccount": "Hubungkan akun",
+    "advancedDialog": "Panduan pengaturan",
+    "slotsTitle": "Akun Anda dan antrean cadangan",
+    "computerFilter": "Komputer",
+    "allComputers": "Semua komputer",
+    "primaryBadge": "Akun #1 · Utama",
+    "reserveBadge": "Cadangan #{{n}}",
+    "isolatedBadge": "Terisolasi · Khusus",
+    "pausedBadge": "Dijeda",
+    "rulesButton": "Aturan",
+    "moveUp": "Pindahkan {{label}} ke atas di antrean cadangan",
+    "moveDown": "Pindahkan {{label}} ke bawah di antrean cadangan",
+    "makePrimary": "Jadikan Akun #1",
+    "roleLabel": "Peran akun",
+    "roleQueue": "Antrean cadangan",
+    "roleIsolated": "Hanya terisolasi",
+    "rolePaused": "Dijeda di sini",
+    "ceilingLabel": "Batas pemakaian di aplikasi",
+    "ceilingNone": "100% (Tanpa batas)",
+    "ceilingReserved": "Batas {{pct}}% ({{reserved}}% disimpan untuk di luar aplikasi)",
+    "ceilingMarker": "batas {{pct}}%",
+    "originsLabel": "Beban kerja yang diizinkan pada akun ini",
+    "originChat": "Obrolan manusia",
+    "originRoutines": "Rutinitas dan cron",
+    "originHandoffs": "Operan antar bot",
+    "standInModelLabel": "Model saat menjadi cadangan",
+    "standInEffortLabel": "Upaya saat menjadi cadangan",
+    "modelAutoDefault": "Bawaan otomatis",
+    "onlyOriginsPill": "Hanya {{list}}",
+    "allAgentsLabel": "Agen yang diizinkan",
+    "allAgentsValue": "Semua agen",
+    "ladderLabel": "Rantai eskalasi aktif",
+    "ladderStep": "{{pos}} {{slot}} · {{label}}",
+    "ladderEndStop": "Akhir antrean: menunggu reset",
+    "ladderEmpty": "Hubungkan akun untuk menyusun slot utama dan cadangan Anda.",
+    "policySaved": "Aturan akun disimpan",
+    "matrixTitle": "Matriks Agen × Konteks",
+    "selectAll": "Pilih semua agen yang dapat diedit",
+    "selectedCount": "{{count}} dipilih",
+    "batchApply": "Terapkan ke {{count}}",
+    "batchClear": "Hapus pilihan",
+    "batchRuleLabel": "Aturan akun",
+    "batchChatModelLabel": "Model obrolan",
+    "batchRoutineLabel": "AI rutinitas",
+    "batchHandoffLabel": "AI operan",
+    "batchContextLabel": "Batas konteks",
+    "batchSaved": "{{count}} agen diperbarui",
+    "colAgent": "Agen",
+    "colChain": "Aturan akun dan cadangan",
+    "colChat": "Obrolan manusia",
+    "colRoutines": "Rutinitas dan cron",
+    "colHandoffs": "Operan antar bot",
+    "ruleFollowPrimary": "Antrean: Akun #1 → Cadangan",
+    "ruleFollowWithApi": "Antrean + API ({{model}})",
+    "ruleAccountQueue": "{{label}} → Cadangan",
+    "ruleAccountPinned": "Disematkan: {{label}}",
+    "ruleApiOnly": "Hanya API ({{model}})",
+    "endModeLabel": "Saat antrean berakhir",
+    "endModeStop": "Henti ketat (tunggu reset)",
+    "endModeApi": "Cadangan API",
+    "sameAsChat": "Sama dengan obrolan",
+    "routinesBadge": "{{count}} rutinitas",
+    "routinesOverridesNote": "{{count}} khusus",
+    "contextMax": "Jendela maksimum",
+    "contextLimitValue": "Batas {{k}}k",
+    "noComputerShort": "Tidak ada komputer terhubung",
+    "openCockpit": "Buka kokpit bedah AI"
+  },
   "agentPage": {
     "work": {
       "sentenceMember": "Berpikir dengan <brain/><end>.</end>",
@@ -10478,6 +10580,7 @@
             "cursor": "Tambah akun Cursor",
             "grok": "Tambah akun Grok",
             "antigravity": "Tambah akun Gemini",
+            "devin": "Tambah akun Devin",
             "opencode": "Tambah kunci OpenCode"
           },
           "stepOne": {
@@ -10486,7 +10589,8 @@
             "cursor": "Akun dengan paketmu",
             "grok": "Akun dengan paketmu",
             "antigravity": "Akun Google dengan paketmu",
-            "antigravityEnterprise": "Akun Gemini Enterprise-mu"
+            "antigravityEnterprise": "Akun Gemini Enterprise-mu",
+            "devin": "Akun Devin dengan paketmu"
           },
           "stepOneHint": "Akun yang salah? Keluar di sana lalu coba lagi. Akun hanya tersimpan di {{computer}}. Kamu mengetik kata sandi di halaman {{brand}}.",
           "open": {
@@ -10494,11 +10598,15 @@
             "codex": "Masuk dengan ChatGPT",
             "cursor": "Masuk dengan Cursor",
             "grok": "Masuk dengan Grok",
-            "antigravity": "Masuk dengan Google"
+            "antigravity": "Masuk dengan Google",
+            "devin": "Masuk dengan Devin"
           },
           "opencodeFree": "Model gratis OpenCode tidak perlu kunci. Kunci dari konsol OpenCode menambahkan model berbayarnya.",
           "cursorFinish": "Masuk di halaman Cursor, dan proses masuk selesai sendiri di {{computer}}.",
           "grokFinish": "Masuk di halaman Grok, dan proses masuk selesai sendiri di {{computer}}.",
+          "devinStepTwo": "Tempel token yang ditampilkan halaman Devin",
+          "devinTokenHint": "Token hanya dikirim ke komputermu, yang menyelesaikan proses masuk.",
+          "devinToken": "Token dari Devin",
           "geminiEnterprise": "Pakai Gemini Enterprise saja",
           "geminiPersonal": "Pakai akun Google pribadi saja",
           "cursorKey": "Pakai kunci API Cursor saja",
@@ -10542,6 +10650,7 @@
             "cursor": "Cursor masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Cursor lalu coba lagi.",
             "grok": "Grok masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Grok lalu coba lagi.",
             "antigravity": "Gemini masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Google lalu coba lagi.",
+            "devin": "Devin masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Devin lalu coba lagi.",
             "opencode": "Kunci OpenCode itu sudah terhubung sebagai {{account}}."
           },
           "startFailed": "Tidak ada jawaban dari {{computer}}. Coba lagi sebentar lagi.",
@@ -10736,7 +10845,7 @@
       "lessons": "Pelajaran yang dipetik",
       "facts_other": "dan {{count}} fakta"
     },
-    "copyHandle": "Salin @{{handle}}",
+    "copyHandle": "Salin mention (@{{handle}})",
     "copied": "@{{handle}} disalin.",
     "overview": {
       "approvals_other": "{{count}} permintaan persetujuan",
@@ -15304,6 +15413,7 @@
       "cursor": "{{model}} dengan paket Cursor",
       "grok": "{{model}} dengan paket Grok",
       "gemini": "{{model}} dengan paket Gemini",
+      "devin": "{{model}} dengan paket Devin",
       "zen": "{{model}} lewat OpenCode",
       "coding": "{{model}} dengan {{plan}}",
       "claudeOf": "{{model}} dengan paket Claude milik {{owner}}",
@@ -15311,6 +15421,7 @@
       "cursorOf": "{{model}} dengan paket Cursor milik {{owner}}",
       "grokOf": "{{model}} dengan paket Grok milik {{owner}}",
       "geminiOf": "{{model}} dengan paket Gemini milik {{owner}}",
+      "devinOf": "{{model}} dengan paket Devin milik {{owner}}",
       "zenOf": "{{model}} lewat OpenCode milik {{owner}}",
       "codingOf": "{{model}} dengan {{plan}} milik {{owner}}",
       "claudeAuto": "Paket Claude",
@@ -15318,6 +15429,7 @@
       "cursorAuto": "Paket Cursor",
       "grokAuto": "Paket Grok",
       "geminiAuto": "Paket Gemini",
+      "devinAuto": "Paket Devin",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "Paket Claude milik {{owner}}",
@@ -15325,6 +15437,7 @@
       "cursorAutoOf": "Paket Cursor milik {{owner}}",
       "grokAutoOf": "Paket Grok milik {{owner}}",
       "geminiAutoOf": "Paket Gemini milik {{owner}}",
+      "devinAutoOf": "Paket Devin milik {{owner}}",
       "zenAutoOf": "OpenCode milik {{owner}}",
       "codingAutoOf": "{{plan}} milik {{owner}}",
       "on": "{{line}} di {{computer}}"
@@ -15338,7 +15451,8 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
-      "antigravity": "Antigravity CLI"
+      "antigravity": "Antigravity CLI",
+      "devin": "Devin CLI"
     },
     "foot": {
       "api": "Lewat API",
@@ -15351,6 +15465,7 @@
     "cursorText": "Memakai paket Cursor milik orang yang menghubungkan komputer.",
     "grokText": "Memakai paket Grok milik orang yang menghubungkan komputer.",
     "antigravityText": "Memakai paket Gemini milik orang yang menghubungkan komputer.",
+    "devinText": "Memakai paket Devin milik orang yang menghubungkan komputer.",
     "opencodeText": "Model gratis OpenCode, atau kunci OpenCode milik orang yang menghubungkan komputer.",
     "cursorModel": {
       "inPlan": "Termasuk dalam paket Cursor-mu",
@@ -15405,6 +15520,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -18741,7 +18857,9 @@
       "addressTaken": "Alamat itu sudah dipakai. Coba alamat lain.",
       "none": "Agen ini tidak punya kotak surat.",
       "messageNotFound": "Email ini sudah tidak ada.",
-      "attachmentNotFound": "Lampiran ini sudah tidak ada."
+      "attachmentNotFound": "Lampiran ini sudah tidak ada.",
+      "addressLimit": "Untuk saat ini tidak bisa membuat alamat agen lagi di sini.",
+      "relayBlocked": "Layanan email DougBot sedang tidak menerima alamat baru dari sini."
     },
     "bugReport": {
       "inviteInvalid": "Tautan undangan ini tidak berfungsi lagi. Minta yang baru.",
@@ -19190,6 +19308,7 @@
         "opencode": "OpenCode",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "commands": "perintah",
         "browser": "browser",
         "desktop": "layar",
@@ -19347,6 +19466,7 @@
         "cursor": "Cursor",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "opencode": "OpenCode",
         "commands": "Perintah",
         "browser": "Browser"
@@ -19357,6 +19477,7 @@
         "cursor": "Seperti Claude Code, dengan akun Cursor. Hanya di folder yang diizinkan.",
         "grok": "Seperti Claude Code, dengan akun Grok. Hanya di folder yang diizinkan.",
         "antigravity": "Seperti Claude Code, dengan akun Gemini. Hanya di folder yang diizinkan.",
+        "devin": "Seperti Claude Code, dengan akun Devin. Hanya di folder yang diizinkan.",
         "opencode": "Seperti Claude Code, dengan model gratis OpenCode atau kunci OpenCode. Hanya di folder yang diizinkan.",
         "commands": "Menjalankan perintah Terminal, seperti tes dan build."
       },
@@ -20136,7 +20257,9 @@
       "row": "Pakai di Claude atau Gemini",
       "title": "Pakai {{name}} di Claude atau Gemini",
       "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
-      "all": "Semua aplikasi AI"
+      "all": "Semua aplikasi AI",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Milik siapa",
@@ -20858,6 +20981,18 @@
       "handoffs": "Sebagian besar penggunaan minggu ini berasal dari agen yang saling menyerahkan pekerjaan. Untuk pekerjaan panjang, minta langsung ke agennya.",
       "message": "Kirim pesan ke {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Penggunaan sesi",
+    "consumption": "Pemakaian",
+    "rate": "Tarif",
+    "perMillion": "per juta token",
+    "estimate": "Perkiraan",
+    "last7Days": "dalam 7 hari terakhir",
+    "input": "Masukan",
+    "output": "Keluaran",
+    "today": "Hari ini",
+    "price": "Masukan {{input}} · Keluaran {{output}} per juta token"
   },
   "usageViews": {
     "signedOut": "Sudah keluar",
@@ -25800,6 +25935,10 @@
     },
     "chat": {
       "taskShort": "#{{number}}",
+      "doingTitled": "Mengerjakan {{title}}",
+      "doing": "Sedang mengerjakan",
+      "askAfter": "Permintaan baru? Dikerjakan setelah ini, atau",
+      "newTab": "Buka tab baru",
       "openTask": "Buka tugas #{{number}}",
       "waitingYou": "Menunggu Anda",
       "waitingOther": "Menunggu {{name}}",
@@ -25875,6 +26014,7 @@
     "modelStandIn": {
       "text": "{{plan}} menolak {{from}} dengan kunci ini. Aku menjawab dengan {{to}}, yang berfungsi dengannya.",
       "auto": "{{plan}} menolak model pilihan Otomatis dengan kunci ini. Aku menjawab dengan model lain yang berfungsi dengannya.",
+      "free": "{{from}}, gratis di {{plan}}, sudah mencapai batasnya. Saya menjawab dengan {{to}}, yang juga gratis.",
       "useAnswered": "Gunakan yang menjawab untuk semua",
       "pick": "Pilih model"
     },
@@ -26472,8 +26612,8 @@
       "usage_paused": "{{agent}} menjeda pekerjaan ini · paket {{plan}} di {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} menjeda pekerjaan ini · anggaran bulanan di {{percent}}%",
       "screen_in_use": "Seseorang sedang memakai layar saya. Kembalikan, lalu saya lanjutkan dari sini.",
-      "work_auto_moved": "Ini akan makan waktu, jadi aku lanjutkan di latar belakang. Aku akan memposting kabar di sini, berikutnya sekitar {{minutes}} menit lagi.",
-      "work_auto_movedOver": "Ini akan makan waktu, jadi aku lanjutkan di latar belakang. Aku akan memposting kabar di sini.",
+      "work_auto_moved": "Sedang dikerjakan. Saya kabari di sini kalau sudah selesai.",
+      "work_auto_movedOver": "Saya lanjutkan di latar belakang.",
       "moved_on": "Berlanjut di {{link}}",
       "work_end_done": "Selesai ({{minutes}} menit).",
       "work_end_failed": "Pekerjaan latar belakang ini tidak selesai ({{minutes}} menit).",
@@ -26867,6 +27007,7 @@
     "approval": "Ada persetujuan yang menunggumu",
     "mission_stopped": "Sebuah misi berhenti",
     "routine_failed": "Sebuah rutinitas tidak selesai",
+    "routine_finished": "Sebuah rutinitas membawa hasil",
     "run_failed": "Agen tidak bisa menyelesaikan",
     "routine_paused": "Sebuah rutinitas dijeda",
     "browser_handoff": "Agen membutuhkanmu di browser",
@@ -27215,22 +27356,6 @@
       "saved": "Foto agen diperbarui.",
       "removed": "Agen kembali memakai avatar DougBot."
     },
-    "label": "Foto",
-    "change": "Ganti foto",
-    "title": "Foto profil",
-    "help": "Seret untuk mengatur posisinya. Yang tampil adalah bagian di dalam kotak.",
-    "pick": "Pilih gambar",
-    "drop": "Lepaskan gambar di sini",
-    "dropHelp": "atau klik untuk memilih (JPG, PNG, atau WebP, maks. 8 MB)",
-    "preview": "Pratinjau foto",
-    "zoomIn": "Perbesar",
-    "zoomOut": "Perkecil",
-    "other": "Gambar lain",
-    "remove": "Hapus foto",
-    "saved": "Foto diperbarui.",
-    "removed": "Foto dihapus.",
-    "notImage": "Pilih gambar (JPG, PNG, atau WebP).",
-    "tooBig": "Ukuran gambar lebih dari 8 MB.",
     "studio": {
       "open": "Buat dengan AI",
       "title": "Foto buatan AI",
@@ -27268,7 +27393,23 @@
         "waiting": "Menunggumu",
         "sleeping": "Tidur"
       }
-    }
+    },
+    "label": "Foto",
+    "change": "Ganti foto",
+    "title": "Foto profil",
+    "help": "Seret untuk mengatur posisinya. Yang tampil adalah bagian di dalam kotak.",
+    "pick": "Pilih gambar",
+    "drop": "Lepaskan gambar di sini",
+    "dropHelp": "atau klik untuk memilih (JPG, PNG, atau WebP, maks. 8 MB)",
+    "preview": "Pratinjau foto",
+    "zoomIn": "Perbesar",
+    "zoomOut": "Perkecil",
+    "other": "Gambar lain",
+    "remove": "Hapus foto",
+    "saved": "Foto diperbarui.",
+    "removed": "Foto dihapus.",
+    "notImage": "Pilih gambar (JPG, PNG, atau WebP).",
+    "tooBig": "Ukuran gambar lebih dari 8 MB."
   },
   "deleting": {
     "title": "{{name}} sedang dihapus",
@@ -27746,5 +27887,58 @@
     "linksFrom": "Dari {{workspace}}",
     "linksFailed": "Tidak bisa diubah. Coba lagi.",
     "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
+  },
+  "runUsage": {
+    "tab": "Per eksekusi",
+    "title": "Penggunaan per eksekusi",
+    "about": "Setiap pekerjaan agen, dengan token per jenis: masukan baru, keluaran, dibaca dari cache, dan ditulis ke cache. Batas penggunaan hanya menghitung masukan baru dan keluaran.",
+    "sub": "Eksekusi: {{runs}} · Token: {{tokens}}",
+    "export": "Ekspor CSV",
+    "periodLabel": "Periode",
+    "period": {
+      "today": "Hari ini",
+      "last7": "7 hari terakhir",
+      "month": "Bulan ini",
+      "lastMonth": "Bulan lalu"
+    },
+    "agentLabel": "Agen",
+    "agentAll": "Agen: semua",
+    "groupLabel": "Kelompokkan menurut",
+    "group": {
+      "run": "Eksekusi",
+      "task": "Tugas",
+      "agent": "Agen"
+    },
+    "columns": {
+      "when": "Kapan",
+      "runs": "Eksekusi",
+      "input": "Masukan baru",
+      "output": "Keluaran",
+      "cacheRead": "Cache dibaca",
+      "cacheWrite": "Cache ditulis",
+      "total": "Total",
+      "cost": "Biaya"
+    },
+    "place": {
+      "dm": "Pesan langsung",
+      "hidden": "Percakapan yang tidak kamu lihat",
+      "noTask": "Tanpa tugas"
+    },
+    "agents": "Agen: {{n}}",
+    "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
+    "emptyTitle": "Tidak ada eksekusi pada periode ini",
+    "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
+    "steps": {
+      "title": "Eksekusi",
+      "calls": "Panggilan model: {{n}}",
+      "noCalls": "Tidak ada panggilan model dengan token.",
+      "tools": "Alat: {{n}}",
+      "noTools": "Tidak ada alat yang dipanggil.",
+      "tool": "Alat",
+      "toolCalls": "Panggilan",
+      "images": "Gambar",
+      "resultChars": "Karakter kembali",
+      "errors": "Gagal: {{n}}"
+    }
   }
 }

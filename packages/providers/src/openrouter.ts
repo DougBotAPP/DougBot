@@ -609,6 +609,10 @@ export function createOpenRouterProvider(
       // OpenRouter's calls on a key that names its own address: DougBot's wallet relay serving the navigator
       // (docs/adr/doug-0135-doug-wallet.md §8.5), which answers in OpenRouter's own shape, its cost included.
       const relayed = !compatible && endpoint?.style === "openai" ? endpoint.baseURL : undefined;
+      // A catalog provider's calls on a key that names its own address: the relay serving Mercury, the navigator's first
+      // model (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11), in that provider's own shape. A workspace's own
+      // endpoint names the address it was made with, so nothing changes there.
+      const keyBase = compatible && endpoint?.style === "openai" ? endpoint.baseURL : undefined;
       const partial: PartialUsage = {
         inputTokens: null,
         cacheReadTokens: 0,
@@ -627,7 +631,7 @@ export function createOpenRouterProvider(
       try {
         const client = new OpenAI({
           apiKey,
-          baseURL: compatible?.baseURL ?? relayed ?? OPENROUTER_API,
+          baseURL: keyBase ?? compatible?.baseURL ?? relayed ?? OPENROUTER_API,
           ...(compatible ? {} : { defaultHeaders: ATTRIBUTION }),
           maxRetries: options.maxRetries ?? 2,
           fetch: options.fetch,

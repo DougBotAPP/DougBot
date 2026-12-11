@@ -71,3 +71,23 @@ Only its own numbers: never another agent's part, tokens or budget, nor an accou
 - **The usage views' own request for a list's lines (§5)** (`GET …/usage/plans`). It reads the month's usage rows to answer what the account rows already hold. Rejected.
 - **No budget at all for an agent on a plan (§5).** Its fallback and a month that began on the API spend real money. Rejected: the budget shows once it spent.
 - **Every plan in the account menu (§5).** A short menu grows a line per plan for a number that matters near a limit. Rejected: they are in Sua conta, and the menu shows one only from 80%.
+
+## Addendum (2026-12-10): a conversation's and a section's use, where they are
+
+The month's views answered "how much", but not "how much did this conversation use": people had to leave the thread and find the agent in Settings. The same `usage_records` now answer at the place of the work, quietly.
+
+- **A conversation.** A thread's runs (`agent_runs.thread_root_id`) or a channel's top-level ones (`thread_root_id = trigger_message_id`), summed by model. The line sits in the conversation's header: "12,4 mil tokens · ≈ US$ 0,04"; its tip has input, output, the cache, each model and the list price applied. No call, no line.
+- **A task.** The task manager's row and panel carry the run's same summary (ADR 0128 addendum).
+- **A sidebar section.** Today, in the workspace's time zone, over the channels the reader may read, grouped by category; a private channel the reader can't see never counts. The header shows the tokens; the tip carries the amount and the day.
+- **Money.** The rule does not change: only `view_usage` sees an amount, an API call's is real, and a plan's is what the tokens would cost through the API ("≈"). A model outside the catalog and the plan's table (OpenCode Go's list, models.dev via the CLI, 2026-12-10) shows tokens only.
+
+## Addendum (2026-12-11): usage by run, and the right hand reading the team's use
+
+A self-hosted team asked to see, for each agent's piece of work, the four kinds of token apart, to group it by agent and task, to export it, and to have the coordinating agent read its colleagues' use. The month's views and a conversation's line answered "how much" but never "which run".
+
+- **Por execução.** A third tab of Uso: every run of a period with at least one model call of its own (`kind = 'agent'`, web search left out), its agent, where it ran, its task (the run's issue, else the task that holds its conversation or thread) and the four kinds summed from `usage_records`: new input, output, read from the cache, written to the cache. Grouped in the app by run, task or agent (`groupRuns` in `packages/client/src/lib/run-usage.ts`). The newest 500 by default, 5,000 at most, and the list says when it was cut. Routes `GET …/usage/runs`, `…/usage/runs/export` (CSV, formulas defused like the audit's) and `…/usage/runs/{runId}`; engine `packages/engine/src/run-usage.ts`.
+- **Who sees which run.** Who holds `view_usage` sees every run; anyone else only runs in a conversation they read (`channelReaderSql`) or that they may see as a run (`seesRunSql`). A run in a conversation the reader doesn't see keeps its agent, time and numbers, never its place or task (`hidden`), and a DM is named "Direct message", never by its members. Money follows the rule above (`canViewCost`), a run with no price leaving the sum with none.
+- **A run's steps.** Each model call's tokens (from the run's `model_call` steps) and each tool it called, with its calls, failures, the images it returned and the characters it sent back. The Tool Gateway now writes a result's image count on its step, so a screenshot-heavy run shows where its input went.
+- **The right hand's `team_usage`.** Offered only to the right hand and only in a private DM with the person behind the run (`rightHandReader`): with no input each agent the person may see, today and this month (UTC), new tokens apart from the cache, and the agent's token caps (ADR doug-0134); with `agent`, its runs of the last days in the person's zone; with `run_id`, the run's steps. Tokens only, never money: the DM is the person's, the amounts are `view_usage`'s. A read in the run policy, rare in the tool directory.
+- **Caps count new tokens.** The tab's ⓘ says what the caps of doug-0134 count (new input and output), so a run with millions of cache reads doesn't read as one past its cap.
+- Rejected: **a usage row per tool call.** Calls are the model's; a tool's weight is what it sent back, now on its step. **Money for the right hand.** It would hand the amounts to whoever talks to it in a DM.

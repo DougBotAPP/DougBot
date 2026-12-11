@@ -1,9 +1,19 @@
 import { and, asc, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/providers";
+import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
 import { brainOf } from "./brain-settings";
-import { brainAccountFor, chainStandIn, computerBrainUnavailable, NO_AI_CODES } from "./brains/select";
+import {
+  brainAccountFor,
+  brainModelFor,
+  chainStandIn,
+  computerBrainUnavailable,
+  NO_AI_CODES,
+  policyUnavailability,
+  primaryQueueAccount,
+  storedPlanAccountState,
+} from "./brains/select";
 import { BRAIN_PLAN_NAMES, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./brains/types";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
@@ -20,7 +30,7 @@ import {
 } from "./right-hand";
 import { orgKeyProviders, orgModelProvider, type RoutingSetup } from "./router";
 import { planSignInsOf } from "./router-plan";
-import { type RoutineBrainSetting, routineThinkerResolved, withRoutineBrain } from "./routine-brain";
+import { type RoutineBrainSetting, routineThinkerResolved, runOriginOf, withRoutineBrain } from "./routine-brain";
 import type { AgentRun } from "./runs";
 
 /**
@@ -66,7 +76,7 @@ export interface AgentAi {
    * With `not_signed_in`: the CLI whose own sign-in isn't there on the computer, the agent having no account of its
    * own (ADR 0041 §1).
    */
-  own?: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  own?: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
   /**
    * Ready on an API key with Automático: the maker of the key it thinks with, which the apps name it by ("Claude"), as
    * the right hand's panel names its key. Asked with no run only (the apps' question).
@@ -93,7 +103,21 @@ export interface AiStatusDeps {
 }
 
 type AiAgent = Pick<Agent, "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId"> &
-  Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned" | "labFrom">>;
+  Partial<
+    Pick<
+      Agent,
+      | "id"
+      | "builtin"
+      | "ownerUserId"
+      | "planForOthers"
+      | "brainAccountPinned"
+      | "labFrom"
+      | "brainModel"
+      | "routineBrain"
+      | "handoffBrain"
+      | "brainChain"
+    >
+  >;
 
 /** The run being checked: a mission's turn thinks with the mission's brain. */
 type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId"> &
@@ -142,6 +166,10 @@ export async function agentAiState(
     : routineBrain
       ? await routineThinkerResolved(deps.db, thinker, routineBrain)
       : thinker;
+  const contextOverridden = agent !== thinker;
+  const origin = run ? await runOriginOf(deps.db, run).catch(() => "chat" as const) : background ? "routine" : "chat";
+  const chain = readAgentBrainChain(agent.brainChain);
+  const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
   // The Doug never stays without an AI while another can think for it (ADR 0137 §7, amended 2026-11-15): another plan
   // of the person's, else the workspace's key (ADR doug-0003, addendum 2026-11-20, item 7). A mission's turn keeps its
@@ -164,8 +192,8 @@ export async function agentAiState(
     if (!person && background)
       return (await standIn("plan_unattended")) ?? { state: "no_ai", reason: "plan_not_shared" };
   }
-  const kind = mission?.brain ?? brainOf(agent.brain);
-  if (kind === "model") {
+  let effKind = mission?.brain ?? brainOf(agent.brain);
+  if (effKind === "model") {
     if (!(await modelReady(deps, agent))) {
       const notYours = person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person) : null;
       return notYours ?? { state: "no_ai", reason: "no_key" };
@@ -175,35 +203,101 @@ export async function agentAiState(
     return provider ? { state: "ready", provider } : READY;
   }
   const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
-  const [status, own] = await Promise.all([
+  const [status, initialOwn] = await Promise.all([
     machineId && deps.machines ? deps.machines.status(machineId).catch(() => null) : null,
-    brainAccountFor(deps.db, agent, kind, machineId),
+    brainAccountFor(deps.db, agent, effKind, machineId),
   ]);
-  // Its account at 90% or at its limit: the next one in its owner's stand-in order thinks, as the run would
-  // (`resolveBrain`, ADR doug-0003).
+  let own = initialOwn;
+  let initialModel = brainModelFor(effKind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission);
+  if (
+    !mission &&
+    !contextOverridden &&
+    !isRightHand(agent) &&
+    machineId &&
+    !pinned &&
+    chain?.mode === "queue" &&
+    chain.followPrimary &&
+    agent.ownerUserId
+  ) {
+    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, machineId).catch(
+      () => undefined,
+    );
+    if (primary) {
+      if (primary.kind !== effKind) {
+        initialModel =
+          primary.standInModel ??
+          brainModelFor(primary.kind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, null);
+      }
+      effKind = primary.kind;
+      own = primary.account;
+    }
+  }
+  // Its account at 90% or over policy ceiling: the next eligible one in its queue or chain thinks, as `resolveBrain` says.
   const instead =
-    !mission && machineId && !agent.brainAccountPinned
+    !mission && machineId && !pinned
       ? await chainStandIn(
           deps.db,
           agent.orgId,
-          kind,
+          effKind,
           machineId,
           own,
           Date.now(),
           isRightHand(agent) ? { person } : undefined,
+          undefined,
+          initialModel,
+          { origin, ...(agent.id ? { agentId: agent.id } : {}), chain },
         ).catch(() => undefined)
       : undefined;
+  const activeKind = instead?.kind ?? effKind;
   const account = instead?.account ?? own;
+  const activeModel = instead?.model ?? (instead && instead.kind !== effKind ? undefined : initialModel);
+  const accountState =
+    machineId && account
+      ? await storedPlanAccountState(deps.db, agent.orgId, machineId, activeKind, account.id).catch(() => ({
+          usage: null,
+          accountRole: "queue",
+          policy: null,
+        }))
+      : null;
+  const nowMs = Date.now();
+  const violation =
+    account && accountState && !mission
+      ? policyViolation(
+          { accountRole: accountState.accountRole, policy: accountState.policy },
+          { origin, ...(agent.id ? { agentId: agent.id } : {}), model: activeModel ?? null },
+          usedPercentOf(accountState.usage, nowMs, activeKind, activeModel),
+        )
+      : null;
+  const policyBlock =
+    violation && account
+      ? policyUnavailability(violation, account, accountState?.usage, nowMs, activeKind, activeModel)
+      : null;
   const unavailable =
-    machineId && !deps.machines
+    policyBlock ??
+    (machineId && !deps.machines
       ? null
-      : computerBrainUnavailable(instead?.kind ?? kind, machineId, status, Date.now(), account);
+      : computerBrainUnavailable(activeKind, machineId, status, nowMs, account, true, undefined, activeModel));
   if (!unavailable) return READY;
+  // End-of-chain API fallback (`docs/adr/doug-0171-surgical-plan-control.md`): ready when an API model fallback has credentials.
+  if (
+    unavailable.code === "plan_limit" &&
+    !mission &&
+    !isRightHand(agent) &&
+    chain?.end === "api" &&
+    chain.apiFallback?.model &&
+    (await modelReady(deps, {
+      ...agent,
+      model: chain.apiFallback.model,
+      credentialId: chain.apiFallback.credentialId ?? agent.credentialId,
+    }))
+  ) {
+    return READY;
+  }
   // An agent on the lab path whose OpenCode can't think here is answered by its API model when that has a key
   // (docs/adr/doug-0109-cheap-models-lab-path.md): the run starts, never `no_ai`.
   if (
     agent.labFrom &&
-    kind === "opencode" &&
+    effKind === "opencode" &&
     labFallsBack(
       { labFrom: agent.labFrom },
       { code: unavailable.code },
@@ -218,7 +312,7 @@ export async function agentAiState(
       (await standIn(unavailable.code)) ?? {
         state: "no_ai",
         reason: noAiReasonOf(unavailable.code),
-        ...ownNotSignedIn(unavailable.code, kind, account),
+        ...ownNotSignedIn(unavailable.code, activeKind, account),
       }
     );
   // The right hand never waits for its plan (ADR 0137 §7): its background work has no AI while that plan can't think,

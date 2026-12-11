@@ -293,6 +293,8 @@ export interface SharedMarketplaceItem {
     knowledgeCount: number;
   } | null;
   skill: { slug: string; description: string; body: string } | null;
+  /** Only the start of its texts: the page was read by someone not signed in (`previewOf`, addendum 2026-12-11). */
+  preview: boolean;
 }
 
 /** The listing a link names, while its workspace is open; null for a link that is wrong, revoked or closed. */
@@ -306,16 +308,15 @@ async function sharedListing(db: Database, shareId: string): Promise<ListingRow 
   return row?.listing ?? null;
 }
 
-type SharedBase = Omit<SharedMarketplaceItem, "bot" | "skill">;
+type SharedBase = Omit<SharedMarketplaceItem, "bot" | "skill" | "preview">;
 
-function sharedItemOf(
-  base: SharedBase,
+/** What a bot's or skill's page shows of its snapshot (a link's page, the public Marketplace's), null for a mismatch. */
+export function itemPartsOf(
   kind: "bot" | "skill",
   payload: ListingRow["payload"],
-): SharedMarketplaceItem | null {
+): Pick<SharedMarketplaceItem, "bot" | "skill"> | null {
   if (kind === "bot" && isBotPayload(payload)) {
     return {
-      ...base,
       bot: {
         handle: payload.handle,
         role: payload.role,
@@ -328,9 +329,52 @@ function sharedItemOf(
     };
   }
   if (kind === "skill" && isSkillPayload(payload)) {
-    return { ...base, bot: null, skill: { slug: payload.slug, description: payload.description, body: payload.body } };
+    return { bot: null, skill: { slug: payload.slug, description: payload.description, body: payload.body } };
   }
   return null;
+}
+
+function sharedItemOf(
+  base: SharedBase,
+  kind: "bot" | "skill",
+  payload: ListingRow["payload"],
+): SharedMarketplaceItem | null {
+  const parts = itemPartsOf(kind, payload);
+  return parts ? { ...base, ...parts, preview: false } : null;
+}
+
+/**
+ * Someone not signed in reads only the start of an item's texts (docs/adr/doug-0114-marketplace-bots-skills.md,
+ * addendum 2026-12-11): at most `PREVIEW_CHARS` and never more than `PREVIEW_SHARE` of the whole, so the page says what
+ * the bot does without handing its instructions over. The whole text goes only to a signed-in person.
+ */
+export const PREVIEW_CHARS = 280;
+const PREVIEW_SHARE = 0.4;
+
+/** A text's start, cut at a paragraph past its middle or else at a word, with "…". Empty stays empty. */
+export function previewText(text: string): string {
+  if (!text) return text;
+  const max = Math.min(PREVIEW_CHARS, Math.ceil(text.length * PREVIEW_SHARE));
+  const cut = text.slice(0, max);
+  const paragraph = cut.lastIndexOf("\n\n");
+  const space = cut.lastIndexOf(" ");
+  const end = paragraph > max * 0.5 ? paragraph : space > max * 0.6 ? space : max;
+  return `${cut.slice(0, end).replace(/[\s.,;:!?-]+$/, "")}…`;
+}
+
+/** An item with only the start of its description, instructions and skill text. */
+export function previewOf<T extends Pick<SharedMarketplaceItem, "description" | "bot" | "skill" | "preview">>(
+  item: T,
+): T {
+  return {
+    ...item,
+    description: previewText(item.description),
+    bot: item.bot ? { ...item.bot, instructions: previewText(item.bot.instructions) } : null,
+    skill: item.skill
+      ? { ...item.skill, description: previewText(item.skill.description), body: previewText(item.skill.body) }
+      : null,
+    preview: true,
+  };
 }
 
 /** The item a link names through the feed, null when the feed has none or can't be read now. */

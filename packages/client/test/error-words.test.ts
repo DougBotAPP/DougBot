@@ -390,6 +390,15 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // DougBot's mail relay answering another installation's server (docs/adr/doug-0134-agent-mailbox.md): read by that
+  // server, which turns each into its own `agent_mail.*` code (`relayRefusal`), never by a person.
+  "address_limit",
+  "address_taken",
+  "invalid_address",
+  "workspace_taken",
+  "workspace_unclaimed",
+  // Usage by run (ADR 0063 addendum 2026-12-11): the apps always send a period that runs forward.
+  "usage.period_backwards",
   // Integration apps (ADR 0251): refusals of the app's own public API and `/mcp`, read by a program, never by the
   // apps (a color comes from the swatches, a new webhook secret is offered only with a webhook); a rate limit says
   // `common.tooMany` by its status.
@@ -639,6 +648,8 @@ const PLAIN_LINE = new Set([
   // Worded in `apps/web/src/components/marketplace/words.ts`.
   "marketplace.not_installed",
   "marketplace.share_gone",
+  // An item's page says it is gone in its own words (`PublicMarketplaceItemPage`).
+  "marketplace.item_gone",
   "marketplace.share_kind",
   "marketplace.source_missing",
   "meeting.active_limit",

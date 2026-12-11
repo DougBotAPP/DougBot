@@ -10,7 +10,11 @@ import {
   type MarketplaceShare as MarketplaceShareResult,
   NotFoundError,
   OPERATION_PROJECT_MAX,
+  PUBLIC_ITEM_ID,
   previewBotPublish,
+  previewOf,
+  publicMarketplaceCatalog,
+  publicMarketplaceItem,
   publishBotToMarketplace,
   publishMarketplaceListingVersion,
   publishSkillToMarketplace,
@@ -30,6 +34,7 @@ import {
   unshareMarketplaceListing,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { sessionUser } from "../../auth";
 import { requestLimitIp } from "../../http/client-ip";
 import { marketplaceFeedSourceOf } from "../../marketplace-feed";
 import {
@@ -394,10 +399,37 @@ const SharedMarketplaceItem = z
       })
       .nullable(),
     skill: z.object({ slug: z.string(), description: z.string(), body: z.string() }).nullable(),
+    preview: z.boolean(),
   })
   .openapi("SharedMarketplaceItem");
 
 const ShareParams = z.object({ shareId: z.string().regex(SHARE_ID_PATTERN) });
+
+const PublicMarketplaceItem = SharedMarketplaceItem.omit({ shareId: true })
+  .extend({
+    id: z.string(),
+    shareId: z
+      .string()
+      .nullable()
+      .describe("A listing's public link, by which another server opens it; null for an item every server has."),
+  })
+  .openapi("PublicMarketplaceItem");
+
+const PublicMarketplaceCard = z
+  .object({
+    id: z.string(),
+    kind: z.enum(["bot", "skill"]),
+    name: z.string(),
+    summary: z.string(),
+    category: z.string(),
+    tags: z.array(z.string()),
+    authorName: z.string(),
+    installCount: z.number(),
+    bot: z.object({ handle: z.string(), role: z.string(), appearance: MarketplaceAppearance.nullable() }).nullable(),
+  })
+  .openapi("PublicMarketplaceCard");
+
+const PublicLocale = z.object({ locale: z.string().max(20).optional() });
 
 /** Reports from one address: a few, so nobody takes a link down by flooding its operator. */
 const SHARE_REPORTS_PER_IP = { limit: 10, windowMs: 60 * 60_000 };
@@ -880,7 +912,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       tags,
       summary: "A shared bot or skill, as its public page shows it",
       description:
-        "No session: the link is the whole access. 404 for a link that is wrong, revoked, or whose workspace is closed.",
+        "No session: the link is the whole access, though only a signed-in person reads its texts whole (`preview`). 404 for a link that is wrong, revoked, or whose workspace is closed.",
       request: { params: ShareParams },
       responses: { 200: json(SharedMarketplaceItem), ...errors },
     }),
@@ -891,7 +923,58 @@ export function marketplaceRoutes(deps: AppDeps) {
       }
       const item = await sharedMarketplaceItem(shareDeps, c.req.valid("param").shareId);
       if (!item) throw new NotFoundError("This link no longer works", "marketplace.share_gone");
-      return c.json(item, 200);
+      return c.json(await forReader(c.req.raw.headers, item), 200);
+    },
+  );
+
+  // The public Marketplace (doug-0114 addendum 2026-12-10): what every workspace's Marketplace offers to all.
+  // Someone not signed in reads only the start of an item's texts (doug-0114 addendum 2026-12-11).
+  const forReader = async <T extends Parameters<typeof previewOf>[0]>(headers: Headers, item: T): Promise<T> =>
+    (await sessionUser(deps.auth, headers)) ? item : previewOf(item);
+
+  // The grid is for people signed in (addendum 2026-12-11); an item's page stays open.
+  app.use("/marketplace-public", requireSession(deps.auth));
+
+  const publicAllowed = async (headers: Headers) => {
+    const ip = requestLimitIp(headers, deps.config.TRUSTED_PROXIES);
+    if (!(await deps.adapters.rateLimiter.consume(`marketplace-public:${ip}`, SHARED_ITEM_PER_IP)).allowed) {
+      throw new TooManyError("Too many requests");
+    }
+  };
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/marketplace-public",
+      tags,
+      summary: "The Marketplace's grid: every bot and skill offered to all",
+      description: "Signed in. Built-in items, this server's public listings and the feed's listed items.",
+      security,
+      request: { query: PublicLocale },
+      responses: { 200: json(z.object({ items: z.array(PublicMarketplaceCard) })), ...errors },
+    }),
+    async (c) => {
+      await publicAllowed(c.req.raw.headers);
+      return c.json(await publicMarketplaceCatalog(db, c.req.valid("query").locale), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/marketplace-public/{itemId}",
+      tags,
+      summary: "One public Marketplace item, as its page shows it",
+      description:
+        "No session, though only a signed-in person reads its texts whole (`preview`). 404 for an id no public item has.",
+      request: { params: z.object({ itemId: z.string().regex(PUBLIC_ITEM_ID) }), query: PublicLocale },
+      responses: { 200: json(PublicMarketplaceItem), ...errors },
+    }),
+    async (c) => {
+      await publicAllowed(c.req.raw.headers);
+      const item = await publicMarketplaceItem(db, c.req.valid("param").itemId, c.req.valid("query").locale);
+      if (!item) throw new NotFoundError("This item isn't in the Marketplace", "marketplace.item_gone");
+      return c.json(await forReader(c.req.raw.headers, item), 200);
     },
   );
 

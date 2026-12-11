@@ -1,8 +1,10 @@
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import { planTitle } from "./ai-account-match";
 import { type AiStatusDeps, agentAiStates, orgHasAi } from "./ai-status";
 import { portalDigest, portalZone } from "./approval-portal-watch";
 import { seesAgentDetails } from "./audience";
+import { BRAIN_NAMES, isComputerBrain } from "./brains/types";
 import { listChannels } from "./channels";
 import type { WorkspaceComputer } from "./context";
 import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
@@ -10,6 +12,7 @@ import { brandMissing } from "./doug-team/brand";
 import { withMissingSkills } from "./doug-team/protected";
 import { can, getMembership } from "./organizations";
 import type { RolePermission } from "./permissions";
+import { INSPECT_AI_TOOL } from "./right-hand-ai";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
 import { type LodiLane, type LodiSwitch, liveLodiSwitches, lodiPromptBlocks } from "./right-hand-lane";
 import type { SeatState } from "./right-hand-seats";
@@ -80,6 +83,21 @@ const POWERS: [RolePermission, string][] = [
   ["manage_billing", "manage billing"],
   ["manage_routines", "manage the routines of the agents they talk to"],
 ];
+
+/**
+ * What an agent thinks with, in the snapshot: the API and its model, or its plan's CLI, the account by its name and
+ * its model there. "model x" alone read as the API even for an agent on a plan, so the right hand changed the wrong
+ * thing.
+ */
+export function thinksWith(
+  a: { brain: string; model: string; brainModel: string | null; brainAccountId: string | null },
+  accounts: readonly { id: string; label: string; kind: string; provider: string | null }[],
+): string {
+  if (!isComputerBrain(a.brain)) return `API, model ${a.model}`;
+  const account = accounts.find((x) => x.id === a.brainAccountId);
+  const on = account ? `account "${account.label}" (${planTitle(account)})` : "its computer's own sign-in";
+  return `${BRAIN_NAMES[a.brain]} on ${on}, model ${a.brainModel ?? "the plan's default"}`;
+}
 
 /** At most this many agents, people and channels in the snapshot, like the team roster. */
 /**
@@ -272,6 +290,19 @@ export async function rightHandPrompt(
       ).map((r) => r.name)
     : [];
   const seen = team.filter((a) => seesAgentDetails(a, personId, membership));
+  // The plan each agent thinks with, by its account's name: a card names accounts that exist (inspect_ai has the rest).
+  const accountIds = [...new Set(seen.flatMap((a) => (a.brainAccountId ? [a.brainAccountId] : [])))];
+  const accountRows = accountIds.length
+    ? await db
+        .select({
+          id: schema.machineAccounts.id,
+          label: schema.machineAccounts.label,
+          kind: schema.machineAccounts.kind,
+          provider: schema.machineAccounts.provider,
+        })
+        .from(schema.machineAccounts)
+        .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
+    : [];
   const open = channels.slice(0, SNAPSHOT_MAX);
   const seats = open.length
     ? await db
@@ -318,7 +349,7 @@ export async function rightHandPrompt(
     const where = channelsOf(a.id);
     return [
       `- @${a.handle} (${a.name})${a.role ? `, ${a.role}` : ""}`,
-      `model ${a.model}${aiStates?.get(a.id)?.state === "no_ai" ? " (no AI: it can't answer)" : ""}`,
+      `${thinksWith(a, accountRows)}${aiStates?.get(a.id)?.state === "no_ai" ? " (no AI: it can't answer)" : ""}`,
       where.length ? `in ${where.join(", ")}` : seatsOf(a.id).length ? "in private channels only" : "in no channel",
       b
         ? money
@@ -465,13 +496,14 @@ export async function rightHandPrompt(
         : "- A whole team (a new workspace, 'start over', several agents at once): ONE propose_team card, never one propose_agent card per agent.",
       "- One new agent: propose_agent, with first_task when there is something to try it on.",
       personal
-        ? "- An agent's model, AI account, budget, owner, who talks to it, channels, reply mode, skills, name, look or who it reports to: propose_settings_change. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new agents."
-        : "- A teammate's model, AI account, budget, owner, who talks to it, channels, reply mode, skills, name, look or who it reports to: propose_settings_change. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new team.",
+        ? "- An agent's model, AI account, budget, owner, who talks to it, channels, reply mode, skills, name, look or who it reports to: propose_settings_change, for the agents they named and no other. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new agents."
+        : "- A teammate's model, AI account, budget, owner, who talks to it, channels, reply mode, skills, name, look or who it reports to: propose_settings_change, for the agents they named and no other. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new team.",
+      `- Changing an agent's AI or model, or saying when a plan comes back: ${INSPECT_AI_TOOL} first (each account, whose it is, its usage and its own reset; what each agent thinks with), then one propose_settings_change with only the agents they named, each with \`ai_account\` and \`model\` together. Asked about three agents, the card has three rows, never the rest of the team.`,
       "- At most 5 agent proposals in a row; ask one short question first when what they need is unclear.",
       "- Approvals waiting for them: offer_approvals, the card to decide them; you never decide on your own. When they already said yes or no in their own words ('aprova tudo', 'não me pede um por um'), decide_approvals for them, with next_too when they don't want each one asked, and never ask them again for what they answered. Each card also has 'Aprovar sempre' for that kind of action. Always say the concrete action each agent wants to do, never 'run Bash/Python/Node code' or a script. Someone's ownership, roles or removal: propose_member_changes.",
       `- Anything else the app lets them do (roles, channels, invitations, their own settings, the workspace, stopping work${cardActions.map((a) => `, ${a}`).join("")}): workspace_action, find it first, and never say you can't before it does. Billing, deleting the workspace or their account, a password or ${removesKeys ? "adding a key" : "keys"}: offer_open_page.`,
       // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
-      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",
+      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent. Its instructions, answering by itself or only suggesting, and whether team members who write to it talk with you: whatsapp_number_rules. The person wants to talk with you on WhatsApp: teamDoug on with whatsapp_number_rules, then whatsapp_link_me; never give the number to yourself for that, since its agent answers every contact.",
       "- An agent that needs an app or an ability to do its work (a connected app, the computer, the browser, the Drive…): give it yourself with workspace_action set_agent_app when the person may manage agents, at once, instead of telling them to change it or handing the work elsewhere.",
       '- When a teammate stalled (>20 min) or failed in a recoverable way (especially in your "Problemas para olhar" thread): diagnose it, resume its thread with retry_thread (keeping context and files, max 2 retries) or clarify/reassign with tell_agent; if it needs login, credentials, permissions or settings, tell the person in one or two plain sentences.',
       "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",

@@ -45,6 +45,8 @@
     "appUpdateProgressSize": "İndiriliyor · {{size}} MB",
     "appUpdateReopening": "DougBot yeniden açılıyor…",
     "appUpdateFailed": "Güncelleme indirilemedi. İnternetinizi kontrol edip tekrar deneyin.",
+    "appUpdateInstallFailed": "Güncelleme buradan yüklenemedi. Yeni sürümü siteden indir.",
+    "appUpdateDownload": "Siteden indir",
     "copy": "Kopyala",
     "copied": "Kopyalandı",
     "code": "Kod",
@@ -155,7 +157,7 @@
       "closedNoSignUp": "Bu uygulama {{server}} üzerinde hesap açmaz. Kendi sunucunuzda DougBot ücretsizdir.",
       "ownServer": "Sunucuma giriş yap",
       "getServer": "Kendiminkini ücretsiz kur",
-      "closedRefused": "Bu e-postanın burada henüz hesabı yok. DougBot’u seninle zaten kullanan birinden davet iste.",
+      "closedRefused": "Bu e-postanın burada henüz bir hesabı yok. DougBot'un başka bir adresteyse oradan giriş yap. Değilse seninle DougBot kullanan birinden davet iste.",
       "expired": "Bu davetin süresi doldu.",
       "expiredLead": "{{email}} adresinden yenisini isteyin.",
       "expiredLeadAsk": "Sizi davet eden kişiden yenisini isteyin.",
@@ -403,6 +405,7 @@
     "collapseNav": "Kenar çubuğunu daralt",
     "expandNav": "Kenar çubuğunu genişlet",
     "resizeNav": "Kenar çubuğunu yeniden boyutlandır",
+    "resizePanel": "Panel genişliğini ayarla",
     "searchWorkspace": "Çalışma alanında ara",
     "summary_one": "{{people}} üye · {{agents}} ajan",
     "summary_other": "{{people}} üye · {{agents}} ajan",
@@ -987,6 +990,10 @@
     "sessionNewWith": "{{name}} ile yeni oturum",
     "sessionAlreadyNew": "Bu oturum zaten yeni",
     "sessionClose": "Bu oturumu kapat ve öncekine dön",
+    "sessionCloseTab": "Sekmeyi kapat",
+    "sessionRename": "Sekmeyi yeniden adlandır",
+    "sessionRenameLabel": "Sekme adı",
+    "sessionsTabs": "Oturumlar",
     "sessions": "Diğer oturumlar",
     "sessionUntitled": "Başlıksız oturum",
     "sessionFirst": "Sohbet",
@@ -1513,7 +1520,6 @@
       },
       "resetsAt": "{{time}} saatinde sıfırlanır",
       "resetsOn": "{{day}}, {{time}} saatinde sıfırlanır",
-      "allModels": "Tüm modeller",
       "onlyModels": "Yalnızca {{name}}",
       "limited": "Sınırda",
       "limitedUntil": "Sınırda · bitiş: {{when}}",
@@ -1581,6 +1587,7 @@
       "cursor": "Cursor",
       "grok": "Grok",
       "antigravity": "Gemini",
+      "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Plan anahtarı kullanmak için bilgisayardaki DougBot uygulamasını güncelleyin"
@@ -1624,6 +1631,8 @@
       "rename": "Yeniden adlandır",
       "signInAgain": "Yeniden giriş yap",
       "newKey": "Anahtarı değiştir",
+      "recheck": "Tekrar kontrol et",
+      "rechecked": "{{label}} tekrar kontrol ediliyor.",
       "copies_one": "Bu hesabın ajansız {{count}} girişi daha var.",
       "copies_other": "Bu hesabın ajansız {{count}} girişi daha var.",
       "removeCopies": "Kaldır",
@@ -2519,6 +2528,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Bu çalışma alanının Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
       "geminiPlatform": "Kurulumun kendi Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiWallet": "DougBot üzerinden Google'ın sesi, Doug Wallet kredileriyle ödenir.",
       "geminiNoKey": "Gemini Live bir Gemini anahtarı gerektirir. Bir tane ekleyin veya başka bir ses seçin.",
       "geminiAddKey": "Gemini anahtarı ekle",
       "geminiPhone": "Gemini Live web sitesinden ve masaüstü uygulamasından arar. Telefondan aramalar, anahtarı varsa GPT-Live kullanır.",
@@ -3789,6 +3799,7 @@
       "cursor": "Cursor bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Cursor hesabı bağlayın.",
       "grok": "Grok bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Grok hesabı bağlayın.",
       "antigravity": "Gemini bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Gemini hesabı bağlayın.",
+      "devin": "Devin bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Devin hesabı bağlayın.",
       "opencode": "OpenCode bu bilgisayarda düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın."
     },
     "card": {
@@ -5275,6 +5286,14 @@
         "name": "Yerler",
         "line": "haritadaki adresler ve işletmeler"
       },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "aramalarda Google'ın sesi"
+      },
+      "phone-call": {
+        "name": "Telefon aramaları",
+        "line": "Doug'ın insanların telefonunu araması"
+      },
       "other": {
         "name": "Diğer",
         "line": "cüzdanın diğer kullanımları"
@@ -6011,10 +6030,13 @@
       "workspaceHelp": "Kendi planı olmayanlar {{name}} ile bu yapay zekâ üzerinden konuşur.",
       "noPlans": "Burada kullanmak için Yapay zeka ve kullanım bölümünden bir plan bağla.",
       "groupMine": "Yalnızca sizin için",
+      "groupMineHelp": "Yalnızca {{name}} ile olan konuşmanız için geçerlidir, başkalarının ayarlarını değiştirmez.",
       "groupWorkspace": "Tüm çalışma alanı için",
       "groupAdmins": "yalnızca yöneticiler"
     },
     "computerYours": "Çalışma alanının bilgisayarındaki sana ait yer. Yalnızca sen izleyebilir veya kontrol edebilirsin.",
+    "computerYoursShort": "Size ait alan",
+    "computerNoneShort": "Bilgisayar yok",
     "sharedName": "{{name}} (paylaşılan)",
     "sharedPlace": "Kanallarda ve kendi kendine çalışan işlerde kullanılır. Bu yeri tüm çalışma alanı paylaşır. Burada özel hiçbir şey tutma.",
     "computerNoHome": "Henüz bilgisayar yok. Bu çalışma alanının kendi bilgisayarı olduğunda bir tane olacak.",
@@ -6035,6 +6057,8 @@
       "dismiss": "Vazgeç",
       "decline": "Reddet",
       "askAdmin": "Bir yöneticiye sor",
+      "applyAll": "Tümünü uygula",
+      "dismissAll": "Tümünü yok say",
       "sentTo": "{{names}} kişisine gönderildi · {{when}}",
       "sentToAny": "Karar verene gönderildi · {{when}}",
       "appliedBy": "{{name}} uyguladı",
@@ -8274,6 +8298,7 @@
     "guidanceHelp": "{{name}} karar vermeden önce bunu okur. İsteğe bağlı.",
     "guidancePlaceholder": "Ör.: aynı işi yapan ajan olmasın\nYeni ajanlara yalnızca ucuz modeller\nMüşteri kanallarına asla",
     "paused": "Duraklatıldı: bu hafta 3 kararını geri aldınız. İstediğinizde yeniden açın.",
+    "neverWithoutYou": "Asla sizsiz değil: para, kişiler ve roller, anahtarlar, e-posta, silmeler.",
     "card": {
       "deciding": "{{name}}, {{for}} adına inceliyor…",
       "approvedForYou": "{{name}} sizin adınıza onayladı",
@@ -8664,6 +8689,7 @@
       "cursor": "Cursor planınızı bağlayın",
       "grok": "Grok planınızı bağlayın",
       "gemini": "Gemini planınızı bağlayın",
+      "devin": "Devin planınızı bağlayın",
       "zen": "OpenCode'u bağlayın",
       "api_key": "API anahtarı ekleyin"
     },
@@ -8779,6 +8805,10 @@
         "title": "Grok planınız",
         "tiers": "SuperGrok, SuperGrok Heavy veya X Premium+"
       },
+      "devin": {
+        "title": "Devin planınız",
+        "tiers": "Herhangi bir Devin veya Windsurf planı"
+      },
       "gemini": {
         "title": "Gemini planınız",
         "tiers": "Google AI Pro, Google AI Ultra veya Gemini Enterprise",
@@ -8884,6 +8914,7 @@
       "cursor": "Cursor'da {{account}} değil, {{email}} ile giriş yapılmış. Cursor sayfasında çıkış yapıp tekrar deneyin.",
       "grok": "Grok'ta {{account}} değil, {{email}} ile giriş yapılmış. Grok sayfasında çıkış yapıp tekrar deneyin.",
       "antigravity": "Gemini'de {{account}} değil, {{email}} ile giriş yapılmış. Google sayfasında çıkış yapıp tekrar deneyin.",
+      "devin": "Devin'ta {{account}} değil, {{email}} ile giriş yapılmış. Devin sayfasında çıkış yapıp tekrar deneyin.",
       "opencode": "OpenCode {{account}} değil, {{email}} olarak oturum açtı. Doğru anahtarla tekrar deneyin."
     },
     "useAnyway": "{{email}} kullan",
@@ -10622,6 +10653,77 @@
       "pick": "Ajanları seç"
     }
   },
+  "aiCockpit": {
+    "title": "Yapay zekâ planları ve kontrol",
+    "subtitle": "Kesin hesap sırası, hesap başına kullanım tavanı ve her ajan için bağlam kuralları.",
+    "connectAccount": "Hesap bağla",
+    "advancedDialog": "Kurulum sihirbazı",
+    "slotsTitle": "Hesaplarınız ve yedek kuyruğu",
+    "computerFilter": "Bilgisayar",
+    "allComputers": "Tüm bilgisayarlar",
+    "primaryBadge": "Hesap #1 · Asıl",
+    "reserveBadge": "Yedek #{{n}}",
+    "isolatedBadge": "Yalıtılmış · Özel",
+    "pausedBadge": "Duraklatıldı",
+    "rulesButton": "Kurallar",
+    "moveUp": "Yedek kuyruğunda {{label}} hesabını yukarı taşı",
+    "moveDown": "Yedek kuyruğunda {{label}} hesabını aşağı taşı",
+    "makePrimary": "Hesap #1 olarak ayarla",
+    "roleLabel": "Hesap rolü",
+    "roleQueue": "Yedek kuyruğu",
+    "roleIsolated": "Yalnızca yalıtılmış",
+    "rolePaused": "Burada duraklatıldı",
+    "ceilingLabel": "Uygulama içi kullanım tavanı",
+    "ceilingNone": "%100 (Tavan yok)",
+    "ceilingReserved": "%{{pct}} tavan (%{{reserved}} uygulama dışı için ayrılır)",
+    "ceilingMarker": "tavan %{{pct}}",
+    "originsLabel": "Bu hesapta izin verilen iş yükleri",
+    "originChat": "İnsan sohbeti",
+    "originRoutines": "Rutinler ve zamanlayıcılar",
+    "originHandoffs": "Bot devirleri",
+    "standInModelLabel": "Yedek olurken kullanılacak model",
+    "standInEffortLabel": "Yedek olurken kullanılacak efor",
+    "modelAutoDefault": "Otomatik varsayılan",
+    "onlyOriginsPill": "Yalnızca {{list}}",
+    "allAgentsLabel": "İzin verilen ajanlar",
+    "allAgentsValue": "Tüm ajanlar",
+    "ladderLabel": "Etkin geçiş zinciri",
+    "ladderStep": "{{pos}} {{slot}} · {{label}}",
+    "ladderEndStop": "Kuyruk sonu: sıfırlama bekleniyor",
+    "ladderEmpty": "Ana ve yedek yuvalarınızı oluşturmak için bir hesap bağlayın.",
+    "policySaved": "Hesap kuralları kaydedildi",
+    "matrixTitle": "Ajan × Bağlam matrisi",
+    "selectAll": "Düzenlenebilir tüm ajanları seç",
+    "selectedCount": "{{count}} seçili",
+    "batchApply": "{{count}} ajana uygula",
+    "batchClear": "Seçimi temizle",
+    "batchRuleLabel": "Hesap kuralı",
+    "batchChatModelLabel": "Sohbet modeli",
+    "batchRoutineLabel": "Rutin yapay zekâsı",
+    "batchHandoffLabel": "Devir yapay zekâsı",
+    "batchContextLabel": "Bağlam sınırı",
+    "batchSaved": "{{count}} ajan güncellendi",
+    "colAgent": "Ajan",
+    "colChain": "Hesap ve yedek kuralı",
+    "colChat": "İnsan sohbeti",
+    "colRoutines": "Rutinler ve zamanlayıcılar",
+    "colHandoffs": "Bot devirleri",
+    "ruleFollowPrimary": "Kuyruk: Hesap #1 → Yedekler",
+    "ruleFollowWithApi": "Kuyruk + API ({{model}})",
+    "ruleAccountQueue": "{{label}} → Yedekler",
+    "ruleAccountPinned": "Sabit: {{label}}",
+    "ruleApiOnly": "Yalnızca API ({{model}})",
+    "endModeLabel": "Kuyruk bittiğinde",
+    "endModeStop": "Kesin durdur (sıfırlamayı bekle)",
+    "endModeApi": "API yedeğine geç",
+    "sameAsChat": "Sohbet ile aynı",
+    "routinesBadge": "{{count}} rutin",
+    "routinesOverridesNote": "{{count}} özel",
+    "contextMax": "Maksimum pencere",
+    "contextLimitValue": "{{k}}k sınır",
+    "noComputerShort": "Bağlı bilgisayar yok",
+    "openCockpit": "Kontrol kokpitini aç"
+  },
   "agentPage": {
     "work": {
       "sentenceMember": "<brain/> ile düşünür<end>.</end>",
@@ -10803,6 +10905,7 @@
             "cursor": "Cursor hesabı ekle",
             "grok": "Grok hesabı ekle",
             "antigravity": "Gemini hesabı ekle",
+            "devin": "Devin hesabı ekle",
             "opencode": "OpenCode anahtarı ekleyin"
           },
           "stepOne": {
@@ -10811,7 +10914,8 @@
             "cursor": "Planınızın olduğu hesap",
             "grok": "Planınızın olduğu hesap",
             "antigravity": "Planınızın olduğu Google hesabı",
-            "antigravityEnterprise": "Gemini Enterprise hesabınız"
+            "antigravityEnterprise": "Gemini Enterprise hesabınız",
+            "devin": "Planınızın olduğu Devin hesabı"
           },
           "stepOneHint": "Yanlış hesap mı? Oradan çıkış yapıp tekrar deneyin. Hesap yalnızca {{computer}} üzerinde kalır. Şifrenizi {{brand}} sayfasında yazarsınız.",
           "open": {
@@ -10819,11 +10923,15 @@
             "codex": "ChatGPT ile giriş yap",
             "cursor": "Cursor ile giriş yap",
             "grok": "Grok ile giriş yap",
-            "antigravity": "Google ile giriş yap"
+            "antigravity": "Google ile giriş yap",
+            "devin": "Devin ile giriş yap"
           },
           "opencodeFree": "OpenCode'un ücretsiz modelleri anahtar istemez. OpenCode konsolundan bir anahtar ücretli modelleri de ekler.",
           "cursorFinish": "Cursor sayfasında giriş yapın, giriş {{computer}} üzerinde kendiliğinden tamamlanır.",
           "grokFinish": "Grok sayfasında giriş yapın, giriş {{computer}} üzerinde kendiliğinden tamamlanır.",
+          "devinStepTwo": "Devin sayfasının gösterdiği belirteci yapıştırın",
+          "devinTokenHint": "Yalnızca girişi tamamlayan bilgisayarınıza gider.",
+          "devinToken": "Devin belirteci",
           "geminiEnterprise": "Bunun yerine Gemini Enterprise kullan",
           "geminiPersonal": "Bunun yerine kişisel bir Google hesabı kullan",
           "cursorKey": "Bunun yerine Cursor API anahtarı kullan",
@@ -10867,6 +10975,7 @@
             "cursor": "Cursor, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Cursor sayfasında çıkış yapıp tekrar deneyin.",
             "grok": "Grok, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Grok sayfasında çıkış yapıp tekrar deneyin.",
             "antigravity": "Gemini, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Google sayfasında çıkış yapıp tekrar deneyin.",
+            "devin": "Devin, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Devin sayfasında çıkış yapıp tekrar deneyin.",
             "opencode": "Bu OpenCode anahtarı zaten {{account}} olarak bağlı."
           },
           "startFailed": "{{computer}} yanıt vermedi. Birazdan tekrar deneyin.",
@@ -11072,7 +11181,7 @@
       "facts_one": "ve {{count}} bilgi",
       "facts_other": "ve {{count}} bilgi"
     },
-    "copyHandle": "@{{handle}} kopyala",
+    "copyHandle": "Bahsetmeyi kopyala (@{{handle}})",
     "copied": "@{{handle}} kopyalandı.",
     "overview": {
       "approvals_one": "{{count}} onay isteği",
@@ -15718,6 +15827,7 @@
       "cursor": "Cursor planında {{model}}",
       "grok": "Grok planında {{model}}",
       "gemini": "Gemini planında {{model}}",
+      "devin": "Devin planında {{model}}",
       "zen": "OpenCode ile {{model}}",
       "coding": "{{plan}} üzerinde {{model}}",
       "claudeOf": "{{owner}} kişisinin Claude planında {{model}}",
@@ -15725,6 +15835,7 @@
       "cursorOf": "{{owner}} kişisinin Cursor planında {{model}}",
       "grokOf": "{{owner}} kişisinin Grok planında {{model}}",
       "geminiOf": "{{owner}} kişisinin Gemini planında {{model}}",
+      "devinOf": "{{owner}} kişisinin Devin planında {{model}}",
       "zenOf": "{{owner}} adlı kişinin OpenCode'u ile {{model}}",
       "codingOf": "{{owner}} kişisinin {{plan}} planında {{model}}",
       "claudeAuto": "Claude planı",
@@ -15732,6 +15843,7 @@
       "cursorAuto": "Cursor planı",
       "grokAuto": "Grok planı",
       "geminiAuto": "Gemini planı",
+      "devinAuto": "Devin planı",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "{{owner}} kişisinin Claude planı",
@@ -15739,6 +15851,7 @@
       "cursorAutoOf": "{{owner}} kişisinin Cursor planı",
       "grokAutoOf": "{{owner}} kişisinin Grok planı",
       "geminiAutoOf": "{{owner}} kişisinin Gemini planı",
+      "devinAutoOf": "{{owner}} kişisinin Devin planı",
       "zenAutoOf": "{{owner}} adlı kişinin OpenCode'u",
       "codingAutoOf": "{{owner}} kişisinin {{plan}} planı",
       "on": "{{computer}} üzerinde {{line}}"
@@ -15752,7 +15865,8 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
-      "antigravity": "Antigravity CLI"
+      "antigravity": "Antigravity CLI",
+      "devin": "Devin CLI"
     },
     "foot": {
       "api": "API üzerinden",
@@ -15765,6 +15879,7 @@
     "cursorText": "Bilgisayarı bağlayan kişinin Cursor planını kullanır.",
     "grokText": "Bilgisayarı bağlayan kişinin Grok planını kullanır.",
     "antigravityText": "Bilgisayarı bağlayan kişinin Gemini planını kullanır.",
+    "devinText": "Bilgisayarı bağlayan kişinin Devin planını kullanır.",
     "opencodeText": "OpenCode'un ücretsiz modelleri veya bilgisayarı bağlayan kişinin OpenCode anahtarı.",
     "cursorModel": {
       "inPlan": "Cursor planınıza dahil",
@@ -15819,6 +15934,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -19217,7 +19333,9 @@
       "addressTaken": "Bu adres kullanılıyor. Başka bir tane deneyin.",
       "none": "Bu ajanın posta kutusu yok.",
       "messageNotFound": "Bu e-posta artık burada değil.",
-      "attachmentNotFound": "Bu ek artık burada değil."
+      "attachmentNotFound": "Bu ek artık burada değil.",
+      "addressLimit": "Şimdilik burada daha fazla ajan adresi oluşturulamıyor.",
+      "relayBlocked": "DougBot'un e-posta hizmeti şu anda buradan yeni adres kabul etmiyor."
     },
     "bugReport": {
       "inviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini isteyin.",
@@ -19667,6 +19785,7 @@
         "opencode": "OpenCode",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "commands": "komutları",
         "browser": "tarayıcıyı",
         "desktop": "ekranı",
@@ -19824,6 +19943,7 @@
         "cursor": "Cursor",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "opencode": "OpenCode",
         "commands": "Komutlar",
         "browser": "Tarayıcı"
@@ -19834,6 +19954,7 @@
         "cursor": "Claude Code gibi, bir Cursor hesabıyla. Yalnızca izin verilen klasörlerde.",
         "grok": "Claude Code gibi, bir Grok hesabıyla. Yalnızca izin verilen klasörlerde.",
         "antigravity": "Claude Code gibi, bir Gemini hesabıyla. Yalnızca izin verilen klasörlerde.",
+        "devin": "Claude Code gibi, bir Devin hesabıyla. Yalnızca izin verilen klasörlerde.",
         "opencode": "Claude Code gibi, OpenCode'un ücretsiz modelleri veya bir OpenCode anahtarıyla. Yalnızca izin verilen klasörlerde.",
         "commands": "Test ve derleme gibi Terminal komutları çalıştırır."
       },
@@ -20623,7 +20744,9 @@
       "row": "Claude veya Gemini’de kullan",
       "title": "{{name}} ajanını Claude veya Gemini’de kullan",
       "text": "DougBot’u yapay zekâ uygulamana bir kez bağla. Sonra oradan @{{handle}} ajanına görev ver, yanıt sana geri gelsin.",
-      "all": "Tüm yapay zekâ uygulamaları"
+      "all": "Tüm yapay zekâ uygulamaları",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Kimin",
@@ -21349,6 +21472,18 @@
       "handoffs": "Bu haftaki kullanımın çoğu, ajanların birbirine iş devretmesinden geldi. Uzun işler için doğrudan ajana sorun.",
       "message": "{{name}} ile mesajlaş"
     }
+  },
+  "usageSummary": {
+    "session": "Oturum kullanımı",
+    "consumption": "Tüketim",
+    "rate": "Ücret",
+    "perMillion": "milyon token başına",
+    "estimate": "Tahmin",
+    "last7Days": "son 7 günde",
+    "input": "Giriş",
+    "output": "Çıkış",
+    "today": "Bugün",
+    "price": "Giriş {{input}} · Çıkış {{output}} / milyon token"
   },
   "usageViews": {
     "signedOut": "Oturum kapatıldı",
@@ -26378,6 +26513,10 @@
     },
     "chat": {
       "taskShort": "#{{number}}",
+      "doingTitled": "{{title}} üzerinde çalışıyor",
+      "doing": "Üzerinde çalışıyor",
+      "askAfter": "Yeni bir şey mi? Bundan sonra gelir ya da",
+      "newTab": "Yeni sekme aç",
       "openTask": "#{{number}} görevini aç",
       "waitingYou": "Siz bekleniyor",
       "waitingOther": "{{name}} bekleniyor",
@@ -26453,6 +26592,7 @@
     "modelStandIn": {
       "text": "{{plan}} bu anahtarla {{from}} modelini reddetti. Onunla çalışan {{to}} ile yanıt verdim.",
       "auto": "{{plan}} bu anahtarla Otomatik'in seçtiği bir modeli reddetti. Onunla çalışan başka bir modelle yanıt verdim.",
+      "free": "{{plan}} üzerinde ücretsiz olan {{from}} sınırına ulaştı. Yine ücretsiz olan {{to}} ile yanıtladım.",
       "useAnswered": "Yanıt veren modeli hepsinde kullan",
       "pick": "Model seç"
     },
@@ -27056,8 +27196,8 @@
       "usage_paused": "{{agent}} bu işi duraklattı · {{plan}} planı %{{percent}} {{window}}",
       "usage_paused_budget": "{{agent}} bu işi duraklattı · aylık bütçe %{{percent}}",
       "screen_in_use": "Şu anda biri ekranımı kullanıyor. Geri verin, buradan devam edeyim.",
-      "work_auto_moved": "Bu biraz sürecek, o yüzden arka planda devam ediyorum. Güncellemeleri buraya yazacağım, bir sonraki yaklaşık {{minutes}} dk içinde.",
-      "work_auto_movedOver": "Bu biraz sürecek, o yüzden arka planda devam ediyorum. Güncellemeleri buraya yazacağım.",
+      "work_auto_moved": "Üzerinde çalışıyorum. Bitince burada haber veririm.",
+      "work_auto_movedOver": "Arka planda devam ettim.",
       "moved_on": "{{link}} içinde devam ediyor",
       "work_end_done": "Bitti ({{minutes}} dk).",
       "work_end_failed": "Bu arka plan işi tamamlanmadı ({{minutes}} dk).",
@@ -27455,6 +27595,7 @@
     "approval": "Sizi bekleyen bir onay var",
     "mission_stopped": "Bir misyon durdu",
     "routine_failed": "Bir rutin tamamlanmadı",
+    "routine_finished": "Bir rutin sonuç getirdi",
     "run_failed": "Bir ajan işini bitiremedi",
     "routine_paused": "Bir rutin duraklatıldı",
     "browser_handoff": "Bir ajanın tarayıcıda size ihtiyacı var",
@@ -27806,22 +27947,6 @@
       "saved": "Ajanın fotoğrafı güncellendi.",
       "removed": "Ajan DougBot avatarına döndü."
     },
-    "label": "Fotoğraf",
-    "change": "Fotoğrafı değiştir",
-    "title": "Profil fotoğrafı",
-    "help": "Konumlandırmak için sürükleyin. Kare içinde kalan kısım görünür.",
-    "pick": "Görsel seç",
-    "drop": "Bir görseli buraya bırakın",
-    "dropHelp": "ya da seçmek için tıklayın (JPG, PNG veya WebP, en fazla 8 MB)",
-    "preview": "Fotoğraf önizlemesi",
-    "zoomIn": "Yakınlaştır",
-    "zoomOut": "Uzaklaştır",
-    "other": "Başka bir görsel",
-    "remove": "Fotoğrafı kaldır",
-    "saved": "Fotoğraf güncellendi.",
-    "removed": "Fotoğraf kaldırıldı.",
-    "notImage": "Bir görsel seçin (JPG, PNG veya WebP).",
-    "tooBig": "Görsel 8 MB'tan büyük.",
     "studio": {
       "open": "Yapay zekâyla oluştur",
       "title": "Yapay zekâyla yapılmış fotoğraf",
@@ -27859,7 +27984,23 @@
         "waiting": "Seni bekliyor",
         "sleeping": "Uyuyor"
       }
-    }
+    },
+    "label": "Fotoğraf",
+    "change": "Fotoğrafı değiştir",
+    "title": "Profil fotoğrafı",
+    "help": "Konumlandırmak için sürükleyin. Kare içinde kalan kısım görünür.",
+    "pick": "Görsel seç",
+    "drop": "Bir görseli buraya bırakın",
+    "dropHelp": "ya da seçmek için tıklayın (JPG, PNG veya WebP, en fazla 8 MB)",
+    "preview": "Fotoğraf önizlemesi",
+    "zoomIn": "Yakınlaştır",
+    "zoomOut": "Uzaklaştır",
+    "other": "Başka bir görsel",
+    "remove": "Fotoğrafı kaldır",
+    "saved": "Fotoğraf güncellendi.",
+    "removed": "Fotoğraf kaldırıldı.",
+    "notImage": "Bir görsel seçin (JPG, PNG veya WebP).",
+    "tooBig": "Görsel 8 MB'tan büyük."
   },
   "deleting": {
     "title": "{{name}} siliniyor",
@@ -28341,5 +28482,58 @@
     "linksFrom": "{{workspace}} alanından",
     "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
     "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
+  },
+  "runUsage": {
+    "tab": "Çalıştırmaya göre",
+    "title": "Çalıştırmaya göre kullanım",
+    "about": "Bir ajanın her işi, türe göre tokenlarıyla: yeni giriş, çıkış, önbellekten okunan ve önbelleğe yazılan. Kullanım sınırları yalnızca yeni girişi ve çıkışı sayar.",
+    "sub": "Çalıştırmalar: {{runs}} · Token: {{tokens}}",
+    "export": "CSV dışa aktar",
+    "periodLabel": "Dönem",
+    "period": {
+      "today": "Bugün",
+      "last7": "Son 7 gün",
+      "month": "Bu ay",
+      "lastMonth": "Geçen ay"
+    },
+    "agentLabel": "Ajan",
+    "agentAll": "Ajan: tümü",
+    "groupLabel": "Gruplama",
+    "group": {
+      "run": "Çalıştırma",
+      "task": "Görev",
+      "agent": "Ajan"
+    },
+    "columns": {
+      "when": "Ne zaman",
+      "runs": "Çalıştırmalar",
+      "input": "Yeni giriş",
+      "output": "Çıkış",
+      "cacheRead": "Önbellekten okunan",
+      "cacheWrite": "Önbelleğe yazılan",
+      "total": "Toplam",
+      "cost": "Maliyet"
+    },
+    "place": {
+      "dm": "Doğrudan mesaj",
+      "hidden": "Göremediğiniz bir konuşma",
+      "noTask": "Görev yok"
+    },
+    "agents": "Ajanlar: {{n}}",
+    "truncated": "En yeni {{n}} çalıştırma gösteriliyor. Gerisini görmek için daha kısa bir dönem ya da bir ajan seçin.",
+    "emptyTitle": "Bu dönemde çalıştırma yok",
+    "empty": "Bir ajan çalıştığında her çalıştırma tokenlarıyla birlikte burada görünür.",
+    "steps": {
+      "title": "Çalıştırma",
+      "calls": "Model çağrıları: {{n}}",
+      "noCalls": "Tokenlı model çağrısı yok.",
+      "tools": "Araçlar: {{n}}",
+      "noTools": "Hiç araç çağrılmadı.",
+      "tool": "Araç",
+      "toolCalls": "Çağrılar",
+      "images": "Görseller",
+      "resultChars": "Dönen karakter",
+      "errors": "Başarısız: {{n}}"
+    }
   }
 }

@@ -188,6 +188,8 @@ export const ptBRRest = {
       antigravity: "O Gemini está sem login neste computador. Conecte uma conta do Gemini na página do\u00a0{{name}}.",
       antigravity_female:
         "O Gemini está sem login neste computador. Conecte uma conta do Gemini na página da\u00a0{{name}}.",
+      devin: "O Devin está sem login neste computador. Conecte uma conta do Devin na página do\u00a0{{name}}.",
+      devin_female: "O Devin está sem login neste computador. Conecte uma conta do Devin na página da\u00a0{{name}}.",
       opencode:
         "O OpenCode não consegue pensar neste computador. Conecte uma chave do OpenCode na página do\u00a0{{name}}.",
       opencode_female:
@@ -666,6 +668,8 @@ export const ptBRRest = {
       "web-search": { name: "Busca na web", line: "pesquisas e imagens da web" },
       "web-scrape": { name: "Leitura de páginas", line: "páginas que uma leitura simples não abre" },
       places: { name: "Lugares", line: "endereços e estabelecimentos no mapa" },
+      "gemini-live": { name: "Gemini Live", line: "a voz do Google nas chamadas" },
+      "phone-call": { name: "Ligações telefônicas", line: "o Doug ligando para o telefone das pessoas" },
       other: { name: "Outros", line: "outros usos da carteira" },
     },
     packs: {
@@ -1672,11 +1676,16 @@ export const ptBRRest = {
       workspaceHelp_female: "Quem não tem plano próprio conversa com a {{name}} por esta IA.",
       noPlans: "Conecte um plano em IA e uso para usar aqui.",
       groupMine: "Só para você",
+      groupMineHelp: "Vale apenas para a sua conversa com o {{name}}, sem mudar as regras para outras pessoas.",
+      groupMineHelp_female: "Vale apenas para a sua conversa com a {{name}}, sem mudar as regras para outras pessoas.",
       groupWorkspace: "Para todo o workspace",
       groupAdmins: "só admins",
     },
     /** Its "Computador" row: the computer is the viewer's own seat (ADR 0175). */
     computerYours: "Seu espaço próprio no computador do workspace. Só você pode ver ou controlar.",
+    /** The same rows' one short line under the name, in the flat list; the sentence goes behind the ⓘ. */
+    computerYoursShort: "Seu espaço próprio",
+    computerNoneShort: "Sem computador",
     sharedName: "{{name}} (compartilhado)",
     sharedPlace:
       "Usado em canais e em trabalhos que rodam sozinhos. Todo o workspace compartilha este espaço. Não guarde nada privado aqui.",
@@ -1702,6 +1711,9 @@ export const ptBRRest = {
       dismiss: "Descartar",
       decline: "Recusar",
       askAdmin: "Pedir a um admin",
+      /** Over a card of several rows: each row the person may decide, at once. */
+      applyAll: "Aplicar todos",
+      dismissAll: "Descartar todos",
       sentTo: "Enviado para {{names}} · {{when}}",
       sentToAny: "Enviado para quem decide · {{when}}",
       appliedBy: "Aplicado por {{name}}",
@@ -3983,6 +3995,8 @@ export const ptBRRest = {
     guidancePlaceholder:
       "Ex.: nada de agente duplicado\nSó modelos baratos para agentes novos\nNunca em grupos de clientes",
     paused: "Pausado: você desfez 3 decisões nesta semana. Ligue de novo quando quiser.",
+    /** Under its switch in the flat list: what never leaves the person, in one line. */
+    neverWithoutYou: "Nunca sem você: dinheiro, pessoas e cargos, chaves, e-mail, exclusões.",
     card: {
       deciding: "{{name}} está analisando em nome de {{for}}…",
       approvedForYou: "Aprovado por {{name}} em seu nome",
@@ -4396,6 +4410,7 @@ export const ptBRRest = {
       cursor: "Conectar o seu plano do Cursor",
       grok: "Conectar o seu plano do Grok",
       gemini: "Conectar o seu plano do Gemini",
+      devin: "Conectar o seu plano do Devin",
       zen: "Conectar o OpenCode",
       api_key: "Adicionar uma chave de API",
     },
@@ -4532,6 +4547,7 @@ export const ptBRRest = {
       chatgpt: { title: "Seu plano do ChatGPT", tiers: "Plus, Pro, Business ou Enterprise" },
       cursor: { title: "Seu plano do Cursor", tiers: "Pro, Pro+, Ultra ou Teams, ou uma chave de API do Cursor" },
       grok: { title: "Seu plano do Grok", tiers: "SuperGrok, SuperGrok Heavy ou X Premium+" },
+      devin: { title: "Seu plano do Devin", tiers: "Qualquer plano do Devin ou do Windsurf" },
       gemini: {
         title: "Seu plano do Gemini",
         tiers: "Google AI Pro, Google AI Ultra ou Gemini Enterprise",
@@ -4635,6 +4651,7 @@ export const ptBRRest = {
       cursor: "O Cursor entrou como {{email}}, não como {{account}}. Saia na página do Cursor e tente de novo.",
       grok: "O Grok entrou como {{email}}, não como {{account}}. Saia na página do Grok e tente de novo.",
       antigravity: "O Gemini entrou como {{email}}, não como {{account}}. Saia na página do Google e tente de novo.",
+      devin: "O Devin entrou como {{email}}, não como {{account}}. Saia na página do Devin e tente de novo.",
       opencode: "O OpenCode entrou como {{email}}, não como {{account}}. Tente de novo com a chave certa.",
     },
     useAnyway: "Usar {{email}}",
@@ -6814,6 +6831,78 @@ export const ptBRRest = {
       pick: "Escolha os agentes",
     },
   },
+  /** Controle cirúrgico de planos de IA (docs/adr/doug-0171-surgical-plan-control.md). */
+  aiCockpit: {
+    title: "Controle de planos e IAs",
+    subtitle: "Ordem exata de contas, teto por conta e regras por contexto em um só lugar.",
+    connectAccount: "Conectar conta",
+    advancedDialog: "Assistente",
+    slotsTitle: "Suas contas e fila de reserva",
+    computerFilter: "Computador",
+    allComputers: "Todos os computadores",
+    primaryBadge: "Conta #1 · Titular",
+    reserveBadge: "Reserva #{{n}}",
+    isolatedBadge: "Isolada · Dedicada",
+    pausedBadge: "Pausada",
+    rulesButton: "Regras",
+    moveUp: "Subir {{label}} na fila de reserva",
+    moveDown: "Descer {{label}} na fila de reserva",
+    makePrimary: "Tornar Conta #1",
+    roleLabel: "Papel da conta",
+    roleQueue: "Fila de reserva",
+    roleIsolated: "Isolada (só manual)",
+    rolePaused: "Pausada aqui",
+    ceilingLabel: "Teto de uso no aplicativo",
+    ceilingNone: "100% (Sem teto)",
+    ceilingReserved: "Teto {{pct}}% ({{reserved}}% livre fora)",
+    ceilingMarker: "teto {{pct}}%",
+    originsLabel: "Origens permitidas nesta conta",
+    originChat: "Chat humano",
+    originRoutines: "Rotinas e crons",
+    originHandoffs: "Repasses entre bots",
+    standInModelLabel: "Modelo quando entrar como reserva",
+    standInEffortLabel: "Esforço quando entrar como reserva",
+    modelAutoDefault: "Padrão automático",
+    onlyOriginsPill: "Só {{list}}",
+    allAgentsLabel: "Agentes autorizados",
+    allAgentsValue: "Todos os agentes",
+    ladderLabel: "Escada ativa da fila",
+    ladderStep: "{{pos}} {{slot}} · {{label}}",
+    ladderEndStop: "Fim da fila: aguarda renovar",
+    ladderEmpty: "Conecte uma conta para montar seus slots de titular e reserva.",
+    policySaved: "Regras da conta salvas",
+    matrixTitle: "Matriz por agente e contexto",
+    selectAll: "Selecionar todos os agentes editáveis",
+    selectedCount: "{{count}} selecionados",
+    batchApply: "Aplicar em {{count}}",
+    batchClear: "Limpar seleção",
+    batchRuleLabel: "Regra de conta",
+    batchChatModelLabel: "Modelo no chat",
+    batchRoutineLabel: "IA de rotinas",
+    batchHandoffLabel: "IA de repasses",
+    batchContextLabel: "Limite de contexto",
+    batchSaved: "{{count}} agentes atualizados",
+    colAgent: "Agente",
+    colChain: "Conta e reserva",
+    colChat: "Chat humano",
+    colRoutines: "Rotinas e crons",
+    colHandoffs: "Repasses (Bot→Bot)",
+    ruleFollowPrimary: "Fila: Conta #1 → Reservas",
+    ruleFollowWithApi: "Fila + API ({{model}})",
+    ruleAccountQueue: "{{label}} → Reservas",
+    ruleAccountPinned: "Fixo: {{label}}",
+    ruleApiOnly: "Só API ({{model}})",
+    endModeLabel: "Quando a fila acabar",
+    endModeStop: "Parar e aguardar",
+    endModeApi: "Usar chave API",
+    sameAsChat: "Mesma do chat",
+    routinesBadge: "{{count}} rotinas",
+    routinesOverridesNote: "{{count}} com ajuste",
+    contextMax: "Janela máxima",
+    contextLimitValue: "Limite {{k}}k",
+    noComputerShort: "Sem computador conectado",
+    openCockpit: "Abrir painel cirúrgico",
+  },
   agentPage: {
     work: {
       sentenceMember: "Pensa com <brain/><end>.</end>",
@@ -7006,6 +7095,7 @@ export const ptBRRest = {
             cursor: "Adicionar conta do Cursor",
             grok: "Adicionar conta do Grok",
             antigravity: "Adicionar conta do Gemini",
+            devin: "Adicionar conta do Devin",
             opencode: "Adicionar chave do OpenCode",
           },
           stepOne: {
@@ -7015,6 +7105,7 @@ export const ptBRRest = {
             grok: "A conta com o seu plano",
             antigravity: "A conta do Google com o seu plano",
             antigravityEnterprise: "A sua conta do Gemini Enterprise",
+            devin: "A conta do Devin com o seu plano",
           },
           /** The sign-in step's ⓘ, for Claude and ChatGPT, where the steps have a head of their own. */
           stepOneHint:
@@ -7025,12 +7116,16 @@ export const ptBRRest = {
             cursor: "Entrar com Cursor",
             grok: "Entrar com Grok",
             antigravity: "Entrar com Google",
+            devin: "Entrar com Devin",
           },
           opencodeFree:
             "Os modelos grátis do OpenCode não pedem chave. Uma chave do console do OpenCode libera os pagos.",
           /** Cursor's sign-in ends on the computer by itself once the person signs in on its page. */
           cursorFinish: "Entre na página do Cursor. O {{computer}} termina sozinho.",
           grokFinish: "Entre na página do Grok. O {{computer}} termina sozinho.",
+          devinStepTwo: "Cole o token que a página do Devin mostra",
+          devinTokenHint: "Ele vai só para o seu computador, que termina o login.",
+          devinToken: "Token do Devin",
           geminiEnterprise: "Usar o Gemini Enterprise",
           geminiPersonal: "Usar uma conta pessoal do Google",
           cursorKey: "Usar uma chave de API do Cursor",
@@ -7091,6 +7186,8 @@ export const ptBRRest = {
             grok: "O Grok entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Grok e tente de novo.",
             antigravity:
               "O Gemini entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Google e tente de novo.",
+            devin:
+              "O Devin entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Devin e tente de novo.",
             opencode: "Essa chave do OpenCode já está conectada como {{account}}.",
           },
           startFailed: "O {{computer}} não respondeu. Tente de novo em instantes.",
@@ -7344,7 +7441,7 @@ export const ptBRRest = {
       facts_one: "e {{count}} fato",
       facts_other: "e {{count}} fatos",
     },
-    copyHandle: "Copiar @{{handle}}",
+    copyHandle: "Copiar menção (@{{handle}})",
     copied: "@{{handle}} copiado.",
     overview: {
       approvals_one: "{{count}} pedido de autorização",
@@ -12340,6 +12437,7 @@ export const ptBRRest = {
       cursor: "Cursor",
       grok: "Grok",
       antigravity: "Gemini",
+      devin: "Devin",
       opencode: "OpenCode",
       needs: {
         keys: "Atualize o DougBot no computador para usar a chave de um plano",
@@ -12390,6 +12488,9 @@ export const ptBRRest = {
       rename: "Renomear",
       signInAgain: "Entrar de novo",
       newKey: "Trocar a chave",
+      /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
+      recheck: "Verificar de novo",
+      rechecked: "Conferindo {{label}} de novo.",
       /** Logins of one account that think for no agent (`unusedCopies`), each a sign-in made again. */
       copies_one: "Mais {{count}} login desta conta, sem nenhum agente.",
       copies_other: "Mais {{count}} logins desta conta, sem nenhum agente.",
@@ -12467,7 +12568,6 @@ export const ptBRRest = {
       },
       resetsAt: "renova às {{time}}",
       resetsOn: "renova {{day}} às {{time}}",
-      allModels: "Todos os modelos",
       onlyModels: "Só {{name}}",
       limited: "No limite",
       limitedUntil: "No limite até {{when}}",
@@ -12798,6 +12898,7 @@ export const ptBRRest = {
       geminiOwn: "A voz do Google, com a chave Gemini deste workspace. Cobrada por token no orçamento de cada agente.",
       geminiPlatform:
         "A voz do Google, com a chave Gemini da própria instalação. Cobrada por token no orçamento de cada agente.",
+      geminiWallet: "A voz do Google pelo DougBot, paga em créditos da Doug Wallet.",
       geminiNoKey: "O Gemini Live precisa de uma chave Gemini. Adicione uma ou escolha outra voz.",
       geminiAddKey: "Adicionar chave Gemini",
       geminiPhone:
@@ -13606,6 +13707,7 @@ export const ptBRRest = {
       cursor: "{{model}} pelo plano do Cursor",
       grok: "{{model}} pelo plano do Grok",
       gemini: "{{model}} pelo plano do Gemini",
+      devin: "{{model}} pelo plano do Devin",
       zen: "{{model}} pelo OpenCode",
       coding: "{{model}} pelo {{plan}}",
       claudeOf: "{{model}} pelo plano do Claude de {{owner}}",
@@ -13613,6 +13715,7 @@ export const ptBRRest = {
       cursorOf: "{{model}} pelo plano do Cursor de {{owner}}",
       grokOf: "{{model}} pelo plano do Grok de {{owner}}",
       geminiOf: "{{model}} pelo plano do Gemini de {{owner}}",
+      devinOf: "{{model}} pelo plano do Devin de {{owner}}",
       zenOf: "{{model}} pelo OpenCode de {{owner}}",
       codingOf: "{{model}} pelo {{plan}} de {{owner}}",
       claudeAuto: "Plano do Claude",
@@ -13620,6 +13723,7 @@ export const ptBRRest = {
       cursorAuto: "Plano do Cursor",
       grokAuto: "Plano do Grok",
       geminiAuto: "Plano do Gemini",
+      devinAuto: "Plano do Devin",
       zenAuto: "OpenCode",
       codingAuto: "{{plan}}",
       claudeAutoOf: "Plano do Claude de {{owner}}",
@@ -13627,6 +13731,7 @@ export const ptBRRest = {
       cursorAutoOf: "Plano do Cursor de {{owner}}",
       grokAutoOf: "Plano do Grok de {{owner}}",
       geminiAutoOf: "Plano do Gemini de {{owner}}",
+      devinAutoOf: "Plano do Devin de {{owner}}",
       zenAutoOf: "OpenCode de {{owner}}",
       codingAutoOf: "{{plan}} de {{owner}}",
       on: "{{line}} no {{computer}}",
@@ -13642,6 +13747,7 @@ export const ptBRRest = {
       opencode: "OpenCode",
       grok: "Grok Build",
       antigravity: "Antigravity CLI",
+      devin: "Devin CLI",
     },
     foot: {
       api: "Pela API",
@@ -13654,6 +13760,7 @@ export const ptBRRest = {
     cursorText: "Usa o plano do Cursor de quem conectou o computador.",
     grokText: "Usa o plano do Grok de quem conectou o computador.",
     antigravityText: "Usa o plano do Gemini de quem conectou o computador.",
+    devinText: "Usa o plano do Devin de quem conectou o computador.",
     opencodeText: "Os modelos grátis do OpenCode, ou a chave do OpenCode de quem conectou o computador.",
     /** Cursor's models (ADR 0114), where its CLI said which the plan includes. */
     cursorModel: { inPlan: "No seu plano do Cursor", apiPrice: "O Cursor cobra pelo preço da API" },
@@ -13717,6 +13824,7 @@ export const ptBRRest = {
       cursor: "Cursor · {{model}}",
       grok: "Grok Build · {{model}}",
       antigravity: "Antigravity CLI · {{model}}",
+      devin: "Devin CLI · {{model}}",
       opencode: "OpenCode · {{model}}",
     },
     mission: {
@@ -17002,6 +17110,8 @@ export const ptBRRest = {
       none: "Este agente não tem caixa de e-mail.",
       messageNotFound: "Este e-mail não está mais aqui.",
       attachmentNotFound: "Este anexo não está mais aqui.",
+      addressLimit: "Não dá para criar mais endereços de agente aqui por enquanto.",
+      relayBlocked: "O serviço de e-mail do DougBot não está aceitando novos endereços daqui agora.",
     },
     bugReport: {
       inviteInvalid: "Este convite não vale mais. Peça um novo.",
@@ -17480,6 +17590,7 @@ export const ptBRRest = {
         opencode: "o OpenCode",
         grok: "o Grok Build",
         antigravity: "o Antigravity CLI",
+        devin: "o Devin CLI",
         commands: "os comandos",
         browser: "o navegador",
         desktop: "a tela",
@@ -17631,6 +17742,7 @@ export const ptBRRest = {
         cursor: "Cursor",
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
+        devin: "Devin CLI",
         opencode: "OpenCode",
         commands: "Comandos",
         browser: "Navegador",
@@ -17642,6 +17754,7 @@ export const ptBRRest = {
         cursor: "Como o Claude Code, com uma conta do Cursor. Só nas pastas liberadas.",
         grok: "Como o Claude Code, com uma conta do Grok. Só nas pastas liberadas.",
         antigravity: "Como o Claude Code, com uma conta do Gemini. Só nas pastas liberadas.",
+        devin: "Como o Claude Code, com uma conta do Devin. Só nas pastas liberadas.",
         opencode: "Como o Claude Code, com os modelos grátis do OpenCode ou uma chave dele. Só nas pastas liberadas.",
         commands: "Roda comandos do Terminal, como testes e builds.",
       },
@@ -18460,6 +18573,9 @@ export const ptBRRest = {
       title: "Usar {{name}} no Claude ou no Gemini",
       text: "Conecte o DougBot ao seu app de IA uma vez. Depois, peça tarefas a @{{handle}} de lá, e a resposta volta para você.",
       all: "Todos os apps de IA",
+      /** The line on an agent's compact profile that opens the same dialog. */
+      mcpLabel: "MCP",
+      mcpValue: "Claude, Gemini…",
     },
     view: {
       label: "De quem",
@@ -19412,6 +19528,61 @@ export const ptBRRest = {
       workLocked: "Só quem gerencia este workspace pode mudá-lo para time.",
     },
   },
+  /** Usage by run (ADR 0063 addendum 2026-12-11): Uso › Por execução, its CSV and a run's steps. */
+  runUsage: {
+    tab: "Por execução",
+    title: "Uso por execução",
+    about:
+      "Cada trabalho de um agente, com os tokens por tipo: entrada nova, saída, lidos do cache e gravados no cache. Os tetos de uso contam só entrada nova e saída.",
+    sub: "Execuções: {{runs}} · Tokens: {{tokens}}",
+    export: "Exportar CSV",
+    periodLabel: "Período",
+    period: {
+      today: "Hoje",
+      last7: "Últimos 7 dias",
+      month: "Este mês",
+      lastMonth: "Mês passado",
+    },
+    agentLabel: "Agente",
+    agentAll: "Agente: todos",
+    groupLabel: "Agrupar por",
+    group: {
+      run: "Execução",
+      task: "Tarefa",
+      agent: "Agente",
+    },
+    columns: {
+      when: "Quando",
+      runs: "Execuções",
+      input: "Entrada nova",
+      output: "Saída",
+      cacheRead: "Cache lido",
+      cacheWrite: "Cache gravado",
+      total: "Total",
+      cost: "Custo",
+    },
+    place: {
+      dm: "Conversa direta",
+      hidden: "Uma conversa que você não vê",
+      noTask: "Sem tarefa",
+    },
+    agents: "Agentes: {{n}}",
+    truncated: "Mostrando as {{n}} execuções mais recentes. Escolha um período menor ou um agente para ver o resto.",
+    emptyTitle: "Nenhuma execução neste período",
+    empty: "Quando um agente trabalha, cada execução aparece aqui com os tokens dela.",
+    steps: {
+      title: "Execução",
+      calls: "Chamadas ao modelo: {{n}}",
+      noCalls: "Nenhuma chamada ao modelo com tokens.",
+      tools: "Ferramentas: {{n}}",
+      noTools: "Nenhuma ferramenta chamada.",
+      tool: "Ferramenta",
+      toolCalls: "Chamadas",
+      images: "Imagens",
+      resultChars: "Caracteres de volta",
+      errors: "Falhas: {{n}}",
+    },
+  },
   /** Usage per person (ADR 0141): Orçamento e uso › Pessoas, a person's month, Limites, Seu uso and the at-limit card. */
   peopleUsage: {
     tabs: { summary: "Resumo", people: "Pessoas", mine: "Seu uso" },
@@ -19548,6 +19719,20 @@ export const ptBRRest = {
         "A maior parte do uso desta semana veio de agentes passando trabalho uns aos outros. Para trabalhos longos, peça direto ao agente.",
       message: "Mandar mensagem para {{name}}",
     },
+  },
+  /** What one conversation, task or sidebar section used (ADR 0063 addendum, 2026-12-10). */
+  usageSummary: {
+    /** O cartão do composer: título, seções e rodapé (ADR 0063, adendo de 2026-12-10). */
+    session: "Uso da sessão",
+    consumption: "Consumo",
+    rate: "Tarifa",
+    perMillion: "por milhão de tokens",
+    estimate: "Estimativa",
+    last7Days: "nos últimos 7 dias",
+    input: "Entrada",
+    output: "Saída",
+    today: "Hoje",
+    price: "Entrada {{input}} · Saída {{output}} por milhão de tokens",
   },
   usageViews: {
     signedOut: "Saiu da conta",
@@ -25421,6 +25606,12 @@ export const ptBRRest = {
     },
     chat: {
       taskShort: "#{{number}}",
+      /** Calm chat's working line under the last message: the task it is on (ADR 0121 addendum 2026-12-11). */
+      doingTitled: "Trabalhando em {{title}}",
+      doing: "Trabalhando nisso",
+      /** After the person wrote while it works: a new ask waits its turn, or goes to a tab of its own. */
+      askAfter: "Pedido novo? Fica para depois desta, ou",
+      newTab: "Abrir nova aba",
       openTask: "Abrir tarefa #{{number}}",
       waitingYou: "Aguardando você",
       waitingOther: "Aguardando {{name}}",
@@ -25508,6 +25699,8 @@ export const ptBRRest = {
     modelStandIn: {
       text: "O {{plan}} recusou o {{from}} com esta chave. Respondi com o {{to}}, que funciona nela.",
       auto: "O {{plan}} recusou um modelo do Automático com esta chave. Respondi com outro, que funciona nela.",
+      /** One of OpenCode's free models at its limit, another free one answered. */
+      free: "O {{from}}, grátis no {{plan}}, chegou ao limite. Respondi com o {{to}}, que também é grátis.",
       useAnswered: "Usar o que respondeu em todos",
       pick: "Escolher modelo",
     },
@@ -26213,10 +26406,9 @@ export const ptBRRest = {
       usage_paused: "{{agent}} pausou este trabalho · plano do {{plan}} em {{percent}}% {{window}}",
       usage_paused_budget: "{{agent}} pausou este trabalho · orçamento do mês em {{percent}}%",
       screen_in_use: "Alguém está usando minha tela agora. Clique em **Devolver** e eu continuo daqui.",
-      work_auto_moved:
-        "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui. O próximo update deve sair em ~{{minutes}} min.",
+      work_auto_moved: "Trabalhando nisso. Te aviso aqui quando terminar.",
       /** O mesmo depois que o trabalho acabou: a linha embaixo diz como terminou, então não sobra promessa (ADR 0121). */
-      work_auto_movedOver: "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.",
+      work_auto_movedOver: "Segui nisso em segundo plano.",
       moved_on: "Continua em {{link}}",
       work_end_done: "Concluído ({{minutes}} min).",
       work_end_failed: "Esse trabalho em segundo plano não terminou ({{minutes}} min).",
@@ -26617,6 +26809,7 @@ export const ptBRRest = {
     approval: "Um pedido de autorização espera por você",
     mission_stopped: "Uma missão parou",
     routine_failed: "Uma tarefa que se repete não terminou",
+    routine_finished: "Uma tarefa que se repete trouxe um resultado",
     run_failed: "Um agente não conseguiu terminar",
     routine_paused: "Uma tarefa que se repete foi pausada",
     browser_handoff: "Um agente precisa de você no navegador",
@@ -26980,7 +27173,8 @@ export const ptBRRest = {
     studio: {
       open: "Criar com IA",
       title: "Foto feita com IA",
-      description: "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
+      description:
+        "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
       off: "A geração paga com créditos não está disponível.",
       portrait: "Retrato",
       noModel: "O Muse Images 1.0 não está disponível agora.",

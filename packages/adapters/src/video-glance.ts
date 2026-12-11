@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findFfmpeg } from "./ffmpeg";
 
 /**
  * A video as an AI can take it in (docs/adr/doug-0034-whatsapp-files.md): no model the agents use watches a video, but
@@ -132,7 +133,7 @@ const readOrNull = (path: string) =>
   );
 
 /** ffmpeg on this server's path, or null: without it a video stays a file nobody here watches. */
-export function createFfmpegVideoGlance(binary = Bun.which("ffmpeg")): GlanceVideo | null {
+export function createFfmpegVideoGlance(binary = findFfmpeg()): GlanceVideo | null {
   if (!binary) return null;
   return async (video, options = {}) => {
     const dir = await mkdtemp(join(tmpdir(), "glance-"));

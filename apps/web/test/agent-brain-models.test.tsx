@@ -249,7 +249,7 @@ describe("Quem pensa: a coding plan's models", () => {
     expect(brainScreen(d)).toBe("Modelo da Ada");
     expect(within(d).getByRole("radiogroup", { name: "Modelo da Ada" })).toBeTruthy();
     const rows = brainRows(d);
-    expect(rows).toHaveLength(32);
+    expect(rows).toHaveLength(33);
     expect(rowsOf(d).slice(0, 4)).toEqual([
       ["Automático", "Escolhe o modelo e o esforço para cada tarefa"],
       ["MiniMax M3"],
@@ -258,6 +258,7 @@ describe("Quem pensa: a coding plan's models", () => {
     ]);
     expect(checkedOf(d)).toBe("MiniMax M3");
     expect(rowsOf(d)).toContainEqual(["Kimi K3.1 Pro", "Topo de linha"]);
+    expect(rowsOf(d)).toContainEqual(["Hy4 Flash", "Econômico"]);
     // Grouped by maker, as the workspace's models are.
     expect(groupsOf(d)).toEqual([
       "MiniMax",

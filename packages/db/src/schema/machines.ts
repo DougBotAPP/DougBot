@@ -69,8 +69,10 @@ export interface MachineExecutors {
    * thinks (protocol 81, macOS and Linux).
    */
   antigravity?: { version: string; models?: { id: string; label?: string }[]; loggedIn?: boolean };
+  /** Cognition's Devin CLI (protocol 85, docs/adr/doug-0170-devin-brain.md), and the models it lists. */
+  devin?: { version: string; models?: { id: string; label?: string }[] };
   /** A CLI that is there and can't start (`--version` keeps failing), with its own error line; `git_missing`: see `CLI_GIT_MISSING`. */
-  broken?: Partial<Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity", string>>;
+  broken?: Partial<Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin", string>>;
   /** `hello.browser` (ADR 0040): whether the agent browser can run there; absent = not reported. */
   browser?: {
     available: boolean;
@@ -112,6 +114,7 @@ export interface MachineExecutors {
     opencode?: MachinePlanUsage;
     grok?: MachinePlanUsage;
     antigravity?: MachinePlanUsage;
+    devin?: MachinePlanUsage;
   };
   detectedAt?: string;
 }
@@ -164,6 +167,7 @@ export interface MachineAccess {
     opencode?: boolean;
     grok?: boolean;
     antigravity?: boolean;
+    devin?: boolean;
     commands: boolean;
     browser?: boolean;
     desktop?: boolean;
@@ -181,6 +185,26 @@ export type MachineKind = "connected" | "host" | "managed";
 
 /** Per engine, the CLI servers turned off for the workspace's turns on a computer (docs/adr/doug-0152-cli-mcps.md). */
 export type MachineCliMcpDisabled = Partial<Record<"claude" | "codex" | "opencode", string[]>>;
+
+/** Who connected what kind of machine account, and how (`AccountManager`). */
+export const MACHINE_ACCOUNT_ROLES = ["queue", "isolated", "paused"] as const;
+export type MachineAccountRole = (typeof MACHINE_ACCOUNT_ROLES)[number];
+
+/** Run origins restricted by `MachineAccountPolicy.allowedOrigins` (`docs/adr/doug-0171-surgical-plan-control.md`). */
+export const ACCOUNT_RUN_ORIGINS = ["chat", "routine", "handoff"] as const;
+export type AccountRunOrigin = (typeof ACCOUNT_RUN_ORIGINS)[number];
+
+/** Per-account guardrails stored on `machine_accounts.policy` (`docs/adr/doug-0171-surgical-plan-control.md`). */
+export interface MachineAccountPolicy {
+  /** Hard usage ceiling (10..100) inside DougBot; null/undefined = no custom ceiling. */
+  maxWindowPercent?: number | null;
+  /** Run origins allowed on this account; null/undefined = all origins allowed. */
+  allowedOrigins?: AccountRunOrigin[] | null;
+  /** Plan model IDs allowed on this account; null/undefined = all models allowed. */
+  allowedModels?: string[] | null;
+  /** Agent IDs allowed to think on this account; null/undefined = all agents allowed. */
+  allowedAgentIds?: string[] | null;
+}
 
 /** One runner socket that closed: when it opened and closed, and the close code and reason. */
 export interface MachineDisconnect {
@@ -437,6 +461,22 @@ export const machineAccounts = pgTable(
      * Null: automatic. Never for an agent whose own account this is. Only the person who connected it sets it.
      */
     standInEffort: text(),
+    /**
+     * Explicit model run when standing in as a reserve; null falls back to `STAND_IN_MODELS` on cross-brain swaps
+     * (docs/adr/doug-0171-surgical-plan-control.md). Created by `EXTRA_COLUMNS`.
+     */
+    standInModel: text(),
+    /**
+     * Role in the owner's account pool (`queue`: numbered `#1` primary / `#2..N` reserves; `isolated`: dedicated manual
+     * targets only; `paused`: skipped without revoking OAuth; docs/adr/doug-0171-surgical-plan-control.md). Created by
+     * `EXTRA_COLUMNS`.
+     */
+    accountRole: text().$type<MachineAccountRole>().notNull().default("queue"),
+    /**
+     * Per-account surgical guardrails (`maxWindowPercent`, `allowedOrigins`, `allowedModels`, `allowedAgentIds`;
+     * docs/adr/doug-0171-surgical-plan-control.md). Created by `EXTRA_COLUMNS`.
+     */
+    policy: jsonb().$type<MachineAccountPolicy>(),
     /**
      * How it signs in (protocol 50): `cli_login`, `setup_token` or `api_key`. Set when its sign-in starts and from
      * what the runner reports, never cleared by a report that doesn't say; null: unknown.

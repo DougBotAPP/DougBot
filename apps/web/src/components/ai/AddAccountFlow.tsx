@@ -606,7 +606,7 @@ function AddAccountFlow({
             spellCheck={false}
             placeholder={placeholder}
             aria-label={label}
-            aria-describedby={plan || kind === "antigravity" ? keyHintId : undefined}
+            aria-describedby={plan || kind === "antigravity" || kind === "devin" ? keyHintId : undefined}
             onChange={(e) => take(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -897,6 +897,35 @@ function AddAccountFlow({
           <Button size="sm" variant="ghost" onClick={() => setEnterprise((on) => !on)}>
             {t(enterprise ? "agentPage.work.brain.add.geminiPersonal" : "agentPage.work.brain.add.geminiEnterprise")}
           </Button>
+        )}
+      </>
+    );
+  } else if (kind === "devin") {
+    // Devin's manual token flow (`devin auth login --force-manual-token-flow`, ADR doug-0170): its page shows a
+    // token, pasted here for the computer to finish the sign-in.
+    steps = (
+      <>
+        {firstStep(
+          signInLabel ?? t("agentPage.work.brain.add.open.devin"),
+          <StepTitle title={t("agentPage.work.brain.add.stepOne.devin")} hint={signInHint} />,
+        )}
+        {login && opened && (
+          <Step side={busy && !reads.includes("reconnecting") ? undefined : waiting}>
+            <StepTitle
+              title={t("agentPage.work.brain.add.devinStepTwo")}
+              hint={t("agentPage.work.brain.add.devinTokenHint")}
+              htmlFor={codeId}
+              hintId={keyHintId}
+            />
+            {busy
+              ? busyLine
+              : pasteRow(
+                  t("agentPage.work.brain.add.devinToken"),
+                  t("agentPage.work.brain.add.devinToken"),
+                  false,
+                  key.length > 0 && !/\s/.test(key),
+                )}
+          </Step>
         )}
       </>
     );

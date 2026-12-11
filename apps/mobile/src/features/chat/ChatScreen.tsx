@@ -950,6 +950,14 @@ function Chat({
     () => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),
     [messageRows],
   );
+  // Its works' anchors too, also the ones that draw no row (`silentWorkAnchor`): calm chat's dots still say it works.
+  const worksHere = useMemo(
+    () => [
+      ...shownMessages,
+      ...(isThread ? [] : list.filter((m) => !m.threadId && silentWorkAnchor(org, m) && !shownMessages.includes(m))),
+    ],
+    [shownMessages, isThread, list, org],
+  );
   // Questions agents asked other agents, in the pair row before the replies that asked (`ConsultGroup`): how each
   // answer's notice draws (hidden under a reply close by, one line to one farther up, and while its asker still works
   // and posted nothing yet: its reply brings the row), and the working line without the questions a reply near the
@@ -1887,7 +1895,7 @@ function Chat({
   );
   // A long work here at work or in line: calm chat's dots show for it as for a live run (ADR doug-0046 addendum
   // 2026-12-04).
-  const busyWork = shownMessages.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
+  const busyWork = worksHere.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
   const longBusy = Boolean(busyWork);
   // The working line's words and what it does, for the timeline's last row (`WorkRow`). It stays beside a waiting
   // card's bar (`AskBar`, `WaitingHereBar`): a card holds only its own task, so the others' work still shows
@@ -1897,6 +1905,7 @@ function Chat({
         runs,
         busy: longBusy,
         busyAgentId: busyWork?.author.id ?? null,
+        busyWork: busyWork?.longWork ?? null,
         consults: lineConsults,
         typing,
         plans,
@@ -2488,14 +2497,14 @@ function Chat({
   const activeLongWorks = useMemo(() => {
     const seen = new Set<string>();
     const out: WorkView[] = [];
-    for (const m of shownMessages) {
+    for (const m of worksHere) {
       if (m.author.type !== "agent" || !m.longWork || workIsOver(m.longWork)) continue;
       if (seen.has(m.longWork.id)) continue;
       seen.add(m.longWork.id);
       out.push(m.longWork);
     }
     return out;
-  }, [shownMessages]);
+  }, [worksHere]);
   const [offerAt, setOfferAt] = useState<string | null>(null);
   const { markOffered } = push;
   const mayOffer = push.offer.answer && member;

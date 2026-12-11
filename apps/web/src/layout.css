@@ -687,6 +687,63 @@ html:not([data-pointer]) .side-resize:focus-visible::before {
   left: calc(50% - 2px);
   background: var(--focus-color);
 }
+/*
+ * The left edge of the pane docked beside a conversation (RightPaneResizer.tsx): the same thin line as the sidebar's
+ * edge, inside the pane on its left side, clear of its rounded corners. Only where the pane is docked (an agent's side
+ * from 761px, a docked SidePanel from 1280px) and a mouse or a trackpad points: a floating pane has no edge.
+ */
+.right-resize {
+  display: none;
+  position: absolute;
+  z-index: 4;
+  inset-block: var(--space-6);
+  left: 0;
+  width: var(--space-3);
+  cursor: col-resize;
+  touch-action: none;
+}
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .members-side.dm-side:not(.dm-side--float) {
+    position: relative;
+  }
+  .dm-side:not(.dm-side--float) > .right-resize {
+    display: block;
+  }
+}
+@media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
+  .thread-panel--docked > .right-resize {
+    display: block;
+  }
+}
+.right-resize::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--out);
+}
+.right-resize:hover::before {
+  opacity: 1;
+  transition-delay: 120ms;
+}
+.right-resize[data-dragging]::before {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ink) 44%, transparent);
+  transition-delay: 0s;
+}
+html:not([data-pointer]) .right-resize:focus-visible {
+  outline: none;
+}
+html:not([data-pointer]) .right-resize:focus-visible::before {
+  opacity: 1;
+  width: 4px;
+  left: calc(50% - 2px);
+  background: var(--focus-color);
+}
 html[data-sidebar-resizing],
 html[data-sidebar-resizing] * {
   /* biome-ignore lint/complexity/noImportantStyles: while dragging the edge, every element under the pointer keeps its cursor */
@@ -4831,6 +4888,11 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
   flex-direction: column;
   gap: 6px;
   padding: 0 10px;
+}
+/* "Voltar" over the title: a ghost button whose arrow lines up with the title's first letter. */
+.settings__back {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--control-px-sm));
 }
 .settings__title {
   margin: 0;
@@ -13238,6 +13300,18 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
 .sidebar__section[data-open="true"] .sidebar__section-toggle {
   color: var(--ink);
 }
+/* What a section's channels used today: quiet, at the head's end, before its actions (ADR 0063 addendum). */
+.sidebar__section-usage {
+  flex: none;
+  max-width: 92px;
+  overflow: hidden;
+  padding-inline: 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .sidebar__section-head .sidebar__label {
   padding: 0;
   font-size: 13px;
@@ -15737,6 +15811,45 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
 }
 .rh-group > .ac-card + .ac-card {
   margin-top: var(--space-4);
+}
+/* The right hand's settings in a DM's pane: each group one flat list, its rows on hairlines, no card inside a card.
+   The list wears a card's face (the lab's where it is drawn) and keeps the rows' own padding. */
+.rh-flat__list {
+  --card-pad: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--lab-raised, var(--surface-raised));
+  box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
+}
+.rh-flat__list > .settings-rows {
+  margin: 0;
+}
+.rh-flat__list > .ac-card {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.rh-flat .settings-row {
+  border-top-color: var(--lab-hair, var(--line));
+}
+.rh-flat__list > .settings-row:first-child {
+  border-top: 0;
+}
+/* A flat row's icon stands bare in the line: no plate, the same height so the label's centring holds. */
+.rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
+  width: 20px;
+  background: none;
+  box-shadow: none;
+}
+/* What a switch holds while it is on (the approvals' kinds, budget and guidance): under it, indented to its words. */
+.rh-flat__sub {
+  display: flex;
+  flex-direction: column;
+}
+.rh-flat__sub > .settings-row {
+  padding-inline-start: calc(var(--card-pad) + 20px + var(--space-3));
 }
 /* A row's value under its name (a plan's mark, its name, whose it is): words that wrap whole, the mark on the first
    line. */

@@ -254,6 +254,37 @@ arquivo_tem_linha "$SWAS/compose.cliente.yml" '^  agentes:' && arquivo_tem_linha
 arquivo_contem "$SWAS/compose.cliente.yml" './dados/postgres:' && arquivo_contem "$SWAS/compose.cliente.yml" './dados/files:' \
   && ok "os volumes ficam em dados/" || falha "os volumes ficam em dados/"
 arquivo_contem "$SWAS/compose.cliente.yml" '${DOUG_MEMORY:-' && ok "o limite de memória vem de variável com padrão" || falha "o limite de memória vem de variável com padrão"
+# Os serviços de toda instalação Docker (docker-compose.yml da raiz) também no cliente: o WhatsApp, o bot de
+# reuniões e o Firecrawl Local, ligados sem configurar nada.
+C=$SWAS/compose.cliente.yml
+for s in whatsapp-db whatsapp meeting-egress meeting-bot; do
+  arquivo_tem_linha "$C" "^  $s:\$" && arquivo_tem_linha "$REPO/docker-compose.yml" "^  $s:\$" && ok "o compose tem o serviço $s, como o docker-compose.yml" || falha "o compose tem o serviço $s, como o docker-compose.yml"
+done
+for v in 'FIRECRAWL_LOCAL: "${FIRECRAWL_LOCAL:-on}"' \
+  'WHATSAPP_GATEWAY_URL: "${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}"' \
+  'WHATSAPP_GATEWAY_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"' \
+  'WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://agentes:3000}"' \
+  'MEETING_BRIDGE_URL: "${MEETING_BRIDGE_URL:-http://meeting-egress:8090}"' \
+  'MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"' \
+  'GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"'; do
+  arquivo_contem "$C" "$v" && ok "o compose liga ${v%%:*}" || falha "o compose liga ${v%%:*}"
+done
+arquivo_contem "$C" './dados/whatsapp:/app/dbdata' && ok "a sessão do WhatsApp fica em dados/ (dentro da cota)" || falha "a sessão do WhatsApp fica em dados/"
+! arquivo_tem_linha "$C" '^volumes:' && ok "nenhum volume nomeado: tudo do cliente fica em dados/" || falha "nenhum volume nomeado: tudo do cliente fica em dados/"
+if python3 -c 'import yaml' 2>/dev/null; then
+  confere "o meeting-bot só está na rede interna meeting-media, sem porta" python3 -c '
+import sys, yaml
+c = yaml.safe_load(open(sys.argv[1]))
+s, n = c["services"], c["networks"]
+assert s["meeting-bot"]["networks"] == ["meeting-media"] and n["meeting-media"]["internal"] is True
+assert set(s["meeting-egress"]["networks"]) == {"cliente", "meeting-media"}
+for nome in ("whatsapp-db", "whatsapp"): assert s[nome]["networks"] == ["cliente"]
+for nome, v in s.items():
+    assert nome == "agentes" or "ports" not in v, nome
+    assert nome == "whatsapp-db" or ("mem_limit" in v and v["mem_limit"] == v["memswap_limit"]), nome
+    assert "cpus" in v, nome
+' "$C"
+fi
 if python3 -c 'import yaml' 2>/dev/null; then
   for y in "$SWAS/compose.cliente.yml" "$SWAS/caddy/compose.yml"; do
     confere "YAML válido: ${y#"$REPO"/}" python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$y"
@@ -280,6 +311,7 @@ P=$DOUG_CLIENTES_DIR/064-padaria-aurora
 confere "criou compose.yml igual ao modelo" cmp -s "$SWAS/compose.cliente.yml" "$P/compose.yml"
 confere "criou dados/postgres" test -d "$P/dados/postgres"
 confere "criou dados/files" test -d "$P/dados/files"
+confere "criou dados/whatsapp" test -d "$P/dados/whatsapp"
 [[ -f $P/.env ]] && ok "criou o .env" || falha "criou o .env"
 [[ $(stat -c %a "$P/.env") == 600 ]] && ok ".env fica com chmod 600" || falha ".env fica com chmod 600"
 arquivo_contem "$P/.env" "DOUG_CLIENT_CODE=064" && ok ".env tem o código" || falha ".env tem o código"
@@ -464,7 +496,9 @@ arquivo_tem_linha "$MODELO" '^TRUSTED_PROXIES=__REDE__\.0/24$' && ok "TRUSTED_PR
 ! arquivo_contem "$MODELO" '172.16.0.0/12' && ! arquivo_tem_linha "$MODELO" '^TRUSTED_PROXIES=.*10\.64\.0\.0/10' && ok "o modelo não confia em todo o pool do Docker" || falha "o modelo não confia em todo o pool do Docker"
 arquivo_tem_linha "$SWAS/compose.cliente.yml" 'user: "\$\{DOUG_UID:\?[^}]*\}:\$\{DOUG_UID\}"' && ok "o compose roda o servidor com o uid do cliente (DOUG_UID)" || falha "o compose roda o servidor com o uid do cliente (DOUG_UID)"
 arquivo_contem "$SWAS/compose.cliente.yml" 'subnet: "${DOUG_REDE' && arquivo_contem "$SWAS/compose.cliente.yml" '.0/24"' && ok "o compose fixa a sub-rede do cliente (ipam, DOUG_REDE)" || falha "o compose fixa a sub-rede do cliente (ipam, DOUG_REDE)"
-[[ $(grep -c 'max-size: "10m"\|logging: \*logs' "$SWAS/compose.cliente.yml") == 2 ]] && ok "o compose limita o log dos dois serviços (max-size)" || falha "o compose limita o log dos dois serviços (max-size)"
+# Um serviço por linha: o postgres define a âncora (max-size), os outros cinco a usam.
+servicos_compose=$(grep -cE '^  [a-z-]+:$' <(sed -n '/^services:/,/^networks:/p' "$SWAS/compose.cliente.yml"))
+[[ $servicos_compose == 6 && $(grep -c 'max-size: "10m"\|logging: \*logs' "$SWAS/compose.cliente.yml") == "$servicos_compose" ]] && ok "o compose limita o log de todos os $servicos_compose serviços (max-size)" || falha "o compose limita o log de todos os serviços (max-size)" "$servicos_compose serviços"
 arquivo_contem "$SWAS/caddy/Caddyfile" 'admin unix//run/caddy-admin/admin.sock' && ! arquivo_contem "$SWAS/caddy/Caddyfile" 'localhost:2019' && ok "o admin do Caddy é um socket Unix, não uma porta" || falha "o admin do Caddy é um socket Unix, não uma porta"
 arquivo_contem "$SWAS/caddy/compose.yml" 'caddy-admin:/run/caddy-admin' && ok "o socket fica num volume do Docker" || falha "o socket fica num volume do Docker"
 if [[ -n $REAL_DOCKER ]] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
@@ -581,6 +615,7 @@ sem_escrita_de_outros() { (( (8#$(modo "$1") & 8#022) == 0 )); }
 [[ $(modo "$P") == 711 ]] && ok "a pasta do cliente fica 711" || falha "a pasta do cliente fica 711" "$(modo "$P")"
 [[ $(modo "$P/dados") == 711 ]] && ok "dados/ fica 711" || falha "dados/ fica 711" "$(modo "$P/dados")"
 [[ $(modo "$P/dados/files") == 700 ]] && ok "dados/files fica 700" || falha "dados/files fica 700" "$(modo "$P/dados/files")"
+[[ $(modo "$P/dados/whatsapp") == 700 ]] && ok "dados/whatsapp fica 700" || falha "dados/whatsapp fica 700" "$(modo "$P/dados/whatsapp")"
 [[ $(modo "$P/.env") == 600 ]] && ok ".env fica 600" || falha ".env fica 600"
 sem_escrita_de_outros "$P/compose.yml" && sem_escrita_de_outros "$P/.env" && sem_escrita_de_outros "$P" && ok "pasta, compose.yml e .env sem escrita para grupo nem outros" || falha "pasta, compose.yml e .env sem escrita para grupo nem outros"
 if ((EUID == 0)); then

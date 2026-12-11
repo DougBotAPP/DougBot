@@ -283,6 +283,43 @@ describe("a teammate's settings, on the right hand's card", () => {
     expect(card("Mudar as configurações da Ada").textContent).toContain("Só admins mudam o modelo de um agente");
   });
 
+  test("several rows the person may decide: Aplicar todos applies each, Descartar todos refuses each", async () => {
+    const two = (state: FakeState) => {
+      withCard(state, settingsRow());
+      const atlas = settingsRow({
+        id: "set-2",
+        agentId: ATLAS_ID,
+        target: { type: "agent_settings", agentId: ATLAS_ID },
+        settings: [{ field: "model", from: "claude-sonnet-5-5", to: "claude-haiku-5-5" }],
+      });
+      state.proposals.push(atlas);
+      const m = state.messages.find((x) => x.id === "m-set");
+      if (m)
+        m.meta = { actionCard: { kind: "settings_proposal", forUserId: "u-walter", proposalIds: ["set-1", "set-2"] } };
+      return state;
+    };
+    const { state } = await go(two(seedState()));
+    await click(screen().getByRole("button", { name: "Aplicar todos" }));
+    expect(state.calls.filter((x) => x.method === "proposals.accept").map((x) => x.args[1])).toEqual([
+      "set-1",
+      "set-2",
+    ]);
+    // Decided, the bar goes: nothing left for it.
+    expect(screen().queryByRole("button", { name: "Aplicar todos" })).toBeNull();
+    cleanup();
+    const again = await go(two(seedState()));
+    await click(screen().getByRole("button", { name: "Descartar todos" }));
+    expect(again.state.calls.filter((x) => x.method === "proposals.refuse").map((x) => x.args[1])).toEqual([
+      "set-1",
+      "set-2",
+    ]);
+  });
+
+  test("one row alone has no Aplicar todos", async () => {
+    await go(withCard(seedState(), settingsRow()));
+    expect(screen().queryByRole("button", { name: "Aplicar todos" })).toBeNull();
+  });
+
   test("out of date: nothing to apply, and Refazer asks the right hand again", async () => {
     const { state } = await go(withCard(seedState(), settingsRow({ stale: true })));
     const c = card("Mudar as configurações da Ada");

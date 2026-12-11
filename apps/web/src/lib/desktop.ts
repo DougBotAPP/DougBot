@@ -21,6 +21,8 @@ const NOTICE_KINDS = [
   "approval",
   "mission_stopped",
   "routine_failed",
+  // What a routine was asked to tell its creator (doug-0165, addendum 2026-12-11): pushed to the phone too.
+  "routine_finished",
   "run_failed",
   "routine_paused",
   "browser_handoff",

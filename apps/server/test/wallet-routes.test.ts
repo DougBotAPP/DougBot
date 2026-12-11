@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeZimMedia, createZimMediaOver, type FakeZimMedia, type ZimMedia } from "@dougbot/adapters";
-import { forgetMediaCatalog } from "@dougbot/engine";
+import { forgetMediaCatalog, WALLET_SERVICES } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 // Doug Wallet's routes in the app (docs/adr/doug-0135-doug-wallet.md §9): the page any member reads, the switches of
@@ -49,7 +49,8 @@ test("the page, the switch and the history, each with its permission", async () 
     services: { id: string; served: boolean; on: boolean; paidBy: string }[];
   };
   expect(view).toMatchObject({ mode: "direct", balance: 300, canTopUp: true, editable: true });
-  expect(view.services.map((s) => s.id)).toHaveLength(12);
+  // Every service the wallet knows, in its order: a new one shows here with no count to update.
+  expect(view.services.map((s) => s.id)).toEqual([...WALLET_SERVICES]);
   expect(view.services.find((s) => s.id === "media")).toMatchObject({ served: true, on: true, paidBy: "wallet" });
 
   const member = await joinByInvitation(t, owner, orgId, "member@example.com");

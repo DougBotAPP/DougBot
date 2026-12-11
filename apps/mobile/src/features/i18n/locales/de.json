@@ -3,6 +3,9 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "send": "Senden"
   },
+  "agentMail": {
+    "drafts": "Entwürfe"
+  },
   "carplay": {
     "state": {
       "connecting": "Ruft an",

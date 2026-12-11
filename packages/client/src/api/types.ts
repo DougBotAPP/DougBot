@@ -1555,7 +1555,7 @@ export type CostlyDecision = "go" | "not_now" | "never" | "always";
 export type SuggestedAi =
   | {
       kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
       machineId: string;
       accountId: string;
       label: string;
@@ -2469,13 +2469,13 @@ export type ChannelEvent =
   | { type: "message.unpinned"; channelId: string; messageId: string }
   /**
    * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`: the
-   * screen empties to it) or the session it closed was compacted (`summarized`).
+   * screen empties to it), the session it closed was compacted (`summarized`) or someone named a tab (`renamed`).
    */
   | {
       type: "conversation.session";
       channelId: string;
       sessionId: string;
-      change: "started" | "summarized";
+      change: "started" | "summarized" | "renamed";
       startedByUserId?: string;
     }
   /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */
@@ -3453,10 +3453,10 @@ export type ProposalSettingField =
   | "delete";
 
 /**
- * One line of a settings card: `model` a model id; `ai_account` `{ brain, accountId }`; `budget` nano-USD a month or
- * null (the workspace's default); `owner` a user id; `audience` `{ mode, userIds, roleIds }`; `channel_add` /
- * `channel_remove` / `reply_mode` its seat in `channelId` (null: not in it, else whether it answers without a
- * mention); `skill` whether it has the skill in `skillId` on (its name in `label.to`); `name` its name; `look`
+ * One line of a settings card: `model` a model id; `ai_account` `{ brain, accountId, model? }` (null `accountId`: the
+ * API); `budget` nano-USD a month or null (the workspace's default); `owner` a user id; `audience`
+ * `{ mode, userIds, roleIds }`; `channel_add` / `channel_remove` / `reply_mode` its seat in `channelId` (null: not in
+ * it, else whether it answers without a mention); `skill` whether it has the skill in `skillId` on (its name in `label.to`); `name` its name; `look`
  * `{ color, eyes, accessory }`; `reports_to` an agent id or null (Responde a); `group` its department's name or
  * null; `archive` true. `label`: the server's names for ids.
  */
@@ -6539,7 +6539,15 @@ export interface MachinePause {
 }
 
 /** A tool the person turns on or off on the machine. */
-export type MachineToolName = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "commands";
+export type MachineToolName =
+  | "claude"
+  | "codex"
+  | "cursor"
+  | "opencode"
+  | "grok"
+  | "antigravity"
+  | "devin"
+  | "commands";
 
 /** A folder allowed on the machine and the agents (ids) that may use it; empty: allowed, no agent yet. */
 export interface MachineFolderGrant {
@@ -6554,7 +6562,7 @@ export interface MachineAccess {
    * `browser` (ADR 0040): the agent browser; absent on runners before protocol 12 (off). `desktop` and
    * `terminal` (ADR 0058): the agents' desktops and terminals; absent before protocol 18 (off).
    */
-  tools: Record<Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity">, boolean> & {
+  tools: Record<Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity" | "devin">, boolean> & {
     /** Protocol 36 (ADR 0114): Cursor's CLI; absent on older runners, where it follows Codex's. */
     cursor?: boolean;
     /** Protocol 39 (ADR 0132): OpenCode's CLI; absent on older runners, where it follows Codex's. */
@@ -6563,6 +6571,8 @@ export interface MachineAccess {
     grok?: boolean;
     /** Protocol 44 (ADR 0143): the Antigravity CLI; absent on older runners, where it follows Codex's. */
     antigravity?: boolean;
+    /** Protocol 85 (ADR doug-0170): the Devin CLI; absent on older runners, where it follows Codex's. */
+    devin?: boolean;
     browser?: boolean;
     desktop?: boolean;
     terminal?: boolean;
@@ -6622,7 +6632,7 @@ export interface DesktopRelease {
 }
 
 /** A computer brain that runs on a connected machine. */
-export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** An agent waiting for an offline computer, and what it has waiting. */
 export interface OutageAgent {
@@ -7599,7 +7609,7 @@ export interface MissionSettings {
 }
 
 /** "Quem pensa" (ADR 0032): the API, or Claude Code / Codex on the agent's computer with a person's plan. */
-export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** Why a computer brain can't be chosen now. */
 export type BrainUnavailable =
@@ -7643,6 +7653,38 @@ export interface BrainMachine {
   name: string;
   online: boolean;
   options: BrainOption[];
+}
+
+export type MachineAccountRole = "queue" | "isolated" | "paused";
+export type AccountRunOrigin = "chat" | "routine" | "handoff";
+
+export interface MachineAccountPolicy {
+  maxWindowPercent?: number | null;
+  allowedOrigins?: AccountRunOrigin[] | null;
+  allowedModels?: string[] | null;
+  allowedAgentIds?: string[] | null;
+}
+
+export interface ContextBrainSetting {
+  brain: BrainKind;
+  model: string | null;
+  account: string | null;
+  effort: BrainEffortSetting | null;
+  credentialId?: string | null;
+}
+
+export interface AgentBrainChainStep {
+  accountId: string;
+  model?: string | null;
+  effort?: BrainEffortSetting | null;
+}
+
+export interface AgentBrainChain {
+  mode: "queue" | "pinned" | "custom";
+  followPrimary?: boolean;
+  steps?: AgentBrainChainStep[];
+  end?: "stop" | "api";
+  apiFallback?: { model: string; credentialId?: string | null } | null;
 }
 
 /** `GET …/agents/{id}/brain` (its owner or an admin; the team's right hand's `mine`, anyone). */
@@ -7711,6 +7753,9 @@ export interface AgentBrain {
   lackedModels?: string[];
   /** The workspace's live API keys, id and provider only: what its owner may move it onto (absent: an older server). */
   keys?: { id: string; provider: string }[];
+  routineBrain?: ContextBrainSetting | null;
+  handoffBrain?: ContextBrainSetting | null;
+  brainChain?: AgentBrainChain | null;
 }
 
 /** The team's right hand's AIs: the viewer's own, or the workspace's (admins). */
@@ -7723,7 +7768,7 @@ export type BrainEffortSetting = BrainEffort | "auto";
 
 export type BrainSpeed = "standard" | "fast";
 
-export type MachineAccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type MachineAccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** ADR 0041 §3, ADR 0059: a Claude Code or Codex account signed in on a connected computer (metadata only). */
 export interface MachineAccount {
@@ -7766,6 +7811,12 @@ export interface MachineAccount {
   useOrder?: number | null;
   /** How hard it thinks while it stands in for another account, its owner's eyes only; null: automatic (absent: an older server). */
   standInEffort?: BrainEffort | null;
+  /** Explicit model run while standing in for another account, its owner's eyes only; null: automatic. */
+  standInModel?: string | null;
+  /** Role in the owner's account pool (`queue`, `isolated`, or `paused`). */
+  accountRole?: MachineAccountRole;
+  /** Per-account guardrails (`maxWindowPercent`, `allowedOrigins`, `allowedModels`, `allowedAgentIds`), owner-only. */
+  policy?: MachineAccountPolicy | null;
   /**
    * A run at another account's limit may go on with it: Claude Code's or Codex's own sign-in (never a key), shared
    * between agents and signed in (absent: an older server).
@@ -7831,6 +7882,7 @@ export interface AiComputer {
     opencode?: boolean;
     grok?: boolean;
     antigravity?: boolean;
+    devin?: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there (absent: an older server). */
@@ -7843,6 +7895,7 @@ export interface AiComputer {
     opencode?: boolean;
     grok?: boolean;
     antigravity?: boolean;
+    devin?: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the viewer connected (absent: a server
@@ -7897,6 +7950,82 @@ export interface AgentBrainInput {
   speed?: BrainSpeed;
   /** 200K, 400K or 1M tokens; null = the model's window; omitted = keep. */
   contextTokens?: number | null;
+  routineBrain?: ContextBrainSetting | null;
+  handoffBrain?: ContextBrainSetting | null;
+  brainChain?: AgentBrainChain | null;
+}
+
+export interface AiCockpitAgent {
+  agentId: string;
+  name: string;
+  handle: string;
+  role: string;
+  rightHand: boolean;
+  canEdit: boolean;
+  canUsePlans: boolean;
+  ownSignIn: boolean;
+  onlyOwner: boolean;
+  brain: BrainKind;
+  model: string | null;
+  effectiveModel: string | null;
+  apiModel: string;
+  credentialId: string | null;
+  computer: { machineId: string; name: string; online: boolean } | null;
+  options: BrainOption[];
+  account: string | null;
+  accountPinned: boolean;
+  effort: BrainEffortSetting | null;
+  speed: BrainSpeed;
+  contextTokens: number | null;
+  routineBrain: ContextBrainSetting | null;
+  handoffBrain: ContextBrainSetting | null;
+  brainChain: AgentBrainChain | null;
+  routineCount: number;
+  routineOverrideCount: number;
+}
+
+export interface AiCockpit {
+  accounts: (MachineAccount & { machineId: string; computer: string })[];
+  computers: AiAccounts["computers"];
+  keys: { id: string; provider: string; label: string }[];
+  lackedModels: string[];
+  agents: AiCockpitAgent[];
+  machines: BrainMachine[];
+}
+
+export interface AccountPolicyInput {
+  accountRole?: MachineAccountRole;
+  makePrimary?: boolean;
+  standInEffort?: BrainEffort | null;
+  standInModel?: string | null;
+  policy?: MachineAccountPolicy | null;
+}
+
+export interface AiCockpitBatchInput {
+  agentIds: string[];
+  patch: {
+    chat?: {
+      brain?: BrainKind;
+      model?: string | null;
+      apiModel?: string;
+      credentialId?: string | null;
+      account?: string | null;
+      moveAccount?: boolean;
+      effort?: BrainEffortSetting | null;
+      speed?: BrainSpeed;
+      onlyOwner?: boolean;
+    };
+    routineBrain?: ContextBrainSetting | null;
+    handoffBrain?: ContextBrainSetting | null;
+    brainChain?: AgentBrainChain | null;
+    contextTokens?: number | null;
+    onlyOwner?: boolean;
+  };
+}
+
+export interface AiCockpitBatchResult {
+  updatedIds: string[];
+  skipped: { agentId: string; reason: string }[];
 }
 
 /** One agent's "Quem pensa" as a value, to use on other agents (ADR 0094, `POST …/agent-setup`). */
@@ -9470,6 +9599,100 @@ export interface TaskDelegation {
 }
 
 /** One task in the task manager (`GET …/task-manager`, ADR 0128): a run still on. No cost. */
+/** One model's part of a conversation's, a task's or a section's use (`GET …/usage/conversation`). */
+export interface UsageModelShare {
+  model: string;
+  provider: string;
+  /** Its tokens came from a plan; `costUsd`, when shown, is the list price, not a charge. */
+  plan: boolean;
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** Null: not shown to this viewer, or the model has no known price. */
+  costUsd: number | null;
+  /** US$ per million tokens, when known and money is shown. */
+  price: { input: number; output: number } | null;
+}
+
+/**
+ * What model calls used: tokens always, and money only for who may see it (`view_usage`). No usage: `tokens` 0, and
+ * the apps draw nothing.
+ */
+export interface UsageSummary {
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** Null: no money for this viewer, no model had a price, or one model had none (show tokens only). */
+  costUsd: number | null;
+  /** The amount is list price, not a charge (a plan paid for the tokens). */
+  estimated: boolean;
+  calls: number;
+  models: UsageModelShare[];
+}
+
+/** One agent run and what its model calls used, the four kinds of token apart (`GET …/usage/runs`, ADR 0063). */
+export interface RunUsage {
+  runId: string;
+  agentId: string;
+  agentName: string;
+  agentHandle: string;
+  status: string;
+  background: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+  /** Null: the reader may not see where it ran (only its numbers). */
+  place: { channelId: string; kind: string; name: string | null } | null;
+  /** The task it worked on, when the reader sees it. */
+  task: { id: string; number: number; title: string } | null;
+  /** The reader sees only its agent, its time and its numbers. */
+  hidden: boolean;
+  toolCalls: number;
+  usage: UsageSummary;
+}
+
+export interface RunUsageList {
+  from: string;
+  to: string;
+  /** More runs matched than asked for: the newest are listed. */
+  truncated: boolean;
+  /** Amounts are shown to this reader. */
+  money: boolean;
+  runs: RunUsage[];
+}
+
+/** One run's steps (`GET …/usage/runs/{runId}`): each model call's tokens and each tool it called. */
+export interface RunUsageDetail {
+  run: RunUsage;
+  calls: {
+    at: string;
+    turn: number | null;
+    model: string | null;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+  }[];
+  tools: { name: string; calls: number; errors: number; images: number; resultChars: number }[];
+}
+
+/** A period and an agent of the runs' usage. */
+export interface RunUsageQuery {
+  from: string;
+  to: string;
+  agentId?: string;
+}
+
+/** One bot in a conversation and what it used over the last seven days, all its conversations (`GET …/usage/bots`). */
+export interface BotUsage {
+  agentId: string;
+  name: string;
+  usage: UsageSummary;
+}
+
 export interface ManagedTask {
   runId: string;
   agentId: string;
@@ -9537,6 +9760,8 @@ export interface ManagedTask {
     /** With `outage`: it waits on a spent AI quota, with when it renews if known. */
     quota?: { until?: string };
   } | null;
+  /** What its model calls used so far: tokens, and the cost only for who may see money. Absent: no call. */
+  usage?: UsageSummary;
 }
 
 /** What a task waits on, in the words the apps need to say why. */
@@ -9588,6 +9813,8 @@ export interface EndedTask {
   finishedAt: string;
   /** Stopped by a person: who, and the agent that stopped it at their word (the right hand). */
   stoppedBy: { userId: string; name: string; agentId?: string } | null;
+  /** What its model calls used: tokens, and the cost only for who may see money. Absent: no call. */
+  usage?: UsageSummary;
 }
 
 /** A task's steps (`GET …/task-manager/{runId}/steps`): the chat chip's fields per call, how each ended. */
@@ -11314,7 +11541,7 @@ export interface LiveVoice {
    * Gemini Live where the server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on, the
    * workspace's Gemini key, the server's, or none. Null or absent: not offered here.
    */
-  gemini?: { paidBy: "own" | "platform" | "none" } | null;
+  gemini?: { paidBy: "own" | "platform" | "wallet" | "none" } | null;
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;

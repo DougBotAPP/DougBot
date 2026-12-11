@@ -75,6 +75,8 @@ export const STORAGE_KEYS = {
   sidebarCollapsed: "agentes.sidebar.collapsed",
   /** Prefix (`.lab` or `.classic`): the sidebar's width in px the person dragged it to (desktop widths). */
   sidebarWidth: "agentes.sidebar.width",
+  /** The width in px the person dragged the pane beside a conversation to (an agent's side, a docked thread). */
+  rightPaneWidth: "dougbot.rightPaneWidth",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed a channel's members column there. */
@@ -112,6 +114,10 @@ export const STORAGE_KEYS = {
   newAgentDraft: "agentes.newAgent.draft",
   /** In `sessionStore`: the last page this tab showed outside a flow, where the flow's exits go (lib/return-to.ts). */
   flowReturn: "agentes.flow.return",
+  /** In `sessionStore`: the last page this tab showed outside the settings, where their "Voltar" goes (lib/settings-return.ts). */
+  settingsReturn: "agentes.settings.return",
+  /** In `sessionStore`: the furthest entry this tab's history reached, so the title bar's › knows it can go on. */
+  historyTop: "agentes.history.top",
   /** In `sessionStore`: my messages waiting for the connection (the shared `outbox`), kept through a reload. */
   outbox: "agentes.outbox",
   /** In `sessionStore`: this tab is loading again as another of the browser's accounts (lib/accounts.ts, ADR 0183). */
@@ -156,6 +162,11 @@ export const STORAGE_KEYS = {
    * `@dougbot/client/lib/composer-drafts`), forgotten on sign-out.
    */
   composerDrafts: "agentes.drafts",
+  /**
+   * Prefix (`.<user id>.<org id>`): the session tabs that person keeps open in each conversation there (JSON
+   * `{ [channelId]: rootKey[] }`, the latest 60 conversations; docs/adr/doug-0056-conversation-sessions.md).
+   */
+  sessionTabs: "agentes.session.tabs",
   /** The newest app version the "new app for your Mac" line was hidden for, in the older Mac app. */
   macAppNoticeHidden: "dougbot.macAppNoticeHidden",
 } as const;

@@ -172,6 +172,7 @@ import type {
   RondaSchedule,
   RondaSources,
   RowHolders,
+  RunUsageQuery,
   S3Input,
   SetUsageCapsInput,
   SetupStep,
@@ -6358,6 +6359,117 @@ export function useTaskManager(
     enabled: (options.enabled ?? true) && Boolean(api.working?.taskManager),
     staleTime: 1_000,
     refetchInterval: options.pollMs ?? TASK_MANAGER_POLL_MS,
+  });
+}
+
+/**
+ * What a conversation's model calls used (tokens, and money for who may see it): a thread's or a channel's top-level
+ * ones. Asked again every `pollMs` while shown; no data (or 0 tokens) is what the apps draw nothing for.
+ */
+/** Usage run by run in a period (ADR 0063 addendum 2026-12-11). */
+export function useRunsUsage(orgId: string, query: RunUsageQuery, options: { enabled?: boolean } = {}) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.runsUsage(orgId, query),
+    queryFn: () => {
+      const read = api.orgs.usageRuns;
+      if (!read) throw new Error("This server has no usage by run yet");
+      return read(orgId, query);
+    },
+    enabled: (options.enabled ?? true) && Boolean(orgId) && Boolean(api.orgs.usageRuns),
+  });
+}
+
+/** One run's steps: each model call's tokens and each tool it called. */
+export function useRunUsage(orgId: string, runId: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.runUsage(orgId, runId ?? ""),
+    queryFn: () => {
+      const read = api.orgs.usageRun;
+      if (!read || !runId) throw new Error("This server has no usage by run yet");
+      return read(orgId, runId);
+    },
+    enabled: Boolean(orgId) && Boolean(runId) && Boolean(api.orgs.usageRun),
+  });
+}
+
+export function useConversationUsage(
+  orgId: string,
+  channelId: string,
+  threadId?: string | null,
+  options: { enabled?: boolean; pollMs?: number | false } = {},
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.conversationUsage(orgId, channelId, threadId),
+    queryFn: () => {
+      const usage = api.orgs.usageConversation;
+      if (!usage) throw new Error("This server has no conversation usage yet");
+      return usage(orgId, channelId, threadId ?? undefined);
+    },
+    enabled: (options.enabled ?? true) && Boolean(channelId) && Boolean(api.orgs.usageConversation),
+    staleTime: 15_000,
+    refetchInterval: options.pollMs ?? 30_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Each bot in a conversation and what it used over the last seven days, all its conversations: the accumulated
+ * amount that belongs to the bot. One read when "Sessões anteriores" opens.
+ */
+export function useBotsUsage(orgId: string, channelId: string, options: { enabled?: boolean } = {}) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.botsUsage(orgId, channelId),
+    queryFn: () => {
+      const usage = api.orgs.usageBots;
+      if (!usage) throw new Error("This server has no bot usage yet");
+      return usage(orgId, channelId);
+    },
+    enabled: (options.enabled ?? true) && Boolean(channelId) && Boolean(api.orgs.usageBots),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Each sidebar section's use today (ADR 0063 addendum): one read for the whole sidebar, refreshed every minute. */
+export function useSectionUsage(orgId: string, options: { enabled?: boolean; pollMs?: number | false } = {}) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.sectionUsage(orgId),
+    queryFn: () => {
+      const usage = api.orgs.usageSections;
+      if (!usage) throw new Error("This server has no section usage yet");
+      return usage(orgId);
+    },
+    enabled: (options.enabled ?? true) && Boolean(api.orgs.usageSections),
+    staleTime: 45_000,
+    refetchInterval: options.pollMs ?? 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** The lab sidebar's sections (folders and sectors), each as its conversations' channels: one read for the list. */
+export function useSidebarUsage(
+  orgId: string,
+  sections: { key: string; channelIds: string[] }[],
+  options: { enabled?: boolean; pollMs?: number | false } = {},
+) {
+  const api = useApi();
+  const signature = sections.map((s) => `${s.key}:${[...s.channelIds].sort().join(",")}`).join("|");
+  return useQuery({
+    queryKey: keys.sidebarUsage(orgId, signature),
+    queryFn: () => {
+      const usage = api.orgs.usageSidebar;
+      if (!usage) throw new Error("This server has no sidebar usage yet");
+      return usage(orgId, sections);
+    },
+    enabled: (options.enabled ?? true) && sections.length > 0 && Boolean(api.orgs.usageSidebar),
+    staleTime: 45_000,
+    refetchInterval: options.pollMs ?? 60_000,
+    refetchOnWindowFocus: false,
   });
 }
 

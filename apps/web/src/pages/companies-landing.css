@@ -285,6 +285,12 @@ html:has(.cl) {
     display: none;
   }
 }
+/* The Marketplace leaves the bar before "Entrar" runs out of room; the footer keeps it. */
+@media (max-width: 480px) {
+  .cl-bar .cl-bar__market {
+    display: none;
+  }
+}
 /* GitHub: the mark and the name, the mark alone once the bar is short of room. */
 @media (max-width: 1080px) {
   .cl-bar__gh-name {

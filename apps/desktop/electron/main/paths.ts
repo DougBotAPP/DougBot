@@ -144,12 +144,20 @@ export function nativeBundleDir(): string {
   return s.resources ?? join(s.appRoot, "resources", "native");
 }
 
-/** `agentes-runner` (with `.exe` on Windows) among the app's programs; null when this build doesn't carry it. */
-export function runnerBinary(): string | null {
-  const name = `agentes-runner${current().platform === "win32" ? ".exe" : ""}`;
-  const path = join(binDir(), name);
+/** `name` (with `.exe` on Windows) among the app's programs; null when this build doesn't carry it. */
+function shippedBinary(name: string): string | null {
+  const path = join(binDir(), `${name}${current().platform === "win32" ? ".exe" : ""}`);
   return existsSync(path) ? path : null;
 }
+
+/** `agentes-runner` (with `.exe` on Windows) among the app's programs; null when this build doesn't carry it. */
+export const runnerBinary = (): string | null => shippedBinary("agentes-runner");
+
+/** `agent-browser`, the Doug's browser on the server here (docs/adr/doug-0062-doug-server-browser.md), when it ships. */
+export const agentBrowserBinary = (): string | null => shippedBinary("agent-browser");
+
+/** `firecrawl-local` (docs/adr/doug-0113-firecrawl-local.md), when this build carries it. */
+export const firecrawlLocalBinary = (): string | null => shippedBinary("firecrawl-local");
 
 /** The OS name as Rust named it, which the pages read (`app_info`). */
 export function osName(): "macos" | "windows" | "linux" {

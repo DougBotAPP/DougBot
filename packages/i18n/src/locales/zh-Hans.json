@@ -45,6 +45,8 @@
     "appUpdateProgressSize": "正在下载 · {{size}} MB",
     "appUpdateReopening": "正在重新打开 DougBot…",
     "appUpdateFailed": "更新未能下载。请检查网络后重试。",
+    "appUpdateInstallFailed": "无法在这里安装更新。请从网站下载新版本。",
+    "appUpdateDownload": "从网站下载",
     "copy": "复制",
     "copied": "已复制",
     "code": "代码",
@@ -152,7 +154,7 @@
       "closedNoSignUp": "此应用不在 {{server}} 上创建账号。在你自己的服务器上，DougBot 免费。",
       "ownServer": "登录我的服务器",
       "getServer": "免费安装我自己的",
-      "closedRefused": "这个邮箱在这里还没有账号。请已经和你一起使用 DougBot 的人邀请你。",
+      "closedRefused": "这个邮箱在这里还没有账号。如果你的 DougBot 在另一个地址，请在那里登录。如果不是，请向已经和你一起使用 DougBot 的人要一个邀请。",
       "expired": "这个邀请已过期。",
       "expiredLead": "请向 {{email}} 索取新邀请。",
       "expiredLeadAsk": "请向邀请你的人索取新邀请。",
@@ -400,6 +402,7 @@
     "collapseNav": "收起侧边栏",
     "expandNav": "展开侧边栏",
     "resizeNav": "调整侧边栏宽度",
+    "resizePanel": "调整面板宽度",
     "searchWorkspace": "搜索工作区",
     "summary_other": "{{people}} 位成员 · {{agents}} 个智能体",
     "waiting": "等你处理",
@@ -962,6 +965,10 @@
     "sessionNewWith": "与 {{name}} 的新会话",
     "sessionAlreadyNew": "这个会话已经是新的",
     "sessionClose": "关闭此会话并返回上一个会话",
+    "sessionCloseTab": "关闭标签页",
+    "sessionRename": "重命名标签页",
+    "sessionRenameLabel": "标签页名称",
+    "sessionsTabs": "会话",
     "sessions": "其他会话",
     "sessionUntitled": "无标题会话",
     "sessionFirst": "对话",
@@ -1461,7 +1468,6 @@
       },
       "resetsAt": "{{time}} 重置",
       "resetsOn": "{{day}} {{time}} 重置",
-      "allModels": "所有模型",
       "onlyModels": "仅 {{name}}",
       "limited": "已达限额",
       "limitedUntil": "已达限额，直到 {{when}}",
@@ -1537,6 +1543,7 @@
       "cursor": "Cursor",
       "grok": "Grok",
       "antigravity": "Gemini",
+      "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
         "keys": "在电脑上更新 DougBot，即可使用套餐密钥"
@@ -1578,6 +1585,8 @@
       "rename": "重命名",
       "signInAgain": "重新登录",
       "newKey": "更换密钥",
+      "recheck": "重新检查",
+      "rechecked": "正在重新检查 {{label}}。",
       "copies_other": "这个账号还有 {{count}} 个登录，没有任何智能体使用。",
       "removeCopies": "移除",
       "copiesRemoved_other": "已移除 {{count}} 个未使用的登录。",
@@ -2447,6 +2456,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Google 的语音，使用此工作区的 Gemini 密钥。按 token 计入每个智能体的预算。",
       "geminiPlatform": "Google 的语音，使用本次安装自己的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiWallet": "通过 DougBot 使用 Google 的语音，用 Doug Wallet 的额度支付。",
       "geminiNoKey": "Gemini Live 需要 Gemini 密钥。请添加一个，或选择其他语音。",
       "geminiAddKey": "添加 Gemini 密钥",
       "geminiPhone": "Gemini Live 可在网页和桌面应用中通话。在手机上，有对应密钥时通话使用 GPT-Live。",
@@ -3623,6 +3633,7 @@
       "cursor": "这台电脑上的 Cursor 未登录。请在 {{name}} 的页面上连接 Cursor 账号。",
       "grok": "这台电脑上的 Grok 未登录。请在 {{name}} 的页面上连接 Grok 账号。",
       "antigravity": "这台电脑上的 Gemini 未登录。请在 {{name}} 的页面上连接 Gemini 账号。",
+      "devin": "这台电脑上的 Devin 未登录。请在 {{name}} 的页面上连接 Devin 账号。",
       "opencode": "OpenCode 无法在这台电脑上思考。请在 {{name}} 的页面连接一个 OpenCode 密钥。"
     },
     "card": {
@@ -5109,6 +5120,14 @@
         "name": "地点",
         "line": "地图上的地址和商家"
       },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "通话中的 Google 语音"
+      },
+      "phone-call": {
+        "name": "电话呼叫",
+        "line": "Doug 拨打人们的电话"
+      },
       "other": {
         "name": "其他",
         "line": "钱包的其他用途"
@@ -5806,10 +5825,13 @@
       "workspaceHelp": "没有自己套餐的人通过这个 AI 与{{name}}交谈。",
       "noPlans": "请先在“AI 和用量”中连接套餐，才能在这里使用。",
       "groupMine": "仅对你",
+      "groupMineHelp": "只适用于你和 {{name}} 的对话，不会改变其他人的设置。",
       "groupWorkspace": "对整个工作区",
       "groupAdmins": "仅管理员"
     },
     "computerYours": "这是你在工作区电脑上的专属空间。只有你能查看或控制。",
+    "computerYoursShort": "你自己的空间",
+    "computerNoneShort": "没有电脑",
     "sharedName": "{{name}}(共享)",
     "sharedPlace": "用于频道和自动运行的工作。整个工作区共用这个空间。请不要在这里存放任何私密内容。",
     "computerNoHome": "还没有电脑。等这个工作区有了自己的电脑后，它就会有一台。",
@@ -5830,6 +5852,8 @@
       "dismiss": "放弃",
       "decline": "拒绝",
       "askAdmin": "请管理员处理",
+      "applyAll": "全部应用",
+      "dismissAll": "全部忽略",
       "sentTo": "已发送给 {{names}} · {{when}}",
       "sentToAny": "已发送给决定的人 · {{when}}",
       "appliedBy": "由 {{name}} 应用",
@@ -8000,6 +8024,7 @@
     "guidanceHelp": "{{name}} 决定前会先读这些。可选。",
     "guidancePlaceholder": "例如: 不要重复的智能体\n新智能体只用便宜的模型\n绝不进客户频道",
     "paused": "已暂停: 你本周撤销了它的 3 个决定。随时可以重新打开。",
+    "neverWithoutYou": "绝不绕过你：资金、人员和职位、密钥、邮件、删除。",
     "card": {
       "deciding": "{{name}} 正在代 {{for}} 审阅…",
       "approvedForYou": "由 {{name}} 代你批准",
@@ -8370,6 +8395,7 @@
       "cursor": "连接你的 Cursor 套餐",
       "grok": "连接你的 Grok 套餐",
       "gemini": "连接你的 Gemini 套餐",
+      "devin": "连接你的 Devin 套餐",
       "zen": "连接 OpenCode",
       "api_key": "添加 API 密钥"
     },
@@ -8484,6 +8510,10 @@
         "title": "你的 Grok 套餐",
         "tiers": "SuperGrok、SuperGrok Heavy 或 X Premium+"
       },
+      "devin": {
+        "title": "你的 Devin 套餐",
+        "tiers": "任意 Devin 或 Windsurf 套餐"
+      },
       "gemini": {
         "title": "你的 Gemini 套餐",
         "tiers": "Google AI Pro、Google AI Ultra 或 Gemini Enterprise",
@@ -8591,6 +8621,7 @@
       "cursor": "Cursor 登录的是 {{email}}，而不是 {{account}}。请在 Cursor 页面退出登录后重试。",
       "grok": "Grok 登录的是 {{email}}，而不是 {{account}}。请在 Grok 页面退出登录后重试。",
       "antigravity": "Gemini 登录的是 {{email}}，而不是 {{account}}。请在 Google 页面退出登录后重试。",
+      "devin": "Devin 登录的是 {{email}}，而不是 {{account}}。请在 Devin 页面退出登录后重试。",
       "opencode": "OpenCode 登录的是 {{email}}，不是 {{account}}。请用正确的密钥重试。"
     },
     "useAnyway": "使用 {{email}}",
@@ -10290,6 +10321,77 @@
       "pick": "选择智能体"
     }
   },
+  "aiCockpit": {
+    "title": "AI 套餐与精细控制",
+    "subtitle": "精确设置账号顺序、单账号用量上限，以及每个智能体在不同场景下的模型规则。",
+    "connectAccount": "连接账号",
+    "advancedDialog": "配置向导",
+    "slotsTitle": "您的账号与备用队列",
+    "computerFilter": "电脑",
+    "allComputers": "全部电脑",
+    "primaryBadge": "账号 #1 · 主账号",
+    "reserveBadge": "备用 #{{n}}",
+    "isolatedBadge": "隔离 · 专用",
+    "pausedBadge": "已暂停",
+    "rulesButton": "规则",
+    "moveUp": "在备用队列中上移 {{label}}",
+    "moveDown": "在备用队列中下移 {{label}}",
+    "makePrimary": "设为主账号 #1",
+    "roleLabel": "账号角色",
+    "roleQueue": "加入备用队列",
+    "roleIsolated": "仅限专用",
+    "rolePaused": "在此暂停",
+    "ceilingLabel": "应用内使用上限",
+    "ceilingNone": "100% (无上限)",
+    "ceilingReserved": "上限 {{pct}}% (外部保留 {{reserved}}% 额度)",
+    "ceilingMarker": "上限 {{pct}}%",
+    "originsLabel": "此账号允许的工作场景",
+    "originChat": "人工对话",
+    "originRoutines": "例程与定时任务",
+    "originHandoffs": "智能体交接",
+    "standInModelLabel": "作为备用时使用的模型",
+    "standInEffortLabel": "作为备用时的推理深度",
+    "modelAutoDefault": "自动默认",
+    "onlyOriginsPill": "仅限 {{list}}",
+    "allAgentsLabel": "允许的智能体",
+    "allAgentsValue": "所有智能体",
+    "ladderLabel": "当前切换链路",
+    "ladderStep": "{{pos}} {{slot}} · {{label}}",
+    "ladderEndStop": "队列终点: 等待额度重置",
+    "ladderEmpty": "连接一个账号以建立您的主账号和备用队列。",
+    "policySaved": "账号规则已保存",
+    "matrixTitle": "智能体 × 场景矩阵",
+    "selectAll": "全选可编辑智能体",
+    "selectedCount": "已选 {{count}} 个",
+    "batchApply": "应用到 {{count}} 个",
+    "batchClear": "清除选择",
+    "batchRuleLabel": "账号规则",
+    "batchChatModelLabel": "对话模型",
+    "batchRoutineLabel": "例程 AI",
+    "batchHandoffLabel": "交接 AI",
+    "batchContextLabel": "上下文上限",
+    "batchSaved": "已更新 {{count}} 个智能体",
+    "colAgent": "智能体",
+    "colChain": "账号与备用规则",
+    "colChat": "人工对话",
+    "colRoutines": "例程与定时任务",
+    "colHandoffs": "智能体交接",
+    "ruleFollowPrimary": "队列: 账号 #1 → 备用",
+    "ruleFollowWithApi": "队列 + API ({{model}})",
+    "ruleAccountQueue": "{{label}} → 备用",
+    "ruleAccountPinned": "固定: {{label}}",
+    "ruleApiOnly": "仅使用 API ({{model}})",
+    "endModeLabel": "队列耗尽后",
+    "endModeStop": "严格停止 (等待重置)",
+    "endModeApi": "切换至 API 兜底",
+    "sameAsChat": "与对话相同",
+    "routinesBadge": "{{count}} 个例程",
+    "routinesOverridesNote": "{{count}} 个自定义",
+    "contextMax": "最大窗口",
+    "contextLimitValue": "上限 {{k}}k",
+    "noComputerShort": "未连接电脑",
+    "openCockpit": "打开精细控制面板"
+  },
   "agentPage": {
     "work": {
       "sentenceMember": "用 <brain/> 思考<end>。</end>",
@@ -10477,6 +10579,7 @@
             "cursor": "添加 Cursor 账号",
             "grok": "添加 Grok 账号",
             "antigravity": "添加 Gemini 账号",
+            "devin": "添加 Devin 账号",
             "opencode": "添加 OpenCode 密钥"
           },
           "stepOne": {
@@ -10485,7 +10588,8 @@
             "cursor": "有你套餐的那个账号",
             "grok": "有你套餐的那个账号",
             "antigravity": "有你套餐的 Google 账号",
-            "antigravityEnterprise": "你的 Gemini Enterprise 账号"
+            "antigravityEnterprise": "你的 Gemini Enterprise 账号",
+            "devin": "有你套餐的 Devin 账号"
           },
           "stepOneHint": "账号不对？在那边退出登录后重试。账号只保存在 {{computer}} 上。密码是在 {{brand}} 的页面上输入的。",
           "open": {
@@ -10493,11 +10597,15 @@
             "codex": "使用 ChatGPT 登录",
             "cursor": "使用 Cursor 登录",
             "grok": "使用 Grok 登录",
-            "antigravity": "使用 Google 登录"
+            "antigravity": "使用 Google 登录",
+            "devin": "使用 Devin 登录"
           },
           "opencodeFree": "OpenCode 的免费模型无需密钥。用 OpenCode 控制台的密钥还能使用付费模型。",
           "cursorFinish": "在 Cursor 的页面上登录后，{{computer}} 上的登录会自动完成。",
           "grokFinish": "在 Grok 的页面上登录后，{{computer}} 上的登录会自动完成。",
+          "devinStepTwo": "粘贴 Devin 页面显示的令牌",
+          "devinTokenHint": "它只会发送到你的电脑，由电脑完成登录。",
+          "devinToken": "Devin 令牌",
           "geminiEnterprise": "改用 Gemini Enterprise",
           "geminiPersonal": "改用个人 Google 账号",
           "cursorKey": "改用 Cursor API 密钥",
@@ -10541,6 +10649,7 @@
             "cursor": "Cursor 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Cursor 的页面上退出登录后重试。",
             "grok": "Grok 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Grok 的页面上退出登录后重试。",
             "antigravity": "Gemini 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Google 的页面上退出登录后重试。",
+            "devin": "Devin 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Devin 的页面上退出登录后重试。",
             "opencode": "这个 OpenCode 密钥已作为 {{account}} 连接。"
           },
           "startFailed": "{{computer}} 没有响应，请稍后重试。",
@@ -10744,7 +10853,7 @@
       "lessons": "学到的经验",
       "facts_other": "以及 {{count}} 条事实"
     },
-    "copyHandle": "复制 @{{handle}}",
+    "copyHandle": "复制提及 (@{{handle}})",
     "copied": "已复制 @{{handle}}。",
     "overview": {
       "approvals_other": "{{count}} 个审批请求",
@@ -15321,6 +15430,7 @@
       "cursor": "Cursor 套餐上的 {{model}}",
       "grok": "Grok 套餐上的 {{model}}",
       "gemini": "Gemini 套餐上的 {{model}}",
+      "devin": "Devin 套餐上的 {{model}}",
       "zen": "通过 OpenCode 使用 {{model}}",
       "coding": "{{plan}} 上的 {{model}}",
       "claudeOf": "{{owner}} 的 Claude 套餐上的 {{model}}",
@@ -15328,6 +15438,7 @@
       "cursorOf": "{{owner}} 的 Cursor 套餐上的 {{model}}",
       "grokOf": "{{owner}} 的 Grok 套餐上的 {{model}}",
       "geminiOf": "{{owner}} 的 Gemini 套餐上的 {{model}}",
+      "devinOf": "{{owner}} 的 Devin 套餐上的 {{model}}",
       "zenOf": "通过 {{owner}} 的 OpenCode 使用 {{model}}",
       "codingOf": "{{owner}} 的 {{plan}} 上的 {{model}}",
       "claudeAuto": "Claude 套餐",
@@ -15335,6 +15446,7 @@
       "cursorAuto": "Cursor 套餐",
       "grokAuto": "Grok 套餐",
       "geminiAuto": "Gemini 套餐",
+      "devinAuto": "Devin 套餐",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "{{owner}} 的 Claude 套餐",
@@ -15342,6 +15454,7 @@
       "cursorAutoOf": "{{owner}} 的 Cursor 套餐",
       "grokAutoOf": "{{owner}} 的 Grok 套餐",
       "geminiAutoOf": "{{owner}} 的 Gemini 套餐",
+      "devinAutoOf": "{{owner}} 的 Devin 套餐",
       "zenAutoOf": "{{owner}} 的 OpenCode",
       "codingAutoOf": "{{owner}} 的 {{plan}}",
       "on": "{{computer}} 上的{{line}}"
@@ -15356,7 +15469,8 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
-      "antigravity": "Antigravity CLI"
+      "antigravity": "Antigravity CLI",
+      "devin": "Devin CLI"
     },
     "foot": {
       "api": "通过 API",
@@ -15369,6 +15483,7 @@
     "cursorText": "使用连接这台电脑的人的 Cursor 套餐。",
     "grokText": "使用连接这台电脑的人的 Grok 套餐。",
     "antigravityText": "使用连接这台电脑的人的 Gemini 套餐。",
+    "devinText": "使用连接这台电脑的人的 Devin 套餐。",
     "opencodeText": "使用 OpenCode 的免费模型，或连接这台电脑的人的 OpenCode 密钥。",
     "cursorModel": {
       "inPlan": "包含在你的 Cursor 套餐中",
@@ -15423,6 +15538,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -18755,7 +18871,9 @@
       "addressTaken": "这个地址已被占用。请换一个。",
       "none": "这个智能体没有邮箱。",
       "messageNotFound": "这封邮件已经不在了。",
-      "attachmentNotFound": "这个附件已经不在了。"
+      "attachmentNotFound": "这个附件已经不在了。",
+      "addressLimit": "目前无法在此创建更多智能体地址。",
+      "relayBlocked": "DougBot 的邮件服务目前不接受来自这里的新地址。"
     },
     "bugReport": {
       "inviteInvalid": "此邀请链接已失效，请重新索取一个。",
@@ -19204,6 +19322,7 @@
         "opencode": "OpenCode",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "commands": "命令",
         "browser": "浏览器",
         "desktop": "屏幕",
@@ -19361,6 +19480,7 @@
         "cursor": "Cursor",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "opencode": "OpenCode",
         "commands": "命令",
         "browser": "浏览器"
@@ -19371,6 +19491,7 @@
         "cursor": "类似 Claude Code，使用 Cursor 账号。仅限允许的文件夹。",
         "grok": "类似 Claude Code，使用 Grok 账号。仅限允许的文件夹。",
         "antigravity": "类似 Claude Code，使用 Gemini 账号。仅限允许的文件夹。",
+        "devin": "类似 Claude Code，使用 Devin 账号。仅限允许的文件夹。",
         "opencode": "类似 Claude Code，使用 OpenCode 的免费模型或 OpenCode 密钥。仅限允许的文件夹。",
         "commands": "运行终端命令，比如测试和构建。"
       },
@@ -20150,7 +20271,9 @@
       "row": "在 Claude 或 Gemini 中使用",
       "title": "在 Claude 或 Gemini 中使用 {{name}}",
       "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
-      "all": "所有 AI 应用"
+      "all": "所有 AI 应用",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude、Gemini…"
     },
     "view": {
       "label": "归属",
@@ -20872,6 +20995,18 @@
       "handoffs": "本周的大部分用量来自智能体之间互相交接工作。长任务请直接交给该智能体。",
       "message": "给 {{name}} 发消息"
     }
+  },
+  "usageSummary": {
+    "session": "会话用量",
+    "consumption": "用量",
+    "rate": "费率",
+    "perMillion": "每百万令牌",
+    "estimate": "估算",
+    "last7Days": "过去 7 天",
+    "input": "输入",
+    "output": "输出",
+    "today": "今天",
+    "price": "输入 {{input}} · 输出 {{output}} / 百万令牌"
   },
   "usageViews": {
     "signedOut": "已退出登录",
@@ -25867,6 +26002,10 @@
     },
     "chat": {
       "taskShort": "#{{number}}",
+      "doingTitled": "正在处理 {{title}}",
+      "doing": "正在处理",
+      "askAfter": "有新请求？它会排在这个之后，或者",
+      "newTab": "打开新标签页",
       "openTask": "打开任务 #{{number}}",
       "waitingYou": "等待你的回复",
       "waitingOther": "等待 {{name}}",
@@ -25942,6 +26081,7 @@
     "modelStandIn": {
       "text": "{{plan}} 用此密钥拒绝了 {{from}}。我改用可用的 {{to}} 回复了。",
       "auto": "{{plan}} 用此密钥拒绝了自动选用的一个模型。我改用另一个可用的模型回复了。",
+      "free": "{{plan}} 的免费模型 {{from}} 已达到上限。我改用同样免费的 {{to}} 回答。",
       "useAnswered": "全部使用刚才回复的模型",
       "pick": "选择模型"
     },
@@ -26551,8 +26691,8 @@
       "usage_paused": "{{agent}} 暂停了这项工作 · {{plan}} 套餐已用 {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} 暂停了这项工作 · 每月预算已用 {{percent}}%",
       "screen_in_use": "现在有人在使用我的屏幕。交还给我，我就从这里继续。",
-      "work_auto_moved": "这需要一些时间，所以我会在后台继续。我会在这里发布进展，下一次大约在 {{minutes}} 分钟后。",
-      "work_auto_movedOver": "这需要一些时间，所以我会在后台继续。我会在这里发布进展。",
+      "work_auto_moved": "正在处理。完成后我会在这里告诉你。",
+      "work_auto_movedOver": "我在后台继续做了。",
       "moved_on": "继续在 {{link}}",
       "work_end_done": "完成（{{minutes}} 分钟）。",
       "work_end_failed": "这项后台工作没有完成（{{minutes}} 分钟）。",
@@ -26946,6 +27086,7 @@
     "approval": "有一项审批在等你处理",
     "mission_stopped": "一项专项任务已停止",
     "routine_failed": "一项例行工作没有完成",
+    "routine_finished": "一项例行工作有了结果",
     "run_failed": "一个智能体未能完成",
     "routine_paused": "一项例行工作已暂停",
     "browser_handoff": "有智能体需要你在浏览器中协助",
@@ -27298,22 +27439,6 @@
       "saved": "智能体的照片已更新。",
       "removed": "智能体已恢复为 DougBot 头像。"
     },
-    "label": "照片",
-    "change": "更换照片",
-    "title": "头像",
-    "help": "拖动以调整位置。方框内的部分会显示出来。",
-    "pick": "选择图片",
-    "drop": "将图片拖到这里",
-    "dropHelp": "或点击选择（JPG、PNG 或 WebP，最大 8 MB）",
-    "preview": "照片预览",
-    "zoomIn": "放大",
-    "zoomOut": "缩小",
-    "other": "换一张图片",
-    "remove": "移除照片",
-    "saved": "照片已更新。",
-    "removed": "照片已移除。",
-    "notImage": "请选择图片（JPG、PNG 或 WebP）。",
-    "tooBig": "图片超过 8 MB。",
     "studio": {
       "open": "用 AI 创建",
       "title": "AI 生成的照片",
@@ -27351,7 +27476,23 @@
         "waiting": "在等你",
         "sleeping": "睡觉中"
       }
-    }
+    },
+    "label": "照片",
+    "change": "更换照片",
+    "title": "头像",
+    "help": "拖动以调整位置。方框内的部分会显示出来。",
+    "pick": "选择图片",
+    "drop": "将图片拖到这里",
+    "dropHelp": "或点击选择（JPG、PNG 或 WebP，最大 8 MB）",
+    "preview": "照片预览",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "other": "换一张图片",
+    "remove": "移除照片",
+    "saved": "照片已更新。",
+    "removed": "照片已移除。",
+    "notImage": "请选择图片（JPG、PNG 或 WebP）。",
+    "tooBig": "图片超过 8 MB。"
   },
   "deleting": {
     "title": "{{name}} 正在删除中",
@@ -27829,5 +27970,58 @@
     "linksFrom": "来自 {{workspace}}",
     "linksFailed": "无法更改。请再试一次。",
     "sameWorkspace": "这台电脑已经在这个工作区里了。"
+  },
+  "runUsage": {
+    "tab": "按运行",
+    "title": "按运行查看用量",
+    "about": "智能体的每项工作，按类型列出 token：新输入、输出、从缓存读取和写入缓存。用量上限只计算新输入和输出。",
+    "sub": "运行: {{runs}} · Token: {{tokens}}",
+    "export": "导出 CSV",
+    "periodLabel": "时间段",
+    "period": {
+      "today": "今天",
+      "last7": "最近 7 天",
+      "month": "本月",
+      "lastMonth": "上月"
+    },
+    "agentLabel": "智能体",
+    "agentAll": "智能体:全部",
+    "groupLabel": "分组方式",
+    "group": {
+      "run": "运行",
+      "task": "任务",
+      "agent": "智能体"
+    },
+    "columns": {
+      "when": "时间",
+      "runs": "运行次数",
+      "input": "新输入",
+      "output": "输出",
+      "cacheRead": "缓存读取",
+      "cacheWrite": "缓存写入",
+      "total": "合计",
+      "cost": "费用"
+    },
+    "place": {
+      "dm": "私信",
+      "hidden": "你看不到的对话",
+      "noTask": "无任务"
+    },
+    "agents": "智能体: {{n}}",
+    "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
+    "emptyTitle": "此时间段内没有运行",
+    "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",
+    "steps": {
+      "title": "运行",
+      "calls": "模型调用: {{n}}",
+      "noCalls": "没有带 token 的模型调用。",
+      "tools": "工具: {{n}}",
+      "noTools": "没有调用工具。",
+      "tool": "工具",
+      "toolCalls": "调用",
+      "images": "图片",
+      "resultChars": "返回字符数",
+      "errors": "失败: {{n}}"
+    }
   }
 }

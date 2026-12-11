@@ -41,3 +41,22 @@ deals with it, and it goes away when it is dealt with.
 - Alerts reach one person (the routine's creator). Sending them to more people (a channel's members, a role) is a
   later choice.
 - Proposals (1-click actions) still need a message; moving them onto an alert is a later step.
+
+## Addendum 2026-12-11: the phone rings when the desktop does
+
+A routine asked to check something every few hours "and tell me" rang the desktop app (its banner follows `noticeOn`,
+and an alert waits on the person) but never the iPhone: §4 dropped every alert without a `due_at`, and nothing rang it
+later. What its run said outside the person's conversation (`routine_finished`) was in no notice category, so it never
+pushed at all, and a routine's message in the person's DM held 45 s while the desktop app kept its socket open in the
+background, and never pushed once it was read there.
+
+1. **§4 changes:** an alert rings the phone unless its `due_at` is further than a day and a half away (`alertDueLater`
+   in `push.ts`); one with no deadline rings, as its banner does. One with a far deadline still waits on Início.
+2. **New words ring again.** An alert found again with other words updates its row (§2) and pushes once more, keyed by
+   the update (`notify` in `notifications.ts`); the same words change nothing, as before.
+3. **`routine_finished` is in "Rotinas"** (`NOTICE_KINDS.routines` in `notice-prefs.ts`), on by default; the push names
+   the routine and quotes the first words of what was said.
+4. **A routine's news never holds.** The 45 s hold while the person has the app open (ADR 0071 §7) is for someone
+   watching a conversation; an open connection says nothing about a routine's news, which nobody sat in front of the
+   app for. Routine and mission kinds, and a message posted by a routine, a reminder or `send_dm` (`unattendedNews` in
+   `push.ts`), push at once whether or not a socket is open.

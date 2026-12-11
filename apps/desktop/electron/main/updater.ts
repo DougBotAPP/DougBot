@@ -5,7 +5,14 @@
  * Before it installs, the runners and the server here stop gracefully, as when quitting, and the new version opens
  * the app again.
  */
+import { createRequire } from "node:module";
 import { emitTo } from "./windows";
+
+/**
+ * `electron-updater` is CommonJS and names `autoUpdater` through a getter Node's ESM loader can't see: `import()` of it
+ * gives `autoUpdater` undefined, and every install failed at once ("Não deu para instalar"). `require` reads the getter.
+ */
+const requireModule = createRequire(import.meta.url);
 
 /** Where the update feed is; the files `electron-updater` asks for are named after it (`latest-mac.yml`…). */
 export const FEED_URL = "https://dougbot.app/api/desktop/electron-update";
@@ -59,10 +66,16 @@ async function updater(): Promise<{
   autoUpdater: UpdaterModule["autoUpdater"];
   CancellationToken: UpdaterModule["CancellationToken"];
 }> {
-  const module = provided ?? (await import("electron-updater"));
+  const module = provided ?? (requireModule("electron-updater") as UpdaterModule);
   const { autoUpdater } = module;
   if (configured !== autoUpdater) {
-    autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL });
+    // GitHub's storage, behind the feed, refuses a request for several ranges at once (400, read as 404 here): the
+    // differential download asks for one range at a time, or the whole file.
+    autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false });
+    // The whole build, never the differential download: the feed sends a whole build to the public mirror (seconds),
+    // while the parts come one request each through the server (222 for the Mac's 0.8.37, more than half the build
+    // anyway), and a part refused midway broke the install for good.
+    autoUpdater.disableDifferentialDownload = true;
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     configured = autoUpdater;
@@ -119,6 +132,8 @@ async function install(): Promise<boolean> {
     if (cancelRequested) throw "cancelled";
   } catch (error) {
     if (cancelRequested) throw "cancelled";
+    // The window says only that it failed: the cause stays in the app's log, for whoever looks into it.
+    console.error("[updater] install failed:", error);
     throw typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
   } finally {
     autoUpdater.removeListener("download-progress", onProgress);

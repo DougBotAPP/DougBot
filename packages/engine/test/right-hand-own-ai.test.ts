@@ -33,6 +33,7 @@ import { agentAiState, backgroundAiState, orgAiStatus, orgHasAi } from "../src/a
 import { agentBrainLines } from "../src/auto-model";
 import { rightHandWidgetsReady, widgetAi } from "../src/dashboards/refresh-fire";
 import { withPersonalBrain } from "../src/right-hand";
+import { whatsappMind, whatsappThinker } from "../src/whatsapp/brain";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 import { routineDeps } from "./routine-fixtures";
@@ -670,6 +671,67 @@ test("a run a routine's report woke thinks with the AI its firing picked", async
   });
 });
 
+test("a person who gives their Doug another AI wakes its runs parked on the old plan's limit, now", async () => {
+  const { fx, deps, machineId, bia, lodi } = await world();
+  // Her second sign-in: an OpenCode Go key on the same computer.
+  const BIAS_GO = "0193eeee-0000-4000-8000-0000000000b2";
+  await fx.db.insert(schema.machineAccounts).values({
+    id: BIAS_GO,
+    orgId: fx.org.id,
+    machineId,
+    kind: "claude_code",
+    label: "OpenCode Go",
+    provider: "opencode",
+    status: "active",
+    createdBy: bia.id,
+    shared: true,
+  });
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "claude_code", account: BIAS });
+  const parkedOnPlan = async () => {
+    const [run] = await fx.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: fx.org.id,
+        agentId: lodi.id,
+        channelId: fx.general.id,
+        threadRootId: crypto.randomUUID(),
+        triggerMessageId: crypto.randomUUID(),
+        trigger: "dm",
+        hop: 1,
+        status: "waiting_input",
+        transcript: {
+          messages: [],
+          waitingForBrain: {
+            kind: "claude_code",
+            machineId: "",
+            code: "plan_limit",
+            waitId: Bun.randomUUIDv7(),
+            until: new Date(Date.now() + 86_400_000).toISOString(),
+          },
+        },
+      })
+      .returning();
+    if (!run) throw new Error("no run");
+    return run.id;
+  };
+  const woken = async (runId: string) =>
+    (await fx.db.select({ key: schema.outbox.dedupeKey }).from(schema.outbox)).some((j) =>
+      j.key?.startsWith(`agent_run.execute:${runId}:switched:`),
+    );
+  // Her plan hit its limit; she moves her Doug to OpenCode Go: the run goes on now, not at the old plan's reset.
+  const onPlan = await parkedOnPlan();
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, {
+    scope: "mine",
+    brain: "claude_code",
+    account: BIAS_GO,
+  });
+  expect(await woken(onPlan)).toBe(true);
+  // Back to the workspace's AI wakes it too.
+  const again = await parkedOnPlan();
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "model" });
+  expect(await woken(again)).toBe(true);
+});
+
 test("the model saved on the right hand reaches the turn when the person's own AI names none", async () => {
   const { fx, deps, bia, lodi, runIn } = await world();
   // Bia picked a plan for her own DM and left the model to the right hand, saved for the same brain.
@@ -768,4 +830,41 @@ test("the agent list's AI line for Doug is the viewer's own AI, so the pill says
   expect(hers).toMatchObject({ kind: "claude_code", account: BIAS });
   // Whoever chose nothing still reads the workspace's AI.
   expect((await agentBrainLines(fx.db, fx.owner.id, fx.org.id, [agent])).get(lodi.id)?.kind).toBe("model");
+});
+
+// A self-hosted Doug moved from Gemini to a Claude plan stopped answering on WhatsApp: the number read its stored row,
+// which names the plan but no computer (the Doug is on none), so the plan was never asked.
+test("on WhatsApp the Doug thinks with the plan it thinks with in the app, on that plan's computer", async () => {
+  const { fx, deps, machineId, bia, lodi } = await world();
+  const row = async () => {
+    const [agent] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, lodi.id));
+    if (!agent) throw new Error("no right hand");
+    return agent;
+  };
+  await setAgentBrain(deps, fx.owner.id, fx.org.id, lodi.id, {
+    scope: "workspace",
+    brain: "claude_code",
+    account: ANAS,
+  });
+  // Read raw, as before: the plan with no computer to ask.
+  expect(whatsappThinker(await row(), null)).toMatchObject({ brain: "claude_code", machineId: null });
+  const number = { people: [fx.owner.id], brain: null };
+  expect(await whatsappMind(fx.db, await row(), number)).toMatchObject({
+    brain: "claude_code",
+    brainAccountId: ANAS,
+    machineId,
+  });
+  // A number whose person chose their own AI for the Doug: theirs.
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "claude_code", account: BIAS });
+  expect(await whatsappMind(fx.db, await row(), { people: [bia.id], brain: null })).toMatchObject({
+    brainAccountId: BIAS,
+    machineId,
+  });
+  // The number's own AI still wins, on its computer.
+  expect(
+    await whatsappMind(fx.db, await row(), {
+      people: [fx.owner.id],
+      brain: { brain: "claude_code", model: null, account: ANAS, effort: null },
+    }),
+  ).toMatchObject({ brainAccountId: ANAS, machineId });
 });

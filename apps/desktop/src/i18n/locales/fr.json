@@ -588,6 +588,8 @@
     "opencodeDesc": "Écrit et modifie du code dans les dossiers autorisés, avec les modèles gratuits d'OpenCode ou votre clé.",
     "grokName": "Grok Build",
     "grokDesc": "Écrit et modifie du code dans les dossiers autorisés, avec votre compte Grok.",
+    "devinName": "Devin CLI",
+    "devinDesc": "Écrit et modifie du code dans les dossiers autorisés, avec votre compte Devin.",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "Écrit et modifie du code dans les dossiers autorisés, avec votre compte Gemini.",
     "found": "Trouvé",

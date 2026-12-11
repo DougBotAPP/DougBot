@@ -45,6 +45,8 @@
     "appUpdateProgressSize": "다운로드 중 · {{size}}MB",
     "appUpdateReopening": "DougBot을 다시 여는 중…",
     "appUpdateFailed": "업데이트를 다운로드하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+    "appUpdateInstallFailed": "여기서 업데이트를 설치하지 못했어요. 사이트에서 새 버전을 다운로드하세요.",
+    "appUpdateDownload": "사이트에서 다운로드",
     "copy": "복사",
     "copied": "복사했어요",
     "code": "코드",
@@ -152,7 +154,7 @@
       "closedNoSignUp": "이 앱에서는 {{server}} 계정을 만들지 않아요. 내 서버에서는 DougBot이 무료예요.",
       "ownServer": "내 서버에 로그인",
       "getServer": "무료로 내 서버 설치하기",
-      "closedRefused": "이 이메일은 아직 여기 계정이 없어요. 이미 함께 DougBot을 쓰는 사람에게 초대를 요청하세요.",
+      "closedRefused": "이 이메일은 아직 여기에 계정이 없습니다. DougBot이 다른 주소에 있다면 그곳에서 로그인하세요. 아니라면 이미 함께 DougBot을 쓰는 사람에게 초대를 요청하세요.",
       "expired": "이 초대는 만료됐어요.",
       "expiredLead": "{{email}}에 새 초대를 요청하세요.",
       "expiredLeadAsk": "초대한 사람에게 새 초대를 요청하세요.",
@@ -400,6 +402,7 @@
     "collapseNav": "사이드바 접기",
     "expandNav": "사이드바 펼치기",
     "resizeNav": "사이드바 너비 조절",
+    "resizePanel": "패널 너비 조정",
     "searchWorkspace": "워크스페이스 검색",
     "summary_other": "멤버 {{people}}명 · 에이전트 {{agents}}명",
     "waiting": "내 확인 대기",
@@ -957,6 +960,10 @@
     "sessionNewWith": "{{name}}와(과) 새 세션",
     "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
     "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
+    "sessionCloseTab": "탭 닫기",
+    "sessionRename": "탭 이름 바꾸기",
+    "sessionRenameLabel": "탭 이름",
+    "sessionsTabs": "세션",
     "sessions": "다른 세션",
     "sessionUntitled": "제목 없는 세션",
     "sessionFirst": "대화",
@@ -1456,7 +1463,6 @@
       },
       "resetsAt": "{{time}}에 초기화",
       "resetsOn": "{{day}} {{time}}에 초기화",
-      "allModels": "모든 모델",
       "onlyModels": "{{name}}만",
       "limited": "한도 도달",
       "limitedUntil": "{{when}}까지 한도 도달",
@@ -1524,6 +1530,7 @@
       "cursor": "Cursor",
       "grok": "Grok",
       "antigravity": "Gemini",
+      "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
         "keys": "요금제 키를 사용하려면 컴퓨터에서 agentes를 업데이트하세요"
@@ -1565,6 +1572,8 @@
       "rename": "이름 바꾸기",
       "signInAgain": "다시 로그인",
       "newKey": "키 바꾸기",
+      "recheck": "다시 확인",
+      "rechecked": "{{label}}을(를) 다시 확인하는 중입니다.",
       "copies_other": "에이전트가 없는 이 계정의 로그인이 {{count}}개 더 있어요.",
       "removeCopies": "삭제",
       "copiesRemoved_other": "쓰지 않는 로그인 {{count}}개를 삭제했어요.",
@@ -2433,6 +2442,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "이 워크스페이스의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
       "geminiPlatform": "설치본 자체의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiWallet": "DougBot을 통한 Google 음성입니다. Doug Wallet의 크레딧으로 결제됩니다.",
       "geminiNoKey": "Gemini Live에는 Gemini 키가 필요합니다. 키를 추가하거나 다른 음성을 고르세요.",
       "geminiAddKey": "Gemini 키 추가",
       "geminiPhone": "Gemini Live는 웹과 데스크톱 앱에서 통화합니다. 휴대폰에서는 키가 있으면 GPT-Live로 통화합니다.",
@@ -3604,6 +3614,7 @@
       "cursor": "이 컴퓨터에서 Cursor에 로그인되어 있지 않아요. {{name}}의 페이지에서 Cursor 계정을 연결하세요.",
       "grok": "이 컴퓨터에서 Grok에 로그인되어 있지 않아요. {{name}}의 페이지에서 Grok 계정을 연결하세요.",
       "antigravity": "이 컴퓨터에서 Gemini에 로그인되어 있지 않아요. {{name}}의 페이지에서 Gemini 계정을 연결하세요.",
+      "devin": "이 컴퓨터에서 Devin에 로그인되어 있지 않아요. {{name}}의 페이지에서 Devin 계정을 연결하세요.",
       "opencode": "이 컴퓨터에서 OpenCode가 생각할 수 없어요. {{name}}의 페이지에서 OpenCode 키를 연결하세요."
     },
     "card": {
@@ -5042,6 +5053,14 @@
         "name": "장소",
         "line": "지도 위의 주소와 매장"
       },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "통화에서 쓰는 Google의 음성"
+      },
+      "phone-call": {
+        "name": "전화 통화",
+        "line": "Doug가 사람들의 전화로 겁니다"
+      },
       "other": {
         "name": "기타",
         "line": "지갑의 기타 사용"
@@ -5743,10 +5762,13 @@
       "workspaceHelp": "자기 플랜이 없는 사람은 이 AI로 {{name}}과(와) 대화해요.",
       "noPlans": "여기서 쓰려면 AI와 사용량에서 플랜을 연결하세요.",
       "groupMine": "나만",
+      "groupMineHelp": "{{name}}와(과)의 내 대화에만 적용되고, 다른 사람의 설정은 바뀌지 않아요.",
       "groupWorkspace": "워크스페이스 전체",
       "groupAdmins": "관리자만"
     },
     "computerYours": "워크스페이스 컴퓨터에 있는 당신만의 공간이에요. 당신만 보고 제어할 수 있어요.",
+    "computerYoursShort": "나만의 공간",
+    "computerNoneShort": "컴퓨터 없음",
     "sharedName": "{{name}} (공유)",
     "sharedPlace": "채널과 스스로 실행되는 작업에서 사용돼요. 워크스페이스 전체가 이 공간을 함께 써요. 비공개 내용은 여기에 두지 마세요.",
     "computerNoHome": "아직 컴퓨터가 없어요. 이 워크스페이스에 자체 컴퓨터가 추가되면 생겨요.",
@@ -5767,6 +5789,8 @@
       "dismiss": "버리기",
       "decline": "거절",
       "askAdmin": "관리자에게 요청",
+      "applyAll": "모두 적용",
+      "dismissAll": "모두 무시",
       "sentTo": "{{names}}에게 보냄 · {{when}}",
       "sentToAny": "결정하는 사람에게 보냄 · {{when}}",
       "appliedBy": "{{name}}님이 적용함",
@@ -7937,6 +7961,7 @@
     "guidanceHelp": "{{name}}이(가) 결정하기 전에 이 내용을 읽어요. 선택 사항이에요.",
     "guidancePlaceholder": "예: 중복 에이전트는 안 돼요\n새 에이전트에는 저렴한 모델만\n고객 채널에는 절대 안 돼요",
     "paused": "일시 중지됨: 이번 주에 결정을 3번 되돌렸어요. 원할 때 다시 켜세요.",
+    "neverWithoutYou": "나 없이는 절대 하지 않아요: 돈, 사람과 역할, 키, 이메일, 삭제.",
     "card": {
       "deciding": "{{name}}이(가) {{for}} 대신 검토하고 있어요…",
       "approvedForYou": "{{name}}이(가) 나 대신 승인함",
@@ -8307,6 +8332,7 @@
       "cursor": "Cursor 요금제 연결",
       "grok": "Grok 요금제 연결",
       "gemini": "Gemini 요금제 연결",
+      "devin": "Devin 요금제 연결",
       "zen": "OpenCode 연결",
       "api_key": "API 키 추가"
     },
@@ -8419,6 +8445,10 @@
         "title": "내 Grok 요금제",
         "tiers": "SuperGrok, SuperGrok Heavy 또는 X Premium+"
       },
+      "devin": {
+        "title": "내 Devin 요금제",
+        "tiers": "Devin 또는 Windsurf의 모든 요금제"
+      },
       "gemini": {
         "title": "내 Gemini 요금제",
         "tiers": "Google AI Pro, Google AI Ultra 또는 Gemini Enterprise",
@@ -8524,6 +8554,7 @@
       "cursor": "Cursor에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Cursor 페이지에서 로그아웃하고 다시 시도하세요.",
       "grok": "Grok에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Grok 페이지에서 로그아웃하고 다시 시도하세요.",
       "antigravity": "Gemini에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Google 페이지에서 로그아웃하고 다시 시도하세요.",
+      "devin": "Devin에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Devin 페이지에서 로그아웃하고 다시 시도하세요.",
       "opencode": "OpenCode가 {{account}}이 아닌 {{email}}(으)로 로그인했어요. 올바른 키로 다시 시도하세요."
     },
     "useAnyway": "{{email}} 사용",
@@ -10221,6 +10252,77 @@
       "pick": "에이전트를 고르세요"
     }
   },
+  "aiCockpit": {
+    "title": "AI 플랜 및 제어",
+    "subtitle": "정확한 계정 순서, 계정별 사용 상한, 에이전트 컨텍스트별 규칙을 한곳에서 제어하세요.",
+    "connectAccount": "계정 연결",
+    "advancedDialog": "설정 마법사",
+    "slotsTitle": "계정 및 예비 대기열",
+    "computerFilter": "컴퓨터",
+    "allComputers": "모든 컴퓨터",
+    "primaryBadge": "계정 #1 · 기본",
+    "reserveBadge": "예비 #{{n}}",
+    "isolatedBadge": "격리됨 · 전용",
+    "pausedBadge": "일시정지됨",
+    "rulesButton": "규칙",
+    "moveUp": "예비 대기열에서 {{label}} 위로 이동",
+    "moveDown": "예비 대기열에서 {{label}} 아래로 이동",
+    "makePrimary": "계정 #1로 지정",
+    "roleLabel": "계정 역할",
+    "roleQueue": "예비 대기열",
+    "roleIsolated": "전용만 (자동 제외)",
+    "rolePaused": "여기서 일시정지",
+    "ceilingLabel": "앱 내 사용 상한",
+    "ceilingNone": "100% (상한 없음)",
+    "ceilingReserved": "상한 {{pct}}% (외부용 {{reserved}}% 여유 유지)",
+    "ceilingMarker": "상한 {{pct}}%",
+    "originsLabel": "이 계정에서 허용할 작업",
+    "originChat": "사람과의 채팅",
+    "originRoutines": "루틴 및 크론",
+    "originHandoffs": "봇 간 전달",
+    "standInModelLabel": "예비 동작 시 모델",
+    "standInEffortLabel": "예비 동작 시 추론 강도",
+    "modelAutoDefault": "자동 기본값",
+    "onlyOriginsPill": "{{list}}만 허용",
+    "allAgentsLabel": "허용된 에이전트",
+    "allAgentsValue": "모든 에이전트",
+    "ladderLabel": "활성 전환 체인",
+    "ladderStep": "{{pos}} {{slot}} · {{label}}",
+    "ladderEndStop": "대기열 끝: 초기화 대기",
+    "ladderEmpty": "계정을 연결해 기본 계정과 예비 슬롯을 구성하세요.",
+    "policySaved": "계정 규칙이 저장되었습니다",
+    "matrixTitle": "에이전트 × 컨텍스트 매트릭스",
+    "selectAll": "편집 가능한 모든 에이전트 선택",
+    "selectedCount": "{{count}}개 선택됨",
+    "batchApply": "{{count}}개에 적용",
+    "batchClear": "선택 해제",
+    "batchRuleLabel": "계정 규칙",
+    "batchChatModelLabel": "채팅 모델",
+    "batchRoutineLabel": "루틴 AI",
+    "batchHandoffLabel": "전달 AI",
+    "batchContextLabel": "컨텍스트 한도",
+    "batchSaved": "에이전트 {{count}}개 업데이트됨",
+    "colAgent": "에이전트",
+    "colChain": "계정 및 예비 규칙",
+    "colChat": "사람과의 채팅",
+    "colRoutines": "루틴 및 크론",
+    "colHandoffs": "봇 간 전달",
+    "ruleFollowPrimary": "대기열: 계정 #1 → 예비",
+    "ruleFollowWithApi": "대기열 + API ({{model}})",
+    "ruleAccountQueue": "{{label}} → 예비",
+    "ruleAccountPinned": "고정: {{label}}",
+    "ruleApiOnly": "API 전용 ({{model}})",
+    "endModeLabel": "대기열 종료 시",
+    "endModeStop": "완전 중단 (초기화 대기)",
+    "endModeApi": "API 대체 사용",
+    "sameAsChat": "채팅과 동일",
+    "routinesBadge": "루틴 {{count}}개",
+    "routinesOverridesNote": "{{count}}개 맞춤",
+    "contextMax": "최대 컨텍스트",
+    "contextLimitValue": "한도 {{k}}k",
+    "noComputerShort": "연결된 컴퓨터 없음",
+    "openCockpit": "정밀 제어 콕핏 열기"
+  },
   "agentPage": {
     "work": {
       "sentenceMember": "<brain/>(으)로 생각해요<end>.</end>",
@@ -10397,6 +10499,7 @@
             "cursor": "Cursor 계정 추가",
             "grok": "Grok 계정 추가",
             "antigravity": "Gemini 계정 추가",
+            "devin": "Devin 계정 추가",
             "opencode": "OpenCode 키 추가"
           },
           "stepOne": {
@@ -10405,7 +10508,8 @@
             "cursor": "요금제가 있는 계정",
             "grok": "요금제가 있는 계정",
             "antigravity": "요금제가 있는 Google 계정",
-            "antigravityEnterprise": "내 Gemini Enterprise 계정"
+            "antigravityEnterprise": "내 Gemini Enterprise 계정",
+            "devin": "요금제가 있는 Devin 계정"
           },
           "stepOneHint": "다른 계정인가요? 그쪽에서 로그아웃하고 다시 시도하세요. 계정은 {{computer}}에만 남아요. 비밀번호는 {{brand}} 페이지에서 입력해요.",
           "open": {
@@ -10413,11 +10517,15 @@
             "codex": "ChatGPT로 로그인",
             "cursor": "Cursor로 로그인",
             "grok": "Grok로 로그인",
-            "antigravity": "Google로 로그인"
+            "antigravity": "Google로 로그인",
+            "devin": "Devin으로 로그인"
           },
           "opencodeFree": "OpenCode의 무료 모델은 키가 필요 없어요. OpenCode 콘솔의 키를 쓰면 유료 모델도 쓸 수 있어요.",
           "cursorFinish": "Cursor 페이지에서 로그인하면 {{computer}}에서 로그인이 자동으로 완료돼요.",
           "grokFinish": "Grok 페이지에서 로그인하면 {{computer}}에서 로그인이 자동으로 완료돼요.",
+          "devinStepTwo": "Devin 페이지에 표시된 토큰을 붙여 넣으세요",
+          "devinTokenHint": "토큰은 내 컴퓨터로만 가고, 컴퓨터가 로그인을 마쳐요.",
+          "devinToken": "Devin 토큰",
           "geminiEnterprise": "대신 Gemini Enterprise 사용",
           "geminiPersonal": "대신 개인 Google 계정 사용",
           "cursorKey": "대신 Cursor API 키 사용",
@@ -10461,6 +10569,7 @@
             "cursor": "Cursor가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Cursor 페이지에서 로그아웃하고 다시 시도하세요.",
             "grok": "Grok가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Grok 페이지에서 로그아웃하고 다시 시도하세요.",
             "antigravity": "Gemini가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Google 페이지에서 로그아웃하고 다시 시도하세요.",
+            "devin": "Devin이 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Devin 페이지에서 로그아웃하고 다시 시도하세요.",
             "opencode": "이 OpenCode 키는 이미 {{account}}(으)로 연결되어 있어요."
           },
           "startFailed": "{{computer}}에서 응답이 없어요. 잠시 후 다시 시도하세요.",
@@ -10655,7 +10764,7 @@
       "lessons": "배운 교훈",
       "facts_other": "사실 {{count}}개 포함"
     },
-    "copyHandle": "@{{handle}} 복사",
+    "copyHandle": "멘션 복사 (@{{handle}})",
     "copied": "@{{handle}}을(를) 복사했어요.",
     "overview": {
       "approvals_other": "승인 요청 {{count}}개",
@@ -15199,6 +15308,7 @@
       "cursor": "Cursor 요금제의 {{model}}",
       "grok": "Grok 요금제의 {{model}}",
       "gemini": "Gemini 요금제의 {{model}}",
+      "devin": "Devin 요금제의 {{model}}",
       "zen": "OpenCode의 {{model}}",
       "coding": "{{plan}}의 {{model}}",
       "claudeOf": "{{model}} · {{owner}}님의 Claude 요금제",
@@ -15206,6 +15316,7 @@
       "cursorOf": "{{owner}}님의 Cursor 요금제의 {{model}}",
       "grokOf": "{{owner}}님의 Grok 요금제의 {{model}}",
       "geminiOf": "{{owner}}님의 Gemini 요금제의 {{model}}",
+      "devinOf": "{{owner}}님의 Devin 요금제의 {{model}}",
       "zenOf": "{{owner}}의 OpenCode에서 {{model}}",
       "codingOf": "{{owner}}님의 {{plan}}의 {{model}}",
       "claudeAuto": "Claude 요금제",
@@ -15213,6 +15324,7 @@
       "cursorAuto": "Cursor 요금제",
       "grokAuto": "Grok 요금제",
       "geminiAuto": "Gemini 요금제",
+      "devinAuto": "Devin 요금제",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "{{owner}}님의 Claude 요금제",
@@ -15220,6 +15332,7 @@
       "cursorAutoOf": "{{owner}}님의 Cursor 요금제",
       "grokAutoOf": "{{owner}}님의 Grok 요금제",
       "geminiAutoOf": "{{owner}}님의 Gemini 요금제",
+      "devinAutoOf": "{{owner}}님의 Devin 요금제",
       "zenAutoOf": "{{owner}}의 OpenCode",
       "codingAutoOf": "{{owner}}님의 {{plan}}",
       "on": "{{computer}}의 {{line}}"
@@ -15233,7 +15346,8 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
-      "antigravity": "Antigravity CLI"
+      "antigravity": "Antigravity CLI",
+      "devin": "Devin CLI"
     },
     "foot": {
       "api": "API 사용",
@@ -15246,6 +15360,7 @@
     "cursorText": "컴퓨터를 연결한 사람의 Cursor 요금제를 사용해요.",
     "grokText": "컴퓨터를 연결한 사람의 Grok 요금제를 사용해요.",
     "antigravityText": "컴퓨터를 연결한 사람의 Gemini 요금제를 사용해요.",
+    "devinText": "컴퓨터를 연결한 사람의 Devin 요금제를 사용해요.",
     "opencodeText": "OpenCode의 무료 모델, 또는 컴퓨터를 연결한 사람의 OpenCode 키를 사용해요.",
     "cursorModel": {
       "inPlan": "내 Cursor 요금제에 포함",
@@ -15300,6 +15415,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -18635,7 +18751,9 @@
       "addressTaken": "이미 사용 중인 주소입니다. 다른 주소를 시도하세요.",
       "none": "이 에이전트에는 메일함이 없습니다.",
       "messageNotFound": "이 이메일은 더 이상 없습니다.",
-      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다."
+      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다.",
+      "addressLimit": "지금은 여기서 에이전트 주소를 더 만들 수 없습니다.",
+      "relayBlocked": "DougBot 메일 서비스가 지금은 여기서 새 주소를 받지 않습니다."
     },
     "bugReport": {
       "inviteInvalid": "이 초대 링크는 더 이상 사용할 수 없어요. 새 링크를 요청해 주세요.",
@@ -19084,6 +19202,7 @@
         "opencode": "OpenCode",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "commands": "명령",
         "browser": "브라우저",
         "desktop": "화면",
@@ -19239,6 +19358,7 @@
         "cursor": "Cursor",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "opencode": "OpenCode",
         "commands": "명령",
         "browser": "브라우저"
@@ -19249,6 +19369,7 @@
         "cursor": "Claude Code와 같지만 Cursor 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "grok": "Claude Code와 같지만 Grok 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "antigravity": "Claude Code와 같지만 Gemini 계정을 사용해요. 허용된 폴더에서만 작동해요.",
+        "devin": "Claude Code와 같지만 Devin 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "opencode": "Claude Code와 같지만 OpenCode의 무료 모델이나 OpenCode 키를 사용해요. 허용된 폴더에서만 작동해요.",
         "commands": "테스트나 빌드 같은 터미널 명령을 실행해요."
       },
@@ -20028,7 +20149,9 @@
       "row": "Claude 또는 Gemini에서 사용",
       "title": "Claude 또는 Gemini에서 {{name}} 사용",
       "text": "DougBot을 AI 앱에 한 번만 연결하세요. 그다음 그곳에서 @{{handle}}에게 작업을 요청하면 답이 다시 돌아옵니다.",
-      "all": "모든 AI 앱"
+      "all": "모든 AI 앱",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "소유자",
@@ -20750,6 +20873,18 @@
       "handoffs": "이번 주 사용량의 대부분은 에이전트끼리 작업을 넘긴 데서 나왔습니다. 긴 작업은 에이전트에게 직접 요청하세요.",
       "message": "{{name}}에게 메시지"
     }
+  },
+  "usageSummary": {
+    "session": "세션 사용량",
+    "consumption": "사용량",
+    "rate": "요율",
+    "perMillion": "백만 토큰당",
+    "estimate": "추정",
+    "last7Days": "지난 7일간",
+    "input": "입력",
+    "output": "출력",
+    "today": "오늘",
+    "price": "입력 {{input}} · 출력 {{output}} / 백만 토큰"
   },
   "usageViews": {
     "signedOut": "로그아웃됨",
@@ -25691,6 +25826,10 @@
     },
     "chat": {
       "taskShort": "#{{number}}",
+      "doingTitled": "{{title}} 작업 중",
+      "doing": "작업 중",
+      "askAfter": "새 요청인가요? 이 작업 다음에 하거나",
+      "newTab": "새 탭 열기",
       "openTask": "작업 #{{number}} 열기",
       "waitingYou": "응답을 기다리는 중",
       "waitingOther": "{{name}} 님의 응답을 기다리는 중",
@@ -25766,6 +25905,7 @@
     "modelStandIn": {
       "text": "{{plan}}이(가) 이 키로 {{from}}을(를) 거부했어요. 이 키로 작동하는 {{to}}(으)로 답했어요.",
       "auto": "{{plan}}이(가) 이 키로 자동이 고른 모델을 거부했어요. 이 키로 작동하는 다른 모델로 답했어요.",
+      "free": "{{plan}}의 무료 모델 {{from}}이(가) 한도에 도달했습니다. 역시 무료인 {{to}}(으)로 답했습니다.",
       "useAnswered": "답한 모델을 모두에게 사용",
       "pick": "모델 선택"
     },
@@ -26363,8 +26503,8 @@
       "usage_paused": "{{agent}}이(가) 이 작업을 일시 중지했어요 · {{plan}} 요금제 {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}}이(가) 이 작업을 일시 중지했어요 · 월 예산 {{percent}}%",
       "screen_in_use": "지금 누군가 제 화면을 사용하고 있어요. 돌려주시면 여기서부터 이어서 할게요.",
-      "work_auto_moved": "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요. 여기에 진행 상황을 올릴게요. 다음 소식은 약 {{minutes}}분 후예요.",
-      "work_auto_movedOver": "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요. 여기에 진행 상황을 올릴게요.",
+      "work_auto_moved": "작업 중이에요. 끝나면 여기서 알려 드릴게요.",
+      "work_auto_movedOver": "백그라운드에서 계속했어요.",
       "moved_on": "{{link}} 에서 계속됩니다",
       "work_end_done": "완료했어요({{minutes}}분).",
       "work_end_failed": "이 백그라운드 작업을 끝내지 못했어요({{minutes}}분).",
@@ -26758,6 +26898,7 @@
     "approval": "승인을 기다리고 있어요",
     "mission_stopped": "미션이 멈췄어요",
     "routine_failed": "루틴을 끝내지 못했어요",
+    "routine_finished": "루틴 결과가 도착했어요",
     "run_failed": "에이전트가 작업을 끝내지 못했어요",
     "routine_paused": "루틴이 일시 중지됐어요",
     "browser_handoff": "에이전트가 브라우저에서 도움을 요청해요",
@@ -27104,22 +27245,6 @@
       "saved": "에이전트 사진을 업데이트했어요.",
       "removed": "에이전트가 DougBot 아바타로 돌아갔어요."
     },
-    "label": "사진",
-    "change": "사진 변경",
-    "title": "프로필 사진",
-    "help": "드래그해서 위치를 맞추세요. 정사각형 안쪽이 표시돼요.",
-    "pick": "이미지 선택",
-    "drop": "여기에 이미지를 놓으세요",
-    "dropHelp": "또는 클릭해서 선택하세요(JPG, PNG, WebP, 최대 8MB)",
-    "preview": "사진 미리보기",
-    "zoomIn": "확대",
-    "zoomOut": "축소",
-    "other": "다른 이미지",
-    "remove": "사진 삭제",
-    "saved": "사진을 업데이트했어요.",
-    "removed": "사진을 삭제했어요.",
-    "notImage": "JPG, PNG, WebP 이미지를 선택하세요.",
-    "tooBig": "이미지가 8MB를 넘어요.",
     "studio": {
       "open": "AI로 만들기",
       "title": "AI로 만든 사진",
@@ -27157,7 +27282,23 @@
         "waiting": "당신을 기다리는 중",
         "sleeping": "자는 중"
       }
-    }
+    },
+    "label": "사진",
+    "change": "사진 변경",
+    "title": "프로필 사진",
+    "help": "드래그해서 위치를 맞추세요. 정사각형 안쪽이 표시돼요.",
+    "pick": "이미지 선택",
+    "drop": "여기에 이미지를 놓으세요",
+    "dropHelp": "또는 클릭해서 선택하세요(JPG, PNG, WebP, 최대 8MB)",
+    "preview": "사진 미리보기",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "other": "다른 이미지",
+    "remove": "사진 삭제",
+    "saved": "사진을 업데이트했어요.",
+    "removed": "사진을 삭제했어요.",
+    "notImage": "JPG, PNG, WebP 이미지를 선택하세요.",
+    "tooBig": "이미지가 8MB를 넘어요."
   },
   "deleting": {
     "title": "{{name}}을(를) 삭제하는 중이에요",
@@ -27635,5 +27776,58 @@
     "linksFrom": "{{workspace}}에서",
     "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
     "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
+  },
+  "runUsage": {
+    "tab": "실행별",
+    "title": "실행별 사용량",
+    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
+    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
+    "export": "CSV 내보내기",
+    "periodLabel": "기간",
+    "period": {
+      "today": "오늘",
+      "last7": "최근 7일",
+      "month": "이번 달",
+      "lastMonth": "지난달"
+    },
+    "agentLabel": "에이전트",
+    "agentAll": "에이전트: 전체",
+    "groupLabel": "묶는 기준",
+    "group": {
+      "run": "실행",
+      "task": "작업",
+      "agent": "에이전트"
+    },
+    "columns": {
+      "when": "시간",
+      "runs": "실행 수",
+      "input": "새 입력",
+      "output": "출력",
+      "cacheRead": "캐시 읽기",
+      "cacheWrite": "캐시 쓰기",
+      "total": "합계",
+      "cost": "비용"
+    },
+    "place": {
+      "dm": "다이렉트 메시지",
+      "hidden": "볼 수 없는 대화",
+      "noTask": "작업 없음"
+    },
+    "agents": "에이전트: {{n}}",
+    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
+    "emptyTitle": "이 기간에 실행이 없습니다",
+    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
+    "steps": {
+      "title": "실행",
+      "calls": "모델 호출: {{n}}",
+      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
+      "tools": "도구: {{n}}",
+      "noTools": "호출한 도구가 없습니다.",
+      "tool": "도구",
+      "toolCalls": "호출",
+      "images": "이미지",
+      "resultChars": "돌려받은 글자 수",
+      "errors": "실패: {{n}}"
+    }
   }
 }

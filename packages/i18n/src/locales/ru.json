@@ -45,6 +45,8 @@
     "appUpdateProgressSize": "Загрузка · {{size}} МБ",
     "appUpdateReopening": "DougBot перезапускается…",
     "appUpdateFailed": "Обновление не загрузилось. Проверьте интернет и попробуйте снова.",
+    "appUpdateInstallFailed": "Не удалось установить обновление отсюда. Скачайте новую версию с сайта.",
+    "appUpdateDownload": "Скачать с сайта",
     "copy": "Копировать",
     "copied": "Скопировано",
     "code": "Код",
@@ -161,7 +163,7 @@
       "closedNoSignUp": "Это приложение не создаёт аккаунты на {{server}}. На своём сервере DougBot бесплатен.",
       "ownServer": "Войти на мой сервер",
       "getServer": "Установить свой бесплатно",
-      "closedRefused": "У этого адреса здесь ещё нет аккаунта. Попросите приглашение у того, кто уже пользуется DougBot вместе с вами.",
+      "closedRefused": "У этого адреса пока нет аккаунта здесь. Если ваш DougBot по другому адресу, войдите там. Если нет, попросите приглашение у того, кто уже пользуется DougBot вместе с вами.",
       "expired": "Срок приглашения истёк.",
       "expiredLead": "Попросите новое по адресу {{email}}.",
       "expiredLeadAsk": "Попросите новое у того, кто вас пригласил.",
@@ -409,6 +411,7 @@
     "collapseNav": "Свернуть боковую панель",
     "expandNav": "Развернуть боковую панель",
     "resizeNav": "Изменить ширину боковой панели",
+    "resizePanel": "Изменить ширину панели",
     "searchWorkspace": "Поиск по рабочему пространству",
     "summary_one": "Участники: {{people}} · агенты: {{agents}}",
     "summary_few": "Участники: {{people}} · агенты: {{agents}}",
@@ -1049,6 +1052,10 @@
     "sessionNewWith": "Новая сессия с {{name}}",
     "sessionAlreadyNew": "Эта сессия уже новая",
     "sessionClose": "Закрыть эту сессию и вернуться к предыдущей",
+    "sessionCloseTab": "Закрыть вкладку",
+    "sessionRename": "Переименовать вкладку",
+    "sessionRenameLabel": "Название вкладки",
+    "sessionsTabs": "Сессии",
     "sessions": "Другие сессии",
     "sessionUntitled": "Сессия без названия",
     "sessionFirst": "Беседа",
@@ -1630,7 +1637,6 @@
       },
       "resetsAt": "сбросится в {{time}}",
       "resetsOn": "сбросится {{day}} в {{time}}",
-      "allModels": "Все модели",
       "onlyModels": "Только {{name}}",
       "limited": "На пределе",
       "limitedUntil": "На пределе до {{when}}",
@@ -1699,6 +1705,7 @@
       "cursor": "Cursor",
       "grok": "Grok",
       "antigravity": "Gemini",
+      "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Обновите DougBot на компьютере, чтобы использовать ключ тарифа"
@@ -1746,6 +1753,8 @@
       "rename": "Переименовать",
       "signInAgain": "Войти снова",
       "newKey": "Заменить ключ",
+      "recheck": "Проверить снова",
+      "rechecked": "Проверяем {{label}} снова.",
       "copies_one": "Ещё {{count}} вход в этот аккаунт, без агентов.",
       "copies_few": "Ещё {{count}} входа в этот аккаунт, без агентов.",
       "copies_many": "Ещё {{count}} входов в этот аккаунт, без агентов.",
@@ -2695,6 +2704,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Голос Google с ключом Gemini этого пространства. Оплачивается по токенам из бюджета каждого агента.",
       "geminiPlatform": "Голос Google с собственным ключом Gemini этой установки. Оплачивается по токенам из бюджета каждого агента.",
+      "geminiWallet": "Голос Google через DougBot, оплачивается кредитами из Doug Wallet.",
       "geminiNoKey": "Для Gemini Live нужен ключ Gemini. Добавьте ключ или выберите другой голос.",
       "geminiAddKey": "Добавить ключ Gemini",
       "geminiPhone": "Gemini Live звонит с сайта и из приложения для компьютера. С телефона звонки идут через GPT-Live, если для него есть ключ.",
@@ -4153,6 +4163,7 @@
       "cursor": "На этом компьютере не выполнен вход в Cursor. Подключите аккаунт Cursor на странице {{name}}.",
       "grok": "На этом компьютере не выполнен вход в Grok. Подключите аккаунт Grok на странице {{name}}.",
       "antigravity": "На этом компьютере не выполнен вход в Gemini. Подключите аккаунт Gemini на странице {{name}}.",
+      "devin": "На этом компьютере не выполнен вход в Devin. Подключите аккаунт Devin на странице {{name}}.",
       "opencode": "OpenCode не может думать на этом компьютере. Подключите ключ OpenCode на странице {{name}}."
     },
     "card": {
@@ -5783,6 +5794,14 @@
         "name": "Места",
         "line": "адреса и заведения на карте"
       },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "голос Google в звонках"
+      },
+      "phone-call": {
+        "name": "Телефонные звонки",
+        "line": "Doug звонит людям на телефон"
+      },
       "other": {
         "name": "Другое",
         "line": "другие траты кошелька"
@@ -6597,10 +6616,13 @@
       "workspaceHelp": "Те, у кого нет своего плана, говорят с {{name}} через этот ИИ.",
       "noPlans": "Подключите план в разделе «ИИ и расход», чтобы использовать его здесь.",
       "groupMine": "Только для вас",
+      "groupMineHelp": "Действует только в вашем разговоре с {{name}} и ничего не меняет для других.",
       "groupWorkspace": "Для всего рабочего пространства",
       "groupAdmins": "только админы"
     },
     "computerYours": "Ваше собственное место на компьютере рабочего пространства. Только вы можете смотреть или управлять.",
+    "computerYoursShort": "Ваше собственное место",
+    "computerNoneShort": "Нет компьютера",
     "sharedName": "{{name}} (общее)",
     "sharedPlace": "Используется в каналах и в работе, которая идёт сама. Это место общее для всего рабочего пространства. Не храните здесь ничего личного.",
     "computerNoHome": "Компьютера пока нет. Он появится, когда у этого рабочего пространства будет собственный компьютер.",
@@ -6621,6 +6643,8 @@
       "dismiss": "Отклонить карточку",
       "decline": "Отклонить",
       "askAdmin": "Попросить админа",
+      "applyAll": "Применить все",
+      "dismissAll": "Отклонить все",
       "sentTo": "Отправлено: {{names}} · {{when}}",
       "sentToAny": "Отправлено тем, кто решает · {{when}}",
       "appliedBy": "Применил(а) {{name}}",
@@ -9001,6 +9025,7 @@
     "guidanceHelp": "{{name}} читает это перед каждым решением. Необязательно.",
     "guidancePlaceholder": "Например: без дублирующих агентов\nТолько недорогие модели для новых агентов\nНикогда в каналах клиентов",
     "paused": "На паузе: на этой неделе вы отменили 3 решения. Включите снова, когда захотите.",
+    "neverWithoutYou": "Никогда без вас: деньги, люди и роли, ключи, почта, удаление.",
     "card": {
       "deciding": "{{name}} рассматривает это от имени: {{for}}…",
       "approvedForYou": "Одобрено: {{name}} от вашего имени",
@@ -9432,6 +9457,7 @@
       "cursor": "Подключите тариф Cursor",
       "grok": "Подключите тариф Grok",
       "gemini": "Подключите тариф Gemini",
+      "devin": "Подключите тариф Devin",
       "zen": "Подключите OpenCode",
       "api_key": "Добавить API-ключ"
     },
@@ -9556,6 +9582,10 @@
         "title": "Ваш тариф Grok",
         "tiers": "SuperGrok, SuperGrok Heavy или X Premium+"
       },
+      "devin": {
+        "title": "Ваш тариф Devin",
+        "tiers": "Любой тариф Devin или Windsurf"
+      },
       "gemini": {
         "title": "Ваш тариф Gemini",
         "tiers": "Google AI Pro, Google AI Ultra или Gemini Enterprise",
@@ -9663,6 +9693,7 @@
       "cursor": "В Cursor выполнен вход как {{email}}, а не {{account}}. Выйдите на странице Cursor и попробуйте ещё раз.",
       "grok": "В Grok выполнен вход как {{email}}, а не {{account}}. Выйдите на странице Grok и попробуйте ещё раз.",
       "antigravity": "В Gemini выполнен вход как {{email}}, а не {{account}}. Выйдите на странице Google и попробуйте ещё раз.",
+      "devin": "В Devin выполнен вход как {{email}}, а не {{account}}. Выйдите на странице Devin и попробуйте ещё раз.",
       "opencode": "OpenCode вошёл как {{email}}, а не {{account}}. Попробуйте ещё раз с правильным ключом."
     },
     "useAnyway": "Использовать {{email}}",
@@ -11489,6 +11520,77 @@
       "pick": "Выберите агентов"
     }
   },
+  "aiCockpit": {
+    "title": "Тарифы ИИ и управление",
+    "subtitle": "Точный порядок аккаунтов, лимиты расхода на аккаунт и правила по контексту для каждого агента.",
+    "connectAccount": "Подключить аккаунт",
+    "advancedDialog": "Мастер настройки",
+    "slotsTitle": "Ваши аккаунты и очередь резерва",
+    "computerFilter": "Компьютер",
+    "allComputers": "Все компьютеры",
+    "primaryBadge": "Аккаунт #1 · Основной",
+    "reserveBadge": "Резерв #{{n}}",
+    "isolatedBadge": "Изолирован · Выделенный",
+    "pausedBadge": "На паузе",
+    "rulesButton": "Правила",
+    "moveUp": "Поднять {{label}} выше в очереди резерва",
+    "moveDown": "Опустить {{label}} ниже в очереди резерва",
+    "makePrimary": "Назначить Аккаунтом #1",
+    "roleLabel": "Роль аккаунта",
+    "roleQueue": "Очередь резерва",
+    "roleIsolated": "Только выделенный",
+    "rolePaused": "Приостановлен здесь",
+    "ceilingLabel": "Порог расхода в приложении",
+    "ceilingNone": "100% (Без порога)",
+    "ceilingReserved": "Порог {{pct}}% ({{reserved}}% остаётся свободным снаружи)",
+    "ceilingMarker": "порог {{pct}}%",
+    "originsLabel": "Разрешённые задачи для аккаунта",
+    "originChat": "Чат с человеком",
+    "originRoutines": "Рутины и кроны",
+    "originHandoffs": "Передачи между ботами",
+    "standInModelLabel": "Модель в роли резерва",
+    "standInEffortLabel": "Усилие в роли резерва",
+    "modelAutoDefault": "Авто по умолчанию",
+    "onlyOriginsPill": "Только {{list}}",
+    "allAgentsLabel": "Допущенные агенты",
+    "allAgentsValue": "Все агенты",
+    "ladderLabel": "Активная цепочка переключения",
+    "ladderStep": "{{pos}} {{slot}} · {{label}}",
+    "ladderEndStop": "Конец очереди: ожидание сброса",
+    "ladderEmpty": "Подключите аккаунт, чтобы настроить основной слот и резервы.",
+    "policySaved": "Правила аккаунта сохранены",
+    "matrixTitle": "Матрица Агент × Контекст",
+    "selectAll": "Выбрать всех доступных агентов",
+    "selectedCount": "Выбрано: {{count}}",
+    "batchApply": "Применить к {{count}}",
+    "batchClear": "Сбросить выбор",
+    "batchRuleLabel": "Правило аккаунта",
+    "batchChatModelLabel": "Модель чата",
+    "batchRoutineLabel": "ИИ для рутин",
+    "batchHandoffLabel": "ИИ для передач",
+    "batchContextLabel": "Лимит контекста",
+    "batchSaved": "Обновлено агентов: {{count}}",
+    "colAgent": "Агент",
+    "colChain": "Аккаунт и правило резерва",
+    "colChat": "Чат с человеком",
+    "colRoutines": "Рутины и кроны",
+    "colHandoffs": "Передачи между ботами",
+    "ruleFollowPrimary": "Очередь: Аккаунт #1 → Резервы",
+    "ruleFollowWithApi": "Очередь + API ({{model}})",
+    "ruleAccountQueue": "{{label}} → Резервы",
+    "ruleAccountPinned": "Закреплён: {{label}}",
+    "ruleApiOnly": "Только API ({{model}})",
+    "endModeLabel": "По исчерпании очереди",
+    "endModeStop": "Жёсткая остановка (ждать сброса)",
+    "endModeApi": "Резервный API",
+    "sameAsChat": "Как в чате",
+    "routinesBadge": "Рутин: {{count}}",
+    "routinesOverridesNote": "своих: {{count}}",
+    "contextMax": "Максимум окна",
+    "contextLimitValue": "Лимит {{k}}k",
+    "noComputerShort": "Компьютер не подключён",
+    "openCockpit": "Открыть панель управления ИИ"
+  },
   "agentPage": {
     "work": {
       "sentenceMember": "Думает с помощью <brain/><end>.</end>",
@@ -11680,6 +11782,7 @@
             "cursor": "Добавить аккаунт Cursor",
             "grok": "Добавить аккаунт Grok",
             "antigravity": "Добавить аккаунт Gemini",
+            "devin": "Добавить аккаунт Devin",
             "opencode": "Добавить ключ OpenCode"
           },
           "stepOne": {
@@ -11688,7 +11791,8 @@
             "cursor": "Аккаунт с вашим тарифом",
             "grok": "Аккаунт с вашим тарифом",
             "antigravity": "Аккаунт Google с вашим тарифом",
-            "antigravityEnterprise": "Ваш аккаунт Gemini Enterprise"
+            "antigravityEnterprise": "Ваш аккаунт Gemini Enterprise",
+            "devin": "Аккаунт Devin с вашим тарифом"
           },
           "stepOneHint": "Не тот аккаунт? Выйдите там и попробуйте снова. Аккаунт остаётся только на {{computer}}. Пароль вы вводите на странице {{brand}}.",
           "open": {
@@ -11696,11 +11800,15 @@
             "codex": "Войти через ChatGPT",
             "cursor": "Войти через Cursor",
             "grok": "Войти через Grok",
-            "antigravity": "Войти через Google"
+            "antigravity": "Войти через Google",
+            "devin": "Войти через Devin"
           },
           "opencodeFree": "Бесплатным моделям OpenCode ключ не нужен. Ключ из консоли OpenCode добавляет платные.",
           "cursorFinish": "Войдите на странице Cursor, и вход завершится на {{computer}} сам.",
           "grokFinish": "Войдите на странице Grok, и вход завершится на {{computer}} сам.",
+          "devinStepTwo": "Вставьте токен со страницы Devin",
+          "devinTokenHint": "Он попадёт только на ваш компьютер, который завершит вход.",
+          "devinToken": "Токен Devin",
           "geminiEnterprise": "Использовать Gemini Enterprise",
           "geminiPersonal": "Использовать личный аккаунт Google",
           "cursorKey": "Использовать API-ключ Cursor",
@@ -11744,6 +11852,7 @@
             "cursor": "Cursor вошёл как {{account}}, а этот аккаунт у вас уже подключён. Чтобы использовать другой, выйдите на странице Cursor и попробуйте снова.",
             "grok": "Grok вошёл как {{account}}, а этот аккаунт у вас уже подключён. Чтобы использовать другой, выйдите на странице Grok и попробуйте снова.",
             "antigravity": "Gemini вошёл как {{account}}, а этот аккаунт у вас уже подключён. Чтобы использовать другой, выйдите на странице Google и попробуйте снова.",
+            "devin": "Devin вошёл как {{account}}, а этот аккаунт у вас уже подключён. Чтобы использовать другой, выйдите на странице Devin и попробуйте снова.",
             "opencode": "Этот ключ OpenCode уже подключён как {{account}}."
           },
           "startFailed": "{{computer}} не отвечает. Попробуйте чуть позже.",
@@ -11971,7 +12080,7 @@
       "facts_many": "и {{count}} фактов",
       "facts_other": "и {{count}} факта"
     },
-    "copyHandle": "Копировать @{{handle}}",
+    "copyHandle": "Копировать упоминание (@{{handle}})",
     "copied": "@{{handle}} скопирован.",
     "overview": {
       "approvals_one": "{{count}} запрос на одобрение",
@@ -16855,6 +16964,7 @@
       "cursor": "{{model}} по тарифу Cursor",
       "grok": "{{model}} по тарифу Grok",
       "gemini": "{{model}} по тарифу Gemini",
+      "devin": "{{model}} по тарифу Devin",
       "zen": "{{model}} через OpenCode",
       "coding": "{{model}} по тарифу {{plan}}",
       "claudeOf": "{{model}} по тарифу Claude пользователя {{owner}}",
@@ -16862,6 +16972,7 @@
       "cursorOf": "{{model}} по тарифу Cursor пользователя {{owner}}",
       "grokOf": "{{model}} по тарифу Grok пользователя {{owner}}",
       "geminiOf": "{{model}} по тарифу Gemini пользователя {{owner}}",
+      "devinOf": "{{model}} по тарифу Devin пользователя {{owner}}",
       "zenOf": "{{model}} через OpenCode пользователя {{owner}}",
       "codingOf": "{{model}} по тарифу {{plan}} пользователя {{owner}}",
       "claudeAuto": "Тариф Claude",
@@ -16869,6 +16980,7 @@
       "cursorAuto": "Тариф Cursor",
       "grokAuto": "Тариф Grok",
       "geminiAuto": "Тариф Gemini",
+      "devinAuto": "Тариф Devin",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "Тариф Claude пользователя {{owner}}",
@@ -16876,6 +16988,7 @@
       "cursorAutoOf": "Тариф Cursor пользователя {{owner}}",
       "grokAutoOf": "Тариф Grok пользователя {{owner}}",
       "geminiAutoOf": "Тариф Gemini пользователя {{owner}}",
+      "devinAutoOf": "Тариф Devin пользователя {{owner}}",
       "zenAutoOf": "OpenCode пользователя {{owner}}",
       "codingAutoOf": "{{plan}} пользователя {{owner}}",
       "on": "{{line}} на {{computer}}"
@@ -16889,7 +17002,8 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
-      "antigravity": "Antigravity CLI"
+      "antigravity": "Antigravity CLI",
+      "devin": "Devin CLI"
     },
     "foot": {
       "api": "Через API",
@@ -16902,6 +17016,7 @@
     "cursorText": "Использует тариф Cursor того, кто подключил компьютер.",
     "grokText": "Использует тариф Grok того, кто подключил компьютер.",
     "antigravityText": "Использует тариф Gemini того, кто подключил компьютер.",
+    "devinText": "Использует тариф Devin того, кто подключил компьютер.",
     "opencodeText": "Бесплатные модели OpenCode или ключ OpenCode того, кто подключил компьютер.",
     "cursorModel": {
       "inPlan": "Входит в ваш тариф Cursor",
@@ -16956,6 +17071,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -20489,7 +20605,9 @@
       "addressTaken": "Этот адрес уже занят. Попробуйте другой.",
       "none": "У этого агента нет почтового ящика.",
       "messageNotFound": "Этого письма здесь больше нет.",
-      "attachmentNotFound": "Этого вложения здесь больше нет."
+      "attachmentNotFound": "Этого вложения здесь больше нет.",
+      "addressLimit": "Пока здесь нельзя создать больше адресов агентов.",
+      "relayBlocked": "Почтовый сервис DougBot сейчас не принимает новые адреса отсюда."
     },
     "bugReport": {
       "inviteInvalid": "Эта ссылка-приглашение больше не работает. Попросите новую.",
@@ -20941,6 +21059,7 @@
         "opencode": "OpenCode",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "commands": "команды",
         "browser": "браузер",
         "desktop": "экран",
@@ -21098,6 +21217,7 @@
         "cursor": "Cursor",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "opencode": "OpenCode",
         "commands": "Команды",
         "browser": "Браузер"
@@ -21108,6 +21228,7 @@
         "cursor": "Как Claude Code, но с аккаунтом Cursor. Только в разрешённых папках.",
         "grok": "Как Claude Code, но с аккаунтом Grok. Только в разрешённых папках.",
         "antigravity": "Как Claude Code, но с аккаунтом Gemini. Только в разрешённых папках.",
+        "devin": "Как Claude Code, но с аккаунтом Devin. Только в разрешённых папках.",
         "opencode": "Как Claude Code, но с бесплатными моделями OpenCode или ключом OpenCode. Только в разрешённых папках.",
         "commands": "Выполняет команды в Терминале, например тесты и сборки."
       },
@@ -21917,7 +22038,9 @@
       "row": "Использовать в Claude или Gemini",
       "title": "Использовать {{name}} в Claude или Gemini",
       "text": "Подключи DougBot к своему ИИ-приложению один раз. Потом проси @{{handle}} о задачах прямо оттуда, и ответ придёт туда же.",
-      "all": "Все ИИ-приложения"
+      "all": "Все ИИ-приложения",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Чьи",
@@ -22651,6 +22774,18 @@
       "handoffs": "Большая часть использования на этой неделе пришлась на агентов, передающих работу друг другу. Длинную работу поручайте агенту напрямую.",
       "message": "Написать: {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Использование сессии",
+    "consumption": "Расход",
+    "rate": "Ставка",
+    "perMillion": "за миллион токенов",
+    "estimate": "Оценка",
+    "last7Days": "за последние 7 дней",
+    "input": "Ввод",
+    "output": "Вывод",
+    "today": "Сегодня",
+    "price": "Ввод {{input}} · Вывод {{output}} за миллион токенов"
   },
   "usageViews": {
     "signedOut": "Выполнен выход",
@@ -27872,6 +28007,10 @@
     },
     "chat": {
       "taskShort": "#{{number}}",
+      "doingTitled": "Работает над: {{title}}",
+      "doing": "Работает над этим",
+      "askAfter": "Что-то новое? Это будет после этой задачи, или",
+      "newTab": "Открыть новую вкладку",
       "openTask": "Открыть задачу #{{number}}",
       "waitingYou": "Ждёт вас",
       "waitingOther": "Ждёт {{name}}",
@@ -27947,6 +28086,7 @@
     "modelStandIn": {
       "text": "{{plan}} отклонил {{from}} с этим ключом. Я ответил через {{to}}, которая с ним работает.",
       "auto": "{{plan}} отклонил с этим ключом модель, выбранную режимом «Автоматически». Я ответил через другую, которая с ним работает.",
+      "free": "{{from}}, бесплатная в {{plan}}, достигла лимита. Я ответил с {{to}}, она тоже бесплатная.",
       "useAnswered": "Использовать для всех ту, что ответила",
       "pick": "Выбрать модель"
     },
@@ -28562,8 +28702,8 @@
       "usage_paused": "{{agent}} приостановил эту работу · тариф {{plan}} израсходован на {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} приостановил эту работу · месячный бюджет израсходован на {{percent}}%",
       "screen_in_use": "Сейчас кто-то пользуется моим экраном. Верните его, и я продолжу с этого места.",
-      "work_auto_moved": "Это займёт время, поэтому я продолжу в фоне. Буду писать сюда новости, следующая примерно через {{minutes}} мин.",
-      "work_auto_movedOver": "Это займёт время, поэтому я продолжу в фоне. Буду писать сюда новости.",
+      "work_auto_moved": "Работаю над этим. Сообщу здесь, когда закончу.",
+      "work_auto_movedOver": "Я продолжил в фоновом режиме.",
       "moved_on": "Продолжение в {{link}}",
       "work_end_done": "Готово ({{minutes}} мин).",
       "work_end_failed": "Эта фоновая работа не завершилась ({{minutes}} мин).",
@@ -28969,6 +29109,7 @@
     "approval": "Вас ждёт одобрение",
     "mission_stopped": "Миссия остановилась",
     "routine_failed": "Регулярная задача не завершилась",
+    "routine_finished": "Регулярная задача прислала результат",
     "run_failed": "Агенту не удалось закончить",
     "routine_paused": "Регулярная задача приостановлена",
     "browser_handoff": "Агенту нужна ваша помощь в браузере",
@@ -29332,22 +29473,6 @@
       "saved": "Фото агента обновлено.",
       "removed": "Агент снова с аватаром DougBot."
     },
-    "label": "Фото",
-    "change": "Сменить фото",
-    "title": "Фото профиля",
-    "help": "Перетащите, чтобы выбрать кадр. Видно то, что внутри квадрата.",
-    "pick": "Выбрать изображение",
-    "drop": "Перетащите изображение сюда",
-    "dropHelp": "или нажмите, чтобы выбрать (JPG, PNG или WebP, до 8 МБ)",
-    "preview": "Предпросмотр фото",
-    "zoomIn": "Приблизить",
-    "zoomOut": "Отдалить",
-    "other": "Другое изображение",
-    "remove": "Удалить фото",
-    "saved": "Фото обновлено.",
-    "removed": "Фото удалено.",
-    "notImage": "Выберите изображение (JPG, PNG или WebP).",
-    "tooBig": "Изображение больше 8 МБ.",
     "studio": {
       "open": "Создать с ИИ",
       "title": "Фото, созданное ИИ",
@@ -29385,7 +29510,23 @@
         "waiting": "Ждёт вас",
         "sleeping": "Спит"
       }
-    }
+    },
+    "label": "Фото",
+    "change": "Сменить фото",
+    "title": "Фото профиля",
+    "help": "Перетащите, чтобы выбрать кадр. Видно то, что внутри квадрата.",
+    "pick": "Выбрать изображение",
+    "drop": "Перетащите изображение сюда",
+    "dropHelp": "или нажмите, чтобы выбрать (JPG, PNG или WebP, до 8 МБ)",
+    "preview": "Предпросмотр фото",
+    "zoomIn": "Приблизить",
+    "zoomOut": "Отдалить",
+    "other": "Другое изображение",
+    "remove": "Удалить фото",
+    "saved": "Фото обновлено.",
+    "removed": "Фото удалено.",
+    "notImage": "Выберите изображение (JPG, PNG или WebP).",
+    "tooBig": "Изображение больше 8 МБ."
   },
   "deleting": {
     "title": "{{name}} удаляется",
@@ -29875,5 +30016,58 @@
     "linksFrom": "Из {{workspace}}",
     "linksFailed": "Не удалось изменить. Попробуйте ещё раз.",
     "sameWorkspace": "Этот компьютер уже в этом рабочем пространстве."
+  },
+  "runUsage": {
+    "tab": "По запускам",
+    "title": "Использование по запускам",
+    "about": "Каждая работа агента с токенами по видам: новый ввод, вывод, прочитанные из кеша и записанные в кеш. Лимиты использования считают только новый ввод и вывод.",
+    "sub": "Запуски: {{runs}} · Токены: {{tokens}}",
+    "export": "Экспорт в CSV",
+    "periodLabel": "Период",
+    "period": {
+      "today": "Сегодня",
+      "last7": "Последние 7 дней",
+      "month": "Этот месяц",
+      "lastMonth": "Прошлый месяц"
+    },
+    "agentLabel": "Агент",
+    "agentAll": "Агент: все",
+    "groupLabel": "Группировать по",
+    "group": {
+      "run": "Запуск",
+      "task": "Задача",
+      "agent": "Агент"
+    },
+    "columns": {
+      "when": "Когда",
+      "runs": "Запуски",
+      "input": "Новый ввод",
+      "output": "Вывод",
+      "cacheRead": "Чтение из кеша",
+      "cacheWrite": "Запись в кеш",
+      "total": "Итого",
+      "cost": "Стоимость"
+    },
+    "place": {
+      "dm": "Личное сообщение",
+      "hidden": "Разговор, который вы не видите",
+      "noTask": "Без задачи"
+    },
+    "agents": "Агенты: {{n}}",
+    "truncated": "Показаны {{n}} последних запусков. Выберите период короче или одного агента, чтобы увидеть остальные.",
+    "emptyTitle": "За этот период запусков нет",
+    "empty": "Когда агент работает, каждый запуск появляется здесь вместе с его токенами.",
+    "steps": {
+      "title": "Запуск",
+      "calls": "Вызовы модели: {{n}}",
+      "noCalls": "Нет вызовов модели с токенами.",
+      "tools": "Инструменты: {{n}}",
+      "noTools": "Инструменты не вызывались.",
+      "tool": "Инструмент",
+      "toolCalls": "Вызовы",
+      "images": "Изображения",
+      "resultChars": "Символов в ответе",
+      "errors": "С ошибкой: {{n}}"
+    }
   }
 }

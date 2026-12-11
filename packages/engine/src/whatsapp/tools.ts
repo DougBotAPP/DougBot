@@ -4,7 +4,7 @@ import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
 import { oneOffTaskOf } from "../once-tasks";
-import { listMembers, requirePermission } from "../organizations";
+import { can, getMembership, listMembers, requirePermission } from "../organizations";
 import { actingRoutineOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -94,6 +94,17 @@ export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" |
   const person =
     (await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) ?? (await oneOffWhatsAppCreator(ctx));
   return rows.filter((row) => row.agentId === ctx.agentId || (person !== null && row.people.includes(person)));
+}
+
+/**
+ * The numbers whose settings the person behind the run may change: the ones the run sees, and every number of the
+ * workspace when that person manages connectors (`updateWhatsAppAccount`'s own rule), on its list or not. Without
+ * it, an owner who isn't on a number's list had no way to change it by talking, and the Doug said it couldn't.
+ */
+async function numbersToManage(ctx: ToolContext, person: string | null) {
+  const seen = await whatsappNumbersFor(ctx);
+  if (!person || !can(await getMembership(ctx.db, person, ctx.orgId), "manage_connectors")) return seen;
+  return ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
 }
 
 /**
@@ -1052,7 +1063,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_number_rules",
     description:
-      "Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number's instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, and how long it stays quiet after a person writes from the phone. With nothing to change, it reads them. Only someone who manages connectors changes them.",
+      "Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp (\"quero falar com você pelo WhatsApp\"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number's agent for that, since the number's agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number's instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, and how long it stays quiet after a person writes from the phone. With nothing to change, it reads them. Only someone who manages connectors changes them.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -1079,7 +1090,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
       try {
         const person = await personOf(ctx);
         if (!person) return { content: NO_PERSON, isError: true };
-        const picked = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+        const picked = pickNumber(await numbersToManage(ctx, person), str(input.number));
         if (picked.length !== 1) {
           return {
             content: picked.length === 0 ? "No such number you may see." : "Say which number (its label).",
@@ -1224,7 +1235,14 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
       const numbers = await whatsappNumbersFor(ctx).catch(() => []);
-      if (numbers.length === 0) return [];
+      if (numbers.length === 0) {
+        // A person who manages connectors but isn't on any number's list still sets the numbers up by talking (the
+        // app's number settings are theirs), never reading their conversations.
+        if (ctx.background) return [];
+        const person = await personOf(ctx);
+        const managed = person ? await numbersToManage(ctx, person).catch(() => []) : [];
+        return managed.length > 0 ? [linkMeTool(), numberRulesTool(deps)] : [];
+      }
       const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps), groupInfoTool(deps)];
       // A one-off task's run sends the message approved ahead for it, and only that (the Tool Gateway's
       // `oneOffAheadApproved`, docs/adr/doug-0153-one-off-scheduled-tasks.md); any other routine only reads or suggests.

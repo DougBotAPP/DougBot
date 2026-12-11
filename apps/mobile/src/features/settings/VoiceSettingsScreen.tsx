@@ -196,7 +196,9 @@ export function VoiceSettingsScreen() {
         ? "liveVoice.settings.geminiOwn"
         : geminiPaidBy === "platform"
           ? "liveVoice.settings.geminiPlatform"
-          : "liveVoice.settings.geminiNoKey",
+          : geminiPaidBy === "wallet"
+            ? "liveVoice.settings.geminiWallet"
+            : "liveVoice.settings.geminiNoKey",
     ),
     b: t("liveVoice.settings.geminiPhone"),
   });

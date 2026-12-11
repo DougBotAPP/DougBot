@@ -146,3 +146,58 @@ were already left out (`inCurrentSession`); the web's live blocks were not. The 
 `heldRunsOf` (`packages/client/src/conversation/types.ts`): the web's `runVisible` in `ChannelPage.tsx` leaves those
 runs out of the new session's timeline and activity bar, as the phone's `heldRuns` already did. Their reply lands in
 the session they started in, with the quiet line "respondeu na sessão anterior · Ver" here.
+
+## Addendum 2026-12-10: sessions as tabs
+
+From issue #553: "+" replaced the one visible session, and going back meant opening "⌄". The lab's header now shows a
+DM's sessions as a browser's tabs (`SessionTabs.tsx`), for the Doug and every agent one talks to.
+
+- A tab is a chain of sessions. Going to a tab reopens its latest session, which makes a new session that continues it,
+  so a tab is named by its chain's root (`sessionRootKey` in `packages/client/src/lib/session-tabs.ts`, `first` for the
+  conversation's first session) and keeps its place while the person goes back and forth. `latestOfChains` recognises
+  the first session as continued whenever a session carries a stretch from the beginning.
+- Which tabs are open is the person's, kept on the device (`agentes.session.tabs`, per person and workspace, the latest
+  60 conversations). The server says only which session is current: that one is always open, at the end when it is new
+  here ("+", a reopening from "⌄", another device). `resolveSessionTabs` reconciles the two, at most 12 tabs. "×" closes
+  as a browser does (the tab in front gives way to its right neighbour, else its left) and deletes nothing: a closed
+  tab with anything in it is listed under "⌄", which opens it again as a tab.
+- Reopening a session nothing was said in adds no stretch (`stretchesOf`). Back and forth between two tabs filled
+  `SPANS_MAX` with empty stretches and dropped the conversation's first ones, and an empty "+" tab peeked away from came
+  back carrying an empty stretch and no longer read as new.
+- The start and reopen hooks put the new current session in the list at once, so a tab switches without waiting for the
+  list to be read again. A tab whose carried messages are older than the latest page (the other tabs said more than a
+  page since) has them read once from `…/sessions/{id}/messages` (`ChannelPage.tsx`).
+
+## Addendum 2026-12-11: a tab's name
+
+A person asked to rename a tab from its right click, to call the work in it by its name. A tab's name is the first
+thing said in it until then.
+
+- The name belongs to the tab, not to one session: every visit to a tab makes a new session, so a name kept on a session
+  would be lost on the next one. It is stored by the tab's root (`conversation_session_names`, `channel_id` and `tab`,
+  `first` for the conversation's first session), which the server finds as the apps do (`tabOf` beside
+  `sessionRootKey`).
+- The list says it apart from the first line (`name` beside `title`), and it comes before both the first line and the
+  closed session's summary title wherever a session is named (`sessionTitle`, web and phone). Blank gives the tab back
+  its first line.
+- Naming is `PUT …/sessions/{sessionId}/title` (`renameSession`), at most `SESSION_TITLE_MAX` characters, for whoever
+  may start a session there: in a channel the tabs are everyone's. It is announced as `conversation.session` with the
+  change `renamed`, which only reads the list again.
+- On the web the tab's menu (a right click, the menu key) has "Renomear aba" and "Fechar aba"; F2 and a double click
+  rename too, in place (`RenameField`, shared with a spreadsheet's sheets). A conversation that never had a boundary
+  has no session to name yet.
+
+## Addendum 2026-12-11: switching tabs at the speed of a click
+
+Going to a tab waited for the server: it reopened the session, read every session of the conversation twice to do it
+(two queries each, and every switch adds one, so each switch was slower than the one before), then the list and the
+messages were read again before the tab came forward. Now the tab comes forward at the click:
+
+- The apps build the session the server will make (`reopenedLocally` in `packages/client/src/lib/session-tabs.ts`: the
+  same stretches as `reopenSession`, current from now, `pending`) and show it in front of the list
+  (`sessionKeys.shown`), so a list read again meanwhile doesn't take it back. The server's session takes its place when
+  it answers; the screen detects a switch by the tab (its chain's root), so that answer moves nothing.
+- A conversation's switches go to the server one at a time, in order, and a switch passed by a later click before its
+  turn is never sent. Which session is reopened is decided in its turn, from the tab's latest session then
+  (`latestOfTab`), so a tab left and gone back to before the first answer keeps what was said in it.
+- The server reads only the session it reopens and the one it makes (`listSessions`' `only`), not the whole list.

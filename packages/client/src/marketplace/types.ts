@@ -413,7 +413,28 @@ export interface SharedMarketplaceItem {
     knowledgeCount: number;
   } | null;
   skill: { slug: string; description: string; body: string } | null;
+  /** Only the start of its texts: read without signing in. */
+  preview: boolean;
 }
+
+/** One item of the public Marketplace's grid (doug-0114 addendum 2026-12-10): read without a session. */
+export interface PublicMarketplaceCard {
+  id: string;
+  kind: "bot" | "skill";
+  name: string;
+  summary: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  installCount: number;
+  bot: { handle: string; role: string; appearance: MarketplaceAppearance | null } | null;
+}
+
+/**
+ * One public Marketplace item's page: a link's page with the Marketplace's id in place of the link. `shareId`: a
+ * listing's public link, the address another server opens it by; null for an item every server has.
+ */
+export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string; shareId: string | null };
 
 export interface ImportSharedMarketplaceItemInput {
   handle?: string;

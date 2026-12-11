@@ -98,6 +98,7 @@ import type {
   AccountLoginStart,
   AccountLoginStatus,
   AccountMachine,
+  AccountPolicyInput,
   ActiveRun,
   AdminAsk,
   Agent,
@@ -128,7 +129,6 @@ import type {
   AgentPauseInput,
   AgentPicture,
   AgentPictureStudio,
-  PortraitStyle,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -142,6 +142,9 @@ import type {
   AgentUsage,
   AgentUsageCapsView,
   AiAccounts,
+  AiCockpit,
+  AiCockpitBatchInput,
+  AiCockpitBatchResult,
   AiLimit,
   AiStatus,
   ApiRule,
@@ -180,6 +183,7 @@ import type {
   BlockPipelinePlan,
   BlockPipelinePlanInput,
   BlockState,
+  BotUsage,
   BrainEffort,
   BrainKind,
   BrainMachine,
@@ -443,6 +447,7 @@ import type {
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
+  PortraitStyle,
   PostMedia,
   ProactivityLevel,
   Proposal,
@@ -478,6 +483,9 @@ import type {
   RunConsultation,
   RunSkillDraft,
   RunStep,
+  RunUsageDetail,
+  RunUsageList,
+  RunUsageQuery,
   S3Input,
   SandboxSettings,
   SandboxSettingsInput,
@@ -549,6 +557,7 @@ import type {
   UsageCapsView,
   UsageQueue,
   UsageReport,
+  UsageSummary,
   WaitingList,
   WebhookProvider,
   WebhookSetup,
@@ -1364,10 +1373,33 @@ export interface ApiClient {
     usageReport(orgId: string, since?: string): Promise<UsageReport>;
     /** Every plan account by computer and the API per agent, this month (ADR 0063). */
     planUsage(orgId: string): Promise<OrgPlanUsage>;
+    /** The current session's use: a thread's (`threadId`) or a channel's top-level one. */
+    usageConversation?(orgId: string, channelId: string, threadId?: string): Promise<UsageSummary>;
+    /** Each bot in the conversation and what it used in the last seven days, all its conversations. */
+    usageBots?(orgId: string, channelId: string): Promise<{ from: string; bots: BotUsage[] }>;
+    /** Each sidebar section's use today, by category (`null`: the channels with none). */
+    usageSections?(orgId: string): Promise<{
+      from: string;
+      sections: { categoryId: string | null; usage: UsageSummary }[];
+    }>;
+    /** The lab sidebar's sections (folders, sectors), each as its conversations' channels; the server filters access. */
+    usageSidebar?(
+      orgId: string,
+      sections: { key: string; channelIds: string[] }[],
+    ): Promise<{
+      from: string;
+      sections: { key: string; usage: UsageSummary }[];
+    }>;
     usageCaps(orgId: string): Promise<UsageCapsView>;
     setUsageCaps(orgId: string, input: SetUsageCapsInput): Promise<UsageCapsView>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
+    /** Usage run by run in a period (ADR 0063 addendum 2026-12-11): each run's tokens by kind, its task, its tools. */
+    usageRuns?(orgId: string, query: RunUsageQuery): Promise<RunUsageList>;
+    /** One run's steps: each model call's tokens and each tool it called. */
+    usageRun?(orgId: string, runId: string): Promise<RunUsageDetail>;
+    /** Where the CSV of `usageRuns` downloads from, one line per run. */
+    usageRunsCsvUrl?(orgId: string, query: RunUsageQuery): string;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
     peopleUsageCsvUrl(orgId: string, period?: { since?: string; until?: string }): string;
     /** A person's month; one's own in percentages. */
@@ -1680,6 +1712,8 @@ export interface ApiClient {
     /** "Quem pensa": the API, Claude Code or Codex on its computer (its owner or an admin). */
     brain(orgId: string, agentId: string, scope?: BrainScope): Promise<AgentBrain>;
     setBrain(orgId: string, agentId: string, input: AgentBrainInput): Promise<AgentBrain>;
+    aiCockpit(orgId: string): Promise<AiCockpit>;
+    batchAiCockpit(orgId: string, input: AiCockpitBatchInput): Promise<AiCockpitBatchResult>;
     /** "Quem pensa" for an agent still being created: the workspace's computers and what each offers (admins). */
     brainMachines(orgId: string): Promise<BrainMachine[]>;
     /**
@@ -2142,6 +2176,11 @@ export interface ApiClient {
      * such agent.
      */
     takeBackPlan(orgId: string, accountId: string, agentId?: string): Promise<{ agentIds: string[] }>;
+    /**
+     * "Verificar de novo": the viewer's account read as at its limit is asked again, without signing in again; what it
+     * finds arrives as `machine.updated`.
+     */
+    recheckAccount(orgId: string, accountId: string): Promise<void>;
     /** Who the viewer's plan thinks for (ADR 0059 §3): everyone in the workspace, or only them. */
     setAccountServes(
       orgId: string,
@@ -2156,7 +2195,13 @@ export interface ApiClient {
       orgId: string,
       accountIds: string[],
       efforts?: Record<string, BrainEffort | null>,
+      models?: Record<string, string | null>,
     ): Promise<{ accountIds: string[] }>;
+    setAccountPolicy(
+      orgId: string,
+      accountId: string,
+      input: AccountPolicyInput,
+    ): Promise<MachineAccount & { machineId: string; computer: string }>;
     /** The viewer's AI accounts at their plan's limit with agents stopped on them (ADR doug-0003, addendum 2026-11-27). */
     aiLimits(orgId: string): Promise<{ alerts: AiLimit[] }>;
     /** "Usar … como backup": `backupId` joins the end of the viewer's stand-in order, for `accountId` at its limit. */
@@ -3372,6 +3417,13 @@ export interface ApiClient {
     start(orgId: string, channelId: string): Promise<{ session: ConversationSession | null }>;
     messages(orgId: string, channelId: string, sessionId: string): Promise<SessionMessages>;
     reopen(orgId: string, channelId: string, sessionId: string): Promise<{ session: ConversationSession | null }>;
+    /** Names the session's tab for everyone here; blank gives it back its first line. Optional for older fakes. */
+    rename?(
+      orgId: string,
+      channelId: string,
+      sessionId: string,
+      title: string,
+    ): Promise<{ session: ConversationSession | null }>;
   };
   /**
    * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)

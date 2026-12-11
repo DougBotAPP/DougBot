@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findFfmpeg } from "./ffmpeg";
 
 /**
  * A recording as the wallet relay bills and sends it (docs/adr/doug-0135-doug-wallet.md §8.6): one pass of ffmpeg
@@ -68,7 +69,7 @@ async function countBytes(stream: ReadableStream<Uint8Array>): Promise<number> {
 
 /** ffmpeg on this server's path (the image has it, with libopus); without it nothing can be measured or sent. */
 export function createFfmpegSpeechAudio(
-  binary: string | null = Bun.which("ffmpeg"),
+  binary: string | null = findFfmpeg(),
   o: { deadlineMs?: number } = {},
 ): SpeechAudio {
   return async (audio, limits) => {

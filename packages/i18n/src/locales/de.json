@@ -45,6 +45,8 @@
     "appUpdateProgressSize": "Wird geladen · {{size}} MB",
     "appUpdateReopening": "DougBot wird neu geöffnet…",
     "appUpdateFailed": "Das Update wurde nicht geladen. Prüfe deine Internetverbindung und versuche es erneut.",
+    "appUpdateInstallFailed": "Das Update ließ sich hier nicht installieren. Lade die neue Version von der Website.",
+    "appUpdateDownload": "Von der Website laden",
     "copy": "Kopieren",
     "copied": "Kopiert",
     "code": "Code",
@@ -155,7 +157,7 @@
       "closedNoSignUp": "Diese App erstellt keine Konten auf {{server}}. Auf deinem eigenen Server ist DougBot kostenlos.",
       "ownServer": "Bei meinem Server anmelden",
       "getServer": "Meinen kostenlos einrichten",
-      "closedRefused": "Diese E-Mail hat hier noch kein Konto. Bitte jemanden, der DougBot schon mit dir nutzt, um eine Einladung.",
+      "closedRefused": "Diese E-Mail hat hier noch kein Konto. Wenn dein DougBot unter einer anderen Adresse läuft, melde dich dort an. Sonst bitte jemanden, der DougBot schon mit dir nutzt, um eine Einladung.",
       "expired": "Diese Einladung ist abgelaufen.",
       "expiredLead": "Bitte unter {{email}} um eine neue.",
       "expiredLeadAsk": "Bitte die Person, die dich eingeladen hat, um eine neue.",
@@ -403,6 +405,7 @@
     "collapseNav": "Seitenleiste einklappen",
     "expandNav": "Seitenleiste ausklappen",
     "resizeNav": "Breite der Seitenleiste ändern",
+    "resizePanel": "Breite des Panels ändern",
     "searchWorkspace": "Workspace durchsuchen",
     "summary_one": "{{people}} Mitglied · {{agents}} Agenten",
     "summary_other": "{{people}} Mitglieder · {{agents}} Agenten",
@@ -987,6 +990,10 @@
     "sessionNewWith": "Neue Sitzung mit {{name}}",
     "sessionAlreadyNew": "Diese Sitzung ist schon neu",
     "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
+    "sessionCloseTab": "Tab schließen",
+    "sessionRename": "Tab umbenennen",
+    "sessionRenameLabel": "Name des Tabs",
+    "sessionsTabs": "Sitzungen",
     "sessions": "Andere Sitzungen",
     "sessionUntitled": "Sitzung ohne Titel",
     "sessionFirst": "Unterhaltung",
@@ -1514,7 +1521,6 @@
       },
       "resetsAt": "setzt sich um {{time}} zurück",
       "resetsOn": "setzt sich {{day}} um {{time}} zurück",
-      "allModels": "Alle Modelle",
       "onlyModels": "Nur {{name}}",
       "limited": "Am Limit",
       "limitedUntil": "Am Limit bis {{when}}",
@@ -1583,6 +1589,7 @@
       "cursor": "Cursor",
       "grok": "Grok",
       "antigravity": "Gemini",
+      "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Aktualisiere DougBot auf dem Computer, um den Schlüssel eines Abos zu nutzen"
@@ -1626,6 +1633,8 @@
       "rename": "Umbenennen",
       "signInAgain": "Erneut anmelden",
       "newKey": "Schlüssel ersetzen",
+      "recheck": "Erneut prüfen",
+      "rechecked": "{{label}} wird erneut geprüft.",
       "copies_one": "{{count}} weitere Anmeldung dieses Kontos, ohne Agenten.",
       "copies_other": "{{count}} weitere Anmeldungen dieses Kontos, ohne Agenten.",
       "removeCopies": "Entfernen",
@@ -2521,6 +2530,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Die Stimme von Google, mit dem Gemini-Schlüssel dieses Workspace. Pro Token aus dem Budget jedes Agenten bezahlt.",
       "geminiPlatform": "Die Stimme von Google, mit dem eigenen Gemini-Schlüssel der Installation. Pro Token aus dem Budget jedes Agenten bezahlt.",
+      "geminiWallet": "Die Stimme von Google über DougBot, bezahlt mit Credits aus der Doug Wallet.",
       "geminiNoKey": "Gemini Live braucht einen Gemini-Schlüssel. Füge einen hinzu oder wähle eine andere Stimme.",
       "geminiAddKey": "Gemini-Schlüssel hinzufügen",
       "geminiPhone": "Gemini Live ruft über die Website und die Desktop-App an. Vom Handy aus laufen Anrufe über GPT-Live, wenn es dafür einen Schlüssel gibt.",
@@ -3808,6 +3818,7 @@
       "grok_female": "Grok ist auf diesem Computer nicht angemeldet. Verbinde ein Grok-Konto auf der Seite von {{name}}.",
       "antigravity": "Gemini ist auf diesem Computer nicht angemeldet. Verbinde ein Gemini-Konto auf der Seite von {{name}}.",
       "antigravity_female": "Gemini ist auf diesem Computer nicht angemeldet. Verbinde ein Gemini-Konto auf der Seite von {{name}}.",
+      "devin": "Devin ist auf diesem Computer nicht angemeldet. Verbinde ein Devin-Konto auf der Seite von {{name}}.",
       "opencode": "OpenCode kann auf diesem Computer nicht denken. Verbinde einen OpenCode-Schlüssel auf der Seite von {{name}}.",
       "opencode_female": "OpenCode kann auf diesem Computer nicht denken. Verbinde einen OpenCode-Schlüssel auf der Seite von {{name}}."
     },
@@ -5298,6 +5309,14 @@
         "name": "Orte",
         "line": "Adressen und Geschäfte auf der Karte"
       },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "die Stimme von Google in Anrufen"
+      },
+      "phone-call": {
+        "name": "Telefonanrufe",
+        "line": "der Doug ruft die Telefone von Personen an"
+      },
       "other": {
         "name": "Sonstiges",
         "line": "andere Nutzungen des Wallets"
@@ -6038,10 +6057,13 @@
       "workspaceHelp": "Wer kein eigenes Abo hat, spricht über diese KI mit {{name}}.",
       "noPlans": "Verbinde unter KI und Verbrauch ein Abo, um es hier zu nutzen.",
       "groupMine": "Nur für dich",
+      "groupMineHelp": "Gilt nur für dein Gespräch mit {{name}} und ändert nichts für andere.",
       "groupWorkspace": "Für den ganzen Workspace",
       "groupAdmins": "nur Admins"
     },
     "computerYours": "Dein eigener Platz auf dem Computer des Workspace. Nur du kannst zusehen oder steuern.",
+    "computerYoursShort": "Dein eigener Platz",
+    "computerNoneShort": "Kein Computer",
     "sharedName": "{{name}} (geteilt)",
     "sharedPlace": "Wird in Kanälen und bei Arbeit genutzt, die von selbst läuft. Der ganze Workspace teilt sich diesen Platz. Bewahre hier nichts Privates auf.",
     "computerNoHome": "Noch kein Computer. Es gibt einen, sobald dieser Workspace einen eigenen Computer hat.",
@@ -6062,6 +6084,8 @@
       "dismiss": "Verwerfen",
       "decline": "Ablehnen",
       "askAdmin": "Einen Admin fragen",
+      "applyAll": "Alle anwenden",
+      "dismissAll": "Alle verwerfen",
       "sentTo": "Gesendet an {{names}} · {{when}}",
       "sentToAny": "Gesendet an die Entscheidenden · {{when}}",
       "appliedBy": "Angewendet von {{name}}",
@@ -8301,6 +8325,7 @@
     "guidanceHelp": "{{name}} liest das vor jeder Entscheidung. Optional.",
     "guidancePlaceholder": "Z. B.: keine doppelten Agenten\nNur günstige Modelle für neue Agenten\nNie in Kundenkanälen",
     "paused": "Pausiert: Du hast diese Woche 3 Entscheidungen rückgängig gemacht. Schalte es wieder ein, wann du willst.",
+    "neverWithoutYou": "Nie ohne dich: Geld, Personen und Rollen, Schlüssel, E-Mail, Löschungen.",
     "card": {
       "deciding": "{{name}} prüft es im Namen von {{for}}…",
       "approvedForYou": "Freigegeben von {{name}} in deinem Namen",
@@ -8691,6 +8716,7 @@
       "cursor": "Dein Cursor-Abo verbinden",
       "grok": "Dein Grok-Abo verbinden",
       "gemini": "Dein Gemini-Abo verbinden",
+      "devin": "Dein Devin-Abo verbinden",
       "zen": "OpenCode verbinden",
       "api_key": "API-Schlüssel hinzufügen"
     },
@@ -8807,6 +8833,10 @@
         "title": "Dein Grok-Abo",
         "tiers": "SuperGrok, SuperGrok Heavy oder X Premium+"
       },
+      "devin": {
+        "title": "Dein Devin-Abo",
+        "tiers": "Jeder Devin- oder Windsurf-Plan"
+      },
       "gemini": {
         "title": "Dein Gemini-Abo",
         "tiers": "Google AI Pro, Google AI Ultra oder Gemini Enterprise",
@@ -8912,6 +8942,7 @@
       "cursor": "Cursor ist als {{email}} angemeldet, nicht als {{account}}. Melde dich auf der Seite von Cursor ab und versuch es noch einmal.",
       "grok": "Grok ist als {{email}} angemeldet, nicht als {{account}}. Melde dich auf der Seite von Grok ab und versuch es noch einmal.",
       "antigravity": "Gemini ist als {{email}} angemeldet, nicht als {{account}}. Melde dich auf der Seite von Google ab und versuch es noch einmal.",
+      "devin": "Devin ist als {{email}} angemeldet, nicht als {{account}}. Melde dich auf der Seite von Devin ab und versuch es noch einmal.",
       "opencode": "OpenCode ist als {{email}} angemeldet, nicht als {{account}}. Versuch es mit dem richtigen Schlüssel noch einmal."
     },
     "useAnyway": "{{email}} nutzen",
@@ -10654,6 +10685,77 @@
       "pick": "Wähle die Agenten"
     }
   },
+  "aiCockpit": {
+    "title": "KI-Pläne und Steuerung",
+    "subtitle": "Genaue Kontoreihenfolge, Nutzungslimits je Konto und Kontextregeln für jeden Agenten.",
+    "connectAccount": "Konto verbinden",
+    "advancedDialog": "Einrichtungsassistent",
+    "slotsTitle": "Ihre Konten und Reservewarteschlange",
+    "computerFilter": "Rechner",
+    "allComputers": "Alle Rechner",
+    "primaryBadge": "Konto #1 · Hauptkonto",
+    "reserveBadge": "Reservekonto #{{n}}",
+    "isolatedBadge": "Isoliert · Dediziert",
+    "pausedBadge": "Pausiert",
+    "rulesButton": "Regeln",
+    "moveUp": "{{label}} in der Reservewarteschlange nach oben verschieben",
+    "moveDown": "{{label}} in der Reservewarteschlange nach unten verschieben",
+    "makePrimary": "Als Konto #1 festlegen",
+    "roleLabel": "Kontorolle",
+    "roleQueue": "Reservewarteschlange",
+    "roleIsolated": "Nur isoliert",
+    "rolePaused": "Hier pausiert",
+    "ceilingLabel": "Nutzungsobergrenze in der App",
+    "ceilingNone": "100% (Keine Obergrenze)",
+    "ceilingReserved": "Obergrenze {{pct}}% ({{reserved}}% extern frei gehalten)",
+    "ceilingMarker": "Obergrenze {{pct}}%",
+    "originsLabel": "Erlaubte Arbeitslasten auf diesem Konto",
+    "originChat": "Menschlicher Chat",
+    "originRoutines": "Routinen und Crons",
+    "originHandoffs": "Bot-Übergaben",
+    "standInModelLabel": "Modell als Reserve",
+    "standInEffortLabel": "Aufwand als Reserve",
+    "modelAutoDefault": "Automatischer Standard",
+    "onlyOriginsPill": "Nur {{list}}",
+    "allAgentsLabel": "Erlaubte Agenten",
+    "allAgentsValue": "Alle Agenten",
+    "ladderLabel": "Aktive Eskalationskette",
+    "ladderStep": "{{pos}} {{slot}} · {{label}}",
+    "ladderEndStop": "Warteschlangenende: wartet auf Zurücksetzung",
+    "ladderEmpty": "Verbinden Sie ein Konto, um Haupt- und Reserveplätze anzulegen.",
+    "policySaved": "Kontoregeln gespeichert",
+    "matrixTitle": "Agenten- × Kontext-Matrix",
+    "selectAll": "Alle bearbeitbaren Agenten auswählen",
+    "selectedCount": "{{count}} ausgewählt",
+    "batchApply": "Auf {{count}} anwenden",
+    "batchClear": "Auswahl aufheben",
+    "batchRuleLabel": "Kontoregel",
+    "batchChatModelLabel": "Chat-Modell",
+    "batchRoutineLabel": "Routinen-KI",
+    "batchHandoffLabel": "Übergabe-KI",
+    "batchContextLabel": "Kontextlimit",
+    "batchSaved": "{{count}} Agenten aktualisiert",
+    "colAgent": "KI-Agent",
+    "colChain": "Konto- und Reserveregel",
+    "colChat": "Menschlicher Chat",
+    "colRoutines": "Routinen und Crons",
+    "colHandoffs": "Bot-Übergaben",
+    "ruleFollowPrimary": "Reihe: Konto #1 → Reserven",
+    "ruleFollowWithApi": "Reihe + API ({{model}})",
+    "ruleAccountQueue": "{{label}} → Reserven",
+    "ruleAccountPinned": "Fixiert: {{label}}",
+    "ruleApiOnly": "Nur API ({{model}})",
+    "endModeLabel": "Am Ende der Reihe",
+    "endModeStop": "Harter Stopp (auf Reset warten)",
+    "endModeApi": "API-Ausweichlösung",
+    "sameAsChat": "Wie im Chat",
+    "routinesBadge": "{{count}} Routinen",
+    "routinesOverridesNote": "{{count}} eigene",
+    "contextMax": "Maximales Fenster",
+    "contextLimitValue": "Limit {{k}}k",
+    "noComputerShort": "Kein Rechner verbunden",
+    "openCockpit": "Kontrollzentrum öffnen"
+  },
   "agentPage": {
     "work": {
       "sentenceMember": "Denkt mit <brain/><end>.</end>",
@@ -10835,6 +10937,7 @@
             "cursor": "Cursor-Konto hinzufügen",
             "grok": "Grok-Konto hinzufügen",
             "antigravity": "Gemini-Konto hinzufügen",
+            "devin": "Devin-Konto hinzufügen",
             "opencode": "OpenCode-Schlüssel hinzufügen"
           },
           "stepOne": {
@@ -10843,7 +10946,8 @@
             "cursor": "Das Konto mit deinem Abo",
             "grok": "Das Konto mit deinem Abo",
             "antigravity": "Das Google-Konto mit deinem Abo",
-            "antigravityEnterprise": "Dein Gemini-Enterprise-Konto"
+            "antigravityEnterprise": "Dein Gemini-Enterprise-Konto",
+            "devin": "Das Devin-Konto mit deinem Plan"
           },
           "stepOneHint": "Falsches Konto? Melde dich dort ab und versuch es noch einmal. Das Konto bleibt nur auf {{computer}}. Dein Passwort gibst du auf der Seite von {{brand}} ein.",
           "open": {
@@ -10851,11 +10955,15 @@
             "codex": "Mit ChatGPT anmelden",
             "cursor": "Mit Cursor anmelden",
             "grok": "Mit Grok anmelden",
-            "antigravity": "Mit Google anmelden"
+            "antigravity": "Mit Google anmelden",
+            "devin": "Mit Devin anmelden"
           },
           "opencodeFree": "Die kostenlosen Modelle von OpenCode brauchen keinen Schlüssel. Ein Schlüssel aus der OpenCode-Konsole fügt die kostenpflichtigen hinzu.",
           "cursorFinish": "Melde dich auf der Seite von Cursor an, dann schließt sich die Anmeldung auf {{computer}} von selbst ab.",
           "grokFinish": "Melde dich auf der Seite von Grok an, dann schließt sich die Anmeldung auf {{computer}} von selbst ab.",
+          "devinStepTwo": "Füge den Token ein, den Devins Seite zeigt",
+          "devinTokenHint": "Er geht nur an deinen Computer, der die Anmeldung abschließt.",
+          "devinToken": "Token von Devin",
           "geminiEnterprise": "Stattdessen Gemini Enterprise verwenden",
           "geminiPersonal": "Stattdessen ein privates Google-Konto verwenden",
           "cursorKey": "Stattdessen einen Cursor-API-Schlüssel verwenden",
@@ -10899,6 +11007,7 @@
             "cursor": "Cursor hat sich als {{account}} angemeldet, ein Konto, das du schon verbunden hast. Für ein anderes meldest du dich auf der Seite von Cursor ab und versuchst es noch einmal.",
             "grok": "Grok hat sich als {{account}} angemeldet, ein Konto, das du schon verbunden hast. Für ein anderes meldest du dich auf der Seite von Grok ab und versuchst es noch einmal.",
             "antigravity": "Gemini hat sich als {{account}} angemeldet, ein Konto, das du schon verbunden hast. Für ein anderes meldest du dich auf der Seite von Google ab und versuchst es noch einmal.",
+            "devin": "Devin hat sich als {{account}} angemeldet, ein Konto, das du schon verbunden hast. Für ein anderes meldest du dich auf der Seite von Devin ab und versuchst es noch einmal.",
             "opencode": "Dieser OpenCode-Schlüssel ist schon als {{account}} verbunden."
           },
           "startFailed": "Keine Antwort von {{computer}}. Versuch es gleich noch einmal.",
@@ -11104,7 +11213,7 @@
       "facts_one": "und {{count}} Fakt",
       "facts_other": "und {{count}} Fakten"
     },
-    "copyHandle": "@{{handle}} kopieren",
+    "copyHandle": "Erwähnung kopieren (@{{handle}})",
     "copied": "@{{handle}} kopiert.",
     "overview": {
       "approvals_one": "{{count}} Freigabeanfrage",
@@ -15777,6 +15886,7 @@
       "cursor": "{{model}} über das Cursor-Abo",
       "grok": "{{model}} über das Grok-Abo",
       "gemini": "{{model}} über das Gemini-Abo",
+      "devin": "{{model}} über das Devin-Abo",
       "zen": "{{model}} über OpenCode",
       "coding": "{{model}} über {{plan}}",
       "claudeOf": "{{model}} über das Claude-Abo von {{owner}}",
@@ -15784,6 +15894,7 @@
       "cursorOf": "{{model}} über das Cursor-Abo von {{owner}}",
       "grokOf": "{{model}} über das Grok-Abo von {{owner}}",
       "geminiOf": "{{model}} über das Gemini-Abo von {{owner}}",
+      "devinOf": "{{model}} über das Devin-Abo von {{owner}}",
       "zenOf": "{{model}} über das OpenCode von {{owner}}",
       "codingOf": "{{model}} über {{plan}} von {{owner}}",
       "claudeAuto": "Claude-Abo",
@@ -15791,6 +15902,7 @@
       "cursorAuto": "Cursor-Abo",
       "grokAuto": "Grok-Abo",
       "geminiAuto": "Gemini-Abo",
+      "devinAuto": "Devin-Abo",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "Claude-Abo von {{owner}}",
@@ -15798,6 +15910,7 @@
       "cursorAutoOf": "Cursor-Abo von {{owner}}",
       "grokAutoOf": "Grok-Abo von {{owner}}",
       "geminiAutoOf": "Gemini-Abo von {{owner}}",
+      "devinAutoOf": "Devin-Abo von {{owner}}",
       "zenAutoOf": "OpenCode von {{owner}}",
       "codingAutoOf": "{{plan}} von {{owner}}",
       "on": "{{line}} auf {{computer}}"
@@ -15811,7 +15924,8 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
-      "antigravity": "Antigravity CLI"
+      "antigravity": "Antigravity CLI",
+      "devin": "Devin CLI"
     },
     "foot": {
       "api": "Über die API",
@@ -15824,6 +15938,7 @@
     "cursorText": "Nutzt das Cursor-Abo der Person, die den Computer verbunden hat.",
     "grokText": "Nutzt das Grok-Abo der Person, die den Computer verbunden hat.",
     "antigravityText": "Nutzt das Gemini-Abo der Person, die den Computer verbunden hat.",
+    "devinText": "Nutzt das Devin-Abo der Person, die den Computer verbunden hat.",
     "opencodeText": "Die kostenlosen Modelle von OpenCode oder der OpenCode-Schlüssel der Person, die den Computer verbunden hat.",
     "cursorModel": {
       "inPlan": "In deinem Cursor-Abo",
@@ -15878,6 +15993,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -19280,7 +19396,9 @@
       "addressTaken": "Diese Adresse ist schon vergeben. Versuche eine andere.",
       "none": "Dieser Agent hat kein Postfach.",
       "messageNotFound": "Diese E-Mail ist nicht mehr da.",
-      "attachmentNotFound": "Dieser Anhang ist nicht mehr da."
+      "attachmentNotFound": "Dieser Anhang ist nicht mehr da.",
+      "addressLimit": "Hier können vorerst keine weiteren Agenten-Adressen erstellt werden.",
+      "relayBlocked": "Der E-Mail-Dienst von DougBot nimmt von hier gerade keine neuen Adressen an."
     },
     "bugReport": {
       "inviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",
@@ -19730,6 +19848,7 @@
         "opencode": "OpenCode",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "commands": "die Befehle",
         "browser": "den Browser",
         "desktop": "den Bildschirm",
@@ -19887,6 +20006,7 @@
         "cursor": "Cursor",
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
+        "devin": "Devin CLI",
         "opencode": "OpenCode",
         "commands": "Befehle",
         "browser": "Browser"
@@ -19897,6 +20017,7 @@
         "cursor": "Wie Claude Code, mit einem Cursor-Konto. Nur in den erlaubten Ordnern.",
         "grok": "Wie Claude Code, mit einem Grok-Konto. Nur in den erlaubten Ordnern.",
         "antigravity": "Wie Claude Code, mit einem Gemini-Konto. Nur in den erlaubten Ordnern.",
+        "devin": "Wie Claude Code, mit einem Devin-Konto. Nur in den erlaubten Ordnern.",
         "opencode": "Wie Claude Code, mit den kostenlosen Modellen von OpenCode oder einem OpenCode-Schlüssel. Nur in den erlaubten Ordnern.",
         "commands": "Führt Terminal-Befehle aus, etwa Tests und Builds."
       },
@@ -20686,7 +20807,9 @@
       "row": "In Claude oder Gemini nutzen",
       "title": "{{name}} in Claude oder Gemini nutzen",
       "text": "Verbinde DougBot einmal mit deiner KI-App. Danach bittest du @{{handle}} von dort um Aufgaben, und die Antwort kommt zu dir zurück.",
-      "all": "Alle KI-Apps"
+      "all": "Alle KI-Apps",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Von wem",
@@ -21412,6 +21535,18 @@
       "handoffs": "Der Großteil der Nutzung dieser Woche kam von Agenten, die einander Arbeit übergeben. Für lange Aufgaben frag den Agenten direkt.",
       "message": "{{name}} schreiben"
     }
+  },
+  "usageSummary": {
+    "session": "Sitzungsnutzung",
+    "consumption": "Verbrauch",
+    "rate": "Tarif",
+    "perMillion": "pro Million Tokens",
+    "estimate": "Schätzung",
+    "last7Days": "in den letzten 7 Tagen",
+    "input": "Eingabe",
+    "output": "Ausgabe",
+    "today": "Heute",
+    "price": "Eingabe {{input}} · Ausgabe {{output}} pro Million Tokens"
   },
   "usageViews": {
     "signedOut": "Abgemeldet",
@@ -26450,6 +26585,10 @@
     },
     "chat": {
       "taskShort": "#{{number}}",
+      "doingTitled": "Arbeitet an {{title}}",
+      "doing": "Arbeitet daran",
+      "askAfter": "Etwas Neues? Das kommt nach dieser Aufgabe, oder",
+      "newTab": "Neuen Tab öffnen",
       "openTask": "Aufgabe #{{number}} öffnen",
       "waitingYou": "Wartet auf dich",
       "waitingOther": "Wartet auf {{name}}",
@@ -26525,6 +26664,7 @@
     "modelStandIn": {
       "text": "{{plan}} hat {{from}} mit diesem Schlüssel abgelehnt. Ich habe mit {{to}} geantwortet, das damit funktioniert.",
       "auto": "{{plan}} hat ein von Automatisch gewähltes Modell mit diesem Schlüssel abgelehnt. Ich habe mit einem anderen geantwortet, das damit funktioniert.",
+      "free": "{{from}}, kostenlos bei {{plan}}, hat sein Limit erreicht. Ich habe mit {{to}} geantwortet, das auch kostenlos ist.",
       "useAnswered": "Das antwortende Modell für alle verwenden",
       "pick": "Modell wählen"
     },
@@ -27128,8 +27268,8 @@
       "usage_paused": "{{agent}} hat diese Arbeit pausiert · {{plan}}-Abo bei {{percent}} % {{window}}",
       "usage_paused_budget": "{{agent}} hat diese Arbeit pausiert · Monatsbudget bei {{percent}} %",
       "screen_in_use": "Gerade benutzt jemand meinen Bildschirm. Gib ihn mir zurück, dann mache ich hier weiter.",
-      "work_auto_moved": "Das dauert eine Weile, also mache ich im Hintergrund weiter. Ich poste hier Updates, das nächste in etwa {{minutes}} Min.",
-      "work_auto_movedOver": "Das dauert eine Weile, also mache ich im Hintergrund weiter. Ich poste hier Updates.",
+      "work_auto_moved": "Ich arbeite daran. Ich sage hier Bescheid, wenn es fertig ist.",
+      "work_auto_movedOver": "Ich habe im Hintergrund daran weitergearbeitet.",
       "moved_on": "Geht weiter in {{link}}",
       "work_end_done": "Fertig ({{minutes}} Min.).",
       "work_end_failed": "Diese Arbeit im Hintergrund wurde nicht abgeschlossen ({{minutes}} Min.).",
@@ -27527,6 +27667,7 @@
     "approval": "Eine Freigabe wartet auf dich",
     "mission_stopped": "Eine Mission wurde gestoppt",
     "routine_failed": "Eine Routine wurde nicht abgeschlossen",
+    "routine_finished": "Eine Routine hat ein Ergebnis",
     "run_failed": "Ein Agent konnte nicht fertig werden",
     "routine_paused": "Eine Routine wurde pausiert",
     "browser_handoff": "Ein Agent braucht dich im Browser",
@@ -27878,22 +28019,6 @@
       "saved": "Foto des Agenten aktualisiert.",
       "removed": "Der Agent hat wieder den DougBot-Avatar."
     },
-    "label": "Foto",
-    "change": "Foto ändern",
-    "title": "Profilfoto",
-    "help": "Zieh das Bild zurecht. Sichtbar ist, was im Quadrat liegt.",
-    "pick": "Bild auswählen",
-    "drop": "Bild hier ablegen",
-    "dropHelp": "oder klicken zum Auswählen (JPG, PNG oder WebP, bis 8 MB)",
-    "preview": "Fotovorschau",
-    "zoomIn": "Vergrößern",
-    "zoomOut": "Verkleinern",
-    "other": "Anderes Bild",
-    "remove": "Foto entfernen",
-    "saved": "Foto aktualisiert.",
-    "removed": "Foto entfernt.",
-    "notImage": "Wähle ein Bild (JPG, PNG oder WebP).",
-    "tooBig": "Das Bild ist größer als 8 MB.",
     "studio": {
       "open": "Mit KI erstellen",
       "title": "Mit KI erstelltes Foto",
@@ -27931,7 +28056,23 @@
         "waiting": "Wartet auf dich",
         "sleeping": "Schläft"
       }
-    }
+    },
+    "label": "Foto",
+    "change": "Foto ändern",
+    "title": "Profilfoto",
+    "help": "Zieh das Bild zurecht. Sichtbar ist, was im Quadrat liegt.",
+    "pick": "Bild auswählen",
+    "drop": "Bild hier ablegen",
+    "dropHelp": "oder klicken zum Auswählen (JPG, PNG oder WebP, bis 8 MB)",
+    "preview": "Fotovorschau",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "other": "Anderes Bild",
+    "remove": "Foto entfernen",
+    "saved": "Foto aktualisiert.",
+    "removed": "Foto entfernt.",
+    "notImage": "Wähle ein Bild (JPG, PNG oder WebP).",
+    "tooBig": "Das Bild ist größer als 8 MB."
   },
   "deleting": {
     "title": "{{name}} wird gelöscht",
@@ -28413,5 +28554,58 @@
     "linksFrom": "Aus {{workspace}}",
     "linksFailed": "Konnte nicht geändert werden. Versuch es noch einmal.",
     "sameWorkspace": "Dieser Computer gehört schon zu diesem Workspace."
+  },
+  "runUsage": {
+    "tab": "Nach Ausführung",
+    "title": "Nutzung nach Ausführung",
+    "about": "Jede Arbeit eines Agenten, mit den Tokens nach Art: neue Eingabe, Ausgabe, aus dem Cache gelesen und in den Cache geschrieben. Nutzungsgrenzen zählen nur neue Eingabe und Ausgabe.",
+    "sub": "Ausführungen: {{runs}} · Tokens: {{tokens}}",
+    "export": "CSV exportieren",
+    "periodLabel": "Zeitraum",
+    "period": {
+      "today": "Heute",
+      "last7": "Letzte 7 Tage",
+      "month": "Dieser Monat",
+      "lastMonth": "Letzter Monat"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent: alle",
+    "groupLabel": "Gruppieren nach",
+    "group": {
+      "run": "Ausführung",
+      "task": "Aufgabe",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Wann",
+      "runs": "Ausführungen",
+      "input": "Neue Eingabe",
+      "output": "Ausgabe",
+      "cacheRead": "Cache gelesen",
+      "cacheWrite": "Cache geschrieben",
+      "total": "Gesamt",
+      "cost": "Kosten"
+    },
+    "place": {
+      "dm": "Direktnachricht",
+      "hidden": "Eine Unterhaltung, die du nicht siehst",
+      "noTask": "Ohne Aufgabe"
+    },
+    "agents": "Agenten: {{n}}",
+    "truncated": "Die neuesten {{n}} Ausführungen werden gezeigt. Wähle einen kürzeren Zeitraum oder einen Agenten, um den Rest zu sehen.",
+    "emptyTitle": "Keine Ausführungen in diesem Zeitraum",
+    "empty": "Wenn ein Agent arbeitet, erscheint hier jede Ausführung mit ihren Tokens.",
+    "steps": {
+      "title": "Ausführung",
+      "calls": "Modellaufrufe: {{n}}",
+      "noCalls": "Kein Modellaufruf mit Tokens.",
+      "tools": "Werkzeuge: {{n}}",
+      "noTools": "Kein Werkzeug aufgerufen.",
+      "tool": "Werkzeug",
+      "toolCalls": "Aufrufe",
+      "images": "Bilder",
+      "resultChars": "Zeichen zurück",
+      "errors": "Fehlgeschlagen: {{n}}"
+    }
   }
 }

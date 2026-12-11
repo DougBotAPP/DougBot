@@ -113,6 +113,14 @@ export async function attach(tabId: number): Promise<void> {
   attached.set(tabId, tab?.url ?? "");
   recordEvent("debugger.attached", { tabId });
   await persist();
+  // Sessions side by side (doug-0079, addendum 2026-12-11): an agent's tab is often not the one in front, and Chrome
+  // drops clicks and keys sent to a hidden tab. With focus emulated the tab takes them as if it were in front (checked
+  // in a real Chrome: clicks and keys land in a background tab, screenshots work either way). Ends with the session.
+  await chrome.debugger
+    .sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true })
+    .catch((error: unknown) =>
+      recordEvent("debugger.focus.error", { tabId, error: error instanceof Error ? error.message : String(error) }),
+    );
 }
 
 export async function markAttached(tabId: number): Promise<void> {

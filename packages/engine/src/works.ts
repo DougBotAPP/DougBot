@@ -469,7 +469,22 @@ type RunLike = Pick<
  * not a mission's thread, not a routine's run and not one that already is.
  */
 export async function workEligible(db: Executor, run: RunLike): Promise<boolean> {
-  return !run.workId && !isTerminal(run.status) && movableRun(db, run);
+  if (run.workId || isTerminal(run.status) || !(await movableRun(db, run))) return false;
+  return !(await askedFromPanel(db, run));
+}
+
+/**
+ * Whether the run's message was typed in the DougBot panel of the person's own Chrome (`meta.fromBrowser`,
+ * docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): they watch the work beside the page, often the agent in
+ * their own tab (a QA pass), so it goes on in the conversation to its end instead of moving to the background.
+ */
+async function askedFromPanel(db: Executor, run: RunLike): Promise<boolean> {
+  const [trigger] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
+    .limit(1);
+  return (trigger?.meta as Record<string, unknown> | undefined)?.fromBrowser === true;
 }
 
 /** Whether a run's work may leave where it answers now (`moveRun`, `moveToBackground`). */

@@ -15,7 +15,9 @@ import { apiError } from "../../http/errors";
 import type { Logger } from "../../logger";
 import type { WalletRelayAiDeps } from "./ai";
 import type { WalletRelayAudioBankDeps } from "./audio-bank";
+import type { WalletRelayGifsDeps } from "./gifs";
 import type { WalletRelayJevDeps } from "./jev";
+import type { WalletRelayPhoneDeps } from "./phone";
 import type { WalletRelaySpeechDeps } from "./speech";
 import type { WalletRelayVoiceDeps } from "./voice";
 import type { WalletRelayWebDeps } from "./web";
@@ -57,6 +59,10 @@ export interface WalletRelayServiceDeps {
   speech?: WalletRelaySpeechDeps;
   web?: WalletRelayWebDeps;
   audioBank?: WalletRelayAudioBankDeps;
+  /** GIF search, free for installations without a GIPHY key (addendum 2026-12-11). */
+  gifs?: WalletRelayGifsDeps;
+  /** The house phone line, where this server has one (addendum 2026-12-11). */
+  phone?: WalletRelayPhoneDeps;
 }
 
 /** What `GET services` says of a served service besides its id: what a screen or an installation's client needs. */
@@ -67,6 +73,8 @@ export interface WalletRelayHint {
   unit?: string;
   /** The provider's model, where an installation records it. */
   model?: string;
+  /** The models a service runs, where an installation picks one (the navigator: Mercury besides OpenRouter's). */
+  models?: string[];
 }
 export type WalletRelayHints = Partial<Record<WalletServiceId, WalletRelayHint>>;
 
@@ -119,6 +127,9 @@ export function serviceOfPath(path: string): string {
     [/\/ai\/house\//, "house_ai"],
     [/\/ai\/navigator\//, "navigator"],
     [/\/voice\/gpt-live/, "gpt_live"],
+    [/\/voice\/gemini/, "gemini_live"],
+    [/\/gifs/, "gifs"],
+    [/\/phone/, "phone_call"],
     [/\/voice\//, "house_voice"],
   ];
   return rules.find(([at]) => at.test(path))?.[1] ?? "wallet";
