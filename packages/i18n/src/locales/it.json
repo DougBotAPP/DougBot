@@ -19961,7 +19961,9 @@
       "addressTaken": "Questo indirizzo è già in uso. Provane un altro.",
       "none": "Questo agente non ha una casella di posta.",
       "messageNotFound": "Questa email non c'è più.",
-      "attachmentNotFound": "Questo allegato non c'è più."
+      "attachmentNotFound": "Questo allegato non c'è più.",
+      "addressLimit": "Per ora qui non si possono creare altri indirizzi degli agenti.",
+      "relayBlocked": "Il servizio email di DougBot non sta accettando nuovi indirizzi da qui al momento."
     },
     "bugReport": {
       "inviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",

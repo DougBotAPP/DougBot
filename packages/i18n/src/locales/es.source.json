@@ -46823,6 +46823,12 @@
   "errors.agentMail.attachmentNotFound": {
     "value": "This attachment isn't here anymore."
   },
+  "errors.agentMail.addressLimit": {
+    "value": "No more agent addresses can be made here for now."
+  },
+  "errors.agentMail.relayBlocked": {
+    "value": "DougBot's mail service isn't taking new addresses from here right now."
+  },
   "errors.bugReport.inviteInvalid": {
     "value": "This invitation link doesn't work anymore. Ask for a new one."
   },

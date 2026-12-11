@@ -19425,7 +19425,9 @@
       "addressTaken": "Dat adres is al in gebruik. Probeer een ander.",
       "none": "Deze agent heeft geen mailbox.",
       "messageNotFound": "Deze e-mail is er niet meer.",
-      "attachmentNotFound": "Deze bijlage is er niet meer."
+      "attachmentNotFound": "Deze bijlage is er niet meer.",
+      "addressLimit": "Hier kunnen voorlopig geen agentadressen meer worden gemaakt.",
+      "relayBlocked": "De e-maildienst van DougBot neemt op dit moment geen nieuwe adressen van hier aan."
     },
     "bugReport": {
       "inviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe aan.",

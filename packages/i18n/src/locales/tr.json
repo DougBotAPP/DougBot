@@ -19249,7 +19249,9 @@
       "addressTaken": "Bu adres kullanılıyor. Başka bir tane deneyin.",
       "none": "Bu ajanın posta kutusu yok.",
       "messageNotFound": "Bu e-posta artık burada değil.",
-      "attachmentNotFound": "Bu ek artık burada değil."
+      "attachmentNotFound": "Bu ek artık burada değil.",
+      "addressLimit": "Şimdilik burada daha fazla ajan adresi oluşturulamıyor.",
+      "relayBlocked": "DougBot'un e-posta hizmeti şu anda buradan yeni adres kabul etmiyor."
     },
     "bugReport": {
       "inviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini isteyin.",

@@ -17045,6 +17045,8 @@ export const enRest = {
       none: "This agent has no mailbox.",
       messageNotFound: "This email isn't here anymore.",
       attachmentNotFound: "This attachment isn't here anymore.",
+      addressLimit: "No more agent addresses can be made here for now.",
+      relayBlocked: "DougBot's mail service isn't taking new addresses from here right now.",
     },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",

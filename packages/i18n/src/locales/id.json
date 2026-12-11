@@ -18773,7 +18773,9 @@
       "addressTaken": "Alamat itu sudah dipakai. Coba alamat lain.",
       "none": "Agen ini tidak punya kotak surat.",
       "messageNotFound": "Email ini sudah tidak ada.",
-      "attachmentNotFound": "Lampiran ini sudah tidak ada."
+      "attachmentNotFound": "Lampiran ini sudah tidak ada.",
+      "addressLimit": "Untuk saat ini tidak bisa membuat alamat agen lagi di sini.",
+      "relayBlocked": "Layanan email DougBot sedang tidak menerima alamat baru dari sini."
     },
     "bugReport": {
       "inviteInvalid": "Tautan undangan ini tidak berfungsi lagi. Minta yang baru.",

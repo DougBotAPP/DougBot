@@ -18667,7 +18667,9 @@
       "addressTaken": "이미 사용 중인 주소입니다. 다른 주소를 시도하세요.",
       "none": "이 에이전트에는 메일함이 없습니다.",
       "messageNotFound": "이 이메일은 더 이상 없습니다.",
-      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다."
+      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다.",
+      "addressLimit": "지금은 여기서 에이전트 주소를 더 만들 수 없습니다.",
+      "relayBlocked": "DougBot 메일 서비스가 지금은 여기서 새 주소를 받지 않습니다."
     },
     "bugReport": {
       "inviteInvalid": "이 초대 링크는 더 이상 사용할 수 없어요. 새 링크를 요청해 주세요.",

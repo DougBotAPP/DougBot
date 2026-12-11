@@ -136,9 +136,14 @@ async function firstFreePort(): Promise<number> {
 /**
  * The settings of the folder: its `.env` (made the first time, with a new secret and a free port),
  * under whatever the environment already sets, then what native mode is: the database and the files
- * in the folder, and only this computer's loopback.
+ * in the folder, and only this computer's loopback. `sidecars`: where the running program is, for tests
+ * (`nativeSidecars`).
  */
-async function nativeEnv(dir: string, env: NodeJS.ProcessEnv = process.env) {
+export async function nativeEnv(
+  dir: string,
+  env: NodeJS.ProcessEnv = process.env,
+  sidecars?: Parameters<typeof nativeSidecars>[1],
+) {
   const files = nativeFiles(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
@@ -158,7 +163,7 @@ async function nativeEnv(dir: string, env: NodeJS.ProcessEnv = process.env) {
   env.FILES_DIR = files.files;
   env.HOST = "127.0.0.1";
   env.NODE_ENV = "production";
-  nativeSidecars(env);
+  nativeSidecars(env, sidecars);
   return { port: Number(env.PORT), publicUrl: env.PUBLIC_URL };
 }
 

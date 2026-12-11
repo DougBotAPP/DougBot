@@ -19312,7 +19312,9 @@
       "addressTaken": "Diese Adresse ist schon vergeben. Versuche eine andere.",
       "none": "Dieser Agent hat kein Postfach.",
       "messageNotFound": "Diese E-Mail ist nicht mehr da.",
-      "attachmentNotFound": "Dieser Anhang ist nicht mehr da."
+      "attachmentNotFound": "Dieser Anhang ist nicht mehr da.",
+      "addressLimit": "Hier können vorerst keine weiteren Agenten-Adressen erstellt werden.",
+      "relayBlocked": "Der E-Mail-Dienst von DougBot nimmt von hier gerade keine neuen Adressen an."
     },
     "bugReport": {
       "inviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",

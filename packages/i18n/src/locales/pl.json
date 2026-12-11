@@ -20535,7 +20535,9 @@
       "addressTaken": "Ten adres jest zajęty. Spróbuj innego.",
       "none": "Ten agent nie ma skrzynki pocztowej.",
       "messageNotFound": "Tego e-maila już tu nie ma.",
-      "attachmentNotFound": "Tego załącznika już tu nie ma."
+      "attachmentNotFound": "Tego załącznika już tu nie ma.",
+      "addressLimit": "Na razie nie można tu utworzyć więcej adresów agentów.",
+      "relayBlocked": "Usługa poczty DougBot nie przyjmuje teraz nowych adresów stąd."
     },
     "bugReport": {
       "inviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",

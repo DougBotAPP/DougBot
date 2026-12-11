@@ -19945,7 +19945,9 @@
       "addressTaken": "Cette adresse est déjà prise. Essayez-en une autre.",
       "none": "Cet agent n'a pas de boîte mail.",
       "messageNotFound": "Cet e-mail n'est plus là.",
-      "attachmentNotFound": "Cette pièce jointe n'est plus là."
+      "attachmentNotFound": "Cette pièce jointe n'est plus là.",
+      "addressLimit": "Impossible de créer d'autres adresses d'agent ici pour le moment.",
+      "relayBlocked": "Le service d'e-mail de DougBot n'accepte pas de nouvelles adresses d'ici pour le moment."
     },
     "bugReport": {
       "inviteInvalid": "Ce lien d'invitation ne fonctionne plus. Demandez-en un nouveau.",

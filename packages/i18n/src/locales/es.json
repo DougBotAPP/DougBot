@@ -19873,7 +19873,9 @@
       "addressTaken": "Esa dirección ya está en uso. Prueba con otra.",
       "none": "Este agente no tiene buzón.",
       "messageNotFound": "Este correo ya no está aquí.",
-      "attachmentNotFound": "Este adjunto ya no está aquí."
+      "attachmentNotFound": "Este adjunto ya no está aquí.",
+      "addressLimit": "Por ahora no se pueden crear más direcciones de agente aquí.",
+      "relayBlocked": "El servicio de correo de DougBot no está aceptando nuevas direcciones desde aquí ahora."
     },
     "bugReport": {
       "inviteInvalid": "Este enlace de invitación ya no funciona. Pide uno nuevo.",

@@ -18787,7 +18787,9 @@
       "addressTaken": "这个地址已被占用。请换一个。",
       "none": "这个智能体没有邮箱。",
       "messageNotFound": "这封邮件已经不在了。",
-      "attachmentNotFound": "这个附件已经不在了。"
+      "attachmentNotFound": "这个附件已经不在了。",
+      "addressLimit": "目前无法在此创建更多智能体地址。",
+      "relayBlocked": "DougBot 的邮件服务目前不接受来自这里的新地址。"
     },
     "bugReport": {
       "inviteInvalid": "此邀请链接已失效，请重新索取一个。",
