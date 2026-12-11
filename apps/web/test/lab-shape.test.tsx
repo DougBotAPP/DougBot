@@ -470,6 +470,14 @@ describe("an agent's page", () => {
     expect(
       within(screen().getByRole("region", { name: "Regras" })).getByRole("button", { name: /Grupos/ }),
     ).toBeTruthy();
+    // Claude or Gemini through this server's MCP address: a line of Faz that opens the same dialog as before.
+    const mcp = within(screen().getByRole("region", { name: "Faz" })).getByRole("button", { name: /^MCP/ });
+    expect(mcp.textContent).toContain("Claude, Gemini…");
+    await act(async () => fireEvent.click(mcp));
+    await settle(2);
+    expect(screen().getByRole("dialog", { name: "Usar Ada no Claude ou no Gemini" })).toBeTruthy();
+    await act(async () => fireEvent.keyDown(screen().getByRole("dialog"), { key: "Escape" }));
+    await settle(2);
     const memRow = screen().getByRole("button", { name: /^Memória/ });
     expect(memRow.textContent).toContain("1 proposta esperando");
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /Instruções/ })));
@@ -492,7 +500,10 @@ describe("an agent's page", () => {
     expect(items).not.toContain("Ver execuções");
     expect(items).not.toContain("Ajustes");
     expect(items).not.toContain("Publicar no Marketplace");
-    expect(items).toContain("Copiar @ada");
+    // The panel's own MCP line and share line: not again in the menu.
+    expect(items).not.toContain("Usar no Claude ou Gemini");
+    expect(items).not.toContain("Copiar link");
+    expect(items).toContain("Copiar menção (@ada)");
     expect(items).toContain("Arquivar ou apagar");
   });
 

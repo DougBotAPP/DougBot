@@ -707,7 +707,7 @@ export function registerDesktopRoutes(
   });
 
   registerDownload(api, deps, "desktop", releases, mirror);
-  if (electronFeed) registerElectronUpdate(api, deps, releases, electronFeed);
+  if (electronFeed) registerElectronUpdate(api, deps, releases, electronFeed, mirror);
 }
 
 /**
@@ -716,7 +716,13 @@ export function registerDesktopRoutes(
  * it, and the builds and blockmaps a manifest names, by their own names (which carry the version), streamed under our
  * headers with the byte ranges differential downloads ask for. Public, no session; 404 without `DESKTOP_RELEASES_TOKEN`.
  */
-function registerElectronUpdate(api: OpenAPIHono, deps: AppDeps, releases: DesktopReleases, feed: ElectronFeed) {
+function registerElectronUpdate(
+  api: OpenAPIHono,
+  deps: AppDeps,
+  releases: DesktopReleases,
+  feed: ElectronFeed,
+  mirror?: DownloadMirror,
+) {
   api.get("/desktop/electron-update/:file", async (c) => {
     const file = c.req.param("file");
     const manifest = ELECTRON_MANIFESTS.includes(file);
@@ -739,7 +745,18 @@ function registerElectronUpdate(api: OpenAPIHono, deps: AppDeps, releases: Deskt
         "x-content-type-options": "nosniff",
       });
     }
-    const found = await releases.download(version ?? "", file, c.req.header("range")).catch(() => null);
+    const range = c.req.header("range");
+    // Several ranges in one request (the differential download of builds before 0.8.35): GitHub's storage refuses
+    // them, so they are refused here at once, and the updater falls back to the whole file instead of failing.
+    if (range?.includes(",")) return c.body(null, 416, { "accept-ranges": "bytes" });
+    // A whole build goes to the public mirror's copy when it has the very same file, as a download does: 240 MB never
+    // pass through this server.
+    if (mirror && !ranged) {
+      const asset = await releases.asset(version ?? "", file).catch(() => null);
+      const there = asset ? await mirror.url(asset.tag, asset.name, asset.size) : null;
+      if (there) return c.redirect(there, 302);
+    }
+    const found = await releases.download(version ?? "", file, range).catch(() => null);
     if (!found) return apiError(c, 404, "desktop.not_found", "This build is not available");
     const upstream = found.response;
     const headers = new Headers({

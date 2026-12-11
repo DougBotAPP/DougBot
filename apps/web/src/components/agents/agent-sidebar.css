@@ -272,3 +272,13 @@ html:not([data-pointer]) .dm-side__row--link:focus-visible {
 .dm-side__sec .settings-row--open:hover {
   background: var(--side-hover);
 }
+
+/* The agent's own page under the pane's Ajustes (RunPane's `settings`): the pane's padding is the page's edge, so the
+   page adds no side or top room of its own, and its narrow rules follow the pane's width as they follow a panel's. */
+.vd-runpane__settings {
+  --page-x: 0px;
+  --page-top: 0px;
+  --desktop-strip-h: 0px;
+  min-width: 0;
+  container: agp-side / inline-size;
+}

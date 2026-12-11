@@ -1,8 +1,9 @@
 import { Button, brandName, Icon, Kbd, subscribeBrand, Tip } from "@dougbot/ui";
-import { useRouter } from "@tanstack/react-router";
-import { type ReactElement, useEffect, useSyncExternalStore } from "react";
+import { type RouterHistory, useRouter } from "@tanstack/react-router";
+import { type ReactElement, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { desktopPlatform } from "@/lib/desktop";
+import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { AgoraButton } from "./Agora";
 import { WindowButtons } from "./DesktopWindow";
 import { useNavDrawer } from "./NavDrawer";
@@ -63,6 +64,46 @@ export function NavShortcutTip({
  * button drags the window (`data-tauri-drag-region`), and a double click there maximizes it. In the workspace only;
  * elsewhere `DesktopDragStrip` (DesktopWindow.tsx) keeps the top draggable, with Windows' buttons.
  */
+type HistoryMove = "PUSH" | "REPLACE" | "FORWARD" | "BACK" | "GO";
+
+/**
+ * The furthest entry the tab's history holds after a move to `index`: a new page drops what was ahead of it, a step
+ * back or forward keeps it.
+ */
+export function historyTop(top: number, index: number, move: HistoryMove): number {
+  if (move === "PUSH") return index;
+  return Math.max(top, index);
+}
+
+/** Starting top index on load: a single-entry tab cannot have anything ahead, even if session storage remembers an older tab. */
+export function initialHistoryTop(index: number, stored: string | null, historyLength: number): number {
+  if (historyLength <= 1) return index;
+  const kept = Number(stored ?? Number.NaN);
+  return Number.isFinite(kept) ? Math.max(kept, index) : index;
+}
+
+/** Whether back and forward lead anywhere now, followed as the history moves (kept per tab through a reload). */
+export function useHistoryArrows(history: RouterHistory) {
+  const [state, setState] = useState(() => {
+    const index = history.location.state.__TSR_index ?? 0;
+    const historyLength = typeof window !== "undefined" ? window.history.length : 1;
+    return { index, top: initialHistoryTop(index, sessionStore.get(STORAGE_KEYS.historyTop), historyLength) };
+  });
+  useEffect(
+    () =>
+      history.subscribe(({ location, action }) => {
+        const index = location.state.__TSR_index ?? 0;
+        setState((was) => {
+          const top = historyTop(was.top, index, action.type);
+          sessionStore.set(STORAGE_KEYS.historyTop, String(top));
+          return { index, top };
+        });
+      }),
+    [history],
+  );
+  return { canBack: state.index > 0, canForward: state.index < state.top };
+}
+
 export function DesktopTitleBar() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -83,6 +124,7 @@ export function DesktopTitleBar() {
   // The search's keys as the window's own system says them: ⌘K on a Mac, Ctrl K elsewhere (the page's own guess reads
   // the engine, which can say Linux inside the Mac app's web view).
   const searchKeys = mac ? "⌘K" : "Ctrl K";
+  const { canBack, canForward } = useHistoryArrows(router.history);
 
   // Back and forward: ⌘[ and ⌘] on macOS, Alt+← and Alt+→ on Windows and Linux.
   useEffect(() => {
@@ -120,9 +162,12 @@ export function DesktopTitleBar() {
               size="sm"
               iconOnly
               icon="chevronLeft"
+              className="titlebar__arrow"
               data-no-tip=""
               aria-label={t("shell.titleBar.back")}
               aria-keyshortcuts={backShortcut.aria}
+              aria-disabled={!canBack || undefined}
+              data-idle={!canBack || undefined}
               onClick={() => router.history.back()}
             />
           </NavShortcutTip>
@@ -132,9 +177,12 @@ export function DesktopTitleBar() {
               size="sm"
               iconOnly
               icon="chevronRight"
+              className="titlebar__arrow"
               data-no-tip=""
               aria-label={t("shell.titleBar.forward")}
               aria-keyshortcuts={forwardShortcut.aria}
+              aria-disabled={!canForward || undefined}
+              data-idle={!canForward || undefined}
               onClick={() => router.history.forward()}
             />
           </NavShortcutTip>
