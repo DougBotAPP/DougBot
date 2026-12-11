@@ -275,6 +275,10 @@ if (args[0] === "acp" && !args.includes("--login")) {
       say(sid, "⚠ failed to construct executor: plan model not specified; you must specify a valid model");
       return finish({ stopReason: "end_turn" });
     }
+    if (text.includes("INDIVIDUAL_QUOTA")) {
+      say(sid, "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 81h51m46s.");
+      return finish({ stopReason: "end_turn" });
+    }
     if (text.includes("QUOTA_CHUNK")) {
       say(sid, "⚠ Usage Limit Reached\n\nQuota exceeded. Resets in 1h 30m.");
       return finish({ stopReason: "end_turn" });
