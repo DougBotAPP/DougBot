@@ -30,6 +30,7 @@ import { ACTIVE_RUN_STATUSES, queueOnRun } from "./run-inbox";
 import {
   type Arrival,
   inCurrentSession,
+  isPanelSession,
   joinsRun,
   placeAfter,
   repliesInThreadSql,
@@ -170,6 +171,7 @@ export async function startOrJoinRun(
               userId: message.authorUserId,
               several: Boolean(options.several),
               tabLink: typeof message.meta?.tabLink === "string" ? message.meta.tabLink : null,
+              panelSession: !message.threadId && isPanelSession(message.meta),
             },
           };
   // One active run per agent and conversation (background runs hold no slot): the message goes to it, read at its next step, instead of a second run.
@@ -338,7 +340,8 @@ export async function startOrJoinRun(
       channelId: message.channelId,
       threadRootId,
       triggerMessageId: message.id,
-      replyInThread: place?.replyInThread ?? repliesInThreadSql(message.channelId, message.threadId),
+      replyInThread:
+        place?.replyInThread ?? repliesInThreadSql(message.channelId, message.threadId, isPanelSession(message.meta)),
       trigger,
       hop: options.granted ? 1 : message.hop + 1,
       stretchId: options.granted ?? stretchOf(message),

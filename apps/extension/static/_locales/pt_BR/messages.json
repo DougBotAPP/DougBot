@@ -768,5 +768,59 @@
   },
   "sessionWorking": {
     "message": "O agente ainda está trabalhando nesta sessão"
+  },
+  "sessionHere": {
+    "message": "esta aba"
+  },
+  "sessionList": {
+    "message": "Sessões"
+  },
+  "sessionNewTab": {
+    "message": "Nova sessão em outra aba"
+  },
+  "sessionNoAgent": {
+    "message": "Agente removido"
+  },
+  "sessionTabFailed": {
+    "message": "O Chrome não abriu a nova aba. Tente de novo."
+  },
+  "sessionWaiting": {
+    "message": "Esperando você"
+  },
+  "openAskOne": {
+    "message": "$AGENT$ quer abrir uma sessão nova numa aba:",
+    "placeholders": {
+      "agent": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "openAskMany": {
+    "message": "$AGENT$ quer abrir $COUNT$ sessões, cada uma na sua aba:",
+    "placeholders": {
+      "agent": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "openOne": {
+    "message": "Abrir"
+  },
+  "openMany": {
+    "message": "Abrir $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openNotNow": {
+    "message": "Agora não"
   }
 }

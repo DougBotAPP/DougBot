@@ -141,6 +141,8 @@ export async function acceptVoiceClip(
     text?: string | null;
     /** Files (artifact ids) sent with it, checked as a typed message's. */
     attachments?: string[] | null;
+    /** Said in the DougBot panel (doug-0079, addendum 2026-12-11): its tab and whether it starts a session. */
+    browser?: { tabLink?: string; panelSession?: boolean } | null;
   },
 ): Promise<{ clipId: string }> {
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, channelId);
@@ -185,6 +187,7 @@ export async function acceptVoiceClip(
         orgId,
         channelId,
         threadId: input.threadId ?? null,
+        ...(input.browser ? { browser: input.browser } : {}),
         userId,
         clientId,
         replyTo: input.replyTo ?? null,
@@ -424,6 +427,14 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
         clientId: clip.clientId,
         replyTo: clip.replyTo,
         meta: { voice },
+        ...(clip.browser
+          ? {
+              fromBrowser: true,
+              origin: "app" as const,
+              ...(clip.browser.tabLink ? { tabLink: clip.browser.tabLink } : {}),
+              ...(clip.browser.panelSession && !clip.threadId ? { panelSession: true } : {}),
+            }
+          : {}),
       },
     );
     await deps.db

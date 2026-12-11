@@ -27,6 +27,7 @@ import { contactForPlan, type VaultDeps } from "../vault";
 import type { Navigator } from "../web-task";
 import {
   callTab,
+  type OpenSession,
   TAB_ACT_MS,
   TAB_ASK_MS,
   TAB_LOOK_MS,
@@ -37,6 +38,7 @@ import {
   type TabReply,
   tabLinkOf,
 } from "./link";
+import { OPEN_SESSIONS_MAX, offerOpenedSessions } from "./sessions";
 import { observationOfTab, type PersonTabLink, personTabSurface } from "./surface";
 
 export interface PersonBrowserDeps {
@@ -155,6 +157,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         link: PersonTabLink;
         key: string;
         handOver: (message: string) => Promise<Extract<TabReply, { ok: true }>>;
+        openSessions: (sessions: OpenSession[]) => Promise<Extract<TabReply, { ok: true }>>;
         devtools: (filter: string | undefined, bodies: boolean) => Promise<Extract<TabReply, { ok: true }>>;
       }
     | { ok: false; text: string }
@@ -204,6 +207,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       // Per panel too: two sessions of one agent on two tabs never read each other's page as known (addendum 2026-12-11).
       key: `${ctx.orgId}:${person}:${ctx.agentId}:${link.linkId}`,
       handOver: (message) => call({ agent: who, op: "handoff", message }, TAB_ACT_MS),
+      openSessions: (sessions) => call({ agent: who, op: "open_sessions", sessions }, TAB_ACT_MS),
       devtools: (filter, bodies) =>
         call({ agent: who, op: "devtools", ...(filter ? { filter } : {}), bodies }, TAB_LOOK_MS),
       link: {
@@ -327,6 +331,117 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       // The page moved under the task: the next read gives it whole.
       delivered.forget(ctx.runId, linked.key);
       return { ...out, data: { ...(out.data ?? {}), personBrowser: true } };
+    },
+  };
+
+  /**
+   * New sessions in new tabs (doug-0079, addendum 2026-12-11): several agents testing side by side, each in a tab of
+   * its own colour. Only from a session the person typed in the panel, never from one an agent opened (no chains), at
+   * most `OPEN_SESSIONS_MAX`, and only when the person taps Abrir on the card that lists them: Chrome opens a side
+   * panel only on a click, and the tasks are the person's to approve, since the run may have read outside pages.
+   */
+  const openSessionsTool: ToolDefinition = {
+    name: "person_browser_open_sessions",
+    description: `Opens new sessions of the DougBot panel in new tabs of the person's Chrome, each one an agent working on its own task in its own tab, side by side with this one (for example the same test with two agents, or one site per tab). The panel shows the person a card with the tasks and opens them only when they tap Abrir; each new session starts with its task as their message. At most ${OPEN_SESSIONS_MAX}, all in one call: one card with every session they asked for. Sessions opened before, here or elsewhere, are not these: each time they ask, call it again. Use it only when they ask for work in parallel or in several tabs.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        sessions: {
+          type: "array",
+          minItems: 1,
+          maxItems: OPEN_SESSIONS_MAX,
+          items: {
+            type: "object",
+            properties: {
+              task: {
+                type: "string",
+                description: "The whole task for that session, in the person's language, as they would type it.",
+                maxLength: 2000,
+              },
+              url: { type: "string", description: "The page the new tab opens on (http or https)." },
+              agent: {
+                type: "string",
+                description: "The @handle of the agent that does it; you when absent.",
+                maxLength: 80,
+              },
+            },
+            required: ["task"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["sessions"],
+      additionalProperties: false,
+    },
+    scope: BROWSER_SCOPE,
+    sensitive: false,
+    execute: async (input, ctx) => {
+      const raw = Array.isArray(input.sessions) ? input.sessions.slice(0, OPEN_SESSIONS_MAX) : [];
+      if (!raw.length) return { content: "Give at least one session with its `task`.", isError: true };
+      if (!(await mayOpenSessions(ctx))) {
+        return {
+          content:
+            "Sessions open only from a session the person typed in their DougBot panel, never from one an agent opened.",
+          isError: true,
+        };
+      }
+      const person = await personBehindCall(ctx);
+      if (!person) return { content: "Nobody is behind this run.", isError: true };
+      const self = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
+      const planned: Omit<OpenSession, "token">[] = [];
+      for (const item of raw as Record<string, unknown>[]) {
+        const task = typeof item.task === "string" ? item.task.trim().slice(0, 2000) : "";
+        if (!task) return { content: "Every session needs its `task`.", isError: true };
+        let url: string | undefined;
+        if (typeof item.url === "string" && item.url.trim()) {
+          try {
+            const u = new URL(item.url.trim());
+            if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("scheme");
+            url = u.toString();
+          } catch {
+            return { content: `Not a web address: ${String(item.url).slice(0, 200)}`, isError: true };
+          }
+        }
+        const handle = typeof item.agent === "string" ? item.agent.trim().replace(/^@/, "") : "";
+        let agent = { id: ctx.agentId, name: self?.name ?? "Agent" };
+        if (handle) {
+          const [found] = await ctx.db
+            .select({ id: schema.agents.id, name: schema.agents.name })
+            .from(schema.agents)
+            .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.handle, handle)))
+            .limit(1);
+          if (!found) return { content: `No agent @${handle} in this workspace.`, isError: true };
+          agent = found;
+        }
+        planned.push({ task, ...(url ? { url } : {}), agent });
+      }
+      const linked = await linkFor(ctx);
+      if (!linked.ok) return { content: linked.text, isError: true };
+      const tokens = await offerOpenedSessions(ctx.db, {
+        orgId: ctx.orgId,
+        userId: person,
+        agentId: ctx.agentId,
+        runId: ctx.runId,
+        count: planned.length,
+      });
+      let reply: Extract<TabReply, { ok: true }>;
+      try {
+        reply = await linked.openSessions(planned.map((p, i) => ({ ...p, token: tokens[i] as string })));
+      } catch (error) {
+        if (error instanceof TabLinkError && error.code === "timeout") {
+          return { content: "They didn't tap Abrir in three minutes. Ask in the chat if they still want them." };
+        }
+        return { content: error instanceof Error ? error.message : String(error), isError: true };
+      }
+      const opened = reply.opened ?? 0;
+      if (opened === 0) return { content: "They said not now: no tab was opened. Go on here, or ask them." };
+      return {
+        content: `Opened ${opened} new session${opened === 1 ? "" : "s"} in new tabs, each with its own colour; each agent works there on its own and answers in that session. Don't do their tasks here.`,
+        // What it delivered, for proof on delivery (doug-0040): each session started, its agent and its task.
+        data: {
+          sessionsOpened: planned.slice(0, opened).map((p) => ({ agent: p.agent.name, task: p.task.slice(0, 200) })),
+        },
+      };
     },
   };
 
@@ -487,6 +602,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         };
       },
     },
+    openSessionsTool,
     {
       name: "person_browser_do",
       description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} An \`open\` step navigates the tab beside their panel, the one they are looking at. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed. A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing.`,
@@ -524,7 +640,10 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       // Only on "Doug Automático", the panel's default: a model the person picked there drives with its own steps.
       const task =
         link.driver !== "agent" && navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
-      return [...task, ...definitions].map((t) =>
+      const offers = (await mayOpenSessions(ctx).catch(() => false))
+        ? definitions
+        : definitions.filter((t) => t !== openSessionsTool);
+      return [...task, ...offers].map((t) =>
         t.name === "person_browser_do" || t.name === "person_browser_task"
           ? { ...t, description: `${t.description} ${note}` }
           : t,
@@ -571,4 +690,27 @@ async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | n
     .catch(() => []);
   const tabLink = (trigger?.meta as Record<string, unknown> | null | undefined)?.tabLink;
   return tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), typeof tabLink === "string" ? tabLink : undefined);
+}
+
+/**
+ * Whether this run may open sessions in new tabs: its message was typed in a panel session (`meta.panelSession` on its
+ * thread's root, `meta.tabLink` on the trigger), and that session wasn't opened by an agent.
+ */
+async function mayOpenSessions(ctx: ToolContext): Promise<boolean> {
+  const rows = await ctx.db
+    .select({ id: schema.messages.id, meta: schema.messages.meta, threadId: schema.messages.threadId })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
+    .limit(1);
+  const trigger = rows[0];
+  const meta = trigger?.meta as Record<string, unknown> | null | undefined;
+  if (!trigger || meta?.fromBrowser !== true || typeof meta.tabLink !== "string") return false;
+  const rootId = trigger.threadId ?? trigger.id;
+  const [root] = await ctx.db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, rootId)))
+    .limit(1);
+  const rootMeta = root?.meta as Record<string, unknown> | null | undefined;
+  return rootMeta?.panelSession === true && !rootMeta.openedBy;
 }

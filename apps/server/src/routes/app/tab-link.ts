@@ -2,6 +2,7 @@ import {
   answerTabCall,
   dropTabLink,
   getMembership,
+  panelSessions,
   readRefusal,
   setTabLink,
   TAB_LINK_BEAT_MS,
@@ -88,6 +89,46 @@ export function tabLinkRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       await dropTabLink(db, { orgId, userId: c.get("user").id, linkId: c.req.valid("json").linkId });
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/panel-sessions",
+      tags,
+      security,
+      summary: "The person's latest sessions of the DougBot panel",
+      description:
+        "Each session is the thread under the first message typed in a panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): who answers it, whether its agent works (`working`) or waits on the person (`waiting`), and the panel it was typed in (`tabLink`). Newest activity first; only the caller's own.",
+      request: { params: OrgParams },
+      responses: {
+        200: json(
+          z.object({
+            sessions: z.array(
+              z.object({
+                id: z.string(),
+                channelId: z.string(),
+                agentId: z.string().nullable(),
+                title: z.string(),
+                startedAt: z.string(),
+                lastAt: z.string(),
+                state: z.enum(["working", "waiting", "idle"]),
+                tabLink: z.string().nullable(),
+                openedByAgentId: z.string().nullable(),
+              }),
+            ),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await member(user.id, orgId)))
+        return apiError(c, 403, "org.not_member", "Not a member of this organization");
+      return c.json({ sessions: await panelSessions(db, { orgId, userId: user.id }) }, 200);
     },
   );
 

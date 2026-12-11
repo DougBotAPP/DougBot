@@ -57,6 +57,7 @@ import { quietNoticeSql } from "./notices";
 import { can } from "./organizations";
 import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
+import { takeOpenedSession } from "./person-browser/sessions";
 import { afterReplyAnswered } from "./questions";
 import { isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
@@ -64,6 +65,7 @@ import {
   type Arrival,
   askedBy,
   inCurrentSession,
+  isPanelSession,
   joinsRun,
   repliesInThreadSql,
   waitsOnUsage,
@@ -876,7 +878,10 @@ export async function insertMessageWithRuns(
   // Where it reaches runs from (`joinsRun`) when it is new in the main timeline. It calls several agents: where it
   // answers in the thread under it, it joins none of their runs (ADR 0214 §5).
   const tabLink = typeof input.meta?.tabLink === "string" ? input.meta.tabLink : null;
-  const main: Arrival = { main: { userId, several: sql`((select count(*) from answering) > 1)`, tabLink } };
+  const panelSession = !threadId && isPanelSession(input.meta);
+  const main: Arrival = {
+    main: { userId, several: sql`((select count(*) from answering) > 1)`, tabLink, panelSession },
+  };
   // Idempotent send: a person's `clientId` is claimed with the message; a resend finds it taken.
   const clientId = person ? normalizeClientId(input.clientId) : null;
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
@@ -1325,7 +1330,7 @@ export async function insertMessageWithRuns(
           stretch_id, reply_in_thread)
         select gen_random_uuid(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
           coalesce(${threadId}::uuid, ${id}::uuid), ${id}::uuid, an.trig::agent_run_trigger, ${hop} + 1, ${id}::uuid,
-          ${repliesInThreadSql(input.channelId, threadId)}
+          ${repliesInThreadSql(input.channelId, threadId, panelSession)}
         from (select agent_id, trig from answering
           union select agent_id, 'mention' from held where agent_id not in (select agent_id from answering)) an
         where exists (select 1 from m)
@@ -1569,6 +1574,17 @@ export async function postPersonMessage(
      */
     tabLink?: string;
     /**
+     * Starts a session of the DougBot panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): only with
+     * `fromBrowser` and on a new message (no `threadId`), stored as `meta.panelSession`; the session is the thread under
+     * it.
+     */
+    panelSession?: boolean;
+    /**
+     * The session an agent opened in a new tab and the person let open (`openPanelSessions`, addendum 2026-12-11): the
+     * one-use token of that offer, only with `panelSession`; stored as `meta.openedBy` (the agent and its run).
+     */
+    openedSession?: string;
+    /**
      * The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): only with `fromBrowser`, stored
      * as `meta.qa`, read by the agent as "test what this names in their browser, then report" (`qaModeLine`).
      */
@@ -1622,6 +1638,11 @@ export async function postPersonMessage(
     fromBrowser && typeof input.tabLink === "string" && /^[0-9a-f-]{36}$/i.test(input.tabLink)
       ? input.tabLink
       : undefined;
+  const panelSession = fromBrowser && input.panelSession === true && !input.threadId;
+  const openedBy =
+    panelSession && input.openedSession
+      ? await takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
+      : null;
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
@@ -1651,6 +1672,8 @@ export async function postPersonMessage(
           ...(page ? { page } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(tabLink ? { tabLink } : {}),
+          ...(panelSession ? { panelSession: true } : {}),
+          ...(openedBy ? { openedBy } : {}),
           ...(qa ? { qa: true } : {}),
           ...(replyTo ? { replyTo } : {}),
           ...(files ? { artifacts: files } : {}),

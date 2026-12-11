@@ -40,6 +40,8 @@ export const voiceClips = pgTable(
     text: text(),
     /** Files (artifact ids) sent with the take, checked as a typed message's when it arrived. */
     attachments: jsonb().$type<string[]>(),
+    /** Said in the DougBot panel: its tab and session (doug-0079, addendum 2026-12-11), made by `EXTRA_COLUMNS`. */
+    browser: jsonb().$type<{ tabLink?: string; panelSession?: boolean }>(),
     /** `dictated`: words handed back to the field, no audio kept and no message (dictation). */
     status: text().$type<"pending" | "sent" | "dropped" | "dictated">().notNull().default("pending"),
     messageId: uuid(),

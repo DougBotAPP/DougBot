@@ -1,6 +1,14 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { schema } from "@dougbot/db";
-import { postPersonMessage, setTabLink, tabLinkOf } from "../src";
+import {
+  buildRunContext,
+  offerOpenedSessions,
+  panelSessions,
+  postPersonMessage,
+  setTabLink,
+  tabLinkOf,
+  takeOpenedSession,
+} from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -79,4 +87,101 @@ test("a tab link is kept only on a message from the panel, and only as an id", a
     tabLink: "not a uuid",
   });
   expect(junk.meta?.tabLink).toBeUndefined();
+});
+
+test("a panel session is a conversation of its own: answered in its thread, joining nothing, reading only itself", async () => {
+  f = await setup();
+  const before = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev segredo antigo XYZ",
+  });
+  const runs = () => f.db.select().from(schema.agentRuns).orderBy(schema.agentRuns.createdAt);
+  expect((await runs()).length).toBe(1);
+
+  // Same tab, a new session: it joins neither the conversation's run nor the tab's earlier session.
+  const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa o checkout",
+    fromBrowser: true,
+    tabLink: TAB_A,
+    panelSession: true,
+  });
+  expect(one.meta?.panelSession).toBe(true);
+  const two = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa o cupom",
+    fromBrowser: true,
+    tabLink: TAB_A,
+    panelSession: true,
+  });
+  const all = await runs();
+  expect(all.length).toBe(3);
+  const runOf = (root: string) => all.find((r) => r.threadRootId === root);
+  expect(runOf(one.id)?.replyInThread).toBe(true);
+  expect(runOf(two.id)?.replyInThread).toBe(true);
+  expect(runOf(before.id)?.replyInThread).toBe(false);
+
+  // A reply in the session's thread joins that session's run.
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev e o frete",
+    threadId: one.id,
+    fromBrowser: true,
+    tabLink: TAB_A,
+  });
+  expect((await runs()).length).toBe(3);
+
+  // The session's run reads its thread, never the conversation around it.
+  const run = runOf(one.id);
+  if (!run) throw new Error("no run");
+  const text = JSON.stringify(await buildRunContext(f.db, run, f.agent, { maxMessages: 30 }));
+  expect(text).toContain("testa o checkout");
+  expect(text).not.toContain("segredo antigo XYZ");
+  expect(text).not.toContain("testa o cupom");
+  // Only from the panel: the app can't start one.
+  const app = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev oi",
+    panelSession: true,
+  });
+  expect(app.meta?.panelSession).toBeUndefined();
+});
+
+test("the panel lists the person's sessions with their state; an agent's offer opens one session once", async () => {
+  f = await setup();
+  const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa o checkout",
+    fromBrowser: true,
+    tabLink: TAB_A,
+    panelSession: true,
+  });
+  const list = await panelSessions(f.db, { orgId: f.org.id, userId: f.owner.id });
+  expect(list.map((s) => s.id)).toEqual([one.id]);
+  expect(list[0]?.state).toBe("working");
+  expect(list[0]?.tabLink).toBe(TAB_A);
+  expect(list[0]?.agentId).toBe(f.agent.id);
+  expect(await panelSessions(f.db, { orgId: f.org.id, userId: "00000000-0000-4000-8000-000000000099" })).toEqual([]);
+
+  const [run] = await f.db.select().from(schema.agentRuns);
+  const [token] = await offerOpenedSessions(f.db, {
+    orgId: f.org.id,
+    userId: f.owner.id,
+    agentId: f.agent.id,
+    runId: run?.id as string,
+    count: 1,
+  });
+  // Someone else can't use it; the person's first message takes it once.
+  expect(await takeOpenedSession(f.db, { orgId: f.org.id, userId: "someone-else", token: token as string })).toBeNull();
+  const [again] = await offerOpenedSessions(f.db, {
+    orgId: f.org.id,
+    userId: f.owner.id,
+    agentId: f.agent.id,
+    runId: run?.id as string,
+    count: 1,
+  });
+  const opened = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa em max",
+    fromBrowser: true,
+    tabLink: TAB_B,
+    panelSession: true,
+    openedSession: again,
+  });
+  expect(opened.meta?.openedBy).toEqual({ agentId: f.agent.id, runId: run?.id });
+  expect(await takeOpenedSession(f.db, { orgId: f.org.id, userId: f.owner.id, token: again as string })).toBeNull();
+  expect((await panelSessions(f.db, { orgId: f.org.id, userId: f.owner.id }))[0]?.openedByAgentId).toBe(f.agent.id);
 });

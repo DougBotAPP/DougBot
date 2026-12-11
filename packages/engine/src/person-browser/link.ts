@@ -16,8 +16,11 @@ import type { ScreenAction } from "../screen";
  * or answers it: the user id is in the row and checked against the session.
  */
 
-/** How long a panel's link lives after its last beat (the app beats every `TAB_LINK_BEAT_MS`). */
-export const TAB_LINK_MS = 90_000;
+/**
+ * How long a panel's link lives after its last beat (the panel beats every `TAB_LINK_BEAT_MS`). Room for two missed
+ * beats: Chrome may slow a hidden panel's timers to one a minute.
+ */
+export const TAB_LINK_MS = 150_000;
 export const TAB_LINK_BEAT_MS = 30_000;
 /** How long an agent waits for the person to answer "may Ana use your tabs?". */
 export const TAB_ASK_MS = 120_000;
@@ -66,7 +69,20 @@ export type TabCall = { agent: { id: string; name: string } } & (
   | { op: "devtools"; filter?: string; bodies?: boolean }
   /** The tab handed to the person (a sign-in, a code, a captcha) until they tap Continuar (doug-0079, 2026-12-07). */
   | { op: "handoff"; message: string }
+  /**
+   * New sessions in new tabs, opened when the person taps Abrir in the panel (addendum 2026-12-11): each with its
+   * one-use token (`offerOpenedSessions`), what to do, where, and which agent does it.
+   */
+  | { op: "open_sessions"; sessions: OpenSession[] }
 );
+
+/** One session an agent offers to open in a new tab. */
+export interface OpenSession {
+  token: string;
+  task: string;
+  url?: string;
+  agent: { id: string; name: string };
+}
 
 /** A page as the panel reads it: text in the screen layer's form (`button "Save" [ref=e3]`). */
 export interface TabLook {
@@ -83,6 +99,8 @@ export type TabReply =
       image?: { data: string; width: number; height: number };
       /** `handoff`: true when they tapped Continuar, false when they said they can't now. */
       done?: boolean;
+      /** `open_sessions`: how many tabs opened (0: they said not now). */
+      opened?: number;
       devtools?: TabDevtools;
     }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
@@ -364,6 +382,7 @@ export function tabReplyOf(v: unknown): TabReply {
   const out: Extract<TabReply, { ok: true }> = { ok: true };
   if (typeof r.allowed === "boolean") out.allowed = r.allowed;
   if (typeof r.done === "boolean") out.done = r.done;
+  if (typeof r.opened === "number" && Number.isInteger(r.opened) && r.opened >= 0) out.opened = Math.min(r.opened, 4);
   const look = r.look as Record<string, unknown> | undefined;
   if (look && typeof look === "object" && typeof look.snapshot === "string") {
     const url = str(look.url, 2048);

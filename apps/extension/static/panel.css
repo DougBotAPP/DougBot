@@ -1667,9 +1667,77 @@ button.icon-btn:hover {
 .head__session[hidden] {
   display: none;
 }
-/* An earlier session whose agent is still at work. */
+/* A session whose agent is at work: a ring at its row's end. */
 .menu__working {
-  display: inline-block;
-  margin-left: 8px;
-  vertical-align: -0.05em;
+  flex: none;
+}
+/* A list of work: the name and its line under it each on one line, cut at the end. */
+.menu__row--line .menu__label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.menu__row--line .menu__line,
+.menu__row--line .menu__sub {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A session waiting on the person (an approval, a question): a still dot where a working one turns. */
+.menu__waiting {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 3px rgba(197, 255, 82, 0.2);
+}
+/* The colour of the tab holding a session, before its name. */
+.menu__color {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+/* What didn't work, a quiet line at the conversation's end. */
+.session-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vd-ink-2);
+  text-align: center;
+}
+/* An agent's new sessions, each its agent, its task and its site, before the person opens them. */
+.open__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.open__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.open__item .face--s {
+  flex: none;
+}
+.open__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.open__text strong {
+  font-weight: 600;
+}
+.open__host {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vd-ink-2);
 }

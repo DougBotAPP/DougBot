@@ -16,9 +16,12 @@ import {
   groupLentTab,
   installGroupingListeners,
   keepGroupOpenWhile,
+  noteTabKey,
   renameSessionGroup,
   sessionColor,
+  setTabSession,
   settleTabGroup,
+  tabSessions,
   ungroupLentTabs,
 } from "./background/grouping";
 import {
@@ -284,6 +287,12 @@ onDetach((tabId, reason) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  void tabSessions().then((all) => {
+    const gone = all[tabId];
+    if (!gone) return;
+    void setTabSession(tabId, null);
+    void forgetSessionColor(gone.key);
+  });
   activeStatusTabs.delete(tabId);
   if (waitingApproval?.tabId === tabId) {
     waitingApproval = null;
@@ -567,6 +576,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (op === "session-color") {
       const tab = await chrome.tabs.get(msg.tabId as number).catch(() => undefined);
       if (!tab || typeof msg.key !== "string") return { ok: false, error: "no tab" };
+      await noteTabKey(msg.tabId as number, msg.key);
       return { ok: true, color: await sessionColor(msg.key, tab.windowId) };
     }
     if (op === "session-rename") {
@@ -575,6 +585,33 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
         await renameSessionGroup(msg.tabId as number, { key: session.key, title: session.title });
       }
       return { ok: true };
+    }
+    if (op === "session-set") {
+      const tabId = msg.tabId as number;
+      if (typeof tabId !== "number" || typeof msg.key !== "string") return { ok: false, error: "bad session" };
+      await setTabSession(tabId, {
+        key: msg.key,
+        root: typeof msg.root === "string" ? msg.root : null,
+        agentId: typeof msg.agentId === "string" ? msg.agentId : null,
+        title: typeof msg.title === "string" ? msg.title.slice(0, 200) : "",
+      });
+      return { ok: true };
+    }
+    if (op === "sessions-open") {
+      const all = await tabSessions();
+      const sessions: { tabId: number; root: string | null; color: string }[] = [];
+      for (const [id, s] of Object.entries(all)) {
+        const tab = await chrome.tabs.get(Number(id)).catch(() => undefined);
+        if (!tab || tab.windowId === undefined) continue;
+        sessions.push({ tabId: Number(id), root: s.root, color: await sessionColor(s.key, tab.windowId) });
+      }
+      return { ok: true, sessions };
+    }
+    if (op === "focus-tab") {
+      const tab = await chrome.tabs.update(msg.tabId as number, { active: true }).catch(() => undefined);
+      if (tab?.windowId !== undefined)
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+      return { ok: !!tab };
     }
     if (op === "session-forget") {
       if (typeof msg.key === "string") await forgetSessionColor(msg.key);

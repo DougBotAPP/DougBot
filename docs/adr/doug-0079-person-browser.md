@@ -262,12 +262,25 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   beside the workspace's name.
 - **Parar is the session's.** Parar in a panel, or on a tab's notch, lets go of that panel's tabs only
   (`stopTabByUser`); the status page's Parar todos and Chrome's debugging bar still stop every one.
-- **"Nova sessão" while the agent works.** It starts the new session at once: the run at work goes on in the session
-  before (doug-0056's `held_run_ids`), and "Sessões anteriores" shows a ring on that session until its run ends.
-
-Not yet: two sessions with the same agent share its conversation with the person (the runs, the tabs and what each
-read are apart; the panels still list each other's messages, and one's "Nova sessão" moves the other's screen). Giving
-each panel's session a conversation of its own (a thread in the conversation, or a task's room) changes how runs join,
-read their history and resume a CLI session, and is the next step. So is an agent opening sessions itself in new tabs:
-the driver would first move from the panel page to the service worker (a side panel opens only on the person's click),
-with a limit on how many and a person's yes when the run read outside pages.
+- **A session is a thread of the DM.** The panel's first message carries `panelSession` (stored as
+  `meta.panelSession`, only with `fromBrowser` and no `threadId`); every later one goes with `threadId` set to it. Its
+  runs reply in that thread (`repliesInThreadSql`, `isPanelSession` in `run-scope.ts`), a session's root joins no run
+  already at work (`joinsRun`), the run's context leaves out the DM's main timeline and the other sessions
+  (`panelSessionRootSql` in `context.ts`), and a CLI brain never resumes the DM's own session for it (`panelSessionRoot`
+  in `brains/select.ts`). Two sessions with the same agent are as apart as two conversations; the agent's memory stays
+  one. A voice message keeps the same (`voice_clips.browser`: `tabLink`, `panelSession`), and the panel takes a session
+  it started that way as its own when the transcript lands.
+- **"Nova sessão" and the list of sessions.** "Nova sessão" empties the panel and the next message starts a new
+  session; while the agent works, it opens a new tab with the panel open beside it instead, so the work under way keeps
+  its tab (Chrome opens a side panel only on a click, which the click on "Nova sessão" is: checked in a real Chrome). The
+  list (`GET …/panel-sessions`, `panelSessions` in `person-browser/sessions.ts`) shows the person's sessions with every
+  agent, newest activity first, a ring while one works and a still dot while one waits on them, and the colour of the
+  tab that holds it (the service worker keeps which session each tab's panel shows: `setTabSession`). A click goes to
+  that tab, else opens the session here, or in a new tab while this one works. A panel reloaded keeps its session
+  (`chrome.storage.session`).
+- **An agent opens sessions in new tabs.** `person_browser_open_sessions` (up to 4: a task each, an optional site, the
+  agent that does it) shows a card over the panel's composer with each session; Abrir opens a tab and its panel per
+  session and sends the task there as the person's first message, Agora não (or three minutes without an answer) opens
+  none. Each session carries a one-use token (`offerOpenedSessions`, ten minutes, `tab-open:<token>`), which the post
+  turns into `meta.openedBy` (`takeOpenedSession`). It is offered only in a panel session a person started: a session an
+  agent opened opens no more (`mayOpenSessions`), and the person's click on Abrir is the yes to every task.
