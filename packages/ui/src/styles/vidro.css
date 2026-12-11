@@ -1652,12 +1652,20 @@ button.vd-fold {
   /* Full width as the mock's, never grown down the pane's column. */
   flex: none;
 }
-/* The tabs and the pane's own close beside them, on one line. */
+/* The tabs and the pane's own close beside them, on one line, 8 apart (rule 8). Its width is its container's: at the
+   pane's narrowest (320) the five tabs keep every word in sight with a step smaller type and less room around it. */
 .vd-runpane__tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: none;
+  container: vd-runtabs / inline-size;
+}
+@container vd-runtabs (max-width: 300px) {
+  .vd-runpane__tabs > .ac-seg > .ac-seg__item {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
 }
 .vd-runpane__tabs > .ac-seg {
   flex: 1;
