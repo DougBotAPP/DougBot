@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { BrowserBatchCommand } from "@dougbot/adapters";
+import { type BrowserBatchCommand, exeName, findSidecar, type SidecarSources } from "@dougbot/adapters";
 import type { BrowserLink, BrowserReply, PageWork, ScreenImage, ServerBrowser } from "@dougbot/engine";
 import type { BrowserProxy } from "./proxy";
 
@@ -58,16 +58,74 @@ export interface ServerBrowserOptions {
   /** Most Chromes open at once: past it, the one used longest ago closes. */
   maxSessions: number;
   log?: { warn(message: string, data?: Record<string, unknown>): void };
+  /** The Chrome it starts (`findChromeExecutable`); else `AGENT_BROWSER_EXECUTABLE_PATH`, else its own search. */
+  chrome?: string | null;
   /** Tests: runs one `agent-browser` call. */
   spawn?: (args: string[], env: Record<string, string>, timeoutMs: number) => Promise<Answer>;
 }
 
-/** Where `agent-browser` is: the option, the image's copy, then the PATH; null when none is found. */
-export function findAgentBrowser(configured?: string): string | null {
-  const candidates = [configured, "/usr/local/bin/agent-browser"].filter((p): p is string => Boolean(p));
-  for (const p of candidates) if (existsSync(p)) return p;
-  const found = Bun.which("agent-browser");
-  return found ?? null;
+/**
+ * Where `agent-browser` is: the option, a copy bundled beside the running program (the desktop app's `bin/`, the
+ * native package's), the image's copy, then the PATH; null when none is found.
+ */
+export function findAgentBrowser(
+  configured?: string,
+  sources: SidecarSources & { exists?: (file: string) => boolean; which?: (name: string) => string | null } = {},
+): string | null {
+  const platform = sources.platform ?? process.platform;
+  const exists = sources.exists ?? existsSync;
+  const which = sources.which ?? ((name: string) => Bun.which(name));
+  if (configured && exists(configured)) return configured;
+  const bundled = findSidecar("agent-browser", { ...sources, platform, exists });
+  if (bundled) return bundled;
+  if (platform !== "win32" && exists("/usr/local/bin/agent-browser")) return "/usr/local/bin/agent-browser";
+  return which("agent-browser") ?? (platform === "win32" ? which(exeName("agent-browser", platform)) : null);
+}
+
+/** Windows' own variables a program needs to start at all: none of them holds anything of this server's. */
+const WINDOWS_SYSTEM_ENV = ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"] as const;
+
+/**
+ * Everything `agent-browser` and its Chrome get: the PATH, a home of their own inside `dir`, and its settings; on
+ * Windows also the per-user folders inside `dir` and the system's own variables. Never a key or an address of this
+ * server's: a page that broke out of Chrome finds nothing in its environment.
+ */
+export function agentBrowserEnv(options: {
+  dir: string;
+  sockets: string;
+  chrome?: string | null;
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+}): Record<string, string> {
+  const platform = options.platform ?? process.platform;
+  const source = options.env ?? process.env;
+  const p = platform === "win32" ? path.win32 : path.posix;
+  const home = p.join(options.dir, "home");
+  const chrome = options.chrome || source.AGENT_BROWSER_EXECUTABLE_PATH;
+  const env: Record<string, string> = {
+    PATH: source.PATH ?? source.Path ?? (platform === "win32" ? "" : "/usr/local/bin:/usr/bin:/bin"),
+    HOME: home,
+    AGENT_BROWSER_SOCKET_DIR: options.sockets,
+    AGENT_BROWSER_HEADLESS: "1",
+    AGENT_BROWSER_NO_WEBMCP: "1",
+    ...(chrome ? { AGENT_BROWSER_EXECUTABLE_PATH: chrome } : {}),
+  };
+  if (platform !== "win32") return env;
+  const temp = p.join(options.dir, "temp");
+  Object.assign(env, {
+    USERPROFILE: home,
+    LOCALAPPDATA: p.join(home, "AppData", "Local"),
+    APPDATA: p.join(home, "AppData", "Roaming"),
+    TEMP: temp,
+    TMP: temp,
+  });
+  // Windows' environment is case-blind: `SystemRoot` and `SYSTEMROOT` are one variable.
+  const upper = new Map(Object.entries(source).map(([k, v]) => [k.toUpperCase(), v]));
+  for (const key of WINDOWS_SYSTEM_ENV) {
+    const value = upper.get(key);
+    if (value) env[key] = value;
+  }
+  return env;
 }
 
 /**
@@ -152,29 +210,26 @@ const failure = (error: string): BrowserReply => ({
 });
 
 export function createServerBrowser(options: ServerBrowserOptions): ServerBrowser & { close(): Promise<void> } {
+  // An empty `dir` still gets a folder of its own, in the system's temporary folder.
+  const dir = options.dir || path.join(os.tmpdir(), "dougbot-browser");
   // A short folder for the daemons' sockets, whatever `dir` is.
   const sockets = path.join(os.tmpdir(), `dbb-${process.getuid?.() ?? 0}`);
-  const home = path.join(options.dir, "home");
-  for (const d of [options.dir, sockets, home]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  const env = agentBrowserEnv({ dir, sockets, chrome: options.chrome });
+  const made = [dir, sockets, env.HOME, env.LOCALAPPDATA, env.APPDATA, env.TEMP].filter((d): d is string => !!d);
+  for (const d of made) mkdirSync(d, { recursive: true, mode: 0o700 });
   /** Sessions with a Chrome, the most recently used last. */
   const open = new Map<string, number>();
-
-  // Nothing of this process's environment: a page that broke out of Chrome finds no key in its own.
-  const env: Record<string, string> = {
-    PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
-    HOME: home,
-    AGENT_BROWSER_SOCKET_DIR: sockets,
-    AGENT_BROWSER_HEADLESS: "1",
-    AGENT_BROWSER_NO_WEBMCP: "1",
-    ...(process.env.AGENT_BROWSER_EXECUTABLE_PATH
-      ? { AGENT_BROWSER_EXECUTABLE_PATH: process.env.AGENT_BROWSER_EXECUTABLE_PATH }
-      : {}),
-  };
 
   const spawn =
     options.spawn ??
     (async (args: string[], e: Record<string, string>, timeoutMs: number): Promise<Answer> => {
-      const p = Bun.spawn([options.bin, ...args], { env: e, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+      const p = Bun.spawn([options.bin, ...args], {
+        env: e,
+        stdout: "pipe",
+        stderr: "pipe",
+        stdin: "ignore",
+        windowsHide: true,
+      });
       const timer = setTimeout(() => p.kill(), timeoutMs);
       try {
         const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
@@ -192,9 +247,9 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     "--session",
     session,
     "--profile",
-    path.join(options.dir, "profiles", session),
+    path.join(dir, "profiles", session),
     "--download-path",
-    path.join(options.dir, "downloads", session),
+    path.join(dir, "downloads", session),
     "--proxy",
     proxyOf.get(session) ?? options.proxy.url,
     // Chrome skips a proxy for loopback by default: this sends loopback through it too, where it is refused.
@@ -224,8 +279,8 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
   }
 
   async function run(session: string, command: string, args: string[], seconds: number): Promise<Answer> {
-    mkdirSync(path.join(options.dir, "profiles", session), { recursive: true, mode: 0o700 });
-    mkdirSync(path.join(options.dir, "downloads", session), { recursive: true, mode: 0o700 });
+    mkdirSync(path.join(dir, "profiles", session), { recursive: true, mode: 0o700 });
+    mkdirSync(path.join(dir, "downloads", session), { recursive: true, mode: 0o700 });
     await touch(session);
     const timeoutMs = Math.min(COMMAND_MAX_SECONDS, Math.max(1, seconds)) * 1000 + 5000;
     return spawn([...flags(session), command, ...args], env, timeoutMs);
@@ -249,7 +304,7 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
   }
 
   async function capture(session: string): Promise<ScreenImage | null> {
-    const file = path.join(options.dir, `capture-${randomUUID()}.jpg`);
+    const file = path.join(dir, `capture-${randomUUID()}.jpg`);
     try {
       const shot = await run(
         session,
@@ -299,12 +354,12 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
   let working: Promise<unknown> = Promise.resolve();
   async function workOnce<T>(work: (page: PageWork) => Promise<T>): Promise<T | null> {
     const session = sessionOf(PAGE_KEY);
-    const dir = path.join(options.dir, "pages");
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const pagesDir = path.join(dir, "pages");
+    mkdirSync(pagesDir, { recursive: true, mode: 0o700 });
     const files: string[] = [];
     const page: PageWork = {
       async open(html, scripts) {
-        const file = path.join(dir, `${randomUUID()}.html`);
+        const file = path.join(pagesDir, `${randomUUID()}.html`);
         files.push(file);
         writeFileSync(file, withoutNetwork(html, scripts), { mode: 0o600 });
         const opened = await run(session, "open", [pathToFileURL(file).href], 60);
@@ -319,7 +374,7 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
         return (r.data as { result?: unknown } | null)?.result ?? null;
       },
       async shot(selector) {
-        const file = path.join(dir, `${randomUUID()}.png`);
+        const file = path.join(pagesDir, `${randomUUID()}.png`);
         files.push(file);
         const r = await run(session, "screenshot", [selector, file], 30);
         if (!r.success || !existsSync(file)) return null;

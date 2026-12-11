@@ -34,6 +34,7 @@ export * from "./database";
 export * from "./email";
 export * from "./error-reports";
 export * from "./error-scrub";
+export * from "./ffmpeg";
 export * from "./file-backup";
 export * from "./gifs";
 export { createGoogleMailAdapter } from "./google-mail";
