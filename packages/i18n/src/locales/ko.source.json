@@ -129,7 +129,10 @@
     "value": "The update didn't download. Check your internet and try again."
   },
   "common.appUpdateInstallFailed": {
-    "value": "Couldn't install the update right now. Try again or download from the site."
+    "value": "Couldn't install the update from here. Download the new version from the site."
+  },
+  "common.appUpdateDownload": {
+    "value": "Download from the site"
   },
   "common.copy": {
     "value": "Copy"

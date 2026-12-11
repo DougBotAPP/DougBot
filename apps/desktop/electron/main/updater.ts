@@ -5,7 +5,14 @@
  * Before it installs, the runners and the server here stop gracefully, as when quitting, and the new version opens
  * the app again.
  */
+import { createRequire } from "node:module";
 import { emitTo } from "./windows";
+
+/**
+ * `electron-updater` is CommonJS and names `autoUpdater` through a getter Node's ESM loader can't see: `import()` of it
+ * gives `autoUpdater` undefined, and every install failed at once ("Não deu para instalar"). `require` reads the getter.
+ */
+const requireModule = createRequire(import.meta.url);
 
 /** Where the update feed is; the files `electron-updater` asks for are named after it (`latest-mac.yml`…). */
 export const FEED_URL = "https://dougbot.app/api/desktop/electron-update";
@@ -59,7 +66,7 @@ async function updater(): Promise<{
   autoUpdater: UpdaterModule["autoUpdater"];
   CancellationToken: UpdaterModule["CancellationToken"];
 }> {
-  const module = provided ?? (await import("electron-updater"));
+  const module = provided ?? (requireModule("electron-updater") as UpdaterModule);
   const { autoUpdater } = module;
   if (configured !== autoUpdater) {
     // GitHub's storage, behind the feed, refuses a request for several ranges at once (400, read as 404 here): the
