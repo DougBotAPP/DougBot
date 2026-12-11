@@ -59,7 +59,6 @@ import {
   useChannelThreads,
   useConsultations,
   useCreateMission,
-  useCurrentSession,
   useDmReads,
   useDms,
   useFollowUps,
@@ -74,6 +73,7 @@ import {
   usePostMessage,
   useRoster,
   useSendVoice,
+  useSessions,
   useSetChannelIcon,
   useSettings,
   usesBrowser,
@@ -200,6 +200,7 @@ import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { sessionRootKey } from "@dougbot/client/lib/session-tabs";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
@@ -1546,7 +1547,8 @@ function ChannelView({
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): only conversations with an agent have sessions;
   // older pages stop at its earliest stretch.
   const hasAgents = Boolean(chrome?.dmAgentId) || channelAgents.length > 0;
-  const session = useCurrentSession(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id);
+  const sessionList = useSessions(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id).data;
+  const session = useMemo(() => sessionList?.find((s) => s.current) ?? null, [sessionList]);
   const keptBefore = useMemo(() => heldRunsOf(session), [session]);
   heldRuns.current = keptBefore;
   // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
@@ -2207,23 +2209,59 @@ function ChannelView({
     clearUnseen();
   };
   // Another session in front (a tab of the header gone to, "Nova sessão"; docs/adr/doug-0056-conversation-sessions.md):
-  // its messages replace the others in the same list, so it opens as a conversation does, at its end at once. Read as
-  // rows arriving, the list glided down through the whole session from wherever the swap left it. A list with no
-  // session yet (still reading it) is no switch: where the conversation opened stays.
+  // its messages replace the others in the same list, so it opens as a conversation does, at once: at the "Novas" line
+  // when something came in it after the person last saw it, else at its end. Read as rows arriving, the list glided
+  // down through the whole session from wherever the swap left it. A list with no session yet (still reading it) is no
+  // switch: where the conversation opened stays.
   const sessionKey = session ? `${session.id ?? "first"}:${session.startedAt}` : null;
-  const shownSession = useRef(sessionKey);
+  // The tab it belongs to (its chain's root), which keeps its key while the person goes back and forth.
+  const sessionTab = session && sessionList ? sessionRootKey(session, sessionList) : null;
+  const shownSession = useRef<{ key: string | null; tab: string | null }>({ key: sessionKey, tab: sessionTab });
+  // When the person left each tab: what came in it after that is new to them.
+  const tabLeftAt = useRef(new Map<string, string>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a switch of session lands it again
   useLayoutEffect(() => {
     if (!sessionKey) return;
     const before = shownSession.current;
-    shownSession.current = sessionKey;
-    if (!before || before === sessionKey || thread) return;
+    shownSession.current = { key: sessionKey, tab: sessionTab };
+    if (!before.key || before.key === sessionKey || thread) return;
+    if (before.tab) tabLeftAt.current.set(before.tab, new Date().toISOString());
     openedAt.current = Date.now();
     readyAt.current = Date.now();
     letGo();
-    stick.current = true;
     setHold(false);
     lastScrollTop.current = null;
+    // What the list showed before is no "Novas" here.
+    unseenFromRef.current = null;
+    dropDividerTimers();
+    dividerOn.current = false;
+    setUnseenFrom(null);
+    setUnseenRun(false);
+    setDivider(null);
+    catchUp.current = false;
+    // The rows swapped in are this tab's, not arrivals: the effect below finds nothing new in them.
+    previousLastKey.current = lastKey;
+    previousKeys.current = new Set(timeline.map((i) => i.key));
+    previousSlots.current = slotsKey;
+    // Seen in this page: since it was left; never: since the last read mark the conversation opened with.
+    const seenUntil = (sessionTab ? tabLeftAt.current.get(sessionTab) : undefined) ?? openedUnread.at;
+    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
+    const unread = seenUntil
+      ? firstUnreadId(
+          items.map((i) => i.message),
+          seenUntil,
+          me.user.id,
+        )
+      : null;
+    const key = unread ? items.find((i) => i.message.id === unread)?.key : undefined;
+    if (key) {
+      stick.current = false;
+      landingAtRead.current = true;
+      catchUp.current = true;
+      markUnseen(key);
+      return;
+    }
+    stick.current = true;
     follow();
   }, [sessionKey]);
   const previousSlots = useRef(slotsKey);

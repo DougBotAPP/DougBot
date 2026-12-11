@@ -273,55 +273,87 @@ describe("worst case", () => {
   });
 });
 
+/**
+ * A DM with Ada whose first conversation ("Relatório da semana", 10:00–11:00) and campaign (from 11:00) have a dozen
+ * messages each, and a list that measures: 3000px tall in a 500px window, glides recorded.
+ */
+async function openLong(lastReadAt?: string) {
+  const device = domWindow().happyDOM.settings.device;
+  device.prefersReducedMotion = "no-preference";
+  const state = seedState();
+  withChatPrefs(state, { advanced: false });
+  const dmId = seedDm(state, { type: "agent", id: ADA_ID });
+  const dm = state.dms.find((d) => d.channelId === dmId);
+  if (dm && lastReadAt) Object.assign(dm, { lastReadAt });
+  for (const m of state.messages) if (m.channelId === dmId) m.createdAt = "2026-12-09T11:10:00.000Z";
+  const say = (id: string, i: number, body: string, at: string) =>
+    state.messages.push({
+      id,
+      channelId: dmId,
+      threadId: null,
+      author: i % 2 ? { type: "agent", id: ADA_ID } : { type: "person", id: state.me?.user.id ?? "" },
+      body,
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date(Date.parse(at) + i * 60_000).toISOString(),
+    });
+  for (let i = 0; i < 12; i++) {
+    say(`report-${i}`, i, `Mensagem ${i} do relatório`, "2026-12-09T10:20:00.000Z");
+    say(`campaign-${i}`, i, `Mensagem ${i} da campanha`, "2026-12-09T11:20:00.000Z");
+  }
+  const api = createFakeApi(state);
+  api.sessions = fakeSessions(seedSessions()).api;
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(10);
+  const log = screen().getByRole("region", { name: "Mensagens" });
+  const box = { height: 3000 };
+  Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => box.height });
+  Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
+  const glides: (ScrollBehavior | undefined)[] = [];
+  log.scrollTo = ((opts: ScrollToOptions) => {
+    glides.push(opts.behavior);
+    log.scrollTop = opts.top ?? 0;
+  }) as typeof log.scrollTo;
+  // Long after the conversation opened: rows that arrive now would glide.
+  await act(() => new Promise((r) => setTimeout(r, 1600)));
+  return { log, box, glides };
+}
+
 describe("going to another tab", () => {
   test("its conversation opens at its end at once, never gliding down through all of it", async () => {
-    const device = domWindow().happyDOM.settings.device;
-    device.prefersReducedMotion = "no-preference";
-    const state = seedState();
-    withChatPrefs(state, { advanced: false });
-    const dmId = seedDm(state, { type: "agent", id: ADA_ID });
-    // The campaign's conversation, said before the tabs below were opened.
-    for (const m of state.messages) if (m.channelId === dmId) m.createdAt = "2026-12-09T11:10:00.000Z";
-    for (let i = 0; i < 12; i++) {
-      state.messages.push({
-        id: `campaign-${i}`,
-        channelId: dmId,
-        threadId: null,
-        author: i % 2 ? { type: "agent", id: ADA_ID } : { type: "person", id: state.me?.user.id ?? "" },
-        body: `Mensagem ${i} da campanha`,
-        mentionedAgentIds: [],
-        agentRunId: null,
-        createdAt: new Date(Date.parse("2026-12-09T11:20:00.000Z") + i * 60_000).toISOString(),
-      });
-    }
-    const api = createFakeApi(state);
-    api.sessions = fakeSessions(seedSessions()).api;
-    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
-    await settle(10);
-    const log = screen().getByRole("region", { name: "Mensagens" });
-    let height = 3000;
-    Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => height });
-    Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
-    const glides: (ScrollBehavior | undefined)[] = [];
-    log.scrollTo = ((opts: ScrollToOptions) => {
-      glides.push(opts.behavior);
-      log.scrollTop = opts.top ?? 0;
-    }) as typeof log.scrollTo;
-    // Long after the conversation opened: rows that arrive now would glide.
-    await act(() => new Promise((r) => setTimeout(r, 1600)));
-
+    const { log, box, glides } = await openLong();
     await press(plus("Ada"));
     expect(active()).toBe("Nova sessão");
     // The new tab is empty: the list swapped to nothing, as a browser leaves its scroll at the top.
-    height = 500;
+    box.height = 500;
     log.scrollTop = 0;
     await act(() => new Promise((r) => setTimeout(r, 1600)));
 
-    height = 3000;
+    box.height = 3000;
     await press(tabs()[0] as HTMLElement);
     expect(active()).toBe("Campanha de Natal");
     expect(document.body.textContent).toContain("Mensagem 11 da campanha");
+    // Seen up to its end when it was left: nothing new, no "Novas".
+    expect(document.querySelector(".channel__unread")).toBeNull();
     expect(glides.filter((g) => g === "smooth")).toEqual([]);
     expect(log.scrollTop).toBe(3000);
+  });
+
+  test("with something it never showed since the last read, it opens at the 'Novas' line", async () => {
+    // Read up to 10:25 of the first conversation: Ada's 10:21 and 10:23 were seen, her 10:25 wasn't.
+    const { glides } = await openLong("2026-12-09T10:24:30.000Z");
+    const menu = within(document.querySelector(".lab-head") as HTMLElement).getByRole("button", {
+      name: "Outras sessões",
+    });
+    await act(async () => fireEvent.pointerDown(menu, { button: 0, ctrlKey: false }));
+    await settle(6);
+    await press(await screen().findByRole("menuitem", { name: /Relatório da semana/ }));
+    expect(active()).toBe("Relatório da semana");
+    const line = document.querySelector(".channel__unread");
+    expect(line).not.toBeNull();
+    // The line goes before the first message after the read mark that isn't the person's own.
+    const after = line?.nextElementSibling;
+    expect(after?.textContent).toContain("Mensagem 5 do relatório");
+    expect(glides.filter((g) => g === "smooth")).toEqual([]);
   });
 });
