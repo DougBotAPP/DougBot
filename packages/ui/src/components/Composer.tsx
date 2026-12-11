@@ -124,8 +124,16 @@ export interface ComposerCommand {
   /** Text that replaces the box (e.g. "/relatório "). Defaults to `${label} `. */
   insert?: string;
   onPick?: () => void;
-  /** Older names that still find this command ("/rotina" for "/repetir"), never shown as items of their own. */
+  /** Older or alternative names ("/rotina" for "/repetir"), never shown as items of their own. */
   aliases?: string[];
+  /** Optional muted argument hint shown on the right (`"[instructions]"`). */
+  hint?: string;
+  /** Extra search terms matched when filtering `/…`. */
+  keywords?: string[];
+  /** Optional section heading when items share consecutive groups. */
+  group?: string;
+  /** Keep autocomplete open after picking (e.g. `/skill` inserts `/skill:` and transitions straight into skills). */
+  keepOpen?: boolean;
 }
 
 export interface ComposerCommands {
@@ -244,6 +252,8 @@ export interface ComposerProps {
   links?: ComposerMentions;
   /** "#" autocompletes channels: `insert` is the name put after the "#". */
   channels?: ComposerMentions;
+  /** "$" or "/skill:" autocompletes skills: `insert` is the slug put after `$` or `/skill:`. */
+  skills?: ComposerMentions;
   /** Context pills on a line above the text (the target agent, the active skill, a select of who answers). */
   pills?: ReactNode;
   /** The send button's tooltip, with the key hint ("Enviar ↵"). */
@@ -550,6 +560,52 @@ export function linkQuery(text: string, caret: number): { start: number; query: 
   return { start: at, query };
 }
 
+const CURRENCY_SKILL_QUERY_RE = /^\d+(?:[.,_]\d+)*(?:[kmb])?(?:[-–]\d+(?:[.,_]\d+)*(?:[kmb])?)?(?:\/[a-zA-Z]{1,16})?$/i;
+
+/**
+ * "$que" right before the caret (ignoring currency/quantity amounts like $50, $10k, R$100, $5-10, $20/month),
+ * or "/skill:que" at the start of the composer.
+ */
+export function skillQuery(text: string, caret: number): { start: number; query: string } | null {
+  const safeCaret = Math.max(0, Math.min(caret, text.length));
+  const before = text.slice(0, safeCaret);
+  const dollar = /(?:^|[\s([{"'“‘])\$([^\s]*)$/.exec(before);
+  if (!dollar) return null;
+  const query = dollar[1] ?? "";
+  if (query && (/^\d/.test(query) || CURRENCY_SKILL_QUERY_RE.test(query))) return null;
+  const start = before.lastIndexOf("$");
+  return start < 0 ? null : { start, query };
+}
+
+const stripLeadingSlash = (s: string) => (s.startsWith("/") ? s.slice(1) : s).toLowerCase();
+
+function rankSlashCommandItems(list: readonly ComposerCommand[], rawQuery: string): ComposerCommand[] {
+  const q = stripLeadingSlash(rawQuery.trim());
+  if (!q) return [...list];
+  const scored: { item: ComposerCommand; score: number; index: number }[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (!c) continue;
+    const primary = stripLeadingSlash(c.label);
+    const aliases = (c.aliases ?? []).map(stripLeadingSlash);
+    const keywords = (c.keywords ?? []).map((k) => k.toLowerCase());
+    const desc = typeof c.description === "string" ? c.description.toLowerCase() : "";
+    let score = 0;
+    if (primary === q) score = 1000;
+    else if (aliases.includes(q)) score = 950;
+    else if (primary.startsWith(q)) score = 850;
+    else if (aliases.some((a) => a.startsWith(q))) score = 800;
+    else if (primary.includes(q)) score = 650;
+    else if (aliases.some((a) => a.includes(q))) score = 600;
+    else if (keywords.some((k) => k.startsWith(q))) score = 450;
+    else if (keywords.some((k) => k.includes(q))) score = 350;
+    else if (desc.includes(q)) score = 200;
+    if (score > 0) scored.push({ item: c, score, index: i });
+  }
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.map((s) => s.item);
+}
+
 /** "@que" right before the caret (start of text or after a space or bracket). */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   const m = text.slice(0, caret).match(/(^|[\s(])@([\p{L}\p{N}_-]{0,32})$/u);
@@ -617,6 +673,7 @@ export function Composer({
   commands,
   links,
   channels,
+  skills,
   pills,
   sendText,
   format,
@@ -672,6 +729,8 @@ export function Composer({
   const [linkToken, setLinkToken] = useState<{ start: number; query: string } | null>(null);
   // "#que" being typed (channels).
   const [channelToken, setChannelToken] = useState<{ start: number; query: string } | null>(null);
+  // "$que" being typed (skills).
+  const [skillToken, setSkillToken] = useState<{ start: number; query: string } | null>(null);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const pickedSlash = useRef<string | null>(null);
   const [active, setActive] = useState(0);
@@ -688,10 +747,12 @@ export function Composer({
       setToken(null);
       setLinkToken(null);
       setChannelToken(null);
+      setSkillToken(null);
       if (pickedSlash.current !== null) {
         pickedSlash.current = null;
         setDismissed((d) => (d === -1 ? null : d));
       }
+      setDismissed((d) => (d === -2 ? null : d));
     }
     const el = ref.current;
     if (!el) return;
@@ -733,23 +794,28 @@ export function Composer({
   const files = (list: FileList | null | undefined) => Array.from(list ?? []);
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
-  // "/" commands: only while the box is just "/word" (no space yet).
-  const slash = commands ? /^\/(\S*)$/.exec(value) : null;
+  // "/" commands: only while the box is "/command" (letters, digits, accents or hyphens; no space or colon yet).
+  const slash = commands ? /^\/([\p{L}\p{N}_-]*)$/u.exec(value) : null;
   const slashItems: ComposerSuggestion[] =
     slash && dismissed !== -1
-      ? (commands?.list
-          .filter((c) => {
-            const query = (slash[1] ?? "").toLowerCase();
-            return [c.label, ...(c.aliases ?? [])].some((name) => name.toLowerCase().includes(query));
-          })
-          .map((c) => ({
-            key: c.key,
-            insert: c.insert ?? `${c.label} `,
-            label: c.label,
-            description: c.description,
-            leading: c.leading,
-          })) ?? [])
+      ? rankSlashCommandItems(commands?.list ?? [], slash[1] ?? "").map((c) => ({
+          key: c.key,
+          insert: c.insert ?? `${c.label} `,
+          label: c.label,
+          description: c.description,
+          leading: c.leading,
+          ...(c.hint ? { note: c.hint } : {}),
+          ...(c.group ? { group: c.group } : {}),
+        }))
       : [];
+  const slashSkill = skills && dismissed !== -2 ? /^\/skill:([a-zA-Z0-9_-]*)$/.exec(value) : null;
+  const skillItems = skills
+    ? slashSkill
+      ? skills.search(slashSkill[1] ?? "")
+      : skillToken && skillToken.start !== dismissed
+        ? skills.search(skillToken.query)
+        : []
+    : [];
   const mentionItems = mentions && token && token.start !== dismissed ? mentions.search(token.query) : [];
   const linkItems = links && linkToken && linkToken.start !== dismissed ? links.search(linkToken.query) : [];
   const channelItems =
@@ -757,14 +823,17 @@ export function Composer({
   const items =
     slashItems.length > 0
       ? slashItems
-      : linkItems.length > 0
-        ? linkItems
-        : channelItems.length > 0
-          ? channelItems
-          : mentionItems;
+      : skillItems.length > 0
+        ? skillItems
+        : linkItems.length > 0
+          ? linkItems
+          : channelItems.length > 0
+            ? channelItems
+            : mentionItems;
   const isSlash = slashItems.length > 0;
-  const isLink = !isSlash && linkItems.length > 0;
-  const isChannel = !isSlash && !isLink && channelItems.length > 0;
+  const isSkill = !isSlash && skillItems.length > 0;
+  const isLink = !isSlash && !isSkill && linkItems.length > 0;
+  const isChannel = !isSlash && !isSkill && !isLink && channelItems.length > 0;
   const open = items.length > 0;
   const current = Math.min(active, Math.max(0, items.length - 1));
 
@@ -781,8 +850,21 @@ export function Composer({
       setChannelToken(nextChannel);
       setActive(0);
     }
+    const nextSkill = skills ? skillQuery(text, caret) : null;
+    if (skills && (nextSkill?.start !== skillToken?.start || nextSkill?.query !== skillToken?.query)) {
+      setSkillToken(nextSkill);
+      setActive(0);
+    }
     if (!mentions) {
-      if (channels && dismissed !== null && dismissed !== -1 && nextChannel?.start !== dismissed) setDismissed(null);
+      if (
+        dismissed !== null &&
+        dismissed !== -1 &&
+        dismissed !== -2 &&
+        nextChannel?.start !== dismissed &&
+        nextSkill?.start !== dismissed
+      ) {
+        setDismissed(null);
+      }
       return;
     }
     const next = mentionQuery(text, caret);
@@ -790,21 +872,55 @@ export function Composer({
       setToken(next);
       setActive(0);
     }
-    // A closed "@" or "#" list stays closed while its token is still being typed.
-    if (dismissed !== null && next?.start !== dismissed && nextChannel?.start !== dismissed) setDismissed(null);
+    // A closed "@", "#" or "$" list stays closed while its token is still being typed.
+    if (
+      dismissed !== null &&
+      dismissed !== -1 &&
+      dismissed !== -2 &&
+      next?.start !== dismissed &&
+      nextChannel?.start !== dismissed &&
+      nextSkill?.start !== dismissed
+    ) {
+      setDismissed(null);
+    }
   };
 
   const pick = (item: ComposerSuggestion) => {
     if (isSlash) {
       const command = commands?.list.find((c) => c.key === item.key);
       caretAfter.current = item.insert.length;
-      if (!command?.onPick) {
+      if (command?.keepOpen) {
+        pickedSlash.current = null;
+        setDismissed(null);
+        setActive(0);
+      } else if (!command?.onPick) {
         pickedSlash.current = item.insert;
         setDismissed(-1);
       }
       onChange(item.insert);
       command?.onPick?.();
       return;
+    }
+    if (isSkill) {
+      if (slashSkill) {
+        const inserted = `/skill:${item.insert} `;
+        const next = inserted + value.slice(slashSkill[0].length).replace(/^ /, "");
+        caretAfter.current = inserted.length;
+        setSkillToken(null);
+        onChange(next);
+        skills?.onPick?.(item);
+        return;
+      }
+      if (skillToken) {
+        const caret = skillToken.start + 1 + skillToken.query.length;
+        const inserted = `$${item.insert} `;
+        const next = value.slice(0, skillToken.start) + inserted + value.slice(caret).replace(/^ /, "");
+        caretAfter.current = skillToken.start + inserted.length;
+        setSkillToken(null);
+        onChange(next);
+        skills?.onPick?.(item);
+        return;
+      }
     }
     if (isLink && linkToken) {
       const end = linkToken.start + 2 + linkToken.query.length;
@@ -875,11 +991,15 @@ export function Composer({
     setDismissed(
       isSlash
         ? -1
-        : isLink
-          ? (linkToken?.start ?? null)
-          : isChannel
-            ? (channelToken?.start ?? null)
-            : (token?.start ?? null),
+        : isSkill
+          ? slashSkill
+            ? -2
+            : (skillToken?.start ?? null)
+          : isLink
+            ? (linkToken?.start ?? null)
+            : isChannel
+              ? (channelToken?.start ?? null)
+              : (token?.start ?? null),
     );
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1097,6 +1217,9 @@ export function Composer({
           pickedSlash.current = null;
           setDismissed(null);
         }
+        if (dismissed === -2 && !e.target.value.startsWith("/skill:")) {
+          setDismissed(null);
+        }
         // Doug: "->" typed becomes "→" (outside code), the caret right after it.
         const arrow = typedArrow(value, e.target.value, e.target.selectionStart ?? 0);
         if (arrow) {
@@ -1128,7 +1251,7 @@ export function Composer({
         e.preventDefault();
         onFiles(pasted);
       }}
-      {...(mentions || commands || links || channels
+      {...(mentions || commands || links || channels || skills
         ? {
             role: "combobox",
             "aria-autocomplete": "list" as const,
@@ -1431,7 +1554,7 @@ export function Composer({
             </div>
           </div>
         </RPopover.Anchor>
-        {(mentions || commands || links || channels) && (
+        {(mentions || commands || links || channels || skills) && (
           <RPopover.Portal>
             <RPopover.Content
               className={cx("ac-menu ac-suggest", isSlash && "ac-suggest--commands")}
@@ -1452,11 +1575,13 @@ export function Composer({
                 aria-label={
                   isSlash
                     ? (commands?.listLabel ?? "")
-                    : isLink
-                      ? (links?.listLabel ?? "")
-                      : isChannel
-                        ? (channels?.listLabel ?? "")
-                        : (mentions?.listLabel ?? "")
+                    : isSkill
+                      ? (skills?.listLabel ?? "")
+                      : isLink
+                        ? (links?.listLabel ?? "")
+                        : isChannel
+                          ? (channels?.listLabel ?? "")
+                          : (mentions?.listLabel ?? "")
                 }
               >
                 {items.map((item, i) => {

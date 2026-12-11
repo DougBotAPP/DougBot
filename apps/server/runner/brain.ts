@@ -23,6 +23,7 @@ import {
   type BrainEffort,
   type BrainIdleTier,
   type BrainPlanItem,
+  type BrainSpeed,
   type BrainSteerReply,
   type BrainSteerRequest,
   type BrainTurnRequest,
@@ -1229,7 +1230,7 @@ export interface ControlResult {
 export type AllowedControlRequest =
   | { subtype: "initialize" }
   | { subtype: "set_model"; model: string }
-  | { subtype: "apply_flag_settings"; settings: { effortLevel: BrainEffort | null } };
+  | { subtype: "apply_flag_settings"; settings: { effortLevel?: BrainEffort | null; fastMode?: boolean | null } };
 
 /** A running `claude` with stream-json in and out. */
 export class ClaudeProcess {
@@ -1474,11 +1475,22 @@ export class ClaudeProcess {
       if (!model || !MODEL.test(model)) return Promise.resolve({ ok: false, error: "invalid model" });
       payload = { subtype: "set_model", model };
     } else if (request.subtype === "apply_flag_settings") {
-      const level = request.settings?.effortLevel;
-      if (level !== null && !isBrainEffort(level)) {
-        return Promise.resolve({ ok: false, error: "invalid effort" });
+      const settings: Record<string, unknown> = {};
+      if ("effortLevel" in (request.settings ?? {})) {
+        const level = request.settings?.effortLevel;
+        if (level !== null && !isBrainEffort(level)) {
+          return Promise.resolve({ ok: false, error: "invalid effort" });
+        }
+        settings.effortLevel = level;
       }
-      payload = { subtype: "apply_flag_settings", settings: { effortLevel: level } };
+      if ("fastMode" in (request.settings ?? {})) {
+        const fastMode = request.settings?.fastMode;
+        if (fastMode !== null && typeof fastMode !== "boolean") {
+          return Promise.resolve({ ok: false, error: "invalid fastMode" });
+        }
+        settings.fastMode = fastMode;
+      }
+      payload = { subtype: "apply_flag_settings", settings };
     } else {
       return Promise.resolve({ ok: false, error: "disallowed control subtype" });
     }
@@ -2209,9 +2221,10 @@ interface Live {
   sig: string;
   /** Structural launch settings fields used to compute `cli_config_restart` diff field names. */
   sigParts: Record<string, unknown>;
-  /** Model and effort currently applied to this process (updated via live setters, doug-0093). */
+  /** Model, effort and speed currently applied to this process (updated via live setters, doug-0093 / doug-0172). */
   appliedModel: string | null;
   appliedEffort: BrainEffort | null;
+  appliedSpeed: BrainSpeed;
   /** What `ran` remembers for it: the session, in its account. */
   ranKey: string;
   /** Where its session's first system text is kept (`sessionSystem`). */
@@ -2806,6 +2819,8 @@ export class BrainManager {
       secretsEnv: !ctx.delegated && mode !== "chat" ? secretsEnvHash(ctx.secrets?.env) : null,
       // Another context limit: a new process (resumed), started with it.
       context: isContextTokens(req.contextTokens) ? req.contextTokens : null,
+      // Automatic compaction toggle (`DISABLE_AUTO_COMPACT=1`, doug-0172): restarts cleanly (resumed).
+      autoCompact: req.autoCompact !== false,
       // Its commits' lines are in its env (`co-authors.ts`): turned off or the agent renamed, a new one (resumed).
       coAuthors: coAuthorLines(ctx.agent),
       // The computer's own CLI servers turned on or off for the workspace: a new one (resumed) with the new switches.
@@ -2826,11 +2841,13 @@ export class BrainManager {
     live: Live,
     desiredModel: string | null,
     desiredEffort: BrainEffort | null,
+    desiredSpeed: BrainSpeed,
     ctx: BrainTurnContext,
   ): Promise<boolean> {
     const modelChanged = desiredModel !== live.appliedModel;
     const effortChanged = desiredEffort !== live.appliedEffort;
-    if (!modelChanged && !effortChanged) return true;
+    const speedChanged = desiredSpeed !== live.appliedSpeed;
+    if (!modelChanged && !effortChanged && !speedChanged) return true;
     if (live.proc.exited) return false;
     const versionKey = live.proc.cliVersion ?? "unknown";
     if (this.liveSettersUnsupported.has(versionKey)) return false;
@@ -2850,17 +2867,19 @@ export class BrainManager {
       }
       live.appliedModel = desiredModel;
     }
-    if (effortChanged) {
-      const res = await live.proc.sendControl(
-        { subtype: "apply_flag_settings", settings: { effortLevel: desiredEffort } },
-        timeoutMs,
-      );
+    if (effortChanged || speedChanged) {
+      const settings: { effortLevel?: BrainEffort | null; fastMode?: boolean | null } = {
+        ...(effortChanged ? { effortLevel: desiredEffort } : {}),
+        ...(speedChanged ? { fastMode: desiredSpeed === "fast" } : {}),
+      };
+      const res = await live.proc.sendControl({ subtype: "apply_flag_settings", settings }, timeoutMs);
       if (!res.ok) {
         if (!live.proc.exited) this.liveSettersUnsupported.add(versionKey);
         this.log(`[${ctx.agent.handle}] claude apply_flag_settings failed (${res.error ?? "unknown"}); restarting`);
         return false;
       }
-      live.appliedEffort = desiredEffort;
+      if (effortChanged) live.appliedEffort = desiredEffort;
+      if (speedChanged) live.appliedSpeed = desiredSpeed;
     }
     return true;
   }
@@ -2907,6 +2926,7 @@ export class BrainManager {
     const sig = JSON.stringify(sigParts);
     const desiredModel = this.desiredModelOf(req, ctx);
     const desiredEffort = this.desiredEffortOf(req);
+    const desiredSpeed: BrainSpeed = req.speed === "fast" ? "fast" : "standard";
     let live = this.live.get(key);
     // A turn Claude Code runs by itself there (or one due): its output would read as this turn's. Wait for
     // its end (output discarded) and keep the process, with the agent's background jobs; kill only a stuck one.
@@ -2922,7 +2942,7 @@ export class BrainManager {
       this.drop(live);
       live = undefined;
     }
-    if (live && !(await this.applyLiveSettings(live, desiredModel, desiredEffort, ctx))) {
+    if (live && !(await this.applyLiveSettings(live, desiredModel, desiredEffort, desiredSpeed, ctx))) {
       this.drop(live);
       live = undefined;
     }
@@ -3093,6 +3113,94 @@ export class BrainManager {
           runId: req.runId,
           ...(runToken && isRunToolToken(runToken) ? { serverToken: runToken } : {}),
         });
+      }
+      if (req.compactFirst === true) {
+        if (!live.persistent || delegated) {
+          ctx.emit({ type: "compaction", status: "unsupported", trigger: "requested" });
+        } else {
+          const compactAbort = new AbortController();
+          let compactTimedOut = false;
+          const onOuterAbort = () => compactAbort.abort();
+          ctx.signal?.addEventListener("abort", onOuterAbort, { once: true });
+          const timeoutMs = req.compactionTimeoutMs ?? 120_000;
+          const compactTimer = setTimeout(() => {
+            compactTimedOut = true;
+            compactAbort.abort();
+          }, timeoutMs);
+          compactTimer.unref?.();
+          ctx.emit({ type: "compaction", status: "started", trigger: "requested" });
+          let sawCompleted = false;
+          let lastUsage: { lastContextTokens?: number; contextWindow?: number } = {};
+          const compactCmd = req.compactInstructions?.trim()
+            ? `/compact ${req.compactInstructions.trim()}`
+            : "/compact";
+          let compactOut: TurnOutcome;
+          try {
+            compactOut = await runTurnOnProcess(live.proc, compactCmd, {
+              emit: (e) => {
+                if (e.type === "compaction") {
+                  if (e.status === "completed") sawCompleted = true;
+                  ctx.emit({ ...e, trigger: "requested" });
+                } else if (e.type === "usage") {
+                  lastUsage = {
+                    ...(e.lastContextTokens !== undefined ? { lastContextTokens: e.lastContextTokens } : {}),
+                    ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
+                  };
+                  ctx.emit(e);
+                } else if (e.type === "provider_retry") {
+                  ctx.emit(e);
+                }
+              },
+              signal: compactAbort.signal,
+              ...(this.opts.silence ? { silence: this.opts.silence } : {}),
+              endInput: false,
+              interrupt: true,
+              interruptWaitMs: 3_000,
+              onRateLimit: (info) => this.opts.accounts?.noteRateLimit?.(usageKey, info),
+            });
+          } finally {
+            clearTimeout(compactTimer);
+            ctx.signal?.removeEventListener("abort", onOuterAbort);
+          }
+          if (ctx.signal?.aborted) {
+            return {
+              final: errorEvent("canceled", "The turn was canceled.", false),
+              interrupted: compactOut.interrupted === true,
+            };
+          }
+          if (!sawCompleted) {
+            if (compactTimedOut) {
+              ctx.emit({
+                type: "compaction",
+                status: "timed_out",
+                trigger: "requested",
+                reason: "compaction timed out",
+              });
+            } else if (compactOut.final?.type === "done") {
+              ctx.emit({
+                type: "compaction",
+                status: "completed",
+                trigger: "requested",
+                ...(lastUsage.lastContextTokens !== undefined ? { usedTokens: lastUsage.lastContextTokens } : {}),
+                ...(lastUsage.contextWindow !== undefined ? { contextWindow: lastUsage.contextWindow } : {}),
+              });
+            } else {
+              ctx.emit({
+                type: "compaction",
+                status: "failed",
+                trigger: "requested",
+                ...(compactOut.final?.type === "error"
+                  ? { reason: compactOut.final.message }
+                  : compactOut.died
+                    ? { reason: "compaction process died" }
+                    : {}),
+              });
+            }
+          }
+          if (compactOut.died || live.proc.exited) {
+            return { died: true, ...(compactOut.stalled ? { stalled: compactOut.stalled } : {}) };
+          }
+        }
       }
       const prompt = turnPrompt(live, req);
       const lead = [told, stalledBefore ? stallNote(stalledBefore) : ""].filter(Boolean).join("\n\n");
@@ -3362,6 +3470,8 @@ export class BrainManager {
     if (plan && ctx.planKey) env[plan.claudeCode.tokenEnv] = ctx.planKey.key;
     // Protocol 28: the agent's context limit; Claude Code compacts the conversation there instead of at its window.
     if (isContextTokens(req.contextTokens)) env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(req.contextTokens);
+    // docs/adr/doug-0172-composer-slash-commands.md: per-agent automatic compaction toggle.
+    if (req.autoCompact === false) env.DISABLE_AUTO_COMPACT = "1";
     const model = plan ? claudeCodeModel(plan, req.model) : typeof req.model === "string" ? req.model : undefined;
     const branches = ownBranches(ctx.agent, missionBranchPrefix(ctx.agent.id, req.permissions?.branchPrefix));
     const allow = Array.isArray(req.permissions?.allow)
@@ -3462,6 +3572,7 @@ export class BrainManager {
               ? {}
               : { env: accountSettingsEnv(undefined, model, process.env, true) }),
           ...(cliMcp?.disabledMcpjsonServers.length ? { disabledMcpjsonServers: cliMcp.disabledMcpjsonServers } : {}),
+          ...(req.speed === "fast" ? { fastMode: true } : {}),
         };
     writeFileSync(settingsFile, JSON.stringify(settings), { mode: fileMode });
     // Starting in one of its checkouts (`repos/owner/name`), the agent keeps its whole folder (its other checkouts).
@@ -3528,6 +3639,7 @@ export class BrainManager {
       sigParts,
       appliedModel: model && MODEL.test(model) ? model : null,
       appliedEffort: isBrainEffort(req.effort) ? req.effort : null,
+      appliedSpeed: req.speed === "fast" ? "fast" : "standard",
       ranKey,
       keptSystem,
       dir,

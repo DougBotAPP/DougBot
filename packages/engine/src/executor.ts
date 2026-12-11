@@ -267,7 +267,7 @@ import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
-import { defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
+import { DEFAULT_KNOWLEDGE, defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
@@ -487,6 +487,7 @@ import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
 import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
 import { secretResult } from "./secrets";
 import { foldLateReply } from "./session-compaction";
+import { extractSkillMentions } from "./skill-mentions";
 import { enabledSkills } from "./skills";
 import {
   type AccountMove,
@@ -6769,6 +6770,7 @@ async function executeRunInner(
         let compactionMode: CompactionMode = "unsupported";
         let sessionCompaction: CompactionState = { ...EMPTY_COMPACTION_STATE };
         let compactFirst = false;
+        let compactInstructions: string | undefined;
         let compactionTimeoutMs: number | undefined;
         let awaitingPostCompactionUsage = false;
         let retryNoticed = false;
@@ -6805,7 +6807,9 @@ async function executeRunInner(
             standingKey: standing,
           });
           sessionCompaction = compactionStateOf(sessionRow);
-          const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens);
+          const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens, {
+            autoCompact: agent.autoCompact !== false,
+          });
           if (compactionPlan.action === "rotate_handoff") {
             const oldSessionId = turnPlan.session.id;
             const conversation = replyThreadId ?? run.channelId;
@@ -6862,6 +6866,7 @@ async function executeRunInner(
             sessionCompaction = compactionStateOf(freshRow);
           } else if (compactionPlan.action === "compact_first") {
             compactFirst = true;
+            compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
             compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
           }
         }
@@ -6906,7 +6911,13 @@ async function executeRunInner(
             personId,
             personWaiting,
             ...(builtHandoff ? { handoff: builtHandoff.text } : {}),
-            ...(compactFirst ? { compactFirst: true, compactionTimeoutMs } : {}),
+            ...(compactFirst
+              ? {
+                  compactFirst: true,
+                  compactionTimeoutMs,
+                  ...(compactInstructions ? { compactInstructions } : {}),
+                }
+              : {}),
             ...(idleTier ? { idleTier } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
             // (what came in meanwhile may name another repository).
@@ -6925,15 +6936,23 @@ async function executeRunInner(
         if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
           const dbSkills = await jobSkills(db, run.orgId, agent.id);
+          const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
+          const explicitMentionSlugs = new Set(extractSkillMentions(prompt));
           // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
+          const autoKnowledge = turnTools.some((t) => t.name === "load_skill")
+            ? defaultKnowledgeCliSkills(
+                dbSlugs,
+                [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
+              )
+            : [];
+          const autoSlugs = new Set(autoKnowledge.map((k) => k.slug));
+          const explicitKnowledge = turnTools.some((t) => t.name === "load_skill")
+            ? DEFAULT_KNOWLEDGE.filter(
+                (k) => explicitMentionSlugs.has(k.slug) && !dbSlugs.has(k.slug) && !autoSlugs.has(k.slug),
+              ).map((k) => ({ slug: k.slug, description: k.description, body: k.body }))
+            : [];
           const skills = turnTools.some((t) => t.name === "load_skill")
-            ? [
-                ...dbSkills,
-                ...defaultKnowledgeCliSkills(
-                  new Set(dbSkills.map((s) => s.slug)),
-                  [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
-                ),
-              ]
+            ? [...dbSkills, ...autoKnowledge, ...explicitKnowledge]
             : dbSkills;
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };
         }
@@ -8963,6 +8982,7 @@ function brainTurnOf(
     unattended?: boolean;
     handoff?: string;
     compactFirst?: boolean;
+    compactInstructions?: string;
     compactionTimeoutMs?: number;
   } = {},
 ): ComputerTurn {
@@ -9025,12 +9045,14 @@ function brainTurnOf(
     ...(level.effort ? { effort: level.effort } : {}),
     ...(speed ? { speed } : {}),
     ...(agent.contextTokens ? { contextTokens: agent.contextTokens } : {}),
+    ...(agent.autoCompact === false ? { autoCompact: false } : {}),
     trigger,
     ...(options.handoff ? { handoff: options.handoff } : {}),
     ...(options.code ? { code: options.code } : {}),
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),
     ...(options.compactFirst ? { compactFirst: true } : {}),
+    ...(options.compactInstructions ? { compactInstructions: options.compactInstructions } : {}),
     ...(options.compactionTimeoutMs ? { compactionTimeoutMs: options.compactionTimeoutMs } : {}),
     ...(options.idleTier ? { idleTier: options.idleTier } : {}),
   };

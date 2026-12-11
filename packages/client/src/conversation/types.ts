@@ -240,3 +240,57 @@ export function latestOfChains(sessions: readonly ConversationSession[]): Conver
   }
   return sessions.filter((s) => !goneOn.has(s.id ?? "first"));
 }
+
+export interface ConversationContextStatus {
+  channelId: string;
+  channelKind: string;
+  threadId: string | null;
+  agent: {
+    id: string;
+    name: string;
+    handle: string;
+    brain: string;
+    model: string | null;
+    autoCompact: boolean;
+    contextTokens: number | null;
+  } | null;
+  session: {
+    id: string;
+    provider: string;
+    compactionMode: "native" | "events" | "handoff" | "unsupported";
+    usedTokens: number | null;
+    windowTokens: number | null;
+    effectiveWindowTokens: number | null;
+    percent: number | null;
+    compactionPending: boolean;
+    compactionStoppedReason: "ineffective" | "failed" | null;
+    compactionInstructions: string | null;
+    updatedAt: string;
+  } | null;
+  conversation: {
+    messageCount: number;
+    summary: {
+      id: string;
+      content: string;
+      coversUntil: string | null;
+      updatedAt: string;
+    } | null;
+  };
+}
+
+export interface CompactConversationInput {
+  threadId?: string | null;
+  agentId?: string | null;
+  instructions?: string | null;
+}
+
+export interface CompactConversationResult {
+  mode: "scheduled" | "summarized" | "nothing_to_compact" | "unavailable";
+  sessionId: string | null;
+  provider: string | null;
+  agentId: string | null;
+  instructions: string | null;
+  messageCount: number | null;
+  summaryId: string | null;
+  summaryPreview: string | null;
+}

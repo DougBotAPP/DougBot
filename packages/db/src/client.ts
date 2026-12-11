@@ -174,6 +174,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_optout" boolean NOT NULL DEFAULT false`,
   // docs/adr/doug-0162-agent-goal.md: what the agent is for and how its work is known done, inferred by the Doug.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "goal" jsonb`,
+  // docs/adr/doug-0172-composer-slash-commands.md: per-agent automatic context compaction switch.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "auto_compact" boolean NOT NULL DEFAULT true`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "lab_path" text`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
@@ -1018,6 +1020,7 @@ export const EXTRA_COLUMNS = [
     "last_used_tokens" integer,
     "context_window" integer,
     "compaction_pending" boolean NOT NULL DEFAULT false,
+    "compaction_instructions" text,
     "compaction_stopped_reason" text,
     "ineffective_compactions" integer NOT NULL DEFAULT 0,
     "failed_compactions" integer NOT NULL DEFAULT 0,
@@ -1025,6 +1028,7 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "brain_sessions_org_id_agent_id_channel_id_thread_root_id_index" ON "brain_sessions" ("org_id", "agent_id", "channel_id", "thread_root_id")`,
+  `ALTER TABLE "brain_sessions" ADD COLUMN IF NOT EXISTS "compaction_instructions" text`,
   // A CLI session's work as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9).
   `CREATE TABLE IF NOT EXISTS "agent_work_events" (
     "id" uuid PRIMARY KEY NOT NULL,

@@ -2,6 +2,7 @@ import {
   type Agent,
   type ArtifactDetail,
   type ArtifactRef,
+  type BrainEffortSetting,
   type BrowserHandoff,
   type ConnectionStatus,
   heldTakeoversHere,
@@ -15,6 +16,7 @@ import {
   type MessageMedia,
   type MessagePin,
   messagesServed,
+  OPEN_THREAD,
   type ReceiptsState,
   type ReplyRef,
   type RunConsultation,
@@ -27,6 +29,7 @@ import {
   useApi,
   useChannels,
   useChannelThreads,
+  useCompactConversation,
   useConsultations,
   useCreateMission,
   useDmReads,
@@ -43,6 +46,7 @@ import {
   useRightHandWave,
   useRoster,
   useSettings,
+  useStartSession,
   useSteerState,
   useThreadActivity,
   useThreadInfo,
@@ -55,6 +59,7 @@ import {
 import { activityVerb, consultDetails, lineStep, listNames } from "@dougbot/client/lib/activity";
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
+import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
 import { CHAT_RHYTHM, firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@dougbot/client/lib/chat-look";
 import { type ConversationWait, conversationWaits } from "@dougbot/client/lib/computer-queue";
@@ -64,6 +69,7 @@ import {
   consultNoticeFolds,
   relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
+import type { ContextLimit } from "@dougbot/client/lib/context-limits";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
@@ -1399,6 +1405,8 @@ function Chat({
   const realtime = useRealtime().status;
   const control = useMissionControl(orgId);
   const createMission = useCreateMission(orgId);
+  const compactConversation = useCompactConversation(orgId, channelId);
+  const startSession = useStartSession(orgId, channelId);
   const channelAgents = (roster.data ?? []).filter((r) => r.type === "agent").map((r) => r.id);
   const soleAgent = dmAgentId ?? (channelAgents.length === 1 ? (channelAgents[0] ?? null) : null);
   // An empty channel says hi through one of its agents that answers me, by a handle people can read (as the web).
@@ -1482,7 +1490,259 @@ function Chat({
         if (mission) router.push(`/mission/${mission.id}`);
         else toast({ title: t("mobile.chat.noMission"), icon: "x" });
         return;
-      default: {
+      case "compact":
+        compactConversation.mutate(
+          { threadId: threadId ?? null, agentId: soleAgent, instructions: cmd.arg || null },
+          {
+            onSuccess: (res) => toast({ title: t(`composer.slash.toast.compact.${res.mode}`) }),
+            onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
+          },
+        );
+        return;
+      case "autocompact": {
+        if (!soleAgent) {
+          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
+          return;
+        }
+        const raw = cmd.arg.toLowerCase();
+        const limitMap: Record<string, ContextLimit> = {
+          "200k": 200_000,
+          "200000": 200_000,
+          "400k": 400_000,
+          "400000": 400_000,
+          "1m": 1_000_000,
+          "1000000": 1_000_000,
+        };
+        const patch =
+          raw === "on"
+            ? { autoCompact: true }
+            : raw === "off"
+              ? { autoCompact: false }
+              : raw === "auto" || raw === "default"
+                ? { autoCompact: true, contextTokens: null }
+                : limitMap[raw]
+                  ? { autoCompact: true, contextTokens: limitMap[raw] }
+                  : null;
+        if (!patch) {
+          router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
+          return;
+        }
+        void api.agents
+          .setBrain(orgId, soleAgent, patch)
+          .then(() => {
+            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
+            toast({
+              title: t(
+                patch.autoCompact === false
+                  ? "composer.slash.toast.autoCompactOff"
+                  : "composer.slash.toast.autoCompactOn",
+              ),
+            });
+          })
+          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
+        return;
+      }
+      case "context":
+        if (!api.sessions?.contextStatus) {
+          toast({ title: t("slashCard.context.empty") });
+          return;
+        }
+        void api.sessions
+          .contextStatus(orgId, channelId, { threadId: threadId ?? null, agentId: soleAgent })
+          .then((status) => {
+            const pct = status.session?.percent;
+            const summary =
+              pct !== null && pct !== undefined
+                ? t("composer.slash.toast.contextPercent", { percent: pct })
+                : t("slashCard.context.messageCount", { count: status.conversation.messageCount });
+            toast({ title: summary });
+          })
+          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
+        return;
+      case "skill":
+        if (soleAgent) router.push({ pathname: "/agent-skills/[id]", params: { id: soleAgent } });
+        else router.push("/settings/skills");
+        return;
+      case "reload-skills":
+      case "reload-plugins":
+        void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+        if (soleAgent) void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, soleAgent) });
+        void api.skills.computer?.(orgId).catch(() => null);
+        toast({ title: t("composer.slash.toast.skillsReloaded") });
+        return;
+      case "fast":
+        if (!soleAgent) {
+          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
+          return;
+        }
+        void api.agents
+          .brain(orgId, soleAgent)
+          .then(async (brain) => {
+            const arg = cmd.arg.toLowerCase();
+            if (arg === "status") {
+              toast({
+                title: t(brain.speed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"),
+              });
+              return;
+            }
+            const nextSpeed =
+              arg === "on" ? "fast" : arg === "off" ? "standard" : brain.speed === "fast" ? "standard" : "fast";
+            await api.agents.setBrain(orgId, soleAgent, { speed: nextSpeed });
+            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
+            toast({
+              title:
+                nextSpeed === "fast" && !viewSpeedFits(brain)
+                  ? t("composer.slash.toast.fastSavedNotApplied")
+                  : t(nextSpeed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"),
+            });
+          })
+          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
+        return;
+      case "mcp":
+        router.push("/connectors");
+        return;
+      case "watch": {
+        const rondaMatch = /^ronda\s+(off|daily|three_daily|hourly)$/i.exec(cmd.arg);
+        const rawSchedule = rondaMatch?.[1]?.toLowerCase();
+        if (rawSchedule && soleAgent) {
+          const schedule = rawSchedule as "off" | "daily" | "three_daily" | "hourly";
+          void api.agents
+            .setRonda(orgId, soleAgent, schedule)
+            .then(() =>
+              toast({
+                title: t("composer.slash.toast.watchRonda", { schedule: t(`slashCard.watch.schedule.${schedule}`) }),
+              }),
+            )
+            .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
+          return;
+        }
+        if (cmd.arg) {
+          send(cmd.arg, threadId, how === "now" ? { steer: "now" } : undefined);
+          toEnd();
+          return;
+        }
+        router.push(soleAgent ? { pathname: "/routines", params: { agent: soleAgent } } : "/routines");
+        return;
+      }
+      case "model":
+        if (!soleAgent) {
+          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
+          return;
+        }
+        if (!cmd.arg) {
+          router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
+          return;
+        }
+        void api.agents
+          .brain(orgId, soleAgent)
+          .then(
+            (brain): Promise<unknown> =>
+              brain.brain === "model"
+                ? api.agents.update(orgId, soleAgent, { model: cmd.arg })
+                : api.agents.setBrain(orgId, soleAgent, { model: cmd.arg }),
+          )
+          .then(() => {
+            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
+            toast({ title: t("composer.slash.toast.modelUpdated", { model: cmd.arg }) });
+          })
+          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
+        return;
+      case "effort": {
+        if (!soleAgent) {
+          toast({ title: t("slashCard.common.noAgent"), icon: "x" });
+          return;
+        }
+        const level = cmd.arg.toLowerCase();
+        if (!level || !["low", "medium", "high", "xhigh", "max", "auto"].includes(level)) {
+          router.push({ pathname: "/agent-ai/[id]", params: { id: soleAgent } });
+          return;
+        }
+        void api.agents
+          .setBrain(orgId, soleAgent, { effort: level as BrainEffortSetting })
+          .then(() => {
+            void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, soleAgent) });
+            toast({ title: t("composer.slash.toast.effortUpdated", { effort: level }) });
+          })
+          .catch((err) => toast({ title: errorText(t, err), icon: "x" }));
+        return;
+      }
+      case "clear":
+      case "new":
+      case "nova":
+        startSession.mutate(undefined, {
+          onSuccess: () => {
+            if (isThread) router.replace(chatHref(channelId));
+            else if (cmd.arg) {
+              send(cmd.arg, null);
+              toEnd();
+            }
+            toast({ title: t("composer.slash.toast.cleared") });
+          },
+          onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
+        });
+        return;
+      case "side":
+      case "btw": {
+        if (!cmd.arg) {
+          toast({ title: t("composer.slash.toast.sideNeedText") });
+          return;
+        }
+        const targetThread = threadId ?? postedNow ?? null;
+        send(cmd.arg, targetThread, { [OPEN_THREAD]: true });
+        if (!threadId && postedNow) router.push(chatHref(channelId, postedNow));
+        else toEnd();
+        return;
+      }
+      case "usage":
+      case "usage-limits":
+      case "cost":
+        if (soleAgent) router.push(`/agent-usage/${soleAgent}` as never);
+        else router.push("/usage" as never);
+        return;
+      case "goal": {
+        const lower = cmd.arg.toLowerCase();
+        if (!cmd.arg || lower === "show") {
+          if (mission) router.push(`/mission/${mission.id}`);
+          else router.push("/missions");
+          return;
+        }
+        if (mission && (lower === "pause" || lower === "resume" || lower === "stop")) {
+          const action = lower;
+          control.mutate(
+            { missionId: mission.id, action },
+            {
+              onSuccess: () => toast({ title: t(`mobile.chat.missionDone.${action}`), agentId: mission.agentId }),
+              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+            },
+          );
+          return;
+        }
+        if (soleAgent) {
+          createMission.mutate(
+            { agentId: soleAgent, goal: cmd.arg, ...(threadId ? { threadId } : { channelId }) },
+            {
+              onSuccess: (m) => {
+                toast({
+                  title: t("mobile.newMission.created", { name: dir.agentById.get(soleAgent)?.name ?? "" }),
+                  agentId: m.agentId,
+                });
+                if (m.threadId !== threadId) router.push(chatHref(m.channelId, m.threadId));
+              },
+              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+            },
+          );
+        } else {
+          openNewMission(cmd.arg);
+        }
+        return;
+      }
+      case "bug":
+      case "feedback":
+        toast({ title: t("composer.slash.toast.bugWebOnly") });
+        return;
+      case "pause":
+      case "resume":
+      case "stop": {
         if (!mission) {
           toast({ title: t("mobile.chat.noMission"), icon: "x" });
           return;

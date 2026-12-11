@@ -46,7 +46,7 @@ import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules"
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
-import { withMatchingDefaultKnowledge } from "./default-knowledge";
+import { DEFAULT_KNOWLEDGE, withMatchingDefaultKnowledge } from "./default-knowledge";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
@@ -119,6 +119,7 @@ import { inChannelRun } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
+import { extractSkillMentions, requestedSkillsBlock, resolveRequestedSkills } from "./skill-mentions";
 import { stretchCardOf } from "./stretch";
 import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
 import { channelReadersOfKindSql, memberConversationReaderSql } from "./task-access";
@@ -1369,7 +1370,7 @@ export async function buildRunContext(
   // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
   // Built-in knowledge the conversation's recent words call for, after the agent's own skills
   // (docs/adr/doug-0162-default-agent-knowledge.md).
-  const promptSkills: PromptSkillEntry[] = options.defaultKnowledge
+  const matchedDefault = options.defaultKnowledge
     ? withMatchingDefaultKnowledge(
         options.skills ?? [],
         [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(agent)]
@@ -1379,6 +1380,23 @@ export async function buildRunContext(
         [org.context, agent.role].filter(Boolean).join("\n"),
       )
     : (options.skills ?? []);
+  const explicitMentionSlugs = options.defaultKnowledge
+    ? new Set(extractSkillMentions(trigger.body))
+    : new Set<string>();
+  const listedSkillNames = new Set(matchedDefault.map((s) => s.name.trim().toLowerCase()));
+  const explicitKnowledgeExtras: PromptSkillEntry[] = options.defaultKnowledge
+    ? DEFAULT_KNOWLEDGE.filter((k) => explicitMentionSlugs.has(k.slug) && !listedSkillNames.has(k.slug)).map((k) => ({
+        name: k.slug,
+        description: k.description,
+      }))
+    : [];
+  const promptSkills: PromptSkillEntry[] = [...matchedDefault, ...explicitKnowledgeExtras];
+  const requestedSkillsText =
+    options.toolsAvailable && promptSkills.length > 0
+      ? requestedSkillsBlock(
+          resolveRequestedSkills(trigger.body, promptSkills, options.defaultKnowledge ? DEFAULT_KNOWLEDGE : []),
+        )
+      : "";
   const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });
   // An agent that answers a WhatsApp number takes directions for it in any chat (docs/adr/doug-0004, addendum
   // 2026-12-09): saved into the number's instructions with its tool.
@@ -1580,6 +1598,7 @@ export async function buildRunContext(
     ...(options.memoryReview?.pendingSuggestionNote
       ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
       : []),
+    ...(requestedSkillsText ? [{ turn: true, found: true, text: requestedSkillsText }] : []),
     ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
     ...personLines.map((text) => ({ turn: true, text })),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet

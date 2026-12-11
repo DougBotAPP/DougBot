@@ -428,6 +428,11 @@ export const agents = pgTable(
      */
     brainSpeed: text().notNull().default("standard"),
     /**
+     * Whether automatic pre-turn and provider context compaction is enabled (docs/adr/doug-0172-composer-slash-commands.md).
+     * Created by `EXTRA_COLUMNS`.
+     */
+    autoCompact: boolean().notNull().default(true),
+    /**
      * It may follow a light reply with a sticker or a GIF of its own (ADR 0091), as often as the workspace's
      * `organization_settings.agent_media` allows. Off: never.
      */

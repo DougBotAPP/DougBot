@@ -27185,6 +27185,47 @@
       "numberedList": "번호 매기기 목록",
       "quote": "인용",
       "linkText": "텍스트"
+    },
+    "slash": {
+      "skillsList": "에이전트 스킬",
+      "new": "새 빈 세션 열기",
+      "compact": "지금 대화 컨텍스트 압축",
+      "autocompact": "자동 압축 및 컨텍스트 상한 전환",
+      "context": "실시간 컨텍스트 사용량 확인",
+      "skill": "활성화된 에이전트 스킬 호출",
+      "reload-skills": "워크스페이스와 PC의 스킬 새로고침",
+      "fast": "지원 모델에서 빠른 모드 전환",
+      "model": "에이전트 모델 변경 또는 선택",
+      "effort": "추론 깊이 수준 조정",
+      "mcp": "연결된 MCP 및 통합 목록 보기",
+      "watch": "감시, 순찰 및 루틴 관리",
+      "clear": "새 대화 세션 시작",
+      "side": "스레드로 별도 질문 보내기",
+      "usage": "요금제 사용량 및 한도 확인",
+      "cost": "대화의 토큰 및 비용 합계 확인",
+      "goal": "현재 목표 생성 또는 관리",
+      "bug": "버그 신고 및 피드백 열기",
+      "toast": {
+        "compact": {
+          "scheduled": "다음 턴에 컨텍스트 압축이 실행됩니다.",
+          "summarized": "대화를 요약으로 압축했습니다.",
+          "nothing_to_compact": "압축할 메시지가 아직 충분하지 않습니다.",
+          "unavailable": "여기에서는 아직 압축을 사용할 수 없습니다."
+        },
+        "autoCompactOn": "자동 압축을 켰습니다.",
+        "autoCompactOff": "자동 압축을 껐습니다.",
+        "skillsReloaded": "스킬 목록을 새로고침했습니다.",
+        "fastOn": "빠른 모드를 켰습니다.",
+        "fastOff": "빠른 모드를 껐습니다.",
+        "fastSavedNotApplied": "빠른 모드를 저장했습니다. 현재 모델은 아직 지원하지 않습니다.",
+        "watchRonda": "순찰 주기를 {{schedule}}(으)로 변경했습니다.",
+        "modelUpdated": "모델을 {{model}}(으)로 설정했습니다.",
+        "effortUpdated": "추론 수준을 {{effort}}(으)로 설정했습니다.",
+        "cleared": "새 세션을 시작했습니다.",
+        "sideNeedText": "/side 뒤에 질문을 입력하세요.",
+        "contextPercent": "컨텍스트 점유율: {{percent}}%",
+        "bugWebOnly": "버그 신고를 사용하려면 웹에서 DougBot을 여세요."
+      }
     }
   },
   "houseAi": {
@@ -27754,5 +27795,86 @@
     "linksFrom": "{{workspace}}에서",
     "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
     "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "먼저 에이전트를 선택하거나 멘션하세요.",
+      "on": "켜짐",
+      "off": "꺼짐"
+    },
+    "context": {
+      "title": "세션 컨텍스트",
+      "empty": "아직 컨텍스트 정보가 없습니다.",
+      "occupancy": "{{window}} 중 {{used}} 토큰 ({{percent}}%)",
+      "activeSession": "활성 세션 ({{provider}})",
+      "pausedBrake": "반복 확인 후 자동 압축이 일시 중지되었습니다.",
+      "messageCount": "세션 메시지 수: {{count}}",
+      "autoCompactState": "자동 압축 상태: {{state}}",
+      "pending": "압축 대기 중",
+      "compactNow": "지금 압축",
+      "turnOffAuto": "자동 압축 일시 중지",
+      "turnOnAuto": "자동 압축 다시 켜기",
+      "windowAuto": "자동"
+    },
+    "mcp": {
+      "title": "연결된 MCP 및 도구",
+      "empty": "연결된 커넥터나 MCP 서버가 없습니다.",
+      "reconnect": "다시 로그인 필요",
+      "active": "연결됨",
+      "refresh": "서버 확인",
+      "manage": "설정에서 관리"
+    },
+    "watch": {
+      "title": "감시 및 루틴",
+      "ronda": "순찰 주기:",
+      "schedule": {
+        "off": "끄기",
+        "daily": "매일",
+        "three_daily": "하루 3회",
+        "hourly": "매시간"
+      },
+      "emptyRoutines": "이 에이전트에 설정된 루틴이 없습니다.",
+      "active": "활성",
+      "paused": "일시 중지됨",
+      "pause": "일시 중지",
+      "resume": "재개",
+      "openRoutines": "루틴 열기"
+    },
+    "usage": {
+      "title": "사용량 및 요금제 한도",
+      "monthTotal": "에이전트 월간 합계: {{tokens}}",
+      "conversationTotal": "이 대화: {{tokens}}",
+      "empty": "아직 기록된 사용량이 없습니다."
+    },
+    "cost": {
+      "title": "대화 비용 및 토큰",
+      "empty": "아직 기록된 모델 호출이 없습니다."
+    },
+    "effort": {
+      "title": "추론 깊이",
+      "levels": {
+        "auto": "자동",
+        "low": "낮음",
+        "medium": "보통",
+        "high": "높음",
+        "max": "최대"
+      },
+      "fastOn": "빠른 모드 켜짐",
+      "fastOff": "빠른 모드 켜기"
+    },
+    "skills": {
+      "title": "사용 가능한 스킬",
+      "empty": "이 에이전트에 활성화된 일치 스킬이 없습니다.",
+      "use": "사용",
+      "reload": "스킬 새로고침"
+    },
+    "goal": {
+      "title": "목표 및 미션",
+      "pause": "일시 중지",
+      "resume": "재개",
+      "stop": "중지",
+      "empty": "이 대화에 진행 중인 미션이 없습니다.",
+      "open": "열기"
+    }
   }
 }

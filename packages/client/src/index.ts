@@ -36,6 +36,7 @@ export * from "./lib/bot-state";
 export * from "./lib/client-custom";
 export * from "./lib/doug-team";
 export * from "./lib/generation-look";
+export * from "./lib/slash-commands";
 export * from "./live/light";
 export * from "./local-apps";
 export * from "./marketplace";

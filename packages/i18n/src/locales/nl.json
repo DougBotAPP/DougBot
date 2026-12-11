@@ -28142,6 +28142,47 @@
       "numberedList": "Genummerde lijst",
       "quote": "Citaat",
       "linkText": "tekst"
+    },
+    "slash": {
+      "skillsList": "Vaardigheden van agent",
+      "new": "Een nieuwe, lege sessie openen",
+      "compact": "Gesprekscontext nu comprimeren",
+      "autocompact": "Automatisch comprimeren of limiet wisselen",
+      "context": "Huidig contextvenster bekijken",
+      "skill": "Actieve vaardigheid van agent aanroepen",
+      "reload-skills": "Vaardigheden uit werkruimte en pc vernieuwen",
+      "fast": "Snelle modus wisselen indien ondersteund",
+      "model": "Agentmodel wisselen of kiezen",
+      "effort": "Redeneerinspanning aanpassen",
+      "mcp": "Verbonden MCPs en integraties tonen",
+      "watch": "Controles, ronda en actieve routines beheren",
+      "clear": "Een nieuwe gespreksessie starten",
+      "side": "Een zijvraag stellen in een thread",
+      "usage": "Abonnementsvensters en verbruik bekijken",
+      "cost": "Tokens en kosten van dit gesprek bekijken",
+      "goal": "Huidige doelstelling maken of beheren",
+      "bug": "Bugrapport en feedback openen",
+      "toast": {
+        "compact": {
+          "scheduled": "Comprimeren gepland voor de volgende beurt.",
+          "summarized": "Gesprek gecomprimeerd tot een samenvatting.",
+          "nothing_to_compact": "Nog niet genoeg berichten om samen te vatten.",
+          "unavailable": "Comprimeren is hier nog niet beschikbaar."
+        },
+        "autoCompactOn": "Automatisch comprimeren ingeschakeld.",
+        "autoCompactOff": "Automatisch comprimeren uitgeschakeld.",
+        "skillsReloaded": "Vaardigheden vernieuwd.",
+        "fastOn": "Snelle modus ingeschakeld.",
+        "fastOff": "Snelle modus uitgeschakeld.",
+        "fastSavedNotApplied": "Snelle modus opgeslagen. Nog niet ondersteund door het actieve model.",
+        "watchRonda": "Ronda bijgewerkt naar {{schedule}}.",
+        "modelUpdated": "Model ingesteld op {{model}}.",
+        "effortUpdated": "Inspanning ingesteld op {{effort}}.",
+        "cleared": "Nieuwe sessie gestart.",
+        "sideNeedText": "Typ je vraag achter /side.",
+        "contextPercent": "Contextbezetting: {{percent}}%",
+        "bugWebOnly": "Open DougBot op het web om het bugrapport te gebruiken."
+      }
     }
   },
   "houseAi": {
@@ -28716,5 +28757,86 @@
     "linksFrom": "Uit {{workspace}}",
     "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
     "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "Selecteer of noem eerst een agent.",
+      "on": "ingeschakeld",
+      "off": "uitgeschakeld"
+    },
+    "context": {
+      "title": "Sessiecontext",
+      "empty": "Nog geen contextgegevens beschikbaar.",
+      "occupancy": "{{used}} van {{window}} tokens ({{percent}}%)",
+      "activeSession": "Actieve sessie ({{provider}})",
+      "pausedBrake": "Automatisch comprimeren gepauzeerd na herhaalde controles.",
+      "messageCount": "Berichten in sessie: {{count}}",
+      "autoCompactState": "Automatisch comprimeren {{state}}",
+      "pending": "Comprimeren in wachtrij",
+      "compactNow": "Nu comprimeren",
+      "turnOffAuto": "Automatisch pauzeren",
+      "turnOnAuto": "Automatisch hervatten",
+      "windowAuto": "Automatisch"
+    },
+    "mcp": {
+      "title": "Verbonden MCPs en tools",
+      "empty": "Geen koppelingen of MCP-servers gevonden.",
+      "reconnect": "Opnieuw inloggen nodig",
+      "active": "Verbonden",
+      "refresh": "Servers controleren",
+      "manage": "Beheren in Instellingen"
+    },
+    "watch": {
+      "title": "Controles en routines",
+      "ronda": "Rondaschema:",
+      "schedule": {
+        "off": "Uit",
+        "daily": "Dagelijks",
+        "three_daily": "3x per dag",
+        "hourly": "Elk uur"
+      },
+      "emptyRoutines": "Geen routines ingesteld voor deze agent.",
+      "active": "Actief",
+      "paused": "Gepauzeerd",
+      "pause": "Pauzeren",
+      "resume": "Hervatten",
+      "openRoutines": "Routines openen"
+    },
+    "usage": {
+      "title": "Verbruik en abonnementslimieten",
+      "monthTotal": "Maandtotaal agent: {{tokens}}",
+      "conversationTotal": "Dit gesprek: {{tokens}}",
+      "empty": "Nog geen verbruik geregistreerd."
+    },
+    "cost": {
+      "title": "Kosten en tokens van het gesprek",
+      "empty": "Nog geen modelaanroepen geregistreerd."
+    },
+    "effort": {
+      "title": "Redeneerinspanning",
+      "levels": {
+        "auto": "Automatisch",
+        "low": "Laag",
+        "medium": "Normaal",
+        "high": "Hoog",
+        "max": "Maximaal"
+      },
+      "fastOn": "Snelle modus actief",
+      "fastOff": "Snelle modus aanzetten"
+    },
+    "skills": {
+      "title": "Beschikbare vaardigheden",
+      "empty": "Geen passende vaardigheden ingeschakeld voor deze agent.",
+      "use": "Gebruiken",
+      "reload": "Vaardigheden vernieuwen"
+    },
+    "goal": {
+      "title": "Doelen en missies",
+      "pause": "Pauzeren",
+      "resume": "Hervatten",
+      "stop": "Stoppen",
+      "empty": "Geen actieve missies in dit gesprek.",
+      "open": "Openen"
+    }
   }
 }

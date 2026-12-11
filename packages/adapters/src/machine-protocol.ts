@@ -3082,11 +3082,15 @@ export interface BrainTurnRequest {
   personWaiting?: boolean;
   /**
    * Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the CLI session before starting the turn's prompt
-   * (Codex app-server `thread/compact/start`). Only sent to runners at `SESSION_COMPACTION_PROTOCOL` or newer.
+   * (Codex app-server `thread/compact/start`, or Claude `/compact`). Only sent to runners at `SESSION_COMPACTION_PROTOCOL` or newer.
    */
   compactFirst?: boolean;
+  /** Optional focus instructions for a manual pre-turn compaction (`/compact <instructions>`). */
+  compactInstructions?: string;
   /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
   compactionTimeoutMs?: number;
+  /** When false, disables provider automatic context compaction (`DISABLE_AUTO_COMPACT=1` on Claude Code). */
+  autoCompact?: boolean;
   /**
    * Idle retention profile (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3): `"coding"` (`junin` and
    * repository-backed coding agents) stays warm longer (`45 min` Claude Code / `30 min` Codex) and is evicted after

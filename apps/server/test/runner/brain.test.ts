@@ -3859,3 +3859,69 @@ test("docs/adr/doug-0152-cli-mcps.md: a work turn that asks loads the computer's
     disableAllClaudeAi: false,
   });
 });
+
+test.if(posix)(
+  "live fastMode toggle (docs/adr/doug-0172-composer-slash-commands.md): applies on same Claude PID via apply_flag_settings",
+  async () => {
+    const controlFile = path.join(tempDir("claude-fast-"), "controls.jsonl");
+    dirs.push(path.dirname(controlFile));
+    process.env.FAKE_CLAUDE_CONTROL_LOG = controlFile;
+    try {
+      const { m, spawns, turn } = setup();
+      const t1 = await turn(1, "FASTSTATE", { model: "opus" });
+      expect(t1.final).toMatchObject({ type: "done" });
+      const pid1 = spawns()[0]?.pid;
+      expect(t1.final.type === "done" && t1.final.text).toBe(`state pid=${pid1} model=opus effort=none fast=false`);
+
+      const t2 = await turn(2, "FASTSTATE", { model: "opus", speed: "fast" });
+      expect(t2.final.type === "done" && t2.final.text).toBe(`state pid=${pid1} model=opus effort=none fast=true`);
+      expect(spawns()).toHaveLength(1);
+
+      const t3 = await turn(3, "FASTSTATE", { model: "opus", speed: "standard" });
+      expect(t3.final.type === "done" && t3.final.text).toBe(`state pid=${pid1} model=opus effort=none fast=false`);
+      expect(spawns()).toHaveLength(1);
+      expect(m.configRestartCount).toBe(0);
+
+      const controls = readFileSync(controlFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { request: Record<string, unknown> });
+      expect(controls.map((c) => c.request)).toEqual([
+        { subtype: "initialize" },
+        { subtype: "apply_flag_settings", settings: { fastMode: true } },
+        { subtype: "apply_flag_settings", settings: { fastMode: false } },
+      ]);
+    } finally {
+      delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+    }
+  },
+);
+
+test.if(posix)("autoCompact=false sets DISABLE_AUTO_COMPACT=1 and restarts resumed when toggled back", async () => {
+  const { spawns, turn } = setup();
+  const logged = () => spawns() as unknown as { args: string[]; disableAutoCompact: string | null }[];
+  await turn(1, "first", { model: "sonnet", autoCompact: false });
+  expect(logged()[0]?.disableAutoCompact).toBe("1");
+  await turn(2, "second", { model: "sonnet", autoCompact: false });
+  expect(logged()).toHaveLength(1);
+  await turn(3, "third", { model: "sonnet", autoCompact: true });
+  expect(logged()).toHaveLength(2);
+  expect(logged()[1]?.disableAutoCompact).toBeNull();
+  expect(logged()[1]?.args.slice(-2)).toEqual(["--resume", SESSION(1)]);
+});
+
+test.if(posix)(
+  "compactFirst with compactInstructions runs pre-turn /compact on persistent Claude session",
+  async () => {
+    const { spawns, turn } = setup();
+    expect((await turn(1, "warmup", { model: "sonnet" })).final).toMatchObject({ type: "done" });
+    const res = await turn(2, "after compact", {
+      model: "sonnet",
+      compactFirst: true,
+      compactInstructions: "keep SQL errors",
+    });
+    expect(res.final).toMatchObject({ type: "done" });
+    expect(res.events).toContainEqual({ type: "compaction", status: "completed", trigger: "requested" });
+    expect(spawns()).toHaveLength(1);
+  },
+);

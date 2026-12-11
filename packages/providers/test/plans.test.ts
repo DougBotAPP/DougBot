@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { MODEL_CATALOG } from "../src/catalog";
 import {
   autoPlanModel,
+  CLAUDE_FAST_MODE_MODELS,
   CODING_PLANS,
   claudeCodeModel,
   droppedPlanModel,
@@ -183,6 +184,19 @@ describe("coding plans' models", () => {
     expect(speedFits({ kind: "codex", provider: "zai", model: "gpt-6-sol" })).toBe(false);
     expect(speedFits({ kind: "claude_code", model: "gpt-6-sol" })).toBe(false);
     expect(speedFits({ kind: "model", model: "gpt-6-sol" })).toBe(false);
+  });
+
+  test("Velocidade fits Claude Code opus/fable models or auto unless bound to a third-party coding plan", () => {
+    for (const model of CLAUDE_FAST_MODE_MODELS) expect(speedFits({ kind: "claude_code", model })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "opus" })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "fable" })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "claude-opus-4-6" })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "claude-fable-5-1" })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "auto" })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: null })).toBe(true);
+    expect(speedFits({ kind: "claude_code", model: "sonnet" })).toBe(false);
+    expect(speedFits({ kind: "claude_code", model: "haiku" })).toBe(false);
+    expect(speedFits({ kind: "claude_code", provider: "zai", model: "opus" })).toBe(false);
   });
 
   test("every model we offer on Codex is on Fast mode's list, Automático's picks included", () => {

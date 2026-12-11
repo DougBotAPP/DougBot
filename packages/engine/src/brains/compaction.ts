@@ -3,7 +3,7 @@ import {
   type BrainCompactionTrigger,
   SESSION_COMPACTION_PROTOCOL,
 } from "@dougbot/adapters";
-import { and, type Executor, eq, schema } from "@dougbot/db";
+import { and, desc, type Executor, eq, isNull, schema } from "@dougbot/db";
 import type { BrainKind } from "./types";
 
 /**
@@ -43,6 +43,7 @@ export interface CompactionState {
   lastUsedTokens: number | null;
   contextWindow: number | null;
   compactionPending: boolean;
+  compactionInstructions: string | null;
   compactionStoppedReason: CompactionStoppedReason;
   ineffectiveCompactions: number;
   failedCompactions: number;
@@ -53,6 +54,7 @@ export const EMPTY_COMPACTION_STATE: CompactionState = {
   lastUsedTokens: null,
   contextWindow: null,
   compactionPending: false,
+  compactionInstructions: null,
   compactionStoppedReason: null,
   ineffectiveCompactions: 0,
   failedCompactions: 0,
@@ -99,17 +101,22 @@ export function planPreTurnCompaction(
   mode: CompactionMode,
   inputText: string,
   explicitAgentLimit?: number | null,
+  options?: { autoCompact?: boolean },
 ): PreTurnCompactionPlan {
   const window = effectiveWindow(state.contextWindow, explicitAgentLimit);
-  if (mode === "native" || mode === "unsupported") {
+  if (mode === "unsupported") {
+    return { action: "none", estimatedTokens: null, window };
+  }
+  const action = mode === "handoff" ? "rotate_handoff" : "compact_first";
+  // Explicit/pending compaction runs even when auto-compaction is turned off or a brake was hit.
+  if (state.compactionPending) {
+    return { action, estimatedTokens: state.lastUsedTokens, window };
+  }
+  if (options?.autoCompact === false || mode === "native") {
     return { action: "none", estimatedTokens: null, window };
   }
   if (state.compactionStoppedReason !== null) {
     return { action: "none", estimatedTokens: null, window };
-  }
-  const action = mode === "events" ? "compact_first" : "rotate_handoff";
-  if (state.compactionPending) {
-    return { action, estimatedTokens: state.lastUsedTokens, window };
   }
   if (state.lastUsedTokens === null || window === null) {
     return { action: "none", estimatedTokens: null, window };
@@ -146,7 +153,7 @@ export function onCompactionResult(
 ): CompactionOutcome {
   if (event.status === "started") return { next: state };
   if (event.status === "unsupported") {
-    return { next: { ...state, compactionPending: false } };
+    return { next: { ...state, compactionPending: false, compactionInstructions: null } };
   }
   if (event.status === "failed" || event.status === "timed_out") {
     const failedCompactions = state.failedCompactions + 1;
@@ -154,6 +161,7 @@ export function onCompactionResult(
     const next: CompactionState = {
       ...state,
       compactionPending: false,
+      compactionInstructions: null,
       failedCompactions,
       lastCompactedTokens: state.lastUsedTokens,
       compactionStoppedReason: stoppedNow ? "failed" : state.compactionStoppedReason,
@@ -179,6 +187,7 @@ export function onCompactionResult(
         ...state,
         contextWindow,
         compactionPending: false,
+        compactionInstructions: null,
         failedCompactions: 0,
         compactionStoppedReason: clearedFailed,
         lastCompactedTokens: state.lastUsedTokens,
@@ -210,6 +219,7 @@ export function onCompactionResult(
       lastUsedTokens: used,
       contextWindow,
       compactionPending: false,
+      compactionInstructions: null,
       compactionStoppedReason,
       ineffectiveCompactions,
       failedCompactions: 0,
@@ -287,6 +297,7 @@ export function onUsageObserved(
       lastUsedTokens: used,
       contextWindow,
       compactionPending: state.compactionPending,
+      compactionInstructions: state.compactionInstructions,
       compactionStoppedReason,
       ineffectiveCompactions,
       failedCompactions,
@@ -329,6 +340,7 @@ export function compactionStateOf(row: BrainSessionRow | null | undefined): Comp
     lastUsedTokens: row.lastUsedTokens ?? null,
     contextWindow: row.contextWindow ?? null,
     compactionPending: row.compactionPending === true,
+    compactionInstructions: row.compactionInstructions ?? null,
     compactionStoppedReason: row.compactionStoppedReason ?? null,
     ineffectiveCompactions: row.ineffectiveCompactions ?? 0,
     failedCompactions: row.failedCompactions ?? 0,
@@ -346,6 +358,31 @@ export async function loadBrainSession(
     .select()
     .from(schema.brainSessions)
     .where(and(eq(schema.brainSessions.orgId, orgId), eq(schema.brainSessions.id, sessionId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Loads the most recently updated `brain_sessions` row for a conversation/thread (and optional agent). */
+export async function loadLatestConversationBrainSession(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  opts: { threadRootId?: string | null; agentId?: string | null } = {},
+): Promise<BrainSessionRow | null> {
+  const [row] = await db
+    .select()
+    .from(schema.brainSessions)
+    .where(
+      and(
+        eq(schema.brainSessions.orgId, orgId),
+        eq(schema.brainSessions.channelId, channelId),
+        opts.threadRootId
+          ? eq(schema.brainSessions.threadRootId, opts.threadRootId)
+          : isNull(schema.brainSessions.threadRootId),
+        ...(opts.agentId ? [eq(schema.brainSessions.agentId, opts.agentId)] : []),
+      ),
+    )
+    .orderBy(desc(schema.brainSessions.updatedAt))
     .limit(1);
   return row ?? null;
 }
@@ -410,6 +447,7 @@ export async function saveBrainSessionBudget(
       lastUsedTokens: state.lastUsedTokens,
       contextWindow: state.contextWindow,
       compactionPending: state.compactionPending,
+      compactionInstructions: state.compactionInstructions,
       compactionStoppedReason: state.compactionStoppedReason,
       ineffectiveCompactions: state.ineffectiveCompactions,
       failedCompactions: state.failedCompactions,
