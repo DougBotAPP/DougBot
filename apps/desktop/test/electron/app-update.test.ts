@@ -161,8 +161,9 @@ describe("Update now, from a window", () => {
     expect(scripts).toEqual([progressScript(50, 100), progressScript("reopening")]);
   });
 
-  test("the feed asks for one range at a time, and a failed install leaves its cause in the log", async () => {
+  test("the feed asks for the whole build, never parts, and a failed install leaves its cause in the log", async () => {
     const feeds: unknown[] = [];
+    let differential: unknown;
     const logged: unknown[][] = [];
     provideUpdater({
       CancellationToken: class {
@@ -170,6 +171,9 @@ describe("Update now, from a window", () => {
       },
       autoUpdater: {
         setFeedURL: (options: unknown) => feeds.push(options),
+        set disableDifferentialDownload(value: unknown) {
+          differential = value;
+        },
         on() {},
         removeListener() {},
         checkForUpdates: async () => ({ isUpdateAvailable: true }),
@@ -189,6 +193,8 @@ describe("Update now, from a window", () => {
     }
     // GitHub's storage refuses several ranges in one request: electron-updater must never ask for them.
     expect(feeds).toEqual([{ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false }]);
+    // Hundreds of parts through the server, and a refused one broke the install: the whole build, from the mirror.
+    expect(differential).toBe(true);
     expect(logged).toHaveLength(1);
     expect(logged[0]?.[0]).toBe("[updater] install failed:");
   });

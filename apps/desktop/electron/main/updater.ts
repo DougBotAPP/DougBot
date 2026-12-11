@@ -72,6 +72,10 @@ async function updater(): Promise<{
     // GitHub's storage, behind the feed, refuses a request for several ranges at once (400, read as 404 here): the
     // differential download asks for one range at a time, or the whole file.
     autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false });
+    // The whole build, never the differential download: the feed sends a whole build to the public mirror (seconds),
+    // while the parts come one request each through the server (222 for the Mac's 0.8.37, more than half the build
+    // anyway), and a part refused midway broke the install for good.
+    autoUpdater.disableDifferentialDownload = true;
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     configured = autoUpdater;

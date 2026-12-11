@@ -998,8 +998,8 @@ test("electron-update: ranged requests of a differential download have their own
   expect((await feed(whole)).status).toBe(429);
   // And a spent bucket of whole downloads never stops the parts.
   expect((await ranged(0)).status).toBe(206);
-  // The parts have their limit too: 120 a minute (50 + 1 so far).
-  for (let n = 0; n < 69; n++) expect((await ranged(n % 9)).status).toBe(206);
+  // The parts have their limit too: 600 a minute (50 + 1 so far), room for a whole Mac update (222 parts) and a retry.
+  for (let n = 0; n < 549; n++) expect((await ranged(n % 9)).status).toBe(206);
   expect((await ranged(0)).status).toBe(429);
 });
 
