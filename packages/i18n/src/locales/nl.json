@@ -28716,5 +28716,58 @@
     "linksFrom": "Uit {{workspace}}",
     "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
     "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
+  },
+  "runUsage": {
+    "tab": "Per uitvoering",
+    "title": "Gebruik per uitvoering",
+    "about": "Elk werk van een agent, met de tokens per soort: nieuwe invoer, uitvoer, uit de cache gelezen en in de cache geschreven. Gebruikslimieten tellen alleen nieuwe invoer en uitvoer.",
+    "sub": "Uitvoeringen: {{runs}} · Tokens: {{tokens}}",
+    "export": "CSV exporteren",
+    "periodLabel": "Periode",
+    "period": {
+      "today": "Vandaag",
+      "last7": "Afgelopen 7 dagen",
+      "month": "Deze maand",
+      "lastMonth": "Vorige maand"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent: alle",
+    "groupLabel": "Groeperen op",
+    "group": {
+      "run": "Uitvoering",
+      "task": "Taak",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Wanneer",
+      "runs": "Uitvoeringen",
+      "input": "Nieuwe invoer",
+      "output": "Uitvoer",
+      "cacheRead": "Cache gelezen",
+      "cacheWrite": "Cache geschreven",
+      "total": "Totaal",
+      "cost": "Kosten"
+    },
+    "place": {
+      "dm": "Direct bericht",
+      "hidden": "Een gesprek dat je niet ziet",
+      "noTask": "Zonder taak"
+    },
+    "agents": "Agents: {{n}}",
+    "truncated": "De {{n}} nieuwste uitvoeringen worden getoond. Kies een kortere periode of één agent om de rest te zien.",
+    "emptyTitle": "Geen uitvoeringen in deze periode",
+    "empty": "Als een agent werkt, verschijnt hier elke uitvoering met haar tokens.",
+    "steps": {
+      "title": "Uitvoering",
+      "calls": "Modelaanroepen: {{n}}",
+      "noCalls": "Geen modelaanroep met tokens.",
+      "tools": "Hulpmiddelen: {{n}}",
+      "noTools": "Geen hulpmiddel aangeroepen.",
+      "tool": "Hulpmiddel",
+      "toolCalls": "Aanroepen",
+      "images": "Afbeeldingen",
+      "resultChars": "Tekens terug",
+      "errors": "Mislukt: {{n}}"
+    }
   }
 }

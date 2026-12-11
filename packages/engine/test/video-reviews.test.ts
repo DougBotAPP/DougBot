@@ -2,8 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { SpeechEngine } from "@dougbot/adapters";
 import { and, desc, eq, schema } from "@dougbot/db";
 import {
+  ARCHIVE_REVIEW_TOOL,
   addReviewNote,
   addVoiceReviewNote,
+  archiveReviewByAgent,
+  createAgent,
   createFileArtifact,
   createVideoReviewToolSource,
   decideVideoReview,
@@ -199,13 +202,91 @@ describe("video review", () => {
     // The tool, in a routine's background run too: reading sends nothing.
     const source = createVideoReviewToolSource(deps());
     const background = await source.tools({ ...ctx(), background: true } as never);
-    expect(background.map((t) => t.name)).toEqual([FIND_REVIEWS_TOOL]);
+    expect(background.map((t) => t.name)).toEqual([FIND_REVIEWS_TOOL, "read_review"]);
     const tool = (await source.tools(ctx() as never)).find((t) => t.name === FIND_REVIEWS_TOOL);
     const out = await tool?.execute({ query: "Fontes" }, ctx() as never);
     expect(out?.content).toContain(`video "Painéis Fontes v2" for Aurora, V1, waiting for the team's decision`);
     expect(out?.content).toContain(fontes.link);
     const none = await tool?.execute({ query: "inexistente" }, ctx() as never);
     expect(none?.content).toContain('Nothing in Review matches "inexistente"');
+  });
+
+  test("changes asked reach the agent that sent the piece even where its @mention wakes nobody, and it reads the notes", async () => {
+    f = await setup();
+    const sent = await sendForReview(deps(), ctx(), {
+      artifactId: (await video("post-semana.mp4")).id,
+      title: "Post da semana",
+    });
+    await addReviewNote(deps(), f.owner.id, f.org.id, sent.review.id, { version: 1, atMs: 2_000, body: "logo maior" });
+    // The agent left the conversation the card is in: its @mention there starts no run.
+    await f.db
+      .delete(schema.channelMembers)
+      .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, f.agent.id)));
+    await decideVideoReview(deps(), f.owner.id, f.org.id, sent.review.id, { decision: "changes" });
+    const notice = await lastMessage();
+    expect(notice?.authorAgentId).toBe(f.agent.id);
+    expect((notice?.meta as { notice?: { kind?: string } } | undefined)?.notice?.kind).toBe("review_decision");
+    const runs = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.agentId, f.agent.id), eq(schema.agentRuns.triggerMessageId, notice?.id ?? "")));
+    expect(runs).toHaveLength(1);
+
+    // The notes, with where and by whom, for the next version.
+    const tool = (await createVideoReviewToolSource(deps()).tools(ctx() as never)).find(
+      (t) => t.name === "read_review",
+    );
+    const out = await tool?.execute({ review_id: sent.review.id }, ctx() as never);
+    expect(out?.content).toContain("V1, 0:02.0");
+    expect(out?.content).toContain("sent with a decision: logo maior");
+    const missing = await tool?.execute({ review_id: crypto.randomUUID() }, ctx() as never);
+    expect(missing?.content).toContain("No piece in Review has the id");
+  });
+
+  test("the agent archives its own piece as a person asked, never another's, and its files stay", async () => {
+    f = await setup();
+    const file = await video("post-antigo.mp4");
+    const sent = await sendForReview(deps(), ctx(), { artifactId: file.id, title: "Post antigo" });
+    const tools = await createVideoReviewToolSource(deps()).tools(ctx() as never);
+    const tool = tools.find((t) => t.name === ARCHIVE_REVIEW_TOOL);
+    // A person approves it first.
+    expect(tool?.sensitive).toBe(true);
+    // Not in a routine's background run.
+    const background = await createVideoReviewToolSource(deps()).tools({ ...ctx(), background: true } as never);
+    expect(background.map((t) => t.name)).not.toContain(ARCHIVE_REVIEW_TOOL);
+
+    const other = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Revi",
+        handle: "revi",
+        role: "Reviewer",
+        instructions: "",
+        credentialId: f.agent.credentialId,
+      },
+      { model: "claude-sonnet-5-5" },
+    );
+    const refused = await tool?.execute({ review_id: sent.review.id }, { ...ctx(), agentId: other.id } as never);
+    expect(refused?.isError).toBe(true);
+    expect(refused?.content).toContain("sent by someone else");
+
+    const out = await tool?.execute({ review_id: sent.review.id }, ctx() as never);
+    expect(out?.isError).toBeFalsy();
+    expect(out?.content).toBe('Archived "Post antigo": it left the Review; its files stay in the Drive.');
+    const [row] = await f.db.select().from(schema.videoReviews).where(eq(schema.videoReviews.id, sent.review.id));
+    expect(row).toMatchObject({ status: "archived", archivedReason: "by_agent" });
+    expect((await findReviews(deps(), f.org.id, {})).total).toBe(0);
+    expect((await getArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, file.id)).id).toBe(
+      file.id,
+    );
+    const [audit] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.action, "video_review.archived")));
+    expect(audit).toMatchObject({ actorType: "agent", actorId: f.agent.id, targetId: sent.review.id });
+    expect((await archiveReviewByAgent(deps(), ctx(), sent.review.id)).already).toBe(true);
   });
 
   test("refuses what isn't a video, changes with nothing said, and another person's note", async () => {

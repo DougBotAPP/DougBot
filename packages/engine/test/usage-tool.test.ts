@@ -132,7 +132,7 @@ test("on a plan: its windows tightest first with its own part and renewal, its t
   );
   expect(text).toContain(`Week: 30% used, resets `);
   expect(text).toContain(`Your part: about ${part("seven_day")}%.`);
-  expect(text).toContain("Tokens this month (UTC): 22,000 (all on plans).");
+  expect(text).toContain("Tokens this month (UTC), the prompt cache included: 22,000 (all on plans).");
   // The result stays in the run, which the agent's owner reads without `view_usage`.
   expect(text).not.toMatch(money);
   // On a plan with no API use this month: no budget line.
@@ -146,7 +146,7 @@ test("on a plan: a member and a routine's run see the same limits and tokens, ne
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   const member = await check(await runFor(f.agent.id, bia.id));
   expect(member).toContain("- 5 hours: 60% used, resets ");
-  expect(member).toContain("Tokens this month (UTC): 22,000 (all on plans).");
+  expect(member).toContain("Tokens this month (UTC), the prompt cache included: 22,000 (all on plans).");
   expect(member).not.toMatch(money);
 
   // A routine's run reads too (it only looks), with nobody behind it.
@@ -199,7 +199,7 @@ test("on the API: how much of its budget it used, for an admin and a member alik
   const admin = await check(await runFor(f.agent.id, f.owner.id));
   expect(admin).toContain("You think through the API");
   expect(admin).toContain("API budget this month: 4% used. It resets ");
-  expect(admin).toContain("Tokens this month (UTC): 1,000 (all through the API).");
+  expect(admin).toContain("Tokens this month (UTC), the prompt cache included: 1,000 (all through the API).");
   expect(admin).not.toMatch(/Atlas|9,000/);
   expect(admin).not.toMatch(money);
 

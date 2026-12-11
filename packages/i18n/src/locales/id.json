@@ -27865,5 +27865,58 @@
     "linksFrom": "Dari {{workspace}}",
     "linksFailed": "Tidak bisa diubah. Coba lagi.",
     "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
+  },
+  "runUsage": {
+    "tab": "Per eksekusi",
+    "title": "Penggunaan per eksekusi",
+    "about": "Setiap pekerjaan agen, dengan token per jenis: masukan baru, keluaran, dibaca dari cache, dan ditulis ke cache. Batas penggunaan hanya menghitung masukan baru dan keluaran.",
+    "sub": "Eksekusi: {{runs}} · Token: {{tokens}}",
+    "export": "Ekspor CSV",
+    "periodLabel": "Periode",
+    "period": {
+      "today": "Hari ini",
+      "last7": "7 hari terakhir",
+      "month": "Bulan ini",
+      "lastMonth": "Bulan lalu"
+    },
+    "agentLabel": "Agen",
+    "agentAll": "Agen: semua",
+    "groupLabel": "Kelompokkan menurut",
+    "group": {
+      "run": "Eksekusi",
+      "task": "Tugas",
+      "agent": "Agen"
+    },
+    "columns": {
+      "when": "Kapan",
+      "runs": "Eksekusi",
+      "input": "Masukan baru",
+      "output": "Keluaran",
+      "cacheRead": "Cache dibaca",
+      "cacheWrite": "Cache ditulis",
+      "total": "Total",
+      "cost": "Biaya"
+    },
+    "place": {
+      "dm": "Pesan langsung",
+      "hidden": "Percakapan yang tidak kamu lihat",
+      "noTask": "Tanpa tugas"
+    },
+    "agents": "Agen: {{n}}",
+    "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
+    "emptyTitle": "Tidak ada eksekusi pada periode ini",
+    "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
+    "steps": {
+      "title": "Eksekusi",
+      "calls": "Panggilan model: {{n}}",
+      "noCalls": "Tidak ada panggilan model dengan token.",
+      "tools": "Alat: {{n}}",
+      "noTools": "Tidak ada alat yang dipanggil.",
+      "tool": "Alat",
+      "toolCalls": "Panggilan",
+      "images": "Gambar",
+      "resultChars": "Karakter kembali",
+      "errors": "Gagal: {{n}}"
+    }
   }
 }
