@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeGifs, createKeyedGifs, createMemoryBlobStore, createRelayedGifs } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { eq, isNull, schema } from "@dougbot/db";
 import {
   bunDialSocket,
   clearHouseLineCache,
@@ -25,7 +25,8 @@ import { GEMINI_LIVE_MODEL } from "@dougbot/providers/live-voice";
 import { type Fixture, setup } from "../../../packages/engine/test/fixtures";
 import { walletRelayAiSettled } from "../src/routes/wallet-relay/ai";
 import { WALLET_RELAY_GIFS_SEARCH_LIMIT } from "../src/routes/wallet-relay/gifs";
-import type { WalletRelayServiceDeps } from "../src/routes/wallet-relay/kit";
+import type { WalletRelayDeps, WalletRelayServiceDeps } from "../src/routes/wallet-relay/kit";
+import { pruneWalletRelayPhone, WALLET_RELAY_PHONE_ORPHAN_SECONDS } from "../src/routes/wallet-relay/phone";
 import { type WalletVoiceSocketData, walletRelayVoiceSockets } from "../src/routes/wallet-relay/voice";
 import { createWalletRelayPair, RELAY_URL, type WalletRelayPair } from "./wallet-relay-harness";
 
@@ -516,6 +517,138 @@ describe("the house phone line through the relay", () => {
     expect(w.pair.relay.media.calls.filter((c) => c.startsWith("call qwen"))).toHaveLength(1);
     expect(await w.pair.relay.db.select().from(schema.walletCharges)).toHaveLength(0);
   });
+
+  test("a call whose report never comes ends at the relay and here, and open calls never starve newer ones", async () => {
+    const w = await phoneWorld();
+    const { fx, d, house } = w;
+    const p = w.pair;
+    const placed = await requestPhoneCall(d, fx.owner.id, fx.org.id, {
+      target: "other",
+      to: "+5511999990101",
+      about: "oi",
+    });
+    const asked = house.asked.find((a) => a.path === "/call");
+    expect((await hook(p, asked?.body.events, { type: "answered" })).status).toBe(200);
+    expect((await hook(p, asked?.body.events, { type: "line", line: { who: "person", text: "Alô?" } })).status).toBe(
+      200,
+    );
+    const [relayCall] = await p.relay.db.select().from(schema.walletRelayPhoneCalls);
+    const [mine] = await fx.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, placed.call.id));
+    if (!relayCall || !mine) throw new Error("no call");
+
+    // Twenty calls from long ago that the relay answers with nothing new (200, no events, not ended): each ends here
+    // past the give-up time on the first pass, and the newer call is read on the next.
+    const hours = 3600_000;
+    await fx.db.insert(schema.phoneCalls).values(
+      Array.from({ length: 20 }, () => ({
+        ...mine,
+        id: crypto.randomUUID(),
+        createdAt: new Date(Date.now() - 3 * hours),
+        relayEventSeq: 2,
+      })),
+    );
+    expect(await pollRelayPhoneCalls(d)).toBe(0);
+    const open = await fx.db.select().from(schema.phoneCalls).where(isNull(schema.phoneCalls.endedAt));
+    expect(open.map((c) => c.id)).toEqual([placed.call.id]);
+    expect(await pollRelayPhoneCalls(d)).toBe(2);
+    const [live] = await fx.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, placed.call.id));
+    expect(live).toMatchObject({ status: "live", relayEventSeq: 2, endedAt: null });
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(1);
+
+    // The calling service's report never comes: past its size and half an hour, the relay closes it, lets its hold go
+    // and says it's over, and it ends here as a call someone answered.
+    await p.relay.db
+      .update(schema.walletRelayPhoneCalls)
+      .set({ createdAt: new Date(Date.now() - (relayCall.maxSeconds + WALLET_RELAY_PHONE_ORPHAN_SECONDS + 5) * 1000) })
+      .where(eq(schema.walletRelayPhoneCalls.id, relayCall.id));
+    expect(await pollRelayPhoneCalls(d)).toBe(1);
+    const [ended] = await fx.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, placed.call.id));
+    expect(ended?.endedAt).not.toBeNull();
+    expect(ended).toMatchObject({ status: "ended", lines: [{ who: "person", text: "Alô?" }] });
+    const [closed] = await p.relay.db
+      .select()
+      .from(schema.walletRelayPhoneCalls)
+      .where(eq(schema.walletRelayPhoneCalls.id, relayCall.id));
+    expect(closed?.endedAt).not.toBeNull();
+    expect(closed?.chargedAt).toBeNull();
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+    // A report that still comes late is charged, once.
+    expect((await hook(p, asked?.body.report, { status: "ended", seconds: 60 })).status).toBe(200);
+    expect(await p.relay.db.select().from(schema.walletCharges)).toHaveLength(1);
+    expect(await fx.db.select().from(schema.phoneCalls).where(isNull(schema.phoneCalls.endedAt))).toHaveLength(0);
+  }, 30_000);
+
+  test("the relay saying a call ended closes it here even with no report; the relay's prune closes forgotten ones", async () => {
+    const w = await phoneWorld();
+    const { fx, d } = w;
+    const p = w.pair;
+    const first = await requestPhoneCall(d, fx.owner.id, fx.org.id, {
+      target: "other",
+      to: "+5511999990101",
+      about: "a",
+    });
+    const [relayCall] = await p.relay.db.select().from(schema.walletRelayPhoneCalls);
+    if (!relayCall) throw new Error("no call");
+    // Ended at the relay with nothing reported (as a call the calling service refused late).
+    await p.relay.db
+      .update(schema.walletRelayPhoneCalls)
+      .set({ endedAt: new Date(), status: "failed", chargedAt: new Date(), credits: 0 })
+      .where(eq(schema.walletRelayPhoneCalls.id, relayCall.id));
+    await p.relay.charges.release(relayCall.id);
+    expect(await pollRelayPhoneCalls(d)).toBe(0);
+    const [done] = await fx.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, first.call.id));
+    expect(done?.endedAt).not.toBeNull();
+    expect(done?.status).toBe("failed");
+
+    // The relay's own prune: a call past its size and grace closed with its hold let go, and a claim a dead process
+    // left behind let go so the next report is charged.
+    const second = await requestPhoneCall(d, fx.owner.id, fx.org.id, {
+      target: "other",
+      to: "+5511999990102",
+      about: "b",
+    });
+    const [, other] = await p.relay.db
+      .select()
+      .from(schema.walletRelayPhoneCalls)
+      .orderBy(schema.walletRelayPhoneCalls.createdAt);
+    if (!other) throw new Error("no second call");
+    const long = (other.maxSeconds + WALLET_RELAY_PHONE_ORPHAN_SECONDS + 5) * 1000;
+    await p.relay.db
+      .update(schema.walletRelayPhoneCalls)
+      .set({ createdAt: new Date(Date.now() - long), chargedAt: new Date(Date.now() - 3600_000) })
+      .where(eq(schema.walletRelayPhoneCalls.id, other.id));
+    expect(await pruneWalletRelayPhone(p.relay as unknown as WalletRelayDeps)).toBe(1);
+    const [pruned] = await p.relay.db
+      .select()
+      .from(schema.walletRelayPhoneCalls)
+      .where(eq(schema.walletRelayPhoneCalls.id, other.id));
+    expect(pruned?.endedAt).not.toBeNull();
+    expect(pruned?.chargedAt).toBeNull();
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+    expect(await pollRelayPhoneCalls(d)).toBe(1);
+    const [here] = await fx.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, second.call.id));
+    expect(here?.endedAt).not.toBeNull();
+  }, 30_000);
+
+  test("a number one workspace verified shows only on that workspace's calls, not another's on the same server", async () => {
+    const w = await phoneWorld();
+    const { fx, d, house } = w;
+    await startPhoneCallerIdVerification(d, fx.owner.id, fx.org.id, "+55 11 98888-0000");
+    const verify = house.asked.find((a) => a.path === "/caller-id/verify");
+    expect((await hook(w.pair, verify?.body.report, { status: "verified" })).status).toBe(200);
+    const place = async (org: string) => {
+      const res = await w.pair.installation.client.request("phone/calls", {
+        org,
+        method: "POST",
+        body: JSON.stringify({ to: "+12025550123", about: "oi", engine: "gpt-live", from: "+5511988880000" }),
+        timeoutMs: 10_000,
+      });
+      expect(res.status).toBe(201);
+      return house.asked.filter((a) => a.path === "/call").at(-1)?.body;
+    };
+    expect((await place(ORG))?.from).toBeUndefined();
+    expect((await place(fx.org.id))?.from).toBe("+5511988880000");
+  }, 30_000);
 
   test("caller ID verified through the relay, and a live take over through the relay's own audio socket", async () => {
     const w = await phoneWorld();

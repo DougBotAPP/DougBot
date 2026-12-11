@@ -1930,6 +1930,8 @@ async function applyPhoneCallReport(
 const RELAY_CALL_GIVE_UP_MS = 2 * 3600_000 + CALL_HOLD_SLACK_SECONDS * 1000;
 /** Calls and checks read in one pass. */
 const RELAY_POLL_BATCH = 20;
+/** The most events the relay answers at once (its `EVENTS_PAGE`): a full page means more to read. */
+const RELAY_EVENTS_PAGE = 200;
 
 /** Whether the relay's 404 says it doesn't know what was asked (`not_found`), not that it serves no line now. */
 async function unknownToRelay(res: Response) {
@@ -1997,7 +1999,9 @@ export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number> {
         await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
       continue;
     }
-    const body = res?.ok ? ((await res.json().catch(() => null)) as { events?: unknown } | null) : null;
+    const body = res?.ok
+      ? ((await res.json().catch(() => null)) as { events?: unknown; ended?: unknown } | null)
+      : null;
     if (!body) {
       if (res && !res.ok) await res.body?.cancel().catch(() => undefined);
       if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
@@ -2030,6 +2034,16 @@ export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number> {
       }
       if (event.kind === "report") break;
     }
+    // Still open after its events: the relay saying it's over (with every event read), or a call past the give-up time
+    // however the relay answers, ends here, so open calls never pile up past the batch and starve newer ones.
+    const [still] = await deps.db
+      .select({ endedAt: schema.phoneCalls.endedAt, relayEventSeq: schema.phoneCalls.relayEventSeq })
+      .from(schema.phoneCalls)
+      .where(eq(schema.phoneCalls.id, call.id));
+    if (!still || still.endedAt) continue;
+    const readAll = events.length < RELAY_EVENTS_PAGE && (still.relayEventSeq ?? 0) === at;
+    if ((body.ended === true && readAll) || current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+      await applyPhoneCallReport(deps, call.id, { status: body.ended === true ? "ended" : "failed" }, null);
   }
 
   const pending = await deps.db

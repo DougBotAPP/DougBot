@@ -157,13 +157,61 @@ async function appendEvent(
   });
 }
 
-let prunedAt = 0;
-/** Forgets ended calls and verifications past `KEEP_MS`, at most once an hour per process. */
-async function prune(deps: WalletRelayDeps) {
-  const at = Date.now();
-  if (at - prunedAt < 3600_000) return;
-  prunedAt = at;
-  const before = new Date(at - KEEP_MS);
+/**
+ * How long past what a call was sized for (`maxSeconds`) the relay waits for the calling service's report before the
+ * call reads as over: a report lost on its way never leaves a call open at the relay or at the installation, whose
+ * worker reads a bounded batch of open calls each pass.
+ */
+export const WALLET_RELAY_PHONE_ORPHAN_SECONDS = 1800;
+/** A report claimed (`charged_at`) this long ago that never ended its call: its process died before writing it. */
+const STUCK_CLAIM_MS = 10 * 60_000;
+/** Stale calls closed in one prune. */
+const STALE_BATCH = 200;
+
+/** Whether an open call is past its size and the grace for its report. */
+const staleCall = (call: { createdAt: Date; maxSeconds: number; endedAt: Date | null }, at = Date.now()) =>
+  !call.endedAt && at > call.createdAt.getTime() + (call.maxSeconds + WALLET_RELAY_PHONE_ORPHAN_SECONDS) * 1000;
+
+/**
+ * Closes a call whose report never came: ended at the relay, its hold let go when nothing charged it, and a report
+ * event for the installation (no credits: it was charged nothing). A report that still comes later is charged as any
+ * other (`charged_at` stays empty) and read as a second report, which the installation ignores.
+ */
+async function closeStaleCall(deps: WalletRelayDeps, call: typeof calls.$inferSelect) {
+  const status = call.status === "live" || call.status === "taken_over" ? "ended" : "failed";
+  const [closed] = await deps.db
+    .update(calls)
+    .set({ status, endedAt: new Date() })
+    .where(and(eq(calls.id, call.id), isNull(calls.endedAt)))
+    .returning();
+  if (!closed) return false;
+  if (!closed.chargedAt) await deps.charges.release(closed.id).catch(() => undefined);
+  await appendEvent(deps, closed.id, "report", { status, seconds: null, lines: [], recording: false, stale: true });
+  return true;
+}
+
+/** Calls past their size and grace (`staleCall`), as one condition. */
+const staleSql = (at: Date) =>
+  and(
+    isNull(calls.endedAt),
+    sql`${calls.createdAt} + make_interval(secs => ${calls.maxSeconds} + ${WALLET_RELAY_PHONE_ORPHAN_SECONDS}) < ${at}`,
+  );
+
+/**
+ * The relay's own clean-up of its phone line: claims a dead process left (`charged_at` with no end) let go so the
+ * calling service's next report is charged, calls whose report never came closed (`closeStaleCall`), and ended calls
+ * and verifications past `KEEP_MS` forgotten. Returns the calls closed.
+ */
+export async function pruneWalletRelayPhone(deps: WalletRelayDeps, at = new Date()) {
+  await deps.db
+    .update(calls)
+    .set({ chargedAt: null })
+    .where(and(isNull(calls.endedAt), lt(calls.chargedAt, new Date(at.getTime() - STUCK_CLAIM_MS))))
+    .catch(() => undefined);
+  let closed = 0;
+  const stale = await deps.db.select().from(calls).where(staleSql(at)).limit(STALE_BATCH);
+  for (const call of stale) if (await closeStaleCall(deps, call).catch(() => false)) closed++;
+  const before = new Date(at.getTime() - KEEP_MS);
   await deps.db
     .delete(calls)
     .where(or(lt(calls.endedAt, before), and(isNull(calls.endedAt), lt(calls.createdAt, before))))
@@ -172,6 +220,16 @@ async function prune(deps: WalletRelayDeps) {
     .delete(checks)
     .where(lt(checks.createdAt, before))
     .catch(() => undefined);
+  return closed;
+}
+
+let prunedAt = 0;
+/** `pruneWalletRelayPhone`, at most once an hour per process. */
+async function prune(deps: WalletRelayDeps) {
+  const at = Date.now();
+  if (at - prunedAt < 3600_000) return;
+  prunedAt = at;
+  await pruneWalletRelayPhone(deps, new Date(at));
 }
 
 /**
@@ -394,13 +452,20 @@ export function walletRelayPhoneRoutes(deps: WalletRelayDeps) {
       return relayError(c, 400, "invalid_input", "A call needs `to` (E.164), `about` and `engine`");
     const name = text(body.name, 120);
     const asked = typeof body.from === "string" ? phoneNumberOf(body.from) : null;
-    // A person's own number shows only once it was verified through this relay, by this installation.
+    // A person's own number shows only once it was verified through this relay, by this installation's same workspace.
     let from: string | null = null;
     if (asked) {
       const [verified] = await deps.db
         .select({ id: checks.id })
         .from(checks)
-        .where(and(eq(checks.installationId, installation.id), eq(checks.number, asked), eq(checks.status, "verified")))
+        .where(
+          and(
+            eq(checks.installationId, installation.id),
+            eq(checks.remoteOrgId, c.get("orgId")),
+            eq(checks.number, asked),
+            eq(checks.status, "verified"),
+          ),
+        )
         .limit(1);
       from = verified ? asked : null;
     }
@@ -491,6 +556,12 @@ export function walletRelayPhoneRoutes(deps: WalletRelayDeps) {
     if (!phone()) return off(c);
     const call = await ownCall(c);
     if (!call) return relayError(c, 404, "not_found", "Unknown call");
+    // A call past its size and the grace for its report is over: closed here, so it ends at the installation too.
+    let ended = Boolean(call.endedAt);
+    if (!ended && staleCall(call)) {
+      await closeStaleCall(deps, call);
+      ended = true;
+    }
     const after = Math.max(0, Math.floor(Number(c.req.query("after") ?? "0")) || 0);
     const rows = await deps.db
       .select({ seq: events.seq, kind: events.kind, payload: events.payload })
@@ -498,7 +569,7 @@ export function walletRelayPhoneRoutes(deps: WalletRelayDeps) {
       .where(and(eq(events.callId, call.id), gt(events.seq, after)))
       .orderBy(asc(events.seq))
       .limit(EVENTS_PAGE);
-    return c.json({ events: rows, ended: Boolean(call.endedAt) }, 200);
+    return c.json({ events: rows, ended }, 200);
   });
 
   app.post("/phone/calls/:id/end", async (c) => {

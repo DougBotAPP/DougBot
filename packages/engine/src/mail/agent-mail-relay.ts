@@ -1,7 +1,7 @@
 import { type BlobStore, type MailAdapters, type PubSub, type RateLimiter, verifyAgentMail } from "@dougbot/adapters";
-import { and, type Database, eq, gt, inArray, isNotNull, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, isNotNull, isNull, lt, lte, or, schema, sql } from "@dougbot/db";
 import { randomToken, safeEqual, sha256 } from "../crypto";
-import { ConflictError, isUniqueViolation, NotFoundError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "../errors";
 import {
   agentMailAddressTaken,
   agentMailAgentPart,
@@ -40,6 +40,8 @@ export const AGENT_MAIL_RELAY_LIMITS = {
   sendPerAddressPerDay: { limit: 25, windowMs: 24 * 3600_000 },
   /** Addresses an installation holds at once. */
   addresses: 200,
+  /** Workspace parts an installation holds at once: a new registration can't squat the names everyone shares. */
+  workspaces: 20,
   /** Messages and bytes waiting for an installation: past either, the Worker keeps the message and tries later. */
   pendingMessages: 500,
   pendingBytes: 250 * 1024 * 1024,
@@ -58,6 +60,12 @@ export const AGENT_MAIL_RELAY_LIMITS = {
   /** Messages listed at once. */
   inboxPage: 50,
 } as const;
+
+/** Workspace parts one installation holds at most (`AGENT_MAIL_RELAY_LIMITS.workspaces`). */
+export const AGENT_MAIL_RELAY_MAX_WORKSPACES = AGENT_MAIL_RELAY_LIMITS.workspaces;
+/** A registration no workspace or address ever used is forgotten once this old (and quiet for an hour). */
+export const AGENT_MAIL_RELAY_UNUSED_MS = 24 * 3600_000;
+const AGENT_MAIL_RELAY_UNUSED_QUIET_MS = 3600_000;
 
 /** The pub/sub topic that wakes an installation's waiting `GET inbox` when its mail arrives (on any replica). */
 export const AGENT_MAIL_RELAY_TOPIC = "system:agent-mail-relay";
@@ -185,6 +193,19 @@ export async function claimRelayWorkspace(
     try {
       const got = await withMailNameLock(db, `part:${candidate}`, async (tx) => {
         if (await agentMailPartTaken(tx, candidate)) return null;
+        // Counted under the installation's own lock, so two new workspaces at once never pass the cap together.
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`agent-mail-relay-workspaces:${installation.id}`}))`,
+        );
+        const [count] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(relayWorkspaces)
+          .where(eq(relayWorkspaces.installationId, installation.id));
+        if ((count?.n ?? 0) >= AGENT_MAIL_RELAY_MAX_WORKSPACES)
+          throw new ForbiddenError(
+            `An installation holds at most ${AGENT_MAIL_RELAY_MAX_WORKSPACES} workspaces at DougBot's mail relay`,
+            "workspace_limit",
+          );
         const [row] = await tx
           .insert(relayWorkspaces)
           .values({ installationId: installation.id, remoteOrgId: orgId, workspacePart: candidate })
@@ -224,14 +245,15 @@ function addressOf(raw: unknown, domain: string): { address: string; part: strin
 
 /**
  * Takes an address for an installation's workspace: under the workspace part that workspace holds, free here (no
- * mailbox of this server's, no other installation's), within the installation's limit. Taking it again is a no-op.
+ * mailbox of this server's, no other installation's), within the installation's limit. Taking it again is a no-op,
+ * and says so (`created: false`): only the request that took it may let it go when what it was for didn't happen.
  */
 export async function claimRelayAddress(
   db: Database,
   installation: AgentMailRelayInstallation,
   input: { orgId?: unknown; address?: unknown },
   domain: string,
-): Promise<{ address: string }> {
+): Promise<{ address: string; created: boolean }> {
   const orgId = orgIdOf(input.orgId);
   const { address, part } = addressOf(input.address, domain);
   const [workspace] = await db
@@ -249,7 +271,7 @@ export async function claimRelayAddress(
         .where(and(eq(relayAddresses.address, address), isNull(relayAddresses.revokedAt)))
         .limit(1);
       if (held) {
-        if (held.installationId === installation.id && held.remoteOrgId === orgId) return { address };
+        if (held.installationId === installation.id && held.remoteOrgId === orgId) return { address, created: false };
         throw new ConflictError("That address is taken", "address_taken");
       }
       if (await agentMailAddressTaken(tx, address)) throw new ConflictError("That address is taken", "address_taken");
@@ -263,7 +285,7 @@ export async function claimRelayAddress(
           "address_limit",
         );
       await tx.insert(relayAddresses).values({ installationId: installation.id, remoteOrgId: orgId, address });
-      return { address };
+      return { address, created: true };
     });
   } catch (error) {
     if (isUniqueViolation(error)) throw new ConflictError("That address is taken", "address_taken");
@@ -566,4 +588,26 @@ export async function verifyRelaySendOwnership(
     )
     .limit(1);
   return Boolean(row);
+}
+
+/**
+ * Registrations that never held a workspace or an address are deleted (the relay's hourly tick) once
+ * `AGENT_MAIL_RELAY_UNUSED_MS` old and quiet for an hour: anyone can register, so unused rows can't pile up. One that
+ * holds anything stays.
+ */
+export async function forgetUnusedAgentMailRelayInstallations(db: Database, now = new Date()): Promise<number> {
+  const gone = await db
+    .delete(installations)
+    .where(
+      and(
+        lt(installations.createdAt, new Date(now.getTime() - AGENT_MAIL_RELAY_UNUSED_MS)),
+        lt(installations.lastSeenAt, new Date(now.getTime() - AGENT_MAIL_RELAY_UNUSED_QUIET_MS)),
+        isNull(installations.blockedAt),
+        sql`not exists (select 1 from ${relayWorkspaces} where ${relayWorkspaces.installationId} = ${installations.id})`,
+        sql`not exists (select 1 from ${relayAddresses} where ${relayAddresses.installationId} = ${installations.id} and ${relayAddresses.revokedAt} is null)`,
+        sql`not exists (select 1 from ${relayInbox} where ${relayInbox.installationId} = ${installations.id})`,
+      ),
+    )
+    .returning({ id: installations.id });
+  return gone.length;
 }

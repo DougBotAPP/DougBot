@@ -25,10 +25,13 @@ import {
   type MailProvider,
   type MailQuery,
   type MailSummary,
+  mailAttachmentFilename,
+  mailAttachmentType,
   type OutgoingMail,
   parseInboundMail,
   replyHeaders,
   replySubject,
+  trimReferences,
   verifyAgentMail,
 } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, gte, ilike, isNull, lt, or, schema, sql } from "@dougbot/db";
@@ -278,9 +281,11 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
               messageIdHeader: original.messageIdHeader ?? undefined,
               references: original.references,
             });
+            // A long thread's References trimmed as RFC 5322 allows: its first id and the latest that fit.
+            const references = trimReferences((thread.references ?? []).join(" "));
             headers = {
               ...(thread.inReplyTo ? { "In-Reply-To": thread.inReplyTo } : {}),
-              ...(thread.references?.length ? { References: thread.references.join(" ") } : {}),
+              ...(references ? { References: references } : {}),
             };
           }
           if (mail.forwardOf) {
@@ -293,8 +298,14 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
                 attachments = [];
                 for (const a of original.attachments) {
                   const file = await inboundAttachment(raw.body, a.index);
+                  // Its name and type as any sender takes them: a quote or slash in the name, or a type's
+                  // parameters, never keep a forwarded file from going out.
                   if (file)
-                    attachments.push({ filename: file.filename, contentType: file.contentType, content: file.data });
+                    attachments.push({
+                      filename: mailAttachmentFilename(file.filename),
+                      contentType: mailAttachmentType(file.contentType),
+                      content: file.data,
+                    });
                 }
               }
             }
@@ -651,6 +662,16 @@ async function addressFree(db: Executor, address: string) {
   return !(await agentMailAddressTaken(db, address));
 }
 
+/** Whether an agent's mailbox on this server has the address now (not revoked). */
+async function addressHeldHere(db: Executor, address: string) {
+  const [row] = await db
+    .select({ id: mailAccounts.id })
+    .from(mailAccounts)
+    .where(and(eq(mailAccounts.via, AGENT_MAIL_VIA), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)))
+    .limit(1);
+  return Boolean(row);
+}
+
 /** The agent's handle with the workspace's part, numbered when the workspace already has it. */
 async function suggestAddress(db: Database, domain: string, workspace: string, handle: string) {
   const base = agentMailAgentPart(handle.replace(/[^a-z0-9_-]/gi, "").slice(0, 32)) ?? "agent";
@@ -802,8 +823,9 @@ export async function createAgentMailbox(
   } else {
     address = await suggestAddress(deps.db, on.domain, workspace, a?.handle ?? "agent");
   }
-  // On the relay, the address is taken there first: another installation may hold it.
-  if (on.claimAddress) await on.claimAddress(orgId, address);
+  // On the relay, the address is taken there first: another installation may hold it. Only this request's own claim
+  // (`created`) is ever let go below: a double click's twin request may have taken it for the mailbox that stands.
+  const claimed = on.claimAddress ? await on.claimAddress(orgId, address) : null;
   const taken = () => new ConflictError("That address is taken", "agent_mail.address_taken", { address });
   let accountId: string;
   try {
@@ -828,8 +850,10 @@ export async function createAgentMailbox(
     if (!row) throw new Error("mailbox insert returned nothing");
     accountId = row.id;
   } catch (error) {
-    // Not kept here: the address goes back at the relay, so nobody holds it for nothing.
-    if (on.releaseAddress) await on.releaseAddress(address).catch(() => {});
+    // Not kept here: the address this request took goes back at the relay, so nobody holds it for nothing, unless a
+    // mailbox here has it now (the request at the same moment that won).
+    if (on.releaseAddress && claimed?.created && !(await addressHeldHere(deps.db, address).catch(() => true)))
+      await on.releaseAddress(address).catch(() => {});
     // The address or the agent's one mailbox, taken by a request at the same moment.
     if (isUniqueViolation(error)) throw taken();
     throw error;

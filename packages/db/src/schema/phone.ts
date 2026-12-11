@@ -168,14 +168,19 @@ export const walletRelayPhoneEvents = pgTable(
 );
 
 /** A check of a person's number on the relay's house line, asked by an installation: what the service said of it. */
-export const walletRelayPhoneVerifications = pgTable("wallet_relay_phone_verifications", {
-  id: uuid().primaryKey(),
-  installationId: uuid().notNull(),
-  remoteOrgId: text().notNull(),
-  number: text().notNull(),
-  hookHash: text().notNull(),
-  /** `pending`, `verified` or `failed`. */
-  status: text().notNull().default("pending"),
-  payload: jsonb().$type<Record<string, unknown>>(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const walletRelayPhoneVerifications = pgTable(
+  "wallet_relay_phone_verifications",
+  {
+    id: uuid().primaryKey(),
+    installationId: uuid().notNull(),
+    remoteOrgId: text().notNull(),
+    number: text().notNull(),
+    hookHash: text().notNull(),
+    /** `pending`, `verified` or `failed`. */
+    status: text().notNull().default("pending"),
+    payload: jsonb().$type<Record<string, unknown>>(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  // A call's verified number is looked up per installation and workspace: a number one workspace verified is its own.
+  (t) => [index("wallet_relay_phone_verifications_lookup").on(t.installationId, t.remoteOrgId, t.number, t.status)],
+);

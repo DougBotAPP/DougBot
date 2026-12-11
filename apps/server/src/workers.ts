@@ -49,6 +49,7 @@ import {
   expireSecretRequests,
   type FeedbackFileDeps,
   fireDueRoutines,
+  forgetUnusedAgentMailRelayInstallations,
   forgetUnusedWalletRelayRegistrations,
   type HouseAi,
   hasAgentMailboxes,
@@ -762,6 +763,8 @@ export function startWorkers(deps: WorkerDeps) {
     every("agentMailRelayPurge", WORKER_INTERVALS_MS.agentMailRelayPurge, async () => {
       const purged = await purgeExpiredRelayInbox({ db, blobs: relayServe.blobs });
       if (purged > 0) log.info("mail relay: queue purged", { messages: purged });
+      const gone = await forgetUnusedAgentMailRelayInstallations(db);
+      if (gone > 0) log.info("mail relay: registrations never used forgotten", { installations: gone });
     });
   }
 

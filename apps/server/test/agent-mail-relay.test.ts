@@ -12,12 +12,14 @@ import {
 import { agentMailModeOf, agentMailRelayServing } from "@dougbot/config";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import {
+  AGENT_MAIL_RELAY_MAX_WORKSPACES,
   agentMailPartTaken,
   agentMailRelayCredentials,
   agentMailRelayRawKey,
   createAgentMailConnector,
   createOrganization,
   createRelayedAgentMailAdapter,
+  forgetUnusedAgentMailRelayInstallations,
   purgeExpiredRelayInbox,
   setAgentMailRelayInstallationBlocked,
 } from "@dougbot/engine";
@@ -122,10 +124,14 @@ async function startRelay() {
 async function startClient(r: TestServer) {
   const mail: MailAdapters = { composio: null, imap: null };
   const server = await createTestServer({ mail });
-  const net = { offline: false, now: Date.now() };
+  const net: { offline: boolean; now: number; beforeClaim?: () => Promise<void> } = {
+    offline: false,
+    now: Date.now(),
+  };
   const fetchRelay = (async (input: string | URL | Request, init?: RequestInit) => {
     if (net.offline) throw new TypeError("fetch failed: network unreachable");
     const url = new URL(input instanceof Request ? input.url : String(input));
+    if (net.beforeClaim && url.pathname.endsWith("/addresses/claim")) await net.beforeClaim();
     return r.app.request(url.pathname + url.search, init);
   }) as typeof fetch;
   const credentials = agentMailRelayCredentials(server.db, () => [server.adapters.keyWrapper], RELAY_URL);
@@ -520,6 +526,181 @@ describe("an installation without a domain", () => {
       .catch((e: unknown) => e as Error);
     expect((refused as Error).name).toBe("MailError");
     expect((refused as Error).message).toContain("Too many");
+  });
+
+  test("a double click on making the mailbox never lets go of the address the mailbox that stands holds", async () => {
+    const { b, orgId, agentId } = await ownerOf(c.server, "owner@install.example");
+    expect(((await (await b(mailboxPath(orgId, agentId))).json()) as View).suggested).toBe(`dev.acme@${DOMAIN}`);
+    // Both requests reach the relay's claim before either goes on: one takes the address, the other finds it held.
+    let waiting = 0;
+    let open: () => void = () => {};
+    const both = new Promise<void>((done) => {
+      open = done;
+    });
+    c.net.beforeClaim = async () => {
+      waiting++;
+      if (waiting >= 2) open();
+      await both;
+    };
+    const [one, two] = await Promise.all([
+      b(mailboxPath(orgId, agentId), { json: {} }),
+      b(mailboxPath(orgId, agentId), { json: {} }),
+    ]);
+    c.net.beforeClaim = undefined;
+    expect([one.status, two.status].sort()).toEqual([200, 409]);
+    const local = await c.server.db
+      .select()
+      .from(schema.mailAccounts)
+      .where(and(eq(schema.mailAccounts.address, `dev.acme@${DOMAIN}`), isNull(schema.mailAccounts.revokedAt)));
+    expect(local).toHaveLength(1);
+    // Still held at the relay, so its mail still comes.
+    const held = await r.server.db
+      .select()
+      .from(schema.agentMailRelayAddresses)
+      .where(eq(schema.agentMailRelayAddresses.address, `dev.acme@${DOMAIN}`));
+    expect(held).toHaveLength(1);
+    expect(held[0]?.revokedAt).toBeNull();
+    expect((await workerPost(r.server, `dev.acme@${DOMAIN}`, plain(`dev.acme@${DOMAIN}`, "Still here"))).status).toBe(
+      200,
+    );
+
+    // The relay says which request took it: the first, never the one that found it held.
+    const who = await c.credentials.get();
+    const claim = async (address: string) =>
+      (await (
+        await r.server.app.request("/api/agent-mail-relay/v1/addresses/claim", {
+          method: "POST",
+          headers: { authorization: `Bearer ${who?.instanceId}.${who?.secret}`, "content-type": "application/json" },
+          body: JSON.stringify({ orgId, address }),
+        })
+      ).json()) as { address: string; created: boolean };
+    expect(await claim(`dev.acme@${DOMAIN}`)).toEqual({ address: `dev.acme@${DOMAIN}`, created: false });
+    expect(await claim(`ops.acme@${DOMAIN}`)).toEqual({ address: `ops.acme@${DOMAIN}`, created: true });
+    expect(await claim(`ops.acme@${DOMAIN}`)).toEqual({ address: `ops.acme@${DOMAIN}`, created: false });
+  });
+
+  test("an installation holds at most AGENT_MAIL_RELAY_MAX_WORKSPACES workspace parts", async () => {
+    await c.relayClient.info();
+    const who = await c.credentials.get();
+    const claim = (orgId: string, name: string) =>
+      r.server.app.request("/api/agent-mail-relay/v1/workspaces/claim", {
+        method: "POST",
+        headers: { authorization: `Bearer ${who?.instanceId}.${who?.secret}`, "content-type": "application/json" },
+        body: JSON.stringify({ orgId, name, make: true }),
+      });
+    const orgs = Array.from({ length: AGENT_MAIL_RELAY_MAX_WORKSPACES }, () => crypto.randomUUID());
+    for (const [i, orgId] of orgs.entries()) expect((await claim(orgId, `Shop ${i}`)).status).toBe(200);
+    const over = await claim(crypto.randomUUID(), "One too many");
+    expect(over.status).toBe(403);
+    expect(((await over.json()) as { error: { code: string } }).error.code).toBe("workspace_limit");
+    expect(await agentMailPartTaken(r.server.db, "onetoomany")).toBe(false);
+    // A workspace it holds already is answered as before.
+    const again = await claim(orgs[0] as string, "Shop 0");
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { reserved: boolean }).reserved).toBe(true);
+    const rows = await r.server.db.select().from(schema.agentMailRelayWorkspaces);
+    expect(rows).toHaveLength(AGENT_MAIL_RELAY_MAX_WORKSPACES);
+  });
+
+  test("registrations that never held a workspace or an address are forgotten a day later", async () => {
+    const day = 24 * 3600_000;
+    const old = new Date(Date.now() - 2 * day);
+    const insert = async (when: Date) => {
+      const [row] = await r.server.db
+        .insert(schema.agentMailRelayInstallations)
+        .values({ secretHash: crypto.randomUUID(), createdAt: when, lastSeenAt: when })
+        .returning();
+      return row?.id as string;
+    };
+    const unused = await insert(old);
+    const fresh = await insert(new Date());
+    const withWorkspace = await insert(old);
+    await r.server.db
+      .insert(schema.agentMailRelayWorkspaces)
+      .values({ installationId: withWorkspace, remoteOrgId: crypto.randomUUID(), workspacePart: "kept1" });
+    const withAddress = await insert(old);
+    await r.server.db.insert(schema.agentMailRelayAddresses).values({
+      installationId: withAddress,
+      remoteOrgId: crypto.randomUUID(),
+      address: `dev.kept2@${DOMAIN}`,
+    });
+    const onlyRevoked = await insert(old);
+    await r.server.db.insert(schema.agentMailRelayAddresses).values({
+      installationId: onlyRevoked,
+      remoteOrgId: crypto.randomUUID(),
+      address: `dev.gone3@${DOMAIN}`,
+      revokedAt: old,
+    });
+
+    expect(await forgetUnusedAgentMailRelayInstallations(r.server.db)).toBe(2);
+    const left = (
+      await r.server.db.select({ id: schema.agentMailRelayInstallations.id }).from(schema.agentMailRelayInstallations)
+    ).map((row) => row.id);
+    expect(left.sort()).toEqual([fresh, withWorkspace, withAddress].sort());
+    expect(left).not.toContain(unused);
+    expect(left).not.toContain(onlyRevoked);
+    // Nothing else to forget the next hour.
+    expect(await forgetUnusedAgentMailRelayInstallations(r.server.db)).toBe(0);
+  });
+
+  test("a forwarded file named with quotes or slashes, a type with parameters and a long thread all go out", async () => {
+    const { b, orgId, agentId } = await ownerOf(c.server, "owner@install.example");
+    const address =
+      ((await (await b(mailboxPath(orgId, agentId), { json: {} })).json()) as View).mailbox?.address ?? "";
+    const ids = Array.from({ length: 400 }, (_, i) => `<thread-${String(i).padStart(4, "0")}@client.example>`);
+    const references = ids.join(" ");
+    expect(references.length).toBeGreaterThan(8192);
+    const who = await c.credentials.get();
+    const res = await r.server.app.request("/api/agent-mail-relay/v1/send", {
+      method: "POST",
+      headers: { authorization: `Bearer ${who?.instanceId}.${who?.secret}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        fromAddress: address,
+        to: ["ana@client.example"],
+        subject: "Re: the brief",
+        text: "Attached",
+        idempotencyKey: crypto.randomUUID(),
+        headers: { "In-Reply-To": ids.at(-1), References: references },
+        attachments: [
+          {
+            filename: 'Q4 "final"/v2\\notes.txt',
+            contentType: "text/plain; charset=utf-8",
+            content: Buffer.from("notes").toString("base64"),
+          },
+          {
+            filename: "brief.pdf",
+            contentType: 'application/pdf; name="brief.pdf"',
+            content: Buffer.from("%PDF").toString("base64"),
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const sent = r.server.email.sent.at(-1);
+    expect(sent?.attachments?.map((a) => [a.filename, a.contentType])).toEqual([
+      ["Q4 _final__v2_notes.txt", "text/plain"],
+      ["brief.pdf", "application/pdf"],
+    ]);
+    const kept = sent?.headers?.References ?? "";
+    expect(kept.length).toBeLessThanOrEqual(8192);
+    expect(kept.startsWith(`${ids[0]} `)).toBe(true);
+    expect(kept.endsWith(ids.at(-1) as string)).toBe(true);
+
+    // The installation's own client trims and cleans before it sends.
+    await c.relayClient.send({
+      fromAddress: address,
+      to: ["ana@client.example"],
+      subject: "Again",
+      text: "x",
+      idempotencyKey: crypto.randomUUID(),
+      headers: { References: references },
+      attachments: [{ filename: 'a"b/c.txt', contentType: "text/csv; charset=utf-8", content: new Uint8Array([1]) }],
+    });
+    const again = r.server.email.sent.at(-1);
+    expect(again?.attachments?.map((a) => [a.filename, a.contentType])).toEqual([["a_b_c.txt", "text/csv"]]);
+    expect((again?.headers?.References ?? "").length).toBeLessThanOrEqual(4000);
+    expect(again?.headers?.References?.startsWith(`${ids[0]} `)).toBe(true);
+    expect(again?.headers?.References?.endsWith(ids.at(-1) as string)).toBe(true);
   });
 
   test("removing the mailbox lets the address go at the relay, and reconcile puts lost or stale claims right", async () => {

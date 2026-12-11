@@ -2668,6 +2668,7 @@ export const EXTRA_COLUMNS = [
     "payload" jsonb,
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_phone_verifications_lookup" ON "wallet_relay_phone_verifications" ("installation_id", "remote_org_id", "number", "status")`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "relay_event_seq" integer`,
   `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_id" uuid`,
   `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_org" uuid`,

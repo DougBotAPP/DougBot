@@ -15,6 +15,7 @@ import {
   noPlatformCredentials,
 } from "@dougbot/adapters";
 import { agentMailModeOf, agentMailRelayServing, type Config, loadConfig } from "@dougbot/config";
+import { eq, schema } from "@dougbot/db";
 import {
   createCredential,
   createModelGateway,
@@ -25,6 +26,7 @@ import {
   type PhoneDeps,
   type PhoneRelay,
   phoneLineView,
+  requestPhoneCall,
   savePhoneLine,
   WALLET_SERVICES,
 } from "@dougbot/engine";
@@ -1039,6 +1041,56 @@ describe("precedence: what a server or a workspace has of its own always wins ov
     const view = await phoneLineView(d, fx.owner.id, fx.org.id);
     expect(view).toMatchObject({ source: "owner", fromNumber: "+5511999990000" });
     // The relay isn't even asked about its line.
+    expect(asked).toEqual([]);
+  });
+
+  test("PHONE_SERVICE_URL, the server's own house line, over the house line through the relay", async () => {
+    f = await setup({ rightHand: true });
+    const fx = f;
+    const asked: string[] = [];
+    const relay: PhoneRelay = {
+      url: "https://relay.example/api/wallet-relay/v1",
+      served: async () => true,
+      ready: async () => "ready",
+      request: async (_orgId, path) => {
+        asked.push(path);
+        return Response.json({ from: "+15555550100", engines: ["gpt-live"], capabilities: ["recording"] });
+      },
+    };
+    const houseAsked: string[] = [];
+    const house = (async (input: string | URL | Request) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.origin !== "https://calls.self.test") return new Response("?", { status: 404 });
+      houseAsked.push(url.pathname);
+      if (url.pathname === "/line")
+        return Response.json({ from: "+5511977770000", engines: ["gpt-live"], capabilities: ["end"] });
+      if (url.pathname === "/call") return Response.json({ sid: "CA-own-house", from: "+5511977770000" });
+      return new Response("?", { status: 404 });
+    }) as typeof fetch;
+    const d: PhoneDeps = {
+      db: fx.db,
+      pubsub: fx.pubsub,
+      keyWrapper: fx.keyWrapper,
+      keyWrappers: [fx.keyWrapper],
+      publicUrl: "https://self.example",
+      houseLine: { url: "https://calls.self.test", token: "house-own-token-0123456789" },
+      relay,
+      fetch: house,
+      // The server's own wallet service (the house line's GPT-Live is paid in its credits).
+      media: createFakeZimMedia({ credits: 10_000 }),
+      charges: null,
+    };
+    const view = await phoneLineView(d, fx.owner.id, fx.org.id);
+    expect(view).toMatchObject({ source: "house", hasHouseLine: true, fromNumber: "+5511977770000" });
+    // The call goes out on the server's own house line, never through the relay.
+    const placed = await requestPhoneCall(d, fx.owner.id, fx.org.id, {
+      target: "other",
+      to: "+5511999990101",
+      about: "oi",
+    });
+    const [row] = await fx.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, placed.call.id));
+    expect(row).toMatchObject({ providerCallId: "CA-own-house", relayEventSeq: null });
+    expect(houseAsked).toContain("/call");
     expect(asked).toEqual([]);
   });
 

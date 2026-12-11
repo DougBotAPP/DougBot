@@ -1,4 +1,13 @@
-import { type AgentMailAdapter, EmailError, type EmailSender, type PubSub, type RateLimiter } from "@dougbot/adapters";
+import {
+  type AgentMailAdapter,
+  EmailError,
+  type EmailSender,
+  mailAttachmentFilename,
+  mailAttachmentType,
+  type PubSub,
+  type RateLimiter,
+  trimReferences,
+} from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import {
   AGENT_MAIL_RELAY_LIMITS,
@@ -57,6 +66,12 @@ const HeaderLine = z
   .string()
   .max(4000)
   .regex(/^[^\r\n]*$/, "one line");
+/** What `References` may hold here, trimmed to it first (`normalizeSend`): a long thread's ids. */
+const REFERENCES_MAX = 8192;
+const ReferencesLine = z
+  .string()
+  .max(REFERENCES_MAX)
+  .regex(/^[^\r\n]*$/, "one line");
 
 const SendBody = z
   .object({
@@ -73,7 +88,10 @@ const SendBody = z
     text: z.string().max(AGENT_MAIL_RELAY_LIMITS.sendBytes),
     html: z.string().max(AGENT_MAIL_RELAY_LIMITS.sendBytes).optional(),
     // Only a reply's thread: nothing that changes who it is from or where it goes.
-    headers: z.object({ "In-Reply-To": HeaderLine.optional(), References: HeaderLine.optional() }).strict().optional(),
+    headers: z
+      .object({ "In-Reply-To": HeaderLine.optional(), References: ReferencesLine.optional() })
+      .strict()
+      .optional(),
     idempotencyKey: z
       .string()
       .min(1)
@@ -100,6 +118,36 @@ const SendBody = z
       .optional(),
   })
   .strict();
+
+/**
+ * A send's body made what the schema takes before it is checked, so legitimate mail isn't refused for its shape: each
+ * attachment's file name with quotes, slashes and control characters as `_`, its media type without parameters
+ * (`; charset=utf-8`), and `References` on one line, trimmed per RFC 5322 to its first and latest ids. Anything else
+ * is left for the schema to judge.
+ */
+function normalizeSend(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const body = { ...(raw as Record<string, unknown>) };
+  if (Array.isArray(body.attachments))
+    body.attachments = body.attachments.map((a: unknown) => {
+      if (!a || typeof a !== "object" || Array.isArray(a)) return a;
+      const file = { ...(a as Record<string, unknown>) };
+      if (typeof file.filename === "string") file.filename = mailAttachmentFilename(file.filename);
+      if (typeof file.contentType === "string") file.contentType = mailAttachmentType(file.contentType);
+      return file;
+    });
+  const headers = body.headers;
+  if (headers && typeof headers === "object" && !Array.isArray(headers)) {
+    const next = { ...(headers as Record<string, unknown>) };
+    if (typeof next.References === "string") {
+      const trimmed = trimReferences(next.References, REFERENCES_MAX);
+      if (trimmed) next.References = trimmed;
+      else delete next.References;
+    }
+    body.headers = next;
+  }
+  return body;
+}
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
@@ -201,7 +249,7 @@ export function agentMailRelayRoutes(deps: AgentMailRelayRouteDeps) {
 
   app.post("/send", async (c) => {
     const installation = c.get("installation");
-    const parsed = SendBody.safeParse(await c.req.json().catch(() => null));
+    const parsed = SendBody.safeParse(normalizeSend(await c.req.json().catch(() => null)));
     if (!parsed.success)
       return apiError(c, 400, "invalid_request", parsed.error.issues[0]?.message ?? "Not a message to send", {
         path: parsed.error.issues[0]?.path.join(".") ?? "",

@@ -1,4 +1,5 @@
 import type { EmailMessage, EmailSender } from "./email";
+import { mailAttachmentFilename, mailAttachmentType, trimReferences } from "./imap-parse";
 import { MailError } from "./mail";
 
 /**
@@ -95,7 +96,8 @@ export interface AgentMailRelayClient {
     preferred?: string | null;
     make: boolean;
   }): Promise<{ workspacePart: string; reserved: boolean }>;
-  claimAddress(input: { orgId: string; address: string }): Promise<{ address: string }>;
+  /** `created`: this request took it; false when the workspace held it already (taking it again is a no-op). */
+  claimAddress(input: { orgId: string; address: string }): Promise<{ address: string; created: boolean }>;
   releaseAddress(address: string): Promise<void>;
   reconcile(addresses: { orgId: string; address: string }[]): Promise<AgentMailRelayReconcile>;
   inbox(input?: { limit?: number; waitSeconds?: number }): Promise<AgentMailRelayInboxItem[]>;
@@ -250,8 +252,9 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
       return { workspacePart: out.workspacePart, reserved: out.reserved === true };
     },
     async claimAddress(input) {
-      const out = await json<{ address?: string }>("POST", "/addresses/claim", input);
-      return { address: out.address ?? input.address };
+      const out = await json<{ address?: string; created?: boolean }>("POST", "/addresses/claim", input);
+      // A relay from before `created` took it fresh or held it already: read as held, so it's never let go for it.
+      return { address: out.address ?? input.address, created: out.created === true };
     },
     async releaseAddress(address) {
       await json("DELETE", "/addresses", { address });
@@ -282,13 +285,22 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
       return out.acked ?? 0;
     },
     async send(message) {
+      // A long thread's References trimmed, and files' names and types as the relay takes them.
+      const headers = message.headers
+        ? Object.fromEntries(
+            Object.entries(message.headers)
+              .map(([k, v]) => [k, k.toLowerCase() === "references" ? trimReferences(v) : v] as const)
+              .filter(([, v]) => v),
+          )
+        : undefined;
       const out = await json<{ id?: string }>("POST", "/send", {
         ...message,
+        ...(headers ? { headers } : {}),
         ...(message.attachments?.length
           ? {
               attachments: message.attachments.map((a) => ({
-                filename: a.filename,
-                contentType: a.contentType,
+                filename: mailAttachmentFilename(a.filename),
+                contentType: mailAttachmentType(a.contentType),
                 content: toBase64(a.content),
               })),
             }

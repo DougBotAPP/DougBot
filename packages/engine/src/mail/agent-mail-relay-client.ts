@@ -193,9 +193,10 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
     },
     async claimAddress(orgId, address) {
       try {
-        await client.claimAddress({ orgId, address });
+        const out = await client.claimAddress({ orgId, address });
+        return { created: out.created };
       } catch (error) {
-        relayRefusal(error);
+        return relayRefusal(error);
       }
     },
     async releaseAddress(address) {
