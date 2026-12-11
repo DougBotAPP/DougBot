@@ -428,7 +428,8 @@
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
-      "look.material"
+      "look.material",
+      "runUsage.columns.total"
     ],
     "es": [
       "photo.studio.styles.animated",
@@ -809,7 +810,8 @@
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
       "mediaGen.videos",
-      "look.material"
+      "look.material",
+      "runUsage.columns.total"
     ],
     "fr": [
       "photo.studio.style",
@@ -1464,7 +1466,11 @@
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
       "mediaGen.images",
-      "mediaGen.viewerFormat"
+      "mediaGen.viewerFormat",
+      "runUsage.agentLabel",
+      "runUsage.group.agent",
+      "runUsage.columns.total",
+      "runUsage.steps.images"
     ],
     "de": [
       "photo.studio.styles.animated",
@@ -2080,7 +2086,9 @@
       "mediaGen.viewerDetails",
       "mediaGen.viewerPrompt",
       "mediaGen.viewerFormat",
-      "look.material"
+      "look.material",
+      "runUsage.agentLabel",
+      "runUsage.group.agent"
     ],
     "it": [
       "photo.studio.styles.animated",
@@ -2590,7 +2598,8 @@
       "governance.data.catalog.kindDatabase",
       "liveVoice.settings.gemini",
       "usageSummary.input",
-      "usageSummary.output"
+      "usageSummary.output",
+      "runUsage.columns.output"
     ],
     "nl": [
       "photo.studio.styles.animated",
@@ -3399,7 +3408,10 @@
       "liveVoice.settings.gemini",
       "mediaGen.viewerDetails",
       "mediaGen.viewerPrompt",
-      "mediaGen.viewerModel"
+      "mediaGen.viewerModel",
+      "runUsage.agentLabel",
+      "runUsage.group.agent",
+      "runUsage.agents"
     ],
     "ja": [
       "photo.studio.styles.animated",
@@ -4585,7 +4597,8 @@
       "mediaGen.viewerEdit",
       "mediaGen.viewerPrompt",
       "mediaGen.viewerModel",
-      "mediaGen.viewerFormat"
+      "mediaGen.viewerFormat",
+      "runUsage.columns.total"
     ],
     "tr": [
       "photo.studio.styles.animated",
@@ -5302,7 +5315,9 @@
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
       "mediaGen.viewerModel",
-      "mediaGen.viewerFormat"
+      "mediaGen.viewerFormat",
+      "runUsage.agentLabel",
+      "runUsage.group.agent"
     ],
     "ru": [
       "photo.studio.styles.animated",

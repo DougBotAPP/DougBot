@@ -30084,5 +30084,58 @@
     "linksFrom": "Z {{workspace}}",
     "linksFailed": "Nie udało się zmienić. Spróbuj ponownie.",
     "sameWorkspace": "Ten komputer jest już w tej przestrzeni roboczej."
+  },
+  "runUsage": {
+    "tab": "Według uruchomień",
+    "title": "Użycie według uruchomień",
+    "about": "Każda praca agenta z tokenami według rodzaju: nowe wejście, wyjście, odczytane z pamięci podręcznej i zapisane w niej. Limity użycia liczą tylko nowe wejście i wyjście.",
+    "sub": "Uruchomienia: {{runs}} · Tokeny: {{tokens}}",
+    "export": "Eksportuj CSV",
+    "periodLabel": "Okres",
+    "period": {
+      "today": "Dziś",
+      "last7": "Ostatnie 7 dni",
+      "month": "Ten miesiąc",
+      "lastMonth": "Poprzedni miesiąc"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent: wszyscy",
+    "groupLabel": "Grupuj według",
+    "group": {
+      "run": "Uruchomienie",
+      "task": "Zadanie",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Kiedy",
+      "runs": "Uruchomienia",
+      "input": "Nowe wejście",
+      "output": "Wyjście",
+      "cacheRead": "Odczyt z pamięci podręcznej",
+      "cacheWrite": "Zapis do pamięci podręcznej",
+      "total": "Razem",
+      "cost": "Koszt"
+    },
+    "place": {
+      "dm": "Wiadomość bezpośrednia",
+      "hidden": "Rozmowa, której nie widzisz",
+      "noTask": "Bez zadania"
+    },
+    "agents": "Agenci: {{n}}",
+    "truncated": "Pokazano {{n}} najnowszych uruchomień. Wybierz krótszy okres lub jednego agenta, aby zobaczyć resztę.",
+    "emptyTitle": "Brak uruchomień w tym okresie",
+    "empty": "Gdy agent pracuje, każde uruchomienie pojawia się tutaj z jego tokenami.",
+    "steps": {
+      "title": "Uruchomienie",
+      "calls": "Wywołania modelu: {{n}}",
+      "noCalls": "Brak wywołań modelu z tokenami.",
+      "tools": "Narzędzia: {{n}}",
+      "noTools": "Nie wywołano żadnego narzędzia.",
+      "tool": "Narzędzie",
+      "toolCalls": "Wywołania",
+      "images": "Obrazy",
+      "resultChars": "Zwrócone znaki",
+      "errors": "Nieudane: {{n}}"
+    }
   }
 }

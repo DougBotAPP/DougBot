@@ -136,6 +136,7 @@ import {
   createT3CodeToolSource,
   createTeamIncidentsToolSource,
   createTeamStatusToolSource,
+  createTeamUsageToolSource,
   createToolGateway,
   createUsageToolSource,
   createVaultToolSource,
@@ -876,6 +877,8 @@ export function buildEngine(o: EngineOptions) {
       createInterruptAgentToolSource({ pubsub: adapters.pubsub }),
       createFindAgentToolSource({ machines: machineHub }),
       createUsageToolSource({ pubsub: adapters.pubsub }),
+      // The right hand's read of every agent's usage, run by run (docs/adr/0063-usage-views.md, addendum 2026-12-11).
+      createTeamUsageToolSource(),
       // What people saved for the agent in the Vault, found before it asks them (ADR 0144).
       createVaultToolSource(vault),
       // What the agent says it is doing, next to its name (ADR 0084).

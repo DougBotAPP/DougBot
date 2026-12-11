@@ -14,8 +14,9 @@ import {
   speechEnginesFor,
   type VideoCopies,
 } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
+import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -1082,13 +1083,109 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
  * `send_for_review`, `set_review_brief` and `set_review_timeline`, for agents in a run (a routine's background run
  * sends nothing), and `find_reviews` and `read_review` for any run.
  */
+export const ARCHIVE_REVIEW_TOOL = "archive_review";
+/** Why a review was archived when the agent that sent it did so, as a person asked. */
+export const REVIEW_ARCHIVED_BY_AGENT = "by_agent";
+
+/**
+ * Archives a piece of the Review that this agent sent, as a person asked: it leaves the Review's lists and takes no
+ * new version, its files stay in the Drive, and the audit says who. Only the agent's own pieces, never another's.
+ */
+export async function archiveReviewByAgent(
+  deps: Pick<VideoReviewDeps, "db">,
+  ctx: { orgId: string; agentId: string; runId?: string | null },
+  reviewId: string,
+): Promise<{ title: string; already: boolean }> {
+  const [review] = await deps.db
+    .select({
+      id: videoReviews.id,
+      title: videoReviews.title,
+      agentId: videoReviews.agentId,
+      status: videoReviews.status,
+      channelId: videoReviews.channelId,
+      version: videoReviews.version,
+    })
+    .from(videoReviews)
+    .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, reviewId)));
+  if (!review) throw new NotFoundError("No piece in Review has that id");
+  if (review.agentId !== ctx.agentId) {
+    throw new ValidationError("This piece was sent by someone else", "video_review.not_yours");
+  }
+  if (review.status === "archived") return { title: review.title, already: true };
+  const updated = await deps.db
+    .update(videoReviews)
+    .set({ status: "archived", archivedReason: REVIEW_ARCHIVED_BY_AGENT, updatedAt: new Date() })
+    .where(and(eq(videoReviews.id, review.id), ne(videoReviews.status, "archived")))
+    .returning({ id: videoReviews.id });
+  if (updated.length === 0) return { title: review.title, already: true };
+  await recordAudit(deps.db, {
+    orgId: ctx.orgId,
+    actor: { type: "agent", id: ctx.agentId },
+    action: "video_review.archived",
+    target: { type: "video_review", id: review.id },
+    channelId: review.channelId,
+    ...(ctx.runId ? { runId: ctx.runId } : {}),
+    details: { title: review.title, reason: REVIEW_ARCHIVED_BY_AGENT, version: review.version },
+  });
+  return { title: review.title, already: false };
+}
+
+/** `archive_review`: the agent cleans its own pieces out of the Review when a person asks, with that person's yes. */
+function archiveTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: ARCHIVE_REVIEW_TOOL,
+    description:
+      "Archive a piece of the team's Review that you sent yourself (with `send_for_review` or `send_design_for_review`), when a person asks to remove, delete or clean it up: it leaves the Review's lists and takes no new version; its files stay in the Drive. A person approves it first. Only your own pieces: another's stays, tell the person who sent it. `review_id`: from `find_reviews`.",
+    scope: "",
+    sensitive: true,
+    inputSchema: {
+      type: "object",
+      properties: { review_id: { type: "string", minLength: 36, maxLength: 36 } },
+      required: ["review_id"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Archive a piece in Review" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      const id = toolText(input.review_id);
+      if (!/^[0-9a-f-]{36}$/i.test(id)) {
+        return {
+          content: `No piece in Review has the id ${id}. Find it with \`${FIND_REVIEWS_TOOL}\`.`,
+          isError: true,
+        };
+      }
+      try {
+        const done = await archiveReviewByAgent(deps, ctx, id);
+        return {
+          content: done.already
+            ? `"${done.title}" was already archived.`
+            : `Archived "${done.title}": it left the Review; its files stay in the Drive.`,
+        };
+      } catch (err) {
+        if (err instanceof NotFoundError) {
+          return {
+            content: `No piece in Review has the id ${id}. Find it with \`${FIND_REVIEWS_TOOL}\`.`,
+            isError: true,
+          };
+        }
+        if (err instanceof ValidationError) {
+          return {
+            content: "That piece was sent by someone else: only who sent it archives it. Tell the person so.",
+            isError: true,
+          };
+        }
+        throw err;
+      }
+    },
+  };
+}
+
 export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "video-review",
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
       if (ctx.background) return [findTool(deps), readTool(deps)];
-      return [sendTool(deps), briefTool(deps), timelineTool(deps), findTool(deps), readTool(deps)];
+      return [sendTool(deps), briefTool(deps), timelineTool(deps), findTool(deps), readTool(deps), archiveTool(deps)];
     },
   };
 }
