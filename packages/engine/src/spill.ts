@@ -3,6 +3,7 @@ import { and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@d
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, NEXT_ACCOUNT_KINDS, planOf } from "@dougbot/providers/plans";
 import type { Agent } from "./agents";
+import { effectiveFallbackMode } from "./brains/fallback-chain";
 import {
   accountFailureKey,
   type BrainPlan,
@@ -115,7 +116,8 @@ const sameSeat = (a: SeatRow, b: SeatRow) =>
     a.email.toLowerCase() === b.email?.toLowerCase() &&
     (!a.providerOrgId || !b.providerOrgId || a.providerOrgId === b.providerOrgId));
 
-type ChainAgent = Pick<Agent, "id" | "orgId" | "ownerUserId" | "brainAccountPinned" | "builtin">;
+type ChainAgent = Pick<Agent, "id" | "orgId" | "ownerUserId" | "brainAccountPinned" | "builtin"> &
+  Partial<Pick<Agent, "fallbackMode">>;
 
 /**
  * The accounts on `machineId` of `kind` a run of `agent` may go on with at its plan's limit (ADR 0041 §6): a CLI
@@ -172,7 +174,7 @@ export async function nextAccountPlan(
   const owner = agent.ownerUserId;
   const none = { plan: null, chain: 0 } as const;
   if (!machineId || !owner || !plan.account || plan.missionId || !NEXT_ACCOUNT_KINDS.includes(plan.kind)) return none;
-  if (agent.brainAccountPinned || plan.account.provider) return none;
+  if (effectiveFallbackMode(agent) !== "inherit" || plan.account.provider) return none;
   const keep = [plan.account.id, ...(options.own ? [options.own] : [])];
   const [status, rows] = await Promise.all([
     deps.machines ? deps.machines.status(machineId).catch(() => null) : null,

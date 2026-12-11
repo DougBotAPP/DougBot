@@ -1482,6 +1482,10 @@ export interface AgentBrainLine {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from, whose logo shows beside it. */
   maker?: string;
+  /** Per-agent multi-LLM fallback mode when customized (`custom` or `pinned`). */
+  fallbackMode?: AgentFallbackMode;
+  /** Count of configured custom fallback slots (`#2..#8`) when > 0. */
+  fallbackCount?: number;
 }
 
 /** `appearance` as stored: the UI only draws known values. */
@@ -7645,6 +7649,37 @@ export interface BrainMachine {
   options: BrainOption[];
 }
 
+export type AgentFallbackMode = "inherit" | "custom" | "pinned";
+
+export type FallbackSlotKind = "api" | MachineAccountKind;
+
+export interface AgentFallbackSlot {
+  id: string;
+  position: number;
+  kind: FallbackSlotKind;
+  provider: string | null;
+  credentialId: string | null;
+  credentialLabel: string | null;
+  machineId: string | null;
+  machineName: string | null;
+  machineAccountId: string | null;
+  accountLabel: string | null;
+  model: string | null;
+  effort: BrainEffortSetting | null;
+  ready: boolean;
+  unavailableReason: string | null;
+}
+
+export interface AgentFallbackInput {
+  kind: FallbackSlotKind;
+  provider?: string | null;
+  credentialId?: string | null;
+  machineId?: string | null;
+  machineAccountId?: string | null;
+  model?: string | null;
+  effort?: BrainEffortSetting | null;
+}
+
 /** `GET …/agents/{id}/brain` (its owner or an admin; the team's right hand's `mine`, anyone). */
 export interface AgentBrain {
   agentId: string;
@@ -7672,11 +7707,14 @@ export interface AgentBrain {
   canEdit: boolean;
   /** ADR 0041: the account on the agent's computer it thinks with; null = "Conta deste computador". */
   account: string | null;
-  /**
-   * "Só esta conta" (ADR 0041 §6): at its plan's limit it waits for `account`. Off: the run goes on with the next
+  /** "Só esta conta" (ADR 0041 §6): at its plan's limit it waits for `account`. Off: the run goes on with the next
    * account of the order (`accountChain`). Absent: an older server, which never moves.
    */
   accountPinned?: boolean;
+  /** Per-agent multi-LLM fallback mode (`inherit` | `custom` | `pinned`). */
+  fallbackMode?: AgentFallbackMode;
+  /** Ordered per-agent multi-LLM fallback slots (`#2..#8`). */
+  fallbacks?: AgentFallbackSlot[];
   /** How much it thinks before answering; `auto` = picked per task; null = the brain's default. */
   effort: BrainEffortSetting | null;
   /** How fast it answers in conversations; kept whatever it thinks with, applied only where `speedFits`. */
@@ -7710,7 +7748,7 @@ export interface AgentBrain {
   /** API models the workspace's keys can't answer with at all: offered nowhere (absent: none known, an older server). */
   lackedModels?: string[];
   /** The workspace's live API keys, id and provider only: what its owner may move it onto (absent: an older server). */
-  keys?: { id: string; provider: string }[];
+  keys?: { id: string; provider: string; label?: string }[];
 }
 
 /** The team's right hand's AIs: the viewer's own, or the workspace's (admins). */
@@ -7893,6 +7931,10 @@ export interface AgentBrainInput {
   moveAccount?: boolean;
   /** "Só esta conta". Omitted = keep. */
   accountPinned?: boolean;
+  /** Per-agent multi-LLM fallback mode (`inherit` | `custom` | `pinned`). Omitted = keep. */
+  fallbackMode?: AgentFallbackMode;
+  /** Ordered fallback list (`#2..#8`) evaluated in `custom` mode. Omitted = keep existing list. */
+  fallbacks?: AgentFallbackInput[];
   effort?: BrainEffortSetting | null;
   speed?: BrainSpeed;
   /** 200K, 400K or 1M tokens; null = the model's window; omitted = keep. */

@@ -862,7 +862,7 @@ export async function removeCredentialCopies(
     secret === null ? [] : (await savedCopies(db, keyWrappers, orgId, kept, secret)).filter((r) => r.id !== kept.id);
   if (copies.length === 0) return { removed: 0 };
   const ids = copies.map((r) => r.id);
-  const { agents, usageRecords, organizationSettings } = schema;
+  const { agents, agentAiFallbacks, usageRecords, organizationSettings } = schema;
   const renamed = (model: string | null) => {
     const parsed = model ? parseCustomModel(model) : null;
     return parsed && ids.includes(parsed.credentialId) ? customModelId(kept.id, parsed.model) : model;
@@ -873,11 +873,22 @@ export async function removeCredentialCopies(
       .set({ credentialId: kept.id })
       .where(and(eq(agents.orgId, orgId), inArray(agents.credentialId, ids)))
       .returning({ id: agents.id });
+    const movedFallbacks = await tx
+      .update(agentAiFallbacks)
+      .set({ credentialId: kept.id })
+      .where(and(eq(agentAiFallbacks.orgId, orgId), inArray(agentAiFallbacks.credentialId, ids)))
+      .returning({ id: agentAiFallbacks.agentId });
+    for (const f of movedFallbacks) movedAgents.push({ id: f.id });
     for (const id of ids) {
       const from = customModelId(id, "");
       const to = customModelId(kept.id, "");
-      const swap = (col: typeof agents.model | typeof usageRecords.model | typeof usageRecords.requestedModel) =>
-        sql`${to} || substr(${col}, ${from.length + 1})`;
+      const swap = (
+        col:
+          | typeof agents.model
+          | typeof usageRecords.model
+          | typeof usageRecords.requestedModel
+          | typeof agentAiFallbacks.model,
+      ) => sql`${to} || substr(${col}, ${from.length + 1})`;
       movedAgents.push(
         ...(await tx
           .update(agents)
@@ -885,6 +896,10 @@ export async function removeCredentialCopies(
           .where(and(eq(agents.orgId, orgId), like(agents.model, `${from}%`)))
           .returning({ id: agents.id })),
       );
+      await tx
+        .update(agentAiFallbacks)
+        .set({ model: swap(agentAiFallbacks.model) })
+        .where(and(eq(agentAiFallbacks.orgId, orgId), like(agentAiFallbacks.model, `${from}%`)));
       await tx
         .update(usageRecords)
         .set({ credentialId: kept.id })

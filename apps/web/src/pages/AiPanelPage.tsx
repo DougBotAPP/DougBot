@@ -4,7 +4,7 @@ import { listsAgent, managesAgent } from "@dougbot/client/lib/audience";
 import { mayChangeAi } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { Button, Card, EmptyState, GroupHeading, PageHeader } from "@dougbot/ui";
+import { Button, Card, Chip, EmptyState, GroupHeading, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -69,6 +69,15 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
                   {a.role && <span className="aip-role muted">{a.role}</span>}
                   <span className="aip-model">
                     <ModelPickerButton agent={a} size="row" />
+                    {a.brain?.fallbackMode === "custom" && (a.brain.fallbackCount ?? 0) > 0 && (
+                      <Chip
+                        tone="info"
+                        className="aip-fb"
+                        title={t("agentFallback.summaryCustom", { total: a.brain.fallbackCount ?? 0 })}
+                      >
+                        +{a.brain.fallbackCount}
+                      </Chip>
+                    )}
                   </span>
                   {picks && (
                     <Button

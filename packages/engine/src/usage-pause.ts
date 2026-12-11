@@ -276,6 +276,41 @@ export async function wakePlanWaits(
     .map((r) => ({ ...r, since: Number(r.since), parkedAt: Number(r.parkedAt ?? r.since) }))
     .filter((r) => r.waitId && !(Date.parse(r.until ?? "") <= now + RESUME_GAP_MS) && !(room && r.parkedAt >= room.at))
     .sort(inLineOrder);
+  const wokenIds = new Set(due.map((r) => r.id));
+  const [waitMachineId, waitKind, waitAccountId] = key.split(":");
+  if (room && waitMachineId && waitKind && /^[0-9a-f-]{36}$/i.test(waitMachineId)) {
+    const accountMatch =
+      waitAccountId && /^[0-9a-f-]{36}$/i.test(waitAccountId)
+        ? sql`(f.machine_account_id is null or f.machine_account_id = ${waitAccountId}::uuid)`
+        : sql`f.machine_account_id is null`;
+    const customParked = await db
+      .select(fields)
+      .from(agentRuns)
+      .innerJoin(agents, eq(agents.id, agentRuns.agentId))
+      .where(
+        and(
+          eq(agentRuns.orgId, orgId),
+          eq(agentRuns.status, "waiting_input"),
+          eq(agents.fallbackMode, "custom"),
+          sql`${agentRuns.transcript}->'waitingForBrain'->>'code' in ('plan_limit', 'usage_pause')`,
+          sql`exists (
+            select 1 from agent_ai_fallbacks f
+            where f.org_id = ${agents.orgId}
+              and f.agent_id = ${agents.id}
+              and f.kind = ${waitKind}
+              and f.machine_id = ${waitMachineId}::uuid
+              and ${accountMatch}
+          )`,
+        ),
+      )
+      .limit(100);
+    for (const r of customParked) {
+      if (!wokenIds.has(r.id) && r.waitId) {
+        wokenIds.add(r.id);
+        due.push({ ...r, since: Number(r.since), parkedAt: Number(r.parkedAt ?? r.since) });
+      }
+    }
+  }
   for (const [i, r] of due.entries()) {
     await enqueue(db, {
       orgId,

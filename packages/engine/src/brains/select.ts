@@ -46,6 +46,7 @@ import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
 import { compactionModeOf, loadBrainSession } from "./compaction";
+import { type CustomFallbackHealth, effectiveFallbackMode, loadAgentFallbacks, pickCustomSlot } from "./fallback-chain";
 import { recordSessionStart, type SessionReplacement, type SessionStartReason } from "./session-metrics";
 import {
   BRAIN_NAMES,
@@ -625,6 +626,17 @@ export interface BrainPlan {
   settingsChanged?: boolean;
   /** The right hand's own plan can't think now: this thinks for it (`rightHandStandIn`), and its reply says so. */
   standIn?: RightHandStandIn;
+  /** Proactively resolved API fallback slot from `agent_ai_fallbacks` (`custom` mode). */
+  customSlot?: {
+    key: string;
+    from: BrainKind;
+    provider: string;
+    model: string;
+    credentialId: string | null;
+    effort?: BrainEffort;
+  };
+  /** Proactively resolved computer-plan fallback slot key (`custom` mode). */
+  customSlotKey?: string;
 }
 
 /** What a Claude Code brain's model is when nobody chose one (Codex: its own default). */
@@ -653,7 +665,7 @@ export function brainModelFor(
 export async function brainAccountFor(
   db: Executor,
   agent: Pick<Agent, "orgId" | "brain" | "brainAccountId" | "machineId"> &
-    Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned">>,
+    Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned" | "fallbackMode">>,
   kind: BrainKind,
   machineId: string | null,
 ): Promise<BrainAccount | undefined> {
@@ -684,7 +696,7 @@ export async function brainAccountFor(
     status: row.status === "active" ? "active" : "signed_out",
     ...(row.provider ? { provider: row.provider } : {}),
   };
-  if (agent.brainAccountPinned) return own;
+  if (effectiveFallbackMode(agent) !== "inherit") return own;
   return (await standInAccount(db, agent.orgId, kind, machineId, own)) ?? own;
 }
 
@@ -1444,6 +1456,18 @@ async function sessionFor(
  * `machines` is given; the brains check again). `conversation`: the thread
  * the run answers in, or the channel for a flat DM.
  */
+export const customFallbackHealth: CustomFallbackHealth = {
+  apiFailureKey,
+  accountFailureKey,
+  providerFailureHeld,
+  computerBrainUnavailable,
+  handsOver,
+  limitKey: modelLimitKey,
+  storedPlanUsage,
+  locksForRightHand,
+  planIsOwners,
+};
+
 export async function resolveBrain(
   deps: {
     db: Executor;
@@ -1468,31 +1492,99 @@ export async function resolveBrain(
   // thinker already.
   const agent = options.thinker ? thinker : await withRoutineBrain(deps.db, thinker, run);
   let kind = brainFor(agent, run, mission);
+  const fallbackMode = effectiveFallbackMode(agent);
+  const nowMs = (options.now ?? new Date()).getTime();
   const base = mission ? { missionId: mission.missionId } : {};
+  let customSlotKey: string | undefined;
+
   if (kind === "model") {
     const effort = brainEffortFor(agent, kind);
+    if (fallbackMode === "custom" && !mission && !options.thinker && !isAutoModel(agent.model)) {
+      const held = providerFailureHeld(apiFailureKey(agent.orgId, agent.credentialId, agent.model), nowMs) !== null;
+      const missingCred = deps.gateway
+        ? !(await deps.gateway
+            .hasModelCredential({ orgId: agent.orgId, model: agent.model, credentialId: agent.credentialId })
+            .catch(() => false))
+        : false;
+      if (held || missingCred) {
+        const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id);
+        const chosen = slots.length
+          ? await pickCustomSlot(
+              { db: deps.db, gateway: deps.gateway, machines: deps.machines, health: customFallbackHealth },
+              agent,
+              slots,
+              { now: nowMs, actingUserId: person ?? agent.ownerUserId },
+            )
+          : null;
+        if (chosen?.kind === "api") {
+          return {
+            kind: "model",
+            ...base,
+            ...(chosen.effort ? { effort: chosen.effort } : effort ? { effort } : {}),
+            customSlot: {
+              key: chosen.key,
+              from: "model",
+              provider: chosen.provider,
+              model: chosen.model,
+              credentialId: chosen.credentialId,
+              ...(chosen.effort ? { effort: chosen.effort } : {}),
+            },
+          };
+        }
+        if (chosen) {
+          const runs = chosen.model ?? brainModelFor(chosen.kind, agent, null);
+          const slotEffort = chosen.effort ?? brainEffortFor(agent, chosen.kind);
+          const session: BrainSession = {
+            ...(await sessionFor(
+              deps.db,
+              agent,
+              run,
+              chosen.kind,
+              conversation,
+              chosen.machineId,
+              chosen.account?.id ?? null,
+              options,
+              options.now ?? new Date(),
+            )),
+            machineId: chosen.machineId,
+            cwd: "",
+          };
+          return {
+            kind: chosen.kind,
+            ...base,
+            ...(runs ? { model: runs } : {}),
+            session,
+            ...(chosen.account ? { account: chosen.account } : {}),
+            ...(slotEffort ? { effort: slotEffort } : {}),
+            ...(chosen.usage ? { usage: chosen.usage } : {}),
+            customSlotKey: chosen.key,
+          };
+        }
+      }
+    }
     return { kind, ...base, ...(effort ? { effort } : {}) };
   }
   // A lab-path run that fell back to its API model stays there when it resumes (an approval, an answer): its
   // transcript is the API's (docs/adr/doug-0109-cheap-models-lab-path.md).
   if (agent.labFrom && kind === "opencode" && run.brain === "model" && !mission) return { kind: "model", ...base };
   let model = brainModelFor(kind, agent, mission);
-  const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
-  const status = machineId && deps.machines ? await deps.machines.status(machineId).catch(() => null) : null;
-  let account = await brainAccountFor(deps.db, agent, kind, machineId);
+  let targetMachineId = mission?.session?.machineId ?? agent.machineId ?? null;
+  const status =
+    targetMachineId && deps.machines ? await deps.machines.status(targetMachineId).catch(() => null) : null;
+  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId);
   // Its account at 90%: the next one in its owner's stand-in order thinks instead, of any brain (ADR doug-0003,
   // addenda 2026-11-14 and 2026-11-15). Never a mission's session (it stays where its work is). The right hand takes
   // one that may answer the person it thinks for (`answers`).
   // "Só esta conta" (`brain_account_pinned`, ADR 0041 §6): the agent waits for its own account, nothing stands in.
   const instead =
-    !mission && machineId && !agent.brainAccountPinned
+    !mission && targetMachineId && fallbackMode === "inherit"
       ? await chainStandIn(
           deps.db,
           agent.orgId,
           kind,
-          machineId,
+          targetMachineId,
           account,
-          Date.now(),
+          nowMs,
           isRightHand(agent) ? { person } : undefined,
         ).catch(() => undefined)
       : undefined;
@@ -1501,37 +1593,83 @@ export async function resolveBrain(
     kind = instead.kind;
     account = instead.account;
   }
-  const usage =
-    machineId && deps.machines
-      ? await storedPlanUsage(deps.db, agent.orgId, machineId, kind, account?.id).catch(() => null)
+  let usage =
+    targetMachineId && deps.machines
+      ? await storedPlanUsage(deps.db, agent.orgId, targetMachineId, kind, account?.id).catch(() => null)
       : null;
   // A plan's model kept while another account thinks (or none): what that one runs instead, so no turn asks a
   // provider for a model it doesn't have.
-  const runs =
+  let runs =
     kind === "claude_code" && model && !isAutoModel(model) ? claudeCodeModel(planOf(account?.provider), model) : model;
-  const effort = brainEffortFor(agent, kind);
-  const unavailable =
+  let effort = brainEffortFor(agent, kind);
+  let unavailable: BrainUnavailability | null =
     (isRightHand(agent) && agent.brainAccountId ? await rightHandPlanRefusal(deps.db, agent, run, status) : null) ??
-    (machineId && !deps.machines
+    (targetMachineId && !deps.machines
       ? null
       : computerBrainUnavailable(
           kind,
-          machineId,
+          targetMachineId,
           status,
-          Date.now(),
+          nowMs,
           account,
-          machineId ? await planIsOwners(deps.db, agent, machineId, account) : true,
+          targetMachineId ? await planIsOwners(deps.db, agent, targetMachineId, account) : true,
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           isAutoModel(runs) ? autoPlanModel(account?.provider, runs, usage) : runs,
           // The lab path's free tier thinks for the agent whoever connected its computer.
           Boolean(agent.labFrom) && kind === "opencode" && !account,
         ));
+  if (fallbackMode === "custom" && !mission && !options.thinker) {
+    const nearLimit = targetMachineId
+      ? handsOver(modelLimitKey(targetMachineId, kind, account?.id, runs), usage, nowMs)
+      : false;
+    const primaryCooldown = targetMachineId
+      ? Boolean(providerFailureHeld(accountFailureKey(targetMachineId, kind, account?.id), nowMs))
+      : false;
+    const needsCustom =
+      Boolean(unavailable && unavailable.code !== "busy" && !status?.standby) || nearLimit || primaryCooldown;
+    if (needsCustom) {
+      const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id);
+      const chosen = slots.length
+        ? await pickCustomSlot(
+            { db: deps.db, gateway: deps.gateway, machines: deps.machines, health: customFallbackHealth },
+            agent,
+            slots,
+            { now: nowMs, actingUserId: person ?? agent.ownerUserId },
+          )
+        : null;
+      if (chosen?.kind === "api") {
+        return {
+          kind: "model",
+          ...base,
+          ...(chosen.effort ? { effort: chosen.effort } : {}),
+          customSlot: {
+            key: chosen.key,
+            from: kind,
+            provider: chosen.provider,
+            model: chosen.model,
+            credentialId: chosen.credentialId,
+            ...(chosen.effort ? { effort: chosen.effort } : {}),
+          },
+        };
+      }
+      if (chosen) {
+        kind = chosen.kind;
+        targetMachineId = chosen.machineId;
+        account = chosen.account;
+        runs = chosen.model ?? brainModelFor(chosen.kind, agent, null);
+        effort = chosen.effort ?? brainEffortFor(agent, chosen.kind);
+        usage = chosen.usage ?? null;
+        unavailable = null;
+        customSlotKey = chosen.key;
+      }
+    }
+  }
   // The Doug's plan can't think now: another plan that serves the person, on a computer online now, thinks for it, else
   // the workspace's key (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum 2026-11-20, item 7). Not while its
   // computer is coming back (`computerBackSoon` waits for it, as `agentAiState` says): one in standby, which the run
   // wakes, or one gone less than the outage grace (a server restart, its runner redialing).
-  const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
+  const gone = status?.lastSeenAt ? nowMs - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
   const backSoon =
     status?.standby ||
     (unavailable?.code === "machine_offline" && gone < (await import("../machine-tasks")).TASK_OFFLINE_GRACE_MS);
@@ -1541,10 +1679,10 @@ export async function resolveBrain(
   const movesOn =
     unavailable?.code === "plan_limit" &&
     !unavailable.scope &&
-    machineId &&
+    targetMachineId &&
     account &&
     !options.thinker &&
-    !agent.brainAccountPinned &&
+    fallbackMode === "inherit" &&
     isRightHand(agent) &&
     Boolean(
       (
@@ -1553,13 +1691,26 @@ export async function resolveBrain(
         ).nextAccountPlan(
           deps,
           agent,
-          { kind, account, ...(runs ? { model: runs } : {}), session: { id: "", resume: false, machineId, cwd: "" } },
+          {
+            kind,
+            account,
+            ...(runs ? { model: runs } : {}),
+            session: { id: "", resume: false, machineId: targetMachineId, cwd: "" },
+          },
           [account.id],
           { forPerson: person },
         )
       ).plan,
     );
-  if (unavailable && isRightHand(agent) && !mission && !options.thinker && !backSoon && !movesOn) {
+  if (
+    unavailable &&
+    fallbackMode === "inherit" &&
+    isRightHand(agent) &&
+    !mission &&
+    !options.thinker &&
+    !backSoon &&
+    !movesOn
+  ) {
     let standIn = await rightHandStandIn(deps, agent, person, unavailable.code).catch(() => null);
     if (standIn?.brainAccountId) {
       const thinker: Agent = {
@@ -1617,7 +1768,7 @@ export async function resolveBrain(
       : false;
   const session: BrainSession | undefined =
     mission?.session ??
-    (machineId
+    (targetMachineId
       ? {
           ...(await sessionFor(
             deps.db,
@@ -1625,12 +1776,12 @@ export async function resolveBrain(
             run,
             kind,
             conversation,
-            machineId,
+            targetMachineId,
             account?.id ?? null,
             options,
             options.now ?? new Date(),
           )),
-          machineId,
+          machineId: targetMachineId,
           cwd: "",
         }
       : undefined);
@@ -1644,5 +1795,6 @@ export async function resolveBrain(
     ...(effort ? { effort } : {}),
     ...(usage ? { usage } : {}),
     ...(settingsChanged ? { settingsChanged } : {}),
+    ...(customSlotKey ? { customSlotKey } : {}),
   };
 }

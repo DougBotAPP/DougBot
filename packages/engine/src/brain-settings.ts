@@ -56,6 +56,21 @@ import {
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
+  AGENT_FALLBACKS_MAX,
+  type AgentFallbackInput,
+  type AgentFallbackMode,
+  type AgentFallbackSlot,
+  effectiveFallbackMode,
+  type FallbackSlotKind,
+  isAgentFallbackMode,
+  isFallbackSlotKind,
+  isProviderId,
+  loadAgentFallbacks,
+  loadAgentFallbacksBatch,
+  primarySlotKey,
+  slotKey,
+} from "./brains/fallback-chain";
+import {
   BRAIN_KINDS,
   BRAIN_NAMES,
   type BrainKind,
@@ -64,7 +79,8 @@ import {
   isComputerBrain,
 } from "./brains/types";
 import { caches } from "./cache";
-import { defaultCredentials, providerKeyOf } from "./credentials";
+import { defaultCredentials, modelInfoFor, providerKeyOf, usableCredentialRow } from "./credentials";
+import { loadEndpointModels } from "./endpoints";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   defaultAccountLabel,
@@ -453,6 +469,36 @@ export interface RightHandWorkspaceAi {
   key?: { provider: string; label: string } | null;
 }
 
+export {
+  AGENT_FALLBACK_MODES,
+  AGENT_FALLBACKS_MAX,
+  type AgentFallbackInput,
+  type AgentFallbackMode,
+  type AgentFallbackSlot,
+  effectiveFallbackMode,
+  FALLBACK_SLOT_KINDS,
+  type FallbackSlotKind,
+  isAgentFallbackMode,
+  isFallbackSlotKind,
+} from "./brains/fallback-chain";
+
+export interface AgentFallbackView {
+  id: string;
+  position: number;
+  kind: FallbackSlotKind;
+  provider: string | null;
+  credentialId: string | null;
+  credentialLabel: string | null;
+  machineId: string | null;
+  machineName: string | null;
+  machineAccountId: string | null;
+  accountLabel: string | null;
+  model: string | null;
+  effort: BrainEffortSetting | null;
+  ready: boolean;
+  unavailableReason: string | null;
+}
+
 export interface AgentBrainView {
   agentId: string;
   /** The team's right hand only: which of its AIs this is. */
@@ -479,8 +525,14 @@ export interface AgentBrainView {
   canEdit: boolean;
   /** The account its computer brain runs with (ADR 0041); null = the computer's own sign-in. */
   account: string | null;
-  /** "Só esta conta" (ADR 0041 §6): at its plan's limit it waits for this account instead of going on with the next. */
+  /**
+   * "Só esta conta" (ADR 0041 §6): at its plan's limit it waits for this account instead of going on with the next.
+   */
   accountPinned: boolean;
+  /** Per-agent multi-LLM fallback mode (`inherit` | `custom` | `pinned`). */
+  fallbackMode: AgentFallbackMode;
+  /** Ordered per-agent multi-LLM fallback slots (`#2..#8`), when configured. */
+  fallbacks: AgentFallbackView[];
   /** How hard its computer brain thinks; `auto` = picked per run; null = the CLI's default. */
   effort: BrainEffortSetting | null;
   /** How fast it answers in conversations (ADR 0149): kept whatever it thinks with, applied only where it fits. */
@@ -518,7 +570,7 @@ export interface AgentBrainView {
    * The workspace's live API keys, their id and provider only (`GET …/brain`): which providers its owner may move it
    * onto in the model picker, since only admins list the keys themselves.
    */
-  keys?: { id: string; provider: string }[];
+  keys?: { id: string; provider: string; label?: string }[];
   /**
    * API models the workspace's keys can't answer with at all, as the runs found out (docs/adr/doug-0122): the pickers
    * offer none of them. Absent: none known.
@@ -646,8 +698,10 @@ function view(
   machines: BrainMachineOptions[],
   accounts: BrainAccounts,
   userId: string,
+  fallbacks: AgentFallbackView[] = [],
 ): AgentBrainView {
   const brain = brainOf(agent.brain);
+  const fallbackMode = effectiveFallbackMode(agent);
   return {
     agentId: agent.id,
     brain,
@@ -661,6 +715,8 @@ function view(
     canEdit: true,
     account: agent.brainAccountId,
     accountPinned: agent.brainAccountPinned,
+    fallbackMode,
+    fallbacks,
     effort: isBrainEffortSetting(agent.brainEffort) ? agent.brainEffort : null,
     speed: isBrainSpeed(agent.brainSpeed) ? agent.brainSpeed : "standard",
     contextTokens: isContextLimit(agent.contextTokens) ? agent.contextTokens : null,
@@ -951,6 +1007,342 @@ async function setPersonalBrain(
   return personalView(db, userId, orgId, agent);
 }
 
+async function loadFallbackViews(db: Database, orgId: string, agentId: string): Promise<AgentFallbackView[]> {
+  const slots = await loadAgentFallbacks(db, orgId, agentId);
+  if (slots.length === 0) return [];
+  const credIds = [...new Set(slots.flatMap((s) => (s.credentialId ? [s.credentialId] : [])))];
+  const machineIds = [...new Set(slots.flatMap((s) => (s.machineId ? [s.machineId] : [])))];
+  const accountIds = [...new Set(slots.flatMap((s) => (s.machineAccountId ? [s.machineAccountId] : [])))];
+  const [creds, comps, accs] = await Promise.all([
+    credIds.length
+      ? db
+          .select({
+            id: schema.providerCredentials.id,
+            provider: schema.providerCredentials.provider,
+            label: schema.providerCredentials.label,
+            revokedAt: schema.providerCredentials.revokedAt,
+            refusedAt: schema.providerCredentials.refusedAt,
+          })
+          .from(schema.providerCredentials)
+          .where(and(eq(schema.providerCredentials.orgId, orgId), inArray(schema.providerCredentials.id, credIds)))
+      : Promise.resolve([]),
+    machineIds.length
+      ? db
+          .select({
+            id: schema.machines.id,
+            name: schema.machines.name,
+            deletedAt: schema.machines.deletedAt,
+            executors: schema.machines.executors,
+          })
+          .from(schema.machines)
+          .where(and(eq(schema.machines.orgId, orgId), inArray(schema.machines.id, machineIds)))
+      : Promise.resolve([]),
+    accountIds.length
+      ? db
+          .select({
+            id: schema.machineAccounts.id,
+            machineId: schema.machineAccounts.machineId,
+            kind: schema.machineAccounts.kind,
+            label: schema.machineAccounts.label,
+            status: schema.machineAccounts.status,
+          })
+          .from(schema.machineAccounts)
+          .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
+      : Promise.resolve([]),
+  ]);
+  const credMap = new Map(creds.map((c) => [c.id, c]));
+  const compMap = new Map(comps.map((m) => [m.id, m]));
+  const accMap = new Map(accs.map((a) => [a.id, a]));
+  return slots.map((s) => {
+    const effort = isBrainEffortSetting(s.effort) ? s.effort : null;
+    if (s.kind === "api") {
+      const cred = s.credentialId ? credMap.get(s.credentialId) : null;
+      let ready = true;
+      let unavailableReason: string | null = null;
+      if (s.credentialId) {
+        if (!cred || cred.revokedAt || cred.provider !== s.provider) {
+          ready = false;
+          unavailableReason = "credential_missing";
+        } else if (cred.refusedAt) {
+          ready = false;
+          unavailableReason = "credential_refused";
+        }
+      }
+      return {
+        id: s.id,
+        position: s.position,
+        kind: "api",
+        provider: s.provider,
+        credentialId: s.credentialId,
+        credentialLabel: cred?.label ?? null,
+        machineId: null,
+        machineName: null,
+        machineAccountId: null,
+        accountLabel: null,
+        model: s.model ?? AUTO_MODEL,
+        effort,
+        ready,
+        unavailableReason,
+      };
+    }
+    const comp = s.machineId ? compMap.get(s.machineId) : null;
+    const acc = s.machineAccountId ? accMap.get(s.machineAccountId) : null;
+    const sys = comp?.executors?.mode === "system";
+    let ready = true;
+    let unavailableReason: string | null = null;
+    if (!comp || comp.deletedAt) {
+      ready = false;
+      unavailableReason = "computer_missing";
+    } else if (sys) {
+      ready = false;
+      unavailableReason = "system_mode";
+    } else if (s.machineAccountId && (!acc || acc.machineId !== s.machineId || acc.kind !== s.kind)) {
+      ready = false;
+      unavailableReason = "account_missing";
+    } else if (acc && acc.status === "signed_out") {
+      ready = false;
+      unavailableReason = "not_signed_in";
+    }
+    return {
+      id: s.id,
+      position: s.position,
+      kind: s.kind,
+      provider: null,
+      credentialId: null,
+      credentialLabel: null,
+      machineId: s.machineId,
+      machineName: comp && !comp.deletedAt ? comp.name : null,
+      machineAccountId: s.machineAccountId,
+      accountLabel: acc?.label ?? null,
+      model: s.model,
+      effort,
+      ready,
+      unavailableReason,
+    };
+  });
+}
+
+type NormalizedFallbackRow = {
+  kind: FallbackSlotKind;
+  provider: string | null;
+  credentialId: string | null;
+  machineId: string | null;
+  machineAccountId: string | null;
+  model: string | null;
+  effort: BrainEffortSetting | null;
+};
+
+async function validateAndNormalizeFallbacks(
+  db: Database,
+  userId: string,
+  orgId: string,
+  agent: Agent,
+  rawFallbacks: unknown,
+  primaryContext: {
+    brain: BrainKind;
+    account: string | null;
+    model: string | null;
+    admin: boolean;
+    rightHand: boolean;
+  },
+): Promise<NormalizedFallbackRow[]> {
+  if (!Array.isArray(rawFallbacks)) {
+    throw new ValidationError("fallbacks must be a list", "brain.invalid");
+  }
+  if (rawFallbacks.length > AGENT_FALLBACKS_MAX) {
+    throw new ValidationError(`At most ${AGENT_FALLBACKS_MAX} fallback providers`, "brain.fallback_limit");
+  }
+  const primaryKey = primarySlotKey({
+    brain: primaryContext.brain,
+    model: agent.model,
+    credentialId: agent.credentialId,
+    machineId: agent.machineId,
+    brainAccountId: primaryContext.account,
+    brainModel: primaryContext.model,
+  });
+  const seen = new Set<string>([primaryKey]);
+  const normalized: NormalizedFallbackRow[] = [];
+
+  for (const raw of rawFallbacks) {
+    if (!raw || typeof raw !== "object") {
+      throw new ValidationError("Each fallback entry must be an object", "brain.invalid");
+    }
+    const item = raw as Record<string, unknown>;
+    if (!isFallbackSlotKind(item.kind)) {
+      throw new ValidationError("Choose an API provider or computer plan", "brain.invalid");
+    }
+    let effort: BrainEffortSetting | null = null;
+    if (item.effort !== undefined && item.effort !== null && item.effort !== "") {
+      if (!isBrainEffortSetting(item.effort)) {
+        throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
+      }
+      effort = item.effort;
+    }
+
+    if (item.kind === "api") {
+      const rawModel =
+        item.model === undefined || item.model === null
+          ? AUTO_MODEL
+          : typeof item.model === "string"
+            ? item.model.trim() || AUTO_MODEL
+            : null;
+      if (rawModel === null || rawModel.length > 200) {
+        throw new ValidationError("The fallback model name is invalid", "brain.invalid_model");
+      }
+      let credRow: Awaited<ReturnType<typeof usableCredentialRow>> = null;
+      if (item.credentialId !== undefined && item.credentialId !== null && item.credentialId !== "") {
+        if (typeof item.credentialId !== "string") {
+          throw new ValidationError("Invalid API key id", "brain.invalid");
+        }
+        credRow = await usableCredentialRow(db, orgId, item.credentialId);
+        if (!credRow) {
+          throw new ValidationError("API key not found", "brain.invalid");
+        }
+      }
+      const inferredModelProv = !isAutoModel(rawModel) ? modelProvider(rawModel) : null;
+      let provider: string | null = null;
+      if (item.provider !== undefined && item.provider !== null && item.provider !== "") {
+        if (!isProviderId(item.provider)) {
+          throw new ValidationError("Unknown AI provider", "brain.invalid");
+        }
+        provider = item.provider;
+      } else {
+        provider = inferredModelProv ?? credRow?.provider ?? null;
+      }
+      if (!provider || !isProviderId(provider)) {
+        throw new ValidationError("Choose an AI provider", "brain.invalid");
+      }
+      if (credRow && credRow.provider !== provider) {
+        throw new ValidationError("Key belongs to another provider", "brain.invalid");
+      }
+      if (!isAutoModel(rawModel)) {
+        if (inferredModelProv !== provider) {
+          throw new ValidationError("Model belongs to another provider", "brain.invalid_model");
+        }
+        const parsedCustom = parseCustomModel(rawModel);
+        if (parsedCustom) {
+          if (credRow && credRow.id !== parsedCustom.credentialId) {
+            throw new ValidationError("Custom model key mismatch", "brain.invalid_model");
+          }
+          const customCred = credRow ?? (await usableCredentialRow(db, orgId, parsedCustom.credentialId));
+          if (!customCred || customCred.provider !== "custom") {
+            throw new ValidationError("Custom endpoint key not found", "brain.invalid_model");
+          }
+          credRow = customCred;
+          await loadEndpointModels(db, orgId);
+        }
+        const info = await modelInfoFor(db, rawModel, orgId);
+        if (!info && !parsedCustom && provider !== "openrouter") {
+          throw new ValidationError("Unknown AI model", "brain.invalid_model");
+        }
+      }
+      const row: NormalizedFallbackRow = {
+        kind: "api",
+        provider,
+        credentialId: credRow?.id ?? null,
+        machineId: null,
+        machineAccountId: null,
+        model: isAutoModel(rawModel) ? AUTO_MODEL : rawModel,
+        effort,
+      };
+      const k = slotKey(row);
+      if (seen.has(k)) {
+        throw new ValidationError("Duplicate AI provider or plan in fallback list", "brain.fallback_duplicate");
+      }
+      seen.add(k);
+      normalized.push(row);
+      continue;
+    }
+
+    if (typeof item.machineId !== "string" || !item.machineId) {
+      throw new ValidationError("Choose a computer for this plan fallback", "brain.no_computer");
+    }
+    const comp = await getMachine(db, orgId, item.machineId);
+    if (!comp || comp.deletedAt) {
+      throw new ValidationError("Computer not found", "brain.invalid");
+    }
+    if (comp.executors?.mode === "system") {
+      throw new ValidationError(
+        "Single-user mode computers cannot be used in a fallback chain",
+        "brain.fallback_system_mode",
+      );
+    }
+    if (
+      !primaryContext.admin &&
+      comp.kind === "connected" &&
+      comp.pairedByUserId !== userId &&
+      !mayBeHomeFor(comp, userId, false)
+    ) {
+      throw new ForbiddenError("You can only use computers you connected", "agent.not_owner");
+    }
+    let accountId: string | null = null;
+    if (item.machineAccountId !== undefined && item.machineAccountId !== null && item.machineAccountId !== "") {
+      if (typeof item.machineAccountId !== "string") {
+        throw new ValidationError("Invalid plan account id", "account.invalid");
+      }
+      const [acc] = await db
+        .select()
+        .from(schema.machineAccounts)
+        .where(
+          and(
+            eq(schema.machineAccounts.orgId, orgId),
+            eq(schema.machineAccounts.machineId, comp.id),
+            eq(schema.machineAccounts.id, item.machineAccountId),
+          ),
+        );
+      if (!acc || acc.kind !== item.kind) {
+        throw new ValidationError("Account not found on this computer", "account.invalid");
+      }
+      if (
+        !primaryContext.rightHand &&
+        agent.ownerUserId &&
+        acc.createdBy &&
+        acc.createdBy !== agent.ownerUserId &&
+        acc.serves !== "everyone"
+      ) {
+        throw new ForbiddenError("This plan serves only its owner", "account.not_owner");
+      }
+      accountId = acc.id;
+    }
+    const normalizedModel =
+      item.model !== undefined && item.model !== null && item.model !== ""
+        ? normalizeBrainModel(item.kind, item.model, null)
+        : null;
+    const row: NormalizedFallbackRow = {
+      kind: item.kind,
+      provider: null,
+      credentialId: null,
+      machineId: comp.id,
+      machineAccountId: accountId,
+      model: normalizedModel,
+      effort,
+    };
+    const k = slotKey(row);
+    if (seen.has(k)) {
+      throw new ValidationError("Duplicate AI provider or plan in fallback list", "brain.fallback_duplicate");
+    }
+    seen.add(k);
+    normalized.push(row);
+  }
+  return normalized;
+}
+
+function fallbacksEqual(existing: readonly AgentFallbackSlot[], next: readonly NormalizedFallbackRow[]): boolean {
+  if (existing.length !== next.length) return false;
+  return existing.every((a, i) => {
+    const b = next[i]!;
+    return (
+      a.kind === b.kind &&
+      a.provider === b.provider &&
+      a.credentialId === b.credentialId &&
+      a.machineId === b.machineId &&
+      a.machineAccountId === b.machineAccountId &&
+      a.model === b.model &&
+      a.effort === b.effort
+    );
+  });
+}
+
 /** `GET …/agents/{id}/brain`: the choice, the computer and what it can offer. */
 export async function getAgentBrain(
   deps: BrainDeps,
@@ -966,18 +1358,19 @@ export async function getAgentBrain(
   const agent = await settingsAgent(deps.db, access.agent, userId);
   const machineLook = agentMachine(deps.db, orgId, agent.machineId);
   const { providerCredentials } = schema;
-  const [machine, machines, accounts, keys] = await Promise.all([
+  const [machine, machines, accounts, keys, fallbacks] = await Promise.all([
     machineLook,
     candidateMachines(deps.db, userId, orgId, admin, agent.machineId),
     machineLook.then((m) => brainAccounts(deps.db, userId, orgId, agent, m)),
     deps.db
-      .select({ id: providerCredentials.id, provider: providerCredentials.provider })
+      .select({ id: providerCredentials.id, provider: providerCredentials.provider, label: providerCredentials.label })
       .from(providerCredentials)
       .where(and(eq(providerCredentials.orgId, orgId), isNull(providerCredentials.revokedAt))),
+    loadFallbackViews(deps.db, orgId, agent.id),
   ]);
   const lacked = lackedModelsOf(orgId, keys);
   return {
-    ...view(agent, machine, machines, accounts, userId),
+    ...view(agent, machine, machines, accounts, userId, fallbacks),
     keys,
     ...(lacked.length ? { lackedModels: lacked } : {}),
     ...(access.scope ? { workspaceAi: await workspaceAi(deps.db, access.agent, userId) } : {}),
@@ -1025,6 +1418,10 @@ export interface AgentBrainInput {
   moveAccount?: unknown;
   /** "Só esta conta" (ADR 0041 §6). Omitted = keep it. */
   accountPinned?: unknown;
+  /** Per-agent multi-LLM fallback mode (`inherit` | `custom` | `pinned`). Omitted = keep it. */
+  fallbackMode?: unknown;
+  /** Ordered per-agent multi-LLM fallback slots (`#2..#8`). Omitted = keep existing list. */
+  fallbacks?: unknown;
   /** `low`…`max`, `auto` (picked per run), or null for the CLI's default. Omitted = keep it. */
   effort?: unknown;
   /** `standard` or `fast`, kept through any change of brain, account or model. Omitted = keep it. */
@@ -1087,7 +1484,21 @@ export async function setAgentBrain(
   if (input.accountPinned !== undefined && typeof input.accountPinned !== "boolean") {
     throw new ValidationError("accountPinned is on or off", "brain.invalid");
   }
-  const pinned = (input.accountPinned as boolean | undefined) ?? agent.brainAccountPinned;
+  if (input.fallbackMode !== undefined && !isAgentFallbackMode(input.fallbackMode)) {
+    throw new ValidationError("Choose inherit, custom or pinned", "brain.invalid");
+  }
+  const currentFallbackMode = effectiveFallbackMode(agent);
+  const nextFallbackMode: AgentFallbackMode =
+    input.fallbackMode !== undefined
+      ? (input.fallbackMode as AgentFallbackMode)
+      : input.accountPinned !== undefined
+        ? input.accountPinned
+          ? "pinned"
+          : currentFallbackMode === "pinned"
+            ? "inherit"
+            : currentFallbackMode
+        : currentFallbackMode;
+  const pinned = nextFallbackMode === "pinned";
   const brain = (input.brain as BrainKind | undefined) ?? from;
   const changed = brain !== from;
   const [machine, machines] = await Promise.all([
@@ -1197,6 +1608,22 @@ export async function setAgentBrain(
       );
   }
   const accounts = await brainAccounts(deps.db, userId, orgId, agent, machine);
+  const existingFallbacks = input.fallbacks !== undefined ? await loadAgentFallbacks(deps.db, orgId, agentId) : null;
+  const normalizedFallbacks =
+    input.fallbacks !== undefined
+      ? await validateAndNormalizeFallbacks(deps.db, userId, orgId, agent, input.fallbacks, {
+          brain,
+          account,
+          model,
+          admin,
+          rightHand,
+        })
+      : null;
+  const fallbacksChanged =
+    normalizedFallbacks !== null &&
+    existingFallbacks !== null &&
+    !fallbacksEqual(existingFallbacks, normalizedFallbacks);
+  const fallbackModeChanged = nextFallbackMode !== currentFallbackMode;
   const thinks =
     changed ||
     model !== agent.brainModel ||
@@ -1205,10 +1632,12 @@ export async function setAgentBrain(
     speed !== agent.brainSpeed ||
     contextTokens !== agent.contextTokens ||
     planForOthers !== agent.planForOthers ||
-    pinned !== agent.brainAccountPinned;
+    pinned !== agent.brainAccountPinned ||
+    fallbackModeChanged ||
+    fallbacksChanged;
   if (!thinks && !audience) {
     options.onResult?.({ changed: false, machineRelevant: false });
-    return view(agent, machine, machines, accounts, userId);
+    return view(agent, machine, machines, accounts, userId, await loadFallbackViews(deps.db, orgId, agentId));
   }
   // Model/effort/speed-only edits apply via live setters on the next turn without churning runners (doug-0093).
   const machineRelevant =
@@ -1259,6 +1688,7 @@ export async function setAgentBrain(
         brainAccountId: account,
         brainAccountLentBy: lentBy,
         brainAccountPinned: pinned,
+        fallbackMode: nextFallbackMode,
         brainEffort: effort,
         brainSpeed: speed,
         contextTokens,
@@ -1304,6 +1734,27 @@ export async function setAgentBrain(
       }
     } else if (row && changed) opened = await planOpened(tx, orgId, userId, row, planFrom, audienceOf(row));
     if (opened) options.onPlanOpened?.();
+    if (normalizedFallbacks !== null) {
+      await tx
+        .delete(schema.agentAiFallbacks)
+        .where(and(eq(schema.agentAiFallbacks.orgId, orgId), eq(schema.agentAiFallbacks.agentId, agentId)));
+      if (normalizedFallbacks.length > 0) {
+        await tx.insert(schema.agentAiFallbacks).values(
+          normalizedFallbacks.map((s, position) => ({
+            orgId,
+            agentId,
+            position,
+            kind: s.kind,
+            provider: s.provider,
+            credentialId: s.credentialId,
+            machineId: s.machineId,
+            machineAccountId: s.machineAccountId,
+            model: s.model,
+            effort: s.effort,
+          })),
+        );
+      }
+    }
     return { row, released };
   });
   caches.agents.delete(`${orgId}:${agentId}`);
@@ -1332,8 +1783,22 @@ export async function setAgentBrain(
           speed: agent.brainSpeed,
           contextTokens: agent.contextTokens,
           accountPinned: agent.brainAccountPinned,
+          ...(fallbackModeChanged || fallbacksChanged
+            ? { fallbackMode: currentFallbackMode, fallbacksCount: existingFallbacks?.length }
+            : {}),
         },
-        to: { brain, model, account, effort, speed, contextTokens, accountPinned: pinned },
+        to: {
+          brain,
+          model,
+          account,
+          effort,
+          speed,
+          contextTokens,
+          accountPinned: pinned,
+          ...(fallbackModeChanged || fallbacksChanged
+            ? { fallbackMode: nextFallbackMode, fallbacksCount: normalizedFallbacks?.length }
+            : {}),
+        },
         ...(rightHand ? { planForOthers: { from: agent.planForOthers, to: planForOthers } } : {}),
         ...options.audit,
       },
@@ -1364,6 +1829,7 @@ export async function setAgentBrain(
     brainAccountId: account,
     brainAccountLentBy: lentBy,
     brainAccountPinned: pinned,
+    fallbackMode: nextFallbackMode,
     brainEffort: effort,
     brainSpeed: speed,
     contextTokens,
@@ -1380,7 +1846,9 @@ export async function setAgentBrain(
     changed ||
     model !== agent.brainModel ||
     account !== agent.brainAccountId ||
-    pinned !== agent.brainAccountPinned
+    pinned !== agent.brainAccountPinned ||
+    fallbackModeChanged ||
+    fallbacksChanged
   ) {
     await wakeAgentsBrainWaits(deps, orgId, [agentId]);
     await wakeParkedOnAiChange(deps.db, orgId, [agentId]);
@@ -1389,12 +1857,14 @@ export async function setAgentBrain(
   // The right hand's row is on no computer: shown as its settings see it again.
   const shown = rightHand ? await settingsAgent(deps.db, saved, userId) : saved;
   const shownMachine = shown.machineId === machine?.id ? machine : await agentMachine(deps.db, orgId, shown.machineId);
-  const fresh =
+  const [fresh, fallbackViews] = await Promise.all([
     account !== agent.brainAccountId || shownMachine !== machine
-      ? await brainAccounts(deps.db, userId, orgId, shown, shownMachine)
-      : accounts;
+      ? brainAccounts(deps.db, userId, orgId, shown, shownMachine)
+      : accounts,
+    loadFallbackViews(deps.db, orgId, agentId),
+  ]);
   options.onResult?.({ changed: true, machineRelevant });
-  return view(shown, shownMachine, machines, fresh, userId);
+  return view(shown, shownMachine, machines, fresh, userId, fallbackViews);
 }
 
 /**
@@ -1902,6 +2372,10 @@ export interface AgentBrainSummary {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from (`agentBrainLines`), whose logo the app shows. */
   maker?: string;
+  /** Per-agent multi-LLM fallback mode when customized (`custom` or `pinned`). */
+  fallbackMode?: AgentFallbackMode;
+  /** Number of configured custom fallback slots (`#2..#8`) when > 0. */
+  fallbackCount?: number;
 }
 
 /**
@@ -1937,6 +2411,8 @@ export async function agentBrainSummaries(
     machineId: string | null;
     ownerUserId: string | null;
     brainAccountId?: string | null;
+    brainAccountPinned?: boolean | null;
+    fallbackMode?: string | null;
     brainSpeed?: string;
     builtin?: string | null;
   })[],
@@ -1950,7 +2426,7 @@ export async function agentBrainSummaries(
       agents.filter((a) => brainOf(a.brain) !== "model" && a.brainAccountId).map((a) => a.brainAccountId as string),
     ),
   ];
-  const [membership, machines, accounts] = await Promise.all([
+  const [membership, machines, accounts, fallbacksByAgent] = await Promise.all([
     computerIds.length ? getMembership(db, viewerId, orgId) : Promise.resolve(null),
     computerIds.length
       ? db
@@ -1975,6 +2451,11 @@ export async function agentBrainSummaries(
           .from(schema.machineAccounts)
           .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
       : Promise.resolve([]),
+    loadAgentFallbacksBatch(
+      db,
+      orgId,
+      agents.map((a) => a.id),
+    ),
   ]);
   const live = new Map(machines.filter((m) => !m.deletedAt).map((m) => [m.id, m]));
   const accountById = new Map(accounts.map((r) => [r.id, r]));
@@ -1998,6 +2479,8 @@ export async function agentBrainSummaries(
           }
         : null;
     const plan = row ? { account: row.label, usage: row.usage ?? undefined } : own;
+    const mode = effectiveFallbackMode(a);
+    const fbCount = fallbacksByAgent.get(a.id)?.length ?? 0;
     out.set(a.id, {
       kind,
       // On Automático it says so, never the model it maps to there (a coding plan's own default, doug-0122).
@@ -2011,6 +2494,8 @@ export async function agentBrainSummaries(
       speedFits({ kind, provider: row?.provider, model: a.brainModel })
         ? { speed: "fast" as const }
         : {}),
+      ...(mode !== "inherit" ? { fallbackMode: mode } : {}),
+      ...(fbCount > 0 ? { fallbackCount: fbCount } : {}),
     });
   }
   return out;

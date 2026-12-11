@@ -34,6 +34,7 @@ import {
   type ModelMessage,
   type ModelResult,
   modelInfo,
+  modelProvider,
   PROVIDERS,
   ProviderError,
   type StopReason,
@@ -112,6 +113,15 @@ import {
   planPreTurnCompaction,
   saveBrainSessionBudget,
 } from "./brains/compaction";
+import {
+  adaptMessagesForProvider,
+  effectiveFallbackMode,
+  loadAgentFallbacks,
+  pickCustomSlot,
+  primarySlotKey,
+  resolveApiSlotTarget,
+  slotKey,
+} from "./brains/fallback-chain";
 import { ModelBrain } from "./brains/model";
 import type { ComputerTurn } from "./brains/prompt";
 import {
@@ -126,6 +136,7 @@ import {
   chainStandIn,
   clearProviderFailure,
   computerBrainUnavailable,
+  customFallbackHealth,
   forgetModelLimit,
   forgetPlanLimit,
   type ModelScope,
@@ -969,6 +980,10 @@ export interface Transcript {
   houseStandInRefused?: true;
   /** Account or API model keys already failed over from in this turn (max 1 failover per pair, ADR doug-0094). */
   failoverTried?: string[];
+  /** Custom fallback slot keys (`#2..#8`) already failed over from in this run (`docs/adr/doug-0170-agent-fallback-chain.md`). */
+  customFallbackTried?: string[];
+  /** Active custom fallback slot key in this run so multi-step tool turns stay on the chosen fallback. */
+  activeFallbackSlotKey?: string;
   /** Its "Automático" model had no quota or wasn't offered: its provider's other models stand in (docs/adr/doug-0122). */
   modelSwap?: true;
   /** The fixed model this run found the key can't answer with: the reply of another says so (`meta.modelStandIn`). */
@@ -3477,7 +3492,8 @@ async function executeRunInner(
     const chosen =
       !anothers &&
       ((!isAutoModel(agent.model) && thinker.model === agent.model) ||
-        Boolean(agent.backupModels?.some((b) => b.model?.trim() === thinker.model)));
+        Boolean(agent.backupModels?.some((b) => b.model?.trim() === thinker.model)) ||
+        Boolean(t.activeFallbackSlotKey));
     const words = outageNote(error, plan.account, BRAIN_NAMES[brain], chosen ? thinker.model : null);
     if (words.bodyCode.startsWith("provider_wait_daily_quota")) {
       const until = words.bodyParams?.until;
@@ -3995,7 +4011,7 @@ async function executeRunInner(
   const moved = transcript.accountMove;
   if (moved && brainPlan.kind !== "model" && brainPlan.session) {
     const there =
-      brainPlan.account?.id === moved.from && !agent.brainAccountPinned
+      brainPlan.account?.id === moved.from && effectiveFallbackMode(agent) === "inherit"
         ? await movedAccountPlan(
             deps,
             await planAgent(),
@@ -4051,10 +4067,25 @@ async function executeRunInner(
   // "Automático": the model and effort this run thinks with, the same decision mapped onto its brain (the
   // brain itself never changes). A resumed run keeps its choice; a run that couldn't ask is medium/medium.
   /** The agent as this run's model brain sees it: its `auto` model replaced by the one chosen. */
+  const fallbackMode = effectiveFallbackMode(agent);
   let thinker: Agent = agent;
+  if (brainPlan.kind === "model" && brainPlan.customSlot) {
+    thinker = {
+      ...agent,
+      brain: "model",
+      model: brainPlan.customSlot.model,
+      credentialId: brainPlan.customSlot.credentialId,
+    };
+    transcript.activeFallbackSlotKey = brainPlan.customSlot.key;
+    transcript.failedOver = true;
+    if (brainPlan.customSlot.from !== "model") onDemandForOtherBrain(transcript);
+  } else if (brainPlan.customSlotKey) {
+    transcript.activeFallbackSlotKey = brainPlan.customSlotKey;
+    transcript.failedOver = true;
+  }
   /** The computer brain's model is "Automático": a model of its plan the key can't use gives way (`autoPlanModel`). */
   const autoBrain = brainPlan.kind !== "model" && isAutoModel(brainPlan.model);
-  if (needsAutoChoice(agent, brainPlan)) {
+  if (!brainPlan.customSlot && needsAutoChoice(agent, brainPlan)) {
     const t = transcript;
     const kept = t.autoModel;
     // docs/adr/doug-0093-stable-cli-session.md: computer/plan brains keep a fixed model per agent instead of calling
@@ -4123,7 +4154,7 @@ async function executeRunInner(
     } else delete transcript.house;
   }
   // A fixed model this key was just refused outright goes straight to the one that stands in (docs/adr/doug-0122).
-  if (brainPlan.kind === "model" && !isAutoModel(agent.model) && !agent.brainAccountPinned && !transcript.house) {
+  if (brainPlan.kind === "model" && !isAutoModel(agent.model) && fallbackMode === "inherit" && !transcript.house) {
     const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
     if (modelLacked(keyOf(thinker.model))) {
       const model = unspentModel(thinker.model, keyOf, (key) => providerFailureHeld(key) !== null);
@@ -4486,7 +4517,7 @@ async function executeRunInner(
     const t = transcript as Transcript;
     const home = plan.account;
     if (plan.kind === "model" || !home || t.spill) return null;
-    if (agent.brainAccountPinned) return null;
+    if (fallbackMode !== "inherit") return null;
     // A turn the plan cut after it worked moves only from where it was cut, told what it already did (`cut`, ADR
     // doug-0003 §2): a later look before a turn leaves it on its account.
     if (!options.cut && turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause))
@@ -4696,13 +4727,181 @@ async function executeRunInner(
   };
 
   /**
+   * Fails over within the agent's ordered `agent_ai_fallbacks` list when `fallbackMode === "custom"`,
+   * supporting all transitions (`API -> API`, `Plan -> Plan`, `Plan -> API`, `API -> Plan`) while preserving
+   * completed conversation history and adapting tool/thinking/image blocks across providers.
+   */
+  const tryCustomFailover = async (
+    cause: TurnFailureCause,
+    opts: { cut?: true; quiet?: boolean } = {},
+  ): Promise<boolean> => {
+    const t = transcript as Transcript;
+    if (fallbackMode !== "custom" || plan.missionId) return false;
+    const triedSet = new Set(t.customFallbackTried ?? []);
+    triedSet.add(primarySlotKey(agent));
+    if (t.activeFallbackSlotKey) triedSet.add(t.activeFallbackSlotKey);
+    if (plan.kind === "model") {
+      const curProv = modelProvider(thinker.model);
+      if (curProv) {
+        triedSet.add(
+          slotKey({
+            kind: "api",
+            provider: curProv,
+            credentialId: thinker.credentialId ?? null,
+            model: thinker.model,
+          }),
+        );
+      }
+    } else {
+      triedSet.add(
+        slotKey({
+          kind: plan.kind,
+          machineId: plan.session?.machineId ?? agent.machineId ?? null,
+          machineAccountId: plan.account?.id ?? null,
+          model: plan.model ?? null,
+        }),
+      );
+    }
+
+    const slots = await loadAgentFallbacks(db, run.orgId, agent.id);
+    if (slots.length === 0) {
+      t.customFallbackTried = [...triedSet];
+      return false;
+    }
+    const promptCharsCount =
+      t.system.reduce((n, b) => n + b.text.length, 0) +
+      t.messages.reduce(
+        (n, m) =>
+          n +
+          (typeof m.content === "string"
+            ? m.content.length
+            : m.content.reduce(
+                (s, b) => s + (b.type === "text" ? b.text.length : b.type === "tool_result" ? b.content.length : 120),
+                0,
+              )),
+        0,
+      );
+    const actingUserId = isRightHand(agent) ? await rightHandPerson(db, agent, run) : agent.ownerUserId;
+    const nextSlot = await pickCustomSlot(
+      { db, gateway: deps.gateway, machines: deps.machines, health: customFallbackHealth },
+      agent,
+      slots,
+      {
+        tried: triedSet,
+        now: Date.now(),
+        tier: t.autoModel?.tier,
+        actingUserId,
+        promptChars: promptCharsCount,
+      },
+    );
+    if (!nextSlot) {
+      t.customFallbackTried = [...triedSet];
+      return false;
+    }
+
+    const fromKind = plan.kind;
+    const fromModel = fromKind === "model" ? thinker.model : (plan.model ?? fromKind);
+    const fromProvider = fromKind === "model" ? modelProvider(thinker.model) : null;
+    t.customFallbackTried = [...triedSet];
+    t.activeFallbackSlotKey = nextSlot.key;
+    t.failedOver = true;
+
+    if (nextSlot.kind === "api") {
+      if (fromKind !== "model") await leaveLine();
+      if (opts.cut && t.interruptedTurn) {
+        appendUserText(t, interruptedTurnPrompt(t.interruptedTurn));
+      }
+      t.messages = adaptMessagesForProvider(t.messages, fromProvider ?? null, nextSlot.provider, nextSlot.model);
+      thinker = {
+        ...agent,
+        brain: "model",
+        model: nextSlot.model,
+        credentialId: nextSlot.credentialId,
+      };
+      const nextEffort = nextSlot.effort ?? (isAutoModel(agent.model) ? t.autoModel?.effort : undefined);
+      plan = {
+        kind: "model",
+        ...(plan.missionId ? { missionId: plan.missionId } : {}),
+        ...(nextEffort ? { effort: nextEffort } : {}),
+      };
+      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      onDemandForOtherBrain(t);
+      if (run.brain !== "model") {
+        await recordRunBrain(db, run.id, "model");
+        run = { ...run, brain: "model" };
+      }
+      await saveTranscript(db, t);
+      later(() =>
+        addRunStep(db, run, "context", {
+          customFallback: { from: fromModel, to: nextSlot.model, kind: "api", slot: nextSlot.key, cause },
+        }),
+      );
+      return true;
+    }
+
+    if (!triggerText) {
+      triggerText = (await getMessage(db, run.orgId, run.triggerMessageId))?.body ?? "";
+    }
+    const freshId = Bun.randomUUIDv7();
+    const oldSessionId = plan.session?.id;
+    await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+    if (agent.cliSession === true && oldSessionId && fromKind !== "model") {
+      await replaceBoundSession(db, run.orgId, agent.id, oldSessionId, freshId, {
+        machineId: nextSlot.machineId,
+        accountId: nextSlot.account?.id ?? null,
+      });
+    }
+    const slotEffort = nextSlot.effort ?? brainEffortFor(agent, nextSlot.kind);
+    plan = {
+      kind: nextSlot.kind,
+      ...(nextSlot.model ? { model: nextSlot.model } : {}),
+      ...(nextSlot.account ? { account: nextSlot.account } : {}),
+      ...(nextSlot.usage ? { usage: nextSlot.usage } : {}),
+      ...(slotEffort ? { effort: slotEffort } : {}),
+      session: {
+        id: freshId,
+        resume: false,
+        machineId: nextSlot.machineId,
+        cwd: "",
+      },
+    };
+    brain = createBrain(deps, thinker, run, nextSlot.kind, turnToken, () => transcript as Transcript);
+    if (nextSlot.kind !== "claude_code") onDemandForOtherBrain(t);
+    if (run.brain !== nextSlot.kind) {
+      await recordRunBrain(db, run.id, nextSlot.kind);
+      run = { ...run, brain: nextSlot.kind };
+    }
+    if (opts.cut && t.interruptedTurn) {
+      notedFor = freshId;
+      delete t.freshSession;
+    } else {
+      t.freshSession = freshId;
+      await noteMoved();
+    }
+    await saveTranscript(db, t);
+    later(() =>
+      addRunStep(db, run, "context", {
+        customFallback: {
+          from: fromModel,
+          to: nextSlot.account?.label ?? nextSlot.model ?? nextSlot.kind,
+          kind: nextSlot.kind,
+          slot: nextSlot.key,
+          cause,
+        },
+      }),
+    );
+    return true;
+  };
+
+  /**
    * Fails over a model-brain turn to the next eligible entry in `agent.backupModels` (or house AI for the right hand)
    * through the Model Gateway, preserving completed `tool_use`/`tool_result` pairs in `transcript.messages`
-   * (ADR doug-0094). Never switches when `brainAccountPinned` is true.
+   * (ADR doug-0094). In `custom` mode, follows `agent_ai_fallbacks` strictly; never switches in `pinned` mode.
    */
   const failoverModelBrain = async (cause: TurnFailureCause): Promise<boolean> => {
     const t = transcript as Transcript;
-    if (plan.kind !== "model" || agent.brainAccountPinned) return false;
+    if (plan.kind !== "model" || fallbackMode === "pinned") return false;
+    if (fallbackMode === "custom") return tryCustomFailover(cause);
     const currentKey = apiFailureKey(run.orgId, thinker.credentialId, thinker.model);
     const triedKeys = new Set(t.failoverTried ?? []);
     // A model that failed before for a passing reason and now has no quota still gives way: its siblings were never asked.
@@ -4710,13 +4909,39 @@ async function executeRunInner(
     triedKeys.add(currentKey);
     t.failoverTried = [...triedKeys];
 
+    const primaryProvider = modelProvider(agent.model);
     const backups = Array.isArray(agent.backupModels) ? agent.backupModels.slice(0, 8) : [];
     const now = Date.now();
     const candidates: Array<{ model: string; credentialId: string | null; house?: true; again?: true }> = [];
     for (const entry of backups) {
       if (!entry || typeof entry.model !== "string" || !entry.model.trim()) continue;
-      const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
-      candidates.push({ model: entry.model.trim(), credentialId: credId });
+      const rawModel = entry.model.trim();
+      const entryProvider = modelProvider(rawModel);
+      const sameProvider = entryProvider !== null && entryProvider === primaryProvider;
+      const credId =
+        entry.credentialId === undefined
+          ? sameProvider
+            ? (agent.credentialId ?? null)
+            : null
+          : (entry.credentialId ?? null);
+      if (isAutoModel(rawModel)) {
+        const provider =
+          entryProvider ??
+          (
+            await autoLine(db, { orgId: run.orgId, credentialId: credId }).catch(() => ({
+              provider: "anthropic" as const,
+            }))
+          ).provider;
+        const resolved = await resolveApiSlotTarget(
+          db,
+          run.orgId,
+          { position: 0, kind: "api", provider, credentialId: credId, model: rawModel, effort: null },
+          t.autoModel?.tier ?? "medium",
+        );
+        if (resolved) candidates.push({ model: resolved.model, credentialId: resolved.credentialId });
+      } else {
+        candidates.push({ model: rawModel, credentialId: credId });
+      }
     }
     // The model gives way (`modelSwap`): its provider's other models, on the same key (docs/adr/doug-0122). That is
     // "Automático" out of quota or not offered a model, and a fixed model only when the key can't answer with it at all.
@@ -4751,16 +4976,10 @@ async function executeRunInner(
         ? houseThinker(thinker)
         : { ...thinker, brain: "model", model: cand.model, credentialId: cand.credentialId };
       if (!(await deps.gateway.hasModelCredential(candidateThinker).catch(() => false))) continue;
-      // Preserve completed tool_use/tool_result pairs; trim only a dangling unanswered assistant tool_use block if any.
-      const last = t.messages.at(-1);
-      if (
-        last?.role === "assistant" &&
-        Array.isArray(last.content) &&
-        last.content.some((b) => b.type === "tool_use")
-      ) {
-        t.messages.pop();
-      }
       const prevModel = thinker.model;
+      const prevProvider = modelProvider(prevModel);
+      const nextProvider = modelProvider(cand.model) ?? prevProvider ?? "anthropic";
+      t.messages = adaptMessagesForProvider(t.messages, prevProvider ?? null, nextProvider, cand.model);
       thinker = candidateThinker;
       if (cand.house) t.house = true;
       t.failedOver = true;
@@ -4823,6 +5042,24 @@ async function executeRunInner(
     const from = plan.kind;
     if (from === "model") return "no";
     const t = transcript as Transcript;
+    if (
+      fallbackMode === "custom" &&
+      u.code !== "busy" &&
+      !turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause)
+    ) {
+      const customCause: TurnFailureCause =
+        u.code === "plan_limit"
+          ? "usage_limit"
+          : u.code === "not_logged_in"
+            ? "authentication"
+            : (u.cause ??
+              (PRE_WORK_FAILOVER_CAUSES.has(u.code as TurnFailureCause)
+                ? (u.code as TurnFailureCause)
+                : "provider_unavailable"));
+      if (await tryCustomFailover(customCause)) {
+        return plan.kind === "model" ? "fallback" : "moved";
+      }
+    }
     // The account's limit (not one model's) or any pre-work failover cause (auth, 5xx, network, timeout, rate limit):
     // try the next account in order (including cross-brain in `use_order`) before failing or parking (ADR doug-0094).
     const moveCause: "limit" | TurnFailureCause | null =
@@ -4857,6 +5094,7 @@ async function executeRunInner(
     // so its own API model answers this run, quietly, as its stored setup says. Not after the turn worked there (its
     // session is where the work is), not twice, and only with a key for that model.
     if (
+      fallbackMode === "inherit" &&
       agent.labFrom &&
       !isRightHand(agent) &&
       u.code !== "busy" &&
@@ -4904,6 +5142,7 @@ async function executeRunInner(
     // one line saying so), else house AI (ADR doug-0047). Workspace key refusal still allows house AI (ADR doug-0094).
     const allStandInsRefused = Boolean(t.standInRefused || (t.keyStandInRefused && t.houseStandInRefused));
     const rightHandKey =
+      fallbackMode === "inherit" &&
       isRightHand(agent) &&
       u.code !== "busy" &&
       // Its CLI killed for tools of its own: the turn stops there, nothing takes it over.
@@ -5791,7 +6030,7 @@ async function executeRunInner(
     // Its owner's stand-in order has an account with room (ADR doug-0003, addendum 2026-11-14): it goes on there at
     // once, quietly, instead of waiting for this plan's reset (the resume picks it).
     const handOver =
-      !budget && !scope && machineId && !plan.missionId && !agent.brainAccountPinned
+      !budget && !scope && machineId && !plan.missionId && fallbackMode === "inherit"
         ? await chainStandIn(
             db,
             run.orgId,
@@ -6061,6 +6300,22 @@ async function executeRunInner(
     await publishChannelEvent(deps.pubsub, event("waiting_input", undefined, undefined, undefined, usage));
     await finished("waiting_input", undefined, undefined, undefined, undefined, usage);
   };
+
+  // Proactive primary API cooldown / missing-credential skip in custom mode before turn 1 (Bug #4).
+  if (
+    plan.kind === "model" &&
+    !brainPlan.customSlot &&
+    fallbackMode === "custom" &&
+    !transcript.house &&
+    !plan.missionId
+  ) {
+    const primaryKey = apiFailureKey(run.orgId, thinker.credentialId, thinker.model);
+    const held = providerFailureHeld(primaryKey) !== null || modelSpent(primaryKey);
+    const usable = !held && (await deps.gateway.hasModelCredential(thinker).catch(() => false));
+    if (held || !usable) {
+      await tryCustomFailover("provider_unavailable", { quiet: true });
+    }
+  }
 
   if (plan.unavailable) {
     // A run back from waiting for its computer has waited for it already, unless the computer fell asleep since.
@@ -6534,6 +6789,7 @@ async function executeRunInner(
         let askOn = roomMachine;
         // Spill-over: behind others, or refused for room before, a person's first turn may think on another computer.
         const to =
+          fallbackMode === "inherit" &&
           (behind || transcript.roomWaitSince !== undefined) &&
           personWaiting &&
           run.turns === 0 &&
@@ -7394,13 +7650,20 @@ async function executeRunInner(
             if (!refusal.scope) {
               const before = nextPrompt;
               nextPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
-              const moved = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined, {
-                cut: true,
-                allowCrossBrain: true,
-              });
-              if (moved?.plan) {
-                await saveTranscript(db, transcript);
-                continue;
+              if (fallbackMode === "custom") {
+                if (await tryCustomFailover("usage_limit", { cut: true })) {
+                  await saveTranscript(db, transcript);
+                  continue;
+                }
+              } else {
+                const moved = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined, {
+                  cut: true,
+                  allowCrossBrain: true,
+                });
+                if (moved?.plan) {
+                  await saveTranscript(db, transcript);
+                  continue;
+                }
               }
               nextPrompt = before;
             }
@@ -7443,7 +7706,7 @@ async function executeRunInner(
           if (workedAfter && !killed) {
             // Post-work failover for eligible provider failures (ADR doug-0094): carry structured work steps to the
             // next account (same-CLI or cross-brain in `use_order`), or for the Doug to workspace key / house AI.
-            if (CONTINUE_AFTER_WORK_CAUSES.has(turnCause) && !agent.brainAccountPinned && !plan.missionId) {
+            if (CONTINUE_AFTER_WORK_CAUSES.has(turnCause) && fallbackMode !== "pinned" && !plan.missionId) {
               const prev = transcript.interruptedTurn;
               const steps = await capturedStepsSince(db, run.orgId, run.id, turnStepSeq, executedNow);
               transcript.interruptedTurn = {
@@ -7459,58 +7722,65 @@ async function executeRunInner(
               const before = nextPrompt;
               const handoffPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
               nextPrompt = handoffPrompt;
-              const moved = await moveToNextAccount(turnCause, (await longNow()) ? underTheLine : undefined, {
-                cut: true,
-                allowCrossBrain: true,
-              });
-              if (moved?.plan) {
-                await saveTranscript(db, transcript);
-                continue;
-              }
-              // For the Doug only: when no computer account can continue, fall back to workspace key / house AI
-              // carrying the work-steps handoff so completed actions are never repeated (ADR doug-0047, ADR doug-0094).
-              const allStandInsRefused = Boolean(
-                transcript.standInRefused || (transcript.keyStandInRefused && transcript.houseStandInRefused),
-              );
-              if (isRightHand(agent) && !allStandInsRefused) {
-                const failureCode = error instanceof BrainFailure ? error.code : "brain_failed";
-                const rightHandKey = await rightHandStandIn(
-                  { db, gateway: deps.gateway },
-                  agent,
-                  thinksFor,
-                  failureCode,
-                  {
-                    keyOnly: true,
-                    ...(transcript.keyStandInRefused ? { skipKey: true } : {}),
-                    ...(transcript.houseStandInRefused ? { skipHouse: true } : {}),
-                  },
-                ).catch(() => null);
-                const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
-                if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
-                  thinker = keyThinker;
-                  if (rightHandKey.house) transcript.house = true;
-                  transcript.failedOver = true;
-                  await leaveLine();
-                  standIn = { plan, brain, toolGroups: transcript.toolGroups, loadedGroups: ctx.loadedGroups };
-                  transcript.fallback = {
-                    from: turnPlan.kind,
-                    code: failureCode,
-                    message: error instanceof Error ? error.message : String(error),
-                    quiet: true,
-                  };
-                  const autoEffort = isAutoModel(agent.model) ? transcript.autoModel?.effort : undefined;
-                  plan = { kind: "model", ...(autoEffort ? { effort: autoEffort } : {}) };
-                  brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
-                  onDemandForOtherBrain(transcript);
-                  appendUserText(transcript, handoffPrompt);
+              if (fallbackMode === "custom") {
+                if (await tryCustomFailover(turnCause, { cut: true })) {
                   await saveTranscript(db, transcript);
-                  await recordRunBrain(db, run.id, "model");
-                  run = { ...run, brain: "model" };
-                  await addRunStep(db, run, "context", {
-                    brainFallback: { from: turnPlan.kind, code: failureCode, cause: turnCause },
-                  });
-                  standInUsed = rightHandKey;
                   continue;
+                }
+              } else {
+                const moved = await moveToNextAccount(turnCause, (await longNow()) ? underTheLine : undefined, {
+                  cut: true,
+                  allowCrossBrain: true,
+                });
+                if (moved?.plan) {
+                  await saveTranscript(db, transcript);
+                  continue;
+                }
+                // For the Doug only: when no computer account can continue, fall back to workspace key / house AI
+                // carrying the work-steps handoff so completed actions are never repeated (ADR doug-0047, ADR doug-0094).
+                const allStandInsRefused = Boolean(
+                  transcript.standInRefused || (transcript.keyStandInRefused && transcript.houseStandInRefused),
+                );
+                if (isRightHand(agent) && !allStandInsRefused) {
+                  const failureCode = error instanceof BrainFailure ? error.code : "brain_failed";
+                  const rightHandKey = await rightHandStandIn(
+                    { db, gateway: deps.gateway },
+                    agent,
+                    thinksFor,
+                    failureCode,
+                    {
+                      keyOnly: true,
+                      ...(transcript.keyStandInRefused ? { skipKey: true } : {}),
+                      ...(transcript.houseStandInRefused ? { skipHouse: true } : {}),
+                    },
+                  ).catch(() => null);
+                  const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
+                  if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
+                    thinker = keyThinker;
+                    if (rightHandKey.house) transcript.house = true;
+                    transcript.failedOver = true;
+                    await leaveLine();
+                    standIn = { plan, brain, toolGroups: transcript.toolGroups, loadedGroups: ctx.loadedGroups };
+                    transcript.fallback = {
+                      from: turnPlan.kind,
+                      code: failureCode,
+                      message: error instanceof Error ? error.message : String(error),
+                      quiet: true,
+                    };
+                    const autoEffort = isAutoModel(agent.model) ? transcript.autoModel?.effort : undefined;
+                    plan = { kind: "model", ...(autoEffort ? { effort: autoEffort } : {}) };
+                    brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                    onDemandForOtherBrain(transcript);
+                    appendUserText(transcript, handoffPrompt);
+                    await saveTranscript(db, transcript);
+                    await recordRunBrain(db, run.id, "model");
+                    run = { ...run, brain: "model" };
+                    await addRunStep(db, run, "context", {
+                      brainFallback: { from: turnPlan.kind, code: failureCode, cause: turnCause },
+                    });
+                    standInUsed = rightHandKey;
+                    continue;
+                  }
                 }
               }
               nextPrompt = before;
@@ -7596,14 +7866,15 @@ async function executeRunInner(
           if (error instanceof ProviderError && (error.quota || turnCause === "model_not_found")) {
             noteSpentModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model), error);
             if (isAutoModel(agent.model)) transcript.modelSwap = true;
-            else if (lacks && !agent.brainAccountPinned) {
+            else if (lacks && fallbackMode === "inherit") {
               transcript.modelSwap = true;
               transcript.lackedModel ??= thinker.model;
             }
           } else if (
             error instanceof ProviderError &&
             (turnCause === "provider_unavailable" || error.silent) &&
-            isAutoModel(agent.model)
+            isAutoModel(agent.model) &&
+            fallbackMode === "inherit"
           ) {
             // Overloaded, down or silent past its deadline ("Automático" only): another model of the same key answers
             // now instead of the run waiting it out, and the next runs skip it for a while (docs/adr/doug-0122,
@@ -7620,6 +7891,7 @@ async function executeRunInner(
           // Nothing done or said yet: the run starts again, whole, on a plan of its computer.
           const t = transcript;
           if (
+            fallbackMode === "inherit" &&
             !modelWorked &&
             !t.failedOver &&
             !options.finalAttempt &&
@@ -7645,7 +7917,7 @@ async function executeRunInner(
         // (docs/adr/doug-0122, addendum 2026-12-04): after a stand-in that said nothing in time, instead of more silent
         // tries; or with no quota on this model, or not offered it, while another of the key is only passing out,
         // never until this one's quota renews.
-        const swaps = transcript.modelSwap === true && !transcript.house && !agent.brainAccountPinned;
+        const swaps = transcript.modelSwap === true && !transcript.house && fallbackMode === "inherit";
         const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
         const onlyPassing = () =>
           error instanceof ProviderError &&
@@ -8289,66 +8561,68 @@ async function executeRunInner(
         if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
         let switched: { from: string; to: string } | null = null;
         if (turnPlan.kind !== "model") {
-          const firstBackup = Array.isArray(agent.backupModels)
-            ? agent.backupModels.find((entry) => entry && typeof entry.model === "string" && entry.model.trim())
-            : undefined;
-          const backupModel = firstBackup?.model.trim() || null;
-          if (!agent.brainAccountPinned) {
-            const moved = await moveToNextAccount("empty_reply", undefined, { allowCrossBrain: true, quiet: true });
-            if (moved?.plan) {
-              nextPrompt = prompt;
-              switched = { from: turnPlan.kind, to: moved.plan.kind };
-            } else {
-              const allStandInsRefused = Boolean(t.standInRefused || (t.keyStandInRefused && t.houseStandInRefused));
-              if (isRightHand(agent) && !allStandInsRefused) {
-                const rightHandKey = await rightHandStandIn(
-                  { db, gateway: deps.gateway },
-                  agent,
-                  thinksFor,
-                  "empty_reply",
-                  {
-                    keyOnly: true,
-                    ...(t.keyStandInRefused ? { skipKey: true } : {}),
-                    ...(t.houseStandInRefused ? { skipHouse: true } : {}),
-                  },
-                ).catch(() => null);
-                const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
-                if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
-                  thinker = keyThinker;
-                  if (rightHandKey.house) t.house = true;
-                  t.failedOver = true;
-                  await leaveLine();
-                  standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
-                  t.fallback = { from: turnPlan.kind, code: "empty_reply", message: "Empty reply" };
-                  const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
-                  plan = {
-                    kind: "model",
-                    ...(plan.missionId ? { missionId: plan.missionId } : {}),
-                    ...(autoEffort ? { effort: autoEffort } : {}),
-                  };
-                  brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
-                  onDemandForOtherBrain(t);
-                  await recordRunBrain(db, run.id, "model");
-                  run = { ...run, brain: "model" };
-                  switched = { from: turnPlan.kind, to: thinker.model };
+          if (fallbackMode === "custom") {
+            const ok = await tryCustomFailover("empty_reply", { quiet: true });
+            if (ok) {
+              nextPrompt = plan.kind !== "model" ? prompt : null;
+              switched = { from: turnPlan.kind, to: plan.kind === "model" ? thinker.model : (plan.model ?? plan.kind) };
+            } else if (plan.session) {
+              const freshId = Bun.randomUUIDv7();
+              plan = { ...plan, session: { ...plan.session, id: freshId, resume: false } };
+              await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+              t.freshSession = freshId;
+            }
+          } else {
+            if (fallbackMode === "inherit") {
+              const moved = await moveToNextAccount("empty_reply", undefined, { allowCrossBrain: true, quiet: true });
+              if (moved?.plan) {
+                nextPrompt = prompt;
+                switched = { from: turnPlan.kind, to: moved.plan.kind };
+              } else {
+                const allStandInsRefused = Boolean(t.standInRefused || (t.keyStandInRefused && t.houseStandInRefused));
+                if (isRightHand(agent) && !allStandInsRefused) {
+                  const rightHandKey = await rightHandStandIn(
+                    { db, gateway: deps.gateway },
+                    agent,
+                    thinksFor,
+                    "empty_reply",
+                    {
+                      keyOnly: true,
+                      ...(t.keyStandInRefused ? { skipKey: true } : {}),
+                      ...(t.houseStandInRefused ? { skipHouse: true } : {}),
+                    },
+                  ).catch(() => null);
+                  const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
+                  if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
+                    thinker = keyThinker;
+                    if (rightHandKey.house) t.house = true;
+                    t.failedOver = true;
+                    await leaveLine();
+                    standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
+                    t.fallback = { from: turnPlan.kind, code: "empty_reply", message: "Empty reply" };
+                    const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
+                    plan = {
+                      kind: "model",
+                      ...(plan.missionId ? { missionId: plan.missionId } : {}),
+                      ...(autoEffort ? { effort: autoEffort } : {}),
+                    };
+                    brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                    onDemandForOtherBrain(t);
+                    await recordRunBrain(db, run.id, "model");
+                    run = { ...run, brain: "model" };
+                    switched = { from: turnPlan.kind, to: thinker.model };
+                  }
                 }
               }
             }
+            if (!switched && plan.session) {
+              const freshId = Bun.randomUUIDv7();
+              plan = { ...plan, session: { ...plan.session, id: freshId, resume: false } };
+              await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+              t.freshSession = freshId;
+            }
           }
-          if (!switched && backupModel && backupModel !== turnPlan.model && plan.session) {
-            const from = turnPlan.model ?? "";
-            const freshId = Bun.randomUUIDv7();
-            plan = { ...plan, model: backupModel, session: { ...plan.session, id: freshId, resume: false } };
-            await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
-            t.freshSession = freshId;
-            switched = { from, to: backupModel };
-          } else if (!switched && plan.session) {
-            const freshId = Bun.randomUUIDv7();
-            plan = { ...plan, session: { ...plan.session, id: freshId, resume: false } };
-            await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
-            t.freshSession = freshId;
-          }
-        } else if (!agent.brainAccountPinned) {
+        } else if (fallbackMode !== "pinned") {
           const prevModel = thinker.model;
           if (await failoverModelBrain("empty_reply")) {
             switched = { from: prevModel, to: thinker.model };

@@ -1,6 +1,7 @@
 import type { AgentBrain, AgentBrainInput, AgentSetup, BrainKind, MachineAccount } from "@dougbot/client";
 import { keys, useAgents, useApi, useSetComputerTarget, useUpdateAgent } from "@dougbot/client";
 import type { BrainScreen } from "@dougbot/client/lib/agent-edit";
+import { fallbackSummary } from "@dougbot/client/lib/agent-fallback";
 import { autonomyWords, setupOutcome } from "@dougbot/client/lib/agent-setup";
 import { signInPlan } from "@dougbot/client/lib/ai-accounts";
 import { EVERYONE_AUDIENCE, setupPlanQuestion } from "@dougbot/client/lib/audience";
@@ -130,7 +131,7 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
   const refresh = useRefresh();
   const qc = useQueryClient();
   const adminsOnly = useAdminsLock();
-  const { agent, g, saved, can, draft, ownerFirst } = useAgentEdit();
+  const { agent, g, saved, can, draft, ownerFirst, goTo } = useAgentEdit();
   const work = useWork();
   const update = useUpdateAgent(org.id, agent.id);
   const setTarget = useSetComputerTarget(org.id);
@@ -1003,6 +1004,20 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
             <div className="bd-row">
               <PinAccount on={m.accountPinned} onChange={(on) => setMore({ ...m, accountPinned: on })} />
             </div>
+          )}
+          {!view.scope && (
+            <BrainLine
+              label={t("agentFallback.title")}
+              value={fallbackSummary(
+                t,
+                view.fallbackMode ?? (view.accountPinned ? "pinned" : "inherit"),
+                view.fallbacks?.length ?? 0,
+              )}
+              onOpen={() => {
+                onClose();
+                goTo("settings", "fallback");
+              }}
+            />
           )}
           {s.runsOn.length > 1 && can("machine") && (
             <BrainLine

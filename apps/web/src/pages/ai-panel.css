@@ -32,6 +32,13 @@
 
 .aip-model {
   grid-area: model;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.aip-fb {
+  flex-shrink: 0;
 }
 
 .aip-row > .ac-btn {

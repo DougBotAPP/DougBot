@@ -922,6 +922,14 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
           "Ce que couvrent les conditions d’un forfait se règle entre vous et son fournisseur, et le choix entre forfait et clé vous appartient.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Ordre de priorité et de secours par agent",
+        blocks: [
+          "Dans les réglages de chaque agent, passez le mode de secours sur **Ordre personnalisé** pour créer une liste indépendante combinant clés API et forfaits connectés par ordre de priorité (#2 à #8 après l'IA principale).",
+          "Lorsque le fournisseur actif échoue, atteint sa limite ou est indisponible, cet agent essaie le prochain choix prêt de sa propre liste plutôt que celui par défaut de l'espace. Les secours par clé API payante ne s'exécutent que si les choix précédents ne peuvent pas répondre.",
+        ],
+      },
     ],
   },
   "integration-apps": {

@@ -3,7 +3,14 @@ import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/pro
 import type { Agent } from "./agents";
 import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
 import { brainOf } from "./brain-settings";
-import { brainAccountFor, chainStandIn, computerBrainUnavailable, NO_AI_CODES } from "./brains/select";
+import { effectiveFallbackMode, hasReadyCustomFallback } from "./brains/fallback-chain";
+import {
+  brainAccountFor,
+  chainStandIn,
+  computerBrainUnavailable,
+  customFallbackHealth,
+  NO_AI_CODES,
+} from "./brains/select";
 import { BRAIN_PLAN_NAMES, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./brains/types";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
@@ -93,7 +100,20 @@ export interface AiStatusDeps {
 }
 
 type AiAgent = Pick<Agent, "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId"> &
-  Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned" | "labFrom">>;
+  Partial<
+    Pick<
+      Agent,
+      | "id"
+      | "builtin"
+      | "ownerUserId"
+      | "planForOthers"
+      | "brainAccountPinned"
+      | "fallbackMode"
+      | "brainModel"
+      | "brainAccountLentBy"
+      | "labFrom"
+    >
+  >;
 
 /** The run being checked: a mission's turn thinks with the mission's brain. */
 type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId"> &
@@ -146,11 +166,32 @@ export async function agentAiState(
   // The Doug never stays without an AI while another can think for it (ADR 0137 §7, amended 2026-11-15): another plan
   // of the person's, else the workspace's key (ADR doug-0003, addendum 2026-11-20, item 7). A mission's turn keeps its
   // session's computer (`resolveBrain`): only the key may take it over.
+  const fallbackMode = effectiveFallbackMode(agent);
   const standIn = async (code: string): Promise<AgentAi | null> => {
-    if (!isRightHand(agent)) return null;
+    if (!isRightHand(agent) || fallbackMode !== "inherit") return null;
     const s = await rightHandStandIn(deps, agent, person, code, { keyOnly: Boolean(mission) }).catch(() => null);
     return s ? { state: "ready", standIn: { via: s.via, plan: s.plan, code: s.code } } : null;
   };
+  const customReady = () =>
+    fallbackMode === "custom" && !mission && agent.id
+      ? hasReadyCustomFallback(
+          { db: deps.db, gateway: deps.gateway, machines: deps.machines ?? undefined, health: customFallbackHealth },
+          {
+            id: agent.id,
+            orgId: agent.orgId,
+            ownerUserId: agent.ownerUserId ?? null,
+            builtin: agent.builtin ?? null,
+            brain: agent.brain,
+            model: agent.model,
+            credentialId: agent.credentialId,
+            machineId: agent.machineId,
+            brainAccountId: agent.brainAccountId,
+            brainModel: agent.brainModel ?? null,
+            brainAccountLentBy: agent.brainAccountLentBy ?? null,
+          },
+          { actingUserId: person ?? agent.ownerUserId ?? null },
+        ).catch(() => false)
+      : Promise.resolve(false);
   // The workspace's plan while it serves only its owner: it thinks for nobody else, so for no work nobody is behind
   // either (its run refuses that as `plan_unattended`). A person it doesn't serve had no plan that does
   // (`servingPlanFor`): the line names whose the plans are.
@@ -167,6 +208,7 @@ export async function agentAiState(
   const kind = mission?.brain ?? brainOf(agent.brain);
   if (kind === "model") {
     if (!(await modelReady(deps, agent))) {
+      if (await customReady()) return READY;
       const notYours = person && isRightHand(agent) ? await plansNotYours(deps.db, agent.orgId, person) : null;
       return notYours ?? { state: "no_ai", reason: "no_key" };
     }
@@ -182,7 +224,7 @@ export async function agentAiState(
   // Its account at 90% or at its limit: the next one in its owner's stand-in order thinks, as the run would
   // (`resolveBrain`, ADR doug-0003).
   const instead =
-    !mission && machineId && !agent.brainAccountPinned
+    !mission && machineId && fallbackMode === "inherit"
       ? await chainStandIn(
           deps.db,
           agent.orgId,
@@ -199,6 +241,7 @@ export async function agentAiState(
       ? null
       : computerBrainUnavailable(instead?.kind ?? kind, machineId, status, Date.now(), account);
   if (!unavailable) return READY;
+  if (unavailable.code !== "busy" && (await customReady())) return READY;
   // An agent on the lab path whose OpenCode can't think here is answered by its API model when that has a key
   // (docs/adr/doug-0109-cheap-models-lab-path.md): the run starts, never `no_ai`.
   if (
@@ -302,7 +345,10 @@ const agentFields = {
   model: schema.agents.model,
   credentialId: schema.agents.credentialId,
   brain: schema.agents.brain,
+  brainModel: schema.agents.brainModel,
   brainAccountId: schema.agents.brainAccountId,
+  brainAccountPinned: schema.agents.brainAccountPinned,
+  fallbackMode: schema.agents.fallbackMode,
   machineId: schema.agents.machineId,
   builtin: schema.agents.builtin,
   planForOthers: schema.agents.planForOthers,

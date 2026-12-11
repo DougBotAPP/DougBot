@@ -1,5 +1,6 @@
 import type { AgentBrain, AgentBrainInput, BrainSpeed } from "@dougbot/client";
 import { keys, useAgentBrain, useAiAccounts, useApi, useModels } from "@dougbot/client";
+import { fallbackSummary } from "@dougbot/client/lib/agent-fallback";
 import { signInPlan } from "@dougbot/client/lib/ai-accounts";
 import { EVERYONE_AUDIENCE } from "@dougbot/client/lib/audience";
 import {
@@ -33,6 +34,7 @@ import { useWidenAsk } from "../chat/ReachLines";
 import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { openAgentFallback } from "./AgentFallbackScreen";
 import { EffortRamp, useBrainChoice, useEffortChoice } from "./EffortRamp";
 import { accountKindOf, advancedResetInput, agentAccounts, agentChain } from "./logic";
 import { Note, PlanReplies } from "./parts";
@@ -260,6 +262,22 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                     toggle={now.accountPinned}
                     disabled={!may}
                     onPress={() => void save({ accountPinned: !now.accountPinned })}
+                  />
+                </GroupedList>
+              </View>
+            ) : null}
+            {!view.scope ? (
+              <View style={styles.gap}>
+                <GroupedList>
+                  <GroupedRow
+                    label={t("agentFallback.title")}
+                    value={fallbackSummary(
+                      t,
+                      view.fallbackMode ?? (view.accountPinned ? "pinned" : "inherit"),
+                      view.fallbacks?.length ?? 0,
+                    )}
+                    chevron
+                    onPress={() => openAgentFallback(agentId)}
                   />
                 </GroupedList>
               </View>

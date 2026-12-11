@@ -348,6 +348,13 @@ export const agents = pgTable(
      */
     brainAccountPinned: boolean().notNull().default(false),
     /**
+     * How fallback behaves for this agent (`docs/adr/doug-0170-agent-fallback-chain.md`):
+     * `inherit` follows the owner's `Contas reserva` / automatic sibling swap; `custom` follows
+     * `agent_ai_fallbacks` exclusively in priority order; `pinned` locks strictly to the primary AI.
+     * Created by `EXTRA_COLUMNS`.
+     */
+    fallbackMode: text().$type<"inherit" | "custom" | "pinned">().notNull().default("inherit"),
+    /**
      * Its computer brain runs as one long-lived CLI session per conversation that owns the loop (docs/adr/doug-0068-agent-as-cli-session.md):
      * a bound session, a stable system prompt with changes sent in the turn, few direct tools and `tool_call`, cancel as
      * an interrupt. Off: as before. Created by `EXTRA_COLUMNS`.
@@ -852,4 +859,39 @@ export const rightHandSeats = pgTable(
     removedAt: timestamp({ withTimezone: true }),
   },
   (t) => [uniqueIndex("right_hand_seats_one_live").on(t.orgId, t.userId).where(sql`${t.removedAt} is null`)],
+);
+
+/**
+ * Per-agent ordered multi-LLM priority & fallback slots (`#2..#8`, after the primary AI on `agents`).
+ * Combines API credentials/providers and/or connected computer plans in explicit order
+ * (`docs/adr/doug-0170-agent-fallback-chain.md`). Created by `EXTRA_COLUMNS`.
+ */
+export const agentAiFallbacks = pgTable(
+  "agent_ai_fallbacks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid().notNull(),
+    position: integer().notNull(),
+    kind: text().notNull(),
+    provider: text(),
+    credentialId: uuid().references(() => providerCredentials.id, { onDelete: "cascade" }),
+    machineId: uuid(),
+    machineAccountId: uuid(),
+    model: text(),
+    effort: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.agentId, t.position),
+    index("agent_ai_fallbacks_org_agent_idx").on(t.orgId, t.agentId, t.position),
+    foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
+    foreignKey({ columns: [t.orgId, t.machineId], foreignColumns: [machines.orgId, machines.id] }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.orgId, t.machineAccountId],
+      foreignColumns: [machineAccounts.orgId, machineAccounts.id],
+    }).onDelete("cascade"),
+  ],
 );

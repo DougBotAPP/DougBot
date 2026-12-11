@@ -1,3 +1,4 @@
+import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
 import type { LocaleStrings } from "./plurals";
 
@@ -26980,7 +26981,8 @@ export const ptBRRest = {
     studio: {
       open: "Criar com IA",
       title: "Foto feita com IA",
-      description: "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
+      description:
+        "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
       off: "A geração paga com créditos não está disponível.",
       portrait: "Retrato",
       noModel: "O Muse Images 1.0 não está disponível agora.",
@@ -27310,6 +27312,8 @@ export const ptBRRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovPtBR as LocaleStrings,
+  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0170-agent-fallback-chain.md`). */
+  agentFallback: agentFallbackPtBR as LocaleStrings,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
   evidence: {
     title: "Evidências para auditoria",

@@ -1,3 +1,4 @@
+import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
 
 export const enRest = {
@@ -27230,7 +27231,8 @@ export const enRest = {
     studio: {
       open: "Create with AI",
       title: "AI-made photo",
-      description: "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
+      description:
+        "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
       off: "Credit-paid generation isn't available.",
       portrait: "Portrait",
       noModel: "Muse Images 1.0 isn't available right now.",
@@ -27564,6 +27566,8 @@ export const enRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovEn as unknown as LooseWords,
+  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0170-agent-fallback-chain.md`). */
+  agentFallback: agentFallbackEn as unknown as LooseWords,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
   evidence: {
     title: "Evidence for an audit",
