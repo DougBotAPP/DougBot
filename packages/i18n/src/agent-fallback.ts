@@ -1,7 +1,7 @@
 import type { LocaleStrings } from "./plurals";
 
 /**
- * Per-agent multi-LLM priority & fallback strings (`docs/adr/doug-0170-agent-fallback-chain.md`).
+ * Per-agent multi-LLM priority & fallback strings (`docs/adr/doug-0171-agent-fallback-chain.md`).
  * Typed via `LooseWords` on `en` / `pt-BR` to keep TS key-union instantiation well below TS2589.
  */
 export const agentFallbackEn = {

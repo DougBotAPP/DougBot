@@ -348,7 +348,7 @@ export const agents = pgTable(
      */
     brainAccountPinned: boolean().notNull().default(false),
     /**
-     * How fallback behaves for this agent (`docs/adr/doug-0170-agent-fallback-chain.md`):
+     * How fallback behaves for this agent (`docs/adr/doug-0171-agent-fallback-chain.md`):
      * `inherit` follows the owner's `Contas reserva` / automatic sibling swap; `custom` follows
      * `agent_ai_fallbacks` exclusively in priority order; `pinned` locks strictly to the primary AI.
      * Created by `EXTRA_COLUMNS`.
@@ -791,7 +791,7 @@ export const organizationSettings = pgTable("organization_settings", {
  * agents, is what new agents start with. Validated in code (`agent-setup.ts`).
  */
 export interface AgentSetup {
-  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
   /** The API brain: the agent's model (`auto` included). A computer brain: its model as stored (null: the default). */
   model: string | null;
   /** The API brain's key (null: the workspace's default). */
@@ -864,7 +864,7 @@ export const rightHandSeats = pgTable(
 /**
  * Per-agent ordered multi-LLM priority & fallback slots (`#2..#8`, after the primary AI on `agents`).
  * Combines API credentials/providers and/or connected computer plans in explicit order
- * (`docs/adr/doug-0170-agent-fallback-chain.md`). Created by `EXTRA_COLUMNS`.
+ * (`docs/adr/doug-0171-agent-fallback-chain.md`). Created by `EXTRA_COLUMNS`.
  */
 export const agentAiFallbacks = pgTable(
   "agent_ai_fallbacks",

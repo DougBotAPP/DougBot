@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { narrowForDock } from "./dock-window";
 import {
   ADA_ID,
@@ -20,10 +21,18 @@ import { headerSearchBox, renderApp, screen, settle } from "./render";
 
 /** A DM's header: who it is with as one button to their profile, and the channel's search held to the DM. */
 
+const undo: (() => void)[] = [];
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  for (const restore of undo.splice(0)) restore();
 });
+/**
+ * A window too narrow for a DM's sidebar column: an agent's page floats beside the conversation in a panel of its own.
+ * Wider (jsdom's window here), the sidebar's Ajustes tab holds it (agent-sidebar.test.tsx).
+ */
+const narrowDm = () => undo.push(narrowForDock([DM_SIDE_NARROW_QUERY]));
+const pane = () => screen().queryByRole("complementary", { name: "Detalhes" });
 
 const go = async (state: FakeState, path: string) => {
   await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
@@ -36,10 +45,22 @@ const click = async (el: Element, rounds = 6) => {
 };
 
 describe("who the DM is with, one button", () => {
-  test("an agent's opens its page in the panel; no Ver perfil beside it; the name stays the heading", async () => {
+  test("an agent's opens its page in the sidebar's Ajustes; no Ver perfil beside it; the name stays the heading", async () => {
     const header = await go(seedState(), `dm/agent/${ADA_ID}`);
     expect(within(header).getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
     expect(within(header).queryByRole("button", { name: "Ver perfil" })).toBeNull();
+    await click(within(header).getByRole("button", { name: "Perfil de Ada" }));
+    expect(screen().queryByRole("complementary", { name: "Perfil da Ada" })).toBeNull();
+    expect(
+      within(pane() as HTMLElement)
+        .getByRole("radio", { name: "Ajustes" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+
+  test("on a window too narrow for the sidebar's column, it opens its page in a panel of its own", async () => {
+    narrowDm();
+    const header = await go(seedState(), `dm/agent/${ADA_ID}`);
     await click(within(header).getByRole("button", { name: "Perfil de Ada" }));
     expect(screen().getByRole("complementary", { name: "Perfil da Ada" })).toBeTruthy();
   });
@@ -180,6 +201,7 @@ describe("where Doug's name comes from", () => {
 describe("the profile in the panel closes", () => {
   const PANEL = { name: "Perfil da Ada" };
   const openAda = async (state = seedState()) => {
+    narrowDm();
     const header = await go(state, `dm/agent/${ADA_ID}`);
     const trigger = within(header).getByRole("button", { name: "Perfil de Ada" });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -213,9 +235,8 @@ describe("the profile in the panel closes", () => {
   });
 
   test("an agent's public card closes too, by its ×, and by a click on its scrim", async () => {
-    // The scrim is a narrower window's: on a wide one the card stands beside the conversation (below).
-    const restore = narrowForDock();
-    try {
+    // The scrim is a narrower window's (`openAda`'s): on a wide one the card stands beside the conversation.
+    {
       const state = seedState();
       if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
       const ada = state.agents.find((a) => a.id === ADA_ID);
@@ -226,21 +247,26 @@ describe("the profile in the panel closes", () => {
       await click(trigger);
       await click(screen().getByRole("complementary", PANEL).previousElementSibling as HTMLElement);
       expect(screen().queryByRole("complementary", PANEL)).toBeNull();
-    } finally {
-      restore();
     }
   });
 
-  test("on a wide window it stands beside the conversation: no scrim, nothing behind it out of reach", async () => {
-    const { panel } = await openAda(seedState());
-    expect(panel.classList.contains("thread-panel--docked")).toBe(true);
-    expect(panel.parentElement?.classList.contains("channel__body")).toBe(true);
+  test("on a wide window it is the sidebar's own tab: no scrim, nothing behind it out of reach, its × closes it", async () => {
+    const header = await go(seedState(), `dm/agent/${ADA_ID}`);
+    const trigger = within(header).getByRole("button", { name: "Perfil de Ada" });
+    await click(trigger);
+    const side = pane() as HTMLElement;
+    expect(side.parentElement?.classList.contains("channel__body")).toBe(true);
+    expect(side.querySelector(".vd-runpane__settings")).toBeTruthy();
     expect(document.querySelector(".thread-panel__scrim")).toBeNull();
     expect(document.querySelector("[inert]")).toBeNull();
-    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await click(within(side).getByRole("button", { name: "Esconder detalhes" }));
+    expect(pane()).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
   test("Doug's, for an admin (its settings, no tabs): its × and Esc close it", async () => {
+    narrowDm();
     const state = withRightHand(seedState());
     seedDm(state, { type: "agent", id: LODI_ID });
     const header = await go(state, `dm/agent/${LODI_ID}`);
@@ -265,6 +291,7 @@ describe("the profile in the panel is part of the address", () => {
     within(screen().getByRole("tablist", { name: "Seções da Ada" })).getByRole("tab", { name });
 
   test("opening adds it, a tab picked inside replaces it, and Back and Forward close and reopen it", async () => {
+    narrowDm();
     const { router } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const header = document.querySelector(".channel__header") as HTMLElement;
@@ -290,6 +317,7 @@ describe("the profile in the panel is part of the address", () => {
   });
 
   test("a reload, or Back from another page, opens it at its tab", async () => {
+    narrowDm();
     const { router } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}?agent=${ADA_ID}&agentTab=memory`, {
       api: createFakeApi(seedState()),
     });
@@ -302,6 +330,17 @@ describe("the profile in the panel is part of the address", () => {
     await act(async () => router.history.back());
     await settle(8);
     expect(panel()).toBeTruthy();
+  });
+
+  test("on a wide window the address opens the sidebar's Ajustes at that tab", async () => {
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}?agent=${ADA_ID}&agentTab=memory`, {
+      api: createFakeApi(seedState()),
+    });
+    await settle(8);
+    expect(panel()).toBeNull();
+    const side = pane() as HTMLElement;
+    expect(within(side).getByRole("radio", { name: "Ajustes" }).getAttribute("aria-checked")).toBe("true");
+    expect(tab(/^Memória/).getAttribute("aria-selected")).toBe("true");
   });
 });
 

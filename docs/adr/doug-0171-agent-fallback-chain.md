@@ -1,4 +1,4 @@
-# doug-0170: Per-agent multi-LLM priority and fallback order
+# doug-0171: Per-agent multi-LLM priority and fallback order
 
 Status: accepted (2026-12-10). Extends ADR 0032 (computer brains), ADR 0041 (plan account standby order), ADR 0086 (agent brain advanced settings), and ADR 0153 (API backup models & failover).
 
@@ -19,7 +19,7 @@ In addition, auditing existing failover paths surfaced five bugs in multi-provid
    - Add `agents.fallback_mode` (`"inherit" | "custom" | "pinned"`, default `"inherit"`).
    - Add table `agent_ai_fallbacks` ordered by `position` (`0..6`, max `AGENT_FALLBACKS_MAX = 7` backup slots `#2..#8` behind primary `#1`).
    - API slots (`kind = "api"`): `provider` (required), optional `credential_id` (`null` = workspace default/platform key), `model` (`"auto"` or explicit model id), `effort`, with `machine_id = null` and `machine_account_id = null`.
-   - Computer plan slots (`kind` in `claude_code | codex | cursor | opencode | grok | antigravity`): `machine_id` (required), optional `machine_account_id` (`null` = computer's own sign-in), `model`, `effort`, with `provider = null` and `credential_id = null`.
+   - Computer plan slots (`kind` in `claude_code | codex | cursor | opencode | grok | antigravity | devin`): `machine_id` (required), optional `machine_account_id` (`null` = computer's own sign-in where supported; `devin` always requires an account), `model`, `effort`, with `provider = null` and `credential_id = null`.
    - Keep `agents.brain_account_pinned` synchronized as `(fallback_mode === "pinned")`; legacy `accountPinned` input without `fallbackMode` maps `true -> "pinned"` and `false -> (current === "pinned" ? "inherit" : current)`.
 
 2. **Mode boundaries (`packages/engine/src/brains/fallback-chain.ts`, `select.ts`, `executor.ts`, `whatsapp/agent.ts`)**:

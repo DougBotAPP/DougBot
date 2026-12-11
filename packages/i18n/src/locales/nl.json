@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Downloaden · {{size}} MB",
     "appUpdateReopening": "DougBot wordt opnieuw geopend…",
     "appUpdateFailed": "De update is niet gedownload. Controleer je internet en probeer het opnieuw.",
+    "appUpdateInstallFailed": "De update kon nu niet worden geïnstalleerd. Probeer het opnieuw of download hem via de site.",
     "copy": "Kopiëren",
     "copied": "Gekopieerd",
     "code": "Code",
@@ -155,7 +156,7 @@
       "closedNoSignUp": "Deze app maakt geen accounts aan op {{server}}. Op je eigen server is DougBot gratis.",
       "ownServer": "Inloggen op mijn server",
       "getServer": "De mijne gratis installeren",
-      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
+      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan iemand die DougBot al met je gebruikt om een uitnodiging.",
       "expired": "Deze uitnodiging is verlopen.",
       "expiredLead": "Vraag een nieuwe aan via {{email}}.",
       "expiredLeadAsk": "Vraag wie je uitnodigde om een nieuwe.",
@@ -403,6 +404,7 @@
     "collapseNav": "Zijbalk inklappen",
     "expandNav": "Zijbalk uitklappen",
     "resizeNav": "Breedte van de zijbalk aanpassen",
+    "resizePanel": "Paneelbreedte aanpassen",
     "searchWorkspace": "De werkruimte doorzoeken",
     "summary_one": "{{people}} lid · {{agents}} agents",
     "summary_other": "{{people}} leden · {{agents}} agents",
@@ -992,6 +994,8 @@
     "sessionNewWith": "Nieuwe sessie met {{name}}",
     "sessionAlreadyNew": "Deze sessie is al nieuw",
     "sessionClose": "Deze sessie sluiten en teruggaan naar de vorige",
+    "sessionCloseTab": "Tabblad sluiten",
+    "sessionsTabs": "Sessies",
     "sessions": "Andere sessies",
     "sessionUntitled": "Sessie zonder titel",
     "sessionFirst": "Gesprek",
@@ -1519,7 +1523,6 @@
       },
       "resetsAt": "reset om {{time}}",
       "resetsOn": "reset {{day}} om {{time}}",
-      "allModels": "Alle modellen",
       "onlyModels": "Alleen {{name}}",
       "limited": "Limiet bereikt",
       "limitedUntil": "Limiet bereikt tot {{when}}",
@@ -1594,6 +1597,7 @@
       "codex": "ChatGPT",
       "cursor": "Cursor",
       "grok": "Grok",
+      "devin": "Devin",
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
@@ -3818,6 +3822,7 @@
       "cursor": "Cursor is niet ingelogd op deze computer. Koppel een Cursor-account op de pagina van {{name}}.",
       "cursor_female": "Cursor is niet ingelogd op deze computer. Koppel een Cursor-account op de pagina van {{name}}.",
       "grok": "Grok is niet ingelogd op deze computer. Koppel een Grok-account op de pagina van {{name}}.",
+      "devin": "Devin is niet ingelogd op deze computer. Koppel een Devin-account op de pagina van {{name}}.",
       "grok_female": "Grok is niet ingelogd op deze computer. Koppel een Grok-account op de pagina van {{name}}.",
       "antigravity": "Gemini is niet ingelogd op deze computer. Koppel een Gemini-account op de pagina van {{name}}.",
       "antigravity_female": "Gemini is niet ingelogd op deze computer. Koppel een Gemini-account op de pagina van {{name}}.",
@@ -6095,10 +6100,13 @@
       "workspaceHelp": "Wie geen eigen abonnement heeft, praat via deze AI met {{name}}.",
       "noPlans": "Koppel een abonnement onder AI en gebruik om het hier te gebruiken.",
       "groupMine": "Alleen voor jou",
+      "groupMineHelp": "Geldt alleen voor jouw gesprek met {{name}}, zonder iets te veranderen voor anderen.",
       "groupWorkspace": "Voor de hele workspace",
       "groupAdmins": "alleen admins"
     },
     "computerYours": "Je eigen plek op de computer van de workspace. Alleen jij kunt meekijken of de besturing overnemen.",
+    "computerYoursShort": "Je eigen plek",
+    "computerNoneShort": "Geen computer",
     "sharedName": "{{name}} (gedeeld)",
     "sharedPlace": "Wordt gebruikt in kanalen en bij werk dat vanzelf draait. De hele workspace deelt deze plek. Bewaar hier niets privés.",
     "computerNoHome": "Nog geen computer. Die komt er zodra deze workspace een eigen computer heeft.",
@@ -8358,6 +8366,7 @@
     "guidanceHelp": "{{name}} leest dit voor elke beslissing. Optioneel.",
     "guidancePlaceholder": "Bijv.: geen dubbele agents\nAlleen goedkope modellen voor nieuwe agents\nNooit in klantkanalen",
     "paused": "Gepauzeerd: je hebt deze week 3 beslissingen ongedaan gemaakt. Zet het weer aan wanneer je wilt.",
+    "neverWithoutYou": "Nooit zonder jou: geld, mensen en rollen, sleutels, e-mail, verwijderingen.",
     "card": {
       "deciding": "{{name}} bekijkt het namens {{for}}…",
       "approvedForYou": "Goedgekeurd door {{name}} namens jou",
@@ -8747,6 +8756,7 @@
       "chatgpt": "Koppel je ChatGPT-abonnement",
       "cursor": "Koppel je Cursor-abonnement",
       "grok": "Koppel je Grok-abonnement",
+      "devin": "Koppel je Devin-abonnement",
       "gemini": "Koppel je Gemini-abonnement",
       "zen": "Koppel OpenCode",
       "api_key": "Een API-sleutel toevoegen"
@@ -8866,6 +8876,10 @@
         "title": "Je Grok-abonnement",
         "tiers": "SuperGrok, SuperGrok Heavy of X Premium+"
       },
+      "devin": {
+        "title": "Je Devin-abonnement",
+        "tiers": "Elk Devin- of Windsurf-abonnement"
+      },
       "gemini": {
         "title": "Je Gemini-abonnement",
         "tiers": "Google AI Pro, Google AI Ultra of Gemini Enterprise",
@@ -8972,6 +8986,7 @@
       "codex": "ChatGPT is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van ChatGPT en probeer het opnieuw.",
       "cursor": "Cursor is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Cursor en probeer het opnieuw.",
       "grok": "Grok is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Grok en probeer het opnieuw.",
+      "devin": "Devin is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Devin en probeer het opnieuw.",
       "antigravity": "Gemini is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Google en probeer het opnieuw.",
       "opencode": "OpenCode is ingelogd als {{email}}, niet als {{account}}. Probeer het opnieuw met de juiste sleutel."
     },
@@ -10908,6 +10923,7 @@
             "codex": "ChatGPT-account toevoegen",
             "cursor": "Cursor-account toevoegen",
             "grok": "Grok-account toevoegen",
+            "devin": "Devin-account toevoegen",
             "antigravity": "Gemini-account toevoegen",
             "opencode": "Een OpenCode-sleutel toevoegen"
           },
@@ -10916,6 +10932,7 @@
             "codex": "Het account met je abonnement",
             "cursor": "Het account met je abonnement",
             "grok": "Het account met je abonnement",
+            "devin": "Het Devin-account met je abonnement",
             "antigravity": "Het Google-account met je abonnement",
             "antigravityEnterprise": "Je Gemini Enterprise-account"
           },
@@ -10925,6 +10942,7 @@
             "codex": "Inloggen met ChatGPT",
             "cursor": "Inloggen met Cursor",
             "grok": "Inloggen met Grok",
+            "devin": "Inloggen met Devin",
             "antigravity": "Inloggen met Google"
           },
           "opencodeFree": "De gratis modellen van OpenCode hebben geen sleutel nodig. Een sleutel uit de OpenCode-console voegt de betaalde toe.",
@@ -10948,6 +10966,9 @@
           "local": "Zit je op {{computer}} zelf? Als de browser vanzelf openging, geef daar gewoon toestemming.",
           "deviceCode": "Code voor ChatGPT",
           "grokCode": "Code voor Grok",
+          "devinStepTwo": "Plak de token die de pagina van Devin toont",
+          "devinTokenHint": "Hij gaat alleen naar je computer, die het inloggen afrondt.",
+          "devinToken": "Token van Devin",
           "deviceCodeText": "Typ deze code op de pagina die opent.",
           "starting": "{{computer}} vragen…",
           "waiting": "Wachten",
@@ -10972,6 +10993,7 @@
             "codex": "ChatGPT is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van ChatGPT en probeer het opnieuw.",
             "cursor": "Cursor is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van Cursor en probeer het opnieuw.",
             "grok": "Grok is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van Grok en probeer het opnieuw.",
+            "devin": "Devin is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van Devin en probeer het opnieuw.",
             "antigravity": "Gemini is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van Google en probeer het opnieuw.",
             "opencode": "Die OpenCode-sleutel is al gekoppeld als {{account}}."
           },
@@ -11187,7 +11209,7 @@
       "facts_one": "en {{count}} feit",
       "facts_other": "en {{count}} feiten"
     },
-    "copyHandle": "@{{handle}} kopiëren",
+    "copyHandle": "Vermelding kopiëren (@{{handle}})",
     "copied": "@{{handle}} gekopieerd.",
     "overview": {
       "approvals_one": "{{count}} goedkeuringsverzoek",
@@ -15891,6 +15913,7 @@
       "chatgpt": "{{model}} op het ChatGPT-abonnement",
       "cursor": "{{model}} op het Cursor-abonnement",
       "grok": "{{model}} op het Grok-abonnement",
+      "devin": "{{model}} op het Devin-abonnement",
       "gemini": "{{model}} op het Gemini-abonnement",
       "zen": "{{model}} via OpenCode",
       "coding": "{{model}} op {{plan}}",
@@ -15898,6 +15921,7 @@
       "chatgptOf": "{{model}} op het ChatGPT-abonnement van {{owner}}",
       "cursorOf": "{{model}} op het Cursor-abonnement van {{owner}}",
       "grokOf": "{{model}} op het Grok-abonnement van {{owner}}",
+      "devinOf": "{{model}} op het Devin-abonnement van {{owner}}",
       "geminiOf": "{{model}} op het Gemini-abonnement van {{owner}}",
       "zenOf": "{{model}} via de OpenCode van {{owner}}",
       "codingOf": "{{model}} op {{plan}} van {{owner}}",
@@ -15905,6 +15929,7 @@
       "chatgptAuto": "ChatGPT-abonnement",
       "cursorAuto": "Cursor-abonnement",
       "grokAuto": "Grok-abonnement",
+      "devinAuto": "Devin-abonnement",
       "geminiAuto": "Gemini-abonnement",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
@@ -15912,6 +15937,7 @@
       "chatgptAutoOf": "ChatGPT-abonnement van {{owner}}",
       "cursorAutoOf": "Cursor-abonnement van {{owner}}",
       "grokAutoOf": "Grok-abonnement van {{owner}}",
+      "devinAutoOf": "Devin-abonnement van {{owner}}",
       "geminiAutoOf": "Gemini-abonnement van {{owner}}",
       "zenAutoOf": "OpenCode van {{owner}}",
       "codingAutoOf": "{{plan}} van {{owner}}",
@@ -15927,6 +15953,7 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
+      "devin": "Devin CLI",
       "antigravity": "Antigravity CLI"
     },
     "foot": {
@@ -15939,6 +15966,7 @@
     "codexText": "Gebruikt het ChatGPT-abonnement van wie de computer koppelde.",
     "cursorText": "Gebruikt het Cursor-abonnement van wie de computer koppelde.",
     "grokText": "Gebruikt het Grok-abonnement van wie de computer koppelde.",
+    "devinText": "Gebruikt het Devin-abonnement van wie de computer koppelde.",
     "antigravityText": "Gebruikt het Gemini-abonnement van wie de computer koppelde.",
     "opencodeText": "De gratis modellen van OpenCode, of de OpenCode-sleutel van wie de computer koppelde.",
     "cursorModel": {
@@ -15993,6 +16021,7 @@
       "codex": "Codex · {{model}}",
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
@@ -19842,6 +19871,7 @@
         "cursor": "Cursor",
         "opencode": "OpenCode",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "commands": "de commando's",
         "browser": "de browser",
@@ -19999,6 +20029,7 @@
         "codex": "Codex",
         "cursor": "Cursor",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "opencode": "OpenCode",
         "commands": "Opdrachten",
@@ -20009,6 +20040,7 @@
         "codex": "Zoals Claude Code, met een ChatGPT-account. Alleen in de toegestane mappen.",
         "cursor": "Zoals Claude Code, met een Cursor-account. Alleen in de toegestane mappen.",
         "grok": "Zoals Claude Code, met een Grok-account. Alleen in de toegestane mappen.",
+        "devin": "Zoals Claude Code, met een Devin-account. Alleen in de toegestane mappen.",
         "antigravity": "Zoals Claude Code, met een Gemini-account. Alleen in de toegestane mappen.",
         "opencode": "Zoals Claude Code, met de gratis modellen van OpenCode of een OpenCode-sleutel. Alleen in de toegestane mappen.",
         "commands": "Voert Terminal-opdrachten uit, zoals tests en builds."
@@ -20799,7 +20831,9 @@
       "row": "Gebruiken in Claude of Gemini",
       "title": "{{name}} gebruiken in Claude of Gemini",
       "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
-      "all": "Alle AI-apps"
+      "all": "Alle AI-apps",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Van wie",
@@ -21525,6 +21559,18 @@
       "handoffs": "Het meeste gebruik deze week kwam van agents die elkaar werk overdragen. Vraag lang werk rechtstreeks aan de agent.",
       "message": "Bericht aan {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Gebruik van de sessie",
+    "consumption": "Verbruik",
+    "rate": "Tarief",
+    "perMillion": "per miljoen tokens",
+    "estimate": "Schatting",
+    "last7Days": "in de afgelopen 7 dagen",
+    "input": "Invoer",
+    "output": "Uitvoer",
+    "today": "Vandaag",
+    "price": "Invoer {{input}} · Uitvoer {{output}} per miljoen tokens"
   },
   "usageViews": {
     "signedOut": "Uitgelogd",
@@ -26691,6 +26737,7 @@
     "modelStandIn": {
       "text": "{{plan}} heeft {{from}} met deze sleutel geweigerd. Ik heb geantwoord met {{to}}, dat er wel mee werkt.",
       "auto": "{{plan}} heeft met deze sleutel een model geweigerd dat Automatisch koos. Ik heb geantwoord met een ander dat er wel mee werkt.",
+      "free": "{{from}}, gratis bij {{plan}}, heeft zijn limiet bereikt. Ik heb geantwoord met {{to}}, dat ook gratis is.",
       "useAnswered": "Het antwoordende model voor iedereen gebruiken",
       "pick": "Model kiezen"
     },

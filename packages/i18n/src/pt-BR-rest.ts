@@ -189,6 +189,8 @@ export const ptBRRest = {
       antigravity: "O Gemini está sem login neste computador. Conecte uma conta do Gemini na página do\u00a0{{name}}.",
       antigravity_female:
         "O Gemini está sem login neste computador. Conecte uma conta do Gemini na página da\u00a0{{name}}.",
+      devin: "O Devin está sem login neste computador. Conecte uma conta do Devin na página do\u00a0{{name}}.",
+      devin_female: "O Devin está sem login neste computador. Conecte uma conta do Devin na página da\u00a0{{name}}.",
       opencode:
         "O OpenCode não consegue pensar neste computador. Conecte uma chave do OpenCode na página do\u00a0{{name}}.",
       opencode_female:
@@ -1673,11 +1675,16 @@ export const ptBRRest = {
       workspaceHelp_female: "Quem não tem plano próprio conversa com a {{name}} por esta IA.",
       noPlans: "Conecte um plano em IA e uso para usar aqui.",
       groupMine: "Só para você",
+      groupMineHelp: "Vale apenas para a sua conversa com o {{name}}, sem mudar as regras para outras pessoas.",
+      groupMineHelp_female: "Vale apenas para a sua conversa com a {{name}}, sem mudar as regras para outras pessoas.",
       groupWorkspace: "Para todo o workspace",
       groupAdmins: "só admins",
     },
     /** Its "Computador" row: the computer is the viewer's own seat (ADR 0175). */
     computerYours: "Seu espaço próprio no computador do workspace. Só você pode ver ou controlar.",
+    /** The same rows' one short line under the name, in the flat list; the sentence goes behind the ⓘ. */
+    computerYoursShort: "Seu espaço próprio",
+    computerNoneShort: "Sem computador",
     sharedName: "{{name}} (compartilhado)",
     sharedPlace:
       "Usado em canais e em trabalhos que rodam sozinhos. Todo o workspace compartilha este espaço. Não guarde nada privado aqui.",
@@ -3984,6 +3991,8 @@ export const ptBRRest = {
     guidancePlaceholder:
       "Ex.: nada de agente duplicado\nSó modelos baratos para agentes novos\nNunca em grupos de clientes",
     paused: "Pausado: você desfez 3 decisões nesta semana. Ligue de novo quando quiser.",
+    /** Under its switch in the flat list: what never leaves the person, in one line. */
+    neverWithoutYou: "Nunca sem você: dinheiro, pessoas e cargos, chaves, e-mail, exclusões.",
     card: {
       deciding: "{{name}} está analisando em nome de {{for}}…",
       approvedForYou: "Aprovado por {{name}} em seu nome",
@@ -4397,6 +4406,7 @@ export const ptBRRest = {
       cursor: "Conectar o seu plano do Cursor",
       grok: "Conectar o seu plano do Grok",
       gemini: "Conectar o seu plano do Gemini",
+      devin: "Conectar o seu plano do Devin",
       zen: "Conectar o OpenCode",
       api_key: "Adicionar uma chave de API",
     },
@@ -4533,6 +4543,7 @@ export const ptBRRest = {
       chatgpt: { title: "Seu plano do ChatGPT", tiers: "Plus, Pro, Business ou Enterprise" },
       cursor: { title: "Seu plano do Cursor", tiers: "Pro, Pro+, Ultra ou Teams, ou uma chave de API do Cursor" },
       grok: { title: "Seu plano do Grok", tiers: "SuperGrok, SuperGrok Heavy ou X Premium+" },
+      devin: { title: "Seu plano do Devin", tiers: "Qualquer plano do Devin ou do Windsurf" },
       gemini: {
         title: "Seu plano do Gemini",
         tiers: "Google AI Pro, Google AI Ultra ou Gemini Enterprise",
@@ -4636,6 +4647,7 @@ export const ptBRRest = {
       cursor: "O Cursor entrou como {{email}}, não como {{account}}. Saia na página do Cursor e tente de novo.",
       grok: "O Grok entrou como {{email}}, não como {{account}}. Saia na página do Grok e tente de novo.",
       antigravity: "O Gemini entrou como {{email}}, não como {{account}}. Saia na página do Google e tente de novo.",
+      devin: "O Devin entrou como {{email}}, não como {{account}}. Saia na página do Devin e tente de novo.",
       opencode: "O OpenCode entrou como {{email}}, não como {{account}}. Tente de novo com a chave certa.",
     },
     useAnyway: "Usar {{email}}",
@@ -7007,6 +7019,7 @@ export const ptBRRest = {
             cursor: "Adicionar conta do Cursor",
             grok: "Adicionar conta do Grok",
             antigravity: "Adicionar conta do Gemini",
+            devin: "Adicionar conta do Devin",
             opencode: "Adicionar chave do OpenCode",
           },
           stepOne: {
@@ -7016,6 +7029,7 @@ export const ptBRRest = {
             grok: "A conta com o seu plano",
             antigravity: "A conta do Google com o seu plano",
             antigravityEnterprise: "A sua conta do Gemini Enterprise",
+            devin: "A conta do Devin com o seu plano",
           },
           /** The sign-in step's ⓘ, for Claude and ChatGPT, where the steps have a head of their own. */
           stepOneHint:
@@ -7026,12 +7040,16 @@ export const ptBRRest = {
             cursor: "Entrar com Cursor",
             grok: "Entrar com Grok",
             antigravity: "Entrar com Google",
+            devin: "Entrar com Devin",
           },
           opencodeFree:
             "Os modelos grátis do OpenCode não pedem chave. Uma chave do console do OpenCode libera os pagos.",
           /** Cursor's sign-in ends on the computer by itself once the person signs in on its page. */
           cursorFinish: "Entre na página do Cursor. O {{computer}} termina sozinho.",
           grokFinish: "Entre na página do Grok. O {{computer}} termina sozinho.",
+          devinStepTwo: "Cole o token que a página do Devin mostra",
+          devinTokenHint: "Ele vai só para o seu computador, que termina o login.",
+          devinToken: "Token do Devin",
           geminiEnterprise: "Usar o Gemini Enterprise",
           geminiPersonal: "Usar uma conta pessoal do Google",
           cursorKey: "Usar uma chave de API do Cursor",
@@ -7092,6 +7110,8 @@ export const ptBRRest = {
             grok: "O Grok entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Grok e tente de novo.",
             antigravity:
               "O Gemini entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Google e tente de novo.",
+            devin:
+              "O Devin entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Devin e tente de novo.",
             opencode: "Essa chave do OpenCode já está conectada como {{account}}.",
           },
           startFailed: "O {{computer}} não respondeu. Tente de novo em instantes.",
@@ -7345,7 +7365,7 @@ export const ptBRRest = {
       facts_one: "e {{count}} fato",
       facts_other: "e {{count}} fatos",
     },
-    copyHandle: "Copiar @{{handle}}",
+    copyHandle: "Copiar menção (@{{handle}})",
     copied: "@{{handle}} copiado.",
     overview: {
       approvals_one: "{{count}} pedido de autorização",
@@ -12341,6 +12361,7 @@ export const ptBRRest = {
       cursor: "Cursor",
       grok: "Grok",
       antigravity: "Gemini",
+      devin: "Devin",
       opencode: "OpenCode",
       needs: {
         keys: "Atualize o DougBot no computador para usar a chave de um plano",
@@ -12468,7 +12489,6 @@ export const ptBRRest = {
       },
       resetsAt: "renova às {{time}}",
       resetsOn: "renova {{day}} às {{time}}",
-      allModels: "Todos os modelos",
       onlyModels: "Só {{name}}",
       limited: "No limite",
       limitedUntil: "No limite até {{when}}",
@@ -13607,6 +13627,7 @@ export const ptBRRest = {
       cursor: "{{model}} pelo plano do Cursor",
       grok: "{{model}} pelo plano do Grok",
       gemini: "{{model}} pelo plano do Gemini",
+      devin: "{{model}} pelo plano do Devin",
       zen: "{{model}} pelo OpenCode",
       coding: "{{model}} pelo {{plan}}",
       claudeOf: "{{model}} pelo plano do Claude de {{owner}}",
@@ -13614,6 +13635,7 @@ export const ptBRRest = {
       cursorOf: "{{model}} pelo plano do Cursor de {{owner}}",
       grokOf: "{{model}} pelo plano do Grok de {{owner}}",
       geminiOf: "{{model}} pelo plano do Gemini de {{owner}}",
+      devinOf: "{{model}} pelo plano do Devin de {{owner}}",
       zenOf: "{{model}} pelo OpenCode de {{owner}}",
       codingOf: "{{model}} pelo {{plan}} de {{owner}}",
       claudeAuto: "Plano do Claude",
@@ -13621,6 +13643,7 @@ export const ptBRRest = {
       cursorAuto: "Plano do Cursor",
       grokAuto: "Plano do Grok",
       geminiAuto: "Plano do Gemini",
+      devinAuto: "Plano do Devin",
       zenAuto: "OpenCode",
       codingAuto: "{{plan}}",
       claudeAutoOf: "Plano do Claude de {{owner}}",
@@ -13628,6 +13651,7 @@ export const ptBRRest = {
       cursorAutoOf: "Plano do Cursor de {{owner}}",
       grokAutoOf: "Plano do Grok de {{owner}}",
       geminiAutoOf: "Plano do Gemini de {{owner}}",
+      devinAutoOf: "Plano do Devin de {{owner}}",
       zenAutoOf: "OpenCode de {{owner}}",
       codingAutoOf: "{{plan}} de {{owner}}",
       on: "{{line}} no {{computer}}",
@@ -13643,6 +13667,7 @@ export const ptBRRest = {
       opencode: "OpenCode",
       grok: "Grok Build",
       antigravity: "Antigravity CLI",
+      devin: "Devin CLI",
     },
     foot: {
       api: "Pela API",
@@ -13655,6 +13680,7 @@ export const ptBRRest = {
     cursorText: "Usa o plano do Cursor de quem conectou o computador.",
     grokText: "Usa o plano do Grok de quem conectou o computador.",
     antigravityText: "Usa o plano do Gemini de quem conectou o computador.",
+    devinText: "Usa o plano do Devin de quem conectou o computador.",
     opencodeText: "Os modelos grátis do OpenCode, ou a chave do OpenCode de quem conectou o computador.",
     /** Cursor's models (ADR 0114), where its CLI said which the plan includes. */
     cursorModel: { inPlan: "No seu plano do Cursor", apiPrice: "O Cursor cobra pelo preço da API" },
@@ -13718,6 +13744,7 @@ export const ptBRRest = {
       cursor: "Cursor · {{model}}",
       grok: "Grok Build · {{model}}",
       antigravity: "Antigravity CLI · {{model}}",
+      devin: "Devin CLI · {{model}}",
       opencode: "OpenCode · {{model}}",
     },
     mission: {
@@ -17481,6 +17508,7 @@ export const ptBRRest = {
         opencode: "o OpenCode",
         grok: "o Grok Build",
         antigravity: "o Antigravity CLI",
+        devin: "o Devin CLI",
         commands: "os comandos",
         browser: "o navegador",
         desktop: "a tela",
@@ -17632,6 +17660,7 @@ export const ptBRRest = {
         cursor: "Cursor",
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
+        devin: "Devin CLI",
         opencode: "OpenCode",
         commands: "Comandos",
         browser: "Navegador",
@@ -17643,6 +17672,7 @@ export const ptBRRest = {
         cursor: "Como o Claude Code, com uma conta do Cursor. Só nas pastas liberadas.",
         grok: "Como o Claude Code, com uma conta do Grok. Só nas pastas liberadas.",
         antigravity: "Como o Claude Code, com uma conta do Gemini. Só nas pastas liberadas.",
+        devin: "Como o Claude Code, com uma conta do Devin. Só nas pastas liberadas.",
         opencode: "Como o Claude Code, com os modelos grátis do OpenCode ou uma chave dele. Só nas pastas liberadas.",
         commands: "Roda comandos do Terminal, como testes e builds.",
       },
@@ -18461,6 +18491,9 @@ export const ptBRRest = {
       title: "Usar {{name}} no Claude ou no Gemini",
       text: "Conecte o DougBot ao seu app de IA uma vez. Depois, peça tarefas a @{{handle}} de lá, e a resposta volta para você.",
       all: "Todos os apps de IA",
+      /** The line on an agent's compact profile that opens the same dialog. */
+      mcpLabel: "MCP",
+      mcpValue: "Claude, Gemini…",
     },
     view: {
       label: "De quem",
@@ -19549,6 +19582,20 @@ export const ptBRRest = {
         "A maior parte do uso desta semana veio de agentes passando trabalho uns aos outros. Para trabalhos longos, peça direto ao agente.",
       message: "Mandar mensagem para {{name}}",
     },
+  },
+  /** What one conversation, task or sidebar section used (ADR 0063 addendum, 2026-12-10). */
+  usageSummary: {
+    /** O cartão do composer: título, seções e rodapé (ADR 0063, adendo de 2026-12-10). */
+    session: "Uso da sessão",
+    consumption: "Consumo",
+    rate: "Tarifa",
+    perMillion: "por milhão de tokens",
+    estimate: "Estimativa",
+    last7Days: "nos últimos 7 dias",
+    input: "Entrada",
+    output: "Saída",
+    today: "Hoje",
+    price: "Entrada {{input}} · Saída {{output}} por milhão de tokens",
   },
   usageViews: {
     signedOut: "Saiu da conta",
@@ -25509,6 +25556,8 @@ export const ptBRRest = {
     modelStandIn: {
       text: "O {{plan}} recusou o {{from}} com esta chave. Respondi com o {{to}}, que funciona nela.",
       auto: "O {{plan}} recusou um modelo do Automático com esta chave. Respondi com outro, que funciona nela.",
+      /** One of OpenCode's free models at its limit, another free one answered. */
+      free: "O {{from}}, grátis no {{plan}}, chegou ao limite. Respondi com o {{to}}, que também é grátis.",
       useAnswered: "Usar o que respondeu em todos",
       pick: "Escolher modelo",
     },
@@ -27312,7 +27361,7 @@ export const ptBRRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovPtBR as LocaleStrings,
-  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0170-agent-fallback-chain.md`). */
+  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0171-agent-fallback-chain.md`). */
   agentFallback: agentFallbackPtBR as LocaleStrings,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
   evidence: {

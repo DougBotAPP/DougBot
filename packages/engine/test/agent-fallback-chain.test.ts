@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway, MACHINE_PROTOCOL_VERSION, noPlatformCredentials } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
@@ -30,8 +30,14 @@ import {
   ValidationError,
   WHATSAPP_AGENT_JOB,
 } from "../src";
-import { adaptMessagesForProvider, loadAgentFallbacks, resolveApiSlotTarget } from "../src/brains/fallback-chain";
-import { noteProviderFailure } from "../src/brains/select";
+import {
+  adaptMessagesForProvider,
+  FALLBACK_SLOT_KINDS,
+  loadAgentFallbacks,
+  resolveApiSlotTarget,
+  resolvePlanSlotTarget,
+} from "../src/brains/fallback-chain";
+import { customFallbackHealth, noteProviderFailure } from "../src/brains/select";
 import { wakeParkedOnAiChange } from "../src/outage-wake";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -805,5 +811,77 @@ describe("per-agent multi-LLM fallback chain", () => {
     const tx = woken?.transcript as Record<string, unknown> | null;
     expect(tx?.customFallbackTried).toBeUndefined();
     expect(tx?.activeFallbackSlotKey).toBeUndefined();
+  });
+
+  test("supports devin fallback slots only with a connected account", async () => {
+    expect(FALLBACK_SLOT_KINDS).toContain("devin");
+    f = await setup({ brain: "claude_code" });
+    const macId = await pairMachine(f, {
+      name: "Work Mac",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      workspace: "/Users/a/agentes",
+      exec: true,
+    });
+    const devinAcctId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: devinAcctId,
+      orgId: f.org.id,
+      machineId: macId,
+      kind: "devin",
+      label: "Devin Work",
+      status: "active",
+      shared: true,
+      createdBy: f.owner.id,
+      createdAt: new Date(1000),
+    });
+
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+      fallbackMode: "custom",
+      fallbacks: [{ kind: "devin", machineId: macId, machineAccountId: null }],
+    });
+    const ownView = await getAgentBrain({ db: f.db }, f.owner.id, f.org.id, f.agent.id);
+    expect(ownView.fallbacks[0]?.ready).toBe(false);
+    expect(ownView.fallbacks[0]?.unavailableReason).toBe("not_signed_in");
+    const ownTarget = await resolvePlanSlotTarget(
+      { db: f.db, health: customFallbackHealth },
+      f.agent,
+      {
+        position: 0,
+        kind: "devin",
+        machineId: macId,
+        machineAccountId: null,
+        model: null,
+        effort: null,
+        provider: null,
+        credentialId: null,
+      },
+      { skipOfflineCheck: true },
+    );
+    expect(ownTarget).toBeNull();
+
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+      fallbackMode: "custom",
+      fallbacks: [{ kind: "devin", machineId: macId, machineAccountId: devinAcctId }],
+    });
+    const acctView = await getAgentBrain({ db: f.db }, f.owner.id, f.org.id, f.agent.id);
+    expect(acctView.fallbacks[0]?.ready).toBe(true);
+    expect(acctView.fallbacks[0]?.unavailableReason).toBeNull();
+    const acctTarget = await resolvePlanSlotTarget(
+      { db: f.db, health: customFallbackHealth },
+      f.agent,
+      {
+        position: 0,
+        kind: "devin",
+        machineId: macId,
+        machineAccountId: devinAcctId,
+        model: null,
+        effort: null,
+        provider: null,
+        credentialId: null,
+      },
+      { skipOfflineCheck: true },
+    );
+    expect(acctTarget?.kind).toBe("devin");
+    expect(acctTarget?.account?.id).toBe(devinAcctId);
   });
 });

@@ -177,6 +177,7 @@ export const enRest = {
       cursor: "Cursor isn't signed in on this computer. Connect a Cursor account on {{name}}'s\u00a0page.",
       grok: "Grok isn't signed in on this computer. Connect a Grok account on {{name}}'s\u00a0page.",
       antigravity: "Gemini isn't signed in on this computer. Connect a Gemini account on {{name}}'s\u00a0page.",
+      devin: "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s\u00a0page.",
       opencode: "OpenCode can't think on this computer. Connect an OpenCode key on {{name}}'s\u00a0page.",
     },
     card: {
@@ -1633,11 +1634,15 @@ export const enRest = {
       /** Under the switch that lends the workspace's plan: what it does, whatever its state. */
       /** The right hand's page, its two groups: what is the viewer's alone, and what admins set for everyone. */
       groupMine: "Just for you",
+      groupMineHelp: "Applies only to your conversation with {{name}}, without changing settings for anyone else.",
       groupWorkspace: "For the whole workspace",
       groupAdmins: "admins only",
     },
     /** Its "Computador" row: the computer is the viewer's own seat (ADR 0175). */
     computerYours: "Your own place on the workspace's computer. Only you can watch or control it.",
+    /** The same rows' one short line under the name, in the flat list; the sentence goes behind the ⓘ. */
+    computerYoursShort: "Your own space",
+    computerNoneShort: "No computer",
     sharedName: "{{name}} (shared)",
     sharedPlace:
       "Used in channels and in work that runs on its own. The whole workspace shares this place. Keep nothing private here.",
@@ -4051,6 +4056,8 @@ export const enRest = {
     guidanceHelp: "{{name}} reads this before deciding. Optional.",
     guidancePlaceholder: "E.g.: no duplicate agents\nOnly cheap models for new agents\nNever in customer groups",
     paused: "Paused: you undid 3 of its decisions this week. Turn it back on when you want.",
+    /** Under its switch in the flat list: what never leaves the person, in one line. */
+    neverWithoutYou: "Never without you: money, people and roles, keys, email, deletions.",
     card: {
       deciding: "{{name}} is looking at it for {{for}}…",
       approvedForYou: "Approved by {{name}} for you",
@@ -4484,6 +4491,7 @@ export const enRest = {
       cursor: "Connect your Cursor plan",
       grok: "Connect your Grok plan",
       gemini: "Connect your Gemini plan",
+      devin: "Connect your Devin plan",
       zen: "Connect OpenCode",
       api_key: "Add an API key",
     },
@@ -4611,6 +4619,7 @@ export const enRest = {
       chatgpt: { title: "Your ChatGPT plan", tiers: "Plus, Pro, Business or Enterprise" },
       cursor: { title: "Your Cursor plan", tiers: "Pro, Pro+, Ultra or Teams, or a Cursor API key" },
       grok: { title: "Your Grok plan", tiers: "SuperGrok, SuperGrok Heavy or X Premium+" },
+      devin: { title: "Your Devin plan", tiers: "Any Devin or Windsurf plan" },
       /** A personal Google account (Google AI Pro or Ultra) or a Gemini Enterprise seat (ADR 0143). */
       gemini: {
         title: "Your Gemini plan",
@@ -4723,6 +4732,7 @@ export const enRest = {
       cursor: "Cursor signed in as {{email}}, not {{account}}. Sign out on Cursor's page and try again.",
       grok: "Grok signed in as {{email}}, not {{account}}. Sign out on Grok's page and try again.",
       antigravity: "Gemini signed in as {{email}}, not {{account}}. Sign out on Google's page and try again.",
+      devin: "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again.",
       opencode: "OpenCode signed in as {{email}}, not {{account}}. Try again with the right key.",
     },
     useAnyway: "Use {{email}}",
@@ -7111,6 +7121,7 @@ export const enRest = {
             cursor: "Add a Cursor account",
             grok: "Add a Grok account",
             antigravity: "Add a Gemini account",
+            devin: "Add a Devin account",
             opencode: "Add an OpenCode key",
           },
           stepOne: {
@@ -7120,6 +7131,7 @@ export const enRest = {
             grok: "The account with your plan",
             antigravity: "The Google account with your plan",
             antigravityEnterprise: "Your Gemini Enterprise account",
+            devin: "The Devin account with your plan",
           },
           stepOneHint:
             "Wrong account? Sign out there and try again. The account stays only on {{computer}}. You type your password on\u00a0{{brand}}'s\u00a0page.",
@@ -7129,12 +7141,16 @@ export const enRest = {
             cursor: "Sign in with Cursor",
             grok: "Sign in with Grok",
             antigravity: "Sign in with Google",
+            devin: "Sign in with Devin",
           },
           /** OpenCode thinks with its free models without any key: the key is for its paid models. */
           opencodeFree: "No key needed for OpenCode's free models. A key from OpenCode's console adds its paid ones.",
           /** Cursor's sign-in ends on the computer by itself once the person signs in on its page. */
           cursorFinish: "Sign in on Cursor's page, and the sign-in finishes on {{computer}} by itself.",
           grokFinish: "Sign in on Grok's page, and the sign-in finishes on {{computer}} by itself.",
+          devinStepTwo: "Paste the token Devin's page shows",
+          devinTokenHint: "It goes only to your computer, which finishes the sign-in.",
+          devinToken: "Token from Devin",
           /** Under the Gemini sign-in: the other kind of Google account. */
           geminiEnterprise: "Use Gemini Enterprise instead",
           geminiPersonal: "Use a personal Google account instead",
@@ -7193,6 +7209,8 @@ export const enRest = {
             grok: "Grok signed in as {{account}}, an account you already connected. To use another, sign out on Grok's page and try again.",
             antigravity:
               "Gemini signed in as {{account}}, an account you already connected. To use another, sign out on Google's page and try again.",
+            devin:
+              "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again.",
             opencode: "That OpenCode key is already connected as {{account}}.",
           },
           startFailed: "No answer from {{computer}}. Try again in a moment.",
@@ -7423,7 +7441,7 @@ export const enRest = {
       facts_one: "and {{count}} fact",
       facts_other: "and {{count}} facts",
     },
-    copyHandle: "Copy @{{handle}}",
+    copyHandle: "Copy mention (@{{handle}})",
     copied: "@{{handle}} copied.",
     overview: {
       approvals_one: "{{count}} approval request",
@@ -12340,6 +12358,7 @@ export const enRest = {
       cursor: "Cursor",
       grok: "Grok",
       antigravity: "Gemini",
+      devin: "Devin",
       opencode: "OpenCode",
       needs: {
         keys: "Update DougBot on the computer to use a plan's key",
@@ -12466,7 +12485,6 @@ export const enRest = {
       resetsAt: "resets at {{time}}",
       resetsOn: "resets {{day}} at {{time}}",
       /** The full meter's heading over a plan's own quotas, when some quotas bind only some models. */
-      allModels: "All models",
       /** The heading over a model group's own quotas ({{name}}: "Claude and GPT", "Gemini 4 Argon"). */
       onlyModels: "Only {{name}}",
       limited: "At the limit",
@@ -13580,6 +13598,7 @@ export const enRest = {
       cursor: "{{model}} on the Cursor plan",
       grok: "{{model}} on the Grok plan",
       gemini: "{{model}} on the Gemini plan",
+      devin: "{{model}} on the Devin plan",
       zen: "{{model}} on OpenCode",
       coding: "{{model}} on {{plan}}",
       claudeOf: "{{model}} on {{owner}}'s Claude plan",
@@ -13587,6 +13606,7 @@ export const enRest = {
       cursorOf: "{{model}} on {{owner}}'s Cursor plan",
       grokOf: "{{model}} on {{owner}}'s Grok plan",
       geminiOf: "{{model}} on {{owner}}'s Gemini plan",
+      devinOf: "{{model}} on {{owner}}'s Devin plan",
       zenOf: "{{model}} on {{owner}}'s OpenCode",
       codingOf: "{{model}} on {{owner}}'s {{plan}}",
       claudeAuto: "Claude plan",
@@ -13594,6 +13614,7 @@ export const enRest = {
       cursorAuto: "Cursor plan",
       grokAuto: "Grok plan",
       geminiAuto: "Gemini plan",
+      devinAuto: "Devin plan",
       zenAuto: "OpenCode",
       codingAuto: "{{plan}}",
       claudeAutoOf: "{{owner}}'s Claude plan",
@@ -13601,6 +13622,7 @@ export const enRest = {
       cursorAutoOf: "{{owner}}'s Cursor plan",
       grokAutoOf: "{{owner}}'s Grok plan",
       geminiAutoOf: "{{owner}}'s Gemini plan",
+      devinAutoOf: "{{owner}}'s Devin plan",
       zenAutoOf: "{{owner}}'s OpenCode",
       codingAutoOf: "{{owner}}'s {{plan}}",
       on: "{{line}} on {{computer}}",
@@ -13615,6 +13637,7 @@ export const enRest = {
       opencode: "OpenCode",
       grok: "Grok Build",
       antigravity: "Antigravity CLI",
+      devin: "Devin CLI",
     },
     foot: {
       api: "Through the API",
@@ -13627,6 +13650,7 @@ export const enRest = {
     cursorText: "Uses the Cursor plan of whoever connected the computer.",
     grokText: "Uses the Grok plan of whoever connected the computer.",
     antigravityText: "Uses the Gemini plan of whoever connected the computer.",
+    devinText: "Uses the Devin plan of whoever connected the computer.",
     opencodeText: "OpenCode's free models, or the OpenCode key of whoever connected the computer.",
     /** Cursor's models (ADR 0114), where its CLI said which the plan includes. */
     cursorModel: { inPlan: "In your Cursor plan", apiPrice: "Billed by Cursor at API prices" },
@@ -13694,6 +13718,7 @@ export const enRest = {
       cursor: "Cursor · {{model}}",
       grok: "Grok Build · {{model}}",
       antigravity: "Antigravity CLI · {{model}}",
+      devin: "Devin CLI · {{model}}",
       opencode: "OpenCode · {{model}}",
     },
     mission: {
@@ -17516,6 +17541,7 @@ export const enRest = {
         opencode: "OpenCode",
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
+        devin: "Devin CLI",
         commands: "commands",
         browser: "the browser",
         desktop: "the screen",
@@ -17669,6 +17695,7 @@ export const enRest = {
         cursor: "Cursor",
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
+        devin: "Devin CLI",
         opencode: "OpenCode",
         commands: "Commands",
         browser: "Browser",
@@ -17679,6 +17706,7 @@ export const enRest = {
         cursor: "Like Claude Code, with a Cursor account. Only in the allowed folders.",
         grok: "Like Claude Code, with a Grok account. Only in the allowed folders.",
         antigravity: "Like Claude Code, with a Gemini account. Only in the allowed folders.",
+        devin: "Like Claude Code, with a Devin account. Only in the allowed folders.",
         opencode: "Like Claude Code, with OpenCode's free models or an OpenCode key. Only in the allowed folders.",
         commands: "Runs Terminal commands, like tests and builds.",
       },
@@ -18548,6 +18576,9 @@ export const enRest = {
       title: "Use {{name}} in Claude or Gemini",
       text: "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you.",
       all: "All AI apps",
+      /** The line on an agent's compact profile that opens the same dialog. */
+      mcpLabel: "MCP",
+      mcpValue: "Claude, Gemini…",
     },
     view: {
       label: "Whose",
@@ -19671,6 +19702,20 @@ export const enRest = {
       /** Opens the DM with the agent that took most of the handed work. */
       message: "Message {{name}}",
     },
+  },
+  /** What one conversation, task or sidebar section used (ADR 0063 addendum, 2026-12-10). */
+  usageSummary: {
+    /** The composer's card: its title, sections and foot (ADR 0063 addendum, 2026-12-10). */
+    session: "Session usage",
+    consumption: "Consumption",
+    rate: "Rate",
+    perMillion: "per million tokens",
+    estimate: "Estimate",
+    last7Days: "in the last 7 days",
+    input: "Input",
+    output: "Output",
+    today: "Today",
+    price: "Input {{input}} · Output {{output}} per million tokens",
   },
   usageViews: {
     signedOut: "Signed out",
@@ -25739,6 +25784,8 @@ export const enRest = {
       text: "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it.",
       /** A coding plan's "Automático" gave way: neither model is named. */
       auto: "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it.",
+      /** One of OpenCode's free models at its limit, another free one answered. */
+      free: "{{from}}, free on {{plan}}, reached its limit. I answered with {{to}}, which is free too.",
       useAnswered: "Use the one that answered for all",
       pick: "Choose model",
     },
@@ -27566,7 +27613,7 @@ export const enRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovEn as unknown as LooseWords,
-  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0170-agent-fallback-chain.md`). */
+  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0171-agent-fallback-chain.md`). */
   agentFallback: agentFallbackEn as unknown as LooseWords,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
   evidence: {

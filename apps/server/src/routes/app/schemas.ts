@@ -763,7 +763,7 @@ export const Agent = z
     }),
     brain: z
       .object({
-        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]),
+        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
         model: z
           .string()
           .nullable()
@@ -1208,7 +1208,7 @@ export const Model = z
 
 /** ADR 0032: who thinks for an agent. */
 export const BrainKind = z
-  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"])
+  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"])
   .openapi("BrainKind");
 
 export const BrainUnavailable = z.enum([
@@ -1342,7 +1342,7 @@ export const BrainMachine = z
 export const AgentFallbackMode = z.enum(AGENT_FALLBACK_MODES).openapi("AgentFallbackMode");
 
 export const FallbackSlotKind = z
-  .enum(["api", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"])
+  .enum(["api", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"])
   .openapi("FallbackSlotKind");
 
 export const AgentFallbackSlot = z

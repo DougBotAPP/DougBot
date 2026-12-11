@@ -140,6 +140,7 @@ import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useOpenParam } from "@/lib/open-param";
+import { lastNonSettings } from "@/lib/settings-return";
 import { useToast } from "@/lib/toast";
 import { LiveVoiceCard } from "@/live-voice/LiveVoiceSettings";
 import { InvitesPage } from "./InvitesPage";
@@ -265,6 +266,8 @@ function Settings({
   const strip = useRef<HTMLDivElement>(null);
   useCentreCurrent(strip, marked);
   const stripSides = useScrollSides(strip);
+  // Read once as the settings open: pages inside them never change it.
+  const [back] = useState(() => lastNonSettings(org.id));
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
   // An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on.
   // In simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
@@ -393,6 +396,18 @@ function Settings({
     <div className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         <div className="settings__head">
+          {/* Back to where the person was before the settings, or the workspace home when opened directly. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="chevronLeft"
+            className="settings__back"
+            onClick={() =>
+              void (back ? navigate({ href: back }) : navigate({ to: "/org/$orgId/home", params: { orgId: org.id } }))
+            }
+          >
+            {t("common.back")}
+          </Button>
           <h1 className="settings__title">{t(personal ? "settings.title" : "places.settingsTitle")}</h1>
           {/* Whose settings: the workspace's, by its mark and name; a personal workspace's are the person's own and
               name no workspace (ADR 0159). */}

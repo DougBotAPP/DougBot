@@ -42,6 +42,7 @@ import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
+import { RightHandMineRow } from "@/components/RightHandSettings";
 import type { useDirectory } from "@/hooks/useDirectory";
 import { type AgentSection, type AgentTab, thisMonth } from "@/lib/agent-edit";
 import { useVisibleChannels } from "./pieces";
@@ -157,6 +158,7 @@ export function LabProfile({
   dir,
   menu,
   panel,
+  onMcp,
 }: {
   agent: Agent;
   viewer: "admin" | "owner" | "member";
@@ -165,6 +167,8 @@ export function LabProfile({
   /** The page's "…" menu (its other actions), beside Conversar. */
   menu: ReactNode;
   panel?: boolean;
+  /** Claude or Gemini talking to it through this server's MCP address (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+  onMcp?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -258,20 +262,41 @@ export function LabProfile({
       <AgentSetupCard agent={agent} place="profile" />
 
       <Group title={t("lab.agent.brain")}>
-        {account && (
+        {rightHand ? (
+          // The right hand thinks, in each person's DM, with that person's own AI (ADR 0137 §11): "Sua IA" and its
+          // dialog, never the agents' model picker.
+          <RightHandMineRow
+            agent={agent}
+            row={(r) => <Row icon={r.icon} label={r.label} value={r.value} onClick={r.onOpen} />}
+          />
+        ) : (
+          // One row for the AI and the account it runs on: both open the same choice, so they are one line to read.
           <Row
-            icon={<ProviderLogo id={account.mark} size="xs" />}
-            label={t("agentFront.account")}
-            value={account.email ? `${account.name} (${account.email})` : account.name}
+            icon={
+              exact.mark ? (
+                <ProviderLogo id={exact.mark} size="xs" />
+              ) : account ? (
+                <ProviderLogo id={account.mark} size="xs" />
+              ) : (
+                "settings"
+              )
+            }
+            label={t("agentFront.ai")}
+            value={
+              account ? (
+                <span className="lab-prof__brain-val">
+                  <span>{exactModelLine(t, exact)}</span>
+                  <small className="lab-prof__brain-acct">
+                    {account.email ? `${account.name} (${account.email})` : account.name}
+                  </small>
+                </span>
+              ) : (
+                exactModelLine(t, exact)
+              )
+            }
             onClick={() => (picksAi ? setPicking(true) : onOpen("settings", "brain"))}
           />
         )}
-        <Row
-          icon={exact.mark ? <ProviderLogo id={exact.mark} size="xs" /> : "settings"}
-          label={t("agentFront.ai")}
-          value={exactModelLine(t, exact)}
-          onClick={() => (picksAi ? setPicking(true) : onOpen("settings", "brain"))}
-        />
         {!rightHand && picksAi && (
           <Row
             icon="layers"
@@ -334,6 +359,7 @@ export function LabProfile({
 
       <Group title={t("lab.agent.does")}>
         <Row icon="plug" label={t("agentFront.canUse")} value={String(apps)} onClick={() => onOpen("access")} />
+        {onMcp && <Row icon="link" label={t("apps.useIn.mcpLabel")} value={t("apps.useIn.mcpValue")} onClick={onMcp} />}
         {!rightHand && <Row icon="chart" label={t("lab.usage")} onClick={() => onOpen("usage")} />}
         {!rightHand && viewer !== "member" && (
           <Row

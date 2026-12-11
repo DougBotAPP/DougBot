@@ -7,6 +7,7 @@ import {
   type BrainSpeed,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  DEVIN_PROTOCOL,
   GROK_PROTOCOL,
   isBrainEffort,
   isBrainSpeed,
@@ -33,6 +34,7 @@ import {
   ANTIGRAVITY_MODELS,
   antigravityBaseModel,
   claudeCodeModel,
+  DEVIN_CLI_MODELS,
   GROK_BUILD_MODELS,
   isPlanModelId,
   OPENCODE_FREE_MODELS,
@@ -57,7 +59,6 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
   AGENT_FALLBACKS_MAX,
-  type AgentFallbackInput,
   type AgentFallbackMode,
   type AgentFallbackSlot,
   effectiveFallbackMode,
@@ -209,6 +210,14 @@ export const grokModels = (listed: readonly { id: string; label?: string }[] = [
     ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
   }));
 
+/** The Devin CLI's models (ADR doug-0170): what its accounts listed on the agent's computer, else `DEVIN_CLI_MODELS`. */
+export const devinModels = (listed: readonly { id: string; label?: string }[] = []): BrainModelOption[] =>
+  (listed.length ? listed : DEVIN_CLI_MODELS).map((m) => ({
+    value: m.id,
+    label: m.label || m.id,
+    ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
+  }));
+
 /**
  * The Antigravity CLI's models (ADR 0143): what it listed on the agent's computer (`agy models`), else
  * `ANTIGRAVITY_MODELS`. A slug is a model at one thinking level (`gemini-4-argon-high`): its catalog model is the base.
@@ -259,12 +268,20 @@ function modelChoices(kind: BrainKind, machine?: { executors?: schema.MachineExe
   if (kind === "opencode") return opencodeModels(machine?.executors?.opencode?.models);
   if (kind === "grok") return grokModels(machine?.executors?.grok?.models);
   if (kind === "antigravity") return antigravityModels(machine?.executors?.antigravity?.models);
+  if (kind === "devin") return devinModels(machine?.executors?.devin?.models);
   return [];
 }
 
-/** What a computer brain runs with when nobody chose a model (Cursor, OpenCode, Grok, Antigravity: its CLI's own default, null). */
+/** What a computer brain runs with when nobody chose a model (Cursor, OpenCode, Grok, Antigravity, Devin: its CLI's own default, null). */
 export function defaultBrainModel(kind: BrainKind): string | null {
-  if (kind === "model" || kind === "cursor" || kind === "opencode" || kind === "grok" || kind === "antigravity")
+  if (
+    kind === "model" ||
+    kind === "cursor" ||
+    kind === "opencode" ||
+    kind === "grok" ||
+    kind === "antigravity" ||
+    kind === "devin"
+  )
     return null;
   const options = brainModelOptions(kind);
   return (options.find((o) => o.recommended) ?? options[0])?.value ?? (kind === "codex" ? "gpt-6.2-sol" : "sonnet");
@@ -350,6 +367,7 @@ type MachineLike = Parameters<typeof machineExecutors>[0] & {
       opencode?: boolean;
       grok?: boolean;
       antigravity?: boolean;
+      devin?: boolean;
     };
   } | null;
 } & Parameters<typeof machineOnline>[0];
@@ -400,6 +418,7 @@ export function brainOptions(machine: MachineLike | null): BrainOption[] {
     cliOption(machine, "opencode"),
     cliOption(machine, "grok"),
     cliOption(machine, "antigravity"),
+    cliOption(machine, "devin"),
   ];
 }
 
@@ -407,7 +426,10 @@ export function brainOptions(machine: MachineLike | null): BrainOption[] {
  * Cursor (ADR 0114, runner protocol 36) or OpenCode (ADR 0132, protocol 39): the runner's protocol, its switch (or
  * Codex's on a runner before it) and its CLI found there.
  */
-function cliOption(machine: MachineLike | null, kind: "cursor" | "opencode" | "grok" | "antigravity"): BrainOption {
+function cliOption(
+  machine: MachineLike | null,
+  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin",
+): BrainOption {
   const tools = machine?.access?.tools;
   let reason: BrainUnavailable | undefined;
   if (!machine) reason = "no_computer";
@@ -419,6 +441,7 @@ function cliOption(machine: MachineLike | null, kind: "cursor" | "opencode" | "g
       opencode: OPENCODE_PROTOCOL,
       grok: GROK_PROTOCOL,
       antigravity: ANTIGRAVITY_PROTOCOL,
+      devin: DEVIN_PROTOCOL,
     }[kind]
   )
     reason = "runner_old";
@@ -871,6 +894,9 @@ async function setPersonalBrain(
         .delete(schema.rightHandBrains)
         .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.userId, userId)));
       await audit(null);
+      // What waited on the old AI (its plan's limit, its computer) goes on now with the workspace's, as an agent's own
+      // change does; another person's runs look again and park quietly where nothing changed for them.
+      await wakeAgentsBrainWaits(deps, orgId, [agent.id]);
       await wakeParkedOnAiChange(db, orgId, [agent.id]);
       onResult?.({ changed: true, machineRelevant: true });
     } else {
@@ -981,7 +1007,8 @@ async function setPersonalBrain(
     return released;
   });
   forgetAgents(orgId, released);
-  await wakeAgentsBrainWaits(deps, orgId, released);
+  // The right hand too: a run parked on the old plan's limit goes on with the new AI now, never at the old one's reset.
+  await wakeAgentsBrainWaits(deps, orgId, [agent.id, ...released]);
   await wakeParkedOnAiChange(db, orgId, [agent.id]);
   await audit({ brain, model, account: account.id, effort: nextEffort });
   if (moved) {
@@ -1096,6 +1123,9 @@ async function loadFallbackViews(db: Database, orgId: string, agentId: string): 
     } else if (sys) {
       ready = false;
       unavailableReason = "system_mode";
+    } else if (s.kind === "devin" && !s.machineAccountId) {
+      ready = false;
+      unavailableReason = "not_signed_in";
     } else if (s.machineAccountId && (!acc || acc.machineId !== s.machineId || acc.kind !== s.kind)) {
       ready = false;
       unavailableReason = "account_missing";
@@ -1225,7 +1255,7 @@ async function validateAndNormalizeFallbacks(
             throw new ValidationError("Custom model key mismatch", "brain.invalid_model");
           }
           const customCred = credRow ?? (await usableCredentialRow(db, orgId, parsedCustom.credentialId));
-          if (!customCred || customCred.provider !== "custom") {
+          if (customCred?.provider !== "custom") {
             throw new ValidationError("Custom endpoint key not found", "brain.invalid_model");
           }
           credRow = customCred;
@@ -1330,7 +1360,8 @@ async function validateAndNormalizeFallbacks(
 function fallbacksEqual(existing: readonly AgentFallbackSlot[], next: readonly NormalizedFallbackRow[]): boolean {
   if (existing.length !== next.length) return false;
   return existing.every((a, i) => {
-    const b = next[i]!;
+    const b = next[i];
+    if (!b) return false;
     return (
       a.kind === b.kind &&
       a.provider === b.provider &&
@@ -2525,6 +2556,7 @@ export interface AiComputer {
     opencode: boolean;
     grok: boolean;
     antigravity: boolean;
+    devin: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there, as `brainOptions` says it. */
@@ -2537,6 +2569,7 @@ export interface AiComputer {
     opencode: boolean;
     grok: boolean;
     antigravity: boolean;
+    devin: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the caller connected (it is theirs, and
@@ -2613,6 +2646,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           cursor: sharesSignIns(m, "cursor"),
           opencode: sharesSignIns(m, "opencode"),
           grok: sharesSignIns(m, "grok"),
+          devin: sharesSignIns(m, "devin"),
           antigravity: sharesSignIns(m, "antigravity"),
           key: sharesSignIns(m, "key"),
         },
@@ -2623,6 +2657,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           cursor: can("cursor"),
           opencode: can("opencode"),
           grok: can("grok"),
+          devin: can("devin"),
           antigravity: can("antigravity"),
         },
         own:

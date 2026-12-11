@@ -403,6 +403,11 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "search_wiki",
   "vault_list",
   "web_task",
+  // The Doug's door to every screen of the app (ADR 0137 amendment of 2026-11-07), listed to it alone: what a person
+  // tells it in its DM to change is in hand from the first turn. Behind a search it depended on the tool-groups judge,
+  // which on a server without Jev (a small model, `TOOL_GROUPS_TIMEOUT_MS`) often answers too late, and a self-hosted
+  // Doug told to put an agent on a WhatsApp number said it had no such tool.
+  "workspace_action",
   // The person's own browser (docs/adr/doug-0079-person-browser.md): offered only while their DougBot panel is open
   // beside the page, so in hand from the first turn when it is.
   "person_browser_task",
@@ -539,7 +544,7 @@ const GROUP_LABELS: Record<string, string> = {
   sandbox: "Computer and code",
   browser: "Browser",
   setup:
-    "Workspace setup (connect an AI, an app or an MCP server, invite people, create channels, propose agents, archive or delete agents; the right hand: approvals, people, any screen)",
+    "Workspace setup (connect an AI, an app or an MCP server, invite people, create channels, propose agents, archive or delete agents; the right hand: approvals, people, which agent answers a WhatsApp number, any screen)",
   vault: "Vault (saving contact details, changing a saved username or description)",
   github: "GitHub",
   sentry: "Sentry",

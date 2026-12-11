@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
-import { isPhoneCallActive, type PhoneCallRequest } from "./types";
+import { type ConversationSession, isPhoneCallActive, type PhoneCallRequest } from "./types";
 
 /*
  * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md) and "Me ligue" / "Ligar para alguém"
@@ -58,13 +58,30 @@ export function useSessionMessages(orgId: string, channelId: string, sessionId: 
   });
 }
 
+/** The list with a session the server just started in front, current, and the one it closed ended. */
+export const withCurrent =
+  (session: ConversationSession) =>
+  (list: ConversationSession[] | undefined): ConversationSession[] | undefined =>
+    // A conversation's first boundary: the list read again brings the first session with it, which this one closed.
+    !list || list.length === 0
+      ? list
+      : [
+          session,
+          ...list
+            .filter((s) => s.id !== session.id)
+            .map((s) => (s.current ? { ...s, current: false, endedAt: s.endedAt ?? session.startedAt } : s)),
+        ];
+
 /** "Nova sessão": the screen empties and the agent starts fresh. */
 export function useStartSession(orgId: string, channelId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => sessionsOf(api).start(orgId, channelId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) }),
+    onSuccess: ({ session }) => {
+      if (session) qc.setQueryData(sessionKeys.list(orgId, channelId), withCurrent(session));
+      return qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
+    },
   });
 }
 
@@ -74,7 +91,9 @@ export function useReopenSession(orgId: string, channelId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (sessionId: string | null) => sessionsOf(api).reopen(orgId, channelId, sessionId ?? "first"),
-    onSuccess: async () => {
+    onSuccess: async ({ session }) => {
+      // The tab switches at once: the new current session goes into the list before it is read again.
+      if (session) qc.setQueryData(sessionKeys.list(orgId, channelId), withCurrent(session));
       await qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
       // The carried messages may be older than the latest page: read the conversation again.
       await qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });

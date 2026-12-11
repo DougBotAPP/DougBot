@@ -128,6 +128,9 @@
   "common.appUpdateFailed": {
     "value": "The update didn't download. Check your internet and try again."
   },
+  "common.appUpdateInstallFailed": {
+    "value": "Couldn't install the update right now. Try again or download from the site."
+  },
   "common.copy": {
     "value": "Copy"
   },
@@ -438,7 +441,7 @@
     "value": "Set up my own, free"
   },
   "auth.flow.closedRefused": {
-    "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
+    "value": "This email has no account here yet. If your DougBot is at another address, sign in there. If not, ask someone who already uses DougBot with you for an invitation."
   },
   "auth.flow.expired": {
     "value": "This invitation expired."
@@ -1081,6 +1084,9 @@
   },
   "shell.resizeNav": {
     "value": "Resize sidebar"
+  },
+  "shell.resizePanel": {
+    "value": "Resize panel"
   },
   "shell.searchWorkspace": {
     "value": "Search the workspace"
@@ -2522,6 +2528,12 @@
   "lab.sessionClose": {
     "value": "Close this session and go back to the previous one"
   },
+  "lab.sessionCloseTab": {
+    "value": "Close tab"
+  },
+  "lab.sessionsTabs": {
+    "value": "Sessions"
+  },
   "lab.sessions": {
     "value": "Other sessions"
   },
@@ -3854,9 +3866,6 @@
   "aiAccounts.usage.resetsOn": {
     "value": "resets {{day}} at {{time}}"
   },
-  "aiAccounts.usage.allModels": {
-    "value": "All models"
-  },
   "aiAccounts.usage.onlyModels": {
     "value": "Only {{name}}"
   },
@@ -4005,6 +4014,9 @@
   },
   "aiAccounts.connect.grok": {
     "value": "Grok"
+  },
+  "aiAccounts.connect.devin": {
+    "value": "Devin"
   },
   "aiAccounts.connect.antigravity": {
     "value": "Gemini"
@@ -9637,6 +9649,9 @@
   "noAi.notSignedIn.grok": {
     "value": "Grok isn't signed in on this computer. Connect a Grok account on {{name}}'s page."
   },
+  "noAi.notSignedIn.devin": {
+    "value": "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s page."
+  },
   "noAi.notSignedIn.antigravity": {
     "value": "Gemini isn't signed in on this computer. Connect a Gemini account on {{name}}'s page."
   },
@@ -14986,6 +15001,9 @@
   "rightHand.settings.groupMine": {
     "value": "Just for you"
   },
+  "rightHand.settings.groupMineHelp": {
+    "value": "Applies only to your conversation with {{name}}, without changing settings for anyone else."
+  },
   "rightHand.settings.groupWorkspace": {
     "value": "For the whole workspace"
   },
@@ -14994,6 +15012,12 @@
   },
   "rightHand.computerYours": {
     "value": "Your own place on the workspace's computer. Only you can watch or control it."
+  },
+  "rightHand.computerYoursShort": {
+    "value": "Your own space"
+  },
+  "rightHand.computerNoneShort": {
+    "value": "No computer"
   },
   "rightHand.sharedName": {
     "value": "{{name}} (shared)"
@@ -20431,6 +20455,9 @@
   "rightHandApprovals.paused": {
     "value": "Paused: you undid 3 of its decisions this week. Turn it back on when you want."
   },
+  "rightHandApprovals.neverWithoutYou": {
+    "value": "Never without you: money, people and roles, keys, email, deletions."
+  },
   "rightHandApprovals.card.deciding": {
     "value": "{{name}} is looking at it for {{for}}…"
   },
@@ -21367,6 +21394,9 @@
   "connectAi.title.grok": {
     "value": "Connect your Grok plan"
   },
+  "connectAi.title.devin": {
+    "value": "Connect your Devin plan"
+  },
   "connectAi.title.gemini": {
     "value": "Connect your Gemini plan"
   },
@@ -21637,6 +21667,12 @@
   "connectAi.plan.grok.tiers": {
     "value": "SuperGrok, SuperGrok Heavy or X Premium+"
   },
+  "connectAi.plan.devin.title": {
+    "value": "Your Devin plan"
+  },
+  "connectAi.plan.devin.tiers": {
+    "value": "Any Devin or Windsurf plan"
+  },
   "connectAi.plan.gemini.title": {
     "value": "Your Gemini plan"
   },
@@ -21858,6 +21894,9 @@
   },
   "connectAi.otherAccount.grok": {
     "value": "Grok signed in as {{email}}, not {{account}}. Sign out on Grok's page and try again."
+  },
+  "connectAi.otherAccount.devin": {
+    "value": "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again."
   },
   "connectAi.otherAccount.antigravity": {
     "value": "Gemini signed in as {{email}}, not {{account}}. Sign out on Google's page and try again."
@@ -26508,6 +26547,9 @@
   "agentPage.work.brain.add.title.grok": {
     "value": "Add a Grok account"
   },
+  "agentPage.work.brain.add.title.devin": {
+    "value": "Add a Devin account"
+  },
   "agentPage.work.brain.add.title.antigravity": {
     "value": "Add a Gemini account"
   },
@@ -26525,6 +26567,9 @@
   },
   "agentPage.work.brain.add.stepOne.grok": {
     "value": "The account with your plan"
+  },
+  "agentPage.work.brain.add.stepOne.devin": {
+    "value": "The Devin account with your plan"
   },
   "agentPage.work.brain.add.stepOne.antigravity": {
     "value": "The Google account with your plan"
@@ -26546,6 +26591,9 @@
   },
   "agentPage.work.brain.add.open.grok": {
     "value": "Sign in with Grok"
+  },
+  "agentPage.work.brain.add.open.devin": {
+    "value": "Sign in with Devin"
   },
   "agentPage.work.brain.add.open.antigravity": {
     "value": "Sign in with Google"
@@ -26613,6 +26661,15 @@
   "agentPage.work.brain.add.grokCode": {
     "value": "Code for Grok"
   },
+  "agentPage.work.brain.add.devinStepTwo": {
+    "value": "Paste the token Devin's page shows"
+  },
+  "agentPage.work.brain.add.devinTokenHint": {
+    "value": "It goes only to your computer, which finishes the sign-in."
+  },
+  "agentPage.work.brain.add.devinToken": {
+    "value": "Token from Devin"
+  },
   "agentPage.work.brain.add.deviceCodeText": {
     "value": "Type this code on the page that opens."
   },
@@ -26675,6 +26732,9 @@
   },
   "agentPage.work.brain.add.duplicate.grok": {
     "value": "Grok signed in as {{account}}, an account you already connected. To use another, sign out on Grok's page and try again."
+  },
+  "agentPage.work.brain.add.duplicate.devin": {
+    "value": "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again."
   },
   "agentPage.work.brain.add.duplicate.antigravity": {
     "value": "Gemini signed in as {{account}}, an account you already connected. To use another, sign out on Google's page and try again."
@@ -27192,7 +27252,7 @@
     }
   },
   "agentPage.copyHandle": {
-    "value": "Copy @{{handle}}"
+    "value": "Copy mention (@{{handle}})"
   },
   "agentPage.copied": {
     "value": "@{{handle}} copied."
@@ -38082,6 +38142,9 @@
   "brain.line.grok": {
     "value": "{{model}} on the Grok plan"
   },
+  "brain.line.devin": {
+    "value": "{{model}} on the Devin plan"
+  },
   "brain.line.gemini": {
     "value": "{{model}} on the Gemini plan"
   },
@@ -38102,6 +38165,9 @@
   },
   "brain.line.grokOf": {
     "value": "{{model}} on {{owner}}'s Grok plan"
+  },
+  "brain.line.devinOf": {
+    "value": "{{model}} on {{owner}}'s Devin plan"
   },
   "brain.line.geminiOf": {
     "value": "{{model}} on {{owner}}'s Gemini plan"
@@ -38124,6 +38190,9 @@
   "brain.line.grokAuto": {
     "value": "Grok plan"
   },
+  "brain.line.devinAuto": {
+    "value": "Devin plan"
+  },
   "brain.line.geminiAuto": {
     "value": "Gemini plan"
   },
@@ -38144,6 +38213,9 @@
   },
   "brain.line.grokAutoOf": {
     "value": "{{owner}}'s Grok plan"
+  },
+  "brain.line.devinAutoOf": {
+    "value": "{{owner}}'s Devin plan"
   },
   "brain.line.geminiAutoOf": {
     "value": "{{owner}}'s Gemini plan"
@@ -38181,6 +38253,9 @@
   "brain.card.grok": {
     "value": "Grok Build"
   },
+  "brain.card.devin": {
+    "value": "Devin CLI"
+  },
   "brain.card.antigravity": {
     "value": "Antigravity CLI"
   },
@@ -38207,6 +38282,9 @@
   },
   "brain.grokText": {
     "value": "Uses the Grok plan of whoever connected the computer."
+  },
+  "brain.devinText": {
+    "value": "Uses the Devin plan of whoever connected the computer."
   },
   "brain.antigravityText": {
     "value": "Uses the Gemini plan of whoever connected the computer."
@@ -38336,6 +38414,9 @@
   },
   "brain.summary.grok": {
     "value": "Grok Build · {{model}}"
+  },
+  "brain.summary.devin": {
+    "value": "Devin CLI · {{model}}"
   },
   "brain.summary.antigravity": {
     "value": "Antigravity CLI · {{model}}"
@@ -47813,6 +47894,9 @@
   "machines.oneClick.tools.grok": {
     "value": "Grok Build"
   },
+  "machines.oneClick.tools.devin": {
+    "value": "Devin CLI"
+  },
   "machines.oneClick.tools.antigravity": {
     "value": "Antigravity CLI"
   },
@@ -48220,6 +48304,9 @@
   "machines.access.tool.grok": {
     "value": "Grok Build"
   },
+  "machines.access.tool.devin": {
+    "value": "Devin CLI"
+  },
   "machines.access.tool.antigravity": {
     "value": "Antigravity CLI"
   },
@@ -48243,6 +48330,9 @@
   },
   "machines.access.toolText.grok": {
     "value": "Like Claude Code, with a Grok account. Only in the allowed folders."
+  },
+  "machines.access.toolText.devin": {
+    "value": "Like Claude Code, with a Devin account. Only in the allowed folders."
   },
   "machines.access.toolText.antigravity": {
     "value": "Like Claude Code, with a Gemini account. Only in the allowed folders."
@@ -50289,6 +50379,12 @@
   },
   "apps.useIn.all": {
     "value": "All AI apps"
+  },
+  "apps.useIn.mcpLabel": {
+    "value": "MCP"
+  },
+  "apps.useIn.mcpValue": {
+    "value": "Claude, Gemini…"
   },
   "apps.view.label": {
     "value": "Whose"
@@ -64238,6 +64334,9 @@
   "chat.modelStandIn.auto": {
     "value": "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it."
   },
+  "chat.modelStandIn.free": {
+    "value": "{{from}}, free on {{plan}}, reached its limit. I answered with {{to}}, which is free too."
+  },
   "chat.modelStandIn.useAnswered": {
     "value": "Use the one that answered for all"
   },
@@ -68990,5 +69089,35 @@
   },
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
+  },
+  "usageSummary.session": {
+    "value": "Session usage"
+  },
+  "usageSummary.consumption": {
+    "value": "Consumption"
+  },
+  "usageSummary.rate": {
+    "value": "Rate"
+  },
+  "usageSummary.perMillion": {
+    "value": "per million tokens"
+  },
+  "usageSummary.estimate": {
+    "value": "Estimate"
+  },
+  "usageSummary.last7Days": {
+    "value": "in the last 7 days"
+  },
+  "usageSummary.input": {
+    "value": "Input"
+  },
+  "usageSummary.output": {
+    "value": "Output"
+  },
+  "usageSummary.today": {
+    "value": "Today"
+  },
+  "usageSummary.price": {
+    "value": "Input {{input}} · Output {{output}} per million tokens"
   }
 }

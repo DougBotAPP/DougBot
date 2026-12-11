@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Mengunduh · {{size}} MB",
     "appUpdateReopening": "Membuka ulang DougBot…",
     "appUpdateFailed": "Pembaruan tidak terunduh. Periksa internet Anda lalu coba lagi.",
+    "appUpdateInstallFailed": "Pembaruan belum bisa dipasang sekarang. Coba lagi atau unduh dari situs.",
     "copy": "Salin",
     "copied": "Disalin",
     "code": "Kode",
@@ -152,7 +153,7 @@
       "closedNoSignUp": "Aplikasi ini tidak membuat akun di {{server}}. Di servermu sendiri, DougBot gratis.",
       "ownServer": "Masuk ke server saya",
       "getServer": "Pasang punya saya, gratis",
-      "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
+      "closedRefused": "Email ini belum punya akun di sini. Jika DougBot kamu ada di alamat lain, masuk di sana. Jika tidak, minta undangan kepada orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",
       "expiredLeadAsk": "Minta yang baru ke orang yang mengundangmu.",
@@ -400,6 +401,7 @@
     "collapseNav": "Ciutkan sidebar",
     "expandNav": "Bentangkan sidebar",
     "resizeNav": "Ubah lebar bilah sisi",
+    "resizePanel": "Ubah lebar panel",
     "searchWorkspace": "Cari di ruang kerja",
     "summary_other": "{{people}} anggota · {{agents}} agen",
     "waiting": "Menunggumu",
@@ -959,6 +961,8 @@
     "sessionNewWith": "Sesi baru dengan {{name}}",
     "sessionAlreadyNew": "Sesi ini sudah baru",
     "sessionClose": "Tutup sesi ini dan kembali ke sesi sebelumnya",
+    "sessionCloseTab": "Tutup tab",
+    "sessionsTabs": "Sesi",
     "sessions": "Sesi lainnya",
     "sessionUntitled": "Sesi tanpa judul",
     "sessionFirst": "Percakapan",
@@ -1458,7 +1462,6 @@
       },
       "resetsAt": "direset pukul {{time}}",
       "resetsOn": "direset {{day}} pukul {{time}}",
-      "allModels": "Semua model",
       "onlyModels": "Hanya {{name}}",
       "limited": "Mencapai batas",
       "limitedUntil": "Mencapai batas sampai {{when}}",
@@ -1525,6 +1528,7 @@
       "codex": "ChatGPT",
       "cursor": "Cursor",
       "grok": "Grok",
+      "devin": "Devin",
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
@@ -3625,6 +3629,7 @@
       "cursor": "Cursor belum masuk di komputer ini. Hubungkan akun Cursor di halaman {{name}}.",
       "cursor_female": "Cursor belum masuk di komputer ini. Hubungkan akun Cursor di halaman {{name}}.",
       "grok": "Grok belum masuk di komputer ini. Hubungkan akun Grok di halaman {{name}}.",
+      "devin": "Devin belum masuk di komputer ini. Hubungkan akun Devin di halaman {{name}}.",
       "grok_female": "Grok belum masuk di komputer ini. Hubungkan akun Grok di halaman {{name}}.",
       "antigravity": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
       "antigravity_female": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
@@ -5819,10 +5824,13 @@
       "workspaceHelp": "Yang tidak punya paket sendiri berbicara dengan {{name}} lewat AI ini.",
       "noPlans": "Hubungkan paket di AI dan pemakaian untuk memakainya di sini.",
       "groupMine": "Hanya untukmu",
+      "groupMineHelp": "Hanya berlaku untuk percakapanmu dengan {{name}}, tanpa mengubah pengaturan orang lain.",
       "groupWorkspace": "Untuk seluruh workspace",
       "groupAdmins": "khusus admin"
     },
     "computerYours": "Tempat Anda sendiri di komputer workspace. Hanya Anda yang bisa melihat atau mengendalikannya.",
+    "computerYoursShort": "Ruangmu sendiri",
+    "computerNoneShort": "Tanpa komputer",
     "sharedName": "{{name}} (bersama)",
     "sharedPlace": "Dipakai di kanal dan untuk pekerjaan yang berjalan sendiri. Seluruh workspace berbagi tempat ini. Jangan simpan apa pun yang pribadi di sini.",
     "computerNoHome": "Belum ada komputer. Komputer tersedia setelah workspace ini punya komputer sendiri.",
@@ -8013,6 +8021,7 @@
     "guidanceHelp": "{{name}} membaca ini sebelum memutuskan. Opsional.",
     "guidancePlaceholder": "Mis.: jangan ada agen ganda\nHanya model murah untuk agen baru\nJangan pernah di kanal pelanggan",
     "paused": "Dijeda: kamu membatalkan 3 keputusannya minggu ini. Nyalakan lagi kapan pun kamu mau.",
+    "neverWithoutYou": "Tidak pernah tanpamu: uang, orang dan peran, kunci, email, penghapusan.",
     "card": {
       "deciding": "{{name}} sedang meninjaunya atas nama {{for}}…",
       "approvedForYou": "Disetujui oleh {{name}} atas namamu",
@@ -8382,6 +8391,7 @@
       "chatgpt": "Hubungkan paket ChatGPT-mu",
       "cursor": "Hubungkan paket Cursor-mu",
       "grok": "Hubungkan paket Grok-mu",
+      "devin": "Hubungkan paket Devin-mu",
       "gemini": "Hubungkan paket Gemini-mu",
       "zen": "Hubungkan OpenCode",
       "api_key": "Tambahkan kunci API"
@@ -8497,6 +8507,10 @@
         "title": "Paket Grok-mu",
         "tiers": "SuperGrok, SuperGrok Heavy, atau X Premium+"
       },
+      "devin": {
+        "title": "Paket Devin-mu",
+        "tiers": "Paket Devin atau Windsurf apa pun"
+      },
       "gemini": {
         "title": "Paket Gemini-mu",
         "tiers": "Google AI Pro, Google AI Ultra, atau Gemini Enterprise",
@@ -8603,6 +8617,7 @@
       "codex": "ChatGPT masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman ChatGPT lalu coba lagi.",
       "cursor": "Cursor masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Cursor lalu coba lagi.",
       "grok": "Grok masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Grok lalu coba lagi.",
+      "devin": "Devin masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Devin lalu coba lagi.",
       "antigravity": "Gemini masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Google lalu coba lagi.",
       "opencode": "OpenCode masuk sebagai {{email}}, bukan {{account}}. Coba lagi dengan kunci yang benar."
     },
@@ -10477,6 +10492,7 @@
             "codex": "Tambah akun ChatGPT",
             "cursor": "Tambah akun Cursor",
             "grok": "Tambah akun Grok",
+            "devin": "Tambah akun Devin",
             "antigravity": "Tambah akun Gemini",
             "opencode": "Tambah kunci OpenCode"
           },
@@ -10485,6 +10501,7 @@
             "codex": "Akun dengan paketmu",
             "cursor": "Akun dengan paketmu",
             "grok": "Akun dengan paketmu",
+            "devin": "Akun Devin dengan paketmu",
             "antigravity": "Akun Google dengan paketmu",
             "antigravityEnterprise": "Akun Gemini Enterprise-mu"
           },
@@ -10494,6 +10511,7 @@
             "codex": "Masuk dengan ChatGPT",
             "cursor": "Masuk dengan Cursor",
             "grok": "Masuk dengan Grok",
+            "devin": "Masuk dengan Devin",
             "antigravity": "Masuk dengan Google"
           },
           "opencodeFree": "Model gratis OpenCode tidak perlu kunci. Kunci dari konsol OpenCode menambahkan model berbayarnya.",
@@ -10517,6 +10535,9 @@
           "local": "Sedang di {{computer}} itu sendiri? Jika browsernya terbuka sendiri, cukup beri izin di sana.",
           "deviceCode": "Kode untuk ChatGPT",
           "grokCode": "Kode untuk Grok",
+          "devinStepTwo": "Tempel token yang ditampilkan halaman Devin",
+          "devinTokenHint": "Token hanya dikirim ke komputermu, yang menyelesaikan proses masuk.",
+          "devinToken": "Token dari Devin",
           "deviceCodeText": "Ketik kode ini di halaman yang terbuka.",
           "starting": "Menghubungi {{computer}}…",
           "waiting": "Menunggu",
@@ -10541,6 +10562,7 @@
             "codex": "ChatGPT masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman ChatGPT lalu coba lagi.",
             "cursor": "Cursor masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Cursor lalu coba lagi.",
             "grok": "Grok masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Grok lalu coba lagi.",
+            "devin": "Devin masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Devin lalu coba lagi.",
             "antigravity": "Gemini masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Google lalu coba lagi.",
             "opencode": "Kunci OpenCode itu sudah terhubung sebagai {{account}}."
           },
@@ -10736,7 +10758,7 @@
       "lessons": "Pelajaran yang dipetik",
       "facts_other": "dan {{count}} fakta"
     },
-    "copyHandle": "Salin @{{handle}}",
+    "copyHandle": "Salin mention (@{{handle}})",
     "copied": "@{{handle}} disalin.",
     "overview": {
       "approvals_other": "{{count}} permintaan persetujuan",
@@ -15303,6 +15325,7 @@
       "chatgpt": "{{model}} dengan paket ChatGPT",
       "cursor": "{{model}} dengan paket Cursor",
       "grok": "{{model}} dengan paket Grok",
+      "devin": "{{model}} dengan paket Devin",
       "gemini": "{{model}} dengan paket Gemini",
       "zen": "{{model}} lewat OpenCode",
       "coding": "{{model}} dengan {{plan}}",
@@ -15310,6 +15333,7 @@
       "chatgptOf": "{{model}} dengan paket ChatGPT milik {{owner}}",
       "cursorOf": "{{model}} dengan paket Cursor milik {{owner}}",
       "grokOf": "{{model}} dengan paket Grok milik {{owner}}",
+      "devinOf": "{{model}} dengan paket Devin milik {{owner}}",
       "geminiOf": "{{model}} dengan paket Gemini milik {{owner}}",
       "zenOf": "{{model}} lewat OpenCode milik {{owner}}",
       "codingOf": "{{model}} dengan {{plan}} milik {{owner}}",
@@ -15317,6 +15341,7 @@
       "chatgptAuto": "Paket ChatGPT",
       "cursorAuto": "Paket Cursor",
       "grokAuto": "Paket Grok",
+      "devinAuto": "Paket Devin",
       "geminiAuto": "Paket Gemini",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
@@ -15324,6 +15349,7 @@
       "chatgptAutoOf": "Paket ChatGPT milik {{owner}}",
       "cursorAutoOf": "Paket Cursor milik {{owner}}",
       "grokAutoOf": "Paket Grok milik {{owner}}",
+      "devinAutoOf": "Paket Devin milik {{owner}}",
       "geminiAutoOf": "Paket Gemini milik {{owner}}",
       "zenAutoOf": "OpenCode milik {{owner}}",
       "codingAutoOf": "{{plan}} milik {{owner}}",
@@ -15338,6 +15364,7 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
+      "devin": "Devin CLI",
       "antigravity": "Antigravity CLI"
     },
     "foot": {
@@ -15350,6 +15377,7 @@
     "codexText": "Memakai paket ChatGPT milik orang yang menghubungkan komputer.",
     "cursorText": "Memakai paket Cursor milik orang yang menghubungkan komputer.",
     "grokText": "Memakai paket Grok milik orang yang menghubungkan komputer.",
+    "devinText": "Memakai paket Devin milik orang yang menghubungkan komputer.",
     "antigravityText": "Memakai paket Gemini milik orang yang menghubungkan komputer.",
     "opencodeText": "Model gratis OpenCode, atau kunci OpenCode milik orang yang menghubungkan komputer.",
     "cursorModel": {
@@ -15404,6 +15432,7 @@
       "codex": "Codex · {{model}}",
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
@@ -19189,6 +19218,7 @@
         "cursor": "Cursor",
         "opencode": "OpenCode",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "commands": "perintah",
         "browser": "browser",
@@ -19346,6 +19376,7 @@
         "codex": "Codex",
         "cursor": "Cursor",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "opencode": "OpenCode",
         "commands": "Perintah",
@@ -19356,6 +19387,7 @@
         "codex": "Seperti Claude Code, dengan akun ChatGPT. Hanya di folder yang diizinkan.",
         "cursor": "Seperti Claude Code, dengan akun Cursor. Hanya di folder yang diizinkan.",
         "grok": "Seperti Claude Code, dengan akun Grok. Hanya di folder yang diizinkan.",
+        "devin": "Seperti Claude Code, dengan akun Devin. Hanya di folder yang diizinkan.",
         "antigravity": "Seperti Claude Code, dengan akun Gemini. Hanya di folder yang diizinkan.",
         "opencode": "Seperti Claude Code, dengan model gratis OpenCode atau kunci OpenCode. Hanya di folder yang diizinkan.",
         "commands": "Menjalankan perintah Terminal, seperti tes dan build."
@@ -20136,7 +20168,9 @@
       "row": "Pakai di Claude atau Gemini",
       "title": "Pakai {{name}} di Claude atau Gemini",
       "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
-      "all": "Semua aplikasi AI"
+      "all": "Semua aplikasi AI",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Milik siapa",
@@ -20858,6 +20892,18 @@
       "handoffs": "Sebagian besar penggunaan minggu ini berasal dari agen yang saling menyerahkan pekerjaan. Untuk pekerjaan panjang, minta langsung ke agennya.",
       "message": "Kirim pesan ke {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Penggunaan sesi",
+    "consumption": "Pemakaian",
+    "rate": "Tarif",
+    "perMillion": "per juta token",
+    "estimate": "Perkiraan",
+    "last7Days": "dalam 7 hari terakhir",
+    "input": "Masukan",
+    "output": "Keluaran",
+    "today": "Hari ini",
+    "price": "Masukan {{input}} · Keluaran {{output}} per juta token"
   },
   "usageViews": {
     "signedOut": "Sudah keluar",
@@ -25875,6 +25921,7 @@
     "modelStandIn": {
       "text": "{{plan}} menolak {{from}} dengan kunci ini. Aku menjawab dengan {{to}}, yang berfungsi dengannya.",
       "auto": "{{plan}} menolak model pilihan Otomatis dengan kunci ini. Aku menjawab dengan model lain yang berfungsi dengannya.",
+      "free": "{{from}}, gratis di {{plan}}, sudah mencapai batasnya. Saya menjawab dengan {{to}}, yang juga gratis.",
       "useAnswered": "Gunakan yang menjawab untuk semua",
       "pick": "Pilih model"
     },

@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Download · {{size}} MB",
     "appUpdateReopening": "Riapertura di DougBot…",
     "appUpdateFailed": "L'aggiornamento non è stato scaricato. Controlla la connessione e riprova.",
+    "appUpdateInstallFailed": "Non è stato possibile installare l'aggiornamento ora. Riprova o scaricalo dal sito.",
     "copy": "Copia",
     "copied": "Copiato",
     "code": "Codice",
@@ -158,7 +159,7 @@
       "closedNoSignUp": "Questa app non crea account su {{server}}. Sul tuo server, DougBot è gratis.",
       "ownServer": "Accedi al mio server",
       "getServer": "Installa il mio, gratis",
-      "closedRefused": "Questa email non ha ancora un account qui. Chiedi un invito a qualcuno che usa già DougBot con te.",
+      "closedRefused": "Questa email non ha ancora un account qui. Se il tuo DougBot è a un altro indirizzo, accedi lì. Altrimenti chiedi un invito a qualcuno che usa già DougBot con te.",
       "expired": "Questo invito è scaduto.",
       "expiredLead": "Chiedine uno nuovo a {{email}}.",
       "expiredLeadAsk": "Chiedine uno nuovo a chi ti ha invitato.",
@@ -406,6 +407,7 @@
     "collapseNav": "Comprimi la barra laterale",
     "expandNav": "Espandi la barra laterale",
     "resizeNav": "Ridimensiona la barra laterale",
+    "resizePanel": "Ridimensiona il pannello",
     "searchWorkspace": "Cerca nello spazio di lavoro",
     "summary_one": "{{people}} membro · {{agents}} agenti",
     "summary_many": "{{people}} membri · {{agents}} agenti",
@@ -1021,6 +1023,8 @@
     "sessionNewWith": "Nuova sessione con {{name}}",
     "sessionAlreadyNew": "Questa sessione è già nuova",
     "sessionClose": "Chiudi questa sessione e torna alla precedente",
+    "sessionCloseTab": "Chiudi scheda",
+    "sessionsTabs": "Sessioni",
     "sessions": "Altre sessioni",
     "sessionUntitled": "Sessione senza titolo",
     "sessionFirst": "Conversazione",
@@ -1570,7 +1574,6 @@
       },
       "resetsAt": "si azzera alle {{time}}",
       "resetsOn": "si azzera {{day}} alle {{time}}",
-      "allModels": "Tutti i modelli",
       "onlyModels": "Solo {{name}}",
       "limited": "Al limite",
       "limitedUntil": "Al limite fino a {{when}}",
@@ -1645,6 +1648,7 @@
       "codex": "ChatGPT",
       "cursor": "Cursor",
       "grok": "Grok",
+      "devin": "Devin",
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
@@ -3969,6 +3973,7 @@
       "cursor": "Cursor non ha effettuato l'accesso su questo computer. Collega un account Cursor nella pagina di {{name}}.",
       "cursor_female": "Cursor non ha effettuato l'accesso su questo computer. Collega un account Cursor nella pagina di {{name}}.",
       "grok": "Grok non ha effettuato l'accesso su questo computer. Collega un account Grok nella pagina di {{name}}.",
+      "devin": "Devin non ha effettuato l'accesso su questo computer. Collega un account Devin nella pagina di {{name}}.",
       "grok_female": "Grok non ha effettuato l'accesso su questo computer. Collega un account Grok nella pagina di {{name}}.",
       "antigravity": "Gemini non ha effettuato l'accesso su questo computer. Collega un account Gemini nella pagina di {{name}}.",
       "antigravity_female": "Gemini non ha effettuato l'accesso su questo computer. Collega un account Gemini nella pagina di {{name}}.",
@@ -6328,10 +6333,13 @@
       "workspaceHelp": "Chi non ha un piano proprio parla con {{name}} tramite questa IA.",
       "noPlans": "Collega un piano in IA e consumi per usarlo qui.",
       "groupMine": "Solo per te",
+      "groupMineHelp": "Vale solo per la tua conversazione con {{name}}, senza cambiare le regole per nessun altro.",
       "groupWorkspace": "Per tutto il workspace",
       "groupAdmins": "solo admin"
     },
     "computerYours": "Il tuo spazio sul computer del workspace. Solo tu puoi guardarlo o controllarlo.",
+    "computerYoursShort": "Il tuo spazio",
+    "computerNoneShort": "Nessun computer",
     "sharedName": "{{name}} (condiviso)",
     "sharedPlace": "Si usa nei canali e nei lavori che girano da soli. Tutto il workspace condivide questo spazio. Non tenere qui nulla di privato.",
     "computerNoHome": "Ancora nessun computer. Ne avrà uno quando questo workspace avrà un computer proprio.",
@@ -8662,6 +8670,7 @@
     "guidanceHelp": "{{name}} lo legge prima di decidere. Facoltativo.",
     "guidancePlaceholder": "Es.: niente agenti duplicati\nSolo modelli economici per i nuovi agenti\nMai nei canali dei clienti",
     "paused": "In pausa: hai annullato 3 sue decisioni questa settimana. Riattivalo quando vuoi.",
+    "neverWithoutYou": "Mai senza di te: denaro, persone e ruoli, chiavi, email, eliminazioni.",
     "card": {
       "deciding": "{{name}} lo sta valutando per conto di {{for}}…",
       "approvedForYou": "Approvato da {{name}} a tuo nome",
@@ -9071,6 +9080,7 @@
       "chatgpt": "Collega il tuo piano ChatGPT",
       "cursor": "Collega il tuo piano Cursor",
       "grok": "Collega il tuo piano Grok",
+      "devin": "Collega il tuo piano Devin",
       "gemini": "Collega il tuo piano Gemini",
       "zen": "Collega OpenCode",
       "api_key": "Aggiungi una chiave API"
@@ -9193,6 +9203,10 @@
         "title": "Il tuo piano Grok",
         "tiers": "SuperGrok, SuperGrok Heavy o X Premium+"
       },
+      "devin": {
+        "title": "Il tuo piano Devin",
+        "tiers": "Qualsiasi piano Devin o Windsurf"
+      },
       "gemini": {
         "title": "Il tuo piano Gemini",
         "tiers": "Google AI Pro, Google AI Ultra o Gemini Enterprise",
@@ -9299,6 +9313,7 @@
       "codex": "ChatGPT ha effettuato l'accesso come {{email}}, non {{account}}. Esci dalla pagina di ChatGPT e riprova.",
       "cursor": "Cursor ha effettuato l'accesso come {{email}}, non {{account}}. Esci dalla pagina di Cursor e riprova.",
       "grok": "Grok ha effettuato l'accesso come {{email}}, non {{account}}. Esci dalla pagina di Grok e riprova.",
+      "devin": "Devin ha effettuato l'accesso come {{email}}, non {{account}}. Esci dalla pagina di Devin e riprova.",
       "antigravity": "Gemini ha effettuato l'accesso come {{email}}, non {{account}}. Esci dalla pagina di Google e riprova.",
       "opencode": "OpenCode ha effettuato l'accesso come {{email}}, non come {{account}}. Riprova con la chiave giusta."
     },
@@ -11266,6 +11281,7 @@
             "codex": "Aggiungi un account ChatGPT",
             "cursor": "Aggiungi un account Cursor",
             "grok": "Aggiungi un account Grok",
+            "devin": "Aggiungi un account Devin",
             "antigravity": "Aggiungi un account Gemini",
             "opencode": "Aggiungi una chiave OpenCode"
           },
@@ -11274,6 +11290,7 @@
             "codex": "L'account con il tuo piano",
             "cursor": "L'account con il tuo piano",
             "grok": "L'account con il tuo piano",
+            "devin": "L'account Devin con il tuo piano",
             "antigravity": "L'account Google con il tuo piano",
             "antigravityEnterprise": "Il tuo account Gemini Enterprise"
           },
@@ -11283,6 +11300,7 @@
             "codex": "Accedi con ChatGPT",
             "cursor": "Accedi con Cursor",
             "grok": "Accedi con Grok",
+            "devin": "Accedi con Devin",
             "antigravity": "Accedi con Google"
           },
           "opencodeFree": "I modelli gratuiti di OpenCode non richiedono chiavi. Una chiave dalla console di OpenCode aggiunge quelli a pagamento.",
@@ -11306,6 +11324,9 @@
           "local": "Sei proprio su {{computer}}? Se il suo browser si è aperto da solo, autorizza lì.",
           "deviceCode": "Codice per ChatGPT",
           "grokCode": "Codice per Grok",
+          "devinStepTwo": "Incolla il token che mostra la pagina di Devin",
+          "devinTokenHint": "Va solo al tuo computer, che completa l'accesso.",
+          "devinToken": "Token di Devin",
           "deviceCodeText": "Inserisci questo codice nella pagina che si apre.",
           "starting": "Richiesta a {{computer}}…",
           "waiting": "In attesa",
@@ -11330,6 +11351,7 @@
             "codex": "ChatGPT ha effettuato l'accesso come {{account}}, un account che hai già collegato. Per usarne un altro, esci sulla pagina di ChatGPT e riprova.",
             "cursor": "Cursor ha effettuato l'accesso come {{account}}, un account che hai già collegato. Per usarne un altro, esci sulla pagina di Cursor e riprova.",
             "grok": "Grok ha effettuato l'accesso come {{account}}, un account che hai già collegato. Per usarne un altro, esci sulla pagina di Grok e riprova.",
+            "devin": "Devin ha effettuato l'accesso come {{account}}, un account che hai già collegato. Per usarne un altro, esci sulla pagina di Devin e riprova.",
             "antigravity": "Gemini ha effettuato l'accesso come {{account}}, un account che hai già collegato. Per usarne un altro, esci sulla pagina di Google e riprova.",
             "opencode": "Questa chiave OpenCode è già collegata come {{account}}."
           },
@@ -11558,7 +11580,7 @@
       "facts_many": "e {{count}} fatti",
       "facts_other": "e {{count}} fatti"
     },
-    "copyHandle": "Copia @{{handle}}",
+    "copyHandle": "Copia menzione (@{{handle}})",
     "copied": "@{{handle}} copiato.",
     "overview": {
       "approvals_one": "{{count}} richiesta di approvazione",
@@ -16368,6 +16390,7 @@
       "chatgpt": "{{model}} con il piano ChatGPT",
       "cursor": "{{model}} con il piano Cursor",
       "grok": "{{model}} con il piano Grok",
+      "devin": "{{model}} con il piano Devin",
       "gemini": "{{model}} con il piano Gemini",
       "zen": "{{model}} con OpenCode",
       "coding": "{{model}} con {{plan}}",
@@ -16375,6 +16398,7 @@
       "chatgptOf": "{{model}} con il piano ChatGPT di {{owner}}",
       "cursorOf": "{{model}} con il piano Cursor di {{owner}}",
       "grokOf": "{{model}} con il piano Grok di {{owner}}",
+      "devinOf": "{{model}} con il piano Devin di {{owner}}",
       "geminiOf": "{{model}} con il piano Gemini di {{owner}}",
       "zenOf": "{{model}} con l'OpenCode di {{owner}}",
       "codingOf": "{{model}} con {{plan}} di {{owner}}",
@@ -16382,6 +16406,7 @@
       "chatgptAuto": "Piano ChatGPT",
       "cursorAuto": "Piano Cursor",
       "grokAuto": "Piano Grok",
+      "devinAuto": "Piano Devin",
       "geminiAuto": "Piano Gemini",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
@@ -16389,6 +16414,7 @@
       "chatgptAutoOf": "Piano ChatGPT di {{owner}}",
       "cursorAutoOf": "Piano Cursor di {{owner}}",
       "grokAutoOf": "Piano Grok di {{owner}}",
+      "devinAutoOf": "Piano Devin di {{owner}}",
       "geminiAutoOf": "Piano Gemini di {{owner}}",
       "zenAutoOf": "OpenCode di {{owner}}",
       "codingAutoOf": "{{plan}} di {{owner}}",
@@ -16404,6 +16430,7 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
+      "devin": "Devin CLI",
       "antigravity": "Antigravity CLI"
     },
     "foot": {
@@ -16416,6 +16443,7 @@
     "codexText": "Usa il piano ChatGPT di chi ha collegato il computer.",
     "cursorText": "Usa il piano Cursor di chi ha collegato il computer.",
     "grokText": "Usa il piano Grok di chi ha collegato il computer.",
+    "devinText": "Usa il piano Devin di chi ha collegato il computer.",
     "antigravityText": "Usa il piano Gemini di chi ha collegato il computer.",
     "opencodeText": "I modelli gratuiti di OpenCode, o la chiave OpenCode di chi ha collegato il computer.",
     "cursorModel": {
@@ -16470,6 +16498,7 @@
       "codex": "Codex · {{model}}",
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
@@ -20379,6 +20408,7 @@
         "cursor": "Cursor",
         "opencode": "OpenCode",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "commands": "i comandi",
         "browser": "il browser",
@@ -20536,6 +20566,7 @@
         "codex": "Codex",
         "cursor": "Cursor",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "opencode": "OpenCode",
         "commands": "Comandi",
@@ -20546,6 +20577,7 @@
         "codex": "Come Claude Code, con un account ChatGPT. Solo nelle cartelle consentite.",
         "cursor": "Come Claude Code, con un account Cursor. Solo nelle cartelle consentite.",
         "grok": "Come Claude Code, con un account Grok. Solo nelle cartelle consentite.",
+        "devin": "Come Claude Code, con un account Devin. Solo nelle cartelle consentite.",
         "antigravity": "Come Claude Code, con un account Gemini. Solo nelle cartelle consentite.",
         "opencode": "Come Claude Code, con i modelli gratuiti di OpenCode o una chiave OpenCode. Solo nelle cartelle consentite.",
         "commands": "Esegue comandi del Terminale, come test e build."
@@ -21346,7 +21378,9 @@
       "row": "Usa in Claude o Gemini",
       "title": "Usa {{name}} in Claude o Gemini",
       "text": "Collega DougBot alla tua app di IA una volta. Poi chiedi compiti a @{{handle}} da lì, e la risposta torna a te.",
-      "all": "Tutte le app di IA"
+      "all": "Tutte le app di IA",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Di chi",
@@ -22076,6 +22110,18 @@
       "handoffs": "Gran parte dell’uso di questa settimana viene da agenti che si passano il lavoro. Per i lavori lunghi, chiedi direttamente all’agente.",
       "message": "Scrivi a {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Uso della sessione",
+    "consumption": "Consumo",
+    "rate": "Tariffa",
+    "perMillion": "per milione di token",
+    "estimate": "Stima",
+    "last7Days": "negli ultimi 7 giorni",
+    "input": "Input",
+    "output": "Output",
+    "today": "Oggi",
+    "price": "Input {{input}} · Output {{output}} per milione di token"
   },
   "usageViews": {
     "signedOut": "Disconnesso",
@@ -27338,6 +27384,7 @@
     "modelStandIn": {
       "text": "{{plan}} ha rifiutato {{from}} con questa chiave. Ho risposto con {{to}}, che funziona con essa.",
       "auto": "{{plan}} ha rifiutato con questa chiave un modello scelto da Automatico. Ho risposto con un altro che funziona con essa.",
+      "free": "{{from}}, gratuito su {{plan}}, ha raggiunto il limite. Ho risposto con {{to}}, anch'esso gratuito.",
       "useAnswered": "Usa per tutti quello che ha risposto",
       "pick": "Scegli modello"
     },

@@ -25,7 +25,7 @@ import type { BrainUnavailability } from "./select";
 import { BRAIN_KINDS, type BrainAccount, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./types";
 
 /**
- * Per-agent multi-LLM priority & fallback mode (`docs/adr/doug-0170-agent-fallback-chain.md`).
+ * Per-agent multi-LLM priority & fallback mode (`docs/adr/doug-0171-agent-fallback-chain.md`).
  * - `inherit`: follow the owner's `Contas reserva` / workspace order and automatic API swaps.
  * - `custom`: follow the agent's own ordered `agent_ai_fallbacks` list (`#2..#8`) strictly.
  * - `pinned`: stay on the primary AI (`brain_account_pinned = true`).
@@ -117,8 +117,14 @@ export interface CustomFallbackHealth {
     usage?: PlanUsage | null,
     model?: string,
   ): BrainUnavailability | null;
-  handsOver(key: string, usage: PlanUsage | null | undefined, now: number): boolean;
-  limitKey(machineId: string, kind: BrainKind, accountId?: string, model?: string): string;
+  handsOver(
+    key: string,
+    usage: PlanUsage | null | undefined,
+    now: number,
+    kind?: BrainKind,
+    model?: string | null,
+  ): boolean;
+  limitKey(machineId: string, kind: BrainKind, accountId?: string): string;
   storedPlanUsage(
     db: Executor,
     orgId: string,
@@ -295,8 +301,7 @@ export function adaptMessagesForProvider(
     (fromProvider !== null && fromProvider !== toProvider) || (toProvider === "gemini" && fromProvider !== "gemini");
 
   const transformed: ModelMessage[] = [];
-  for (let idx = 0; idx < base.length; idx++) {
-    const m = base[idx]!;
+  for (const m of base) {
     if (typeof m.content === "string") {
       if (m.content.length > 0) transformed.push({ role: m.role, content: m.content });
       continue;
@@ -483,6 +488,7 @@ export async function resolvePlanSlotTarget(
   if (rightHand && !deps.health.locksForRightHand(slot.machineId, slot.kind, now)) return null;
 
   let account: BrainAccount | undefined;
+  if (slot.kind === "devin" && !slot.machineAccountId) return null;
   if (slot.machineAccountId) {
     const [acc] = await deps.db
       .select()
@@ -529,8 +535,8 @@ export async function resolvePlanSlotTarget(
     return null;
   }
 
-  const key = deps.health.limitKey(slot.machineId, slot.kind, account?.id, targetModel);
-  if (deps.health.handsOver(key, usage, now)) return null;
+  const key = deps.health.limitKey(slot.machineId, slot.kind, account?.id);
+  if (deps.health.handsOver(key, usage, now, slot.kind, targetModel)) return null;
 
   const effort = isBrainEffort(slot.effort) ? slot.effort : undefined;
   return {

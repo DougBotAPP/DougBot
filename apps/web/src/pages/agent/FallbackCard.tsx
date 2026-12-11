@@ -68,7 +68,7 @@ function slotDraftFingerprint(mode: AgentFallbackMode, slots: readonly AgentFall
 }
 
 /**
- * Per-agent multi-LLM priority & fallback order card inside bot Settings (`docs/adr/doug-0170-agent-fallback-chain.md`).
+ * Per-agent multi-LLM priority & fallback order card inside bot Settings (`docs/adr/doug-0171-agent-fallback-chain.md`).
  * Allows each agent to inherit workspace defaults, lock to its primary AI, or define an independent ordered chain
  * across workspace API keys and connected computer plans.
  */

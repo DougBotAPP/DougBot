@@ -68,7 +68,7 @@ import {
   type WhatsAppDeps,
 } from "./accounts";
 import { interpolateQuickReply, pickAutoReplyRule } from "./auto-reply";
-import { whatsappBrainOf, whatsappThinker } from "./brain";
+import { whatsappMind } from "./brain";
 import { clientWorkFor, relayToMember } from "./contacts";
 import { seeWhatsAppFiles, type WhatsAppFilesDeps } from "./files";
 import { groupAgentState, groupAnswerer, groupConfigOf, screenGroupOutbound } from "./groups";
@@ -1222,7 +1222,7 @@ export async function answerWhatsAppChat(
     .from(schema.organizations)
     .where(eq(schema.organizations.id, account.orgId));
   // The agent answers; the number's own AI thinks for it when it has one (`whatsapp/brain.ts`).
-  const thinker = whatsappThinker(agent, whatsappBrainOf(account.brain));
+  const thinker = await whatsappMind(deps.db, agent, account);
   let lines = await conversation();
   // Pictures, stickers, videos and documents they sent, looked at once for whoever answers (`whatsapp/files.ts`).
   if (
@@ -1598,11 +1598,11 @@ async function requireUseOrManage(deps: Pick<WhatsAppDeps, "db">, userId: string
 /** What thinks for the people of a number: its agent with the number's own AI, else the workspace's right hand. */
 async function copilotOf(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccountRow): Promise<Agent> {
   const own = account.agentId ? await getAgent(deps.db, account.orgId, account.agentId) : null;
-  if (own && !own.archivedAt) return whatsappThinker(own, whatsappBrainOf(account.brain));
+  if (own && !own.archivedAt) return whatsappMind(deps.db, own, account);
   const doug = await rightHandId(deps.db, account.orgId);
   const agent = doug ? await getAgent(deps.db, account.orgId, doug) : null;
   if (!agent || agent.archivedAt) throw new ConflictError("Choose the number's agent first", "whatsapp.no_agent");
-  return agent;
+  return whatsappMind(deps.db, agent, { people: account.people, brain: null });
 }
 
 export interface WhatsAppSimulation {
@@ -1669,7 +1669,7 @@ export async function simulateWhatsAppReply(
         }
       : null,
   };
-  const thinker = whatsappThinker(agent, whatsappBrainOf(account.brain));
+  const thinker = await whatsappMind(deps.db, agent, account);
   const routePrompt = fitWhatsAppPrompt(asked, ROUTE_LIMITS.prompt);
   const prompt = thinker.brain === "model" ? whatsappAgentPrompt(asked) : routePrompt;
   const gifs = !!deps.gifs?.available() && !!deps.gifs.video;

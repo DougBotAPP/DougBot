@@ -6,6 +6,7 @@ import { brainOf } from "./brain-settings";
 import { effectiveFallbackMode, hasReadyCustomFallback } from "./brains/fallback-chain";
 import {
   brainAccountFor,
+  brainModelFor,
   chainStandIn,
   computerBrainUnavailable,
   customFallbackHealth,
@@ -73,7 +74,7 @@ export interface AgentAi {
    * With `not_signed_in`: the CLI whose own sign-in isn't there on the computer, the agent having no account of its
    * own (ADR 0041 §1).
    */
-  own?: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  own?: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
   /**
    * Ready on an API key with Automático: the maker of the key it thinks with, which the apps name it by ("Claude"), as
    * the right hand's panel names its key. Asked with no run only (the apps' question).
@@ -233,13 +234,26 @@ export async function agentAiState(
           own,
           Date.now(),
           isRightHand(agent) ? { person } : undefined,
+          undefined,
+          brainModelFor(kind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission),
         ).catch(() => undefined)
       : undefined;
   const account = instead?.account ?? own;
   const unavailable =
     machineId && !deps.machines
       ? null
-      : computerBrainUnavailable(instead?.kind ?? kind, machineId, status, Date.now(), account);
+      : computerBrainUnavailable(
+          instead?.kind ?? kind,
+          machineId,
+          status,
+          Date.now(),
+          account,
+          true,
+          undefined,
+          instead && instead.kind !== kind
+            ? instead.model
+            : brainModelFor(kind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission),
+        );
   if (!unavailable) return READY;
   if (unavailable.code !== "busy" && (await customReady())) return READY;
   // An agent on the lab path whose OpenCode can't think here is answered by its API model when that has a key

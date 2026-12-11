@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "正在下载 · {{size}} MB",
     "appUpdateReopening": "正在重新打开 DougBot…",
     "appUpdateFailed": "更新未能下载。请检查网络后重试。",
+    "appUpdateInstallFailed": "暂时无法安装更新。请重试，或从网站下载。",
     "copy": "复制",
     "copied": "已复制",
     "code": "代码",
@@ -152,7 +153,7 @@
       "closedNoSignUp": "此应用不在 {{server}} 上创建账号。在你自己的服务器上，DougBot 免费。",
       "ownServer": "登录我的服务器",
       "getServer": "免费安装我自己的",
-      "closedRefused": "这个邮箱在这里还没有账号。请已经和你一起使用 DougBot 的人邀请你。",
+      "closedRefused": "这个邮箱在这里还没有账号。如果你的 DougBot 在另一个地址，请在那里登录。如果不是，请向已经和你一起使用 DougBot 的人要一个邀请。",
       "expired": "这个邀请已过期。",
       "expiredLead": "请向 {{email}} 索取新邀请。",
       "expiredLeadAsk": "请向邀请你的人索取新邀请。",
@@ -400,6 +401,7 @@
     "collapseNav": "收起侧边栏",
     "expandNav": "展开侧边栏",
     "resizeNav": "调整侧边栏宽度",
+    "resizePanel": "调整面板宽度",
     "searchWorkspace": "搜索工作区",
     "summary_other": "{{people}} 位成员 · {{agents}} 个智能体",
     "waiting": "等你处理",
@@ -962,6 +964,8 @@
     "sessionNewWith": "与 {{name}} 的新会话",
     "sessionAlreadyNew": "这个会话已经是新的",
     "sessionClose": "关闭此会话并返回上一个会话",
+    "sessionCloseTab": "关闭标签页",
+    "sessionsTabs": "会话",
     "sessions": "其他会话",
     "sessionUntitled": "无标题会话",
     "sessionFirst": "对话",
@@ -1461,7 +1465,6 @@
       },
       "resetsAt": "{{time}} 重置",
       "resetsOn": "{{day}} {{time}} 重置",
-      "allModels": "所有模型",
       "onlyModels": "仅 {{name}}",
       "limited": "已达限额",
       "limitedUntil": "已达限额，直到 {{when}}",
@@ -1536,6 +1539,7 @@
       "codex": "ChatGPT",
       "cursor": "Cursor",
       "grok": "Grok",
+      "devin": "Devin",
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
@@ -3622,6 +3626,7 @@
       "codex": "这台电脑上的 Codex 未登录。请在 {{name}} 的页面上连接 ChatGPT 账号。",
       "cursor": "这台电脑上的 Cursor 未登录。请在 {{name}} 的页面上连接 Cursor 账号。",
       "grok": "这台电脑上的 Grok 未登录。请在 {{name}} 的页面上连接 Grok 账号。",
+      "devin": "这台电脑上的 Devin 未登录。请在 {{name}} 的页面上连接 Devin 账号。",
       "antigravity": "这台电脑上的 Gemini 未登录。请在 {{name}} 的页面上连接 Gemini 账号。",
       "opencode": "OpenCode 无法在这台电脑上思考。请在 {{name}} 的页面连接一个 OpenCode 密钥。"
     },
@@ -5806,10 +5811,13 @@
       "workspaceHelp": "没有自己套餐的人通过这个 AI 与{{name}}交谈。",
       "noPlans": "请先在“AI 和用量”中连接套餐，才能在这里使用。",
       "groupMine": "仅对你",
+      "groupMineHelp": "只适用于你和 {{name}} 的对话，不会改变其他人的设置。",
       "groupWorkspace": "对整个工作区",
       "groupAdmins": "仅管理员"
     },
     "computerYours": "这是你在工作区电脑上的专属空间。只有你能查看或控制。",
+    "computerYoursShort": "你自己的空间",
+    "computerNoneShort": "没有电脑",
     "sharedName": "{{name}}(共享)",
     "sharedPlace": "用于频道和自动运行的工作。整个工作区共用这个空间。请不要在这里存放任何私密内容。",
     "computerNoHome": "还没有电脑。等这个工作区有了自己的电脑后，它就会有一台。",
@@ -8000,6 +8008,7 @@
     "guidanceHelp": "{{name}} 决定前会先读这些。可选。",
     "guidancePlaceholder": "例如: 不要重复的智能体\n新智能体只用便宜的模型\n绝不进客户频道",
     "paused": "已暂停: 你本周撤销了它的 3 个决定。随时可以重新打开。",
+    "neverWithoutYou": "绝不绕过你：资金、人员和职位、密钥、邮件、删除。",
     "card": {
       "deciding": "{{name}} 正在代 {{for}} 审阅…",
       "approvedForYou": "由 {{name}} 代你批准",
@@ -8369,6 +8378,7 @@
       "chatgpt": "连接你的 ChatGPT 套餐",
       "cursor": "连接你的 Cursor 套餐",
       "grok": "连接你的 Grok 套餐",
+      "devin": "连接你的 Devin 套餐",
       "gemini": "连接你的 Gemini 套餐",
       "zen": "连接 OpenCode",
       "api_key": "添加 API 密钥"
@@ -8484,6 +8494,10 @@
         "title": "你的 Grok 套餐",
         "tiers": "SuperGrok、SuperGrok Heavy 或 X Premium+"
       },
+      "devin": {
+        "title": "你的 Devin 套餐",
+        "tiers": "任意 Devin 或 Windsurf 套餐"
+      },
       "gemini": {
         "title": "你的 Gemini 套餐",
         "tiers": "Google AI Pro、Google AI Ultra 或 Gemini Enterprise",
@@ -8590,6 +8604,7 @@
       "codex": "ChatGPT 登录的是 {{email}}，而不是 {{account}}。请在 ChatGPT 页面退出登录后重试。",
       "cursor": "Cursor 登录的是 {{email}}，而不是 {{account}}。请在 Cursor 页面退出登录后重试。",
       "grok": "Grok 登录的是 {{email}}，而不是 {{account}}。请在 Grok 页面退出登录后重试。",
+      "devin": "Devin 登录的是 {{email}}，而不是 {{account}}。请在 Devin 页面退出登录后重试。",
       "antigravity": "Gemini 登录的是 {{email}}，而不是 {{account}}。请在 Google 页面退出登录后重试。",
       "opencode": "OpenCode 登录的是 {{email}}，不是 {{account}}。请用正确的密钥重试。"
     },
@@ -10476,6 +10491,7 @@
             "codex": "添加 ChatGPT 账号",
             "cursor": "添加 Cursor 账号",
             "grok": "添加 Grok 账号",
+            "devin": "添加 Devin 账号",
             "antigravity": "添加 Gemini 账号",
             "opencode": "添加 OpenCode 密钥"
           },
@@ -10484,6 +10500,7 @@
             "codex": "有你套餐的那个账号",
             "cursor": "有你套餐的那个账号",
             "grok": "有你套餐的那个账号",
+            "devin": "有你套餐的 Devin 账号",
             "antigravity": "有你套餐的 Google 账号",
             "antigravityEnterprise": "你的 Gemini Enterprise 账号"
           },
@@ -10493,6 +10510,7 @@
             "codex": "使用 ChatGPT 登录",
             "cursor": "使用 Cursor 登录",
             "grok": "使用 Grok 登录",
+            "devin": "使用 Devin 登录",
             "antigravity": "使用 Google 登录"
           },
           "opencodeFree": "OpenCode 的免费模型无需密钥。用 OpenCode 控制台的密钥还能使用付费模型。",
@@ -10516,6 +10534,9 @@
           "local": "就在 {{computer}} 本机上？如果它的浏览器自动打开了，直接在那里授权即可。",
           "deviceCode": "ChatGPT 验证码",
           "grokCode": "Grok 验证码",
+          "devinStepTwo": "粘贴 Devin 页面显示的令牌",
+          "devinTokenHint": "它只会发送到你的电脑，由电脑完成登录。",
+          "devinToken": "Devin 令牌",
           "deviceCodeText": "在打开的页面中输入这个验证码。",
           "starting": "正在请求 {{computer}}…",
           "waiting": "等待中",
@@ -10540,6 +10561,7 @@
             "codex": "ChatGPT 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 ChatGPT 的页面上退出登录后重试。",
             "cursor": "Cursor 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Cursor 的页面上退出登录后重试。",
             "grok": "Grok 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Grok 的页面上退出登录后重试。",
+            "devin": "Devin 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Devin 的页面上退出登录后重试。",
             "antigravity": "Gemini 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Google 的页面上退出登录后重试。",
             "opencode": "这个 OpenCode 密钥已作为 {{account}} 连接。"
           },
@@ -10744,7 +10766,7 @@
       "lessons": "学到的经验",
       "facts_other": "以及 {{count}} 条事实"
     },
-    "copyHandle": "复制 @{{handle}}",
+    "copyHandle": "复制提及 (@{{handle}})",
     "copied": "已复制 @{{handle}}。",
     "overview": {
       "approvals_other": "{{count}} 个审批请求",
@@ -15320,6 +15342,7 @@
       "chatgpt": "ChatGPT 套餐上的 {{model}}",
       "cursor": "Cursor 套餐上的 {{model}}",
       "grok": "Grok 套餐上的 {{model}}",
+      "devin": "Devin 套餐上的 {{model}}",
       "gemini": "Gemini 套餐上的 {{model}}",
       "zen": "通过 OpenCode 使用 {{model}}",
       "coding": "{{plan}} 上的 {{model}}",
@@ -15327,6 +15350,7 @@
       "chatgptOf": "{{owner}} 的 ChatGPT 套餐上的 {{model}}",
       "cursorOf": "{{owner}} 的 Cursor 套餐上的 {{model}}",
       "grokOf": "{{owner}} 的 Grok 套餐上的 {{model}}",
+      "devinOf": "{{owner}} 的 Devin 套餐上的 {{model}}",
       "geminiOf": "{{owner}} 的 Gemini 套餐上的 {{model}}",
       "zenOf": "通过 {{owner}} 的 OpenCode 使用 {{model}}",
       "codingOf": "{{owner}} 的 {{plan}} 上的 {{model}}",
@@ -15334,6 +15358,7 @@
       "chatgptAuto": "ChatGPT 套餐",
       "cursorAuto": "Cursor 套餐",
       "grokAuto": "Grok 套餐",
+      "devinAuto": "Devin 套餐",
       "geminiAuto": "Gemini 套餐",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
@@ -15341,6 +15366,7 @@
       "chatgptAutoOf": "{{owner}} 的 ChatGPT 套餐",
       "cursorAutoOf": "{{owner}} 的 Cursor 套餐",
       "grokAutoOf": "{{owner}} 的 Grok 套餐",
+      "devinAutoOf": "{{owner}} 的 Devin 套餐",
       "geminiAutoOf": "{{owner}} 的 Gemini 套餐",
       "zenAutoOf": "{{owner}} 的 OpenCode",
       "codingAutoOf": "{{owner}} 的 {{plan}}",
@@ -15356,6 +15382,7 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
+      "devin": "Devin CLI",
       "antigravity": "Antigravity CLI"
     },
     "foot": {
@@ -15368,6 +15395,7 @@
     "codexText": "使用连接这台电脑的人的 ChatGPT 套餐。",
     "cursorText": "使用连接这台电脑的人的 Cursor 套餐。",
     "grokText": "使用连接这台电脑的人的 Grok 套餐。",
+    "devinText": "使用连接这台电脑的人的 Devin 套餐。",
     "antigravityText": "使用连接这台电脑的人的 Gemini 套餐。",
     "opencodeText": "使用 OpenCode 的免费模型，或连接这台电脑的人的 OpenCode 密钥。",
     "cursorModel": {
@@ -15422,6 +15450,7 @@
       "codex": "Codex · {{model}}",
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
@@ -19203,6 +19232,7 @@
         "cursor": "Cursor",
         "opencode": "OpenCode",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "commands": "命令",
         "browser": "浏览器",
@@ -19360,6 +19390,7 @@
         "codex": "Codex",
         "cursor": "Cursor",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "opencode": "OpenCode",
         "commands": "命令",
@@ -19370,6 +19401,7 @@
         "codex": "类似 Claude Code，使用 ChatGPT 账号。仅限允许的文件夹。",
         "cursor": "类似 Claude Code，使用 Cursor 账号。仅限允许的文件夹。",
         "grok": "类似 Claude Code，使用 Grok 账号。仅限允许的文件夹。",
+        "devin": "类似 Claude Code，使用 Devin 账号。仅限允许的文件夹。",
         "antigravity": "类似 Claude Code，使用 Gemini 账号。仅限允许的文件夹。",
         "opencode": "类似 Claude Code，使用 OpenCode 的免费模型或 OpenCode 密钥。仅限允许的文件夹。",
         "commands": "运行终端命令，比如测试和构建。"
@@ -20150,7 +20182,9 @@
       "row": "在 Claude 或 Gemini 中使用",
       "title": "在 Claude 或 Gemini 中使用 {{name}}",
       "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
-      "all": "所有 AI 应用"
+      "all": "所有 AI 应用",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude、Gemini…"
     },
     "view": {
       "label": "归属",
@@ -20872,6 +20906,18 @@
       "handoffs": "本周的大部分用量来自智能体之间互相交接工作。长任务请直接交给该智能体。",
       "message": "给 {{name}} 发消息"
     }
+  },
+  "usageSummary": {
+    "session": "会话用量",
+    "consumption": "用量",
+    "rate": "费率",
+    "perMillion": "每百万令牌",
+    "estimate": "估算",
+    "last7Days": "过去 7 天",
+    "input": "输入",
+    "output": "输出",
+    "today": "今天",
+    "price": "输入 {{input}} · 输出 {{output}} / 百万令牌"
   },
   "usageViews": {
     "signedOut": "已退出登录",
@@ -25942,6 +25988,7 @@
     "modelStandIn": {
       "text": "{{plan}} 用此密钥拒绝了 {{from}}。我改用可用的 {{to}} 回复了。",
       "auto": "{{plan}} 用此密钥拒绝了自动选用的一个模型。我改用另一个可用的模型回复了。",
+      "free": "{{plan}} 的免费模型 {{from}} 已达到上限。我改用同样免费的 {{to}} 回答。",
       "useAnswered": "全部使用刚才回复的模型",
       "pick": "选择模型"
     },

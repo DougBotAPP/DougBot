@@ -69,17 +69,27 @@ const proposal = (delegate: CardDelegate, card: Partial<AgentProposalCard> = {})
 });
 
 describe("Doug's page: what it does for me without asking (ADR 0139 §2)", () => {
-  test("one switch, two kinds, the budget per agent and the guidance, each saved at once; the lock closes it", async () => {
+  test("one switch in the flat list, what never leaves me under it, then two kinds, the budget and the guidance", async () => {
     const state = seedState();
     withRightHand(state);
     await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
     await settle(6);
-    const card = section().getByRole("region", { name: "Doug cria e ajusta agentes por você" });
-    expect(within(card).getByText(/Sempre com você: dinheiro/)).toBeTruthy();
-    expect(within(card).queryByRole("checkbox")).toBeNull();
+    // A row of "Só para você", no card inside the list: its switch, why behind the ⓘ, what never leaves the person.
+    const toggle = section().getByRole("switch", { name: "Doug cria e ajusta agentes por você" });
+    const row = toggle.closest(".settings-row") as HTMLElement;
+    expect(row.parentElement?.classList.contains("rh-flat__list")).toBe(true);
+    expect(row.closest(".ac-card")).toBeNull();
+    expect(row.querySelector(".settings-row__status")?.textContent).toBe(
+      "Nunca sem você: dinheiro, pessoas e cargos, chaves, e-mail, exclusões.",
+    );
+    expect(within(row).getByText(/Só o que veio de um pedido seu/)).toBeTruthy();
+    expect(section().queryByRole("checkbox", { name: "Criar agentes que outros agentes propõem" })).toBeNull();
 
-    await click(within(card).getByRole("switch", { name: "Doug cria e ajusta agentes por você" }));
+    await click(toggle);
     expect(last(state, "approvals.setRightHand")).toEqual([ORG_ID, { enabled: true }]);
+    // Its kinds, budget and guidance under it, indented to its words.
+    const card = row.nextElementSibling as HTMLElement;
+    expect(card.classList.contains("rh-flat__sub")).toBe(true);
     await click(within(card).getByRole("checkbox", { name: "Criar agentes que outros agentes propõem" }));
     expect(last(state, "approvals.setRightHand")).toEqual([ORG_ID, { newAgents: false }]);
 
@@ -97,9 +107,8 @@ describe("Doug's page: what it does for me without asking (ADR 0139 §2)", () =>
     expect(guidanceRow).not.toBe(budget.closest(".settings-row"));
     expect(within(guidanceRow).queryByRole("textbox", { name: "Orçamento a mais, por agente" })).toBeNull();
     expect(guidance.getAttribute("aria-describedby")).toBe("rh-guidance-help");
-    // The last row, right over the card's foot: the rule that gives it its own depth below (stacked-ask-css).
+    // The last of the switch's rows.
     expect(guidanceRow.nextElementSibling).toBeNull();
-    expect(guidanceRow.parentElement?.nextElementSibling?.classList.contains("ac-card__foot")).toBe(true);
     expect(within(guidanceRow).getByText("Doug lê isto antes de decidir. Opcional.")).toBeTruthy();
     expect(guidance.getAttribute("placeholder")).toContain("Ex.: nada de agente duplicado\n");
     await act(async () => {
