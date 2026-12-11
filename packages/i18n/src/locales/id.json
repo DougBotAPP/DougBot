@@ -152,7 +152,7 @@
       "closedNoSignUp": "Aplikasi ini tidak membuat akun di {{server}}. Di servermu sendiri, DougBot gratis.",
       "ownServer": "Masuk ke server saya",
       "getServer": "Pasang punya saya, gratis",
-      "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
+      "closedRefused": "Email ini belum punya akun di sini. Jika DougBot kamu ada di alamat lain, masuk di sana. Jika tidak, minta undangan kepada orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",
       "expiredLeadAsk": "Minta yang baru ke orang yang mengundangmu.",

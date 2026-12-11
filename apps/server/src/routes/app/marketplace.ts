@@ -406,7 +406,13 @@ const SharedMarketplaceItem = z
 const ShareParams = z.object({ shareId: z.string().regex(SHARE_ID_PATTERN) });
 
 const PublicMarketplaceItem = SharedMarketplaceItem.omit({ shareId: true })
-  .extend({ id: z.string() })
+  .extend({
+    id: z.string(),
+    shareId: z
+      .string()
+      .nullable()
+      .describe("A listing's public link, by which another server opens it; null for an item every server has."),
+  })
   .openapi("PublicMarketplaceItem");
 
 const PublicMarketplaceCard = z

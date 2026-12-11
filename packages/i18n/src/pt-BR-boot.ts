@@ -175,7 +175,8 @@ export const ptBRBoot = {
       ownServer: "Entrar no meu servidor",
       getServer: "Instalar o meu, grátis",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
-      closedRefused: "Esse e-mail ainda não tem conta aqui. Peça um convite a quem já usa o DougBot com você.",
+      closedRefused:
+        "Esse e-mail ainda não tem conta aqui. Se o seu DougBot fica em outro endereço, entre por lá. Se não, peça um convite a quem já usa o DougBot com você.",
       expired: "Este convite expirou.",
       expiredLead: "Peça um novo em {{email}}.",
       expiredLeadAsk: "Peça um novo a quem convidou você.",

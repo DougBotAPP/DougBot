@@ -97,8 +97,22 @@ test("people signed in read the grid, anyone reads an item's start, and only wha
   const after = (await (await ana("/api/app/marketplace-public")).json()) as { items: Card[] };
   expect(after.items.some((i) => i.name === "Segredo")).toBe(false);
   expect(after.items.find((i) => i.name === "Garimpo")?.id).toBe(listing.itemId);
-  const listed = await ana(`/api/app/marketplace-public/${listing.itemId}`);
-  expect(((await listed.json()) as { bot: { instructions: string } }).bot.instructions).toBe("Leia os comentários.");
+  const listed = (await (await ana(`/api/app/marketplace-public/${listing.itemId}`)).json()) as {
+    shareId: string | null;
+    bot: { instructions: string };
+  };
+  expect(listed.bot.instructions).toBe("Leia os comentários.");
+  // Another server knows a listing by no id of its own: its page names the public link once there is one.
+  expect(listed.shareId).toBeNull();
+  expect(item).toMatchObject({ shareId: null });
+  const listingId = listing.itemId.replace(/^listing-/, "");
+  const shared = await ana(`/api/app/organizations/${orgId}/marketplace/listings/${listingId}/share`, { json: {} });
+  expect(shared.status).toBe(200);
+  const { shareId } = (await shared.json()) as { shareId: string };
+  const linked = (await (await server.app.request(`/api/app/marketplace-public/${listing.itemId}`)).json()) as {
+    shareId: string | null;
+  };
+  expect(linked.shareId).toBe(shareId);
 
   await server.db
     .update(schema.organizations)

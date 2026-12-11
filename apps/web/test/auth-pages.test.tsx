@@ -790,7 +790,7 @@ describe("Acesso antecipado (o link do convite)", () => {
     cleanup();
     await renderApp("/login?error=SIGNUP_CLOSED&error_description=x", { api, auth: createFakeAuth().auth });
     expect(screen().getByRole("alert").textContent).toBe(
-      "Esse e-mail ainda não tem conta aqui. Peça um convite a quem já usa o DougBot com você.",
+      "Esse e-mail ainda não tem conta aqui. Se o seu DougBot fica em outro endereço, entre por lá. Se não, peça um convite a quem já usa o DougBot com você.",
     );
     // Nothing is wrong with a field nobody typed in.
     expect(screen().getByLabelText("E-mail").getAttribute("aria-invalid")).toBeNull();

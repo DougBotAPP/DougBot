@@ -163,6 +163,7 @@ export function PublicMarketplaceItemPage({ itemId }: { itemId: string }) {
             item={item.data}
             kindLabel={item.data.kind === "bot" ? e.kindBot : e.kindSkill}
             path={`/marketplace/${itemId}`}
+            elsewhere={item.data.shareId ? `/s/${item.data.shareId}` : undefined}
             adder={adder}
           />
           <MoreInMarketplace kind={item.data.kind} except={itemId} />

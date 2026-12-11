@@ -430,8 +430,11 @@ export interface PublicMarketplaceCard {
   bot: { handle: string; role: string; appearance: MarketplaceAppearance | null } | null;
 }
 
-/** One public Marketplace item's page: a link's page with the Marketplace's id in place of the link. */
-export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string };
+/**
+ * One public Marketplace item's page: a link's page with the Marketplace's id in place of the link. `shareId`: a
+ * listing's public link, the address another server opens it by; null for an item every server has.
+ */
+export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string; shareId: string | null };
 
 export interface ImportSharedMarketplaceItemInput {
   handle?: string;

@@ -121,3 +121,29 @@ test("signed out, the person's own server comes first, remembered next time, and
     Object.defineProperty(window.location, "assign", { configurable: true, value: assign });
   }
 });
+
+test("a server that takes no new accounts offers only signing in there, and a machine's name opens as an address", async () => {
+  const state = seedState({ authConfig: { signupOpen: false } });
+  state.me = null;
+  const api = createFakeApi(state);
+  const fake = fakeMarketplaceOf.get(api) as FakeMarketplace;
+  fake.client.shared = async () => item;
+  const went: string[] = [];
+  const assign = window.location.assign;
+  Object.defineProperty(window.location, "assign", { configurable: true, value: (to: string) => went.push(to) });
+  try {
+    await renderApp(`/s/${SHARE_ID}`, { api });
+    await settle(8);
+    // Someone with no account here (DougBot's own site takes none) isn't offered one.
+    expect(screen().getByText(`Já tem conta no ${window.location.host}?`)).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Entrar para adicionar" })).toBeTruthy();
+    expect(screen().queryByRole("button", { name: "Criar conta" })).toBeNull();
+    // A server on the person's own network, named with no dot.
+    fireEvent.change(screen().getByLabelText("Endereço do seu servidor"), { target: { value: "http://doug:3000" } });
+    fireEvent.click(screen().getByRole("button", { name: "Abrir lá" }));
+    await settle(2);
+    expect(went).toEqual([`http://doug:3000/s/${SHARE_ID}`]);
+  } finally {
+    Object.defineProperty(window.location, "assign", { configurable: true, value: assign });
+  }
+});
