@@ -961,6 +961,8 @@
     "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
     "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
     "sessionCloseTab": "탭 닫기",
+    "sessionRename": "탭 이름 바꾸기",
+    "sessionRenameLabel": "탭 이름",
     "sessionsTabs": "세션",
     "sessions": "다른 세션",
     "sessionUntitled": "제목 없는 세션",

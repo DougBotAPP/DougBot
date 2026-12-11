@@ -991,6 +991,8 @@
     "sessionAlreadyNew": "Bu oturum zaten yeni",
     "sessionClose": "Bu oturumu kapat ve öncekine dön",
     "sessionCloseTab": "Sekmeyi kapat",
+    "sessionRename": "Sekmeyi yeniden adlandır",
+    "sessionRenameLabel": "Sekme adı",
     "sessionsTabs": "Oturumlar",
     "sessions": "Diğer oturumlar",
     "sessionUntitled": "Başlıksız oturum",

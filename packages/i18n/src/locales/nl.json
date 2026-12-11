@@ -996,6 +996,8 @@
     "sessionAlreadyNew": "Deze sessie is al nieuw",
     "sessionClose": "Deze sessie sluiten en teruggaan naar de vorige",
     "sessionCloseTab": "Tabblad sluiten",
+    "sessionRename": "Tabblad hernoemen",
+    "sessionRenameLabel": "Naam van het tabblad",
     "sessionsTabs": "Sessies",
     "sessions": "Andere sessies",
     "sessionUntitled": "Sessie zonder titel",

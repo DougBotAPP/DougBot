@@ -1054,6 +1054,8 @@
     "sessionAlreadyNew": "Ta sesja jest już nowa",
     "sessionClose": "Zamknij tę sesję i wróć do poprzedniej",
     "sessionCloseTab": "Zamknij kartę",
+    "sessionRename": "Zmień nazwę karty",
+    "sessionRenameLabel": "Nazwa karty",
     "sessionsTabs": "Sesje",
     "sessions": "Inne sesje",
     "sessionUntitled": "Sesja bez tytułu",

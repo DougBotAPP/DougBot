@@ -2890,3 +2890,25 @@ html[data-shape="lab"] .ac-dialog.table-viewer {
     linear-gradient(var(--lab-float-bg), var(--lab-float-bg)) padding-box,
     var(--lab-pane-rim) border-box;
 }
+/* A tab's name being typed (a right click's "Renomear aba", F2, a double click): the words in place, in the tab's own
+   type, as wide as they are up to the title's room; the pill's ring says where the keys are. */
+.lab-sessions__select[data-renaming] {
+  cursor: text;
+}
+.lab-sessions__tab:has(> .lab-sessions__select[data-renaming]) {
+  box-shadow: var(--focus-ring);
+}
+.lab-sessions__rename {
+  min-width: 0;
+  max-width: 160px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+.lab-sessions__tab[data-active] .lab-sessions__rename {
+  font-weight: 600;
+}

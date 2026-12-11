@@ -961,6 +961,8 @@
     "sessionAlreadyNew": "このセッションはすでに新しいものです",
     "sessionClose": "このセッションを閉じて前のセッションに戻る",
     "sessionCloseTab": "タブを閉じる",
+    "sessionRename": "タブの名前を変更",
+    "sessionRenameLabel": "タブの名前",
     "sessionsTabs": "セッション",
     "sessions": "ほかのセッション",
     "sessionUntitled": "無題のセッション",
