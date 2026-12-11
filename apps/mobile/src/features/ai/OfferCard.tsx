@@ -45,6 +45,7 @@ import { PersonLimitNote } from "../usage/people";
 import { OfferApprovals } from "./OfferApprovals";
 import { OfferPeople } from "./OfferPeople";
 import { OfferShell } from "./OfferShell";
+import { SignDocument } from "./SignDocument";
 
 /**
  * The web's cards to connect an app or an MCP server (`offer_connect_app`) and to invite people (`offer_invites`) in
@@ -58,6 +59,7 @@ export function OfferCard({ message: m }: { message: Message }) {
   const card = actionCardOf(m.meta);
   if (m.author.type !== "agent" || !card) return null;
   if (card.kind === "connect_app") return <ConnectApp card={card} />;
+  if (card.kind === "sign_document") return <SignDocument message={m} card={card} />;
   if (card.kind === "invite_people") return <Invite card={card} />;
   if (card.kind === "install_skill") return <InstallSkill card={card} agentId={m.author.id} postedAt={m.createdAt} />;
   if (card.kind === "update_skills") return <UpdateSkills card={card} postedAt={m.createdAt} />;

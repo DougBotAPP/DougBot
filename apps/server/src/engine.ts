@@ -129,6 +129,7 @@ import {
   createSessionScreening,
   createSetStatusToolSource,
   createSetupToolSource,
+  createSignatureToolSource,
   createSkillToolSource,
   createSpeechSettings,
   createStreamBroker,
@@ -1021,6 +1022,9 @@ export function buildEngine(o: EngineOptions) {
       // Spreadsheets, presentations, canvases and documents agents edit with people (ADR 0196, 0200);
       // pictures from the web are downloaded through the public-address guard (ADR 0196 §8).
       createLiveFileToolSource({ artifacts, live, web: { resolveHost: o.resolveHost } }),
+      // A file the person has to sign: a Sign card, their drawing on it, and the run goes on with the signed PDF
+      // (docs/adr/doug-0171-draw-to-sign.md).
+      createSignatureToolSource({ pubsub: adapters.pubsub, artifacts, live }),
       // Live blocks and votes in the agent's own conversation (ADR 0113).
       createBlockToolSource(artifacts),
       // The editing styles offered before a video is edited, as a live block (docs/adr/doug-0136).

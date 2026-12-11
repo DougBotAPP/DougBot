@@ -149,3 +149,26 @@ test("brand fonts: Onest and Martian Mono embedded as subsets, with ToUnicode; t
   expect(pdf).not.toContain("/Helvetica");
   checkXref(pdf);
 });
+
+test("escaped characters are themselves, never marks (a signature line of underscores)", () => {
+  const pdf = latin1(markdownToPdf("Assinatura: \\_\\_\\_\\_ e \\*nota\\* e `a\\_b`", { fonts: "standard" }));
+  expect(pdf).toContain("(Assinatura: ____ e *nota* e ) Tj");
+  expect(pdf).toContain("(a\\\\_b) Tj");
+});
+
+test("draws the pictures it is handed by address, and leaves out the others", async () => {
+  const { pngImage } = await import("../src/office/pdf-images");
+  const { png } = await import("./office-fixtures");
+  const image = pngImage(png(40, 10, (x) => [0, 0, 0, x % 2 ? 255 : 0]));
+  if (!image) throw new Error("fixture");
+  const md = "Antes.\n\n![Assinatura](asset:sig)\n\n![Outra](asset:gone)\n\nDepois.";
+  expect(parseMarkdown(md).map((b) => b.type)).toEqual(["paragraph", "image", "image", "paragraph"]);
+  const pdf = latin1(
+    markdownToPdf(md, { fonts: "standard", pictures: new Map([["asset:sig", { image, width: 0.3 }]]) }),
+  );
+  expect(pdf).toContain("/XObject << /Im1");
+  expect(pdf).toContain("/Im1 Do");
+  expect(pdf).not.toContain("/Im2");
+  expect(pdf).not.toContain("asset:gone");
+  checkXref(pdf);
+});

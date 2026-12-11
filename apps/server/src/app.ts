@@ -102,6 +102,7 @@ import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
 import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
+import { signatureRoutes } from "./routes/app/signatures";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
 import { tabLinkRoutes } from "./routes/app/tab-link";
@@ -339,6 +340,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", sandboxRoutes(deps));
     api.route("/app", machineAppRoutes(deps));
     api.route("/app", deviceWaitRoutes(deps));
+    api.route("/app", signatureRoutes(deps));
     api.route("/app", deviceAppRoutes(deps));
     api.route("/app", machineAccountRoutes(deps));
     api.route("/app", planUsageRoutes(deps));

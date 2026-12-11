@@ -234,6 +234,8 @@ function fullGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>, n
   const out: string[] = [];
   const cards = cardsLine(names, false);
   if (cards) out.push(cards);
+  const sign = signLine(names, false);
+  if (sign) out.push(sign);
   const delegation = delegationLine(names, false);
   if (delegation) out.push(delegation);
   if (loaded.has("create_artifact")) {
@@ -314,6 +316,8 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
   const out: string[] = [];
   const cards = cardsLine(names, true);
   if (cards) out.push(cards);
+  const sign = signLine(names, true);
+  if (sign) out.push(sign);
   const delegation = delegationLine(names, true);
   if (delegation) out.push(delegation);
   if (loaded.has("create_artifact"))
@@ -390,6 +394,17 @@ function cardsLine(names: ReadonlySet<string>, compact: boolean): string {
   const asks = ["request_connection", "request_permission"].filter((n) => names.has(n)).map(q);
   if (asks.length > 0) parts.push(`missing app or access ${asks.join(" or ")}, only after the other ways failed`);
   return parts.length > 0 ? `- Cards that ask: ${parts.join("; ")}.` : "";
+}
+
+/**
+ * Every agent asks for a signature on its own (docs/adr/doug-0171-draw-to-sign.md, "Asked unasked"): a file it made or
+ * changed that gets signed goes to the person's Sign card as soon as it is ready, never left as "now just sign it".
+ * Said wherever the run reaches `request_signature`, loaded or on demand, so an agent made tomorrow reads it too.
+ */
+export function signLine(names: ReadonlySet<string>, compact: boolean): string {
+  if (!names.has("request_signature")) return "";
+  const tool = compact ? "request_signature" : "`request_signature`";
+  return `- A file you made or changed that the person signs (contract, agreement, term, form): once it's ready, ask for their signature yourself with ${tool}, unasked; never end on "now just sign it" or "print and sign".`;
 }
 
 /**

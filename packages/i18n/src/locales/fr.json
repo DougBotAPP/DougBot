@@ -9647,6 +9647,21 @@
       "expired": "N'attend plus {{name}}",
       "connector": "Connecteur"
     },
+    "sign_document": {
+      "title": "Signer {{name}}",
+      "sign": "Signer",
+      "decline": "Ne pas signer",
+      "waitingFor": "En attente de la signature de {{name}}",
+      "signed": "Signé",
+      "open": "Ouvrir",
+      "declined": "Non signé : {{name}}",
+      "expired": "N'attend plus de signature pour {{name}}",
+      "hint": "Dessinez votre signature dans le cadre blanc.",
+      "pad": "Cadre de signature",
+      "placeholder": "Signez ici",
+      "clear": "Effacer",
+      "send": "Signer et envoyer"
+    },
     "invite": {
       "title_one": "Inviter {{count}} personne",
       "title_many": "Inviter {{count}} personnes",
@@ -19958,6 +19973,11 @@
       "badTimeline": "Cette timeline du montage n'est pas valide.",
       "noConversation": "La conversation d’où vient ce travail a été archivée."
     },
+    "signature": {
+      "badDrawing": "Cette signature n'a pas pu être lue. Dessinez-la à nouveau.",
+      "fileGone": "Ce fichier n'est plus là.",
+      "fileUnreadable": "La signature n'a pas pu être placée sur ce fichier."
+    },
     "role": {
       "nameRequired": "Un rôle doit avoir un nom.",
       "nameLong": "{{max}} caractères maximum.",
@@ -27642,6 +27662,7 @@
         "creatingChannel": "A créé un canal",
         "offeringConnectAi": "A proposé de connecter une IA",
         "offeringConnectApp": "A proposé de connecter une app",
+        "askingSignature": "A demandé une signature",
         "offeringSkill": "A proposé d'installer une compétence",
         "updatingSkills": "A mis à jour des compétences",
         "creatingSkill": "A créé une compétence",
@@ -27787,6 +27808,7 @@
       "creatingChannel": "création d'un canal",
       "offeringConnectAi": "préparation de la connexion d'une IA",
       "offeringConnectApp": "préparation de la connexion d'une app",
+      "askingSignature": "demande une signature",
       "offeringSkill": "préparation de l'installation d'une compétence",
       "updatingSkills": "mise à jour des compétences",
       "creatingSkill": "création d'une compétence",
@@ -28035,6 +28057,7 @@
       "redacted": "[supprimé : cela ressemblait à une connexion ou à une clé]",
       "action_connect_ai": "Connecter une IA",
       "action_connect_app": "Connecter {{name}}",
+      "action_sign_document": "Signer {{name}}",
       "action_add_mcp": "Ajouter un serveur MCP",
       "action_invite_people": "Inviter des personnes",
       "action_install_skill": "Installer une compétence",

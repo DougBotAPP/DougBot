@@ -8955,6 +8955,21 @@
       "expired": "Tidak lagi menunggu {{name}}",
       "connector": "Konektor"
     },
+    "sign_document": {
+      "title": "Tanda tangani {{name}}",
+      "sign": "Tanda tangani",
+      "decline": "Jangan tanda tangani",
+      "waitingFor": "Menunggu {{name}} menandatangani",
+      "signed": "Ditandatangani",
+      "open": "Buka",
+      "declined": "Tidak ditandatangani: {{name}}",
+      "expired": "Tidak lagi menunggu tanda tangan untuk {{name}}",
+      "hint": "Gambar tanda tanganmu di kotak putih.",
+      "pad": "Kotak tanda tangan",
+      "placeholder": "Tanda tangan di sini",
+      "clear": "Hapus",
+      "send": "Tanda tangani dan kirim"
+    },
     "invite": {
       "title_other": "Undang {{count}} orang",
       "open": "Undang",
@@ -18786,6 +18801,11 @@
       "badTimeline": "Linimasa editan itu tidak valid.",
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
+    "signature": {
+      "badDrawing": "Tanda tangan itu tidak terbaca. Gambar lagi.",
+      "fileGone": "File itu sudah tidak ada di sini.",
+      "fileUnreadable": "Tanda tangan tidak bisa ditempatkan di file itu."
+    },
     "role": {
       "nameRequired": "Peran harus punya nama.",
       "nameLong": "Maksimal {{max}} karakter.",
@@ -26168,6 +26188,7 @@
         "creatingChannel": "Membuat kanal",
         "offeringConnectAi": "Menawarkan menghubungkan AI",
         "offeringConnectApp": "Menawarkan menghubungkan aplikasi",
+        "askingSignature": "Meminta tanda tangan",
         "offeringSkill": "Menawarkan memasang skill",
         "updatingSkills": "Memperbarui skill",
         "creatingSkill": "Membuat skill",
@@ -26313,6 +26334,7 @@
       "creatingChannel": "membuat kanal",
       "offeringConnectAi": "menyiapkan AI untuk dihubungkan",
       "offeringConnectApp": "menyiapkan aplikasi untuk dihubungkan",
+      "askingSignature": "meminta tanda tangan",
       "offeringSkill": "menyiapkan skill untuk dipasang",
       "updatingSkills": "memperbarui skill",
       "creatingSkill": "membuat skill",
@@ -26558,6 +26580,7 @@
       "redacted": "[dihapus: tampak seperti data masuk atau kunci]",
       "action_connect_ai": "Hubungkan AI",
       "action_connect_app": "Hubungkan {{name}}",
+      "action_sign_document": "Tanda tangani {{name}}",
       "action_add_mcp": "Tambah server MCP",
       "action_invite_people": "Undang orang",
       "action_install_skill": "Pasang skill",

@@ -5031,6 +5031,22 @@ export const ptBRRest = {
       /** Under the app's name on its connect card in calm chat (docs/adr/doug-0046, addendum 2026-12-04). */
       connector: "Conector",
     },
+    /** The Sign card (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): a white box to draw a signature in. */
+    sign_document: {
+      title: "Assinar {{name}}",
+      sign: "Assinar",
+      decline: "Não assinar",
+      waitingFor: "Esperando {{name}} assinar",
+      signed: "Assinado",
+      open: "Abrir",
+      declined: "Não assinado: {{name}}",
+      expired: "Parou de esperar a assinatura de {{name}}",
+      hint: "Desenhe sua assinatura na caixa branca.",
+      pad: "Caixa de assinatura",
+      placeholder: "Assine aqui",
+      clear: "Limpar",
+      send: "Assinar e enviar",
+    },
     invite: {
       title_one: "Convidar {{count}} pessoa",
       title_other: "Convidar {{count}} pessoas",
@@ -17044,6 +17060,11 @@ export const ptBRRest = {
       badTimeline: "Essa linha do tempo da edição não é válida.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
+    signature: {
+      badDrawing: "Não deu para ler essa assinatura. Desenhe de novo.",
+      fileGone: "Esse arquivo não está mais aqui.",
+      fileUnreadable: "Não deu para colocar a assinatura nesse arquivo.",
+    },
     role: {
       nameRequired: "O cargo precisa de um nome.",
       nameLong: "No máximo {{max}} letras.",
@@ -25871,6 +25892,7 @@ export const ptBRRest = {
         creatingChannel: "Criou um grupo",
         offeringConnectAi: "Ofereceu conectar uma IA",
         offeringConnectApp: "Ofereceu conectar um app",
+        askingSignature: "Pediu uma assinatura",
         offeringSkill: "Ofereceu instalar uma habilidade",
         updatingSkills: "Atualizou habilidades",
         creatingSkill: "Criou uma habilidade",
@@ -26016,6 +26038,7 @@ export const ptBRRest = {
       creatingChannel: "criando um grupo",
       offeringConnectAi: "preparando a conexão de uma IA",
       offeringConnectApp: "preparando a conexão de um app",
+      askingSignature: "pedindo uma assinatura",
       offeringSkill: "preparando a instalação de uma habilidade",
       updatingSkills: "atualizando habilidades",
       creatingSkill: "criando uma habilidade",
@@ -26314,6 +26337,7 @@ export const ptBRRest = {
       redacted: "[removido: parecia um login ou uma chave]",
       action_connect_ai: "Conectar uma IA",
       action_connect_app: "Conectar {{name}}",
+      action_sign_document: "Assinar {{name}}",
       action_add_mcp: "Adicionar um servidor MCP",
       action_invite_people: "Convidar pessoas",
       action_install_skill: "Instalar uma habilidade",

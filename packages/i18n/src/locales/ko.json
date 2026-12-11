@@ -8875,6 +8875,21 @@
       "expired": "더 이상 {{name}}을(를) 기다리지 않음",
       "connector": "커넥터"
     },
+    "sign_document": {
+      "title": "{{name}} 서명",
+      "sign": "서명",
+      "decline": "서명 안 함",
+      "waitingFor": "{{name}}님의 서명을 기다리는 중",
+      "signed": "서명 완료",
+      "open": "열기",
+      "declined": "서명 안 됨: {{name}}",
+      "expired": "더 이상 {{name}}의 서명을 기다리지 않음",
+      "hint": "흰색 칸에 서명을 그려 주세요.",
+      "pad": "서명 칸",
+      "placeholder": "여기에 서명",
+      "clear": "지우기",
+      "send": "서명하고 보내기"
+    },
     "invite": {
       "title_other": "{{count}}명 초대",
       "open": "초대",
@@ -18680,6 +18695,11 @@
       "badTimeline": "올바른 편집 타임라인이 아니에요.",
       "noConversation": "이 작업이 시작된 대화가 보관되었어요."
     },
+    "signature": {
+      "badDrawing": "서명을 읽을 수 없어요. 다시 그려 주세요.",
+      "fileGone": "그 파일은 더 이상 여기 없어요.",
+      "fileUnreadable": "그 파일에 서명을 넣을 수 없었어요."
+    },
     "role": {
       "nameRequired": "역할에는 이름이 필요해요.",
       "nameLong": "최대 {{max}}자예요.",
@@ -26059,6 +26079,7 @@
         "creatingChannel": "채널을 만들었어요",
         "offeringConnectAi": "AI 연결을 제안했어요",
         "offeringConnectApp": "앱 연결을 제안했어요",
+        "askingSignature": "서명을 요청했어요",
         "offeringSkill": "스킬 설치를 제안했어요",
         "updatingSkills": "스킬을 업데이트했어요",
         "creatingSkill": "스킬을 만들었어요",
@@ -26204,6 +26225,7 @@
       "creatingChannel": "채널을 만드는 중",
       "offeringConnectAi": "AI 연결을 준비하는 중",
       "offeringConnectApp": "앱 연결을 준비하는 중",
+      "askingSignature": "서명을 요청하는 중",
       "offeringSkill": "스킬 설치를 준비하는 중",
       "updatingSkills": "스킬을 업데이트하는 중",
       "creatingSkill": "스킬을 만드는 중",
@@ -26449,6 +26471,7 @@
       "redacted": "[삭제됨: 로그인 정보나 키로 보였습니다]",
       "action_connect_ai": "AI 연결",
       "action_connect_app": "{{name}} 연결",
+      "action_sign_document": "{{name}} 서명",
       "action_add_mcp": "MCP 서버 추가",
       "action_invite_people": "사람 초대",
       "action_install_skill": "스킬 설치",

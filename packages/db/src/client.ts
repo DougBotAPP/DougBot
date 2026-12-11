@@ -1220,6 +1220,32 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "connection_requests_org_id_state_index" ON "connection_requests" ("org_id", "state")`,
   `CREATE INDEX IF NOT EXISTS "connection_requests_run_id_index" ON "connection_requests" ("run_id")`,
+  // An agent's request that a person draw their signature on a file, and the run that goes on once it is signed
+  // (docs/adr/doug-0171-draw-to-sign.md).
+  `CREATE TABLE IF NOT EXISTS "signature_requests" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "run_id" uuid NOT NULL,
+    "channel_id" uuid NOT NULL,
+    "thread_id" uuid,
+    "message_id" uuid,
+    "requested_for_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "file_id" uuid NOT NULL,
+    "file_kind" text NOT NULL,
+    "file_title" text NOT NULL,
+    "spot" jsonb,
+    "at" text,
+    "why" text NOT NULL,
+    "next_step" text NOT NULL,
+    "state" text NOT NULL DEFAULT 'waiting',
+    "signed_file_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "expires_at" timestamp with time zone NOT NULL,
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_org_id_state_index" ON "signature_requests" ("org_id", "state")`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_run_id_index" ON "signature_requests" ("run_id")`,
   // When an agent said "Aprendi a fazer isso" about a skill (ADR 0120, addendum 2026-11-20): once per skill.
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "learned_said_at" timestamp with time zone`,
   // Boards (Quadros, docs/adr/doug-0050-boards.md): a workspace's lists of cards (`schema/kanban.ts`).

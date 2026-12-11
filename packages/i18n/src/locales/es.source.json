@@ -22696,6 +22696,45 @@
   "actionCard.connect_app.connector": {
     "value": "Connector"
   },
+  "actionCard.sign_document.title": {
+    "value": "Sign {{name}}"
+  },
+  "actionCard.sign_document.sign": {
+    "value": "Sign"
+  },
+  "actionCard.sign_document.decline": {
+    "value": "Don't sign"
+  },
+  "actionCard.sign_document.waitingFor": {
+    "value": "Waiting for {{name}} to sign"
+  },
+  "actionCard.sign_document.signed": {
+    "value": "Signed"
+  },
+  "actionCard.sign_document.open": {
+    "value": "Open"
+  },
+  "actionCard.sign_document.declined": {
+    "value": "Not signed: {{name}}"
+  },
+  "actionCard.sign_document.expired": {
+    "value": "No longer waiting for a signature on {{name}}"
+  },
+  "actionCard.sign_document.hint": {
+    "value": "Draw your signature in the white box."
+  },
+  "actionCard.sign_document.pad": {
+    "value": "Signature box"
+  },
+  "actionCard.sign_document.placeholder": {
+    "value": "Sign here"
+  },
+  "actionCard.sign_document.clear": {
+    "value": "Clear"
+  },
+  "actionCard.sign_document.send": {
+    "value": "Sign and send"
+  },
   "actionCard.invite.title": {
     "value": {
       "one": "Invite {{count}} person",
@@ -46850,6 +46889,15 @@
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
+  "errors.signature.badDrawing": {
+    "value": "That signature couldn't be read. Draw it again."
+  },
+  "errors.signature.fileGone": {
+    "value": "That file isn't here anymore."
+  },
+  "errors.signature.fileUnreadable": {
+    "value": "The signature couldn't be placed on that file."
+  },
   "errors.role.nameRequired": {
     "value": "A role needs a name."
   },
@@ -64987,6 +65035,9 @@
   "chat.work.step.offeringConnectApp": {
     "value": "Offered to connect an app"
   },
+  "chat.work.step.askingSignature": {
+    "value": "Asked for a signature"
+  },
   "chat.work.step.offeringSkill": {
     "value": "Offered to install a skill"
   },
@@ -65412,6 +65463,9 @@
   },
   "chat.activity.offeringConnectApp": {
     "value": "getting an app ready to connect"
+  },
+  "chat.activity.askingSignature": {
+    "value": "asking for a signature"
   },
   "chat.activity.offeringSkill": {
     "value": "getting a skill ready to install"
@@ -66114,6 +66168,9 @@
   },
   "chat.body.action_connect_app": {
     "value": "Connect {{name}}"
+  },
+  "chat.body.action_sign_document": {
+    "value": "Sign {{name}}"
   },
   "chat.body.action_add_mcp": {
     "value": "Add an MCP server"

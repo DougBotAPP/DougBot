@@ -10035,6 +10035,21 @@
       "expired": "Больше не ждёт {{name}}",
       "connector": "Коннектор"
     },
+    "sign_document": {
+      "title": "Подписать {{name}}",
+      "sign": "Подписать",
+      "decline": "Не подписывать",
+      "waitingFor": "Ждём подписи {{name}}",
+      "signed": "Подписано",
+      "open": "Открыть",
+      "declined": "Не подписано: {{name}}",
+      "expired": "Больше не ждёт подписи под {{name}}",
+      "hint": "Нарисуйте подпись в белом поле.",
+      "pad": "Поле для подписи",
+      "placeholder": "Подпишите здесь",
+      "clear": "Очистить",
+      "send": "Подписать и отправить"
+    },
     "invite": {
       "title_one": "Пригласить {{count}} человека",
       "title_few": "Пригласить {{count}} человек",
@@ -20534,6 +20549,11 @@
       "badTimeline": "Недопустимый таймлайн монтажа.",
       "noConversation": "Разговор, из которого пришла эта работа, архивирован."
     },
+    "signature": {
+      "badDrawing": "Не удалось прочитать подпись. Нарисуйте её ещё раз.",
+      "fileGone": "Этого файла здесь больше нет.",
+      "fileUnreadable": "Не удалось поставить подпись в этот файл."
+    },
     "role": {
       "nameRequired": "У роли должно быть название.",
       "nameLong": "Не больше {{max}} символов.",
@@ -28255,6 +28275,7 @@
         "creatingChannel": "Создал канал",
         "offeringConnectAi": "Предложил подключить ИИ",
         "offeringConnectApp": "Предложил подключить приложение",
+        "askingSignature": "Попросил подпись",
         "offeringSkill": "Предложил установить навык",
         "updatingSkills": "Обновил навыки",
         "creatingSkill": "Создал навык",
@@ -28400,6 +28421,7 @@
       "creatingChannel": "создаёт канал",
       "offeringConnectAi": "готовит подключение ИИ",
       "offeringConnectApp": "готовит подключение приложения",
+      "askingSignature": "просит подпись",
       "offeringSkill": "готовит установку навыка",
       "updatingSkills": "обновляет навыки",
       "creatingSkill": "создаёт навык",
@@ -28648,6 +28670,7 @@
       "redacted": "[удалено: похоже на данные входа или ключ]",
       "action_connect_ai": "Подключить ИИ",
       "action_connect_app": "Подключить {{name}}",
+      "action_sign_document": "Подписать {{name}}",
       "action_add_mcp": "Добавить MCP-сервер",
       "action_invite_people": "Пригласить людей",
       "action_install_skill": "Установить навык",

@@ -9331,6 +9331,21 @@
       "expired": "Wacht niet meer op {{name}}",
       "connector": "Koppeling"
     },
+    "sign_document": {
+      "title": "{{name}} ondertekenen",
+      "sign": "Ondertekenen",
+      "decline": "Niet ondertekenen",
+      "waitingFor": "Wacht tot {{name}} ondertekent",
+      "signed": "Ondertekend",
+      "open": "Openen",
+      "declined": "Niet ondertekend: {{name}}",
+      "expired": "Wacht niet meer op een handtekening voor {{name}}",
+      "hint": "Teken je handtekening in het witte vak.",
+      "pad": "Handtekeningvak",
+      "placeholder": "Hier tekenen",
+      "clear": "Wissen",
+      "send": "Ondertekenen en versturen"
+    },
     "invite": {
       "title_one": "{{count}} persoon uitnodigen",
       "title_other": "{{count}} personen uitnodigen",
@@ -19438,6 +19453,11 @@
       "badTimeline": "Die tijdlijn van de montage is niet geldig.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
+    "signature": {
+      "badDrawing": "Die handtekening kon niet worden gelezen. Teken hem opnieuw.",
+      "fileGone": "Dat bestand is er niet meer.",
+      "fileUnreadable": "De handtekening kon niet in dat bestand worden gezet."
+    },
     "role": {
       "nameRequired": "Een rol heeft een naam nodig.",
       "nameLong": "Maximaal {{max}} tekens.",
@@ -27000,6 +27020,7 @@
         "creatingChannel": "Een kanaal gemaakt",
         "offeringConnectAi": "Aangeboden een AI te koppelen",
         "offeringConnectApp": "Aangeboden een app te koppelen",
+        "askingSignature": "Vroeg om een handtekening",
         "offeringSkill": "Aangeboden een skill te installeren",
         "updatingSkills": "Skills bijgewerkt",
         "creatingSkill": "Skill gemaakt",
@@ -27145,6 +27166,7 @@
       "creatingChannel": "een kanaal aan het maken",
       "offeringConnectAi": "een AI klaar aan het zetten om te koppelen",
       "offeringConnectApp": "een app klaar aan het zetten om te koppelen",
+      "askingSignature": "vraagt om een handtekening",
       "offeringSkill": "een skill klaarzetten om te installeren",
       "updatingSkills": "skills bijwerken",
       "creatingSkill": "skill maken",
@@ -27392,6 +27414,7 @@
       "redacted": "[verwijderd: leek op inloggegevens of een sleutel]",
       "action_connect_ai": "AI koppelen",
       "action_connect_app": "{{name}} koppelen",
+      "action_sign_document": "{{name}} ondertekenen",
       "action_add_mcp": "Een MCP-server toevoegen",
       "action_invite_people": "Mensen uitnodigen",
       "action_install_skill": "Een skill installeren",

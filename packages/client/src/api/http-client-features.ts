@@ -12,6 +12,7 @@ import type {
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
+import type { SignatureRequest } from "../lib/action-cards";
 import type {
   AccessReviewDetail,
   AccessReviewItem,
@@ -2970,6 +2971,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/answer`, { json: input }),
       dismiss: (orgId, questionId) =>
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/dismiss`, { json: {} }),
+    },
+    signatures: {
+      sign: (orgId, requestId, input) =>
+        request<SignatureRequest>(`${org(orgId)}/signature-requests/${enc(requestId)}/sign`, { json: input }),
+      decline: (orgId, requestId) =>
+        request<SignatureRequest>(`${org(orgId)}/signature-requests/${enc(requestId)}/decline`, { json: {} }),
     },
     secrets: {
       get: (orgId, requestId) => request<SecretRequest>(`${org(orgId)}/secret-requests/${enc(requestId)}`),

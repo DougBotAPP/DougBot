@@ -153,6 +153,7 @@ import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
 import { activateDeliveredSecret, discardClosedSecret } from "./secrets";
 import { compactSession } from "./session-compaction";
+import { expireSignatureRequest, SIGNATURE_REQUEST_EXPIRED_JOB } from "./signatures/requests";
 import { runSkillUpdates, SKILL_UPDATES_JOB } from "./skill-updates";
 import type { SkillDeps } from "./skills";
 import { TEAM_HELLO_JOB } from "./standing";
@@ -1428,6 +1429,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     // Nobody connected it within a day (`request_connection`): the wait ends and the agent says so.
     [CONNECTION_REQUEST_EXPIRED_JOB]: async (job) => {
       await expireConnectionRequest({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.requestId));
+    },
+    // Nobody signed within a day (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): the wait ends.
+    [SIGNATURE_REQUEST_EXPIRED_JOB]: async (job) => {
+      await expireSignatureRequest({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.requestId));
     },
     // A run waited a day for a device (`wait_for_device`): still waiting, it stops and says so.
     [DEVICE_WAIT_EXPIRED_JOB]: async (job) => {

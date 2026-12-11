@@ -9270,6 +9270,21 @@
       "expired": "Wartet nicht mehr auf {{name}}",
       "connector": "Konnektor"
     },
+    "sign_document": {
+      "title": "{{name}} unterschreiben",
+      "sign": "Unterschreiben",
+      "decline": "Nicht unterschreiben",
+      "waitingFor": "Wartet darauf, dass {{name}} unterschreibt",
+      "signed": "Unterschrieben",
+      "open": "Öffnen",
+      "declined": "Nicht unterschrieben: {{name}}",
+      "expired": "Wartet nicht mehr auf eine Unterschrift für {{name}}",
+      "hint": "Zeichne deine Unterschrift in das weiße Feld.",
+      "pad": "Unterschriftsfeld",
+      "placeholder": "Hier unterschreiben",
+      "clear": "Löschen",
+      "send": "Unterschreiben und senden"
+    },
     "invite": {
       "title_one": "{{count}} Person einladen",
       "title_other": "{{count}} Personen einladen",
@@ -19325,6 +19340,11 @@
       "badTimeline": "Diese Zeitleiste des Schnitts ist nicht gültig.",
       "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
     },
+    "signature": {
+      "badDrawing": "Diese Unterschrift konnte nicht gelesen werden. Zeichne sie neu.",
+      "fileGone": "Diese Datei ist nicht mehr da.",
+      "fileUnreadable": "Die Unterschrift konnte nicht in diese Datei eingefügt werden."
+    },
     "role": {
       "nameRequired": "Eine Rolle braucht einen Namen.",
       "nameLong": "Höchstens {{max}} Zeichen.",
@@ -26823,6 +26843,7 @@
         "creatingChannel": "Einen Kanal erstellt",
         "offeringConnectAi": "Angeboten, eine KI zu verbinden",
         "offeringConnectApp": "Angeboten, eine App zu verbinden",
+        "askingSignature": "Hat um eine Unterschrift gebeten",
         "offeringSkill": "Angeboten, einen Skill zu installieren",
         "updatingSkills": "Skills aktualisiert",
         "creatingSkill": "Skill erstellt",
@@ -26968,6 +26989,7 @@
       "creatingChannel": "Erstellen eines Kanals",
       "offeringConnectAi": "Vorbereiten einer KI-Verbindung",
       "offeringConnectApp": "Vorbereiten einer App-Verbindung",
+      "askingSignature": "bittet um eine Unterschrift",
       "offeringSkill": "Vorbereiten einer Skill-Installation",
       "updatingSkills": "Skills werden aktualisiert",
       "creatingSkill": "Skill wird erstellt",
@@ -27214,6 +27236,7 @@
       "redacted": "[entfernt: sah aus wie eine Anmeldung oder ein Schlüssel]",
       "action_connect_ai": "KI verbinden",
       "action_connect_app": "{{name}} verbinden",
+      "action_sign_document": "{{name}} unterschreiben",
       "action_add_mcp": "Einen MCP-Server hinzufügen",
       "action_invite_people": "Personen einladen",
       "action_install_skill": "Skill installieren",

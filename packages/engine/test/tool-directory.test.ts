@@ -419,3 +419,10 @@ test("a search for a WhatsApp number's agent finds the right hand's workspace_ac
   expect(isCore(action)).toBe(true);
   expect(deferrableGroups([action])).toEqual([]);
 });
+
+test("request_signature waits with the Drive's group, never up front in every run (docs/adr/doug-0171-draw-to-sign.md)", () => {
+  const sign = { name: "request_signature", description: "Ask the person to sign a file.", scope: "" };
+  expect(isCore(sign)).toBe(false);
+  const groups = deferrableGroups([sign as never]);
+  expect(groups.map((g) => [g.key, g.label])).toEqual([["drive", "Files (Drive)"]]);
+});

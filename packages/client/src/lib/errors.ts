@@ -581,6 +581,11 @@ const KNOWN = {
   // A client's decision on the approval portal that came too late, or on a version they didn't see (doug-0031).
   "portal.already_answered": "errors.said.alreadyDone",
   "portal.version_changed": "errors.said.changed",
+  // A signature agents ask for (docs/adr/doug-0171-draw-to-sign.md): answered, ended, or a file it can't go on.
+  "signature.closed": "errors.said.alreadyDone",
+  "signature.bad_drawing": "errors.signature.badDrawing",
+  "signature.file_gone": "errors.signature.fileGone",
+  "signature.file_unreadable": "errors.signature.fileUnreadable",
   "handle.invalid": "errors.handle.invalid",
   "handle.taken": "errors.handle.taken",
   "handle.taken_by_agent": "errors.handle.takenByAgent",

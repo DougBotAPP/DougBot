@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import type { PdfImage } from "./office/pdf-images";
 import { parseTrueType, type TrueTypeFont } from "./ttf";
 
 /**
  * Markdown → PDF, in pure TypeScript (no headless browser, no dependency):
  * headings, paragraphs with **bold**, *italic* and `code`, bullet and
- * numbered lists, quotes, code blocks in a monospace font, tables and rules.
+ * numbered lists, quotes, code blocks in a monospace font, tables, rules and
+ * the pictures the caller hands over by address (`![alt](asset:id)` on a line
+ * of its own: a document's pictures, a drawn signature among them).
  * Uses our brand fonts when their files are there (Onest for text, Martian
  * Mono for code; embedded as subsets, any Unicode they cover), else the PDF
  * standard fonts (Helvetica, Courier) with WinAnsi encoding, which covers
@@ -135,8 +138,18 @@ function charWidth(ch: string, font: FontKey): number {
 const textWidth = (text: string, font: FontKey, size: number) =>
   ([...text].reduce((w, ch) => w + charWidth(ch, font), 0) * size) / 1000;
 
-/** Inline Markdown: **bold**, *italic* / _italic_, `code`, [text](url). */
-function inlineRuns(text: string, base: FontKey = "F1"): Run[] {
+/** A backslash escape of Markdown (`\_`, `\*`): the character itself, never a mark. */
+const ESCAPED = /\\([!-/:-@[-`{-~])/g;
+const HELD = /\uE000(\d+)\uE001/g;
+
+/** Inline Markdown: **bold**, *italic* / _italic_, `code`, [text](url), and escaped characters as themselves. */
+function inlineRuns(raw: string, base: FontKey = "F1"): Run[] {
+  // Escaped characters are held out of the marks' way (a signature line "\_\_\_" stays underscores), then put back:
+  // as themselves in text, as written in code.
+  const held: string[] = [];
+  const text = raw.replace(ESCAPED, (_, ch: string) => `\uE000${held.push(ch) - 1}\uE001`);
+  const back = (s: string, code = false) =>
+    s.replace(HELD, (_, n: string) => `${code ? "\\" : ""}${held[Number(n)] ?? ""}`);
   const runs: Run[] = [];
   const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_|\[[^\]]+\]\([^)]+\))/g;
   let last = 0;
@@ -153,7 +166,7 @@ function inlineRuns(text: string, base: FontKey = "F1"): Run[] {
     last = at + token.length;
   }
   if (last < text.length) runs.push({ text: text.slice(last), font: base });
-  return runs;
+  return held.length === 0 ? runs : runs.map((r) => ({ ...r, text: back(r.text, r.font === "F3") }));
 }
 
 /** Breaks runs into lines that fit `width`, word by word (long words are split). */
@@ -217,7 +230,11 @@ export type MarkdownBlock =
   | { type: "quote"; text: string }
   | { type: "code"; lines: string[] }
   | { type: "table"; rows: string[][] }
+  | { type: "image"; address: string; alt: string }
   | { type: "rule" };
+
+/** A picture on a line of its own: `![alt](address)`. */
+const IMAGE_LINE = /^ {0,3}!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?\s*\)[ \t]*$/;
 
 const cells = (line: string) =>
   line
@@ -243,6 +260,12 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       while (i < lines.length && !(lines[i] ?? "").trim().startsWith("```")) code.push(lines[i++] ?? "");
       i++;
       blocks.push({ type: "code", lines: code });
+      continue;
+    }
+    const picture = IMAGE_LINE.exec(line);
+    if (picture) {
+      blocks.push({ type: "image", address: picture[2] ?? "", alt: picture[1] ?? "" });
+      i++;
       continue;
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -296,6 +319,12 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
   return blocks;
 }
 
+/** A picture the caller gives the PDF: its image, and a fraction of the text's width to draw it at (none: its own size). */
+export interface PdfPicture {
+  image: PdfImage;
+  width?: number;
+}
+
 /** Collects drawing operators page by page. */
 class Canvas {
   pages: string[][] = [[]];
@@ -345,6 +374,20 @@ class Canvas {
     this.ops.push(
       `${gray} ${fill ? "g" : "G"} ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re ${fill ? "f" : "S"} 0 g 0 G`,
     );
+  }
+
+  /** A picture `w`×`h` points with its bottom-left at (x, y), upright whatever its stored turn. */
+  picture(ref: string, img: PdfImage, x: number, y: number, w: number, h: number) {
+    const n = (v: number) => v.toFixed(2);
+    this.ops.push("q", `1 0 0 1 ${n(x + w / 2)} ${n(y + h / 2)} cm`);
+    if (img.turn) {
+      const r = (img.turn * Math.PI) / 180;
+      this.ops.push(`${n(Math.cos(r))} ${n(Math.sin(r))} ${n(-Math.sin(r))} ${n(Math.cos(r))} 0 0 cm`);
+    }
+    const turned = img.turn === 90 || img.turn === 270;
+    const sw = turned ? h : w;
+    const sh = turned ? w : h;
+    this.ops.push(`${n(sw)} 0 0 ${n(sh)} ${n(-sw / 2)} ${n(-sh / 2)} cm /${ref} Do`, "Q");
   }
 
   line(x1: number, y1: number, x2: number, y2: number, gray: number) {
@@ -419,7 +462,12 @@ function drawColumns(c: Canvas, rows: string[][], columns: number) {
 /** Renders Markdown (and an optional title) as a PDF document. */
 export function markdownToPdf(
   markdown: string,
-  options: { title?: string; fonts?: "brand" | "standard" } = {},
+  options: {
+    title?: string;
+    fonts?: "brand" | "standard";
+    /** The pictures the Markdown names by address; any other picture line is left out. */
+    pictures?: ReadonlyMap<string, PdfPicture>;
+  } = {},
 ): Uint8Array {
   active = options.fonts === "standard" ? null : brandFonts();
   usedGlyphs = { F1: new Map(), F2: new Map(), F3: new Map() };
@@ -430,8 +478,12 @@ export function markdownToPdf(
   }
 }
 
-function renderPdf(markdown: string, options: { title?: string }): Uint8Array {
+function renderPdf(
+  markdown: string,
+  options: { title?: string; pictures?: ReadonlyMap<string, PdfPicture> },
+): Uint8Array {
   const c = new Canvas();
+  const used = new Map<string, { ref: string; image: PdfImage }>();
   if (options.title) c.paragraph([{ text: options.title, font: "F2" }], { size: 22, leading: 28 });
   if (options.title) c.y -= 10;
   for (const block of parseMarkdown(markdown)) {
@@ -479,6 +531,35 @@ function renderPdf(markdown: string, options: { title?: string }): Uint8Array {
       case "table":
         drawTable(c, block.rows);
         break;
+      case "image": {
+        const picture = options.pictures?.get(block.address);
+        if (!picture) break;
+        const img = picture.image;
+        const turned = img.turn === 90 || img.turn === 270;
+        const natW = (turned ? img.height : img.width) * 0.75;
+        const natH = (turned ? img.width : img.height) * 0.75;
+        // Its share of the text's width, else its own size (pixels at 96 dpi), never wider than the text nor taller
+        // than most of a page.
+        let w = picture.width
+          ? Math.max(0.1, Math.min(1, picture.width)) * CONTENT_WIDTH
+          : Math.min(natW, CONTENT_WIDTH);
+        let h = (w * natH) / natW;
+        const tallest = (PAGE.height - 2 * PAGE.margin) * 0.8;
+        if (h > tallest) {
+          w = (w * tallest) / h;
+          h = tallest;
+        }
+        let entry = used.get(block.address);
+        if (!entry) {
+          entry = { ref: `Im${used.size + 1}`, image: img };
+          used.set(block.address, entry);
+        }
+        c.ensure(h + 4);
+        c.y -= h + 4;
+        c.picture(entry.ref, img, PAGE.margin, c.y, w, h);
+        c.y -= 8;
+        break;
+      }
       case "rule":
         c.ensure(12);
         c.y -= 6;
@@ -487,11 +568,11 @@ function renderPdf(markdown: string, options: { title?: string }): Uint8Array {
         break;
     }
   }
-  return writePdf(c.pages, options.title ?? "Documento");
+  return writePdf(c.pages, options.title ?? "Documento", [...used.values()]);
 }
 
 /** Assembles the PDF file: catalog, pages, standard fonts, content streams, xref. */
-function writePdf(pages: string[][], title: string): Uint8Array {
+function writePdf(pages: string[][], title: string, images: { ref: string; image: PdfImage }[] = []): Uint8Array {
   const objects: string[] = [];
   const add = (body: string) => {
     objects.push(body);
@@ -514,13 +595,29 @@ function writePdf(pages: string[][], title: string): Uint8Array {
   const fontRefs = Object.entries(fonts)
     .map(([k, id]) => `/${k} ${id} 0 R`)
     .join(" ");
+  const imageStream = (dict: string, data: Uint8Array) =>
+    add(`<< ${dict} /Length ${data.byteLength} >>\nstream\n${bytesToLatin1(data)}\nendstream`);
+  const xobjects = images.map(({ ref, image }) => {
+    const mask = image.mask
+      ? imageStream(
+          `/Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`,
+          image.mask,
+        )
+      : null;
+    const id = imageStream(
+      `/Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} ${image.dict}${mask ? ` /SMask ${mask} 0 R` : ""}`,
+      image.data,
+    );
+    return `/${ref} ${id} 0 R`;
+  });
+  const xobjectRefs = xobjects.length ? ` /XObject << ${xobjects.join(" ")} >>` : "";
   const pageIds: number[] = [];
   for (const ops of pages) {
     const stream = ops.join("\n");
     const content = add(`<< /Length ${latin1Length(stream)} >>\nstream\n${stream}\nendstream`);
     pageIds.push(
       add(
-        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << ${fontRefs} >> >> /Contents ${content} 0 R >>`,
+        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << ${fontRefs} >>${xobjectRefs} >> /Contents ${content} 0 R >>`,
       ),
     );
   }

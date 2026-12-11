@@ -72,6 +72,7 @@ export type ActivityKind =
   | "creatingChannel"
   | "offeringConnectAi"
   | "offeringConnectApp"
+  | "askingSignature"
   | "offeringSkill"
   | "updatingSkills"
   | "creatingSkill"
@@ -239,6 +240,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   portal_clients: "usingPortal",
   // A card that asks for an app to be connected, and continues once it is (docs/adr/doug-0039-connect-and-continue.md).
   request_connection: "offeringConnectApp",
+  // A card where the person draws their signature on a file (docs/adr/doug-0171-draw-to-sign.md).
+  request_signature: "askingSignature",
   // The brand, saved in the Doug's conversation (docs/adr/doug-0042-onboarding-curto.md).
   save_brand: "workingOnWorkspace",
   // A piece sent to the team's review and its brief (docs/adr/doug-0015-team-work-review.md).
