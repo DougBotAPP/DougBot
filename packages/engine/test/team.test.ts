@@ -309,6 +309,15 @@ test("a whole-connection grant is named after its connector, not 'Connector'", a
   expect(names.map((n) => n.scope)).not.toContain("connector:*");
 });
 
+test("a teammate's Drive says whether it reads files, spreadsheets included", () => {
+  expect(summarizeScopes(["drive:read", "drive:write", "issues:read"])).toBe(
+    "Files (Drive), spreadsheets and documents included, Issues",
+  );
+  expect(summarizeScopes(["drive:write"])).toBe("Files (Drive), without reading them");
+  expect(summarizeScopes(["issues:read"])).toBe("Issues");
+  expect(summarizeScopes([])).toBe("conversation only");
+});
+
 test("another agent's computer, browser and desktop are stated only where its computer serves them", async () => {
   f = await setup();
   // Granted to every new agent.

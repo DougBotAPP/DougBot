@@ -308,6 +308,9 @@ export const keys = {
   /** What a conversation used; a thread's sits under its channel's, so one invalidation refreshes both. */
   conversationUsage: (orgId: string, channelId: string, threadId?: string | null) =>
     ["org", orgId, "usage-conversation", channelId, threadId ?? "main"] as const,
+  /** Usage run by run in a period, and one run's steps. */
+  runsUsage: (orgId: string, query: object) => ["org", orgId, "usage-runs", query] as const,
+  runUsage: (orgId: string, runId: string) => ["org", orgId, "usage-runs", "run", runId] as const,
   /** Each bot in a conversation and its use over the last seven days. */
   botsUsage: (orgId: string, channelId: string) => ["org", orgId, "usage-bots", channelId] as const,
   /** Each sidebar section's use today. */

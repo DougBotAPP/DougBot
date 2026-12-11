@@ -29381,5 +29381,58 @@
     "linksFrom": "Da {{workspace}}",
     "linksFailed": "Non è stato possibile cambiarlo. Riprova.",
     "sameWorkspace": "Questo computer è già in questo spazio di lavoro."
+  },
+  "runUsage": {
+    "tab": "Per esecuzione",
+    "title": "Utilizzo per esecuzione",
+    "about": "Ogni lavoro di un agente, con i token per tipo: input nuovo, output, letti dalla cache e scritti nella cache. I limiti di utilizzo contano solo input nuovo e output.",
+    "sub": "Esecuzioni: {{runs}} · Token: {{tokens}}",
+    "export": "Esporta CSV",
+    "periodLabel": "Periodo",
+    "period": {
+      "today": "Oggi",
+      "last7": "Ultimi 7 giorni",
+      "month": "Questo mese",
+      "lastMonth": "Mese scorso"
+    },
+    "agentLabel": "Agente",
+    "agentAll": "Agente: tutti",
+    "groupLabel": "Raggruppa per",
+    "group": {
+      "run": "Esecuzione",
+      "task": "Attività",
+      "agent": "Agente"
+    },
+    "columns": {
+      "when": "Quando",
+      "runs": "Esecuzioni",
+      "input": "Input nuovo",
+      "output": "Output",
+      "cacheRead": "Cache letta",
+      "cacheWrite": "Cache scritta",
+      "total": "Totale",
+      "cost": "Costo"
+    },
+    "place": {
+      "dm": "Messaggio diretto",
+      "hidden": "Una conversazione che non vedi",
+      "noTask": "Senza attività"
+    },
+    "agents": "Agenti: {{n}}",
+    "truncated": "Sono mostrate le {{n}} esecuzioni più recenti. Scegli un periodo più breve o un agente per vedere il resto.",
+    "emptyTitle": "Nessuna esecuzione in questo periodo",
+    "empty": "Quando un agente lavora, ogni esecuzione appare qui con i suoi token.",
+    "steps": {
+      "title": "Esecuzione",
+      "calls": "Chiamate al modello: {{n}}",
+      "noCalls": "Nessuna chiamata al modello con token.",
+      "tools": "Strumenti: {{n}}",
+      "noTools": "Nessuno strumento chiamato.",
+      "tool": "Strumento",
+      "toolCalls": "Chiamate",
+      "images": "Immagini",
+      "resultChars": "Caratteri restituiti",
+      "errors": "Non riuscite: {{n}}"
+    }
   }
 }

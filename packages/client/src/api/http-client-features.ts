@@ -328,6 +328,8 @@ import type {
   RunConsultation,
   RunSkillDraft,
   RunStep,
+  RunUsageDetail,
+  RunUsageList,
   SandboxSettings,
   ScheduleOrOnceParse,
   ScopeGrant,
@@ -645,6 +647,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       setUsageCaps: (orgId, input) =>
         request<UsageCapsView>(`${org(orgId)}/usage/caps`, { method: "PUT", json: input }),
+      usageRuns: (orgId, query) => request<RunUsageList>(`${org(orgId)}/usage/runs`, { query: { ...query } }),
+      usageRun: (orgId, runId) => request<RunUsageDetail>(`${org(orgId)}/usage/runs/${enc(runId)}`),
       peopleUsage: (orgId, period = {}) => request<PeopleUsage>(`${org(orgId)}/usage/people`, { query: period }),
       personUsage: (orgId, userId, period = {}) =>
         request<PersonUsage>(`${org(orgId)}/usage/people/${enc(userId)}`, { query: period }),

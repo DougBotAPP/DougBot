@@ -28460,5 +28460,58 @@
     "linksFrom": "{{workspace}} alanından",
     "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
     "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
+  },
+  "runUsage": {
+    "tab": "Çalıştırmaya göre",
+    "title": "Çalıştırmaya göre kullanım",
+    "about": "Bir ajanın her işi, türe göre tokenlarıyla: yeni giriş, çıkış, önbellekten okunan ve önbelleğe yazılan. Kullanım sınırları yalnızca yeni girişi ve çıkışı sayar.",
+    "sub": "Çalıştırmalar: {{runs}} · Token: {{tokens}}",
+    "export": "CSV dışa aktar",
+    "periodLabel": "Dönem",
+    "period": {
+      "today": "Bugün",
+      "last7": "Son 7 gün",
+      "month": "Bu ay",
+      "lastMonth": "Geçen ay"
+    },
+    "agentLabel": "Ajan",
+    "agentAll": "Ajan: tümü",
+    "groupLabel": "Gruplama",
+    "group": {
+      "run": "Çalıştırma",
+      "task": "Görev",
+      "agent": "Ajan"
+    },
+    "columns": {
+      "when": "Ne zaman",
+      "runs": "Çalıştırmalar",
+      "input": "Yeni giriş",
+      "output": "Çıkış",
+      "cacheRead": "Önbellekten okunan",
+      "cacheWrite": "Önbelleğe yazılan",
+      "total": "Toplam",
+      "cost": "Maliyet"
+    },
+    "place": {
+      "dm": "Doğrudan mesaj",
+      "hidden": "Göremediğiniz bir konuşma",
+      "noTask": "Görev yok"
+    },
+    "agents": "Ajanlar: {{n}}",
+    "truncated": "En yeni {{n}} çalıştırma gösteriliyor. Gerisini görmek için daha kısa bir dönem ya da bir ajan seçin.",
+    "emptyTitle": "Bu dönemde çalıştırma yok",
+    "empty": "Bir ajan çalıştığında her çalıştırma tokenlarıyla birlikte burada görünür.",
+    "steps": {
+      "title": "Çalıştırma",
+      "calls": "Model çağrıları: {{n}}",
+      "noCalls": "Tokenlı model çağrısı yok.",
+      "tools": "Araçlar: {{n}}",
+      "noTools": "Hiç araç çağrılmadı.",
+      "tool": "Araç",
+      "toolCalls": "Çağrılar",
+      "images": "Görseller",
+      "resultChars": "Dönen karakter",
+      "errors": "Başarısız: {{n}}"
+    }
   }
 }

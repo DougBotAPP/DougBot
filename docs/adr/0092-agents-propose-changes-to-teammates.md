@@ -99,3 +99,9 @@ A customer moving 18 agents clicked one card per change, for changes he had just
 ### Consequences
 
 - `read_conversation` and `read_artifact` still count as outside (ADR 0120 stays), so a change made right after reading a file is a card, one click. How often that happens is worth watching.
+
+## Addendum 2026-12-11: changes to other lines stay open
+
+Accepting one row moved the text every other open row on the same field was made against. Only rows that just added rules were carried onto the new text. A swap or a removal read as stale, even when it touched other lines. An agent that proposed three separate changes to the workspace context lost two of them when the first was accepted, and had to make a fourth card that combined them.
+
+`carryOpenRows` now rebuilds the text a row was made against from its own diff (every base line is there, kept or removed). When that text is the one the accepted row changed, it merges the two by line (`mergeLines`): changes on different lines, neighbors included, apply together and the row moves onto the new text. Changes to the same lines, or additions at one place, still read as stale, since only a person can settle them. The notice the proposing agent gets on a decision quotes a text change in full, up to 4,000 characters with "…" past that. Before, it was cut at 300 with no mark.

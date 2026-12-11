@@ -157,6 +157,7 @@ import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
+import { isLoopbackUrl, peopleUrl } from "./people-url";
 import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
 import { createLiveSockets } from "./realtime/live";
 import { createMachineSockets } from "./realtime/machines";
@@ -416,6 +417,12 @@ async function boot(
   ) {
     log.warn(
       "PUBLIC_URL is http://localhost:3000 (the default): only a browser on this machine, at exactly that address, can sign in and save. Set PUBLIC_URL to the address people open (e.g. https://chat.example.com): sign-in cookies, the browser origin allowed to make changes (CSRF) and the links in emails all come from it, so from any other address sign-in and saving fail with bad_origin.",
+    );
+  }
+
+  if (config.NODE_ENV === "production" && isLoopbackUrl(config.PUBLIC_URL) && peopleUrl(config) !== config.PUBLIC_URL) {
+    log.warn(
+      `PUBLIC_URL is ${config.PUBLIC_URL}, a loopback address, while people open this server at ${peopleUrl(config)}: links agents put in chat (Review cards) use ${peopleUrl(config)}, but emails and sign-in still use PUBLIC_URL. Set PUBLIC_URL to ${peopleUrl(config)} and restart.`,
     );
   }
 

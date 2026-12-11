@@ -27754,5 +27754,58 @@
     "linksFrom": "{{workspace}}에서",
     "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
     "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
+  },
+  "runUsage": {
+    "tab": "실행별",
+    "title": "실행별 사용량",
+    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
+    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
+    "export": "CSV 내보내기",
+    "periodLabel": "기간",
+    "period": {
+      "today": "오늘",
+      "last7": "최근 7일",
+      "month": "이번 달",
+      "lastMonth": "지난달"
+    },
+    "agentLabel": "에이전트",
+    "agentAll": "에이전트: 전체",
+    "groupLabel": "묶는 기준",
+    "group": {
+      "run": "실행",
+      "task": "작업",
+      "agent": "에이전트"
+    },
+    "columns": {
+      "when": "시간",
+      "runs": "실행 수",
+      "input": "새 입력",
+      "output": "출력",
+      "cacheRead": "캐시 읽기",
+      "cacheWrite": "캐시 쓰기",
+      "total": "합계",
+      "cost": "비용"
+    },
+    "place": {
+      "dm": "다이렉트 메시지",
+      "hidden": "볼 수 없는 대화",
+      "noTask": "작업 없음"
+    },
+    "agents": "에이전트: {{n}}",
+    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
+    "emptyTitle": "이 기간에 실행이 없습니다",
+    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
+    "steps": {
+      "title": "실행",
+      "calls": "모델 호출: {{n}}",
+      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
+      "tools": "도구: {{n}}",
+      "noTools": "호출한 도구가 없습니다.",
+      "tool": "도구",
+      "toolCalls": "호출",
+      "images": "이미지",
+      "resultChars": "돌려받은 글자 수",
+      "errors": "실패: {{n}}"
+    }
   }
 }

@@ -27948,5 +27948,58 @@
     "linksFrom": "来自 {{workspace}}",
     "linksFailed": "无法更改。请再试一次。",
     "sameWorkspace": "这台电脑已经在这个工作区里了。"
+  },
+  "runUsage": {
+    "tab": "按运行",
+    "title": "按运行查看用量",
+    "about": "智能体的每项工作，按类型列出 token：新输入、输出、从缓存读取和写入缓存。用量上限只计算新输入和输出。",
+    "sub": "运行: {{runs}} · Token: {{tokens}}",
+    "export": "导出 CSV",
+    "periodLabel": "时间段",
+    "period": {
+      "today": "今天",
+      "last7": "最近 7 天",
+      "month": "本月",
+      "lastMonth": "上月"
+    },
+    "agentLabel": "智能体",
+    "agentAll": "智能体:全部",
+    "groupLabel": "分组方式",
+    "group": {
+      "run": "运行",
+      "task": "任务",
+      "agent": "智能体"
+    },
+    "columns": {
+      "when": "时间",
+      "runs": "运行次数",
+      "input": "新输入",
+      "output": "输出",
+      "cacheRead": "缓存读取",
+      "cacheWrite": "缓存写入",
+      "total": "合计",
+      "cost": "费用"
+    },
+    "place": {
+      "dm": "私信",
+      "hidden": "你看不到的对话",
+      "noTask": "无任务"
+    },
+    "agents": "智能体: {{n}}",
+    "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
+    "emptyTitle": "此时间段内没有运行",
+    "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",
+    "steps": {
+      "title": "运行",
+      "calls": "模型调用: {{n}}",
+      "noCalls": "没有带 token 的模型调用。",
+      "tools": "工具: {{n}}",
+      "noTools": "没有调用工具。",
+      "tool": "工具",
+      "toolCalls": "调用",
+      "images": "图片",
+      "resultChars": "返回字符数",
+      "errors": "失败: {{n}}"
+    }
   }
 }

@@ -14,10 +14,12 @@ import {
   speechEnginesFor,
   type VideoCopies,
 } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
+import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
+import { deliverNotice, publishDelivery } from "./delivery";
 import type { PageMeasurer } from "./design-check";
 import {
   afterApproveOf,
@@ -38,9 +40,11 @@ import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { liveArtifactIds } from "./review-files";
 import { approvedOnCard } from "./review-gate";
 import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
+import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { replyThreadOf } from "./runs";
 import { readRefusal } from "./standing";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { untrustedBlock } from "./untrusted";
 import {
   parseVideoTimeline,
   SET_REVIEW_TIMELINE_TOOL,
@@ -988,17 +992,200 @@ function findTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
+export const READ_REVIEW_TOOL = "read_review";
+/** The most notes `read_review` lists, newest versions first. */
+const READ_REVIEW_NOTES = 200;
+
+/**
+ * One piece of the Review with every note on it, version by version: where (a slide or a time, and the spot on the
+ * picture), what about, who wrote it, and whether it already went to the agent with a decision. The agent that made it
+ * reads what people asked without anyone pasting the notes into the conversation.
+ */
+function readTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: READ_REVIEW_TOOL,
+    description:
+      "Read one piece of the team's Review (a video or a design piece) with every note people left on it, version by version: the slide or time, the spot on the picture, the kind, who wrote it, whether it was already sent to you with a decision, and files or links handed over with it. Use it to see exactly what was asked before making a new version. `review_id`: from `find_reviews`, a review card or a decision you got.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        review_id: { type: "string", minLength: 36, maxLength: 36 },
+        version: { type: "integer", minimum: 1, description: "Only this version's notes. None: every version." },
+      },
+      required: ["review_id"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Read a piece in Review" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      const id = toolText(input.review_id);
+      const [summary] = /^[0-9a-f-]{36}$/i.test(id) ? await summaries(deps.db, ctx.orgId, [id]) : [];
+      if (!summary) return { content: `No piece in Review has the id ${id}. Find it with \`${FIND_REVIEWS_TOOL}\`.` };
+      const version = typeof input.version === "number" ? input.version : null;
+      const notes = await deps.db
+        .select({
+          version: videoReviewNotes.version,
+          atMs: videoReviewNotes.atMs,
+          endMs: videoReviewNotes.endMs,
+          page: videoReviewNotes.page,
+          kind: videoReviewNotes.kind,
+          x: videoReviewNotes.x,
+          y: videoReviewNotes.y,
+          body: videoReviewNotes.body,
+          attachments: videoReviewNotes.attachments,
+          author: users.name,
+          authorName: videoReviewNotes.authorName,
+          sentAt: videoReviewNotes.sentAt,
+        })
+        .from(videoReviewNotes)
+        .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
+        .where(
+          and(
+            eq(videoReviewNotes.orgId, ctx.orgId),
+            eq(videoReviewNotes.reviewId, summary.id),
+            version !== null ? eq(videoReviewNotes.version, version) : undefined,
+          ),
+        )
+        .orderBy(
+          desc(videoReviewNotes.version),
+          sql`${videoReviewNotes.page} asc nulls first`,
+          sql`${videoReviewNotes.atMs} asc nulls first`,
+          asc(videoReviewNotes.createdAt),
+        )
+        .limit(READ_REVIEW_NOTES);
+      const link = deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, summary.id);
+      const head = reviewLine({ ...summary, link });
+      if (notes.length === 0)
+        return {
+          content: `${head}\nNo notes on it${version !== null ? ` in V${version}` : ""}.`,
+          data: { reviewId: summary.id, notes: 0 },
+        };
+      const lines = notes.map((n) => {
+        const place = n.page === null && n.atMs === null ? "the whole piece" : where(n.atMs, n.endMs, n.page);
+        const files = (n.attachments ?? []).map((a) =>
+          a.type === "file" ? `file "${a.name}" (artifact ${a.artifactId})` : `link ${a.label}: ${a.url}`,
+        );
+        return (
+          `- V${n.version}, ${place}${spot(n.x, n.y)}${n.kind ? ` (${n.kind})` : ""}, by ${n.author ?? n.authorName ?? "someone"}` +
+          `${n.sentAt ? ", sent with a decision" : ", not sent yet"}: ${n.body}` +
+          (files.length ? `\n  with ${files.join("; ")}` : "")
+        );
+      });
+      return {
+        content: `${head}\n${untrustedBlock(`notes on "${summary.title}"`, lines.join("\n"))}`,
+        data: { reviewId: summary.id, notes: notes.length },
+      };
+    },
+  };
+}
+
 /**
  * `send_for_review`, `set_review_brief` and `set_review_timeline`, for agents in a run (a routine's background run
- * sends nothing), and `find_reviews` for any run.
+ * sends nothing), and `find_reviews` and `read_review` for any run.
  */
+export const ARCHIVE_REVIEW_TOOL = "archive_review";
+/** Why a review was archived when the agent that sent it did so, as a person asked. */
+export const REVIEW_ARCHIVED_BY_AGENT = "by_agent";
+
+/**
+ * Archives a piece of the Review that this agent sent, as a person asked: it leaves the Review's lists and takes no
+ * new version, its files stay in the Drive, and the audit says who. Only the agent's own pieces, never another's.
+ */
+export async function archiveReviewByAgent(
+  deps: Pick<VideoReviewDeps, "db">,
+  ctx: { orgId: string; agentId: string; runId?: string | null },
+  reviewId: string,
+): Promise<{ title: string; already: boolean }> {
+  const [review] = await deps.db
+    .select({
+      id: videoReviews.id,
+      title: videoReviews.title,
+      agentId: videoReviews.agentId,
+      status: videoReviews.status,
+      channelId: videoReviews.channelId,
+      version: videoReviews.version,
+    })
+    .from(videoReviews)
+    .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, reviewId)));
+  if (!review) throw new NotFoundError("No piece in Review has that id");
+  if (review.agentId !== ctx.agentId) {
+    throw new ValidationError("This piece was sent by someone else", "video_review.not_yours");
+  }
+  if (review.status === "archived") return { title: review.title, already: true };
+  const updated = await deps.db
+    .update(videoReviews)
+    .set({ status: "archived", archivedReason: REVIEW_ARCHIVED_BY_AGENT, updatedAt: new Date() })
+    .where(and(eq(videoReviews.id, review.id), ne(videoReviews.status, "archived")))
+    .returning({ id: videoReviews.id });
+  if (updated.length === 0) return { title: review.title, already: true };
+  await recordAudit(deps.db, {
+    orgId: ctx.orgId,
+    actor: { type: "agent", id: ctx.agentId },
+    action: "video_review.archived",
+    target: { type: "video_review", id: review.id },
+    channelId: review.channelId,
+    ...(ctx.runId ? { runId: ctx.runId } : {}),
+    details: { title: review.title, reason: REVIEW_ARCHIVED_BY_AGENT, version: review.version },
+  });
+  return { title: review.title, already: false };
+}
+
+/** `archive_review`: the agent cleans its own pieces out of the Review when a person asks, with that person's yes. */
+function archiveTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: ARCHIVE_REVIEW_TOOL,
+    description:
+      "Archive a piece of the team's Review that you sent yourself (with `send_for_review` or `send_design_for_review`), when a person asks to remove, delete or clean it up: it leaves the Review's lists and takes no new version; its files stay in the Drive. A person approves it first. Only your own pieces: another's stays, tell the person who sent it. `review_id`: from `find_reviews`.",
+    scope: "",
+    sensitive: true,
+    inputSchema: {
+      type: "object",
+      properties: { review_id: { type: "string", minLength: 36, maxLength: 36 } },
+      required: ["review_id"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Archive a piece in Review" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      const id = toolText(input.review_id);
+      if (!/^[0-9a-f-]{36}$/i.test(id)) {
+        return {
+          content: `No piece in Review has the id ${id}. Find it with \`${FIND_REVIEWS_TOOL}\`.`,
+          isError: true,
+        };
+      }
+      try {
+        const done = await archiveReviewByAgent(deps, ctx, id);
+        return {
+          content: done.already
+            ? `"${done.title}" was already archived.`
+            : `Archived "${done.title}": it left the Review; its files stay in the Drive.`,
+        };
+      } catch (err) {
+        if (err instanceof NotFoundError) {
+          return {
+            content: `No piece in Review has the id ${id}. Find it with \`${FIND_REVIEWS_TOOL}\`.`,
+            isError: true,
+          };
+        }
+        if (err instanceof ValidationError) {
+          return {
+            content: "That piece was sent by someone else: only who sent it archives it. Tell the person so.",
+            isError: true,
+          };
+        }
+        throw err;
+      }
+    },
+  };
+}
+
 export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "video-review",
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
-      if (ctx.background) return [findTool(deps)];
-      return [sendTool(deps), briefTool(deps), timelineTool(deps), findTool(deps)];
+      if (ctx.background) return [findTool(deps), readTool(deps)];
+      return [sendTool(deps), briefTool(deps), timelineTool(deps), findTool(deps), readTool(deps), archiveTool(deps)];
     },
   };
 }
@@ -1630,6 +1817,43 @@ export function decisionShown(input: Pick<Parameters<typeof decisionMessage>[0],
  * Approves the newest version or asks for changes to it: the notes not yet sent go to the agent in one message from
  * this person, in the conversation the video came from, which starts the agent's work on it.
  */
+/**
+ * The decision reaches the agent that sent the piece even when its @mention woke nobody: the agent isn't a member of
+ * the card's conversation, the person who decided isn't in its audience, or the thread is a mission's. Without a run
+ * of that agent working there now, it gets the decision as a notice of its own (`deliverNotice`), which starts one.
+ */
+async function reachReviewAuthor(
+  deps: Pick<VideoReviewDeps, "db" | "pubsub">,
+  review: { orgId: string; agentId: string; channelId: string; threadId: string | null; id: string },
+  personId: string,
+  messageId: string,
+  body: string,
+) {
+  const [working] = await deps.db
+    .select({ id: schema.agentRuns.id })
+    .from(schema.agentRuns)
+    .where(
+      and(
+        eq(schema.agentRuns.orgId, review.orgId),
+        eq(schema.agentRuns.agentId, review.agentId),
+        eq(schema.agentRuns.channelId, review.channelId),
+        inArray(schema.agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+      ),
+    )
+    .limit(1);
+  if (working) return;
+  const delivered = await deliverNotice(deps.db, {
+    orgId: review.orgId,
+    agentId: review.agentId,
+    channelId: review.channelId,
+    threadId: review.threadId,
+    hop: 0,
+    stretchId: null,
+    notice: { kind: "review_decision", text: body, refs: { reviewId: review.id, messageId, personId } },
+  }).catch(() => null);
+  if (delivered) await publishDelivery(deps.pubsub, delivered).catch(() => {});
+}
+
 export async function decideVideoReview(
   deps: Pick<VideoReviewDeps, "db" | "pubsub" | "portal">,
   userId: string,
@@ -1794,20 +2018,21 @@ export async function decideVideoReview(
     })),
     message,
   };
-  await postPersonMessage(
+  const decisionBody = decisionMessage({
+    handle: agent.handle,
+    title: review.title,
+    version: review.version,
+    reviewId: review.id,
+    decision: input.decision,
+    ...facts,
+  });
+  const posted = await postPersonMessage(
     deps,
     userId,
     orgId,
     review.channelId,
     {
-      body: decisionMessage({
-        handle: agent.handle,
-        title: review.title,
-        version: review.version,
-        reviewId: review.id,
-        decision: input.decision,
-        ...facts,
-      }),
+      body: decisionBody,
       threadId: review.threadId,
       // The body is the agent's; people read the decision from here (`reviewDecisionOf` in the apps).
       meta: {
@@ -1823,6 +2048,7 @@ export async function decideVideoReview(
     },
     { place },
   );
+  await reachReviewAuthor(deps, { ...review, agentId: review.agentId as string }, userId, posted.id, decisionBody);
   // An approved design piece is saved on its Gestão card with the caption confirmed beside "Aprovar": it never goes
   // to the client's approval portal on its own (docs/adr/doug-0162-manual-client-approval-upload.md).
   if (input.decision === "approve" && review.medium === "design" && input.caption !== undefined) {

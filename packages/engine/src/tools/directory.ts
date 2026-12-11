@@ -433,6 +433,7 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   // Only needed when cancelling delegated work (docs/adr/doug-0090-agent-handoff-contract.md).
   "interrupt_agent",
   "get_my_usage",
+  "team_usage",
   "set_status",
   "set_reply_style",
   "commit_co_author",
