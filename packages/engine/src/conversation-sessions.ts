@@ -292,7 +292,7 @@ async function openSession(
     change: "started",
     startedByUserId: input.userId,
   });
-  return (await listSessions(db, input.userId, input.orgId, input.channelId)).find((s) => s.id === row.id) ?? null;
+  return (await listSessions(db, input.userId, input.orgId, input.channelId, { only: { id: row.id } }))[0] ?? null;
 }
 
 const uuidList = (ids: readonly string[]) =>
@@ -383,11 +383,16 @@ export async function listSessions(
   userId: string,
   orgId: string,
   channelId: string,
+  options: { only?: { id: string | null } } = {},
 ): Promise<ConversationSession[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
   const rows = await rowsOf(db, orgId, channelId);
   if (rows.length === 0) return [];
-  const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy ? [r.startedBy] : [])))];
+  // One session alone (a tab switched to, the session just opened): its facts only, not every row's. A conversation
+  // gains a row with every switch of tab, so reading them all made each switch slower than the one before.
+  const only = options.only;
+  const wanted = (id: string | null) => !only || only.id === id;
+  const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy && wanted(r.id) ? [r.startedBy] : [])))];
   const [summaries, starters] = await Promise.all([
     db
       .select()
@@ -402,7 +407,7 @@ export async function listSessions(
   const out: ConversationSession[] = [];
   // The first session: everything before the first boundary, while it has anything.
   const firstRow = rows[0];
-  if (firstRow) {
+  if (firstRow && wanted(null)) {
     const facts = await stretchFacts(db, orgId, channelId, null, firstRow.startedAt, {
       own: [],
       late: firstRow.heldRunIds,
@@ -423,6 +428,7 @@ export async function listSessions(
       });
   }
   for (const [i, row] of rows.entries()) {
+    if (!wanted(row.id)) continue;
     const next = rows[i + 1];
     const facts = await stretchFacts(db, orgId, channelId, row.startedAt, next?.startedAt ?? null, {
       own: row.heldRunIds,
@@ -536,11 +542,10 @@ export async function reopenSession(
   options: { pubsub?: PubSub } = {},
 ) {
   await requireSessionStarter(db, userId, orgId, channelId);
-  const sessions = await listSessions(db, userId, orgId, channelId);
-  const session = sessions.find((s) => s.id === sessionId && !s.current);
-  if (!session) throw new NotFoundError("Session not found");
+  const [session] = await listSessions(db, userId, orgId, channelId, { only: { id: sessionId } });
+  if (!session || session.current) throw new NotFoundError("Session not found");
   // The session that closed it: its held runs that weren't this one's answered here after the boundary.
-  const next = sessions.find((s) => s.startedAt === session.endedAt);
+  const next = (await rowsOf(db, orgId, channelId)).find((r) => r.startedAt.toISOString() === session.endedAt);
   const late = lateRunsOf(session.heldRunIds, next?.heldRunIds);
   const spans =
     session.id === null

@@ -1,7 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
+import { latestOfTab, reopenedLocally, sessionRootKey } from "../lib/session-tabs";
 import { type ConversationSession, isPhoneCallActive, type PhoneCallRequest } from "./types";
 
 /*
@@ -14,6 +16,8 @@ export const sessionKeys = {
   list: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "sessions"] as const,
   messages: (orgId: string, channelId: string, sessionId: string) =>
     ["org", orgId, "channel", channelId, "sessions", sessionId, "messages"] as const,
+  /** The session a switch of tab shows before the server answered: outside `list`, so reading it again keeps it. */
+  shown: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "session-shown"] as const,
 };
 export const callKeys = {
   ready: (orgId: string) => ["org", orgId, "phone-calls", "ready"] as const,
@@ -31,15 +35,27 @@ function callsOf(api: ApiClient): NonNullable<ApiClient["phoneCalls"]> {
   return api.phoneCalls;
 }
 
-/** A conversation's sessions, the current one first; empty while it never had a new one. */
+/**
+ * A conversation's sessions, the current one first; empty while it never had a new one. A switch of tab on its way is
+ * already in front (`switchSession`): the list read again meanwhile doesn't take it back.
+ */
 export function useSessions(orgId: string, channelId: string | null | undefined) {
   const api = useApi();
-  return useQuery({
+  const query = useQuery({
     queryKey: sessionKeys.list(orgId, channelId ?? ""),
     queryFn: async () => (await sessionsOf(api).list(orgId, channelId ?? "")).sessions,
     enabled: Boolean(orgId && channelId && api.sessions),
     staleTime: 30_000,
   });
+  const shown = useQuery<ConversationSession | null>({
+    queryKey: sessionKeys.shown(orgId, channelId ?? ""),
+    queryFn: () => null,
+    enabled: false,
+    initialData: null,
+    staleTime: Number.POSITIVE_INFINITY,
+  }).data;
+  const data = useMemo(() => (shown && query.data ? withCurrent(shown)(query.data) : query.data), [shown, query.data]);
+  return shown ? { ...query, data } : query;
 }
 
 /** The current session of a conversation, or null when it never had a boundary. */
@@ -72,31 +88,103 @@ export const withCurrent =
             .map((s) => (s.current ? { ...s, current: false, endedAt: s.endedAt ?? session.startedAt } : s)),
         ];
 
+/*
+ * Switching tabs at the speed of a click (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11): the tab
+ * gone to is shown at once (`reopenedLocally`, kept under `sessionKeys.shown`) and the server is asked behind it. A
+ * conversation's switches go to the server one at a time, in order, and one passed by a later click before its turn
+ * is never sent: clicking through five tabs asks for the last one only.
+ */
+interface Lane {
+  seq: number;
+  tail: Promise<unknown>;
+}
+const lanes = new WeakMap<QueryClient, Map<string, Lane>>();
+
+function laneOf(qc: QueryClient, orgId: string, channelId: string): Lane {
+  const byChannel = lanes.get(qc) ?? new Map<string, Lane>();
+  lanes.set(qc, byChannel);
+  const key = `${orgId}:${channelId}`;
+  const lane = byChannel.get(key) ?? { seq: 0, tail: Promise.resolve() };
+  byChannel.set(key, lane);
+  return lane;
+}
+
+/**
+ * Runs `work` in the conversation's turn, `shown` in front until the last switch asked for is answered. `work` gets
+ * the list as the server last said it and returns the session it made, or null when there was nothing to ask.
+ */
+function inLane(
+  qc: QueryClient,
+  orgId: string,
+  channelId: string,
+  shown: ConversationSession | null,
+  work: (list: ConversationSession[]) => Promise<ConversationSession | null>,
+): Promise<ConversationSession | null> {
+  const lane = laneOf(qc, orgId, channelId);
+  const seq = ++lane.seq;
+  const listKey = sessionKeys.list(orgId, channelId);
+  const shownKey = sessionKeys.shown(orgId, channelId);
+  if (shown) qc.setQueryData(shownKey, shown);
+  const run = lane.tail.then(async () => {
+    try {
+      // Passed by a later click before its turn: nothing to ask.
+      if (seq !== lane.seq && shown) return null;
+      const session = await work(qc.getQueryData<ConversationSession[]>(listKey) ?? []);
+      if (session) qc.setQueryData(listKey, withCurrent(session));
+      return session;
+    } finally {
+      if (seq === lane.seq) {
+        qc.setQueryData(shownKey, null);
+        void qc.invalidateQueries({ queryKey: listKey });
+      }
+    }
+  });
+  lane.tail = run.catch(() => {});
+  return run;
+}
+
 /** "Nova sessão": the screen empties and the agent starts fresh. */
 export function useStartSession(orgId: string, channelId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => sessionsOf(api).start(orgId, channelId),
-    onSuccess: ({ session }) => {
-      if (session) qc.setQueryData(sessionKeys.list(orgId, channelId), withCurrent(session));
-      return qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
-    },
+    mutationFn: async () => ({
+      session: await inLane(
+        qc,
+        orgId,
+        channelId,
+        null,
+        async () => (await sessionsOf(api).start(orgId, channelId)).session ?? null,
+      ),
+    }),
   });
 }
 
-/** Reopens an earlier session (`first` for the conversation's first) to go on with it. */
+/**
+ * Reopens an earlier session (`first` for the conversation's first) to go on with it: its tab is in front at once,
+ * the server's new session takes its place when it answers. Which session the server reopens is decided in its turn,
+ * from the tab's latest session then: a tab left and gone back to before the first answer carries what it said since.
+ */
 export function useReopenSession(orgId: string, channelId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (sessionId: string | null) => sessionsOf(api).reopen(orgId, channelId, sessionId ?? "first"),
-    onSuccess: async ({ session }) => {
-      // The tab switches at once: the new current session goes into the list before it is read again.
-      if (session) qc.setQueryData(sessionKeys.list(orgId, channelId), withCurrent(session));
-      await qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
+    mutationFn: async (sessionId: string | null) => {
+      const listKey = sessionKeys.list(orgId, channelId);
+      const server = qc.getQueryData<ConversationSession[]>(listKey) ?? [];
+      const target = server.find((s) => s.id === sessionId);
+      if (!target) throw new Error("Session not found");
+      const root = sessionRootKey(target, server);
+      const now = new Date().toISOString();
+      const shown = target.current ? target : reopenedLocally(server, latestOfTab(server, root) ?? target, now);
+      const session = await inLane(qc, orgId, channelId, shown, async (list) => {
+        const latest = latestOfTab(list, root);
+        if (!latest || latest.current) return null;
+        return (await sessionsOf(api).reopen(orgId, channelId, latest.id ?? "first")).session ?? null;
+      });
       // The carried messages may be older than the latest page: read the conversation again.
-      await qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      if (session) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      return { session };
     },
   });
 }

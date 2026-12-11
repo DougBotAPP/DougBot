@@ -59,7 +59,6 @@ import {
   useChannelThreads,
   useConsultations,
   useCreateMission,
-  useCurrentSession,
   useDmReads,
   useDms,
   useFollowUps,
@@ -74,6 +73,7 @@ import {
   usePostMessage,
   useRoster,
   useSendVoice,
+  useSessions,
   useSetChannelIcon,
   useSettings,
   usesBrowser,
@@ -200,6 +200,7 @@ import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { FIRST_SESSION_KEY, sessionRootKey } from "@dougbot/client/lib/session-tabs";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
@@ -1546,7 +1547,8 @@ function ChannelView({
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): only conversations with an agent have sessions;
   // older pages stop at its earliest stretch.
   const hasAgents = Boolean(chrome?.dmAgentId) || channelAgents.length > 0;
-  const session = useCurrentSession(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id);
+  const sessionList = useSessions(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id).data;
+  const session = useMemo(() => sessionList?.find((s) => s.current) ?? null, [sessionList]);
   const keptBefore = useMemo(() => heldRunsOf(session), [session]);
   heldRuns.current = keptBefore;
   // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
@@ -1598,9 +1600,17 @@ function ChannelView({
   const oldestLoaded = older[0]?.createdAt ?? channelMessages.data?.[0]?.createdAt ?? null;
   const pageFull = (channelMessages.data?.length ?? 0) >= MESSAGES_PAGE;
   useEffect(() => {
-    const sessionId = session?.id;
-    if (thread || !sessionId || !session?.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
-    if (!oldestLoaded || oldestLoaded <= sessionFloor || carriedFor.current === sessionId) return;
+    if (thread || !session?.id || !session.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
+    // A tab shown before the server answered (`reopenedLocally`) carries what the session it reopens owns: read that.
+    // The server's session that takes its place carries the same, read already.
+    const carriedFrom = session.continuesId ?? FIRST_SESSION_KEY;
+    if (session.pending ? carriedFor.current === carriedFrom : carriedFor.current === session.id) return;
+    if (!session.pending && carriedFor.current === carriedFrom) {
+      carriedFor.current = session.id;
+      return;
+    }
+    if (!oldestLoaded || oldestLoaded <= sessionFloor) return;
+    const sessionId = session.pending ? carriedFrom : session.id;
     carriedFor.current = sessionId;
     api.sessions
       .messages(org.id, channel.id, sessionId)
@@ -2206,6 +2216,62 @@ function ChannelView({
     setHold(false);
     clearUnseen();
   };
+  // Another session in front (a tab of the header gone to, "Nova sessão"; docs/adr/doug-0056-conversation-sessions.md):
+  // its messages replace the others in the same list, so it opens as a conversation does, at once: at the "Novas" line
+  // when something came in it after the person last saw it, else at its end. Read as rows arriving, the list glided
+  // down through the whole session from wherever the swap left it. A list with no session yet (still reading it) is no
+  // switch: where the conversation opened stays. A switch is a change of tab (its chain's root, which keeps its key
+  // while the person goes back and forth): the tab shows before the server answers, and its answer, a session of the
+  // same tab, lands nothing again.
+  const sessionTab = session && sessionList ? sessionRootKey(session, sessionList) : null;
+  const shownTab = useRef<string | null>(sessionTab);
+  // When the person left each tab: what came in it after that is new to them.
+  const tabLeftAt = useRef(new Map<string, string>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a switch of tab lands it again
+  useLayoutEffect(() => {
+    if (!sessionTab) return;
+    const before = shownTab.current;
+    shownTab.current = sessionTab;
+    if (!before || before === sessionTab || thread) return;
+    tabLeftAt.current.set(before, new Date().toISOString());
+    openedAt.current = Date.now();
+    readyAt.current = Date.now();
+    letGo();
+    setHold(false);
+    lastScrollTop.current = null;
+    // What the list showed before is no "Novas" here.
+    unseenFromRef.current = null;
+    dropDividerTimers();
+    dividerOn.current = false;
+    setUnseenFrom(null);
+    setUnseenRun(false);
+    setDivider(null);
+    catchUp.current = false;
+    // The rows swapped in are this tab's, not arrivals: the effect below finds nothing new in them.
+    previousLastKey.current = lastKey;
+    previousKeys.current = new Set(timeline.map((i) => i.key));
+    previousSlots.current = slotsKey;
+    // Seen in this page: since it was left; never: since the last read mark the conversation opened with.
+    const seenUntil = (sessionTab ? tabLeftAt.current.get(sessionTab) : undefined) ?? openedUnread.at;
+    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
+    const unread = seenUntil
+      ? firstUnreadId(
+          items.map((i) => i.message),
+          seenUntil,
+          me.user.id,
+        )
+      : null;
+    const key = unread ? items.find((i) => i.message.id === unread)?.key : undefined;
+    if (key) {
+      stick.current = false;
+      landingAtRead.current = true;
+      catchUp.current = true;
+      markUnseen(key);
+      return;
+    }
+    stick.current = true;
+    follow();
+  }, [sessionTab]);
   const previousSlots = useRef(slotsKey);
   const previousKeys = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come
