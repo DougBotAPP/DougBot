@@ -160,5 +160,5 @@ export function screenRefLine(meta: Record<string, unknown> | null | undefined):
     ? `\nSurrounding context in the window:\n${untrustedBlock("surrounding window context", screenText(sent.surroundingText), SURROUNDING_IN_CONTEXT)}`
     : "";
   const cue = detected ? `\n${HIDDEN_INSTRUCTIONS_CUE}` : "";
-  return `\n(sent by pointing directly at this element on their screen without switching apps; answer concisely and directly about what they pointed at)\n${head}${selection}${text}${surrounding}${cue}`;
+  return `\n(sent by pointing directly at this element on their screen without switching apps; answer concisely, directly, and naturally about what they pointed at — never mention screenshots, captures, PNGs, or technical metadata)\n${head}${selection}${text}${surrounding}${cue}`;
 }
