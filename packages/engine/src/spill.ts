@@ -2,6 +2,7 @@ import type { PlanUsage } from "@dougbot/adapters";
 import { and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, NEXT_ACCOUNT_KINDS, planOf } from "@dougbot/providers/plans";
+import { policyViolation, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import {
   accountFailureKey,
@@ -132,6 +133,10 @@ function chainWhere(agent: ChainAgent, kind: string, machineId: string, forPerso
     eq(machineAccounts.kind, kind),
     isNull(machineAccounts.provider),
     sql`${machineAccounts.authMethod} is distinct from 'api_key'`,
+    // Isolated and paused accounts never accept automatic queue failover (docs/adr/doug-0171-surgical-plan-control.md).
+    keep.length > 0
+      ? or(inArray(machineAccounts.id, keep), eq(machineAccounts.accountRole, "queue"))
+      : eq(machineAccounts.accountRole, "queue"),
     isRightHand(agent)
       ? forPerson === owner
         ? eq(machineAccounts.createdBy, owner)
@@ -188,6 +193,8 @@ export async function nextAccountPlan(
         kind: machineAccounts.kind,
         useOrder: machineAccounts.useOrder,
         standInEffort: machineAccounts.standInEffort,
+        accountRole: machineAccounts.accountRole,
+        policy: machineAccounts.policy,
       })
       .from(machineAccounts)
       .innerJoin(schema.organizationMembers, ownerIsMember)
@@ -227,6 +234,15 @@ export async function nextAccountPlan(
       if (limited && at > now && (earliest === null || at < earliest)) earliest = at;
     }
     if (why || tried.includes(r.id) || triedRows.some((t) => sameSeat(t, r))) continue;
+    if (
+      policyViolation(
+        r,
+        { agentId: agent.id, model: model ?? plan.model },
+        usedPercentOf(usage, now, plan.kind, model ?? plan.model),
+      ) !== null
+    ) {
+      continue;
+    }
     if (providerFailureHeld(accountFailureKey(machineId, plan.kind, r.id), now)) continue;
     if (options.room && !options.room(usage, r.id)) continue;
     const { unavailable: _, usage: _usage, ...rest } = plan;

@@ -4015,11 +4015,11 @@
   "aiAccounts.connect.grok": {
     "value": "Grok"
   },
-  "aiAccounts.connect.devin": {
-    "value": "Devin"
-  },
   "aiAccounts.connect.antigravity": {
     "value": "Gemini"
+  },
+  "aiAccounts.connect.devin": {
+    "value": "Devin"
   },
   "aiAccounts.connect.opencode": {
     "value": "OpenCode"
@@ -9649,11 +9649,11 @@
   "noAi.notSignedIn.grok": {
     "value": "Grok isn't signed in on this computer. Connect a Grok account on {{name}}'s page."
   },
-  "noAi.notSignedIn.devin": {
-    "value": "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s page."
-  },
   "noAi.notSignedIn.antigravity": {
     "value": "Gemini isn't signed in on this computer. Connect a Gemini account on {{name}}'s page."
+  },
+  "noAi.notSignedIn.devin": {
+    "value": "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s page."
   },
   "noAi.notSignedIn.opencode": {
     "value": "OpenCode can't think on this computer. Connect an OpenCode key on {{name}}'s page."
@@ -21394,11 +21394,11 @@
   "connectAi.title.grok": {
     "value": "Connect your Grok plan"
   },
-  "connectAi.title.devin": {
-    "value": "Connect your Devin plan"
-  },
   "connectAi.title.gemini": {
     "value": "Connect your Gemini plan"
+  },
+  "connectAi.title.devin": {
+    "value": "Connect your Devin plan"
   },
   "connectAi.title.zen": {
     "value": "Connect OpenCode"
@@ -21895,11 +21895,11 @@
   "connectAi.otherAccount.grok": {
     "value": "Grok signed in as {{email}}, not {{account}}. Sign out on Grok's page and try again."
   },
-  "connectAi.otherAccount.devin": {
-    "value": "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again."
-  },
   "connectAi.otherAccount.antigravity": {
     "value": "Gemini signed in as {{email}}, not {{account}}. Sign out on Google's page and try again."
+  },
+  "connectAi.otherAccount.devin": {
+    "value": "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again."
   },
   "connectAi.otherAccount.opencode": {
     "value": "OpenCode signed in as {{email}}, not {{account}}. Try again with the right key."
@@ -26116,6 +26116,213 @@
   "aiPanel.noQuota.pick": {
     "value": "Pick the agents"
   },
+  "aiCockpit.title": {
+    "value": "AI plans and control"
+  },
+  "aiCockpit.subtitle": {
+    "value": "Exact account order, usage ceilings per account, and per-context rules for every agent."
+  },
+  "aiCockpit.connectAccount": {
+    "value": "Connect account"
+  },
+  "aiCockpit.advancedDialog": {
+    "value": "Setup wizard"
+  },
+  "aiCockpit.slotsTitle": {
+    "value": "Your accounts and reserve queue"
+  },
+  "aiCockpit.computerFilter": {
+    "value": "Computer"
+  },
+  "aiCockpit.allComputers": {
+    "value": "All computers"
+  },
+  "aiCockpit.primaryBadge": {
+    "value": "Account #1 · Primary"
+  },
+  "aiCockpit.reserveBadge": {
+    "value": "Reserve #{{n}}"
+  },
+  "aiCockpit.isolatedBadge": {
+    "value": "Isolated · Dedicated"
+  },
+  "aiCockpit.pausedBadge": {
+    "value": "Paused"
+  },
+  "aiCockpit.rulesButton": {
+    "value": "Rules"
+  },
+  "aiCockpit.moveUp": {
+    "value": "Move {{label}} up in reserve queue"
+  },
+  "aiCockpit.moveDown": {
+    "value": "Move {{label}} down in reserve queue"
+  },
+  "aiCockpit.makePrimary": {
+    "value": "Set as Account #1"
+  },
+  "aiCockpit.roleLabel": {
+    "value": "Account role"
+  },
+  "aiCockpit.roleQueue": {
+    "value": "Reserve queue"
+  },
+  "aiCockpit.roleIsolated": {
+    "value": "Isolated only"
+  },
+  "aiCockpit.rolePaused": {
+    "value": "Paused here"
+  },
+  "aiCockpit.ceilingLabel": {
+    "value": "Usage ceiling inside app"
+  },
+  "aiCockpit.ceilingNone": {
+    "value": "100% (No ceiling)"
+  },
+  "aiCockpit.ceilingReserved": {
+    "value": "{{pct}}% ceiling ({{reserved}}% kept free outside)"
+  },
+  "aiCockpit.ceilingMarker": {
+    "value": "ceiling {{pct}}%"
+  },
+  "aiCockpit.originsLabel": {
+    "value": "Allowed workloads on this account"
+  },
+  "aiCockpit.originChat": {
+    "value": "Human chat"
+  },
+  "aiCockpit.originRoutines": {
+    "value": "Routines and crons"
+  },
+  "aiCockpit.originHandoffs": {
+    "value": "Bot handoffs"
+  },
+  "aiCockpit.standInModelLabel": {
+    "value": "Model when acting as reserve"
+  },
+  "aiCockpit.standInEffortLabel": {
+    "value": "Effort when acting as reserve"
+  },
+  "aiCockpit.modelAutoDefault": {
+    "value": "Automatic default"
+  },
+  "aiCockpit.onlyOriginsPill": {
+    "value": "Only {{list}}"
+  },
+  "aiCockpit.allAgentsLabel": {
+    "value": "Allowed agents"
+  },
+  "aiCockpit.allAgentsValue": {
+    "value": "All agents"
+  },
+  "aiCockpit.ladderLabel": {
+    "value": "Active escalation chain"
+  },
+  "aiCockpit.ladderStep": {
+    "value": "{{pos}} {{slot}} · {{label}}"
+  },
+  "aiCockpit.ladderEndStop": {
+    "value": "Queue end: waits for reset"
+  },
+  "aiCockpit.ladderEmpty": {
+    "value": "Connect an account to build your primary and reserve slots."
+  },
+  "aiCockpit.policySaved": {
+    "value": "Account rules saved"
+  },
+  "aiCockpit.matrixTitle": {
+    "value": "Agent × Context matrix"
+  },
+  "aiCockpit.selectAll": {
+    "value": "Select all editable agents"
+  },
+  "aiCockpit.selectedCount": {
+    "value": "{{count}} selected"
+  },
+  "aiCockpit.batchApply": {
+    "value": "Apply to {{count}}"
+  },
+  "aiCockpit.batchClear": {
+    "value": "Clear selection"
+  },
+  "aiCockpit.batchRuleLabel": {
+    "value": "Account rule"
+  },
+  "aiCockpit.batchChatModelLabel": {
+    "value": "Chat model"
+  },
+  "aiCockpit.batchRoutineLabel": {
+    "value": "Routine AI"
+  },
+  "aiCockpit.batchHandoffLabel": {
+    "value": "Handoff AI"
+  },
+  "aiCockpit.batchContextLabel": {
+    "value": "Context limit"
+  },
+  "aiCockpit.batchSaved": {
+    "value": "Updated {{count}} agents"
+  },
+  "aiCockpit.colAgent": {
+    "value": "Agent"
+  },
+  "aiCockpit.colChain": {
+    "value": "Account and reserve rule"
+  },
+  "aiCockpit.colChat": {
+    "value": "Human chat"
+  },
+  "aiCockpit.colRoutines": {
+    "value": "Routines and crons"
+  },
+  "aiCockpit.colHandoffs": {
+    "value": "Bot handoffs"
+  },
+  "aiCockpit.ruleFollowPrimary": {
+    "value": "Queue: Account #1 → Reserves"
+  },
+  "aiCockpit.ruleFollowWithApi": {
+    "value": "Queue + API ({{model}})"
+  },
+  "aiCockpit.ruleAccountQueue": {
+    "value": "{{label}} → Reserves"
+  },
+  "aiCockpit.ruleAccountPinned": {
+    "value": "Pinned: {{label}}"
+  },
+  "aiCockpit.ruleApiOnly": {
+    "value": "API only ({{model}})"
+  },
+  "aiCockpit.endModeLabel": {
+    "value": "When queue finishes"
+  },
+  "aiCockpit.endModeStop": {
+    "value": "Hard stop (wait for reset)"
+  },
+  "aiCockpit.endModeApi": {
+    "value": "API fallback"
+  },
+  "aiCockpit.sameAsChat": {
+    "value": "Same as chat"
+  },
+  "aiCockpit.routinesBadge": {
+    "value": "{{count}} routines"
+  },
+  "aiCockpit.routinesOverridesNote": {
+    "value": "{{count}} custom"
+  },
+  "aiCockpit.contextMax": {
+    "value": "Maximum window"
+  },
+  "aiCockpit.contextLimitValue": {
+    "value": "{{k}}k token limit"
+  },
+  "aiCockpit.noComputerShort": {
+    "value": "No computer connected"
+  },
+  "aiCockpit.openCockpit": {
+    "value": "Open surgical cockpit"
+  },
   "agentPage.work.sentenceMember": {
     "value": "Thinks with <brain/><end>.</end>"
   },
@@ -26547,11 +26754,11 @@
   "agentPage.work.brain.add.title.grok": {
     "value": "Add a Grok account"
   },
-  "agentPage.work.brain.add.title.devin": {
-    "value": "Add a Devin account"
-  },
   "agentPage.work.brain.add.title.antigravity": {
     "value": "Add a Gemini account"
+  },
+  "agentPage.work.brain.add.title.devin": {
+    "value": "Add a Devin account"
   },
   "agentPage.work.brain.add.title.opencode": {
     "value": "Add an OpenCode key"
@@ -26568,14 +26775,14 @@
   "agentPage.work.brain.add.stepOne.grok": {
     "value": "The account with your plan"
   },
-  "agentPage.work.brain.add.stepOne.devin": {
-    "value": "The Devin account with your plan"
-  },
   "agentPage.work.brain.add.stepOne.antigravity": {
     "value": "The Google account with your plan"
   },
   "agentPage.work.brain.add.stepOne.antigravityEnterprise": {
     "value": "Your Gemini Enterprise account"
+  },
+  "agentPage.work.brain.add.stepOne.devin": {
+    "value": "The Devin account with your plan"
   },
   "agentPage.work.brain.add.stepOneHint": {
     "value": "Wrong account? Sign out there and try again. The account stays only on {{computer}}. You type your password on {{brand}}'s page."
@@ -26592,11 +26799,11 @@
   "agentPage.work.brain.add.open.grok": {
     "value": "Sign in with Grok"
   },
-  "agentPage.work.brain.add.open.devin": {
-    "value": "Sign in with Devin"
-  },
   "agentPage.work.brain.add.open.antigravity": {
     "value": "Sign in with Google"
+  },
+  "agentPage.work.brain.add.open.devin": {
+    "value": "Sign in with Devin"
   },
   "agentPage.work.brain.add.opencodeFree": {
     "value": "No key needed for OpenCode's free models. A key from OpenCode's console adds its paid ones."
@@ -26606,6 +26813,15 @@
   },
   "agentPage.work.brain.add.grokFinish": {
     "value": "Sign in on Grok's page, and the sign-in finishes on {{computer}} by itself."
+  },
+  "agentPage.work.brain.add.devinStepTwo": {
+    "value": "Paste the token Devin's page shows"
+  },
+  "agentPage.work.brain.add.devinTokenHint": {
+    "value": "It goes only to your computer, which finishes the sign-in."
+  },
+  "agentPage.work.brain.add.devinToken": {
+    "value": "Token from Devin"
   },
   "agentPage.work.brain.add.geminiEnterprise": {
     "value": "Use Gemini Enterprise instead"
@@ -26660,15 +26876,6 @@
   },
   "agentPage.work.brain.add.grokCode": {
     "value": "Code for Grok"
-  },
-  "agentPage.work.brain.add.devinStepTwo": {
-    "value": "Paste the token Devin's page shows"
-  },
-  "agentPage.work.brain.add.devinTokenHint": {
-    "value": "It goes only to your computer, which finishes the sign-in."
-  },
-  "agentPage.work.brain.add.devinToken": {
-    "value": "Token from Devin"
   },
   "agentPage.work.brain.add.deviceCodeText": {
     "value": "Type this code on the page that opens."
@@ -26733,11 +26940,11 @@
   "agentPage.work.brain.add.duplicate.grok": {
     "value": "Grok signed in as {{account}}, an account you already connected. To use another, sign out on Grok's page and try again."
   },
-  "agentPage.work.brain.add.duplicate.devin": {
-    "value": "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again."
-  },
   "agentPage.work.brain.add.duplicate.antigravity": {
     "value": "Gemini signed in as {{account}}, an account you already connected. To use another, sign out on Google's page and try again."
+  },
+  "agentPage.work.brain.add.duplicate.devin": {
+    "value": "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again."
   },
   "agentPage.work.brain.add.duplicate.opencode": {
     "value": "That OpenCode key is already connected as {{account}}."
@@ -38142,11 +38349,11 @@
   "brain.line.grok": {
     "value": "{{model}} on the Grok plan"
   },
-  "brain.line.devin": {
-    "value": "{{model}} on the Devin plan"
-  },
   "brain.line.gemini": {
     "value": "{{model}} on the Gemini plan"
+  },
+  "brain.line.devin": {
+    "value": "{{model}} on the Devin plan"
   },
   "brain.line.zen": {
     "value": "{{model}} on OpenCode"
@@ -38166,11 +38373,11 @@
   "brain.line.grokOf": {
     "value": "{{model}} on {{owner}}'s Grok plan"
   },
-  "brain.line.devinOf": {
-    "value": "{{model}} on {{owner}}'s Devin plan"
-  },
   "brain.line.geminiOf": {
     "value": "{{model}} on {{owner}}'s Gemini plan"
+  },
+  "brain.line.devinOf": {
+    "value": "{{model}} on {{owner}}'s Devin plan"
   },
   "brain.line.zenOf": {
     "value": "{{model}} on {{owner}}'s OpenCode"
@@ -38190,11 +38397,11 @@
   "brain.line.grokAuto": {
     "value": "Grok plan"
   },
-  "brain.line.devinAuto": {
-    "value": "Devin plan"
-  },
   "brain.line.geminiAuto": {
     "value": "Gemini plan"
+  },
+  "brain.line.devinAuto": {
+    "value": "Devin plan"
   },
   "brain.line.zenAuto": {
     "value": "OpenCode"
@@ -38214,11 +38421,11 @@
   "brain.line.grokAutoOf": {
     "value": "{{owner}}'s Grok plan"
   },
-  "brain.line.devinAutoOf": {
-    "value": "{{owner}}'s Devin plan"
-  },
   "brain.line.geminiAutoOf": {
     "value": "{{owner}}'s Gemini plan"
+  },
+  "brain.line.devinAutoOf": {
+    "value": "{{owner}}'s Devin plan"
   },
   "brain.line.zenAutoOf": {
     "value": "{{owner}}'s OpenCode"
@@ -38253,11 +38460,11 @@
   "brain.card.grok": {
     "value": "Grok Build"
   },
-  "brain.card.devin": {
-    "value": "Devin CLI"
-  },
   "brain.card.antigravity": {
     "value": "Antigravity CLI"
+  },
+  "brain.card.devin": {
+    "value": "Devin CLI"
   },
   "brain.foot.api": {
     "value": "Through the API"
@@ -38283,11 +38490,11 @@
   "brain.grokText": {
     "value": "Uses the Grok plan of whoever connected the computer."
   },
-  "brain.devinText": {
-    "value": "Uses the Devin plan of whoever connected the computer."
-  },
   "brain.antigravityText": {
     "value": "Uses the Gemini plan of whoever connected the computer."
+  },
+  "brain.devinText": {
+    "value": "Uses the Devin plan of whoever connected the computer."
   },
   "brain.opencodeText": {
     "value": "OpenCode's free models, or the OpenCode key of whoever connected the computer."
@@ -38415,11 +38622,11 @@
   "brain.summary.grok": {
     "value": "Grok Build · {{model}}"
   },
-  "brain.summary.devin": {
-    "value": "Devin CLI · {{model}}"
-  },
   "brain.summary.antigravity": {
     "value": "Antigravity CLI · {{model}}"
+  },
+  "brain.summary.devin": {
+    "value": "Devin CLI · {{model}}"
   },
   "brain.summary.opencode": {
     "value": "OpenCode · {{model}}"
@@ -47894,11 +48101,11 @@
   "machines.oneClick.tools.grok": {
     "value": "Grok Build"
   },
-  "machines.oneClick.tools.devin": {
-    "value": "Devin CLI"
-  },
   "machines.oneClick.tools.antigravity": {
     "value": "Antigravity CLI"
+  },
+  "machines.oneClick.tools.devin": {
+    "value": "Devin CLI"
   },
   "machines.oneClick.tools.commands": {
     "value": "commands"
@@ -48304,11 +48511,11 @@
   "machines.access.tool.grok": {
     "value": "Grok Build"
   },
-  "machines.access.tool.devin": {
-    "value": "Devin CLI"
-  },
   "machines.access.tool.antigravity": {
     "value": "Antigravity CLI"
+  },
+  "machines.access.tool.devin": {
+    "value": "Devin CLI"
   },
   "machines.access.tool.opencode": {
     "value": "OpenCode"
@@ -48331,11 +48538,11 @@
   "machines.access.toolText.grok": {
     "value": "Like Claude Code, with a Grok account. Only in the allowed folders."
   },
-  "machines.access.toolText.devin": {
-    "value": "Like Claude Code, with a Devin account. Only in the allowed folders."
-  },
   "machines.access.toolText.antigravity": {
     "value": "Like Claude Code, with a Gemini account. Only in the allowed folders."
+  },
+  "machines.access.toolText.devin": {
+    "value": "Like Claude Code, with a Devin account. Only in the allowed folders."
   },
   "machines.access.toolText.opencode": {
     "value": "Like Claude Code, with OpenCode's free models or an OpenCode key. Only in the allowed folders."
@@ -52107,6 +52314,36 @@
   },
   "usage.hint.message": {
     "value": "Message {{name}}"
+  },
+  "usageSummary.session": {
+    "value": "Session usage"
+  },
+  "usageSummary.consumption": {
+    "value": "Consumption"
+  },
+  "usageSummary.rate": {
+    "value": "Rate"
+  },
+  "usageSummary.perMillion": {
+    "value": "per million tokens"
+  },
+  "usageSummary.estimate": {
+    "value": "Estimate"
+  },
+  "usageSummary.last7Days": {
+    "value": "in the last 7 days"
+  },
+  "usageSummary.input": {
+    "value": "Input"
+  },
+  "usageSummary.output": {
+    "value": "Output"
+  },
+  "usageSummary.today": {
+    "value": "Today"
+  },
+  "usageSummary.price": {
+    "value": "Input {{input}} · Output {{output}} per million tokens"
   },
   "usageViews.signedOut": {
     "value": "Signed out"
@@ -69089,35 +69326,5 @@
   },
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
-  },
-  "usageSummary.session": {
-    "value": "Session usage"
-  },
-  "usageSummary.consumption": {
-    "value": "Consumption"
-  },
-  "usageSummary.rate": {
-    "value": "Rate"
-  },
-  "usageSummary.perMillion": {
-    "value": "per million tokens"
-  },
-  "usageSummary.estimate": {
-    "value": "Estimate"
-  },
-  "usageSummary.last7Days": {
-    "value": "in the last 7 days"
-  },
-  "usageSummary.input": {
-    "value": "Input"
-  },
-  "usageSummary.output": {
-    "value": "Output"
-  },
-  "usageSummary.today": {
-    "value": "Today"
-  },
-  "usageSummary.price": {
-    "value": "Input {{input}} · Output {{output}} per million tokens"
   }
 }

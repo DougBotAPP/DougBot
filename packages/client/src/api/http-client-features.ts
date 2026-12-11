@@ -80,6 +80,7 @@ import type {
   AccountLoginStart,
   AccountLoginStatus,
   AccountMachine,
+  AccountPolicyInput,
   Agent,
   AgentAccess,
   AgentAction,
@@ -107,6 +108,8 @@ import type {
   AgentTwins,
   AgentUsageCapsView,
   AiAccounts,
+  AiCockpit,
+  AiCockpitBatchResult,
   AiLimit,
   AppConsent,
   Approval,
@@ -878,6 +881,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         ).channels,
       setBrain: (orgId, agentId, input) =>
         request<AgentBrain>(`${org(orgId)}/agents/${enc(agentId)}/brain`, { method: "PUT", json: input }),
+      aiCockpit: (orgId) => request<AiCockpit>(`${org(orgId)}/ai-cockpit`),
+      batchAiCockpit: (orgId, input) =>
+        request<AiCockpitBatchResult>(`${org(orgId)}/ai-cockpit/batch`, { json: input }),
       brainMachines: async (orgId) =>
         (await request<{ machines: BrainMachine[] }>(`${org(orgId)}/brain-machines`)).machines,
       applySetup: async (orgId, input) => {
@@ -2120,11 +2126,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { serves },
         }),
-      setStandInOrder: (orgId, accountIds, efforts) =>
+      setStandInOrder: (orgId, accountIds, efforts, models) =>
         request<{ accountIds: string[] }>(`${org(orgId)}/ai-accounts/stand-in-order`, {
           method: "PUT",
-          json: { accountIds, ...(efforts ? { efforts } : {}) },
+          json: { accountIds, ...(efforts ? { efforts } : {}), ...(models ? { models } : {}) },
         }),
+      setAccountPolicy: (orgId, accountId, input: AccountPolicyInput) =>
+        request<MachineAccount & { machineId: string; computer: string }>(
+          `${org(orgId)}/ai-accounts/${enc(accountId)}/policy`,
+          { method: "PUT", json: input },
+        ),
       aiLimits: (orgId) => request<{ alerts: AiLimit[] }>(`${org(orgId)}/ai-limits`),
       chooseBackup: (orgId, accountId, backupId) =>
         request<{ accountIds: string[] }>(`${org(orgId)}/ai-limits/${enc(accountId)}/backup`, {

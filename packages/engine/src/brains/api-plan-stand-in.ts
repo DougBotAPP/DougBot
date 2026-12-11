@@ -1,6 +1,7 @@
 import type { PlanUsage } from "@dougbot/adapters";
 import { and, type Executor, eq, schema, sql } from "@dougbot/db";
 import { AUTO_MODEL } from "@dougbot/providers";
+import { policyViolation, usedPercentOf } from "../account-policy";
 import type { Agent } from "../agents";
 import type { MachineStatus } from "../machine-hub";
 import { isRightHand } from "../right-hand";
@@ -76,6 +77,7 @@ export async function apiPlanStandIn(
           eq(machineAccounts.orgId, agent.orgId),
           eq(machineAccounts.machineId, machineId),
           eq(machineAccounts.status, "active"),
+          eq(machineAccounts.accountRole, "queue"),
         ),
       )
       .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id),
@@ -94,7 +96,8 @@ export async function apiPlanStandIn(
       ...(row.provider ? { provider: row.provider } : {}),
     };
     if (!(await planIsOwners(deps.db, agent, machineId, account))) continue;
-    const model = STAND_IN_MODELS[kind] ?? AUTO_MODEL;
+    const model = row.standInModel ?? STAND_IN_MODELS[kind] ?? AUTO_MODEL;
+    if (policyViolation(row, { agentId: agent.id, model }, usedPercentOf(usage, now, kind, model)) !== null) continue;
     if (computerBrainUnavailable(kind, machineId, status, now, account, true, usage, model)) continue;
     return { kind, accountId: row.id, model };
   }
