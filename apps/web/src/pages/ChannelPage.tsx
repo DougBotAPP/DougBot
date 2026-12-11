@@ -2206,6 +2206,26 @@ function ChannelView({
     setHold(false);
     clearUnseen();
   };
+  // Another session in front (a tab of the header gone to, "Nova sessão"; docs/adr/doug-0056-conversation-sessions.md):
+  // its messages replace the others in the same list, so it opens as a conversation does, at its end at once. Read as
+  // rows arriving, the list glided down through the whole session from wherever the swap left it. A list with no
+  // session yet (still reading it) is no switch: where the conversation opened stays.
+  const sessionKey = session ? `${session.id ?? "first"}:${session.startedAt}` : null;
+  const shownSession = useRef(sessionKey);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a switch of session lands it again
+  useLayoutEffect(() => {
+    if (!sessionKey) return;
+    const before = shownSession.current;
+    shownSession.current = sessionKey;
+    if (!before || before === sessionKey || thread) return;
+    openedAt.current = Date.now();
+    readyAt.current = Date.now();
+    letGo();
+    stick.current = true;
+    setHold(false);
+    lastScrollTop.current = null;
+    follow();
+  }, [sessionKey]);
   const previousSlots = useRef(slotsKey);
   const previousKeys = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come
