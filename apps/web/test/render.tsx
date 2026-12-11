@@ -22,6 +22,7 @@ import { loadSidebarState } from "@/components/shell-events";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
 import { dougMomentNow, endDougMoment } from "@/lib/doug-moments";
+import { loadPaneWidth } from "@/lib/right-pane-width";
 import { loadSidebarWidths } from "@/lib/sidebar-width";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
@@ -240,6 +241,7 @@ export async function renderApp(
   // And with the sidebar as a page load finds it (the stored choice), not as the last app in this process left it.
   loadSidebarState();
   loadSidebarWidths();
+  loadPaneWidth();
   forgetExits();
   const sockets = fakeSockets({ live: fakeLiveOf.get(options.api)?.server });
   // An ended session is answered as the app answers it (`main.tsx`).
