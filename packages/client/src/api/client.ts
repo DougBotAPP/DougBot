@@ -15,6 +15,7 @@ import type {
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
+import type { SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -128,7 +129,6 @@ import type {
   AgentPauseInput,
   AgentPicture,
   AgentPictureStudio,
-  PortraitStyle,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -443,6 +443,7 @@ import type {
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
+  PortraitStyle,
   PostMedia,
   ProactivityLevel,
   Proposal,
@@ -2361,6 +2362,15 @@ export interface ApiClient {
      * code), 403 `vault.team_needs_permission`. Optional so older fakes type-check.
      */
     saveToVault?(orgId: string, requestId: string, input: SecretToVaultInput): Promise<VaultItem>;
+  };
+  /**
+   * Signatures agents ask for (docs/adr/doug-0171-draw-to-sign.md): only the person asked signs, with the drawing as a
+   * PNG; the server saves the signed PDF in the conversation and the card says `signed`. 409 `signature.closed` once
+   * answered or ended, 400 `signature.bad_drawing`, 422 `signature.file_gone` / `signature.file_unreadable`.
+   */
+  signatures: {
+    sign(orgId: string, requestId: string, input: { png: string; timeZone?: string }): Promise<SignatureRequest>;
+    decline(orgId: string, requestId: string): Promise<SignatureRequest>;
   };
   issues: {
     /**

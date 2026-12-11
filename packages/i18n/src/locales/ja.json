@@ -8874,6 +8874,21 @@
       "expired": "{{name}} の待機を終了しました",
       "connector": "コネクタ"
     },
+    "sign_document": {
+      "title": "{{name}} に署名",
+      "sign": "署名する",
+      "decline": "署名しない",
+      "waitingFor": "{{name}} の署名を待っています",
+      "signed": "署名済み",
+      "open": "開く",
+      "declined": "未署名: {{name}}",
+      "expired": "{{name}} の署名の待機を終了しました",
+      "hint": "白い枠の中に署名を書いてください。",
+      "pad": "署名欄",
+      "placeholder": "ここに署名",
+      "clear": "消去",
+      "send": "署名して送信"
+    },
     "invite": {
       "title_other": "{{count}}人を招待",
       "open": "招待",
@@ -18680,6 +18695,11 @@
       "badTimeline": "その編集のタイムラインは有効ではありません。",
       "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
+    "signature": {
+      "badDrawing": "その署名を読み取れませんでした。もう一度書いてください。",
+      "fileGone": "そのファイルはもうありません。",
+      "fileUnreadable": "そのファイルに署名を入れられませんでした。"
+    },
     "role": {
       "nameRequired": "ロールには名前が必要です。",
       "nameLong": "最大{{max}}文字です。",
@@ -26047,6 +26067,7 @@
         "creatingChannel": "チャンネルを作成しました",
         "offeringConnectAi": "AIの接続を提案しました",
         "offeringConnectApp": "アプリの接続を提案しました",
+        "askingSignature": "署名を依頼しました",
         "offeringSkill": "スキルのインストールを提案しました",
         "updatingSkills": "スキルを更新しました",
         "creatingSkill": "スキルを作りました",
@@ -26192,6 +26213,7 @@
       "creatingChannel": "チャンネルを作成中",
       "offeringConnectAi": "AIの接続を準備中",
       "offeringConnectApp": "アプリの接続を準備中",
+      "askingSignature": "署名を依頼中",
       "offeringSkill": "スキルのインストールを準備中",
       "updatingSkills": "スキルを更新中",
       "creatingSkill": "スキルを作成中",
@@ -26437,6 +26459,7 @@
       "redacted": "[削除済み: ログイン情報またはキーのように見えました]",
       "action_connect_ai": "AIを接続",
       "action_connect_app": "{{name}}を接続",
+      "action_sign_document": "{{name}} に署名",
       "action_add_mcp": "MCPサーバーを追加",
       "action_invite_people": "メンバーを招待",
       "action_install_skill": "スキルをインストール",

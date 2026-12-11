@@ -124,6 +124,7 @@ import type {
   WorkspaceLimits,
 } from "@dougbot/client";
 import { ApiError, type MachineMcpsView, withToggle } from "@dougbot/client";
+import type { SignatureRequest } from "@dougbot/client/lib/action-cards";
 import { moveInGroups } from "@dougbot/client/lib/agent-groups";
 import { answersOthers, audienceOf, listsAllAgents } from "@dougbot/client/lib/audience";
 import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
@@ -1502,6 +1503,25 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     };
   const log = (method: string, ...args: unknown[]): void => {
     state.calls.push({ method, args });
+  };
+  const turnSignature = (requestId: string, to: "signed" | "declined"): SignatureRequest => {
+    const msg = state.messages.find(
+      (m) =>
+        (m.meta?.actionCard as { params?: { request?: { id?: string } } } | undefined)?.params?.request?.id ===
+        requestId,
+    );
+    const card = msg?.meta?.actionCard as { params: { request: SignatureRequest } } | undefined;
+    if (!card) throw new ApiError(404, "not_found", "Signature request not found");
+    if (card.params.request.state !== "waiting") throw new ApiError(409, "signature.closed", "Already answered");
+    const file = card.params.request.file;
+    card.params.request = {
+      ...card.params.request,
+      state: to,
+      ...(to === "signed"
+        ? { signedFile: { id: `${file.id}-signed`, title: `${file.title} (assinado).pdf` }, resumed: true }
+        : {}),
+    };
+    return structuredClone(card.params.request);
   };
   const requireMe = () => {
     if (!state.me) throw new ApiError(401, "unauthorized", "Sign in to continue");
@@ -5004,6 +5024,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           dismissed: true,
         });
         return structuredClone(q);
+      },
+    },
+    // The Sign card (docs/adr/doug-0171-draw-to-sign.md): the request on its message turns, as the server's event does.
+    signatures: {
+      sign: async (orgId, requestId, input) => {
+        log("signatures.sign", orgId, requestId, input.png.length > 0);
+        return turnSignature(requestId, "signed");
+      },
+      decline: async (orgId, requestId) => {
+        log("signatures.decline", orgId, requestId);
+        return turnSignature(requestId, "declined");
       },
     },
     secrets: {

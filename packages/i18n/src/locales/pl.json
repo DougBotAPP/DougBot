@@ -9994,6 +9994,21 @@
       "expired": "Już nie czeka na {{name}}",
       "connector": "Łącznik"
     },
+    "sign_document": {
+      "title": "Podpisz {{name}}",
+      "sign": "Podpisz",
+      "decline": "Nie podpisuj",
+      "waitingFor": "Czeka, aż {{name}} podpisze",
+      "signed": "Podpisano",
+      "open": "Otwórz",
+      "declined": "Niepodpisane: {{name}}",
+      "expired": "Już nie czeka na podpis pod {{name}}",
+      "hint": "Narysuj swój podpis w białym polu.",
+      "pad": "Pole podpisu",
+      "placeholder": "Podpisz tutaj",
+      "clear": "Wyczyść",
+      "send": "Podpisz i wyślij"
+    },
     "invite": {
       "title_one": "Zaproś {{count}} osobę",
       "title_few": "Zaproś {{count}} osoby",
@@ -20542,6 +20557,11 @@
       "badTimeline": "Ta oś czasu montażu jest nieprawidłowa.",
       "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
     },
+    "signature": {
+      "badDrawing": "Nie udało się odczytać tego podpisu. Narysuj go jeszcze raz.",
+      "fileGone": "Tego pliku już tu nie ma.",
+      "fileUnreadable": "Nie udało się umieścić podpisu w tym pliku."
+    },
     "role": {
       "nameRequired": "Rola musi mieć nazwę.",
       "nameLong": "Maksymalnie {{max}} znaków.",
@@ -28322,6 +28342,7 @@
         "creatingChannel": "Utworzono kanał",
         "offeringConnectAi": "Zaproponowano połączenie AI",
         "offeringConnectApp": "Zaproponowano połączenie aplikacji",
+        "askingSignature": "Poprosił o podpis",
         "offeringSkill": "Zaproponowano instalację umiejętności",
         "updatingSkills": "Zaktualizowano umiejętności",
         "creatingSkill": "Utworzono umiejętność",
@@ -28467,6 +28488,7 @@
       "creatingChannel": "tworzenie kanału",
       "offeringConnectAi": "przygotowywanie połączenia AI",
       "offeringConnectApp": "przygotowywanie połączenia aplikacji",
+      "askingSignature": "prosi o podpis",
       "offeringSkill": "przygotowywanie instalacji umiejętności",
       "updatingSkills": "aktualizowanie umiejętności",
       "creatingSkill": "tworzenie umiejętności",
@@ -28716,6 +28738,7 @@
       "redacted": "[usunięto: wyglądało na dane logowania lub klucz]",
       "action_connect_ai": "Połącz AI",
       "action_connect_app": "Połącz {{name}}",
+      "action_sign_document": "Podpisz {{name}}",
       "action_add_mcp": "Dodaj serwer MCP",
       "action_invite_people": "Zaproś osoby",
       "action_install_skill": "Zainstaluj umiejętność",

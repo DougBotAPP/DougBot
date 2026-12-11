@@ -9629,6 +9629,21 @@
       "expired": "Ya no espera {{name}}",
       "connector": "Conector"
     },
+    "sign_document": {
+      "title": "Firmar {{name}}",
+      "sign": "Firmar",
+      "decline": "No firmar",
+      "waitingFor": "Esperando a que {{name}} firme",
+      "signed": "Firmado",
+      "open": "Abrir",
+      "declined": "Sin firmar: {{name}}",
+      "expired": "Ya no espera la firma de {{name}}",
+      "hint": "Dibuja tu firma en el recuadro blanco.",
+      "pad": "Recuadro de firma",
+      "placeholder": "Firma aquí",
+      "clear": "Borrar",
+      "send": "Firmar y enviar"
+    },
     "invite": {
       "title_one": "Invitar a {{count}} persona",
       "title_many": "Invitar a {{count}} personas",
@@ -19880,6 +19895,11 @@
       "badTimeline": "Esa línea de tiempo de la edición no es válida.",
       "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
+    "signature": {
+      "badDrawing": "No se pudo leer esa firma. Dibújala de nuevo.",
+      "fileGone": "Ese archivo ya no está aquí.",
+      "fileUnreadable": "No se pudo poner la firma en ese archivo."
+    },
     "role": {
       "nameRequired": "Un rol necesita un nombre.",
       "nameLong": "Como máximo {{max}} caracteres.",
@@ -27478,6 +27498,7 @@
         "creatingChannel": "Creó un grupo",
         "offeringConnectAi": "Ofreció conectar una IA",
         "offeringConnectApp": "Ofreció conectar una app",
+        "askingSignature": "Pidió una firma",
         "offeringSkill": "Ofreció instalar una habilidad",
         "updatingSkills": "Actualizó habilidades",
         "creatingSkill": "Creó una habilidad",
@@ -27623,6 +27644,7 @@
       "creatingChannel": "creando un grupo",
       "offeringConnectAi": "preparando una IA para conectar",
       "offeringConnectApp": "preparando una app para conectar",
+      "askingSignature": "pidiendo una firma",
       "offeringSkill": "preparando una habilidad para instalar",
       "updatingSkills": "actualizando habilidades",
       "creatingSkill": "creando una habilidad",
@@ -27870,6 +27892,7 @@
       "redacted": "[eliminado: parecía un inicio de sesión o una clave]",
       "action_connect_ai": "Conectar una IA",
       "action_connect_app": "Conectar {{name}}",
+      "action_sign_document": "Firmar {{name}}",
       "action_add_mcp": "Agregar un servidor MCP",
       "action_invite_people": "Invitar a personas",
       "action_install_skill": "Instalar una habilidad",

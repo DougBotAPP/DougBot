@@ -877,6 +877,7 @@ export const HAND_OVER_TOOLS = [
   "request_approval",
   "request_permission",
   "request_connection",
+  "request_signature",
 ] as const;
 
 /**
@@ -884,7 +885,7 @@ export const HAND_OVER_TOOLS = [
  * (ADR 0097 addendum). The controller's nudges and the mission prompts say it the same way.
  */
 export const HAND_OVER_STEP =
-  "A step only a person can do (sign in, scan a QR code, type a code sent to them, a captcha, approve, grant a permission, a key, a file or a fact only they have, something done by hand) is never a blocker or a reason to say you can't: do everything up to it, hand it over with its request (on a page or app: `browser_ask_person` or `desktop_ask_person` once at that step; a key: `request_secret`; an approval only someone else can give: `request_approval`; a permission: `request_permission`; an app or service the workspace hasn't connected: `request_connection`; else `ask_user`), then go on.";
+  "A step only a person can do (sign in, scan a QR code, type a code sent to them, a captcha, approve, grant a permission, a key, a file or a fact only they have, something done by hand) is never a blocker or a reason to say you can't: do everything up to it, hand it over with its request (on a page or app: `browser_ask_person` or `desktop_ask_person` once at that step; a key: `request_secret`; an approval only someone else can give: `request_approval`; a permission: `request_permission`; an app or service the workspace hasn't connected: `request_connection`; their signature on a file: `request_signature`; else `ask_user`), then go on.";
 
 /** The run's general means; `personal`: a personal workspace's words (ADR 0159), its other agents not "teammates". */
 export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], personal = false): string[] {
@@ -927,6 +928,10 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
   if (names.has("request_connection"))
     out.push(
       "an app or service the workspace hasn't connected (`request_connection`): a Connect card, and you go on with the task by yourself once it's connected, never 'I don't have access'",
+    );
+  if (names.has("request_signature"))
+    out.push(
+      "a file the person has to sign (`request_signature`): a Sign card where they draw their signature, and you go on with the signed PDF, never 'print, sign and scan it'",
     );
   if (reachesTeammates(names))
     out.push(

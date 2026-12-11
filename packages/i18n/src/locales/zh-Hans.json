@@ -8936,6 +8936,21 @@
       "expired": "已不再等待 {{name}}",
       "connector": "连接器"
     },
+    "sign_document": {
+      "title": "签署 {{name}}",
+      "sign": "签署",
+      "decline": "不签署",
+      "waitingFor": "正在等待 {{name}} 签署",
+      "signed": "已签署",
+      "open": "打开",
+      "declined": "未签署：{{name}}",
+      "expired": "已不再等待 {{name}} 的签名",
+      "hint": "在白色框中画出你的签名。",
+      "pad": "签名框",
+      "placeholder": "在此签名",
+      "clear": "清除",
+      "send": "签署并发送"
+    },
     "invite": {
       "title_other": "邀请 {{count}} 人",
       "open": "邀请",
@@ -18794,6 +18809,11 @@
       "badTimeline": "该剪辑时间线无效。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
+    "signature": {
+      "badDrawing": "无法识别这个签名。请重新画一次。",
+      "fileGone": "这个文件已不在这里。",
+      "fileUnreadable": "无法把签名放到这个文件上。"
+    },
     "role": {
       "nameRequired": "角色需要一个名称。",
       "nameLong": "最多 {{max}} 个字符。",
@@ -26226,6 +26246,7 @@
         "creatingChannel": "创建了频道",
         "offeringConnectAi": "提议连接 AI",
         "offeringConnectApp": "提议连接一个应用",
+        "askingSignature": "请求了签名",
         "offeringSkill": "提议安装一个技能",
         "updatingSkills": "更新了技能",
         "creatingSkill": "创建了技能",
@@ -26371,6 +26392,7 @@
       "creatingChannel": "创建频道",
       "offeringConnectAi": "准备连接 AI",
       "offeringConnectApp": "准备连接应用",
+      "askingSignature": "正在请求签名",
       "offeringSkill": "准备安装技能",
       "updatingSkills": "正在更新技能",
       "creatingSkill": "正在创建技能",
@@ -26617,6 +26639,7 @@
       "redacted": "[已删除：看起来像登录信息或密钥]",
       "action_connect_ai": "连接 AI",
       "action_connect_app": "连接 {{name}}",
+      "action_sign_document": "签署 {{name}}",
       "action_add_mcp": "添加 MCP 服务器",
       "action_invite_people": "邀请成员",
       "action_install_skill": "安装技能",

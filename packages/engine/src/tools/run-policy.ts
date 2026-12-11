@@ -206,6 +206,8 @@ const ELSEWHERE = new Set([
   "request_permission",
   // A Connect card the run waits on (docs/adr/doug-0039-connect-and-continue.md): only for a person's own request.
   "request_connection",
+  // A Sign card the run waits on (docs/adr/doug-0171-draw-to-sign.md): only the person behind the run signs.
+  "request_signature",
   // An agent's own settings, as its permissions: never what a routine or what it read asks for.
   "request_settings_change",
   "request_folder_access",
@@ -380,6 +382,7 @@ const ASKS_ITSELF = new Set([
   "request_secret",
   "request_permission",
   "request_connection",
+  "request_signature",
   "request_settings_change",
   "request_folder_access",
   "send_feedback",

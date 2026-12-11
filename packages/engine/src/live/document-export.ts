@@ -1,16 +1,17 @@
 import { and, eq, schema } from "@dougbot/db";
-import { documentToMarkdown, readDocument } from "@dougbot/live";
+import { type DocBlock, documentToMarkdown, readDocument } from "@dougbot/live";
 import type * as Y from "yjs";
 import type { ArtifactDeps, ArtifactFileFormat, LiveExport } from "../artifacts";
 import { UUID } from "../authority";
 import { ValidationError } from "../errors";
 import { writeDocx } from "../office/docx-write";
-import { markdownToPdf } from "../pdf";
+import { pdfImage } from "../office/pdf-images";
+import { markdownToPdf, type PdfPicture } from "../pdf";
 import { rasterPicture } from "./svg";
 
 /**
  * What a document downloads as (ADR 0200): a Word file (its own writer, pictures included; the default), Markdown or a
- * PDF (the Drive's Markdown PDF, pictures left out). The Drive's downloads and `exportLive` both write it here, so a
+ * PDF (the Drive's Markdown PDF, pictures included since a drawn signature goes in one: docs/adr/doug-0171-draw-to-sign.md). The Drive's downloads and `exportLive` both write it here, so a
  * document downloads the same whether a process holds it or not.
  */
 
@@ -55,13 +56,7 @@ export async function documentExport(
     const text = `# ${file.title.replace(/\s+/g, " ").trim()}\n\n${documentToMarkdown(blocks)}`;
     return { body: new TextEncoder().encode(text), contentType: TYPES.md, ext: "md" };
   }
-  if (format === "pdf") {
-    return {
-      body: markdownToPdf(documentToMarkdown(blocks), { title: file.title }),
-      contentType: TYPES.pdf,
-      ext: "pdf",
-    };
-  }
+  if (format === "pdf") return { body: await documentPdf(deps, file, blocks), contentType: TYPES.pdf, ext: "pdf" };
   if (format === null || format === "docx") {
     const media = (asset: string) => liveAssetBytes(deps, file.orgId, file.id, asset);
     return { body: await writeDocx(blocks, { title: file.title, media }), contentType: TYPES.docx, ext: "docx" };
@@ -70,4 +65,36 @@ export async function documentExport(
     `${format.toUpperCase()} export is not available for this file`,
     "artifact.format_unavailable",
   );
+}
+
+/** Pictures of the blocks (top level and quoted), each once: what the PDF draws. */
+function picturesOf(blocks: readonly DocBlock[], out = new Map<string, number | undefined>()) {
+  for (const b of blocks) {
+    if (b.type === "image") out.set(b.asset, b.width);
+    else if (b.type === "blockquote") picturesOf(b.blocks, out);
+  }
+  return out;
+}
+
+/**
+ * A document's blocks as a PDF, its pictures drawn (PNG and JPEG; an SVG as a PNG when the server draws one), plus
+ * `extra` pictures by address (`asset:<name>` in an image block): a drawn signature that isn't one of the file's.
+ */
+export async function documentPdf(
+  deps: ArtifactDeps,
+  file: { orgId: string; id: string; title: string },
+  blocks: readonly DocBlock[],
+  extra?: ReadonlyMap<string, PdfPicture>,
+): Promise<Uint8Array> {
+  const pictures = new Map<string, PdfPicture>();
+  for (const [asset, width] of picturesOf(blocks)) {
+    const address = `asset:${asset}`;
+    const given = extra?.get(address);
+    if (given) continue;
+    const got = await liveAssetBytes(deps, file.orgId, file.id, asset).catch(() => null);
+    const image = got ? pdfImage(got.bytes) : null;
+    if (image) pictures.set(address, { image, ...(width ? { width } : {}) });
+  }
+  for (const [address, picture] of extra ?? []) pictures.set(address, picture);
+  return markdownToPdf(documentToMarkdown(blocks), { title: file.title, pictures });
 }

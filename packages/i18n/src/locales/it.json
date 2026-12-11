@@ -9659,6 +9659,21 @@
       "expired": "Non aspetta più {{name}}",
       "connector": "Connettore"
     },
+    "sign_document": {
+      "title": "Firma {{name}}",
+      "sign": "Firma",
+      "decline": "Non firmare",
+      "waitingFor": "In attesa che {{name}} firmi",
+      "signed": "Firmato",
+      "open": "Apri",
+      "declined": "Non firmato: {{name}}",
+      "expired": "Non aspetta più la firma di {{name}}",
+      "hint": "Disegna la tua firma nel riquadro bianco.",
+      "pad": "Riquadro della firma",
+      "placeholder": "Firma qui",
+      "clear": "Cancella",
+      "send": "Firma e invia"
+    },
     "invite": {
       "title_one": "Invita {{count}} persona",
       "title_many": "Invita {{count}} persone",
@@ -19968,6 +19983,11 @@
       "badTimeline": "Questa timeline del montaggio non è valida.",
       "noConversation": "La conversazione da cui è nato questo lavoro è stata archiviata."
     },
+    "signature": {
+      "badDrawing": "Non è stato possibile leggere questa firma. Disegnala di nuovo.",
+      "fileGone": "Questo file non c'è più.",
+      "fileUnreadable": "Non è stato possibile inserire la firma in questo file."
+    },
     "role": {
       "nameRequired": "Un ruolo ha bisogno di un nome.",
       "nameLong": "Al massimo {{max}} caratteri.",
@@ -27631,6 +27651,7 @@
         "creatingChannel": "Ha creato un canale",
         "offeringConnectAi": "Ha proposto di collegare un'IA",
         "offeringConnectApp": "Ha proposto di collegare un'app",
+        "askingSignature": "Ha chiesto una firma",
         "offeringSkill": "Ha proposto di installare una skill",
         "updatingSkills": "Ha aggiornato le skill",
         "creatingSkill": "Ha creato una skill",
@@ -27776,6 +27797,7 @@
       "creatingChannel": "creando un canale",
       "offeringConnectAi": "preparando il collegamento di un'IA",
       "offeringConnectApp": "preparando il collegamento di un'app",
+      "askingSignature": "chiede una firma",
       "offeringSkill": "preparando l'installazione di una skill",
       "updatingSkills": "aggiornando le skill",
       "creatingSkill": "creando una skill",
@@ -28024,6 +28046,7 @@
       "redacted": "[rimosso: sembrava un accesso o una chiave]",
       "action_connect_ai": "Collega un'IA",
       "action_connect_app": "Collega {{name}}",
+      "action_sign_document": "Firma {{name}}",
       "action_add_mcp": "Aggiungi un server MCP",
       "action_invite_people": "Invita persone",
       "action_install_skill": "Installa una skill",

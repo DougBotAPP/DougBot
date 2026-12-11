@@ -298,6 +298,8 @@ export const RESET_ERASES = [
   // Activities and agents' requests to connect a service.
   "block_actions",
   "connection_requests",
+  // Agents' requests that a person sign a file (docs/adr/doug-0171-draw-to-sign.md): the signed copies are Drive files.
+  "signature_requests",
   // MCP events (docs/adr/doug-0159-mcp-events.md): a routine's subscriptions to a connected server go with the
   // routines, and the apps' open sessions with what they had subscribed to.
   "mcp_event_subscriptions",

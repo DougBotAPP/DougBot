@@ -9236,6 +9236,21 @@
       "expired": "Artık {{name}} beklenmiyor",
       "connector": "Bağlayıcı"
     },
+    "sign_document": {
+      "title": "{{name}} imzala",
+      "sign": "İmzala",
+      "decline": "İmzalama",
+      "waitingFor": "{{name}} imzalaması bekleniyor",
+      "signed": "İmzalandı",
+      "open": "Aç",
+      "declined": "İmzalanmadı: {{name}}",
+      "expired": "Artık {{name}} için imza beklenmiyor",
+      "hint": "İmzanı beyaz kutuya çiz.",
+      "pad": "İmza kutusu",
+      "placeholder": "Buraya imzala",
+      "clear": "Temizle",
+      "send": "İmzala ve gönder"
+    },
     "invite": {
       "title_one": "{{count}} kişiyi davet et",
       "title_other": "{{count}} kişiyi davet et",
@@ -19256,6 +19271,11 @@
       "badTimeline": "Bu kurgu zaman çizelgesi geçerli değil.",
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
+    "signature": {
+      "badDrawing": "Bu imza okunamadı. Yeniden çiz.",
+      "fileGone": "Bu dosya artık burada değil.",
+      "fileUnreadable": "İmza bu dosyaya yerleştirilemedi."
+    },
     "role": {
       "nameRequired": "Bir rolün adı olmalı.",
       "nameLong": "En fazla {{max}} karakter.",
@@ -26731,6 +26751,7 @@
         "creatingChannel": "Bir kanal oluşturdu",
         "offeringConnectAi": "Bir yapay zeka bağlamayı önerdi",
         "offeringConnectApp": "Bir uygulama bağlamayı önerdi",
+        "askingSignature": "İmza istedi",
         "offeringSkill": "Bir beceri yüklemeyi önerdi",
         "updatingSkills": "Becerileri güncelledi",
         "creatingSkill": "Beceri oluşturdu",
@@ -26876,6 +26897,7 @@
       "creatingChannel": "kanal oluşturuyor",
       "offeringConnectAi": "yapay zeka bağlantısını hazırlıyor",
       "offeringConnectApp": "uygulama bağlantısını hazırlıyor",
+      "askingSignature": "imza istiyor",
       "offeringSkill": "bir beceriyi yüklemeye hazırlıyor",
       "updatingSkills": "becerileri güncelliyor",
       "creatingSkill": "beceri oluşturuyor",
@@ -27122,6 +27144,7 @@
       "redacted": "[kaldırıldı: bir oturum açma bilgisi ya da anahtar gibi görünüyordu]",
       "action_connect_ai": "Yapay zeka bağla",
       "action_connect_app": "{{name}} bağla",
+      "action_sign_document": "{{name}} imzala",
       "action_add_mcp": "Bir MCP sunucusu ekle",
       "action_invite_people": "Kişileri davet et",
       "action_install_skill": "Beceri yükle",

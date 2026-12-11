@@ -11,6 +11,7 @@ import type { Message } from "./messages";
 import { enqueue } from "./outbox";
 import type { DetachedWait, StoredTranscript } from "./run-resume";
 import type { AgentRun } from "./runs";
+import { isSignatureWaitId } from "./signatures/wait";
 
 const { agentConsultations, agentRuns, agents, browserHandoffs } = schema;
 
@@ -32,7 +33,9 @@ export type WaitKind =
   /** `wait_for_device`: a device to be back, free or allowed (`device-waits.ts`). */
   | "device"
   /** `request_connection`: a service to be connected (docs/adr/doug-0039-connect-and-continue.md). */
-  | "connection";
+  | "connection"
+  /** `request_signature`: a person to draw their signature on a file (docs/adr/doug-0171-draw-to-sign.md). */
+  | "signature";
 
 /** One thing a waiting run waits on: a pending tool call of its transcript, or its computer. */
 export interface RunWait {
@@ -95,6 +98,7 @@ export async function currentWaits(
     else if (c.questionId) out.push({ kind: "question", id: c.questionId, ...base });
     else if (c.waitId && isDeviceWaitId(c.waitId)) out.push({ kind: "device", id: c.waitId, ...base });
     else if (c.waitId && isConnectionWaitId(c.waitId)) out.push({ kind: "connection", id: c.waitId, ...base });
+    else if (c.waitId && isSignatureWaitId(c.waitId)) out.push({ kind: "signature", id: c.waitId, ...base });
     else if (c.waitId) {
       const waitId = c.waitId;
       const handoff = handoffs.find((h) => h.id === waitId);
@@ -219,6 +223,14 @@ export function detachOf(wait: RunWait): Detach | null {
       text: `Still open: your request to connect an app (its card stays in the conversation). ${MEANWHILE} Once it is connected you'll get a notice and go on with the task: don't ask again. If their message or what you have now gives you the access another way (a sign-in on your computer or in your browser), go on with that and don't wait for the card.`,
     };
   }
+  if (wait.kind === "signature") {
+    return {
+      waitId: wait.id,
+      kind: wait.kind,
+      from: "Your request for a signature",
+      text: `Still open: your request that the person sign (its card stays in the conversation). ${MEANWHILE} Once they sign you'll get the signed file and go on: don't ask again. If they want something changed in the file first, change it and call request_signature again.`,
+    };
+  }
   if (wait.kind === "consultation" && wait.consultation) {
     const handle = `@${wait.consultation.handle}`;
     return {
@@ -257,6 +269,7 @@ export async function waitsInWords(
     machine: "its computer or its plan",
     device: "a device",
     connection: "an app to be connected on its Connect card",
+    signature: "a person's signature on its Sign card",
   };
   const kinds = [...new Set((await currentWaits(db, run)).map((w) => words[w.kind]))];
   return kinds.length > 0 ? kinds.join(" and ") : null;
@@ -341,7 +354,11 @@ export async function onMessageWhileWaiting(
   if (
     waits.some(
       (w) =>
-        w.kind !== "browser_handoff" && w.kind !== "consultation" && w.kind !== "device" && w.kind !== "connection",
+        w.kind !== "browser_handoff" &&
+        w.kind !== "consultation" &&
+        w.kind !== "device" &&
+        w.kind !== "connection" &&
+        w.kind !== "signature",
     )
   )
     return null;
