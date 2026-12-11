@@ -16,6 +16,8 @@ export const WALLET_SERVICES = [
   "web-search",
   "web-scrape",
   "places",
+  "gemini-live",
+  "phone-call",
 ] as const;
 
 export type WalletServiceId = (typeof WALLET_SERVICES)[number];

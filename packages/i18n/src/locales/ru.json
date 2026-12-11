@@ -2697,6 +2697,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Голос Google с ключом Gemini этого пространства. Оплачивается по токенам из бюджета каждого агента.",
       "geminiPlatform": "Голос Google с собственным ключом Gemini этой установки. Оплачивается по токенам из бюджета каждого агента.",
+      "geminiWallet": "Голос Google через DougBot, оплачивается кредитами из Doug Wallet.",
       "geminiNoKey": "Для Gemini Live нужен ключ Gemini. Добавьте ключ или выберите другой голос.",
       "geminiAddKey": "Добавить ключ Gemini",
       "geminiPhone": "Gemini Live звонит с сайта и из приложения для компьютера. С телефона звонки идут через GPT-Live, если для него есть ключ.",
@@ -5785,6 +5786,14 @@
       "places": {
         "name": "Места",
         "line": "адреса и заведения на карте"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "голос Google в звонках"
+      },
+      "phone-call": {
+        "name": "Телефонные звонки",
+        "line": "Doug звонит людям на телефон"
       },
       "other": {
         "name": "Другое",

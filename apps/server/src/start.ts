@@ -32,6 +32,7 @@ import {
   createPostgresPubSub,
   createPostgresSearchResolver,
   createProcessSandboxLauncher,
+  createRelayedGifs,
   createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
@@ -47,6 +48,7 @@ import {
   MAIL_PRESETS,
   type MailAdapters,
   postgresJsNotifier,
+  type WalletRelayClient,
   type WebPushSender,
 } from "@dougbot/adapters";
 import {
@@ -59,11 +61,13 @@ import {
   redactConfig,
 } from "@dougbot/config";
 import {
+  asc,
   createDatabase,
   type Database,
   type DatabaseHandle,
   ensureMessagePartitions,
   MigrationMismatchError,
+  schema,
 } from "@dougbot/db";
 import {
   APP_JOB_KINDS,
@@ -592,7 +596,7 @@ async function boot(
     databases: createPostgresDatabaseDriver(),
     humanCheck: createHumanCheck(config, { log }),
     // GIFs in chat (ADR 0091), only with a key: without one nothing reaches GIPHY and the app shows no GIFs.
-    gifs: gifProvider(config, () => gifKey?.key() ?? null),
+    gifs: gifProvider(config, () => gifKey?.key() ?? null, walletRelay, database.db),
     // WhatsApp numbers, only with a gateway and its key: without them nothing in the app says WhatsApp.
     whatsapp:
       config.WHATSAPP_GATEWAY_URL && config.WHATSAPP_GATEWAY_KEY
@@ -945,6 +949,7 @@ async function boot(
     walletCharges: engine.walletCharges,
     walletRelayVoice: config.WALLET_RELAY_SERVE === "on" ? (engine.walletRelayServices.voice ?? null) : null,
     walletRelayServe: config.WALLET_RELAY_SERVE === "on",
+    phoneRelay: engine.phone.relay ? engine.phone : null,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -1431,11 +1436,40 @@ function webPushSender(config: Config, db: Database, wrappers: () => KeyWrapper[
 
 /**
  * GIF search (ADR 0091): on DougBot's own servers GIPHY only with `GIPHY_API_KEY`; elsewhere a provider that
- * follows the installation's key (`GIPHY_API_KEY`, or the one its owner adds in Settings), there while it has one.
+ * follows the installation's key (`GIPHY_API_KEY`, or the one its owner adds in Settings), there while it has one,
+ * and on a server on DougBot's wallet relay, the relay's GIFs while it has none (docs/adr/doug-0135-doug-wallet.md,
+ * addendum 2026-12-11).
  */
-function gifProvider(config: Config, key: () => string | null): GifProvider | null {
-  if (!isAgentesCloud(config.PUBLIC_URL)) return createKeyedGifs({ key });
+function gifProvider(
+  config: Config,
+  key: () => string | null,
+  relay: WalletRelayClient | null,
+  db: Database,
+): GifProvider | null {
+  if (!isAgentesCloud(config.PUBLIC_URL))
+    return createKeyedGifs({
+      key,
+      fallback: relay ? createRelayedGifs({ relay, orgIdProvider: firstWorkspace(db) }) : null,
+    });
   return config.GIPHY_API_KEY ? createGiphyGifs({ apiKey: config.GIPHY_API_KEY }) : null;
+}
+
+/**
+ * The installation's oldest workspace, which a free relayed call names (`x-dougbot-org`, required by the relay and
+ * charged nothing): read once it exists, then kept.
+ */
+function firstWorkspace(db: Database): () => Promise<string | null> {
+  let found: string | null = null;
+  return async () => {
+    if (found) return found;
+    const [row] = await db
+      .select({ id: schema.organizations.id })
+      .from(schema.organizations)
+      .orderBy(asc(schema.organizations.createdAt))
+      .limit(1);
+    found = row?.id ?? null;
+    return found;
+  };
 }
 
 /**

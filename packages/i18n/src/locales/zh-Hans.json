@@ -2449,6 +2449,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Google 的语音，使用此工作区的 Gemini 密钥。按 token 计入每个智能体的预算。",
       "geminiPlatform": "Google 的语音，使用本次安装自己的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiWallet": "通过 DougBot 使用 Google 的语音，用 Doug Wallet 的额度支付。",
       "geminiNoKey": "Gemini Live 需要 Gemini 密钥。请添加一个，或选择其他语音。",
       "geminiAddKey": "添加 Gemini 密钥",
       "geminiPhone": "Gemini Live 可在网页和桌面应用中通话。在手机上，有对应密钥时通话使用 GPT-Live。",
@@ -5111,6 +5112,14 @@
       "places": {
         "name": "地点",
         "line": "地图上的地址和商家"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "通话中的 Google 语音"
+      },
+      "phone-call": {
+        "name": "电话呼叫",
+        "line": "Doug 拨打人们的电话"
       },
       "other": {
         "name": "其他",

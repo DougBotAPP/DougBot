@@ -6,7 +6,7 @@ import { BROWSER_SCOPE } from "./browser/types";
 import { channelBrowserVerdict } from "./channel-policies";
 import type { PageWork } from "./design-check";
 import { BudgetExceededError, MissingCredentialError } from "./errors";
-import type { ModelGateway } from "./gateway";
+import { type ModelGateway, NAVIGATOR_MERCURY_MODEL } from "./gateway";
 import { getGuardrailsConfig } from "./guardrails";
 import { checkDomainPolicy } from "./guardrails-dlp";
 import { createLookScreen, hiddenData, screenPageText } from "./hidden-instructions";
@@ -97,8 +97,11 @@ export interface Navigator {
   ): Promise<ToolOutput>;
 }
 
-/** Mercury on Inception's own API: the navigator's first model where the server has `INCEPTION_API_KEY`. */
-export const MERCURY_NAVIGATOR = "mercury-3";
+/**
+ * Mercury on Inception's own API: the navigator's first model where the server has `INCEPTION_API_KEY`, or where
+ * DougBot's wallet relay runs it (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11).
+ */
+export const MERCURY_NAVIGATOR = NAVIGATOR_MERCURY_MODEL;
 
 export const WEB_TASK_TOOL = "web_task";
 /** Rounds of navigator → plan before the task gives up. */

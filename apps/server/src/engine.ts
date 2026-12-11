@@ -362,6 +362,10 @@ export function buildEngine(o: EngineOptions) {
           "web-scrape": () => Boolean(config.FIRECRAWL_API_KEY),
           // Places (§8.7).
           places: () => Boolean(config.GOOGLE_PLACES_API_KEY),
+          // Gemini Live on the house key (addendum 2026-12-11).
+          "gemini-live": () => Boolean(config.LIVE_VOICE_GEMINI_KEY),
+          // The house phone line (addendum 2026-12-11).
+          "phone-call": () => Boolean(config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET),
         },
         // Who tops the wallet up hears it runs low and ran out, once per crossing (addendum 2026-12-06).
         observe: createWalletAlerts({ db, pubsub: adapters.pubsub, ...(o.log ? { log: o.log } : {}) }).observe,
@@ -381,6 +385,9 @@ export function buildEngine(o: EngineOptions) {
   const audioBankOff = config.SONY_AUDIO_BANK_URL === "off";
   const s3AudioBank = audioBankOff ? null : createS3AudioBankSearcher(config);
   if (s3AudioBank) walletRelayServices.audioBank = s3AudioBank;
+  // GIFs for installations without a GIPHY key (addendum 2026-12-11): this server's own, where it reaches the wallet
+  // itself; whether it has a key now is asked on every request.
+  if (directWallet && adapters.gifs) walletRelayServices.gifs = { gifs: adapters.gifs };
   const audioBankRelay = !audioBankOff && !s3AudioBank ? (dougWallet?.relay ?? null) : null;
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
@@ -439,6 +446,9 @@ export function buildEngine(o: EngineOptions) {
             ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
             baseURL: (orgId) => relayModels.baseURL("navigator", orgId),
             key: relayModels.key,
+            // Mercury where the relay says it runs it (addendum 2026-12-11).
+            models: async () =>
+              (await dougWallet.relay?.services())?.services.find((s) => s.id === "navigator")?.models ?? [],
           }
         : null,
     // On a `direct` server the server's navigator key is paid by each workspace's wallet (doug-0135 §8.5, addendum
@@ -571,8 +581,8 @@ export function buildEngine(o: EngineOptions) {
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011). Only where this server reaches the wallet
-    // itself: phone calls take nothing through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, "Not done").
+    // The house voice is paid from the same credits as Mídia (ADR doug-0011), where this server reaches the wallet
+    // itself; through DougBot's wallet relay the relay's own house line places and charges the call (`relay` below).
     media: directWallet,
     // A call paid in credits reserves its limit as a voice session does (docs/adr/doug-0135-doug-wallet.md §6).
     charges: directWallet ? (dougWallet?.charges ?? null) : null,
@@ -580,9 +590,33 @@ export function buildEngine(o: EngineOptions) {
       config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET
         ? { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET }
         : null,
+    // DougBot's house line through the wallet relay, for a server without one of its own that reaches the wallet
+    // through the relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11).
+    relay: (() => {
+      const relayClient = dougWallet?.mode === "relay" ? dougWallet.relay : null;
+      if (!relayClient || !dougWallet) return null;
+      return {
+        url: relayClient.url,
+        served: () => dougWallet.served("phone-call"),
+        ready: (orgId: string) => dougWallet.ready(orgId, "phone-call"),
+        request: (orgId: string, path: string, init: { method: string; body?: unknown; timeoutMs: number }) =>
+          relayClient.request(path, {
+            org: orgId,
+            method: init.method,
+            ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+            timeoutMs: init.timeoutMs,
+          }),
+      };
+    })(),
     blobs: artifacts.blobs,
     log: o.log,
   };
+  // The relay's house line for other installations, where this server has one and reaches the wallet itself.
+  if (directWallet && config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET)
+    walletRelayServices.phone = {
+      houseLine: { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET },
+      publicUrl: config.PUBLIC_URL,
+    };
   const media: MediaDeps = {
     db,
     zimMedia: adapters.zimMedia ?? null,
@@ -826,8 +860,13 @@ export function buildEngine(o: EngineOptions) {
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
     vault,
-    // Mercury first where the server has Inception's key, then OpenRouter's list (doug-0062, addendum 2026-12-09).
-    models: [...(config.INCEPTION_API_KEY ? [MERCURY_NAVIGATOR] : []), ...config.NAVIGATOR_MODELS.split(",")],
+    // Mercury first where the server has Inception's key, then OpenRouter's list (doug-0062, addendum 2026-12-09); on
+    // DougBot's wallet relay, Mercury first too, where the relay runs it (doug-0135, addendum 2026-12-11): a call with
+    // no way to Mercury goes on to the next model.
+    models: [
+      ...(config.INCEPTION_API_KEY || relayModels ? [MERCURY_NAVIGATOR] : []),
+      ...config.NAVIGATOR_MODELS.split(","),
+    ],
   });
   // The reserve AI and the navigator at the wallet relay and on the wallet's page (docs/adr/doug-0135-doug-wallet.md
   // §8.5, §9): the relay serves each with its house key; the navigator is the workspace's own with an OpenRouter key of
@@ -835,7 +874,12 @@ export function buildEngine(o: EngineOptions) {
   walletRelayServices.ai = {
     houseKey: config.HOUSE_AI_DEEPSEEK_KEY ?? null,
     navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
-    navigatorModels: config.NAVIGATOR_MODELS.split(","),
+    // Mercury on the server's Inception key, for installations on the relay too (addendum 2026-12-11).
+    navigatorInceptionKey: config.INCEPTION_API_KEY ?? null,
+    navigatorModels: [
+      ...(config.INCEPTION_API_KEY ? [MERCURY_NAVIGATOR] : []),
+      ...(config.NAVIGATOR_OPENROUTER_KEY ? config.NAVIGATOR_MODELS.split(",") : []),
+    ],
   };
   walletOwn.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "workspace";
   walletPlatform.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "server";
@@ -1497,6 +1541,16 @@ export function buildEngine(o: EngineOptions) {
       apiKey: config.LIVE_VOICE_GEMINI_KEY || null,
       model: config.GEMINI_LIVE_MODEL ?? null,
       open: bunGeminiSocket,
+      // With neither, on a server on DougBot's wallet relay: the relay's Gemini Live, paid by the workspace's wallet
+      // (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11).
+      relay:
+        relayVoice && dougWallet
+          ? {
+              served: () => dougWallet.served("gemini-live"),
+              ready: async (orgId) => dougWallet.ready(orgId, "gemini-live"),
+              open: relayVoice.openGemini,
+            }
+          : null,
     },
     // GPT-Live on the house key, paid by the workspace's wallet (§8.3): this server's own key where it reaches the
     // wallet itself, else the relay's.
@@ -1546,6 +1600,10 @@ export function buildEngine(o: EngineOptions) {
       // voice only with `WALLET_RELAY_HOUSE_VOICE=on` (§8.2: off until a long call's cost was measured).
       houseKey: relayHouseVoiceKey(config),
       openaiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
+      // Gemini Live on the house key, for other installations (addendum 2026-12-11).
+      geminiKey: config.LIVE_VOICE_GEMINI_KEY || null,
+      geminiModel: config.GEMINI_LIVE_MODEL ?? null,
+      openGemini: bunGeminiSocket,
       openHouse: bunHouseSocket,
       openSideband: bunSideband,
       ...(o.log ? { log: o.log } : {}),

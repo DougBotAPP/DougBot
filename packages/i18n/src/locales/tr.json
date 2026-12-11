@@ -2521,6 +2521,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Bu çalışma alanının Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
       "geminiPlatform": "Kurulumun kendi Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiWallet": "DougBot üzerinden Google'ın sesi, Doug Wallet kredileriyle ödenir.",
       "geminiNoKey": "Gemini Live bir Gemini anahtarı gerektirir. Bir tane ekleyin veya başka bir ses seçin.",
       "geminiAddKey": "Gemini anahtarı ekle",
       "geminiPhone": "Gemini Live web sitesinden ve masaüstü uygulamasından arar. Telefondan aramalar, anahtarı varsa GPT-Live kullanır.",
@@ -5277,6 +5278,14 @@
       "places": {
         "name": "Yerler",
         "line": "haritadaki adresler ve işletmeler"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "aramalarda Google'ın sesi"
+      },
+      "phone-call": {
+        "name": "Telefon aramaları",
+        "line": "Doug'ın insanların telefonunu araması"
       },
       "other": {
         "name": "Diğer",

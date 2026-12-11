@@ -2627,6 +2627,50 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "approval_grants_agent_fk" FOREIGN KEY ("org_id", "agent_id") REFERENCES "agents"("org_id", "id") ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "approval_grants_lookup" ON "approval_grants" ("org_id", "agent_id", "channel_id", "expires_at")`,
+  // The house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): the relay's
+  // calls, what the calling service reported on them and its number checks, read by the installation that asked; and,
+  // on the installation, the last relayed event applied to a call and the relay's id of a number check.
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_phone_calls" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "remote_org_id" text NOT NULL,
+    "wallet" text NOT NULL,
+    "provider_call_id" text,
+    "engine" text NOT NULL,
+    "hook_hash" text NOT NULL,
+    "max_seconds" integer NOT NULL,
+    "held_credits" integer NOT NULL DEFAULT 0,
+    "status" text NOT NULL DEFAULT 'calling',
+    "recording_path" text,
+    "billed_seconds" integer,
+    "credits" integer,
+    "charged_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_phone_calls_installation_index" ON "wallet_relay_phone_calls" ("installation_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_phone_events" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "seq" integer NOT NULL,
+    "call_id" uuid NOT NULL REFERENCES "wallet_relay_phone_calls"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "payload" jsonb NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "wallet_relay_phone_events_call_seq" UNIQUE ("call_id", "seq")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_phone_verifications" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "remote_org_id" text NOT NULL,
+    "number" text NOT NULL,
+    "hook_hash" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "payload" jsonb,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "relay_event_seq" integer`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_id" uuid`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_org" uuid`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

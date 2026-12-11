@@ -66,7 +66,9 @@ import {
   type MailDeps,
   type MarketplaceFeedSource,
   type OutboxJob,
+  type PhoneDeps,
   pollMailWatches,
+  pollRelayPhoneCalls,
   pollTelegramBots,
   portalTasksTick,
   postAutonomyDigests,
@@ -195,6 +197,11 @@ export interface WorkerDeps {
   walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
   walletRelayServe?: boolean;
+  /**
+   * Calls on DougBot's house line through the wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
+   * what the calling service reported there is read back; null: this server has no relay line.
+   */
+  phoneRelay?: PhoneDeps | null;
   /** Agents' mailboxes on DougBot's mail relay (doug-0134 addendum 2026-12-11): their mail is taken from it; null: not. */
   agentMailRelay?: AgentMailAdapter | null;
   /** This server runs the mail relay: the store its queue's sources are in, purged hourly; null: it doesn't. */
@@ -310,6 +317,11 @@ export const WORKER_INTERVALS_MS = {
   walletCharges: 20_000,
   walletRelayVoice: 60_000,
   walletRelayRegistrations: 3600_000,
+  /**
+   * Calls on the relay's house line (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): a call's lines show
+   * within two seconds. One SQL look first: with no call or check under way, nothing is asked of the relay.
+   */
+  phoneRelayPoll: 2_000,
   /**
    * Agents' mailboxes on DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11): the mail
    * waiting there is taken by then. One SQL look first: with no mailbox, nothing is asked of the relay.
@@ -690,6 +702,13 @@ export function startWorkers(deps: WorkerDeps) {
     every("walletRelayVoice", WORKER_INTERVALS_MS.walletRelayVoice, async () => {
       const settled = await relayVoice.sweep();
       if (settled > 0) log.info("wallet relay voice sessions settled late", { sessions: settled });
+    });
+  }
+
+  const phoneRelay = deps.phoneRelay;
+  if (phoneRelay?.relay) {
+    every("phoneRelayPoll", WORKER_INTERVALS_MS.phoneRelayPoll, async () => {
+      await pollRelayPhoneCalls(phoneRelay);
     });
   }
 

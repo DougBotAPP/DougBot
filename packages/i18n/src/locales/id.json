@@ -2437,6 +2437,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Suara Google, dengan kunci Gemini workspace ini. Ditagih per token dari anggaran setiap agen.",
       "geminiPlatform": "Suara Google, dengan kunci Gemini milik instalasi ini sendiri. Ditagih per token dari anggaran setiap agen.",
+      "geminiWallet": "Suara Google lewat DougBot, dibayar dengan kredit dari Doug Wallet.",
       "geminiNoKey": "Gemini Live butuh kunci Gemini. Tambahkan satu, atau pilih suara lain.",
       "geminiAddKey": "Tambahkan kunci Gemini",
       "geminiPhone": "Gemini Live menelepon dari web dan aplikasi desktop. Dari ponsel, panggilan memakai GPT-Live jika ada kuncinya.",
@@ -5120,6 +5121,14 @@
       "places": {
         "name": "Tempat",
         "line": "alamat dan usaha di peta"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "suara Google dalam panggilan"
+      },
+      "phone-call": {
+        "name": "Panggilan telepon",
+        "line": "Doug menelepon ponsel orang"
       },
       "other": {
         "name": "Lainnya",

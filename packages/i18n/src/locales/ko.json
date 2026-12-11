@@ -2435,6 +2435,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "이 워크스페이스의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
       "geminiPlatform": "설치본 자체의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiWallet": "DougBot을 통한 Google 음성입니다. Doug Wallet의 크레딧으로 결제됩니다.",
       "geminiNoKey": "Gemini Live에는 Gemini 키가 필요합니다. 키를 추가하거나 다른 음성을 고르세요.",
       "geminiAddKey": "Gemini 키 추가",
       "geminiPhone": "Gemini Live는 웹과 데스크톱 앱에서 통화합니다. 휴대폰에서는 키가 있으면 GPT-Live로 통화합니다.",
@@ -5044,6 +5045,14 @@
       "places": {
         "name": "장소",
         "line": "지도 위의 주소와 매장"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "통화에서 쓰는 Google의 음성"
+      },
+      "phone-call": {
+        "name": "전화 통화",
+        "line": "Doug가 사람들의 전화로 겁니다"
       },
       "other": {
         "name": "기타",

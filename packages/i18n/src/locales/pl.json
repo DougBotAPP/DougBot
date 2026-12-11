@@ -2706,6 +2706,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Głos Google z kluczem Gemini tego workspace’u. Rozliczany za token z budżetu każdego agenta.",
       "geminiPlatform": "Głos Google z własnym kluczem Gemini tej instalacji. Rozliczany za token z budżetu każdego agenta.",
+      "geminiWallet": "Głos Google przez DougBot, opłacany kredytami z Doug Wallet.",
       "geminiNoKey": "Gemini Live potrzebuje klucza Gemini. Dodaj klucz albo wybierz inny głos.",
       "geminiAddKey": "Dodaj klucz Gemini",
       "geminiPhone": "Gemini Live dzwoni ze strony i z aplikacji na komputer. Z telefonu rozmowy idą przez GPT-Live, gdy jest do niego klucz.",
@@ -5753,6 +5754,14 @@
       "places": {
         "name": "Miejsca",
         "line": "adresy i firmy na mapie"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "głos Google w rozmowach"
+      },
+      "phone-call": {
+        "name": "Połączenia telefoniczne",
+        "line": "Doug dzwoni na telefony ludzi"
       },
       "other": {
         "name": "Inne",

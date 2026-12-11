@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { BlobStoreResolver, KeyWrapper, PubSub, ZimMedia } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNotNull, isNull, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -49,7 +49,25 @@ export interface PhoneDeps {
   houseLine?: { url: string; token: string } | null;
   /** Blob storage for call recordings; absent in minimal setups. */
   blobs?: BlobStoreResolver | null;
+  /**
+   * DougBot's house line through its wallet relay, on a server without `PHONE_SERVICE_URL` that reaches the wallet
+   * through it (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): the relay places and meters the call, and the
+   * workers read what the calling service reported from it (`pollRelayPhoneCalls`). An owner's own line still wins.
+   */
+  relay?: PhoneRelay | null;
   log?: { warn(message: string, extra?: Record<string, unknown>): void };
+}
+
+/** The house line at DougBot's wallet relay, as an installation reaches it. */
+export interface PhoneRelay {
+  /** The relay's base (`WalletRelayClient.url`): the line is known here as `<url>/phone`. */
+  url: string;
+  /** Whether the relay serves its house line now (`DougWallet.served("phone-call")`). */
+  served(): Promise<boolean>;
+  /** Whether the workspace's wallet pays a call now (`DougWallet.ready(orgId, "phone-call")`). */
+  ready(orgId: string): Promise<"ready" | "off" | "empty" | "unserved" | "unavailable">;
+  /** One call to the relay's phone routes (`phone/…`) for a workspace; throws when the relay can't be reached. */
+  request(orgId: string, path: string, init: { method: string; body?: unknown; timeoutMs: number }): Promise<Response>;
 }
 
 /** The voices a call can go out with: GPT-Live 1 on the calling service's own key, or the house Qwen paid in credits. */
@@ -83,7 +101,7 @@ export const PHONE_MIN_SECONDS = 60;
  */
 export const PHONE_PAID_MAX_SECONDS = 3600;
 /** How long a call's hold outlives its limit, for the service's report to come and its charge to be written. */
-const CALL_HOLD_SLACK_SECONDS = 10 * 60;
+export const CALL_HOLD_SLACK_SECONDS = 10 * 60;
 export const PHONE_RECORDING_MAX_BYTES = 25 * 1024 * 1024;
 export const PHONE_BRIEF_MAX = 4000;
 
@@ -91,12 +109,14 @@ const AAD = (userId: string) => `phone-line|${userId}`;
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const now = (deps: Pick<PhoneDeps, "now">) => deps.now?.() ?? new Date();
 const E164 = /^\+[1-9]\d{7,14}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LINES_MAX = 400;
 const LINE_MAX = 2000;
 const HOUSE_CACHE_OK_MS = 5 * 60_000;
 const HOUSE_CACHE_ERR_MS = 15_000;
 
-const RECORDING_MIME_EXT: Record<string, string> = {
+/** The recordings a calling service may hand over, by type, with the extension each is kept under. */
+export const RECORDING_MIME_EXT: Record<string, string> = {
   "audio/mpeg": ".mp3",
   "audio/mp3": ".mp3",
   "audio/wav": ".wav",
@@ -126,10 +146,115 @@ interface HouseProbe {
 }
 
 let houseProbeCache = new WeakMap<typeof fetch, Map<string, HouseProbe>>();
+let relayProbeCache = new WeakMap<PhoneRelay, HouseProbe>();
 
-/** Clears the cached `/line` probes for the built-in calling service (useful in tests). */
+/** Clears the cached `/line` probes for the built-in calling service and the relay's (useful in tests). */
 export function clearHouseLineCache() {
   houseProbeCache = new WeakMap();
+  relayProbeCache = new WeakMap();
+}
+
+/** What a line's `/line` answer says: its number, voices and capabilities (the calling service's or the relay's). */
+function lineInfoOf(body: { from?: unknown; engines?: unknown; capabilities?: unknown }) {
+  const engines = Array.isArray(body.engines) ? body.engines.filter(isEngine) : [];
+  const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter(isCapability) : [];
+  return {
+    fromNumber: typeof body.from === "string" ? body.from.slice(0, 20) : "",
+    engines: engines.length ? engines : (["gpt-live"] as PhoneEngine[]),
+    capabilities,
+  };
+}
+
+/** The relay's house line as it answers `phone/line`, kept five minutes (a moment when it didn't answer). */
+async function probeRelayLine(deps: PhoneDeps, orgId: string): Promise<HouseProbe | null> {
+  const relay = deps.relay;
+  if (!relay) return null;
+  const currentMs = now(deps).getTime();
+  const cached = relayProbeCache.get(relay);
+  if (cached && cached.expiresAt > currentMs) return cached;
+  const res = await relay.request(orgId, "phone/line", { method: "GET", timeoutMs: 10_000 }).catch(() => null);
+  const body = res?.ok
+    ? ((await res.json().catch(() => null)) as { from?: unknown; engines?: unknown; capabilities?: unknown } | null)
+    : null;
+  if (res && !res.ok) await res.body?.cancel().catch(() => undefined);
+  const probe: HouseProbe = body
+    ? { ...lineInfoOf(body), unreachable: false, expiresAt: currentMs + HOUSE_CACHE_OK_MS }
+    : {
+        fromNumber: "",
+        engines: ["gpt-live"],
+        capabilities: [],
+        unreachable: true,
+        expiresAt: currentMs + HOUSE_CACHE_ERR_MS,
+      };
+  relayProbeCache.set(relay, probe);
+  return probe;
+}
+
+/** The relay's line as this server knows it (a person's verified number is tied to it). */
+const relayLineUrl = (relay: PhoneRelay) => `${relay.url.replace(/\/+$/, "")}/phone`;
+
+/**
+ * DougBot's house line through the wallet relay, for a server with no house line of its own: while the relay serves
+ * it, or (`evenIfOff`) for a call already placed on it.
+ */
+async function relayLine(deps: PhoneDeps, orgId: string, evenIfOff = false): Promise<ResolvedLine | null> {
+  const relay = deps.relay;
+  if (!relay || deps.houseLine) return null;
+  if (!evenIfOff && !(await relay.served().catch(() => false))) return null;
+  const probe = await probeRelayLine(deps, orgId);
+  return {
+    source: "house",
+    via: "relay",
+    orgId,
+    userId: null,
+    url: relayLineUrl(relay),
+    token: "",
+    fromNumber: probe?.fromNumber ?? "",
+    engines: probe?.engines.length ? probe.engines : ["gpt-live"],
+    capabilities: probe?.capabilities ?? [],
+  };
+}
+
+/** A refusal's words: the calling service's `error`, or the relay's (`error.params.reason`). */
+function refusalWords(answer: unknown) {
+  const error = (answer as { error?: unknown } | null)?.error;
+  if (typeof error === "string") return error.slice(0, 200);
+  const relayed = (error ?? {}) as { params?: { reason?: unknown } };
+  return typeof relayed.params?.reason === "string" ? relayed.params.reason.slice(0, 200) : "";
+}
+
+/**
+ * One call to a line: the calling service's own address with its token, or, for the relay's line, the relay's route
+ * of the same name (`/call…` is `phone/calls…`). Null when it couldn't be reached.
+ */
+async function lineFetch(
+  deps: PhoneDeps,
+  line: ResolvedLine,
+  path: string,
+  init: { method?: string; body?: unknown; timeoutMs: number; redirect?: "error" },
+): Promise<Response | null> {
+  const method = init.method ?? "GET";
+  if (line.via === "relay") {
+    if (!deps.relay || !line.orgId) return null;
+    const relayed = `phone${path.replace(/^\/call(?=\/|$)/, "/calls")}`;
+    return deps.relay
+      .request(line.orgId, relayed, {
+        method,
+        ...(init.body !== undefined ? { body: init.body } : {}),
+        timeoutMs: init.timeoutMs,
+      })
+      .catch(() => null);
+  }
+  return (deps.fetch ?? fetch)(`${line.url}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${line.token}`,
+      ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    ...(init.redirect ? { redirect: init.redirect } : {}),
+    signal: AbortSignal.timeout(init.timeoutMs),
+  }).catch(() => null);
 }
 
 async function probeHouseLine(deps: PhoneDeps): Promise<HouseProbe | null> {
@@ -194,6 +319,9 @@ export interface PhoneLineView {
 
 interface ResolvedLine {
   source: "owner" | "house";
+  /** `relay`: DougBot's house line through its wallet relay, for the workspace `orgId` (addendum 2026-12-11). */
+  via?: "relay";
+  orgId?: string;
   userId: string | null;
   url: string;
   token: string;
@@ -249,7 +377,7 @@ async function openLine(deps: PhoneDeps, orgId: string, preferUserId: string | n
       capabilities: probe?.capabilities ?? [],
     };
   }
-  return null;
+  return relayLine(deps, orgId);
 }
 
 /** Resolves the specific line that originated an existing call (for end / takeover / recording download). */
@@ -276,6 +404,8 @@ async function openCallLine(
       capabilities: probe?.capabilities ?? [],
     };
   }
+  // A call on DougBot's house line through the relay goes on there, served now or not.
+  if (!call.lineUserId && !deps.houseLine && deps.relay) return relayLine(deps, call.orgId, true);
   return openLine(deps, call.orgId, call.requestedBy);
 }
 
@@ -294,6 +424,7 @@ async function capabilitiesForCall(
     const probe = await probeHouseLine(deps);
     if (probe) return probe.capabilities;
   }
+  if (!call.lineUserId && deps.relay) return (await probeRelayLine(deps, call.orgId))?.capabilities ?? [];
   return [];
 }
 
@@ -301,7 +432,7 @@ async function capabilitiesForCall(
 async function resolveCallEngine(deps: PhoneDeps, orgId: string, line: ResolvedLine): Promise<PhoneEngine> {
   const chosen = await phoneEngineOf(deps, orgId);
   if (line.engines.includes(chosen)) return chosen;
-  if (line.source === "house" && line.engines.includes("qwen") && deps.media) return "qwen";
+  if (line.source === "house" && line.engines.includes("qwen") && (deps.media || line.via === "relay")) return "qwen";
   return chosen;
 }
 
@@ -310,20 +441,21 @@ export async function phoneLineView(deps: PhoneDeps, userId: string, orgId: stri
   if (!membership) throw new ForbiddenError();
   const [ownerLine] = await linesFor(deps, orgId, userId);
   const [mine] = await deps.db.select().from(schema.phoneLines).where(eq(schema.phoneLines.userId, userId));
-  const house = !ownerLine && deps.houseLine ? await probeHouseLine(deps) : null;
+  const relayed = !ownerLine && !deps.houseLine ? await relayLine(deps, orgId) : null;
+  const house = !ownerLine && deps.houseLine ? await probeHouseLine(deps) : relayed;
   const source: PhoneLineSource = ownerLine ? "owner" : house ? "house" : "none";
   const rawEngines = ownerLine ? ownerLine.engines : house ? house.engines : ["gpt-live"];
   const engines = rawEngines.filter(isEngine);
   const capabilities = ownerLine ? ownerLine.capabilities.filter(isCapability) : house ? house.capabilities : [];
   const chosenEngine = await phoneEngineOf(deps, orgId);
   const engine =
-    source === "house" && !engines.includes(chosenEngine) && engines.includes("qwen") && deps.media
+    source === "house" && !engines.includes(chosenEngine) && engines.includes("qwen") && (deps.media || relayed)
       ? "qwen"
       : chosenEngine;
   return {
     state: source === "none" ? "off" : "ok",
     source,
-    hasHouseLine: Boolean(deps.houseLine),
+    hasHouseLine: Boolean(deps.houseLine || relayed),
     capabilities,
     fromNumber: ownerLine?.fromNumber ?? house?.fromNumber ?? "",
     mine: mine ? { url: mine.url, fromNumber: mine.fromNumber, hint: mine.tokenHint } : null,
@@ -353,13 +485,7 @@ async function checkLine(deps: PhoneDeps, url: string, token: string) {
     ? ((await res.json().catch(() => null)) as { from?: unknown; engines?: unknown; capabilities?: unknown } | null)
     : null;
   if (!body) throw new ValidationError("Couldn't reach the calling service at that address", "phone.unreachable");
-  const engines = Array.isArray(body.engines) ? body.engines.filter(isEngine) : [];
-  const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter(isCapability) : [];
-  return {
-    fromNumber: typeof body.from === "string" ? body.from.slice(0, 20) : "",
-    engines: engines.length ? engines : (["gpt-live"] as PhoneEngine[]),
-    capabilities,
-  };
+  return lineInfoOf(body);
 }
 
 /** The voice the workspace's calls go out with. */
@@ -412,7 +538,11 @@ export async function setPhoneEngine(deps: PhoneDeps, userId: string, orgId: str
   const membership = await getMembership(deps.db, userId, orgId);
   if (!can(membership, "configure")) throw new ForbiddenError();
   if (!isEngine(engine)) throw new ValidationError("Unknown voice", "phone.engine_unknown");
-  if (engine === "qwen" && !deps.media)
+  if (
+    engine === "qwen" &&
+    !deps.media &&
+    !(deps.relay && !deps.houseLine && (await deps.relay.served().catch(() => false)))
+  )
     throw new ValidationError("The house voice needs credits, which this server doesn't have", "phone.no_credits");
   await deps.db
     .insert(schema.organizationSettings)
@@ -564,21 +694,24 @@ export async function startPhoneCallerIdVerification(
     );
 
   const secret = randomBytes(24).toString("hex");
+  const relayed = line.via === "relay";
+  // Through the relay, the calling service reports there and the workers read it (`pollRelayPhoneCalls`).
   const report = `${deps.publicUrl.replace(/\/+$/, "")}/api/webhooks/phone-verify/${userId}/${secret}`;
-  const res = await (deps.fetch ?? fetch)(`${line.url}/caller-id/verify`, {
+  const res = await lineFetch(deps, line, "/caller-id/verify", {
     method: "POST",
-    headers: { Authorization: `Bearer ${line.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ number, report }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
+    body: relayed ? { number } : { number, report },
+    timeoutMs: 15_000,
+  });
   const answer = (await res?.json().catch(() => null)) as {
+    id?: unknown;
     code?: unknown;
     expiresInSeconds?: unknown;
     error?: unknown;
   } | null;
-  if (!res?.ok || typeof answer?.code !== "string" || !answer.code.trim()) {
-    const why = typeof answer?.error === "string" ? `: ${answer.error.slice(0, 200)}` : "";
-    throw new ValidationError(`Couldn't start phone verification${why}`, "phone.verify_failed");
+  const relayId = relayed && typeof answer?.id === "string" && UUID.test(answer.id) ? answer.id : null;
+  if (!res?.ok || typeof answer?.code !== "string" || !answer.code.trim() || (relayed && !relayId)) {
+    const words = refusalWords(answer);
+    throw new ValidationError(`Couldn't start phone verification${words ? `: ${words}` : ""}`, "phone.verify_failed");
   }
 
   const code = answer.code.trim().slice(0, 16);
@@ -603,6 +736,8 @@ export async function startPhoneCallerIdVerification(
     verifyCode: code,
     verifyHookHash: hash(secret),
     verifyExpiresAt: expiresAt,
+    verifyRelayId: relayId,
+    verifyRelayOrg: relayId ? orgId : null,
     updatedAt: current,
   };
   await deps.db
@@ -641,7 +776,18 @@ export async function handlePhoneVerifyReport(
   ) {
     return false;
   }
+  return applyPhoneVerifyReport(deps, row, payload);
+}
 
+/** A pending check's outcome, from the calling service's report or the relay's answer (`pollRelayPhoneCalls`). */
+async function applyPhoneVerifyReport(
+  deps: Pick<PhoneDeps, "db" | "pubsub" | "now">,
+  row: typeof schema.personPhones.$inferSelect,
+  payload: { status?: unknown },
+) {
+  const userId = row.userId;
+  const current = now(deps);
+  if (!row.verifyHookHash) return false;
   // Success replaces the verified number; a failure clears only the pending check, keeping what was verified before.
   const verified = payload.status === "verified";
   const [updated] = await deps.db
@@ -652,6 +798,8 @@ export async function handlePhoneVerifyReport(
       verifyCode: null,
       verifyHookHash: null,
       verifyExpiresAt: null,
+      verifyRelayId: null,
+      verifyRelayOrg: null,
       updatedAt: current,
     })
     .where(and(eq(schema.personPhones.userId, userId), eq(schema.personPhones.verifyHookHash, row.verifyHookHash)))
@@ -717,7 +865,23 @@ export async function placePhoneCall(
   // The call's own id, known before its row is written: what the wallet holds for it goes by it.
   const id = randomUUID();
   let held = false;
-  if (engine === "qwen" || line.source === "house") {
+  if (line.via === "relay") {
+    // The relay sizes, holds and charges the call against the workspace's wallet; here only whether it can pay now.
+    const ready = deps.relay ? await deps.relay.ready(input.orgId).catch(() => "unavailable" as const) : "unavailable";
+    if (ready === "empty")
+      return {
+        ok: false,
+        reason: "no_credits",
+        message:
+          "Not enough credits for a call in the workspace's Doug Wallet. Tell the person to add credits in the Doug Wallet.",
+      };
+    if (ready !== "ready")
+      return {
+        ok: false,
+        reason: "no_wallet",
+        message: "The credits wallet didn't answer: the call can't go out now.",
+      };
+  } else if (engine === "qwen" || line.source === "house") {
     const credits = await callCredits(deps, input.orgId, engine);
     const noWallet = {
       ok: false as const,
@@ -806,24 +970,30 @@ export async function placePhoneCall(
       to: input.to,
       brief: input.brief,
       hookHash: hash(secret),
+      // The relay's events are read from it, by number (`pollRelayPhoneCalls`).
+      ...(line.via === "relay" ? { relayEventSeq: 0 } : {}),
     })
     .catch(letGoAndThrow);
-  const res = await (deps.fetch ?? fetch)(`${line.url}/call`, {
+  const res = await lineFetch(deps, line, "/call", {
     method: "POST",
-    headers: { Authorization: `Bearer ${line.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: {
       to: input.to,
       ...(customFrom ? { from: customFrom } : {}),
       about: input.brief,
       ...(input.name ? { name: input.name } : {}),
       agent: { name: agent.name, role: agent.role },
       engine,
-      ...(maxSeconds !== null ? { maxSeconds } : {}),
-      events: `${basePublic}/api/webhooks/phone-call/${id}/${secret}/event`,
-      report: `${basePublic}/api/webhooks/phone-call/${id}/${secret}`,
-    }),
-    signal: AbortSignal.timeout(20_000),
-  }).catch(() => null);
+      // The relay decides the call's limit and gets its reports itself.
+      ...(line.via === "relay"
+        ? {}
+        : {
+            ...(maxSeconds !== null ? { maxSeconds } : {}),
+            events: `${basePublic}/api/webhooks/phone-call/${id}/${secret}/event`,
+            report: `${basePublic}/api/webhooks/phone-call/${id}/${secret}`,
+          }),
+    },
+    timeoutMs: 20_000,
+  });
   const answer = (await res?.json().catch(() => null)) as { sid?: unknown; from?: unknown; error?: unknown } | null;
   if (!res?.ok) {
     await letGo();
@@ -831,8 +1001,21 @@ export async function placePhoneCall(
       .update(schema.phoneCalls)
       .set({ status: "failed", endedAt: now(deps) })
       .where(eq(schema.phoneCalls.id, id));
-    const why = typeof answer?.error === "string" ? `: ${answer.error.slice(0, 200)}` : "";
-    return { ok: false, reason: "failed", message: `The call didn't go out${why}.` };
+    if (line.via === "relay" && res?.status === 402)
+      return {
+        ok: false,
+        reason: "no_credits",
+        message:
+          "Not enough credits for a call in the workspace's Doug Wallet. Tell the person to add credits in the Doug Wallet.",
+      };
+    if (line.via === "relay" && (res?.status === 503 || !res))
+      return {
+        ok: false,
+        reason: "no_wallet",
+        message: "The credits wallet didn't answer: the call can't go out now.",
+      };
+    const words = refusalWords(answer);
+    return { ok: false, reason: "failed", message: `The call didn't go out${words ? `: ${words}` : ""}.` };
   }
   const returnedFrom = typeof answer?.from === "string" && answer.from.trim() ? answer.from.trim().slice(0, 20) : null;
   await deps.db
@@ -990,6 +1173,8 @@ export async function saveMyPhoneNumber(deps: Pick<PhoneDeps, "db" | "now">, use
               verifyCode: null,
               verifyHookHash: null,
               verifyExpiresAt: null,
+              verifyRelayId: null,
+              verifyRelayOrg: null,
             }
           : {}),
         updatedAt: current,
@@ -1251,15 +1436,13 @@ export async function endPhoneCall(
   if (call.providerCallId) {
     const line = await openCallLine(deps, call);
     if (!line) throw new ValidationError("This workspace has no phone line now", "phone.no_line");
-    const res = await (deps.fetch ?? fetch)(`${line.url}/call/${encodeURIComponent(call.providerCallId)}/end`, {
+    const res = await lineFetch(deps, line, `/call/${encodeURIComponent(call.providerCallId)}/end`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${line.token}` },
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
+      timeoutMs: 10_000,
+    });
     if (!res?.ok) {
-      const answer = (await res?.json().catch(() => null)) as { error?: unknown } | null;
-      const why = typeof answer?.error === "string" ? `: ${answer.error.slice(0, 200)}` : "";
-      throw new ValidationError(`Couldn't hang up the call${why}`, "phone.failed");
+      const words = refusalWords(await res?.json().catch(() => null));
+      throw new ValidationError(`Couldn't hang up the call${words ? `: ${words}` : ""}`, "phone.failed");
     }
     const answer = (await res.json().catch(() => null)) as { ended?: unknown } | null;
     if (answer?.ended === true) immediateEnd = true;
@@ -1338,12 +1521,11 @@ export async function takeOverPhoneCall(
     if (!bridgeTo) throw new ValidationError("Your number is needed once", "phone.number_needed");
   }
 
-  const res = await (deps.fetch ?? fetch)(`${line.url}/call/${encodeURIComponent(call.providerCallId)}/takeover`, {
+  const res = await lineFetch(deps, line, `/call/${encodeURIComponent(call.providerCallId)}/takeover`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${line.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(mode === "relay" ? { mode: "relay", sampleRate } : { mode: "phone", to: bridgeTo }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
+    body: mode === "relay" ? { mode: "relay", sampleRate } : { mode: "phone", to: bridgeTo },
+    timeoutMs: 15_000,
+  });
   const answer = (await res?.json().catch(() => null)) as {
     wsUrl?: unknown;
     sampleRate?: unknown;
@@ -1351,8 +1533,8 @@ export async function takeOverPhoneCall(
     error?: unknown;
   } | null;
   if (!res?.ok) {
-    const why = typeof answer?.error === "string" ? `: ${answer.error.slice(0, 200)}` : "";
-    throw new ValidationError(`Couldn't take over the call${why}`, "phone.failed");
+    const words = refusalWords(answer);
+    throw new ValidationError(`Couldn't take over the call${words ? `: ${words}` : ""}`, "phone.failed");
   }
 
   let relay: { upstreamUrl: string; upstreamToken: string; sampleRate: number } | null = null;
@@ -1364,7 +1546,15 @@ export async function takeOverPhoneCall(
       typeof answer?.sampleRate === "number" && answer.sampleRate >= 8000 && answer.sampleRate <= 48000
         ? Math.round(answer.sampleRate)
         : sampleRate;
-    const upstreamToken = typeof answer?.token === "string" && answer.token.trim() ? answer.token.trim() : line.token;
+    // Through the relay, the audio goes to the relay's own socket, with the one-use ticket it gave for it.
+    const upstreamToken =
+      typeof answer?.token === "string" && answer.token.trim()
+        ? answer.token.trim()
+        : line.via === "relay"
+          ? ""
+          : line.token;
+    if (!upstreamToken)
+      throw new ValidationError("The calling service didn't return a valid audio stream address", "phone.failed");
     relay = { upstreamUrl, upstreamToken, sampleRate: negotiatedRate };
   }
 
@@ -1459,11 +1649,20 @@ export async function handlePhoneCallEvent(
   secret: string,
   event: PhoneCallEventPayload,
 ) {
-  const secretHash = hash(secret);
+  return applyPhoneCallEvent(deps, callId, event, hash(secret));
+}
+
+/** One live event on a call: checked against its address's secret (`secretHash`), or read from the relay (null). */
+async function applyPhoneCallEvent(
+  deps: PhoneDeps,
+  callId: string,
+  event: PhoneCallEventPayload,
+  secretHash: string | null,
+) {
   const current = now(deps);
   const updated = await deps.db.transaction(async (tx) => {
     const [call] = await tx.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, callId)).for("update");
-    if (!call || call.hookHash !== secretHash || call.endedAt) return null;
+    if (!call || (secretHash !== null && call.hookHash !== secretHash) || call.endedAt) return null;
 
     let nextStatus = call.status;
     let nextAnsweredAt = call.answeredAt;
@@ -1519,6 +1718,36 @@ async function fetchAndStoreRecording(
   if (!recording || !deps.blobs || !call.providerCallId) return null;
   const line = await openCallLine(deps, call);
   if (!line) return null;
+  const res =
+    line.via === "relay"
+      ? // The relay reads the recording at the calling service and hands over its bytes.
+        await lineFetch(deps, line, `/call/${encodeURIComponent(call.providerCallId)}/recording`, { timeoutMs: 30_000 })
+      : await fetchLineRecording(deps, line, call, recording);
+  if (!res?.ok) return null;
+
+  const declaredLen = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLen) && declaredLen > PHONE_RECORDING_MAX_BYTES) return null;
+  const contentType = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const ext = RECORDING_MIME_EXT[contentType];
+  if (!ext) return null;
+
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > PHONE_RECORDING_MAX_BYTES) return null;
+
+  const place = await deps.blobs.forOrg(call.orgId);
+  const blobKey = `${place.prefix}phone-calls/${call.id}${ext}`;
+  await place.store.put(blobKey, bytes, { contentType });
+  return { blobKey, storageConfigId: place.storageConfigId, mime: contentType };
+}
+
+/** A recording at a calling service's own address: the report's path on its origin, or the call's default one. */
+async function fetchLineRecording(
+  deps: PhoneDeps,
+  line: ResolvedLine,
+  call: typeof schema.phoneCalls.$inferSelect,
+  recording: unknown,
+) {
+  if (!call.providerCallId) return null;
   const lineUrl = new URL(line.url);
   let targetUrl: string;
   if (
@@ -1538,26 +1767,11 @@ async function fetchAndStoreRecording(
     targetUrl = `${line.url}/call/${encodeURIComponent(call.providerCallId)}/recording`;
   }
 
-  const res = await (deps.fetch ?? fetch)(targetUrl, {
+  return (deps.fetch ?? fetch)(targetUrl, {
     headers: { Authorization: `Bearer ${line.token}` },
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
-  if (!res?.ok) return null;
-
-  const declaredLen = Number(res.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declaredLen) && declaredLen > PHONE_RECORDING_MAX_BYTES) return null;
-  const contentType = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  const ext = RECORDING_MIME_EXT[contentType];
-  if (!ext) return null;
-
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength === 0 || bytes.byteLength > PHONE_RECORDING_MAX_BYTES) return null;
-
-  const place = await deps.blobs.forOrg(call.orgId);
-  const blobKey = `${place.prefix}phone-calls/${call.id}${ext}`;
-  await place.store.put(blobKey, bytes, { contentType });
-  return { blobKey, storageConfigId: place.storageConfigId, mime: contentType };
 }
 
 /**
@@ -1566,8 +1780,26 @@ async function fetchAndStoreRecording(
  * (for the agent alone), which wakes it to tell the people there. Unknown or spent addresses: false.
  */
 export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, secret: string, report: PhoneCallReport) {
+  return applyPhoneCallReport(deps, callId, report, hash(secret));
+}
+
+/**
+ * A call's final report: checked against its address's secret (`secretHash`), or read from the relay (null), which
+ * charged the call itself and says what it cost (`report.credits`).
+ */
+async function applyPhoneCallReport(
+  deps: PhoneDeps,
+  callId: string,
+  report: PhoneCallReport & { credits?: unknown },
+  secretHash: string | null,
+) {
   const [call] = await deps.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, callId));
-  if (!call || call.hookHash !== hash(secret) || call.endedAt) return false;
+  if (!call || (secretHash !== null && call.hookHash !== secretHash) || call.endedAt) return false;
+  const fromRelay = secretHash === null;
+  const relayCredits =
+    fromRelay && typeof report.credits === "number" && Number.isFinite(report.credits)
+      ? Math.max(0, Math.round(report.credits))
+      : null;
   const incomingLines = linesOf(report.lines);
   const lines = incomingLines.length > 0 ? incomingLines : call.lines;
   const seconds =
@@ -1577,8 +1809,20 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
   const answered = report.status !== "failed" && (lines.some((l) => l.who === "person") || Boolean(call.answeredAt));
   const [ended] = await deps.db
     .update(schema.phoneCalls)
-    .set({ status: answered ? "ended" : "failed", seconds, lines, endedAt: now(deps) })
-    .where(and(eq(schema.phoneCalls.id, callId), eq(schema.phoneCalls.hookHash, call.hookHash)))
+    .set({
+      status: answered ? "ended" : "failed",
+      seconds,
+      lines,
+      endedAt: now(deps),
+      ...(relayCredits !== null ? { credits: relayCredits } : {}),
+    })
+    .where(
+      and(
+        eq(schema.phoneCalls.id, callId),
+        eq(schema.phoneCalls.hookHash, call.hookHash),
+        isNull(schema.phoneCalls.endedAt),
+      ),
+    )
     .returning();
   if (!ended) return false;
 
@@ -1611,8 +1855,9 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
     await deps.charges?.takeHold(call.id, charged.credits).catch(() => {});
     deps.charges?.noteBalance(call.orgId, charged.balance, { asked, includes: [call.id] });
   };
-  // The house voice is charged by the second from the workspace's credits, once (the call's id is the key).
-  if (call.engine === "qwen" && deps.media && seconds !== null && seconds > 0) {
+  // The house voice is charged by the second from the workspace's credits, once (the call's id is the key). A call
+  // through the relay was charged there.
+  if (!fromRelay && call.engine === "qwen" && deps.media && seconds !== null && seconds > 0) {
     try {
       const asked = Date.now();
       const charged = await deps.media.chargeCall(call.orgId, { idempotencyKey: call.id, engine: "qwen", seconds });
@@ -1626,7 +1871,7 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
     }
   }
   // GPT-Live on the server's own line (no owner's line) runs on the server's key: a metered `gpt-live` charge, once.
-  if (call.engine === "gpt-live" && !call.lineUserId && deps.media && seconds !== null && seconds > 0) {
+  if (!fromRelay && call.engine === "gpt-live" && !call.lineUserId && deps.media && seconds !== null && seconds > 0) {
     try {
       const asked = Date.now();
       const charged = await deps.media.chargeUsage(call.orgId, {
@@ -1644,7 +1889,7 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
       deps.log?.warn("phone call not charged", { callId: call.id, error: String(error) });
     }
   }
-  if (!taken) await deps.charges?.release(call.id).catch(() => {});
+  if (!taken && !fromRelay) await deps.charges?.release(call.id).catch(() => {});
 
   const capabilities = await capabilitiesForCall(deps, finalRow);
   await publishPhoneCall(deps.pubsub, finalRow.channelId, toPhoneCallView(finalRow, capabilities));
@@ -1677,4 +1922,150 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
   );
   await publishDelivery(deps.pubsub, delivered);
   return true;
+}
+
+// ─── Calls on the relay's house line ─────────────────────────────────────────
+
+/** How long a call through the relay is followed with no answer from it before it reads as failed. */
+const RELAY_CALL_GIVE_UP_MS = 2 * 3600_000 + CALL_HOLD_SLACK_SECONDS * 1000;
+/** Calls and checks read in one pass. */
+const RELAY_POLL_BATCH = 20;
+
+/** Whether the relay's 404 says it doesn't know what was asked (`not_found`), not that it serves no line now. */
+async function unknownToRelay(res: Response) {
+  const body = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+  return body?.error?.code === "not_found";
+}
+
+interface RelayEvent {
+  seq: number;
+  kind: string;
+  payload: unknown;
+}
+
+/**
+ * What the calling service reported to the relay since the last pass, for the calls this server placed on the relay's
+ * house line and the numbers being verified there (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): each
+ * relay event applied as the calling service's own report would be (`applyPhoneCallEvent`, `applyPhoneCallReport`,
+ * `applyPhoneVerifyReport`), once (a call's `relay_event_seq` is claimed before its event is applied). Run every two
+ * seconds by the workers; with nothing under way it is one indexed query and no request. Returns the events applied.
+ */
+export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number> {
+  const relay = deps.relay;
+  if (!relay) return 0;
+  const [busy] = await deps.db
+    .select({ id: schema.phoneCalls.id })
+    .from(schema.phoneCalls)
+    .where(and(isNotNull(schema.phoneCalls.relayEventSeq), isNull(schema.phoneCalls.endedAt)))
+    .limit(1);
+  const [checking] = busy
+    ? [null]
+    : await deps.db
+        .select({ userId: schema.personPhones.userId })
+        .from(schema.personPhones)
+        .where(isNotNull(schema.personPhones.verifyRelayId))
+        .limit(1);
+  if (!busy && !checking) return 0;
+
+  let applied = 0;
+  const current = now(deps);
+  const live = await deps.db
+    .select()
+    .from(schema.phoneCalls)
+    .where(and(isNotNull(schema.phoneCalls.relayEventSeq), isNull(schema.phoneCalls.endedAt)))
+    .orderBy(asc(schema.phoneCalls.createdAt))
+    .limit(RELAY_POLL_BATCH);
+  for (const call of live) {
+    if (!call.providerCallId) {
+      // The relay never answered its placing: nothing to follow past the give-up time.
+      if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      continue;
+    }
+    const after = call.relayEventSeq ?? 0;
+    const res = await relay
+      .request(call.orgId, `phone/calls/${encodeURIComponent(call.providerCallId)}/events?after=${after}`, {
+        method: "GET",
+        timeoutMs: 10_000,
+      })
+      .catch(() => null);
+    if (res?.status === 404) {
+      // The relay forgot it, or never had it: it can't end any other way. (A relay that stopped serving its line says
+      // `phone_call_unavailable`, and the call is asked about again until the give-up time.)
+      if (await unknownToRelay(res)) await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      else if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      continue;
+    }
+    const body = res?.ok ? ((await res.json().catch(() => null)) as { events?: unknown } | null) : null;
+    if (!body) {
+      if (res && !res.ok) await res.body?.cancel().catch(() => undefined);
+      if (current.getTime() - call.createdAt.getTime() > RELAY_CALL_GIVE_UP_MS)
+        await applyPhoneCallReport(deps, call.id, { status: "failed" }, null);
+      continue;
+    }
+    const events = (Array.isArray(body.events) ? body.events : [])
+      .filter(
+        (e): e is RelayEvent => typeof (e as RelayEvent)?.seq === "number" && Number.isInteger((e as RelayEvent).seq),
+      )
+      .sort((a, b) => a.seq - b.seq);
+    let at = after;
+    for (const event of events) {
+      if (event.seq <= at) continue;
+      // Claimed first: another replica or a pass that overlapped this one never applies it again.
+      const [claimed] = await deps.db
+        .update(schema.phoneCalls)
+        .set({ relayEventSeq: event.seq })
+        .where(and(eq(schema.phoneCalls.id, call.id), eq(schema.phoneCalls.relayEventSeq, at)))
+        .returning({ id: schema.phoneCalls.id });
+      if (!claimed) break;
+      at = event.seq;
+      const payload = (event.payload ?? {}) as Record<string, unknown>;
+      try {
+        if (event.kind === "report") await applyPhoneCallReport(deps, call.id, payload, null);
+        else await applyPhoneCallEvent(deps, call.id, payload, null);
+        applied++;
+      } catch (error) {
+        deps.log?.warn("phone call relay event not applied", { callId: call.id, error: String(error) });
+      }
+      if (event.kind === "report") break;
+    }
+  }
+
+  const pending = await deps.db
+    .select()
+    .from(schema.personPhones)
+    .where(isNotNull(schema.personPhones.verifyRelayId))
+    .limit(RELAY_POLL_BATCH);
+  for (const row of pending) {
+    const clear = () =>
+      deps.db
+        .update(schema.personPhones)
+        .set({ verifyRelayId: null, verifyRelayOrg: null })
+        .where(
+          and(
+            eq(schema.personPhones.userId, row.userId),
+            eq(schema.personPhones.verifyRelayId, row.verifyRelayId as string),
+          ),
+        );
+    // A check past its time, or one whose row lost its pending code, is no longer asked about.
+    if (!row.verifyHookHash || !row.verifyRelayOrg || !row.verifyExpiresAt || row.verifyExpiresAt <= current) {
+      await clear();
+      continue;
+    }
+    const res = await relay
+      .request(row.verifyRelayOrg, `phone/caller-id/verify/${encodeURIComponent(row.verifyRelayId as string)}`, {
+        method: "GET",
+        timeoutMs: 10_000,
+      })
+      .catch(() => null);
+    if (res?.status === 404) {
+      if (await unknownToRelay(res)) await clear();
+      continue;
+    }
+    const body = res?.ok ? ((await res.json().catch(() => null)) as { status?: unknown } | null) : null;
+    if (!body || (body.status !== "verified" && body.status !== "failed")) continue;
+    if (await applyPhoneVerifyReport(deps, row, { status: body.status })) applied++;
+  }
+  return applied;
 }
