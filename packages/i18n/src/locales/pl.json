@@ -161,7 +161,7 @@
       "closedNoSignUp": "Ta aplikacja nie zakłada kont na {{server}}. Na własnym serwerze DougBot jest darmowy.",
       "ownServer": "Zaloguj na mój serwer",
       "getServer": "Postaw własny za darmo",
-      "closedRefused": "Ten adres e-mail nie ma tu jeszcze konta. Poproś o zaproszenie kogoś, kto już używa z tobą DougBota.",
+      "closedRefused": "Ten e-mail nie ma jeszcze tu konta. Jeśli twój DougBot jest pod innym adresem, zaloguj się tam. Jeśli nie, poproś o zaproszenie kogoś, kto już używa z tobą DougBota.",
       "expired": "To zaproszenie wygasło.",
       "expiredLead": "Poproś o nowe pod adresem {{email}}.",
       "expiredLeadAsk": "Poproś o nowe osobę, która cię zaprosiła.",

@@ -438,7 +438,7 @@
     "value": "Set up my own, free"
   },
   "auth.flow.closedRefused": {
-    "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
+    "value": "This email has no account here yet. If your DougBot is at another address, sign in there. If not, ask someone who already uses DougBot with you for an invitation."
   },
   "auth.flow.expired": {
     "value": "This invitation expired."

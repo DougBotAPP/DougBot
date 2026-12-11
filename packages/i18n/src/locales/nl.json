@@ -155,7 +155,7 @@
       "closedNoSignUp": "Deze app maakt geen accounts aan op {{server}}. Op je eigen server is DougBot gratis.",
       "ownServer": "Inloggen op mijn server",
       "getServer": "De mijne gratis installeren",
-      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
+      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan iemand die DougBot al met je gebruikt om een uitnodiging.",
       "expired": "Deze uitnodiging is verlopen.",
       "expiredLead": "Vraag een nieuwe aan via {{email}}.",
       "expiredLeadAsk": "Vraag wie je uitnodigde om een nieuwe.",

@@ -639,6 +639,8 @@ const PLAIN_LINE = new Set([
   // Worded in `apps/web/src/components/marketplace/words.ts`.
   "marketplace.not_installed",
   "marketplace.share_gone",
+  // An item's page says it is gone in its own words (`PublicMarketplaceItemPage`).
+  "marketplace.item_gone",
   "marketplace.share_kind",
   "marketplace.source_missing",
   "meeting.active_limit",

@@ -174,7 +174,7 @@ export const enBoot = {
       getServer: "Set up my own, free",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
       closedRefused:
-        "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation.",
+        "This email has no account here yet. If your DougBot is at another address, sign in there. If not, ask someone who already uses DougBot with you for an invitation.",
       expired: "This invitation expired.",
       expiredLead: "Ask for a new one at {{email}}.",
       expiredLeadAsk: "Ask whoever invited you for a new one.",

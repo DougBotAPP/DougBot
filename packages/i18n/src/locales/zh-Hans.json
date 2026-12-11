@@ -152,7 +152,7 @@
       "closedNoSignUp": "此应用不在 {{server}} 上创建账号。在你自己的服务器上，DougBot 免费。",
       "ownServer": "登录我的服务器",
       "getServer": "免费安装我自己的",
-      "closedRefused": "这个邮箱在这里还没有账号。请已经和你一起使用 DougBot 的人邀请你。",
+      "closedRefused": "这个邮箱在这里还没有账号。如果你的 DougBot 在另一个地址，请在那里登录。如果不是，请向已经和你一起使用 DougBot 的人要一个邀请。",
       "expired": "这个邀请已过期。",
       "expiredLead": "请向 {{email}} 索取新邀请。",
       "expiredLeadAsk": "请向邀请你的人索取新邀请。",
