@@ -276,7 +276,10 @@ if (args[0] === "acp" && !args.includes("--login")) {
       return finish({ stopReason: "end_turn" });
     }
     if (text.includes("INDIVIDUAL_QUOTA")) {
-      say(sid, "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 81h51m46s.");
+      say(
+        sid,
+        "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 81h51m46s.",
+      );
       return finish({ stopReason: "end_turn" });
     }
     if (text.includes("QUOTA_CHUNK")) {
