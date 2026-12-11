@@ -302,3 +302,8 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   this one, whose panel starts the session with the message (QA mode kept) and gets its own colour; "Voltar à sessão
   em andamento" drops the draft. With the agent idle, "Nova sessão" still starts here (`openDraft`, `sendDraft` in
   `panel.ts`).
+- **The Doug on the tab (after the first person's use).** Chrome draws nothing of an extension's in the tab strip (a
+  group has only a name and one of nine colours), so the page's own icon says it: while an agent has a tab, the page
+  status script puts the site's icons aside and shows the DougBot logo, with a green dot while it waits on the person,
+  and puts them back as they were when the agent lets go (`showDougIcon`, `restoreSiteIcons` in
+  `content/page-status.ts`). While a page loads Chrome shows its own spinner there instead.

@@ -87,3 +87,11 @@ body limits (`apps/server/src/http/body-limit.ts`) remain unchanged.
   one turn.
 - No new Chrome Web Store permissions or database migrations are introduced.
 - Future phases can extend `browser.inspect` to browser profile views or add keyboard shortcuts to enter annotation mode.
+
+## Addendum 2026-12-11: DougBot's look
+
+The overlay wears DougBot's identity, as its notch on a page an agent works on (`content/page-status.ts`): the bar
+is that notch, always dark, with the DougBot logo where it starts (passed in as `logoSvg`, since the injected
+function carries nothing of the extension's); what is hovered and marked is outlined in DougBot's green, the
+numbered badges are green with dark numbers, the primary buttons are the green gradient and the note card is dark.
+It no longer follows the page's light or dark scheme, as the notch never does.

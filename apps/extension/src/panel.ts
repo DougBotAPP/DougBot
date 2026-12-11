@@ -1,4 +1,5 @@
 import { kitSvg, stillFaceSpec } from "../../../packages/ui/src/brand/bot-still";
+import { DOUG_LOGO_SVG } from "../../../packages/ui/src/brand/doug-logo.gen";
 import { botDoAgente } from "../../../packages/ui/src/brand/dougbot-time";
 import { markOf, PROVIDER_MARKS } from "../../../packages/ui/src/brand/marks";
 import { callOf, createAgents } from "./agents";
@@ -2518,7 +2519,7 @@ async function toggleMarking() {
       target: { tabId: tabId as number },
       world: "ISOLATED",
       func: installAnnotator,
-      args: [{ maxPins: PAGE_MAX.maxAnnotations, labels: annotatorLabels() }],
+      args: [{ maxPins: PAGE_MAX.maxAnnotations, labels: annotatorLabels(), logoSvg: DOUG_LOGO_SVG }],
     });
   try {
     await run();

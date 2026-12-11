@@ -410,6 +410,7 @@ type PageStatusPayload =
       return;
     }
     currentMode = "working";
+    showDougIcon(false);
     ensureMounted();
     setVignetteTone("working");
     evictForeignFrames();
@@ -429,6 +430,7 @@ type PageStatusPayload =
 
   function renderApproval(agentName: string, label: string, approveText: string, declineText: string) {
     currentMode = "approval";
+    showDougIcon(true);
     restoreForeignFrames();
     ensureMounted();
     setVignetteTone("approval");
@@ -451,7 +453,64 @@ type PageStatusPayload =
     mountNotch(notch);
   }
 
+  // ── The tab's own icon: the Doug while an agent has this tab, with a dot while it waits on the person ──────────────
+  // Chrome lets an extension draw nothing in the tab strip (a group has only a name and one of nine colours), so the
+  // page's icon says it (docs/adr/doug-0079-person-browser.md). The site's icons are put aside and come back as they
+  // were; one the site adds meanwhile waits with them.
+  const siteIcons: { link: HTMLLinkElement; parent: Node; next: Node | null }[] = [];
+  let dougIcon: HTMLLinkElement | null = null;
+  let iconWatch: MutationObserver | null = null;
+
+  function dougIconHref(waiting: boolean): string {
+    const logo = DOUG_LOGO_SVG.replace(/ width="\d+" height="\d+"/, ' width="64" height="64"');
+    const dot = waiting
+      ? '<circle cx="46" cy="18" r="18" fill="#0a0a0a"/><circle cx="46" cy="18" r="11" fill="#c5ff52"/>'
+      : "";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">${logo}${dot}</svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+
+  function putSiteIconsAside() {
+    for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel~="icon" i]')) {
+      if (link === dougIcon || !link.parentNode) continue;
+      siteIcons.push({ link, parent: link.parentNode, next: link.nextSibling });
+      link.remove();
+    }
+  }
+
+  function showDougIcon(waiting: boolean) {
+    const head = document.head;
+    if (!head) return;
+    if (!dougIcon) {
+      putSiteIconsAside();
+      dougIcon = document.createElement("link");
+      dougIcon.rel = "icon";
+      dougIcon.type = "image/svg+xml";
+      iconWatch = new MutationObserver(() => {
+        putSiteIconsAside();
+        if (dougIcon && !dougIcon.isConnected) document.head?.appendChild(dougIcon);
+      });
+      iconWatch.observe(head, { childList: true });
+    }
+    const href = dougIconHref(waiting);
+    if (dougIcon.getAttribute("href") !== href) dougIcon.setAttribute("href", href);
+    if (!dougIcon.isConnected) head.appendChild(dougIcon);
+  }
+
+  function restoreSiteIcons() {
+    iconWatch?.disconnect();
+    iconWatch = null;
+    if (!dougIcon) return;
+    dougIcon.remove();
+    dougIcon = null;
+    for (const { link, parent, next } of siteIcons.splice(0)) {
+      if (next && next.parentNode === parent) parent.insertBefore(link, next);
+      else parent.appendChild(link);
+    }
+  }
+
   function unmount() {
+    restoreSiteIcons();
     currentMode = "idle";
     restoreForeignFrames();
     observer?.disconnect();
