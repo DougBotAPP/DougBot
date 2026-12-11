@@ -787,3 +787,235 @@ body[data-window="pointer"] {
     transform: translateY(-3px);
   }
 }
+
+@keyframes pt-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
+  }
+}
+
+/* Multi-pin numbered boxes (#1, #2, #3) */
+.pt-pin-box {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 12px;
+  border: 2px solid var(--pt-accent-hi);
+  background: rgba(34, 197, 94, 0.08);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 6px 20px rgba(22, 163, 74, 0.16);
+  z-index: 8;
+}
+
+.pt-pin-badge {
+  position: absolute;
+  top: -11px;
+  left: -10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 2px 8px rgba(22, 163, 74, 0.42),
+    0 0 0 2px #ffffff;
+}
+
+/* Multi-pin frosted strip above the composer pill */
+.pt-pins-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding-left: 4px;
+}
+
+.pt-pin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 215px;
+  height: 26px;
+  padding: 0 7px 0 4px;
+  border-radius: 999px;
+  background: var(--pt-glass-solid);
+  border: 1px solid var(--pt-border);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+  backdrop-filter: blur(18px);
+  color: var(--pt-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.pt-pin-chip__num {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--pt-accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pt-pin-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Auto-picked specialist micro-tag inside agent pill */
+.pt-auto-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--pt-accent-soft);
+  color: var(--pt-accent);
+  margin-left: -1px;
+}
+
+/* Voice dictation button */
+.pt-mic-btn--rec {
+  background: rgba(22, 163, 74, 0.16);
+  color: var(--pt-accent);
+  animation: pt-pulse 1.2s ease-in-out infinite;
+}
+
+.pt-mic-btn--rec:hover {
+  background: rgba(22, 163, 74, 0.24);
+  color: var(--pt-accent);
+}
+
+.pt-rec-time {
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--pt-accent);
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+
+/* Header right actions (Notch handoff + open chat) */
+.pt-card__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pt-notch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--pt-border);
+  background: var(--pt-subtle);
+  color: var(--pt-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.pt-notch-btn:hover {
+  background: var(--pt-accent-soft);
+  border-color: rgba(22, 163, 74, 0.35);
+  color: var(--pt-accent);
+}
+
+.pt-working__notch {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--pt-accent);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 999px;
+  transition: background 120ms ease;
+}
+
+.pt-working__notch:hover {
+  background: var(--pt-accent-soft);
+}
+
+/* 1-click reply action bar (Colar no app, Criar tarefa, Copiar) */
+.pt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.pt-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--pt-border);
+  background: var(--pt-subtle);
+  color: var(--pt-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 90ms ease;
+}
+
+.pt-action-btn:hover:not(:disabled) {
+  background: var(--pt-subtle-hover);
+  color: var(--pt-text);
+}
+
+.pt-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pt-action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pt-action-btn--primary {
+  background: var(--pt-accent-soft);
+  border-color: rgba(22, 163, 74, 0.28);
+  color: var(--pt-accent);
+}
+
+.pt-action-btn--primary:hover:not(:disabled) {
+  background: rgba(22, 163, 74, 0.2);
+  color: var(--pt-accent);
+}
+
+.pt-action-btn--done {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: rgba(22, 163, 74, 0.32);
+  color: var(--pt-accent);
+}

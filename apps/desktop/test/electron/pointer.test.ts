@@ -19,6 +19,7 @@ import {
 import { cropBoxFor, physicalRectToDip, screenRefFromHit, WINDOWS_WORKER_SCRIPT } from "../../electron/main/screen-hit";
 import { sitePathAllowed } from "../../electron/main/workspaces";
 import { APP_EVENTS, APP_WINDOWS, WINDOW_COMMANDS } from "../../electron/shared/commands";
+import { suggestAgentForScreen } from "../../src/pointer/suggest-agent";
 
 afterEach(() => {
   resetPointer();
@@ -165,24 +166,80 @@ describe("floating screen pointer", () => {
     expect(stepHoldState(false, 1500, { downSince: null, visible: true, openedByHold: true, locked: true })).toBeNull();
   });
 
-  test("chatUrlFor only accepts known servers and valid IDs", () => {
+  test("chatUrlFor only accepts known servers, valid IDs, and safe org paths", () => {
     const ok = chatUrlFor(["https://dougbot.app"], "https://dougbot.app", "org-1234", "agent-5678", null);
     expect(ok?.href).toBe("https://dougbot.app/org/org-1234/dm/agent/agent-5678");
+
+    const issue = chatUrlFor(
+      ["https://dougbot.app"],
+      "https://dougbot.app",
+      "org-1234",
+      "agent-5678",
+      null,
+      "/org/org-1234/issues/42",
+    );
+    expect(issue?.href).toBe("https://dougbot.app/org/org-1234/issues/42");
+
+    // Rejects cross-org or query injection custom paths (falls back to DM URL).
+    const crossOrg = chatUrlFor(
+      ["https://dougbot.app"],
+      "https://dougbot.app",
+      "org-1234",
+      "agent-5678",
+      null,
+      "/org/other-org/issues/99",
+    );
+    expect(crossOrg?.href).toBe("https://dougbot.app/org/org-1234/dm/agent/agent-5678");
 
     expect(chatUrlFor(["https://dougbot.app"], "https://evil.example", "org-1234", "agent-5678", null)).toBeNull();
   });
 
-  test("sitePathAllowed permits pointer DM, messages, and agent-status routes only", () => {
+  test("sitePathAllowed permits pointer DM, messages, agent-status, and issues routes only", () => {
     expect(sitePathAllowed("POST", "/api/app/organizations/org-1234/dms")).toBe(true);
+    expect(sitePathAllowed("POST", "/api/app/organizations/org-1234/issues")).toBe(true);
     expect(sitePathAllowed("GET", "/api/app/organizations/org-1234/channels/ch-5678/messages")).toBe(true);
     expect(sitePathAllowed("GET", "/api/app/organizations/org-1234/agent-status")).toBe(true);
     expect(sitePathAllowed("DELETE", "/api/app/organizations/org-1234/dms")).toBe(false);
+    expect(sitePathAllowed("DELETE", "/api/app/organizations/org-1234/issues")).toBe(false);
+  });
+
+  test("suggestAgentForScreen picks the right specialist for code and creative apps", () => {
+    const team = [
+      { id: "a-doug", name: "Doug", handle: "doug", isRightHand: true },
+      { id: "a-junin", name: "Junin", handle: "junin", isRightHand: false },
+      { id: "a-chess", name: "Chess", handle: "chess", isRightHand: false },
+    ];
+    const codePick = suggestAgentForScreen(team, {
+      app: "VS Code",
+      windowTitle: "pointer.ts",
+      text: "TypeError: cannot read property",
+      rect: { x: 0, y: 0, width: 100, height: 100 },
+    });
+    expect(codePick?.agent.id).toBe("a-junin");
+
+    const designPick = suggestAgentForScreen(team, {
+      app: "Figma",
+      windowTitle: "Campanha Reels",
+      rect: { x: 0, y: 0, width: 100, height: 100 },
+    });
+    expect(designPick?.agent.id).toBe("a-chess");
+
+    const generalPick = suggestAgentForScreen(team, {
+      app: "Calendar",
+      windowTitle: "December 2026",
+      rect: { x: 0, y: 0, width: 100, height: 100 },
+    });
+    expect(generalPick).toBeNull();
   });
 
   test("IPC security tables include pointer window and commands", () => {
     expect(APP_WINDOWS).toContain("pointer");
     expect(WINDOW_COMMANDS.pointer).toContain("pointer_hit");
     expect(WINDOW_COMMANDS.pointer).toContain("pointer_ask");
+    expect(WINDOW_COMMANDS.pointer).toContain("pointer_transcribe");
+    expect(WINDOW_COMMANDS.pointer).toContain("pointer_handoff_notch");
+    expect(WINDOW_COMMANDS.pointer).toContain("pointer_paste_reply");
+    expect(WINDOW_COMMANDS.pointer).toContain("pointer_create_task");
     expect(WINDOW_COMMANDS.pointer).toContain("pointer_poll");
     expect(APP_EVENTS).toContain("pointer://open");
   });

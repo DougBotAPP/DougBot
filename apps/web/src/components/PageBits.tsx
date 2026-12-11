@@ -236,6 +236,7 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
  */
 export function ScreenRefLine({ screen }: { screen: ScreenRef }) {
   const excerpt = screenSnippet(screen, 72);
+  const pinCount = screen.items && screen.items.length > 1 ? screen.items.length : 0;
   return (
     <div className="msg-page-wrap">
       <div className="msg-page-head">
@@ -243,7 +244,7 @@ export function ScreenRefLine({ screen }: { screen: ScreenRef }) {
           <span className="msg-page__lead ac-iconline">
             <Icon name="pin" size={14} />
             <span className="msg-quote__who" aria-hidden="true">
-              {screen.app}
+              {pinCount > 0 ? `${screen.app} (+${pinCount - 1})` : screen.app}
             </span>
           </span>
           {excerpt && (

@@ -94,6 +94,7 @@ export interface PointerAskInput {
   channelId?: string | null;
   text: string;
   screen?: ScreenHitTarget | null;
+  pins?: ScreenHitTarget[] | null;
   captureRect?: ScreenHitRect | null;
 }
 
@@ -104,6 +105,44 @@ export interface PointerAskResult {
   channelId: string;
   messageId: string;
   createdAt: string;
+}
+
+export interface PointerTranscribeInput {
+  server: string;
+  orgId: string;
+  agentId: string;
+  channelId?: string | null;
+  audioBase64: string;
+  mimeType: string;
+  durationMs: number;
+  language?: string;
+}
+
+export interface PointerHandoffInput {
+  server: string;
+  orgId: string;
+  orgName?: string;
+  agentId: string;
+  agentName: string;
+  agentLook?: unknown;
+  channelId: string;
+  text: string;
+  label?: string;
+}
+
+export interface PointerCreateTaskInput {
+  server: string;
+  orgId: string;
+  agentId?: string | null;
+  title: string;
+  description?: string;
+}
+
+export interface PointerCreateTaskResult {
+  id: string;
+  number: number;
+  title: string;
+  path: string;
 }
 
 /** One organization home and its runner child, as the Rust side knows it. */
@@ -423,8 +462,16 @@ export interface Host {
   pointerLocked(locked: boolean): Promise<void>;
   /** Signed-in workspaces and agents available to the floating screen pointer. */
   pointerTargets(): Promise<PointerTargets>;
-  /** Sends a question from the floating overlay with optional screen context and cropped screenshot. */
+  /** Sends a question from the floating overlay with optional screen context (single or multi-pin) and cropped screenshot. */
   pointerAsk(input: PointerAskInput): Promise<PointerAskResult>;
+  /** Transcribes a voice clip recorded in the floating pill via DougBot's dictation route. */
+  pointerTranscribe(input: PointerTranscribeInput): Promise<{ text: string; channelId: string }>;
+  /** Hands the active floating conversation off to the macOS Dynamic Island / Notch and hides the overlay. */
+  pointerHandoffNotch(input: PointerHandoffInput): Promise<{ handedOff: boolean }>;
+  /** Copies the reply to clipboard, hides the overlay, and pastes into the app behind when permitted. */
+  pointerPasteReply(text: string): Promise<{ copied: boolean; pasted: boolean }>;
+  /** Creates a DougBot task/issue directly from the pointed context and reply. */
+  pointerCreateTask(input: PointerCreateTaskInput): Promise<PointerCreateTaskResult>;
   /** Polls the floating mini-chat DM for replies and live agent status. */
   pointerPoll(
     server: string,
@@ -433,8 +480,14 @@ export interface Host {
     agentId: string,
     since?: string,
   ): Promise<PointerPollResult>;
-  /** Opens the full conversation in the main DougBot window and hides the overlay. */
-  pointerOpenChat(server: string, orgId: string, agentId: string | null, channelId: string | null): Promise<void>;
+  /** Opens the full conversation (or a specific `/org/{orgId}/…` path) in the main DougBot window and hides the overlay. */
+  pointerOpenChat(
+    server: string,
+    orgId: string,
+    agentId: string | null,
+    channelId: string | null,
+    path?: string | null,
+  ): Promise<void>;
   /** Opens the floating overlay from another window (Preferences / Popover). */
   pointerOpen(mode: PointerOpenMode): Promise<void>;
   /** Enables or disables the global shortcuts (`Alt+Space`, `Alt+Shift+Space`). */

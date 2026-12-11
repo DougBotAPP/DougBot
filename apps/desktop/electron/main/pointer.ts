@@ -10,11 +10,14 @@
  * - Posts questions to the selected agent's DM (defaulting to the workspace's Right Hand / Doug) with `screen` context
  *   and an optional cropped PNG screenshot, then polls replies and live agent status inline.
  */
+import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
 import { api } from "./api";
 import { goodId } from "./ids";
 import { register } from "./ipc";
+import { type IslandMessage, MESSAGE_EVENT as NOTCH_MESSAGE_EVENT } from "./island";
+import { exists as notchExists } from "./notch";
 import { appRoot, inspectorBuild, isMac } from "./paths";
 import { appPage, isAppPage } from "./protocol";
 import {
@@ -28,7 +31,7 @@ import {
 } from "./screen-hit";
 import * as servers from "./servers";
 import { emitTo, registerPage, unregisterPage } from "./windows";
-import { list as listWorkspaces, uploadArtifactWithSession, withSession } from "./workspaces";
+import { dictateVoiceWithSession, list as listWorkspaces, uploadArtifactWithSession, withSession } from "./workspaces";
 
 export const LABEL = "pointer";
 export const OPEN_EVENT = "pointer://open";
@@ -213,17 +216,20 @@ export function hasActiveRunReceipt(body: unknown, agentId: string): boolean {
   return false;
 }
 
-/** Builds a safe site URL for opening a conversation from the floating overlay. */
+/** Builds a safe site URL for opening a conversation or issue from the floating overlay. */
 export function chatUrlFor(
   knownServers: readonly string[],
   server: string,
   orgId: string,
   agentId: string | null,
   channelId: string | null,
+  customPath?: string | null,
 ): URL | null {
   if (!knownServers.includes(server) || !goodId(orgId)) return null;
   let path: string | null = null;
-  if (agentId && goodId(agentId)) path = `/org/${orgId}/dm/agent/${agentId}`;
+  if (customPath?.startsWith(`/org/${orgId}/`) && !/[?#%\\]/.test(customPath) && customPath.length <= 240) {
+    path = customPath;
+  } else if (agentId && goodId(agentId)) path = `/org/${orgId}/dm/agent/${agentId}`;
   else if (channelId && goodId(channelId)) path = `/org/${orgId}/c/${channelId}`;
   if (!path) return null;
   try {
@@ -498,6 +504,7 @@ export interface PointerAskInput {
   channelId?: string | null;
   text: string;
   screen?: ScreenHitTarget | null;
+  pins?: ScreenHitTarget[] | null;
   captureRect?: ScreenHitRect | null;
 }
 
@@ -510,7 +517,59 @@ export interface PointerAskResult {
   createdAt: string;
 }
 
-/** Sends the question to the agent's DM with `screen` context and an optional cropped screenshot of the pointed area. */
+export interface PointerTranscribeInput {
+  server: string;
+  orgId: string;
+  agentId: string;
+  channelId?: string | null;
+  audioBase64: string;
+  mimeType: string;
+  durationMs: number;
+  language?: string;
+}
+
+export interface PointerHandoffInput {
+  server: string;
+  orgId: string;
+  orgName?: string;
+  agentId: string;
+  agentName: string;
+  agentLook?: unknown;
+  channelId: string;
+  text: string;
+  label?: string;
+}
+
+export interface PointerCreateTaskInput {
+  server: string;
+  orgId: string;
+  agentId?: string | null;
+  title: string;
+  description?: string;
+}
+
+export interface PointerCreateTaskResult {
+  id: string;
+  number: number;
+  title: string;
+  path: string;
+}
+
+async function resolveDmChannel(
+  server: string,
+  orgId: string,
+  agentId: string,
+  existing?: string | null,
+): Promise<string> {
+  if (existing && goodId(existing)) return existing;
+  const dmRes = await withSession(server, "POST", `/api/app/organizations/${orgId}/dms`, JSON.stringify({ agentId }));
+  if (dmRes.status < 200 || dmRes.status >= 300) throw `dm_failed_${dmRes.status}`;
+  const parsed = JSON.parse(dmRes.body) as { channelId?: unknown };
+  if (typeof parsed.channelId !== "string" || !goodId(parsed.channelId)) throw "bad_channel";
+  return parsed.channelId;
+}
+
+/** Sends the question to the agent's DM with `screen` context (single or multi-pin) and an optional cropped screenshot. */
 export async function ask(input: PointerAskInput): Promise<PointerAskResult> {
   const { server, orgId, agentId } = input;
   if (!goodId(orgId) || !goodId(agentId)) throw "bad_target";
@@ -518,19 +577,16 @@ export async function ask(input: PointerAskInput): Promise<PointerAskResult> {
   if (!bodyText || Array.from(bodyText).length > ASK_MAX) throw "bad_text";
 
   lastChosen = { server, orgId, agentId };
+  const channelId = await resolveDmChannel(server, orgId, agentId, input.channelId);
 
-  let channelId = input.channelId && goodId(input.channelId) ? input.channelId : null;
-  if (!channelId) {
-    const dmRes = await withSession(server, "POST", `/api/app/organizations/${orgId}/dms`, JSON.stringify({ agentId }));
-    if (dmRes.status < 200 || dmRes.status >= 300) throw `dm_failed_${dmRes.status}`;
-    const parsed = JSON.parse(dmRes.body) as { channelId?: unknown };
-    if (typeof parsed.channelId !== "string" || !goodId(parsed.channelId)) throw "bad_channel";
-    channelId = parsed.channelId;
-  }
+  const validPins = Array.isArray(input.pins)
+    ? input.pins.filter((p) => p && typeof p.app === "string").slice(0, 5)
+    : [];
+  const primaryScreen = input.screen ?? validPins[0] ?? null;
 
   // Optional cropped screenshot of the pointed element/region (converted back to global screen coords).
   let attachmentId: string | null = null;
-  const captureLocal = input.captureRect ?? input.screen?.rect ?? null;
+  const captureLocal = input.captureRect ?? primaryScreen?.rect ?? null;
   if (captureLocal && captureLocal.width >= 8 && captureLocal.height >= 8) {
     const globalRect: ScreenHitRect = {
       x: Math.round(currentDisplay.x + captureLocal.x),
@@ -551,9 +607,16 @@ export async function ask(input: PointerAskInput): Promise<PointerAskResult> {
     }
   }
 
+  const screenPayload = primaryScreen
+    ? {
+        ...screenRefFromHit(primaryScreen),
+        ...(validPins.length > 1 ? { items: validPins.map((pin) => screenRefFromHit(pin)) } : {}),
+      }
+    : undefined;
+
   const payload: Json = {
     body: bodyText,
-    ...(input.screen ? { screen: screenRefFromHit(input.screen) } : {}),
+    ...(screenPayload ? { screen: screenPayload } : {}),
     ...(attachmentId ? { attachments: [attachmentId] } : {}),
   };
 
@@ -568,6 +631,126 @@ export async function ask(input: PointerAskInput): Promise<PointerAskResult> {
   const messageId = typeof msg.id === "string" ? msg.id : "";
   const createdAt = typeof msg.createdAt === "string" ? msg.createdAt : new Date().toISOString();
   return { server, orgId, agentId, channelId, messageId, createdAt };
+}
+
+/** Transcribes a voice clip recorded in the floating pill via DougBot's dictation route. */
+export async function transcribe(input: PointerTranscribeInput): Promise<{ text: string; channelId: string }> {
+  const { server, orgId, agentId } = input;
+  if (!goodId(orgId) || !goodId(agentId)) throw "bad_target";
+  const rawBase64 = typeof input.audioBase64 === "string" ? input.audioBase64.trim() : "";
+  if (!rawBase64 || rawBase64.length > 6 * 1024 * 1024) throw "bad_audio";
+  const bytes = Buffer.from(rawBase64, "base64");
+  if (bytes.length === 0) throw "bad_audio";
+  const channelId = await resolveDmChannel(server, orgId, agentId, input.channelId);
+  const res = await dictateVoiceWithSession(
+    server,
+    orgId,
+    channelId,
+    bytes,
+    input.mimeType || "audio/webm",
+    Number.isFinite(input.durationMs) ? input.durationMs : 1000,
+    input.language || "pt",
+  );
+  if ("error" in res) throw res.error;
+  return { text: res.text, channelId };
+}
+
+/** Hands an active pointer conversation off to the macOS Dynamic Island / Notch and hides the overlay. */
+export function handoffToNotch(input: PointerHandoffInput): { handedOff: boolean } {
+  if (!goodId(input.orgId) || !goodId(input.agentId) || !goodId(input.channelId)) {
+    throw "bad_conversation";
+  }
+  const canNotch = isMac() && notchExists();
+  if (canNotch) {
+    const msg: IslandMessage = {
+      server: input.server,
+      orgId: input.orgId,
+      orgName: (input.orgName || "DougBot").slice(0, 80),
+      id: `pointer-${Date.now()}`,
+      mode: "message",
+      agent: {
+        id: input.agentId,
+        name: (input.agentName || "Doug").slice(0, 80),
+        ...(input.agentLook ? { look: input.agentLook } : {}),
+      },
+      text: (input.text || "Continuando por aqui…").slice(0, 600),
+      ...(input.label ? { label: input.label.slice(0, 80) } : {}),
+      at: new Date().toISOString(),
+      channelId: input.channelId,
+      link: `/org/${input.orgId}/dm/agent/${input.agentId}`,
+      unread: 1,
+    };
+    emitTo("notch", NOTCH_MESSAGE_EVENT, msg);
+  }
+  hide();
+  return { handedOff: canNotch };
+}
+
+/** Copies the agent's reply to the clipboard, hides the overlay, and attempts a native paste into the app behind. */
+export async function pasteReply(text: string): Promise<{ copied: boolean; pasted: boolean }> {
+  const clean = typeof text === "string" ? text.trim() : "";
+  if (!clean) return { copied: false, pasted: false };
+  try {
+    api().clipboard.writeText(clean);
+  } catch {
+    return { copied: false, pasted: false };
+  }
+  hide();
+  await new Promise((r) => setTimeout(r, 110));
+  if (isMac()) {
+    const ok = await new Promise<boolean>((resolve) => {
+      execFile(
+        "osascript",
+        ["-e", 'tell application "System Events" to keystroke "v" using command down'],
+        { timeout: 1500 },
+        (err) => resolve(!err),
+      );
+    });
+    return { copied: true, pasted: ok };
+  }
+  if (process.platform === "win32") {
+    const ok = await new Promise<boolean>((resolve) => {
+      execFile(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^v')",
+        ],
+        { timeout: 1500, windowsHide: true },
+        (err) => resolve(!err),
+      );
+    });
+    return { copied: true, pasted: ok };
+  }
+  return { copied: true, pasted: false };
+}
+
+/** Creates a DougBot task/issue directly from the pointed context and reply. */
+export async function createTask(input: PointerCreateTaskInput): Promise<PointerCreateTaskResult> {
+  if (!goodId(input.orgId)) throw "bad_target";
+  const title = input.title.trim().slice(0, 280);
+  if (!title) throw "bad_title";
+  const description = typeof input.description === "string" ? input.description.trim().slice(0, 20_000) : "";
+  const body: Json = {
+    title,
+    ...(description ? { description } : {}),
+    ...(input.agentId && goodId(input.agentId) ? { assignees: [{ type: "agent", id: input.agentId }] } : {}),
+  };
+  const res = await withSession(
+    input.server,
+    "POST",
+    `/api/app/organizations/${input.orgId}/issues`,
+    JSON.stringify(body),
+  );
+  if (res.status < 200 || res.status >= 300) throw `task_failed_${res.status}`;
+  const parsed = JSON.parse(res.body) as { id?: unknown; number?: unknown; title?: unknown };
+  const id = typeof parsed.id === "string" ? parsed.id : "";
+  const number = typeof parsed.number === "number" ? parsed.number : 0;
+  const createdTitle = typeof parsed.title === "string" ? parsed.title : title;
+  if (!id || !number) throw "bad_task_response";
+  return { id, number, title: createdTitle, path: `/org/${input.orgId}/issues/${number}` };
 }
 
 /** Polls the DM channel for the agent's reply and live working status. */
@@ -657,7 +840,52 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
         channelId: typeof args.channelId === "string" ? args.channelId : null,
         text: typeof args.text === "string" ? args.text : "",
         screen: isRecord(args.screen) ? (args.screen as unknown as ScreenHitTarget) : null,
+        pins: Array.isArray(args.pins) ? (args.pins as unknown as ScreenHitTarget[]) : null,
         captureRect: isRecord(args.captureRect) ? (args.captureRect as unknown as ScreenHitRect) : null,
+      }),
+    pointerOnly,
+  );
+  register(
+    "pointer_transcribe",
+    (args) =>
+      transcribe({
+        server: str(args.server),
+        orgId: str(args.orgId),
+        agentId: str(args.agentId),
+        channelId: typeof args.channelId === "string" ? args.channelId : null,
+        audioBase64: typeof args.audioBase64 === "string" ? args.audioBase64 : "",
+        mimeType: typeof args.mimeType === "string" ? args.mimeType : "audio/webm",
+        durationMs: Number(args.durationMs ?? 1000),
+        language: typeof args.language === "string" ? args.language : "pt",
+      }),
+    pointerOnly,
+  );
+  register(
+    "pointer_handoff_notch",
+    (args) =>
+      handoffToNotch({
+        server: str(args.server),
+        orgId: str(args.orgId),
+        orgName: typeof args.orgName === "string" ? args.orgName : undefined,
+        agentId: str(args.agentId),
+        agentName: typeof args.agentName === "string" ? args.agentName : "Doug",
+        agentLook: args.agentLook,
+        channelId: str(args.channelId),
+        text: typeof args.text === "string" ? args.text : "",
+        label: typeof args.label === "string" ? args.label : undefined,
+      }),
+    pointerOnly,
+  );
+  register("pointer_paste_reply", (args) => pasteReply(typeof args.text === "string" ? args.text : ""), pointerOnly);
+  register(
+    "pointer_create_task",
+    (args) =>
+      createTask({
+        server: str(args.server),
+        orgId: str(args.orgId),
+        agentId: typeof args.agentId === "string" ? args.agentId : null,
+        title: typeof args.title === "string" ? args.title : "",
+        description: typeof args.description === "string" ? args.description : undefined,
       }),
     pointerOnly,
   );
@@ -682,6 +910,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
         str(args.orgId),
         typeof args.agentId === "string" ? args.agentId : null,
         typeof args.channelId === "string" ? args.channelId : null,
+        typeof args.path === "string" ? args.path : null,
       );
       if (!url) throw "bad_conversation";
       hide();

@@ -180,10 +180,14 @@ export function createElectronHost(): Host {
     pointerLocked: (locked) => invoke<void>("pointer_locked", { locked }),
     pointerTargets: () => invoke<PointerTargets>("pointer_targets"),
     pointerAsk: (input) => invoke<PointerAskResult>("pointer_ask", { ...input }),
+    pointerTranscribe: (input) => invoke<{ text: string; channelId: string }>("pointer_transcribe", { ...input }),
+    pointerHandoffNotch: (input) => invoke<{ handedOff: boolean }>("pointer_handoff_notch", { ...input }),
+    pointerPasteReply: (text) => invoke<{ copied: boolean; pasted: boolean }>("pointer_paste_reply", { text }),
+    pointerCreateTask: (input) => invoke("pointer_create_task", { ...input }),
     pointerPoll: (server, orgId, channelId, agentId, since) =>
       invoke<PointerPollResult>("pointer_poll", { server, orgId, channelId, agentId, since }),
-    pointerOpenChat: (server, orgId, agentId, channelId) =>
-      invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId }),
+    pointerOpenChat: (server, orgId, agentId, channelId, path) =>
+      invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId, path: path ?? null }),
     pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
     setPointerShortcuts: (on) => invoke<void>("pointer_shortcuts_set", { on }),
     pointerShortcuts: () => invoke<boolean>("pointer_shortcuts_get"),

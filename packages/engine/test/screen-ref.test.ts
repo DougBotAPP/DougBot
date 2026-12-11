@@ -88,4 +88,28 @@ describe("screen-ref", () => {
     expect(contextLine).toContain("app: Calendar");
     expect(contextLine).toContain("Launch review 11 AM to 12 PM");
   });
+
+  test("multi-pin screen items are cleaned, capped at 5, and formatted as #1..#N", () => {
+    const cleaned = cleanScreenRef({
+      app: "Calendar",
+      label: "Launch review",
+      items: [
+        { app: "Calendar", label: "Launch review", text: "11 AM" },
+        { app: "Slack", label: "Jenny", text: "Need the deck before 10:30" },
+        { app: "VS Code", label: "PR #607", text: "Build green" },
+        { app: "Figma", label: "Hero", text: "CTA" },
+        { app: "Safari", label: "Docs", text: "API" },
+        { app: "Extra", label: "Dropped", text: "Over limit" },
+      ],
+    });
+    expect(cleaned.items?.length).toBe(SCREEN_LIMITS.maxItems);
+    expect(cleaned.items?.[4]?.app).toBe("Safari");
+
+    const line = screenRefLine({ screen: cleaned });
+    expect(line).toContain("pinning 5 elements directly on their screen");
+    expect(line).toContain("#1 app: Calendar");
+    expect(line).toContain("#2 app: Slack");
+    expect(line).toContain("Need the deck before 10:30");
+    expect(line).not.toContain("Extra");
+  });
 });

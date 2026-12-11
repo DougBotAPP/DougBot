@@ -15,7 +15,7 @@ export interface ScreenRect {
   height: number;
 }
 
-export interface ScreenRef {
+export interface ScreenRefItem {
   app: string;
   bundleId?: string;
   windowTitle?: string;
@@ -27,16 +27,13 @@ export interface ScreenRef {
   rect?: ScreenRect;
 }
 
-export interface ScreenRefInput {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect?: ScreenRect;
+export interface ScreenRef extends ScreenRefItem {
+  /** Additional pinned elements when the person Shift+clicked multiple targets on screen (capped at `SCREEN_LIMITS.maxItems`). */
+  items?: ScreenRefItem[];
+}
+
+export interface ScreenRefInput extends ScreenRefItem {
+  items?: ScreenRefItem[];
 }
 
 export const SCREEN_LIMITS = {
@@ -48,6 +45,7 @@ export const SCREEN_LIMITS = {
   text: 8_000,
   selection: 4_000,
   surroundingText: 8_000,
+  maxItems: 5,
 } as const;
 
 const SCREEN_TEXT_IN_CONTEXT = 6_000;
@@ -75,34 +73,7 @@ function cleanRect(raw: unknown): ScreenRect | undefined {
   return { x, y, width, height };
 }
 
-/** The pointed screen element as stored: app name required, every text field trimmed and capped. */
-export function cleanScreenRef(input: ScreenRefInput): ScreenRef {
-  const app = cut(input.app, SCREEN_LIMITS.app);
-  if (!app) throw new ValidationError("A screen selection needs the app's name", "message.screen");
-  const bundleId = cut(input.bundleId, SCREEN_LIMITS.bundleId);
-  const windowTitle = cut(input.windowTitle, SCREEN_LIMITS.windowTitle);
-  const role = cut(input.role, SCREEN_LIMITS.role);
-  const label = cut(input.label, SCREEN_LIMITS.label);
-  const text = cut(input.text, SCREEN_LIMITS.text);
-  const selection = cut(input.selection, SCREEN_LIMITS.selection);
-  const surroundingText = cut(input.surroundingText, SCREEN_LIMITS.surroundingText);
-  const rect = cleanRect(input.rect);
-  return {
-    app,
-    ...(bundleId ? { bundleId } : {}),
-    ...(windowTitle ? { windowTitle } : {}),
-    ...(role ? { role } : {}),
-    ...(label ? { label } : {}),
-    ...(text ? { text } : {}),
-    ...(selection ? { selection } : {}),
-    ...(surroundingText ? { surroundingText } : {}),
-    ...(rect ? { rect } : {}),
-  };
-}
-
-/** `meta.screen` read back, or null when the message has none or an invalid shape. */
-export function screenRefOf(meta: Record<string, unknown> | null | undefined): ScreenRef | null {
-  const raw = meta?.screen;
+function cleanItem(raw: unknown): ScreenRefItem | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Record<string, unknown>;
   const app = cut(s.app, SCREEN_LIMITS.app);
@@ -128,10 +99,44 @@ export function screenRefOf(meta: Record<string, unknown> | null | undefined): S
   };
 }
 
+/** The pointed screen element as stored: app name required, every text field trimmed and capped. */
+export function cleanScreenRef(input: ScreenRefInput): ScreenRef {
+  const base = cleanItem(input);
+  if (!base) throw new ValidationError("A screen selection needs the app's name", "message.screen");
+  const items = Array.isArray(input.items)
+    ? input.items
+        .slice(0, SCREEN_LIMITS.maxItems)
+        .map(cleanItem)
+        .filter((x): x is ScreenRefItem => x !== null)
+    : [];
+  return {
+    ...base,
+    ...(items.length > 0 ? { items } : {}),
+  };
+}
+
+/** `meta.screen` read back, or null when the message has none or an invalid shape. */
+export function screenRefOf(meta: Record<string, unknown> | null | undefined): ScreenRef | null {
+  const raw = meta?.screen;
+  const base = cleanItem(raw);
+  if (!base || !raw || typeof raw !== "object") return null;
+  const rawItems = (raw as Record<string, unknown>).items;
+  const items = Array.isArray(rawItems)
+    ? rawItems
+        .slice(0, SCREEN_LIMITS.maxItems)
+        .map(cleanItem)
+        .filter((x): x is ScreenRefItem => x !== null)
+    : [];
+  return {
+    ...base,
+    ...(items.length > 0 ? { items } : {}),
+  };
+}
+
 /**
- * What the agent reads under a message sent by pointing at an element on screen: app, window title, role/label,
- * element text, selection, and surrounding context — each screened for hidden instructions and wrapped in
- * `untrustedBlock`.
+ * What the agent reads under a message sent by pointing at one or more elements on screen: app, window title,
+ * role/label, element text, selection, and surrounding context — each screened for hidden instructions and wrapped
+ * in `untrustedBlock`.
  */
 export function screenRefLine(meta: Record<string, unknown> | null | undefined): string {
   const sent = screenRefOf(meta);
@@ -143,6 +148,25 @@ export function screenRefLine(meta: Record<string, unknown> | null | undefined):
     if (read.report.detected) detected = true;
     return read.text;
   };
+  const pins = sent.items && sent.items.length > 1 ? sent.items : null;
+  if (pins) {
+    const blocks = pins
+      .map((pin, idx) => {
+        const lines = [
+          `#${idx + 1} app: ${screenText(pin.app)}`,
+          ...(pin.windowTitle ? [`window: ${screenText(pin.windowTitle)}`] : []),
+          ...(pin.role ? [`role: ${screenText(pin.role)}`] : []),
+          ...(pin.label ? [`label: ${screenText(pin.label)}`] : []),
+          ...(pin.selection ? [`selected: ${screenText(pin.selection)}`] : []),
+          ...(pin.text ? [`text: ${screenText(pin.text)}`] : []),
+        ];
+        return lines.join("\n");
+      })
+      .join("\n\n");
+    const body = untrustedBlock("the screen elements they pinned in order (#1..#N)", blocks, SCREEN_TEXT_IN_CONTEXT);
+    const cue = detected ? `\n${HIDDEN_INSTRUCTIONS_CUE}` : "";
+    return `\n(sent by pinning ${pins.length} elements directly on their screen without switching apps; answer concisely, directly, and naturally about what they pinned — never mention screenshots, captures, PNGs, or technical metadata)\n${body}${cue}`;
+  }
   const headerLines = [
     `app: ${screenText(sent.app)}`,
     ...(sent.windowTitle ? [`window: ${screenText(sent.windowTitle)}`] : []),

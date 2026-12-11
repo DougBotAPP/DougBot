@@ -9,7 +9,7 @@ export interface ScreenRect {
   height: number;
 }
 
-export interface ScreenRef {
+export interface ScreenRefItem {
   app: string;
   bundleId?: string;
   windowTitle?: string;
@@ -21,15 +21,17 @@ export interface ScreenRef {
   rect?: ScreenRect;
 }
 
+export interface ScreenRef extends ScreenRefItem {
+  items?: ScreenRefItem[];
+}
+
 const nonEmpty = (value: unknown, max: number): string | undefined => {
   if (typeof value !== "string") return undefined;
   const v = value.trim();
   return v ? v.slice(0, max) : undefined;
 };
 
-/** `meta.screen` read back, or null. */
-export function screenRefOf(meta: Record<string, unknown> | null | undefined): ScreenRef | null {
-  const raw = meta?.screen;
+function parseItem(raw: unknown): ScreenRefItem | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Record<string, unknown>;
   const app = nonEmpty(s.app, 120);
@@ -50,6 +52,24 @@ export function screenRefOf(meta: Record<string, unknown> | null | undefined): S
     ...(text ? { text } : {}),
     ...(selection ? { selection } : {}),
     ...(surroundingText ? { surroundingText } : {}),
+  };
+}
+
+/** `meta.screen` read back, or null. */
+export function screenRefOf(meta: Record<string, unknown> | null | undefined): ScreenRef | null {
+  const raw = meta?.screen;
+  const base = parseItem(raw);
+  if (!base || !raw || typeof raw !== "object") return null;
+  const rawItems = (raw as Record<string, unknown>).items;
+  const items = Array.isArray(rawItems)
+    ? rawItems
+        .slice(0, 5)
+        .map(parseItem)
+        .filter((x): x is ScreenRefItem => x !== null)
+    : [];
+  return {
+    ...base,
+    ...(items.length > 0 ? { items } : {}),
   };
 }
 

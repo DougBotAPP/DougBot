@@ -850,6 +850,7 @@ export function createFakeHost(
           agents: [
             { id: "a-doug", name: "Doug", handle: "doug", isRightHand: true },
             { id: "a-junin", name: "Junin", handle: "junin", isRightHand: false },
+            { id: "a-chess", name: "Chess", handle: "chess", isRightHand: false },
           ],
         },
       ],
@@ -895,6 +896,18 @@ export function createFakeHost(
         createdAt,
       };
     },
+    pointerTranscribe: async (input) => ({
+      text: "Me resume isso e já sugere a resposta",
+      channelId: input.channelId ?? "fake-dm-channel",
+    }),
+    pointerHandoffNotch: async () => ({ handedOff: true }),
+    pointerPasteReply: async () => ({ copied: true, pasted: true }),
+    pointerCreateTask: async (input) => ({
+      id: `fake-issue-${Date.now()}`,
+      number: 42,
+      title: input.title,
+      path: `/org/${input.orgId}/issues/42`,
+    }),
     pointerPoll: async (_server, _orgId, channelId) => {
       const msgs = fakePointerMessages.get(channelId) ?? [];
       const hasReply = msgs.some((m) => m.authorType === "agent");

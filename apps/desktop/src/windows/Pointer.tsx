@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import type {
   PointerAgent,
+  PointerCreateTaskResult,
   PointerMessage,
   PointerOpenPayload,
   PointerTargets,
@@ -12,8 +13,16 @@ import type {
   ScreenHitTarget,
 } from "../host/types";
 import "../pointer/pointer.css";
+import { suggestAgentForScreen } from "../pointer/suggest-agent";
 
 type Phase = "pointing" | "composer" | "chat";
+
+interface PinnedScreen {
+  id: string;
+  hit: ScreenHitTarget;
+}
+
+const MAX_PINS = 5;
 
 const CARD_WIDTH = 460;
 const PILL_WIDTH = 470;
@@ -161,28 +170,48 @@ const DEMO_ELEMENTS: Array<{ id: string; hit: ScreenHitTarget }> = [
     },
   },
   {
-    id: "safari",
+    id: "vscode",
     hit: {
-      app: "Safari",
-      windowTitle: "Information Bandwidth — Google Sheets",
-      role: "AXCell",
-      label: "32,000×",
-      text: "Point + app state | 6s | 960,000 bits | 160,000 bits/s | 32,000×",
+      app: "VS Code",
+      windowTitle: "pointer.ts — DougBot",
+      role: "AXTextArea",
+      label: "TypeError: Cannot read properties of undefined",
+      text: "TypeError: Cannot read properties of undefined (reading 'channelId') at ask (pointer.ts:524)",
       rect: { x: 28, y: 160, width: 320, height: 112 },
     },
   },
   {
-    id: "notion",
+    id: "figma",
     hit: {
-      app: "Notion",
-      windowTitle: "The agent comes to you",
-      role: "AXStaticText",
-      label: "Every assistant so far...",
-      text: "Every assistant so far has asked you to come to it. You open its window, paste in what you need, and explain what you were looking at before it can help.",
+      app: "Figma",
+      windowTitle: "Campanha Q4 — Criativo Reels",
+      role: "AXGroup",
+      label: "Hero Headline",
+      text: "Aponte na tela e resolva sem trocar de app — CTA principal do anúncio",
       rect: { x: 368, y: 160, width: 320, height: 112 },
     },
   },
 ];
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const raw = typeof reader.result === "string" ? reader.result : "";
+      const comma = raw.indexOf(",");
+      resolve(comma >= 0 ? raw.slice(comma + 1) : raw);
+    };
+    reader.onerror = () => reject(new Error("read_failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function formatRecTime(ms: number): string {
+  const secs = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
 
 export function Pointer() {
   const host = useHost();
@@ -193,7 +222,7 @@ export function Pointer() {
   const [phase, setPhase] = useState<Phase>("pointing");
   const [cursor, setCursor] = useState<{ x: number; y: number }>({ x: 360, y: 220 });
   const [hovered, setHovered] = useState<ScreenHitTarget | null>(null);
-  const [locked, setLocked] = useState<ScreenHitTarget | null>(null);
+  const [pins, setPins] = useState<PinnedScreen[]>([]);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [dragRect, setDragRect] = useState<ScreenHitRect | null>(null);
 
@@ -201,12 +230,20 @@ export function Pointer() {
   const [server, setServer] = useState<string | null>(null);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [agentId, setAgentId] = useState<string | null>(null);
+  const [autoReason, setAutoReason] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [creatingTaskId, setCreatingTaskId] = useState<string | null>(null);
+  const [createdTasks, setCreatedTasks] = useState<Record<string, PointerCreateTaskResult>>({});
+
+  // Voice dictation state
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recMs, setRecMs] = useState(0);
 
   const [channelId, setChannelId] = useState<string | null>(null);
   const [sinceIso, setSinceIso] = useState<string | null>(null);
@@ -217,6 +254,23 @@ export function Pointer() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const justLockedRef = useRef(false);
+  const manualAgentRef = useRef(false);
+  const pinSeqRef = useRef(0);
+  const lastScreenContextRef = useRef<ScreenHitTarget[]>([]);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recStartedAtRef = useRef(0);
+
+  const locked = pins[pins.length - 1]?.hit ?? null;
+
+  const stopMediaTracks = useCallback(() => {
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) track.stop();
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+  }, []);
 
   const loadTargets = useCallback(() => {
     void host
@@ -236,28 +290,47 @@ export function Pointer() {
 
   useEffect(() => {
     return host.onPointerOpen((payload: PointerOpenPayload) => {
+      stopMediaTracks();
+      setRecording(false);
+      setTranscribing(false);
+      setRecMs(0);
+      manualAgentRef.current = false;
+      setAutoReason(null);
       setError(null);
       setPickerOpen(false);
       setDragStart(null);
       setDragRect(null);
       setCursor(payload.cursor);
       setHovered(null);
-      setLocked(null);
+      setPins([]);
       setChannelId(null);
       setSinceIso(null);
       setMessages([]);
+      setCreatedTasks({});
       setWorking(false);
       setStatusText(null);
       setDraft("");
       setPhase(payload.mode === "quick" ? "composer" : "pointing");
       loadTargets();
     });
-  }, [host, loadTargets]);
+  }, [host, loadTargets, stopMediaTracks]);
 
   const closeOverlay = useCallback(() => {
+    stopMediaTracks();
+    setRecording(false);
     setPickerOpen(false);
     void host.pointerHide().catch(() => {});
-  }, [host]);
+  }, [host, stopMediaTracks]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const timer = setInterval(() => {
+      setRecMs(Date.now() - recStartedAtRef.current);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [recording]);
+
+  useEffect(() => () => stopMediaTracks(), [stopMediaTracks]);
 
   const allAgentOptions = useMemo(() => {
     if (!targets) return [];
@@ -281,11 +354,31 @@ export function Pointer() {
     const idx = allAgentOptions.findIndex((o) => o.ws.server === server && o.ws.orgId === orgId && o.ag.id === agentId);
     const next = allAgentOptions[(idx + 1) % allAgentOptions.length];
     if (!next) return;
+    manualAgentRef.current = true;
+    setAutoReason(null);
     setServer(next.ws.server);
     setOrgId(next.ws.orgId);
     setAgentId(next.ag.id);
     setChannelId(null);
   }, [allAgentOptions, server, orgId, agentId]);
+
+  // Smart specialist auto-pick based on what the user pointed at (unless they manually picked an agent).
+  useEffect(() => {
+    if (manualAgentRef.current || !activeWorkspace) return;
+    const sample = phase === "pointing" ? hovered : locked;
+    if (!sample) return;
+    const suggestion = suggestAgentForScreen(activeWorkspace.agents, sample);
+    if (suggestion) {
+      setAgentId(suggestion.agent.id);
+      setAutoReason(suggestion.reason);
+      setChannelId(null);
+    } else if (autoReason) {
+      const rightHand = activeWorkspace.agents.find((a) => a.isRightHand) ?? activeWorkspace.agents[0];
+      if (rightHand) setAgentId(rightHand.id);
+      setAutoReason(null);
+      setChannelId(null);
+    }
+  }, [activeWorkspace, hovered, locked, phase, autoReason]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -295,11 +388,16 @@ export function Pointer() {
       } else if (e.key === "Tab" && phase === "pointing") {
         e.preventDefault();
         cycleAgent();
+      } else if (e.key === "Enter" && phase === "pointing" && pins.length > 0) {
+        e.preventDefault();
+        justLockedRef.current = true;
+        setPhase("composer");
+        void host.pointerLocked(true).catch(() => {});
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeOverlay, cycleAgent, phase]);
+  }, [closeOverlay, cycleAgent, host, phase, pins.length]);
 
   useEffect(() => {
     if (phase === "composer" || phase === "chat") {
@@ -339,10 +437,21 @@ export function Pointer() {
   }, [host, phase, server, orgId, channelId, agentId, sinceIso, sending, working]);
 
   const enterPointing = () => {
-    setLocked(null);
+    setPins([]);
     setPickerOpen(false);
     setPhase("pointing");
     void host.pointerLocked(false).catch(() => {});
+  };
+
+  const appendPin = (hit: ScreenHitTarget, keepPointing: boolean) => {
+    pinSeqRef.current += 1;
+    const pin: PinnedScreen = { id: `pin-${pinSeqRef.current}`, hit };
+    setPins((prev) => (prev.length >= MAX_PINS ? [...prev.slice(1), pin] : [...prev, pin]));
+    if (!keepPointing) {
+      justLockedRef.current = true;
+      setPhase("composer");
+      void host.pointerLocked(true).catch(() => {});
+    }
   };
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -390,28 +499,23 @@ export function Pointer() {
     if (phase !== "pointing" || e.button !== 0) return;
     const start = dragStart;
     setDragStart(null);
+    const multi = e.shiftKey;
     if (dragRect && dragRect.width >= 16 && dragRect.height >= 16) {
       const regionHit: ScreenHitTarget = hovered
         ? { ...hovered, rect: dragRect }
         : { app: "Screen", label: pt ? "Área selecionada" : "Selected area", rect: dragRect };
-      justLockedRef.current = true;
-      setLocked(regionHit);
       setDragRect(null);
-      setPhase("composer");
-      void host.pointerLocked(true).catch(() => {});
+      appendPin(regionHit, multi);
       return;
     }
     setDragRect(null);
     if (hovered) {
-      justLockedRef.current = true;
-      setLocked(hovered);
-      setPhase("composer");
-      void host.pointerLocked(true).catch(() => {});
+      appendPin(hovered, multi);
       return;
     }
-    if (start) {
+    if (start && !multi) {
       justLockedRef.current = true;
-      setLocked(null);
+      if (pins.length === 0) setPins([]);
       setPhase("composer");
       void host.pointerLocked(true).catch(() => {});
     }
@@ -440,6 +544,10 @@ export function Pointer() {
     setSending(true);
     setDraft("");
 
+    const pinHits = pins.map((p) => p.hit);
+    const primaryHit = pinHits[0] ?? null;
+    if (pinHits.length > 0) lastScreenContextRef.current = pinHits;
+
     const startedAt = sinceIso ?? new Date(Date.now() - 2000).toISOString();
     if (!sinceIso) setSinceIso(startedAt);
     const optimistic: PointerMessage = {
@@ -449,7 +557,7 @@ export function Pointer() {
       authorName: "",
       body: text,
       createdAt: new Date().toISOString(),
-      screen: locked ? { app: locked.app, label: locked.label, text: locked.text } : null,
+      screen: primaryHit ? { app: primaryHit.app, label: primaryHit.label, text: primaryHit.text } : null,
     };
     setMessages((prev) => [...prev, optimistic]);
     setWorking(true);
@@ -463,19 +571,200 @@ export function Pointer() {
         agentId: ag.id,
         channelId,
         text,
-        screen: locked,
-        captureRect: locked?.rect ?? null,
+        screen: primaryHit,
+        pins: pinHits.length > 1 ? pinHits : null,
+        captureRect: primaryHit?.rect ?? null,
       });
       setChannelId(res.channelId);
       setServer(res.server);
       setOrgId(res.orgId);
       setAgentId(res.agentId);
-      setLocked(null);
+      setPins([]);
     } catch (err) {
       setWorking(false);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSending(false);
+    }
+  };
+
+  const toggleVoice = async () => {
+    const ws = activeWorkspace;
+    const ag = activeAgent;
+    if (!ws || !ag) {
+      setError(pt ? "Conecte-se a um workspace para ditar por voz." : "Sign in to a workspace to dictate.");
+      return;
+    }
+    if (transcribing) return;
+
+    if (recording) {
+      setRecording(false);
+      if (host.fake) {
+        setTranscribing(true);
+        try {
+          const res = await host.pointerTranscribe({
+            server: ws.server,
+            orgId: ws.orgId,
+            agentId: ag.id,
+            channelId,
+            audioBase64: "AA==",
+            mimeType: "audio/webm",
+            durationMs: Math.max(500, Date.now() - recStartedAtRef.current),
+            language: pt ? "pt" : "en",
+          });
+          if (res.channelId) setChannelId(res.channelId);
+          if (res.text) setDraft((cur) => (cur.trim() ? `${cur.trim()} ${res.text}` : res.text));
+          setTimeout(() => inputRef.current?.focus(), 20);
+        } finally {
+          setTranscribing(false);
+        }
+        return;
+      }
+      const mr = mediaRecorderRef.current;
+      if (mr && mr.state !== "inactive") {
+        mr.stop();
+      } else {
+        stopMediaTracks();
+      }
+      return;
+    }
+
+    setError(null);
+    setRecMs(0);
+    recStartedAtRef.current = Date.now();
+
+    if (host.fake) {
+      setRecording(true);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const durationMs = Math.max(300, Date.now() - recStartedAtRef.current);
+        const type = recorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type });
+        stopMediaTracks();
+        if (blob.size === 0) return;
+        setTranscribing(true);
+        void blobToBase64(blob)
+          .then((audioBase64) =>
+            host.pointerTranscribe({
+              server: ws.server,
+              orgId: ws.orgId,
+              agentId: ag.id,
+              channelId,
+              audioBase64,
+              mimeType: type,
+              durationMs,
+              language: pt ? "pt" : "en",
+            }),
+          )
+          .then((res) => {
+            if (res.channelId) setChannelId(res.channelId);
+            if (res.text) setDraft((cur) => (cur.trim() ? `${cur.trim()} ${res.text}` : res.text));
+            setTimeout(() => inputRef.current?.focus(), 20);
+          })
+          .catch(() => {
+            setError(pt ? "Não consegui transcrever o áudio agora." : "Could not transcribe audio right now.");
+          })
+          .finally(() => {
+            setTranscribing(false);
+          });
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      stopMediaTracks();
+      setError(pt ? "Permita o microfone para ditar por voz." : "Allow microphone access to dictate.");
+    }
+  };
+
+  const handleHandoffNotch = async () => {
+    const ws = activeWorkspace;
+    const ag = activeAgent;
+    if (!ws || !ag || !channelId) return;
+    const latestAgent = [...messages].reverse().find((m) => m.authorType === "agent" && m.body.trim());
+    const text =
+      latestAgent?.body.trim() ||
+      statusText ||
+      (pt ? `${ag.name} está trabalhando nisso…` : `${ag.name} is working on it…`);
+    const label = lastScreenContextRef.current[0]?.app;
+    await host
+      .pointerHandoffNotch({
+        server: ws.server,
+        orgId: ws.orgId,
+        orgName: ws.orgName,
+        agentId: ag.id,
+        agentName: ag.name,
+        agentLook: ag.look,
+        channelId,
+        text,
+        label,
+      })
+      .catch(() => {});
+  };
+
+  const handlePasteReply = async (text: string) => {
+    await host.pointerPasteReply(text).catch(() => {});
+  };
+
+  const handleCreateTask = async (msg: PointerMessage) => {
+    const ws = activeWorkspace;
+    const ag = activeAgent;
+    if (!ws || creatingTaskId) return;
+    setCreatingTaskId(msg.id);
+    setError(null);
+    const firstCtx = lastScreenContextRef.current[0];
+    const firstLine = msg.body
+      .split("\n")
+      .map((l) =>
+        l
+          .replace(/^[-•*#\s]+/, "")
+          .replace(/\*\*/g, "")
+          .trim(),
+      )
+      .find((l) => l.length > 4);
+    const title = firstCtx
+      ? `${firstCtx.app}: ${(firstLine || snippetOf(firstCtx, 80) || "Ação da tela").slice(0, 120)}`
+      : (firstLine || (pt ? "Tarefa criada pela tela" : "Task from screen")).slice(0, 140);
+    const contextLines = lastScreenContextRef.current
+      .map(
+        (p, idx) =>
+          `- ${lastScreenContextRef.current.length > 1 ? `#${idx + 1} ` : ""}**${p.app}**${p.label ? ` — ${p.label}` : ""}`,
+      )
+      .join("\n");
+    const description = [
+      contextLines ? `${pt ? "Contexto capturado" : "Screen context"}:\n${contextLines}` : "",
+      msg.body.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    try {
+      const created = await host.pointerCreateTask({
+        server: ws.server,
+        orgId: ws.orgId,
+        agentId: ag?.id ?? null,
+        title,
+        description,
+      });
+      setCreatedTasks((prev) => ({ ...prev, [msg.id]: created }));
+    } catch {
+      setError(pt ? "Não foi possível criar a tarefa agora." : "Could not create the task right now.");
+    } finally {
+      setCreatingTaskId(null);
     }
   };
 
@@ -493,6 +782,8 @@ export function Pointer() {
               aria-selected={selected}
               className="pt-menu__item"
               onClick={() => {
+                manualAgentRef.current = true;
+                setAutoReason(null);
                 setServer(ws.server);
                 setOrgId(ws.orgId);
                 setAgentId(ag.id);
@@ -570,8 +861,26 @@ export function Pointer() {
         </div>
       )}
 
-      {/* Green highlight box */}
-      {activeHighlight && (
+      {/* Persistent numbered highlight boxes when multi-pinning (#1, #2, #3) */}
+      {phase !== "chat" &&
+        pins.length > 0 &&
+        pins.map((pin, idx) => (
+          <div
+            key={pin.id}
+            className="pt-pin-box"
+            style={{
+              left: pin.hit.rect.x,
+              top: pin.hit.rect.y,
+              width: pin.hit.rect.width,
+              height: pin.hit.rect.height,
+            }}
+          >
+            {pins.length > 1 && <span className="pt-pin-badge">#{idx + 1}</span>}
+          </div>
+        ))}
+
+      {/* Live hover / drag green highlight box */}
+      {activeHighlight && (phase === "pointing" || pins.length === 0) && (
         <div
           className={`pt-highlight${dragRect ? " pt-highlight--drag" : ""}`}
           style={{
@@ -583,8 +892,8 @@ export function Pointer() {
         />
       )}
 
-      {/* Floating context chip above/below the highlight box */}
-      {activeTarget && chipPos && phase !== "chat" && (
+      {/* Floating context chip above/below the highlight box (single-pin mode) */}
+      {activeTarget && chipPos && phase !== "chat" && pins.length <= 1 && (
         <section
           aria-label={activeTarget.app}
           className={`pt-chip${phase === "pointing" ? " pt-chip--passive" : ""}`}
@@ -607,7 +916,7 @@ export function Pointer() {
               type="button"
               className="pt-chip__clear"
               aria-label={pt ? "Remover seleção" : "Clear selection"}
-              onClick={() => setLocked(null)}
+              onClick={() => setPins([])}
             >
               ×
             </button>
@@ -639,16 +948,32 @@ export function Pointer() {
           </div>
           <div className="pt-hint">
             <span className="pt-hint__dot" />
-            <span>{pt ? "Clique ou arraste para marcar" : "Click or drag to select"}</span>
-            <kbd className="pt-kbd">Tab</kbd>
-            <span>{pt ? "troca agente" : "switch agent"}</span>
-            <kbd className="pt-kbd">{holdKeyLabel}</kbd>
+            {pins.length > 0 ? (
+              <>
+                <span>
+                  {pt
+                    ? `${pins.length} ${pins.length === 1 ? "marcado" : "marcados"} · clique ou Enter`
+                    : `${pins.length} pinned · click or Enter`}
+                </span>
+                <kbd className="pt-kbd">Shift</kbd>
+                <span>{pt ? "+pin" : "+pin"}</span>
+              </>
+            ) : (
+              <>
+                <span>{pt ? "Clique ou arraste" : "Click or drag"}</span>
+                <kbd className="pt-kbd">Shift</kbd>
+                <span>{pt ? "vários" : "multi"}</span>
+                <kbd className="pt-kbd">Tab</kbd>
+                <span>{pt ? "agente" : "agent"}</span>
+                <kbd className="pt-kbd">{holdKeyLabel}</kbd>
+              </>
+            )}
             <kbd className="pt-kbd">Esc</kbd>
           </div>
         </>
       )}
 
-      {/* Floating composer pill with 1-click agent switcher */}
+      {/* Floating composer pill with 1-click agent switcher + voice dictation */}
       {phase === "composer" && (
         <div
           role="dialog"
@@ -658,18 +983,49 @@ export function Pointer() {
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
+          {pins.length > 1 && (
+            <div className="pt-pins-strip">
+              {pins.map((pin, idx) => (
+                <span key={pin.id} className="pt-pin-chip">
+                  <span className="pt-pin-chip__num">#{idx + 1}</span>
+                  <span className="pt-pin-chip__label">
+                    {pin.hit.app}
+                    {snippetOf(pin.hit, 22) ? ` · ${snippetOf(pin.hit, 22)}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    className="pt-chip__clear"
+                    aria-label={pt ? `Remover pin #${idx + 1}` : `Remove pin #${idx + 1}`}
+                    onClick={() => setPins((prev) => prev.filter((p) => p.id !== pin.id))}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="pt-pill">
             <button
               type="button"
               className="pt-agent-pill"
               aria-expanded={pickerOpen}
-              title={pt ? "Trocar agente" : "Switch agent"}
+              title={
+                autoReason
+                  ? pt
+                    ? `Sugerido automaticamente (${autoReason}) — clique para trocar`
+                    : `Auto-selected (${autoReason}) — click to switch`
+                  : pt
+                    ? "Trocar agente"
+                    : "Switch agent"
+              }
               onClick={() => setPickerOpen((v) => !v)}
             >
               <span className="pt-agent-pill__avatar">
                 <DougLogoImage size={18} />
               </span>
               <span>{agentName}</span>
+              {autoReason && <span className="pt-auto-tag">Auto</span>}
               <svg
                 aria-hidden="true"
                 className="pt-agent-pill__chev"
@@ -690,13 +1046,25 @@ export function Pointer() {
               type="text"
               value={draft}
               placeholder={
-                locked
+                recording
                   ? pt
-                    ? `Pergunte ao ${agentName} sobre isso...`
-                    : `Ask ${agentName} about this...`
-                  : pt
-                    ? `Mensagem para ${agentName}...`
-                    : `Message ${agentName}...`
+                    ? "Ouvindo… clique no microfone para parar"
+                    : "Listening… click mic to stop"
+                  : transcribing
+                    ? pt
+                      ? "Transcrevendo áudio…"
+                      : "Transcribing…"
+                    : pins.length > 1
+                      ? pt
+                        ? `Pergunte ao ${agentName} sobre os ${pins.length} itens...`
+                        : `Ask ${agentName} about these ${pins.length} items...`
+                      : locked
+                        ? pt
+                          ? `Pergunte ao ${agentName} sobre isso...`
+                          : `Ask ${agentName} about this...`
+                        : pt
+                          ? `Mensagem para ${agentName}...`
+                          : `Message ${agentName}...`
               }
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -706,6 +1074,35 @@ export function Pointer() {
                 }
               }}
             />
+
+            {recording && <span className="pt-rec-time">{formatRecTime(recMs)}</span>}
+
+            <button
+              type="button"
+              className={`pt-icon-btn${recording ? " pt-mic-btn--rec" : ""}`}
+              disabled={transcribing}
+              title={
+                recording ? (pt ? "Parar gravação" : "Stop recording") : pt ? "Ditar por voz" : "Dictate with voice"
+              }
+              aria-label={recording ? (pt ? "Parar gravação" : "Stop recording") : pt ? "Ditar por voz" : "Dictate"}
+              onClick={() => void toggleVoice()}
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+              </svg>
+            </button>
 
             <button
               type="button"
@@ -730,7 +1127,7 @@ export function Pointer() {
             <button
               type="button"
               className="pt-send-btn"
-              disabled={!draft.trim() || sending}
+              disabled={!draft.trim() || sending || recording || transcribing}
               aria-label={pt ? "Enviar" : "Send"}
               onClick={() => void handleSubmit()}
             >
@@ -748,11 +1145,16 @@ export function Pointer() {
             </button>
           </div>
           {renderAgentMenu(false)}
-          {locked && !draft.trim() && !pickerOpen && (
+          {error && <div className="pt-error">{error}</div>}
+          {locked && !draft.trim() && !pickerOpen && !recording && (
             <div className="pt-quick-row">
-              {(pt
-                ? ["Resumir", "O que mudou?", "Explicar", "Responder"]
-                : ["Summarize", "What changed?", "Explain", "Draft reply"]
+              {(pins.length > 1
+                ? pt
+                  ? ["Comparar os itens", "Resumir tudo", "Cruzar informações"]
+                  : ["Compare items", "Summarize all", "Cross-check"]
+                : pt
+                  ? ["Resumir", "O que mudou?", "Explicar", "Responder"]
+                  : ["Summarize", "What changed?", "Explain", "Draft reply"]
               ).map((prompt) => (
                 <button key={prompt} type="button" className="pt-quick-chip" onClick={() => void handleSubmit(prompt)}>
                   {prompt}
@@ -812,65 +1214,128 @@ export function Pointer() {
               </svg>
             </button>
 
-            <button
-              type="button"
-              className="pt-icon-btn"
-              title={pt ? "Abrir conversa no DougBot" : "Open conversation in DougBot"}
-              aria-label={pt ? "Abrir conversa no DougBot" : "Open conversation in DougBot"}
-              onClick={() => {
-                if (server && orgId) {
-                  void host.pointerOpenChat(server, orgId, agentId, channelId).catch(() => {});
-                }
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
+            <div className="pt-card__head-actions">
+              {(isMacPlatform || host.fake) && channelId && (
+                <button
+                  type="button"
+                  className="pt-notch-btn"
+                  title={pt ? "Continuar no Notch do Mac" : "Continue in Mac Notch"}
+                  onClick={() => void handleHandoffNotch()}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                  >
+                    <rect x="3" y="4" width="18" height="7" rx="3.5" />
+                  </svg>
+                  <span>Notch</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="pt-icon-btn"
+                title={pt ? "Abrir conversa no DougBot" : "Open conversation in DougBot"}
+                aria-label={pt ? "Abrir conversa no DougBot" : "Open conversation in DougBot"}
+                onClick={() => {
+                  if (server && orgId) {
+                    void host.pointerOpenChat(server, orgId, agentId, channelId).catch(() => {});
+                  }
+                }}
               >
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" />
-                <line x1="10" y1="14" x2="21" y2="3" />
-              </svg>
-            </button>
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <polyline points="15 3 21 3 21 9" />
+                  <line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </button>
+            </div>
           </div>
 
           {renderAgentMenu(true)}
 
           <div className="pt-card__body" ref={bodyRef}>
-            {messages.map((m) => (
-              <div key={m.id} className={`pt-row pt-row--${m.authorType === "person" ? "user" : "agent"}`}>
-                {m.authorType === "person" && m.screen && (
-                  <span
-                    className="pt-app-badge"
-                    title={`${m.screen.app}${m.screen.label ? `: ${m.screen.label}` : ""}`}
-                    style={{ background: appBadgeColor(m.screen.app) }}
-                  >
-                    {appInitial(m.screen.app)}
-                  </span>
-                )}
-                <div className={`pt-bubble pt-bubble--${m.authorType === "person" ? "user" : "agent"}`}>
-                  {m.authorType === "person" ? m.body : renderReplyMarkdown(m.body)}
+            {messages.map((m) => {
+              const task = createdTasks[m.id];
+              return (
+                <div key={m.id} className={`pt-row pt-row--${m.authorType === "person" ? "user" : "agent"}`}>
+                  {m.authorType === "person" && m.screen && (
+                    <span
+                      className="pt-app-badge"
+                      title={`${m.screen.app}${m.screen.label ? `: ${m.screen.label}` : ""}`}
+                      style={{ background: appBadgeColor(m.screen.app) }}
+                    >
+                      {appInitial(m.screen.app)}
+                    </span>
+                  )}
+                  <div className={`pt-bubble pt-bubble--${m.authorType === "person" ? "user" : "agent"}`}>
+                    {m.authorType === "person" ? m.body : renderReplyMarkdown(m.body)}
+                  </div>
+                  {m.authorType === "agent" && m.body.trim() && (
+                    <div className="pt-actions">
+                      <button
+                        type="button"
+                        className="pt-action-btn pt-action-btn--primary"
+                        onClick={() => void handlePasteReply(m.body)}
+                      >
+                        {pt ? "Colar no app" : "Paste in app"}
+                      </button>
+                      {task ? (
+                        <button
+                          type="button"
+                          className="pt-action-btn pt-action-btn--done"
+                          onClick={() => {
+                            if (server && orgId) {
+                              void host.pointerOpenChat(server, orgId, agentId, channelId, task.path).catch(() => {});
+                            }
+                          }}
+                        >
+                          {pt ? `Tarefa #${task.number} ↗` : `Task #${task.number} ↗`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="pt-action-btn"
+                          disabled={creatingTaskId === m.id}
+                          onClick={() => void handleCreateTask(m)}
+                        >
+                          {creatingTaskId === m.id
+                            ? pt
+                              ? "Criando…"
+                              : "Creating…"
+                            : pt
+                              ? "Criar tarefa"
+                              : "Create task"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="pt-action-btn"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(m.body).catch(() => {});
+                          setCopiedId(m.id);
+                          setTimeout(() => setCopiedId((cur) => (cur === m.id ? null : cur)), 1400);
+                        }}
+                      >
+                        {copiedId === m.id ? (pt ? "Copiado ✓" : "Copied ✓") : pt ? "Copiar" : "Copy"}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {m.authorType === "agent" && m.body.trim() && (
-                  <button
-                    type="button"
-                    className="pt-copy-btn"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(m.body).catch(() => {});
-                      setCopiedId(m.id);
-                      setTimeout(() => setCopiedId((cur) => (cur === m.id ? null : cur)), 1400);
-                    }}
-                  >
-                    {copiedId === m.id ? (pt ? "Copiado ✓" : "Copied ✓") : pt ? "Copiar" : "Copy"}
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
 
             {working && (
               <div className="pt-working">
@@ -880,6 +1345,11 @@ export function Pointer() {
                   <span />
                 </span>
                 <span>{statusText || (pt ? "Analisando..." : "Digging around...")}</span>
+                {(isMacPlatform || host.fake) && channelId && (
+                  <button type="button" className="pt-working__notch" onClick={() => void handleHandoffNotch()}>
+                    {pt ? "Continuar no Notch" : "Move to Notch"}
+                  </button>
+                )}
               </div>
             )}
 
@@ -912,7 +1382,19 @@ export function Pointer() {
                 className="pt-input"
                 type="text"
                 value={draft}
-                placeholder={pt ? `Mensagem para ${agentName}...` : `Message ${agentName}...`}
+                placeholder={
+                  recording
+                    ? pt
+                      ? "Ouvindo…"
+                      : "Listening…"
+                    : transcribing
+                      ? pt
+                        ? "Transcrevendo…"
+                        : "Transcribing…"
+                      : pt
+                        ? `Mensagem para ${agentName}...`
+                        : `Message ${agentName}...`
+                }
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -921,10 +1403,35 @@ export function Pointer() {
                   }
                 }}
               />
+              {recording && <span className="pt-rec-time">{formatRecTime(recMs)}</span>}
+              <button
+                type="button"
+                className={`pt-icon-btn${recording ? " pt-mic-btn--rec" : ""}`}
+                disabled={transcribing}
+                title={recording ? (pt ? "Parar gravação" : "Stop recording") : pt ? "Ditar por voz" : "Dictate"}
+                aria-label={recording ? (pt ? "Parar gravação" : "Stop recording") : pt ? "Ditar por voz" : "Dictate"}
+                onClick={() => void toggleVoice()}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0" />
+                  <line x1="12" y1="17" x2="12" y2="21" />
+                </svg>
+              </button>
               <button
                 type="button"
                 className="pt-send-btn"
-                disabled={!draft.trim() || sending}
+                disabled={!draft.trim() || sending || recording || transcribing}
                 aria-label={pt ? "Enviar" : "Send"}
                 onClick={() => void handleSubmit()}
               >

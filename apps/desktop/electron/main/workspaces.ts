@@ -230,7 +230,7 @@ export function sitePathAllowed(method: string, path: string): boolean {
   // The notch's island and the floating screen pointer: notifications, agents, DMs, messages and live agent status.
   if (method === "GET" && rest.length === 1 && (a === "notifications" || a === "agents" || a === "agent-status"))
     return true;
-  if (method === "POST" && rest.length === 1 && a === "dms") return true;
+  if (method === "POST" && rest.length === 1 && (a === "dms" || a === "issues")) return true;
   if ((method === "POST" || method === "GET") && rest.length === 3 && a === "channels" && c === "messages")
     return goodId(b ?? "");
   if (method === "GET" && rest.length === 2 && a === "approvals") return goodId(b ?? "");
@@ -630,6 +630,56 @@ export async function uploadArtifactWithSession(
     return id && goodId(id) ? id : null;
   } catch {
     return null;
+  }
+}
+
+/** Uploads a short voice clip to the server's dictation route and returns the transcribed text. */
+export async function dictateVoiceWithSession(
+  server: string,
+  orgId: string,
+  channelId: string,
+  audioBytes: Buffer,
+  contentType: string,
+  durationMs: number,
+  language?: string,
+): Promise<{ text: string } | { error: string }> {
+  if (!serversGet().servers.includes(server) || !goodId(orgId) || !goodId(channelId)) {
+    return { error: "bad_target" };
+  }
+  let url: URL;
+  try {
+    url = new URL(`${server}/api/app/organizations/${orgId}/channels/${channelId}/voice/dictate`);
+  } catch {
+    return { error: "bad_address" };
+  }
+  const cookie = await cookiesHeaderFor(url);
+  if (!cookie) return { error: "signed_out" };
+  const ext =
+    contentType.includes("mp4") || contentType.includes("m4a") ? "m4a" : contentType.includes("ogg") ? "ogg" : "webm";
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([new Uint8Array(audioBytes)], { type: contentType || "audio/webm" }),
+    `dictation.${ext}`,
+  );
+  form.append("durationMs", String(Math.max(200, Math.round(durationMs))));
+  if (language) form.append("language", language.slice(0, 8));
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: phoneHeaders(cookie),
+      body: form,
+      redirect: "manual",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const text = (await readLimited(response, 64 * 1024)).toString("utf8");
+    if (response.status < 200 || response.status >= 300) {
+      return { error: `dictate_failed_${response.status}` };
+    }
+    const parsed = JSON.parse(text) as { text?: unknown };
+    return { text: typeof parsed.text === "string" ? parsed.text.trim() : "" };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
   }
 }
 
