@@ -55,6 +55,17 @@ services:
       DOUG_COMPOSE_SERVICE: agentes
       # Um uid sem entrada em /etc/passwd não tem HOME.
       HOME: /tmp
+      # Os mesmos serviços de toda instalação Docker (docker-compose.yml da raiz): o WhatsApp
+      # (docs/adr/doug-0001-whatsapp-numbers.md, adendo 2026-12-10), o bot de reuniões
+      # (docs/adr/doug-0126-meeting-bot.md) e o leitor de páginas da imagem
+      # (docs/adr/doug-0113-firecrawl-local.md), ligados sem configurar nada. O .env vence; as chaves
+      # caem na senha do Postgres do cliente, que só esta pasta conhece.
+      FIRECRAWL_LOCAL: "${FIRECRAWL_LOCAL:-on}"
+      WHATSAPP_GATEWAY_URL: "${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}"
+      WHATSAPP_GATEWAY_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
+      WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://agentes:3000}"
+      MEETING_BRIDGE_URL: "${MEETING_BRIDGE_URL:-http://meeting-egress:8090}"
+      MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"
     volumes:
       # Do uid DOUG_UID: o doug-cliente ajusta ao criar.
       - ./dados/files:/data/files
@@ -87,6 +98,128 @@ services:
       - /tmp
     logging: *logs
 
+  whatsapp-db:
+    # Os dois bancos do gateway do WhatsApp, ao lado do banco do servidor, no mesmo Postgres do cliente
+    # (dados/postgres, dentro da cota): criados uma vez e deixados em paz depois. Sobe, cria e sai.
+    image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+    environment:
+      PGHOST: postgres
+      PGUSER: agentes
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      PGDATABASE: agentes
+    entrypoint:
+      - sh
+      - -c
+      - |
+        for name in evogo_auth evogo_users; do
+          psql -d "$${PGDATABASE}" -tAc "select 1 from pg_database where datname = '$$name'" | grep -q 1 || createdb "$$name"
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [cliente]
+    restart: "no"
+    cpus: "0.5"
+    mem_limit: 128m
+    memswap_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *logs
+
+  whatsapp:
+    # Os números de WhatsApp do app: o Evolution Go (Apache-2.0) guarda a sessão do WhatsApp Web de cada
+    # número e manda os eventos ao servidor, que guarda as conversas. Nenhuma porta publicada: só o
+    # servidor fala com ele. A sessão fica em dados/whatsapp (dentro da cota) e nos bancos evogo_* do
+    # Postgres do cliente, que o backup do doug-cliente (só o banco agentes) não leva: depois de uma
+    # restauração, cada número entra de novo pelo QR code.
+    image: "${WHATSAPP_GATEWAY_IMAGE:-ghcr.io/dougbotapp/whatsapp:latest}"
+    environment:
+      SERVER_PORT: "8080"
+      GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
+      POSTGRES_AUTH_DB: "postgresql://agentes:${POSTGRES_PASSWORD}@postgres:5432/evogo_auth?sslmode=disable"
+      POSTGRES_USERS_DB: "postgresql://agentes:${POSTGRES_PASSWORD}@postgres:5432/evogo_users?sslmode=disable"
+      # O servidor guarda as conversas; o gateway não guarda nenhuma.
+      DATABASE_SAVE_MESSAGES: "false"
+      # Arquivo nunca vai no evento: o servidor pede quando quer.
+      WEBHOOK_FILES: "false"
+      EVENT_IGNORE_STATUS: "true"
+      # Depois de reiniciar, cada número volta sozinho, sem QR code novo.
+      CONNECT_ON_STARTUP: "true"
+      OS_NAME: "${WHATSAPP_DEVICE_NAME:-DougBot}"
+      CLIENT_NAME: evolution
+      LOGTYPE: console
+      WADEBUG: INFO
+    volumes:
+      # Do root (o gateway roda como root no contêiner, sem capacidades): o doug-cliente cria com 700.
+      - ./dados/whatsapp:/app/dbdata
+    depends_on:
+      whatsapp-db:
+        condition: service_completed_successfully
+    networks: [cliente]
+    restart: unless-stopped
+    cpus: "${DOUG_WHATSAPP_CPUS:-0.5}"
+    mem_limit: "${DOUG_WHATSAPP_MEMORY:-512m}"
+    memswap_limit: "${DOUG_WHATSAPP_MEMORY:-512m}"
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *logs
+
+  meeting-egress:
+    # Proxy de saída e portão de controle do bot de reuniões (docs/adr/doug-0126-meeting-bot.md): o
+    # servidor fala com ele pela rede do cliente, e ele com o meeting-bot pela meeting-media (interna).
+    image: "${DOUGBOT_MEETING_EGRESS_IMAGE:-ghcr.io/dougbotapp/meeting-egress:latest}"
+    environment:
+      MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"
+      MEETING_BOT_URL: "http://meeting-bot:8092"
+      MEETING_EGRESS_PORTS: "${MEETING_EGRESS_PORTS:-80,443}"
+      CONTROL_PORT: "8090"
+      PROXY_PORT: "8091"
+    networks: [cliente, meeting-media]
+    restart: unless-stopped
+    cpus: "${DOUG_MEETING_EGRESS_CPUS:-0.5}"
+    mem_limit: "${DOUG_MEETING_EGRESS_MEMORY:-256m}"
+    memswap_limit: "${DOUG_MEETING_EGRESS_MEMORY:-256m}"
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    logging: *logs
+
+  meeting-bot:
+    # O navegador que só escuta o Google Meet e o Microsoft Teams (docs/adr/doug-0126-meeting-bot.md). Só na
+    # meeting-media (interna): não alcança o servidor, o Postgres nem a internet, a não ser pelo proxy do
+    # meeting-egress. Não guarda chave nenhuma.
+    image: "${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}"
+    environment:
+      PORT: "8092"
+      MEETING_EGRESS_PROXY_URL: "http://meeting-egress:8091"
+      MEETING_WORKER_ID: "doug-${DOUG_CLIENT_CODE}-meeting-bot"
+    networks: [meeting-media]
+    shm_size: 512m
+    cpus: "${DOUG_MEETING_BOT_CPUS:-1}"
+    mem_limit: "${DOUG_MEETING_BOT_MEMORY:-2g}"
+    memswap_limit: "${DOUG_MEETING_BOT_MEMORY:-2g}"
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+      - /run/pulse:size=32m
+    logging: *logs
+
 networks:
   # A rede é só deste cliente: nenhum outro cliente enxerga o Postgres dele. A sub-rede é fixa,
   # 10.64.<código>.0/24 (DOUG_REDE no .env): o servidor só confia no proxy dessa faixa
@@ -98,3 +231,8 @@ networks:
       config:
         - subnet: "${DOUG_REDE:?defina DOUG_REDE no .env}.0/24"
           ip_range: "${DOUG_REDE}.128/25"
+  # Do bot de reuniões, interna: o meeting-egress fala com o meeting-bot por ela, e o meeting-bot não sai
+  # por outro caminho. Com o código no nome, como a rede do cliente.
+  meeting-media:
+    name: "doug-${DOUG_CLIENT_CODE}-meeting-media"
+    internal: true
