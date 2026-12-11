@@ -439,6 +439,7 @@ async function openConversation(next: Api, seq: number) {
     if (seq !== startSeq) return;
     ui.input.value = opening.task;
     fitInput();
+    if (opening.qa) setQa(true);
     await sendMessage(opening.token);
   }
 }
@@ -455,6 +456,8 @@ interface Opening {
   task?: string;
   /** The offer's one-use token, sent with that first message. */
   token?: string;
+  /** That first message goes in QA mode (a draft sent with QA on). */
+  qa?: boolean;
 }
 
 const openingKey = (tab: number) => `panelOpen:${tab}`;
@@ -1383,6 +1386,7 @@ let chatSeq = 0;
 
 async function openChat(seq: number) {
   if (!api || !orgId || !agent) return;
+  closeDraft();
   const mine = ++chatSeq;
   state.messages.clear();
   state.pending.clear();
@@ -1449,6 +1453,7 @@ async function followSessionState(root: string) {
 
 /** A new session in this tab: the conversation empties and the next message starts it. */
 function freshHere() {
+  closeDraft();
   openCard?.cancel();
   retryOpened = undefined;
   state.messages.clear();
@@ -1466,15 +1471,81 @@ function freshHere() {
 }
 
 /**
- * "Nova sessão": here when this tab's agent is idle; while it works, in a new tab beside it, so the work under way
- * keeps its tab and the new one gets its own (and its own colour).
+ * "Nova sessão": here when this tab's agent is idle. While it works, a draft in this same tab: the person writes the
+ * new task on the page they are on, and only sending it opens a tab of the same page beside this one, where the new
+ * session starts with its own colour; the work under way keeps this tab (addendum 2026-12-11).
  */
 async function startSession() {
   if (!api || !orgId || !agent) return;
   closeSessions();
   if (!state.working) return freshHere();
-  const opened = await openSessionTabs([{ agentId: agent.id }], { stay: false });
-  if (!opened.length) showStatus(t("sessionTabFailed"));
+  openDraft();
+}
+
+/** The draft of a new session over this tab's conversation, which stays as it is underneath. */
+let draft: HTMLElement | null = null;
+/** A draft's send is opening its tab: a second Enter does nothing. */
+let draftSending = false;
+
+function openDraft() {
+  if (!ui.list || !agent) return;
+  closeDraft();
+  const back = el(
+    "button",
+    { type: "button", className: "draft__back", onclick: () => closeDraft() },
+    t("sessionDraftBack"),
+  );
+  const empty = emptyState(agent);
+  empty.append(el("p", { className: "session-note draft__note" }, t("sessionDraftNote")), back);
+  draft = el("div", { className: "chat chat--draft" }, empty);
+  ui.list.hidden = true;
+  ui.list.after(draft);
+  drawSendButton();
+  ui.input?.focus();
+}
+
+function closeDraft() {
+  if (!draft) return;
+  draft.remove();
+  draft = null;
+  draftSending = false;
+  if (ui.list) ui.list.hidden = false;
+  drawSendButton();
+  scrollDown(true);
+}
+
+/** Sends the draft: a tab of this page beside this one, whose panel starts the session with it. */
+async function sendDraft() {
+  const input = ui.input;
+  if (!input || !agent || draftSending) return;
+  const body = input.value.trim();
+  if (!body) return;
+  draftSending = true;
+  const qa = qaOn;
+  const here = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
+  const url = here?.url && /^https?:\/\//.test(here.url) ? here.url : undefined;
+  const opened = await openSessionTabs(
+    [
+      {
+        agentId: agent.id,
+        task: body,
+        ...(qa ? { qa: true } : {}),
+        ...(url ? { url } : {}),
+        ...(here ? { index: here.index + 1 } : {}),
+      },
+    ],
+    { stay: false },
+  );
+  draftSending = false;
+  if (!opened.length) {
+    draft?.querySelector(".draft__failed")?.remove();
+    draft?.querySelector(".empty")?.append(el("p", { className: "session-note draft__failed" }, t("sessionTabFailed")));
+    return;
+  }
+  input.value = "";
+  fitInput();
+  if (qa) setQa(false);
+  closeDraft();
 }
 
 /**
@@ -1484,7 +1555,15 @@ async function startSession() {
  * watched from here); else the last new tab stays in front.
  */
 async function openSessionTabs(
-  items: { agentId: string; root?: string; task?: string; token?: string; url?: string }[],
+  items: {
+    agentId: string;
+    root?: string;
+    task?: string;
+    token?: string;
+    qa?: boolean;
+    url?: string;
+    index?: number;
+  }[],
   options: { stay: boolean },
 ): Promise<number[]> {
   if (!orgId) return [];
@@ -1495,7 +1574,13 @@ async function openSessionTabs(
   for (const [at, item] of items.entries()) {
     let tab: number | undefined;
     try {
-      tab = (await chrome.tabs.create({ active: true, ...(item.url ? { url: item.url } : {}) })).id;
+      tab = (
+        await chrome.tabs.create({
+          active: true,
+          ...(item.url ? { url: item.url } : {}),
+          ...(item.index !== undefined ? { index: item.index } : {}),
+        })
+      ).id;
       if (tab === undefined) continue;
       const opening: Opening = {
         orgId: org,
@@ -1503,6 +1588,7 @@ async function openSessionTabs(
         ...(item.root ? { root: item.root } : {}),
         ...(item.task ? { task: item.task } : {}),
         ...(item.token ? { token: item.token } : {}),
+        ...(item.qa ? { qa: true } : {}),
       };
       await chrome.storage.session.set({ [openingKey(tab)]: opening });
       await chrome.sidePanel.setOptions({ tabId: tab, path: `panel.html?tab=${tab}`, enabled: true });
@@ -2163,7 +2249,7 @@ function setWorking(on: boolean, runId: string | null) {
 function drawSendButton() {
   const b = ui.send;
   if (!b) return;
-  const stop = !take.rec && state.working && !(ui.input?.value.trim() ?? "");
+  const stop = !take.rec && !draft && state.working && !(ui.input?.value.trim() ?? "");
   b.replaceChildren(icon(stop ? "stop" : "send", stop ? 16 : 18));
   b.title = take.rec ? t("voiceSend") : stop ? t("panelStop") : t("panelSend");
   b.setAttribute("aria-label", b.title);
@@ -2248,6 +2334,8 @@ async function claimSessionStart(): Promise<string | null> {
 let retryOpened: string | undefined;
 
 async function sendMessage(openedSession?: string) {
+  // A draft of a new session goes to a tab of its own (`sendDraft`), never into the session at work here.
+  if (draft && openedSession === undefined) return sendDraft();
   const input = ui.input;
   if (!input || !api || !orgId || !channelId) return;
   const body = input.value.trim();

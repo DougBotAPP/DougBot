@@ -271,8 +271,9 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   one. A voice message keeps the same (`voice_clips.browser`: `tabLink`, `panelSession`), and the panel takes a session
   it started that way as its own when the transcript lands.
 - **"Nova sessão" and the list of sessions.** "Nova sessão" empties the panel and the next message starts a new
-  session; while the agent works, it opens a new tab with the panel open beside it instead, so the work under way keeps
-  its tab (Chrome opens a side panel only on a click, which the click on "Nova sessão" is: checked in a real Chrome). The
+  session; while the agent works, the new session goes to a new tab with the panel open beside it, so the work under
+  way keeps its tab (Chrome opens a side panel only on a click: checked in a real Chrome; when that tab opens is
+  changed below, "A new session waits for its task"). The
   list (`GET …/panel-sessions`, `panelSessions` in `person-browser/sessions.ts`) shows the person's sessions with every
   agent, newest activity first, a ring while one works and a still dot while one waits on them, and the colour of the
   tab that holds it (the service worker keeps which session each tab's panel shows: `setTabSession`). A click goes to
@@ -295,3 +296,9 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   session's run (`notPanelSession` in `run-scope.ts`), a session waiting on an approval shows its dot, an agent offers
   only agents the person may talk to, two messages sent before the first comes back make one session, and an Aprovar
   on screen stays until it is answered (the agent's 15 s quiet no longer hides it).
+- **A new session waits for its task (after the first person's use).** "Nova sessão" while this tab's agent works no
+  longer opens a blank tab at once: the panel shows a draft over the session under way, which keeps running underneath,
+  so the person writes the next test on the page they are on. Sending it opens a tab of that same page right beside
+  this one, whose panel starts the session with the message (QA mode kept) and gets its own colour; "Voltar à sessão
+  em andamento" drops the draft. With the agent idle, "Nova sessão" still starts here (`openDraft`, `sendDraft` in
+  `panel.ts`).
