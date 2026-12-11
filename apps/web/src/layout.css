@@ -162,7 +162,12 @@ p {
   border-radius: var(--radius-sm);
 }
 
-/* Workspace shell */
+/* Workspace shell: locked to the viewport like an app, so scrolling never moves or bounces the whole window. */
+html:has(.shell),
+html:has(.shell) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .shell {
   position: relative;
   display: flex;
@@ -172,6 +177,8 @@ p {
   height: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
   height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--surface);
   color: var(--ink);
 }
@@ -185,6 +192,7 @@ p {
   min-width: 0;
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   --bg: var(--pane);
   --surface: var(--pane);
   background: var(--pane);
@@ -1330,6 +1338,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   padding: 16px 8px 24px;
