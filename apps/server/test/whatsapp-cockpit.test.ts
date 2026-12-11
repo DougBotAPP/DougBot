@@ -128,6 +128,27 @@ describe("a number of Meta's Cloud API", () => {
     return Response.json({ id: "12345678" });
   }) as unknown as typeof fetch;
 
+  test("WhatsApp is on with no gateway (an install with no Docker): Meta's Cloud API is the way in, never a QR code", async () => {
+    const f = await start({ gateway: null, http: graph });
+    // Before any number: on, so a manager sees WhatsApp and may connect the first one; QR codes need the gateway.
+    expect(await f.read<{ on: boolean; qr: boolean; manage: boolean }>("")).toMatchObject({
+      on: true,
+      qr: false,
+      manage: true,
+    });
+    // A number by QR code is refused as off; the server's gateway is what it would need.
+    expect((await f.api("/accounts", { json: { label: "QR" } })).status).toBe(404);
+    const made = await f.api("/accounts/meta", {
+      json: { label: "Meta", phoneNumberId: "12345678", accessToken: "EAAG-token" },
+    });
+    expect(made.status).toBe(201);
+  }, 30_000);
+
+  test("with the gateway, numbers are connected by QR code too", async () => {
+    const f = await start({ http: graph });
+    expect(await f.read<{ on: boolean; qr: boolean }>("")).toMatchObject({ on: true, qr: true });
+  });
+
   test("is made with what Meta's console gives, proves its address and takes only signed events, with no gateway", async () => {
     const f = await start({ gateway: null, http: graph });
     expect(

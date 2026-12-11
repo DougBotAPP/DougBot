@@ -544,6 +544,8 @@ const KNOWN = {
   "agent_mail.none": "errors.agentMail.none",
   "agent_mail.message_not_found": "errors.agentMail.messageNotFound",
   "agent_mail.attachment_not_found": "errors.agentMail.attachmentNotFound",
+  "agent_mail.address_limit": "errors.agentMail.addressLimit",
+  "agent_mail.relay_blocked": "errors.agentMail.relayBlocked",
   "csv.empty": "errors.csv.empty",
   "csv.headers": "errors.csv.headers",
   "csv.limit": "errors.csv.limit",

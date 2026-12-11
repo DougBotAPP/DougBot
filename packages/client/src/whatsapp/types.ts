@@ -170,8 +170,13 @@ export interface WhatsAppAgentStyle {
 }
 
 export interface WhatsAppOverview {
-  /** The server has a gateway. */
+  /** WhatsApp is on: always on current servers (Meta's Cloud API needs no gateway); older ones only with a gateway. */
   on: boolean;
+  /**
+   * Numbers may be connected by QR code (the server has a gateway). False: only Meta's Cloud API, as on an install with
+   * no Docker. Absent on older servers, where `on` meant this.
+   */
+  qr?: boolean;
   /** The person may connect numbers. */
   manage: boolean;
   accounts: WhatsAppAccount[];

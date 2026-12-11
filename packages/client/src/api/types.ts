@@ -11541,7 +11541,7 @@ export interface LiveVoice {
    * Gemini Live where the server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on, the
    * workspace's Gemini key, the server's, or none. Null or absent: not offered here.
    */
-  gemini?: { paidBy: "own" | "platform" | "none" } | null;
+  gemini?: { paidBy: "own" | "platform" | "wallet" | "none" } | null;
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;

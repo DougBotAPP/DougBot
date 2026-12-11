@@ -6401,6 +6401,9 @@
   "liveVoice.settings.geminiPlatform": {
     "value": "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget."
   },
+  "liveVoice.settings.geminiWallet": {
+    "value": "Google's voice through DougBot, paid in credits from the Doug Wallet."
+  },
   "liveVoice.settings.geminiNoKey": {
     "value": "Gemini Live needs a Gemini key. Add one, or pick another voice."
   },
@@ -13150,6 +13153,18 @@
   },
   "wallet.services.places.line": {
     "value": "addresses and businesses on the map"
+  },
+  "wallet.services.gemini-live.name": {
+    "value": "Gemini Live"
+  },
+  "wallet.services.gemini-live.line": {
+    "value": "Google's voice on calls"
+  },
+  "wallet.services.phone-call.name": {
+    "value": "Phone calls"
+  },
+  "wallet.services.phone-call.line": {
+    "value": "the Doug calling people's phones"
   },
   "wallet.services.other.name": {
     "value": "Others"
@@ -47065,6 +47080,12 @@
   },
   "errors.agentMail.attachmentNotFound": {
     "value": "This attachment isn't here anymore."
+  },
+  "errors.agentMail.addressLimit": {
+    "value": "No more agent addresses can be made here for now."
+  },
+  "errors.agentMail.relayBlocked": {
+    "value": "DougBot's mail service isn't taking new addresses from here right now."
   },
   "errors.bugReport.inviteInvalid": {
     "value": "This invitation link doesn't work anymore. Ask for a new one."
