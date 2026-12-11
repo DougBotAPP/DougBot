@@ -4129,6 +4129,12 @@
   "aiAccounts.page.newKey": {
     "value": "Replace the key"
   },
+  "aiAccounts.page.recheck": {
+    "value": "Check again"
+  },
+  "aiAccounts.page.rechecked": {
+    "value": "Checking {{label}} again."
+  },
   "aiAccounts.page.copies": {
     "value": {
       "one": "{{count}} more login of this account, with no agent.",
@@ -15087,6 +15093,12 @@
   },
   "rightHand.card.askAdmin": {
     "value": "Ask an admin"
+  },
+  "rightHand.card.applyAll": {
+    "value": "Apply all"
+  },
+  "rightHand.card.dismissAll": {
+    "value": "Dismiss all"
   },
   "rightHand.card.sentTo": {
     "value": "Sent to {{names}} · {{when}}"

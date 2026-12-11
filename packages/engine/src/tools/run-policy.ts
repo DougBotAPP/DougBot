@@ -414,6 +414,8 @@ const LOOKS_ONLY = new Set([
   "apps_read",
   "git_clone",
   "team_status",
+  // The AI accounts and what each agent thinks with, read before a settings card (docs/adr/doug-0171).
+  "inspect_ai",
   "show_sector_card",
   "offer_approvals",
   // The person's own yes or no in words, for the cards waiting here (docs/adr/doug-0162-approvals-in-words.md).

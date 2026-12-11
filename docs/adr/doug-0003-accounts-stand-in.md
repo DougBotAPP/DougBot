@@ -300,3 +300,25 @@ plan answered, because their turns go over ACP and the right hand's over `agy -p
 - `RIGHT_HAND_UNLOCKED` is empty: Gemini stands in for the right hand in its owner's order again. A computer whose
   runner predates this still stops such a turn; `noteUnlocked` keeps Gemini out there for `UNLOCKED_MS` and the run
   goes on with the next account, as the addendum of 2026-11-17 set.
+
+## Addendum 2026-12-11: an account stuck at its limit has a way out
+
+A Gemini account was read once at its limit and then stayed "No limite" for good: its agents stopped, and signing in
+to it again changed nothing. Four things held it there.
+
+- **A sign-in asks again.** Signing in to an account (again), or a new sign-in that turns out to be an account its
+  owner already has signed in here (refused as a duplicate, as before), now drops what held it back: this process's
+  cached limit and failure hold (`forgetPlanLimit`, `clearProviderFailure`), the stored refusal (`limited`) and
+  models' own limits, its open limit alert (`clearAiLimit`); the runs parked on it try again and its computer reads its
+  usage at once (`signedInAgain` in `machine-accounts.ts`). A window full with a known reset stays: that is a reading.
+  One still at its limit parks again.
+- **"Verificar de novo".** The same, without signing in, for its owner (`POST …/ai-accounts/{accountId}/recheck`,
+  `recheckAiAccount`). The apps offer it, and "Entrar de novo", on a signed-in account at its limit (`stuckAtLimit`,
+  `offersSignInAgain` in `packages/client/src/lib/ai-accounts.ts`).
+- **A limit nobody believes stops showing.** A reading still at its limit by `planState` that the engine no longer
+  holds (`storedPlanLimit`: a refusal or a full window with no reset, past `UNKNOWN_LIMIT_MS`) loses what is no longer
+  known on the minute's sweep (`withoutStaleLimit` in `recheckStuckPlans`), and what waited on it goes on. A runner
+  that can't read a plan (`agy usage` failing) repeats the last reading it holds: a reading no newer than the one kept
+  changes nothing (`readingNewer`), so it never puts back what the server dropped.
+- **The computer's own Gemini sign-in is read.** The runner probes it like an account's, and opening an accounts
+  screen asks for it (`refreshAiAccounts`).

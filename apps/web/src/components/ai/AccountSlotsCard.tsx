@@ -6,7 +6,7 @@ import type {
   MachineAccountRole,
 } from "@dougbot/client";
 import { keys, useAiAccounts, useApi, useSetAccountPolicy } from "@dougbot/client";
-import { breakableEmail, standInLevels, standInLevelText } from "@dougbot/client/lib/ai-accounts";
+import { breakableEmail, standInLevels, standInLevelText, stuckAtLimit } from "@dougbot/client/lib/ai-accounts";
 import {
   ceilingReservedPercent,
   escalationLadderSteps,
@@ -169,6 +169,20 @@ export function AccountSlotsCard({
     }
   };
 
+  // An account of the viewer's read as at its limit: asked again without signing in again (`recheckAiAccount`).
+  const handleRecheck = async (account: SlottedMachineAccount) => {
+    setReordering(true);
+    try {
+      await api.machines.recheckAccount(org.id, account.id);
+      invalidateAll();
+      toast.show(t("aiAccounts.page.rechecked", { label: slotAccountName(t, account) }));
+    } catch (err) {
+      toast.show(errorText(t, err));
+    } finally {
+      setReordering(false);
+    }
+  };
+
   const handleEffortChange = async (accountId: string, nextEffort: StandInEffort | null) => {
     setReordering(true);
     try {
@@ -284,6 +298,11 @@ export function AccountSlotsCard({
                 onClick={() => void handleMove(account.id, 1)}
               />
             </>
+          )}
+          {account.mine && stuckAtLimit(account) && (
+            <Button size="sm" disabled={busy} onClick={() => void handleRecheck(account)}>
+              {t("aiAccounts.page.recheck")}
+            </Button>
           )}
           {account.mine && (
             <Button

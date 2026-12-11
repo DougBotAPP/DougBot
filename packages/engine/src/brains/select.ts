@@ -146,7 +146,12 @@ const modelLimitKey = (machineId: string, kind: BrainKind, accountId?: string, m
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
 export const UNKNOWN_LIMIT_MS = 30 * 60_000;
 
-/** A computer brain hit its plan limit (until `resetsAt`, or `UNKNOWN_LIMIT_MS` when unknown). */
+/**
+ * A computer brain hit its plan limit (until `resetsAt`, or `UNKNOWN_LIMIT_MS` when unknown). A refusal that says no
+ * time never erases a reset already seen for the same sign-in and still ahead: a second look at the same limit
+ * (a failover noting it again) would otherwise turn a known reset into an unknown one, and the run would wait on
+ * another account's time.
+ */
 export function notePlanLimit(
   machineId: string,
   kind: BrainKind,
@@ -156,9 +161,11 @@ export function notePlanLimit(
   /** The model the plan refused: one on its own pool (`ownPoolModel`) holds back only that pool. */
   model?: string | null,
 ) {
-  const until = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  planLimits.set(modelLimitKey(machineId, kind, accountId, model), {
-    until: Number.isFinite(until) && until > now ? until : null,
+  const key = modelLimitKey(machineId, kind, accountId, model);
+  const given = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  const known = planLimits.get(key)?.until ?? null;
+  planLimits.set(key, {
+    until: Number.isFinite(given) && given > now ? given : known !== null && known > now ? known : null,
     seen: now,
   });
 }

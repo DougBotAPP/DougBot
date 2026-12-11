@@ -1711,6 +1711,9 @@ export const ptBRRest = {
       dismiss: "Descartar",
       decline: "Recusar",
       askAdmin: "Pedir a um admin",
+      /** Over a card of several rows: each row the person may decide, at once. */
+      applyAll: "Aplicar todos",
+      dismissAll: "Descartar todos",
       sentTo: "Enviado para {{names}} · {{when}}",
       sentToAny: "Enviado para quem decide · {{when}}",
       appliedBy: "Aplicado por {{name}}",
@@ -12485,6 +12488,9 @@ export const ptBRRest = {
       rename: "Renomear",
       signInAgain: "Entrar de novo",
       newKey: "Trocar a chave",
+      /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
+      recheck: "Verificar de novo",
+      rechecked: "Conferindo {{label}} de novo.",
       /** Logins of one account that think for no agent (`unusedCopies`), each a sign-in made again. */
       copies_one: "Mais {{count}} login desta conta, sem nenhum agente.",
       copies_other: "Mais {{count}} logins desta conta, sem nenhum agente.",

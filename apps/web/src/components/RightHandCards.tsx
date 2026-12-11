@@ -22,7 +22,7 @@ import {
   useDecideProposal,
   useDecideProposals,
   useMembers,
-  useModelLabel,
+  useModels,
   useRoles,
   useSendDm,
   useSetMemberRoles,
@@ -68,7 +68,7 @@ import {
 import { Button, EventPillAction, Icon, Switch } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentProposalCardView } from "@/components/ActionCard";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -91,14 +91,90 @@ import "./proposals.css";
 export function SettingsProposalCardView({ message, card }: { message: Message; card: SettingsProposalCard }) {
   const { org } = useOrg();
   const rows = useCardProposals(org.id, card.proposalIds);
+  const shared = useSettingsShared(org.id, message.channelId);
   const removal = removalOf(rows);
   if (removal) return <RemovalCard rows={rows} message={message} removal={removal} />;
   return (
     <>
+      <SettingsBatch rows={rows} />
       {rows.map((p, i) => (
-        <SettingsRow key={p.id} p={p} message={message} delegate={card.delegate} first={i === 0} />
+        <SettingsRow key={p.id} p={p} message={message} delegate={card.delegate} first={i === 0} shared={shared} />
       ))}
     </>
+  );
+}
+
+/**
+ * What every row of a settings card reads: the workspace's agents, people, channels, roles and models, and its
+ * receipts' Desfazer. Read once for the card, never once per row: a card of a dozen rows held six subscriptions each.
+ */
+interface SettingsShared {
+  dir: ReturnType<typeof useDirectory>;
+  modelLabel: (id: string) => string;
+  members: NonNullable<ReturnType<typeof useMembers>["data"]>;
+  channels: NonNullable<ReturnType<typeof useChannels>["data"]>;
+  roles: NonNullable<ReturnType<typeof useRoles>["data"]>["roles"];
+  actions: ReturnType<typeof useAgentActions>;
+}
+
+const NONE: never[] = [];
+
+function useSettingsShared(orgId: string, channelId: string): SettingsShared {
+  const dir = useDirectory(orgId);
+  const models = useModels().data?.models;
+  const members = useMembers(orgId).data ?? NONE;
+  const channels = useChannels(orgId).data ?? NONE;
+  const roles = useRoles(orgId).data?.roles ?? NONE;
+  const actions = useAgentActions(orgId, channelId);
+  const modelLabel = useCallback((id: string) => models?.find((m) => m.id === id)?.label ?? id, [models]);
+  const { undo, redo, undoAll } = actions;
+  return useMemo(
+    () => ({ dir, modelLabel, members, channels, roles, actions: { undo, redo, undoAll } }),
+    [dir, modelLabel, members, channels, roles, undo, redo, undoAll],
+  );
+}
+
+/**
+ * "Aplicar todos" and "Descartar todos" over a card of several rows the person may decide (the right hand's AI change
+ * for three agents is three rows): each row as them, in one go. A row that fails says why; the others still apply.
+ */
+function SettingsBatch({ rows }: { rows: Proposal[] }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const decide = useDecideProposals(org.id);
+  const toast = useToast();
+  const open = rows.filter((p) => isOpen(p) && p.canDecide);
+  if (open.length < 2) return null;
+  const mine = open.every((p) => p.requestedBy?.userId === me.user.id);
+  const run = (decision: "accept" | "refuse") =>
+    decide.mutate(
+      { ids: open.map((p) => p.id), decision },
+      {
+        onSuccess: ({ failed }) => failed[0] && toast.show(errorText(t, failed[0].error), "error"),
+        onError: (e) => toast.show(errorText(t, e), "error"),
+      },
+    );
+  return (
+    <div className="ac-acts rh-batch">
+      <Button
+        size="sm"
+        variant="primary"
+        disabled={decide.isPending}
+        loading={decide.isPending && decide.variables?.decision === "accept"}
+        onClick={() => run("accept")}
+      >
+        {t("rightHand.card.applyAll")}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={decide.isPending}
+        loading={decide.isPending && decide.variables?.decision === "refuse"}
+        onClick={() => run("refuse")}
+      >
+        {t(mine ? "rightHand.card.dismissAll" : "rightHand.card.decline")}
+      </Button>
+    </div>
   );
 }
 
@@ -307,29 +383,32 @@ function RemovalCard({
  * Who may decide it gets Aplicar and Descartar (Recusar in the inbox); the person who asked and can't, Pedir a um
  * admin, then whom it went to. Decided, one line with who did it, and Desfazer on its receipt while it lasts.
  */
-function SettingsRow({
+/** A row on its own (the inbox's "Pedir a um admin"): what the card reads once, read here for it. */
+function SettingsRowAlone({ p }: { p: Proposal }) {
+  const { org } = useOrg();
+  return <SettingsRow p={p} shared={useSettingsShared(org.id, "")} />;
+}
+
+const SettingsRow = memo(function SettingsRow({
   p,
   message,
   delegate,
   first = true,
+  shared,
 }: {
   p: Proposal;
   message?: Message;
   /** The right hand looked at the card for the person it is for (ADR 0139): one decision, Desfazer on the first row. */
   delegate?: CardDelegate | null;
   first?: boolean;
+  shared: SettingsShared;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const dir = useDirectory(org.id);
-  const modelLabel = useModelLabel();
-  const members = useMembers(org.id).data ?? [];
-  const channels = useChannels(org.id).data ?? [];
-  const roles = useRoles(org.id).data?.roles ?? [];
+  const { dir, modelLabel, members, channels, roles, actions } = shared;
   const decide = useDecideProposal(org.id);
   const ask = useAskProposal(org.id);
   const redo = useSendDm(org.id);
-  const actions = useAgentActions(org.id, message?.channelId ?? "");
   const toast = useToast();
   const qc = useQueryClient();
   const agent = dir.anyAgent(p.agentId);
@@ -338,7 +417,7 @@ function SettingsRow({
   const g = agentGrammar(name);
   const lines = (p.settings ?? []).map((l) =>
     settingLineText(t, i18n.language, l, {
-      model: (id) => modelLabel(id) ?? id,
+      model: modelLabel,
       person: (id) => dir.memberById.get(id)?.name,
       channel: (id) => channels.find((c) => c.id === id)?.name,
       role: dir.roleName,
@@ -489,7 +568,7 @@ function SettingsRow({
       locked={decide.isPending || ask.isPending || redo.isPending}
     />
   );
-}
+});
 
 /**
  * "Pedir a um admin" in the inbox of whoever may decide it (`change_request`): the same card, theirs to decide (a new
@@ -523,7 +602,7 @@ function ChangeRequestProposal({ n }: { n: AppNotification }) {
   const [p] = rows;
   const removal = removalOf(rows);
   if (p && removal) return <RemovalCard rows={rows} removal={removal} />;
-  if (p) return <SettingsRow p={p} />;
+  if (p) return <SettingsRowAlone p={p} />;
   if (!agentCard) return null;
   return (
     <AgentProposalCardView messageId={agentCard.messageId} proposerId={agentCard.proposedByAgentId} card={agentCard} />

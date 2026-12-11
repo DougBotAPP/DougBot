@@ -2176,6 +2176,11 @@ export interface ApiClient {
      * such agent.
      */
     takeBackPlan(orgId: string, accountId: string, agentId?: string): Promise<{ agentIds: string[] }>;
+    /**
+     * "Verificar de novo": the viewer's account read as at its limit is asked again, without signing in again; what it
+     * finds arrives as `machine.updated`.
+     */
+    recheckAccount(orgId: string, accountId: string): Promise<void>;
     /** Who the viewer's plan thinks for (ADR 0059 §3): everyone in the workspace, or only them. */
     setAccountServes(
       orgId: string,
