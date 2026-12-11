@@ -2539,6 +2539,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "De stem van Google, met de Gemini-sleutel van deze workspace. Per token betaald uit het budget van elke agent.",
       "geminiPlatform": "De stem van Google, met de eigen Gemini-sleutel van de installatie. Per token betaald uit het budget van elke agent.",
+      "geminiWallet": "De stem van Google via DougBot, betaald met credits uit de Doug Wallet.",
       "geminiNoKey": "Gemini Live heeft een Gemini-sleutel nodig. Voeg er een toe of kies een andere stem.",
       "geminiAddKey": "Gemini-sleutel toevoegen",
       "geminiPhone": "Gemini Live belt vanaf de website en de desktopapp. Vanaf de telefoon gaan gesprekken via GPT-Live als daar een sleutel voor is.",
@@ -5364,6 +5365,14 @@
       "places": {
         "name": "Plaatsen",
         "line": "adressen en bedrijven op de kaart"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "de stem van Google in gesprekken"
+      },
+      "phone-call": {
+        "name": "Telefoongesprekken",
+        "line": "de Doug die de telefoon van mensen belt"
       },
       "other": {
         "name": "Overig",
@@ -19494,7 +19503,9 @@
       "addressTaken": "Dat adres is al in gebruik. Probeer een ander.",
       "none": "Deze agent heeft geen mailbox.",
       "messageNotFound": "Deze e-mail is er niet meer.",
-      "attachmentNotFound": "Deze bijlage is er niet meer."
+      "attachmentNotFound": "Deze bijlage is er niet meer.",
+      "addressLimit": "Hier kunnen voorlopig geen agentadressen meer worden gemaakt.",
+      "relayBlocked": "De e-maildienst van DougBot neemt op dit moment geen nieuwe adressen van hier aan."
     },
     "bugReport": {
       "inviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe aan.",

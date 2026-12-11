@@ -2438,6 +2438,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Googleの音声を、このワークスペースのGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
       "geminiPlatform": "Googleの音声を、インストール先のGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiWallet": "DougBot経由のGoogleの音声です。Doug Walletのクレジットで支払われます。",
       "geminiNoKey": "Gemini LiveにはGeminiキーが必要です。キーを追加するか、別の音声を選んでください。",
       "geminiAddKey": "Geminiキーを追加",
       "geminiPhone": "Gemini Liveはウェブとデスクトップアプリから通話できます。スマートフォンからは、キーがあればGPT-Liveで通話します。",
@@ -5052,6 +5053,14 @@
       "places": {
         "name": "場所",
         "line": "地図上の住所とお店"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "通話での Google の音声"
+      },
+      "phone-call": {
+        "name": "電話",
+        "line": "Doug が人の電話にかけます"
       },
       "other": {
         "name": "その他",
@@ -18742,7 +18751,9 @@
       "addressTaken": "このアドレスはすでに使われています。別のものを試してください。",
       "none": "このエージェントにはメールボックスがありません。",
       "messageNotFound": "このメールはもうありません。",
-      "attachmentNotFound": "この添付ファイルはもうありません。"
+      "attachmentNotFound": "この添付ファイルはもうありません。",
+      "addressLimit": "ここでは今のところ、これ以上エージェントのアドレスを作成できません。",
+      "relayBlocked": "DougBot のメールサービスは現在、ここからの新しいアドレスを受け付けていません。"
     },
     "bugReport": {
       "inviteInvalid": "この招待リンクはもう使えません。新しいリンクを依頼してください。",

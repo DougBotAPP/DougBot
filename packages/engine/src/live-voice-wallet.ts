@@ -1,6 +1,10 @@
 import type { WalletRelayClient, ZimMedia } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
 import {
+  GEMINI_LIVE_MODEL,
+  GEMINI_LIVE_URL,
+  geminiVoiceCost,
+  geminiVoiceCostForSeconds,
   HOUSE_VOICE_ENGINE,
   HOUSE_VOICE_SAMPLE_RATE,
   HOUSE_VOICE_URL,
@@ -11,6 +15,7 @@ import {
   liveVoiceCost,
 } from "@dougbot/providers/live-voice";
 import type { OpenHouseSocket, OpenSideband, SidebandSocket } from "./live-voice";
+import { GEMINI_INPUT_MIME, geminiUsageTokens } from "./live-voice-gemini";
 import { HOUSE_INSTRUCTIONS_MAX_CHARS, WORK_TOOL } from "./live-voice-house";
 import { refusedForGood, type WalletCharges } from "./wallet/charges";
 import { isUuid } from "./wallet/relay";
@@ -137,6 +142,12 @@ export interface RelayVoiceDeps {
   houseKey: string | null;
   /** `LIVE_VOICE_OPENAI_KEY`: GPT-Live. */
   openaiKey: string | null;
+  /** `LIVE_VOICE_GEMINI_KEY`: Gemini Live for other installations (addendum 2026-12-11); absent: none. */
+  geminiKey?: string | null;
+  /** The model a relayed Gemini Live session runs (`GEMINI_LIVE_MODEL`), whatever the installation asked. */
+  geminiModel?: string | null;
+  /** A socket to Gemini's Live API with the house key (`bunGeminiSocket`); absent: no Gemini Live. */
+  openGemini?: OpenHouseSocket | null;
   openHouse: OpenHouseSocket;
   /** GPT-Live's sideband; null: the clock alone meters a session (tests). */
   openSideband: OpenSideband | null;
@@ -304,6 +315,132 @@ export function houseFrame(data: string): HouseFrame | null {
         : null;
     default:
       return null;
+  }
+}
+
+/** One frame from the installation to Gemini Live's model, read: what it is, or null when it isn't allowed. */
+export type GeminiFrame =
+  | { kind: "setup"; frame: string }
+  | { kind: "audio"; bytes: number }
+  | { kind: "end" }
+  | { kind: "command"; command: "turn" | "tool" };
+
+const GEMINI_SETUP_KEYS = [
+  "model",
+  "generationConfig",
+  "systemInstruction",
+  "tools",
+  "inputAudioTranscription",
+  "outputAudioTranscription",
+  "contextWindowCompression",
+  "sessionResumption",
+] as const;
+
+/** A setup in the shape `geminiSetupMessage` sends: audio answers in one prebuilt voice, the work tool alone. */
+function geminiSetupAllowed(setup: Record<string, unknown>): boolean {
+  if (!only(setup, GEMINI_SETUP_KEYS)) return false;
+  const config = setup.generationConfig;
+  if (!isObject(config) || !only(config, ["responseModalities", "speechConfig"])) return false;
+  const modalities = config.responseModalities;
+  if (!Array.isArray(modalities) || modalities.length !== 1 || modalities[0] !== "AUDIO") return false;
+  const voice = (config.speechConfig as { voiceConfig?: { prebuiltVoiceConfig?: { voiceName?: unknown } } } | undefined)
+    ?.voiceConfig?.prebuiltVoiceConfig?.voiceName;
+  if (typeof voice !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(voice)) return false;
+  if (JSON.stringify(config.speechConfig).length > 200) return false;
+  const system = setup.systemInstruction;
+  if (!isObject(system) || !only(system, ["parts"]) || !Array.isArray(system.parts) || system.parts.length !== 1)
+    return false;
+  const part = system.parts[0] as unknown;
+  if (!isObject(part) || !only(part, ["text"]) || !shortText(part.text, RELAY_VOICE_LIMITS.instructionsChars))
+    return false;
+  if (setup.tools !== undefined) {
+    const tools = setup.tools;
+    if (!Array.isArray(tools) || tools.length !== 1) return false;
+    const tool = tools[0] as unknown;
+    if (!isObject(tool) || !only(tool, ["functionDeclarations"])) return false;
+    const declared = tool.functionDeclarations;
+    if (!Array.isArray(declared) || declared.length !== 1) return false;
+    const fn = declared[0] as unknown;
+    if (!isObject(fn) || !only(fn, ["name", "description", "parameters"]) || fn.name !== WORK_TOOL) return false;
+    if (JSON.stringify(fn).length > 4000) return false;
+  }
+  for (const key of ["inputAudioTranscription", "outputAudioTranscription"] as const)
+    if (setup[key] !== undefined && !(isObject(setup[key]) && Object.keys(setup[key]).length === 0)) return false;
+  const compression = setup.contextWindowCompression;
+  if (compression !== undefined && (!isObject(compression) || JSON.stringify(compression).length > 200)) return false;
+  const resumption = setup.sessionResumption;
+  if (resumption !== undefined) {
+    if (!isObject(resumption) || !only(resumption, ["handle"])) return false;
+    if (resumption.handle !== undefined && !shortText(resumption.handle, 1024)) return false;
+  }
+  return true;
+}
+
+/**
+ * Only what DougBot's own `geminiSession` sends Gemini Live (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
+ * the setup, first and once (audio answers in one prebuilt voice, the work tool alone; the relay pins the model), the
+ * microphone at 16 kHz or its end, a user's text turn, and a tool's answer. Anything else is refused: no honest
+ * installation sends it. `setup` comes back with the relay's model in it.
+ */
+export function geminiFrame(data: string, model: string): GeminiFrame | null {
+  let frame: unknown;
+  try {
+    frame = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isObject(frame)) return null;
+  const keys = Object.keys(frame);
+  if (keys.length !== 1) return null;
+  if (isObject(frame.setup)) {
+    if (!geminiSetupAllowed(frame.setup)) return null;
+    const pinned = model.startsWith("models/") ? model : `models/${model}`;
+    return { kind: "setup", frame: JSON.stringify({ setup: { ...frame.setup, model: pinned } }) };
+  }
+  if (isObject(frame.realtimeInput)) {
+    const input = frame.realtimeInput;
+    if (only(input, ["audioStreamEnd"]) && input.audioStreamEnd === true) return { kind: "end" };
+    const audio = input.audio;
+    if (!only(input, ["audio"]) || !isObject(audio) || !only(audio, ["mimeType", "data"])) return null;
+    if (audio.mimeType !== GEMINI_INPUT_MIME || typeof audio.data !== "string" || !BASE64.test(audio.data)) return null;
+    return { kind: "audio", bytes: base64Bytes(audio.data) };
+  }
+  if (isObject(frame.clientContent)) {
+    const content = frame.clientContent;
+    if (!only(content, ["turns", "turnComplete"]) || typeof content.turnComplete !== "boolean") return null;
+    const turns = content.turns;
+    if (!Array.isArray(turns) || turns.length !== 1) return null;
+    const turn = turns[0] as unknown;
+    if (!isObject(turn) || !only(turn, ["role", "parts"]) || turn.role !== "user") return null;
+    if (!Array.isArray(turn.parts) || turn.parts.length !== 1) return null;
+    const part = turn.parts[0] as unknown;
+    if (!isObject(part) || !only(part, ["text"]) || !shortText(part.text, 4000)) return null;
+    return { kind: "command", command: "turn" };
+  }
+  if (isObject(frame.toolResponse)) {
+    const response = frame.toolResponse;
+    if (!only(response, ["functionResponses"]) || !Array.isArray(response.functionResponses)) return null;
+    if (response.functionResponses.length !== 1) return null;
+    const answer = response.functionResponses[0] as unknown;
+    if (!isObject(answer) || !only(answer, ["id", "name", "response"]) || !shortText(answer.id, 128)) return null;
+    if (!shortText(answer.name, 64) || !isObject(answer.response)) return null;
+    const said = answer.response;
+    const ok = only(said, ["result"])
+      ? shortText(said.result, 4000)
+      : only(said, ["error"]) && shortText(said.error, 200);
+    return ok ? { kind: "command", command: "tool" } : null;
+  }
+  return null;
+}
+
+/** What one message from Gemini Live's model cost, from its `usageMetadata` (0 for one without). */
+function geminiMessageCost(data: string): number {
+  if (!data.includes("usageMetadata")) return 0;
+  try {
+    const usage = (JSON.parse(data) as { usageMetadata?: Parameters<typeof geminiUsageTokens>[0] }).usageMetadata;
+    return usage && typeof usage === "object" ? geminiVoiceCost(geminiUsageTokens(usage)) : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -487,7 +624,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     installationId: string;
     wallet: string;
     key: string;
-    service: "house-voice" | "gpt-live";
+    service: "house-voice" | "gpt-live" | "gemini-live";
     cap: number;
     perMinute: number;
   }): Promise<RelayVoiceRefusal | { ok: true; id: string; maxSeconds: number }> {
@@ -516,7 +653,12 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       return { ok: true as const, id: row.id, maxSeconds };
     });
     if (decided === null) {
-      const code = input.service === "house-voice" ? "house_voice_unavailable" : "gpt_live_unavailable";
+      const code =
+        input.service === "house-voice"
+          ? "house_voice_unavailable"
+          : input.service === "gemini-live"
+            ? "gemini_live_unavailable"
+            : "gpt_live_unavailable";
       return refusal(503, code, "The wallet didn't answer");
     }
     return decided;
@@ -554,6 +696,24 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     try {
       const [row] = await db.select().from(sessions).where(eq(sessions.id, id));
       if (!row?.endedAt || row.chargedAt || row.failedAt) return;
+      if (row.service === "gemini-live") {
+        // What the model reported it cost (kept on the row when the session ended), else its seconds' estimate.
+        const cost =
+          row.costNanoUsd > 0 ? row.costNanoUsd : row.seconds > 0 ? geminiVoiceCostForSeconds(row.seconds) : 0;
+        if (cost > 0)
+          await deps.charges.charge({
+            wallet: row.wallet,
+            service: "gemini-live",
+            costNanoUsd: cost,
+            key: `gemini-live:${id}`,
+          });
+        const credits = cost > 0 ? Math.ceil(await deps.charges.creditsFor(cost)) : 0;
+        await db
+          .update(sessions)
+          .set({ costNanoUsd: cost, credits, chargedAt: new Date(now()) })
+          .where(eq(sessions.id, id));
+        return;
+      }
       if (row.service === "gpt-live") {
         const cost = row.providerSessionId ? liveVoiceCost(row.seconds) : 0;
         if (cost > 0)
@@ -832,6 +992,192 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         }
         if (modelOpen) model?.send(data);
         else if (queue.length < RELAY_VOICE_LIMITS.queuedFrames) queue.push(data);
+      },
+      close() {
+        end("ended");
+      },
+    };
+  }
+
+  // ─── Gemini Live (addendum 2026-12-11) ─────────────────────────────────────
+
+  const geminiModel = deps.geminiModel || GEMINI_LIVE_MODEL;
+  const pendingGemini = new Map<string, HouseLive>();
+  /** Gemini Live's minute in credits, at the meter's price (its estimate by the second, plus the margin). */
+  const perMinuteOfGemini = async () =>
+    Math.max(1, Math.ceil(await deps.charges.creditsFor(geminiVoiceCostForSeconds(60))));
+
+  /**
+   * `GET voice/gemini`, before the socket opens: the wallet must pay a minute of Gemini Live beyond what the
+   * workspace's other sessions hold. Each socket is a session of its own (an installation that resumes a session on a
+   * new socket opens a new one, by a new key), written now and waiting for its socket a little while.
+   */
+  async function startGemini(input: {
+    installationId: string;
+    wallet: string;
+    key: unknown;
+    maxSeconds?: unknown;
+  }): Promise<RelayVoiceRefusal | { ok: true; id: string }> {
+    if (!deps.geminiKey || !deps.openGemini) return refusal(404, "service_off", "This relay has no Gemini Live");
+    if (!isUuid(input.key)) return refusal(400, "invalid_key", "A session's key is its uuid");
+    const asked = Number(input.maxSeconds);
+    const cap = Number.isInteger(asked) && asked > 0 ? Math.min(asked, RELAY_VOICE_LIMITS.maxSeconds) : 0;
+    if (!cap) return refusal(400, "invalid_request", "maxSeconds is a whole number of seconds");
+    const perMinute = await perMinuteOfGemini();
+    const creditsPerUsd = await deps.charges.creditsFor(1e9);
+    const made = await reserveSession({
+      installationId: input.installationId,
+      wallet: input.wallet,
+      key: input.key,
+      service: "gemini-live",
+      cap,
+      perMinute,
+    });
+    if (!made.ok) return made;
+    const id = made.id;
+    const timer = unref(
+      setTimeout(() => {
+        if (!pendingGemini.delete(id)) return;
+        void endRow(id, 0, perMinute, 0)
+          .then(() => charge(id))
+          .catch(() => {});
+      }, RELAY_VOICE_LIMITS.pendingMs),
+    );
+    pendingGemini.set(id, { id, wallet: input.wallet, maxSeconds: made.maxSeconds, perMinute, creditsPerUsd, timer });
+    return { ok: true, id };
+  }
+
+  /** A Gemini Live session's socket couldn't open: nothing to pay. */
+  function dropGemini(id: string) {
+    const pending = pendingGemini.get(id);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingGemini.delete(id);
+    void endRow(id, 0, pending.perMinute, 0)
+      .then(() => charge(id))
+      .catch(() => {});
+  }
+
+  /**
+   * The installation's socket opened: the model's opens with the house key; the installation's frames pass only in the
+   * shapes and at the pace `geminiSession` sends them (the setup first, with the relay's model in it; anything else
+   * ends the session), the model's pass as they are. It is billed what the model reported it cost (each message's
+   * `usageMetadata`, as this server bills its own sessions), else, for a session that reported nothing, its seconds
+   * from the model's setup on at Gemini's estimate; it ends at what the wallet pays for, at its limit, or when a side
+   * closes, and is charged once. Null: no such session waiting.
+   */
+  function openGemini(id: string, installation: RelayPeer): RelayPipe | null {
+    const pending = pendingGemini.get(id);
+    pendingGemini.delete(id);
+    const open = deps.openGemini;
+    if (!pending || !deps.geminiKey || !open) return null;
+    clearTimeout(pending.timer);
+    const { maxSeconds, perMinute, creditsPerUsd } = pending;
+    liveIds.add(id);
+    let model: SidebandSocket | null = null;
+    let modelOpen = false;
+    let setUp = false;
+    let started = false;
+    let ended = false;
+    let startedAt = 0;
+    let inBytes = 0;
+    let costNanoUsd = 0;
+    let persistedAt = now();
+    let items = 0;
+    const itemPace = pace(RELAY_VOICE_LIMITS.items, now);
+    const queue: string[] = [];
+
+    /** The seconds it is worth: the time since the model set up, the audio sent, or what it cost at a minute's price. */
+    const worth = () =>
+      Math.min(
+        maxSeconds,
+        Math.max(
+          started ? Math.ceil((now() - startedAt) / 1000) : 0,
+          Math.ceil(inBytes / (2 * 16_000)),
+          Math.ceil((((costNanoUsd / 1e9) * creditsPerUsd) / perMinute) * 60),
+        ),
+      );
+    const tick = () => {
+      if (ended) return;
+      const at = now();
+      if (at - persistedAt >= PERSIST_EVERY_MS) {
+        persistedAt = at;
+        void db
+          .update(sessions)
+          .set({ watchedAt: new Date(at), seconds: worth(), costNanoUsd: Math.round(costNanoUsd) })
+          .where(and(eq(sessions.id, id), isNull(sessions.endedAt)))
+          .catch(() => {});
+      }
+      if (worth() >= maxSeconds) end("wallet_limit");
+    };
+
+    function end(_reason: string) {
+      if (ended) return;
+      ended = true;
+      clearInterval(ticker);
+      clearTimeout(limit);
+      liveIds.delete(id);
+      try {
+        model?.close();
+      } catch {}
+      try {
+        installation.close();
+      } catch {}
+      // A session the model never set up costs nothing.
+      const seconds = started || costNanoUsd > 0 ? worth() : 0;
+      void endRow(id, seconds, perMinute, costNanoUsd)
+        .then(() => charge(id))
+        .catch((error) =>
+          deps.log?.warn("wallet relay: a Gemini Live session didn't settle", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+    }
+
+    const ticker = unref(setInterval(tick, 1000));
+    const limit = unref(setTimeout(() => end("limit"), maxSeconds * 1000));
+    try {
+      model = open(GEMINI_LIVE_URL, deps.geminiKey, {
+        open: () => {
+          modelOpen = true;
+          for (const frame of queue.splice(0)) model?.send(frame);
+        },
+        message: (data) => {
+          if (ended) return;
+          if (!started && data.includes("setupComplete")) {
+            started = true;
+            startedAt = now();
+          }
+          const cost = geminiMessageCost(data);
+          if (cost > 0) costNanoUsd += cost;
+          installation.send(data);
+          if (cost > 0) tick();
+        },
+        close: () => end("model_closed"),
+      });
+    } catch {
+      end("unavailable");
+      return null;
+    }
+    return {
+      message(data) {
+        if (ended) return;
+        const frame = data.length > RELAY_VOICE_LIMITS.frameBytes ? null : geminiFrame(data, geminiModel);
+        // The setup first and once: anything before it, or a second one, isn't `geminiSession`'s.
+        if (!frame || (frame.kind === "setup") === setUp) return end("refused");
+        let out = data;
+        if (frame.kind === "setup") {
+          setUp = true;
+          out = frame.frame;
+        } else if (frame.kind === "command") {
+          if (++items > RELAY_VOICE_LIMITS.items.total || !itemPace()) return end("too_fast");
+        } else if (frame.kind === "audio") {
+          inBytes += frame.bytes;
+          tick();
+          if (ended) return;
+        }
+        if (modelOpen) model?.send(out);
+        else if (queue.length < RELAY_VOICE_LIMITS.queuedFrames) queue.push(out);
       },
       close() {
         end("ended");
@@ -1217,7 +1563,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         .limit(100);
       const adopting: Promise<boolean>[] = [];
       for (const { id } of lost) {
-        if (liveIds.has(id) || pendingHouse.has(id)) continue;
+        if (liveIds.has(id) || pendingHouse.has(id) || pendingGemini.has(id)) continue;
         const [row] = await db
           .update(sessions)
           .set({ watchedAt: new Date(at) })
@@ -1230,6 +1576,9 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         }
         // Nothing opened at OpenAI (the process went while it was being created): nothing to pay.
         if (row.service === "gpt-live") await endRow(id, 0, await perMinuteOfGptLive());
+        // Gemini Live's sockets ended with the process: its seconds and reported cost as last written.
+        else if (row.service === "gemini-live")
+          await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfGemini(), row.costNanoUsd);
         else await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfHouse());
         await charge(id);
         settled++;
@@ -1262,9 +1611,13 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   return {
     houseServed: () => Boolean(deps.houseKey),
     gptLiveServed: () => Boolean(deps.openaiKey),
+    geminiServed: () => Boolean(deps.geminiKey && deps.openGemini),
     startHouse,
     dropHouse,
     openHouse,
+    startGemini,
+    dropGemini,
+    openGemini,
     createGptLive,
     gptLiveAttachable,
     attachGptLive,
@@ -1339,6 +1692,11 @@ function laterSocket(
 export interface RelayVoiceClient {
   /** The house voice's model socket, through the relay (`GET voice/house`); the url and key are the relay's own. */
   openHouse: OpenHouseSocket;
+  /**
+   * Gemini Live's model socket, through the relay (`GET voice/gemini`, addendum 2026-12-11): each socket a session of
+   * its own at the relay, by a new key (a resumed session opens a new one), so the url and key here are ignored.
+   */
+  openGemini: OpenHouseSocket;
   /** `POST voice/gpt-live/sessions`: the relay's answer, as it came. */
   createGptLive(
     orgId: string,
@@ -1365,6 +1723,20 @@ export function createRelayVoiceClient(relay: WalletRelayClient, dial: DialSocke
         relay.socket("voice/house", {
           org: session.orgId,
           query: { key: session.sessionId, maxSeconds: String(session.maxSeconds) },
+        }),
+        dial,
+        on,
+      );
+    },
+    openGemini(_url, _apiKey, on, session) {
+      if (!session) {
+        queueMicrotask(() => on.close());
+        return { send() {}, close() {} };
+      }
+      return laterSocket(
+        relay.socket("voice/gemini", {
+          org: session.orgId,
+          query: { key: crypto.randomUUID(), maxSeconds: String(session.maxSeconds) },
         }),
         dial,
         on,

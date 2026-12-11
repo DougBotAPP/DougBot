@@ -114,7 +114,7 @@ export interface VideoReviewDeps {
   /** Where an editor's approved final gets its second copy (doug-0012); absent: the workspace's storage only. */
   backup?: FileBackup | null;
   /** The workspace's WhatsApp numbers, where a person is told of the changes asked of them (doug-0012 §11). */
-  whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "keyWrappers"> | null;
+  whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "metaGateway" | "keyWrappers"> | null;
   /** Measures a design piece's page before review (the server's browser, doug-0010 addendum 2026-12-09); absent: unchecked. */
   pageMeasurer?: PageMeasurer | null;
 }

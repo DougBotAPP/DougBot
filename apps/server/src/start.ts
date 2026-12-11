@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import {
   type Adapters,
   type ApprovalPortal,
+  createAgentMailRelayClient,
   createBitwardenSource,
   createBridgeApprovalPortal,
   createComposioClient,
@@ -31,6 +32,7 @@ import {
   createPostgresPubSub,
   createPostgresSearchResolver,
   createProcessSandboxLauncher,
+  createRelayedGifs,
   createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
@@ -46,20 +48,32 @@ import {
   MAIL_PRESETS,
   type MailAdapters,
   postgresJsNotifier,
+  type WalletRelayClient,
   type WebPushSender,
 } from "@dougbot/adapters";
-import { type Config, ConfigError, composioAuthConfigs, loadConfig, redactConfig } from "@dougbot/config";
 import {
+  agentMailModeOf,
+  agentMailRelayServing,
+  type Config,
+  ConfigError,
+  composioAuthConfigs,
+  loadConfig,
+  redactConfig,
+} from "@dougbot/config";
+import {
+  asc,
   createDatabase,
   type Database,
   type DatabaseHandle,
   ensureMessagePartitions,
   MigrationMismatchError,
+  schema,
 } from "@dougbot/db";
 import {
   APP_JOB_KINDS,
   activeRunCount,
   adoptRestoredOperatorEvents,
+  agentMailRelayCredentials,
   allowPrivateOutbound,
   allowsPrivateEndpoints,
   annotateTwinLoop,
@@ -75,6 +89,7 @@ import {
   createEmbeddedApprovalPortal,
   createGifKey,
   createLocalKeyWrapper,
+  createRelayedAgentMailAdapter,
   createWebhookCheckpointSink,
   defaultEmailFrom,
   dougTeamTextsSource,
@@ -588,7 +603,7 @@ async function boot(
     databases: createPostgresDatabaseDriver(),
     humanCheck: createHumanCheck(config, { log }),
     // GIFs in chat (ADR 0091), only with a key: without one nothing reaches GIPHY and the app shows no GIFs.
-    gifs: gifProvider(config, () => gifKey?.key() ?? null),
+    gifs: gifProvider(config, () => gifKey?.key() ?? null, walletRelay, database.db),
     // WhatsApp numbers, only with a gateway and its key: without them nothing in the app says WhatsApp.
     whatsapp:
       config.WHATSAPP_GATEWAY_URL && config.WHATSAPP_GATEWAY_KEY
@@ -698,8 +713,10 @@ async function boot(
   );
   if (overridden.length > 0) log.info("adapters overridden by modules", { overridden });
   resolved = adapters;
-  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md), with the email sender and file store modules left.
-  if (adapters.mail && config.AGENT_MAIL_DOMAIN && config.AGENT_MAIL_SECRET) {
+  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md), with the email sender and file store modules left: at
+  // this server's own domain, or at DougBot's mail relay where it has none (addendum 2026-12-11).
+  const agentMailMode = agentMailModeOf(config);
+  if (config.AGENT_MAIL_DOMAIN && config.AGENT_MAIL_SECRET && adapters.mail) {
     adapters.mail.agentMail = createAgentMailAdapter({
       db: database.db,
       blobs: adapters.platformBlobs,
@@ -707,9 +724,32 @@ async function boot(
       domain: config.AGENT_MAIL_DOMAIN,
       secret: config.AGENT_MAIL_SECRET,
     });
-    log.info("agents' mailboxes", { domain: config.AGENT_MAIL_DOMAIN, sends: adapters.email.delivers });
+    log.info("agents' mailboxes", {
+      mode: "direct",
+      domain: config.AGENT_MAIL_DOMAIN,
+      sends: adapters.email.delivers,
+      relayServed: agentMailRelayServing(config),
+    });
+  } else if (agentMailMode === "relay" && adapters.mail) {
+    if (config.AGENT_MAIL_DOMAIN || config.AGENT_MAIL_SECRET)
+      log.warn("AGENT_MAIL_DOMAIN and AGENT_MAIL_SECRET go together: agents' mailboxes use DougBot's mail relay", {});
+    // Registered on first use and asked only while some agent has a mailbox: a server that boots offline still starts,
+    // and the mailboxes come on once the relay answers.
+    adapters.mail.agentMail = createRelayedAgentMailAdapter({
+      db: database.db,
+      blobs: adapters.platformBlobs,
+      client: createAgentMailRelayClient({
+        url: config.AGENT_MAIL_RELAY_URL,
+        credentials: agentMailRelayCredentials(database.db, keyWrappers, config.AGENT_MAIL_RELAY_URL),
+        publicUrl: config.PUBLIC_URL,
+        version: release,
+      }),
+    });
+    log.info("agents' mailboxes", { mode: "relay", relay: config.AGENT_MAIL_RELAY_URL });
   } else if (config.AGENT_MAIL_DOMAIN || config.AGENT_MAIL_SECRET) {
     log.warn("agents' mailboxes are off: AGENT_MAIL_DOMAIN and AGENT_MAIL_SECRET go together", {});
+  } else {
+    log.info("agents' mailboxes", { mode: "off" });
   }
   if (!isAgentesCloud(config.PUBLIC_URL)) {
     // Sealed with the installation's key wrappers, like the Jev key (ADR 0073), and read before anything serves.
@@ -916,6 +956,7 @@ async function boot(
     walletCharges: engine.walletCharges,
     walletRelayVoice: config.WALLET_RELAY_SERVE === "on" ? (engine.walletRelayServices.voice ?? null) : null,
     walletRelayServe: config.WALLET_RELAY_SERVE === "on",
+    phoneRelay: engine.phone.relay ? engine.phone : null,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -924,6 +965,11 @@ async function boot(
     voice: engine.voice,
     approvalDigest: { publicUrl: config.PUBLIC_URL, afterHours: config.APPROVAL_REMINDER_HOURS },
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
+    agentMailRelay: adapters.mail?.agentMail?.mode === "relay" ? adapters.mail.agentMail : null,
+    agentMailRelayServe:
+      adapters.mail?.agentMail?.mode === "direct" && agentMailRelayServing(config)
+        ? { blobs: adapters.mail.agentMail.blobs }
+        : null,
     approvalPortal: adapters.approvalPortal ?? undefined,
     ...(adapters.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
     connectors: engine.connectorDeps,
@@ -1397,11 +1443,40 @@ function webPushSender(config: Config, db: Database, wrappers: () => KeyWrapper[
 
 /**
  * GIF search (ADR 0091): on DougBot's own servers GIPHY only with `GIPHY_API_KEY`; elsewhere a provider that
- * follows the installation's key (`GIPHY_API_KEY`, or the one its owner adds in Settings), there while it has one.
+ * follows the installation's key (`GIPHY_API_KEY`, or the one its owner adds in Settings), there while it has one,
+ * and on a server on DougBot's wallet relay, the relay's GIFs while it has none (docs/adr/doug-0135-doug-wallet.md,
+ * addendum 2026-12-11).
  */
-function gifProvider(config: Config, key: () => string | null): GifProvider | null {
-  if (!isAgentesCloud(config.PUBLIC_URL)) return createKeyedGifs({ key });
+function gifProvider(
+  config: Config,
+  key: () => string | null,
+  relay: WalletRelayClient | null,
+  db: Database,
+): GifProvider | null {
+  if (!isAgentesCloud(config.PUBLIC_URL))
+    return createKeyedGifs({
+      key,
+      fallback: relay ? createRelayedGifs({ relay, orgIdProvider: firstWorkspace(db) }) : null,
+    });
   return config.GIPHY_API_KEY ? createGiphyGifs({ apiKey: config.GIPHY_API_KEY }) : null;
+}
+
+/**
+ * The installation's oldest workspace, which a free relayed call names (`x-dougbot-org`, required by the relay and
+ * charged nothing): read once it exists, then kept.
+ */
+function firstWorkspace(db: Database): () => Promise<string | null> {
+  let found: string | null = null;
+  return async () => {
+    if (found) return found;
+    const [row] = await db
+      .select({ id: schema.organizations.id })
+      .from(schema.organizations)
+      .orderBy(asc(schema.organizations.createdAt))
+      .limit(1);
+    found = row?.id ?? null;
+    return found;
+  };
 }
 
 /**

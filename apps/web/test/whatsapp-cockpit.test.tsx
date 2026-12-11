@@ -1170,6 +1170,23 @@ describe("a number's rules and settings", () => {
     expect(copied).toEqual([`${window.location.origin}/api/webhooks/whatsapp-meta/segredo`, "token-de-verificacao"]);
   });
 
+  test("with no gateway (an install with no Docker), connecting opens on Meta's form alone, with no QR code", async () => {
+    const app = await go({
+      open: false,
+      over: { overview: async () => ({ on: true, qr: false, manage: true, accounts: [accountOf()] }) },
+    });
+    await menu(numberMenu(), "Conectar outro número");
+    const connect = () => dialog("Conectar número");
+    expect(connect().queryByRole("radio", { name: "API Oficial Meta" })).toBeNull();
+    await type(connect().getByRole("textbox", { name: "Nome" }), "Oficial");
+    await type(connect().getByRole("textbox", { name: "Phone Number ID" }), "123456789");
+    await type(screen().getByRole("dialog").querySelector('input[type="password"]') as HTMLElement, "EAAG-token");
+    await click(connect().getByRole("button", { name: "Conectar" }));
+    expect(app.of("connectMeta")).toEqual([
+      [{ label: "Oficial", phoneNumberId: "123456789", accessToken: "EAAG-token" }],
+    ]);
+  });
+
   test("a direction rewrites the instructions and is undone; the Pix key and the board are saved", async () => {
     const app = await go({ open: false, account: { agentId: ADA_ID, pixConfig: null } });
     await menu(numberMenu(), "Configurar número");
