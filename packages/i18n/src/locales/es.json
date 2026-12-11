@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Descargando · {{size}} MB",
     "appUpdateReopening": "Reabriendo DougBot…",
     "appUpdateFailed": "La actualización no se descargó. Revisa tu conexión e inténtalo de nuevo.",
+    "appUpdateInstallFailed": "No se pudo instalar la actualización ahora. Inténtalo de nuevo o descárgala desde el sitio.",
     "copy": "Copiar",
     "copied": "Copiado",
     "code": "Código",
@@ -406,6 +407,7 @@
     "collapseNav": "Contraer la barra lateral",
     "expandNav": "Expandir la barra lateral",
     "resizeNav": "Cambiar el ancho de la barra lateral",
+    "resizePanel": "Cambiar el ancho del panel",
     "searchWorkspace": "Buscar en el espacio de trabajo",
     "summary_one": "{{people}} miembro · {{agents}} agentes",
     "summary_many": "{{people}} miembros · {{agents}} agentes",
@@ -6303,10 +6305,13 @@
       "workspaceHelp": "Quien no tiene plan propio habla con {{name}} a través de esta IA.",
       "noPlans": "Conecta un plan en IA y uso para usarlo aquí.",
       "groupMine": "Solo para ti",
+      "groupMineHelp": "Vale solo para tu conversación con {{name}}, sin cambiar las reglas para nadie más.",
       "groupWorkspace": "Para todo el workspace",
       "groupAdmins": "solo admins"
     },
     "computerYours": "Tu propio espacio en la computadora del workspace. Solo tú puedes verlo o controlarlo.",
+    "computerYoursShort": "Tu propio espacio",
+    "computerNoneShort": "Sin computadora",
     "sharedName": "{{name}} (compartido)",
     "sharedPlace": "Se usa en canales y en trabajos que se ejecutan solos. Todo el workspace comparte este espacio. No guardes nada privado aquí.",
     "computerNoHome": "Aún sin computadora. Tendrá una cuando este workspace tenga una computadora propia.",
@@ -8636,6 +8641,7 @@
     "guidanceHelp": "{{name}} lo lee antes de decidir. Opcional.",
     "guidancePlaceholder": "Ej.: nada de agentes duplicados\nSolo modelos baratos para agentes nuevos\nNunca en grupos de clientes",
     "paused": "En pausa: deshiciste 3 de sus decisiones esta semana. Vuelve a activarlo cuando quieras.",
+    "neverWithoutYou": "Nunca sin ti: dinero, personas y cargos, claves, correo, eliminaciones.",
     "card": {
       "deciding": "{{name}} lo está analizando en nombre de {{for}}…",
       "approvedForYou": "Aprobado por {{name}} en tu nombre",
@@ -11534,7 +11540,7 @@
       "facts_many": "y {{count}} datos",
       "facts_other": "y {{count}} datos"
     },
-    "copyHandle": "Copiar @{{handle}}",
+    "copyHandle": "Copiar mención (@{{handle}})",
     "copied": "@{{handle}} copiado.",
     "overview": {
       "approvals_one": "{{count}} solicitud de aprobación",
@@ -21304,7 +21310,9 @@
       "row": "Usar en Claude o Gemini",
       "title": "Usar a {{name}} en Claude o Gemini",
       "text": "Conecta DougBot a tu app de IA una vez. Después, pídele tareas a @{{handle}} desde allí, y la respuesta te llega de vuelta.",
-      "all": "Todas las apps de IA"
+      "all": "Todas las apps de IA",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "De quién",

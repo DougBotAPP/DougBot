@@ -108,7 +108,7 @@ import { answerCardsOf, answerSourcesOf } from "@dougbot/client/lib/answers";
 import { looksLikeApiKey } from "@dougbot/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/approval-card";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
-import { canTalk, unavailableNotice } from "@dougbot/client/lib/audience";
+import { canTalk, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
@@ -1189,7 +1189,11 @@ function ChannelView({
   useEffect(() => {
     if (!profileShown) setProfileAsk(null);
   }, [profileShown]);
-  const askProfileClose = useCallback(() => {
+  // How a page under the DM pane's Ajustes closes: the whole pane (its opener again, the pane's ×), or only the page
+  // while the pane goes on to another tab.
+  const paneClosing = useRef<"pane" | "tab">("pane");
+  const askProfileClose = useCallback((mode: "pane" | "tab" = "pane") => {
+    paneClosing.current = mode;
     const agentId = profileNow.current?.agentId;
     if (!agentId) return;
     setProfileAsk((ask) =>
@@ -1210,7 +1214,7 @@ function ChannelView({
   }, [setAgentPlace]);
   // The conversation stays in use beside the page: what would take the panel's place asks first over unsaved edits.
   const profileKeeps = useCallback(() => {
-    if (!document.querySelector(".thread-panel [data-dirty]")) return false;
+    if (!document.querySelector(".thread-panel [data-dirty], .vd-runpane__settings [data-dirty]")) return false;
     askProfileClose();
     return true;
   }, [askProfileClose]);
@@ -2303,7 +2307,15 @@ function ChannelView({
   // and the members column step aside while it is open, so the conversation never shares the row with two columns.
   // A thread never docks: it opens over the page, large, as it always did (the owner, 24 November 2026: beside the
   // conversation it was too narrow to read).
-  const panelDocked = useDockPanels() && Boolean(profile || (tasksOpen && tasksAgentId) || (searchOpen && !panel));
+  // A DM with an agent beside a docked pane (a wide window): the agent's page opens under the pane's Ajustes, for who may
+  // see it, instead of a panel of its own over the conversation. One pane says what the agent does and how it is set up.
+  const paneAgent =
+    chrome?.dmAgentId && !thread && !dmSidebar.compact ? dir.agentById.get(chrome.dmAgentId) : undefined;
+  const paneHoldsPage = Boolean(paneAgent && (isRightHand(paneAgent) || seesDetails(paneAgent)));
+  const profileInPane = Boolean(paneHoldsPage && profile && profile.agentId === paneAgent?.id);
+  const floatingProfile = profileInPane ? null : profile;
+  const panelDocked =
+    useDockPanels() && Boolean(floatingProfile || (tasksOpen && tasksAgentId) || (searchOpen && !panel));
   // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -3214,7 +3226,7 @@ function ChannelView({
     setSearchOpen(true);
   };
   // Anything open in the column's place: its toggle closes that and shows the column.
-  const paneOpen = Boolean(panel || profile || searchOpen || tasksOpen);
+  const paneOpen = Boolean(panel || floatingProfile || searchOpen || tasksOpen);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
     if (!paneOpen) return column.toggle();
     if (profileKeeps()) return;
@@ -3229,12 +3241,33 @@ function ChannelView({
   const side: DmSideControl | null =
     agentDm && dmAgent
       ? {
-          open: !paneOpen && dmSidebar.open,
+          open: !paneOpen && (dmSidebar.open || profileInPane),
           // A side panel floats over the conversation: the column stays under it, so nothing moves behind the scrim.
-          docked: dmSidebar.column,
-          toggle: () => toggleColumn(dmSidebar),
+          docked: dmSidebar.column || profileInPane,
+          // Open on Ajustes, the toggle closes the pane, asking first over unsaved edits.
+          toggle: () => (profileInPane ? askProfileClose("pane") : toggleColumn(dmSidebar)),
         }
       : null;
+  // The page under the pane closed itself: the whole pane, or only the page as another tab took its place.
+  const closeFromPane = () => {
+    const leaving = paneClosing.current === "tab";
+    paneClosing.current = "pane";
+    closeProfile();
+    if (leaving ? !dmSidebar.open : dmSidebar.open) dmSidebar.toggle();
+  };
+  const paneSettings =
+    paneHoldsPage && paneAgent
+      ? {
+          open: profileInPane,
+          tab: profile?.tab,
+          item: profile?.item,
+          closeRequest: profile?.close,
+          onOpen: () => openAgentPanel(paneAgent.id),
+          onLeave: () => askProfileClose("tab"),
+          onTab: (tab: AgentTab | undefined) => setAgentPlace({ agentId: paneAgent.id, tab }, { replace: true }),
+          onClose: closeFromPane,
+        }
+      : undefined;
   return (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       <PushAskContext.Provider value={pushAsk}>
@@ -3806,15 +3839,15 @@ function ChannelView({
                     </div>
                     {/* A thread, the search's results or an agent's page floats over the conversation (`SidePanel`), one
                   at a time; the members column stays under it. */}
-                    {profile ? (
+                    {floatingProfile ? (
                       <Suspense fallback={null}>
                         <LazyAgentPanel
-                          key={`${profile.agentId}:${profile.item ?? ""}`}
-                          agentId={profile.agentId}
-                          tab={profile.tab}
-                          item={profile.item}
-                          closeRequest={profile.close}
-                          onTab={(tab) => setAgentPlace({ agentId: profile.agentId, tab }, { replace: true })}
+                          key={`${floatingProfile.agentId}:${floatingProfile.item ?? ""}`}
+                          agentId={floatingProfile.agentId}
+                          tab={floatingProfile.tab}
+                          item={floatingProfile.item}
+                          closeRequest={floatingProfile.close}
+                          onTab={(tab) => setAgentPlace({ agentId: floatingProfile.agentId, tab }, { replace: true })}
                           onClose={closeProfile}
                         />
                       </Suspense>
@@ -3895,7 +3928,12 @@ function ChannelView({
                     )}
                     {panelDocked ? null : side && dmAgent && side.docked && !dmSidebar.sheet ? (
                       <Suspense fallback={null}>
-                        <LazyAgentSidebar agent={dmAgent} channelId={channel.id} onHide={side.toggle} />
+                        <LazyAgentSidebar
+                          agent={dmAgent}
+                          channelId={channel.id}
+                          onHide={side.toggle}
+                          {...(paneSettings ? { settings: paneSettings } : {})}
+                        />
                       </Suspense>
                     ) : (
                       !chrome &&

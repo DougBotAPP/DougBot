@@ -16,7 +16,7 @@ import {
   updateOf,
 } from "../../electron/main/app-update";
 import { type Caller, checked, thisMac } from "../../electron/main/main-window";
-import { installUpdate, provideUpdater, watchUpdate } from "../../electron/main/updater";
+import { FEED_URL, installUpdate, provideUpdater, watchUpdate } from "../../electron/main/updater";
 import { WINDOW_COMMANDS } from "../../electron/shared/commands";
 
 const OWN = "https://team.example";
@@ -157,5 +157,37 @@ describe("Update now, from a window", () => {
     expect(checks).toBe(1);
     expect(quits).toBe(1);
     expect(scripts).toEqual([progressScript(50, 100), progressScript("reopening")]);
+  });
+
+  test("the feed asks for one range at a time, and a failed install leaves its cause in the log", async () => {
+    const feeds: unknown[] = [];
+    const logged: unknown[][] = [];
+    provideUpdater({
+      CancellationToken: class {
+        cancel() {}
+      },
+      autoUpdater: {
+        setFeedURL: (options: unknown) => feeds.push(options),
+        on() {},
+        removeListener() {},
+        checkForUpdates: async () => ({ isUpdateAvailable: true }),
+        downloadUpdate: async () => {
+          throw new Error("HttpError: 404");
+        },
+        quitAndInstall() {},
+      },
+    } as unknown as Parameters<typeof provideUpdater>[0]);
+    const error = console.error;
+    console.error = (...args: unknown[]) => logged.push(args);
+    try {
+      await expect(installUpdate()).rejects.toBe("HttpError: 404");
+    } finally {
+      console.error = error;
+      provideUpdater(null);
+    }
+    // GitHub's storage refuses several ranges in one request: electron-updater must never ask for them.
+    expect(feeds).toEqual([{ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false }]);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.[0]).toBe("[updater] install failed:");
   });
 });

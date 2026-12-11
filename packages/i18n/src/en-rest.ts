@@ -1633,11 +1633,15 @@ export const enRest = {
       /** Under the switch that lends the workspace's plan: what it does, whatever its state. */
       /** The right hand's page, its two groups: what is the viewer's alone, and what admins set for everyone. */
       groupMine: "Just for you",
+      groupMineHelp: "Applies only to your conversation with {{name}}, without changing settings for anyone else.",
       groupWorkspace: "For the whole workspace",
       groupAdmins: "admins only",
     },
     /** Its "Computador" row: the computer is the viewer's own seat (ADR 0175). */
     computerYours: "Your own place on the workspace's computer. Only you can watch or control it.",
+    /** The same rows' one short line under the name, in the flat list; the sentence goes behind the ⓘ. */
+    computerYoursShort: "Your own space",
+    computerNoneShort: "No computer",
     sharedName: "{{name}} (shared)",
     sharedPlace:
       "Used in channels and in work that runs on its own. The whole workspace shares this place. Keep nothing private here.",
@@ -4051,6 +4055,8 @@ export const enRest = {
     guidanceHelp: "{{name}} reads this before deciding. Optional.",
     guidancePlaceholder: "E.g.: no duplicate agents\nOnly cheap models for new agents\nNever in customer groups",
     paused: "Paused: you undid 3 of its decisions this week. Turn it back on when you want.",
+    /** Under its switch in the flat list: what never leaves the person, in one line. */
+    neverWithoutYou: "Never without you: money, people and roles, keys, email, deletions.",
     card: {
       deciding: "{{name}} is looking at it for {{for}}…",
       approvedForYou: "Approved by {{name}} for you",
@@ -7450,7 +7456,7 @@ export const enRest = {
       facts_one: "and {{count}} fact",
       facts_other: "and {{count}} facts",
     },
-    copyHandle: "Copy @{{handle}}",
+    copyHandle: "Copy mention (@{{handle}})",
     copied: "@{{handle}} copied.",
     overview: {
       approvals_one: "{{count}} approval request",
@@ -18590,6 +18596,9 @@ export const enRest = {
       title: "Use {{name}} in Claude or Gemini",
       text: "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you.",
       all: "All AI apps",
+      /** The line on an agent's compact profile that opens the same dialog. */
+      mcpLabel: "MCP",
+      mcpValue: "Claude, Gemini…",
     },
     view: {
       label: "Whose",

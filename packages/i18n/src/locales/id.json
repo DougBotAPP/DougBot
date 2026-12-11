@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Mengunduh · {{size}} MB",
     "appUpdateReopening": "Membuka ulang DougBot…",
     "appUpdateFailed": "Pembaruan tidak terunduh. Periksa internet Anda lalu coba lagi.",
+    "appUpdateInstallFailed": "Pembaruan belum bisa dipasang sekarang. Coba lagi atau unduh dari situs.",
     "copy": "Salin",
     "copied": "Disalin",
     "code": "Kode",
@@ -400,6 +401,7 @@
     "collapseNav": "Ciutkan sidebar",
     "expandNav": "Bentangkan sidebar",
     "resizeNav": "Ubah lebar bilah sisi",
+    "resizePanel": "Ubah lebar panel",
     "searchWorkspace": "Cari di ruang kerja",
     "summary_other": "{{people}} anggota · {{agents}} agen",
     "waiting": "Menunggumu",
@@ -5822,10 +5824,13 @@
       "workspaceHelp": "Yang tidak punya paket sendiri berbicara dengan {{name}} lewat AI ini.",
       "noPlans": "Hubungkan paket di AI dan pemakaian untuk memakainya di sini.",
       "groupMine": "Hanya untukmu",
+      "groupMineHelp": "Hanya berlaku untuk percakapanmu dengan {{name}}, tanpa mengubah pengaturan orang lain.",
       "groupWorkspace": "Untuk seluruh workspace",
       "groupAdmins": "khusus admin"
     },
     "computerYours": "Tempat Anda sendiri di komputer workspace. Hanya Anda yang bisa melihat atau mengendalikannya.",
+    "computerYoursShort": "Ruangmu sendiri",
+    "computerNoneShort": "Tanpa komputer",
     "sharedName": "{{name}} (bersama)",
     "sharedPlace": "Dipakai di kanal dan untuk pekerjaan yang berjalan sendiri. Seluruh workspace berbagi tempat ini. Jangan simpan apa pun yang pribadi di sini.",
     "computerNoHome": "Belum ada komputer. Komputer tersedia setelah workspace ini punya komputer sendiri.",
@@ -8016,6 +8021,7 @@
     "guidanceHelp": "{{name}} membaca ini sebelum memutuskan. Opsional.",
     "guidancePlaceholder": "Mis.: jangan ada agen ganda\nHanya model murah untuk agen baru\nJangan pernah di kanal pelanggan",
     "paused": "Dijeda: kamu membatalkan 3 keputusannya minggu ini. Nyalakan lagi kapan pun kamu mau.",
+    "neverWithoutYou": "Tidak pernah tanpamu: uang, orang dan peran, kunci, email, penghapusan.",
     "card": {
       "deciding": "{{name}} sedang meninjaunya atas nama {{for}}…",
       "approvedForYou": "Disetujui oleh {{name}} atas namamu",
@@ -10767,7 +10773,7 @@
       "lessons": "Pelajaran yang dipetik",
       "facts_other": "dan {{count}} fakta"
     },
-    "copyHandle": "Salin @{{handle}}",
+    "copyHandle": "Salin mention (@{{handle}})",
     "copied": "@{{handle}} disalin.",
     "overview": {
       "approvals_other": "{{count}} permintaan persetujuan",
@@ -20182,7 +20188,9 @@
       "row": "Pakai di Claude atau Gemini",
       "title": "Pakai {{name}} di Claude atau Gemini",
       "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
-      "all": "Semua aplikasi AI"
+      "all": "Semua aplikasi AI",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Milik siapa",

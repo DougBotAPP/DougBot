@@ -1674,11 +1674,16 @@ export const ptBRRest = {
       workspaceHelp_female: "Quem não tem plano próprio conversa com a {{name}} por esta IA.",
       noPlans: "Conecte um plano em IA e uso para usar aqui.",
       groupMine: "Só para você",
+      groupMineHelp: "Vale apenas para a sua conversa com o {{name}}, sem mudar as regras para outras pessoas.",
+      groupMineHelp_female: "Vale apenas para a sua conversa com a {{name}}, sem mudar as regras para outras pessoas.",
       groupWorkspace: "Para todo o workspace",
       groupAdmins: "só admins",
     },
     /** Its "Computador" row: the computer is the viewer's own seat (ADR 0175). */
     computerYours: "Seu espaço próprio no computador do workspace. Só você pode ver ou controlar.",
+    /** The same rows' one short line under the name, in the flat list; the sentence goes behind the ⓘ. */
+    computerYoursShort: "Seu espaço próprio",
+    computerNoneShort: "Sem computador",
     sharedName: "{{name}} (compartilhado)",
     sharedPlace:
       "Usado em canais e em trabalhos que rodam sozinhos. Todo o workspace compartilha este espaço. Não guarde nada privado aqui.",
@@ -3985,6 +3990,8 @@ export const ptBRRest = {
     guidancePlaceholder:
       "Ex.: nada de agente duplicado\nSó modelos baratos para agentes novos\nNunca em grupos de clientes",
     paused: "Pausado: você desfez 3 decisões nesta semana. Ligue de novo quando quiser.",
+    /** Under its switch in the flat list: what never leaves the person, in one line. */
+    neverWithoutYou: "Nunca sem você: dinheiro, pessoas e cargos, chaves, e-mail, exclusões.",
     card: {
       deciding: "{{name}} está analisando em nome de {{for}}…",
       approvedForYou: "Aprovado por {{name}} em seu nome",
@@ -7373,7 +7380,7 @@ export const ptBRRest = {
       facts_one: "e {{count}} fato",
       facts_other: "e {{count}} fatos",
     },
-    copyHandle: "Copiar @{{handle}}",
+    copyHandle: "Copiar menção (@{{handle}})",
     copied: "@{{handle}} copiado.",
     overview: {
       approvals_one: "{{count}} pedido de autorização",
@@ -18504,6 +18511,9 @@ export const ptBRRest = {
       title: "Usar {{name}} no Claude ou no Gemini",
       text: "Conecte o DougBot ao seu app de IA uma vez. Depois, peça tarefas a @{{handle}} de lá, e a resposta volta para você.",
       all: "Todos os apps de IA",
+      /** The line on an agent's compact profile that opens the same dialog. */
+      mcpLabel: "MCP",
+      mcpValue: "Claude, Gemini…",
     },
     view: {
       label: "De quem",

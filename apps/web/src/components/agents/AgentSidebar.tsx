@@ -20,6 +20,7 @@ import {
   pictureWhen,
   surfaceOf,
 } from "@dougbot/client/lib/agent-computer";
+import type { AgentTab } from "@dougbot/client/lib/agent-edit";
 import { managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { computerName } from "@dougbot/client/lib/computer";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
@@ -35,10 +36,11 @@ import { taskWaitWords, waitsFor } from "@dougbot/client/lib/task-manager";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { usd } from "@/components/AgentFields";
+import { AgentPanelPage } from "@/components/AgentPanel";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { stepText } from "@/components/browser/held-takeover";
 import { useAgentComputer } from "@/components/computer/facts";
@@ -47,6 +49,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { RightHandMineRow, useRightHandMineHint } from "@/components/RightHandSettings";
+import { RightPaneResizer } from "@/components/RightPaneResizer";
 import { SidePanel } from "@/components/SidePanel";
 import { AgentCover, colorOf } from "@/components/Sky";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
@@ -59,7 +62,24 @@ import { useToast } from "@/lib/toast";
 import { hasFired, routineTitle, useRoutineControls, useWhen } from "@/pages/routines-helpers";
 import { useStreams } from "@/realtime/context";
 import "./agent-sidebar.css";
-import { RunPane } from "./RunPane";
+import { RunPane, type RunPaneTab } from "./RunPane";
+
+/**
+ * The agent's own page under the DM pane's Ajustes (`ChannelPage`): open while the conversation's address holds the
+ * agent (`?agent=`). Picking Ajustes opens it there, another tab closes it (asking over unsaved edits), and the page
+ * closing itself (its opener again, the pane's ×) closes the pane.
+ */
+export interface PaneSettings {
+  open: boolean;
+  tab?: AgentTab;
+  item?: string;
+  /** Close, asking first when something is unsaved (a new number each time). */
+  closeRequest?: number;
+  onOpen: () => void;
+  onLeave: () => void;
+  onTab: (tab: AgentTab | undefined) => void;
+  onClose: () => void;
+}
 
 /** While the sidebar shows, whether its screen started or stopped is asked again this often. */
 const STATUS_POLL_MS = 30_000;
@@ -75,6 +95,7 @@ export function AgentSidebar({
   onClose,
   onHide,
   channelId,
+  settings,
 }: {
   agent: Agent;
   onClose?: () => void;
@@ -82,9 +103,21 @@ export function AgentSidebar({
   onHide?: () => void;
   /** The conversation beside it: the pane shows its run (Agora), the agent's screen (Tela) and files (Arquivos). */
   channelId?: string;
+  /** The agent's own page under the pane's Ajustes, for who may see it (docked beside its DM only). */
+  settings?: PaneSettings;
 }) {
   const { t } = useTranslation();
   const mineHint = useRightHandMineHint(agent);
+  // The tab picked here; Ajustes is the address's (`?agent=`), so Back, Forward and a card's link open it too.
+  const [picked, setPicked] = useState<RunPaneTab>("now");
+  const paneTab: RunPaneTab = settings?.open ? "settings" : picked === "settings" ? "now" : picked;
+  const pickTab = (next: RunPaneTab) => {
+    if (!settings) return setPicked(next);
+    if (next === "settings") return settings.open || settings.onOpen();
+    setPicked(next);
+    // Another tab while Ajustes shows: the page closes first, asking over unsaved edits, and the pane stays.
+    if (settings.open) settings.onLeave();
+  };
   const body = (
     <ErrorBoundary resetKey={agent} fallback={() => null}>
       <AgentHead agent={agent} />
@@ -114,6 +147,27 @@ export function AgentSidebar({
       idle={body}
       elsewhere={(runId) => <AgentNow agent={agent} except={runId} />}
       onClose={onClose ?? onHide}
+      {...(settings
+        ? {
+            activeTab: paneTab,
+            onTabChange: pickTab,
+            settings: settings.open ? (
+              <AgentPanelPage
+                key={`${agent.id}:${settings.item ?? ""}`}
+                agentId={agent.id}
+                tab={settings.tab}
+                item={settings.item}
+                closeRequest={settings.closeRequest}
+                onTab={settings.onTab}
+                onClose={settings.onClose}
+                embedded
+              />
+            ) : (
+              // The tab is there before the page: its contents load once it is picked.
+              <span hidden />
+            ),
+          }
+        : {})}
       screen={
         isRightHand(agent) || !seesDetails(agent) ? (
           <p className="vd-muted">{t("places.run.noScreen")}</p>
@@ -128,6 +182,7 @@ export function AgentSidebar({
   if (!onClose) {
     return (
       <aside className="members-side dm-side" aria-label={t("agentSide.label")}>
+        <RightPaneResizer />
         <div className="dm-side__scroll">{pane}</div>
       </aside>
     );

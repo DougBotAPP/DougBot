@@ -39,7 +39,9 @@ export function AppUpdateCard({ store = appUpdate }: { store?: AppUpdateStore })
             {t("common.appUpdateTitle", { version: card.version })}
           </b>
           <span className="ac-appup__line">
-            {stage.kind === "failed" ? t("common.appUpdateFailed") : t("common.appUpdateBody")}
+            {stage.kind === "failed"
+              ? t(stage.offline ? "common.appUpdateFailed" : "common.appUpdateInstallFailed")
+              : t("common.appUpdateBody")}
           </span>
         </div>
         {card.notes.length > 0 && stage.kind !== "failed" && (

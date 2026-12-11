@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "İndiriliyor · {{size}} MB",
     "appUpdateReopening": "DougBot yeniden açılıyor…",
     "appUpdateFailed": "Güncelleme indirilemedi. İnternetinizi kontrol edip tekrar deneyin.",
+    "appUpdateInstallFailed": "Güncelleme şu anda yüklenemedi. Tekrar deneyin ya da siteden indirin.",
     "copy": "Kopyala",
     "copied": "Kopyalandı",
     "code": "Kod",
@@ -403,6 +404,7 @@
     "collapseNav": "Kenar çubuğunu daralt",
     "expandNav": "Kenar çubuğunu genişlet",
     "resizeNav": "Kenar çubuğunu yeniden boyutlandır",
+    "resizePanel": "Panel genişliğini ayarla",
     "searchWorkspace": "Çalışma alanında ara",
     "summary_one": "{{people}} üye · {{agents}} ajan",
     "summary_other": "{{people}} üye · {{agents}} ajan",
@@ -6014,10 +6016,13 @@
       "workspaceHelp": "Kendi planı olmayanlar {{name}} ile bu yapay zekâ üzerinden konuşur.",
       "noPlans": "Burada kullanmak için Yapay zeka ve kullanım bölümünden bir plan bağla.",
       "groupMine": "Yalnızca sizin için",
+      "groupMineHelp": "Yalnızca {{name}} ile olan konuşmanız için geçerlidir, başkalarının ayarlarını değiştirmez.",
       "groupWorkspace": "Tüm çalışma alanı için",
       "groupAdmins": "yalnızca yöneticiler"
     },
     "computerYours": "Çalışma alanının bilgisayarındaki sana ait yer. Yalnızca sen izleyebilir veya kontrol edebilirsin.",
+    "computerYoursShort": "Size ait alan",
+    "computerNoneShort": "Bilgisayar yok",
     "sharedName": "{{name}} (paylaşılan)",
     "sharedPlace": "Kanallarda ve kendi kendine çalışan işlerde kullanılır. Bu yeri tüm çalışma alanı paylaşır. Burada özel hiçbir şey tutma.",
     "computerNoHome": "Henüz bilgisayar yok. Bu çalışma alanının kendi bilgisayarı olduğunda bir tane olacak.",
@@ -8277,6 +8282,7 @@
     "guidanceHelp": "{{name}} karar vermeden önce bunu okur. İsteğe bağlı.",
     "guidancePlaceholder": "Ör.: aynı işi yapan ajan olmasın\nYeni ajanlara yalnızca ucuz modeller\nMüşteri kanallarına asla",
     "paused": "Duraklatıldı: bu hafta 3 kararını geri aldınız. İstediğinizde yeniden açın.",
+    "neverWithoutYou": "Asla sizsiz değil: para, kişiler ve roller, anahtarlar, e-posta, silmeler.",
     "card": {
       "deciding": "{{name}}, {{for}} adına inceliyor…",
       "approvedForYou": "{{name}} sizin adınıza onayladı",
@@ -11103,7 +11109,7 @@
       "facts_one": "ve {{count}} bilgi",
       "facts_other": "ve {{count}} bilgi"
     },
-    "copyHandle": "@{{handle}} kopyala",
+    "copyHandle": "Bahsetmeyi kopyala (@{{handle}})",
     "copied": "@{{handle}} kopyalandı.",
     "overview": {
       "approvals_one": "{{count}} onay isteği",
@@ -20669,7 +20675,9 @@
       "row": "Claude veya Gemini’de kullan",
       "title": "{{name}} ajanını Claude veya Gemini’de kullan",
       "text": "DougBot’u yapay zekâ uygulamana bir kez bağla. Sonra oradan @{{handle}} ajanına görev ver, yanıt sana geri gelsin.",
-      "all": "Tüm yapay zekâ uygulamaları"
+      "all": "Tüm yapay zekâ uygulamaları",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Kimin",
