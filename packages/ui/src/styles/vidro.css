@@ -6006,7 +6006,7 @@ html[data-theme]
     }
   }
   .ac-dialog__scrim[data-state="open"] {
-    animation: ac-fade-in 220ms var(--vd-in) both;
+    animation: ac-fade-in 220ms var(--vd-in) backwards;
   }
 
   /* A menu's rows follow it in, one after the other. */
