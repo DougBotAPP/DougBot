@@ -30,6 +30,9 @@ export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> =
   threads: ["thread_reply"],
   tasks: ["issue_assigned", "issue_comment", "issue_status", "kanban_assigned"],
   routines: [
+    // What a routine told its creator outside their conversation (`notifyRoutineFinished`): the desktop's banner and
+    // the phone alike (doug-0165, addendum 2026-12-11).
+    "routine_finished",
     "mission_stopped",
     "routine_failed",
     "routine_paused",

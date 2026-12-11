@@ -4,7 +4,7 @@ import type { ModelRequest } from "@dougbot/providers";
 import { drainOutbox, runRoutineNow } from "../src";
 import { routineAlertsOf } from "../src/hand-off";
 import { markNotificationDone } from "../src/notifications";
-import { alertDueSoon, pushWorthy } from "../src/push";
+import { alertDueLater, alertDueSoon, pushWorthy } from "../src/push";
 import { type Fixture, setup } from "./fixtures";
 import { channelRoutine, messagesIn, routineDeps } from "./routine-fixtures";
 
@@ -127,11 +127,19 @@ describe("an alert on the phone", () => {
     latest,
   });
 
-  test("rings only with a deadline today or tomorrow", () => {
+  test("rings as the desktop does, but for a deadline still far off (doug-0165, addendum 2026-12-11)", () => {
     expect(alertDueSoon({ dueAt: "2026-12-10T12:00:00Z" }, now)).toBe(true);
     expect(alertDueSoon({ dueAt: "2026-12-12T12:00:00Z" }, now)).toBe(false);
     expect(alertDueSoon({}, now)).toBe(false);
-    expect(pushWorthy(row({ title: "Sem posts" }), now)).toBe(false);
+    expect(alertDueLater({ dueAt: "2026-12-12T12:00:00Z" }, now)).toBe(true);
+    expect(alertDueLater({ dueAt: "2026-12-10T12:00:00Z" }, now)).toBe(false);
+    expect(alertDueLater({}, now)).toBe(false);
+    expect(alertDueLater({ dueAt: "amanhã" }, now)).toBe(false);
+    // No deadline: what the routine was asked to tell rings the phone, as its banner rings the desktop.
+    expect(pushWorthy(row({ title: "Sem posts" }), now)).toBe(true);
     expect(pushWorthy(row({ title: "Sem posts", dueAt: "2026-12-10T12:00:00Z" }), now)).toBe(true);
+    expect(pushWorthy(row({ title: "Sem posts", dueAt: "2026-12-12T12:00:00Z" }), now)).toBe(false);
+    // The person's choice still wins: "Esperando você" off, nothing rings.
+    expect(pushWorthy(row({ title: "Sem posts" }), now, { waiting: false })).toBe(false);
   });
 });

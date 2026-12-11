@@ -954,7 +954,7 @@ export interface RoutineAlert {
   title: string;
   /** Why it matters and what would settle it, in a line. */
   text?: string;
-  /** When it must be dealt with (ISO 8601): only an alert due within a day and a half reaches the phone. */
+  /** When it must be dealt with (ISO 8601): one due further than a day and a half away waits on Início, off the phone. */
   dueAt?: string;
 }
 

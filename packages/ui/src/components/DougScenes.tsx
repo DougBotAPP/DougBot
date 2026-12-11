@@ -40,12 +40,28 @@ const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
 let scenes = 0;
 
-/** Paints the frame `ms` after the scene mounted; true when it is over (no more frames). */
-type Painter = (ms: number, reduced: boolean) => boolean;
+/**
+ * Paints the frame `ms` after the scene mounted; true when it is over (no more frames), false for the next frame, or a
+ * number of ms the frame stays as it is (a waiting Doug between blinks): the clock sleeps that long instead of asking
+ * for sixty frames a second that paint the same thing.
+ */
+type Painter = (ms: number, reduced: boolean) => boolean | number;
+
+/** Below this a sleep is not worth a timer: the next frame is asked for. */
+const SLEEP_FROM_MS = 32;
+
+/** What the clock does after a frame said `said`: stop, sleep that long, or ask for the next frame. */
+export function sceneNext(said: boolean | number, reduced: boolean): "stop" | "frame" | number {
+  if (said === true || reduced) return "stop";
+  if (typeof said === "number" && said >= SLEEP_FROM_MS) return said;
+  return "frame";
+}
+
+const pageHidden = () => typeof document !== "undefined" && document.hidden === true;
 
 /**
  * Builds the scene in the SVG once (`build` returns its painter, and what to undo when it goes), then paints until the
- * painter says it is over, or once with reduced motion.
+ * painter says it is over, or once with reduced motion. Off screen or in a hidden tab it asks for nothing.
  */
 function useScene(
   build: (svg: SVGSVGElement, id: string) => Painter | { paint: Painter; dispose: () => void },
@@ -65,15 +81,28 @@ function useScene(
     const reduced = reducedMotion();
     const start = performance.now();
     let asked = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     // Off screen (scrolled away, a closed panel) no frame is asked for; back in view it goes on from where the time is.
     let seen = true;
+    const stop = () => {
+      cancelAnimationFrame(asked);
+      asked = 0;
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+    };
     const tick = () => {
       asked = 0;
-      const done = paint(performance.now() - start, reduced);
-      if (!done && !reduced && seen) asked = requestAnimationFrame(tick);
+      timer = undefined;
+      const next = sceneNext(paint(performance.now() - start, reduced), reduced);
+      if (next === "stop" || !seen || pageHidden()) return;
+      if (next === "frame") asked = requestAnimationFrame(tick);
+      else timer = setTimeout(tick, next);
     };
+    // A wake (a decision, back in view) paints now, cutting a sleep short.
     const wake = () => {
-      if (!asked) tick();
+      if (asked) return;
+      stop();
+      tick();
     };
     wakers.set(svg, wake);
     const watch =
@@ -81,17 +110,20 @@ function useScene(
         ? new IntersectionObserver((entries) => {
             seen = entries.some((e) => e.isIntersecting);
             if (seen) wake();
-            else {
-              cancelAnimationFrame(asked);
-              asked = 0;
-            }
+            else stop();
           })
         : null;
     watch?.observe(svg);
+    const onVisibility = () => {
+      if (pageHidden()) stop();
+      else if (seen) wake();
+    };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
     tick();
     return () => {
-      cancelAnimationFrame(asked);
+      stop();
       watch?.disconnect();
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
       wakers.delete(svg);
       if (typeof built !== "function") built.dispose();
       svg.replaceChildren();
@@ -516,7 +548,8 @@ export function DougApprove({
         b.setAttribute("opacity", String(c?.opacity ?? 0));
         if (c) b.setAttribute("transform", `translate(${c.x} ${c.y}) rotate(${c.turn})`);
       });
-      return f.done;
+      // Waiting and risen, he only blinks: the clock sleeps until the next blink (12 cards were 12 clocks at 60 fps).
+      return f.done || f.still;
     };
   });
   useEffect(() => {

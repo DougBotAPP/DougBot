@@ -344,6 +344,9 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
       },
       // Read whenever an accounts screen renders: not logged.
       aiAccounts: async () => clone(ai),
+      recheckAccount: async (orgId, accountId) => {
+        log("machines.recheckAccount", orgId, accountId);
+      },
       takeBackPlan: async (orgId, accountId, agentId) => {
         log("machines.takeBackPlan", orgId, accountId, agentId);
         return { agentIds: agentId ? [agentId] : [] };

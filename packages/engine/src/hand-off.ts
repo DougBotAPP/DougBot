@@ -153,7 +153,7 @@ const ALERTS_PROPERTY = {
       due_at: {
         type: "string",
         description:
-          "When it must be dealt with (YYYY-MM-DD or ISO 8601). Only one due within a day and a half rings their phone.",
+          "When it must be dealt with (YYYY-MM-DD or ISO 8601). One due further than a day and a half away waits on Início without ringing their phone.",
       },
     },
     required: ["key", "title"],

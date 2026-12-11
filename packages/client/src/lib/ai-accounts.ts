@@ -1,4 +1,5 @@
 import { NEXT_ACCOUNT_KINDS, type StandInEffort, standInEfforts } from "@dougbot/providers/plans";
+import { planState } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import type {
   Agent,
@@ -57,10 +58,21 @@ export const signInOf = (a: Pick<MachineAccount, "status" | "statusKnown">): "ac
   a.status === "active" ? "active" : a.statusKnown === false ? "unknown" : "signed_out";
 
 /**
- * Whether a login offers signing in to it again: whenever the server keeps it signed out, also while its last look
- * was unclear (`signInOf` unknown only changes the words), since its turns are refused until then.
+ * A signed-in login whose plan reads as at its limit now (`planState`): its agents stop on it, so its owner may ask
+ * again ("Verificar de novo", `recheckAccount`) or sign in to it again. A Gemini read once at 100% whose computer can't
+ * read it any more stayed there with no way out.
  */
-export const offersSignInAgain = (a: Pick<MachineAccount, "status">) => a.status === "signed_out";
+export const stuckAtLimit = (a: Pick<MachineAccount, "status" | "usage">, now = Date.now()) =>
+  a.status === "active" && a.usage != null && planState(a.usage, now).state === "limited";
+
+/**
+ * Whether a login offers signing in to it again: whenever the server keeps it signed out, also while its last look
+ * was unclear (`signInOf` unknown only changes the words), since its turns are refused until then, and while it is
+ * stuck at its limit (`stuckAtLimit`), which a sign-in again asks the plan about once more (ADR doug-0003, addendum
+ * 2026-12-11).
+ */
+export const offersSignInAgain = (a: Pick<MachineAccount, "status" | "usage">) =>
+  a.status === "signed_out" || stuckAtLimit(a);
 
 const newest = (usages: (PlanUsage | null)[]) =>
   usages.reduce<PlanUsage | null>(

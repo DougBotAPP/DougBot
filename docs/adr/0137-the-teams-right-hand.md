@@ -661,3 +661,28 @@ ships (`@dougbot/i18n/help`), not from facts copied into prompts.
   which AIs, when one sign-in thinks for several agents (noting Cursor, Devin and OpenCode where each agent is its own OS
   user), and how to switch.
 - The right hand's own lines point at Settings › Devices, where computers moved.
+
+## Addendum (2026-12-11, DougBot fork): changing agents' AI asks only for what was named, in one row each (§4)
+
+Asked to move three agents to another AI, the right hand proposed it for the whole team and left a dozen open cards:
+an `ai_account` line and a `model` line made two rows per agent (groups `account` and `admin`), the model was checked
+against the brain the agent was leaving, so the row applied at once failed quietly and stayed pending, and an account
+was found only by its exact name.
+
+- **It looks before it proposes.** `inspect_ai` (`packages/engine/src/right-hand-ai.ts`, the right hand's alone,
+  read-only, in `LOOKS_ONLY`): every AI account it may see with its plan, owner, place in the queue (Conta #1, Reserva
+  #N), state and each window's use with its own reset, and what each visible agent thinks with. Never an email, a key
+  or a token. Its team snapshot also says each agent's brain and account (`thinksWith`), not only a model.
+- **Any connected plan, or the API.** `ai_account` takes an account's id or name, or a plan or maker (Claude, ChatGPT,
+  Gemini, OpenCode Go, Z.ai, Kimi, MiniMax, Cursor, Grok, Devin; `matchAiAccount` in `ai-account-match.ts`); with
+  several it takes the agent owner's, otherwise it lists them, and with none it lists the connected accounts. `"model"`
+  puts the agent back on the API; that row is decided by whoever manages the agent (`lineGroup`), not an account's owner.
+- **Account and model are one change.** Both for one agent fold into a single line, checked against the brain it moves
+  to and applied as one `setAgentBrain`; Undo puts both back.
+- **Only the agents named.** The tool's description and "# Your cards" say to change strictly the agents the person
+  named, never the rest of the team.
+- **Several rows, one press.** A card with two or more rows the person may decide offers "Aplicar todos" and
+  "Descartar todos" (`useDecideProposals`).
+
+This amends the "A teammate's settings" item of the Decision: an AI account row moving an agent to the API is decided
+on the agent, as a model row is.

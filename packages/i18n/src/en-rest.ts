@@ -1670,6 +1670,9 @@ export const enRest = {
       dismiss: "Dismiss",
       decline: "Decline",
       askAdmin: "Ask an admin",
+      /** Over a card of several rows: each row the person may decide, at once. */
+      applyAll: "Apply all",
+      dismissAll: "Dismiss all",
       sentTo: "Sent to {{names}} · {{when}}",
       sentToAny: "Sent to whoever decides · {{when}}",
       appliedBy: "Applied by {{name}}",
@@ -12483,6 +12486,9 @@ export const enRest = {
       rename: "Rename",
       signInAgain: "Sign in again",
       newKey: "Replace the key",
+      /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
+      recheck: "Check again",
+      rechecked: "Checking {{label}} again.",
       /** Logins of one account that think for no agent (`unusedCopies`), each a sign-in made again. */
       copies_one: "{{count}} more login of this account, with no agent.",
       copies_other: "{{count}} more logins of this account, with no agent.",
@@ -27047,6 +27053,7 @@ export const enRest = {
     approval: "An approval is waiting for you",
     mission_stopped: "A mission stopped",
     routine_failed: "A recurring task didn't finish",
+    routine_finished: "A recurring task has a result",
     run_failed: "An agent couldn't finish",
     routine_paused: "A recurring task was paused",
     browser_handoff: "An agent needs you in the browser",

@@ -238,7 +238,10 @@ export async function wakePlanWaits(
       eq(agentRuns.orgId, orgId),
       eq(agentRuns.status, "waiting_input"),
       code,
-      sql`${agentRuns.transcript}->'waitingForBrain'->>'waitKey' = ${key}`,
+      // Its own sign-in's line, or one of the other accounts it may go on with (`wakeKeys`): any of them with room again
+      // wakes it, and its resume starts on its agent's own account.
+      sql`(${agentRuns.transcript}->'waitingForBrain'->>'waitKey' = ${key}
+        or coalesce(${agentRuns.transcript}->'waitingForBrain'->'wakeKeys', '[]'::jsonb) ? ${key})`,
       sql`(not (${agentRuns.transcript}->'waitingForBrain' ? 'steady')
         or coalesce((${agentRuns.transcript}->'usageWait'->>'parkedAt')::bigint, 0) < ${now - REPARK_STEADY_MS})`,
       room

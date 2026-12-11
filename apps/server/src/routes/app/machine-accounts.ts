@@ -8,6 +8,7 @@ import {
   getMachineAccounts,
   listAiAccounts,
   publishMachineAgentsChanged,
+  recheckAiAccount,
   refreshAiAccounts,
   removeMachineAccount,
   renameMachineAccount,
@@ -322,6 +323,25 @@ export function machineAccountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       await refreshAiAccounts(withHub(), c.get("user").id, c.req.valid("param").orgId);
+      return c.body(null, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/ai-accounts/{accountId}/recheck",
+      tags,
+      security,
+      summary: "Ask an account read as at its limit again, without signing in again (its owner)",
+      description:
+        "ADR doug-0003, addendum 2026-12-11: what held the account back (this server's cached limit and failure hold, the stored refusal, its open limit alert) is asked again, the runs parked on it try again, and its computer reads its usage now. A window full with a known reset stays. What it finds comes as `machine.updated` org events with `accounts: true`.",
+      request: { params: PlanParams },
+      responses: { 202: { description: "Asked" }, ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      await recheckAiAccount(withHub(), c.get("user").id, orgId, accountId);
       return c.body(null, 202);
     },
   );
