@@ -1376,7 +1376,7 @@ export async function setAgentBrain(
   // The right hand has no speed of its own: each person's DM thinks with their plan.
   const speed = rightHand || input.speed === undefined ? agent.brainSpeed : input.speed;
   if (input.contextTokens !== undefined && input.contextTokens !== null && !isContextLimit(input.contextTokens)) {
-    throw new ValidationError("Choose 200000, 400000 or 1000000 tokens", "brain.invalid_context");
+    throw new ValidationError("Choose 128000, 200000, 400000 or 1000000 tokens", "brain.invalid_context");
   }
   const contextTokens =
     input.contextTokens === undefined ? agent.contextTokens : (input.contextTokens as number | null);

@@ -10514,6 +10514,7 @@
         },
         "context": "Jendela konteks",
         "contextText": {
+          "128000": "Paling hemat. Meringkas lebih awal dan menyimpan lebih sedikit awal percakapan kata demi kata.",
           "200000": "Lebih murah dan lebih cepat. Meringkas lebih awal di percakapan panjang.",
           "400000": "Mengingat banyak, dan setiap jawaban lebih murah daripada dengan 1M.",
           "1000000": "Mengingat paling banyak. Setiap jawaban membaca ulang semuanya: lebih lambat dan lebih mahal.",

@@ -10866,6 +10866,7 @@
         },
         "context": "Kontextfenster",
         "contextText": {
+          "128000": "Am günstigsten. Fasst noch früher zusammen und behält weniger vom Anfang wörtlich.",
           "200000": "Günstiger und schneller. Fasst lange Unterhaltungen früh zusammen.",
           "400000": "Merkt sich viel, und jede Antwort kostet weniger als mit 1M.",
           "1000000": "Merkt sich am meisten. Jede Antwort liest alles neu: langsamer und teurer.",
