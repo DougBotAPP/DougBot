@@ -2692,12 +2692,12 @@ html[data-shape="lab"] .ac-dialog {
   border-radius: 20px;
 }
 html[data-shape="lab"] .ac-dialog__scrim {
-  background: rgba(0, 0, 0, 0.45);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 html[data-shape="lab"][data-theme="light"] .ac-dialog__scrim {
-  background: rgba(20, 20, 20, 0.18);
+  background: rgba(20, 20, 20, 0.28);
 }
 /* The usage card: more room around its rows than a picker's, the lab's width. */
 html[data-shape="lab"] .ac-popover.lab-usage__card {
