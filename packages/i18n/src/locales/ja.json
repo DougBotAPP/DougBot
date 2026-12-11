@@ -1458,7 +1458,6 @@
       },
       "resetsAt": "{{time}}にリセット",
       "resetsOn": "{{day}} {{time}}にリセット",
-      "allModels": "すべてのモデル",
       "onlyModels": "{{name}} のみ",
       "limited": "上限に達しました",
       "limitedUntil": "{{when}}まで上限に達しています",

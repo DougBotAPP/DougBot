@@ -3,7 +3,7 @@ import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/pro
 import type { Agent } from "./agents";
 import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
 import { brainOf } from "./brain-settings";
-import { brainAccountFor, chainStandIn, computerBrainUnavailable, NO_AI_CODES } from "./brains/select";
+import { brainAccountFor, brainModelFor, chainStandIn, computerBrainUnavailable, NO_AI_CODES } from "./brains/select";
 import { BRAIN_PLAN_NAMES, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./brains/types";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
@@ -93,7 +93,7 @@ export interface AiStatusDeps {
 }
 
 type AiAgent = Pick<Agent, "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId"> &
-  Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned" | "labFrom">>;
+  Partial<Pick<Agent, "builtin" | "ownerUserId" | "planForOthers" | "brainAccountPinned" | "labFrom" | "brainModel">>;
 
 /** The run being checked: a mission's turn thinks with the mission's brain. */
 type AiRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "threadRootId" | "triggerMessageId"> &
@@ -191,13 +191,26 @@ export async function agentAiState(
           own,
           Date.now(),
           isRightHand(agent) ? { person } : undefined,
+          undefined,
+          brainModelFor(kind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission),
         ).catch(() => undefined)
       : undefined;
   const account = instead?.account ?? own;
   const unavailable =
     machineId && !deps.machines
       ? null
-      : computerBrainUnavailable(instead?.kind ?? kind, machineId, status, Date.now(), account);
+      : computerBrainUnavailable(
+          instead?.kind ?? kind,
+          machineId,
+          status,
+          Date.now(),
+          account,
+          true,
+          undefined,
+          instead && instead.kind !== kind
+            ? instead.model
+            : brainModelFor(kind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission),
+        );
   if (!unavailable) return READY;
   // An agent on the lab path whose OpenCode can't think here is answered by its API model when that has a key
   // (docs/adr/doug-0109-cheap-models-lab-path.md): the run starts, never `no_ai`.
