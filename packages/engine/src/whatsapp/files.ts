@@ -295,9 +295,11 @@ export async function seeWhatsAppFiles(
   account: WhatsAppAccountRow,
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id">,
   agent: Agent,
-  input: { conversation?: string; terms?: string[] } = {},
+  /** `senders`: only files from these addresses (a group's, those it lets in); absent: anyone's. */
+  input: { conversation?: string; terms?: string[]; senders?: string[] } = {},
 ): Promise<number> {
   if (!gatewayOrNull(deps, account) || account.status !== "connected") return 0;
+  if (input.senders && input.senders.length === 0) return 0;
   try {
     const messages = schema.whatsappMessages;
     const [lastOut] = await deps.db
@@ -316,6 +318,7 @@ export async function seeWhatsAppFiles(
           inArray(messages.kind, ["image", "sticker", "video", "document"]),
           isNull(messages.seen),
           lastOut ? gt(messages.at, lastOut.at) : undefined,
+          input.senders ? inArray(messages.senderJid, input.senders) : undefined,
         ),
       )
       .orderBy(desc(messages.at))

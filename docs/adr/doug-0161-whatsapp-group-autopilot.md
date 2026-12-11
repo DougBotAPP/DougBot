@@ -37,6 +37,11 @@ asking, what they may make the agent do, and what may leave the workspace into a
    - **Any other policy**: it is an app message (ADR 0251) whose app id is the group's row, so the run is unattended
      under the integration ceiling (ADR 0252). Reading what isn't public, and changing anything inside the workspace,
      needs a person's approval in the channel.
+   - **Files the group sends** are understood before the turn, as in a one-to-one conversation (doug-0034): voice
+     messages heard, pictures and videos looked at, a document's text read, into the transcript beside the file's kind.
+     Only files of senders the group lets in get a look. In `team_only` the turn's pictures, videos and documents also
+     go with the message as Drive files of the member who asked, in the group's channel, so the run opens each whole;
+     under any other policy the transcript carries only what they show or say, and no file enters the workspace.
 6. **What goes back.** The run's own words and files go back to the group (`mirrorGroupAgentReply`, from the routing
    job), with an @ to whoever asked. Its quick acknowledgment and its `say_now` line stay in the app.
    - The words are mirrored only when the run's trigger came from the group, and only while the group's state, the
