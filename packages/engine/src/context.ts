@@ -117,6 +117,7 @@ import { agentGoalBlock, agentGoalOf } from "./run-goal";
 import { othersHere } from "./run-inbox";
 import { inChannelRun, panelSessionRootSql } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
+import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
 import { stretchCardOf } from "./stretch";
@@ -2489,7 +2490,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${screenRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
 }
 
 /**

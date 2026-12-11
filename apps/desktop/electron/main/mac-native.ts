@@ -72,6 +72,32 @@ let runtime: Runtime | null = null;
 let cachedCgPreflight: (() => boolean) | null = null;
 let cachedCgRequest: (() => boolean) | null = null;
 let cachedAxTrusted: (() => boolean) | null = null;
+let cachedCgKeyState: ((source: number, keyCode: number) => boolean) | null = null;
+
+/** macOS virtual key code for Right Option (`kVK_RightOption = 0x3D = 61`). */
+export const MAC_KEY_RIGHT_OPTION = 61;
+const CG_EVENT_SOURCE_COMBINED = 0;
+
+/**
+ * Returns whether Right Option (`⌥` on the right side of the keyboard) is currently held down anywhere on macOS.
+ * Uses `CGEventSourceKeyState` (read-only, zero event tap, works globally across all apps). False off macOS.
+ */
+export function rightOptionPressed(): boolean {
+  if (!isMac()) return false;
+  try {
+    if (!cachedCgKeyState) {
+      const koffi = requireModule("koffi") as Koffi;
+      const cg = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+      cachedCgKeyState = cg.func("bool CGEventSourceKeyState(int stateID, uint16_t key)") as (
+        source: number,
+        keyCode: number,
+      ) => boolean;
+    }
+    return Boolean(cachedCgKeyState(CG_EVENT_SOURCE_COMBINED, MAC_KEY_RIGHT_OPTION));
+  } catch {
+    return false;
+  }
+}
 
 function structTypes(koffi: Koffi): StructTypes {
   if (cachedTypes) return cachedTypes;
@@ -385,5 +411,369 @@ export async function browseLocalNetwork(): Promise<void> {
     }
   } catch (error) {
     log("browsing Local Network", error);
+  }
+}
+
+// ───────────────────────────── accessibility hit-testing ─────────────────────────────
+
+export interface NativeScreenElement {
+  app: string;
+  bundleId?: string;
+  windowTitle?: string;
+  role?: string;
+  label?: string;
+  text?: string;
+  selection?: string;
+  surroundingText?: string;
+  rect: Rect;
+}
+
+interface AxRuntime {
+  systemWide: unknown;
+  createApplication: (pid: number) => unknown;
+  copyElementAtPosition: (app: unknown, x: number, y: number, out: unknown[]) => number;
+  copyAttributeValue: (el: unknown, attr: unknown, out: unknown[]) => number;
+  getPid: (el: unknown, out: number[]) => number;
+  valueGetPoint: (val: unknown, type: number, out: { x: number; y: number }) => boolean;
+  valueGetSize: (val: unknown, type: number, out: { width: number; height: number }) => boolean;
+  cfStringCreate: (alloc: unknown, str: string, encoding: number) => unknown;
+  cfStringGetCString: (str: unknown, buf: Buffer, bufSize: number, encoding: number) => boolean;
+  cfGetTypeId: (ref: unknown) => number;
+  cfStringTypeId: number;
+  cfRelease: (ref: unknown) => void;
+  cgWindowList: (option: number, relativeTo: number) => unknown;
+  cfArrayCount: (arr: unknown) => number;
+  cfArrayAt: (arr: unknown, idx: number) => unknown;
+  cfDictGet: (dict: unknown, key: unknown) => unknown;
+  cfNumberInt: (num: unknown, type: number, out: number[]) => boolean;
+  cgRectFromDict: (
+    dict: unknown,
+    out: { origin: { x: number; y: number }; size: { width: number; height: number } },
+  ) => boolean;
+  nsStringUtf8: (nsStr: unknown) => string | null;
+  runningApp: (pid: number) => { name: string; bundleId?: string } | null;
+  attrs: Record<string, unknown>;
+}
+
+const UTF8_ENCODING = 0x08000100;
+const AX_VALUE_CGPOINT = 1;
+const AX_VALUE_CGSIZE = 2;
+const CF_NUMBER_SINT32 = 3;
+const CG_WINDOW_LIST_ON_SCREEN_NO_DESKTOP = (1 << 0) | (1 << 4);
+
+let axRuntime: AxRuntime | null = null;
+
+function ax(): AxRuntime | null {
+  if (axRuntime) return axRuntime;
+  if (!isMac()) return null;
+  try {
+    const koffi = requireModule("koffi") as Koffi;
+    const appServices = koffi.load("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices");
+    const cf = koffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+    const cg = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+    const axPt = koffi.struct("AXCGPoint", { x: "double", y: "double" });
+    const axSz = koffi.struct("AXCGSize", { width: "double", height: "double" });
+    koffi.struct("AXCGRect", { origin: axPt, size: axSz });
+    const createSystemWide = appServices.func("void *AXUIElementCreateSystemWide()");
+    const createApplication = appServices.func("void *AXUIElementCreateApplication(int pid)");
+    const copyElementAtPosition = appServices.func(
+      "int AXUIElementCopyElementAtPosition(void *application, float x, float y, _Out_ void **element)",
+    );
+    const copyAttributeValue = appServices.func(
+      "int AXUIElementCopyAttributeValue(void *element, void *attribute, _Out_ void **value)",
+    );
+    const getPid = appServices.func("int AXUIElementGetPid(void *element, _Out_ int *pid)");
+    const valueGetPoint = appServices.func("bool AXValueGetValue(void *value, int theType, _Out_ AXCGPoint *valuePtr)");
+    const valueGetSize = appServices.func("bool AXValueGetValue(void *value, int theType, _Out_ AXCGSize *valuePtr)");
+    const cfStringCreate = cf.func("void *CFStringCreateWithCString(void *alloc, const char *cStr, uint32_t encoding)");
+    const cfStringGetCString = cf.func(
+      "bool CFStringGetCString(void *theString, _Out_ uint8_t *buffer, long bufferSize, uint32_t encoding)",
+    );
+    const cfGetTypeId = cf.func("unsigned long CFGetTypeID(void *cf)");
+    const cfStringGetTypeId = cf.func("unsigned long CFStringGetTypeID()");
+    const cfRelease = cf.func("void CFRelease(void *cf)");
+    const cfArrayCount = cf.func("long CFArrayGetCount(void *theArray)");
+    const cfArrayAt = cf.func("void *CFArrayGetValueAtIndex(void *theArray, long idx)");
+    const cfDictGet = cf.func("void *CFDictionaryGetValue(void *theDict, void *key)");
+    const cfNumberInt = cf.func("bool CFNumberGetValue(void *number, int theType, _Out_ int *valuePtr)");
+    const cgWindowList = cg.func("void *CGWindowListCopyWindowInfo(uint32_t option, uint32_t relativeToWindow)");
+    const cgRectFromDict = cg.func("bool CGRectMakeWithDictionaryRepresentation(void *dict, _Out_ AXCGRect *rect)");
+
+    const o = objc();
+    const objcLib = koffi.load("/usr/lib/libobjc.A.dylib");
+    const sendPid = objcLib.func("objc_msgSend", "void *", ["void *", "void *", "int"]);
+    const sendUtf8 = objcLib.func("objc_msgSend", "const char *", ["void *", "void *"]);
+    const nsRunningAppCls = o.cls("NSRunningApplication");
+    const selRunWithPid = o.sel("runningApplicationWithProcessIdentifier:");
+    const selLocalizedName = o.sel("localizedName");
+    const selBundleId = o.sel("bundleIdentifier");
+    const selUtf8 = o.sel("UTF8String");
+
+    const nsStringUtf8 = (nsStr: unknown): string | null => {
+      if (!nsStr) return null;
+      const raw = sendUtf8(nsStr, selUtf8) as string | null;
+      return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+    };
+
+    const runningApp = (pid: number): { name: string; bundleId?: string } | null => {
+      if (!nsRunningAppCls || pid <= 0) return null;
+      const appObj = sendPid(nsRunningAppCls, selRunWithPid, pid);
+      if (!appObj) return null;
+      const name = nsStringUtf8(o.ptr(appObj, selLocalizedName));
+      if (!name) return null;
+      const bundleId = nsStringUtf8(o.ptr(appObj, selBundleId)) ?? undefined;
+      return { name, ...(bundleId ? { bundleId } : {}) };
+    };
+
+    const attrNames = [
+      "AXRole",
+      "AXTitle",
+      "AXDescription",
+      "AXValue",
+      "AXSelectedText",
+      "AXHelp",
+      "AXPosition",
+      "AXSize",
+      "AXWindow",
+      "AXParent",
+      "kCGWindowOwnerPID",
+      "kCGWindowLayer",
+      "kCGWindowBounds",
+    ] as const;
+    const attrs: Record<string, unknown> = {};
+    for (const name of attrNames) {
+      attrs[name] = cfStringCreate(null, name, UTF8_ENCODING);
+    }
+
+    axRuntime = {
+      systemWide: createSystemWide(),
+      createApplication,
+      copyElementAtPosition,
+      copyAttributeValue,
+      getPid,
+      valueGetPoint,
+      valueGetSize,
+      cfStringCreate,
+      cfStringGetCString,
+      cfGetTypeId,
+      cfStringTypeId: Number(cfStringGetTypeId()),
+      cfRelease,
+      cgWindowList,
+      cfArrayCount,
+      cfArrayAt,
+      cfDictGet,
+      cfNumberInt,
+      cgRectFromDict,
+      nsStringUtf8,
+      runningApp,
+      attrs,
+    };
+    return axRuntime;
+  } catch (error) {
+    log("loading Accessibility runtime", error);
+    return null;
+  }
+}
+
+function readAxString(rt: AxRuntime, el: unknown, attrName: string, maxBytes = 8192): string | undefined {
+  const attr = rt.attrs[attrName];
+  if (!attr) return undefined;
+  const out: unknown[] = [null];
+  if (rt.copyAttributeValue(el, attr, out) !== 0 || !out[0]) return undefined;
+  const ref = out[0];
+  try {
+    if (Number(rt.cfGetTypeId(ref)) !== rt.cfStringTypeId) return undefined;
+    const buf = Buffer.alloc(maxBytes);
+    if (!rt.cfStringGetCString(ref, buf, maxBytes, UTF8_ENCODING)) return undefined;
+    const nul = buf.indexOf(0);
+    const str = buf
+      .subarray(0, nul >= 0 ? nul : buf.length)
+      .toString("utf8")
+      .trim();
+    return str || undefined;
+  } finally {
+    rt.cfRelease(ref);
+  }
+}
+
+function readAxRect(rt: AxRuntime, el: unknown): Rect | null {
+  const posOut: unknown[] = [null];
+  const sizeOut: unknown[] = [null];
+  if (rt.copyAttributeValue(el, rt.attrs.AXPosition, posOut) !== 0 || !posOut[0]) return null;
+  try {
+    if (rt.copyAttributeValue(el, rt.attrs.AXSize, sizeOut) !== 0 || !sizeOut[0]) return null;
+    try {
+      const pt = { x: 0, y: 0 };
+      const sz = { width: 0, height: 0 };
+      if (!rt.valueGetPoint(posOut[0], AX_VALUE_CGPOINT, pt)) return null;
+      if (!rt.valueGetSize(sizeOut[0], AX_VALUE_CGSIZE, sz)) return null;
+      if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y) || sz.width <= 0 || sz.height <= 0) return null;
+      return {
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+        width: Math.round(sz.width),
+        height: Math.round(sz.height),
+      };
+    } finally {
+      rt.cfRelease(sizeOut[0]);
+    }
+  } finally {
+    rt.cfRelease(posOut[0]);
+  }
+}
+
+/** Finds the topmost onscreen macOS application window behind our overlay at `(x, y)` in Z-order. */
+function findWindowPidAt(rt: AxRuntime, x: number, y: number, excludePid: number): number | null {
+  const list = rt.cgWindowList(CG_WINDOW_LIST_ON_SCREEN_NO_DESKTOP, 0);
+  if (!list) return null;
+  try {
+    const count = Math.min(rt.cfArrayCount(list), 256);
+    const pidOut = [0];
+    const layerOut = [0];
+    const rectOut = { origin: { x: 0, y: 0 }, size: { width: 0, height: 0 } };
+    for (let i = 0; i < count; i += 1) {
+      const dict = rt.cfArrayAt(list, i);
+      if (!dict) continue;
+      const pidRef = rt.cfDictGet(dict, rt.attrs.kCGWindowOwnerPID);
+      if (!pidRef || !rt.cfNumberInt(pidRef, CF_NUMBER_SINT32, pidOut)) continue;
+      const pid = pidOut[0] ?? 0;
+      if (pid <= 0 || pid === excludePid) continue;
+      const layerRef = rt.cfDictGet(dict, rt.attrs.kCGWindowLayer);
+      if (layerRef && rt.cfNumberInt(layerRef, CF_NUMBER_SINT32, layerOut) && (layerOut[0] ?? 0) !== 0) continue;
+      const boundsRef = rt.cfDictGet(dict, rt.attrs.kCGWindowBounds);
+      if (!boundsRef || !rt.cgRectFromDict(boundsRef, rectOut)) continue;
+      const { origin, size } = rectOut;
+      if (size.width <= 1 || size.height <= 1) continue;
+      if (x >= origin.x && x <= origin.x + size.width && y >= origin.y && y <= origin.y + size.height) {
+        return pid;
+      }
+    }
+    return null;
+  } finally {
+    rt.cfRelease(list);
+  }
+}
+
+function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScreenElement | null {
+  const appInfo = rt.runningApp(pid);
+  if (!appInfo) return null;
+
+  // Walk up to 3 parents if the leaf element has no readable text (e.g. an icon inside a Calendar event or Slack row).
+  let current = el;
+  const ownedParents: unknown[] = [];
+  try {
+    let rect = readAxRect(rt, current);
+    let role = readAxString(rt, current, "AXRole", 128);
+    let title = readAxString(rt, current, "AXTitle", 1024);
+    let description = readAxString(rt, current, "AXDescription", 2048);
+    let value = readAxString(rt, current, "AXValue", 8192);
+    let selection = readAxString(rt, current, "AXSelectedText", 4096);
+    let help = readAxString(rt, current, "AXHelp", 1024);
+
+    for (let depth = 0; depth < 3 && !title && !description && !value && !selection && !help; depth += 1) {
+      const parentOut: unknown[] = [null];
+      if (rt.copyAttributeValue(current, rt.attrs.AXParent, parentOut) !== 0 || !parentOut[0]) break;
+      const parent = parentOut[0];
+      ownedParents.push(parent);
+      const pRect = readAxRect(rt, parent);
+      if (!pRect || pRect.width > 960 || pRect.height > 480) break;
+      current = parent;
+      rect = pRect;
+      role = readAxString(rt, current, "AXRole", 128);
+      title = readAxString(rt, current, "AXTitle", 1024);
+      description = readAxString(rt, current, "AXDescription", 2048);
+      value = readAxString(rt, current, "AXValue", 8192);
+      selection = readAxString(rt, current, "AXSelectedText", 4096);
+      help = readAxString(rt, current, "AXHelp", 1024);
+    }
+
+    if (!rect) return null;
+
+    let windowTitle: string | undefined;
+    const winOut: unknown[] = [null];
+    if (rt.copyAttributeValue(current, rt.attrs.AXWindow, winOut) === 0 && winOut[0]) {
+      try {
+        windowTitle = readAxString(rt, winOut[0], "AXTitle", 512);
+      } finally {
+        rt.cfRelease(winOut[0]);
+      }
+    }
+
+    let surroundingText: string | undefined;
+    const parentOut: unknown[] = [null];
+    if (rt.copyAttributeValue(current, rt.attrs.AXParent, parentOut) === 0 && parentOut[0]) {
+      try {
+        const pVal =
+          readAxString(rt, parentOut[0], "AXValue", 4096) ??
+          readAxString(rt, parentOut[0], "AXTitle", 1024) ??
+          readAxString(rt, parentOut[0], "AXDescription", 1024);
+        if (pVal && pVal !== value && pVal !== title) surroundingText = pVal;
+      } finally {
+        rt.cfRelease(parentOut[0]);
+      }
+    }
+
+    const label = title || description || help;
+    const text = value || description || title;
+    return {
+      app: appInfo.name,
+      ...(appInfo.bundleId ? { bundleId: appInfo.bundleId } : {}),
+      ...(windowTitle ? { windowTitle } : {}),
+      ...(role ? { role } : {}),
+      ...(label ? { label } : {}),
+      ...(text ? { text } : {}),
+      ...(selection ? { selection } : {}),
+      ...(surroundingText ? { surroundingText } : {}),
+      rect,
+    };
+  } finally {
+    for (const p of ownedParents) rt.cfRelease(p);
+  }
+}
+
+/**
+ * macOS native Accessibility hit-test at global screen point `(x, y)`: returns the hovered UI element's
+ * owning app, window title, role, text/label/selection, surrounding context, and screen bounding box.
+ * If the system-wide hit-test touches our own overlay (`excludePid`), falls back to Z-order window lookup
+ * (`CGWindowListCopyWindowInfo`) + `AXUIElementCreateApplication(targetPid)` so it always reaches the app behind.
+ */
+export function elementAtPoint(x: number, y: number, excludePid: number): NativeScreenElement | null {
+  if (!isMac() || !accessibilityTrusted()) return null;
+  const rt = ax();
+  if (!rt?.systemWide) return null;
+  const out: unknown[] = [null];
+  try {
+    if (rt.copyElementAtPosition(rt.systemWide, x, y, out) === 0 && out[0]) {
+      const el = out[0];
+      try {
+        const pidOut = [0];
+        if (rt.getPid(el, pidOut) === 0) {
+          const pid = pidOut[0] ?? 0;
+          if (pid > 0 && pid !== excludePid) {
+            return readElementSnapshot(rt, el, pid);
+          }
+        }
+      } finally {
+        rt.cfRelease(el);
+      }
+    }
+    const behindPid = findWindowPidAt(rt, x, y, excludePid);
+    if (!behindPid) return null;
+    const appEl = rt.createApplication(behindPid);
+    if (!appEl) return null;
+    try {
+      const appHit: unknown[] = [null];
+      if (rt.copyElementAtPosition(appEl, x, y, appHit) !== 0 || !appHit[0]) return null;
+      try {
+        return readElementSnapshot(rt, appHit[0], behindPid);
+      } finally {
+        rt.cfRelease(appHit[0]);
+      }
+    } finally {
+      rt.cfRelease(appEl);
+    }
+  } catch (error) {
+    log("hit-testing Accessibility element", error);
+    return null;
   }
 }

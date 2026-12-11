@@ -19,8 +19,131 @@ import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
 
 /** The app's windows (the labels the main process gives them). */
-export type WindowName = "popover" | "welcome" | "prefs" | "notch";
-export const WINDOW_NAMES: readonly WindowName[] = ["popover", "welcome", "prefs", "notch"];
+export type WindowName = "popover" | "welcome" | "prefs" | "notch" | "pointer";
+export const WINDOW_NAMES: readonly WindowName[] = ["popover", "welcome", "prefs", "notch", "pointer"];
+
+export interface ScreenHitRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ScreenHitTarget {
+  app: string;
+  bundleId?: string;
+  windowTitle?: string;
+  role?: string;
+  label?: string;
+  text?: string;
+  selection?: string;
+  surroundingText?: string;
+  rect: ScreenHitRect;
+}
+
+export type PointerOpenMode = "pointing" | "quick";
+
+export interface PointerOpenPayload {
+  mode: PointerOpenMode;
+  display: ScreenHitRect;
+  cursor: { x: number; y: number };
+}
+
+export interface PointerAgent {
+  id: string;
+  name: string;
+  handle: string;
+  isRightHand: boolean;
+  look?: { color?: string; eyes?: string; accessory?: string };
+}
+
+export interface PointerWorkspace {
+  server: string;
+  orgId: string;
+  orgName: string;
+  agents: PointerAgent[];
+}
+
+export interface PointerTargets {
+  workspaces: PointerWorkspace[];
+  defaultServer: string | null;
+  defaultOrgId: string | null;
+  defaultAgentId: string | null;
+}
+
+export interface PointerMessage {
+  id: string;
+  authorType: "person" | "agent" | "system";
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  screen?: { app: string; label?: string; text?: string } | null;
+}
+
+export interface PointerPollResult {
+  messages: PointerMessage[];
+  statusText: string | null;
+  working: boolean;
+}
+
+export interface PointerAskInput {
+  server: string;
+  orgId: string;
+  agentId: string;
+  channelId?: string | null;
+  text: string;
+  screen?: ScreenHitTarget | null;
+  pins?: ScreenHitTarget[] | null;
+  captureRect?: ScreenHitRect | null;
+}
+
+export interface PointerAskResult {
+  server: string;
+  orgId: string;
+  agentId: string;
+  channelId: string;
+  messageId: string;
+  createdAt: string;
+}
+
+export interface PointerTranscribeInput {
+  server: string;
+  orgId: string;
+  agentId: string;
+  channelId?: string | null;
+  audioBase64: string;
+  mimeType: string;
+  durationMs: number;
+  language?: string;
+}
+
+export interface PointerHandoffInput {
+  server: string;
+  orgId: string;
+  orgName?: string;
+  agentId: string;
+  agentName: string;
+  agentLook?: unknown;
+  channelId: string;
+  text: string;
+  label?: string;
+}
+
+export interface PointerCreateTaskInput {
+  server: string;
+  orgId: string;
+  agentId?: string | null;
+  title: string;
+  description?: string;
+}
+
+export interface PointerCreateTaskResult {
+  id: string;
+  number: number;
+  title: string;
+  path: string;
+}
 
 /** One organization home and its runner child, as the Rust side knows it. */
 export interface RunnerInfo {
@@ -331,6 +454,48 @@ export interface Host {
   setupState(): Promise<SetupState | null>;
   /** Keeps it (with the main window's page, to open there again) or, null, forgets it. */
   setSetupState(state: SetupState | null): Promise<void>;
+  /** Floating screen pointer: hit-test the OS UI element under overlay-local coordinates `(x, y)`. */
+  pointerHit(x: number, y: number): Promise<ScreenHitTarget | null>;
+  /** Hides the floating screen pointer overlay cleanly. */
+  pointerHide(): Promise<void>;
+  /** Marks whether a selection is locked so releasing Right Option / Right Alt keeps the composer open. */
+  pointerLocked(locked: boolean): Promise<void>;
+  /** Signed-in workspaces and agents available to the floating screen pointer. */
+  pointerTargets(): Promise<PointerTargets>;
+  /** Sends a question from the floating overlay with optional screen context (single or multi-pin) and cropped screenshot. */
+  pointerAsk(input: PointerAskInput): Promise<PointerAskResult>;
+  /** Transcribes a voice clip recorded in the floating pill via DougBot's dictation route. */
+  pointerTranscribe(input: PointerTranscribeInput): Promise<{ text: string; channelId: string }>;
+  /** Hands the active floating conversation off to the macOS Dynamic Island / Notch and hides the overlay. */
+  pointerHandoffNotch(input: PointerHandoffInput): Promise<{ handedOff: boolean }>;
+  /** Copies the reply to clipboard, hides the overlay, and pastes into the app behind when permitted. */
+  pointerPasteReply(text: string): Promise<{ copied: boolean; pasted: boolean }>;
+  /** Creates a DougBot task/issue directly from the pointed context and reply. */
+  pointerCreateTask(input: PointerCreateTaskInput): Promise<PointerCreateTaskResult>;
+  /** Polls the floating mini-chat DM for replies and live agent status. */
+  pointerPoll(
+    server: string,
+    orgId: string,
+    channelId: string,
+    agentId: string,
+    since?: string,
+  ): Promise<PointerPollResult>;
+  /** Opens the full conversation (or a specific `/org/{orgId}/…` path) in the main DougBot window and hides the overlay. */
+  pointerOpenChat(
+    server: string,
+    orgId: string,
+    agentId: string | null,
+    channelId: string | null,
+    path?: string | null,
+  ): Promise<void>;
+  /** Opens the floating overlay from another window (Preferences / Popover). */
+  pointerOpen(mode: PointerOpenMode): Promise<void>;
+  /** Enables or disables the global shortcuts (`Alt+Space`, `Alt+Shift+Space`). */
+  setPointerShortcuts(on: boolean): Promise<void>;
+  /** Whether the global shortcuts are currently enabled. */
+  pointerShortcuts(): Promise<boolean>;
+  /** Fires when the main process opens the floating overlay in `pointing` or `quick` mode. */
+  onPointerOpen(cb: (payload: PointerOpenPayload) => void): () => void;
 }
 
 export type MenuAction =
