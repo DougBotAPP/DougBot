@@ -17,8 +17,9 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
 import { format, parseArgs } from "node:util";
+import { exeName, sidecarDirs } from "@dougbot/adapters";
 import { loadConfig } from "@dougbot/config";
 import {
   createDatabase,
@@ -157,7 +158,59 @@ async function nativeEnv(dir: string, env: NodeJS.ProcessEnv = process.env) {
   env.FILES_DIR = files.files;
   env.HOST = "127.0.0.1";
   env.NODE_ENV = "production";
+  nativeSidecars(env);
   return { port: Number(env.PORT), publicUrl: env.PUBLIC_URL };
+}
+
+/**
+ * What native mode turns on by itself on every system: Firecrawl Local (off with a log line when its program isn't
+ * here, docs/adr/doug-0113-firecrawl-local.md), the Doug's browser's folder in Windows' own temporary folder, and the
+ * programs a package or the desktop app carries in a `bin/` beside the running program (`agent-browser`,
+ * `firecrawl-local`, ffmpeg): that folder goes first on the PATH and each one found is named. What the folder's
+ * `.env` or the environment already says wins.
+ */
+export function nativeSidecars(
+  env: NodeJS.ProcessEnv,
+  sources: {
+    platform?: NodeJS.Platform;
+    execPath?: string;
+    argv1?: string | undefined;
+    exists?: (file: string) => boolean;
+    tmp?: string;
+  } = {},
+): void {
+  const platform = sources.platform ?? process.platform;
+  const exists = sources.exists ?? existsSync;
+  const p = platform === "win32" ? win32 : { join };
+  env.FIRECRAWL_LOCAL ??= "on";
+  if (platform === "win32") env.SERVER_BROWSER_DIR ??= p.join(sources.tmp ?? os.tmpdir(), "dougbot-browser");
+  const dirs = sidecarDirs({
+    platform,
+    execPath: sources.execPath ?? process.execPath,
+    argv1: "argv1" in sources ? sources.argv1 : process.argv[1],
+  });
+  let folder: string | null = null;
+  const found = (name: string) => {
+    for (const dir of dirs) {
+      const file = p.join(dir, exeName(name, platform));
+      if (!exists(file)) continue;
+      folder ??= dir;
+      return file;
+    }
+    return null;
+  };
+  const browser = found("agent-browser");
+  const firecrawl = found("firecrawl-local");
+  const ffmpeg = found("ffmpeg");
+  if (browser) env.SERVER_BROWSER_BIN ??= browser;
+  if (firecrawl) env.FIRECRAWL_LOCAL_BIN ??= firecrawl;
+  if (ffmpeg) env.FFMPEG_PATH ??= ffmpeg;
+  if (!folder) return;
+  const sep = platform === "win32" ? ";" : ":";
+  // Windows' environment is case-blind: its PATH is often `Path`.
+  const key = platform === "win32" ? (Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH") : "PATH";
+  const now = env[key] ?? "";
+  if (!now.split(sep).includes(folder)) env[key] = now ? `${folder}${sep}${now}` : folder;
 }
 
 /** Everything the console prints also goes to `logs/server.log`. */
