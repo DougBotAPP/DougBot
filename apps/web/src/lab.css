@@ -1660,7 +1660,7 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions
 /* Something waits in a page: a dot on its icon's corner. The usage button's dot (`RailUsage`) stands in the same
    place, in its level's colour (below). */
 .lab-rail__dot,
-.lab-usage-one__dot {
+.lab-rail-usage__dot {
   position: absolute;
   top: var(--rail-dot-at);
   right: var(--rail-dot-at);
@@ -1737,36 +1737,144 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions
 .lab-rail--inline .lab-rail-wallet + .lab-rail__end {
   margin-left: 0;
 }
-/* The usage's card (`RailUsage`), left of the rail and level with its button's foot, laid out as the lab's: a heading,
-   then each AI (its logo, its name, and a row per window: name, a bar of what is left with the even pace's mark, what
-   is left, when it renews) on columns every AI shares; an AI with no windows says why on one line and its value at the
-   end. */
-.ac-popover.lab-usage__card {
+/* Concentric usage rings (`RailUsage`) on the rail: remaining-capacity arcs + pace ticks around the maker's logo,
+   collapsing into +N past the rail's free room. */
+.lab-rail__button.lab-rail-usage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.lab-rail-usage__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.lab-rail-usage__track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.lab-rail-usage__track:is([data-level="critical"], [data-level="limited"]) {
+  stroke: color-mix(in srgb, var(--danger) 38%, transparent);
+}
+.lab-rail-usage__arc {
+  fill: none;
+  stroke: var(--ok);
+}
+.lab-rail-usage__arc[data-level="almost"] {
+  stroke: var(--warn);
+}
+.lab-rail-usage__arc:is([data-level="critical"], [data-level="limited"]) {
+  stroke: var(--danger);
+}
+.lab-rail-usage__pace {
+  stroke: var(--ink);
+  opacity: 0.72;
+}
+.lab-rail-usage__logo {
+  position: relative;
+  z-index: 1;
   display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+.lab-rail-usage__logo :is(svg, img) {
+  width: 14px;
+  height: 14px;
+}
+.lab-rail--inline .lab-rail-usage__logo,
+.lab-rail--inline .lab-rail-usage__logo :is(svg, img) {
+  width: 18px;
+  height: 18px;
+}
+.lab-rail-usage--more {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.lab-rail-usage--more[data-level="almost"] {
+  color: var(--warn);
+}
+.lab-rail-usage--more:is([data-level="critical"], [data-level="limited"]) {
+  color: var(--danger);
+}
+/* The usage's card (`RailUsageCard`), left of the rail and level with its button's foot: a pinned heading with the
+   shortcut to Configurações › IA e uso, then scrollable sections for connected accounts (grouped windows + per-model
+   limits), API spend, and credits. */
+.ac-popover.lab-usage__card {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   width: min(340px, calc(100vw - 16px));
-  max-height: var(--radix-popover-content-available-height);
+  max-height: min(60vh, var(--radix-popover-content-available-height));
   padding: 8px;
+  overflow: hidden;
+}
+.lab-usage__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 8px;
   overflow-y: auto;
   scrollbar-width: none;
 }
-.ac-popover.lab-usage__card::-webkit-scrollbar {
+.lab-usage__body::-webkit-scrollbar {
   display: none;
 }
 .lab-usage__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 4px;
+  color: var(--ink);
+}
+.lab-usage__heading {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-inline-start: 4px;
-  color: var(--ink);
+  min-width: 0;
 }
 .lab-usage__title {
-  flex: 1;
-  min-width: 0;
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
+}
+.lab-usage__open {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--out),
+    color var(--dur-fast) var(--out);
+}
+.lab-usage__open:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.lab-usage__open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .lab-usage__plans {
   display: grid;
@@ -1791,10 +1899,6 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions
 }
 .lab-usage__plan > :first-child {
   grid-column: 1;
-}
-/* Beside a name with a line under it (a key's, the wallet's credits), the mark sits on the name's line, not between
-   the two (rule 10). */
-.lab-usage__plan:has(> .lab-usage__copy) > :first-child {
   align-self: start;
   margin-top: 1px;
 }
@@ -1806,6 +1910,24 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions
 }
 .lab-usage__plan > .lab-usage__name {
   grid-column: 2 / -1;
+}
+.lab-usage__name-row {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.lab-usage__chip {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .lab-usage__copy {
   display: grid;
@@ -1831,6 +1953,12 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.lab-usage__value[data-level="almost"] {
+  color: var(--warn);
+}
+.lab-usage__value:is([data-level="critical"], [data-level="limited"]) {
+  color: var(--danger);
+}
 .lab-usage__windows,
 .lab-usage__window {
   display: grid;
@@ -1840,6 +1968,45 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions
 .lab-usage__windows {
   grid-column: 2 / -1;
   row-gap: 4px;
+}
+.lab-usage__group {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.lab-usage__group:first-child {
+  margin-top: 0;
+}
+.lab-usage__models {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+.lab-usage__model {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.lab-usage__model-name {
+  color: var(--ink);
+  font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-usage__model-text {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 .lab-usage__window {
   --usage-tone: var(--muted);
@@ -2644,16 +2811,15 @@ html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) .a
   color: var(--ink);
 }
 
-/* The usage's one button (`RailUsage`): a dot of the tightest AI's colour on its corner when one runs low, where and
-   as large as the rail's own dot (`.lab-rail__dot`). */
-.lab-usage-one__dot {
+/* The usage summary button's corner dot (`RailUsage`): a tone of the tightest item when one runs low. */
+.lab-rail-usage__dot {
   background: var(--warn);
 }
-.lab-usage-one__dot:is([data-level="critical"], [data-level="limited"]) {
+.lab-rail-usage__dot:is([data-level="critical"], [data-level="limited"]) {
   background: var(--danger);
 }
-/* The Mídia credits under the AIs in the same card, past a hairline. */
-.lab-usage__plans.lab-usage__credits:not(:first-child) {
+/* API spend and credits sections under the connected plans, past a hairline. */
+.lab-usage__plans:is(.lab-usage__api, .lab-usage__credits):not(:first-child) {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--lab-hair);
@@ -2705,12 +2871,12 @@ html[data-shape="lab"] .ac-popover.lab-usage__card {
   padding: 14px 16px 16px;
   gap: 12px;
 }
-/* A window running low reads amber, not the lime the glass gives `--warn` (vidro.css): lime is what is happening now,
-   amber is "careful" (the kit's own warn tones, tokens.css). */
-html[data-shape="lab"] :is(.lab-usage__card, .lab-usage-one) {
+/* A window or ring running low reads amber, not the lime the glass gives `--warn` (vidro.css): lime is what is
+   happening now, amber is "careful" (the kit's own warn tones, tokens.css). */
+html[data-shape="lab"] :is(.lab-usage__card, .lab-rail-usage) {
   --warn: #e0a84a;
 }
-html[data-shape="lab"][data-theme="light"] :is(.lab-usage__card, .lab-usage-one) {
+html[data-shape="lab"][data-theme="light"] :is(.lab-usage__card, .lab-rail-usage) {
   --warn: #9a5b00;
 }
 
@@ -2847,7 +3013,8 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-sessions__select,
     .lab-sessions__btn,
     .lab-sessions__close,
-    .lab-sessions__strip
+    .lab-sessions__strip,
+    .lab-usage__open
   ),
   html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer),
   html[data-shape="lab"] .ac-composer::after,

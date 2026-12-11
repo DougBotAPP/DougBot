@@ -9,7 +9,15 @@ import {
   servesText,
 } from "@dougbot/client/lib/plan-usage";
 import { planName } from "@dougbot/client/lib/plans";
-import { PLAN_ALMOST, planLevel, planLine, planState, planWindows } from "@dougbot/ui/plan-state";
+import {
+  modelQuota,
+  PLAN_ALMOST,
+  planLevel,
+  planLine,
+  planState,
+  planWindowSections,
+  planWindows,
+} from "@dougbot/ui/plan-state";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -20,7 +28,7 @@ import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory } from "../shared/hooks";
 import { goBack } from "../shared/parts";
-import { Meter, Tag, usePlanTone } from "./parts";
+import { Meter, PlanModels, Tag, usePlanTone } from "./parts";
 import { coverOf, shareFact, tightestAccount } from "./sheet-logic";
 
 /** The face beside an agent's name in "Quem está usando agora". */
@@ -109,28 +117,45 @@ export function UsageSheet() {
             {covered}
           </Text>
         ) : null}
-        {planWindows(tight.usage, now).map((w, i) => {
-          const level = planLevel(w.used);
-          const tone = toneOf(level);
-          return (
-            <View key={`${w.kind}:${w.label ?? i}`} style={styles.window}>
-              <View style={styles.windowLine}>
-                <Text variant="subhead" tone="ink" style={styles.grow}>
-                  {text.window(w)}
-                </Text>
-                <Text variant="subhead" style={[styles.tabular, styles.bold, { color: level === "ok" ? c.ink : tone }]}>
-                  {`${w.used}%`}
-                </Text>
+        {(() => {
+          const windows = planWindows(tight.usage, now);
+          const sections = planWindowSections(windows);
+          const items = sections ?? windows.map((w) => ({ w, group: null as string | null, first: false }));
+          return items.map(({ w, group, first }, i) => {
+            const level = planLevel(w.used);
+            const tone = toneOf(level);
+            const quota = modelQuota(w);
+            const label = sections && quota ? text.window({ kind: quota.kind }) : text.window(w);
+            const groupHeading = sections && first ? text.group?.(group) : null;
+            return (
+              <View key={`${w.kind}:${w.label ?? i}`} style={styles.window}>
+                {groupHeading ? (
+                  <Text variant="caption" tone="muted" style={styles.bold}>
+                    {groupHeading}
+                  </Text>
+                ) : null}
+                <View style={styles.windowLine}>
+                  <Text variant="subhead" tone="ink" style={styles.grow}>
+                    {label}
+                  </Text>
+                  <Text
+                    variant="subhead"
+                    style={[styles.tabular, styles.bold, { color: level === "ok" ? c.ink : tone }]}
+                  >
+                    {`${w.used}%`}
+                  </Text>
+                </View>
+                <Meter value={w.used} label={label} mark={PLAN_ALMOST} color={tone} />
+                {w.resetsAt ? (
+                  <Text variant="caption" tone="muted">
+                    {text.resets(w.resetsAt)}
+                  </Text>
+                ) : null}
               </View>
-              <Meter value={w.used} label={text.window(w)} mark={PLAN_ALMOST} color={tone} />
-              {w.resetsAt ? (
-                <Text variant="caption" tone="muted">
-                  {text.resets(w.resetsAt)}
-                </Text>
-              ) : null}
-            </View>
-          );
-        })}
+            );
+          });
+        })()}
+        <PlanModels usage={tight.usage} provider={tight.provider} />
       </GlassCard>
       {shares.shown.length > 0 ? (
         <View style={styles.section}>
