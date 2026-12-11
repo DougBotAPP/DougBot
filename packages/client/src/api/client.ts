@@ -3,6 +3,9 @@ import type { PlanModel } from "@dougbot/providers/plans";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
+  CompactConversationInput,
+  CompactConversationResult,
+  ConversationContextStatus,
   ConversationSession,
   PhoneCall,
   PhoneCallerIdProfile,
@@ -3391,6 +3394,12 @@ export interface ApiClient {
     start(orgId: string, channelId: string): Promise<{ session: ConversationSession | null }>;
     messages(orgId: string, channelId: string, sessionId: string): Promise<SessionMessages>;
     reopen(orgId: string, channelId: string, sessionId: string): Promise<{ session: ConversationSession | null }>;
+    contextStatus?(
+      orgId: string,
+      channelId: string,
+      opts?: { threadId?: string | null; agentId?: string | null },
+    ): Promise<ConversationContextStatus>;
+    compact?(orgId: string, channelId: string, input?: CompactConversationInput): Promise<CompactConversationResult>;
   };
   /**
    * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)

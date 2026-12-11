@@ -252,11 +252,14 @@ export function speedFields(
  */
 export function compactionFields(
   protocol: number | undefined,
-  turn: Pick<BrainTurn, "compactFirst" | "compactionTimeoutMs">,
-): Pick<BrainTurnRequest, "compactFirst" | "compactionTimeoutMs"> {
-  if (!turn.compactFirst || (protocol ?? 0) < SESSION_COMPACTION_PROTOCOL) return {};
+  turn: Pick<BrainTurn, "compactFirst" | "compactInstructions" | "compactionTimeoutMs" | "autoCompact">,
+): Pick<BrainTurnRequest, "compactFirst" | "compactInstructions" | "compactionTimeoutMs" | "autoCompact"> {
+  const auto = turn.autoCompact === false ? { autoCompact: false as const } : {};
+  if (!turn.compactFirst || (protocol ?? 0) < SESSION_COMPACTION_PROTOCOL) return auto;
   return {
+    ...auto,
     compactFirst: true,
+    ...(turn.compactInstructions?.trim() ? { compactInstructions: turn.compactInstructions.trim() } : {}),
     ...(turn.compactionTimeoutMs !== undefined && turn.compactionTimeoutMs > 0
       ? { compactionTimeoutMs: Math.round(turn.compactionTimeoutMs) }
       : {}),
@@ -512,6 +515,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),
           ...contextFields(status?.protocol, turn, "claude_code"),
+          ...speedFields(status?.protocol, turn),
           ...compactionFields(status?.protocol, turn),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
           ...(turn.idleTier ? { idleTier: turn.idleTier } : {}),

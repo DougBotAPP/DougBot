@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
-import { type ConversationSession, isPhoneCallActive, type PhoneCallRequest } from "./types";
+import {
+  type CompactConversationInput,
+  type ConversationSession,
+  isPhoneCallActive,
+  type PhoneCallRequest,
+} from "./types";
 
 /*
  * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md) and "Me ligue" / "Ligar para alguém"
@@ -14,6 +19,8 @@ export const sessionKeys = {
   list: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "sessions"] as const,
   messages: (orgId: string, channelId: string, sessionId: string) =>
     ["org", orgId, "channel", channelId, "sessions", sessionId, "messages"] as const,
+  contextStatus: (orgId: string, channelId: string, threadId?: string | null, agentId?: string | null) =>
+    ["org", orgId, "channel", channelId, "context-status", threadId ?? null, agentId ?? null] as const,
 };
 export const callKeys = {
   ready: (orgId: string) => ["org", orgId, "phone-calls", "ready"] as const,
@@ -80,6 +87,7 @@ export function useStartSession(orgId: string, channelId: string) {
     mutationFn: () => sessionsOf(api).start(orgId, channelId),
     onSuccess: ({ session }) => {
       if (session) qc.setQueryData(sessionKeys.list(orgId, channelId), withCurrent(session));
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] });
       return qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
     },
   });
@@ -98,6 +106,40 @@ export function useReopenSession(orgId: string, channelId: string) {
       // The carried messages may be older than the latest page: read the conversation again.
       await qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     },
+  });
+}
+
+/** Live context window occupancy, compaction settings and durable summary metadata (`/context`). */
+export function useContextStatus(
+  orgId: string,
+  channelId: string | null | undefined,
+  opts: { threadId?: string | null; agentId?: string | null } = {},
+  enabled = true,
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: sessionKeys.contextStatus(orgId, channelId ?? "", opts.threadId, opts.agentId),
+    queryFn: async () => {
+      const fn = sessionsOf(api).contextStatus;
+      if (!fn) throw new Error("This server does not expose context status");
+      return fn(orgId, channelId ?? "", opts);
+    },
+    enabled: Boolean(enabled && orgId && channelId && api.sessions?.contextStatus),
+    staleTime: 10_000,
+  });
+}
+
+/** Triggers manual context compaction (`/compact [instructions]`) and refreshes `/context`. */
+export function useCompactConversation(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input?: CompactConversationInput) => {
+      const fn = sessionsOf(api).compact;
+      if (!fn) throw new Error("This server does not support /compact");
+      return fn(orgId, channelId, input);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] }),
   });
 }
 

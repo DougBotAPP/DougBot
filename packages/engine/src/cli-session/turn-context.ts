@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
 import {
+  DEFAULT_KNOWLEDGE,
   defaultKnowledgeCliSkills,
   defaultKnowledgeTurnHint,
   matchingDefaultKnowledge,
   standingWordsOf,
 } from "../default-knowledge";
+import { extractSkillMentions, requestedSkillsBlock, resolveRequestedSkills } from "../skill-mentions";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
 import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem } from "./lean";
 import { queueReviewIfDue } from "./review";
@@ -182,15 +184,32 @@ export async function cliSessionTurn<T extends TurnText>(
   const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
   const standing = standingWordsOf(turn.system);
+  const explicitSlugs = new Set(extractSkillMentions(turn.trigger ?? ""));
+  const explicitCliKnowledge = canLoadSkill
+    ? DEFAULT_KNOWLEDGE.filter((k) => explicitSlugs.has(k.slug) && !dbSlugs.has(k.slug)).map((k) => ({
+        slug: k.slug,
+        description: k.description,
+        body: k.body,
+      }))
+    : [];
+  const autoCliKnowledge = canLoadSkill
+    ? defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))
+    : [];
+  const autoSlugs = new Set(autoCliKnowledge.map((k) => k.slug));
   const skills = canLoadSkill
-    ? [...dbSkills, ...defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))]
+    ? [...dbSkills, ...autoCliKnowledge, ...explicitCliKnowledge.filter((k) => !autoSlugs.has(k.slug))]
     : dbSkills;
   const matchedKnowledge = canLoadSkill
     ? matchingDefaultKnowledge([turn.trigger, head].filter(Boolean).join("\n"), standing).filter(
         (k) => !dbSlugs.has(k.slug),
       )
     : [];
-  const thisTurn = [plan.update, head, defaultKnowledgeTurnHint(matchedKnowledge)].filter(Boolean).join("\n\n");
+  const requestedBlock = canLoadSkill
+    ? requestedSkillsBlock(resolveRequestedSkills(turn.trigger ?? "", dbSkills, DEFAULT_KNOWLEDGE))
+    : "";
+  const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge)]
+    .filter(Boolean)
+    .join("\n\n");
   const { thisTurnFound: _found, ...rest } = turn;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,

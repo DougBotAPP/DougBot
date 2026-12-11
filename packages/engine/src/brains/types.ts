@@ -194,7 +194,7 @@ export interface BrainTurn {
   freeTierOnly?: boolean;
   /** How hard it thinks (absent: the CLI's or the API's default); the model brain only gets one from "Automático". */
   effort?: BrainEffort;
-  /** Codex: `fast` on a conversation's turn of an agent set to it (`brainSpeedFor`); absent: standard speed. */
+  /** Codex / Claude Code: `fast` on a conversation's turn of an agent set to it (`brainSpeedFor`); absent: standard speed. */
   speed?: BrainSpeed;
   /** Computer brains: the agent's context limit in tokens (`agents.context_tokens`); absent: the model's window. */
   contextTokens?: number;
@@ -202,8 +202,12 @@ export interface BrainTurn {
   personWaiting?: boolean;
   /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the session before sending the prompt. */
   compactFirst?: boolean;
+  /** Optional focus instructions for a manual pre-turn compaction (`/compact <instructions>`). */
+  compactInstructions?: string;
   /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
   compactionTimeoutMs?: number;
+  /** When false, disables provider automatic context compaction (`DISABLE_AUTO_COMPACT=1` on Claude Code). */
+  autoCompact?: boolean;
   /** Computer brains: idle retention profile (`doug-0095` §3); `"coding"` for `junin` and repository-backed agents. */
   idleTier?: BrainIdleTier;
   /** The text the person/system sent that starts this turn (also the last user message). */

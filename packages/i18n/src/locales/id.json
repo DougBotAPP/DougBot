@@ -27224,6 +27224,47 @@
       "numberedList": "Daftar bernomor",
       "quote": "Kutipan",
       "linkText": "teks"
+    },
+    "slash": {
+      "skillsList": "Skill agen",
+      "new": "Buka sesi baru yang kosong",
+      "compact": "Ringkas konteks percakapan sekarang",
+      "autocompact": "Ubah ringkasan otomatis atau batas jendela",
+      "context": "Periksa pemakaian jendela konteks saat ini",
+      "skill": "Panggil skill agen yang aktif",
+      "reload-skills": "Muat ulang skill dari workspace dan komputer",
+      "fast": "Ubah mode cepat bila didukung",
+      "model": "Ganti atau pilih model agen",
+      "effort": "Sesuaikan tingkat penalaran",
+      "mcp": "Daftar MCP dan integrasi terhubung",
+      "watch": "Kelola pemantauan, ronda, dan rutinitas",
+      "clear": "Mulai sesi percakapan baru",
+      "side": "Ajukan pertanyaan sampingan di thread",
+      "usage": "Lihat jendela paket dan pemakaian kuota",
+      "cost": "Periksa total token dan biaya percakapan",
+      "goal": "Buat atau kelola target saat ini",
+      "bug": "Buka halaman laporan bug dan masukan",
+      "toast": {
+        "compact": {
+          "scheduled": "Peringkasan dijadwalkan untuk giliran berikutnya.",
+          "summarized": "Percakapan telah diringkas.",
+          "nothing_to_compact": "Belum cukup pesan untuk diringkas.",
+          "unavailable": "Peringkasan belum tersedia di sini."
+        },
+        "autoCompactOn": "Peringkasan otomatis diaktifkan.",
+        "autoCompactOff": "Peringkasan otomatis dinonaktifkan.",
+        "skillsReloaded": "Daftar skill diperbarui.",
+        "fastOn": "Mode cepat diaktifkan.",
+        "fastOff": "Mode cepat dinonaktifkan.",
+        "fastSavedNotApplied": "Mode cepat disimpan. Belum didukung oleh model aktif.",
+        "watchRonda": "Ronda diperbarui ke {{schedule}}.",
+        "modelUpdated": "Model diatur ke {{model}}.",
+        "effortUpdated": "Penalaran diatur ke {{effort}}.",
+        "cleared": "Sesi baru dimulai.",
+        "sideNeedText": "Ketik pertanyaan Anda setelah /side.",
+        "contextPercent": "Penggunaan konteks: {{percent}}%",
+        "bugWebOnly": "Buka DougBot di web untuk menggunakan laporan bug."
+      }
     }
   },
   "houseAi": {
@@ -27793,5 +27834,86 @@
     "linksFrom": "Dari {{workspace}}",
     "linksFailed": "Tidak bisa diubah. Coba lagi.",
     "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "Pilih atau sebutkan agen terlebih dahulu.",
+      "on": "aktif",
+      "off": "nonaktif"
+    },
+    "context": {
+      "title": "Konteks sesi",
+      "empty": "Belum ada detail konteks yang tersedia.",
+      "occupancy": "{{used}} dari {{window}} token ({{percent}}%)",
+      "activeSession": "Sesi aktif ({{provider}})",
+      "pausedBrake": "Peringkasan otomatis dijeda setelah pemeriksaan berulang.",
+      "messageCount": "Pesan dalam sesi: {{count}}",
+      "autoCompactState": "Peringkasan otomatis {{state}}",
+      "pending": "Peringkasan dalam antrean",
+      "compactNow": "Ringkas sekarang",
+      "turnOffAuto": "Jeda otomatis",
+      "turnOnAuto": "Lanjutkan otomatis",
+      "windowAuto": "Otomatis"
+    },
+    "mcp": {
+      "title": "MCP dan alat terhubung",
+      "empty": "Tidak ada konektor atau server MCP ditemukan.",
+      "reconnect": "Perlu masuk ulang",
+      "active": "Terhubung",
+      "refresh": "Periksa server",
+      "manage": "Kelola di Pengaturan"
+    },
+    "watch": {
+      "title": "Pemantauan dan rutinitas",
+      "ronda": "Jadwal ronda:",
+      "schedule": {
+        "off": "Mati",
+        "daily": "Harian",
+        "three_daily": "3x sehari",
+        "hourly": "Setiap jam"
+      },
+      "emptyRoutines": "Belum ada rutinitas untuk agen ini.",
+      "active": "Aktif",
+      "paused": "Dijeda",
+      "pause": "Jeda",
+      "resume": "Lanjutkan",
+      "openRoutines": "Buka rutinitas"
+    },
+    "usage": {
+      "title": "Pemakaian dan batas paket",
+      "monthTotal": "Total bulanan agen: {{tokens}}",
+      "conversationTotal": "Percakapan ini: {{tokens}}",
+      "empty": "Belum ada data pemakaian tercatat."
+    },
+    "cost": {
+      "title": "Biaya dan token percakapan",
+      "empty": "Belum ada panggilan model tercatat."
+    },
+    "effort": {
+      "title": "Tingkat penalaran",
+      "levels": {
+        "auto": "Otomatis",
+        "low": "Rendah",
+        "medium": "Sedang",
+        "high": "Tinggi",
+        "max": "Maksimal"
+      },
+      "fastOn": "Mode cepat aktif",
+      "fastOff": "Aktifkan mode cepat"
+    },
+    "skills": {
+      "title": "Skill tersedia",
+      "empty": "Tidak ada skill aktif yang cocok untuk agen ini.",
+      "use": "Pakai",
+      "reload": "Muat ulang skill"
+    },
+    "goal": {
+      "title": "Target dan misi",
+      "pause": "Jeda",
+      "resume": "Lanjutkan",
+      "stop": "Hentikan",
+      "empty": "Tidak ada misi aktif di percakapan ini.",
+      "open": "Buka"
+    }
   }
 }

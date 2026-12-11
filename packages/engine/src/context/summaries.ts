@@ -166,6 +166,15 @@ const summarySystem = async (db: Database, orgId: string) =>
 
 /** The current summary of a thread, if any. */
 export async function currentThreadSummary(db: Database, orgId: string, threadRootId: string) {
+  return currentScopeSummary(db, orgId, "thread", threadRootId);
+}
+
+/** The current manual compaction summary of a top-level channel/DM, if any. */
+export async function currentChannelSummary(db: Database, orgId: string, channelId: string) {
+  return currentScopeSummary(db, orgId, "channel", channelId);
+}
+
+async function currentScopeSummary(db: Database, orgId: string, scopeType: "thread" | "channel", scopeId: string) {
   const [row] = await db
     .select()
     .from(contextItems)
@@ -173,8 +182,8 @@ export async function currentThreadSummary(db: Database, orgId: string, threadRo
       and(
         eq(contextItems.orgId, orgId),
         eq(contextItems.kind, "thread_summary"),
-        eq(contextItems.scopeType, "thread"),
-        eq(contextItems.scopeId, threadRootId),
+        eq(contextItems.scopeType, scopeType),
+        eq(contextItems.scopeId, scopeId),
         isNull(contextItems.supersededBy),
       ),
     )
@@ -232,25 +241,49 @@ export function refreshThreadSummary(deps: ContextDeps, orgId: string, threadRoo
     .finally(() => rewriting.delete(threadRootId));
 }
 
+async function summarizeMessagesWithFocus(
+  deps: ContextDeps,
+  orgId: string,
+  formattedBody: string,
+  instructions?: string | null,
+): Promise<string> {
+  const baseSystem = await summarySystem(deps.db, orgId);
+  const focus = instructions?.trim().slice(0, 500);
+  const system = focus
+    ? `${baseSystem}\nAdditional focus from the requester (still plain text, <= 200 words): ${focus}`
+    : baseSystem;
+  const result = await deps.gateway.complete({
+    orgId,
+    kind: "summary",
+    model: await resolveSummaryModel(deps, orgId),
+    system,
+    messages: [{ role: "user", content: `<thread>\n${cutTextEnd(formattedBody, 60_000)}\n</thread>` }],
+    maxTokens: 4096,
+    effort: "low",
+  });
+  return result.text.trim();
+}
+
 /**
  * Lazily summarizes a thread (ADR 0017): only when it is long
  * (`minMessages`) or asked for (`force`), and only when newer messages exist
- * than the current summary covers. New versions supersede old ones. Usage
- * kind `summary`, billed to the org.
+ * than the current summary covers (or custom `instructions` ask for a focused pass).
+ * New versions supersede old ones. Usage kind `summary`, billed to the org.
  */
 export async function ensureThreadSummary(
   deps: ContextDeps,
   orgId: string,
   threadRootId: string,
-  options: { minMessages?: number; force?: boolean; text?: string } = {},
+  options: { minMessages?: number; force?: boolean; text?: string; instructions?: string | null } = {},
 ): Promise<ContextItem | null> {
   const thread = await loadThread(deps.db, orgId, threadRootId);
   if (!thread) return null;
   const last = thread.messages.at(-1);
   if (!last) return null;
   const current = await currentThreadSummary(deps.db, orgId, threadRootId);
-  if (current?.coversUntil && current.coversUntil >= last.createdAt) return current;
-  if (!options.force && !options.text && thread.messages.length < (options.minMessages ?? 20)) return current;
+  const focus = options.instructions?.trim();
+  if (!focus && current?.coversUntil && current.coversUntil >= last.createdAt) return current;
+  if (!options.force && !options.text && !focus && thread.messages.length < (options.minMessages ?? 20)) return current;
 
   let content = options.text;
   if (!content) {
@@ -260,16 +293,7 @@ export async function ensureThreadSummary(
           `${isTrustedMessage(m) ? "" : "[untrusted] "}[id:${m.id}] [${authorOf(thread, m)}]: ${neutralizeUntrusted(cutText(m.body, 2000))}`,
       )
       .join("\n");
-    const result = await deps.gateway.complete({
-      orgId,
-      kind: "summary",
-      model: await resolveSummaryModel(deps, orgId),
-      system: await summarySystem(deps.db, orgId),
-      messages: [{ role: "user", content: `<thread>\n${cutTextEnd(body, 60_000)}\n</thread>` }],
-      maxTokens: 4096,
-      effort: "low",
-    });
-    content = result.text.trim();
+    content = await summarizeMessagesWithFocus(deps, orgId, body, focus);
   }
   if (!content) return current;
   const item = {
@@ -283,6 +307,48 @@ export async function ensureThreadSummary(
     sourceIds: thread.messages.map((m) => m.id).slice(-200),
     channelIds: [thread.root.channelId],
     trust: thread.messages.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
+    coversUntil: last.createdAt,
+  };
+  return deps.db.transaction((tx) => (current ? supersede(tx, current, item) : insertContextItem(tx, item)));
+}
+
+/**
+ * Generates or updates a manual compaction summary for a top-level channel/DM session window
+ * without deleting or hiding visible messages. Supersedes the prior channel `thread_summary` if present.
+ */
+export async function ensureChannelSummary(
+  deps: ContextDeps,
+  orgId: string,
+  channelId: string,
+  rows: readonly Message[],
+  names: Map<string, string>,
+  options: { instructions?: string | null } = {},
+): Promise<ContextItem | null> {
+  const last = rows.at(-1);
+  if (!last || rows.length === 0) return null;
+  const current = await currentChannelSummary(deps.db, orgId, channelId);
+  const focus = options.instructions?.trim();
+  if (!focus && current?.coversUntil && current.coversUntil >= last.createdAt) return current;
+  const body = rows
+    .map(
+      (m) =>
+        `${isTrustedMessage(m) ? "" : "[untrusted] "}[id:${m.id}] [${authorOf({ names }, m)}]: ${neutralizeUntrusted(cutText(m.body, 2000))}`,
+    )
+    .join("\n");
+  const content = await summarizeMessagesWithFocus(deps, orgId, body, focus);
+  if (!content) return current;
+  const first = rows[0];
+  const item = {
+    orgId,
+    kind: "thread_summary" as const,
+    scopeType: "channel" as const,
+    scopeId: channelId,
+    subject: `channel ${channelId}`,
+    title: (first?.body ?? "").slice(0, 80),
+    content,
+    sourceIds: rows.map((m) => m.id).slice(-200),
+    channelIds: [channelId],
+    trust: rows.every(isTrustedMessage) ? ("high" as const) : ("low" as const),
     coversUntil: last.createdAt,
   };
   return deps.db.transaction((tx) => (current ? supersede(tx, current, item) : insertContextItem(tx, item)));

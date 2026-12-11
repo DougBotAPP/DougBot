@@ -1,7 +1,9 @@
 import {
   CALL_ABOUT_MAX,
   CALL_TARGETS,
+  compactConversationNow,
   endPhoneCall,
+  getConversationContextStatus,
   listSessions,
   myPhoneNumber,
   myPhoneProfile,
@@ -140,6 +142,64 @@ const TakeOverResult = z
   ])
   .openapi("PhoneTakeOverResult");
 
+const ContextSummary = z.object({
+  id: z.uuid(),
+  content: z.string(),
+  coversUntil: z.string().nullable(),
+  updatedAt: z.string(),
+});
+
+export const ConversationContextStatus = z
+  .object({
+    channelId: z.uuid(),
+    channelKind: z.string(),
+    threadId: z.uuid().nullable(),
+    agent: z
+      .object({
+        id: z.uuid(),
+        name: z.string(),
+        handle: z.string(),
+        brain: z.string(),
+        model: z.string().nullable(),
+        autoCompact: z.boolean(),
+        contextTokens: z.number().int().nullable(),
+      })
+      .nullable(),
+    session: z
+      .object({
+        id: z.uuid(),
+        provider: z.string(),
+        compactionMode: z.enum(["native", "events", "handoff", "unsupported"]),
+        usedTokens: z.number().int().nullable(),
+        windowTokens: z.number().int().nullable(),
+        effectiveWindowTokens: z.number().int().nullable(),
+        percent: z.number().int().nullable(),
+        compactionPending: z.boolean(),
+        compactionStoppedReason: z.enum(["ineffective", "failed"]).nullable(),
+        compactionInstructions: z.string().nullable(),
+        updatedAt: z.string(),
+      })
+      .nullable(),
+    conversation: z.object({
+      messageCount: z.number().int(),
+      summary: ContextSummary.nullable(),
+    }),
+  })
+  .openapi("ConversationContextStatus");
+
+export const CompactConversationResult = z
+  .object({
+    mode: z.enum(["scheduled", "summarized", "nothing_to_compact", "unavailable"]),
+    sessionId: z.uuid().nullable(),
+    provider: z.string().nullable(),
+    agentId: z.uuid().nullable(),
+    instructions: z.string().nullable(),
+    messageCount: z.number().int().nullable(),
+    summaryId: z.uuid().nullable(),
+    summaryPreview: z.string().nullable(),
+  })
+  .openapi("CompactConversationResult");
+
 const tags = ["Conversations"];
 const SESSION_WRITES = { limit: 30, windowMs: 60_000 };
 const CALLS = { limit: 6, windowMs: 60_000 };
@@ -270,6 +330,80 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
         pubsub: deps.adapters.pubsub,
       });
       return c.json({ session }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/channels/{channelId}/context-status",
+      tags,
+      security,
+      summary: "Live context usage, auto-compaction settings and summary state for `/context`",
+      request: {
+        params: ChannelParams,
+        query: z.object({
+          threadId: z.uuid().optional(),
+          agentId: z.uuid().optional(),
+        }),
+      },
+      responses: { 200: json(ConversationContextStatus), ...errors },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      const { threadId, agentId } = c.req.valid("query");
+      const status = await getConversationContextStatus(db, c.get("user").id, orgId, channelId, {
+        threadId: threadId ?? null,
+        agentId: agentId ?? null,
+        machines: deps.extras?.sandbox?.machines?.hub ?? null,
+      });
+      return c.json(status, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/channels/{channelId}/compact",
+      tags,
+      security,
+      summary: "Manually compact context (`/compact [instructions]`) without clearing visible messages",
+      request: {
+        params: ChannelParams,
+        body: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: z.object({
+                threadId: z.uuid().nullable().optional(),
+                agentId: z.uuid().nullable().optional(),
+                instructions: z.string().trim().max(500).nullable().optional(),
+              }),
+            },
+          },
+        },
+      },
+      responses: { 200: json(CompactConversationResult), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed(`compact:${user.id}`, SESSION_WRITES))) {
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      }
+      const input = c.req.valid("json") ?? {};
+      const result = await compactConversationNow(
+        { db, context: deps.extras?.context ?? null },
+        user.id,
+        orgId,
+        channelId,
+        {
+          threadId: input.threadId ?? null,
+          agentId: input.agentId ?? null,
+          instructions: input.instructions ?? null,
+        },
+      );
+      return c.json(result, 200);
     },
   );
 

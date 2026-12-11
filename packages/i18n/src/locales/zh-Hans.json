@@ -27307,6 +27307,47 @@
       "numberedList": "编号列表",
       "quote": "引用",
       "linkText": "文本"
+    },
+    "slash": {
+      "skillsList": "智能体技能",
+      "new": "打开一个全新的空白会话",
+      "compact": "立即压缩对话上下文",
+      "autocompact": "切换自动压缩或上下文上限",
+      "context": "查看当前上下文窗口占用情况",
+      "skill": "调用已启用的智能体技能",
+      "reload-skills": "从工作区和电脑刷新技能列表",
+      "fast": "在支持的模型上切换快速模式",
+      "model": "切换或选择智能体模型",
+      "effort": "调整推理深度等级",
+      "mcp": "列出已连接的 MCP 与集成",
+      "watch": "管理巡检、监控与定时任务",
+      "clear": "开启新的对话会话",
+      "side": "在子线程中提出旁路问题",
+      "usage": "查看套餐窗口与配额使用情况",
+      "cost": "查看当前对话的 Token 与费用统计",
+      "goal": "创建或管理当前目标",
+      "bug": "打开问题反馈与缺陷报告页面",
+      "toast": {
+        "compact": {
+          "scheduled": "已安排在下一轮自动执行上下文压缩。",
+          "summarized": "对话已压缩为摘要。",
+          "nothing_to_compact": "当前消息数量较少，暂无需压缩。",
+          "unavailable": "此处暂不支持压缩功能。"
+        },
+        "autoCompactOn": "已开启自动压缩。",
+        "autoCompactOff": "已关闭自动压缩。",
+        "skillsReloaded": "技能列表已刷新。",
+        "fastOn": "已开启快速模式。",
+        "fastOff": "已关闭快速模式。",
+        "fastSavedNotApplied": "快速模式已保存，但当前模型暂不支持。",
+        "watchRonda": "巡检计划已更新为{{schedule}}。",
+        "modelUpdated": "模型已设为 {{model}}。",
+        "effortUpdated": "推理深度已设为 {{effort}}。",
+        "cleared": "已开启新会话。",
+        "sideNeedText": "请在 /side 后输入你的问题。",
+        "contextPercent": "上下文占用率：{{percent}}%",
+        "bugWebOnly": "请在网页端打开 DougBot 以使用问题反馈面板。"
+      }
     }
   },
   "houseAi": {
@@ -27876,5 +27917,86 @@
     "linksFrom": "来自 {{workspace}}",
     "linksFailed": "无法更改。请再试一次。",
     "sameWorkspace": "这台电脑已经在这个工作区里了。"
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "请先选择或 @ 提及一个智能体。",
+      "on": "已开启",
+      "off": "已关闭"
+    },
+    "context": {
+      "title": "会话上下文",
+      "empty": "暂无可用的上下文详情。",
+      "occupancy": "已使用 {{used}} / {{window}} Tokens（{{percent}}%）",
+      "activeSession": "活跃会话（{{provider}}）",
+      "pausedBrake": "连续检查后已暂停自动压缩。",
+      "messageCount": "当前会话消息数：{{count}}",
+      "autoCompactState": "自动压缩状态：{{state}}",
+      "pending": "压缩已加入队列",
+      "compactNow": "立即压缩",
+      "turnOffAuto": "暂停自动压缩",
+      "turnOnAuto": "恢复自动压缩",
+      "windowAuto": "自动"
+    },
+    "mcp": {
+      "title": "已连接的 MCP 与工具",
+      "empty": "未找到连接器或 MCP 服务器。",
+      "reconnect": "需要重新登录",
+      "active": "已连接",
+      "refresh": "检查服务器",
+      "manage": "在设置中管理"
+    },
+    "watch": {
+      "title": "监控与定时任务",
+      "ronda": "巡检计划：",
+      "schedule": {
+        "off": "关闭",
+        "daily": "每天",
+        "three_daily": "每天 3 次",
+        "hourly": "每小时"
+      },
+      "emptyRoutines": "该智能体暂未配置定时任务。",
+      "active": "运行中",
+      "paused": "已暂停",
+      "pause": "暂停",
+      "resume": "继续",
+      "openRoutines": "打开定时任务"
+    },
+    "usage": {
+      "title": "用量与套餐限额",
+      "monthTotal": "智能体本月总用量：{{tokens}}",
+      "conversationTotal": "本次对话：{{tokens}}",
+      "empty": "暂无用量记录。"
+    },
+    "cost": {
+      "title": "对话费用与 Token",
+      "empty": "暂无模型调用记录。"
+    },
+    "effort": {
+      "title": "推理深度",
+      "levels": {
+        "auto": "自动",
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "max": "最高"
+      },
+      "fastOn": "快速模式已开启",
+      "fastOff": "开启快速模式"
+    },
+    "skills": {
+      "title": "可用技能",
+      "empty": "该智能体没有匹配的已启用技能。",
+      "use": "使用",
+      "reload": "刷新技能"
+    },
+    "goal": {
+      "title": "目标与任务",
+      "pause": "暂停",
+      "resume": "继续",
+      "stop": "停止",
+      "empty": "当前对话没有进行中的任务。",
+      "open": "打开"
+    }
   }
 }

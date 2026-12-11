@@ -29428,6 +29428,47 @@
       "numberedList": "Lista numerowana",
       "quote": "Cytat",
       "linkText": "tekst"
+    },
+    "slash": {
+      "skillsList": "Umiejętności agenta",
+      "new": "Otwórz nową, pustą sesję",
+      "compact": "Skompresuj kontekst rozmowy teraz",
+      "autocompact": "Przełącz autokompresję lub limit okna",
+      "context": "Sprawdź bieżące użycie okna kontekstu",
+      "skill": "Wywołaj aktywną umiejętność agenta",
+      "reload-skills": "Odśwież umiejętności z obszaru i komputera",
+      "fast": "Przełącz szybki tryb, jeśli obsługiwany",
+      "model": "Zmień lub wybierz model agenta",
+      "effort": "Dostosuj poziom głębi rozumowania",
+      "mcp": "Wyświetl połączone MCP i integracje",
+      "watch": "Zarządzaj nadzorem, rondą i rutynami",
+      "clear": "Rozpocznij nową sesję rozmowy",
+      "side": "Zadaj pytanie poboczne w wątku",
+      "usage": "Zobacz okna planu i limity użycia",
+      "cost": "Sprawdź sumę tokenów i koszt rozmowy",
+      "goal": "Utwórz lub zarządzaj bieżącym celem",
+      "bug": "Otwórz zgłoszenie błędu i uwagi",
+      "toast": {
+        "compact": {
+          "scheduled": "Kompresja zaplanowana na następną turę.",
+          "summarized": "Rozmowa została skompresowana do podsumowania.",
+          "nothing_to_compact": "Za mało wiadomości do kompresji.",
+          "unavailable": "Kompresja nie jest jeszcze dostępna tutaj."
+        },
+        "autoCompactOn": "Autokompresja włączona.",
+        "autoCompactOff": "Autokompresja wyłączona.",
+        "skillsReloaded": "Umiejętności odświeżone.",
+        "fastOn": "Tryb szybki włączony.",
+        "fastOff": "Tryb szybki wyłączony.",
+        "fastSavedNotApplied": "Tryb szybki zapisany. Jeszcze nieobsługiwany przez ten model.",
+        "watchRonda": "Harmonogram rondy zmieniony na {{schedule}}.",
+        "modelUpdated": "Ustawiono model {{model}}.",
+        "effortUpdated": "Ustawiono rozumowanie na {{effort}}.",
+        "cleared": "Rozpoczęto nową sesję.",
+        "sideNeedText": "Wpisz pytanie po /side.",
+        "contextPercent": "Zajętość kontekstu: {{percent}}%",
+        "bugWebOnly": "Otwórz DougBot w przeglądarce, aby zgłosić błąd."
+      }
     }
   },
   "houseAi": {
@@ -30012,5 +30053,86 @@
     "linksFrom": "Z {{workspace}}",
     "linksFailed": "Nie udało się zmienić. Spróbuj ponownie.",
     "sameWorkspace": "Ten komputer jest już w tej przestrzeni roboczej."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "Najpierw wybierz lub oznacz agenta.",
+      "on": "włączona",
+      "off": "wyłączona"
+    },
+    "context": {
+      "title": "Kontekst sesji",
+      "empty": "Brak szczegółów kontekstu.",
+      "occupancy": "{{used}} z {{window}} tokenów ({{percent}}%)",
+      "activeSession": "Aktywna sesja ({{provider}})",
+      "pausedBrake": "Autokompresja wstrzymana po powtarzających się sprawdzeniach.",
+      "messageCount": "Wiadomości w sesji: {{count}}",
+      "autoCompactState": "Autokompresja {{state}}",
+      "pending": "Kompresja w kolejce",
+      "compactNow": "Skompresuj teraz",
+      "turnOffAuto": "Wstrzymaj auto",
+      "turnOnAuto": "Wznów auto",
+      "windowAuto": "Automatycznie"
+    },
+    "mcp": {
+      "title": "Połączone MCP i narzędzia",
+      "empty": "Nie znaleziono konektorów ani serwerów MCP.",
+      "reconnect": "Wymaga logowania",
+      "active": "Połączono",
+      "refresh": "Sprawdź serwery",
+      "manage": "Zarządzaj w Ustawieniach"
+    },
+    "watch": {
+      "title": "Nadzór i rutyny",
+      "ronda": "Harmonogram rondy:",
+      "schedule": {
+        "off": "Wyłączona",
+        "daily": "Codziennie",
+        "three_daily": "3 razy dziennie",
+        "hourly": "Co godzinę"
+      },
+      "emptyRoutines": "Brak rutyn skonfigurowanych dla tego agenta.",
+      "active": "Aktywna",
+      "paused": "Wstrzymana",
+      "pause": "Wstrzymaj",
+      "resume": "Wznów",
+      "openRoutines": "Otwórz rutyny"
+    },
+    "usage": {
+      "title": "Użycie i limity planu",
+      "monthTotal": "Miesięczna suma agenta: {{tokens}}",
+      "conversationTotal": "Ta rozmowa: {{tokens}}",
+      "empty": "Brak zarejestrowanego użycia."
+    },
+    "cost": {
+      "title": "Koszt i tokeny rozmowy",
+      "empty": "Brak zarejestrowanych wywołań modelu."
+    },
+    "effort": {
+      "title": "Poziom rozumowania",
+      "levels": {
+        "auto": "Automatyczny",
+        "low": "Niski",
+        "medium": "Średni",
+        "high": "Wysoki",
+        "max": "Maksymalny"
+      },
+      "fastOn": "Tryb szybki włączony",
+      "fastOff": "Włącz tryb szybki"
+    },
+    "skills": {
+      "title": "Dostępne umiejętności",
+      "empty": "Brak pasujących umiejętności włączonych dla tego agenta.",
+      "use": "Użyj",
+      "reload": "Odśwież umiejętności"
+    },
+    "goal": {
+      "title": "Cele i misje",
+      "pause": "Wstrzymaj",
+      "resume": "Wznów",
+      "stop": "Zatrzymaj",
+      "empty": "Brak aktywnych misji w tej rozmowie.",
+      "open": "Otwórz"
+    }
   }
 }

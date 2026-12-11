@@ -23,6 +23,7 @@ import type {
 import {
   ApiError,
   agentStateOfRun,
+  type BrainEffortSetting,
   browserHandoffOf,
   browserTrailOf,
   type ConnectionStatus,
@@ -48,6 +49,7 @@ import {
   sendHelpers,
   typingIn,
   useAddChannelMember,
+  useAgentSkills,
   useAiStatus,
   useApproval,
   useApprovals,
@@ -57,6 +59,7 @@ import {
   useChannelMembers,
   useChannels,
   useChannelThreads,
+  useCompactConversation,
   useConsultations,
   useCreateMission,
   useCurrentSession,
@@ -75,7 +78,9 @@ import {
   useRoster,
   useSendVoice,
   useSetChannelIcon,
+  useSetRonda,
   useSettings,
+  useStartSession,
   usesBrowser,
   useTaskManager,
   useThreadActivity,
@@ -109,6 +114,7 @@ import { looksLikeApiKey } from "@dougbot/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@dougbot/client/lib/approval-card";
 import { artifactRefs } from "@dougbot/client/lib/artifacts";
 import { canTalk, seesDetails, unavailableNotice } from "@dougbot/client/lib/audience";
+import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
@@ -127,6 +133,7 @@ import { choiceReplyLine } from "@dougbot/client/lib/choices";
 import { draftKeyOf } from "@dougbot/client/lib/composer-drafts";
 import { type ConsultPairItem, consultsForLine, type RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { consultationsOf } from "@dougbot/client/lib/consultations";
+import type { ContextLimit } from "@dougbot/client/lib/context-limits";
 import { deviceWaitOf } from "@dougbot/client/lib/devices";
 import { clearDraft, draftJoins, onDraftFor, peekDraft } from "@dougbot/client/lib/drafts";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
@@ -202,6 +209,7 @@ import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { COMPOSER_SLASH_COMMANDS, parseChatCommand, type SlashCommandId } from "@dougbot/client/lib/slash-commands";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { teamChecksOf } from "@dougbot/client/lib/team-checks";
 import {
@@ -429,6 +437,7 @@ import { RetryRunActions } from "@/components/RetryRun";
 import { ReturnLine } from "@/components/ReturnLine";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
+import type { SlashEphemeralState } from "@/components/SlashCommandCard";
 import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { ToLatest } from "@/components/ToLatest";
@@ -566,6 +575,12 @@ const LazyMissionDecisionCard = lazy(() =>
 );
 const LazyMissionDeliveryCard = lazy(() =>
   import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionDeliveryCard })),
+);
+const LazySlashCommandCard = lazy(() =>
+  import("@/components/SlashCommandCard").then((m) => ({ default: m.SlashCommandCard })),
+);
+const LazyChangeAiDialog = lazy(() =>
+  import("@/components/ai/ChangeAiDialog").then((m) => ({ default: m.ChangeAiDialog })),
 );
 const LazyMissionEphemeral = lazy(() =>
   import("@/components/missions/MissionCards").then((m) => ({ default: m.MissionEphemeral })),
@@ -1273,6 +1288,9 @@ function ChannelView({
   const [missionReply, setMissionReply] = useState<{ missionId: string; label: string } | null>(null);
   // `/summary` and `/plan`: a card only I see, under the conversation.
   const [ephemeral, setEphemeral] = useState<{ kind: "summary" | "plan"; missionId: string } | null>(null);
+  // T3 Code slash-command ephemeral cards and `/model` dialog.
+  const [slashCard, setSlashCard] = useState<SlashEphemeralState | null>(null);
+  const [modelDialogAgent, setModelDialogAgent] = useState<Agent | null>(null);
   // `/mission` with several agents and none named: "Nova missão" with the goal filled in.
   const [missionDraft, setMissionDraft] = useState<string | null>(null);
   // Once per conversation (each one mounts its own view): the cursor waits in the box, at the end of a draft.
@@ -2423,58 +2441,402 @@ function ChannelView({
   }
   const createMission = useCreateMission(org.id);
   const missionControl = useMissionControl(org.id);
-  /** `/mission`, `/stop`, `/pause`, `/resume`, `/summary`, `/plan`: nothing is posted. True when handled. */
+  const agentSkills = useAgentSkills(org.id, commandAgent?.id ?? "", Boolean(commandAgent));
+  const startSession = useStartSession(org.id, channel.id);
+  const compactConversation = useCompactConversation(org.id, channel.id);
+  const setRonda = useSetRonda(org.id, commandAgent?.id ?? "");
+  const slashIcons: Record<SlashCommandId, IconName> = {
+    new: "edit",
+    compact: "layers",
+    autocompact: "settings",
+    context: "layers",
+    skill: "sparkle",
+    "reload-skills": "refresh",
+    fast: "bolt",
+    model: "cog",
+    effort: "bolt",
+    mcp: "plug",
+    watch: "clock",
+    clear: "edit",
+    side: "message",
+    usage: "database",
+    cost: "database",
+    goal: "flag",
+    bug: "alert",
+  };
+  const immediateSlash = new Set<SlashCommandId>([
+    "new",
+    "context",
+    "reload-skills",
+    "model",
+    "effort",
+    "mcp",
+    "watch",
+    "clear",
+    "usage",
+    "cost",
+    "goal",
+    "bug",
+  ]);
+  const agentRequiredSlash = new Set<SlashCommandId>(["autocompact", "skill", "fast", "model", "effort", "watch"]);
+  const sessionRequiredSlash = new Set<SlashCommandId>(["new", "clear"]);
+  for (const meta of COMPOSER_SLASH_COMMANDS) {
+    if (agentRequiredSlash.has(meta.id) && !commandAgent) continue;
+    if (sessionRequiredSlash.has(meta.id) && !hasAgents) continue;
+    commands.push({
+      key: `slash:${meta.id}`,
+      label: meta.command,
+      description: t(`composer.slash.${meta.id}`),
+      leading: <Icon name={slashIcons[meta.id]} size={16} />,
+      ...(meta.argsHint ? { hint: meta.argsHint } : {}),
+      ...(meta.aliases ? { aliases: [...meta.aliases] } : {}),
+      ...(meta.keywords ? { keywords: [...meta.keywords] } : {}),
+      ...(meta.id === "skill"
+        ? { insert: "/skill:", keepOpen: true }
+        : immediateSlash.has(meta.id)
+          ? { insert: "", onPick: () => void runCommand(meta.command) }
+          : { insert: `${meta.command} ` }),
+    });
+  }
+  const reloadSkillsNow = () => {
+    void qc.invalidateQueries({ queryKey: keys.skills(org.id) });
+    if (commandAgent) void qc.invalidateQueries({ queryKey: keys.agentSkills(org.id, commandAgent.id) });
+    void api.skills.computer?.(org.id).catch(() => null);
+    toast.show(t("composer.slash.toast.skillsReloaded"));
+  };
+  const invalidateAgentBrain = (agentId: string) => {
+    void qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agentId) });
+    void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
+    void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", channel.id, "context-status"] });
+  };
+  /** `/mission`, `/stop`, `/pause`, `/resume`, `/summary`, `/plan` and T3 Code slash commands. True when handled. */
   async function runCommand(text: string): Promise<boolean> {
     const cmd = parseMissionCommand(text);
-    if (!cmd) return false;
-    setDraft("");
-    if (cmd.command === "mission") {
-      const named = mentioned(cmd.arg)[0];
-      const agentId = named ?? dmAgent?.id ?? (talkable.length === 1 ? talkable[0]?.id : undefined);
-      if (!agentId) {
-        setMissionDraft(cmd.arg);
+    if (cmd) {
+      setDraft("");
+      if (cmd.command === "mission") {
+        const named = mentioned(cmd.arg)[0];
+        const agentId = named ?? dmAgent?.id ?? (talkable.length === 1 ? talkable[0]?.id : undefined);
+        if (!agentId) {
+          setMissionDraft(cmd.arg);
+          return true;
+        }
+        createMission.mutate(
+          { agentId, goal: cmd.arg, ...(thread ? { threadId: thread.id } : { channelId: channel.id }) },
+          {
+            onSuccess: (mission) => {
+              toast.show(t("missions.new.created", { name: dir.agentById.get(agentId)?.name ?? "" }));
+              if (mission.threadId !== thread?.id) {
+                void navigateTo({
+                  to: "/org/$orgId/threads/$threadId",
+                  params: { orgId: org.id, threadId: mission.threadId },
+                });
+              }
+            },
+            onError: (error) => toast.show(errorText(t, error), "error"),
+          },
+        );
         return true;
       }
-      createMission.mutate(
-        { agentId, goal: cmd.arg, ...(thread ? { threadId: thread.id } : { channelId: channel.id }) },
+      const mission = threadMission.data;
+      if (!mission) {
+        toast.show(t("missions.commands.noMission"), "error");
+        return true;
+      }
+      if (cmd.command === "summary" || cmd.command === "plan") {
+        setEphemeral({ kind: cmd.command, missionId: mission.id });
+        return true;
+      }
+      const action = cmd.command;
+      missionControl.mutate(
+        { missionId: mission.id, action },
         {
-          onSuccess: (mission) => {
-            toast.show(t("missions.new.created", { name: dir.agentById.get(agentId)?.name ?? "" }));
-            if (mission.threadId !== thread?.id) {
-              void navigateTo({
-                to: "/org/$orgId/threads/$threadId",
-                params: { orgId: org.id, threadId: mission.threadId },
-              });
-            }
-          },
+          onSuccess: (out) =>
+            toast.show(
+              action === "stop"
+                ? t("missions.toast.stopped", { count: out.canceledTasks ?? 0 })
+                : t(`missions.toast.${action}`),
+            ),
           onError: (error) => toast.show(errorText(t, error), "error"),
         },
       );
       return true;
     }
-    const mission = threadMission.data;
-    if (!mission) {
-      toast.show(t("missions.commands.noMission"), "error");
-      return true;
-    }
-    if (cmd.command === "summary" || cmd.command === "plan") {
-      setEphemeral({ kind: cmd.command, missionId: mission.id });
-      return true;
-    }
-    const action = cmd.command;
-    missionControl.mutate(
-      { missionId: mission.id, action },
-      {
-        onSuccess: (out) =>
+
+    const chatCmd = parseChatCommand(text);
+    if (!chatCmd) return false;
+    if (chatCmd.command === "skill" && chatCmd.skillSlug) return false;
+    setDraft("");
+
+    switch (chatCmd.command) {
+      case "compact": {
+        compactConversation.mutate(
+          {
+            threadId: thread?.id ?? null,
+            agentId: commandAgent?.id ?? null,
+            instructions: chatCmd.arg || null,
+          },
+          {
+            onSuccess: (res) => toast.show(t(`composer.slash.toast.compact.${res.mode}`)),
+            onError: (error) => toast.show(errorText(t, error), "error"),
+          },
+        );
+        return true;
+      }
+      case "autocompact": {
+        if (!chatCmd.arg || !commandAgent) {
+          setSlashCard({ kind: "context", agentId: commandAgent?.id });
+          return true;
+        }
+        const raw = chatCmd.arg.toLowerCase();
+        const limitMap: Record<string, ContextLimit> = {
+          "200k": 200_000,
+          "200000": 200_000,
+          "400k": 400_000,
+          "400000": 400_000,
+          "1m": 1_000_000,
+          "1000000": 1_000_000,
+        };
+        const patch =
+          raw === "on"
+            ? { autoCompact: true }
+            : raw === "off"
+              ? { autoCompact: false }
+              : raw === "auto" || raw === "default"
+                ? { autoCompact: true, contextTokens: null }
+                : limitMap[raw]
+                  ? { autoCompact: true, contextTokens: limitMap[raw] }
+                  : null;
+        if (!patch) {
+          setSlashCard({ kind: "context", agentId: commandAgent.id });
+          return true;
+        }
+        try {
+          await api.agents.setBrain(org.id, commandAgent.id, patch);
+          invalidateAgentBrain(commandAgent.id);
           toast.show(
-            action === "stop"
-              ? t("missions.toast.stopped", { count: out.canceledTasks ?? 0 })
-              : t(`missions.toast.${action}`),
-          ),
-        onError: (error) => toast.show(errorText(t, error), "error"),
-      },
-    );
-    return true;
+            t(
+              patch.autoCompact === false
+                ? "composer.slash.toast.autoCompactOff"
+                : "composer.slash.toast.autoCompactOn",
+            ),
+          );
+        } catch (error) {
+          toast.show(errorText(t, error), "error");
+        }
+        return true;
+      }
+      case "context":
+        setSlashCard({ kind: "context", agentId: commandAgent?.id });
+        return true;
+      case "skill":
+        setSlashCard({
+          kind: "skills",
+          agentId: commandAgent?.id,
+          ...(chatCmd.arg ? { filter: chatCmd.arg } : {}),
+        });
+        return true;
+      case "reload-skills":
+        reloadSkillsNow();
+        return true;
+      case "fast": {
+        if (!commandAgent) {
+          toast.show(t("slashCard.common.noAgent"), "error");
+          return true;
+        }
+        const arg = chatCmd.arg.toLowerCase();
+        try {
+          const brain = await api.agents.brain(org.id, commandAgent.id);
+          if (arg === "status") {
+            toast.show(t(brain.speed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"));
+            return true;
+          }
+          const nextSpeed =
+            arg === "on" ? "fast" : arg === "off" ? "standard" : brain.speed === "fast" ? "standard" : "fast";
+          await api.agents.setBrain(org.id, commandAgent.id, { speed: nextSpeed });
+          invalidateAgentBrain(commandAgent.id);
+          toast.show(
+            nextSpeed === "fast" && !viewSpeedFits(brain)
+              ? t("composer.slash.toast.fastSavedNotApplied")
+              : t(nextSpeed === "fast" ? "composer.slash.toast.fastOn" : "composer.slash.toast.fastOff"),
+          );
+        } catch (error) {
+          toast.show(errorText(t, error), "error");
+        }
+        return true;
+      }
+      case "mcp":
+        setSlashCard({ kind: "mcp", agentId: commandAgent?.id, ...(chatCmd.arg ? { filter: chatCmd.arg } : {}) });
+        return true;
+      case "watch": {
+        const rondaMatch = /^ronda\s+(off|daily|three_daily|hourly)$/i.exec(chatCmd.arg);
+        const rawSchedule = rondaMatch?.[1]?.toLowerCase();
+        if (rawSchedule && commandAgent) {
+          const schedule = rawSchedule as "off" | "daily" | "three_daily" | "hourly";
+          setRonda.mutate(
+            { schedule },
+            {
+              onSuccess: () =>
+                toast.show(
+                  t("composer.slash.toast.watchRonda", { schedule: t(`slashCard.watch.schedule.${schedule}`) }),
+                ),
+              onError: (error) => toast.show(errorText(t, error), "error"),
+            },
+          );
+          return true;
+        }
+        if (chatCmd.arg && commandAgent) {
+          toBottom(true);
+          send(`${commandPrefix}${chatCmd.arg}`, thread ? thread.id : null);
+          return true;
+        }
+        setSlashCard({ kind: "watch", agentId: commandAgent?.id });
+        return true;
+      }
+      case "model": {
+        if (!commandAgent) {
+          toast.show(t("slashCard.common.noAgent"), "error");
+          return true;
+        }
+        if (!chatCmd.arg) {
+          setModelDialogAgent(commandAgent);
+          return true;
+        }
+        try {
+          const brain = await api.agents.brain(org.id, commandAgent.id);
+          if (brain.brain === "model") {
+            await api.agents.update(org.id, commandAgent.id, { model: chatCmd.arg });
+          } else {
+            await api.agents.setBrain(org.id, commandAgent.id, { model: chatCmd.arg });
+          }
+          invalidateAgentBrain(commandAgent.id);
+          toast.show(t("composer.slash.toast.modelUpdated", { model: chatCmd.arg }));
+        } catch (error) {
+          toast.show(errorText(t, error), "error");
+        }
+        return true;
+      }
+      case "effort": {
+        if (!commandAgent) {
+          toast.show(t("slashCard.common.noAgent"), "error");
+          return true;
+        }
+        const level = chatCmd.arg.toLowerCase();
+        if (!level || !["low", "medium", "high", "xhigh", "max", "auto"].includes(level)) {
+          setSlashCard({ kind: "effort", agentId: commandAgent.id });
+          return true;
+        }
+        try {
+          await api.agents.setBrain(org.id, commandAgent.id, { effort: level as BrainEffortSetting });
+          invalidateAgentBrain(commandAgent.id);
+          toast.show(t("composer.slash.toast.effortUpdated", { effort: level }));
+        } catch (error) {
+          toast.show(errorText(t, error), "error");
+        }
+        return true;
+      }
+      case "new":
+      case "clear":
+        startSession.mutate(undefined, {
+          onSuccess: () => {
+            setSlashCard(null);
+            setEphemeral(null);
+            setQuote(null);
+            setMissionReply(null);
+            setPanel(null);
+            if (thread && !chrome?.panel) {
+              if (chrome?.dmAgentId) {
+                void navigateTo({
+                  to: "/org/$orgId/dm/agent/$agentId",
+                  params: { orgId: org.id, agentId: chrome.dmAgentId },
+                });
+              } else if (chrome?.dmPersonId) {
+                void navigateTo({
+                  to: "/org/$orgId/dm/person/$userId",
+                  params: { orgId: org.id, userId: chrome.dmPersonId },
+                });
+              } else {
+                void navigateTo({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: channel.id } });
+              }
+            } else if (chatCmd.arg) {
+              toBottom(true);
+              send(`${commandPrefix}${chatCmd.arg}`, null);
+            } else {
+              requestAnimationFrame(() => composer.current?.focus());
+            }
+            toast.show(t("composer.slash.toast.cleared"));
+          },
+          onError: (error) => toast.show(errorText(t, error), "error"),
+        });
+        return true;
+      case "side": {
+        if (!chatCmd.arg) {
+          setDraft("/side ");
+          composer.current?.focus();
+          return true;
+        }
+        const rootId = thread ? thread.id : lastId;
+        const meta: Record<string, unknown> = { [OPEN_THREAD]: true };
+        toBottom(true);
+        send(`${commandPrefix}${chatCmd.arg}`, rootId ?? null, meta);
+        if (!thread && rootId && !chrome?.panel) setPanel({ id: rootId, reply: false });
+        return true;
+      }
+      case "usage":
+        setSlashCard({ kind: "usage", agentId: commandAgent?.id });
+        return true;
+      case "cost":
+        setSlashCard({ kind: "cost", agentId: commandAgent?.id });
+        return true;
+      case "goal": {
+        const lower = chatCmd.arg.toLowerCase();
+        if (!chatCmd.arg || lower === "show") {
+          setSlashCard({ kind: "goal", agentId: commandAgent?.id });
+          return true;
+        }
+        if (homeMission && (lower === "pause" || lower === "resume" || lower === "stop")) {
+          const action = lower;
+          missionControl.mutate(
+            { missionId: homeMission.id, action },
+            {
+              onSuccess: (out) =>
+                toast.show(
+                  action === "stop"
+                    ? t("missions.toast.stopped", { count: out.canceledTasks ?? 0 })
+                    : t(`missions.toast.${action}`),
+                ),
+              onError: (error) => toast.show(errorText(t, error), "error"),
+            },
+          );
+          return true;
+        }
+        const named = mentioned(chatCmd.arg)[0];
+        const agentId = named ?? dmAgent?.id ?? (talkable.length === 1 ? talkable[0]?.id : undefined);
+        if (!agentId) {
+          setMissionDraft(chatCmd.arg);
+          return true;
+        }
+        createMission.mutate(
+          { agentId, goal: chatCmd.arg, ...(thread ? { threadId: thread.id } : { channelId: channel.id }) },
+          {
+            onSuccess: (mission) => {
+              toast.show(t("missions.new.created", { name: dir.agentById.get(agentId)?.name ?? "" }));
+              if (mission.threadId !== thread?.id) {
+                void navigateTo({
+                  to: "/org/$orgId/threads/$threadId",
+                  params: { orgId: org.id, threadId: mission.threadId },
+                });
+              }
+            },
+            onError: (error) => toast.show(errorText(t, error), "error"),
+          },
+        );
+        return true;
+      }
+      case "bug":
+        void navigateTo({ to: "/reportabug" });
+        return true;
+    }
   }
 
   // Any new page of data (first load, refetch, cache → server) re-pins while at the bottom,
@@ -2763,7 +3125,9 @@ function ChannelView({
       setKeyAsk({ text, key, interrupt: opts?.interrupt });
       return;
     }
-    if (attached.length === 0 && !pendingAnnotated && parseMissionCommand(text)) {
+    const chatCmd = attached.length === 0 && !pendingAnnotated ? parseChatCommand(text) : null;
+    const isExecutableChatCmd = Boolean(chatCmd && !(chatCmd.command === "skill" && chatCmd.skillSlug));
+    if (attached.length === 0 && !pendingAnnotated && (parseMissionCommand(text) || isExecutableChatCmd)) {
       void runCommand(text);
       return;
     }
@@ -3511,6 +3875,22 @@ function ChannelView({
                                   />
                                 </Suspense>
                               )}
+                              {slashCard && (
+                                <Suspense fallback={null}>
+                                  <LazySlashCommandCard
+                                    state={slashCard}
+                                    channelId={channel.id}
+                                    threadId={thread?.id ?? null}
+                                    homeMission={homeMission}
+                                    onClose={() => setSlashCard(null)}
+                                    onInsert={(next) => {
+                                      setDraft(next);
+                                      composer.current?.focus();
+                                    }}
+                                    onReloadSkills={reloadSkillsNow}
+                                  />
+                                </Suspense>
+                              )}
                               <LiveMemoryCards channelId={channel.id} />
                               <LiveNotices channelId={channel.id} />
                             </section>
@@ -3765,6 +4145,30 @@ function ChannelView({
                                       commands.length > 0
                                         ? { listLabel: t("composer.commands"), list: commands }
                                         : undefined,
+                                    skills: commandAgent
+                                      ? {
+                                          listLabel: t("composer.slash.skillsList"),
+                                          search: (q) => {
+                                            const needle = q.trim().toLowerCase();
+                                            return (agentSkills.data ?? [])
+                                              .filter((s) => s.enabled)
+                                              .filter(
+                                                (s) =>
+                                                  !needle ||
+                                                  s.name.toLowerCase().includes(needle) ||
+                                                  s.description.toLowerCase().includes(needle),
+                                              )
+                                              .slice(0, 12)
+                                              .map((s) => ({
+                                                key: `skill:${s.id}`,
+                                                insert: s.name,
+                                                label: `$${s.name}`,
+                                                description: s.description,
+                                                leading: <Icon name="sparkle" size={16} />,
+                                              }));
+                                          },
+                                        }
+                                      : undefined,
                                     channels: { search: channelSearch, listLabel: t("channelRefs.list") },
                                     mentions: {
                                       search: mentionSearch,
@@ -4020,6 +4424,11 @@ function ChannelView({
                         : {})}
                       onClose={membersColumn.closeSheet}
                     />
+                  </Suspense>
+                )}
+                {modelDialogAgent && (
+                  <Suspense fallback={null}>
+                    <LazyChangeAiDialog agent={modelDialogAgent} onClose={() => setModelDialogAgent(null)} />
                   </Suspense>
                 )}
               </ChannelThreadsContext.Provider>

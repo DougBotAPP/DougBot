@@ -100,6 +100,8 @@ export const brainSessions = pgTable(
     /** Provider-reported context window in tokens; NULL means unknown (no fixed window assumed). */
     contextWindow: integer(),
     compactionPending: boolean().notNull().default(false),
+    /** Optional focus instructions from a manual `/compact` command, cleared after compaction runs. */
+    compactionInstructions: text(),
     compactionStoppedReason: text().$type<"ineffective" | "failed" | null>(),
     ineffectiveCompactions: integer().notNull().default(0),
     failedCompactions: integer().notNull().default(0),

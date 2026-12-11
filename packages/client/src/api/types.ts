@@ -7693,6 +7693,8 @@ export interface AgentBrain {
   speed: BrainSpeed;
   /** The most context it reads, in tokens (200K, 400K or 1M), any brain; null = its model's window. */
   contextTokens?: number | null;
+  /** Whether pre-turn / CLI auto-compaction runs; absent on older servers (defaults to true). */
+  autoCompact?: boolean;
   /**
    * The agent's owner's accounts on its computer (both kinds) and the one it thinks with; "Conta deste
    * computador" isn't listed. A plan thinks only for its owner's agents (ADR 0059).
@@ -7909,6 +7911,8 @@ export interface AgentBrainInput {
   speed?: BrainSpeed;
   /** 200K, 400K or 1M tokens; null = the model's window; omitted = keep. */
   contextTokens?: number | null;
+  /** Enable or disable automatic context compaction; omitted = keep. */
+  autoCompact?: boolean;
 }
 
 /** One agent's "Quem pensa" as a value, to use on other agents (ADR 0094, `POST …/agent-setup`). */

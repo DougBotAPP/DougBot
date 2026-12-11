@@ -806,11 +806,41 @@ export function pinTarget(
 // ── Composer ─────────────────────────────────────────────────────────────────
 
 /** Slash commands (English identifiers in every language). */
-export const SLASH_COMMANDS = ["mission", "summary", "remind", "plan", "pause", "resume", "stop"] as const;
+export const SLASH_COMMANDS = [
+  "mission",
+  "summary",
+  "remind",
+  "plan",
+  "pause",
+  "resume",
+  "stop",
+  "compact",
+  "autocompact",
+  "context",
+  "skill",
+  "reload-skills",
+  "reload-plugins",
+  "fast",
+  "mcp",
+  "watch",
+  "model",
+  "effort",
+  "clear",
+  "new",
+  "nova",
+  "side",
+  "btw",
+  "usage",
+  "usage-limits",
+  "cost",
+  "goal",
+  "bug",
+  "feedback",
+] as const;
 export type SlashCommand = (typeof SLASH_COMMANDS)[number];
 
 export function parseSlash(text: string): { command: SlashCommand; arg: string } | null {
-  const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  const m = /^\/([a-z][a-z-]*)(?:\s+([\s\S]*))?$/.exec(text.trim());
   if (!m) return null;
   const command = m[1] as SlashCommand;
   if (!SLASH_COMMANDS.includes(command)) return null;

@@ -28572,6 +28572,47 @@
       "numberedList": "Lista numerada",
       "quote": "Cita",
       "linkText": "texto"
+    },
+    "slash": {
+      "skillsList": "Habilidades del agente",
+      "new": "Abrir una nueva sesión vacía",
+      "compact": "Compactar el contexto de la conversación ahora",
+      "autocompact": "Activar o ajustar la autocompactación",
+      "context": "Ver uso actual de la ventana de contexto",
+      "skill": "Invocar una habilidad activa del agente",
+      "reload-skills": "Actualizar habilidades del workspace y equipo",
+      "fast": "Alternar el modo rápido cuando sea compatible",
+      "model": "Cambiar o elegir el modelo del agente",
+      "effort": "Ajustar el nivel de esfuerzo de razonamiento",
+      "mcp": "Listar MCPs e integraciones conectadas",
+      "watch": "Gestionar vigilancias, rondas y rutinas",
+      "clear": "Iniciar una nueva sesión de conversación",
+      "side": "Hacer una pregunta aparte en un hilo",
+      "usage": "Ver ventanas del plan y consumo de cuota",
+      "cost": "Ver tokens y costo total de esta conversación",
+      "goal": "Crear o gestionar el objetivo actual",
+      "bug": "Abrir el centro de errores y comentarios",
+      "toast": {
+        "compact": {
+          "scheduled": "Compactación programada para el próximo turno.",
+          "summarized": "Conversación compactada en un resumen.",
+          "nothing_to_compact": "Todavía no hay suficientes mensajes para compactar.",
+          "unavailable": "La compactación aún no está disponible aquí."
+        },
+        "autoCompactOn": "Autocompactación activada.",
+        "autoCompactOff": "Autocompactación desactivada.",
+        "skillsReloaded": "Habilidades actualizadas.",
+        "fastOn": "Modo rápido activado.",
+        "fastOff": "Modo rápido desactivado.",
+        "fastSavedNotApplied": "Modo rápido guardado. Aún no compatible con el modelo activo.",
+        "watchRonda": "Ronda actualizada a {{schedule}}.",
+        "modelUpdated": "Modelo configurado en {{model}}.",
+        "effortUpdated": "Esfuerzo configurado en {{effort}}.",
+        "cleared": "Nueva sesión iniciada.",
+        "sideNeedText": "Escribe tu pregunta después de /side.",
+        "contextPercent": "Ocupación de contexto: {{percent}} %",
+        "bugWebOnly": "Abre DougBot en la web para usar el reporte de errores."
+      }
     }
   },
   "houseAi": {
@@ -29151,5 +29192,86 @@
     "linksFrom": "De {{workspace}}",
     "linksFailed": "No se pudo cambiar. Inténtalo de nuevo.",
     "sameWorkspace": "Esta computadora ya es de este espacio de trabajo."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "Selecciona o menciona un agente primero.",
+      "on": "activada",
+      "off": "desactivada"
+    },
+    "context": {
+      "title": "Contexto de la sesión",
+      "empty": "Aún no hay detalles de contexto disponibles.",
+      "occupancy": "{{used}} de {{window}} tokens ({{percent}} %)",
+      "activeSession": "Sesión activa ({{provider}})",
+      "pausedBrake": "Autocompactación pausada tras verificaciones repetidas.",
+      "messageCount": "Mensajes en la sesión: {{count}}",
+      "autoCompactState": "Autocompactación {{state}}",
+      "pending": "Compactación en cola",
+      "compactNow": "Compactar ahora",
+      "turnOffAuto": "Pausar autocompactación",
+      "turnOnAuto": "Reanudar autocompactación",
+      "windowAuto": "Automático"
+    },
+    "mcp": {
+      "title": "MCPs y herramientas conectadas",
+      "empty": "No se encontraron conectores ni servidores MCP.",
+      "reconnect": "Requiere iniciar sesión",
+      "active": "Conectado",
+      "refresh": "Comprobar servidores",
+      "manage": "Gestionar en Ajustes"
+    },
+    "watch": {
+      "title": "Vigilancias y rutinas",
+      "ronda": "Ronda programada:",
+      "schedule": {
+        "off": "Desactivada",
+        "daily": "Diaria",
+        "three_daily": "3 veces al día",
+        "hourly": "Cada hora"
+      },
+      "emptyRoutines": "No hay rutinas configuradas para este agente.",
+      "active": "Activa",
+      "paused": "Pausada",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "openRoutines": "Abrir rutinas"
+    },
+    "usage": {
+      "title": "Uso y límites del plan",
+      "monthTotal": "Total mensual del agente: {{tokens}}",
+      "conversationTotal": "Esta conversación: {{tokens}}",
+      "empty": "Aún no hay datos de uso registrados."
+    },
+    "cost": {
+      "title": "Costo y tokens de la conversación",
+      "empty": "Aún no hay llamadas al modelo registradas."
+    },
+    "effort": {
+      "title": "Esfuerzo de razonamiento",
+      "levels": {
+        "auto": "Automático",
+        "low": "Bajo",
+        "medium": "Medio",
+        "high": "Alto",
+        "max": "Máximo"
+      },
+      "fastOn": "Modo rápido activado",
+      "fastOff": "Activar modo rápido"
+    },
+    "skills": {
+      "title": "Habilidades disponibles",
+      "empty": "No hay habilidades compatibles activadas para este agente.",
+      "use": "Usar",
+      "reload": "Actualizar habilidades"
+    },
+    "goal": {
+      "title": "Objetivos y misiones",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "stop": "Detener",
+      "empty": "No hay misiones activas en esta conversación.",
+      "open": "Abrir"
+    }
   }
 }

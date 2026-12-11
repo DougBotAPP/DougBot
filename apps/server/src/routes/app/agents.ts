@@ -2936,6 +2936,9 @@ export function agentRoutes(deps: AppDeps) {
               description:
                 "The most context it reads, any brain (Claude Code and Codex compact there, the API brain drops old tool results); null = its model's window; omitted = keep.",
             }),
+            autoCompact: z.boolean().optional().openapi({
+              description: "Whether automatic context compaction runs; omitted = keep.",
+            }),
           }),
         ),
       },

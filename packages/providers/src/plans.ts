@@ -256,11 +256,34 @@ export const FAST_MODE_MODELS: readonly string[] = [
 ];
 
 /**
- * Velocidade (ADR 0149) means something for this brain, sign-in and model: Codex on a ChatGPT sign-in (no key account
- * of a coding plan), with a model on the list. None: Codex's default; `auto`: every model "Automático" picks is on it.
+ * Claude Code models that support Fast Mode (`fastMode` flag setting, docs/adr/doug-0172-composer-slash-commands.md).
+ * Matches Fable and Opus models (including `auto` when the pinned plan defaults to Opus).
  */
-export const speedFits = (o: { kind: string; provider?: string | null; model?: string | null }) =>
-  o.kind === "codex" && !o.provider && (!o.model || o.model === "auto" || FAST_MODE_MODELS.includes(o.model));
+export const CLAUDE_FAST_MODE_MODELS: readonly string[] = [
+  "fable",
+  "opus",
+  "claude-fable-5-2",
+  "claude-fable-5-1",
+  "claude-fable-5",
+  "claude-opus-5-5",
+  "claude-opus-5",
+  "claude-opus-4-8",
+  "claude-opus-4-7",
+  "claude-opus-4-6",
+  "claude-opus-4-5",
+];
+
+/**
+ * Velocidade (ADR 0149, extended in doug-0172) means something for this brain, sign-in and model: Codex on a ChatGPT
+ * sign-in or Claude Code on a Claude sign-in (no key account of a coding plan), with a model on the list.
+ */
+export const speedFits = (o: { kind: string; provider?: string | null; model?: string | null }) => {
+  if (o.provider) return false;
+  if (o.kind === "codex") return !o.model || o.model === "auto" || FAST_MODE_MODELS.includes(o.model);
+  if (o.kind === "claude_code")
+    return !o.model || o.model === "auto" || CLAUDE_FAST_MODE_MODELS.includes(o.model.toLowerCase());
+  return false;
+};
 
 export type PlanId = keyof typeof CODING_PLANS;
 export const PLAN_IDS = Object.keys(CODING_PLANS) as PlanId[];

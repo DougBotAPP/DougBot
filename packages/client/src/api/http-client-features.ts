@@ -1,6 +1,8 @@
 import { createCalibrationApi } from "../calibration/api";
 import { createCliMcpsApi } from "../cli-mcps/api";
 import type {
+  CompactConversationResult,
+  ConversationContextStatus,
   ConversationSession,
   PhoneCall,
   PhoneCallerIdProfile,
@@ -1302,6 +1304,19 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,
           { json: {} },
         ),
+      contextStatus: (orgId, channelId, opts) => {
+        const qs = new URLSearchParams();
+        if (opts?.threadId) qs.set("threadId", opts.threadId);
+        if (opts?.agentId) qs.set("agentId", opts.agentId);
+        const tail = qs.toString();
+        return request<ConversationContextStatus>(
+          `${org(orgId)}/channels/${enc(channelId)}/context-status${tail ? `?${tail}` : ""}`,
+        );
+      },
+      compact: (orgId, channelId, input) =>
+        request<CompactConversationResult>(`${org(orgId)}/channels/${enc(channelId)}/compact`, {
+          json: input ?? {},
+        }),
     },
     phoneCalls: {
       ready: (orgId) => request<PhoneCallReadiness>(`${org(orgId)}/phone-calls/ready`),

@@ -27121,6 +27121,47 @@
       "numberedList": "番号付きリスト",
       "quote": "引用",
       "linkText": "テキスト"
+    },
+    "slash": {
+      "skillsList": "エージェントのスキル",
+      "new": "新しい空のセッションを開く",
+      "compact": "会話のコンテキストを今すぐ圧縮",
+      "autocompact": "自動圧縮とウィンドウ上限を切り替え",
+      "context": "コンテキストウィンドウの使用状況を確認",
+      "skill": "有効なエージェントスキルを呼び出す",
+      "reload-skills": "ワークスペースとPCのスキルを再読み込み",
+      "fast": "対応モデルで高速モードを切り替え",
+      "model": "エージェントのモデルを切り替え",
+      "effort": "推論の深さレベルを調整",
+      "mcp": "接続中のMCPと連携一覧を表示",
+      "watch": "監視・巡回とルーティンを管理",
+      "clear": "新しい会話セッションを開始",
+      "side": "スレッドで別の質問を送信",
+      "usage": "プランの制限と使用量を表示",
+      "cost": "会話のトークン数とコストを確認",
+      "goal": "現在の目標を作成または管理",
+      "bug": "不具合報告とフィードバックを開く",
+      "toast": {
+        "compact": {
+          "scheduled": "次のターンでのコンテキスト圧縮を予約しました。",
+          "summarized": "会話を要約として圧縮しました。",
+          "nothing_to_compact": "圧縮するのに十分なメッセージがまだありません。",
+          "unavailable": "ここではまだ圧縮を利用できません。"
+        },
+        "autoCompactOn": "自動圧縮を有効にしました。",
+        "autoCompactOff": "自動圧縮を無効にしました。",
+        "skillsReloaded": "スキルを更新しました。",
+        "fastOn": "高速モードを有効にしました。",
+        "fastOff": "高速モードを無効にしました。",
+        "fastSavedNotApplied": "高速モードを保存しました。現在のモデルでは未対応です。",
+        "watchRonda": "巡回を{{schedule}}に更新しました。",
+        "modelUpdated": "モデルを{{model}}に設定しました。",
+        "effortUpdated": "推論レベルを{{effort}}に設定しました。",
+        "cleared": "新しいセッションを開始しました。",
+        "sideNeedText": "/sideの後に質問を入力してください。",
+        "contextPercent": "コンテキスト使用率: {{percent}}%",
+        "bugWebOnly": "不具合報告を使うにはWebでDougBotを開いてください。"
+      }
     }
   },
   "houseAi": {
@@ -27690,5 +27731,86 @@
     "linksFrom": "{{workspace}} から",
     "linksFailed": "変更できませんでした。もう一度お試しください。",
     "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "先にエージェントを選択またはメンションしてください。",
+      "on": "有効",
+      "off": "無効"
+    },
+    "context": {
+      "title": "セッションのコンテキスト",
+      "empty": "コンテキスト情報はまだありません。",
+      "occupancy": "{{used}} / {{window}} トークン ({{percent}}%)",
+      "activeSession": "アクティブなセッション ({{provider}})",
+      "pausedBrake": "連続確認のため自動圧縮を一時停止しました。",
+      "messageCount": "セッション内のメッセージ数: {{count}}",
+      "autoCompactState": "自動圧縮は{{state}}です",
+      "pending": "圧縮待機中",
+      "compactNow": "今すぐ圧縮",
+      "turnOffAuto": "自動圧縮を停止",
+      "turnOnAuto": "自動圧縮を再開",
+      "windowAuto": "自動"
+    },
+    "mcp": {
+      "title": "接続中のMCPとツール",
+      "empty": "コネクタやMCPサーバーが見つかりません。",
+      "reconnect": "再ログインが必要",
+      "active": "接続済み",
+      "refresh": "サーバーを確認",
+      "manage": "設定で管理"
+    },
+    "watch": {
+      "title": "監視とルーティン",
+      "ronda": "巡回スケジュール:",
+      "schedule": {
+        "off": "オフ",
+        "daily": "毎日",
+        "three_daily": "1日3回",
+        "hourly": "毎時"
+      },
+      "emptyRoutines": "このエージェントのルーティンはありません。",
+      "active": "稼働中",
+      "paused": "一時停止中",
+      "pause": "一時停止",
+      "resume": "再開",
+      "openRoutines": "ルーティンを開く"
+    },
+    "usage": {
+      "title": "使用量とプラン上限",
+      "monthTotal": "エージェントの月間合計: {{tokens}}",
+      "conversationTotal": "この会話: {{tokens}}",
+      "empty": "使用データはまだありません。"
+    },
+    "cost": {
+      "title": "会話のコストとトークン",
+      "empty": "モデル呼び出しはまだ記録されていません。"
+    },
+    "effort": {
+      "title": "推論の深さ",
+      "levels": {
+        "auto": "自動",
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "max": "最大"
+      },
+      "fastOn": "高速モード有効",
+      "fastOff": "高速モードをオン"
+    },
+    "skills": {
+      "title": "利用可能なスキル",
+      "empty": "このエージェントで有効な該当スキルはありません。",
+      "use": "使う",
+      "reload": "スキルを更新"
+    },
+    "goal": {
+      "title": "目標とミッション",
+      "pause": "一時停止",
+      "resume": "再開",
+      "stop": "停止",
+      "empty": "この会話に進行中のミッションはありません。",
+      "open": "開く"
+    }
   }
 }

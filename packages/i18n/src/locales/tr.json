@@ -27814,6 +27814,47 @@
       "numberedList": "Numaralı liste",
       "quote": "Alıntı",
       "linkText": "metin"
+    },
+    "slash": {
+      "skillsList": "Ajan becerileri",
+      "new": "Yeni, boş bir oturum aç",
+      "compact": "Sohbet bağlamını şimdi sıkıştır",
+      "autocompact": "Otomatik sıkıştırmayı veya sınırı değiştir",
+      "context": "Canlı bağlam penceresi kullanımını incele",
+      "skill": "Etkin bir ajan becerisini çağır",
+      "reload-skills": "Çalışma alanı ve bilgisayardan becerileri yenile",
+      "fast": "Desteklendiğinde hızlı modu değiştir",
+      "model": "Ajan modelini değiştir veya seç",
+      "effort": "Akıl yürütme düzeyini ayarla",
+      "mcp": "Bağlı MCP ve entegrasyonları listele",
+      "watch": "İzlemeleri, ronda ve rutinleri yönet",
+      "clear": "Yeni bir sohbet oturumu başlat",
+      "side": "Konu içinde yan soru sor",
+      "usage": "Plan pencerelerini ve kota kullanımını gör",
+      "cost": "Sohbet token ve maliyet toplamlarını gör",
+      "goal": "Mevcut hedefi oluştur veya yönet",
+      "bug": "Hata bildirim ve geri bildirim alanını aç",
+      "toast": {
+        "compact": {
+          "scheduled": "Sıkıştırma bir sonraki tur için planlandı.",
+          "summarized": "Sohbet özetlenerek sıkıştırıldı.",
+          "nothing_to_compact": "Sıkıştırmak için henüz yeterli mesaj yok.",
+          "unavailable": "Sıkıştırma henüz burada kullanılamıyor."
+        },
+        "autoCompactOn": "Otomatik sıkıştırma etkinleştirildi.",
+        "autoCompactOff": "Otomatik sıkıştırma devre dışı bırakıldı.",
+        "skillsReloaded": "Beceriler yenilendi.",
+        "fastOn": "Hızlı mod etkinleştirildi.",
+        "fastOff": "Hızlı mod devre dışı bırakıldı.",
+        "fastSavedNotApplied": "Hızlı mod kaydedildi. Etkin model henüz desteklemiyor.",
+        "watchRonda": "Ronda {{schedule}} olarak güncellendi.",
+        "modelUpdated": "Model {{model}} olarak ayarlandı.",
+        "effortUpdated": "Akıl yürütme düzeyi {{effort}} olarak ayarlandı.",
+        "cleared": "Yeni oturum başlatıldı.",
+        "sideNeedText": "/side yazdıktan sonra sorunuzu yazın.",
+        "contextPercent": "Bağlam doluluğu: %{{percent}}",
+        "bugWebOnly": "Hata bildirimi için DougBot web uygulamasını açın."
+      }
     }
   },
   "houseAi": {
@@ -28388,5 +28429,86 @@
     "linksFrom": "{{workspace}} alanından",
     "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
     "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "Önce bir ajan seçin veya etiketleyin.",
+      "on": "açık",
+      "off": "kapalı"
+    },
+    "context": {
+      "title": "Oturum bağlamı",
+      "empty": "Henüz bağlam bilgisi yok.",
+      "occupancy": "{{window}} içinde {{used}} token (%{{percent}})",
+      "activeSession": "Etkin oturum ({{provider}})",
+      "pausedBrake": "Tekrarlanan kontrollerden sonra otomatik sıkıştırma duraklatıldı.",
+      "messageCount": "Oturumdaki mesaj: {{count}}",
+      "autoCompactState": "Otomatik sıkıştırma {{state}}",
+      "pending": "Sıkıştırma sırada",
+      "compactNow": "Şimdi sıkıştır",
+      "turnOffAuto": "Otomatiği duraklat",
+      "turnOnAuto": "Otomatiği sürdür",
+      "windowAuto": "Otomatik"
+    },
+    "mcp": {
+      "title": "Bağlı MCP ve araçlar",
+      "empty": "Bağlayıcı veya MCP sunucusu bulunamadı.",
+      "reconnect": "Giriş gerekli",
+      "active": "Bağlı",
+      "refresh": "Sunucuları kontrol et",
+      "manage": "Ayarlarda yönet"
+    },
+    "watch": {
+      "title": "İzlemeler ve rutinler",
+      "ronda": "Ronda sıklığı:",
+      "schedule": {
+        "off": "Kapalı",
+        "daily": "Günlük",
+        "three_daily": "Günde 3 kez",
+        "hourly": "Saatlik"
+      },
+      "emptyRoutines": "Bu ajan için ayarlanmış rutin yok.",
+      "active": "Etkin",
+      "paused": "Duraklatıldı",
+      "pause": "Duraklat",
+      "resume": "Sürdür",
+      "openRoutines": "Rutinleri aç"
+    },
+    "usage": {
+      "title": "Kullanım ve plan sınırları",
+      "monthTotal": "Ajan aylık toplamı: {{tokens}}",
+      "conversationTotal": "Bu sohbet: {{tokens}}",
+      "empty": "Henüz kullanım verisi kaydedilmedi."
+    },
+    "cost": {
+      "title": "Sohbet maliyeti ve tokenler",
+      "empty": "Henüz model çağrısı kaydedilmedi."
+    },
+    "effort": {
+      "title": "Akıl yürütme düzeyi",
+      "levels": {
+        "auto": "Otomatik",
+        "low": "Düşük",
+        "medium": "Orta",
+        "high": "Yüksek",
+        "max": "Maksimum"
+      },
+      "fastOn": "Hızlı mod açık",
+      "fastOff": "Hızlı modu aç"
+    },
+    "skills": {
+      "title": "Kullanılabilir beceriler",
+      "empty": "Bu ajan için eşleşen etkin beceri yok.",
+      "use": "Kullan",
+      "reload": "Becerileri yenile"
+    },
+    "goal": {
+      "title": "Hedefler ve görevler",
+      "pause": "Duraklat",
+      "resume": "Sürdür",
+      "stop": "Durdur",
+      "empty": "Bu sohbette etkin bir görev yok.",
+      "open": "Aç"
+    }
   }
 }

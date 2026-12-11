@@ -27886,6 +27886,47 @@
       "numberedList": "Nummerierte Liste",
       "quote": "Zitat",
       "linkText": "Text"
+    },
+    "slash": {
+      "skillsList": "Agenten-Skills",
+      "new": "Eine neue, leere Sitzung öffnen",
+      "compact": "Gesprächskontext jetzt komprimieren",
+      "autocompact": "Auto-Komprimierung oder Fensterlimit umschalten",
+      "context": "Aktuelle Nutzung des Kontextfensters prüfen",
+      "skill": "Aktiven Skill des Agenten aufrufen",
+      "reload-skills": "Skills aus Workspace und Computer neu laden",
+      "fast": "Schnellmodus umschalten, sofern unterstützt",
+      "model": "Agentenmodell wechseln oder auswählen",
+      "effort": "Denktiefe anpassen",
+      "mcp": "Verbundene MCPs und Integrationen auflisten",
+      "watch": "Kontrollen, Ronda und aktive Routinen verwalten",
+      "clear": "Neue Gesprächssitzung starten",
+      "side": "Nebenfrage in einem Thread stellen",
+      "usage": "Plan-Zeitfenster und Kontingente ansehen",
+      "cost": "Token- und Kostensummen des Gesprächs prüfen",
+      "goal": "Aktuelles Ziel erstellen oder verwalten",
+      "bug": "Fehlerbericht und Feedback öffnen",
+      "toast": {
+        "compact": {
+          "scheduled": "Komprimierung für den nächsten Zug geplant.",
+          "summarized": "Gespräch in einer Zusammenfassung komprimiert.",
+          "nothing_to_compact": "Noch nicht genug Nachrichten zum Komprimieren.",
+          "unavailable": "Komprimierung ist hier noch nicht verfügbar."
+        },
+        "autoCompactOn": "Automatische Komprimierung aktiviert.",
+        "autoCompactOff": "Automatische Komprimierung deaktiviert.",
+        "skillsReloaded": "Skills aktualisiert.",
+        "fastOn": "Schnellmodus aktiviert.",
+        "fastOff": "Schnellmodus deaktiviert.",
+        "fastSavedNotApplied": "Schnellmodus gespeichert. Vom aktuellen Modell noch nicht unterstützt.",
+        "watchRonda": "Ronda auf {{schedule}} aktualisiert.",
+        "modelUpdated": "Modell auf {{model}} gesetzt.",
+        "effortUpdated": "Denktiefe auf {{effort}} gesetzt.",
+        "cleared": "Neue Sitzung gestartet.",
+        "sideNeedText": "Gib deine Frage nach /side ein.",
+        "contextPercent": "Kontextauslastung: {{percent}} %",
+        "bugWebOnly": "Öffne DougBot im Web für den Fehlerbericht."
+      }
     }
   },
   "houseAi": {
@@ -28460,5 +28501,86 @@
     "linksFrom": "Aus {{workspace}}",
     "linksFailed": "Konnte nicht geändert werden. Versuch es noch einmal.",
     "sameWorkspace": "Dieser Computer gehört schon zu diesem Workspace."
+  },
+  "slashCard": {
+    "common": {
+      "noAgent": "Wähle oder erwähne zuerst einen Agenten.",
+      "on": "aktiviert",
+      "off": "deaktiviert"
+    },
+    "context": {
+      "title": "Sitzungskontext",
+      "empty": "Noch keine Kontextdetails verfügbar.",
+      "occupancy": "{{used}} von {{window}} Token ({{percent}} %)",
+      "activeSession": "Aktive Sitzung ({{provider}})",
+      "pausedBrake": "Auto-Komprimierung nach wiederholten Prüfungen pausiert.",
+      "messageCount": "Nachrichten in der Sitzung: {{count}}",
+      "autoCompactState": "Auto-Komprimierung {{state}}",
+      "pending": "Komprimierung in Warteschlange",
+      "compactNow": "Jetzt komprimieren",
+      "turnOffAuto": "Auto-Komprimierung pausieren",
+      "turnOnAuto": "Auto-Komprimierung fortsetzen",
+      "windowAuto": "Automatisch"
+    },
+    "mcp": {
+      "title": "Verbundene MCPs und Tools",
+      "empty": "Keine Konnektoren oder MCP-Server gefunden.",
+      "reconnect": "Anmeldung nötig",
+      "active": "Verbunden",
+      "refresh": "Server prüfen",
+      "manage": "In Einstellungen verwalten"
+    },
+    "watch": {
+      "title": "Kontrollen und Routinen",
+      "ronda": "Ronda-Turnus:",
+      "schedule": {
+        "off": "Aus",
+        "daily": "Täglich",
+        "three_daily": "3x täglich",
+        "hourly": "Stündlich"
+      },
+      "emptyRoutines": "Keine Routinen für diesen Agenten eingerichtet.",
+      "active": "Aktiv",
+      "paused": "Pausiert",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "openRoutines": "Routinen öffnen"
+    },
+    "usage": {
+      "title": "Nutzung und Planlimits",
+      "monthTotal": "Monatssumme des Agenten: {{tokens}}",
+      "conversationTotal": "Dieses Gespräch: {{tokens}}",
+      "empty": "Noch keine Nutzungsdaten aufgezeichnet."
+    },
+    "cost": {
+      "title": "Gesprächskosten und Token",
+      "empty": "Noch keine Modellaufrufe aufgezeichnet."
+    },
+    "effort": {
+      "title": "Denktiefe",
+      "levels": {
+        "auto": "Automatisch",
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch",
+        "max": "Maximal"
+      },
+      "fastOn": "Schnellmodus aktiviert",
+      "fastOff": "Schnellmodus einschalten"
+    },
+    "skills": {
+      "title": "Verfügbare Skills",
+      "empty": "Keine passenden Skills für diesen Agenten aktiviert.",
+      "use": "Verwenden",
+      "reload": "Skills aktualisieren"
+    },
+    "goal": {
+      "title": "Ziele und Missionen",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "stop": "Anhalten",
+      "empty": "Keine aktiven Missionen in diesem Gespräch.",
+      "open": "Öffnen"
+    }
   }
 }
