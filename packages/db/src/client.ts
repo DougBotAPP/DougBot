@@ -2596,6 +2596,8 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "approval_grants_agent_fk" FOREIGN KEY ("org_id", "agent_id") REFERENCES "agents"("org_id", "id") ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "approval_grants_lookup" ON "approval_grants" ("org_id", "agent_id", "channel_id", "expires_at")`,
+  // Per-conversation and per-section usage lookups (ADR 0063 addendum): `usage_records_run_id_index` is already above.
+  `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_idx" ON "agent_runs" ("org_id", "channel_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

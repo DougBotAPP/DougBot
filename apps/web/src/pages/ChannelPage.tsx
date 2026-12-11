@@ -445,6 +445,7 @@ import {
   ThreadStartLine,
   useChannelThreadsView,
 } from "@/components/threads/ThreadLines";
+import { ComposerUsage } from "@/components/UsageLine";
 import { useNoAiAutoOpen } from "@/components/useNoAiAutoOpen";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
@@ -3808,6 +3809,7 @@ function ChannelView({
                                     {chrome.locked} {chrome.lockedAction}
                                   </p>
                                 )}
+                                <ComposerUsage channelId={channel.id} threadId={thread?.id} />
                               </>
                             )}
                           </div>

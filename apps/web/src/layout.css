@@ -13300,6 +13300,18 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
 .sidebar__section[data-open="true"] .sidebar__section-toggle {
   color: var(--ink);
 }
+/* What a section's channels used today: quiet, at the head's end, before its actions (ADR 0063 addendum). */
+.sidebar__section-usage {
+  flex: none;
+  max-width: 92px;
+  overflow: hidden;
+  padding-inline: 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .sidebar__section-head .sidebar__label {
   padding: 0;
   font-size: 13px;

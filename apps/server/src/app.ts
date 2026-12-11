@@ -110,6 +110,7 @@ import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
 import { usageCapsRoutes } from "./routes/app/usage-caps";
+import { usageSummaryRoutes } from "./routes/app/usage-summary";
 import { vaultRoutes } from "./routes/app/vault";
 import { videoReviewRoutes } from "./routes/app/video-reviews";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
@@ -345,6 +346,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", planUsageRoutes(deps));
     api.route("/app", personUsageRoutes(deps));
     api.route("/app", usageCapsRoutes(deps));
+    api.route("/app", usageSummaryRoutes(deps));
     api.route("/app", governanceRoutes(deps));
     api.route("/app", aiGovernanceRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));

@@ -180,6 +180,7 @@ import type {
   BlockPipelinePlan,
   BlockPipelinePlanInput,
   BlockState,
+  BotUsage,
   BrainEffort,
   BrainKind,
   BrainMachine,
@@ -550,6 +551,7 @@ import type {
   UsageCapsView,
   UsageQueue,
   UsageReport,
+  UsageSummary,
   WaitingList,
   WebhookProvider,
   WebhookSetup,
@@ -1365,6 +1367,23 @@ export interface ApiClient {
     usageReport(orgId: string, since?: string): Promise<UsageReport>;
     /** Every plan account by computer and the API per agent, this month (ADR 0063). */
     planUsage(orgId: string): Promise<OrgPlanUsage>;
+    /** The current session's use: a thread's (`threadId`) or a channel's top-level one. */
+    usageConversation?(orgId: string, channelId: string, threadId?: string): Promise<UsageSummary>;
+    /** Each bot in the conversation and what it used in the last seven days, all its conversations. */
+    usageBots?(orgId: string, channelId: string): Promise<{ from: string; bots: BotUsage[] }>;
+    /** Each sidebar section's use today, by category (`null`: the channels with none). */
+    usageSections?(orgId: string): Promise<{
+      from: string;
+      sections: { categoryId: string | null; usage: UsageSummary }[];
+    }>;
+    /** The lab sidebar's sections (folders, sectors), each as its conversations' channels; the server filters access. */
+    usageSidebar?(
+      orgId: string,
+      sections: { key: string; channelIds: string[] }[],
+    ): Promise<{
+      from: string;
+      sections: { key: string; usage: UsageSummary }[];
+    }>;
     usageCaps(orgId: string): Promise<UsageCapsView>;
     setUsageCaps(orgId: string, input: SetUsageCapsInput): Promise<UsageCapsView>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */

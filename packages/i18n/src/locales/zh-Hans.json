@@ -20927,6 +20927,18 @@
       "message": "给 {{name}} 发消息"
     }
   },
+  "usageSummary": {
+    "session": "会话用量",
+    "consumption": "用量",
+    "rate": "费率",
+    "perMillion": "每百万令牌",
+    "estimate": "估算",
+    "last7Days": "过去 7 天",
+    "input": "输入",
+    "output": "输出",
+    "today": "今天",
+    "price": "输入 {{input}} · 输出 {{output}} / 百万令牌"
+  },
   "usageViews": {
     "signedOut": "已退出登录",
     "whose": "{{name}} 的",

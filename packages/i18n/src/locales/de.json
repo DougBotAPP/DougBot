@@ -21467,6 +21467,18 @@
       "message": "{{name}} schreiben"
     }
   },
+  "usageSummary": {
+    "session": "Sitzungsnutzung",
+    "consumption": "Verbrauch",
+    "rate": "Tarif",
+    "perMillion": "pro Million Tokens",
+    "estimate": "Schätzung",
+    "last7Days": "in den letzten 7 Tagen",
+    "input": "Eingabe",
+    "output": "Ausgabe",
+    "today": "Heute",
+    "price": "Eingabe {{input}} · Ausgabe {{output}} pro Million Tokens"
+  },
   "usageViews": {
     "signedOut": "Abgemeldet",
     "whose": "von {{name}}",

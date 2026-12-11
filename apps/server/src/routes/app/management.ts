@@ -137,6 +137,7 @@ import {
   StartChoice,
   WorkState,
 } from "./schemas";
+import { UsageSummary } from "./usage-summary";
 
 const usd = (nano: number | null) => (nano === null ? null : nanoUsdToUsd(nano));
 const ModelId = z.string().max(100);
@@ -592,6 +593,10 @@ const ManagedTask = z
         description:
           "How it stands for you, as an agent's line says it: `you` (it waits on your decision or answer), `working`, a wait on someone or something else, or `queued`, and since when (a wait from its own start). Null: it waits on its plan or budget (`held`).",
       }),
+    usage: UsageSummary.optional().openapi({
+      description:
+        "What its model calls used so far: tokens, and the cost only for who may see money. Absent: no call.",
+    }),
   })
   .openapi("ManagedTask");
 const EndedTask = z
@@ -612,6 +617,9 @@ const EndedTask = z
         agentId: z.string().optional().openapi({ description: "The agent that stopped it at their word." }),
       })
       .nullable(),
+    usage: UsageSummary.optional().openapi({
+      description: "What its model calls used: tokens, and the cost only for who may see money. Absent: no call.",
+    }),
   })
   .openapi("EndedTask");
 
@@ -2003,7 +2011,7 @@ export function managementRoutes(deps: AppDeps) {
       security,
       summary: "The task manager (ADR 0128): what the agents are doing now, what each uses, and what ended",
       description:
-        "Tasks in the conversations you are in (the `active-runs` rule), plus routines' background runs and agents' private conversations for admins and the agent's owner; the rest only as counts (`hidden`). No cost. `since` (default: the last 24 h) bounds `ended`.",
+        "Tasks in the conversations you are in (the `active-runs` rule), plus routines' background runs and agents' private conversations for admins and the agent's owner; the rest only as counts (`hidden`). Each task carries its tokens, and its cost only for who may see money. `since` (default: the last 24 h) bounds `ended`.",
       request: {
         params: OrgParams,
         query: z.object({
