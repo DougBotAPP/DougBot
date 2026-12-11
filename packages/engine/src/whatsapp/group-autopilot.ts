@@ -1,5 +1,5 @@
 import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, gt, isNotNull, lte, ne, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, schema, sql } from "@dougbot/db";
 import { type AnswerCard, answerCardsAsText } from "@dougbot/ui/answer/cards";
 import { getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
@@ -11,6 +11,7 @@ import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
 import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
 import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
+import { whatsappMind } from "./brain";
 
 /**
  * A group in autopilot has no daily ceiling of its own (Zim, 10/12/2026): a busy group keeps its agent all day.
@@ -19,7 +20,7 @@ import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from 
 export const WHATSAPP_GROUP_LOOP_PER_HOUR = 60;
 
 import { cardLine, whatsappPieces, whatsappText } from "./contacts";
-import { sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX } from "./files";
+import { keepWhatsAppFile, seeWhatsAppFiles, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX } from "./files";
 import { GROUP_TRANSCRIPT_MAX, type WhatsAppGroupTurnMeta, whatsappGroupMetaOf } from "./group-line";
 import {
   ensureGroupChannel,
@@ -58,6 +59,10 @@ type ChatRow = typeof schema.whatsappChats.$inferSelect;
 export const GROUP_TRANSCRIPT_LINES = 30;
 /** The words the posted message shows in the channel (the group's own words are in its meta, for the agent). */
 const POSTED_WORDS = 1500;
+/** Kinds of file a turn looks at and, for a member, attaches: what the team sends as a reference or a brief. */
+const GROUP_FILE_KINDS: readonly string[] = ["image", "video", "document"];
+/** The most files one turn's message carries (a message takes ten). */
+const GROUP_FILES_MAX = 10;
 /** WhatsApp's own green, for the app message's mark. */
 const WHATSAPP_GREEN = "#25D366";
 
@@ -158,6 +163,13 @@ export async function runGroupAutopilot(
 
   // Voice messages as words first, so the turn reads what was said.
   await hearWhatsAppAudio(deps, account, chat, [agent.name]);
+  // Pictures, videos and documents looked at once, as in a one-to-one conversation (`whatsapp/files.ts`): the turn
+  // reads "[image] … (what it shows …)" and a document's text. Only files of senders the group lets in get a look.
+  await seeWhatsAppFiles(deps, account, chat, await whatsappMind(deps.db, agent, account), {
+    conversation: trigger.body,
+    terms: [agent.name],
+    senders: await fileSendersLetIn(deps, account.orgId, chat.id, config),
+  });
 
   // The newest message now is where this turn ends; the claim keeps a second job from taking the same lines.
   const [newest] = await deps.db
@@ -253,11 +265,23 @@ export async function runGroupAutopilot(
 
   if (!mixed && requesterMember && deps.relay) {
     await placeInGroupChannel(deps.db, account.orgId, channelId, { userId: requesterMember });
-    await deps.relay(requesterMember, account.orgId, channelId, {
-      body,
-      origin: "whatsapp",
-      meta: { readOutside: true, whatsappGroup: turn },
-    });
+    // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
+    // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
+    const attachments: string[] = [];
+    for (const row of allowedRows) {
+      if (attachments.length >= GROUP_FILES_MAX) break;
+      if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
+      if (config.relayedUntil && row.at <= config.relayedUntil) continue;
+      const kept = await keepWhatsAppFile(deps, account, row, { userId: requesterMember, channelId });
+      if (kept && !attachments.includes(kept)) attachments.push(kept);
+    }
+    const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
+    // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
+    await (attachments.length > 0
+      ? deps
+          .relay(requesterMember, account.orgId, channelId, { ...input, attachments })
+          .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, account.orgId, channelId, input))
+      : deps.relay(requesterMember, account.orgId, channelId, input));
   } else {
     const { message, runs, steered } = await insertMessageWithRuns(
       deps.db,
@@ -309,6 +333,34 @@ export async function runGroupAutopilot(
   }
   await publishWhatsAppChanged(deps, account, { chatId: chat.id });
   return "posted";
+}
+
+/** The senders of files not looked at yet whom the group lets in: a look costs, and nobody else's file is read. */
+async function fileSendersLetIn(
+  deps: Pick<WhatsAppAgentDeps, "db">,
+  orgId: string,
+  chatId: string,
+  config: WhatsAppGroupConfigRow,
+): Promise<string[]> {
+  const messages = schema.whatsappMessages;
+  const rows = await deps.db
+    .selectDistinct({ jid: messages.senderJid })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.chatId, chatId),
+        eq(messages.fromMe, false),
+        inArray(messages.kind, ["image", "sticker", "video", "document"]),
+        isNull(messages.seen),
+      ),
+    )
+    .limit(50);
+  const out: string[] = [];
+  for (const { jid } of rows) {
+    const member = await resolveGroupSenderMember(deps.db, orgId, { jid });
+    if (groupSenderAllowed(config, { member, jid })) out.push(jid);
+  }
+  return out;
 }
 
 /** What a card says in a group: it waits in the app, and nobody gives an approval or a secret by WhatsApp. */
