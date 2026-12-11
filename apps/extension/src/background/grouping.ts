@@ -1,3 +1,4 @@
+import { serialQueue } from "../serial";
 import {
   AGENT_GROUP_COLLAPSE_KEY,
   AGENT_GROUPING_KEY,
@@ -259,7 +260,19 @@ export type SessionColor = (typeof SESSION_COLORS)[number];
 const SESSION_KEY = "dougbotSessionColors";
 
 /** A session's colour, kept for its panel's life: the first one no other open panel or DougBot group in the window shows. */
-export async function sessionColor(key: string, windowId: number): Promise<SessionColor> {
+export function sessionColor(key: string, windowId: number): Promise<SessionColor> {
+  return colorQueue(() => pickSessionColor(key, windowId));
+}
+
+/**
+ * One write at a time to each stored list (colours, tab sessions, lent tabs): two panels opening together read and
+ * write them across awaits, and without the queue one's write drops the other's.
+ */
+const colorQueue = serialQueue();
+const tabQueue = serialQueue();
+const lentQueue = serialQueue();
+
+async function pickSessionColor(key: string, windowId: number): Promise<SessionColor> {
   const stored = await chrome.storage.local.get(SESSION_KEY).catch((): Record<string, unknown> => ({}));
   const known = (stored[SESSION_KEY] ?? {}) as Record<string, SessionColor>;
   const mine = known[key];
@@ -282,12 +295,14 @@ export async function sessionColor(key: string, windowId: number): Promise<Sessi
 }
 
 /** A panel closed: its colour is free for the next session. */
-export async function forgetSessionColor(key: string): Promise<void> {
-  const stored = await chrome.storage.local.get(SESSION_KEY).catch((): Record<string, unknown> => ({}));
-  const known = { ...((stored[SESSION_KEY] ?? {}) as Record<string, SessionColor>) };
-  if (!(key in known)) return;
-  delete known[key];
-  await chrome.storage.local.set({ [SESSION_KEY]: known }).catch(() => undefined);
+export function forgetSessionColor(key: string): Promise<void> {
+  return colorQueue(async () => {
+    const stored = await chrome.storage.local.get(SESSION_KEY).catch((): Record<string, unknown> => ({}));
+    const known = { ...((stored[SESSION_KEY] ?? {}) as Record<string, SessionColor>) };
+    if (!(key in known)) return;
+    delete known[key];
+    await chrome.storage.local.set({ [SESSION_KEY]: known }).catch(() => undefined);
+  });
 }
 
 /** Chrome's group titles are short: the session's name, cut at a word. */
@@ -359,14 +374,20 @@ export async function groupLentTab(
     groupId = await groupAgentTab(tabId, tab.windowId, agent);
   }
   if (groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return;
-  const list = await lentGrouped();
-  if (!list.includes(tabId)) {
-    await chrome.storage.local.set({ [LENT_KEY]: [...list, tabId] }).catch(() => undefined);
-  }
+  await lentQueue(async () => {
+    const list = await lentGrouped();
+    if (!list.includes(tabId)) await chrome.storage.local.set({ [LENT_KEY]: [...list, tabId] }).catch(() => undefined);
+  });
 }
 
 /** Puts the person's tabs back out of the DougBot group once the agent lets them go (one tab, or all of them). */
-export async function ungroupLentTabs(tabId?: number): Promise<void> {
+export function ungroupLentTabs(tabId?: number): Promise<void> {
+  return lentQueue(() => ungroupLent(tabId));
+}
+
+async function ungroupLent(tabId?: number): Promise<void> {
+  // A worker just woken knows its groups only from storage.
+  await restore();
   const list = await lentGrouped();
   const going = tabId === undefined ? list : list.filter((id) => id === tabId);
   if (!going.length) return;
@@ -401,11 +422,14 @@ export async function tabSessions(): Promise<Record<string, TabSession>> {
 }
 
 export async function setTabSession(tabId: number, session: TabSession | null): Promise<void> {
-  const all = { ...(await tabSessions()) };
-  const before = all[tabId];
-  if (session) all[tabId] = session;
-  else delete all[tabId];
-  await chrome.storage.session.set({ [TAB_SESSIONS_KEY]: all }).catch(() => undefined);
+  const before = await tabQueue(async () => {
+    const all = { ...(await tabSessions()) };
+    const was = all[tabId];
+    if (session) all[tabId] = session;
+    else delete all[tabId];
+    await chrome.storage.session.set({ [TAB_SESSIONS_KEY]: all }).catch(() => undefined);
+    return was;
+  });
   if (!session) return;
   await restore();
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
@@ -416,17 +440,26 @@ export async function setTabSession(tabId: number, session: TabSession | null): 
     await groupSessionTab(tabId, tab.windowId, { key: session.key, title: session.title }).catch((error) =>
       recordEvent("groups.error", { tabId, error: error instanceof Error ? error.message : String(error) }),
     );
-  } else if (!session.root && before?.root && inOurs && !(await lentGrouped()).includes(tabId)) {
-    // A new, empty session in this tab: the last one's group lets the tab go until this one starts.
+  } else if (!session.root && before?.root && inOurs) {
+    // A new, empty session in this tab: the last one's group lets the tab go until this one starts (an agent that
+    // takes the tab again groups it again).
     await chrome.tabs.ungroup([tabId]).catch(() => undefined);
+    await lentQueue(async () => {
+      const list = await lentGrouped();
+      if (list.includes(tabId)) {
+        await chrome.storage.local.set({ [LENT_KEY]: list.filter((id) => id !== tabId) }).catch(() => undefined);
+      }
+    });
   }
 }
 
 /** A panel asked for its colour: its key counts as open from now on, before it says which session it shows. */
-export async function noteTabKey(tabId: number, key: string): Promise<void> {
-  const all = { ...(await tabSessions()) };
-  const was = all[tabId];
-  if (was?.key === key) return;
-  all[tabId] = { key, root: was?.root ?? null, agentId: was?.agentId ?? null, title: was?.title ?? "" };
-  await chrome.storage.session.set({ [TAB_SESSIONS_KEY]: all }).catch(() => undefined);
+export function noteTabKey(tabId: number, key: string): Promise<void> {
+  return tabQueue(async () => {
+    const all = { ...(await tabSessions()) };
+    const was = all[tabId];
+    if (was?.key === key) return;
+    all[tabId] = { key, root: was?.root ?? null, agentId: was?.agentId ?? null, title: was?.title ?? "" };
+    await chrome.storage.session.set({ [TAB_SESSIONS_KEY]: all }).catch(() => undefined);
+  });
 }

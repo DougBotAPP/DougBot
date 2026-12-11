@@ -284,3 +284,14 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   none. Each session carries a one-use token (`offerOpenedSessions`, ten minutes, `tab-open:<token>`), which the post
   turns into `meta.openedBy` (`takeOpenedSession`). It is offered only in a panel session a person started: a session an
   agent opened opens no more (`mayOpenSessions`), and the person's click on Abrir is the yes to every task.
+- **Several panels, kept apart (after a second review).** The service worker keeps what each panel says of its agents
+  apart (`panelStates` in `background.ts`: allowed, working, a question on screen, notes), so one panel's Parar or
+  closing never clears another tab's notch or its Aprovar; a panel that closes lets go of its own tab at once. Abrir
+  opens every tab and panel first, one right after the other inside the click, then brings each to the front until it
+  takes its task (`openSessionTabs`); the panel answers which ones opened (`openedAt`), the proof names only those, and
+  the tokens of the rest are dropped (`dropOpenedSessions`). A token's row names its workspace and person, so nobody
+  else can find or spend it, and it is spent only once the message is sure to be written. The new panel sends its task
+  only after its link is on the server and its socket is open. A message typed in the app never joins a panel
+  session's run (`notPanelSession` in `run-scope.ts`), a session waiting on an approval shows its dot, an agent offers
+  only agents the person may talk to, two messages sent before the first comes back make one session, and an Aprovar
+  on screen stays until it is answered (the agent's 15 s quiet no longer hides it).

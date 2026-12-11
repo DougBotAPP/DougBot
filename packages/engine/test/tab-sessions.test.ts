@@ -165,15 +165,9 @@ test("the panel lists the person's sessions with their state; an agent's offer o
     runId: run?.id as string,
     count: 1,
   });
-  // Someone else can't use it; the person's first message takes it once.
+  // Someone else can't use it, nor spend it; the person's first message takes it once.
   expect(await takeOpenedSession(f.db, { orgId: f.org.id, userId: "someone-else", token: token as string })).toBeNull();
-  const [again] = await offerOpenedSessions(f.db, {
-    orgId: f.org.id,
-    userId: f.owner.id,
-    agentId: f.agent.id,
-    runId: run?.id as string,
-    count: 1,
-  });
+  const again = token;
   const opened = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
     body: "@dev testa em max",
     fromBrowser: true,
@@ -184,4 +178,34 @@ test("the panel lists the person's sessions with their state; an agent's offer o
   expect(opened.meta?.openedBy).toEqual({ agentId: f.agent.id, runId: run?.id });
   expect(await takeOpenedSession(f.db, { orgId: f.org.id, userId: f.owner.id, token: again as string })).toBeNull();
   expect((await panelSessions(f.db, { orgId: f.org.id, userId: f.owner.id }))[0]?.openedByAgentId).toBe(f.agent.id);
+});
+
+test("a message typed in the app never joins a panel session's run: it is a conversation of its own", async () => {
+  f = await setup();
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa o checkout",
+    fromBrowser: true,
+    tabLink: TAB_A,
+    panelSession: true,
+  });
+  const runs = () => f.db.select().from(schema.agentRuns);
+  expect((await runs()).length).toBe(1);
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@dev qual o status do deploy?" });
+  const two = await runs();
+  expect(two.length).toBe(2);
+  expect(two.filter((r) => r.status === "queued" || r.status === "running").length).toBe(2);
+});
+
+test("a session whose agent waits on an approval shows as waiting", async () => {
+  f = await setup();
+  const one = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev manda o email",
+    fromBrowser: true,
+    tabLink: TAB_A,
+    panelSession: true,
+  });
+  await f.db.update(schema.agentRuns).set({ status: "waiting_approval" });
+  const [s] = await panelSessions(f.db, { orgId: f.org.id, userId: f.owner.id });
+  expect(s?.id).toBe(one.id);
+  expect(s?.state).toBe("waiting");
 });

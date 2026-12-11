@@ -101,6 +101,7 @@ function show(...nodes: Node[]) {
 
 async function start() {
   const seq = ++startSeq;
+  openCard?.cancel();
   stopSession();
   if (tabId === undefined) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -407,28 +408,34 @@ async function openConversation(next: Api, seq: number) {
   if (seq !== startSeq) return;
   if (orgs.length === 0) return showNote(t("panelNoOrg"));
   const p = await prefs();
-  const org = orgs.find((o) => o.id === p.orgId) ?? orgs[0];
+  // A tab opened for a session opens in that session's workspace, whichever one another panel chose since.
+  const opening = await takeOpening(orgs);
+  const org = orgs.find((o) => o.id === opening?.orgId) ?? orgs.find((o) => o.id === p.orgId) ?? orgs[0];
   if (!org) return;
   orgId = org.id;
   const list = await agentsOf(next, org.id).catch(() => [] as Agent[]);
   if (seq !== startSeq) return;
   // What this tab holds: a session opened for it (an agent's offer, "Nova sessão em outra aba", an earlier session),
   // else the session it had before the panel reloaded.
-  const opening = await takeOpening(org.id);
   const kept = opening ? null : await keptSession(org.id);
   const wanted = opening?.agentId ?? kept?.agentId;
   const chosen = (wanted ? list.find((a) => a.id === wanted) : undefined) ?? firstAgent(list, p.agentId?.[org.id]);
   if (!chosen) return showNote(t("panelNoAgents"));
   agent = chosen;
   agentList = list;
-  state.root = (opening?.root ?? kept?.root) || null;
+  setRoot((opening?.root ?? kept?.root) || null);
   drawShell(orgs, org, list);
+  const linked = startLink();
   await openChat(seq);
-  startLink();
+  if (seq !== startSeq) return;
   await drawSessionColor();
   await tellWorkerSession();
   await openingTaken();
+  if (seq !== startSeq) return;
   if (opening?.task && ui.input && agent.id === opening.agentId) {
+    // The agent's first call must find this panel: the link on the server and the socket that hears the call.
+    await Promise.all([linked, live?.ready]);
+    if (seq !== startSeq) return;
     ui.input.value = opening.task;
     fitInput();
     await sendMessage(opening.token);
@@ -452,13 +459,13 @@ interface Opening {
 const openingKey = (tab: number) => `panelOpen:${tab}`;
 const keptKey = (tab: number) => `panelSession:${tab}`;
 
-async function takeOpening(org: string): Promise<Opening | null> {
+async function takeOpening(orgs: Org[]): Promise<Opening | null> {
   if (tabId === undefined) return null;
   const key = openingKey(tabId);
   const got = await chrome.storage.session.get(key).catch((): Record<string, unknown> => ({}));
   const o = got[key] as Opening | undefined;
   if (!o) return null;
-  return o.orgId === org && typeof o.agentId === "string" ? o : null;
+  return orgs.some((org) => org.id === o.orgId) && typeof o.agentId === "string" ? o : null;
 }
 
 /** The opening is taken: the panel that opened this tab may open the next (this one holds its colour now). */
@@ -704,8 +711,12 @@ async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
   form.append("peaks", JSON.stringify(peaks));
   form.append("clientId", clientId);
   form.append("tabLink", linkId);
+  await untilSessionStarted();
   if (state.root) form.append("threadId", state.root);
-  else form.append("panelSession", "true");
+  else {
+    form.append("panelSession", "true");
+    startingSession = true;
+  }
   form.append("language", chrome.i18n.getUILanguage().toLowerCase().startsWith("pt") ? "pt" : "en");
   const ok = await fetch(`${api.origin}/api/app/organizations/${orgId}/channels/${channelId}/voice`, {
     method: "POST",
@@ -720,6 +731,7 @@ async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
 function voiceFailed(clientId: string, why: string) {
   const node = state.pending.get(clientId);
   if (!node) return;
+  if (!state.root) setRoot(null);
   state.pending.delete(clientId);
   node.classList.remove("msg--pending");
   node.classList.add("msg--failed");
@@ -1127,8 +1139,9 @@ function agentMenu(orgs: Org[], org: Org, list: Agent[]): HTMLElement {
 async function pickAgent(found: Agent, keepRoot = false) {
   closeMenu();
   if (!orgId || found.id === agent?.id) return;
+  openCard?.cancel();
   // Another agent is another conversation: this tab starts a new session with it (unless one of its is opened here).
-  if (!keepRoot) state.root = null;
+  if (!keepRoot) setRoot(null);
   state.title = "";
   agent = found;
   const nextFace = face(found, "s");
@@ -1366,16 +1379,23 @@ function fitInput() {
   input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
 }
 
+/** Each opening of a conversation: a later one (another agent, another session) wins over one still on its way. */
+let chatSeq = 0;
+
 async function openChat(seq: number) {
   if (!api || !orgId || !agent) return;
+  const mine = ++chatSeq;
   state.messages.clear();
   state.pending.clear();
   state.draft = null;
   setWorking(false, null);
   ui.list?.replaceChildren();
   try {
-    channelId = await dmWith(api, orgId, agent.id);
+    const dm = await dmWith(api, orgId, agent.id);
+    if (mine !== chatSeq) return;
+    channelId = dm;
   } catch (error) {
+    if (mine !== chatSeq) return;
     return showFailed(api.origin, error);
   }
   if (seq !== startSeq) return;
@@ -1405,7 +1425,7 @@ async function catchUp() {
   if (at !== channelId || root !== state.root) return;
   if (!list) {
     // The session isn't in this conversation any more (deleted, or another agent's): this tab starts a new one.
-    state.root = null;
+    setRoot(null);
     state.title = "";
     void tellWorkerSession();
   } else {
@@ -1430,12 +1450,13 @@ async function followSessionState(root: string) {
 
 /** A new session in this tab: the conversation empties and the next message starts it. */
 function freshHere() {
+  openCard?.cancel();
   state.messages.clear();
   state.pending.clear();
   state.draft = null;
   state.task = "";
   state.title = "";
-  state.root = null;
+  setRoot(null);
   closeSessions();
   endTrail(false);
   setWorking(false, null);
@@ -1453,7 +1474,7 @@ async function startSession() {
   closeSessions();
   if (!state.working) return freshHere();
   const opened = await openSessionTabs([{ agentId: agent.id }], { stay: false });
-  if (!opened) showStatus(t("sessionTabFailed"));
+  if (!opened.length) showStatus(t("sessionTabFailed"));
 }
 
 /**
@@ -1465,42 +1486,58 @@ async function startSession() {
 async function openSessionTabs(
   items: { agentId: string; root?: string; task?: string; token?: string; url?: string }[],
   options: { stay: boolean },
-): Promise<number> {
-  if (!orgId) return 0;
-  let opened = 0;
-  for (const item of items) {
+): Promise<number[]> {
+  if (!orgId) return [];
+  const org = orgId;
+  // First every tab and its panel, one right after the other while the person's click still counts (Chrome opens a
+  // panel only in answer to a gesture, and only for a short while after it): no waiting on any panel here.
+  const tabs: { at: number; tab: number }[] = [];
+  for (const [at, item] of items.entries()) {
+    let tab: number | undefined;
     try {
-      const tab = await chrome.tabs.create({ active: true, ...(item.url ? { url: item.url } : {}) });
-      if (tab.id === undefined) continue;
+      tab = (await chrome.tabs.create({ active: true, ...(item.url ? { url: item.url } : {}) })).id;
+      if (tab === undefined) continue;
       const opening: Opening = {
-        orgId,
+        orgId: org,
         agentId: item.agentId,
         ...(item.root ? { root: item.root } : {}),
         ...(item.task ? { task: item.task } : {}),
         ...(item.token ? { token: item.token } : {}),
       };
-      await chrome.storage.session.set({ [openingKey(tab.id)]: opening });
-      await chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
-      await chrome.sidePanel.open({ tabId: tab.id });
-      opened++;
-      // A panel loads while its tab is in front: wait until it took what it is for, then the next one.
-      await panelTook(tab.id);
+      await chrome.storage.session.set({ [openingKey(tab)]: opening });
+      await chrome.sidePanel.setOptions({ tabId: tab, path: `panel.html?tab=${tab}`, enabled: true });
+      await chrome.sidePanel.open({ tabId: tab });
+      tabs.push({ at, tab });
     } catch {
-      // Chrome refused this one: the rest are tried, and the count says how many opened.
+      // Chrome refused this one: its tab goes, nothing of it is left to start later, and the rest are tried.
+      if (tab !== undefined) {
+        await chrome.storage.session.remove(openingKey(tab)).catch(() => undefined);
+        await chrome.tabs.remove(tab).catch(() => undefined);
+      }
     }
+  }
+  // Then each one in front in turn: a panel loads while its tab is in front, and takes what it is for.
+  const opened: number[] = [];
+  for (const [i, { at, tab }] of tabs.entries()) {
+    if (i > 0 || tabs.length > 1) await chrome.tabs.update(tab, { active: true }).catch(() => undefined);
+    if (await panelTook(tab)) opened.push(at);
   }
   if (options.stay && tabId !== undefined) await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
   return opened;
 }
 
-/** Until the new tab's panel took its opening (or 6 s). */
-async function panelTook(tab: number) {
+/**
+ * Until the new tab's panel took its opening: true once it did, false when its tab closed or 6 s went by (its panel
+ * still takes it when it loads, so the session starts all the same).
+ */
+async function panelTook(tab: number): Promise<boolean> {
   const key = openingKey(tab);
   for (let i = 0; i < 30; i++) {
     const got = await chrome.storage.session.get(key).catch((): Record<string, unknown> => ({}));
-    if (!got[key]) return;
+    if (!got[key]) return (await chrome.tabs.get(tab).catch(() => undefined)) !== undefined;
     await new Promise((r) => setTimeout(r, 200));
   }
+  return (await chrome.tabs.get(tab).catch(() => undefined)) !== undefined;
 }
 
 /** A quiet line at the conversation's end: what didn't work, in words. */
@@ -1581,6 +1618,9 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
   closeMenu();
   if (s.id === state.root) return;
   if (heldBy !== undefined && heldBy !== tabId) {
+    // Its panel may have been closed since: opened again, straight from the click (Chrome needs the gesture).
+    void chrome.sidePanel.setOptions({ tabId: heldBy, path: `panel.html?tab=${heldBy}`, enabled: true });
+    void chrome.sidePanel.open({ tabId: heldBy }).catch(() => undefined);
     await chrome.runtime.sendMessage({ __dougbotWorkerRpc: 1, op: "focus-tab", tabId: heldBy }).catch(() => undefined);
     return;
   }
@@ -1591,8 +1631,9 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
     await openSessionTabs([{ agentId: who.id, root: s.id }], { stay: false });
     return;
   }
+  openCard?.cancel();
   endTrail(false);
-  state.root = s.id;
+  setRoot(s.id);
   state.task = "";
   state.title = "";
   if (who.id !== agent?.id) return pickAgent(who, true);
@@ -1624,8 +1665,14 @@ function sessionButtons(): HTMLElement[] {
 
 // ── An agent's sessions in new tabs: a card, opened on Abrir (addendum 2026-12-11) ──────────────────────────────────
 
-/** How long the card waits for Abrir before it counts as "not now" (the server waits a little longer). */
-const OPEN_CARD_MS = 170_000;
+/**
+ * How long the card waits for Abrir before it counts as "not now". The server waits 180 s (`TAB_ACT_MS`): this plus the
+ * opening of four tabs (about 6 s each at worst, `panelTook`) stays under it, so the agent always hears what opened.
+ */
+const OPEN_CARD_MS = 145_000;
+
+/** The card on screen now, closed as "not now" when another comes or the person leaves this session. */
+let openCard: { cancel(): void } | null = null;
 
 interface OfferedSession {
   token: string;
@@ -1662,20 +1709,29 @@ function offeredSessions(raw: unknown): OfferedSession[] | null {
  * The card an agent's `person_browser_open_sessions` shows: who asks, each session (its agent, its task, its site),
  * Abrir and Agora não. Abrir is the person's click Chrome needs to open the panels, and their yes to the tasks.
  */
-function askOpenSessions(asker: string, sessions: OfferedSession[]): Promise<{ ok: true; opened: number }> {
+function askOpenSessions(
+  asker: string,
+  sessions: OfferedSession[],
+): Promise<{ ok: true; opened: number; openedAt: number[] }> {
+  openCard?.cancel();
   return new Promise((resolve) => {
     const card = el("div", { className: "bar bar--open" } as Partial<HTMLDivElement>);
     card.dataset.tone = "waiting";
     card.setAttribute("role", "alertdialog");
     let done = false;
-    const finish = (opened: number) => {
+    let opening = false;
+    const finish = (openedAt: number[]) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (openCard === mine) openCard = null;
       card.remove();
-      resolve({ ok: true, opened });
+      resolve({ ok: true, opened: openedAt.length, openedAt });
     };
-    const timer = setTimeout(() => finish(0), OPEN_CARD_MS);
+    const timer = setTimeout(() => finish([]), OPEN_CARD_MS);
+    // Once Abrir is pressed the tabs it opens are the answer, whatever happens to this panel meanwhile.
+    const mine = { cancel: () => (opening ? undefined : finish([])) };
+    openCard = mine;
     const items = sessions.map((x) => {
       let host = "";
       try {
@@ -1701,6 +1757,9 @@ function askOpenSessions(asker: string, sessions: OfferedSession[]): Promise<{ o
         type: "button",
         className: "primary small",
         onclick: () => {
+          if (done) return;
+          opening = true;
+          clearTimeout(timer);
           yes.disabled = true;
           no.disabled = true;
           void openSessionTabs(
@@ -1718,7 +1777,7 @@ function askOpenSessions(asker: string, sessions: OfferedSession[]): Promise<{ o
     );
     const no = el(
       "button",
-      { type: "button", className: "secondary small", onclick: () => finish(0) },
+      { type: "button", className: "secondary small", onclick: () => finish([]) },
       t("openNotNow"),
     );
     card.append(
@@ -1732,7 +1791,7 @@ function askOpenSessions(asker: string, sessions: OfferedSession[]): Promise<{ o
       el("span", { className: "bar__actions" }, yes, no),
     );
     const composer = root.querySelector(".composer");
-    if (!composer) return finish(0);
+    if (!composer) return finish([]);
     composer.prepend(card);
     yes.focus();
   });
@@ -1747,7 +1806,7 @@ function addMessage(m: Message) {
   if (!ui.list || state.messages.has(m.id)) return;
   // A session this panel started without knowing its id yet (a voice message, transcribed on the server) is this tab's.
   if (!state.root && !m.threadId && m.meta?.panelSession === true && m.meta?.tabLink === linkId) {
-    state.root = m.id;
+    setRoot(m.id);
     void tellWorkerSession();
   }
   // Only this session: its first message and the thread under it.
@@ -2153,6 +2212,30 @@ function setQa(on: boolean) {
   }
 }
 
+/**
+ * A first message of this tab's session is on its way (typed, or a voice clip being written down): another one sent
+ * meanwhile waits for the session's id, so the two make one session, never two at work in one tab.
+ */
+let startingSession = false;
+const rootWaiters: (() => void)[] = [];
+
+function setRoot(root: string | null) {
+  state.root = root;
+  startingSession = false;
+  for (const go of rootWaiters.splice(0)) go();
+}
+
+async function untilSessionStarted() {
+  if (!startingSession || state.root) return;
+  await new Promise<void>((resolve) => {
+    rootWaiters.push(resolve);
+    setTimeout(resolve, 60_000);
+  });
+}
+
+/** The offer's token a refused first message carried, for the retry. */
+let retryOpened: string | undefined;
+
 async function sendMessage(openedSession?: string) {
   const input = ui.input;
   if (!input || !api || !orgId || !channelId) return;
@@ -2173,28 +2256,36 @@ async function sendMessage(openedSession?: string) {
   const page = await pageOfTab();
   nameTask(body, typeof page?.url === "string" ? page.url : null, qa);
   setWorking(true, null);
+  await untilSessionStarted();
+  const offer = openedSession ?? retryOpened;
+  retryOpened = undefined;
+  // The first message starts this tab's session (its thread); the rest go in it.
+  const root = state.root;
+  if (!root) startingSession = true;
   try {
-    // The first message starts this tab's session (its thread); the rest go in it.
-    const root = state.root;
     const m = await api.send<Message>("POST", `/organizations/${orgId}/channels/${channelId}/messages`, {
       body,
       clientId,
       fromBrowser: true,
       tabLink: linkId,
-      ...(root ? { threadId: root } : { panelSession: true, ...(openedSession ? { openedSession } : {}) }),
+      ...(root ? { threadId: root } : { panelSession: true, ...(offer ? { openedSession: offer } : {}) }),
       ...(qa ? { qa: true } : {}),
       ...(page ? { page } : {}),
     });
     if (page?.annotations) await clearMarks();
     const started = !root && !state.root;
     if (started) {
-      state.root = m.id;
+      setRoot(m.id);
       void tellWorkerSession();
     }
     addMessage(m);
     // What came for this session before the server said its id (a quick first line) is read again.
     if (started) void catchUp();
   } catch {
+    if (!root) {
+      retryOpened = offer;
+      setRoot(state.root);
+    }
     node.classList.add("msg--failed");
     node.title = t("panelSendFailed");
     node.onclick = () => {
@@ -2228,10 +2319,11 @@ async function sendLink() {
     .catch(() => undefined);
 }
 
-function startLink() {
+/** Starts the link's heartbeat; resolves once the server has it, so a first message's run finds this panel. */
+function startLink(): Promise<void> {
   clearInterval(beat);
-  void sendLink();
   beat = setInterval(() => void sendLink(), 25_000);
+  return sendLink();
 }
 
 function dropLink() {
@@ -2264,9 +2356,12 @@ function onUserEvent(event: LiveEvent) {
   }
   if (event.type !== "tab.call" || event.linkId !== linkId || typeof event.id !== "string") return;
   const id = event.id;
+  // Answered where the call came from, even if this panel changed workspace meanwhile.
+  const callApi = api;
+  const callOrg = orgId;
   const reply = (out: unknown) =>
-    api && orgId
-      ? api.send("POST", `/organizations/${orgId}/tab-calls/${id}`, { reply: out }).catch(() => undefined)
+    callApi && callOrg
+      ? callApi.send("POST", `/organizations/${callOrg}/tab-calls/${id}`, { reply: out }).catch(() => undefined)
       : undefined;
   const run = (raw: unknown) => {
     // An agent's new sessions (addendum 2026-12-11): a card here, since only the person's click opens panels.

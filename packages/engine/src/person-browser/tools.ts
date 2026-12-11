@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, isNull, schema } from "@dougbot/db";
 import { getAgentCached } from "../agents";
+import { ACCESS_COLUMNS, canTalkTo, type Speaker, speakerFor } from "../audience";
 import { CONTACT_STEP_PROPS, MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
 import { BROWSER_SCOPE } from "../browser/types";
 import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
@@ -38,7 +39,7 @@ import {
   type TabReply,
   tabLinkOf,
 } from "./link";
-import { OPEN_SESSIONS_MAX, offerOpenedSessions } from "./sessions";
+import { dropOpenedSessions, OPEN_SESSIONS_MAX, offerOpenedSessions } from "./sessions";
 import { observationOfTab, type PersonTabLink, personTabSurface } from "./surface";
 
 export interface PersonBrowserDeps {
@@ -389,6 +390,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       if (!person) return { content: "Nobody is behind this run.", isError: true };
       const self = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       const planned: Omit<OpenSession, "token">[] = [];
+      let speaker: Speaker | undefined;
       for (const item of raw as Record<string, unknown>[]) {
         const task = typeof item.task === "string" ? item.task.trim().slice(0, 2000) : "";
         if (!task) return { content: "Every session needs its `task`.", isError: true };
@@ -406,12 +408,22 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         let agent = { id: ctx.agentId, name: self?.name ?? "Agent" };
         if (handle) {
           const [found] = await ctx.db
-            .select({ id: schema.agents.id, name: schema.agents.name })
+            .select({ ...ACCESS_COLUMNS, id: schema.agents.id, name: schema.agents.name })
             .from(schema.agents)
-            .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.handle, handle)))
+            .where(
+              and(
+                eq(schema.agents.orgId, ctx.orgId),
+                eq(schema.agents.handle, handle.toLowerCase()),
+                isNull(schema.agents.archivedAt),
+              ),
+            )
             .limit(1);
-          if (!found) return { content: `No agent @${handle} in this workspace.`, isError: true };
-          agent = found;
+          // The person talks to it in that session, so it must be one they may talk to (ADR 0085): else it is no agent.
+          speaker ??= await speakerFor(ctx.db, ctx.orgId, person);
+          if (!found || !canTalkTo(found, person, speaker)) {
+            return { content: `No agent @${handle} in this workspace.`, isError: true };
+          }
+          agent = { id: found.id, name: found.name };
         }
         planned.push({ task, ...(url ? { url } : {}), agent });
       }
@@ -428,18 +440,30 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       try {
         reply = await linked.openSessions(planned.map((p, i) => ({ ...p, token: tokens[i] as string })));
       } catch (error) {
+        await dropOpenedSessions(ctx.db, { orgId: ctx.orgId, userId: person, tokens });
         if (error instanceof TabLinkError && error.code === "timeout") {
           return { content: "They didn't tap Abrir in three minutes. Ask in the chat if they still want them." };
         }
         return { content: error instanceof Error ? error.message : String(error), isError: true };
       }
-      const opened = reply.opened ?? 0;
+      // The panel says which sessions it opened, by their place in the list (older panels say only how many).
+      const openedAt = reply.openedAt
+        ? reply.openedAt.filter((i) => i < planned.length)
+        : planned.map((_, i) => i).slice(0, reply.opened ?? 0);
+      const opened = openedAt.length;
+      await dropOpenedSessions(ctx.db, {
+        orgId: ctx.orgId,
+        userId: person,
+        tokens: tokens.filter((_, i) => !openedAt.includes(i)),
+      });
       if (opened === 0) return { content: "They said not now: no tab was opened. Go on here, or ask them." };
       return {
         content: `Opened ${opened} new session${opened === 1 ? "" : "s"} in new tabs, each with its own colour; each agent works there on its own and answers in that session. Don't do their tasks here.`,
         // What it delivered, for proof on delivery (doug-0040): each session started, its agent and its task.
         data: {
-          sessionsOpened: planned.slice(0, opened).map((p) => ({ agent: p.agent.name, task: p.task.slice(0, 200) })),
+          sessionsOpened: openedAt
+            .map((i) => planned[i] as (typeof planned)[number])
+            .map((p) => ({ agent: p.agent.name, task: p.task.slice(0, 200) })),
         },
       };
     },

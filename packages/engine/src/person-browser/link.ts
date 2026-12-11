@@ -101,6 +101,8 @@ export type TabReply =
       done?: boolean;
       /** `open_sessions`: how many tabs opened (0: they said not now). */
       opened?: number;
+      /** `open_sessions`: which of the asked sessions opened, by their place in the list. */
+      openedAt?: number[];
       devtools?: TabDevtools;
     }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
@@ -383,6 +385,9 @@ export function tabReplyOf(v: unknown): TabReply {
   if (typeof r.allowed === "boolean") out.allowed = r.allowed;
   if (typeof r.done === "boolean") out.done = r.done;
   if (typeof r.opened === "number" && Number.isInteger(r.opened) && r.opened >= 0) out.opened = Math.min(r.opened, 4);
+  if (Array.isArray(r.openedAt)) {
+    out.openedAt = [...new Set(r.openedAt.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < 4))];
+  }
   const look = r.look as Record<string, unknown> | undefined;
   if (look && typeof look === "object" && typeof look.snapshot === "string") {
     const url = str(look.url, 2048);

@@ -112,3 +112,50 @@ test("not offered in a session an agent opened, nor outside a panel session; a b
   const out = await (await toolIn(ctx))?.execute({ sessions: [{ task: "x", url: "javascript:alert(1)" }] }, ctx);
   expect(out?.isError).toBe(true);
 });
+
+test("only the sessions the panel opened count, and the tokens of the rest are dropped", async () => {
+  v = await vaultSetup();
+  const ctx = await sessionRun({ panelSession: true });
+  const tool = await toolIn(ctx);
+  let tokens: string[] = [];
+  const off = v.f.pubsub.subscribe(userTopic(v.f.org.id, v.ana.id), (event) => {
+    const e = event as unknown as { type: string; id: string; call?: { sessions?: { token: string }[] } };
+    if (e.type !== "tab.call" || !e.call) return;
+    tokens = (e.call.sessions ?? []).map((s) => s.token);
+    // Chrome refused the first tab; the second opened.
+    void answerTabCall(
+      { db: v.f.db, pubsub: v.f.pubsub },
+      { orgId: v.f.org.id, userId: v.ana.id, id: e.id, reply: { ok: true, opened: 1, openedAt: [1] } },
+    );
+  });
+  const out = await tool?.execute({ sessions: [{ task: "Testa em low" }, { task: "Testa em max" }] }, ctx);
+  off();
+  expect(out?.content).toContain("Opened 1 new session");
+  expect(proofOf([{ name: "person_browser_open_sessions", data: out?.data ?? null }])).toEqual([
+    { kind: "action", label: "Dev: Testa em max" },
+  ]);
+  const take = (token: string) => takeOpenedSession(v.f.db, { orgId: v.f.org.id, userId: v.ana.id, token });
+  expect(await take(tokens[0] ?? "")).toBeNull();
+  expect(await take(tokens[1] ?? "")).toEqual({ agentId: v.dev.id, runId: ctx.runId });
+});
+
+test("an archived agent, or one the person may not talk to, is no agent to open a session with", async () => {
+  v = await vaultSetup();
+  const ctx = await sessionRun({ panelSession: true });
+  const tool = await toolIn(ctx);
+  const infra = (await v.f.db.select().from(schema.agents).where(eq(schema.agents.handle, "infra")))[0];
+  if (!infra) throw new Error("no infra");
+  await v.f.db
+    .update(schema.agents)
+    .set({ ownerUserId: v.bruno.id, audienceMode: "people", audienceUserIds: [v.bruno.id] })
+    .where(eq(schema.agents.id, infra.id));
+  const closed = await tool?.execute({ sessions: [{ task: "x", agent: "@infra" }] }, ctx);
+  expect(closed?.isError).toBe(true);
+  expect(closed?.content).toBe("No agent @infra in this workspace.");
+  await v.f.db
+    .update(schema.agents)
+    .set({ audienceMode: "everyone", archivedAt: new Date() })
+    .where(eq(schema.agents.id, infra.id));
+  const archived = await tool?.execute({ sessions: [{ task: "x", agent: "@infra" }] }, ctx);
+  expect(archived?.content).toBe("No agent @infra in this workspace.");
+});

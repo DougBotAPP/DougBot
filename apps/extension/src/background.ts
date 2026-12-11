@@ -83,16 +83,74 @@ chrome.action.onClicked.addListener((tab) => {
 const statusPorts = new Set<chrome.runtime.Port>();
 const panelPorts = new Set<chrome.runtime.Port>();
 
+type Waiting = { agentName: string; label: string; tabId: number };
+type Annotating = { tabId: number; count: number };
+
+/**
+ * What each open panel says of its agents: one panel per tab, side by side (doug-0079, addendum 2026-12-11), so one
+ * panel's state never clears another's. The globals below are what all of them add up to, for the badge and the status
+ * page.
+ */
+interface PanelState {
+  /** The tab the panel is bound to (`panel.html?tab=<id>`), null for a panel without one. */
+  tabId: number | null;
+  allowed: boolean;
+  working: string | null;
+  waiting: Waiting | null;
+  annotating: Annotating | null;
+}
+const panelStates = new Map<chrome.runtime.Port, PanelState>();
+
 let agentAllowed = false;
 let workingAgent: string | null = null;
-let waitingApproval: { agentName: string; label: string; tabId: number } | null = null;
-let annotating: { tabId: number; count: number } | null = null;
+let waitingApproval: Waiting | null = null;
+let annotating: Annotating | null = null;
+
+/** Recomputes the globals from every panel's state. */
+function sumPanels() {
+  const all = [...panelStates.values()];
+  agentAllowed = all.some((p) => p.allowed);
+  workingAgent = all.find((p) => p.working)?.working ?? null;
+  waitingApproval = all.find((p) => p.waiting)?.waiting ?? null;
+  annotating = all.find((p) => p.annotating)?.annotating ?? null;
+}
+
+/** Whether some panel waits on the person's approval in that tab. */
+const waitingIn = (tabId: number) => [...panelStates.values()].some((p) => p.waiting?.tabId === tabId);
+
+/** Every panel's agents stopped (Parar todos, the debugging bar's Cancel). */
+function resetPanels() {
+  for (const p of panelStates.values()) {
+    p.allowed = false;
+    p.working = null;
+    p.waiting = null;
+  }
+  sumPanels();
+}
+
+/** Forgets what any panel said of that tab: its approval wait and its notes. */
+function forgetTabInPanels(tabId: number) {
+  for (const p of panelStates.values()) {
+    if (p.waiting?.tabId === tabId) p.waiting = null;
+    if (p.annotating?.tabId === tabId) p.annotating = null;
+  }
+  sumPanels();
+}
+
+function panelTabOf(port: chrome.runtime.Port): number | null {
+  try {
+    const tab = Number(new URL(port.sender?.url ?? "").searchParams.get("tab"));
+    return Number.isInteger(tab) && tab >= 0 ? tab : null;
+  } catch {
+    return null;
+  }
+}
 let lastConnection: ConnectionState = "unconfigured";
 let lastServer: string | null = null;
 const activeStatusTabs = new Set<number>();
 
 // Keep any tab group expanded while a tab inside it waits for user approval.
-keepGroupOpenWhile((tabId) => waitingApproval?.tabId === tabId);
+keepGroupOpenWhile(waitingIn);
 
 async function probeConnection(): Promise<{ server: string | null; connection: ConnectionState }> {
   const raw = await readStorageKey(SERVER_KEY);
@@ -209,10 +267,8 @@ async function pushPageStatus(
  * addendum 2026-12-11).
  */
 async function stopTabByUser(tabId: number) {
-  if (waitingApproval?.tabId === tabId) {
-    waitingApproval = null;
-    void clearApprovalNotice(tabId);
-  }
+  if (waitingIn(tabId)) void clearApprovalNotice(tabId);
+  forgetTabInPanels(tabId);
   await detach(tabId);
   await ungroupLentTabs(tabId);
   await pushPageStatus(tabId, { mode: "clear" });
@@ -223,9 +279,7 @@ async function stopTabByUser(tabId: number) {
 
 /** Parar todos (the status page): every tab let go, every panel told. */
 function stopAgentsByUser() {
-  agentAllowed = false;
-  workingAgent = null;
-  waitingApproval = null;
+  resetPanels();
   void detachAll();
   void ungroupLentTabs();
   void clearAllPageStatus();
@@ -274,9 +328,7 @@ setTabCleanupChangeHandler(() => broadcastSnapshot(false));
 onDetach((tabId, reason) => {
   void pushPageStatus(tabId, { mode: "clear" });
   if (reason === "canceled_by_user") {
-    agentAllowed = false;
-    workingAgent = null;
-    waitingApproval = null;
+    resetPanels();
     void clearAllPageStatus();
     void clearApprovalNotice();
     void notifyDebuggingBarCanceled();
@@ -287,6 +339,8 @@ onDetach((tabId, reason) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  // What a panel kept for that tab (`panel.ts`: its opening, its session) goes with it.
+  void chrome.storage.session.remove([`panelOpen:${tabId}`, `panelSession:${tabId}`]).catch(() => undefined);
   void tabSessions().then((all) => {
     const gone = all[tabId];
     if (!gone) return;
@@ -294,23 +348,18 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     void forgetSessionColor(gone.key);
   });
   activeStatusTabs.delete(tabId);
-  if (waitingApproval?.tabId === tabId) {
-    waitingApproval = null;
-    void clearApprovalNotice(tabId);
-    syncBadge();
-  }
-  if (annotating?.tabId === tabId) {
-    annotating = null;
-    syncBadge();
-  }
+  if (waitingIn(tabId)) void clearApprovalNotice(tabId);
+  forgetTabInPanels(tabId);
+  syncBadge();
   broadcastSnapshot(false);
 });
 
 // Re-apply toolbar badge & status pill after navigation inside an active tab.
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "complete") {
-    if (workingAgent && activeStatusTabs.has(tabId)) {
-      void pushPageStatus(tabId, { mode: "working", agentName: workingAgent });
+    const here = [...panelStates.values()].find((p) => p.tabId === tabId)?.working ?? workingAgent;
+    if (here && activeStatusTabs.has(tabId)) {
+      void pushPageStatus(tabId, { mode: "working", agentName: here });
     }
     syncBadge();
   }
@@ -379,6 +428,14 @@ chrome.runtime.onConnect.addListener((port) => {
 
   if (port.name === AGENTS_PORT) {
     panelPorts.add(port);
+    const mine: PanelState = {
+      tabId: panelTabOf(port),
+      allowed: false,
+      working: null,
+      waiting: null,
+      annotating: null,
+    };
+    panelStates.set(port, mine);
     recordEvent("panel.connected");
     broadcastSnapshot(false);
 
@@ -386,29 +443,40 @@ chrome.runtime.onConnect.addListener((port) => {
       const msg = raw as FromPanelPort;
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "agent-state") {
-        agentAllowed = msg.allowed;
-        workingAgent = msg.workingAgent;
-        if (!agentAllowed) {
-          waitingApproval = null;
-          void clearAllPageStatus();
-          void clearApprovalNotice();
+        mine.allowed = msg.allowed;
+        mine.working = msg.workingAgent;
+        if (!mine.allowed) {
+          const was = mine.waiting?.tabId;
+          mine.waiting = null;
+          // Only this panel's tab: another panel's agents keep their notch and their approval card.
+          if (mine.tabId === null) {
+            void clearAllPageStatus();
+            void clearApprovalNotice();
+          } else {
+            if (activeStatusTabs.has(mine.tabId)) void pushPageStatus(mine.tabId, { mode: "clear" });
+            void clearApprovalNotice(mine.tabId);
+            if (was !== undefined && was !== mine.tabId) void clearApprovalNotice(was);
+          }
         }
+        sumPanels();
         syncBadge();
         broadcastSnapshot(false);
       } else if (msg.type === "approval-state") {
-        const prevTab = waitingApproval?.tabId;
-        waitingApproval = msg.waiting;
-        if (waitingApproval) {
-          void expandTabGroup(waitingApproval.tabId);
-          void notifyApprovalNeeded(waitingApproval.tabId, waitingApproval.agentName, waitingApproval.label);
-        } else if (prevTab !== undefined) {
+        const prevTab = mine.waiting?.tabId;
+        mine.waiting = msg.waiting;
+        sumPanels();
+        if (mine.waiting) {
+          void expandTabGroup(mine.waiting.tabId);
+          void notifyApprovalNeeded(mine.waiting.tabId, mine.waiting.agentName, mine.waiting.label);
+        } else if (prevTab !== undefined && !waitingIn(prevTab)) {
           void clearApprovalNotice(prevTab);
           void settleTabGroup(prevTab);
         }
         syncBadge();
         broadcastSnapshot(false);
       } else if (msg.type === "annotate-state") {
-        annotating = msg.tabId !== null ? { tabId: msg.tabId, count: msg.count } : null;
+        mine.annotating = msg.tabId !== null ? { tabId: msg.tabId, count: msg.count } : null;
+        sumPanels();
         syncBadge();
         broadcastSnapshot(false);
       }
@@ -416,18 +484,22 @@ chrome.runtime.onConnect.addListener((port) => {
 
     port.onDisconnect.addListener(() => {
       panelPorts.delete(port);
+      panelStates.delete(port);
+      sumPanels();
       recordEvent("panel.disconnected");
       if (panelPorts.size === 0) {
-        agentAllowed = false;
-        workingAgent = null;
-        waitingApproval = null;
-        annotating = null;
         void detachAll();
         void ungroupLentTabs();
         void clearAllPageStatus();
         void clearApprovalNotice();
-        syncBadge();
+      } else if (mine.tabId !== null) {
+        // That panel's tab is let go at once: no agent works a tab nobody watches (doug-0079). The others go on.
+        const tabId = mine.tabId;
+        void detach(tabId).then(() => ungroupLentTabs(tabId));
+        if (activeStatusTabs.has(tabId)) void pushPageStatus(tabId, { mode: "clear" });
+        if (!waitingIn(tabId)) void clearApprovalNotice(tabId);
       }
+      syncBadge();
       broadcastSnapshot(false);
     });
   }
@@ -540,7 +612,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       void stopTabByUser(tabId);
       return;
     }
-    if (waitingApproval?.tabId !== tabId) return;
+    if (!waitingIn(tabId)) return;
     const approved = msg.approved === true;
     recordEvent("approval.pageDecision", { tabId, approved });
     broadcastToPanels({ type: "approval-decision", tabId, approved });

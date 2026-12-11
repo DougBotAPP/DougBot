@@ -285,9 +285,14 @@ export function createAgents(deps: Deps) {
         ? el("span", {}, el("strong", {}, name), words.slice(name.length))
         : el("span", {}, words);
     });
+    quietAfter(tabId);
+  };
+
+  /** 15 s with no step: the agent is done for now. Never while a question waits on the person (Aprovar or Não). */
+  const quietAfter = (tabId?: number) => {
     if (idle) clearTimeout(idle);
     idle = setTimeout(() => {
-      if (!allowed) return;
+      if (!allowed || pendingApproval) return;
       currentWorking = null;
       postToWorker({ type: "agent-state", allowed, workingAgent: null });
       if (tabId !== undefined) {
@@ -318,6 +323,8 @@ export function createAgents(deps: Deps) {
         postToWorker({ type: "approval-state", waiting: null });
         void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
         resting?.();
+        // The quiet count starts again from the answer: it never ran out under the question.
+        if (allowed) quietAfter(tabId);
         resolve(yes);
       };
       pendingApproval = { tabId, finish };

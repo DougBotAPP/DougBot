@@ -1639,10 +1639,6 @@ export async function postPersonMessage(
       ? input.tabLink
       : undefined;
   const panelSession = fromBrowser && input.panelSession === true && !input.threadId;
-  const openedBy =
-    panelSession && input.openedSession
-      ? await takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
-      : null;
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
@@ -1653,6 +1649,11 @@ export async function postPersonMessage(
     input.attachments?.length ? attachmentRefsFor(deps.db, userId, orgId, channelId, input.attachments) : null,
     input.media ? resolveMedia(deps, orgId, input.media) : null,
   ]);
+  // The agent's offer is spent only once the message is sure to be written: a refused send keeps it for the retry.
+  const openedBy =
+    panelSession && input.openedSession
+      ? await takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
+      : null;
   // Several agents mentioned: who is asked to act now, who is only referenced (no run for those).
   const addressees = deps.judge
     ? await classifyAddressees(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
