@@ -145,6 +145,10 @@ export const EXTRA_COLUMNS = [
   `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
   // How hard an account thinks while it stands in (ADR doug-0003, addendum 2026-12-03); null: automatic.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_effort" text`,
+  // Surgical plan roles, stand-in model and per-account guardrails (docs/adr/doug-0171-surgical-plan-control.md).
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_model" text`,
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "account_role" text NOT NULL DEFAULT 'queue'`,
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "policy" jsonb`,
   // A routine named from its instructions was cut at 60 characters mid-word ("…nesta DM privada com"): the same name cut
   // at its last whole word with "…" (`routineNameOf` in packages/engine/src/routines.ts). Once: the new name no longer
   // matches its instructions' first 60 characters. Reminders (`once`) keep theirs: the app shows their text.
@@ -155,6 +159,10 @@ export const EXTRA_COLUMNS = [
       AND "name" = left(split_part("prompt", E'\n', 1), 60)`,
   // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
+  // Per-agent routine/handoff AI and deterministic reserve chain (docs/adr/doug-0171-surgical-plan-control.md).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "routine_brain" jsonb`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "handoff_brain" jsonb`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_chain" jsonb`,
   // Ordered backup API models for turn-level failover on model brains (docs/adr/doug-0094-turn-failover-and-recovery.md).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "backup_models" jsonb`,
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): off for every agent until turned on.

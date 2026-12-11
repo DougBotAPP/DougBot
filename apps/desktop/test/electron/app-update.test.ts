@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   callServerPages,
   cardScript,
@@ -159,8 +161,9 @@ describe("Update now, from a window", () => {
     expect(scripts).toEqual([progressScript(50, 100), progressScript("reopening")]);
   });
 
-  test("the feed asks for one range at a time, and a failed install leaves its cause in the log", async () => {
+  test("the feed asks for the whole build, never parts, and a failed install leaves its cause in the log", async () => {
     const feeds: unknown[] = [];
+    let differential: unknown;
     const logged: unknown[][] = [];
     provideUpdater({
       CancellationToken: class {
@@ -168,6 +171,9 @@ describe("Update now, from a window", () => {
       },
       autoUpdater: {
         setFeedURL: (options: unknown) => feeds.push(options),
+        set disableDifferentialDownload(value: unknown) {
+          differential = value;
+        },
         on() {},
         removeListener() {},
         checkForUpdates: async () => ({ isUpdateAvailable: true }),
@@ -187,7 +193,23 @@ describe("Update now, from a window", () => {
     }
     // GitHub's storage refuses several ranges in one request: electron-updater must never ask for them.
     expect(feeds).toEqual([{ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false }]);
+    // Hundreds of parts through the server, and a refused one broke the install: the whole build, from the mirror.
+    expect(differential).toBe(true);
     expect(logged).toHaveLength(1);
     expect(logged[0]?.[0]).toBe("[updater] install failed:");
+  });
+});
+
+describe("packages the main process loads", () => {
+  test("never through import(): a CommonJS package's getters come back undefined there", () => {
+    // The packaged app is ESM: `await import("electron-updater")` gave `autoUpdater` undefined and every install
+    // failed at once. Bun reads those getters, so only the source can be held to it: `createRequire` instead.
+    const root = join(import.meta.dir, "../../electron");
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((name) => name.endsWith(".ts"));
+    const dynamic = /(?<!typeof )\bimport\(\s*["'`](?![./]|node:|electron["'`])([^"'`]+)["'`]/g;
+    const found = files.flatMap((name) =>
+      [...readFileSync(join(root, name), "utf8").matchAll(dynamic)].map((hit) => `${name}: ${hit[1]}`),
+    );
+    expect(found).toEqual([]);
   });
 });

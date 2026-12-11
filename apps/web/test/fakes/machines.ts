@@ -32,6 +32,7 @@
  */
 import type {
   AccountLoginStatus,
+  AccountPolicyInput,
   AiAccounts,
   AiLimit,
   ApiClient,
@@ -357,9 +358,55 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
         limits = limits.filter((a) => a.accountId !== accountId);
         return { accountIds: [backupId] };
       },
-      setStandInOrder: async (orgId, accountIds, efforts) => {
-        log("machines.setStandInOrder", orgId, accountIds, ...(efforts ? [efforts] : []));
+      setStandInOrder: async (orgId, accountIds, efforts, models) => {
+        log("machines.setStandInOrder", orgId, accountIds, ...(efforts ? [efforts] : []), ...(models ? [models] : []));
+        const orderMap = new Map(accountIds.map((id, i) => [id, i + 1]));
+        ai = {
+          ...ai,
+          accounts: ai.accounts.map((a) => {
+            if ((a.accountRole ?? "queue") !== "queue") return a;
+            const nextOrder = orderMap.get(a.id) ?? null;
+            return {
+              ...a,
+              useOrder: nextOrder,
+              ...(efforts && a.id in efforts ? { standInEffort: efforts[a.id] ?? null } : {}),
+              ...(models && a.id in models ? { standInModel: models[a.id] ?? null } : {}),
+            };
+          }),
+        };
         return { accountIds };
+      },
+      setAccountPolicy: async (orgId, accountId, input: AccountPolicyInput) => {
+        log("machines.setAccountPolicy", orgId, accountId, input);
+        const cur = ai.accounts.find((x) => x.id === accountId);
+        if (!cur) throw new MockNotFoundError("Conta não encontrada.");
+        const nextRole = input.makePrimary ? "queue" : (input.accountRole ?? cur.accountRole ?? "queue");
+        const updated = {
+          ...cur,
+          accountRole: nextRole,
+          ...(input.standInModel !== undefined ? { standInModel: input.standInModel } : {}),
+          ...(input.standInEffort !== undefined ? { standInEffort: input.standInEffort } : {}),
+          ...(input.policy !== undefined ? { policy: input.policy ? clone(input.policy) : null } : {}),
+          useOrder: nextRole === "queue" ? (input.makePrimary ? 1 : (cur.useOrder ?? 999)) : null,
+        };
+        const nextAccounts = ai.accounts.map((a) => (a.id === accountId ? updated : a));
+        const queueSorted = nextAccounts
+          .filter((a) => (a.accountRole ?? "queue") === "queue" && typeof a.useOrder === "number")
+          .sort((a, b) => {
+            if (input.makePrimary && a.id === accountId) return -1;
+            if (input.makePrimary && b.id === accountId) return 1;
+            return (a.useOrder ?? 0) - (b.useOrder ?? 0);
+          });
+        const compacted = new Map(queueSorted.map((a, i) => [a.id, i + 1]));
+        ai = {
+          ...ai,
+          accounts: nextAccounts.map((a) => ({
+            ...a,
+            useOrder: (a.accountRole ?? "queue") === "queue" ? (compacted.get(a.id) ?? null) : null,
+          })),
+        };
+        const out = ai.accounts.find((x) => x.id === accountId) ?? updated;
+        return clone(out);
       },
       renameAccount: async (orgId, machineId, accountId, label) => {
         log("machines.renameAccount", orgId, machineId, accountId, label);

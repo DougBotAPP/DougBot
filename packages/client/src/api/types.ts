@@ -7655,6 +7655,38 @@ export interface BrainMachine {
   options: BrainOption[];
 }
 
+export type MachineAccountRole = "queue" | "isolated" | "paused";
+export type AccountRunOrigin = "chat" | "routine" | "handoff";
+
+export interface MachineAccountPolicy {
+  maxWindowPercent?: number | null;
+  allowedOrigins?: AccountRunOrigin[] | null;
+  allowedModels?: string[] | null;
+  allowedAgentIds?: string[] | null;
+}
+
+export interface ContextBrainSetting {
+  brain: BrainKind;
+  model: string | null;
+  account: string | null;
+  effort: BrainEffortSetting | null;
+  credentialId?: string | null;
+}
+
+export interface AgentBrainChainStep {
+  accountId: string;
+  model?: string | null;
+  effort?: BrainEffortSetting | null;
+}
+
+export interface AgentBrainChain {
+  mode: "queue" | "pinned" | "custom";
+  followPrimary?: boolean;
+  steps?: AgentBrainChainStep[];
+  end?: "stop" | "api";
+  apiFallback?: { model: string; credentialId?: string | null } | null;
+}
+
 /** `GET …/agents/{id}/brain` (its owner or an admin; the team's right hand's `mine`, anyone). */
 export interface AgentBrain {
   agentId: string;
@@ -7721,6 +7753,9 @@ export interface AgentBrain {
   lackedModels?: string[];
   /** The workspace's live API keys, id and provider only: what its owner may move it onto (absent: an older server). */
   keys?: { id: string; provider: string }[];
+  routineBrain?: ContextBrainSetting | null;
+  handoffBrain?: ContextBrainSetting | null;
+  brainChain?: AgentBrainChain | null;
 }
 
 /** The team's right hand's AIs: the viewer's own, or the workspace's (admins). */
@@ -7776,6 +7811,12 @@ export interface MachineAccount {
   useOrder?: number | null;
   /** How hard it thinks while it stands in for another account, its owner's eyes only; null: automatic (absent: an older server). */
   standInEffort?: BrainEffort | null;
+  /** Explicit model run while standing in for another account, its owner's eyes only; null: automatic. */
+  standInModel?: string | null;
+  /** Role in the owner's account pool (`queue`, `isolated`, or `paused`). */
+  accountRole?: MachineAccountRole;
+  /** Per-account guardrails (`maxWindowPercent`, `allowedOrigins`, `allowedModels`, `allowedAgentIds`), owner-only. */
+  policy?: MachineAccountPolicy | null;
   /**
    * A run at another account's limit may go on with it: Claude Code's or Codex's own sign-in (never a key), shared
    * between agents and signed in (absent: an older server).
@@ -7909,6 +7950,82 @@ export interface AgentBrainInput {
   speed?: BrainSpeed;
   /** 200K, 400K or 1M tokens; null = the model's window; omitted = keep. */
   contextTokens?: number | null;
+  routineBrain?: ContextBrainSetting | null;
+  handoffBrain?: ContextBrainSetting | null;
+  brainChain?: AgentBrainChain | null;
+}
+
+export interface AiCockpitAgent {
+  agentId: string;
+  name: string;
+  handle: string;
+  role: string;
+  rightHand: boolean;
+  canEdit: boolean;
+  canUsePlans: boolean;
+  ownSignIn: boolean;
+  onlyOwner: boolean;
+  brain: BrainKind;
+  model: string | null;
+  effectiveModel: string | null;
+  apiModel: string;
+  credentialId: string | null;
+  computer: { machineId: string; name: string; online: boolean } | null;
+  options: BrainOption[];
+  account: string | null;
+  accountPinned: boolean;
+  effort: BrainEffortSetting | null;
+  speed: BrainSpeed;
+  contextTokens: number | null;
+  routineBrain: ContextBrainSetting | null;
+  handoffBrain: ContextBrainSetting | null;
+  brainChain: AgentBrainChain | null;
+  routineCount: number;
+  routineOverrideCount: number;
+}
+
+export interface AiCockpit {
+  accounts: (MachineAccount & { machineId: string; computer: string })[];
+  computers: AiAccounts["computers"];
+  keys: { id: string; provider: string; label: string }[];
+  lackedModels: string[];
+  agents: AiCockpitAgent[];
+  machines: BrainMachine[];
+}
+
+export interface AccountPolicyInput {
+  accountRole?: MachineAccountRole;
+  makePrimary?: boolean;
+  standInEffort?: BrainEffort | null;
+  standInModel?: string | null;
+  policy?: MachineAccountPolicy | null;
+}
+
+export interface AiCockpitBatchInput {
+  agentIds: string[];
+  patch: {
+    chat?: {
+      brain?: BrainKind;
+      model?: string | null;
+      apiModel?: string;
+      credentialId?: string | null;
+      account?: string | null;
+      moveAccount?: boolean;
+      effort?: BrainEffortSetting | null;
+      speed?: BrainSpeed;
+      onlyOwner?: boolean;
+    };
+    routineBrain?: ContextBrainSetting | null;
+    handoffBrain?: ContextBrainSetting | null;
+    brainChain?: AgentBrainChain | null;
+    contextTokens?: number | null;
+    onlyOwner?: boolean;
+  };
+}
+
+export interface AiCockpitBatchResult {
+  updatedIds: string[];
+  skipped: { agentId: string; reason: string }[];
 }
 
 /** One agent's "Quem pensa" as a value, to use on other agents (ADR 0094, `POST …/agent-setup`). */
@@ -9515,6 +9632,58 @@ export interface UsageSummary {
   estimated: boolean;
   calls: number;
   models: UsageModelShare[];
+}
+
+/** One agent run and what its model calls used, the four kinds of token apart (`GET …/usage/runs`, ADR 0063). */
+export interface RunUsage {
+  runId: string;
+  agentId: string;
+  agentName: string;
+  agentHandle: string;
+  status: string;
+  background: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+  /** Null: the reader may not see where it ran (only its numbers). */
+  place: { channelId: string; kind: string; name: string | null } | null;
+  /** The task it worked on, when the reader sees it. */
+  task: { id: string; number: number; title: string } | null;
+  /** The reader sees only its agent, its time and its numbers. */
+  hidden: boolean;
+  toolCalls: number;
+  usage: UsageSummary;
+}
+
+export interface RunUsageList {
+  from: string;
+  to: string;
+  /** More runs matched than asked for: the newest are listed. */
+  truncated: boolean;
+  /** Amounts are shown to this reader. */
+  money: boolean;
+  runs: RunUsage[];
+}
+
+/** One run's steps (`GET …/usage/runs/{runId}`): each model call's tokens and each tool it called. */
+export interface RunUsageDetail {
+  run: RunUsage;
+  calls: {
+    at: string;
+    turn: number | null;
+    model: string | null;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+  }[];
+  tools: { name: string; calls: number; errors: number; images: number; resultChars: number }[];
+}
+
+/** A period and an agent of the runs' usage. */
+export interface RunUsageQuery {
+  from: string;
+  to: string;
+  agentId?: string;
 }
 
 /** One bot in a conversation and what it used over the last seven days, all its conversations (`GET …/usage/bots`). */

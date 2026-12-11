@@ -1,6 +1,6 @@
 import { Button, codeAndBold, DougSide } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
-import { type AppUpdateStore, appUpdate, progressOf, useAppUpdate } from "@/lib/app-update";
+import { type AppUpdateStore, appDownloadUrl, appUpdate, progressOf, useAppUpdate } from "@/lib/app-update";
 
 /**
  * The desktop app's new version, at the corner where toasts land (`lib/app-update.ts`): the Doug rises over the card's
@@ -13,6 +13,7 @@ export function AppUpdateCard({ store = appUpdate }: { store?: AppUpdateStore })
   if (!card) return null;
   const { stage } = card;
   const busy = stage.kind === "downloading" || stage.kind === "reopening";
+  const installFailed = stage.kind === "failed" && !stage.offline;
   const progress = stage.kind === "downloading" ? progressOf(stage.got, stage.total) : null;
   /** How full the meter is, when that is known: the percent, or all of it while the app reopens. */
   const known = stage.kind === "reopening" ? 100 : (progress?.percent ?? null);
@@ -71,9 +72,19 @@ export function AppUpdateCard({ store = appUpdate }: { store?: AppUpdateStore })
           </div>
         ) : (
           <div className="ac-acts">
-            <Button size="sm" variant="primary" onClick={() => void store.install()}>
-              {stage.kind === "failed" ? t("common.retry") : t("common.appUpdateNow")}
-            </Button>
+            {/* The install failed with the internet fine: trying again in the app fails the same way where its updater is
+                broken, so the site's installer, which works whatever the app does, takes the button's place. */}
+            {installFailed ? (
+              <Button asChild size="sm" variant="primary">
+                <a href={appDownloadUrl()} target="_blank" rel="noopener noreferrer">
+                  {t("common.appUpdateDownload")}
+                </a>
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => void store.install()}>
+                {stage.kind === "failed" ? t("common.retry") : t("common.appUpdateNow")}
+              </Button>
+            )}
             <Button size="sm" onClick={() => store.later()}>
               {t("common.updateLater")}
             </Button>

@@ -47,6 +47,7 @@ import { autoPlanModel, droppedPlanModel, ownLimitsModel, planModel, planOf } fr
 import { type AnswerCard, answerRefs, shownWhileWriting, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { PLAN_NOTICE, PLAN_PAUSE } from "@dougbot/ui/plan-state";
 import { pendingConnectors } from "./access";
+import { readAgentBrainChain } from "./account-policy";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { withTimeout } from "./agent-media";
 import { announceAgentStatus, askRunStatus, startRunStatus, statusCandidates } from "./agent-status";
@@ -213,6 +214,7 @@ import {
   isHandledDuplicateWake,
   markConsultationsHandledForRun,
   onConsultedRunFinished,
+  owesTaskHandOff,
 } from "./consultations";
 import {
   buildRunContext,
@@ -415,7 +417,7 @@ import {
   withPersonalBrain,
 } from "./right-hand";
 import { seatState } from "./right-hand-seats";
-import { withRoutineBrain } from "./routine-brain";
+import { runOriginOf, withRoutineBrain } from "./routine-brain";
 import { routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
@@ -1879,7 +1881,11 @@ async function executeRunInner(
   // and the conversations that asked a consulted one (ADR 0034) stop showing it held.
   if (backFromWait) await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
   if (waitedOn && USAGE_WAIT_CODES.has(waitedOn)) await usageWaitNoteEnded(deps, run, true).catch(() => {});
-  if (backFromWait && channelRow && answersHandOffs(channelRow)) {
+  if (
+    backFromWait &&
+    channelRow &&
+    (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false)))
+  ) {
     await announceConsultationChange({ db, pubsub: deps.pubsub }, run).catch(() => {});
   }
   // Declared before `finished`: the early endings (standing, archived, no AI) read it before any turn.
@@ -2047,7 +2053,9 @@ async function executeRunInner(
     if ((status === "waiting_approval" || status === "waiting_input") && !run.background)
       await releaseHeldInbox(db, deps.pubsub, run.id).catch(() => null);
     // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
-    if (channelRow && answersHandOffs(channelRow))
+    // A task the right hand handed it may be held as a thread in an ordinary channel (`conversationFor`, ADR
+    // doug-0018): a run that owes a hand-off settles it wherever it worked, so the asker never hears "never got to it".
+    if (channelRow && (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false))))
       await onConsultedRunFinished({ db, pubsub: deps.pubsub, judge: deps.context?.judge }, run, status, error).catch(
         () => {},
       );
@@ -2281,11 +2289,16 @@ async function executeRunInner(
     return kept ? failNoAi("plan_hold") : fail(refusal.message);
   }
 
-  // Usage caps: checked ONLY before starting a brand-new run's first turn (never cuts a turn mid-flight or on resume).
+  // Usage caps: checked before a brand-new run's first turn, and again between turns (the turn loop below), so a
+  // run that started under its cap stops at the next turn once it reaches it. A turn already under way finishes.
+  let waitingPerson: Promise<boolean> | undefined;
+  const personWaitingNow = () =>
+    (waitingPerson ??= (async () => {
+      const authority = await runAuthority(db, run);
+      return authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    })());
   if (run.turns === 0 && !backFromWait && !run.transcript) {
-    const authority = await runAuthority(db, run);
-    const personWaiting =
-      authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    const personWaiting = await personWaitingNow();
     const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
     if (cap.blocked) return fail(usageCapRunError(cap.blocked));
     // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): every agent, this one, or work
@@ -4061,11 +4074,18 @@ async function executeRunInner(
   }
   // "Automático": the model and effort this run thinks with, the same decision mapped onto its brain (the
   // brain itself never changes). A resumed run keeps its choice; a run that couldn't ask is medium/medium.
-  /** The agent as this run's model brain sees it: its `auto` model replaced by the one chosen. */
-  let thinker: Agent = agent;
+  /** The agent as this run's model brain sees it: its `auto` model or chain fallback replaced by the one chosen. */
+  let thinker: Agent =
+    brainPlan.kind === "model" && brainPlan.model
+      ? {
+          ...agent,
+          model: brainPlan.model,
+          ...(brainPlan.credentialId !== undefined ? { credentialId: brainPlan.credentialId } : {}),
+        }
+      : agent;
   /** The computer brain's model is "Automático": a model of its plan the key can't use gives way (`autoPlanModel`). */
   const autoBrain = brainPlan.kind !== "model" && isAutoModel(brainPlan.model);
-  if (needsAutoChoice(agent, brainPlan)) {
+  if (needsAutoChoice(thinker, brainPlan)) {
     const t = transcript;
     const kept = t.autoModel;
     // docs/adr/doug-0093-stable-cli-session.md: computer/plan brains keep a fixed model per agent instead of calling
@@ -4078,17 +4098,17 @@ async function executeRunInner(
           : PINNED_PLAN_CHOICE
         : await (autoAsked ?? (needsContext ? askAuto() : Promise.resolve(fallbackChoice("kept")))));
     const line: AutoLine =
-      isAutoModel(agent.model) && !choice.apiModel
-        ? await autoLine(db, agent).catch((): AutoLine => ({ provider: "anthropic" }))
+      isAutoModel(thinker.model) && !choice.apiModel
+        ? await autoLine(db, thinker).catch((): AutoLine => ({ provider: "anthropic" }))
         : { provider: "anthropic" };
     const { provider, endpoint } = line;
     // OpenRouter's line is its list: in place before a tier maps onto it.
     if (provider === "openrouter") await ensureOpenRouterModels();
     const tiers = (await orgAutoModels(db, run.orgId).catch((): AutoModels => ({})))[provider];
-    const applied = autoApplied(agent, brainPlan, choice, provider, tiers, endpoint);
+    const applied = autoApplied(thinker, brainPlan, choice, provider, tiers, endpoint);
     // No model for the tier: OpenRouter's list couldn't be read, or an endpoint offers none (never a call on the
     // wrong provider's line). Waited out like a provider outage, with the choice kept for the next attempt.
-    if (brainPlan.kind === "model" && isAutoModel(agent.model) && !applied.apiModel) {
+    if (brainPlan.kind === "model" && isAutoModel(thinker.model) && !applied.apiModel) {
       const outage = new ProviderError("could not reach provider", true);
       outage.provider = PROVIDERS[provider as keyof typeof PROVIDERS]?.label;
       if (options.finalAttempt) return (await parkOutage(outage)) ? undefined : fail(gaveUp(outage));
@@ -4097,9 +4117,9 @@ async function executeRunInner(
       await addRunStep(db, run, "error", { reason: "transient", message: String(outage), willRetry: true });
       throw outage;
     }
-    ({ agent: thinker, plan: brainPlan } = withAuto(agent, brainPlan, applied));
+    ({ agent: thinker, plan: brainPlan } = withAuto(thinker, brainPlan, applied));
     // "Automático" never goes back to a model this key just found spent or not offered (docs/adr/doug-0122).
-    if (brainPlan.kind === "model" && isAutoModel(agent.model)) {
+    if (brainPlan.kind === "model" && isAutoModel(agent.model) && !brainPlan.model) {
       const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
       const model = unspentModel(thinker.model, keyOf, (key) => providerFailureHeld(key) !== null);
       if (model !== thinker.model) thinker = { ...thinker, model };
@@ -4525,7 +4545,9 @@ async function executeRunInner(
     });
     // None in same-kind shared accounts: try owner stand-in (`standInAccount`) or owner `use_order` (`chainStandIn`),
     // including cross-brain when `allowCrossBrain` is set (ADR doug-0003, ADR doug-0094).
-    if (!next.plan && machineId && plan.session && !plan.missionId && !agent.brainAccountPinned) {
+    const failoverChain = readAgentBrainChain(agent.brainChain);
+    const agentPinned = agent.brainAccountPinned || failoverChain?.mode === "pinned";
+    if (!next.plan && machineId && plan.session && !plan.missionId && !agentPinned) {
       if (cause === "limit" || cause === "usage_limit") {
         notePlanLimit(machineId, fromKind, undefined, Date.now(), home.id, plan.model);
       }
@@ -4557,6 +4579,7 @@ async function executeRunInner(
         };
       } else {
         // Walk `chainStandIn` excluding already-tried or unavailable candidates.
+        const failoverOrigin = await runOriginOf(db, run).catch(() => "chat" as const);
         const chainExclude = new Set(triedSet);
         for (let attempt = 0; attempt < 8; attempt++) {
           const candidate = await chainStandIn(
@@ -4568,6 +4591,8 @@ async function executeRunInner(
             Date.now(),
             isRightHand(agent) ? { person } : undefined,
             chainExclude,
+            plan.model,
+            { origin: failoverOrigin, agentId: agent.id, chain: failoverChain },
           ).catch(() => undefined);
           if (!candidate) break;
           chainExclude.add(candidate.account.id);
@@ -4575,7 +4600,9 @@ async function executeRunInner(
           const candKey = accountFailureKey(machineId, candidate.kind, candidate.account.id);
           if ((t.failoverTried ?? []).includes(candKey)) continue;
           const nextModel =
-            candidate.kind === fromKind ? plan.model : (candidate.model ?? brainModelFor(candidate.kind, agent, null));
+            candidate.kind === fromKind
+              ? (candidate.model ?? plan.model)
+              : (candidate.model ?? brainModelFor(candidate.kind, agent, null));
           let candUsage: PlanUsage | null = null;
           if (candidate.kind !== fromKind && deps.machines) {
             const [status, stored] = await Promise.all([
@@ -5820,8 +5847,10 @@ async function executeRunInner(
     const line = await usageWaitPlace(db, run, key, wait.since, budget ? null : (plan.model ?? ""));
     // Its owner's stand-in order has an account with room (ADR doug-0003, addendum 2026-11-14): it goes on there at
     // once, quietly, instead of waiting for this plan's reset (the resume picks it).
+    const waitChain = readAgentBrainChain(agent.brainChain);
+    const waitPinned = agent.brainAccountPinned || waitChain?.mode === "pinned";
     const handOver =
-      !budget && !scope && machineId && !plan.missionId && !agent.brainAccountPinned
+      !budget && !scope && machineId && !plan.missionId && !waitPinned
         ? await chainStandIn(
             db,
             run.orgId,
@@ -5832,6 +5861,7 @@ async function executeRunInner(
             isRightHand(agent) ? { person: await rightHandPerson(db, agent, run).catch(() => null) } : undefined,
             undefined,
             plan.model,
+            { origin: await runOriginOf(db, run).catch(() => "chat" as const), agentId: agent.id, chain: waitChain },
           ).catch(() => undefined)
         : undefined;
     if (handOver) {
@@ -6423,6 +6453,15 @@ async function executeRunInner(
           await autoContinueRun({ db, pubsub: deps.pubsub }, run.id, autoMax);
         }
         return;
+      }
+      // A cap reached by this run's own earlier turns (their usage is recorded before the loop comes back here):
+      // the run ends now, saying when the cap resets, instead of running past it.
+      if (run.turns > 0) {
+        const cap = await checkUsageCap(db, run.orgId, {
+          agentId: run.agentId,
+          personWaiting: await personWaitingNow(),
+        });
+        if (cap.blocked) return fail(usageCapRunError(cap.blocked));
       }
       const steered = await deliverSteering(firstTurn && run.turns === 0, plan.kind);
       if (steered && plan.kind !== "model") {

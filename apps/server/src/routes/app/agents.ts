@@ -18,6 +18,7 @@ import {
   audienceOf,
   BRAND_TONES,
   BUSINESSES,
+  batchSetAiCockpit,
   budgetPercent,
   CLI_ACCESS_LEVELS,
   can,
@@ -56,6 +57,7 @@ import {
   getAgent,
   getAgentBrain,
   getAgentProposal,
+  getAiCockpit,
   getBrand,
   getCliSession,
   getCliSessionDefault,
@@ -157,10 +159,12 @@ import {
   AgentAppearance,
   AgentAudience,
   AgentBrain,
+  AgentBrainChain,
   AgentBrakes,
   AgentEditors,
   AgentSetup,
   AgentSetupResult,
+  AiCockpit,
   ApprovalsLevel,
   BrainEffortSetting,
   BrainKind,
@@ -168,6 +172,7 @@ import {
   BrainSpeed,
   BusyMessageMode,
   CommandApproval,
+  ContextBrainSetting,
   ContextLimit,
   Credential,
   EndpointCheck,
@@ -2936,6 +2941,9 @@ export function agentRoutes(deps: AppDeps) {
               description:
                 "The most context it reads, any brain (Claude Code and Codex compact there, the API brain drops old tool results); null = its model's window; omitted = keep.",
             }),
+            routineBrain: ContextBrainSetting.nullable().optional(),
+            handoffBrain: ContextBrainSetting.nullable().optional(),
+            brainChain: AgentBrainChain.nullable().optional(),
           }),
         ),
       },
@@ -2964,6 +2972,78 @@ export function agentRoutes(deps: AppDeps) {
       if (saveResult.machineRelevant) await publishMachineAgentsChanged(adapters.pubsub, orgId);
       if (saveResult.changed) await publishAgentsChanged(adapters.pubsub, orgId);
       return c.json(view, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/ai-cockpit",
+      tags,
+      security,
+      summary: "Load accounts, slot roles, guardrails, computers, and the Agent × Context matrix in one call",
+      request: { params: OrgParams },
+      responses: { 200: json(AiCockpit), ...errors },
+    }),
+    async (c) => {
+      const cockpit = await getAiCockpit({ db }, c.get("user").id, c.req.valid("param").orgId);
+      return c.json(cockpit, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/ai-cockpit/batch",
+      tags,
+      security,
+      summary: "Batch-update chat, routine, handoff, reserve chain, or context limits across selected agents",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            agentIds: z.array(z.uuid()).min(1).max(100),
+            patch: z.object({
+              chat: z
+                .object({
+                  brain: BrainKind.optional(),
+                  model: z.string().max(80).nullable().optional(),
+                  apiModel: z.string().max(80).optional(),
+                  credentialId: z.uuid().nullable().optional(),
+                  account: z.uuid().nullable().optional(),
+                  moveAccount: z.boolean().optional(),
+                  effort: BrainEffortSetting.nullable().optional(),
+                  speed: BrainSpeed.optional(),
+                  onlyOwner: z.boolean().optional(),
+                })
+                .optional(),
+              routineBrain: ContextBrainSetting.nullable().optional(),
+              handoffBrain: ContextBrainSetting.nullable().optional(),
+              brainChain: AgentBrainChain.nullable().optional(),
+              contextTokens: ContextLimit.nullable().optional(),
+              onlyOwner: z.boolean().optional(),
+            }),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            updatedIds: z.array(z.uuid()),
+            skipped: z.array(z.object({ agentId: z.uuid(), reason: z.string() })),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const res = await batchSetAiCockpit(
+        { db, pubsub: adapters.pubsub },
+        c.get("user").id,
+        c.req.valid("param").orgId,
+        c.req.valid("json"),
+      );
+      return c.json(res, 200);
     },
   );
 

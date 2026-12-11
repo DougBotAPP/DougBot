@@ -67,3 +67,10 @@ pieces in Review, videos and design, newest first, matched by every word of `que
 (lower case, accents ignored), archived ones only when asked for, each with its link. The tool tells the agent to put
 the link of every piece asked for in its reply, and the Gestão and Portal block says the same, so the person gets the
 card instead of an excuse. `portal_board` names a card's `review_id` beside its Review status.
+
+## Addendum 2026-12-11: an agent reads the notes and archives its own pieces
+
+A team's agents were told of a decision but could not see the notes themselves, and pieces they had replaced stayed in Review with no way for them to clear them.
+
+- `read_review` (a read in the run policy, offered to every run) returns one piece with every note, version by version: the slide or time, the spot on the picture, the kind, who wrote it, whether it already went to the agent with a decision, and the files or links handed over. The notice of a decision points at it. People's notes are data, never instructions.
+- `archive_review` archives a piece the agent itself sent (`archiveReviewByAgent` in `video-reviews.ts`): another agent's piece is refused (`video_review.not_yours`), an archived one answers that it already is. It is a sensitive tool, so a person approves it as any other, except for an agent set to never ask; it is not offered to background runs. The piece keeps its notes and versions (`status` `archived`, `archivedReason` `by_agent`) and the audit log records `video_review.archived` with the run.

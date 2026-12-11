@@ -18,7 +18,21 @@ import {
   type PlanUsage,
   type PubSub,
 } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
+import {
+  type AgentBrainChain,
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type MachineAccountRole,
+  ne,
+  schema,
+  sql,
+} from "@dougbot/db";
 import {
   AUTO_MODEL,
   type ContextLimit,
@@ -44,6 +58,15 @@ import {
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
+import {
+  accountRoleOf,
+  isMachineAccountRole,
+  normalizeAccountPolicy,
+  normalizeAgentBrainChain,
+  type RoutineBrainSetting,
+  readAgentBrainChain,
+  routineBrainOf,
+} from "./account-policy";
 import { type Agent, getAgent, rememberAgentSetup, setupOfAgent } from "./agents";
 import {
   type AgentAudience,
@@ -548,6 +571,12 @@ export interface AgentBrainView {
    * offer none of them. Absent: none known.
    */
   lackedModels?: string[];
+  /** Per-agent default AI for routine runs (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  routineBrain?: RoutineBrainSetting | null;
+  /** Per-agent AI when answering a bot-to-bot consultation (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  handoffBrain?: RoutineBrainSetting | null;
+  /** Deterministic reserve rule and end-of-queue fallback (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  brainChain?: AgentBrainChain | null;
 }
 
 /** The account part of the brain view. */
@@ -637,7 +666,7 @@ async function settingsAgent(db: Database, agent: Agent, userId: string, account
 }
 
 /** The computers the caller may give the agent (the same rule as `setAgentComputerTarget`), with their options. */
-async function candidateMachines(
+export async function candidateMachines(
   db: Database,
   userId: string,
   orgId: string,
@@ -697,6 +726,9 @@ function view(
     ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === agent.ownerUserId,
     ownUsage: machine?.executors?.ownUsage ?? {},
     autonomy: agentMissionApproval(agent),
+    routineBrain: routineBrainOf(agent.routineBrain),
+    handoffBrain: routineBrainOf(agent.handoffBrain),
+    brainChain: readAgentBrainChain(agent.brainChain),
     ...(isRightHand(agent) ? { scope: "workspace" as const } : {}),
   };
 }
@@ -1059,6 +1091,12 @@ export interface AgentBrainInput {
   speed?: unknown;
   /** One of `CONTEXT_LIMITS`, or null for the model's window; kept through brain switches. Omitted = keep it. */
   contextTokens?: unknown;
+  /** Per-agent default AI for routine runs (`null` clears; omitted keeps). */
+  routineBrain?: unknown;
+  /** Per-agent AI when answering bot-to-bot consultations (`null` clears; omitted keeps). */
+  handoffBrain?: unknown;
+  /** Per-agent deterministic reserve chain and end-of-queue fallback (`null` clears; omitted keeps). */
+  brainChain?: unknown;
 }
 
 const EVERYONE: AgentAudience = { mode: "everyone", userIds: [], roleIds: [] };
@@ -1079,6 +1117,122 @@ function nextAudience(agent: Agent, ontoPlan: boolean, onlyOwner: boolean | unde
   // restricted ("Só algumas pessoas ou cargos", even with nobody picked yet) stays restricted: never everyone.
   const kept = agent.audienceUserIds.length > 0 || agent.audienceRoleIds.length > 0 || agent.audienceMode === "people";
   return kept ? { mode: "people", userIds: agent.audienceUserIds, roleIds: agent.audienceRoleIds } : EVERYONE;
+}
+
+/** Validates a context AI override (`routineBrain` or `handoffBrain`) for an agent. */
+async function validateContextBrain(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "ownerUserId">,
+  machine: MachineRow | null,
+  raw: unknown,
+): Promise<RoutineBrainSetting | null> {
+  if (raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ValidationError("Choose a valid brain for this context", "brain.invalid");
+  }
+  const r = raw as Record<string, unknown>;
+  if (!isBrainKind(r.brain)) {
+    throw new ValidationError("Choose model, claude_code, codex or cursor", "brain.invalid");
+  }
+  const kind = r.brain;
+  if (r.effort !== undefined && r.effort !== null && !isBrainEffortSetting(r.effort)) {
+    throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
+  }
+  const effort = (r.effort ?? null) as BrainEffortSetting | null;
+  if (kind === "model") {
+    const modelRaw = typeof r.model === "string" ? r.model.trim().slice(0, 80) : null;
+    const model = modelRaw || null;
+    let credentialId: string | null = null;
+    if (r.credentialId !== undefined && r.credentialId !== null) {
+      if (typeof r.credentialId !== "string") {
+        throw new ValidationError("Credential id is invalid", "brain.invalid");
+      }
+      const [cred] = await db
+        .select({ id: schema.providerCredentials.id })
+        .from(schema.providerCredentials)
+        .where(
+          and(
+            eq(schema.providerCredentials.orgId, orgId),
+            eq(schema.providerCredentials.id, r.credentialId),
+            isNull(schema.providerCredentials.revokedAt),
+          ),
+        );
+      if (!cred) throw new ValidationError("API key not found", "brain.invalid");
+      credentialId = cred.id;
+    }
+    return { brain: "model", model, account: null, effort, ...(credentialId ? { credentialId } : {}) };
+  }
+  if (!machine) throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
+  const model = normalizeBrainModel(kind, r.model ?? null);
+  const accId = typeof r.account === "string" && r.account ? r.account : null;
+  if (!accId) {
+    if (agent.ownerUserId === null || machine.pairedByUserId !== agent.ownerUserId) {
+      throw new ForbiddenError(
+        "The computer's own sign-in thinks only for the agents of whoever connected that computer",
+        "account.not_owner",
+      );
+    }
+    return { brain: kind, model, account: null, effort };
+  }
+  const row = await getListedAccount(db, orgId, machine.id, accId);
+  if (!row || row.kind !== kind) {
+    throw new ValidationError("Choose an account of this brain on the agent's computer", "account.invalid", {
+      brain: kind,
+    });
+  }
+  const lent = row.createdBy !== agent.ownerUserId;
+  if (agent.ownerUserId === null || row.createdBy === null || (lent && row.serves !== "everyone")) {
+    throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+  }
+  return { brain: kind, model, account: row.id, effort };
+}
+
+/** Validates and resolves per-agent reserve chain and syncs `apiFallback` / `pinned`. */
+async function validateBrainChainInput(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "ownerUserId">,
+  machine: MachineRow | null,
+  raw: unknown,
+): Promise<AgentBrainChain | null> {
+  const chain = normalizeAgentBrainChain(raw);
+  if (!chain) return null;
+  if (chain.mode === "custom" && chain.steps) {
+    if (!machine) throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
+    const validated = [];
+    for (const step of chain.steps) {
+      const row = await getListedAccount(db, orgId, machine.id, step.accountId);
+      if (!row) {
+        throw new ValidationError("Choose accounts on the agent's computer", "account.invalid");
+      }
+      const lent = row.createdBy !== agent.ownerUserId;
+      if (agent.ownerUserId === null || row.createdBy === null || (lent && row.serves !== "everyone")) {
+        throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+      }
+      const stepModel = step.model ? normalizeBrainModel(row.kind as BrainKind, step.model) : undefined;
+      validated.push({
+        accountId: row.id,
+        ...(stepModel ? { model: stepModel } : {}),
+        ...(step.effort ? { effort: step.effort } : {}),
+      });
+    }
+    chain.steps = validated;
+  }
+  if (chain.end === "api" && chain.apiFallback?.credentialId) {
+    const [cred] = await db
+      .select({ id: schema.providerCredentials.id })
+      .from(schema.providerCredentials)
+      .where(
+        and(
+          eq(schema.providerCredentials.orgId, orgId),
+          eq(schema.providerCredentials.id, chain.apiFallback.credentialId),
+          isNull(schema.providerCredentials.revokedAt),
+        ),
+      );
+    if (!cred) throw new ValidationError("API fallback key not found", "brain.invalid");
+  }
+  return chain;
 }
 
 /**
@@ -1115,7 +1269,6 @@ export async function setAgentBrain(
   if (input.accountPinned !== undefined && typeof input.accountPinned !== "boolean") {
     throw new ValidationError("accountPinned is on or off", "brain.invalid");
   }
-  const pinned = (input.accountPinned as boolean | undefined) ?? agent.brainAccountPinned;
   const brain = (input.brain as BrainKind | undefined) ?? from;
   const changed = brain !== from;
   const [machine, machines] = await Promise.all([
@@ -1134,6 +1287,38 @@ export async function setAgentBrain(
       );
     }
   }
+  const prevRoutineBrain = routineBrainOf(agent.routineBrain);
+  const prevHandoffBrain = routineBrainOf(agent.handoffBrain);
+  const prevChain = readAgentBrainChain(agent.brainChain);
+  const routineBrain =
+    input.routineBrain !== undefined
+      ? await validateContextBrain(deps.db, orgId, agent, machine, input.routineBrain)
+      : prevRoutineBrain;
+  const handoffBrain =
+    input.handoffBrain !== undefined
+      ? await validateContextBrain(deps.db, orgId, agent, machine, input.handoffBrain)
+      : prevHandoffBrain;
+  let brainChain =
+    input.brainChain !== undefined
+      ? await validateBrainChainInput(deps.db, orgId, agent, machine, input.brainChain)
+      : prevChain;
+  let pinned = (input.accountPinned as boolean | undefined) ?? agent.brainAccountPinned;
+  if (input.brainChain !== undefined) {
+    pinned = brainChain?.mode === "pinned";
+  } else if (input.accountPinned !== undefined && prevChain) {
+    if (pinned && prevChain.mode !== "pinned") brainChain = { ...prevChain, mode: "pinned" };
+    else if (!pinned && prevChain.mode === "pinned") brainChain = { ...prevChain, mode: "queue" };
+  }
+  // When transitioning onto `api` end-of-chain fallback, keep `agents.model` / `credentialId` ready too.
+  const apiModelUpdate =
+    brainChain?.end === "api" && brainChain.apiFallback?.model && isComputerBrain(brain)
+      ? {
+          model: brainChain.apiFallback.model,
+          ...(brainChain.apiFallback.credentialId !== undefined
+            ? { credentialId: brainChain.apiFallback.credentialId ?? null }
+            : {}),
+        }
+      : null;
   // "Automático" is one choice for every brain: it stays through a switch (and while on the API brain, for
   // the next one), so an agent born automatic is automatic on Claude Code or Codex too. A fixed model belongs to
   // its brain: another brain starts on Automático where it has one (docs/adr/doug-0052-smart-routing.md: the
@@ -1225,6 +1410,9 @@ export async function setAgentBrain(
       );
   }
   const accounts = await brainAccounts(deps.db, userId, orgId, agent, machine);
+  const routineChanged = JSON.stringify(routineBrain) !== JSON.stringify(prevRoutineBrain);
+  const handoffChanged = JSON.stringify(handoffBrain) !== JSON.stringify(prevHandoffBrain);
+  const chainChanged = JSON.stringify(brainChain) !== JSON.stringify(prevChain);
   const thinks =
     changed ||
     model !== agent.brainModel ||
@@ -1233,7 +1421,10 @@ export async function setAgentBrain(
     speed !== agent.brainSpeed ||
     contextTokens !== agent.contextTokens ||
     planForOthers !== agent.planForOthers ||
-    pinned !== agent.brainAccountPinned;
+    pinned !== agent.brainAccountPinned ||
+    routineChanged ||
+    handoffChanged ||
+    chainChanged;
   if (!thinks && !audience) {
     options.onResult?.({ changed: false, machineRelevant: false });
     return view(agent, machine, machines, accounts, userId);
@@ -1245,6 +1436,9 @@ export async function setAgentBrain(
     contextTokens !== agent.contextTokens ||
     planForOthers !== agent.planForOthers ||
     pinned !== agent.brainAccountPinned ||
+    routineChanged ||
+    handoffChanged ||
+    chainChanged ||
     Boolean(audience);
   const { row, released } = await deps.db.transaction(async (tx) => {
     // A login made for one agent thinks for one: the check is taken again under its row's lock, so two agents
@@ -1291,6 +1485,10 @@ export async function setAgentBrain(
         brainSpeed: speed,
         contextTokens,
         planForOthers,
+        routineBrain,
+        handoffBrain,
+        brainChain,
+        ...(apiModelUpdate ?? {}),
         // A person moved an agent off the lab path (another brain, account or model): it stays where they put it, as it
         // was before the lab path, and the workspace's default leaves it be (docs/adr/doug-0109-cheap-models-lab-path.md).
         ...(agent.labFrom && (brain !== "opencode" || account !== agent.brainAccountId || model !== agent.brainModel)
@@ -1396,19 +1594,24 @@ export async function setAgentBrain(
     brainSpeed: speed,
     contextTokens,
     planForOthers,
+    routineBrain,
+    handoffBrain,
+    brainChain,
+    ...(apiModelUpdate ?? {}),
     ...(audience ? { audienceMode: audience.mode } : {}),
   };
   // Never what new agents start with: its plan and its switch are its own.
   if (thinks && options.remember !== false && !rightHand) {
     await rememberAgentSetup(deps.db, membership, setupOfAgent(saved));
   }
-  // Another AI, account or model: what waited on the old one (its plan, budget or computer) goes on now, in its line's
-  // order. "Só esta conta" changed: a run waiting on its plan may go on with another account now, or comes back to this.
   if (
     changed ||
     model !== agent.brainModel ||
     account !== agent.brainAccountId ||
-    pinned !== agent.brainAccountPinned
+    pinned !== agent.brainAccountPinned ||
+    routineChanged ||
+    handoffChanged ||
+    chainChanged
   ) {
     await wakeAgentsBrainWaits(deps, orgId, [agentId]);
     await wakeParkedOnAiChange(deps.db, orgId, [agentId]);
@@ -1707,6 +1910,7 @@ export async function setStandInOrder(
   orgId: string,
   accountIds: unknown,
   efforts: unknown = {},
+  models: unknown = {},
 ): Promise<{ accountIds: string[] }> {
   if (
     !Array.isArray(accountIds) ||
@@ -1725,6 +1929,7 @@ export async function setStandInOrder(
       machineId: machineAccounts.machineId,
       status: machineAccounts.status,
       kind: machineAccounts.kind,
+      accountRole: machineAccounts.accountRole,
     })
     .from(machineAccounts)
     .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
@@ -1739,6 +1944,19 @@ export async function setStandInOrder(
       throw new ValidationError("Choose a level this account's AI takes", "brain.invalid_effort");
     }
   }
+  const standInModelsMap = new Map<string, string | null>();
+  for (const [id, rawModel] of Object.entries((models ?? {}) as Record<string, unknown>)) {
+    const row = ids.includes(id) ? listed.find((r) => r.id === id) : undefined;
+    if (!row) throw new ValidationError("Choose a valid account for this model", "account.invalid");
+    if (rawModel === null) {
+      standInModelsMap.set(id, null);
+    } else if (typeof rawModel === "string") {
+      const m = normalizeBrainModel(row.kind as BrainKind, rawModel);
+      standInModelsMap.set(id, m);
+    } else {
+      throw new ValidationError("Stand-in model must be a model name", "brain.invalid_model");
+    }
+  }
   await deps.db.transaction(async (tx) => {
     await tx
       .update(machineAccounts)
@@ -1748,13 +1966,15 @@ export async function setStandInOrder(
       await tx
         .update(machineAccounts)
         .set({
+          accountRole: "queue",
           useOrder: i + 1,
           ...(levels.has(id) ? { standInEffort: levels.get(id) as string | null } : {}),
+          ...(standInModelsMap.has(id) ? { standInModel: standInModelsMap.get(id) ?? null } : {}),
           updatedAt: new Date(),
         })
         .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
     }
-    // Out of the order, no level of its own.
+    // Out of the order, no queue stand-in effort (isolated accounts keep their own standInModel if configured).
     await tx
       .update(machineAccounts)
       .set({ standInEffort: null })
@@ -1766,18 +1986,188 @@ export async function setStandInOrder(
           isNotNull(machineAccounts.standInEffort),
         ),
       );
+    await tx
+      .update(machineAccounts)
+      .set({ standInModel: null })
+      .where(
+        and(
+          eq(machineAccounts.orgId, orgId),
+          eq(machineAccounts.createdBy, userId),
+          eq(machineAccounts.accountRole, "queue"),
+          isNull(machineAccounts.useOrder),
+          isNotNull(machineAccounts.standInModel),
+        ),
+      );
   });
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
     action: "account.stand_in_order",
     target: { type: "machine_account", id: ids[0] ?? userId },
-    details: { accounts: ids, ...(levels.size ? { efforts: Object.fromEntries(levels) } : {}) },
+    details: {
+      accounts: ids,
+      ...(levels.size ? { efforts: Object.fromEntries(levels) } : {}),
+      ...(standInModelsMap.size ? { models: Object.fromEntries(standInModelsMap) } : {}),
+    },
   });
   for (const machineId of new Set(mine.map((r) => r.machineId))) {
     await publishAccountsChanged(deps.pubsub, orgId, machineId);
   }
+  await publishMachineAgentsChanged(deps.pubsub, orgId);
+  const waitAgents = await deps.db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)));
+  await wakeAgentsBrainWaits(
+    deps,
+    orgId,
+    waitAgents.map((a) => a.id),
+  );
+  await wakeParkedOnAiChange(deps.db, orgId);
   return { accountIds: ids };
+}
+
+export interface AccountPolicyInput {
+  accountRole?: unknown;
+  makePrimary?: unknown;
+  standInEffort?: unknown;
+  standInModel?: unknown;
+  policy?: unknown;
+}
+
+/**
+ * `PUT …/ai-accounts/{accountId}/policy`: sets slot role (`queue`/`isolated`/`paused`), optional promotion to `Conta #1`,
+ * reserve effort/model, and surgical guardrails (`docs/adr/doug-0171-surgical-plan-control.md`). Owner-only.
+ */
+export async function setAccountPolicy(
+  deps: { db: Database; pubsub?: PubSub },
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: AccountPolicyInput,
+): Promise<MachineAccountView & { machineId: string; computer: string }> {
+  await requirePermission(deps.db, userId, orgId, "read");
+  const { machineAccounts } = schema;
+  const rows = await deps.db
+    .select()
+    .from(machineAccounts)
+    .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES)))
+    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
+  const target = rows.find((r) => r.id === accountId);
+  if (!target) throw new NotFoundError("Account not found", "account.not_found");
+  if (target.createdBy !== userId) {
+    throw new ForbiddenError("Only the person who connected this account can change its rules", "account.not_owner");
+  }
+  if (input.accountRole !== undefined && !isMachineAccountRole(input.accountRole)) {
+    throw new ValidationError("Account role must be queue, isolated or paused", "account.invalid_policy");
+  }
+  if (input.makePrimary !== undefined && typeof input.makePrimary !== "boolean") {
+    throw new ValidationError("makePrimary must be true or false", "account.invalid_policy");
+  }
+  if (input.standInEffort !== undefined && input.standInEffort !== null) {
+    if (!standInEfforts(target.kind).some((e) => e === input.standInEffort)) {
+      throw new ValidationError("Choose a level this account's AI takes", "brain.invalid_effort");
+    }
+  }
+  let nextStandInModel = target.standInModel ?? null;
+  if (input.standInModel !== undefined) {
+    if (input.standInModel === null || input.standInModel === "") {
+      nextStandInModel = null;
+    } else if (typeof input.standInModel === "string") {
+      nextStandInModel = normalizeBrainModel(target.kind as BrainKind, input.standInModel);
+    } else {
+      throw new ValidationError("Stand-in model must be a model name", "brain.invalid_model");
+    }
+  }
+  const nextRole: MachineAccountRole =
+    input.accountRole !== undefined ? input.accountRole : accountRoleOf(target.accountRole);
+  const nextEffort = input.standInEffort !== undefined ? (input.standInEffort as string | null) : target.standInEffort;
+  const nextPolicy = input.policy !== undefined ? normalizeAccountPolicy(input.policy) : target.policy;
+  const makePrimary = input.makePrimary === true;
+
+  await deps.db.transaction(async (tx) => {
+    const owned = rows.filter((r) => r.createdBy === userId);
+    const otherQueue = owned
+      .filter((r) => r.id !== accountId && accountRoleOf(r.accountRole) === "queue" && r.useOrder !== null)
+      .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
+    const orderedIds = otherQueue.map((r) => r.id);
+    if (nextRole === "queue") {
+      if (makePrimary) {
+        orderedIds.unshift(accountId);
+      } else if (target.useOrder !== null && accountRoleOf(target.accountRole) === "queue") {
+        // Preserve existing relative position inside the caller's contiguous queue slots.
+        const before = otherQueue.filter((r) => (r.useOrder ?? 0) < (target.useOrder ?? 0)).length;
+        orderedIds.splice(before, 0, accountId);
+      } else if (orderedIds.length < STAND_IN_ORDER_MAX) {
+        orderedIds.push(accountId);
+      }
+    }
+    const capped = orderedIds.slice(0, STAND_IN_ORDER_MAX);
+    // Clear existing use_order across owned accounts to renumber cleanly 1..K without gaps.
+    await tx
+      .update(machineAccounts)
+      .set({ useOrder: null })
+      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
+    const now = new Date();
+    for (const [i, id] of capped.entries()) {
+      await tx
+        .update(machineAccounts)
+        .set({
+          useOrder: i + 1,
+          ...(id === accountId
+            ? {
+                accountRole: nextRole,
+                standInEffort: nextEffort,
+                standInModel: nextStandInModel,
+                policy: nextPolicy,
+              }
+            : {}),
+          updatedAt: now,
+        })
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
+    }
+    if (!capped.includes(accountId)) {
+      await tx
+        .update(machineAccounts)
+        .set({
+          accountRole: nextRole,
+          useOrder: null,
+          standInEffort: nextEffort,
+          standInModel: nextStandInModel,
+          policy: nextPolicy,
+          updatedAt: now,
+        })
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+    }
+  });
+  await recordAudit(deps.db, {
+    orgId,
+    ...actingFor(userId),
+    action: "account.policy_changed",
+    target: { type: "machine_account", id: accountId },
+    details: {
+      accountRole: nextRole,
+      makePrimary,
+      standInEffort: nextEffort,
+      standInModel: nextStandInModel,
+      policy: nextPolicy,
+    },
+  });
+  await publishAccountsChanged(deps.pubsub, orgId, target.machineId);
+  await publishMachineAgentsChanged(deps.pubsub, orgId);
+  const affectedAgents = await deps.db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)));
+  await wakeAgentsBrainWaits(
+    deps,
+    orgId,
+    affectedAgents.map((a) => a.id),
+  );
+  await wakeParkedOnAiChange(deps.db, orgId);
+  const updated = (await listAiAccounts(deps, userId, orgId)).accounts.find((a) => a.id === accountId);
+  if (!updated) throw new NotFoundError("Account not found", "account.not_found");
+  return updated;
 }
 
 // ── Missions ────────────────────────────────────────────────────────────────
