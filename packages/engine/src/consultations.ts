@@ -1187,6 +1187,31 @@ export async function answersOpen(db: Executor, run: Pick<AgentRun, "id" | "orgI
   return Boolean(row);
 }
 
+/**
+ * Whether a run owes the right hand a task it handed over (`askAgentToImplement` with `by`): the task's conversation
+ * may be a thread it holds in an ordinary channel (`conversationFor`, ADR doug-0018), where the run that worked it
+ * answers the hand-off as one in the task's own room would.
+ */
+export async function owesTaskHandOff(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
+  const [row] = await db
+    .select({ id: agentConsultations.id })
+    .from(agentConsultations)
+    .innerJoin(
+      messages,
+      and(eq(messages.orgId, agentConsultations.orgId), eq(messages.id, agentConsultations.messageId)),
+    )
+    .where(
+      and(
+        eq(agentConsultations.orgId, run.orgId),
+        eq(agentConsultations.targetRunId, run.id),
+        eq(agentConsultations.status, "open"),
+        sql`${messages.meta} ->> 'issueWorkStart' = 'true'`,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 /** A question or a hand-off as `handOffsFrom` reads it, with where its colleague's run is. */
 export interface HandOff {
   id: string;
@@ -1801,7 +1826,9 @@ export async function onConsultedRunStopped(
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
     .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
-  if (!channel || !answersHandOffs(channel)) return [];
+  if (!channel) return [];
+  // A task's thread in an ordinary channel answers the hand-off that started it (`owesTaskHandOff`).
+  if (!answersHandOffs(channel) && !(await owesTaskHandOff(deps.db, run))) return [];
   return onConsultedRunFinished(deps, run, "canceled", reason);
 }
 

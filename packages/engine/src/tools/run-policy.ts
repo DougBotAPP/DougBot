@@ -303,6 +303,8 @@ const HERE = new Set([
   "send_design_for_review",
   // Its next version made by the server from changes by layer (doug-0010, addendum 2026-12-09).
   "edit_design",
+  // A piece of its own taken out of the Review, as a person asked and approved.
+  "archive_review",
   "follow_up",
   "cancel_follow_up",
   // Lets another agent's wait here go, with a note here (`parked-asks.ts`).
@@ -317,6 +319,8 @@ const READS = new Set([
   "list_reminders",
   "find_agent",
   "get_my_usage",
+  // Every agent's tokens and runs, for the right hand (docs/adr/0063-usage-views.md, addendum 2026-12-11).
+  "team_usage",
   "computer_status",
   "read_file",
   "list_files",
@@ -342,6 +346,8 @@ const READS = new Set([
   "portal_work",
   // A piece in Review and its link, which the apps draw as its card (docs/adr/doug-0007-video-review.md).
   "find_reviews",
+  // The notes people left on a piece in Review, for the agent that makes its next version.
+  "read_review",
   // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
   "portal_client_file",
   "whatsapp_conversations",

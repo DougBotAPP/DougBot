@@ -102,6 +102,8 @@ import type {
   Run,
   RunConsultation,
   RunStep,
+  RunUsageDetail,
+  RunUsageList,
   ScopeGrant,
   SearchHit,
   SecretRequest,
@@ -417,6 +419,10 @@ export interface FakeState {
   rondas?: Record<string, Ronda>;
   /** Uso › Pessoas (ADR 0141); unset: nobody used agents yet. */
   peopleUsage?: PeopleUsage;
+  /** Uso › Por execução (ADR 0063 addendum 2026-12-11); unset: no run in the period. */
+  runsUsage?: RunUsageList;
+  /** One run's steps by run id; unset: no call and no tool. */
+  runUsage?: Record<string, RunUsageDetail>;
   /** A person's month by id; unset: an empty month. */
   personUsage?: Record<string, PersonUsage>;
   personLimits?: PersonLimits;
@@ -2771,6 +2777,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           live: [],
         },
       peopleUsageCsvUrl: (orgId) => `/api/app/organizations/${orgId}/usage/people.csv`,
+      usageRuns: async (orgId, query) => {
+        log("orgs.usageRuns", orgId, query);
+        const list = state.runsUsage ?? { from: query.from, to: query.to, truncated: false, money: true, runs: [] };
+        return { ...list, runs: list.runs.filter((r) => !query.agentId || r.agentId === query.agentId) };
+      },
+      usageRun: async (_orgId, runId) => {
+        const run = state.runsUsage?.runs.find((r) => r.runId === runId);
+        if (!run) throw new Error("run not found");
+        return state.runUsage?.[runId] ?? { run, calls: [], tools: [] };
+      },
+      usageRunsCsvUrl: (orgId) => `/api/app/organizations/${orgId}/usage/runs/export`,
       personUsage: async (_orgId, userId) =>
         state.personUsage?.[userId] ?? {
           userId,

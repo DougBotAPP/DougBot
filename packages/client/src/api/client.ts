@@ -483,6 +483,9 @@ import type {
   RunConsultation,
   RunSkillDraft,
   RunStep,
+  RunUsageDetail,
+  RunUsageList,
+  RunUsageQuery,
   S3Input,
   SandboxSettings,
   SandboxSettingsInput,
@@ -1391,6 +1394,12 @@ export interface ApiClient {
     setUsageCaps(orgId: string, input: SetUsageCapsInput): Promise<UsageCapsView>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
+    /** Usage run by run in a period (ADR 0063 addendum 2026-12-11): each run's tokens by kind, its task, its tools. */
+    usageRuns?(orgId: string, query: RunUsageQuery): Promise<RunUsageList>;
+    /** One run's steps: each model call's tokens and each tool it called. */
+    usageRun?(orgId: string, runId: string): Promise<RunUsageDetail>;
+    /** Where the CSV of `usageRuns` downloads from, one line per run. */
+    usageRunsCsvUrl?(orgId: string, query: RunUsageQuery): string;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
     peopleUsageCsvUrl(orgId: string, period?: { since?: string; until?: string }): string;
     /** A person's month; one's own in percentages. */
