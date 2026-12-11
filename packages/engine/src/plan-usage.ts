@@ -822,15 +822,25 @@ export async function agentUsageFor(
   orgId: string,
   agentId: string,
   now = new Date(),
+  /**
+   * What thinks for the agent in this run when it isn't its own setting: the right hand with a person's own AI
+   * (`thinkingAgent`, ADR 0137 §11). Its plan is then the one shown as now, and its brain the one said.
+   */
+  thinks?: { brain: string; machineId: string | null; accountId: string | null; ownerId: string | null },
 ): Promise<{ view: AgentPlanUsageView; brain: string; api: ApiAgentUsage | null }> {
   const since = monthStartUtc(now);
-  const [ctx, money, read, budgets] = await Promise.all([
+  const [loaded, money, read, budgets] = await Promise.all([
     loadContext(db, orgId),
     viewer ? canViewCost(db, viewer, orgId) : false,
     readUsage(db, orgId, since, { agentId }),
     agentBudgetsThisMonth(db, orgId, now),
   ]);
-  if (!ctx.agents.has(agentId)) throw new NotFoundError("Agent not found");
+  const own = loaded.agents.get(agentId);
+  if (!own) throw new NotFoundError("Agent not found");
+  // A copy: the loaded context may be shared with other reads.
+  const ctx: Context = thinks
+    ? { ...loaded, agents: new Map(loaded.agents).set(agentId, { ...own, ...thinks }) }
+    : loaded;
   const rows = rekeyed(ctx, read);
 
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);

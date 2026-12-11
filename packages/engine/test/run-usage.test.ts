@@ -349,7 +349,7 @@ describe("team_usage, the right hand's read of the team's usage", () => {
     const team = await use(ctx);
     expect(team.isError).toBeFalsy();
     expect(team.content).toContain(
-      "- Dev (@dev): today 5,000 fresh input and output, 90,000 read from the prompt cache, 2,000 written to it;",
+      "- Dev (@dev): today 4,000 fresh input, 1,000 output (5,000 together, what the caps count), 90,000 read from the prompt cache, 2,000 written to it;",
     );
     expect(team.content).not.toContain("US$");
 
