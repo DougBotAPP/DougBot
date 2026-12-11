@@ -655,6 +655,7 @@ const PLAIN_LINE = new Set([
   "mail.preset",
   "mail.window_days",
   // Worded in `apps/web/src/components/marketplace/words.ts`.
+  "marketplace.item_gone",
   "marketplace.not_installed",
   "marketplace.share_gone",
   "marketplace.share_kind",
