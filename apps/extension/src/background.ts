@@ -139,8 +139,9 @@ function forgetTabInPanels(tabId: number) {
 
 function panelTabOf(port: chrome.runtime.Port): number | null {
   try {
-    const tab = Number(new URL(port.sender?.url ?? "").searchParams.get("tab"));
-    return Number.isInteger(tab) && tab >= 0 ? tab : null;
+    const raw = new URL(port.sender?.url ?? "").searchParams.get("tab");
+    const tab = raw ? Number(raw) : Number.NaN;
+    return Number.isInteger(tab) && tab > 0 ? tab : null;
   } catch {
     return null;
   }
@@ -357,8 +358,11 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // Re-apply toolbar badge & status pill after navigation inside an active tab.
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "complete") {
-    const here = [...panelStates.values()].find((p) => p.tabId === tabId)?.working ?? workingAgent;
-    if (here && activeStatusTabs.has(tabId)) {
+    // The tab's own panel says who works there (no one, when it went quiet); a tab no panel holds, the one at work.
+    const own = [...panelStates.values()].find((p) => p.tabId === tabId);
+    const here = own ? own.working : workingAgent;
+    // A question on that page stays: the working notch would cover it.
+    if (here && activeStatusTabs.has(tabId) && !waitingIn(tabId)) {
       void pushPageStatus(tabId, { mode: "working", agentName: here });
     }
     syncBadge();
@@ -443,15 +447,20 @@ chrome.runtime.onConnect.addListener((port) => {
       const msg = raw as FromPanelPort;
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "agent-state") {
+        const wasAllowed = mine.allowed;
         mine.allowed = msg.allowed;
         mine.working = msg.workingAgent;
-        if (!mine.allowed) {
+        // A panel that just connected says "not allowed" before anything: nothing of it is on screen to clear.
+        if (!mine.allowed && (wasAllowed || mine.waiting)) {
           const was = mine.waiting?.tabId;
           mine.waiting = null;
           // Only this panel's tab: another panel's agents keep their notch and their approval card.
           if (mine.tabId === null) {
-            void clearAllPageStatus();
-            void clearApprovalNotice();
+            // A panel bound to no tab clears all only when it is the only one.
+            if (panelStates.size === 1) {
+              void clearAllPageStatus();
+              void clearApprovalNotice();
+            } else if (was !== undefined) void clearApprovalNotice(was);
           } else {
             if (activeStatusTabs.has(mine.tabId)) void pushPageStatus(mine.tabId, { mode: "clear" });
             void clearApprovalNotice(mine.tabId);

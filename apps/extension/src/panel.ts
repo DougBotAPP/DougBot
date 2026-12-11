@@ -102,6 +102,7 @@ function show(...nodes: Node[]) {
 async function start() {
   const seq = ++startSeq;
   openCard?.cancel();
+  retryOpened = undefined;
   stopSession();
   if (tabId === undefined) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -711,12 +712,9 @@ async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
   form.append("peaks", JSON.stringify(peaks));
   form.append("clientId", clientId);
   form.append("tabLink", linkId);
-  await untilSessionStarted();
-  if (state.root) form.append("threadId", state.root);
-  else {
-    form.append("panelSession", "true");
-    startingSession = true;
-  }
+  const root = await claimSessionStart();
+  if (root) form.append("threadId", root);
+  else form.append("panelSession", "true");
   form.append("language", chrome.i18n.getUILanguage().toLowerCase().startsWith("pt") ? "pt" : "en");
   const ok = await fetch(`${api.origin}/api/app/organizations/${orgId}/channels/${channelId}/voice`, {
     method: "POST",
@@ -1140,6 +1138,7 @@ async function pickAgent(found: Agent, keepRoot = false) {
   closeMenu();
   if (!orgId || found.id === agent?.id) return;
   openCard?.cancel();
+  retryOpened = undefined;
   // Another agent is another conversation: this tab starts a new session with it (unless one of its is opened here).
   if (!keepRoot) setRoot(null);
   state.title = "";
@@ -1392,10 +1391,10 @@ async function openChat(seq: number) {
   ui.list?.replaceChildren();
   try {
     const dm = await dmWith(api, orgId, agent.id);
-    if (mine !== chatSeq) return;
+    if (mine !== chatSeq || seq !== startSeq) return;
     channelId = dm;
   } catch (error) {
-    if (mine !== chatSeq) return;
+    if (mine !== chatSeq || seq !== startSeq) return;
     return showFailed(api.origin, error);
   }
   if (seq !== startSeq) return;
@@ -1451,6 +1450,7 @@ async function followSessionState(root: string) {
 /** A new session in this tab: the conversation empties and the next message starts it. */
 function freshHere() {
   openCard?.cancel();
+  retryOpened = undefined;
   state.messages.clear();
   state.pending.clear();
   state.draft = null;
@@ -1632,6 +1632,7 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
     return;
   }
   openCard?.cancel();
+  retryOpened = undefined;
   endTrail(false);
   setRoot(s.id);
   state.task = "";
@@ -2225,12 +2226,22 @@ function setRoot(root: string | null) {
   for (const go of rootWaiters.splice(0)) go();
 }
 
-async function untilSessionStarted() {
-  if (!startingSession || state.root) return;
-  await new Promise<void>((resolve) => {
-    rootWaiters.push(resolve);
-    setTimeout(resolve, 60_000);
-  });
+/**
+ * The session this message goes in: its id, or null when this message starts it (and holds the start until it lands
+ * or fails). Waits while another first message is on its way; the check and the claim happen in one step, so two
+ * messages woken together never both start one.
+ */
+async function claimSessionStart(): Promise<string | null> {
+  const until = Date.now() + 60_000;
+  while (startingSession && !state.root && Date.now() < until) {
+    await new Promise<void>((resolve) => {
+      rootWaiters.push(resolve);
+      setTimeout(resolve, Math.max(0, until - Date.now()));
+    });
+  }
+  if (state.root) return state.root;
+  startingSession = true;
+  return null;
 }
 
 /** The offer's token a refused first message carried, for the retry. */
@@ -2256,12 +2267,10 @@ async function sendMessage(openedSession?: string) {
   const page = await pageOfTab();
   nameTask(body, typeof page?.url === "string" ? page.url : null, qa);
   setWorking(true, null);
-  await untilSessionStarted();
-  const offer = openedSession ?? retryOpened;
-  retryOpened = undefined;
   // The first message starts this tab's session (its thread); the rest go in it.
-  const root = state.root;
-  if (!root) startingSession = true;
+  const root = await claimSessionStart();
+  const offer = root ? undefined : (openedSession ?? retryOpened);
+  if (!root) retryOpened = undefined;
   try {
     const m = await api.send<Message>("POST", `/organizations/${orgId}/channels/${channelId}/messages`, {
       body,
