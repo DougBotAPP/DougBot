@@ -52,7 +52,12 @@ export function walletRelayUrlForm(raw: string): string {
 /** What the relay serves now and the hints a screen needs (`GET services`, §5). */
 export interface WalletRelayServices {
   pricing: { creditsPerUsd: number; marginBps: number } | null;
-  services: { id: string; costNanoUsd?: number; unit?: string; model?: string }[];
+  services: { id: string; costNanoUsd?: number; unit?: string; model?: string; models?: string[] }[];
+  /**
+   * What the relay serves free beside the wallet's services (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
+   * `gifs`, GIF search for installations without a GIPHY key of their own.
+   */
+  capabilities?: { gifs?: boolean };
   /**
    * An older installation at this one's address was used at the relay: the workspaces' earlier credits are under that
    * identity (docs/adr/doug-0135-doug-wallet.md §5). Said in the log at every boot while it is so.
@@ -359,6 +364,9 @@ export function createWalletRelayClient(o: {
         pricing: body.pricing ?? null,
         services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
         ...(body.known === true ? { known: true } : {}),
+        ...(body.capabilities && typeof body.capabilities === "object"
+          ? { capabilities: { gifs: body.capabilities.gifs === true } }
+          : {}),
       };
       if (value.known) sayKnown();
       services = { at: now(), value };

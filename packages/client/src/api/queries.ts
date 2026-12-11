@@ -172,6 +172,7 @@ import type {
   RondaSchedule,
   RondaSources,
   RowHolders,
+  RunUsageQuery,
   S3Input,
   SetUsageCapsInput,
   SetupStep,
@@ -6365,6 +6366,34 @@ export function useTaskManager(
  * What a conversation's model calls used (tokens, and money for who may see it): a thread's or a channel's top-level
  * ones. Asked again every `pollMs` while shown; no data (or 0 tokens) is what the apps draw nothing for.
  */
+/** Usage run by run in a period (ADR 0063 addendum 2026-12-11). */
+export function useRunsUsage(orgId: string, query: RunUsageQuery, options: { enabled?: boolean } = {}) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.runsUsage(orgId, query),
+    queryFn: () => {
+      const read = api.orgs.usageRuns;
+      if (!read) throw new Error("This server has no usage by run yet");
+      return read(orgId, query);
+    },
+    enabled: (options.enabled ?? true) && Boolean(orgId) && Boolean(api.orgs.usageRuns),
+  });
+}
+
+/** One run's steps: each model call's tokens and each tool it called. */
+export function useRunUsage(orgId: string, runId: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.runUsage(orgId, runId ?? ""),
+    queryFn: () => {
+      const read = api.orgs.usageRun;
+      if (!read || !runId) throw new Error("This server has no usage by run yet");
+      return read(orgId, runId);
+    },
+    enabled: Boolean(orgId) && Boolean(runId) && Boolean(api.orgs.usageRun),
+  });
+}
+
 export function useConversationUsage(
   orgId: string,
   channelId: string,

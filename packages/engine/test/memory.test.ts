@@ -1267,6 +1267,34 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
     expect(await auditOf(ada.id)).toContainEqual(["proposal.accepted", f.owner.id]);
   });
 
+  test("two swaps on different lines both apply: accepting the first moves the second onto the new text", async () => {
+    f = await setup();
+    const ada = await teammate("ada", { instructions: "Seja breve.\n- Lote de 4 posts.\n- Coordene pelo Doug." });
+    const lote = await proposeFor({
+      target: "agent_instructions",
+      agentIds: [ada.id],
+      change: "Lote de 6 posts.",
+      replaces: "Lote de 4 posts.",
+    });
+    const coord = await proposeFor({
+      target: "agent_instructions",
+      agentIds: [ada.id],
+      change: "Coordene pela tarefa.",
+      replaces: "Coordene pelo Doug.",
+    });
+    const clash = await proposeFor({
+      target: "agent_instructions",
+      agentIds: [ada.id],
+      change: "Lote de 8 posts.",
+      replaces: "Lote de 4 posts.",
+    });
+    await decideProposal(f.db, f.owner.id, f.org.id, lote.proposals[0]?.id ?? "", "accept");
+    await decideProposal(f.db, f.owner.id, f.org.id, coord.proposals[0]?.id ?? "", "accept");
+    expect((await agentRow(ada.id))?.instructions).toBe("Seja breve.\n- Lote de 6 posts.\n- Coordene pela tarefa.");
+    // The same line changed twice is a person's to settle: it reads as stale.
+    await expect(decideProposal(f.db, f.owner.id, f.org.id, clash.proposals[0]?.id ?? "", "accept")).rejects.toThrow();
+  });
+
   test("a swap only where the text is there once ('$&' stays as written); the others come back with their text; a removal takes the line", async () => {
     f = await setup();
     const ada = await teammate("ada", { instructions: "Seja breve.\n- Preços em $." });

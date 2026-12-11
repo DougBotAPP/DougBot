@@ -1,10 +1,15 @@
 # DougBot on Coolify
 
-The app and Postgres with pgvector, as one Coolify resource. Coolify supplies the domain and
-every secret; nothing in this folder names a host or holds a value.
+The app and Postgres with pgvector, as one Coolify resource, with the services every Docker
+install runs: the WhatsApp gateway (`whatsapp`, its databases made by `whatsapp-db`) and the
+meeting bot (`meeting-egress` and `meeting-bot`, the bot alone on an internal network). Their
+keys fall back to `SERVICE_PASSWORD_POSTGRES`; `WHATSAPP_GATEWAY_KEY` or `MEETING_BRIDGE_KEY`
+under Environment Variables names another. Coolify supplies the domain and every secret; nothing
+in this folder names a host or holds a value.
 
 ```
-docker-compose.yaml   the stack: agentes + postgres, and the metadata a Coolify template needs
+docker-compose.yaml   the stack: agentes, postgres, whatsapp, meeting-egress, meeting-bot, and the
+                      metadata a Coolify template needs
 ```
 
 Settings are not duplicated here: every one the app reads is listed, annotated, in the

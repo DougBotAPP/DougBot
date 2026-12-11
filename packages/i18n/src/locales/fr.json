@@ -2618,6 +2618,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "La voix de Google, avec la clé Gemini de cet espace. Facturée au token sur le budget de chaque agent.",
       "geminiPlatform": "La voix de Google, avec la clé Gemini de l'installation elle-même. Facturée au token sur le budget de chaque agent.",
+      "geminiWallet": "La voix de Google via DougBot, payée en crédits de la Doug Wallet.",
       "geminiNoKey": "Gemini Live a besoin d'une clé Gemini. Ajoutez-en une ou choisissez une autre voix.",
       "geminiAddKey": "Ajouter une clé Gemini",
       "geminiPhone": "Gemini Live appelle depuis le site et l'app de bureau. Depuis le téléphone, les appels passent par GPT-Live quand une clé existe pour lui.",
@@ -5541,6 +5542,14 @@
       "places": {
         "name": "Lieux",
         "line": "adresses et commerces sur la carte"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "la voix de Google dans les appels"
+      },
+      "phone-call": {
+        "name": "Appels téléphoniques",
+        "line": "le Doug qui appelle le téléphone des personnes"
       },
       "other": {
         "name": "Autres",
@@ -20014,7 +20023,9 @@
       "addressTaken": "Cette adresse est déjà prise. Essayez-en une autre.",
       "none": "Cet agent n'a pas de boîte mail.",
       "messageNotFound": "Cet e-mail n'est plus là.",
-      "attachmentNotFound": "Cette pièce jointe n'est plus là."
+      "attachmentNotFound": "Cette pièce jointe n'est plus là.",
+      "addressLimit": "Impossible de créer d'autres adresses d'agent ici pour le moment.",
+      "relayBlocked": "Le service d'e-mail de DougBot n'accepte pas de nouvelles adresses d'ici pour le moment."
     },
     "bugReport": {
       "inviteInvalid": "Ce lien d'invitation ne fonctionne plus. Demandez-en un nouveau.",
@@ -29372,5 +29383,58 @@
     "linksFrom": "De {{workspace}}",
     "linksFailed": "Impossible de le modifier. Réessayez.",
     "sameWorkspace": "Cet ordinateur fait déjà partie de cet espace de travail."
+  },
+  "runUsage": {
+    "tab": "Par exécution",
+    "title": "Utilisation par exécution",
+    "about": "Chaque travail d'un agent, avec ses tokens par type : nouvelle entrée, sortie, lus dans le cache et écrits dans le cache. Les plafonds d'utilisation ne comptent que la nouvelle entrée et la sortie.",
+    "sub": "Exécutions : {{runs}} · Tokens : {{tokens}}",
+    "export": "Exporter en CSV",
+    "periodLabel": "Période",
+    "period": {
+      "today": "Aujourd'hui",
+      "last7": "7 derniers jours",
+      "month": "Ce mois-ci",
+      "lastMonth": "Le mois dernier"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent : tous",
+    "groupLabel": "Regrouper par",
+    "group": {
+      "run": "Exécution",
+      "task": "Tâche",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Quand",
+      "runs": "Exécutions",
+      "input": "Nouvelle entrée",
+      "output": "Sortie",
+      "cacheRead": "Cache lu",
+      "cacheWrite": "Cache écrit",
+      "total": "Total",
+      "cost": "Coût"
+    },
+    "place": {
+      "dm": "Message direct",
+      "hidden": "Une conversation que vous ne voyez pas",
+      "noTask": "Sans tâche"
+    },
+    "agents": "Agents : {{n}}",
+    "truncated": "Les {{n}} exécutions les plus récentes sont affichées. Choisissez une période plus courte ou un agent pour voir le reste.",
+    "emptyTitle": "Aucune exécution sur cette période",
+    "empty": "Quand un agent travaille, chaque exécution apparaît ici avec ses tokens.",
+    "steps": {
+      "title": "Exécution",
+      "calls": "Appels au modèle : {{n}}",
+      "noCalls": "Aucun appel au modèle avec des tokens.",
+      "tools": "Outils : {{n}}",
+      "noTools": "Aucun outil appelé.",
+      "tool": "Outil",
+      "toolCalls": "Appels",
+      "images": "Images",
+      "resultChars": "Caractères renvoyés",
+      "errors": "Échecs : {{n}}"
+    }
   }
 }

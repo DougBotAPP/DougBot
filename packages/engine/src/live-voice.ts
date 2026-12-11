@@ -146,6 +146,18 @@ export interface GeminiVoiceDeps {
   model?: string | null;
   /** A socket to the Live API, with the key in its headers. */
   open: OpenHouseSocket;
+  /**
+   * With no key of the workspace's or the server's, on a server on DougBot's wallet relay: the relay's Gemini Live,
+   * paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11). Absent: none.
+   */
+  relay?: {
+    /** Whether the relay serves it now (`DougWallet.served("gemini-live")`). */
+    served(): Promise<boolean>;
+    /** Whether the workspace's wallet pays it now (`DougWallet.ready(orgId, "gemini-live")`). */
+    ready(orgId: string): Promise<"ready" | "off" | "empty" | "unserved" | "unavailable">;
+    /** The relay's socket for a session (`RelayVoiceClient.openGemini`). */
+    open: OpenHouseSocket;
+  } | null;
 }
 
 /**
@@ -328,8 +340,11 @@ export interface GptLiveView {
 }
 
 export interface GeminiView {
-  /** `own`: the workspace's Gemini key; `platform`: the server's (`LIVE_VOICE_GEMINI_KEY`); `none`: no key. */
-  paidBy: "own" | "platform" | "none";
+  /**
+   * `own`: the workspace's Gemini key; `platform`: the server's (`LIVE_VOICE_GEMINI_KEY`); `wallet`: DougBot's wallet
+   * relay, paid in credits (addendum 2026-12-11); `none`: no way.
+   */
+  paidBy: "own" | "platform" | "wallet" | "none";
 }
 
 // ─── Gemini Live: whose key (docs/adr/doug-0157-gemini-live-voice.md) ────────
@@ -355,21 +370,39 @@ async function geminiCredentialRow(deps: LiveVoiceDeps, orgId: string) {
 async function geminiKeySource(deps: LiveVoiceDeps, orgId: string): Promise<GeminiView["paidBy"]> {
   if (!deps.gemini) return "none";
   if (await geminiCredentialRow(deps, orgId)) return "own";
-  return deps.gemini.apiKey ? "platform" : "none";
+  if (deps.gemini.apiKey) return "platform";
+  const ready = deps.gemini.relay
+    ? await deps.gemini.relay.ready(orgId).catch(() => "unavailable" as const)
+    : ("unserved" as const);
+  return ready === "unserved" || ready === "off" ? "none" : "wallet";
 }
 
-/** Who pays a Gemini Live session, and its key (never leaves this server). */
-export type GeminiPayer = { paidBy: "own" | "platform"; key: string };
+/**
+ * Who pays a Gemini Live session, and its key (never leaves this server). Through the wallet relay the key is the
+ * relay's own and `open` is its socket.
+ */
+export type GeminiPayer = { paidBy: "own" | "platform" | "wallet"; key: string; open?: OpenHouseSocket };
 
 /**
- * Gemini Live's key: the workspace's own Gemini key, else the server's (`LIVE_VOICE_GEMINI_KEY`). Throws
- * `live_voice.no_gemini_key` with neither.
+ * Gemini Live's key: the workspace's own Gemini key, else the server's (`LIVE_VOICE_GEMINI_KEY`), else DougBot's wallet
+ * relay while the workspace's wallet pays it (addendum 2026-12-11). Throws `live_voice.no_gemini_key` with none,
+ * `live_voice.no_credits` with an empty wallet, `live_voice.unavailable` when the wallet didn't answer.
  */
 export async function geminiKey(deps: LiveVoiceDeps, orgId: string): Promise<GeminiPayer> {
   const row = deps.gemini ? await geminiCredentialRow(deps, orgId) : null;
   const own = row ? await decryptCredential(deps.db, deps.keyWrappers, orgId, row.id).catch(() => null) : null;
   if (own?.apiKey) return { paidBy: "own", key: own.apiKey };
   if (deps.gemini?.apiKey) return { paidBy: "platform", key: deps.gemini.apiKey };
+  const relay = deps.gemini?.relay;
+  const ready = relay ? await relay.ready(orgId).catch(() => "unavailable" as const) : "unserved";
+  if (relay && ready === "ready") return { paidBy: "wallet", key: "", open: relay.open };
+  if (ready === "empty")
+    throw new ValidationError(
+      "Not enough credits in the Doug Wallet for a minute of Gemini Live",
+      "live_voice.no_credits",
+    );
+  if (ready === "unavailable")
+    throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
   throw new ValidationError("This workspace has no Gemini key for Gemini Live", "live_voice.no_gemini_key");
 }
 
@@ -807,6 +840,8 @@ async function settleGemini(
       model: geminiModel(deps),
       costNanoUsd: cost,
       provider: "gemini",
+      // Through DougBot's wallet relay the relay charged the wallet; the row says so (addendum 2026-12-11).
+      ...(row.paidBy === "wallet" ? { billedTo: "wallet" as const } : {}),
     },
     at,
   );
@@ -2949,7 +2984,7 @@ async function startGeminiSession(
   const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
   pendingRelays.set(ticketHash(ticket), {
     engine: "gemini",
-    gemini: { key: payer.key, model: geminiModel(deps), open: gemini.open },
+    gemini: { key: payer.key, model: geminiModel(deps), open: payer.open ?? gemini.open },
     sessionId: row.id,
     orgId,
     userId,

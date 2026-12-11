@@ -68,3 +68,38 @@ test("Uso › Pessoas: admins see each person's use, its CSV and the limits; mem
   };
   expect(raised.limit).toMatchObject({ limitUsd: 15, limitFrom: "raised" });
 });
+
+test("Uso › Por execução: each run's tokens by kind, its CSV and its steps; a member sees no money", async () => {
+  const w = await workspace();
+  await w.owner(`/channels/${w.channelId}/messages`, { json: { body: "@dev status?" } });
+  await t.drain();
+  const from = new Date(Date.now() - 3600_000).toISOString();
+  const to = new Date(Date.now() + 60_000).toISOString();
+  const q = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+
+  type Runs = {
+    money: boolean;
+    truncated: boolean;
+    runs: { runId: string; hidden: boolean; usage: { inputTokens: number; outputTokens: number } }[];
+  };
+  const list = (await (await w.owner(`/usage/runs?${q}`)).json()) as Runs;
+  expect(list.money).toBe(true);
+  expect(list.runs).toHaveLength(1);
+  expect(list.runs[0]?.usage).toMatchObject({ inputTokens: 100, outputTokens: 10 });
+
+  const csv = await w.owner(`/usage/runs/export?${q}`);
+  expect(csv.headers.get("content-type")).toContain("text/csv");
+  expect((await csv.text()).split("\n")[0]).toStartWith("run_id,started_at,finished_at");
+
+  const runId = list.runs[0]?.runId as string;
+  const detail = (await (await w.owner(`/usage/runs/${runId}`)).json()) as { run: { runId: string }; calls: unknown[] };
+  expect(detail.run.runId).toBe(runId);
+  expect((await w.owner("/usage/runs/00000000-0000-0000-0000-000000000000")).status).toBe(404);
+
+  // A member reads the channel too: the run, without money.
+  const theirs = (await (await w.member(`/usage/runs?${q}`)).json()) as Runs;
+  expect(theirs.money).toBe(false);
+  expect(theirs.runs.map((r) => r.runId)).toEqual([runId]);
+  // A period backwards is refused.
+  expect((await w.owner(`/usage/runs?from=${encodeURIComponent(to)}&to=${encodeURIComponent(from)}`)).status).toBe(400);
+});

@@ -4,9 +4,13 @@
  * approvals as any mailbox (ADR 0038). Mail arrives through the Cloudflare Email Worker's signed requests
  * (`receiveAgentMail`) and is kept here (`agent_mail_messages`, the raw source in the platform's blob store); every
  * message is handed to the routines watching the mailbox, so the agent knows it arrived (`ingestMail`). Replies go out
- * through the server's email sender, as the mailbox's address.
+ * through the server's email sender, as the mailbox's address. A server without a domain of its own gives the same
+ * mailboxes at DougBot's mail relay (addendum 2026-12-11, `agent-mail-relay-client.ts`): the addresses are claimed
+ * there, the mail is taken from there (`storeAgentMailMessage`) and replies go out through it.
  */
 import {
+  type AgentMailAdapter,
+  AgentMailRelayUnreachableError,
   type BlobStore,
   type EmailSender,
   forwardBody,
@@ -21,18 +25,21 @@ import {
   type MailProvider,
   type MailQuery,
   type MailSummary,
+  mailAttachmentFilename,
+  mailAttachmentType,
   type OutgoingMail,
   parseInboundMail,
   replyHeaders,
   replySubject,
+  trimReferences,
   verifyAgentMail,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, ilike, isNull, lt, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, gte, ilike, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
-import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { ConflictError, isUniqueViolation, NotFoundError, ValidationError } from "../errors";
 import { createRoutine, deleteRoutine, type RoutineDeps } from "../routines";
 import type { MailDeps } from "./accounts";
 import { ingestMail } from "./inbound";
@@ -47,6 +54,8 @@ const {
   agentScopes,
   organizations,
   organizationSettings,
+  agentMailRelayWorkspaces,
+  agentMailRelayAddresses,
 } = schema;
 
 export const AGENT_MAIL_VIA = "agentmail";
@@ -143,6 +152,7 @@ export interface AgentMailAdapterDeps {
 /** `MailAdapters.agentMail`: on with a domain and a secret. */
 export function createAgentMailAdapter(deps: AgentMailAdapterDeps): NonNullable<MailAdapters["agentMail"]> {
   return {
+    mode: "direct",
     domain: deps.domain,
     secret: deps.secret,
     sends: deps.email.delivers,
@@ -271,9 +281,11 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
               messageIdHeader: original.messageIdHeader ?? undefined,
               references: original.references,
             });
+            // A long thread's References trimmed as RFC 5322 allows: its first id and the latest that fit.
+            const references = trimReferences((thread.references ?? []).join(" "));
             headers = {
               ...(thread.inReplyTo ? { "In-Reply-To": thread.inReplyTo } : {}),
-              ...(thread.references?.length ? { References: thread.references.join(" ") } : {}),
+              ...(references ? { References: references } : {}),
             };
           }
           if (mail.forwardOf) {
@@ -286,8 +298,14 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
                 attachments = [];
                 for (const a of original.attachments) {
                   const file = await inboundAttachment(raw.body, a.index);
+                  // Its name and type as any sender takes them: a quote or slash in the name, or a type's
+                  // parameters, never keep a forwarded file from going out.
                   if (file)
-                    attachments.push({ filename: file.filename, contentType: file.contentType, content: file.data });
+                    attachments.push({
+                      filename: mailAttachmentFilename(file.filename),
+                      contentType: mailAttachmentType(file.contentType),
+                      content: file.data,
+                    });
                 }
               }
             }
@@ -347,7 +365,8 @@ export type AgentMailReceipt =
 /**
  * `POST /api/webhooks/agent-mail`: one message from the Email Worker. The signature is checked first
  * (`AgentMailSignatureError`); then it is kept once per delivery, and every routine watching the mailbox is handed it,
- * which is how the agent learns a message arrived (a burst joins one run, `ingestMail`).
+ * which is how the agent learns a message arrived (a burst joins one run, `ingestMail`). A server whose mailboxes are
+ * on DougBot's mail relay takes no Worker's message: its mail comes from the relay (`storeAgentMailMessage`).
  */
 export async function receiveAgentMail(
   deps: { db: Database; mail?: MailAdapters | null; now?: () => Date },
@@ -355,10 +374,25 @@ export async function receiveAgentMail(
   body: Uint8Array,
 ): Promise<AgentMailReceipt> {
   const agentMail = deps.mail?.agentMail;
-  if (!agentMail) throw new NotFoundError("Agent mailboxes are off");
+  if (!agentMail || agentMail.mode === "relay" || !agentMail.secret) throw new NotFoundError("Agent mailboxes are off");
   const now = deps.now?.() ?? new Date();
   const { delivery, to } = verifyAgentMail(agentMail.secret, headers, body, now);
-  const { db } = deps;
+  return storeAgentMailMessage({ db: deps.db, blobs: agentMail.blobs, now: () => now }, { to, delivery, body });
+}
+
+/**
+ * One raw message for an address of this server, whether the Worker posted it (`receiveAgentMail`) or this server took
+ * it from DougBot's mail relay: kept once per delivery, its raw source in the blob store, and handed to every routine
+ * watching the mailbox. `unknown`: no mailbox here has the address.
+ */
+export async function storeAgentMailMessage(
+  deps: { db: Database; blobs: BlobStore; now?: () => Date },
+  input: { to: string; delivery: string; body: Uint8Array },
+): Promise<AgentMailReceipt> {
+  const { db, blobs } = deps;
+  const now = deps.now?.() ?? new Date();
+  const { delivery, body } = input;
+  const to = input.to.trim().toLowerCase();
   const [account] = await db
     .select()
     .from(mailAccounts)
@@ -379,7 +413,7 @@ export async function receiveAgentMail(
   const parsed = await parseInboundMail(body, now);
   const id = Bun.randomUUIDv7();
   const rawKey = agentMailRawKey(account.orgId, account.id, id);
-  await agentMail.blobs.put(rawKey, body, { contentType: "message/rfc822" });
+  await blobs.put(rawKey, body, { contentType: "message/rfc822" });
   const [row] = await db
     .insert(agentMailMessages)
     .values({
@@ -408,7 +442,7 @@ export async function receiveAgentMail(
     .returning();
   if (!row) {
     // Another replica took the same delivery between the read and the write.
-    await agentMail.blobs.delete(rawKey).catch(() => {});
+    await blobs.delete(rawKey).catch(() => {});
     const [other] = await db
       .select({ id: agentMailMessages.id })
       .from(agentMailMessages)
@@ -433,6 +467,62 @@ export async function receiveAgentMail(
   const forwarded = { ...summaryOf(row), snippet: forwardedText(row) };
   for (const w of watches) if ((await ingestMail({ db, now: () => now }, w.id, [forwarded])).fired) fired++;
   return { outcome: "stored", messageId: row.id, fired };
+}
+
+/** Whether any agent on this server has a mailbox: without one, nothing is asked of DougBot's mail relay. */
+export async function hasAgentMailboxes(db: Database): Promise<boolean> {
+  const [row] = await db
+    .select({ id: mailAccounts.id })
+    .from(mailAccounts)
+    .where(and(eq(mailAccounts.via, AGENT_MAIL_VIA), isNull(mailAccounts.revokedAt)))
+    .limit(1);
+  return Boolean(row);
+}
+
+// ── One name, one owner, on this server and DougBot's mail relay ────────────
+
+/**
+ * Runs `fn` in a transaction holding the advisory lock of one name (a workspace part, an address): the check and the
+ * write of a workspace here and of an installation on the mail relay take the same lock, so two can never both find a
+ * name free and both take it (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11).
+ */
+export function withMailNameLock<T>(db: Database, name: string, fn: (tx: Executor) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-mail-name:${name}`}))`);
+    return fn(tx);
+  });
+}
+
+/** Whether a workspace part is held: by a workspace of this server, or by an installation on its mail relay. */
+export async function agentMailPartTaken(db: Executor, part: string): Promise<boolean> {
+  const [local] = await db
+    .select({ orgId: organizationSettings.orgId })
+    .from(organizationSettings)
+    .where(eq(organizationSettings.agentMailName, part))
+    .limit(1);
+  if (local) return true;
+  const [remote] = await db
+    .select({ id: agentMailRelayWorkspaces.id })
+    .from(agentMailRelayWorkspaces)
+    .where(eq(agentMailRelayWorkspaces.workspacePart, part))
+    .limit(1);
+  return Boolean(remote);
+}
+
+/** Whether an address is held: by a mailbox of this server, or by an installation on its mail relay. */
+export async function agentMailAddressTaken(db: Executor, address: string): Promise<boolean> {
+  const [local] = await db
+    .select({ id: mailAccounts.id })
+    .from(mailAccounts)
+    .where(and(eq(mailAccounts.via, AGENT_MAIL_VIA), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)))
+    .limit(1);
+  if (local) return true;
+  const [remote] = await db
+    .select({ id: agentMailRelayAddresses.id })
+    .from(agentMailRelayAddresses)
+    .where(and(eq(agentMailRelayAddresses.address, address), isNull(agentMailRelayAddresses.revokedAt)))
+    .limit(1);
+  return Boolean(remote);
 }
 
 // ── The agent's mailbox, for people ─────────────────────────────────────────
@@ -475,28 +565,61 @@ async function workspaceMailName(db: Database, orgId: string, make: boolean): Pr
   const base = agentMailNameFrom(org?.name ?? "") ?? `w${orgId.replace(/-/g, "").slice(0, 6)}`;
   for (let n = 1; n <= 50; n++) {
     const candidate = n === 1 ? base : `${base}${n}`;
-    const [taken] = await db
-      .select({ orgId: organizationSettings.orgId })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.agentMailName, candidate));
-    if (taken) continue;
+    // Another workspace here, or an installation on this server's mail relay (addendum 2026-12-11), has it.
+    if (await agentMailPartTaken(db, candidate)) continue;
     if (!make) return candidate;
     try {
-      const [row] = await db
-        .insert(organizationSettings)
-        .values({ orgId, agentMailName: candidate })
-        .onConflictDoUpdate({
-          target: organizationSettings.orgId,
-          set: { agentMailName: sql`coalesce(${organizationSettings.agentMailName}, ${candidate})` },
-        })
-        .returning({ name: organizationSettings.agentMailName });
-      if (row?.name) return row.name;
+      const name = await withMailNameLock(db, `part:${candidate}`, async (tx) => {
+        if (await agentMailPartTaken(tx, candidate)) return null;
+        const [row] = await tx
+          .insert(organizationSettings)
+          .values({ orgId, agentMailName: candidate })
+          .onConflictDoUpdate({
+            target: organizationSettings.orgId,
+            set: { agentMailName: sql`coalesce(${organizationSettings.agentMailName}, ${candidate})` },
+          })
+          .returning({ name: organizationSettings.agentMailName });
+        return row?.name ?? null;
+      });
+      if (name) return name;
     } catch (error) {
       // Another workspace took the same part at the same moment: the next one.
-      if (!String((error as { code?: string }).code ?? error).includes("23505")) throw error;
+      if (!isUniqueViolation(error)) throw error;
     }
   }
   return `${base}${Bun.randomUUIDv7().slice(-6)}`;
+}
+
+/**
+ * The workspace's part on DougBot's mail relay (addendum 2026-12-11): the relay holds every installation's parts and
+ * its own workspaces', so it is the one that says. The part kept here is asked for first, and what the relay gives is
+ * kept here once reserved (`make`). Showing it only (`make: false`): the part kept here, else what the relay would give.
+ */
+async function relayWorkspacePart(db: Database, on: AgentMailAdapter, orgId: string, make: boolean): Promise<string> {
+  const [kept] = await db
+    .select({ name: organizationSettings.agentMailName })
+    .from(organizationSettings)
+    .where(eq(organizationSettings.orgId, orgId));
+  if (!make && kept?.name) return kept.name;
+  const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
+  const part = await (on.claimWorkspace as NonNullable<AgentMailAdapter["claimWorkspace"]>)(orgId, {
+    name: org?.name ?? "",
+    preferred: kept?.name ?? null,
+    make,
+  });
+  if (make && part !== kept?.name) {
+    try {
+      await db
+        .insert(organizationSettings)
+        .values({ orgId, agentMailName: part })
+        .onConflictDoUpdate({ target: organizationSettings.orgId, set: { agentMailName: part } });
+    } catch (error) {
+      // Kept here by another of this server's workspaces from before the relay: the relay says it is this one's.
+      if (!isUniqueViolation(error)) throw error;
+      throw new ConflictError("That address is taken", "agent_mail.address_taken");
+    }
+  }
+  return part;
 }
 
 export interface AgentMailboxView {
@@ -535,14 +658,18 @@ async function mailboxRow(db: Database, orgId: string, agentId: string) {
   return row ?? null;
 }
 
-async function addressFree(db: Database, address: string) {
-  const [taken] = await db
+async function addressFree(db: Executor, address: string) {
+  return !(await agentMailAddressTaken(db, address));
+}
+
+/** Whether an agent's mailbox on this server has the address now (not revoked). */
+async function addressHeldHere(db: Executor, address: string) {
+  const [row] = await db
     .select({ id: mailAccounts.id })
     .from(mailAccounts)
-    .where(
-      and(eq(mailAccounts.via, AGENT_MAIL_VIA), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)),
-    );
-  return !taken;
+    .where(and(eq(mailAccounts.via, AGENT_MAIL_VIA), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)))
+    .limit(1);
+  return Boolean(row);
 }
 
 /** The agent's handle with the workspace's part, numbered when the workspace already has it. */
@@ -580,10 +707,21 @@ export async function agentMailboxView(
   const { agent } = await requireAgentManager(deps.db, actorId, orgId, agentId);
   const on = agentMailOf(deps);
   const row = await mailboxRow(deps.db, orgId, agentId);
-  if (!on) return { available: false, domain: null, sends: false, suggested: null, workspacePart: null, mailbox: null };
+  const off = { available: false, domain: null, sends: false, suggested: null, workspacePart: null, mailbox: null };
+  if (!on) return off;
+  // On DougBot's mail relay, until it has answered once (registered, its domain read): off for now, never an error.
+  if (on.ready && !(await on.ready())) return off;
   if (!row) {
     const [a] = await deps.db.select({ handle: agents.handle }).from(agents).where(eq(agents.id, agent.id));
-    const workspace = await workspaceMailName(deps.db, orgId, false);
+    let workspace: string;
+    try {
+      workspace = on.claimWorkspace
+        ? await relayWorkspacePart(deps.db, on, orgId, false)
+        : await workspaceMailName(deps.db, orgId, false);
+    } catch (error) {
+      if (error instanceof AgentMailRelayUnreachableError) return off;
+      throw error;
+    }
     return {
       available: true,
       domain: on.domain,
@@ -661,12 +799,16 @@ export async function createAgentMailbox(
   if (!on) throw new NotFoundError("Agent mailboxes are off on this server", "agent_mail.off");
   if (await mailboxRow(deps.db, orgId, agentId))
     throw new ConflictError("This agent has a mailbox already", "agent_mail.exists");
+  // On DougBot's mail relay, the relay must have answered once: its domain is the addresses'.
+  if (on.ready && !(await on.ready())) throw new AgentMailRelayUnreachableError("no answer yet");
   const [a] = await deps.db
     .select({ handle: agents.handle, name: agents.name })
     .from(agents)
     .where(eq(agents.id, agent.id));
   // The person names only the agent's part; the workspace's always follows it (`rosa.acme@…`).
-  const workspace = await workspaceMailName(deps.db, orgId, true);
+  const workspace = on.claimWorkspace
+    ? await relayWorkspacePart(deps.db, on, orgId, true)
+    : await workspaceMailName(deps.db, orgId, true);
   let address: string;
   if (input.local?.trim()) {
     const local = agentMailAgentPart(input.local);
@@ -681,27 +823,39 @@ export async function createAgentMailbox(
   } else {
     address = await suggestAddress(deps.db, on.domain, workspace, a?.handle ?? "agent");
   }
+  // On the relay, the address is taken there first: another installation may hold it. Only this request's own claim
+  // (`created`) is ever let go below: a double click's twin request may have taken it for the mailbox that stands.
+  const claimed = on.claimAddress ? await on.claimAddress(orgId, address) : null;
+  const taken = () => new ConflictError("That address is taken", "agent_mail.address_taken", { address });
   let accountId: string;
   try {
-    const [row] = await deps.db
-      .insert(mailAccounts)
-      .values({
-        orgId,
-        provider: AGENT_MAIL_VIA,
-        via: AGENT_MAIL_VIA,
-        address,
-        label: a?.name ?? "",
-        status: "active",
-        agentId,
-        createdByUserId: actorId,
-      })
-      .returning({ id: mailAccounts.id });
+    // Under the address's lock, checked again against this server's mail relay too (addendum 2026-12-11).
+    const row = await withMailNameLock(deps.db, `address:${address}`, async (tx) => {
+      if (!on.claimAddress && !(await addressFree(tx, address))) throw taken();
+      const [made] = await tx
+        .insert(mailAccounts)
+        .values({
+          orgId,
+          provider: AGENT_MAIL_VIA,
+          via: AGENT_MAIL_VIA,
+          address,
+          label: a?.name ?? "",
+          status: "active",
+          agentId,
+          createdByUserId: actorId,
+        })
+        .returning({ id: mailAccounts.id });
+      return made;
+    });
     if (!row) throw new Error("mailbox insert returned nothing");
     accountId = row.id;
   } catch (error) {
+    // Not kept here: the address this request took goes back at the relay, so nobody holds it for nothing, unless a
+    // mailbox here has it now (the request at the same moment that won).
+    if (on.releaseAddress && claimed?.created && !(await addressHeldHere(deps.db, address).catch(() => true)))
+      await on.releaseAddress(address).catch(() => {});
     // The address or the agent's one mailbox, taken by a request at the same moment.
-    if (String((error as { code?: string }).code ?? error).includes("23505"))
-      throw new ConflictError("That address is taken", "agent_mail.address_taken", { address });
+    if (isUniqueViolation(error)) throw taken();
     throw error;
   }
   await setAgentMail(deps.db, actorId, orgId, agentId, accountId, {
@@ -746,6 +900,7 @@ export async function removeAgentMailbox(
   await requireAgentManager(deps.db, actorId, orgId, agentId);
   const row = await mailboxRow(deps.db, orgId, agentId);
   if (!row) return;
+  const on = agentMailOf(deps);
   const watching = await deps.db
     .select({ id: mailWatches.routineId })
     .from(mailWatches)
@@ -755,7 +910,7 @@ export async function removeAgentMailbox(
     .select({ key: agentMailMessages.rawKey })
     .from(agentMailMessages)
     .where(eq(agentMailMessages.accountId, row.id));
-  const blobs = agentMailOf(deps)?.blobs;
+  const blobs = on?.blobs;
   await deps.db.transaction(async (tx) => {
     await tx.delete(agentMailMessages).where(eq(agentMailMessages.accountId, row.id));
     await tx.delete(agentScopes).where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.connectionId, row.id)));
@@ -773,6 +928,8 @@ export async function removeAgentMailbox(
   });
   caches.scopes.delete(`${orgId}:${agentId}`);
   if (blobs) for (const k of kept) if (k.key) await blobs.delete(k.key).catch(() => {});
+  // Free again everywhere: on DougBot's mail relay, at once when it answers, else at the next reconcile.
+  if (on?.releaseAddress) await on.releaseAddress(row.address).catch(() => {});
 }
 
 /** One message as the app shows it. */

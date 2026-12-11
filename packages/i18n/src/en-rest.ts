@@ -614,6 +614,8 @@ export const enRest = {
       "web-search": { name: "Web search", line: "searches and pictures from the web" },
       "web-scrape": { name: "Page reading", line: "pages a plain read can't open" },
       places: { name: "Places", line: "addresses and businesses on the map" },
+      "gemini-live": { name: "Gemini Live", line: "Google's voice on calls" },
+      "phone-call": { name: "Phone calls", line: "the Doug calling people's phones" },
       other: { name: "Others", line: "other uses of the wallet" },
     },
     packs: {
@@ -12862,6 +12864,7 @@ export const enRest = {
       geminiOwn: "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget.",
       geminiPlatform:
         "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget.",
+      geminiWallet: "Google's voice through DougBot, paid in credits from the Doug Wallet.",
       geminiNoKey: "Gemini Live needs a Gemini key. Add one, or pick another voice.",
       geminiAddKey: "Add a Gemini key",
       geminiPhone:
@@ -17120,6 +17123,8 @@ export const enRest = {
       none: "This agent has no mailbox.",
       messageNotFound: "This email isn't here anymore.",
       attachmentNotFound: "This attachment isn't here anymore.",
+      addressLimit: "No more agent addresses can be made here for now.",
+      relayBlocked: "DougBot's mail service isn't taking new addresses from here right now.",
     },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",
@@ -19631,6 +19636,61 @@ export const enRest = {
       work: "People you work with",
       workText: "Switch to a team workspace first: groups, people and roles come into sight.",
       workLocked: "Only whoever manages this workspace can switch it to a team's.",
+    },
+  },
+  /** Usage by run (ADR 0063 addendum 2026-12-11): Usage › By run, its CSV and a run's steps. */
+  runUsage: {
+    tab: "By run",
+    title: "Usage by run",
+    about:
+      "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output.",
+    sub: "Runs: {{runs}} · Tokens: {{tokens}}",
+    export: "Export CSV",
+    periodLabel: "Period",
+    period: {
+      today: "Today",
+      last7: "Last 7 days",
+      month: "This month",
+      lastMonth: "Last month",
+    },
+    agentLabel: "Agent",
+    agentAll: "Agent: all",
+    groupLabel: "Group by",
+    group: {
+      run: "Run",
+      task: "Task",
+      agent: "Agent",
+    },
+    columns: {
+      when: "When",
+      runs: "Runs",
+      input: "New input",
+      output: "Output",
+      cacheRead: "Cache read",
+      cacheWrite: "Cache written",
+      total: "Total",
+      cost: "Cost",
+    },
+    place: {
+      dm: "Direct message",
+      hidden: "A conversation you don't see",
+      noTask: "No task",
+    },
+    agents: "Agents: {{n}}",
+    truncated: "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest.",
+    emptyTitle: "No runs in this period",
+    empty: "When an agent works, each run shows here with its tokens.",
+    steps: {
+      title: "Run",
+      calls: "Model calls: {{n}}",
+      noCalls: "No model call with tokens.",
+      tools: "Tools: {{n}}",
+      noTools: "No tool called.",
+      tool: "Tool",
+      toolCalls: "Calls",
+      images: "Images",
+      resultChars: "Characters back",
+      errors: "Failed: {{n}}",
     },
   },
   /** Usage per person (ADR 0141): Budget and usage › People, a person's month, Limits, Your usage and the at-limit card. */

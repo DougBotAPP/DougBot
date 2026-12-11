@@ -222,6 +222,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const qs = new URLSearchParams(Object.entries(period).filter((e): e is [string, string] => !!e[1]));
         return `${base}${org(orgId)}/usage/people.csv${qs.size ? `?${qs}` : ""}`;
       },
+      usageRunsCsvUrl: (orgId, query) => {
+        const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1]));
+        return `${base}${org(orgId)}/usage/runs/export?${qs}`;
+      },
       auditExportUrl: (orgId, query = {}) => {
         const qs = new URLSearchParams();
         const put = (k: string, v: string | undefined) => {

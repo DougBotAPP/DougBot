@@ -327,6 +327,9 @@ export async function createTestServer(
         voice: engine.voice,
         house: engine.house,
         wallet: engine.wallet,
+        // As `start.ts` hands them: the wallet relay's service routers (Jev, the voices, the AI, speech, the web,
+        // the phone line, GIFs, the audio bank) get what each needs, so a relay here serves what DougBot's does.
+        walletRelayServices: engine.walletRelayServices,
         ...(options.walletRelayTransport ? { walletRelayTransport: options.walletRelayTransport } : {}),
         fixedIp: engine.fixedIp,
         videoReviews: engine.videoReviews,

@@ -72,7 +72,15 @@ function tokensText(view: AgentPlanUsageView) {
         : api > 0
           ? " (all through the API)"
           : "";
-  return `Tokens this month (UTC): ${view.tokens.toLocaleString("en-US")}${split}.`;
+  const n = (x: number) => x.toLocaleString("en-US");
+  const cached = view.cache.cacheReadTokens + view.cache.cacheWriteTokens;
+  // Two counts, said apart: everything sent and received, the cache included, and what the usage caps count (fresh
+  // input and output), the agent's page's "Este mês" line. Quoting one as the other reads as a 10× discrepancy.
+  const kinds =
+    cached > 0
+      ? ` Of them, ${n(view.cache.cacheReadTokens)} read from the prompt cache and ${n(view.cache.cacheWriteTokens)} written to it; fresh input and output, what the usage caps and the agent's page count: ${n(Math.max(0, view.tokens - cached))}.`
+      : "";
+  return `Tokens this month (UTC), the prompt cache included: ${n(view.tokens)}${split}.${kinds}`;
 }
 
 function budgetText(api: ApiAgentUsage, zone: string, now: Date) {

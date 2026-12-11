@@ -2438,6 +2438,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "이 워크스페이스의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
       "geminiPlatform": "설치본 자체의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiWallet": "DougBot을 통한 Google 음성입니다. Doug Wallet의 크레딧으로 결제됩니다.",
       "geminiNoKey": "Gemini Live에는 Gemini 키가 필요합니다. 키를 추가하거나 다른 음성을 고르세요.",
       "geminiAddKey": "Gemini 키 추가",
       "geminiPhone": "Gemini Live는 웹과 데스크톱 앱에서 통화합니다. 휴대폰에서는 키가 있으면 GPT-Live로 통화합니다.",
@@ -5047,6 +5048,14 @@
       "places": {
         "name": "장소",
         "line": "지도 위의 주소와 매장"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "통화에서 쓰는 Google의 음성"
+      },
+      "phone-call": {
+        "name": "전화 통화",
+        "line": "Doug가 사람들의 전화로 겁니다"
       },
       "other": {
         "name": "기타",
@@ -18736,7 +18745,9 @@
       "addressTaken": "이미 사용 중인 주소입니다. 다른 주소를 시도하세요.",
       "none": "이 에이전트에는 메일함이 없습니다.",
       "messageNotFound": "이 이메일은 더 이상 없습니다.",
-      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다."
+      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다.",
+      "addressLimit": "지금은 여기서 에이전트 주소를 더 만들 수 없습니다.",
+      "relayBlocked": "DougBot 메일 서비스가 지금은 여기서 새 주소를 받지 않습니다."
     },
     "bugReport": {
       "inviteInvalid": "이 초대 링크는 더 이상 사용할 수 없어요. 새 링크를 요청해 주세요.",
@@ -27754,5 +27765,58 @@
     "linksFrom": "{{workspace}}에서",
     "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
     "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
+  },
+  "runUsage": {
+    "tab": "실행별",
+    "title": "실행별 사용량",
+    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
+    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
+    "export": "CSV 내보내기",
+    "periodLabel": "기간",
+    "period": {
+      "today": "오늘",
+      "last7": "최근 7일",
+      "month": "이번 달",
+      "lastMonth": "지난달"
+    },
+    "agentLabel": "에이전트",
+    "agentAll": "에이전트: 전체",
+    "groupLabel": "묶는 기준",
+    "group": {
+      "run": "실행",
+      "task": "작업",
+      "agent": "에이전트"
+    },
+    "columns": {
+      "when": "시간",
+      "runs": "실행 수",
+      "input": "새 입력",
+      "output": "출력",
+      "cacheRead": "캐시 읽기",
+      "cacheWrite": "캐시 쓰기",
+      "total": "합계",
+      "cost": "비용"
+    },
+    "place": {
+      "dm": "다이렉트 메시지",
+      "hidden": "볼 수 없는 대화",
+      "noTask": "작업 없음"
+    },
+    "agents": "에이전트: {{n}}",
+    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
+    "emptyTitle": "이 기간에 실행이 없습니다",
+    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
+    "steps": {
+      "title": "실행",
+      "calls": "모델 호출: {{n}}",
+      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
+      "tools": "도구: {{n}}",
+      "noTools": "호출한 도구가 없습니다.",
+      "tool": "도구",
+      "toolCalls": "호출",
+      "images": "이미지",
+      "resultChars": "돌려받은 글자 수",
+      "errors": "실패: {{n}}"
+    }
   }
 }

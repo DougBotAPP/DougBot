@@ -9634,6 +9634,58 @@ export interface UsageSummary {
   models: UsageModelShare[];
 }
 
+/** One agent run and what its model calls used, the four kinds of token apart (`GET …/usage/runs`, ADR 0063). */
+export interface RunUsage {
+  runId: string;
+  agentId: string;
+  agentName: string;
+  agentHandle: string;
+  status: string;
+  background: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+  /** Null: the reader may not see where it ran (only its numbers). */
+  place: { channelId: string; kind: string; name: string | null } | null;
+  /** The task it worked on, when the reader sees it. */
+  task: { id: string; number: number; title: string } | null;
+  /** The reader sees only its agent, its time and its numbers. */
+  hidden: boolean;
+  toolCalls: number;
+  usage: UsageSummary;
+}
+
+export interface RunUsageList {
+  from: string;
+  to: string;
+  /** More runs matched than asked for: the newest are listed. */
+  truncated: boolean;
+  /** Amounts are shown to this reader. */
+  money: boolean;
+  runs: RunUsage[];
+}
+
+/** One run's steps (`GET …/usage/runs/{runId}`): each model call's tokens and each tool it called. */
+export interface RunUsageDetail {
+  run: RunUsage;
+  calls: {
+    at: string;
+    turn: number | null;
+    model: string | null;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+  }[];
+  tools: { name: string; calls: number; errors: number; images: number; resultChars: number }[];
+}
+
+/** A period and an agent of the runs' usage. */
+export interface RunUsageQuery {
+  from: string;
+  to: string;
+  agentId?: string;
+}
+
 /** One bot in a conversation and what it used over the last seven days, all its conversations (`GET …/usage/bots`). */
 export interface BotUsage {
   agentId: string;
@@ -11489,7 +11541,7 @@ export interface LiveVoice {
    * Gemini Live where the server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on, the
    * workspace's Gemini key, the server's, or none. Null or absent: not offered here.
    */
-  gemini?: { paidBy: "own" | "platform" | "none" } | null;
+  gemini?: { paidBy: "own" | "platform" | "wallet" | "none" } | null;
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;

@@ -668,6 +668,8 @@ export const ptBRRest = {
       "web-search": { name: "Busca na web", line: "pesquisas e imagens da web" },
       "web-scrape": { name: "Leitura de páginas", line: "páginas que uma leitura simples não abre" },
       places: { name: "Lugares", line: "endereços e estabelecimentos no mapa" },
+      "gemini-live": { name: "Gemini Live", line: "a voz do Google nas chamadas" },
+      "phone-call": { name: "Ligações telefônicas", line: "o Doug ligando para o telefone das pessoas" },
       other: { name: "Outros", line: "outros usos da carteira" },
     },
     packs: {
@@ -12890,6 +12892,7 @@ export const ptBRRest = {
       geminiOwn: "A voz do Google, com a chave Gemini deste workspace. Cobrada por token no orçamento de cada agente.",
       geminiPlatform:
         "A voz do Google, com a chave Gemini da própria instalação. Cobrada por token no orçamento de cada agente.",
+      geminiWallet: "A voz do Google pelo DougBot, paga em créditos da Doug Wallet.",
       geminiNoKey: "O Gemini Live precisa de uma chave Gemini. Adicione uma ou escolha outra voz.",
       geminiAddKey: "Adicionar chave Gemini",
       geminiPhone:
@@ -17101,6 +17104,8 @@ export const ptBRRest = {
       none: "Este agente não tem caixa de e-mail.",
       messageNotFound: "Este e-mail não está mais aqui.",
       attachmentNotFound: "Este anexo não está mais aqui.",
+      addressLimit: "Não dá para criar mais endereços de agente aqui por enquanto.",
+      relayBlocked: "O serviço de e-mail do DougBot não está aceitando novos endereços daqui agora.",
     },
     bugReport: {
       inviteInvalid: "Este convite não vale mais. Peça um novo.",
@@ -19515,6 +19520,61 @@ export const ptBRRest = {
       work: "Pessoas com quem você trabalha",
       workText: "Mude antes para um workspace de time: canais, pessoas e cargos aparecem.",
       workLocked: "Só quem gerencia este workspace pode mudá-lo para time.",
+    },
+  },
+  /** Usage by run (ADR 0063 addendum 2026-12-11): Uso › Por execução, its CSV and a run's steps. */
+  runUsage: {
+    tab: "Por execução",
+    title: "Uso por execução",
+    about:
+      "Cada trabalho de um agente, com os tokens por tipo: entrada nova, saída, lidos do cache e gravados no cache. Os tetos de uso contam só entrada nova e saída.",
+    sub: "Execuções: {{runs}} · Tokens: {{tokens}}",
+    export: "Exportar CSV",
+    periodLabel: "Período",
+    period: {
+      today: "Hoje",
+      last7: "Últimos 7 dias",
+      month: "Este mês",
+      lastMonth: "Mês passado",
+    },
+    agentLabel: "Agente",
+    agentAll: "Agente: todos",
+    groupLabel: "Agrupar por",
+    group: {
+      run: "Execução",
+      task: "Tarefa",
+      agent: "Agente",
+    },
+    columns: {
+      when: "Quando",
+      runs: "Execuções",
+      input: "Entrada nova",
+      output: "Saída",
+      cacheRead: "Cache lido",
+      cacheWrite: "Cache gravado",
+      total: "Total",
+      cost: "Custo",
+    },
+    place: {
+      dm: "Conversa direta",
+      hidden: "Uma conversa que você não vê",
+      noTask: "Sem tarefa",
+    },
+    agents: "Agentes: {{n}}",
+    truncated: "Mostrando as {{n}} execuções mais recentes. Escolha um período menor ou um agente para ver o resto.",
+    emptyTitle: "Nenhuma execução neste período",
+    empty: "Quando um agente trabalha, cada execução aparece aqui com os tokens dela.",
+    steps: {
+      title: "Execução",
+      calls: "Chamadas ao modelo: {{n}}",
+      noCalls: "Nenhuma chamada ao modelo com tokens.",
+      tools: "Ferramentas: {{n}}",
+      noTools: "Nenhuma ferramenta chamada.",
+      tool: "Ferramenta",
+      toolCalls: "Chamadas",
+      images: "Imagens",
+      resultChars: "Caracteres de volta",
+      errors: "Falhas: {{n}}",
     },
   },
   /** Usage per person (ADR 0141): Orçamento e uso › Pessoas, a person's month, Limites, Seu uso and the at-limit card. */

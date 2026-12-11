@@ -1567,7 +1567,7 @@ function addInputFromDef(name: string, toEngines: CliMcpEngine[], def: ServerDef
   if (def.bearerTokenEnvVar || (def.envHttpHeaders && Object.keys(def.envHttpHeaders).length > 0)) {
     throw new RunnerError(
       "bad_request",
-      "This Codex server reads headers from environment variables; copy it with explicit headers instead.",
+      "This Codex server reads headers from environment variables. Copy it with explicit headers instead.",
     );
   }
   return validateAddInput({

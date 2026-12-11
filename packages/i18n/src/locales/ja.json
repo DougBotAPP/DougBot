@@ -2438,6 +2438,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Googleの音声を、このワークスペースのGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
       "geminiPlatform": "Googleの音声を、インストール先のGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiWallet": "DougBot経由のGoogleの音声です。Doug Walletのクレジットで支払われます。",
       "geminiNoKey": "Gemini LiveにはGeminiキーが必要です。キーを追加するか、別の音声を選んでください。",
       "geminiAddKey": "Geminiキーを追加",
       "geminiPhone": "Gemini Liveはウェブとデスクトップアプリから通話できます。スマートフォンからは、キーがあればGPT-Liveで通話します。",
@@ -5052,6 +5053,14 @@
       "places": {
         "name": "場所",
         "line": "地図上の住所とお店"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "通話での Google の音声"
+      },
+      "phone-call": {
+        "name": "電話",
+        "line": "Doug が人の電話にかけます"
       },
       "other": {
         "name": "その他",
@@ -18742,7 +18751,9 @@
       "addressTaken": "このアドレスはすでに使われています。別のものを試してください。",
       "none": "このエージェントにはメールボックスがありません。",
       "messageNotFound": "このメールはもうありません。",
-      "attachmentNotFound": "この添付ファイルはもうありません。"
+      "attachmentNotFound": "この添付ファイルはもうありません。",
+      "addressLimit": "ここでは今のところ、これ以上エージェントのアドレスを作成できません。",
+      "relayBlocked": "DougBot のメールサービスは現在、ここからの新しいアドレスを受け付けていません。"
     },
     "bugReport": {
       "inviteInvalid": "この招待リンクはもう使えません。新しいリンクを依頼してください。",
@@ -27762,5 +27773,58 @@
     "linksFrom": "{{workspace}} から",
     "linksFailed": "変更できませんでした。もう一度お試しください。",
     "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
+  },
+  "runUsage": {
+    "tab": "実行ごと",
+    "title": "実行ごとの使用量",
+    "about": "エージェントの作業ごとに、種類別のトークンを表示します: 新しい入力、出力、キャッシュからの読み取り、キャッシュへの書き込み。使用上限が数えるのは新しい入力と出力だけです。",
+    "sub": "実行: {{runs}} · トークン: {{tokens}}",
+    "export": "CSVを書き出す",
+    "periodLabel": "期間",
+    "period": {
+      "today": "今日",
+      "last7": "過去7日間",
+      "month": "今月",
+      "lastMonth": "先月"
+    },
+    "agentLabel": "エージェント",
+    "agentAll": "エージェント: すべて",
+    "groupLabel": "グループ化",
+    "group": {
+      "run": "実行",
+      "task": "タスク",
+      "agent": "エージェント"
+    },
+    "columns": {
+      "when": "日時",
+      "runs": "実行数",
+      "input": "新しい入力",
+      "output": "出力",
+      "cacheRead": "キャッシュ読み取り",
+      "cacheWrite": "キャッシュ書き込み",
+      "total": "合計",
+      "cost": "費用"
+    },
+    "place": {
+      "dm": "ダイレクトメッセージ",
+      "hidden": "あなたが見られない会話",
+      "noTask": "タスクなし"
+    },
+    "agents": "エージェント: {{n}}",
+    "truncated": "最新の{{n}}件の実行を表示しています。残りを見るには、期間を短くするかエージェントを1つ選んでください。",
+    "emptyTitle": "この期間の実行はありません",
+    "empty": "エージェントが作業すると、実行ごとにトークンとともにここに表示されます。",
+    "steps": {
+      "title": "実行",
+      "calls": "モデル呼び出し: {{n}}",
+      "noCalls": "トークンのあるモデル呼び出しはありません。",
+      "tools": "ツール: {{n}}",
+      "noTools": "呼び出したツールはありません。",
+      "tool": "ツール",
+      "toolCalls": "呼び出し",
+      "images": "画像",
+      "resultChars": "返った文字数",
+      "errors": "失敗: {{n}}"
+    }
   }
 }

@@ -2452,6 +2452,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Google 的语音，使用此工作区的 Gemini 密钥。按 token 计入每个智能体的预算。",
       "geminiPlatform": "Google 的语音，使用本次安装自己的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiWallet": "通过 DougBot 使用 Google 的语音，用 Doug Wallet 的额度支付。",
       "geminiNoKey": "Gemini Live 需要 Gemini 密钥。请添加一个，或选择其他语音。",
       "geminiAddKey": "添加 Gemini 密钥",
       "geminiPhone": "Gemini Live 可在网页和桌面应用中通话。在手机上，有对应密钥时通话使用 GPT-Live。",
@@ -5114,6 +5115,14 @@
       "places": {
         "name": "地点",
         "line": "地图上的地址和商家"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "通话中的 Google 语音"
+      },
+      "phone-call": {
+        "name": "电话呼叫",
+        "line": "Doug 拨打人们的电话"
       },
       "other": {
         "name": "其他",
@@ -18856,7 +18865,9 @@
       "addressTaken": "这个地址已被占用。请换一个。",
       "none": "这个智能体没有邮箱。",
       "messageNotFound": "这封邮件已经不在了。",
-      "attachmentNotFound": "这个附件已经不在了。"
+      "attachmentNotFound": "这个附件已经不在了。",
+      "addressLimit": "目前无法在此创建更多智能体地址。",
+      "relayBlocked": "DougBot 的邮件服务目前不接受来自这里的新地址。"
     },
     "bugReport": {
       "inviteInvalid": "此邀请链接已失效，请重新索取一个。",
@@ -27948,5 +27959,58 @@
     "linksFrom": "来自 {{workspace}}",
     "linksFailed": "无法更改。请再试一次。",
     "sameWorkspace": "这台电脑已经在这个工作区里了。"
+  },
+  "runUsage": {
+    "tab": "按运行",
+    "title": "按运行查看用量",
+    "about": "智能体的每项工作，按类型列出 token：新输入、输出、从缓存读取和写入缓存。用量上限只计算新输入和输出。",
+    "sub": "运行: {{runs}} · Token: {{tokens}}",
+    "export": "导出 CSV",
+    "periodLabel": "时间段",
+    "period": {
+      "today": "今天",
+      "last7": "最近 7 天",
+      "month": "本月",
+      "lastMonth": "上月"
+    },
+    "agentLabel": "智能体",
+    "agentAll": "智能体:全部",
+    "groupLabel": "分组方式",
+    "group": {
+      "run": "运行",
+      "task": "任务",
+      "agent": "智能体"
+    },
+    "columns": {
+      "when": "时间",
+      "runs": "运行次数",
+      "input": "新输入",
+      "output": "输出",
+      "cacheRead": "缓存读取",
+      "cacheWrite": "缓存写入",
+      "total": "合计",
+      "cost": "费用"
+    },
+    "place": {
+      "dm": "私信",
+      "hidden": "你看不到的对话",
+      "noTask": "无任务"
+    },
+    "agents": "智能体: {{n}}",
+    "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
+    "emptyTitle": "此时间段内没有运行",
+    "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",
+    "steps": {
+      "title": "运行",
+      "calls": "模型调用: {{n}}",
+      "noCalls": "没有带 token 的模型调用。",
+      "tools": "工具: {{n}}",
+      "noTools": "没有调用工具。",
+      "tool": "工具",
+      "toolCalls": "调用",
+      "images": "图片",
+      "resultChars": "返回字符数",
+      "errors": "失败: {{n}}"
+    }
   }
 }
