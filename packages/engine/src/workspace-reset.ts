@@ -206,6 +206,7 @@ export const RESET_ERASES = [
   // A conversation's sessions and their summaries (docs/adr/doug-0056-conversation-sessions.md) go with its messages,
   // before its channel.
   "session_summaries",
+  "conversation_session_names",
   "conversation_sessions",
   "channels",
   "choice_answers",

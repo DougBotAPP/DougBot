@@ -101,6 +101,38 @@ export function useReopenSession(orgId: string, channelId: string) {
   });
 }
 
+/**
+ * Names a session's tab (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11): the new name shows on the
+ * tab at once and stays if the server takes it; blank gives the tab back its first line.
+ */
+export function useRenameSession(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const key = sessionKeys.list(orgId, channelId);
+  return useMutation({
+    mutationFn: ({ sessionId, title }: { sessionId: string | null; title: string }) => {
+      const sessions = sessionsOf(api);
+      if (!sessions.rename) throw new Error("This server can't name tabs");
+      return sessions.rename(orgId, channelId, sessionId ?? "first", title);
+    },
+    onMutate: async ({ sessionId, title }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<ConversationSession[]>(key);
+      const name = title.replace(/\s+/g, " ").trim() || null;
+      if (before)
+        qc.setQueryData<ConversationSession[]>(
+          key,
+          before.map((s) => (s.id === sessionId ? { ...s, name } : s)),
+        );
+      return { before };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before) qc.setQueryData(key, context.before);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  });
+}
+
 /** Whether the Doug here can call for me, and my own number. */
 export function usePhoneCallReadiness(orgId: string, enabled = true) {
   const api = useApi();

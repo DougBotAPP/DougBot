@@ -28,7 +28,7 @@ const tick = () => {
 /** A sessions server as production's: "+" closes the current one, a reopening continues the one it reopens. */
 function fakeSessions(seed: ConversationSession[]) {
   let sessions = structuredClone(seed);
-  const calls = { start: 0, reopen: [] as (string | null)[] };
+  const calls = { start: 0, reopen: [] as (string | null)[], rename: [] as [string, string][] };
   const begin = (made: ConversationSession) => {
     sessions = [made, ...sessions.map((s) => (s.current ? { ...s, current: false, endedAt: made.startedAt } : s))];
     return { session: structuredClone(made) };
@@ -50,6 +50,20 @@ function fakeSessions(seed: ConversationSession[]) {
       });
     },
     messages: async () => ({ messages: [] }),
+    rename: async (_org, _channel, sessionId, title) => {
+      calls.rename.push([sessionId, title]);
+      // The name goes to the whole chain the session belongs to.
+      const rootOf = (id: string | null): string | null => {
+        const s = sessions.find((x) => x.id === id);
+        return s?.continuesId ? rootOf(s.continuesId) : id;
+      };
+      const root = rootOf(sessionId === "first" ? null : sessionId);
+      const name = title.trim() || null;
+      sessions = sessions.map((s) => (rootOf(s.id) === root ? { ...s, name } : s));
+      return {
+        session: structuredClone(sessions.find((s) => s.id === (sessionId === "first" ? null : sessionId)) ?? null),
+      };
+    },
     reopen: async (_org, _channel, sessionId) => {
       const id = sessionId === "first" ? null : sessionId;
       calls.reopen.push(id);
@@ -63,6 +77,7 @@ function fakeSessions(seed: ConversationSession[]) {
         endedAt: null,
         current: true,
         title: from.title,
+        name: from.name ?? null,
         messages: 0,
         spans: [...from.spans, ...own],
         heldRunIds: [],
@@ -270,5 +285,55 @@ describe("worst case", () => {
       expect(closeOf(tab)).toBeTruthy();
       expect(tab.querySelector("button")).toBeNull();
     }
+  });
+});
+
+describe("renaming a tab", () => {
+  test("a right click on a tab renames it in place: Enter keeps the name, for that tab only, through going back", async () => {
+    const { server } = await open(ADA_ID);
+    await press(plus("Ada"));
+    await press(tabs()[0] as HTMLElement);
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+
+    await act(async () => fireEvent.contextMenu(tabs()[0] as HTMLElement, { clientX: 40, clientY: 20 }));
+    await settle(4);
+    await press(await screen().findByRole("menuitem", { name: "Renomear aba" }));
+    const field = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    // It opens with the tab's name, ready to be typed over.
+    expect(field.value).toBe("Campanha de Natal");
+    expect(document.activeElement).toBe(field);
+    await act(async () => fireEvent.change(field, { target: { value: "Natal 2026" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await settle(10);
+    // Asked once, by the tab's newest session (the server names the tab it belongs to).
+    expect(server.calls.rename.map(([, title]) => title)).toEqual(["Natal 2026"]);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+
+    // Away and back: the name stays on its tab.
+    await press(tabs()[1] as HTMLElement);
+    await press(tabs()[0] as HTMLElement);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+    expect(active()).toBe("Natal 2026");
+  });
+
+  test("F2 renames from the keys, Esc leaves it as it was, and the empty new tab takes a name too", async () => {
+    const { server } = await open(ADA_ID);
+    const first = tabs()[0] as HTMLElement;
+    await act(async () => fireEvent.keyDown(first, { key: "F2" }));
+    const field = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    await act(async () => fireEvent.change(field, { target: { value: "Outra coisa" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
+    await settle(4);
+    expect(server.calls.rename).toEqual([]);
+    expect(names()).toEqual(["Campanha de Natal"]);
+
+    await press(plus("Ada"));
+    await act(async () => fireEvent.doubleClick(tabs()[1] as HTMLElement));
+    const blank = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    expect(blank.value).toBe("");
+    await act(async () => fireEvent.change(blank, { target: { value: "Orçamento" } }));
+    await act(async () => fireEvent.blur(blank));
+    await settle(10);
+    expect(names()).toEqual(["Campanha de Natal", "Orçamento"]);
   });
 });

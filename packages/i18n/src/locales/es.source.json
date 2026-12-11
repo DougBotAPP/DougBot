@@ -2534,6 +2534,12 @@
   "lab.sessionCloseTab": {
     "value": "Close tab"
   },
+  "lab.sessionRename": {
+    "value": "Rename tab"
+  },
+  "lab.sessionRenameLabel": {
+    "value": "Tab name"
+  },
   "lab.sessionsTabs": {
     "value": "Sessions"
   },

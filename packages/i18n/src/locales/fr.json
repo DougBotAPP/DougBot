@@ -1025,6 +1025,8 @@
     "sessionAlreadyNew": "Cette session est déjà nouvelle",
     "sessionClose": "Fermer cette session et revenir à la précédente",
     "sessionCloseTab": "Fermer l'onglet",
+    "sessionRename": "Renommer l'onglet",
+    "sessionRenameLabel": "Nom de l'onglet",
     "sessionsTabs": "Liste des sessions",
     "sessions": "Autres sessions",
     "sessionUntitled": "Session sans titre",

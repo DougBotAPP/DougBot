@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
 
@@ -35,6 +35,27 @@ export const conversationSessions = pgTable(
     heldRunIds: jsonb().$type<string[]>().notNull().default([]),
   },
   (t) => [index().on(t.orgId, t.channelId, t.startedAt)],
+);
+
+/**
+ * A tab's name a person chose (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11): a tab is a chain of
+ * sessions named by its root (`tab`: the root session's id, or `first` for the conversation's first session), so the
+ * name holds while the person goes back and forth. Without one, a tab is named by the first thing said in it. Created
+ * by `EXTRA_COLUMNS` (`packages/db/src/client.ts`).
+ */
+export const conversationSessionNames = pgTable(
+  "conversation_session_names",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    channelId: uuid().notNull(),
+    tab: text().notNull(),
+    title: text().notNull(),
+    namedBy: text().references(() => users.id, { onDelete: "set null" }),
+    namedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.tab] }), index().on(t.orgId, t.channelId)],
 );
 
 /** What a closed session's compaction found (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21). */

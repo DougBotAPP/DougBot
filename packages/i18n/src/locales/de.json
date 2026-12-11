@@ -991,6 +991,8 @@
     "sessionAlreadyNew": "Diese Sitzung ist schon neu",
     "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
     "sessionCloseTab": "Tab schließen",
+    "sessionRename": "Tab umbenennen",
+    "sessionRenameLabel": "Name des Tabs",
     "sessionsTabs": "Sitzungen",
     "sessions": "Andere Sitzungen",
     "sessionUntitled": "Sitzung ohne Titel",

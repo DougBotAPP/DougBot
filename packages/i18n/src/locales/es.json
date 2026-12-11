@@ -1022,6 +1022,8 @@
     "sessionAlreadyNew": "Esta sesión ya es nueva",
     "sessionClose": "Cerrar esta sesión y volver a la anterior",
     "sessionCloseTab": "Cerrar pestaña",
+    "sessionRename": "Renombrar pestaña",
+    "sessionRenameLabel": "Nombre de la pestaña",
     "sessionsTabs": "Sesiones",
     "sessions": "Otras sesiones",
     "sessionUntitled": "Sesión sin título",

@@ -2469,13 +2469,13 @@ export type ChannelEvent =
   | { type: "message.unpinned"; channelId: string; messageId: string }
   /**
    * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`: the
-   * screen empties to it) or the session it closed was compacted (`summarized`).
+   * screen empties to it), the session it closed was compacted (`summarized`) or someone named a tab (`renamed`).
    */
   | {
       type: "conversation.session";
       channelId: string;
       sessionId: string;
-      change: "started" | "summarized";
+      change: "started" | "summarized" | "renamed";
       startedByUserId?: string;
     }
   /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */

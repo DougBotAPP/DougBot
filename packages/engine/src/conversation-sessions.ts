@@ -47,15 +47,18 @@ type SessionSpan = schema.SessionSpan;
  * (`session-compaction.ts`): its row in `session_summaries` is written here, with the boundary, in one transaction.
  */
 
-const { conversationSessions, sessionSummaries, messages, agentRuns, users } = schema;
+const { conversationSessions, conversationSessionNames, sessionSummaries, messages, agentRuns, users } = schema;
 
 /** The job that compacts a closed session (`session-compaction.ts`); its dedupe key is the boundary that closed it. */
 export const SESSION_COMPACT_JOB = "session.compact";
 
 /** Runs that are still at work: they keep the session they started in. */
 const AT_WORK = ["queued", "running", "waiting_input", "waiting_approval"] as const;
-/** A session's name: the first thing a person said in it, this long at most. */
-const TITLE_MAX = 80;
+/** A session's name: the first thing a person said in it, or the one a person gave its tab, this long at most. */
+export const SESSION_TITLE_MAX = 80;
+const TITLE_MAX = SESSION_TITLE_MAX;
+/** The tab of the conversation's first session (it has no id). */
+const FIRST_TAB = "first";
 /** How many sessions the list shows. */
 const LIST_MAX = 50;
 /** How many messages of an earlier session its view reads. */
@@ -72,6 +75,8 @@ export interface ConversationSession {
   current: boolean;
   /** The first thing a person said in it ("Monta o relatório da semana…"); null while nobody wrote. */
   title: string | null;
+  /** The name a person gave its tab (addendum 2026-12-11), shown before any other; null: none. */
+  name: string | null;
   /** Top-level messages in it. */
   messages: number;
   /** What a reopened session carries from the one it reopened. */
@@ -113,6 +118,39 @@ async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<R
     .from(conversationSessions)
     .where(and(eq(conversationSessions.orgId, orgId), eq(conversationSessions.channelId, channelId)))
     .orderBy(asc(conversationSessions.startedAt));
+}
+
+/**
+ * The tab a session belongs to (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10): its chain's root,
+ * `first` for the conversation's first session (a session that carries a stretch from the beginning went on with it).
+ * The apps key their tabs the same way (`sessionRootKey`, packages/client/src/lib/session-tabs.ts).
+ */
+function tabOf(row: Pick<Row, "id" | "continuesId" | "spans">, byId: ReadonlyMap<string, Row>): string {
+  const seen = new Set<string>();
+  let node = row;
+  for (;;) {
+    if (node.spans.some((span) => new Date(span.from).getTime() === 0)) return FIRST_TAB;
+    if (seen.has(node.id)) return node.id;
+    seen.add(node.id);
+    if (!node.continuesId) return node.id;
+    const parent = byId.get(node.continuesId);
+    if (!parent) return node.continuesId;
+    node = parent;
+  }
+}
+
+/** The names people gave the conversation's tabs, by tab. */
+async function tabNamesOf(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
+  const rows = await db
+    .select({ tab: conversationSessionNames.tab, title: conversationSessionNames.title })
+    .from(conversationSessionNames)
+    .where(and(eq(conversationSessionNames.orgId, orgId), eq(conversationSessionNames.channelId, channelId)));
+  return new Map(rows.map((r) => [r.tab, r.title]));
+}
+
+/** A name as typed, on one line: blank is none (the tab goes back to its first line). */
+export function sessionTitleOf(title: string): string {
+  return title.replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -369,8 +407,11 @@ async function stretchFacts(
  * caller decides who reads it (`bugDeskNow` shows only this title, never the conversation).
  */
 export async function currentSessionTitle(db: Database, orgId: string, channelId: string): Promise<string | null> {
-  const row = (await rowsOf(db, orgId, channelId)).at(-1);
+  const rows = await rowsOf(db, orgId, channelId);
+  const row = rows.at(-1);
   if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
+  const named = (await tabNamesOf(db, orgId, channelId)).get(tabOf(row, new Map(rows.map((r) => [r.id, r]))));
+  if (named) return named;
   const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
   if (own.title || !row.spans[0]) return own.title;
   const span = row.spans[0];
@@ -388,7 +429,8 @@ export async function listSessions(
   const rows = await rowsOf(db, orgId, channelId);
   if (rows.length === 0) return [];
   const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy ? [r.startedBy] : [])))];
-  const [summaries, starters] = await Promise.all([
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const [summaries, starters, names] = await Promise.all([
     db
       .select()
       .from(sessionSummaries)
@@ -396,6 +438,7 @@ export async function listSessions(
     starterIds.length > 0
       ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, starterIds))
       : Promise.resolve([]),
+    tabNamesOf(db, orgId, channelId),
   ]);
   const summaryOf = new Map(summaries.map((x) => [x.closedBy, summaryView(x)]));
   const nameOf = new Map(starters.map((u) => [u.id, u.name]));
@@ -414,6 +457,7 @@ export async function listSessions(
         endedAt: firstRow.startedAt.toISOString(),
         current: false,
         title: facts.title,
+        name: names.get(FIRST_TAB) ?? null,
         messages: facts.messages,
         spans: [],
         heldRunIds: [],
@@ -439,6 +483,7 @@ export async function listSessions(
       endedAt: next ? next.startedAt.toISOString() : null,
       current: !next,
       title: facts.title ?? carried?.title ?? null,
+      name: names.get(tabOf(row, byId)) ?? null,
       messages: facts.messages,
       spans: row.spans,
       heldRunIds: row.heldRunIds,
@@ -547,6 +592,53 @@ export async function reopenSession(
       ? [ownSpan(new Date(0).toISOString(), session.endedAt ?? new Date().toISOString(), [], late)]
       : stretchesOf(session, late);
   return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
+}
+
+/**
+ * Names a tab (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11): the name goes to the tab the session
+ * belongs to, its whole chain, so it holds while the person goes back and forth; blank gives the tab back its first
+ * line. Who may start a session here may name its tabs: in a channel the tabs are everyone's. Returns the session.
+ */
+export async function renameSession(
+  db: Database,
+  userId: string,
+  orgId: string,
+  channelId: string,
+  sessionId: string | null,
+  title: string,
+  options: { pubsub?: PubSub } = {},
+) {
+  await requireSessionStarter(db, userId, orgId, channelId);
+  const name = sessionTitleOf(title);
+  if (name.length > TITLE_MAX)
+    throw new ValidationError(`A tab's name has at most ${TITLE_MAX} characters`, "session.title_too_long");
+  const rows = await rowsOf(db, orgId, channelId);
+  const row = sessionId === null ? null : rows.find((r) => r.id === sessionId);
+  // The first session is listed only once a boundary closed it.
+  if (sessionId === null ? rows.length === 0 : !row) throw new NotFoundError("Session not found");
+  const tab = row ? tabOf(row, new Map(rows.map((r) => [r.id, r]))) : FIRST_TAB;
+  const where = and(
+    eq(conversationSessionNames.orgId, orgId),
+    eq(conversationSessionNames.channelId, channelId),
+    eq(conversationSessionNames.tab, tab),
+  );
+  if (!name) await db.delete(conversationSessionNames).where(where);
+  else
+    await db
+      .insert(conversationSessionNames)
+      .values({ orgId, channelId, tab, title: name, namedBy: userId })
+      .onConflictDoUpdate({
+        target: [conversationSessionNames.channelId, conversationSessionNames.tab],
+        set: { title: name, namedBy: userId, namedAt: new Date() },
+        setWhere: eq(conversationSessionNames.orgId, orgId),
+      });
+  await publishChannelEvent(options.pubsub, {
+    type: "conversation.session",
+    channelId,
+    sessionId: sessionId ?? FIRST_TAB,
+    change: "renamed",
+  });
+  return (await listSessions(db, userId, orgId, channelId)).find((s) => s.id === sessionId) ?? null;
 }
 
 /**
