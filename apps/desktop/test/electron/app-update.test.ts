@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   callServerPages,
   cardScript,
@@ -195,5 +197,19 @@ describe("Update now, from a window", () => {
     expect(differential).toBe(true);
     expect(logged).toHaveLength(1);
     expect(logged[0]?.[0]).toBe("[updater] install failed:");
+  });
+});
+
+describe("packages the main process loads", () => {
+  test("never through import(): a CommonJS package's getters come back undefined there", () => {
+    // The packaged app is ESM: `await import("electron-updater")` gave `autoUpdater` undefined and every install
+    // failed at once. Bun reads those getters, so only the source can be held to it: `createRequire` instead.
+    const root = join(import.meta.dir, "../../electron");
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((name) => name.endsWith(".ts"));
+    const dynamic = /(?<!typeof )\bimport\(\s*["'`](?![./]|node:|electron["'`])([^"'`]+)["'`]/g;
+    const found = files.flatMap((name) =>
+      [...readFileSync(join(root, name), "utf8").matchAll(dynamic)].map((hit) => `${name}: ${hit[1]}`),
+    );
+    expect(found).toEqual([]);
   });
 });
