@@ -163,22 +163,25 @@ describe("the technical view: work under a reply (showActivity on)", () => {
 });
 
 describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12-04)", () => {
-  test("long work at it: three small dots at the end, no sentence, no bar over the composer, no Parar", async () => {
+  test("long work at it: the dots say the task it is on, its #N and Parar; no bar over the composer", async () => {
     await open();
-    // Under its anchor: nothing (the agent's name opens what it does and its stop).
+    // Under its anchor: nothing; the bar over the composer stays away.
     expect(document.querySelector(".work-chat-line--working")).toBeNull();
     expect(document.querySelector(".active-work-strip")).toBeNull();
     const dots = document.querySelectorAll<HTMLElement>(".calm-typing");
     expect(dots).toHaveLength(1);
     const pill = dots[0] as HTMLElement;
-    expect(pill.getAttribute("role")).toBe("status");
     expect(pill.querySelectorAll(".calm-typing__dots > span")).toHaveLength(3);
-    // Its words only for a screen reader; no button inside.
-    expect(pill.querySelector(".ac-visually-hidden")?.textContent).toBeTruthy();
-    expect(pill.querySelector("button")).toBeNull();
-    const shown = document.querySelector(".channel__messages")?.textContent ?? "";
-    expect(shown).not.toMatch(/Filmes de referência\s*Parar|Passos|#97|faltam/);
-    expect(document.querySelector(".work-chat-line__act--danger")).toBeNull();
+    expect(pill.querySelector('[role="status"]')?.textContent).toBe("Filmes de referência");
+    // What it is on (ADR 0121 addendum 2026-12-11): the task, its clock, #97 and Parar.
+    expect(pill.querySelector(".calm-work__text")?.textContent).toBe(
+      "Trabalhando em Filmes de referência · faltam ~8 min",
+    );
+    expect(within(pill).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
+    expect(within(pill).getByRole("button", { name: "Parar" })).toBeTruthy();
+    // Steps stay out of calm chat; nobody wrote since, so no new-ask line.
+    expect(pill.textContent).not.toContain("Passos");
+    expect(document.querySelector(".calm-work--ask")).toBeNull();
   });
 
   test("switched on, the technical view keeps the line under the anchor and the bar over the composer", async () => {

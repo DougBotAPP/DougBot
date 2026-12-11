@@ -76,6 +76,7 @@ import {
   useSendVoice,
   useSetChannelIcon,
   useSettings,
+  useStartSession,
   usesBrowser,
   useTaskManager,
   useThreadActivity,
@@ -201,7 +202,7 @@ import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
-import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, labShape, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { teamChecksOf } from "@dougbot/client/lib/team-checks";
 import {
@@ -640,6 +641,8 @@ const LazyActiveWorkStrip = lazy(() =>
 const LazyMessageWorkLine = lazy(() =>
   import("@/components/BackgroundWork").then((m) => ({ default: m.MessageWorkLine })),
 );
+const LazyCalmWorkTask = lazy(() => import("@/components/BackgroundWork").then((m) => ({ default: m.CalmWorkTask })));
+const LazyCalmWorkAsk = lazy(() => import("@/components/BackgroundWork").then((m) => ({ default: m.CalmWorkAsk })));
 const LazyQueueWaitTurns = lazy(() =>
   import("@/components/ComputerQueue").then((m) => ({ default: m.QueueWaitTurns })),
 );
@@ -2293,6 +2296,27 @@ function ChannelView({
     }
     return out;
   }, [timeline, thread, channelList?.visible, org]);
+  // Calm chat's working line names this work's task (ADR 0121 addendum 2026-12-11), and once I wrote while it works,
+  // offers a tab of its own for a new ask where the conversation has tabs (a DM with an agent, doug-0056).
+  const busyWork = activeLongWorks.find(workKeepsBusy) ?? null;
+  const askedSince = Boolean(
+    busyWork &&
+      timeline.some(
+        (i) =>
+          i.kind === "message" &&
+          i.message.author.type === "person" &&
+          i.message.author.id === me.user.id &&
+          i.message.createdAt > busyWork.startedAt,
+      ),
+  );
+  const startSession = useStartSession(org.id, channel.id);
+  const tabbed = Boolean(chrome?.dmAgentId) && !thread && labShape(org) && Boolean(api.sessions);
+  const newTab = tabbed
+    ? () =>
+        startSession.mutate(undefined, {
+          onSuccess: () => document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus(),
+        })
+    : undefined;
   const waitingHere = useMemo(
     () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
     [isMember, waitingOnMe, channel.id, thread?.id, loadedIds, sessionFloor],
@@ -3570,8 +3594,10 @@ function ChannelView({
                               consultBlocks={consultGroups.nearEnd}
                               member={isMember}
                               inlineSlot={inlineSlot}
-                              longWorking={activeLongWorks.some(workKeepsBusy)}
-                              longWorkingAgentId={activeLongWorks.find(workKeepsBusy)?.agentId ?? null}
+                              longWorking={Boolean(busyWork)}
+                              longWorkingAgentId={busyWork?.agentId ?? null}
+                              longWork={busyWork}
+                              {...(askedSince && newTab ? { onNewTab: newTab } : {})}
                               named={!side}
                               onSeePane={(agentId) => {
                                 if (side) {
@@ -5313,6 +5339,8 @@ function ActivityBar({
   inlineSlot,
   longWorking = false,
   longWorkingAgentId = null,
+  longWork = null,
+  onNewTab,
   named = true,
   onSeePane,
 }: {
@@ -5346,6 +5374,10 @@ function ActivityBar({
   /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
   longWorking?: boolean;
   longWorkingAgentId?: string | null;
+  /** That long work: calm chat's line says its task (`CalmWorkTask`). */
+  longWork?: WorkView | null;
+  /** I wrote while it works: a new ask may go to a tab of its own (`CalmWorkAsk`). */
+  onNewTab?: () => void;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
   /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
@@ -5702,13 +5734,34 @@ function ActivityBar({
         createPortal(
           <div className="vd-inl-list">
             {calm ? (
-              <CalmTyping
-                agentId={working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId}
-                label={t("channel.writing")}
-                {...(working[0] && isStoppable(working[0]) && canStop(working[0])
-                  ? { run: working[0], onStop: stopRun }
-                  : {})}
-              />
+              (() => {
+                const agentId =
+                  working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId;
+                // The task it is on, when the agent the dots stand for is that work's.
+                const task = longWork && longWork.agentId === agentId ? longWork : null;
+                return (
+                  <>
+                    <CalmTyping
+                      agentId={agentId}
+                      label={task?.title.trim() || t("channel.writing")}
+                      {...(working[0] && isStoppable(working[0]) && canStop(working[0])
+                        ? { run: working[0], onStop: stopRun }
+                        : {})}
+                    >
+                      {task && (
+                        <Suspense fallback={null}>
+                          <LazyCalmWorkTask work={task} />
+                        </Suspense>
+                      )}
+                    </CalmTyping>
+                    {task && onNewTab && (
+                      <Suspense fallback={null}>
+                        <LazyCalmWorkAsk onNewTab={onNewTab} />
+                      </Suspense>
+                    )}
+                  </>
+                );
+              })()
             ) : working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
                 run={working[0] as LiveRun}

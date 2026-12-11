@@ -654,6 +654,40 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   background: none;
   box-shadow: none;
 }
+.calm-typing {
+  max-width: 100%;
+  min-width: 0;
+}
+/* What it is on (ADR 0121 addendum 2026-12-11): the task's name, its clock, #N and Parar after the dots, on the same
+   20px line; a long name gives way first. The new-ask line under it starts at the dots' edge. */
+.calm-work {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.calm-work__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calm-work__text strong {
+  color: var(--ink2);
+  font-weight: 600;
+}
+.calm-work--ask {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+/* On a narrow screen the question wraps and the button keeps its words whole. */
+.calm-work--ask .calm-work__text {
+  white-space: normal;
+}
 /* A stuck run the reader may stop: the same pixel stop as the bar's, on the quiet line. */
 .calm-typing .stop-run-wrap {
   margin-left: 2px;

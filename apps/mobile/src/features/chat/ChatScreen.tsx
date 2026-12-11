@@ -1905,6 +1905,7 @@ function Chat({
         runs,
         busy: longBusy,
         busyAgentId: busyWork?.author.id ?? null,
+        busyWork: busyWork?.longWork ?? null,
         consults: lineConsults,
         typing,
         plans,
