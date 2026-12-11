@@ -16,9 +16,25 @@ export const inChannelRun = (r: SQL) =>
  * thread under that message (`agent_runs.reply_in_thread`, ADR 0214): asked in a regular channel's main timeline
  * while the channel replies in threads. Read once, when the run is created.
  */
-export const repliesInThreadSql = (channelId: string, threadId: string | null) =>
-  sql<boolean>`(${threadId}::uuid is null and exists (select 1 from channels rc where rc.id = ${channelId}::uuid
+export const repliesInThreadSql = (channelId: string, threadId: string | null, panelSession = false) =>
+  panelSession && !threadId
+    ? sql<boolean>`true`
+    : sql<boolean>`(${threadId}::uuid is null and exists (select 1 from channels rc where rc.id = ${channelId}::uuid
     and rc.kind = 'channel' and rc.reply_in_threads))`;
+
+/**
+ * A session of the DougBot panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11) is a conversation of its
+ * own: the first message typed in it (`meta.panelSession`) is the root of a thread the agent answers in, later ones are
+ * its replies. Its runs answer in that thread, never join a run of the conversation or of another session, read only
+ * the thread, and never resume the conversation's CLI session.
+ */
+export const isPanelSession = (meta: Record<string, unknown> | null | undefined): boolean =>
+  meta?.panelSession === true;
+
+/** SQL: the message `id` starts a panel session. */
+export const panelSessionRootSql = (orgId: string | SQL, id: string | SQL) =>
+  sql`exists (select 1 from messages psr where psr.org_id = ${orgId}::uuid and psr.id = ${id}::uuid
+    and psr.meta->>'panelSession' = 'true')`;
 
 /**
  * Where a run that goes on from `from` answers, `message` being its trigger (the place rule, ADR 0214: Continuar, a
@@ -48,10 +64,30 @@ export const askedBy = (r: SQL, userId: string | null) =>
 export type Arrival =
   /** In the thread under `thread`: a reply there, or a message a run hands on into it (`placeAfter`). */
   | { thread: string | SQL }
-  /** New in the main timeline, from `userId`. `several`: it calls other agents too. */
-  | { main: { userId: string | null; several: boolean | SQL } }
+  /**
+   * New in the main timeline, from `userId`. `several`: it calls other agents too. `tabLink`: typed in the DougBot
+   * panel on that tab (`meta.tabLink`, docs/adr/doug-0079-person-browser.md, addendum 2026-12-11).
+   */
+  | { main: { userId: string | null; several: boolean | SQL; tabLink?: string | null; panelSession?: boolean } }
   /** In the main timeline, handed on from a run that answered there (`placeAfter`). */
   | { main: "handed" };
+
+/**
+ * SQL: run `r` wasn't asked from another tab's panel. Two panels on two tabs are two sessions working side by side
+ * (doug-0079, addendum 2026-12-11): a message typed in one never joins the run the other's message started, even with
+ * the same agent, so each tab's work stays its own. A run asked from the app (no tab) still takes it, as before.
+ */
+/**
+ * SQL: run `r` answers a panel session (doug-0079, addendum 2026-12-11). A session's follow-ups arrive in its thread, so
+ * a new message of the main timeline (typed in the app) never joins one: it would be done in that tab and answered there.
+ */
+const notPanelSession = (r: SQL) =>
+  sql`not exists (select 1 from messages jp where jp.org_id = ${r}.org_id and jp.id = ${r}.thread_root_id
+    and jp.meta->>'panelSession' = 'true')`;
+
+const sameTab = (r: SQL, tabLink: string) =>
+  sql`not exists (select 1 from messages jt where jt.org_id = ${r}.org_id and jt.id = ${r}.trigger_message_id
+    and jt.meta->>'tabLink' <> ${tabLink})`;
 
 /**
  * SQL: the join rule (ADR 0214 §5). A message that arrives `at` may join the run `r`; each caller adds which states of
@@ -63,8 +99,11 @@ export type Arrival =
 export const joinsRun = (r: SQL, at: Arrival): SQL => {
   if ("thread" in at) return sql`(${r}.thread_root_id = ${at.thread}::uuid)`;
   if (at.main === "handed") return inChannelRun(r);
-  const { userId, several } = at.main;
-  const joins = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${askedBy(r, userId)}))`;
+  const { userId, several, tabLink, panelSession } = at.main;
+  // A new panel session joins nothing: it is a conversation of its own from its first message.
+  if (panelSession) return sql`false`;
+  const asked = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${askedBy(r, userId)} and ${notPanelSession(r)}))`;
+  const joins = tabLink ? sql`(${asked} and ${sameTab(r, tabLink)})` : asked;
   if (several === false) return joins;
   return sql`(${joins} and not (${several === true ? sql`true` : several} and exists (select 1 from channels jc
     where jc.id = ${r}.channel_id and jc.kind = 'channel' and jc.reply_in_threads)))`;

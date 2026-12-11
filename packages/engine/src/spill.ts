@@ -10,11 +10,12 @@ import {
   computerBrainUnavailable,
   NO_AI_CODES,
   planIsOwners,
+  planLimitOf,
   providerFailureHeld,
   standInEffortOf,
   storedPlanUsage,
 } from "./brains/select";
-import type { BrainAccount, BrainSession } from "./brains/types";
+import type { BrainAccount, BrainKind, BrainSession } from "./brains/types";
 import { machineRule, mayUseDevice } from "./devices";
 import type { MachineStatus } from "./machine-hub";
 import { isRightHand } from "./right-hand";
@@ -263,6 +264,97 @@ export async function nextAccountPlan(
     chain: chain.length,
     ...(earliest !== null ? { resetsAt: new Date(earliest).toISOString() } : {}),
   };
+}
+
+/**
+ * When one of a run's accounts has room again (`accountReturns`), each with its own label and time, so a wait never
+ * says one account's reset under another's name.
+ */
+export interface AccountReturn {
+  accountId: string;
+  kind: BrainKind;
+  label: string;
+  /** A coding plan's provider (OpenCode Go, Z.ai…), when the account is one. */
+  provider?: string;
+  /** At its limit now (this process's cache or its stored reading, `planLimitOf`). */
+  limited: boolean;
+  /** When the limit resets, when known and ahead; null otherwise. */
+  resetsAt: string | null;
+}
+
+/**
+ * The plan limit of each of these accounts on `machineId` now: the agent's own account first, then those the run
+ * went on with or was refused on (`AccountMove.tried`), across brains and coding plans. Accounts gone or signed
+ * out are left out. `models`: the model a turn ran on an account, for a model on its own pool (`ownPoolModel`).
+ */
+export async function accountReturns(
+  db: Executor,
+  orgId: string,
+  machineId: string,
+  accountIds: readonly string[],
+  now = Date.now(),
+  models: Readonly<Record<string, string | null | undefined>> = {},
+): Promise<AccountReturn[]> {
+  const ids = [...new Set(accountIds)];
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({
+      id: machineAccounts.id,
+      kind: machineAccounts.kind,
+      label: machineAccounts.label,
+      provider: machineAccounts.provider,
+      usage: machineAccounts.usage,
+    })
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        eq(machineAccounts.machineId, machineId),
+        eq(machineAccounts.status, "active"),
+        inArray(machineAccounts.id, ids),
+      ),
+    );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id): AccountReturn[] => {
+    const r = byId.get(id);
+    if (!r) return [];
+    const kind = r.kind as BrainKind;
+    const limit = planLimitOf(machineId, kind, r.id, (r.usage as PlanUsage | null) ?? null, now, models[r.id]);
+    return [
+      {
+        accountId: r.id,
+        kind,
+        label: r.label,
+        ...(r.provider ? { provider: r.provider } : {}),
+        limited: limit !== null,
+        resetsAt: limit?.until && limit.until > now ? new Date(limit.until).toISOString() : null,
+      },
+    ];
+  });
+}
+
+/**
+ * The accounts a run's failovers tried on `machineId` (`Transcript.failoverTried`, keys made by `accountFailureKey`):
+ * the computer's own sign-in (`own`) is no account and is left out.
+ */
+export function failoverAccountIds(keys: readonly string[] | undefined, machineId: string): string[] {
+  const prefix = "account:";
+  return (keys ?? []).flatMap((key) => {
+    if (!key.startsWith(prefix)) return [];
+    const [machine, _kind, accountId, ...more] = key.slice(prefix.length).split(":");
+    return machine === machineId && accountId && accountId !== "own" && more.length === 0 ? [accountId] : [];
+  });
+}
+
+/** The limited account whose reset comes first (ahead of `now`), with its own label: null when none is known. */
+export function firstReturn(returns: readonly AccountReturn[], now = Date.now()): AccountReturn | null {
+  let first: AccountReturn | null = null;
+  for (const r of returns) {
+    const at = Date.parse(r.resetsAt ?? "");
+    if (!r.limited || !(at > now)) continue;
+    if (!first || at < Date.parse(first.resetsAt ?? "")) first = r;
+  }
+  return first;
 }
 
 /**

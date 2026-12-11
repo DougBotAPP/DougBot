@@ -154,7 +154,8 @@ export type FromPanelPort =
 
 /** Messages pushed from the service worker to the side panel over `AGENTS_PORT`. */
 export type ToPanelPort =
-  | { type: "stop-requested"; reason: "user" | "debugging-bar" }
+  /** `tabId`: Parar on that tab's notch stops only the session working there (doug-0079, addendum 2026-12-11). */
+  | { type: "stop-requested"; reason: "user" | "debugging-bar"; tabId?: number }
   | { type: "approval-decision"; tabId: number; approved: boolean };
 
 /** Formats a shared or per-agent tab group title with optional live tab count. */

@@ -1711,6 +1711,9 @@ export const ptBRRest = {
       dismiss: "Descartar",
       decline: "Recusar",
       askAdmin: "Pedir a um admin",
+      /** Over a card of several rows: each row the person may decide, at once. */
+      applyAll: "Aplicar todos",
+      dismissAll: "Descartar todos",
       sentTo: "Enviado para {{names}} · {{when}}",
       sentToAny: "Enviado para quem decide · {{when}}",
       appliedBy: "Aplicado por {{name}}",
@@ -12485,6 +12488,9 @@ export const ptBRRest = {
       rename: "Renomear",
       signInAgain: "Entrar de novo",
       newKey: "Trocar a chave",
+      /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
+      recheck: "Verificar de novo",
+      rechecked: "Conferindo {{label}} de novo.",
       /** Logins of one account that think for no agent (`unusedCopies`), each a sign-in made again. */
       copies_one: "Mais {{count}} login desta conta, sem nenhum agente.",
       copies_other: "Mais {{count}} logins desta conta, sem nenhum agente.",
@@ -25600,6 +25606,12 @@ export const ptBRRest = {
     },
     chat: {
       taskShort: "#{{number}}",
+      /** Calm chat's working line under the last message: the task it is on (ADR 0121 addendum 2026-12-11). */
+      doingTitled: "Trabalhando em {{title}}",
+      doing: "Trabalhando nisso",
+      /** After the person wrote while it works: a new ask waits its turn, or goes to a tab of its own. */
+      askAfter: "Pedido novo? Fica para depois desta, ou",
+      newTab: "Abrir nova aba",
       openTask: "Abrir tarefa #{{number}}",
       waitingYou: "Aguardando você",
       waitingOther: "Aguardando {{name}}",
@@ -26394,10 +26406,9 @@ export const ptBRRest = {
       usage_paused: "{{agent}} pausou este trabalho · plano do {{plan}} em {{percent}}% {{window}}",
       usage_paused_budget: "{{agent}} pausou este trabalho · orçamento do mês em {{percent}}%",
       screen_in_use: "Alguém está usando minha tela agora. Clique em **Devolver** e eu continuo daqui.",
-      work_auto_moved:
-        "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui. O próximo update deve sair em ~{{minutes}} min.",
+      work_auto_moved: "Trabalhando nisso. Te aviso aqui quando terminar.",
       /** O mesmo depois que o trabalho acabou: a linha embaixo diz como terminou, então não sobra promessa (ADR 0121). */
-      work_auto_movedOver: "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.",
+      work_auto_movedOver: "Segui nisso em segundo plano.",
       moved_on: "Continua em {{link}}",
       work_end_done: "Concluído ({{minutes}} min).",
       work_end_failed: "Esse trabalho em segundo plano não terminou ({{minutes}} min).",
@@ -26798,6 +26809,7 @@ export const ptBRRest = {
     approval: "Um pedido de autorização espera por você",
     mission_stopped: "Uma missão parou",
     routine_failed: "Uma tarefa que se repete não terminou",
+    routine_finished: "Uma tarefa que se repete trouxe um resultado",
     run_failed: "Um agente não conseguiu terminar",
     routine_paused: "Uma tarefa que se repete foi pausada",
     browser_handoff: "Um agente precisa de você no navegador",

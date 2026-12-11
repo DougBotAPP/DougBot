@@ -115,7 +115,7 @@ import {
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { agentGoalBlock, agentGoalOf } from "./run-goal";
 import { othersHere } from "./run-inbox";
-import { inChannelRun } from "./run-scope";
+import { inChannelRun, panelSessionRootSql } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
@@ -1004,6 +1004,8 @@ export async function buildRunContext(
               and(
                 scope,
                 sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
+                // A panel session reads only its own thread (doug-0079, addendum 2026-12-11).
+                sql`not ${panelSessionRootSql(run.orgId, run.threadRootId)}`,
                 postedBySql(messages, { createdAt: rootTime, id: run.threadRootId }),
                 ne(messages.id, run.threadRootId),
                 session ? inSessionSql(session, run.id) : undefined,

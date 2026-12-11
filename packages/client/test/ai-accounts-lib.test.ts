@@ -30,6 +30,7 @@ import {
   reusableAccount,
   signInOf,
   signInPlan,
+  stuckAtLimit,
   unusedCopies,
 } from "../src/lib/ai-accounts";
 import { aiLimitTitleAccount, aiLimitWords } from "../src/lib/ai-limits";
@@ -135,6 +136,35 @@ describe("groupPlans: one row per account, its logins together", () => {
     expect(plan?.logins.map(signInOf)).toEqual(["active", "signed_out", "unknown", "active"]);
     // Still refused by the server, so signing in again stays offered; only the words change.
     expect(plan?.logins.map(offersSignInAgain)).toEqual([false, true, true, false]);
+  });
+
+  test("a signed-in login stuck at its limit offers signing in again and checking again; one with room doesn't", () => {
+    const now = Date.parse("2030-01-01T12:00:00.000Z");
+    const at = "2030-01-01T11:00:00.000Z";
+    const full: PlanUsage = {
+      windows: [{ kind: "five_hour", usedPercent: 100, resetsAt: "2030-01-01T15:00:00.000Z" }],
+      source: "probe",
+      at,
+    };
+    const refused: PlanUsage = { windows: [{ kind: "five_hour", usedPercent: 30 }], limited: true, source: "turn", at };
+    const reset: PlanUsage = { ...full, windows: [{ kind: "five_hour", usedPercent: 100, resetsAt: at }] };
+    const stuck = (u: PlanUsage | null, over = {}) => stuckAtLimit({ status: "active", usage: u, ...over }, now);
+    expect([stuck(full), stuck(refused), stuck(reset), stuck(usage(at, 40)), stuck(null)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // Signed out, it is the sign-in that is offered, never a check.
+    expect(stuck(full, { status: "signed_out" })).toBe(false);
+    // A Gemini read at 100% with no reset, whose computer can't read it again: never without a way out.
+    const gemini = login("g", {
+      kind: "antigravity",
+      usage: { ...full, windows: [{ kind: "five_hour", usedPercent: 100 }] },
+    });
+    expect(offersSignInAgain(gemini)).toBe(true);
+    expect(offersSignInAgain(login("h", { usage: usage(at, 40) }))).toBe(false);
   });
 
   test("logins whose email or key the viewer can't see stay apart", () => {

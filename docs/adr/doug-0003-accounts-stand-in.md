@@ -300,3 +300,42 @@ plan answered, because their turns go over ACP and the right hand's over `agy -p
 - `RIGHT_HAND_UNLOCKED` is empty: Gemini stands in for the right hand in its owner's order again. A computer whose
   runner predates this still stops such a turn; `noteUnlocked` keeps Gemini out there for `UNLOCKED_MS` and the run
   goes on with the next account, as the addendum of 2026-11-17 set.
+
+## Addendum 2026-12-11: an account stuck at its limit has a way out
+
+A Gemini account was read once at its limit and then stayed "No limite" for good: its agents stopped, and signing in
+to it again changed nothing. Four things held it there.
+
+- **A sign-in asks again.** Signing in to an account (again), or a new sign-in that turns out to be an account its
+  owner already has signed in here (refused as a duplicate, as before), now drops what held it back: this process's
+  cached limit and failure hold (`forgetPlanLimit`, `clearProviderFailure`), the stored refusal (`limited`) and
+  models' own limits, its open limit alert (`clearAiLimit`); the runs parked on it try again and its computer reads its
+  usage at once (`signedInAgain` in `machine-accounts.ts`). A window full with a known reset stays: that is a reading.
+  One still at its limit parks again.
+- **"Verificar de novo".** The same, without signing in, for its owner (`POST …/ai-accounts/{accountId}/recheck`,
+  `recheckAiAccount`). The apps offer it, and "Entrar de novo", on a signed-in account at its limit (`stuckAtLimit`,
+  `offersSignInAgain` in `packages/client/src/lib/ai-accounts.ts`).
+- **A limit nobody believes stops showing.** A reading still at its limit by `planState` that the engine no longer
+  holds (`storedPlanLimit`: a refusal or a full window with no reset, past `UNKNOWN_LIMIT_MS`) loses what is no longer
+  known on the minute's sweep (`withoutStaleLimit` in `recheckStuckPlans`), and what waited on it goes on. A runner
+  that can't read a plan (`agy usage` failing) repeats the last reading it holds: a reading no newer than the one kept
+  changes nothing (`readingNewer`), so it never puts back what the server dropped.
+- **The computer's own Gemini sign-in is read.** The runner probes it like an account's, and opening an accounts
+  screen asks for it (`refreshAiAccounts`).
+
+## Addendum 2026-12-11: a run waits for the account that comes back first, under its own name
+
+A run that moved from its Claude plan (back at 00:20) to an OpenCode Go reserve (back at 03:10) and found both at their
+limit waited until 03:10, and the Doug said so: the move had noted Claude's limit again with no time, which erased its
+known reset (`notePlanLimit`), a coding plan has no chain of its own (`nextAccountPlan` stops at once for a `provider`),
+so the only time read was the reserve's, the run stayed moved to it, and Claude's renewal didn't wake it.
+
+- **A known reset stays.** `notePlanLimit` (`brains/select.ts`) keeps a reset already seen and still ahead when a
+  refusal says no time; `moveToNextAccount` passes the refusal's own time.
+- **Every account of the run, each with its time.** When the run's account refuses, `waitForLimit` (`executor.ts`)
+  reads the agent's own account, the reserves it moved through and the ones tried in this claim, across brains and
+  coding plans (`accountReturns`, `firstReturn` in `spill.ts`), and waits for the earliest reset. The run leaves the
+  reserve (unless only that computer may finish a cut turn), so it starts again on its own account.
+- **Any of them wakes it.** The wait sits on the own account's line; the others' keys go in `waitingForBrain.wakeKeys`,
+  which `wakePlanWaits` (`usage-pause.ts`) also matches, and `waitingForBrain.returnsFirst` names the account, its plan
+  and its time, which is what the wait note says.

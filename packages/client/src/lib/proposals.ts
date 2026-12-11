@@ -392,7 +392,12 @@ export function removalOf(rows: Pick<Proposal, "settings">[]): "archive" | "dele
 export function onlyKey(p: Pick<Proposal, "settings">) {
   const kinds = new Set(
     (p.settings ?? []).map((l) =>
-      l.field === "channel_add" || l.field === "channel_remove" || l.field === "reply_mode" ? "channels" : l.field,
+      l.field === "channel_add" || l.field === "channel_remove" || l.field === "reply_mode"
+        ? "channels"
+        : // Back to the API takes nobody's plan: who manages the agent decides it, as its model (the server's `lineGroup`).
+          l.field === "ai_account" && !(l.to as { accountId?: string | null } | null)?.accountId
+          ? "model"
+          : l.field,
     ),
   );
   const [only] = kinds;

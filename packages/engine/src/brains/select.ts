@@ -65,6 +65,7 @@ import {
   thinkingAgent,
 } from "../right-hand";
 import { runOriginOf, withRoutineBrain } from "../routine-brain";
+import { isPanelSession } from "../run-scope";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
@@ -146,7 +147,12 @@ const modelLimitKey = (machineId: string, kind: BrainKind, accountId?: string, m
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
 export const UNKNOWN_LIMIT_MS = 30 * 60_000;
 
-/** A computer brain hit its plan limit (until `resetsAt`, or `UNKNOWN_LIMIT_MS` when unknown). */
+/**
+ * A computer brain hit its plan limit (until `resetsAt`, or `UNKNOWN_LIMIT_MS` when unknown). A refusal that says no
+ * time never erases a reset already seen for the same sign-in and still ahead: a second look at the same limit
+ * (a failover noting it again) would otherwise turn a known reset into an unknown one, and the run would wait on
+ * another account's time.
+ */
 export function notePlanLimit(
   machineId: string,
   kind: BrainKind,
@@ -156,9 +162,11 @@ export function notePlanLimit(
   /** The model the plan refused: one on its own pool (`ownPoolModel`) holds back only that pool. */
   model?: string | null,
 ) {
-  const until = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  planLimits.set(modelLimitKey(machineId, kind, accountId, model), {
-    until: Number.isFinite(until) && until > now ? until : null,
+  const key = modelLimitKey(machineId, kind, accountId, model);
+  const given = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  const known = planLimits.get(key)?.until ?? null;
+  planLimits.set(key, {
+    until: Number.isFinite(given) && given > now ? given : known !== null && known > now ? known : null,
     seen: now,
   });
 }
@@ -1498,7 +1506,7 @@ async function sessionFor(
     const found = firing
       ? await routineBinding(db, key, where)
       : ((await boundSession(db, key, where)) ??
-        (conversation === run.channelId || piece?.kind !== "conversation"
+        (conversation === run.channelId || piece?.kind !== "conversation" || (await panelSessionRoot(db, run))
           ? null
           : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
     let startReason: SessionStartReason = firing ? "background-run" : "new-session";
@@ -1948,4 +1956,17 @@ export async function resolveBrain(
     ...(usage ? { usage } : {}),
     ...(settingsChanged ? { settingsChanged } : {}),
   };
+}
+
+/**
+ * The run's thread is a session of the DougBot panel (doug-0079, addendum 2026-12-11): a conversation of its own, so it
+ * never resumes the CLI session of the conversation it sits in.
+ */
+async function panelSessionRoot(db: Executor, run: { orgId: string; threadRootId: string }): Promise<boolean> {
+  const [row] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.threadRootId)))
+    .limit(1);
+  return isPanelSession(row?.meta as Record<string, unknown> | null | undefined);
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type PubSub, userTopic } from "@dougbot/adapters";
-import { and, type Database, eq, gt, like, lt, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, inArray, like, lt, or, schema } from "@dougbot/db";
 import type { ScreenAction } from "../screen";
 
 /**
@@ -16,8 +16,11 @@ import type { ScreenAction } from "../screen";
  * or answers it: the user id is in the row and checked against the session.
  */
 
-/** How long a panel's link lives after its last beat (the app beats every `TAB_LINK_BEAT_MS`). */
-export const TAB_LINK_MS = 90_000;
+/**
+ * How long a panel's link lives after its last beat (the panel beats every `TAB_LINK_BEAT_MS`). Room for two missed
+ * beats: Chrome may slow a hidden panel's timers to one a minute.
+ */
+export const TAB_LINK_MS = 150_000;
 export const TAB_LINK_BEAT_MS = 30_000;
 /** How long an agent waits for the person to answer "may Ana use your tabs?". */
 export const TAB_ASK_MS = 120_000;
@@ -49,6 +52,8 @@ export interface TabLink {
    * Automático"; `agent` is a model the person picked in the panel, which drives with its own steps.
    */
   driver?: TabDriver;
+  /** Its tab is the one in front in its window (addendum 2026-12-11): a run with no panel of its own takes this one. */
+  front?: boolean;
 }
 
 export type TabMode = "approve" | "auto";
@@ -64,7 +69,20 @@ export type TabCall = { agent: { id: string; name: string } } & (
   | { op: "devtools"; filter?: string; bodies?: boolean }
   /** The tab handed to the person (a sign-in, a code, a captcha) until they tap Continuar (doug-0079, 2026-12-07). */
   | { op: "handoff"; message: string }
+  /**
+   * New sessions in new tabs, opened when the person taps Abrir in the panel (addendum 2026-12-11): each with its
+   * one-use token (`offerOpenedSessions`), what to do, where, and which agent does it.
+   */
+  | { op: "open_sessions"; sessions: OpenSession[] }
 );
+
+/** One session an agent offers to open in a new tab. */
+export interface OpenSession {
+  token: string;
+  task: string;
+  url?: string;
+  agent: { id: string; name: string };
+}
 
 /** A page as the panel reads it: text in the screen layer's form (`button "Save" [ref=e3]`). */
 export interface TabLook {
@@ -81,6 +99,10 @@ export type TabReply =
       image?: { data: string; width: number; height: number };
       /** `handoff`: true when they tapped Continuar, false when they said they can't now. */
       done?: boolean;
+      /** `open_sessions`: how many tabs opened (0: they said not now). */
+      opened?: number;
+      /** `open_sessions`: which of the asked sessions opened, by their place in the list. */
+      openedAt?: number[];
       devtools?: TabDevtools;
     }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
@@ -113,17 +135,24 @@ export class TabLinkError extends Error {
   }
 }
 
-const linkKey = (orgId: string, userId: string) => `${LINK}${orgId}:${userId}`;
+/**
+ * One row per open panel (addendum 2026-12-11): a person with panels on several tabs has several links alive, and a
+ * run acts in the one its message was typed in (`meta.tabLink`). The bare key is the form before it, cleared on a beat.
+ */
+const linksPrefix = (orgId: string, userId: string) => `${LINK}${orgId}:${userId}`;
+const linkKey = (orgId: string, userId: string, linkId: string) => `${linksPrefix(orgId, userId)}:${linkId}`;
 
-/** The panel is open (and whether the person lets agents act there); replaces the person's link in this workspace. */
+/** The panel is open (and whether the person lets agents act there); replaces that panel's own link. */
 export async function setTabLink(
   db: Database,
   input: { orgId: string; userId: string; link: TabLink },
   now = Date.now(),
 ): Promise<void> {
-  const identifier = linkKey(input.orgId, input.userId);
+  const identifier = linkKey(input.orgId, input.userId, input.link.linkId);
   await db.transaction(async (tx) => {
-    await tx.delete(schema.verifications).where(eq(schema.verifications.identifier, identifier));
+    await tx
+      .delete(schema.verifications)
+      .where(inArray(schema.verifications.identifier, [identifier, linksPrefix(input.orgId, input.userId)]));
     await tx.insert(schema.verifications).values({
       id: randomUUID(),
       identifier,
@@ -132,52 +161,77 @@ export async function setTabLink(
         allowed: input.link.allowed,
         mode: input.link.mode,
         ...(input.link.driver === "agent" ? { driver: "agent" } : {}),
+        ...(input.link.front ? { front: true } : {}),
       }),
       expiresAt: new Date(now + TAB_LINK_MS),
     });
   });
 }
 
-/** The panel closed: its link goes (another panel's newer one stays). */
+/** The panel closed: its link goes (the person's other panels keep theirs). */
 export async function dropTabLink(db: Database, input: { orgId: string; userId: string; linkId: string }) {
-  const identifier = linkKey(input.orgId, input.userId);
-  const link = await tabLinkOf(db, input.orgId, input.userId);
-  if (link?.linkId === input.linkId) {
-    await db.delete(schema.verifications).where(eq(schema.verifications.identifier, identifier));
-  }
+  await db
+    .delete(schema.verifications)
+    .where(eq(schema.verifications.identifier, linkKey(input.orgId, input.userId, input.linkId)));
 }
 
-/** The person's live link in this workspace, or null when no panel of theirs is open. */
-export async function tabLinkOf(
-  db: Database,
-  orgId: string,
-  userId: string,
-  now = Date.now(),
-): Promise<TabLink | null> {
-  const [row] = await db
-    .select({ value: schema.verifications.value })
-    .from(schema.verifications)
-    .where(
-      and(
-        eq(schema.verifications.identifier, linkKey(orgId, userId)),
-        gt(schema.verifications.expiresAt, new Date(now)),
-      ),
-    )
-    .limit(1);
-  if (!row) return null;
+function linkOf(value: string): TabLink | null {
   try {
-    const v = JSON.parse(row.value) as { linkId?: unknown; allowed?: unknown; mode?: unknown; driver?: unknown };
+    const v = JSON.parse(value) as {
+      linkId?: unknown;
+      allowed?: unknown;
+      mode?: unknown;
+      driver?: unknown;
+      front?: unknown;
+    };
     return typeof v.linkId === "string"
       ? {
           linkId: v.linkId,
           allowed: v.allowed === true,
           mode: v.mode === "auto" ? "auto" : "approve",
           ...(v.driver === "agent" ? { driver: "agent" as const } : {}),
+          ...(v.front === true ? { front: true } : {}),
         }
       : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * The person's live link in this workspace, or null when no panel of theirs is open. With `linkId` (the panel a run's
+ * message was typed in) only that panel's link: a session never acts in another session's tab. Without it, a panel
+ * whose tab is in front, else the one that beat last.
+ */
+export async function tabLinkOf(
+  db: Database,
+  orgId: string,
+  userId: string,
+  now = Date.now(),
+  linkId?: string,
+): Promise<TabLink | null> {
+  const prefix = linksPrefix(orgId, userId);
+  const rows = await db
+    .select({ identifier: schema.verifications.identifier, value: schema.verifications.value })
+    .from(schema.verifications)
+    .where(
+      and(
+        linkId
+          ? eq(schema.verifications.identifier, linkKey(orgId, userId, linkId))
+          : or(eq(schema.verifications.identifier, prefix), like(schema.verifications.identifier, `${prefix}:%`)),
+        gt(schema.verifications.expiresAt, new Date(now)),
+      ),
+    )
+    .orderBy(desc(schema.verifications.expiresAt))
+    .limit(linkId ? 1 : 20);
+  const links: TabLink[] = [];
+  for (const row of rows) {
+    // `like` reads `_` as any character: only this person's own keys count.
+    if (row.identifier !== prefix && !row.identifier.startsWith(`${prefix}:`)) continue;
+    const link = linkOf(row.value);
+    if (link) links.push(link);
+  }
+  return links.find((l) => l.front) ?? links[0] ?? null;
 }
 
 interface StoredCall {
@@ -330,6 +384,10 @@ export function tabReplyOf(v: unknown): TabReply {
   const out: Extract<TabReply, { ok: true }> = { ok: true };
   if (typeof r.allowed === "boolean") out.allowed = r.allowed;
   if (typeof r.done === "boolean") out.done = r.done;
+  if (typeof r.opened === "number" && Number.isInteger(r.opened) && r.opened >= 0) out.opened = Math.min(r.opened, 4);
+  if (Array.isArray(r.openedAt)) {
+    out.openedAt = [...new Set(r.openedAt.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < 4))];
+  }
   const look = r.look as Record<string, unknown> | undefined;
   if (look && typeof look === "object" && typeof look.snapshot === "string") {
     const url = str(look.url, 2048);

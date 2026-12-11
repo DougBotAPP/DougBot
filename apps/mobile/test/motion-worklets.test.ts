@@ -349,6 +349,11 @@ const CALLS: Record<string, Record<string, unknown[][]>> = {
     ],
   },
   "doug-scenes.ts": {
+    nextBlinkIn: [
+      [0, 11],
+      [3000, 11],
+      [9000, 7],
+    ],
     step: [
       [0.1, 5],
       [0.7, 4],

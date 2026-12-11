@@ -1670,6 +1670,9 @@ export const enRest = {
       dismiss: "Dismiss",
       decline: "Decline",
       askAdmin: "Ask an admin",
+      /** Over a card of several rows: each row the person may decide, at once. */
+      applyAll: "Apply all",
+      dismissAll: "Dismiss all",
       sentTo: "Sent to {{names}} · {{when}}",
       sentToAny: "Sent to whoever decides · {{when}}",
       appliedBy: "Applied by {{name}}",
@@ -12483,6 +12486,9 @@ export const enRest = {
       rename: "Rename",
       signInAgain: "Sign in again",
       newKey: "Replace the key",
+      /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
+      recheck: "Check again",
+      rechecked: "Checking {{label}} again.",
       /** Logins of one account that think for no agent (`unusedCopies`), each a sign-in made again. */
       copies_one: "{{count}} more login of this account, with no agent.",
       copies_other: "{{count}} more logins of this account, with no agent.",
@@ -25822,6 +25828,12 @@ export const enRest = {
     /** Quiet in-chat work line and active strip above the composer (ADR doug-0101). */
     chat: {
       taskShort: "#{{number}}",
+      /** Calm chat's working line under the last message: the task it is on (ADR 0121 addendum 2026-12-11). */
+      doingTitled: "Working on {{title}}",
+      doing: "Working on it",
+      /** After the person wrote while it works: a new ask waits its turn, or goes to a tab of its own. */
+      askAfter: "Something new? It comes after this one, or",
+      newTab: "Open a new tab",
       openTask: "Open task #{{number}}",
       waitingYou: "Waiting for you",
       waitingOther: "Waiting for {{name}}",
@@ -26622,10 +26634,9 @@ export const enRest = {
       usage_paused: "{{agent}} paused this work · {{plan}} plan at {{percent}}% {{window}}",
       usage_paused_budget: "{{agent}} paused this work · monthly budget at {{percent}}%",
       screen_in_use: "Someone is using my screen now. Hand it back and I'll go on from here.",
-      work_auto_moved:
-        "This will take a while, so I'll keep going in the background. I'll post updates here, the next one in about {{minutes}} min.",
+      work_auto_moved: "Working on it. I'll let you know here when it's done.",
       /** The same once the work is over: its line says how it ended, so no promise is left (ADR 0121). */
-      work_auto_movedOver: "This will take a while, so I'll keep going in the background. I'll post updates here.",
+      work_auto_movedOver: "I kept at it in the background.",
       moved_on: "Continues in {{link}}",
       work_end_done: "Done ({{minutes}} min).",
       work_end_failed: "This background work didn't finish ({{minutes}} min).",
@@ -27042,6 +27053,7 @@ export const enRest = {
     approval: "An approval is waiting for you",
     mission_stopped: "A mission stopped",
     routine_failed: "A recurring task didn't finish",
+    routine_finished: "A recurring task has a result",
     run_failed: "An agent couldn't finish",
     routine_paused: "A recurring task was paused",
     browser_handoff: "An agent needs you in the browser",
