@@ -527,8 +527,14 @@ export const latestDownloadPath = (target: string, arch: string | undefined) =>
 /** Light limits: the app checks every 6 hours; downloads are people clicking. */
 const LATEST_LIMIT = { limit: 60, windowMs: 60_000 };
 const DOWNLOAD_LIMIT = { limit: 20, windowMs: 60_000 };
-/** `electron-updater`'s differential download asks for the parts of a build one `Range` request at a time (the `.blockmap` says which: dozens): a bucket of its own, so they never meet the full downloads' limit. */
-const RANGE_LIMIT = { limit: 120, windowMs: 60_000 };
+/**
+ * `electron-updater`'s differential download asks for the parts of a build one `Range` request at a time (the
+ * `.blockmap` says which): a bucket of its own, so they never meet the full downloads' limit. It must hold a whole
+ * update and a retry: the Mac's 0.8.36 → 0.8.37 asks for 222 parts, and a refused one midway breaks the install
+ * (electron-updater keeps writing the parts into the file its fallback downloads), which is what 120 a minute did.
+ * Apps from 0.8.38 on download the whole build from the mirror instead (`updater.ts`); this is for the ones before.
+ */
+const RANGE_LIMIT = { limit: 600, windowMs: 60_000 };
 
 const Latest = z
   .object({
