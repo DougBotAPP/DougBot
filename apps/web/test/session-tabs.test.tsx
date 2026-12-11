@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
@@ -29,6 +29,18 @@ const tick = () => {
 function fakeSessions(seed: ConversationSession[]) {
   let sessions = structuredClone(seed);
   const calls = { start: 0, reopen: [] as (string | null)[], rename: [] as [string, string][] };
+  // A slow server: reopenings wait until it is let go.
+  let gate: Promise<void> | null = null;
+  const hold = () => {
+    let release = () => {};
+    gate = new Promise<void>((resolve) => {
+      release = () => {
+        gate = null;
+        resolve();
+      };
+    });
+    return release;
+  };
   const begin = (made: ConversationSession) => {
     sessions = [made, ...sessions.map((s) => (s.current ? { ...s, current: false, endedAt: made.startedAt } : s))];
     return { session: structuredClone(made) };
@@ -67,6 +79,7 @@ function fakeSessions(seed: ConversationSession[]) {
     reopen: async (_org, _channel, sessionId) => {
       const id = sessionId === "first" ? null : sessionId;
       calls.reopen.push(id);
+      if (gate) await gate;
       const from = sessions.find((s) => s.id === id && !s.current);
       if (!from) throw new Error("Session not found");
       const startedAt = tick();
@@ -85,7 +98,7 @@ function fakeSessions(seed: ConversationSession[]) {
       });
     },
   };
-  return { api, calls, sessions: () => sessions };
+  return { api, calls, hold, sessions: () => sessions };
 }
 
 /** The first conversation ("Relatório da semana"), then a session about a campaign, current. */
@@ -316,6 +329,26 @@ describe("renaming a tab", () => {
     expect(active()).toBe("Natal 2026");
   });
 
+  test("a tab renamed while its switch is still on its way names that tab on the server", async () => {
+    const { server } = await open(ADA_ID);
+    await press(plus("Ada"));
+    const release = server.hold();
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    await act(async () => fireEvent.keyDown(tabs()[0] as HTMLElement, { key: "F2" }));
+    const field = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    await act(async () => fireEvent.change(field, { target: { value: "Natal 2026" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await settle(10);
+    // Named by the session the tab reopens, never by the id the app gave it while it waited.
+    expect(server.calls.rename).toEqual([["s-campaign", "Natal 2026"]]);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+    await act(async () => release());
+    await settle(10);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+    expect(active()).toBe("Natal 2026");
+  });
+
   test("F2 renames from the keys, Esc leaves it as it was, and the empty new tab takes a name too", async () => {
     const { server } = await open(ADA_ID);
     const first = tabs()[0] as HTMLElement;
@@ -335,5 +368,130 @@ describe("renaming a tab", () => {
     await act(async () => fireEvent.blur(blank));
     await settle(10);
     expect(names()).toEqual(["Campanha de Natal", "Orçamento"]);
+  });
+});
+
+/**
+ * A DM with Ada whose first conversation ("Relatório da semana", 10:00–11:00) and campaign (from 11:00) have a dozen
+ * messages each, and a list that measures: 3000px tall in a 500px window, glides recorded.
+ */
+async function openLong(lastReadAt?: string) {
+  const device = domWindow().happyDOM.settings.device;
+  device.prefersReducedMotion = "no-preference";
+  const state = seedState();
+  withChatPrefs(state, { advanced: false });
+  const dmId = seedDm(state, { type: "agent", id: ADA_ID });
+  const dm = state.dms.find((d) => d.channelId === dmId);
+  if (dm && lastReadAt) Object.assign(dm, { lastReadAt });
+  for (const m of state.messages) if (m.channelId === dmId) m.createdAt = "2026-12-09T11:10:00.000Z";
+  const say = (id: string, i: number, body: string, at: string) =>
+    state.messages.push({
+      id,
+      channelId: dmId,
+      threadId: null,
+      author: i % 2 ? { type: "agent", id: ADA_ID } : { type: "person", id: state.me?.user.id ?? "" },
+      body,
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date(Date.parse(at) + i * 60_000).toISOString(),
+    });
+  for (let i = 0; i < 12; i++) {
+    say(`report-${i}`, i, `Mensagem ${i} do relatório`, "2026-12-09T10:20:00.000Z");
+    say(`campaign-${i}`, i, `Mensagem ${i} da campanha`, "2026-12-09T11:20:00.000Z");
+  }
+  const api = createFakeApi(state);
+  api.sessions = fakeSessions(seedSessions()).api;
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(10);
+  const log = screen().getByRole("region", { name: "Mensagens" });
+  const box = { height: 3000 };
+  Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => box.height });
+  Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
+  const glides: (ScrollBehavior | undefined)[] = [];
+  log.scrollTo = ((opts: ScrollToOptions) => {
+    glides.push(opts.behavior);
+    log.scrollTop = opts.top ?? 0;
+  }) as typeof log.scrollTo;
+  // Long after the conversation opened: rows that arrive now would glide.
+  await act(() => new Promise((r) => setTimeout(r, 1600)));
+  return { log, box, glides };
+}
+
+describe("going to another tab", () => {
+  test("its conversation opens at its end at once, never gliding down through all of it", async () => {
+    const { log, box, glides } = await openLong();
+    await press(plus("Ada"));
+    expect(active()).toBe("Nova sessão");
+    // The new tab is empty: the list swapped to nothing, as a browser leaves its scroll at the top.
+    box.height = 500;
+    log.scrollTop = 0;
+    await act(() => new Promise((r) => setTimeout(r, 1600)));
+
+    box.height = 3000;
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    expect(document.body.textContent).toContain("Mensagem 11 da campanha");
+    // Seen up to its end when it was left: nothing new, no "Novas".
+    expect(document.querySelector(".channel__unread")).toBeNull();
+    expect(glides.filter((g) => g === "smooth")).toEqual([]);
+    expect(log.scrollTop).toBe(3000);
+  });
+
+  test("with something it never showed since the last read, it opens at the 'Novas' line", async () => {
+    // Read up to 10:25 of the first conversation: Ada's 10:21 and 10:23 were seen, her 10:25 wasn't.
+    const { glides } = await openLong("2026-12-09T10:24:30.000Z");
+    const menu = within(document.querySelector(".lab-head") as HTMLElement).getByRole("button", {
+      name: "Outras sessões",
+    });
+    await act(async () => fireEvent.pointerDown(menu, { button: 0, ctrlKey: false }));
+    await settle(6);
+    await press(await screen().findByRole("menuitem", { name: /Relatório da semana/ }));
+    expect(active()).toBe("Relatório da semana");
+    const line = document.querySelector(".channel__unread");
+    expect(line).not.toBeNull();
+    // The line goes before the first message after the read mark that isn't the person's own.
+    const after = line?.nextElementSibling;
+    expect(after?.textContent).toContain("Mensagem 5 do relatório");
+    expect(glides.filter((g) => g === "smooth")).toEqual([]);
+  });
+});
+
+describe("switching tabs at the speed of a click (addendum 2026-12-11)", () => {
+  test("the tab gone to is in front before the server answers, and its answer moves nothing", async () => {
+    const { server } = await open(LODI_ID);
+    await press(plus("Doug"));
+    expect(active()).toBe("Nova sessão");
+    const release = server.hold();
+    await press(tabs()[0] as HTMLElement);
+    // Still on its way to the server, already in front.
+    expect(server.calls.reopen).toEqual(["s-campaign"]);
+    expect(active()).toBe("Campanha de Natal");
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+    await act(async () => release());
+    await settle(10);
+    expect(active()).toBe("Campanha de Natal");
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+    expect(server.sessions()[0]?.continuesId).toBe("s-campaign");
+  });
+
+  test("clicks through tabs while the server is slow: each shows at once, and only the last one is asked for", async () => {
+    const { server } = await open(LODI_ID);
+    await press(plus("Doug"));
+    const fresh = server.sessions()[0]?.id;
+    const release = server.hold();
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    await press(tabs()[1] as HTMLElement);
+    expect(active()).toBe("Nova sessão");
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    await press(tabs()[1] as HTMLElement);
+    expect(active()).toBe("Nova sessão");
+    await act(async () => release());
+    await settle(10);
+    // The first click was on its way; the two between were passed by the last one, which goes back to the new tab.
+    expect(server.calls.reopen).toEqual(["s-campaign", fresh ?? ""]);
+    expect(active()).toBe("Nova sessão");
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
   });
 });

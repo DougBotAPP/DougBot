@@ -4,8 +4,10 @@ import { type ConversationSession, latestOfChains } from "../src/conversation/ty
 import {
   closeSessionTab,
   FIRST_SESSION_KEY,
+  latestOfTab,
   MAX_OPEN_TABS,
   openSessionTab,
+  reopenedLocally,
   resolveSessionTabs,
   sessionRootKey,
 } from "../src/lib/session-tabs";
@@ -206,5 +208,49 @@ describe("opening and closing tabs", () => {
 
   test("closing another tab keeps the one in front", () => {
     expect(closeSessionTab(["a", "b", "c"], "a", "c")).toEqual({ openKeys: ["b", "c"], next: "c" });
+  });
+});
+
+describe("reopenedLocally: the tab gone to, shown before the server answers (addendum 2026-12-11)", () => {
+  test("it carries what the server's reopening will carry, current from now, in the same tab", () => {
+    const { first, b, c, list } = conversation();
+    const now = at(40);
+    const shownB = reopenedLocally(list, b, now);
+    expect(shownB).toMatchObject({ current: true, pending: true, startedAt: now, endedAt: null, continuesId: "b" });
+    // The session it reopens owns its own stretch: from its start to when the next one started.
+    expect(shownB.spans).toEqual([{ from: at(10), until: at(20) }]);
+    expect(sessionRootKey(shownB, [shownB, ...list])).toBe("b");
+    // In front of the list, it is the tab in front, in its place, and the server's list hides the session it reopens.
+    const tabs = resolveSessionTabs({ sessions: withCurrent(shownB)(list) ?? [], storedKeys: ["first", "b", "c"] });
+    expect(tabs.currentRoot).toBe("b");
+    expect(tabs.openKeys).toEqual(["first", "b", "c"]);
+
+    // The first session from the beginning, its late runs with it.
+    const late = reopenedLocally([{ ...b, heldRunIds: ["r1"] }, first], first, now);
+    expect(late.spans).toEqual([{ from: EPOCH, until: at(10), late: ["r1"] }]);
+    expect(sessionRootKey(late, [late, first])).toBe(FIRST_SESSION_KEY);
+    expect(late.title).toBe("Relatório");
+
+    // An empty "+" tab carries nothing.
+    expect(reopenedLocally(list, { ...c, current: false, endedAt: at(40) }, at(41)).spans).toEqual([]);
+  });
+
+  test("a chain keeps what it carried, the latest stretches only", () => {
+    const spans = Array.from({ length: 8 }, (_, i) => ({ from: at(i), until: at(i + 1) }));
+    const long = session({ id: "x", startedAt: at(9), endedAt: at(12), spans, messages: 1 });
+    const shown = reopenedLocally([long], long, at(13));
+    expect(shown.spans).toHaveLength(8);
+    expect(shown.spans.at(-1)).toEqual({ from: at(9), until: at(12) });
+    expect(shown.spans[0]).toEqual(spans[1]);
+  });
+});
+
+describe("latestOfTab", () => {
+  test("a tab's latest session: the current one, else its newest head", () => {
+    const { first, a1, c, list } = conversation();
+    expect(latestOfTab(list, FIRST_SESSION_KEY)).toBe(a1);
+    expect(latestOfTab(list, "c")).toBe(c);
+    expect(latestOfTab(list, "nowhere")).toBeNull();
+    expect(latestOfTab([first], FIRST_SESSION_KEY)).toBe(first);
   });
 });

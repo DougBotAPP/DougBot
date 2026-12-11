@@ -186,3 +186,18 @@ thing said in it until then.
 - On the web the tab's menu (a right click, the menu key) has "Renomear aba" and "Fechar aba"; F2 and a double click
   rename too, in place (`RenameField`, shared with a spreadsheet's sheets). A conversation that never had a boundary
   has no session to name yet.
+
+## Addendum 2026-12-11: switching tabs at the speed of a click
+
+Going to a tab waited for the server: it reopened the session, read every session of the conversation twice to do it
+(two queries each, and every switch adds one, so each switch was slower than the one before), then the list and the
+messages were read again before the tab came forward. Now the tab comes forward at the click:
+
+- The apps build the session the server will make (`reopenedLocally` in `packages/client/src/lib/session-tabs.ts`: the
+  same stretches as `reopenSession`, current from now, `pending`) and show it in front of the list
+  (`sessionKeys.shown`), so a list read again meanwhile doesn't take it back. The server's session takes its place when
+  it answers; the screen detects a switch by the tab (its chain's root), so that answer moves nothing.
+- A conversation's switches go to the server one at a time, in order, and a switch passed by a later click before its
+  turn is never sent. Which session is reopened is decided in its turn, from the tab's latest session then
+  (`latestOfTab`), so a tab left and gone back to before the first answer keeps what was said in it.
+- The server reads only the session it reopens and the one it makes (`listSessions`' `only`), not the whole list.
