@@ -31,10 +31,14 @@ export interface PublicMarketplaceCard {
   bot: { handle: string; role: string; appearance: MarketplaceAppearance | null } | null;
 }
 
-/** One item's public page: a link's page with the Marketplace's id in place of the link. */
-export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string };
+/**
+ * One item's public page: a link's page with the Marketplace's id in place of the link. `shareId`: a listing's public
+ * link, the address another server opens it by (it knows this server's listings by no id of its own); null for an item
+ * every server has under the same id (built in, or from the feed), or a listing never shared.
+ */
+export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string; shareId: string | null };
 
-type Full = PublicMarketplaceItem;
+type Full = Omit<PublicMarketplaceItem, "preview">;
 
 /** Every public item in full, in the Marketplace's order: built-in bots, then skills, then the rest by use. */
 async function publicItems(db: Database, locale?: string | null): Promise<Full[]> {
@@ -68,6 +72,7 @@ async function publicItems(db: Database, locale?: string | null): Promise<Full[]
         version: 1,
         installCount: 0,
         updatedAt: now,
+        shareId: null,
         bot: {
           handle: b.handle,
           role: b.role,
@@ -92,6 +97,7 @@ async function publicItems(db: Database, locale?: string | null): Promise<Full[]
         version: 1,
         installCount: 0,
         updatedAt: now,
+        shareId: null,
         bot: null,
         skill: { slug: s.slug, description: s.description, body: s.body },
       }),
@@ -117,6 +123,7 @@ async function publicItems(db: Database, locale?: string | null): Promise<Full[]
       version: listing.version,
       installCount: listing.installCount,
       updatedAt: listing.updatedAt.toISOString(),
+      shareId: listing.shareId,
       ...parts,
     });
   }
@@ -136,6 +143,7 @@ async function publicItems(db: Database, locale?: string | null): Promise<Full[]
       version: f.version,
       installCount: 0,
       updatedAt: f.publishedAt.toISOString(),
+      shareId: null,
       ...parts,
     });
   }
@@ -191,5 +199,6 @@ export async function publicMarketplaceItem(
   const uuid = itemId.replace(/^(feed|listing)-/, "");
   if (!itemId.startsWith("builtin-") && !UUID_RE.test(uuid)) return null;
   const items = await publicItems(db, locale);
-  return items.find((i) => i.id === itemId) ?? null;
+  const found = items.find((i) => i.id === itemId);
+  return found ? { ...found, preview: false } : null;
 }

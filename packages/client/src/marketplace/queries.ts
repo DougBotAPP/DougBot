@@ -260,17 +260,18 @@ export function useSharedMarketplaceItem(shareId: string) {
   });
 }
 
-/** The public Marketplace's grid (doug-0114 addendum 2026-12-10): read without a session. */
-export function usePublicMarketplace(locale: string) {
+/** The Marketplace's grid (doug-0114 addendum 2026-12-10): for people signed in (addendum 2026-12-11). */
+export function usePublicMarketplace(locale: string, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: ["marketplace-public", locale] as const,
     queryFn: () => api.marketplace.publicCatalog(locale),
+    enabled,
     staleTime: 5 * 60_000,
   });
 }
 
-/** One public Marketplace item's page. */
+/** One Marketplace item's page: open to all, its texts whole only for someone signed in. */
 export function usePublicMarketplaceItem(itemId: string, locale: string) {
   const api = useApi();
   return useQuery({

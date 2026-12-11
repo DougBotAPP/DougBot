@@ -1,5 +1,5 @@
 import type { PublicMarketplaceCard } from "@dougbot/client";
-import { useImportPublicMarketplace, usePublicMarketplace, usePublicMarketplaceItem } from "@dougbot/client";
+import { useImportPublicMarketplace, useMe, usePublicMarketplace, usePublicMarketplaceItem } from "@dougbot/client";
 import { Button, FilterToggle, matchesWords, PixelSpinner, SearchField, Segmented, Toolbar } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -10,9 +10,9 @@ import { addedHref, type ItemAdder, ItemCard, ItemPageFrame } from "./SharedItem
 import "./shared-item.css";
 
 /**
- * The public Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): every bot and skill any
- * workspace of this server may add, at `/marketplace`, for anyone, signed in or not. Each card opens the item's page,
- * the shared link's card with the same way in: the person's own DougBot first, then this one.
+ * The Marketplace on the site (docs/adr/doug-0114-marketplace-bots-skills.md, addenda 2026-12-10 and 2026-12-11):
+ * every bot and skill any workspace of this server may add, at `/marketplace`, for people signed in. Each card opens
+ * the item's page, open to all, its texts whole only for someone signed in, with the shared link's way in.
  */
 
 const KINDS = ["all", "bot", "skill"] as const;
@@ -124,6 +124,8 @@ export function PublicMarketplaceItemPage({ itemId }: { itemId: string }) {
   const e = w.explore;
   const { i18n } = useTranslation();
   const item = usePublicMarketplaceItem(itemId, i18n.language);
+  // The grid is for people signed in (addendum 2026-12-11): no way back to it for anyone else.
+  const signedIn = Boolean(useMe().data);
   const add = useImportPublicMarketplace();
   const adder: ItemAdder = {
     pending: add.isPending,
@@ -136,9 +138,11 @@ export function PublicMarketplaceItemPage({ itemId }: { itemId: string }) {
   };
   return (
     <ItemPageFrame>
-      <Link to="/marketplace" className="pm-back ac-link">
-        ← {e.back}
-      </Link>
+      {signedIn && (
+        <Link to="/marketplace" className="pm-back ac-link">
+          ← {e.back}
+        </Link>
+      )}
       {item.isPending ? (
         <div className="share-card share-card--plain cl-glass" aria-live="polite">
           <PixelSpinner aria-label={w.share.loading} />
@@ -147,9 +151,11 @@ export function PublicMarketplaceItemPage({ itemId }: { itemId: string }) {
         <div className="share-card share-card--plain cl-glass">
           <h1 className="share-card__name">{e.gone}</h1>
           <p className="share-card__summary">{e.goneHint}</p>
-          <Button asChild variant="primary" size="lg">
-            <Link to="/marketplace">{e.seeAll}</Link>
-          </Button>
+          {signedIn && (
+            <Button asChild variant="primary" size="lg">
+              <Link to="/marketplace">{e.seeAll}</Link>
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -157,6 +163,7 @@ export function PublicMarketplaceItemPage({ itemId }: { itemId: string }) {
             item={item.data}
             kindLabel={item.data.kind === "bot" ? e.kindBot : e.kindSkill}
             path={`/marketplace/${itemId}`}
+            elsewhere={item.data.shareId ? `/s/${item.data.shareId}` : undefined}
             adder={adder}
           />
           <MoreInMarketplace kind={item.data.kind} except={itemId} />
