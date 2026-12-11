@@ -62,7 +62,9 @@ async function updater(): Promise<{
   const module = provided ?? (await import("electron-updater"));
   const { autoUpdater } = module;
   if (configured !== autoUpdater) {
-    autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL });
+    // GitHub's storage, behind the feed, refuses a request for several ranges at once (400, read as 404 here): the
+    // differential download asks for one range at a time, or the whole file.
+    autoUpdater.setFeedURL({ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false });
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     configured = autoUpdater;
@@ -119,6 +121,8 @@ async function install(): Promise<boolean> {
     if (cancelRequested) throw "cancelled";
   } catch (error) {
     if (cancelRequested) throw "cancelled";
+    // The window says only that it failed: the cause stays in the app's log, for whoever looks into it.
+    console.error("[updater] install failed:", error);
     throw typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
   } finally {
     autoUpdater.removeListener("download-progress", onProgress);

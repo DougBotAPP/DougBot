@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "다운로드 중 · {{size}}MB",
     "appUpdateReopening": "DougBot을 다시 여는 중…",
     "appUpdateFailed": "업데이트를 다운로드하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+    "appUpdateInstallFailed": "지금은 업데이트를 설치하지 못했어요. 다시 시도하거나 사이트에서 다운로드하세요.",
     "copy": "복사",
     "copied": "복사했어요",
     "code": "코드",
@@ -400,6 +401,7 @@
     "collapseNav": "사이드바 접기",
     "expandNav": "사이드바 펼치기",
     "resizeNav": "사이드바 너비 조절",
+    "resizePanel": "패널 너비 조정",
     "searchWorkspace": "워크스페이스 검색",
     "summary_other": "멤버 {{people}}명 · 에이전트 {{agents}}명",
     "waiting": "내 확인 대기",
@@ -5746,10 +5748,13 @@
       "workspaceHelp": "자기 플랜이 없는 사람은 이 AI로 {{name}}과(와) 대화해요.",
       "noPlans": "여기서 쓰려면 AI와 사용량에서 플랜을 연결하세요.",
       "groupMine": "나만",
+      "groupMineHelp": "{{name}}와(과)의 내 대화에만 적용되고, 다른 사람의 설정은 바뀌지 않아요.",
       "groupWorkspace": "워크스페이스 전체",
       "groupAdmins": "관리자만"
     },
     "computerYours": "워크스페이스 컴퓨터에 있는 당신만의 공간이에요. 당신만 보고 제어할 수 있어요.",
+    "computerYoursShort": "나만의 공간",
+    "computerNoneShort": "컴퓨터 없음",
     "sharedName": "{{name}} (공유)",
     "sharedPlace": "채널과 스스로 실행되는 작업에서 사용돼요. 워크스페이스 전체가 이 공간을 함께 써요. 비공개 내용은 여기에 두지 마세요.",
     "computerNoHome": "아직 컴퓨터가 없어요. 이 워크스페이스에 자체 컴퓨터가 추가되면 생겨요.",
@@ -7940,6 +7945,7 @@
     "guidanceHelp": "{{name}}이(가) 결정하기 전에 이 내용을 읽어요. 선택 사항이에요.",
     "guidancePlaceholder": "예: 중복 에이전트는 안 돼요\n새 에이전트에는 저렴한 모델만\n고객 채널에는 절대 안 돼요",
     "paused": "일시 중지됨: 이번 주에 결정을 3번 되돌렸어요. 원할 때 다시 켜세요.",
+    "neverWithoutYou": "나 없이는 절대 하지 않아요: 돈, 사람과 역할, 키, 이메일, 삭제.",
     "card": {
       "deciding": "{{name}}이(가) {{for}} 대신 검토하고 있어요…",
       "approvedForYou": "{{name}}이(가) 나 대신 승인함",
@@ -10671,7 +10677,7 @@
       "lessons": "배운 교훈",
       "facts_other": "사실 {{count}}개 포함"
     },
-    "copyHandle": "@{{handle}} 복사",
+    "copyHandle": "멘션 복사 (@{{handle}})",
     "copied": "@{{handle}}을(를) 복사했어요.",
     "overview": {
       "approvals_other": "승인 요청 {{count}}개",
@@ -20054,7 +20060,9 @@
       "row": "Claude 또는 Gemini에서 사용",
       "title": "Claude 또는 Gemini에서 {{name}} 사용",
       "text": "DougBot을 AI 앱에 한 번만 연결하세요. 그다음 그곳에서 @{{handle}}에게 작업을 요청하면 답이 다시 돌아옵니다.",
-      "all": "모든 AI 앱"
+      "all": "모든 AI 앱",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "소유자",

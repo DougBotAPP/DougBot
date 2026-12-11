@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Wird geladen · {{size}} MB",
     "appUpdateReopening": "DougBot wird neu geöffnet…",
     "appUpdateFailed": "Das Update wurde nicht geladen. Prüfe deine Internetverbindung und versuche es erneut.",
+    "appUpdateInstallFailed": "Das Update ließ sich gerade nicht installieren. Versuch es noch mal oder lade es von der Website.",
     "copy": "Kopieren",
     "copied": "Kopiert",
     "code": "Code",
@@ -403,6 +404,7 @@
     "collapseNav": "Seitenleiste einklappen",
     "expandNav": "Seitenleiste ausklappen",
     "resizeNav": "Breite der Seitenleiste ändern",
+    "resizePanel": "Breite des Panels ändern",
     "searchWorkspace": "Workspace durchsuchen",
     "summary_one": "{{people}} Mitglied · {{agents}} Agenten",
     "summary_other": "{{people}} Mitglieder · {{agents}} Agenten",
@@ -6041,10 +6043,13 @@
       "workspaceHelp": "Wer kein eigenes Abo hat, spricht über diese KI mit {{name}}.",
       "noPlans": "Verbinde unter KI und Verbrauch ein Abo, um es hier zu nutzen.",
       "groupMine": "Nur für dich",
+      "groupMineHelp": "Gilt nur für dein Gespräch mit {{name}} und ändert nichts für andere.",
       "groupWorkspace": "Für den ganzen Workspace",
       "groupAdmins": "nur Admins"
     },
     "computerYours": "Dein eigener Platz auf dem Computer des Workspace. Nur du kannst zusehen oder steuern.",
+    "computerYoursShort": "Dein eigener Platz",
+    "computerNoneShort": "Kein Computer",
     "sharedName": "{{name}} (geteilt)",
     "sharedPlace": "Wird in Kanälen und bei Arbeit genutzt, die von selbst läuft. Der ganze Workspace teilt sich diesen Platz. Bewahre hier nichts Privates auf.",
     "computerNoHome": "Noch kein Computer. Es gibt einen, sobald dieser Workspace einen eigenen Computer hat.",
@@ -8304,6 +8309,7 @@
     "guidanceHelp": "{{name}} liest das vor jeder Entscheidung. Optional.",
     "guidancePlaceholder": "Z. B.: keine doppelten Agenten\nNur günstige Modelle für neue Agenten\nNie in Kundenkanälen",
     "paused": "Pausiert: Du hast diese Woche 3 Entscheidungen rückgängig gemacht. Schalte es wieder ein, wann du willst.",
+    "neverWithoutYou": "Nie ohne dich: Geld, Personen und Rollen, Schlüssel, E-Mail, Löschungen.",
     "card": {
       "deciding": "{{name}} prüft es im Namen von {{for}}…",
       "approvedForYou": "Freigegeben von {{name}} in deinem Namen",
@@ -11120,7 +11126,7 @@
       "facts_one": "und {{count}} Fakt",
       "facts_other": "und {{count}} Fakten"
     },
-    "copyHandle": "@{{handle}} kopieren",
+    "copyHandle": "Erwähnung kopieren (@{{handle}})",
     "copied": "@{{handle}} kopiert.",
     "overview": {
       "approvals_one": "{{count}} Freigabeanfrage",
@@ -20712,7 +20718,9 @@
       "row": "In Claude oder Gemini nutzen",
       "title": "{{name}} in Claude oder Gemini nutzen",
       "text": "Verbinde DougBot einmal mit deiner KI-App. Danach bittest du @{{handle}} von dort um Aufgaben, und die Antwort kommt zu dir zurück.",
-      "all": "Alle KI-Apps"
+      "all": "Alle KI-Apps",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Von wem",

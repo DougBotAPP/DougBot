@@ -1003,6 +1003,41 @@ test("electron-update: ranged requests of a differential download have their own
   expect((await ranged(0)).status).toBe(429);
 });
 
+test("electron-update: a whole build goes to the public mirror's copy, and several ranges at once are refused with 416", async () => {
+  const sized = (name: string, size: number) => ({ ...asset(name), size });
+  const github = fakeGithub([
+    release("0.4.0", {
+      assets: [sized("DougBot_0.4.0_x64.exe", 9), sized("DougBot_0.4.0_x64.exe.blockmap", 9)],
+    }),
+  ]);
+  const MIRROR = "https://github.com/DougBotAPP/dougbot/releases/download/dougbot-desktop-v0.4.0/";
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.startsWith("https://github.com/")) return github.fetch(input, init);
+    if (url === `${MIRROR}DougBot_0.4.0_x64.exe`) return new Response(null, { headers: { "content-length": "9" } });
+    return new Response(null, { status: 404 });
+  }) as typeof globalThis.fetch;
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fetch });
+  const feed = (file: string, init?: RequestInit) => server().app.request(`/api/desktop/electron-update/${file}`, init);
+
+  // The whole installer: a redirect to the mirror, never 240 MB through this server.
+  const whole = await feed("DougBot_0.4.0_x64.exe");
+  expect(whole.status).toBe(302);
+  expect(whole.headers.get("location")).toBe(`${MIRROR}DougBot_0.4.0_x64.exe`);
+  // A file the mirror doesn't have is streamed as before.
+  const blockmap = await feed("DougBot_0.4.0_x64.exe.blockmap");
+  expect(blockmap.status).toBe(200);
+  expect(await blockmap.text()).toBe("DMG-BYTES");
+  // One range is a part of a differential download, served from here.
+  expect((await feed("DougBot_0.4.0_x64.exe", { headers: { range: "bytes=0-1" } })).status).toBe(206);
+  // Several at once (builds before 0.8.35): refused at once, so the updater takes the whole file instead.
+  const before = github.calls.length;
+  const several = await feed("DougBot_0.4.0_x64.exe", { headers: { range: "bytes=0-1, 4-5" } });
+  expect(several.status).toBe(416);
+  expect(several.headers.get("accept-ranges")).toBe("bytes");
+  expect(github.calls).toHaveLength(before);
+});
+
 test("electron-update: without a token it answers 404, and a build's version is the one its name carries", async () => {
   const github = fakeGithub([release("0.2.0")]);
   t = await createTestServer({ desktopFetch: github.fetch });

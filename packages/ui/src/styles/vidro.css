@@ -1853,7 +1853,8 @@ button.vd-fold {
   [data-theme] .shell__main--chat > .channel__body > .dm-side:not(.dm-side--float) {
     grid-column: 2;
     grid-row: 1 / -1;
-    width: 340px;
+    /* The person's own width once they dragged its edge (RightPaneResizer.tsx), else 360. */
+    width: var(--right-pane-w, 360px);
     min-height: 0;
   }
 }
@@ -1908,22 +1909,23 @@ button.vd-fold {
     grid-row: 2;
     min-height: 0;
   }
-  /* A thread, search or a task docked there (SidePanel's `dock`): wider than the DM's side, its own padding. */
+  /* A thread, search or a task docked there (SidePanel's `dock`): wider than the DM's side, its own padding, the
+     conversation keeping the most of the window; the person's own width once they dragged its edge. */
   [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked {
     grid-column: 2;
     grid-row: 1 / -1;
-    width: 480px;
+    width: var(--right-pane-w, 420px);
     min-height: 0;
     padding: 0;
     overflow: hidden;
   }
-  /* An agent's page there: as wide as it floated (threads.css' 560 for the page beside its conversation). */
+  /* An agent's page there: a little wider than a thread, never so wide the conversation beside it is squeezed. */
   [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked.thread-panel--wide {
-    width: 560px;
+    width: var(--right-pane-w, 440px);
   }
   /* The agent's lean page is one centred column: it takes no more than that column and its margins. */
   [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked:has(> .thread-panel__page > .agps) {
-    width: 460px;
+    width: var(--right-pane-w, 440px);
   }
 }
 

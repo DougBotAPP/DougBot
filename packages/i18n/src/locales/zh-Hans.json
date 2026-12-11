@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "正在下载 · {{size}} MB",
     "appUpdateReopening": "正在重新打开 DougBot…",
     "appUpdateFailed": "更新未能下载。请检查网络后重试。",
+    "appUpdateInstallFailed": "暂时无法安装更新。请重试，或从网站下载。",
     "copy": "复制",
     "copied": "已复制",
     "code": "代码",
@@ -400,6 +401,7 @@
     "collapseNav": "收起侧边栏",
     "expandNav": "展开侧边栏",
     "resizeNav": "调整侧边栏宽度",
+    "resizePanel": "调整面板宽度",
     "searchWorkspace": "搜索工作区",
     "summary_other": "{{people}} 位成员 · {{agents}} 个智能体",
     "waiting": "等你处理",
@@ -5809,10 +5811,13 @@
       "workspaceHelp": "没有自己套餐的人通过这个 AI 与{{name}}交谈。",
       "noPlans": "请先在“AI 和用量”中连接套餐，才能在这里使用。",
       "groupMine": "仅对你",
+      "groupMineHelp": "只适用于你和 {{name}} 的对话，不会改变其他人的设置。",
       "groupWorkspace": "对整个工作区",
       "groupAdmins": "仅管理员"
     },
     "computerYours": "这是你在工作区电脑上的专属空间。只有你能查看或控制。",
+    "computerYoursShort": "你自己的空间",
+    "computerNoneShort": "没有电脑",
     "sharedName": "{{name}}(共享)",
     "sharedPlace": "用于频道和自动运行的工作。整个工作区共用这个空间。请不要在这里存放任何私密内容。",
     "computerNoHome": "还没有电脑。等这个工作区有了自己的电脑后，它就会有一台。",
@@ -8003,6 +8008,7 @@
     "guidanceHelp": "{{name}} 决定前会先读这些。可选。",
     "guidancePlaceholder": "例如: 不要重复的智能体\n新智能体只用便宜的模型\n绝不进客户频道",
     "paused": "已暂停: 你本周撤销了它的 3 个决定。随时可以重新打开。",
+    "neverWithoutYou": "绝不绕过你：资金、人员和职位、密钥、邮件、删除。",
     "card": {
       "deciding": "{{name}} 正在代 {{for}} 审阅…",
       "approvedForYou": "由 {{name}} 代你批准",
@@ -10760,7 +10766,7 @@
       "lessons": "学到的经验",
       "facts_other": "以及 {{count}} 条事实"
     },
-    "copyHandle": "复制 @{{handle}}",
+    "copyHandle": "复制提及 (@{{handle}})",
     "copied": "已复制 @{{handle}}。",
     "overview": {
       "approvals_other": "{{count}} 个审批请求",
@@ -20176,7 +20182,9 @@
       "row": "在 Claude 或 Gemini 中使用",
       "title": "在 Claude 或 Gemini 中使用 {{name}}",
       "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
-      "all": "所有 AI 应用"
+      "all": "所有 AI 应用",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude、Gemini…"
     },
     "view": {
       "label": "归属",

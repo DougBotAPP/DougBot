@@ -42,6 +42,7 @@ import {
   DialogFooter,
   GroupHeading,
   Icon,
+  InfoHint,
   Input,
   ProviderLogo,
   Select,
@@ -73,33 +74,42 @@ import { useToast } from "@/lib/toast";
 import { RondaModelSelect, useRondaControl } from "@/pages/agent/RondaCard";
 
 /**
- * The right hand's page (ADR 0137): what it is (its computer when it has one, what only it does), then its settings in
- * three groups. "Só para você": the AI the viewer's own conversation thinks with, and what it creates and adjusts for
- * them without asking. What it does by itself, each with its switch. "Para todo o workspace", only for who manages
- * agents: its name and look, the AI of people with no plan of their own, and who may use it. Its instructions are the
- * product's.
+ * The right hand's page (ADR 0137) as flat lists, one container of rows a hairline apart per group, never a card
+ * inside a card (the side pane is narrow). "Só para você": the viewer's own seat on the computer, the AI their own
+ * conversation thinks with, and what it creates and adjusts for them without asking. What it does by itself, each
+ * with its switch, followed by what only it does ("Poderes do workspace"). "Para todo o workspace", only for who
+ * manages agents: its name and look, the AI of people with no plan of their own, and who may use it. Its
+ * instructions are the product's. `hideMineAi`: under a profile that already shows "Sua IA" in its Cérebro, the row
+ * isn't repeated.
  */
-export function RightHandSettingsSection({ agent }: { agent: Agent }) {
+export function RightHandSettingsSection({ agent, hideMineAi }: { agent: Agent; hideMineAi?: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const mine = t("rightHand.settings.groupMine");
   return (
-    <div className="ac-groups">
-      <Card>
-        <div className="settings-rows">
-          <RightHandComputerRow agent={agent} />
-          <RightHandPowersRow />
-        </div>
-      </Card>
+    <div className="ac-groups rh-flat">
       <section className="rh-group" aria-labelledby="rh-group-mine">
-        <GroupHeading id="rh-group-mine" title={t("rightHand.settings.groupMine")} />
-        <Card>
-          <div className="settings-rows">
-            <RightHandMineRow agent={agent} />
-          </div>
-        </Card>
-        <RightHandApprovalsCard />
+        <GroupHeading
+          id="rh-group-mine"
+          title={
+            <span className="ac-hintline">
+              <span>{mine}</span>
+              <InfoHint name={t("common.about", { label: mine })}>
+                {t("rightHand.settings.groupMineHelp", agentGrammar(agent.name))}
+              </InfoHint>
+            </span>
+          }
+        />
+        <div className="rh-flat__list">
+          <RightHandComputerRow agent={agent} />
+          {!hideMineAi && <RightHandMineRow agent={agent} />}
+          <RightHandApprovalsCard flat />
+        </div>
       </section>
       <RightHandOwn name={agent.name} agent={agent} />
+      <div className="rh-flat__list">
+        <RightHandPowersRow />
+      </div>
       {can(org, "manage_agents") && (
         <section className="rh-group" aria-labelledby="rh-group-workspace">
           <GroupHeading
@@ -161,7 +171,17 @@ const planKind = (kind: string | undefined): PlanKind | null => (kind && kind !=
  * holds the choice: their own plan (connecting one, or another) or the workspace's AI. Everyone has this line, in the
  * DM's side panel and on the right hand's page.
  */
-export function RightHandMineRow({ agent }: { agent: Agent }) {
+export function RightHandMineRow({
+  agent,
+  row,
+}: {
+  agent: Agent;
+  /**
+   * Drawn as another list's row (the profile's Cérebro): its mark, label, words and what opens the dialog. Without it,
+   * a settings row.
+   */
+  row?: (props: { icon: ReactNode; label: string; value: ReactNode; onOpen: () => void }) => ReactNode;
+}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -275,13 +295,29 @@ export function RightHandMineRow({ agent }: { agent: Agent }) {
   else if (current) mineMark = <Icon name="key" />;
   return (
     <>
-      <PrefRow
-        id="rh-mine"
-        icon="person"
-        label={t("rightHand.settings.mine")}
-        status={value}
-        onOpen={() => setOpen(true)}
-      />
+      {row ? (
+        row({
+          icon: logoId ? <ProviderLogo id={logoId} size="xs" /> : <Icon name="person" size={18} />,
+          label: t("rightHand.settings.mine"),
+          value: (
+            <>
+              <b>{name}</b>
+              {what && ` · ${what}`}
+              {own && model && ` · ${model}`}
+              {own && status.signedOut && ` · ${t("usageViews.signedOut")}`}
+            </>
+          ),
+          onOpen: () => setOpen(true),
+        })
+      ) : (
+        <PrefRow
+          id="rh-mine"
+          icon="person"
+          label={t("rightHand.settings.mine")}
+          status={value}
+          onOpen={() => setOpen(true)}
+        />
+      )}
       <RightHandBrainDialog
         agent={agent}
         open={open}
@@ -311,13 +347,15 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
   const openComputer = useOpenComputer();
   if (!view.ready || view.forbidden || !view.facts) return null;
   const none = rightHandNoComputer(view.desktop?.reason);
+  // One short line in sight, why behind the ⓘ (ui-polish rule 20).
   if (none)
     return (
       <PrefRow
         id="rh-computer"
         icon="computer"
         label={t("agentComputer.button")}
-        status={t(none)}
+        hint={t(none)}
+        status={t("rightHand.computerNoneShort")}
         control={
           none === "rightHand.computerNoHome" &&
           can(org, "pair_computers") && (
@@ -335,7 +373,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
       id="rh-computer"
       icon="computer"
       label={t("agentComputer.button")}
-      status={t("rightHand.computerYours")}
+      status={t("rightHand.computerYoursShort")}
       onOpen={() => openComputer(agent.id)}
     />
   );
@@ -696,9 +734,9 @@ function RightHandOwn({ name, agent }: { name: string; agent: Agent }) {
     <section className="rh-group" aria-labelledby="rh-group-own">
       <GroupHeading id="rh-group-own" title={t("rightHand.settings.own.title", agentGrammar(name))} />
       {/* The group keeps its place while the person's choice loads: nothing below it jumps. */}
-      <Card>
+      <div className="rh-flat__list">
         {prefs ? <OwnRows name={name} prefs={prefs} ronda={<RondaRow agent={agent} />} /> : <LoadingLine width={320} />}
-      </Card>
+      </div>
     </section>
   );
 }

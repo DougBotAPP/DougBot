@@ -150,6 +150,11 @@ export interface AgentPageProps {
   onClose?: () => void;
   /** The panel was asked to close (a new number each time): close, asking first when something is unsaved. */
   closeRequest?: number;
+  /**
+   * Under the pane's Ajustes in its own DM (`AgentPanelPage`): its tabs and close are the pane's, so the page keeps no
+   * room for a floating ×, and the right hand's Sua IA, already shown in its profile above, isn't repeated.
+   */
+  embedded?: boolean;
 }
 
 function unifiedViewTitle(
@@ -267,6 +272,7 @@ function AgentProfile({
   onNavigate,
   onClose,
   closeRequest,
+  embedded,
 }: AgentPageProps & { agent: Agent }) {
   const tab = asked ?? "settings";
   const { t, i18n } = useTranslation();
@@ -901,7 +907,8 @@ function AgentProfile({
     if (rightHand) {
       if (view === "access") return <AccessTab />;
       if (view === "memory") return <MemoryTab item={item} />;
-      return <RightHandSettingsSection agent={agent} />;
+      // Under the profile, whose Cérebro already holds "Sua IA": the same line again here would be twice the same choice.
+      return <RightHandSettingsSection agent={agent} hideMineAi />;
     }
     switch (view) {
       case "overview":
@@ -936,7 +943,11 @@ function AgentProfile({
     <AgentEditProvider value={value}>
       {unified ? (
         <div
-          className={cx("page page--full lab-prof lab-prof--sub", onClose && "lab-prof--panel agp--panel")}
+          className={cx(
+            "page page--full lab-prof lab-prof--sub",
+            onClose && "lab-prof--panel agp--panel",
+            embedded && "agp--embedded",
+          )}
           data-dirty={dirty || undefined}
         >
           <header className="lab-prof__subhead">
@@ -992,7 +1003,10 @@ function AgentProfile({
           <SaveBar saving={saving} onSave={() => void save()} onDiscard={discard} onJump={(c) => goTo(c.tab, c.sec)} />
         </div>
       ) : (
-        <div className={cx("page page--full agp", onClose && "agp--panel")} data-dirty={dirty || undefined}>
+        <div
+          className={cx("page page--full agp", onClose && "agp--panel", embedded && "agp--embedded")}
+          data-dirty={dirty || undefined}
+        >
           <AgentHero
             onArchive={() => setArchiving(true)}
             onBack={() => onNavigate(undefined)}
