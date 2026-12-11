@@ -200,7 +200,7 @@ import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
-import { sessionRootKey } from "@dougbot/client/lib/session-tabs";
+import { FIRST_SESSION_KEY, sessionRootKey } from "@dougbot/client/lib/session-tabs";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
@@ -1600,9 +1600,17 @@ function ChannelView({
   const oldestLoaded = older[0]?.createdAt ?? channelMessages.data?.[0]?.createdAt ?? null;
   const pageFull = (channelMessages.data?.length ?? 0) >= MESSAGES_PAGE;
   useEffect(() => {
-    const sessionId = session?.id;
-    if (thread || !sessionId || !session?.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
-    if (!oldestLoaded || oldestLoaded <= sessionFloor || carriedFor.current === sessionId) return;
+    if (thread || !session?.id || !session.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
+    // A tab shown before the server answered (`reopenedLocally`) carries what the session it reopens owns: read that.
+    // The server's session that takes its place carries the same, read already.
+    const carriedFrom = session.continuesId ?? FIRST_SESSION_KEY;
+    if (session.pending ? carriedFor.current === carriedFrom : carriedFor.current === session.id) return;
+    if (!session.pending && carriedFor.current === carriedFrom) {
+      carriedFor.current = session.id;
+      return;
+    }
+    if (!oldestLoaded || oldestLoaded <= sessionFloor) return;
+    const sessionId = session.pending ? carriedFrom : session.id;
     carriedFor.current = sessionId;
     api.sessions
       .messages(org.id, channel.id, sessionId)
@@ -2212,20 +2220,20 @@ function ChannelView({
   // its messages replace the others in the same list, so it opens as a conversation does, at once: at the "Novas" line
   // when something came in it after the person last saw it, else at its end. Read as rows arriving, the list glided
   // down through the whole session from wherever the swap left it. A list with no session yet (still reading it) is no
-  // switch: where the conversation opened stays.
-  const sessionKey = session ? `${session.id ?? "first"}:${session.startedAt}` : null;
-  // The tab it belongs to (its chain's root), which keeps its key while the person goes back and forth.
+  // switch: where the conversation opened stays. A switch is a change of tab (its chain's root, which keeps its key
+  // while the person goes back and forth): the tab shows before the server answers, and its answer, a session of the
+  // same tab, lands nothing again.
   const sessionTab = session && sessionList ? sessionRootKey(session, sessionList) : null;
-  const shownSession = useRef<{ key: string | null; tab: string | null }>({ key: sessionKey, tab: sessionTab });
+  const shownTab = useRef<string | null>(sessionTab);
   // When the person left each tab: what came in it after that is new to them.
   const tabLeftAt = useRef(new Map<string, string>());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a switch of session lands it again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a switch of tab lands it again
   useLayoutEffect(() => {
-    if (!sessionKey) return;
-    const before = shownSession.current;
-    shownSession.current = { key: sessionKey, tab: sessionTab };
-    if (!before.key || before.key === sessionKey || thread) return;
-    if (before.tab) tabLeftAt.current.set(before.tab, new Date().toISOString());
+    if (!sessionTab) return;
+    const before = shownTab.current;
+    shownTab.current = sessionTab;
+    if (!before || before === sessionTab || thread) return;
+    tabLeftAt.current.set(before, new Date().toISOString());
     openedAt.current = Date.now();
     readyAt.current = Date.now();
     letGo();
@@ -2263,7 +2271,7 @@ function ChannelView({
     }
     stick.current = true;
     follow();
-  }, [sessionKey]);
+  }, [sessionTab]);
   const previousSlots = useRef(slotsKey);
   const previousKeys = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come

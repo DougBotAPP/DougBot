@@ -131,7 +131,8 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
 
   const current = list.find((s) => s.current) ?? null;
   const fresh = sessionFresh(current, loaded);
-  const busy = start.isPending || reopen.isPending;
+  // A switch of tab shows at once and goes to the server in order (`useReopenSession`): only a "+" on its way holds.
+  const busy = start.isPending;
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
   const titleOf = (tab: SessionTab) => {
     const s = tab.session;

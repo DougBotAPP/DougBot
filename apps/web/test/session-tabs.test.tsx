@@ -29,6 +29,18 @@ const tick = () => {
 function fakeSessions(seed: ConversationSession[]) {
   let sessions = structuredClone(seed);
   const calls = { start: 0, reopen: [] as (string | null)[] };
+  // A slow server: reopenings wait until it is let go.
+  let gate: Promise<void> | null = null;
+  const hold = () => {
+    let release = () => {};
+    gate = new Promise<void>((resolve) => {
+      release = () => {
+        gate = null;
+        resolve();
+      };
+    });
+    return release;
+  };
   const begin = (made: ConversationSession) => {
     sessions = [made, ...sessions.map((s) => (s.current ? { ...s, current: false, endedAt: made.startedAt } : s))];
     return { session: structuredClone(made) };
@@ -53,6 +65,7 @@ function fakeSessions(seed: ConversationSession[]) {
     reopen: async (_org, _channel, sessionId) => {
       const id = sessionId === "first" ? null : sessionId;
       calls.reopen.push(id);
+      if (gate) await gate;
       const from = sessions.find((s) => s.id === id && !s.current);
       if (!from) throw new Error("Session not found");
       const startedAt = tick();
@@ -70,7 +83,7 @@ function fakeSessions(seed: ConversationSession[]) {
       });
     },
   };
-  return { api, calls, sessions: () => sessions };
+  return { api, calls, hold, sessions: () => sessions };
 }
 
 /** The first conversation ("Relatório da semana"), then a session about a campaign, current. */
@@ -355,5 +368,45 @@ describe("going to another tab", () => {
     const after = line?.nextElementSibling;
     expect(after?.textContent).toContain("Mensagem 5 do relatório");
     expect(glides.filter((g) => g === "smooth")).toEqual([]);
+  });
+});
+
+describe("switching tabs at the speed of a click (addendum 2026-12-11)", () => {
+  test("the tab gone to is in front before the server answers, and its answer moves nothing", async () => {
+    const { server } = await open(LODI_ID);
+    await press(plus("Doug"));
+    expect(active()).toBe("Nova sessão");
+    const release = server.hold();
+    await press(tabs()[0] as HTMLElement);
+    // Still on its way to the server, already in front.
+    expect(server.calls.reopen).toEqual(["s-campaign"]);
+    expect(active()).toBe("Campanha de Natal");
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+    await act(async () => release());
+    await settle(10);
+    expect(active()).toBe("Campanha de Natal");
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+    expect(server.sessions()[0]?.continuesId).toBe("s-campaign");
+  });
+
+  test("clicks through tabs while the server is slow: each shows at once, and only the last one is asked for", async () => {
+    const { server } = await open(LODI_ID);
+    await press(plus("Doug"));
+    const fresh = server.sessions()[0]?.id;
+    const release = server.hold();
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    await press(tabs()[1] as HTMLElement);
+    expect(active()).toBe("Nova sessão");
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    await press(tabs()[1] as HTMLElement);
+    expect(active()).toBe("Nova sessão");
+    await act(async () => release());
+    await settle(10);
+    // The first click was on its way; the two between were passed by the last one, which goes back to the new tab.
+    expect(server.calls.reopen).toEqual(["s-campaign", fresh ?? ""]);
+    expect(active()).toBe("Nova sessão");
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
   });
 });

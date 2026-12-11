@@ -39,6 +39,8 @@ export interface ConversationSession {
   startedBy?: { id: string; name: string } | null;
   /** A closed session's compaction ("Sessões anteriores"); null for the current one. Optional for older servers. */
   summary?: SessionSummary | null;
+  /** Shown before the server answered a switch of tab (`reopenedLocally`): its id is not one the server knows. */
+  pending?: boolean;
 }
 
 /** What a closed session left: its summary, decisions, what is still open and its files. `pending` while written. */
