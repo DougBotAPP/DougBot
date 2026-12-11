@@ -69113,5 +69113,35 @@
   },
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
+  },
+  "usageSummary.session": {
+    "value": "Session usage"
+  },
+  "usageSummary.consumption": {
+    "value": "Consumption"
+  },
+  "usageSummary.rate": {
+    "value": "Rate"
+  },
+  "usageSummary.perMillion": {
+    "value": "per million tokens"
+  },
+  "usageSummary.estimate": {
+    "value": "Estimate"
+  },
+  "usageSummary.last7Days": {
+    "value": "in the last 7 days"
+  },
+  "usageSummary.input": {
+    "value": "Input"
+  },
+  "usageSummary.output": {
+    "value": "Output"
+  },
+  "usageSummary.today": {
+    "value": "Today"
+  },
+  "usageSummary.price": {
+    "value": "Input {{input}} · Output {{output}} per million tokens"
   }
 }

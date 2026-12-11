@@ -22095,6 +22095,18 @@
       "message": "Écrire à {{name}}"
     }
   },
+  "usageSummary": {
+    "session": "Usage de la session",
+    "consumption": "Consommation",
+    "rate": "Tarif",
+    "perMillion": "par million de tokens",
+    "estimate": "Estimation",
+    "last7Days": "au cours des 7 derniers jours",
+    "input": "Entrée",
+    "output": "Sortie",
+    "today": "Aujourd'hui",
+    "price": "Entrée {{input}} · Sortie {{output}} par million de tokens"
+  },
   "usageViews": {
     "signedOut": "Déconnecté",
     "whose": "De {{name}}",

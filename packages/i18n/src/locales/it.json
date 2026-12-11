@@ -22111,6 +22111,18 @@
       "message": "Scrivi a {{name}}"
     }
   },
+  "usageSummary": {
+    "session": "Uso della sessione",
+    "consumption": "Consumo",
+    "rate": "Tariffa",
+    "perMillion": "per milione di token",
+    "estimate": "Stima",
+    "last7Days": "negli ultimi 7 giorni",
+    "input": "Input",
+    "output": "Output",
+    "today": "Oggi",
+    "price": "Input {{input}} · Output {{output}} per milione di token"
+  },
   "usageViews": {
     "signedOut": "Disconnesso",
     "whose": "di {{name}}",
