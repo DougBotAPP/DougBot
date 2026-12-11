@@ -104,16 +104,16 @@ const replyWorkOver = (w: Pick<WorkView, "status">) => w.status !== "live" && w.
 
 /**
  * The server's own anchor of a work it moved to the background (`work_auto_moved`: "Isso vai levar um tempo…") says
- * nothing itself (`workAnchorBody`): its line under it speaks. In calm chat that line goes once the work is over
- * (`replyLook`), so the row has nothing left to show and is not drawn: never an empty bubble.
+ * nothing itself (`workAnchorBody`): its line under it speaks. In calm chat that line draws nothing while the work goes
+ * on (the dots under the last message say it is at work, `calmWorkLine`) and goes once the work is over (`replyLook`),
+ * so the row never has anything to show and is not drawn: never an empty bubble, nor a face alone in a gap.
  */
 export function silentWorkAnchor(
   org: Pick<OrgSummary, "showActivity"> | null | undefined,
   m: { meta?: Record<string, unknown> | null; longWork?: Pick<WorkView, "status"> | null },
 ): boolean {
-  return Boolean(
-    m.longWork && m.meta?.bodyCode === "work_auto_moved" && replyLook(org, { longWork: m.longWork }) === "none",
-  );
+  if (!m.longWork || m.meta?.bodyCode !== "work_auto_moved") return false;
+  return calmChat(org) || replyLook(org, { longWork: m.longWork }) === "none";
 }
 
 /** A run at work, by how long it has worked: a card past `LONG_REPLY_MS`, a line once it made a call, else nothing. */

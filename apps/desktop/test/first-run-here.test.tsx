@@ -623,7 +623,10 @@ describe("Setting it up here", () => {
         // Screen readers start where they are.
         expect(document.activeElement).toBe(setup.querySelector("h1"));
         expect(runButtons(el)).toEqual(["Cancel"]);
-        expect(el.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
+        // Two of four steps done and the third under way: the bar moves within the third step's slice.
+        const now = Number(el.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"));
+        expect(now).toBeGreaterThan(50);
+        expect(now).toBeLessThan(75);
         // Before 10 s, no time.
         expect(el.querySelector(".dk-fr__steptime")).toBeNull();
         expect(el.querySelector(".dk-fr__stepline")).toBeNull();

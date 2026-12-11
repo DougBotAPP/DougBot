@@ -1312,6 +1312,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,
           { json: {} },
         ),
+      rename: (orgId, channelId, sessionId, title) =>
+        request<{ session: ConversationSession | null }>(
+          `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/title`,
+          { method: "PUT", json: { title } },
+        ),
     },
     phoneCalls: {
       ready: (orgId) => request<PhoneCallReadiness>(`${org(orgId)}/phone-calls/ready`),
