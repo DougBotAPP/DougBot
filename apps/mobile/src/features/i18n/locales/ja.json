@@ -3798,6 +3798,44 @@
     "seeAll": "すべて見る",
     "monthWorth": "今月はAPI経由なら{{amount}}になります"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "このiPhoneはウォッチとペアリングできません",
+      "unpaired": "ペアリングされたウォッチはありません",
+      "noApp": "DougBotはまだウォッチに入っていません",
+      "away": "ペアリング済み、アプリは閉じています",
+      "connected": "接続済み"
+    },
+    "stateSub": {
+      "unsupported": "ウォッチとペアリングできるiPhoneを使ってください。",
+      "unpaired": "このiPhoneのWatchアプリでペアリングしてください。",
+      "noApp": "このiPhoneのWatchアプリを開き、DougBotを探してインストールをタップします。",
+      "away": "手首でアプリを開くとすぐにエージェントが届きます。",
+      "connected": "エージェントと会話が手首にあります。"
+    },
+    "syncNow": "今すぐ同期",
+    "synced": "ウォッチに送信しました",
+    "notSynced": "ウォッチに届きませんでした。手首でDougBotを開いてもう一度お試しください。",
+    "onWatch": "手首で",
+    "agent": "既定のエージェント",
+    "agentDefault": "右腕",
+    "agentDefaultSub": "開いているワークスペースをまとめる担当",
+    "approvals": "{{watch}}で承認",
+    "approvalsSub": "エージェントからの承認依頼が手首に表示され、タップひとつで決められます。",
+    "approvalsFooter": "お金、送信、削除は、エージェントがそう言うときは引き続きiPhoneで確認が必要です。",
+    "tipsTitle": "ウォッチで設定する",
+    "tips": {
+      "complication": "文字盤で",
+      "complicationSteps": "文字盤を長押しして編集をタップし、枠にDougBotを選びます。タップでエージェントが開きます。",
+      "smartStack": "スマートスタックで",
+      "smartStackSteps": "文字盤でDigital Crownを回し、DougBotを固定すると誰が作業中か分かります。",
+      "actionButton": "アクションボタンで",
+      "actionButtonSteps": "このボタンのあるウォッチで、手首の設定を開き、アクションボタンからDougBotを選びます。",
+      "standalone": "iPhoneが近くにないとき",
+      "standaloneSteps": "iPhoneでサインインした後は、Wi-Fiやモバイル通信でウォッチが単独でエージェントと話します。"
+    }
+  },
   "vidro": {
     "place": {
       "chats": "チャット",

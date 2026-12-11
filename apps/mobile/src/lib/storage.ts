@@ -118,6 +118,8 @@ export const STORED = {
   talk: "talk",
   /** The agents the system's pickers offer, per workspace opened on this phone (JSON list; features/shortcuts). */
   talkAgents: "talk-agents",
+  /** The Apple Watch: its default agent and whether approvals show on it (JSON; features/watch). */
+  watch: "watch",
 } as const;
 
 /** Per-device preferences kept even after signing out of an account. */

@@ -3798,6 +3798,44 @@
     "seeAll": "모두 보기",
     "monthWorth": "이번 달 API로는 {{amount}}였을 거예요"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "이 iPhone은 워치와 페어링할 수 없어요",
+      "unpaired": "페어링된 워치가 없어요",
+      "noApp": "DougBot이 아직 워치에 없어요",
+      "away": "페어링됨, 앱이 닫혀 있어요",
+      "connected": "연결됨"
+    },
+    "stateSub": {
+      "unsupported": "워치와 페어링되는 iPhone을 사용하세요.",
+      "unpaired": "이 iPhone의 Watch 앱에서 페어링하세요.",
+      "noApp": "이 iPhone의 Watch 앱을 열고 DougBot을 찾아 설치를 탭하세요.",
+      "away": "손목에서 앱을 열면 바로 에이전트를 받아요.",
+      "connected": "에이전트와 대화가 손목에 있어요."
+    },
+    "syncNow": "지금 동기화",
+    "synced": "워치로 보냈어요",
+    "notSynced": "워치가 받지 못했어요. 손목에서 DougBot을 열고 다시 시도하세요.",
+    "onWatch": "손목에서",
+    "agent": "기본 에이전트",
+    "agentDefault": "오른팔",
+    "agentDefaultSub": "열려 있는 워크스페이스를 이끄는 에이전트",
+    "approvals": "{{watch}}에서 승인",
+    "approvalsSub": "에이전트가 승인을 요청한 일이 손목에 나타나고 탭 한 번으로 결정돼요.",
+    "approvalsFooter": "돈, 전송, 삭제는 에이전트가 말하면 여전히 iPhone에서 확인해야 해요.",
+    "tipsTitle": "워치에서 설정하기",
+    "tips": {
+      "complication": "워치 페이스에서",
+      "complicationSteps": "워치 페이스를 길게 누르고 편집을 탭한 뒤 한 자리에 DougBot을 고르세요. 탭하면 에이전트가 열려요.",
+      "smartStack": "스마트 스택에서",
+      "smartStackSteps": "워치 페이스에서 Digital Crown을 돌리고 DougBot을 고정하면 누가 일하는지 보여요.",
+      "actionButton": "동작 버튼으로",
+      "actionButtonSteps": "이 버튼이 있는 워치에서 손목의 설정을 열고 동작 버튼을 눌러 DougBot을 고르세요.",
+      "standalone": "iPhone이 가까이 없을 때",
+      "standaloneSteps": "iPhone이 로그인시킨 뒤에는 Wi-Fi나 셀룰러로 워치가 혼자 에이전트와 이야기해요."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "채팅",

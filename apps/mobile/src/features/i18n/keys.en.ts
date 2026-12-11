@@ -4183,6 +4183,51 @@ export const featureKeysEn = {
     /** What the month's use of a plan would have cost through the API (an amount of money). */
     monthWorth: "This month would cost {{amount}} through the API",
   },
+  /** The Apple Watch (features/watch): pushed from Você. `{{watch}}` is the product's name, never translated. */
+  watch: {
+    /** The screen's title and its row in Você. */
+    title: "{{watch}}",
+    /** How the watch stands now, the first row's label. */
+    state: {
+      unsupported: "This iPhone can't pair a watch",
+      unpaired: "No watch paired",
+      noApp: "DougBot isn't on the watch yet",
+      away: "Paired, the app is closed",
+      connected: "Connected",
+    },
+    /** Under the state: what to do about it. */
+    stateSub: {
+      unsupported: "Use an iPhone that pairs with the watch.",
+      unpaired: "Pair it in the Watch app on this iPhone.",
+      noApp: "Open the Watch app on this iPhone, find DougBot and tap Install.",
+      away: "It gets your agents as soon as you open it on the wrist.",
+      connected: "Your agents and their conversations are on the wrist.",
+    },
+    syncNow: "Sync now",
+    /** A toast after Sync now. */
+    synced: "Sent to the watch",
+    notSynced: "The watch didn't get it. Open DougBot on the wrist and try again.",
+    onWatch: "On the wrist",
+    /** Who the watch opens on, and what its complication calls. */
+    agent: "Default agent",
+    agentDefault: "Right hand",
+    agentDefaultSub: "Who leads the workspace that is open",
+    approvals: "Approvals on {{watch}}",
+    approvalsSub: "What an agent asks you to approve shows on the wrist, decided with a tap.",
+    approvalsFooter: "Money, sends and deletions still ask for a look on the iPhone when the agent says so.",
+    tipsTitle: "Set it up on the watch",
+    tips: {
+      complication: "On the watch face",
+      complicationSteps: "Touch and hold the watch face, tap Edit and pick DougBot for a slot. A tap opens your agent.",
+      smartStack: "In the Smart Stack",
+      smartStackSteps: "Turn the Digital Crown on the watch face and pin DougBot to see who is working.",
+      actionButton: "With the Action Button",
+      actionButtonSteps:
+        "On a watch with the button, open Settings on the wrist, then Action Button, and pick DougBot.",
+      standalone: "Without the iPhone nearby",
+      standaloneSteps: "On Wi-Fi or cellular the watch talks with your agents by itself, once the iPhone signed it in.",
+    },
+  },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellEn,
