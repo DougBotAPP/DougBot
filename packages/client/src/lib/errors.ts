@@ -230,6 +230,7 @@ const KNOWN = {
   "thread.range_empty": "errors.thread.rangeEmpty",
   "thread.range_too_long": "errors.thread.rangeTooLong",
   "thread.title_too_long": "errors.thread.titleTooLong",
+  "session.title_too_long": "errors.thread.titleTooLong",
   "thread.no_context": "errors.thread.noContext",
   "thread.not_undoable": "errors.thread.notUndoable",
   "mission.not_found": "errors.mission.notFound",

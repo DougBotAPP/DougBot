@@ -963,6 +963,8 @@
     "sessionAlreadyNew": "Sesi ini sudah baru",
     "sessionClose": "Tutup sesi ini dan kembali ke sesi sebelumnya",
     "sessionCloseTab": "Tutup tab",
+    "sessionRename": "Ganti nama tab",
+    "sessionRenameLabel": "Nama tab",
     "sessionsTabs": "Sesi",
     "sessions": "Sesi lainnya",
     "sessionUntitled": "Sesi tanpa judul",
