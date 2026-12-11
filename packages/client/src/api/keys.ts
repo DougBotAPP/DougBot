@@ -118,6 +118,8 @@ export const keys = {
   aiAccounts: (orgId: string) => ["org", orgId, "ai-accounts"] as const,
   /** Under `aiAccounts`: whatever refreshes the accounts refreshes their limits' alerts too. */
   aiLimits: (orgId: string) => ["org", orgId, "ai-accounts", "limits"] as const,
+  /** Under `aiAccounts`: surgical AI plans cockpit view. */
+  aiCockpit: (orgId: string) => ["org", orgId, "ai-accounts", "cockpit"] as const,
   accountLogin: (orgId: string, machineId: string, loginId: string) =>
     ["org", orgId, "machine", machineId, "account-login", loginId] as const,
   agentChannels: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "channels"] as const,

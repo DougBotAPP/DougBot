@@ -1,4 +1,11 @@
-/* Painel de IA (docs/adr/doug-0017-agents-lean.md). */
+/* Painel de IA e cockpit cirúrgico (`docs/adr/doug-0017-agents-lean.md`, `docs/adr/doug-0171-surgical-plan-control.md`). */
+.aip-head-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .aip-group {
   display: flex;
   flex-direction: column;
@@ -16,40 +23,13 @@
   align-items: center;
   column-gap: var(--space-3);
   row-gap: var(--space-1);
-  min-height: 48px;
   padding-block: var(--row-py);
-}
-
-.aip-who {
-  grid-area: who;
-}
-
-.aip-role {
-  grid-area: role;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.aip-model {
-  grid-area: model;
-}
-
-.aip-row > .ac-btn {
-  grid-area: change;
-}
-
-.aip-row + .aip-row {
-  border-top: 1px solid var(--line);
-}
-
-.aip-model .mp-label__text {
-  white-space: nowrap;
 }
 
 .aip-who {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
   color: var(--ink);
   text-decoration: none;
@@ -64,14 +44,111 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 640px) {
-  .aip-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "who change"
-      "role role"
-      "model model";
-  }
+.aip-selall {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.aip-batch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--card-pad);
+  margin-bottom: var(--space-3);
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.aip-batch__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.aip-batch__count {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.aip-batch__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+}
+
+.aip-batch__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.aip-matrix {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aip-agent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.aip-agent + .aip-agent {
+  border-top: 1px solid var(--line);
+}
+
+.aip-agent__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.aip-agent__id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.aip-agent__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aip-agent__role {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.aip-agent__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.aip-agent__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: var(--space-3);
 }
 
 /* "Sem cota agora" (ADR doug-0003, addendum 2026-11-28): the agents stopped at a limit and one place to move them to. */
@@ -94,7 +171,6 @@
   list-style: none;
 }
 
-/* The box, the face and the name on one line; why it stopped and what the switch does under them, from the face. */
 .aip-quota__agent {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
@@ -132,14 +208,12 @@
   color: var(--ink2);
 }
 
-/* A place's mark on its name's capitals, as a line led by an icon (`.ac-iconline`), with the line under them. */
 .aip-quota .ac-optrow--lead {
   align-items: flex-start;
 }
 
 .aip-quota .ac-optrow--lead > .ac-optrow__lead {
   font-size: 14px;
-  /* Browsers without the lh unit: the page's 22px line. */
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
@@ -160,7 +234,6 @@
   align-items: center;
 }
 
-/* On a phone the card's one main action takes its width, its words over it. */
 @media (max-width: 640px) {
   .aip-quota__acts {
     flex-direction: column;
