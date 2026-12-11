@@ -14,9 +14,11 @@ import {
 import { approvalLetter, approvalLetterTo, draftContext } from "@dougbot/client/lib/approval-words";
 import { Button, Field, FormStack, Icon, Input, Locked, Select, Textarea } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useOverflows } from "@/hooks/useOverflows";
+import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import "./approval-draft.css";
 
@@ -61,6 +63,38 @@ export function ApprovalDraftBlock({
   );
 }
 
+/**
+ * A message's words on its card: under "Editar" they fold to a few lines (`.rq-draft`), and where this width cuts them
+ * "Ver mais" opens them in place, for good, so the whole text is read before it is approved. Elsewhere the card's
+ * cover clips them and its "Ver …" shows them whole.
+ */
+export function MailWords({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLParagraphElement>(null);
+  const cut = useOverflows(box, !open);
+  const reveal = useReveal(box, open);
+  return (
+    <>
+      <p ref={box} className="rq-mail__body" data-folded={open ? undefined : ""}>
+        {text}
+      </p>
+      {cut && !open && (
+        <button
+          type="button"
+          className="ac-link rq-mail__more"
+          onClick={() => {
+            reveal();
+            setOpen(true);
+          }}
+        >
+          {t("channel.long.more")}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** A saved edit: the message as it will go, said as the reader's own and not approved yet, with the way back in. */
 function SavedDraft({
   approval,
@@ -93,7 +127,7 @@ function SavedDraft({
           {edited}
           {entry.editable.subject && entry.values.subject && <b className="rq-mail__subject">{entry.values.subject}</b>}
           {to && <span className="rq-mail__to">{to}</span>}
-          <p className="rq-mail__body">{entry.values.body}</p>
+          <MailWords text={entry.values.body} />
         </div>
       )}
       <div className="rq-draft__tool">
