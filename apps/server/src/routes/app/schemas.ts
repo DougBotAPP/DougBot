@@ -1259,9 +1259,9 @@ export const BrainEffortSetting = z.enum([...BRAIN_EFFORTS, "auto"]).openapi("Br
 });
 
 /** The context limits an agent may choose (`CONTEXT_LIMITS`), in tokens. */
-export const ContextLimit = z
-  .literal(CONTEXT_LIMITS)
-  .openapi("ContextLimit", { description: "The most context an agent reads, in tokens: 128000, 200000, 400000 or 1000000." });
+export const ContextLimit = z.literal(CONTEXT_LIMITS).openapi("ContextLimit", {
+  description: "The most context an agent reads, in tokens: 128000, 200000, 400000 or 1000000.",
+});
 
 export const CommandApproval = z.enum(["always", "low_risk_auto", "never"]).openapi({
   description:

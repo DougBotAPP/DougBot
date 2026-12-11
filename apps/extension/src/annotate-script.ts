@@ -20,6 +20,8 @@ export interface AnnotatorLabels {
 export interface AnnotatorOptions {
   maxPins: number;
   labels: AnnotatorLabels;
+  /** The DougBot logo's SVG (`DOUG_LOGO_SVG`), passed in since this function runs with nothing of the extension's. */
+  logoSvg?: string;
 }
 
 export interface RawAnnotationPin {
@@ -282,7 +284,7 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
 
   const vignette = document.createElement("div");
   vignette.style.cssText =
-    "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483640 !important; pointer-events: none !important; box-shadow: inset 0 0 0 2px rgba(224, 79, 51, 0.55), inset 0 0 22px rgba(224, 79, 51, 0.14) !important; transition: opacity 160ms ease !important;";
+    "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483640 !important; pointer-events: none !important; box-shadow: inset 0 0 0 2px rgba(156, 250, 5, 0.6), inset 0 0 24px rgba(156, 250, 5, 0.18) !important; transition: opacity 160ms ease !important;";
 
   const host = document.createElement("div");
   host.id = HOST_ID;
@@ -315,37 +317,41 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
     @media (prefers-reduced-motion: reduce) {
       .hud, .popover { animation: none !important; }
     }
+    /* DougBot's look, as its notch on a page an agent works on (content/page-status.ts): always dark like the hardware
+       it borrows its shape from, DougBot's green (--db-verde) for what is marked, its logo on the bar. */
     .hover-box {
       position: fixed;
-      border: 2px solid #2563eb;
-      background: rgba(37, 99, 235, 0.09);
-      border-radius: 4px;
+      border: 2px solid rgb(156, 250, 5);
+      background: rgba(156, 250, 5, 0.1);
+      border-radius: 6px;
+      box-shadow: 0 0 0 1px rgba(10, 10, 10, 0.35), 0 0 16px rgba(156, 250, 5, 0.35);
       pointer-events: none;
       display: none;
       transition: transform 40ms linear;
     }
     .hover-tag {
       position: fixed;
-      background: #161616;
+      background: #0a0a0a;
       color: #f4f4f5;
-      border: 0.5px solid rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       font-size: 11px;
       line-height: 1.3;
-      padding: 3px 7px;
-      border-radius: 6px;
+      padding: 4px 8px;
+      border-radius: 8px;
       white-space: nowrap;
       max-width: 280px;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: none;
       display: none;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 0 14px rgba(156, 250, 5, 0.22);
     }
     .pin-rect {
       position: fixed;
-      border: 2px solid #e04f33;
-      background: rgba(224, 79, 51, 0.11);
-      border-radius: 4px;
+      border: 2px solid rgb(156, 250, 5);
+      background: rgba(156, 250, 5, 0.14);
+      border-radius: 6px;
+      box-shadow: 0 0 0 1px rgba(10, 10, 10, 0.35);
       pointer-events: none;
     }
     .pin-badge {
@@ -354,113 +360,132 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
       height: 24px;
       padding: 0 6px;
       border-radius: 999px;
-      background: #e04f33;
-      color: #ffffff;
+      background: linear-gradient(180deg, #c5ff52, #9cfa05 55%, #84e407);
+      color: #0a0a0a;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 800;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border: 2px solid #ffffff;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+      border: 2px solid #0a0a0a;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 14px rgba(156, 250, 5, 0.5);
       cursor: pointer;
       pointer-events: auto;
       transform: translate(-50%, -50%);
       user-select: none;
-      transition: background-color 120ms ease, transform 120ms ease;
+      transition: box-shadow 120ms ease, transform 120ms ease;
     }
-    .pin-badge:hover { background: #c53d22; transform: translate(-50%, -50%) scale(1.06); }
+    .pin-badge:hover {
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 22px rgba(156, 250, 5, 0.75);
+      transform: translate(-50%, -50%) scale(1.06);
+    }
     .hud {
       position: fixed;
-      top: 14px;
+      top: 0;
       left: 50%;
       transform: translateX(-50%);
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 10px 6px 13px;
-      background: #161616;
+      max-width: calc(100vw - 24px);
+      padding: 8px 8px 8px 16px;
+      background: #0a0a0a;
       color: #f4f4f5;
-      border: 0.5px solid rgba(255, 255, 255, 0.14);
-      border-radius: 999px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.2);
-      font-size: 12.5px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 0;
+      border-radius: 0 0 22px 22px;
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.35),
+        0 8px 40px rgba(156, 250, 5, 0.35),
+        inset 0 -1px 0 rgba(156, 250, 5, 0.22);
+      font-size: 13px;
       line-height: 1;
       pointer-events: auto;
       animation: db-pop-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
-    .hud__dot { width: 8px; height: 8px; border-radius: 999px; background: #e04f33; box-shadow: 0 0 0 3px rgba(224, 79, 51, 0.24); flex: none; }
-    .hud__text { white-space: nowrap; font-weight: 500; }
+    .hud__mark {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      overflow: hidden;
+      box-shadow: 0 0 12px rgba(156, 250, 5, 0.55);
+    }
+    .hud__mark svg { display: block; width: 100%; height: 100%; }
+    .hud__dot {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgb(156, 250, 5);
+      box-shadow: 0 0 0 3px rgba(156, 250, 5, 0.24);
+    }
+    .hud__text { white-space: nowrap; font-weight: 600; margin-right: 4px; }
     .hud__btn {
       appearance: none;
       border: 0;
       border-radius: 999px;
-      padding: 6px 11px;
-      font-size: 12px;
+      height: 32px;
+      padding: 0 14px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      background: rgba(255, 255, 255, 0.11);
+      background: rgba(255, 255, 255, 0.1);
       color: #f4f4f5;
-      transition: background-color 120ms ease;
+      transition: background-color 120ms ease, box-shadow 120ms ease;
     }
-    .hud__btn:hover { background: rgba(255, 255, 255, 0.2); }
-    .hud__btn--primary { background: #e04f33; color: #ffffff; }
-    .hud__btn--primary:hover { background: #c53d22; }
+    .hud__btn:hover { background: rgba(255, 255, 255, 0.17); }
+    .hud__btn--primary {
+      background: linear-gradient(180deg, #c5ff52, #9cfa05 55%, #84e407);
+      color: #0a0a0a;
+      box-shadow: 0 0 16px rgba(156, 250, 5, 0.4);
+    }
+    .hud__btn--primary:hover {
+      background: linear-gradient(180deg, #c5ff52, #9cfa05 55%, #84e407);
+      box-shadow: 0 0 22px rgba(156, 250, 5, 0.6);
+    }
     .hud__btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hud__btn:focus-visible, .popover__del:focus-visible {
+      outline: 2px solid rgb(156, 250, 5);
+      outline-offset: 2px;
+    }
     .popover {
       position: fixed;
       width: 280px;
-      background: #161616;
+      background: #0a0a0a;
       color: #f4f4f5;
-      border: 0.5px solid rgba(255, 255, 255, 0.15);
-      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
       padding: 12px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4), 0 8px 32px rgba(156, 250, 5, 0.22);
       pointer-events: auto;
       display: none;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
       animation: db-card-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
     .popover.is-open { display: flex; }
-    .popover__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: #a1a1aa; }
+    .popover__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
+    .popover__head strong { color: rgb(156, 250, 5); }
     .popover__sel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
     .popover__input {
       width: 100%;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      height: 32px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(255, 255, 255, 0.06);
       color: #f4f4f5;
-      border-radius: 8px;
-      padding: 7px 9px;
-      font-size: 12.5px;
+      border-radius: 10px;
+      padding: 0 10px;
+      font-size: 13px;
       outline: none;
     }
-    .popover__input:focus { border-color: #e04f33; }
-    .popover__acts { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .popover__input:focus { border-color: rgb(156, 250, 5); box-shadow: 0 0 0 3px rgba(156, 250, 5, 0.18); }
+    .popover__acts { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .popover__del {
       appearance: none; border: 0; background: transparent; color: #f87171;
-      font-size: 12px; font-weight: 500; cursor: pointer; padding: 5px 8px; border-radius: 6px;
+      height: 32px; font-size: 13px; font-weight: 600; cursor: pointer; padding: 0 10px; border-radius: 999px;
     }
     .popover__del:hover { background: rgba(248, 113, 113, 0.14); }
-    @media (prefers-color-scheme: light) {
-      .hover-tag, .hud, .popover {
-        background: #ffffff;
-        color: #18181b;
-        border-color: rgba(0, 0, 0, 0.12);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
-      }
-      .hud__btn { background: rgba(0, 0, 0, 0.06); color: #18181b; }
-      .hud__btn:hover { background: rgba(0, 0, 0, 0.11); }
-      .hud__btn--primary { background: #e04f33; color: #ffffff; }
-      .hud__btn--primary:hover { background: #c53d22; }
-      .popover__head { color: #52525b; }
-      .popover__input {
-        background: #f4f4f5;
-        border-color: rgba(0, 0, 0, 0.14);
-        color: #18181b;
-      }
-      .popover__del { color: #dc2626; }
-    }
   `;
 
   const layer = document.createElement("div");
@@ -475,8 +500,17 @@ export function installAnnotator(opts: AnnotatorOptions): { ok: true } {
 
   const hud = document.createElement("div");
   hud.className = "hud";
+  // The DougBot logo where the bar starts (as on its notch); a green dot if the panel sent none.
   const hudDot = document.createElement("span");
   hudDot.className = "hud__dot";
+  if (opts.logoSvg) {
+    try {
+      hudDot.innerHTML = opts.logoSvg;
+      hudDot.className = "hud__mark";
+    } catch {
+      // A page that refuses markup (Trusted Types) keeps the dot.
+    }
+  }
   const hudText = document.createElement("span");
   hudText.className = "hud__text";
   const doneBtn = document.createElement("button");

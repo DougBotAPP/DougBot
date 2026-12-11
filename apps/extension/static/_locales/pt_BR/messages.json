@@ -781,6 +781,12 @@
   "sessionNoAgent": {
     "message": "Agente removido"
   },
+  "sessionDraftNote": {
+    "message": "Ao enviar, o pedido abre numa aba nova desta página."
+  },
+  "sessionDraftBack": {
+    "message": "Voltar à sessão em andamento"
+  },
   "sessionTabFailed": {
     "message": "O Chrome não abriu a nova aba. Tente de novo."
   },
