@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import {
   type Adapters,
   type ApprovalPortal,
+  createAgentMailRelayClient,
   createBitwardenSource,
   createBridgeApprovalPortal,
   createComposioClient,
@@ -48,7 +49,15 @@ import {
   postgresJsNotifier,
   type WebPushSender,
 } from "@dougbot/adapters";
-import { type Config, ConfigError, composioAuthConfigs, loadConfig, redactConfig } from "@dougbot/config";
+import {
+  agentMailModeOf,
+  agentMailRelayServing,
+  type Config,
+  ConfigError,
+  composioAuthConfigs,
+  loadConfig,
+  redactConfig,
+} from "@dougbot/config";
 import {
   createDatabase,
   type Database,
@@ -60,6 +69,7 @@ import {
   APP_JOB_KINDS,
   activeRunCount,
   adoptRestoredOperatorEvents,
+  agentMailRelayCredentials,
   allowPrivateOutbound,
   allowsPrivateEndpoints,
   annotateTwinLoop,
@@ -75,6 +85,7 @@ import {
   createEmbeddedApprovalPortal,
   createGifKey,
   createLocalKeyWrapper,
+  createRelayedAgentMailAdapter,
   createWebhookCheckpointSink,
   defaultEmailFrom,
   dougTeamTextsSource,
@@ -691,8 +702,10 @@ async function boot(
   );
   if (overridden.length > 0) log.info("adapters overridden by modules", { overridden });
   resolved = adapters;
-  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md), with the email sender and file store modules left.
-  if (adapters.mail && config.AGENT_MAIL_DOMAIN && config.AGENT_MAIL_SECRET) {
+  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md), with the email sender and file store modules left: at
+  // this server's own domain, or at DougBot's mail relay where it has none (addendum 2026-12-11).
+  const agentMailMode = agentMailModeOf(config);
+  if (config.AGENT_MAIL_DOMAIN && config.AGENT_MAIL_SECRET && adapters.mail) {
     adapters.mail.agentMail = createAgentMailAdapter({
       db: database.db,
       blobs: adapters.platformBlobs,
@@ -700,9 +713,32 @@ async function boot(
       domain: config.AGENT_MAIL_DOMAIN,
       secret: config.AGENT_MAIL_SECRET,
     });
-    log.info("agents' mailboxes", { domain: config.AGENT_MAIL_DOMAIN, sends: adapters.email.delivers });
+    log.info("agents' mailboxes", {
+      mode: "direct",
+      domain: config.AGENT_MAIL_DOMAIN,
+      sends: adapters.email.delivers,
+      relayServed: agentMailRelayServing(config),
+    });
+  } else if (agentMailMode === "relay" && adapters.mail) {
+    if (config.AGENT_MAIL_DOMAIN || config.AGENT_MAIL_SECRET)
+      log.warn("AGENT_MAIL_DOMAIN and AGENT_MAIL_SECRET go together: agents' mailboxes use DougBot's mail relay", {});
+    // Registered on first use and asked only while some agent has a mailbox: a server that boots offline still starts,
+    // and the mailboxes come on once the relay answers.
+    adapters.mail.agentMail = createRelayedAgentMailAdapter({
+      db: database.db,
+      blobs: adapters.platformBlobs,
+      client: createAgentMailRelayClient({
+        url: config.AGENT_MAIL_RELAY_URL,
+        credentials: agentMailRelayCredentials(database.db, keyWrappers, config.AGENT_MAIL_RELAY_URL),
+        publicUrl: config.PUBLIC_URL,
+        version: release,
+      }),
+    });
+    log.info("agents' mailboxes", { mode: "relay", relay: config.AGENT_MAIL_RELAY_URL });
   } else if (config.AGENT_MAIL_DOMAIN || config.AGENT_MAIL_SECRET) {
     log.warn("agents' mailboxes are off: AGENT_MAIL_DOMAIN and AGENT_MAIL_SECRET go together", {});
+  } else {
+    log.info("agents' mailboxes", { mode: "off" });
   }
   if (!isAgentesCloud(config.PUBLIC_URL)) {
     // Sealed with the installation's key wrappers, like the Jev key (ADR 0073), and read before anything serves.
@@ -917,6 +953,11 @@ async function boot(
     voice: engine.voice,
     approvalDigest: { publicUrl: config.PUBLIC_URL, afterHours: config.APPROVAL_REMINDER_HOURS },
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
+    agentMailRelay: adapters.mail?.agentMail?.mode === "relay" ? adapters.mail.agentMail : null,
+    agentMailRelayServe:
+      adapters.mail?.agentMail?.mode === "direct" && agentMailRelayServing(config)
+        ? { blobs: adapters.mail.agentMail.blobs }
+        : null,
     approvalPortal: adapters.approvalPortal ?? undefined,
     ...(adapters.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
     connectors: engine.connectorDeps,

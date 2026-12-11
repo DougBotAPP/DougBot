@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { join } from "node:path";
+import { agentMailRelayServing } from "@dougbot/config";
 import { MisconfiguredError, sharedMarketplaceItem, shareUrl } from "@dougbot/engine";
 import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
@@ -24,6 +25,7 @@ import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { directPushSenders, relayServeSender } from "./push-senders";
+import { agentMailRelayRoutes } from "./routes/agent-mail-relay";
 import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
@@ -198,6 +200,8 @@ export interface AppOptions {
  * - `/api/v1/*`           public: integration apps' API, `agi_` bearer tokens only (ADR 0251)
  * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
  *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
+ * - `/api/agent-mail-relay/v1/*` other installations' agent mailboxes at this server's mail domain, server to server
+ *   (only with AGENT_MAIL_RELAY_SERVE and AGENT_MAIL_DOMAIN, docs/adr/doug-0134-agent-mailbox.md)
  * - `/api/wallet-relay/v1/*` other installations' Doug Wallet and its house services, server to server (only with
  *   WALLET_RELAY_SERVE on a server that reaches the wallet service itself, docs/adr/doug-0135-doug-wallet.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
@@ -467,6 +471,23 @@ export function createApp(options: AppOptions) {
           rateLimiter: deps.adapters.rateLimiter,
           keyWrappers: () => [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
           monthlyCap: deps.config.COMPOSIO_RELAY_CALLS_PER_MONTH,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          log,
+        }),
+      );
+    }
+    // DougBot's mail relay for other installations (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11): only
+    // where this server has its own agent mail domain and Worker.
+    const ownAgentMail = deps.adapters.mail?.agentMail;
+    if (agentMailRelayServing(deps.config) && ownAgentMail && ownAgentMail.mode !== "relay" && ownAgentMail.secret) {
+      api.route(
+        "/agent-mail-relay/v1",
+        agentMailRelayRoutes({
+          db: deps.db,
+          agentMail: ownAgentMail,
+          email: deps.adapters.email,
+          pubsub: deps.adapters.pubsub,
+          rateLimiter: deps.adapters.rateLimiter,
           trustedProxies: deps.config.TRUSTED_PROXIES,
           log,
         }),

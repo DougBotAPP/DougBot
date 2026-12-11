@@ -389,5 +389,32 @@ export interface MailAdapters {
    * Agents' own mailboxes at `domain` (`via = agentmail`, docs/adr/doug-0134-agent-mailbox.md): mail arrives through
    * the Email Worker's signed requests, signed with `secret`, and is kept in this server's database; null = off.
    */
-  agentMail?: { domain: string; secret: string; connector: MailConnector; sends: boolean; blobs: BlobStore } | null;
+  agentMail?: AgentMailAdapter | null;
+}
+
+/**
+ * Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md). `direct` (the default): this server's own domain and
+ * Worker. `relay` (addendum 2026-12-11): addresses at DougBot's mail relay, whose hooks below claim them there, take
+ * what arrived and keep the relay in step; `domain` and `sends` follow what the relay last said, and `secret` is empty
+ * (no Worker posts here).
+ */
+export interface AgentMailAdapter {
+  domain: string;
+  secret: string;
+  connector: MailConnector;
+  sends: boolean;
+  blobs: BlobStore;
+  mode?: "direct" | "relay";
+  /** Whether the relay is known (registered, its domain read): false while it never answered. */
+  ready?(): Promise<boolean>;
+  /** The workspace's part at the relay, reserved with `make` (else only what it would be). */
+  claimWorkspace?(orgId: string, input: { name: string; preferred?: string | null; make: boolean }): Promise<string>;
+  /** Takes the address at the relay for this workspace; throws when another holds it. */
+  claimAddress?(orgId: string, address: string): Promise<void>;
+  /** Lets the address go at the relay, so it is free again everywhere. */
+  releaseAddress?(address: string): Promise<void>;
+  /** Takes what arrived at the relay into the mailboxes here; how many were taken and how many routines fired. */
+  syncInbox?(): Promise<{ pulled: number; stored: number; fired: number; failed: number }>;
+  /** Tells the relay every address this server holds: the others are let go, missing ones taken again. */
+  reconcile?(): Promise<{ released: string[]; claimed: string[]; conflicts: string[] }>;
 }
