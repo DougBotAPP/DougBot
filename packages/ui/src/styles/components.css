@@ -6069,6 +6069,12 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   padding: 0 10px;
   font-size: 12.5px;
 }
+/* A block's choices share the track evenly, so their own padding is only the least a choice keeps when the track is
+   tight: a full one (12, 10 small) made five short choices in a 300 pane (Agora · Tela · Arquivos · E-mail · Ajustes)
+   run 21 past the track and scroll, cutting the first and the last. With room, the even share centres them as before. */
+.ac-seg--block > .ac-seg__item {
+  padding-inline: 6px;
+}
 .ac-seg__item[data-on] {
   color: var(--ink);
 }
