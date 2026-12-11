@@ -41,6 +41,7 @@ const item: SharedMarketplaceItem = {
     knowledgeCount: 2,
   },
   skill: null,
+  preview: false,
 };
 
 test("shows the bot, folds long instructions and adds it to the person's workspace", async () => {

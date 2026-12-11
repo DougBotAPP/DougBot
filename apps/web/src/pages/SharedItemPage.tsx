@@ -101,9 +101,9 @@ export function ItemPageFrame({ children, wide = false }: { children: ReactNode;
   const me = useMe();
   return (
     <div className="cl share-page" data-theme="dark">
-      <LandingBar away sections={config.data?.landingPage === true} signIn={!me.data} />
+      <LandingBar away sections={config.data?.landingPage === true} signIn={!me.data} marketplace={Boolean(me.data)} />
       <main className={wide ? "share-page__main share-page__main--wide" : "share-page__main"}>{children}</main>
-      <LandingFoot />
+      <LandingFoot marketplace={Boolean(me.data)} />
     </div>
   );
 }
@@ -151,7 +151,9 @@ export function ItemCard({
   const w = marketplace.share;
   const [open, setOpen] = useState(false);
   const text = item.bot?.instructions ?? item.skill?.body ?? "";
-  const folded = !open && text.length > FOLDED_CHARS;
+  // A preview is already only the start (the server cut it for someone not signed in): no fold, a way to read it all.
+  const foldable = !item.preview && text.length > FOLDED_CHARS;
+  const folded = !open && foldable;
   const chips = [
     item.category ? categoryName(marketplace, item.category) : null,
     item.bot && item.bot.skills.length > 0 ? w.skills(item.bot.skills.length) : null,
@@ -198,10 +200,18 @@ export function ItemCard({
         <section className="share-card__section">
           <h2 className="share-card__label">{item.bot ? w.instructions : w.content}</h2>
           <div className="share-card__text">{folded ? foldedText(text) : text}</div>
-          {text.length > FOLDED_CHARS && (
+          {foldable && (
             <button type="button" className="share-card__more ac-link" onClick={() => setOpen((v) => !v)}>
               {open ? w.readLess : w.readMore}
             </button>
+          )}
+          {item.preview && (
+            <p className="share-card__note">
+              {w.previewNote}{" "}
+              <a className="ac-link" href={signInPath(path)}>
+                {w.readAll}
+              </a>
+            </p>
           )}
         </section>
       )}
