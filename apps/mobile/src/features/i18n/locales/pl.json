@@ -4281,6 +4281,44 @@
     "seeAll": "Zobacz wszystko",
     "monthWorth": "W tym miesiącu przez API kosztowałoby to {{amount}}"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Ten iPhone nie może sparować zegarka",
+      "unpaired": "Brak sparowanego zegarka",
+      "noApp": "DougBota nie ma jeszcze na zegarku",
+      "away": "Sparowany, aplikacja jest zamknięta",
+      "connected": "Połączony"
+    },
+    "stateSub": {
+      "unsupported": "Użyj iPhone'a, który paruje się z zegarkiem.",
+      "unpaired": "Sparuj go w aplikacji Watch na tym iPhonie.",
+      "noApp": "Otwórz aplikację Watch na tym iPhonie, znajdź DougBota i stuknij Zainstaluj.",
+      "away": "Dostanie twoich agentów, gdy tylko otworzysz aplikację na nadgarstku.",
+      "connected": "Twoi agenci i rozmowy z nimi są na nadgarstku."
+    },
+    "syncNow": "Synchronizuj teraz",
+    "synced": "Wysłano do zegarka",
+    "notSynced": "Zegarek tego nie dostał. Otwórz DougBota na nadgarstku i spróbuj ponownie.",
+    "onWatch": "Na nadgarstku",
+    "agent": "Domyślny agent",
+    "agentDefault": "Prawa ręka",
+    "agentDefaultSub": "Kto prowadzi otwartą przestrzeń",
+    "approvals": "Zatwierdzenia na {{watch}}",
+    "approvalsSub": "To, o co agent prosi do zatwierdzenia, pojawia się na nadgarstku i rozstrzyga jednym stuknięciem.",
+    "approvalsFooter": "Pieniądze, wysyłki i usunięcia nadal wymagają spojrzenia na iPhone'a, gdy agent tak mówi.",
+    "tipsTitle": "Ustaw na zegarku",
+    "tips": {
+      "complication": "Na tarczy",
+      "complicationSteps": "Dotknij i przytrzymaj tarczę, stuknij Edytuj i wybierz DougBota dla jednego miejsca. Stuknięcie otwiera twojego agenta.",
+      "smartStack": "W inteligentnym stosie",
+      "smartStackSteps": "Obróć Digital Crown na tarczy i przypnij DougBota, aby widzieć, kto pracuje.",
+      "actionButton": "Przyciskiem czynności",
+      "actionButtonSteps": "Na zegarku z tym przyciskiem otwórz Ustawienia na nadgarstku, potem Przycisk czynności, i wybierz DougBota.",
+      "standalone": "Bez iPhone'a w pobliżu",
+      "standaloneSteps": "Przez Wi-Fi lub sieć komórkową zegarek sam rozmawia z twoimi agentami, gdy iPhone już go zalogował."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Czaty",

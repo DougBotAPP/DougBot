@@ -10,7 +10,7 @@ import WidgetKit
 struct DougCallActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: DougCallAttributes.self) { context in
-      CallCard(context: context)
+      CallCardRouter(context: context)
     } dynamicIsland: { context in
       let ink = Ink(dark: true)
       return DynamicIsland {
@@ -41,6 +41,74 @@ struct DougCallActivity: Widget {
       }
       .keylineTint(Palette.green)
     }
+    .watchSmartStack()
+  }
+}
+
+private struct CallCardRouter: View {
+  let context: ActivityViewContext<DougCallAttributes>
+
+  var body: some View {
+    if #available(iOS 18.0, *) {
+      WatchAwareCallCard(context: context)
+    } else {
+      CallCard(context: context)
+    }
+  }
+}
+
+@available(iOS 18.0, *)
+private struct WatchAwareCallCard: View {
+  let context: ActivityViewContext<DougCallAttributes>
+  @Environment(\.activityFamily) private var activityFamily
+
+  var body: some View {
+    switch activityFamily {
+    case .small:
+      WatchCallCard(context: context)
+    default:
+      CallCard(context: context)
+    }
+  }
+}
+
+@available(iOS 18.0, *)
+private struct WatchCallCard: View {
+  let context: ActivityViewContext<DougCallAttributes>
+  @Environment(\.isLuminanceReduced) private var dimmed
+
+  var body: some View {
+    let ink = Ink(dark: true)
+    let tone = context.state.phase == "failed" ? ink.error : Palette.green
+    let tint = Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x15 / 255)
+
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        CallFace(context: context, dark: true, size: 24)
+        Text(context.attributes.agentName)
+          .font(.system(size: 12, weight: .bold))
+          .foregroundStyle(ink.text)
+          .lineLimit(1)
+        Spacer(minLength: 4)
+        CallTime(context: context, ink: ink, size: 11)
+      }
+      HStack(spacing: 6) {
+        Text(context.state.line)
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(tone)
+          .lineLimit(1)
+        Spacer(minLength: 6)
+        CallWave(phase: context.state.phase, muted: context.state.muted, height: 15)
+          .opacity(dimmed ? 0.5 : 1)
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 9)
+    .overlay(alignment: .bottom) {
+      if !dimmed { Glow(color: Palette.green, inset: 18) }
+    }
+    .activityBackgroundTint(tint)
+    .activitySystemActionForegroundColor(ink.text)
   }
 }
 

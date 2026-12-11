@@ -4104,6 +4104,44 @@
     "seeAll": "Ver todo",
     "monthWorth": "Este mes costaría {{amount}} por la API"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Este iPhone no puede enlazar un reloj",
+      "unpaired": "Ningún reloj enlazado",
+      "noApp": "DougBot aún no está en el reloj",
+      "away": "Enlazado, con la app cerrada",
+      "connected": "Conectado"
+    },
+    "stateSub": {
+      "unsupported": "Usa un iPhone que se enlace con el reloj.",
+      "unpaired": "Enlázalo en la app Watch de este iPhone.",
+      "noApp": "Abre la app Watch de este iPhone, busca DougBot y toca Instalar.",
+      "away": "Recibe tus agentes en cuanto abras la app en la muñeca.",
+      "connected": "Tus agentes y sus conversaciones están en la muñeca."
+    },
+    "syncNow": "Sincronizar ahora",
+    "synced": "Enviado al reloj",
+    "notSynced": "El reloj no lo recibió. Abre DougBot en la muñeca y vuelve a intentarlo.",
+    "onWatch": "En la muñeca",
+    "agent": "Agente predeterminado",
+    "agentDefault": "Mano derecha",
+    "agentDefaultSub": "Quien lidera el espacio abierto",
+    "approvals": "Aprobaciones en el {{watch}}",
+    "approvalsSub": "Lo que un agente te pide aprobar aparece en la muñeca y se decide con un toque.",
+    "approvalsFooter": "El dinero, los envíos y los borrados aún piden una mirada en el iPhone cuando el agente lo indica.",
+    "tipsTitle": "Configúralo en el reloj",
+    "tips": {
+      "complication": "En la esfera",
+      "complicationSteps": "Mantén pulsada la esfera, toca Editar y elige DougBot para un espacio. Un toque abre tu agente.",
+      "smartStack": "En la pila inteligente",
+      "smartStackSteps": "Gira la Digital Crown en la esfera y fija DougBot para ver quién está trabajando.",
+      "actionButton": "Con el botón Acción",
+      "actionButtonSteps": "En un reloj con ese botón, abre Ajustes en la muñeca, luego botón Acción, y elige DougBot.",
+      "standalone": "Sin el iPhone cerca",
+      "standaloneSteps": "Con Wi-Fi o datos móviles el reloj habla solo con tus agentes, una vez que el iPhone inició su sesión."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

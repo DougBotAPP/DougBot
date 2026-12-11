@@ -4104,6 +4104,44 @@
     "seeAll": "Vedi tutto",
     "monthWorth": "Questo mese costerebbe {{amount}} tramite l'API"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Questo iPhone non può abbinare un orologio",
+      "unpaired": "Nessun orologio abbinato",
+      "noApp": "DougBot non è ancora sull'orologio",
+      "away": "Abbinato, l'app è chiusa",
+      "connected": "Connesso"
+    },
+    "stateSub": {
+      "unsupported": "Usa un iPhone che si abbina all'orologio.",
+      "unpaired": "Abbinalo nell'app Watch di questo iPhone.",
+      "noApp": "Apri l'app Watch di questo iPhone, cerca DougBot e tocca Installa.",
+      "away": "Riceve i tuoi agenti appena apri l'app al polso.",
+      "connected": "I tuoi agenti e le loro conversazioni sono al polso."
+    },
+    "syncNow": "Sincronizza ora",
+    "synced": "Inviato all'orologio",
+    "notSynced": "L'orologio non l'ha ricevuto. Apri DougBot al polso e riprova.",
+    "onWatch": "Al polso",
+    "agent": "Agente predefinito",
+    "agentDefault": "Braccio destro",
+    "agentDefaultSub": "Chi guida il workspace aperto",
+    "approvals": "Approvazioni su {{watch}}",
+    "approvalsSub": "Ciò che un agente ti chiede di approvare compare al polso e si decide con un tocco.",
+    "approvalsFooter": "Denaro, invii ed eliminazioni chiedono ancora uno sguardo all'iPhone quando l'agente lo dice.",
+    "tipsTitle": "Configura sull'orologio",
+    "tips": {
+      "complication": "Sul quadrante",
+      "complicationSteps": "Tieni premuto il quadrante, tocca Modifica e scegli DougBot per uno spazio. Un tocco apre il tuo agente.",
+      "smartStack": "Nella pila smart",
+      "smartStackSteps": "Ruota la Digital Crown sul quadrante e fissa DougBot per vedere chi sta lavorando.",
+      "actionButton": "Con il tasto Azione",
+      "actionButtonSteps": "Su un orologio con quel tasto, apri Impostazioni al polso, poi tasto Azione, e scegli DougBot.",
+      "standalone": "Senza l'iPhone vicino",
+      "standaloneSteps": "Con Wi-Fi o rete cellulare l'orologio parla da solo con i tuoi agenti, dopo che l'iPhone lo ha collegato."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Chat",

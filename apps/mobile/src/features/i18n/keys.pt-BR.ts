@@ -4049,6 +4049,47 @@ export const featureKeysPtBR = {
     seeAll: "Ver tudo",
     monthWorth: "Este mês valeria {{amount}} pela API",
   },
+  /** The Apple Watch (features/watch): pushed from Você. `{{watch}}` is the product's name, never translated. */
+  watch: {
+    title: "{{watch}}",
+    state: {
+      unsupported: "Este iPhone não pareia com relógio",
+      unpaired: "Nenhum relógio pareado",
+      noApp: "O DougBot ainda não está no relógio",
+      away: "Pareado, com o app fechado",
+      connected: "Conectado",
+    },
+    stateSub: {
+      unsupported: "Use um iPhone que pareie com o relógio.",
+      unpaired: "Pareie pelo app Watch deste iPhone.",
+      noApp: "Abra o app Watch deste iPhone, procure o DougBot e toque em Instalar.",
+      away: "Ele recebe seus agentes assim que você abrir o app no pulso.",
+      connected: "Seus agentes e as conversas com eles estão no pulso.",
+    },
+    syncNow: "Sincronizar agora",
+    synced: "Enviado ao relógio",
+    notSynced: "O relógio não recebeu. Abra o DougBot no pulso e tente de novo.",
+    onWatch: "No pulso",
+    agent: "Agente padrão",
+    agentDefault: "Braço direito",
+    agentDefaultSub: "Quem lidera o workspace aberto",
+    approvals: "Aprovações no {{watch}}",
+    approvalsSub: "O que um agente pede para você aprovar aparece no pulso, decidido com um toque.",
+    approvalsFooter: "Dinheiro, envios e exclusões ainda pedem uma olhada no iPhone quando o agente diz.",
+    tipsTitle: "Configure no relógio",
+    tips: {
+      complication: "No mostrador",
+      complicationSteps:
+        "Toque e segure o mostrador, toque em Editar e escolha o DougBot para um espaço. Um toque abre seu agente.",
+      smartStack: "Na Pilha Inteligente",
+      smartStackSteps: "Gire a Coroa Digital no mostrador e fixe o DougBot para ver quem está trabalhando.",
+      actionButton: "Com o Botão de Ação",
+      actionButtonSteps: "Num relógio com o botão, abra Ajustes no pulso, depois Botão de Ação, e escolha o DougBot.",
+      standalone: "Sem o iPhone por perto",
+      standaloneSteps:
+        "No Wi-Fi ou na rede celular o relógio fala com seus agentes sozinho, depois que o iPhone o conectou.",
+    },
+  },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellPtBR,

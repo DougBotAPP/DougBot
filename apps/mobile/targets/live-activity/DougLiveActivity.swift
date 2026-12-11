@@ -12,7 +12,7 @@ import WidgetKit
 struct DougLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: DougActivityAttributes.self) { context in
-      LockCard(context: context)
+      ActivityCardRouter(context: context)
     } dynamicIsland: { context in
       let s = context.state
       let ink = Ink(dark: true)
@@ -82,6 +82,169 @@ struct DougLiveActivity: Widget {
       }
       .widgetURL(link(context))
       .keylineTint(stale ? ink.text3 : ink.glow(s.phase))
+    }
+    .watchSmartStack()
+  }
+}
+
+private struct ActivityCardRouter: View {
+  let context: ActivityViewContext<DougActivityAttributes>
+
+  var body: some View {
+    if #available(iOS 18.0, *) {
+      WatchAwareLockCard(context: context)
+    } else {
+      LockCard(context: context)
+    }
+  }
+}
+
+@available(iOS 18.0, *)
+private struct WatchAwareLockCard: View {
+  let context: ActivityViewContext<DougActivityAttributes>
+  @Environment(\.activityFamily) private var activityFamily
+
+  var body: some View {
+    switch activityFamily {
+    case .small:
+      WatchLiveCard(context: context)
+    default:
+      LockCard(context: context)
+    }
+  }
+}
+
+/// Tailored Vidro Lima OLED card mirrored onto the Apple Watch Smart Stack (watchOS 11+).
+@available(iOS 18.0, *)
+private struct WatchLiveCard: View {
+  let context: ActivityViewContext<DougActivityAttributes>
+  @Environment(\.isLuminanceReduced) private var dimmed
+
+  var body: some View {
+    let ink = Ink(dark: true)
+    let s = context.state
+    let stale = context.isStale
+    let accent = stale ? ink.text3 : ink.glow(s.phase)
+    let waiting = !stale && s.phase == "wait"
+    let answering = waiting && !s.answers.isEmpty
+    let tint = waiting
+      ? Color(red: 0x1D / 255, green: 0x1A / 255, blue: 0x14 / 255)
+      : Color(red: 0x14 / 255, green: 0x16 / 255, blue: 0x15 / 255)
+
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 6) {
+        AgentFace(
+          agentId: s.agentId, name: s.agentName, color: s.color, look: FaceLook.of(s.phase), dark: true, size: 22
+        )
+        Text(s.agentName.uppercased())
+          .font(.system(size: 10, weight: .bold, design: .monospaced))
+          .tracking(0.6)
+          .foregroundStyle(ink.text2)
+          .lineLimit(1)
+        Spacer(minLength: 4)
+        statusBadge(state: s, ink: ink, accent: accent, stale: stale, waiting: waiting)
+      }
+
+      if dimmed {
+        Text(stale ? s.stale : s.line)
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(stale ? ink.text3 : ink.tone(s.phase))
+          .lineLimit(1)
+          .opacity(0.8)
+        if !stale && s.steps > 0 && isOpen(s.phase) {
+          StepSegments(done: s.stepsDone, total: s.steps, now: s.stepLine.contains("·"), ink: ink)
+            .opacity(0.75)
+        }
+      } else {
+        if waiting && !s.detail.isEmpty {
+          Text(s.detail)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(ink.text)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+          Text(s.line)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(Palette.attention)
+            .lineLimit(1)
+        } else {
+          Text(stale ? s.stale : s.line)
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(stale ? ink.text3 : ink.text)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+          if !stale && s.steps > 0 && isOpen(s.phase) {
+            StepSegments(done: s.stepsDone, total: s.steps, now: s.stepLine.contains("·"), ink: ink)
+            if !s.stepLine.isEmpty {
+              Text(s.stepLine)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(ink.text3)
+                .lineLimit(1)
+            }
+          } else if !stale && !s.detail.isEmpty {
+            Detail(state: s, ink: ink, lines: 1)
+          }
+        }
+
+        if answering {
+          HStack(spacing: 6) {
+            ForEach(Array(s.answers.prefix(2).enumerated().reversed()), id: \.offset) { index, answer in
+              Button(
+                intent: DougAnswerIntent(orgId: context.attributes.orgId, questionId: s.questionId, answer: answer)
+              ) {
+                Text(answer)
+                  .font(.system(size: 11.5, weight: .semibold))
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.8)
+                  .frame(maxWidth: .infinity)
+                  .frame(height: 26)
+                  .foregroundStyle(index == 0 ? Color(red: 0.05, green: 0.08, blue: 0) : ink.text)
+                  .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                      .fill(index == 0 ? Palette.green : ink.plate)
+                  )
+                  .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                      .stroke(index == 0 ? Color.clear : ink.plateLine, lineWidth: 1)
+                  )
+              }
+              .buttonStyle(.plain)
+            }
+          }
+          .padding(.top, 2)
+        }
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .overlay(alignment: .bottom) {
+      if !stale && !dimmed { Glow(color: accent, inset: 18) }
+    }
+    .activityBackgroundTint(tint)
+    .activitySystemActionForegroundColor(ink.text)
+    .widgetURL(link(context))
+  }
+
+  @ViewBuilder
+  private func statusBadge(
+    state: DougActivityAttributes.ContentState, ink: Ink, accent: Color, stale: Bool, waiting: Bool
+  ) -> some View {
+    if stale {
+      EmptyView()
+    } else if state.phase == "done" {
+      RoundMark(symbol: "checkmark", fill: Palette.green, size: 16)
+    } else if state.phase == "failed" {
+      RoundMark(symbol: "xmark", fill: Palette.error, size: 16)
+    } else if waiting {
+      RoundMark(symbol: "hand.raised.fill", fill: Palette.attention, size: 16)
+    } else if state.open > 1 {
+      Text("+\(state.open - 1)")
+        .font(.system(size: 10, weight: .bold, design: .monospaced))
+        .foregroundStyle(Palette.green)
+    } else {
+      Circle()
+        .fill(accent)
+        .frame(width: 6, height: 6)
+        .shadow(color: accent.opacity(dimmed ? 0 : 0.85), radius: 3)
     }
   }
 }

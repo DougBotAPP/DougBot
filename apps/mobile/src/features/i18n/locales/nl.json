@@ -3957,6 +3957,44 @@
     "seeAll": "Alles bekijken",
     "monthWorth": "Deze maand zou via de API {{amount}} kosten"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Deze iPhone kan geen horloge koppelen",
+      "unpaired": "Geen horloge gekoppeld",
+      "noApp": "DougBot staat nog niet op het horloge",
+      "away": "Gekoppeld, de app is gesloten",
+      "connected": "Verbonden"
+    },
+    "stateSub": {
+      "unsupported": "Gebruik een iPhone die met het horloge koppelt.",
+      "unpaired": "Koppel het in de Watch-app op deze iPhone.",
+      "noApp": "Open de Watch-app op deze iPhone, zoek DougBot en tik op Installeer.",
+      "away": "Het krijgt je agents zodra je de app om je pols opent.",
+      "connected": "Je agents en hun gesprekken zitten om je pols."
+    },
+    "syncNow": "Nu synchroniseren",
+    "synced": "Naar het horloge gestuurd",
+    "notSynced": "Het horloge kreeg het niet. Open DougBot om je pols en probeer het opnieuw.",
+    "onWatch": "Om je pols",
+    "agent": "Standaardagent",
+    "agentDefault": "Rechterhand",
+    "agentDefaultSub": "Wie de open werkruimte leidt",
+    "approvals": "Goedkeuringen op de {{watch}}",
+    "approvalsSub": "Wat een agent je laat goedkeuren verschijnt om je pols, beslist met één tik.",
+    "approvalsFooter": "Geld, verzendingen en verwijderingen vragen nog een blik op de iPhone als de agent dat zegt.",
+    "tipsTitle": "Stel het in op het horloge",
+    "tips": {
+      "complication": "Op de wijzerplaat",
+      "complicationSteps": "Houd de wijzerplaat ingedrukt, tik op Wijzig en kies DougBot voor een plek. Een tik opent je agent.",
+      "smartStack": "In de slimme stapel",
+      "smartStackSteps": "Draai aan de Digital Crown op de wijzerplaat en zet DougBot vast om te zien wie aan het werk is.",
+      "actionButton": "Met de actieknop",
+      "actionButtonSteps": "Op een horloge met die knop open je Instellingen om je pols, dan Actieknop, en kies je DougBot.",
+      "standalone": "Zonder iPhone in de buurt",
+      "standaloneSteps": "Via wifi of mobiel netwerk praat het horloge zelf met je agents, zodra de iPhone het heeft aangemeld."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

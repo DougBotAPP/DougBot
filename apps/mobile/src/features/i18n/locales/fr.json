@@ -4104,6 +4104,44 @@
     "seeAll": "Tout voir",
     "monthWorth": "Ce mois-ci coûterait {{amount}} via l'API"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Cet iPhone ne peut pas jumeler de montre",
+      "unpaired": "Aucune montre jumelée",
+      "noApp": "DougBot n'est pas encore sur la montre",
+      "away": "Jumelée, l'app est fermée",
+      "connected": "Connectée"
+    },
+    "stateSub": {
+      "unsupported": "Utilisez un iPhone qui se jumelle avec la montre.",
+      "unpaired": "Jumelez-la dans l'app Watch de cet iPhone.",
+      "noApp": "Ouvrez l'app Watch de cet iPhone, trouvez DougBot et touchez Installer.",
+      "away": "Elle reçoit vos agents dès que vous ouvrez l'app au poignet.",
+      "connected": "Vos agents et leurs conversations sont au poignet."
+    },
+    "syncNow": "Synchroniser maintenant",
+    "synced": "Envoyé à la montre",
+    "notSynced": "La montre ne l'a pas reçu. Ouvrez DougBot au poignet et réessayez.",
+    "onWatch": "Au poignet",
+    "agent": "Agent par défaut",
+    "agentDefault": "Bras droit",
+    "agentDefaultSub": "Qui mène l’espace ouvert",
+    "approvals": "Validations sur l'{{watch}}",
+    "approvalsSub": "Ce qu'un agent vous demande de valider s'affiche au poignet et se décide d'un toucher.",
+    "approvalsFooter": "L'argent, les envois et les suppressions demandent encore un coup d'œil sur l'iPhone quand l'agent le dit.",
+    "tipsTitle": "Configurer sur la montre",
+    "tips": {
+      "complication": "Sur le cadran",
+      "complicationSteps": "Maintenez le doigt sur le cadran, touchez Modifier et choisissez DougBot pour un emplacement. Un toucher ouvre votre agent.",
+      "smartStack": "Dans la pile intelligente",
+      "smartStackSteps": "Tournez la Digital Crown sur le cadran et épinglez DougBot pour voir qui travaille.",
+      "actionButton": "Avec le bouton Action",
+      "actionButtonSteps": "Sur une montre qui a ce bouton, ouvrez Réglages au poignet, puis bouton Action, et choisissez DougBot.",
+      "standalone": "Sans l'iPhone à proximité",
+      "standaloneSteps": "En Wi-Fi ou en cellulaire, la montre parle seule avec vos agents, une fois connectée par l'iPhone."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

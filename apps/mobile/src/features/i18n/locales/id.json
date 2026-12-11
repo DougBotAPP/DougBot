@@ -3795,6 +3795,44 @@
     "seeAll": "Lihat semua",
     "monthWorth": "Bulan ini akan menelan biaya {{amount}} lewat API"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "iPhone ini tidak bisa dipasangkan dengan jam",
+      "unpaired": "Belum ada jam yang dipasangkan",
+      "noApp": "DougBot belum ada di jam",
+      "away": "Terpasang, aplikasinya tertutup",
+      "connected": "Terhubung"
+    },
+    "stateSub": {
+      "unsupported": "Gunakan iPhone yang bisa dipasangkan dengan jam.",
+      "unpaired": "Pasangkan di aplikasi Watch di iPhone ini.",
+      "noApp": "Buka aplikasi Watch di iPhone ini, cari DougBot, lalu ketuk Instal.",
+      "away": "Jam menerima agen Anda begitu aplikasinya dibuka di pergelangan.",
+      "connected": "Agen Anda dan percakapannya ada di pergelangan."
+    },
+    "syncNow": "Sinkronkan sekarang",
+    "synced": "Terkirim ke jam",
+    "notSynced": "Jam tidak menerimanya. Buka DougBot di pergelangan lalu coba lagi.",
+    "onWatch": "Di pergelangan",
+    "agent": "Agen bawaan",
+    "agentDefault": "Tangan kanan",
+    "agentDefaultSub": "Yang memimpin ruang kerja yang terbuka",
+    "approvals": "Persetujuan di {{watch}}",
+    "approvalsSub": "Yang diminta agen untuk Anda setujui muncul di pergelangan, diputuskan dengan satu ketukan.",
+    "approvalsFooter": "Uang, pengiriman, dan penghapusan tetap minta dilihat di iPhone bila agen mengatakannya.",
+    "tipsTitle": "Atur di jam",
+    "tips": {
+      "complication": "Di muka jam",
+      "complicationSteps": "Sentuh dan tahan muka jam, ketuk Edit, lalu pilih DougBot untuk satu tempat. Satu ketukan membuka agen Anda.",
+      "smartStack": "Di Tumpukan Pintar",
+      "smartStackSteps": "Putar Digital Crown di muka jam dan sematkan DougBot untuk melihat siapa yang sedang bekerja.",
+      "actionButton": "Dengan tombol Tindakan",
+      "actionButtonSteps": "Di jam yang punya tombol itu, buka Pengaturan di pergelangan, lalu tombol Tindakan, dan pilih DougBot.",
+      "standalone": "Tanpa iPhone di dekatnya",
+      "standaloneSteps": "Lewat Wi-Fi atau seluler, jam berbicara sendiri dengan agen Anda setelah iPhone memasukkannya."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Obrolan",

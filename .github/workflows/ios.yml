@@ -27,6 +27,12 @@ on:
         description: "Lock screen and Dynamic Island (needs app.dougbot.live and app.dougbot.notice at Apple)"
         type: boolean
         default: true
+      # The app on Apple Watch and its complications (docs/adr/doug-0170-apple-watch.md): the watch app and its widget
+      # extension, signed as app.dougbot.watchkitapp and app.dougbot.watchkitapp.widgets (with group.app.dougbot).
+      watch:
+        description: "Apple Watch app and complications (needs app.dougbot.watchkitapp and app.dougbot.watchkitapp.widgets at Apple)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -86,6 +92,7 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           DOUGBOT_APPLE_TARGETS: ${{ inputs.widgets && '1' || '' }}
+          DOUGBOT_WATCH: ${{ inputs.watch && '1' || '' }}
         run: |
           bunx expo prebuild --platform ios --clean --no-install
           cd ios

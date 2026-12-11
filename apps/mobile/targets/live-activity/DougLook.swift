@@ -158,13 +158,14 @@ struct StackedFaces: View {
 /// The green light under the card: the same as under the app's bars.
 struct Glow: View {
   let color: Color
+  var inset: CGFloat = 56
 
   var body: some View {
     Capsule()
       .fill(LinearGradient(colors: [color.opacity(0), color, color.opacity(0)], startPoint: .leading, endPoint: .trailing))
       .frame(height: 2)
       .shadow(color: color.opacity(0.9), radius: 6)
-      .padding(.horizontal, 56)
+      .padding(.horizontal, inset)
   }
 }
 
@@ -227,5 +228,17 @@ struct RoundMark: View {
           .font(.system(size: size * 0.52, weight: .heavy))
           .foregroundStyle(Color(red: 0.05, green: 0.08, blue: 0))
       )
+  }
+}
+
+extension WidgetConfiguration {
+  /// Opts a Live Activity into the Apple Watch Smart Stack (watchOS 11+ / iOS 18+) with a dedicated `.small` layout
+  /// instead of the system's scaled-down lock-screen mirror. Safe on iOS 16.4+.
+  @MainActor func watchSmartStack() -> some WidgetConfiguration {
+    if #available(iOS 18.0, *) {
+      return supplementalActivityFamilies([.small])
+    } else {
+      return self
+    }
   }
 }

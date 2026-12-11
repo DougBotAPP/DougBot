@@ -15,6 +15,7 @@ import { useUserEvents } from "@/features/shared/userEvents";
 import { TalkInbox } from "@/features/shortcuts/useTalk";
 import { useVaultEvents } from "@/features/vault/live";
 import { useVoiceOutbox } from "@/features/voice/useVoiceOutbox";
+import { WatchInbox } from "@/features/watch/WatchInbox";
 import { useSounds } from "@/lib/sounds";
 import { useOrg, useOrgGate } from "@/providers/org";
 import {
@@ -88,6 +89,8 @@ export default function AppLayout() {
       <ShareInbox />
       {/* "Falar com o agente" from the Action Button, Siri, a widget or a tile. */}
       <TalkInbox />
+      {/* The Apple Watch: its session, the agents and what it asks the phone. */}
+      <WatchInbox />
     </CallProvider>
   );
 }
@@ -330,6 +333,7 @@ function AppStack() {
       <Stack.Screen name="me/chat-look" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/sounds" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/shortcuts" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/watch" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/appearance" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/app-icon" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/language" options={{ ...pushed, ...scrollUnder }} />
