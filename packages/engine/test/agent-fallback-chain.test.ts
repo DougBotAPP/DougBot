@@ -815,9 +815,13 @@ describe("per-agent multi-LLM fallback chain", () => {
 
   test("supports devin fallback slots only with a connected account", async () => {
     expect(FALLBACK_SLOT_KINDS).toContain("devin");
-    f = await setup({ brain: "claude_code" });
-    const macId = await pairMachine(f, {
+    f = await setup();
+    const { machineId: macId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "Work Mac",
+      hostname: "work-mac",
+      os: "darwin",
+      arch: "arm64",
+      version: "0.9.0",
       protocol: MACHINE_PROTOCOL_VERSION,
       workspace: "/Users/a/agentes",
       exec: true,
