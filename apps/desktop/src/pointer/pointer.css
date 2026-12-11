@@ -1,10 +1,20 @@
 /* DougBot Floating Screen Pointer & Inline Mini-Chat — Premium Glass UI */
 
-body[data-window="pointer"] {
+html:has(body[data-window="pointer"]),
+html[data-theme]:has(body[data-window="pointer"]),
+[data-theme] body[data-window="pointer"],
+body[data-window="pointer"],
+body[data-window="pointer"] #root {
+  width: 100%;
+  height: 100%;
   margin: 0;
   padding: 0;
   background: transparent;
+  background-color: transparent;
   overflow: hidden;
+}
+
+body[data-window="pointer"] {
   user-select: none;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
