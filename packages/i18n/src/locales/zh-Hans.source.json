@@ -26613,6 +26613,9 @@
   "agentPage.work.brain.context": {
     "value": "Context window"
   },
+  "agentPage.work.brain.contextText.128000": {
+    "value": "The cheapest. Summarizes even earlier and keeps less of the start word for word."
+  },
   "agentPage.work.brain.contextText.200000": {
     "value": "Cheaper and faster. Summarizes early in long conversations."
   },

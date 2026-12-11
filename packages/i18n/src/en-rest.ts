@@ -7127,6 +7127,7 @@ export const enRest = {
         contextText: {
           auto: "What the model takes.",
           autoSummarizes: "On Claude Code and Codex, summarizes the conversation at {{size}}.",
+          "128000": "The cheapest. Summarizes even earlier and keeps less of the start word for word.",
           "200000": "Cheaper and faster. Summarizes early in long conversations.",
           "400000": "Remembers a lot, and each answer costs less than with 1M.",
           "1000000": "Remembers the most. Each answer rereads everything: slower and pricier.",

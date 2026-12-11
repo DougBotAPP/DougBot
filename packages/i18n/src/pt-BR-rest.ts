@@ -7021,6 +7021,7 @@ export const ptBRRest = {
           auto: "O que o modelo aguenta.",
           /** "Automático" for an agent on Claude Code or Codex: they summarise at a fixed size (`autoContextFor`). */
           autoSummarizes: "No Claude Code e no Codex, resume a conversa em {{size}}.",
+          "128000": "O mais econômico. Resume ainda mais cedo e guarda menos do começo palavra por palavra.",
           "200000": "Mais barato e rápido. Resume cedo em conversas longas.",
           "400000": "Lembra bastante, e cada resposta custa menos que com 1M.",
           "1000000": "Lembra o máximo. Cada resposta relê tudo: mais lenta e cara.",

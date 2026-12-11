@@ -11682,6 +11682,7 @@
         },
         "context": "Okno kontekstu",
         "contextText": {
+          "128000": "Najtańsze. Streszcza jeszcze wcześniej i mniej z początku pamięta słowo w słowo.",
           "200000": "Taniej i szybciej. W długich rozmowach wcześniej robi podsumowania.",
           "400000": "Pamięta dużo, a każda odpowiedź kosztuje mniej niż przy 1M.",
           "1000000": "Pamięta najwięcej. Przy każdej odpowiedzi czyta wszystko od nowa: wolniej i drożej.",
