@@ -4,8 +4,6 @@
  * extension's origin, which the server accepts for the extensions named in `BROWSER_EXTENSION_IDS`. No app in a frame:
  * the panel is its own small screen for working in the browser.
  */
-import type { ConversationSession } from "../../../packages/client/src/conversation/types";
-
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -153,29 +151,35 @@ export async function dmWith(api: Api, orgId: string, agentId: string): Promise<
   return out.channelId;
 }
 
-export async function messagesOf(api: Api, orgId: string, channelId: string, limit = 40): Promise<Message[]> {
-  const out = await api.get<{ messages: Message[] }>(
-    `/organizations/${orgId}/channels/${channelId}/messages?limit=${limit}`,
-  );
-  return (out.messages ?? []).filter((m) => !m.threadId);
+/**
+ * A panel session (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): a thread of the person's DM with the
+ * agent, its root marked `panelSession`. `working` while a run of it is under way, `waiting` while one waits on the
+ * person (an approval, a question).
+ */
+export interface PanelSession {
+  id: string;
+  channelId: string;
+  agentId: string | null;
+  title: string;
+  startedAt: string;
+  lastAt: string;
+  state: "working" | "waiting" | "idle";
+  tabLink: string | null;
+  openedByAgentId: string | null;
 }
 
-/** A conversation's sessions, current first (docs/adr/doug-0056-conversation-sessions.md). */
-export async function sessionsOf(api: Api, orgId: string, channelId: string): Promise<ConversationSession[]> {
-  const out = await api.get<{ sessions: ConversationSession[] }>(
-    `/organizations/${orgId}/channels/${channelId}/sessions`,
-  );
+/** The person's latest panel sessions in this workspace, newest activity first. */
+export async function panelSessionsOf(api: Api, orgId: string): Promise<PanelSession[]> {
+  const out = await api.get<{ sessions: PanelSession[] }>(`/organizations/${orgId}/panel-sessions`);
   return out.sessions ?? [];
 }
 
-/** "Nova sessão": the agent starts from zero here, its memory stays. */
-export async function newSession(api: Api, orgId: string, channelId: string): Promise<void> {
-  await api.send("POST", `/organizations/${orgId}/channels/${channelId}/sessions`, {});
-}
-
-/** Brings an earlier session back as the current one (`null` is the conversation's first). */
-export async function reopenSession(api: Api, orgId: string, channelId: string, id: string | null): Promise<void> {
-  await api.send("PUT", `/organizations/${orgId}/channels/${channelId}/sessions/current`, { id: id ?? "first" });
+/** One session's messages: its root, then its latest replies, oldest first. */
+export async function threadOf(api: Api, orgId: string, channelId: string, root: string): Promise<Message[]> {
+  const out = await api.get<{ messages: Message[] }>(
+    `/organizations/${orgId}/channels/${channelId}/messages?threadId=${root}&limit=200`,
+  );
+  return out.messages ?? [];
 }
 
 export async function socketTicket(api: Api, orgId: string): Promise<string> {
