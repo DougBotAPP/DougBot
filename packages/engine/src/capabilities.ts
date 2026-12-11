@@ -234,6 +234,8 @@ function fullGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>, n
   const out: string[] = [];
   const cards = cardsLine(names, false);
   if (cards) out.push(cards);
+  const sign = signLine(names, false);
+  if (sign) out.push(sign);
   const delegation = delegationLine(names, false);
   if (delegation) out.push(delegation);
   if (loaded.has("create_artifact")) {
@@ -314,6 +316,8 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
   const out: string[] = [];
   const cards = cardsLine(names, true);
   if (cards) out.push(cards);
+  const sign = signLine(names, true);
+  if (sign) out.push(sign);
   const delegation = delegationLine(names, true);
   if (delegation) out.push(delegation);
   if (loaded.has("create_artifact"))
@@ -387,10 +391,20 @@ function cardsLine(names: ReadonlySet<string>, compact: boolean): string {
   if (names.has("request_approval")) parts.push(`approval request to whom a rule names ${q("request_approval")}`);
   if (names.has("purchase_check")) parts.push(`purchase check ${q("purchase_check")}, before any payment`);
   if (names.has("request_secret")) parts.push(`secret request card ${q("request_secret")}`);
-  if (names.has("request_signature")) parts.push(`signature on a file ${q("request_signature")}`);
   const asks = ["request_connection", "request_permission"].filter((n) => names.has(n)).map(q);
   if (asks.length > 0) parts.push(`missing app or access ${asks.join(" or ")}, only after the other ways failed`);
   return parts.length > 0 ? `- Cards that ask: ${parts.join("; ")}.` : "";
+}
+
+/**
+ * Every agent asks for a signature on its own (docs/adr/doug-0171-draw-to-sign.md, "Asked unasked"): a file it made or
+ * changed that gets signed goes to the person's Sign card as soon as it is ready, never left as "now just sign it".
+ * Said wherever the run reaches `request_signature`, loaded or on demand, so an agent made tomorrow reads it too.
+ */
+export function signLine(names: ReadonlySet<string>, compact: boolean): string {
+  if (!names.has("request_signature")) return "";
+  const tool = compact ? "request_signature" : "`request_signature`";
+  return `- A file you made or changed that the person signs (contract, agreement, term, form): once it's ready, ask for their signature yourself with ${tool}, unasked; never end on "now just sign it" or "print and sign".`;
 }
 
 /**

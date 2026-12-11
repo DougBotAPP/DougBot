@@ -37,6 +37,13 @@ step every phone app has: a white box, draw the signature, send, and the file co
    drawn as smooth SVG paths, white paper and dark ink in both themes, Enviar off until there is a real line, and the
    picture sent cut to its ink. A request answered twice gets `signature.closed`, and a `signing` state between the
    click and the file keeps two taps from making two files.
+7. **Asked unasked.** Every agent asks for the signature on its own: a file it made or changed that the person signs
+   (a contract, an agreement, a term, a form) goes to the Sign card as soon as it is ready, never left as "now just
+   sign it". The rule is `signLine` in `packages/engine/src/capabilities.ts`, said in "What you can do" (and a CLI
+   session's shorter text) wherever the run reaches `request_signature`. It is built from the tools, not from an
+   agent's stored instructions, so the agents made later read it too. The tool itself waits in the Drive's group
+   (`DRIVE_TOOLS_BY_NAME`): loaded with the files, otherwise a `use_tool` away, since its definition in every run would
+   cost more than the DM's size ceiling allows.
 
 ## Not now
 

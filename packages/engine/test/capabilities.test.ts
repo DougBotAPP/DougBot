@@ -168,3 +168,17 @@ test("GitHub work goes through the connector and the git proxy, never the person
     GITHUB_GUIDANCE,
   );
 });
+
+test("an agent that can ask for a signature is told to ask on its own once the file is ready (doug-0171)", () => {
+  const sign = { name: "request_signature", description: "Ask the person to sign a file.", scope: "" };
+  const full = describeCapabilities([sign]);
+  expect(full).toContain(
+    '- A file you made or changed that the person signs (contract, agreement, term, form): once it\'s ready, ask for their signature yourself with `request_signature`, unasked; never end on "now just sign it" or "print and sign".',
+  );
+  // Said once: not again among the cards that ask.
+  expect(full).not.toContain("signature on a file");
+  const compact = describeCapabilities([sign], [], false, { compact: true });
+  expect(compact).toContain("ask for their signature yourself with request_signature, unasked");
+  const without = describeCapabilities([{ name: "web_search", description: "Search the web.", scope: "" }]);
+  expect(without).not.toContain("signature");
+});

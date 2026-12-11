@@ -383,6 +383,7 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
+  if (tool.name && DRIVE_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "drive";
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
 }
@@ -516,6 +517,13 @@ export const LIVE_FILE_TOOLS: ReadonlySet<string> = new Set([
   "image_search",
 ]);
 export const LIVE_FILES_GROUP = "files";
+
+/**
+ * Built-in tools with no scope that go with the Drive's group, loaded when a run works on files: `request_signature`
+ * (docs/adr/doug-0171-draw-to-sign.md), whose definition up front in every run would outweigh the DM's size ceiling.
+ * What it is for stays named in every run (`turnMeans`, `signLine` in capabilities.ts), and `use_tool` runs it.
+ */
+export const DRIVE_TOOLS_BY_NAME: ReadonlySet<string> = new Set(["request_signature"]);
 
 export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   !RARE_TOOLS.has(tool.name) && (CORE_GROUPS.has(toolGroupKey(tool)) || CORE_TOOLS.has(tool.name));
@@ -931,7 +939,7 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
     );
   if (names.has("request_signature"))
     out.push(
-      "a file the person has to sign (`request_signature`): a Sign card where they draw their signature, and you go on with the signed PDF, never 'print, sign and scan it'",
+      "a file the person has to sign (`request_signature`): they draw it on a Sign card and you go on with the signed PDF",
     );
   if (reachesTeammates(names))
     out.push(
