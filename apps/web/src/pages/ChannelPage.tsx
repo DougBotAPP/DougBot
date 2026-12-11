@@ -2279,19 +2279,20 @@ function ChannelView({
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
   );
+  // The works at work here, from the rows and from their anchors that draw no row (`silentWorkAnchor`): calm chat's
+  // dots still say it works.
   const activeLongWorks = useMemo(() => {
     const seen = new Set<string>();
     const out: WorkView[] = [];
-    for (const item of timeline) {
-      if (item.kind !== "message") continue;
-      const m = item.message;
+    const silent = thread ? [] : (channelList?.visible ?? []).filter((m) => silentWorkAnchor(org, m));
+    for (const m of [...timeline.flatMap((i) => (i.kind === "message" ? [i.message] : [])), ...silent]) {
       if (m.author.type !== "agent" || m.local || !m.longWork || workIsOver(m.longWork)) continue;
       if (seen.has(m.longWork.id)) continue;
       seen.add(m.longWork.id);
       out.push(m.longWork);
     }
     return out;
-  }, [timeline]);
+  }, [timeline, thread, channelList?.visible, org]);
   const waitingHere = useMemo(
     () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
     [isMember, waitingOnMe, channel.id, thread?.id, loadedIds, sessionFloor],

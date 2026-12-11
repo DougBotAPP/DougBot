@@ -66,7 +66,7 @@ const reply = (id: string, minutesAgo: number, over: Partial<Message>): Message 
     ...over,
   }) as Message;
 
-async function open(showActivity = false) {
+async function open(showActivity = false, movedAtWork = false) {
   const state = seedState();
   // The default is calm chat (the switch that shows the steps under every reply off); on, the technical view.
   const org = state.me?.organizations[0];
@@ -111,11 +111,10 @@ async function open(showActivity = false) {
         id: "w3",
         anchorMessageId: "moved",
         threadId: null,
-        status: "done",
-        state: null,
-        plan: plan(4),
+        ...(movedAtWork
+          ? { status: "live" as const, state: "working" as const, plan: plan(1), finishedAt: null }
+          : { status: "done" as const, state: null, plan: plan(4), finishedAt: ago(3 * 60_000) }),
         startedAt: ago(9 * 60_000),
-        finishedAt: ago(3 * 60_000),
       }),
     }),
     reply("long", 1, { longWork: work({}) }),
@@ -205,6 +204,13 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     expect(row("moved")).toBeNull();
     for (const text of document.querySelectorAll(".ac-msg__text"))
       expect(text.querySelector(".md")?.textContent?.trim() || text.textContent?.trim()).toBeTruthy();
+  });
+
+  test("a moved work's own anchor, the work still at it, draws no row either: never a face alone in a gap", async () => {
+    const { row } = await open(false, true);
+    expect(row("moved")).toBeNull();
+    // The work still says it is at work, in calm chat's dots at the end.
+    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
   });
 
   test("switched on, the technical view keeps the anchor with its line, still with no empty bubble", async () => {
