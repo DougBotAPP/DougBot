@@ -60330,8 +60330,29 @@
   "team.chart.bySector": {
     "value": "By department"
   },
+  "team.chart.collapseAll": {
+    "value": "Collapse all"
+  },
+  "team.chart.collapseBranch": {
+    "value": "Collapse {{name}}'s team"
+  },
   "team.chart.dragSector": {
     "value": "Drag onto an agent to make this sector's agents report to it"
+  },
+  "team.chart.expandAll": {
+    "value": "Expand all"
+  },
+  "team.chart.expandBranch": {
+    "value": "Expand {{name}}'s team"
+  },
+  "team.chart.layoutGrid": {
+    "value": "Grid"
+  },
+  "team.chart.layoutHorizontal": {
+    "value": "Horizontal"
+  },
+  "team.chart.layoutLabel": {
+    "value": "Org chart layout"
   },
   "team.chart.lodi": {
     "value": "follows everything with you"
@@ -60350,6 +60371,18 @@
   },
   "team.chart.workspace": {
     "value": "Workspace"
+  },
+  "team.chart.zoomIn": {
+    "value": "Zoom in"
+  },
+  "team.chart.zoomLabel": {
+    "value": "Org chart zoom"
+  },
+  "team.chart.zoomOut": {
+    "value": "Zoom out"
+  },
+  "team.chart.zoomReset": {
+    "value": "Reset zoom to 100%"
   },
   "team.empty": {
     "value": "Each agent has a role and works alongside people, in the same channels."

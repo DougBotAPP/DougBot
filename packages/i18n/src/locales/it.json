@@ -25857,7 +25857,18 @@
       "responsible": "Responsabili: {{names}}",
       "lodi": "segue tutto con te",
       "supervisor": "Supervisore: {{name}}",
-      "dragSector": "Trascina su un agente perché gli agenti di questo settore rispondano a lui"
+      "dragSector": "Trascina su un agente perché gli agenti di questo settore rispondano a lui",
+      "layoutLabel": "Layout dell'organigramma",
+      "layoutGrid": "Griglia",
+      "layoutHorizontal": "Orizzontale",
+      "collapseAll": "Comprimi tutto",
+      "expandAll": "Espandi tutto",
+      "collapseBranch": "Comprimi il team di {{name}}",
+      "expandBranch": "Espandi il team di {{name}}",
+      "zoomLabel": "Zoom dell'organigramma",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "zoomReset": "Ripristina zoom al 100%"
     },
     "map": {
       "lead": "Chi si occupa degli agenti, i canali in cui sono, cosa fa ognuno da solo e cosa aspetta una persona. Le linee tratteggiate sono agenti che si sono chiesti aiuto nell'ultimo giorno.",

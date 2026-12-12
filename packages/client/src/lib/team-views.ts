@@ -110,6 +110,43 @@ function nodeOf(top: TeamAgent, shown: readonly TeamAgent[], seen: Set<string>):
 /** How many agents report to a node, all the way down ("4 agentes"). */
 export const lineSize = (node: ChartNode): number => node.reports.reduce((n, r) => n + 1 + lineSize(r), 0);
 
+export type ChartLayout = "grid" | "horizontal";
+
+export const CHART_ZOOM_MIN = 0.6;
+export const CHART_ZOOM_MAX = 1.3;
+export const CHART_ZOOM_STEP = 0.1;
+export const CHART_ZOOM_DEFAULT = 1;
+
+/** Steps the org chart's zoom and clamps it inside the readable 60%..130% band. */
+export function stepChartZoom(current: number, delta: number): number {
+  const next = Math.round((current + delta) * 10) / 10;
+  return Math.min(CHART_ZOOM_MAX, Math.max(CHART_ZOOM_MIN, next));
+}
+
+export const personBranchId = (personId: string | null) => `person:${personId ?? "none"}`;
+export const agentBranchId = (agentId: string) => `agent:${agentId}`;
+
+/**
+ * Branch ids folded by "Collapse all" on the org chart: every supervisor line, plus each person branch when more than
+ * one person owns agents (in a single-owner workspace, keeping the sole person open leaves top-level agents visible).
+ */
+export function chartCollapsibleIds(
+  columns: readonly { personId: string | null; agents: readonly TeamAgent[]; nodes: readonly ChartNode[] }[],
+): string[] {
+  const ids: string[] = [];
+  const walk = (node: ChartNode) => {
+    if (node.reports.length > 0) {
+      ids.push(agentBranchId(node.agent.id));
+      for (const r of node.reports) walk(r);
+    }
+  };
+  if (columns.length > 1) {
+    for (const c of columns) if (c.agents.length > 0) ids.push(personBranchId(c.personId));
+  }
+  for (const c of columns) for (const n of c.nodes) walk(n);
+  return ids;
+}
+
 /**
  * The org chart by person: one column per person someone reports to, in the order their first agent was made, and
  * the agents with nobody last (`personId` null). A supervisor sits in its person's column with its reports under it

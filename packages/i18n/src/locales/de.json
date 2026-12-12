@@ -25110,7 +25110,18 @@
       "responsible": "Verantwortlich: {{names}}",
       "lodi": "begleitet alles mit dir",
       "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Auf einen Agenten ziehen, damit die Agenten dieses Bereichs ihm berichten"
+      "dragSector": "Auf einen Agenten ziehen, damit die Agenten dieses Bereichs ihm berichten",
+      "layoutLabel": "Organigramm-Layout",
+      "layoutGrid": "Raster",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Alle einklappen",
+      "expandAll": "Alle ausklappen",
+      "collapseBranch": "Team von {{name}} einklappen",
+      "expandBranch": "Team von {{name}} ausklappen",
+      "zoomLabel": "Organigramm-Zoom",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "zoomReset": "Zoom auf 100 % zurücksetzen"
     },
     "map": {
       "lead": "Wer sich um die Agenten kümmert, in welchen Kanälen sie sind, was jeder selbstständig macht und was auf eine Person wartet. Gestrichelte Linien verbinden Agenten, die sich am letzten Tag um Hilfe gebeten haben.",

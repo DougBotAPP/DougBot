@@ -26364,7 +26364,18 @@
       "responsible": "Odpowiedzialni: {{names}}",
       "lodi": "śledzi wszystko razem z tobą",
       "supervisor": "Przełożony: {{name}}",
-      "dragSector": "Przeciągnij na agenta, aby agenci tego działu mu podlegali"
+      "dragSector": "Przeciągnij na agenta, aby agenci tego działu mu podlegali",
+      "layoutLabel": "Układ schematu organizacyjnego",
+      "layoutGrid": "Siatka",
+      "layoutHorizontal": "Poziomo",
+      "collapseAll": "Zwiń wszystko",
+      "expandAll": "Rozwiń wszystko",
+      "collapseBranch": "Zwiń zespół {{name}}",
+      "expandBranch": "Rozwiń zespół {{name}}",
+      "zoomLabel": "Powiększenie schematu",
+      "zoomIn": "Powiększ",
+      "zoomOut": "Pomniejsz",
+      "zoomReset": "Przywróć powiększenie 100%"
     },
     "map": {
       "lead": "Kto opiekuje się agentami, w jakich kanałach są, co każdy robi sam i co czeka na człowieka. Linie przerywane to agenci, którzy w ostatniej dobie prosili się nawzajem o pomoc.",

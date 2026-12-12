@@ -24595,7 +24595,18 @@
       "responsible": "Penanggung jawab: {{names}}",
       "lodi": "mengikuti semuanya bersamamu",
       "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Seret ke sebuah agen agar agen di sektor ini melapor kepadanya"
+      "dragSector": "Seret ke sebuah agen agar agen di sektor ini melapor kepadanya",
+      "layoutLabel": "Tata letak bagan organisasi",
+      "layoutGrid": "Kisi",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Ciutkan semua",
+      "expandAll": "Bentangkan semua",
+      "collapseBranch": "Ciutkan tim {{name}}",
+      "expandBranch": "Bentangkan tim {{name}}",
+      "zoomLabel": "Zoom bagan organisasi",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil",
+      "zoomReset": "Atur ulang zoom ke 100%"
     },
     "map": {
       "lead": "Siapa yang mengurus agen, kanal tempat mereka berada, apa yang dikerjakan masing-masing sendiri, dan apa yang menunggu seseorang. Garis putus-putus adalah agen yang saling minta bantuan dalam sehari terakhir.",

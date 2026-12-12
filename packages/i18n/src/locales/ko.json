@@ -24484,7 +24484,18 @@
       "responsible": "담당자: {{names}}",
       "lodi": "당신과 함께 모든 것을 지켜봐요",
       "supervisor": "감독: {{name}}",
-      "dragSector": "에이전트 위로 끌어다 놓으면 이 부서의 에이전트가 그 에이전트에게 보고해요"
+      "dragSector": "에이전트 위로 끌어다 놓으면 이 부서의 에이전트가 그 에이전트에게 보고해요",
+      "layoutLabel": "조직도 레이아웃",
+      "layoutGrid": "격자",
+      "layoutHorizontal": "가로",
+      "collapseAll": "모두 접기",
+      "expandAll": "모두 펼치기",
+      "collapseBranch": "{{name}} 팀 접기",
+      "expandBranch": "{{name}} 팀 펼치기",
+      "zoomLabel": "조직도 확대/축소",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "zoomReset": "배율을 100%로 초기화"
     },
     "map": {
       "lead": "에이전트를 맡은 사람, 에이전트가 있는 채널, 각자 스스로 하는 일, 사람을 기다리는 일을 보여줘요. 점선은 지난 하루 동안 서로 도움을 요청한 에이전트예요.",

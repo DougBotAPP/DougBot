@@ -24492,7 +24492,18 @@
       "responsible": "担当者: {{names}}",
       "lodi": "あなたと一緒にすべてを見ています",
       "supervisor": "監督：{{name}}",
-      "dragSector": "エージェントにドラッグすると、この部門のエージェントがそのエージェントに報告します"
+      "dragSector": "エージェントにドラッグすると、この部門のエージェントがそのエージェントに報告します",
+      "layoutLabel": "組織図のレイアウト",
+      "layoutGrid": "グリッド",
+      "layoutHorizontal": "横向き",
+      "collapseAll": "すべて折りたたむ",
+      "expandAll": "すべて展開",
+      "collapseBranch": "{{name}}のチームを折りたたむ",
+      "expandBranch": "{{name}}のチームを展開",
+      "zoomLabel": "組織図のズーム",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "zoomReset": "ズームを100%に戻す"
     },
     "map": {
       "lead": "エージェントの担当者、エージェントがいるチャンネル、それぞれが自分で行うこと、人の対応を待っていることを表示します。点線は直近 1 日に助けを求め合ったエージェントです。",
