@@ -910,6 +910,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           "What a plan's terms cover is between you and its provider, and the choice of plan or key is yours.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Per-agent priority and fallback order",
+        blocks: [
+          "In each agent's settings, switch fallback mode to **Custom order** to build an independent list mixing API providers (using API keys) and AI plans in priority order (#2 through #8 behind the primary AI).",
+          "When the active provider fails, hits its limit, or is unavailable, that agent tries the next ready slot in its own list instead of following the workspace default. Paid API fallbacks only run after higher-priority slots cannot answer.",
+        ],
+      },
     ],
   },
   "integration-apps": {

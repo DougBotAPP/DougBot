@@ -678,6 +678,10 @@ async function foldSameLogins(
     .update(rightHandBrains)
     .set({ brainAccountId: live.id, updatedAt: now })
     .where(and(eq(rightHandBrains.orgId, orgId), inArray(rightHandBrains.brainAccountId, ids)));
+  await db
+    .update(schema.agentAiFallbacks)
+    .set({ machineAccountId: live.id })
+    .where(and(eq(schema.agentAiFallbacks.orgId, orgId), inArray(schema.agentAiFallbacks.machineAccountId, ids)));
   const oldest = others[0];
   const named =
     oldest && older(oldest, live)

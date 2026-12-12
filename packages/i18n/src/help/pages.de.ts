@@ -922,6 +922,14 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
           "Was die Bedingungen eines Tarifs abdecken, klärst du mit seinem Anbieter, und die Wahl zwischen Tarif und Schlüssel liegt bei dir.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Priorität und Fallback-Reihenfolge pro Agent",
+        blocks: [
+          "Stelle in den Einstellungen jedes Agenten den Fallback-Modus auf **Eigene Reihenfolge**, um eine unabhängige Liste aus API-Schlüsseln und verbundenen Tarifen in Prioritätsreihenfolge (#2 bis #8 hinter der primären KI) anzulegen.",
+          "Fällt der aktive Anbieter aus, erreicht sein Limit oder ist nicht erreichbar, probiert der Agent den nächsten bereiten Eintrag seiner eigenen Liste statt des Workspace-Standards. Kostenpflichtige API-Schlüssel-Reserven laufen nur, wenn frühere Einträge nicht antworten können.",
+        ],
+      },
     ],
   },
   "integration-apps": {

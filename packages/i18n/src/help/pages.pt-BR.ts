@@ -913,6 +913,14 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           "O que os termos de um plano cobrem é entre você e o provedor dele, e a escolha entre plano e chave é sua.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Ordem de prioridade e fallback por agente",
+        blocks: [
+          "Nas configurações de cada agente, mude o modo de fallback para **Ordem própria** para montar uma lista independente combinando chaves de API e planos conectados em ordem de prioridade (#2 a #8 após a IA principal).",
+          "Quando o provedor ativo falhar, atingir o limite ou ficar indisponível, o agente tenta o próximo item pronto da própria lista em vez de seguir o padrão do workspace. Reservas via chave de API paga só rodam quando os itens anteriores não puderem responder.",
+        ],
+      },
     ],
   },
   "integration-apps": {

@@ -197,6 +197,8 @@ function unifiedViewTitle(
           return t("mediaGen.agent.title");
         case "marketplace":
           return marketplaceTitle;
+        case "fallback":
+          return t("agentFallback.title");
         default:
           return t(`agentPage.settings.${sec}`);
       }

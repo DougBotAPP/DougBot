@@ -162,6 +162,28 @@ export const EXTRA_COLUMNS = [
       AND "name" = left(split_part("prompt", E'\n', 1), 60)`,
   // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
+  // Per-agent multi-LLM priority and independent fallback mode (`inherit` | `custom` | `pinned`).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "fallback_mode" text NOT NULL DEFAULT 'inherit'`,
+  `UPDATE "agents" SET "fallback_mode" = 'pinned' WHERE "brain_account_pinned" = true AND "fallback_mode" = 'inherit'`,
+  `CREATE TABLE IF NOT EXISTS "agent_ai_fallbacks" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "agent_id" uuid NOT NULL,
+    "position" integer NOT NULL,
+    "kind" text NOT NULL,
+    "provider" text,
+    "credential_id" uuid REFERENCES "provider_credentials"("id") ON DELETE CASCADE,
+    "machine_id" uuid,
+    "machine_account_id" uuid,
+    "model" text,
+    "effort" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    UNIQUE ("agent_id", "position"),
+    CONSTRAINT "agent_ai_fallbacks_agent_fk" FOREIGN KEY ("org_id", "agent_id") REFERENCES "agents"("org_id", "id") ON DELETE CASCADE,
+    CONSTRAINT "agent_ai_fallbacks_machine_fk" FOREIGN KEY ("org_id", "machine_id") REFERENCES "machines"("org_id", "id") ON DELETE CASCADE,
+    CONSTRAINT "agent_ai_fallbacks_account_fk" FOREIGN KEY ("org_id", "machine_account_id") REFERENCES "machine_accounts"("org_id", "id") ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "agent_ai_fallbacks_org_agent_idx" ON "agent_ai_fallbacks" ("org_id", "agent_id", "position")`,
   // Per-agent routine/handoff AI and deterministic reserve chain (docs/adr/doug-0171-surgical-plan-control.md).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "routine_brain" jsonb`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "handoff_brain" jsonb`,

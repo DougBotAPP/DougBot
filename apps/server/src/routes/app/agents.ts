@@ -1,4 +1,5 @@
 import {
+  AGENT_FALLBACKS_MAX,
   AGENT_PHOTO_LIMITS,
   type AgentBrainSummary,
   type Agent as AgentRow,
@@ -162,6 +163,8 @@ import {
   AgentBrainChain,
   AgentBrakes,
   AgentEditors,
+  AgentFallbackInput,
+  AgentFallbackMode,
   AgentSetup,
   AgentSetupResult,
   AiCockpit,
@@ -2932,6 +2935,14 @@ export function agentRoutes(deps: AppDeps) {
             accountPinned: z.boolean().optional().openapi({
               description:
                 "\"Só esta conta\" (ADR 0041 §6): true, at its plan's limit it waits for its own account; false, it goes on with the next account of the order. Omitted = keep. Ignored for the team's right hand's `mine`.",
+            }),
+            fallbackMode: AgentFallbackMode.optional().openapi({
+              description:
+                "Per-agent multi-LLM fallback mode: `inherit` (follow workspace/owner order), `custom` (strictly follow `fallbacks`), or `pinned` (primary only). Omitted = keep.",
+            }),
+            fallbacks: z.array(AgentFallbackInput).max(AGENT_FALLBACKS_MAX).optional().openapi({
+              description:
+                "Ordered fallback providers and/or computer plans (`#2..#8`) evaluated in `custom` mode. Omitted = keep existing list.",
             }),
             effort: BrainEffortSetting.nullable()
               .optional()

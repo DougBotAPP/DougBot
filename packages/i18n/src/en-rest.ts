@@ -1,3 +1,4 @@
+import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
 
 export const enRest = {
@@ -27757,6 +27758,8 @@ export const enRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovEn as unknown as LooseWords,
+  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0171-agent-fallback-chain.md`). */
+  agentFallback: agentFallbackEn as unknown as LooseWords,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
   evidence: {
     title: "Evidence for an audit",

@@ -156,6 +156,7 @@ export async function resolveChannelLead(db: Database, input: ResolveChannelLead
         machineId: agents.machineId,
         brainAccountId: agents.brainAccountId,
         brainAccountPinned: agents.brainAccountPinned,
+        fallbackMode: agents.fallbackMode,
         planForOthers: agents.planForOthers,
       })
       .from(agents)

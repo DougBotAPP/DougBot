@@ -26,7 +26,7 @@ export const AGENT_SECTIONS = [
   "computer",
   "danger",
 ] as const;
-export const EXTRA_AGENT_SECTIONS = ["ronda", "brakes", "twins", "media", "marketplace"] as const;
+export const EXTRA_AGENT_SECTIONS = ["ronda", "brakes", "twins", "media", "marketplace", "fallback"] as const;
 export const ALL_AGENT_SECTIONS = [...AGENT_SECTIONS, ...EXTRA_AGENT_SECTIONS] as const;
 export type AgentSection = (typeof ALL_AGENT_SECTIONS)[number];
 export const isAgentSection = (v: unknown): v is AgentSection => ALL_AGENT_SECTIONS.includes(v as AgentSection);

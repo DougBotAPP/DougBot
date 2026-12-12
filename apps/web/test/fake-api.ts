@@ -3978,6 +3978,39 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const onlyOwner = restricted || (input.onlyOwner ?? (changed && brain !== "model" ? true : b.onlyOwner));
         const model = brain === "model" ? null : input.model !== undefined ? input.model : changed ? null : b.model;
         const option = b.options.find((o) => o.kind === brain);
+        const fallbackMode =
+          input.fallbackMode ??
+          (input.accountPinned !== undefined
+            ? input.accountPinned
+              ? "pinned"
+              : b.fallbackMode === "pinned"
+                ? "inherit"
+                : (b.fallbackMode ?? "inherit")
+            : (b.fallbackMode ?? "inherit"));
+        const fallbacks =
+          input.fallbacks !== undefined
+            ? input.fallbacks.map((slot, index) => {
+                const key = slot.credentialId ? b.keys?.find((k) => k.id === slot.credentialId) : undefined;
+                const machine = slot.machineId ? b.machines.find((m) => m.machineId === slot.machineId) : undefined;
+                const acct = slot.machineAccountId ? b.accounts.find((a) => a.id === slot.machineAccountId) : undefined;
+                return {
+                  id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+                  position: index,
+                  kind: slot.kind,
+                  provider: slot.kind === "api" ? (slot.provider ?? null) : null,
+                  credentialId: slot.kind === "api" ? (slot.credentialId ?? null) : null,
+                  credentialLabel: key?.label ?? null,
+                  machineId: slot.kind === "api" ? null : (slot.machineId ?? null),
+                  machineName: machine?.name ?? null,
+                  machineAccountId: slot.kind === "api" ? null : (slot.machineAccountId ?? null),
+                  accountLabel: acct?.label ?? null,
+                  model: slot.model ?? null,
+                  effort: slot.effort ?? null,
+                  ready: true,
+                  unavailableReason: null,
+                };
+              })
+            : (b.fallbacks ?? []);
         const next: AgentBrain = {
           ...b,
           brain,
@@ -3985,6 +4018,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           effectiveModel: brain === "model" ? null : (model ?? option?.defaultModel ?? null),
           // ADR 0041: another brain kind starts on the computer's own account.
           account: input.account !== undefined ? input.account : changed ? null : b.account,
+          accountPinned: fallbackMode === "pinned",
+          fallbackMode,
+          fallbacks,
           effort: input.effort !== undefined ? input.effort : b.effort,
           speed: input.speed ?? b.speed,
           ...(input.contextTokens !== undefined ? { contextTokens: input.contextTokens } : {}),
@@ -3999,6 +4035,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           onlyOwner,
         };
         brains.set(agentId, next);
+        if (row && (row.brain || fallbackMode !== "inherit")) {
+          const prevBrain = row.brain ?? { kind: brain, model: brain === "model" ? null : model };
+          const { fallbackCount: _fc, fallbackMode: _fm, ...restBrain } = prevBrain;
+          row.brain = {
+            ...restBrain,
+            ...(fallbackMode !== "inherit" ? { fallbackMode } : {}),
+            ...(fallbackMode === "custom" && fallbacks.length > 0 ? { fallbackCount: fallbacks.length } : {}),
+          };
+        }
         // Its row, as the server keeps it: onto a plan only its owner, its "who can talk" list kept; on, back to that
         // list, or everyone with none.
         if (row && !restricted && (changed || input.onlyOwner !== undefined)) {
@@ -5915,6 +5960,9 @@ export function fakeAgentBrain(agentId: string, patch: Partial<AgentBrain> = {})
     machines: [],
     canEdit: true,
     account: null,
+    accountPinned: patch.fallbackMode === "pinned",
+    fallbackMode: patch.accountPinned ? "pinned" : "inherit",
+    fallbacks: [],
     effort: null,
     speed: "standard",
     accounts: [],

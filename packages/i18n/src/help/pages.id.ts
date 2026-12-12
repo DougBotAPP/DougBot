@@ -918,6 +918,14 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           "Apa yang dicakup ketentuan sebuah paket adalah urusanmu dengan penyedianya, dan pilihan antara paket dan kunci ada di tanganmu.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Urutan prioritas & cadangan per agen",
+        blocks: [
+          "Di pengaturan tiap agen, ubah perilaku cadangan ke **Urutan khusus** untuk menyusun daftar mandiri yang menggabungkan kunci API dan paket terhubung sesuai prioritas (#2 hingga #8 setelah AI utama).",
+          "Saat penyedia aktif gagal, mencapai batas, atau tidak tersedia, agen mencoba slot siap berikutnya dalam daftarnya sendiri alih-alih mengikuti urutan default ruang kerja. Cadangan kunci API berbayar hanya berjalan jika slot sebelumnya tidak bisa menjawab.",
+        ],
+      },
     ],
   },
   "integration-apps": {
