@@ -88,12 +88,9 @@
   overflow: hidden;
   color: var(--fg);
   text-decoration: none;
-  transition:
-    transform 160ms ease,
-    box-shadow 160ms ease;
+  transition: box-shadow 160ms ease;
 }
 .pm-card:hover {
-  transform: translateY(-2px);
   box-shadow:
     0 18px 40px rgb(0 0 0 / 0.35),
     inset 0 0 0 1px rgb(255 255 255 / 0.14);
@@ -105,9 +102,6 @@
 @media (prefers-reduced-motion: reduce) {
   .pm-card {
     transition: none;
-  }
-  .pm-card:hover {
-    transform: none;
   }
 }
 .pm-card__band {
