@@ -145,6 +145,8 @@ import type {
   AiCockpit,
   AiCockpitBatchInput,
   AiCockpitBatchResult,
+  AiCockpitSimulateInput,
+  AiCockpitSimulateResult,
   AiLimit,
   AiStatus,
   ApiRule,
@@ -1714,6 +1716,7 @@ export interface ApiClient {
     setBrain(orgId: string, agentId: string, input: AgentBrainInput): Promise<AgentBrain>;
     aiCockpit(orgId: string): Promise<AiCockpit>;
     batchAiCockpit(orgId: string, input: AiCockpitBatchInput): Promise<AiCockpitBatchResult>;
+    simulateAiCockpit(orgId: string, input: AiCockpitSimulateInput): Promise<AiCockpitSimulateResult>;
     /** "Quem pensa" for an agent still being created: the workspace's computers and what each offers (admins). */
     brainMachines(orgId: string): Promise<BrainMachine[]>;
     /**

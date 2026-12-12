@@ -8069,6 +8069,57 @@ export interface AiCockpitBatchResult {
   skipped: { agentId: string; reason: string }[];
 }
 
+export type SimulationContext = "chat" | "routine" | "handoff";
+export type SimulationOutcome = "ready" | "stand_in" | "waiting" | "blocked";
+export type SimulationSource = "subscription" | "free_model" | "paid_api" | "house_ai" | "none";
+export type SimulationStepStatus =
+  | "selected"
+  | "skipped_ceiling"
+  | "skipped_limited"
+  | "skipped_paused"
+  | "skipped_offline"
+  | "skipped_blocked_paid_api"
+  | "skipped_policy"
+  | "available_backup";
+
+export interface SimulationChainStep {
+  slotIndex: number;
+  kind: "account" | "own_signin" | "api" | "house_ai";
+  accountId: string | null;
+  accountLabel: string;
+  accountKind: BrainKind | "house_ai";
+  machineName: string | null;
+  provider: string | null;
+  model: string | null;
+  effort: string | null;
+  usedPercent: number | null;
+  ceilingPercent: number | null;
+  status: SimulationStepStatus;
+  reason?: string;
+}
+
+export interface AiCockpitSimulateInput {
+  agentId: string;
+  context?: SimulationContext;
+}
+
+export interface AiCockpitSimulateResult {
+  agentId: string;
+  agentName: string;
+  context: SimulationContext;
+  outcome: SimulationOutcome;
+  source: SimulationSource;
+  accountId: string | null;
+  accountLabel: string | null;
+  accountKind: BrainKind | "house_ai" | null;
+  machineName: string | null;
+  provider: string | null;
+  model: string | null;
+  effort: string | null;
+  chainSteps: SimulationChainStep[];
+  reason: string;
+}
+
 /** One agent's "Quem pensa" as a value, to use on other agents (ADR 0094, `POST …/agent-setup`). */
 export interface AgentSetup {
   brain: BrainKind;
@@ -9100,6 +9151,12 @@ export interface DlpDetectorsConfig {
   pixKey: boolean;
 }
 
+export interface AiSourcesPolicyConfig {
+  allowSubscriptions: boolean;
+  allowFreeModels: boolean;
+  blockPaidApis: boolean;
+}
+
 /** A workspace's guardrails (`organization_settings.guardrails`), every one off by default. */
 export interface WorkspaceGuardrailsConfig {
   /** The workspace's own kill switch, apart from the operator's and the billing service's standing. */
@@ -9133,6 +9190,7 @@ export interface WorkspaceGuardrailsConfig {
     customTerms: string[];
     scope: DlpScope;
   };
+  aiSources?: AiSourcesPolicyConfig;
 }
 
 /** A change to the policies (`PUT …/governance/policies`): only what is sent changes. Never the pause. */
@@ -9141,6 +9199,7 @@ export interface GuardrailPoliciesPatch {
   outbound?: Partial<WorkspaceGuardrailsConfig["outbound"]>;
   requireApproval?: Partial<WorkspaceGuardrailsConfig["requireApproval"]>;
   dlp?: Partial<Omit<WorkspaceGuardrailsConfig["dlp"], "detectors">> & { detectors?: Partial<DlpDetectorsConfig> };
+  aiSources?: Partial<AiSourcesPolicyConfig>;
 }
 
 /** The last 7 days' guardrail counts. */

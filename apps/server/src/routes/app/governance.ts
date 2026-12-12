@@ -44,6 +44,14 @@ const DlpDetectors = z.object({
   pixKey: z.boolean(),
 });
 
+const AiSourcesPolicySchema = z
+  .object({
+    allowSubscriptions: z.boolean(),
+    allowFreeModels: z.boolean(),
+    blockPaidApis: z.boolean(),
+  })
+  .openapi("AiSourcesPolicy");
+
 const WorkspaceGuardrailsConfigSchema = z
   .object({
     pause: z.object({
@@ -68,6 +76,7 @@ const WorkspaceGuardrailsConfigSchema = z
       codeExecScope: CodeExecApprovalScope,
     }),
     dlp: z.object({ mode: DlpMode, detectors: DlpDetectors, customTerms: z.array(z.string()), scope: DlpScope }),
+    aiSources: AiSourcesPolicySchema,
   })
   .openapi("WorkspaceGuardrailsConfig");
 
@@ -241,6 +250,7 @@ const GuardrailsPolicyPatchSchema = z
       .strict()
       .optional(),
     dlp: DlpConfigPatchSchema.optional(),
+    aiSources: AiSourcesPolicySchema.partial().strict().optional(),
   })
   .strict()
   .openapi("GuardrailsPolicyPatch");

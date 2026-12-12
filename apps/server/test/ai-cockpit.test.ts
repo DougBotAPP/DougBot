@@ -174,4 +174,69 @@ test("cockpit endpoints: account policy, stand-in models, agent brain extensions
       routineBrain: { brain: "claude_code", account: A2 },
     });
   }
+
+  // Dry-run Stand-in Queue Simulator (`POST /ai-cockpit/simulate`, 0 tokens):
+  // Chat runs on A2 (pinned in batch update above), routine uses `routineBrain` (paid API `claude-haiku-5-5`).
+  const simChatRes = await api("/ai-cockpit/simulate", {
+    method: "POST",
+    json: { agentId, context: "chat" },
+  });
+  expect(simChatRes.status).toBe(200);
+  const simChat = (await simChatRes.json()) as {
+    outcome: string;
+    source: string;
+    accountId: string | null;
+    chainSteps: { status: string; accountId: string | null }[];
+  };
+  expect(simChat.outcome).toBe("ready");
+  expect(simChat.source).toBe("subscription");
+  expect(simChat.accountId).toBe(A2);
+  expect(simChat.chainSteps[0]?.status).toBe("selected");
+
+  const simRoutineBefore = await api("/ai-cockpit/simulate", {
+    method: "POST",
+    json: { agentId, context: "routine" },
+  });
+  expect(simRoutineBefore.status).toBe(200);
+  expect(await simRoutineBefore.json()).toMatchObject({
+    context: "routine",
+    outcome: "ready",
+    source: "paid_api",
+    model: "claude-haiku-5-5",
+  });
+
+  // Enable workspace guardrail `blockPaidApis: true` -> routine paid API simulation is now blocked!
+  const policyBlockRes = await api("/governance/policies", {
+    method: "PUT",
+    json: { aiSources: { blockPaidApis: true } },
+  });
+  expect(policyBlockRes.status).toBe(200);
+  expect(await policyBlockRes.json()).toMatchObject({
+    aiSources: { allowSubscriptions: true, allowFreeModels: true, blockPaidApis: true },
+  });
+
+  const simRoutineBlocked = await api("/ai-cockpit/simulate", {
+    method: "POST",
+    json: { agentId, context: "routine" },
+  });
+  expect(simRoutineBlocked.status).toBe(200);
+  expect(await simRoutineBlocked.json()).toMatchObject({
+    context: "routine",
+    outcome: "blocked",
+    source: "none",
+    reason: "paid_api_blocked",
+  });
+
+  // Subscription chat simulation remains ready even with paid APIs blocked!
+  const simChatStillReady = await api("/ai-cockpit/simulate", {
+    method: "POST",
+    json: { agentId, context: "chat" },
+  });
+  expect(simChatStillReady.status).toBe(200);
+  expect(await simChatStillReady.json()).toMatchObject({
+    context: "chat",
+    outcome: "ready",
+    source: "subscription",
+    accountId: A2,
+  });
 });

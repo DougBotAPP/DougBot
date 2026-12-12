@@ -939,6 +939,7 @@ export function defaultGuardrails(): WorkspaceGuardrailsConfig {
       customTerms: [],
       scope: "outbound",
     },
+    aiSources: { allowSubscriptions: true, allowFreeModels: true, blockPaidApis: false },
   };
 }
 
@@ -3041,6 +3042,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           Object.assign(config.dlp, rest);
           if (detectors) Object.assign(config.dlp.detectors, detectors);
         }
+        if (patch.aiSources) {
+          config.aiSources = {
+            allowSubscriptions: true,
+            allowFreeModels: true,
+            blockPaidApis: false,
+            ...config.aiSources,
+            ...patch.aiSources,
+          };
+        }
         return structuredClone(config);
       },
       setWorkspacePause: async (orgId, input) => {
@@ -4278,6 +4288,80 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           updatedIds.push(agentId);
         }
         return { updatedIds, skipped };
+      },
+      simulateAiCockpit: async (orgId, input) => {
+        log("agents.simulateAiCockpit", orgId, input);
+        const agent = state.agents.find((a) => a.id === input.agentId);
+        const context = input.context ?? "chat";
+        const g = guardrailsOf();
+        const blockPaid = Boolean(g.aiSources?.blockPaidApis);
+        const b = brainOf(input.agentId);
+        if (b.brain === "model" && blockPaid) {
+          return {
+            agentId: input.agentId,
+            agentName: agent?.name ?? input.agentId,
+            context,
+            outcome: "blocked",
+            source: "none",
+            accountId: null,
+            accountLabel: null,
+            accountKind: null,
+            machineName: null,
+            provider: null,
+            model: null,
+            effort: null,
+            chainSteps: [
+              {
+                slotIndex: 1,
+                kind: "api",
+                accountId: null,
+                accountLabel: "API",
+                accountKind: "model",
+                machineName: null,
+                provider: "anthropic",
+                model: agent?.model ?? "claude-sonnet-5-5",
+                effort: null,
+                usedPercent: null,
+                ceilingPercent: null,
+                status: "skipped_blocked_paid_api",
+                reason: "paid_api_blocked",
+              },
+            ],
+            reason: "paid_api_blocked",
+          };
+        }
+        return {
+          agentId: input.agentId,
+          agentName: agent?.name ?? input.agentId,
+          context,
+          outcome: "ready",
+          source: b.brain === "model" ? "paid_api" : "subscription",
+          accountId: b.account ?? null,
+          accountLabel: b.account ? `Account ${b.account}` : b.brain,
+          accountKind: b.brain,
+          machineName: b.computer?.name ?? null,
+          provider: b.brain === "model" ? "anthropic" : b.brain,
+          model: b.effectiveModel ?? agent?.model ?? null,
+          effort: b.effort ?? null,
+          chainSteps: [
+            {
+              slotIndex: 1,
+              kind: b.brain === "model" ? "api" : "account",
+              accountId: b.account ?? null,
+              accountLabel: b.account ? `Account ${b.account}` : b.brain,
+              accountKind: b.brain,
+              machineName: b.computer?.name ?? null,
+              provider: b.brain === "model" ? "anthropic" : b.brain,
+              model: b.effectiveModel ?? agent?.model ?? null,
+              effort: b.effort ?? null,
+              usedPercent: 25,
+              ceilingPercent: 80,
+              status: "selected",
+              reason: "primary_ready",
+            },
+          ],
+          reason: "primary_ready",
+        };
       },
     },
     // Like the backend on an empty workspace: every picked item is new; a taken handle gets the next free one.

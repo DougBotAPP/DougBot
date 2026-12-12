@@ -13,6 +13,15 @@ import { actingFor } from "./audit-chain";
 
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  customModelOf,
+  isAutoModel,
+  isCustomModel,
+  isOpenRouterModel,
+  type ModelInfo,
+  modelInfo,
+} from "@dougbot/providers";
+import { isOpencodeFreeModel, planOf } from "@dougbot/providers/plans";
 import { z } from "zod";
 import { ACCESS_COLUMNS, listsAgentTo, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
@@ -64,6 +73,15 @@ export interface DlpDetectorsConfig {
   pixKey: boolean;
 }
 
+export interface AiSourcesPolicyConfig {
+  allowSubscriptions: boolean;
+  allowFreeModels: boolean;
+  blockPaidApis: boolean;
+}
+
+export type AiSourceKind = "subscription" | "free_model" | "paid_api";
+export type AiSourceBlockReason = "paid_api_blocked" | "subscriptions_disabled" | "free_models_disabled";
+
 export interface WorkspaceGuardrailsConfig {
   pause: {
     autonomy: boolean;
@@ -95,6 +113,7 @@ export interface WorkspaceGuardrailsConfig {
     customTerms: string[];
     scope: DlpScope;
   };
+  aiSources: AiSourcesPolicyConfig;
 }
 
 // ── Limits & defaults ────────────────────────────────────────────────────────
@@ -124,6 +143,7 @@ export const DEFAULT_GUARDRAILS: WorkspaceGuardrailsConfig = {
     customTerms: [],
     scope: "outbound",
   },
+  aiSources: { allowSubscriptions: true, allowFreeModels: true, blockPaidApis: false },
 };
 
 /** A fresh copy of the defaults (the constant is shared, never handed out to be changed). */
@@ -215,6 +235,7 @@ export function normalizeGuardrails(raw: unknown): WorkspaceGuardrailsConfig {
   const approval = obj(r.requireApproval);
   const dlp = obj(r.dlp);
   const detectors = obj(dlp.detectors);
+  const aiSources = obj(r.aiSources);
   const L = GUARDRAIL_LIMITS;
   const reason = typeof pause.reason === "string" ? pause.reason.trim().slice(0, L.reasonLength) : "";
   return {
@@ -265,6 +286,11 @@ export function normalizeGuardrails(raw: unknown): WorkspaceGuardrailsConfig {
       },
       customTerms: cleanTerms(dlp.customTerms, L.customTerms, L.customTermLength),
       scope: pick(dlp.scope, DLP_SCOPES, "outbound"),
+    },
+    aiSources: {
+      allowSubscriptions: bool(aiSources.allowSubscriptions, d.aiSources.allowSubscriptions),
+      allowFreeModels: bool(aiSources.allowFreeModels, d.aiSources.allowFreeModels),
+      blockPaidApis: bool(aiSources.blockPaidApis, d.aiSources.blockPaidApis),
     },
   };
 }
@@ -362,6 +388,14 @@ export const guardrailsPolicyPatchSchema = z
       })
       .strict()
       .optional(),
+    aiSources: z
+      .object({
+        allowSubscriptions: z.boolean().optional(),
+        allowFreeModels: z.boolean().optional(),
+        blockPaidApis: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -422,7 +456,54 @@ export const GUARDRAIL_REFUSALS = {
   outbound: "guardrail_outbound",
   approval: "guardrail_approval",
   dlp: "guardrail_dlp",
+  paidApi: "guardrail_paid_api",
+  aiSource: "guardrail_ai_source",
 } as const;
+
+/**
+ * Whether an API model is free/zero-cost: OpenCode free-tier models, OpenRouter `:free` models,
+ * unpriced custom endpoints (e.g. local Ollama/vLLM), or catalog models priced at 0/0.
+ */
+export function isFreeApiModel(
+  orgId: string,
+  model: string | null | undefined,
+  infoOverride?: Pick<ModelInfo, "prices" | "unpriced"> | null,
+): boolean {
+  if (!model || isAutoModel(model)) return false;
+  if (isOpencodeFreeModel(model)) return true;
+  if (isOpenRouterModel(model) && model.endsWith(":free")) return true;
+  const info =
+    infoOverride ?? (isCustomModel(model) ? (customModelOf(orgId, model) ?? modelInfo(model)) : modelInfo(model));
+  if (!info) return false;
+  return Boolean(info.unpriced) || (info.prices.input === 0 && info.prices.output === 0);
+}
+
+/** Whether a computer-brain turn runs on a free-tier model rather than a paid subscription. */
+export function isFreeComputerBrain(
+  kind: string,
+  opts: { account?: { provider?: string | null } | null; model?: string | null; labFree?: boolean } = {},
+): boolean {
+  if (kind !== "opencode") return false;
+  if (!opts.account || opts.labFree) return true;
+  if (opts.model && isOpencodeFreeModel(opts.model)) return true;
+  const plan = planOf(opts.account.provider);
+  if (plan && opts.model) {
+    const entry = plan.claudeCode.models.find((m) => m.id === opts.model || m.alias === opts.model);
+    if (entry?.free) return true;
+  }
+  return false;
+}
+
+/** Whether `aiSources` blocks the given AI source kind; null when allowed. */
+export function aiSourceBlockedReason(
+  aiSources: AiSourcesPolicyConfig,
+  source: AiSourceKind,
+): AiSourceBlockReason | null {
+  if (source === "paid_api" && aiSources.blockPaidApis) return "paid_api_blocked";
+  if (source === "subscription" && !aiSources.allowSubscriptions) return "subscriptions_disabled";
+  if (source === "free_model" && !aiSources.allowFreeModels) return "free_models_disabled";
+  return null;
+}
 
 /** The audit actions written here, and the one a DLP detection writes (`details.dlp.action`). */
 export const GUARDRAIL_AUDIT_ACTIONS = {
@@ -520,6 +601,11 @@ const policySummary = (c: WorkspaceGuardrailsConfig) => ({
       .map(([k]) => k),
     customTerms: c.dlp.customTerms.length,
   },
+  aiSources: {
+    allowSubscriptions: c.aiSources.allowSubscriptions,
+    allowFreeModels: c.aiSources.allowFreeModels,
+    blockPaidApis: c.aiSources.blockPaidApis,
+  },
 });
 
 /**
@@ -547,6 +633,7 @@ export async function updateGuardrailPolicies(
       ...defined({ mode: p.dlp?.mode, customTerms: p.dlp?.customTerms, scope: p.dlp?.scope }),
       detectors: { ...c.dlp.detectors, ...defined(p.dlp?.detectors) },
     },
+    aiSources: { ...c.aiSources, ...defined(p.aiSources) },
   }));
   await recordAudit(db, {
     orgId,
