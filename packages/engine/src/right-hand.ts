@@ -2,14 +2,22 @@ import { LOCKED_BRAIN_PROTOCOL, type PlanUsage } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { appLocale } from "@dougbot/i18n/locale";
-import { AUTO_MODEL } from "@dougbot/providers";
+import { AUTO_MODEL, isAutoModel, isCustomModel } from "@dougbot/providers";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
+import { loadEndpointModels } from "./endpoints";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
+import {
+  aiSourceBlockedReason,
+  DEFAULT_GUARDRAILS,
+  getGuardrailsConfig,
+  isFreeApiModel,
+  isFreeComputerBrain,
+} from "./guardrails";
 import type { MachineStatus } from "./machine-hub";
 import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
@@ -532,6 +540,7 @@ export async function rightHandStandIn(
   options: { keyOnly?: boolean; skipKey?: boolean; skipHouse?: boolean } = {},
 ): Promise<RightHandStandIn | null> {
   const { db } = deps;
+  const { aiSources } = await getGuardrailsConfig(db, agent.orgId).catch(() => DEFAULT_GUARDRAILS);
   const chain = readAgentBrainChain(agent.brainChain);
   // Explicit end-of-chain stop (`docs/adr/doug-0171-surgical-plan-control.md`): never silently spend paid API keys or house AI.
   const stopBeforeApi = chain?.end === "stop";
@@ -553,6 +562,10 @@ export async function rightHandStandIn(
     });
     const nowMs = Date.now();
     for (const p of plans) {
+      const freePlan = isFreeComputerBrain(p.kind, { account: {} });
+      if (aiSourceBlockedReason(aiSources, freePlan ? "free_model" : "subscription") !== null) {
+        continue;
+      }
       if (
         policyViolation(
           p,
@@ -577,18 +590,24 @@ export async function rightHandStandIn(
   }
   if (stopBeforeApi || !deps.gateway || (agent.brain ?? "model") === "model") return null;
   if (!options.skipKey) {
-    const { modelReady } = await import("./ai-status");
-    const asKey = {
-      ...agent,
-      brain: "model",
-      model: agent.model ?? AUTO_MODEL,
-      credentialId: agent.credentialId ?? null,
-    };
-    if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
-      return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+    const targetModel = agent.model ?? AUTO_MODEL;
+    if (isCustomModel(targetModel)) await loadEndpointModels(db, agent.orgId).catch(() => {});
+    const freeKeyModel = !isAutoModel(targetModel) && isFreeApiModel(agent.orgId, targetModel);
+    const keyBlocked = aiSourceBlockedReason(aiSources, freeKeyModel ? "free_model" : "paid_api");
+    if (!keyBlocked) {
+      const { modelReady } = await import("./ai-status");
+      const asKey = {
+        ...agent,
+        brain: "model",
+        model: targetModel,
+        credentialId: agent.credentialId ?? null,
+      };
+      if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
+        return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+    }
   }
   // Last, the house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
-  if (!options.skipHouse) {
+  if (!options.skipHouse && !aiSources.blockPaidApis) {
     const { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL } = await import("./house-ai");
     const house = { orgId: agent.orgId, model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
     if (await deps.gateway.hasModelCredential(house).catch(() => false))

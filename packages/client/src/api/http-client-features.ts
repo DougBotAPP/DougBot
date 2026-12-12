@@ -113,6 +113,7 @@ import type {
   AiAccounts,
   AiCockpit,
   AiCockpitBatchResult,
+  AiCockpitSimulateResult,
   AiLimit,
   AppConsent,
   Approval,
@@ -892,6 +893,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       aiCockpit: (orgId) => request<AiCockpit>(`${org(orgId)}/ai-cockpit`),
       batchAiCockpit: (orgId, input) =>
         request<AiCockpitBatchResult>(`${org(orgId)}/ai-cockpit/batch`, { json: input }),
+      simulateAiCockpit: (orgId, input) =>
+        request<AiCockpitSimulateResult>(`${org(orgId)}/ai-cockpit/simulate`, { json: input }),
       brainMachines: async (orgId) =>
         (await request<{ machines: BrainMachine[] }>(`${org(orgId)}/brain-machines`)).machines,
       applySetup: async (orgId, input) => {

@@ -40,8 +40,15 @@ import { type Agent, getAgent } from "./agents";
 import { caches } from "./cache";
 import { clearCredentialRefusal, decryptCredential, markCredentialRefused, usableCredentialRow } from "./credentials";
 import { loadEndpointModels } from "./endpoints";
-import { BudgetExceededError, MissingCredentialError, NotFoundError, ValidationError } from "./errors";
+import {
+  BudgetExceededError,
+  MissingCredentialError,
+  NotFoundError,
+  PaidApiBlockedError,
+  ValidationError,
+} from "./errors";
 import { publishUserEvent } from "./events";
+import { DEFAULT_GUARDRAILS, getGuardrailsConfig, isFreeApiModel } from "./guardrails";
 import { chargeHouseAi, type HouseAi, houseAiState, onHouseAi } from "./house-ai";
 import { maySql, type RolePermission } from "./permissions";
 import { addPersonSpend, assertPersonUnderLimit, personSpendAdded } from "./person-usage";
@@ -588,6 +595,34 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   /** The output cap sent: the call's, within the most the model may write. */
   const capOf = (maxTokens: number, info: ModelInfo) => Math.min(maxTokens, info.maxOutputTokens ?? maxTokens);
 
+  /**
+   * Enforces the workspace's AI source guardrails (`organization_settings.guardrails.aiSources`):
+   * blocks paid API calls (`org`, `wallet`, `house`) when `blockPaidApis` is enabled while still
+   * permitting zero-price/free models (unless `allowFreeModels` is explicitly disabled).
+   */
+  async function assertAiSourceAllowed(
+    orgId: string,
+    model: string,
+    info: ModelInfo,
+    billedTo: "org" | "wallet" | "house",
+  ) {
+    const { aiSources } = await getGuardrailsConfig(db, orgId).catch(() => DEFAULT_GUARDRAILS);
+    const paidBill = billedTo === "house" || billedTo === "wallet";
+    const free = !paidBill && isFreeApiModel(orgId, model, info);
+    if (!free && aiSources.blockPaidApis) {
+      throw new PaidApiBlockedError(
+        `Paid API model "${model}" (${billedTo}) is blocked by the workspace's AI source guardrails`,
+        "guardrails.paid_api_blocked",
+      );
+    }
+    if (free && !aiSources.allowFreeModels) {
+      throw new PaidApiBlockedError(
+        `Free API model "${model}" is disabled by the workspace's AI source guardrails`,
+        "guardrails.free_models_disabled",
+      );
+    }
+  }
+
   /** Usage of a stream that failed midway: what the provider reported, else counted or estimated. */
   async function partialUsage(
     error: ProviderError,
@@ -1022,6 +1057,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           ? await inceptionKeyFor(agent.orgId)
           : await navigatorKeyFor(agent.orgId);
       const info = await infoFor(agent.orgId, agent.model);
+      const streamBilledTo = key.house ? "house" : key.relayed || key.walletPaid ? "wallet" : "org";
+      await assertAiSourceAllowed(agent.orgId, agent.model, info, streamBilledTo);
 
       const request: ModelRequest = {
         model: agent.model,
@@ -1364,6 +1401,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const provider = providerFor(providerId);
       const key = await orgKey(call.orgId, providerId, call.model);
       const info = await infoFor(call.orgId, call.model);
+      await assertAiSourceAllowed(call.orgId, call.model, info, "org");
       const request: ModelRequest = {
         model: call.model,
         system: call.system,
@@ -1451,6 +1489,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         }
       }
       const info = await infoFor(call.orgId, call.model);
+      const agentCompleteBilledTo = key.house ? "house" : key.relayed ? "wallet" : "org";
+      await assertAiSourceAllowed(call.orgId, call.model, info, agentCompleteBilledTo);
       await assertUsageCapAllowed(db, call.orgId, {
         agentId: effectiveAgent.id,
         personWaiting: call.personWaiting ?? false,

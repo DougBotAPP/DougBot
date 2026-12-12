@@ -1,4 +1,5 @@
 import {
+  type AiSourcesPolicyConfig,
   type CodeExecApprovalScope,
   type DlpDetectorsConfig,
   type DlpMode,
@@ -14,6 +15,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
+  aiSourcesOf,
   CODE_EXEC_APPROVAL_SCOPES,
   DLP_DETECTOR_IDS,
   DLP_MODES,
@@ -65,6 +67,7 @@ interface Draft {
   emails: string;
   whatsappMode: DomainPolicyMode;
   whatsapp: string;
+  aiSources: AiSourcesPolicyConfig;
 }
 
 const draftOf = (c: WorkspaceGuardrailsConfig): Draft => ({
@@ -82,6 +85,7 @@ const draftOf = (c: WorkspaceGuardrailsConfig): Draft => ({
   emails: formatListLines(c.outbound.emailDomains),
   whatsappMode: c.outbound.whatsappMode,
   whatsapp: formatListLines(c.outbound.whatsappNumbers),
+  aiSources: aiSourcesOf(c),
 });
 
 /** Everything but the pause, as the server takes it: the categories in their fixed order. */
@@ -106,6 +110,7 @@ const patchOf = (d: Draft) =>
       whatsappMode: d.whatsappMode,
       whatsappNumbers: parseListLines(d.whatsapp),
     },
+    aiSources: { ...d.aiSources },
   }) satisfies GuardrailPoliciesPatch;
 
 /**
@@ -145,6 +150,7 @@ export function PoliciesTab({ overview }: { overview: GovernanceOverview }) {
         </SettingNote>
       )}
       <Locked when={readOnly}>
+        <AiSourcesCard draft={draft} set={set} disabled={busy} />
         <DlpCard draft={draft} set={set} disabled={busy} />
       </Locked>
       <DlpTester orgId={org.id} draft={draft} />
@@ -207,6 +213,72 @@ function CheckRow({
         {text && <span className="gov-check__text">{text}</span>}
       </span>
     </label>
+  );
+}
+
+function AiSourcesCard({ draft, set, disabled }: PartProps) {
+  const { t } = useTranslation();
+  const blockId = useId();
+  const subsId = useId();
+  const freeId = useId();
+  const update = (patch: Partial<AiSourcesPolicyConfig>) => set("aiSources", { ...draft.aiSources, ...patch });
+
+  return (
+    <Card aria-labelledby="gov-ai-sources">
+      <CardHeader
+        id="gov-ai-sources"
+        icon="shield"
+        title={t("aiCockpit.aiSources.title")}
+        subtitle={t("aiCockpit.aiSources.subtitle")}
+      />
+      <div className="gov-form">
+        <SettingRow
+          title={t("aiCockpit.aiSources.blockPaidApis")}
+          htmlFor={blockId}
+          hint={{
+            name: t("common.about", { label: t("aiCockpit.aiSources.blockPaidApis") }),
+            text: t("aiCockpit.aiSources.blockPaidApisText"),
+          }}
+        >
+          <Switch
+            id={blockId}
+            checked={draft.aiSources.blockPaidApis}
+            onCheckedChange={(on) => update({ blockPaidApis: on })}
+            disabled={disabled}
+          />
+        </SettingRow>
+        <SettingRow
+          title={t("aiCockpit.aiSources.allowSubscriptions")}
+          htmlFor={subsId}
+          hint={{
+            name: t("common.about", { label: t("aiCockpit.aiSources.allowSubscriptions") }),
+            text: t("aiCockpit.aiSources.allowSubscriptionsText"),
+          }}
+        >
+          <Switch
+            id={subsId}
+            checked={draft.aiSources.allowSubscriptions}
+            onCheckedChange={(on) => update({ allowSubscriptions: on })}
+            disabled={disabled}
+          />
+        </SettingRow>
+        <SettingRow
+          title={t("aiCockpit.aiSources.allowFreeModels")}
+          htmlFor={freeId}
+          hint={{
+            name: t("common.about", { label: t("aiCockpit.aiSources.allowFreeModels") }),
+            text: t("aiCockpit.aiSources.allowFreeModelsText"),
+          }}
+        >
+          <Switch
+            id={freeId}
+            checked={draft.aiSources.allowFreeModels}
+            onCheckedChange={(on) => update({ allowFreeModels: on })}
+            disabled={disabled}
+          />
+        </SettingRow>
+      </div>
+    </Card>
   );
 }
 

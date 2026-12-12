@@ -4415,6 +4415,33 @@
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
   },
+  "aiCockpit.aiSources.allowFreeModels": {
+    "value": "Allow free models"
+  },
+  "aiCockpit.aiSources.allowFreeModelsText": {
+    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
+  },
+  "aiCockpit.aiSources.allowSubscriptions": {
+    "value": "Allow connected subscriptions"
+  },
+  "aiCockpit.aiSources.allowSubscriptionsText": {
+    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
+  },
+  "aiCockpit.aiSources.blockPaidApis": {
+    "value": "Block paid APIs (subscriptions and free models only)"
+  },
+  "aiCockpit.aiSources.blockPaidApisText": {
+    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
+  },
+  "aiCockpit.aiSources.saved": {
+    "value": "AI source policy saved"
+  },
+  "aiCockpit.aiSources.subtitle": {
+    "value": "Control which AI sources this workspace may use and block paid API charges."
+  },
+  "aiCockpit.aiSources.title": {
+    "value": "Allowed AI sources"
+  },
   "aiCockpit.allAgentsLabel": {
     "value": "Allowed agents"
   },
@@ -4603,6 +4630,171 @@
   },
   "aiCockpit.selectedCount": {
     "value": "{{count}} selected"
+  },
+  "aiCockpit.simulator.agentLabel": {
+    "value": "Agent"
+  },
+  "aiCockpit.simulator.contextChat": {
+    "value": "Direct chat"
+  },
+  "aiCockpit.simulator.contextHandoff": {
+    "value": "Bot→Bot handoff"
+  },
+  "aiCockpit.simulator.contextLabel": {
+    "value": "Context"
+  },
+  "aiCockpit.simulator.contextRoutine": {
+    "value": "Routine / cron"
+  },
+  "aiCockpit.simulator.outcomeBlocked": {
+    "value": "Blocked"
+  },
+  "aiCockpit.simulator.outcomeReady": {
+    "value": "Ready on primary"
+  },
+  "aiCockpit.simulator.outcomeStandIn": {
+    "value": "Stand-in would take over"
+  },
+  "aiCockpit.simulator.outcomeWaiting": {
+    "value": "Waiting"
+  },
+  "aiCockpit.simulator.reasons.account_paused": {
+    "value": "The account is paused in the queue."
+  },
+  "aiCockpit.simulator.reasons.ceiling_reached": {
+    "value": "The account reached its app usage ceiling."
+  },
+  "aiCockpit.simulator.reasons.free_models_disabled": {
+    "value": "Blocked by workspace guardrail: free models are disabled."
+  },
+  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
+    "value": "Blocked: autonomous work is paused in workspace guardrails."
+  },
+  "aiCockpit.simulator.reasons.guardrail_paused": {
+    "value": "Blocked by an active workspace or agent pause."
+  },
+  "aiCockpit.simulator.reasons.machine_offline": {
+    "value": "The account's computer is currently offline."
+  },
+  "aiCockpit.simulator.reasons.machine_paused": {
+    "value": "The account's computer is currently paused."
+  },
+  "aiCockpit.simulator.reasons.no_ai_available": {
+    "value": "No AI source is available for this agent right now."
+  },
+  "aiCockpit.simulator.reasons.no_api_key": {
+    "value": "No valid API key found for the configured model."
+  },
+  "aiCockpit.simulator.reasons.no_computer": {
+    "value": "The agent has no connected computer."
+  },
+  "aiCockpit.simulator.reasons.not_logged_in": {
+    "value": "The account is not signed in on the computer."
+  },
+  "aiCockpit.simulator.reasons.paid_api_blocked": {
+    "value": "Blocked by workspace guardrail: paid APIs are blocked."
+  },
+  "aiCockpit.simulator.reasons.plan_limit": {
+    "value": "All eligible accounts have reached their plan limit."
+  },
+  "aiCockpit.simulator.reasons.primary_free_model": {
+    "value": "The configured free model is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_paid_api": {
+    "value": "The configured paid API key is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_ready": {
+    "value": "The primary account is healthy and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.stand_in_account": {
+    "value": "The primary account could not run; the next account in the queue would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_api": {
+    "value": "No subscription could run; the API fallback would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_house_ai": {
+    "value": "No account or key available; the reserve AI would take over."
+  },
+  "aiCockpit.simulator.reasons.subscriptions_disabled": {
+    "value": "Blocked by workspace guardrail: subscriptions are disabled."
+  },
+  "aiCockpit.simulator.resultAccount": {
+    "value": "Account / key"
+  },
+  "aiCockpit.simulator.resultComputer": {
+    "value": "Computer"
+  },
+  "aiCockpit.simulator.resultEffort": {
+    "value": "Effort"
+  },
+  "aiCockpit.simulator.resultModel": {
+    "value": "Model"
+  },
+  "aiCockpit.simulator.resultProvider": {
+    "value": "Provider"
+  },
+  "aiCockpit.simulator.run": {
+    "value": "Simulate (0 tokens)"
+  },
+  "aiCockpit.simulator.running": {
+    "value": "Simulating…"
+  },
+  "aiCockpit.simulator.sourceFreeModel": {
+    "value": "Free model"
+  },
+  "aiCockpit.simulator.sourceHouseAi": {
+    "value": "Reserve AI"
+  },
+  "aiCockpit.simulator.sourceNone": {
+    "value": "No AI"
+  },
+  "aiCockpit.simulator.sourcePaidApi": {
+    "value": "Paid API"
+  },
+  "aiCockpit.simulator.sourceSubscription": {
+    "value": "Subscription"
+  },
+  "aiCockpit.simulator.status.available_backup": {
+    "value": "Backup ready"
+  },
+  "aiCockpit.simulator.status.selected": {
+    "value": "Selected"
+  },
+  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
+    "value": "Blocked (paid API)"
+  },
+  "aiCockpit.simulator.status.skipped_ceiling": {
+    "value": "Skipped (ceiling)"
+  },
+  "aiCockpit.simulator.status.skipped_limited": {
+    "value": "Skipped (limit)"
+  },
+  "aiCockpit.simulator.status.skipped_offline": {
+    "value": "Skipped (offline)"
+  },
+  "aiCockpit.simulator.status.skipped_paused": {
+    "value": "Skipped (paused)"
+  },
+  "aiCockpit.simulator.status.skipped_policy": {
+    "value": "Skipped (policy)"
+  },
+  "aiCockpit.simulator.stepsEmpty": {
+    "value": "No slots evaluated."
+  },
+  "aiCockpit.simulator.stepsTitle": {
+    "value": "Evaluated order"
+  },
+  "aiCockpit.simulator.subtitle": {
+    "value": "Preview which account, model, and fallback would run right now for any agent — 0 tokens spent."
+  },
+  "aiCockpit.simulator.title": {
+    "value": "Simulate reserve queue"
+  },
+  "aiCockpit.simulator.usageCeiling": {
+    "value": "{{used}}% used · {{ceiling}}% ceiling"
+  },
+  "aiCockpit.simulator.usageOnly": {
+    "value": "{{used}}% used"
   },
   "aiCockpit.slotsTitle": {
     "value": "Your accounts and reserve queue"

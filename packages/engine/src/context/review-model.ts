@@ -11,6 +11,7 @@ import {
 import type { Agent } from "../agents";
 import { loadEndpointModels } from "../endpoints";
 import type { ModelGateway } from "../gateway";
+import { aiSourceBlockedReason, DEFAULT_GUARDRAILS, getGuardrailsConfig, isFreeApiModel } from "../guardrails";
 import { HOUSE_AI_CREDENTIAL, HOUSE_AI_MODEL } from "../house-ai";
 import { type ContextDeps, resolveSummaryModel } from "./summaries";
 
@@ -59,6 +60,12 @@ export async function resolveReviewModel(
   agent: Pick<Agent, "orgId" | "brain" | "model" | "brainModel" | "credentialId">,
 ): Promise<ResolvedReviewModel | null> {
   const { db, gateway } = deps;
+  const { aiSources } = await getGuardrailsConfig(db, agent.orgId).catch(() => DEFAULT_GUARDRAILS);
+  const modelAllowed = (model: string, isHouse = false) => {
+    if (isHouse) return !aiSources.blockPaidApis;
+    const free = isFreeApiModel(agent.orgId, model);
+    return aiSourceBlockedReason(aiSources, free ? "free_model" : "paid_api") === null;
+  };
   const ownModel =
     agent.brain === "model"
       ? isAutoModel(agent.model)
@@ -77,7 +84,7 @@ export async function resolveReviewModel(
     const candidate = cheapModelOf(provider);
     const ownCred = agent.brain === "model" ? agent.credentialId : null;
     const canUse = async (model: string, credentialId: string | null) =>
-      gateway.hasModelCredential({ orgId: agent.orgId, model, credentialId });
+      modelAllowed(model) && gateway.hasModelCredential({ orgId: agent.orgId, model, credentialId });
 
     if (ownModel) {
       const ownPrice = inputPriceOf(agent.orgId, ownModel);
@@ -109,6 +116,7 @@ export async function resolveReviewModel(
     const summaryModel = await resolveSummaryModel(deps, agent.orgId);
     if (
       summaryModel &&
+      modelAllowed(summaryModel) &&
       (await gateway.hasModelCredential({ orgId: agent.orgId, model: summaryModel, credentialId: null }))
     ) {
       return { model: summaryModel, credentialId: null };
@@ -119,11 +127,12 @@ export async function resolveReviewModel(
 
   // Last resort: house AI when enabled and ready in the workspace (ADR doug-0047).
   if (
-    await gateway.hasModelCredential({
+    modelAllowed(HOUSE_AI_MODEL, true) &&
+    (await gateway.hasModelCredential({
       orgId: agent.orgId,
       model: HOUSE_AI_MODEL,
       credentialId: HOUSE_AI_CREDENTIAL,
-    })
+    }))
   ) {
     return { model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
   }

@@ -119,6 +119,7 @@ import {
   setLabPathSetting,
   setReportsTo,
   setRonda,
+  simulateAgentBrain,
   speakerOf,
   summaryModelReady,
   TEAM_TEMPLATES,
@@ -3053,6 +3054,81 @@ export function agentRoutes(deps: AppDeps) {
         c.get("user").id,
         c.req.valid("param").orgId,
         c.req.valid("json"),
+      );
+      return c.json(res, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/ai-cockpit/simulate",
+      tags,
+      security,
+      summary: "Dry-run stand-in queue simulation for an agent and context (0 tokens, read-only)",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            agentId: z.uuid(),
+            context: z.enum(["chat", "routine", "handoff"]).optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            agentId: z.string(),
+            agentName: z.string(),
+            context: z.enum(["chat", "routine", "handoff"]),
+            outcome: z.enum(["ready", "stand_in", "waiting", "blocked"]),
+            source: z.enum(["subscription", "free_model", "paid_api", "house_ai", "none"]),
+            accountId: z.string().nullable(),
+            accountLabel: z.string().nullable(),
+            accountKind: z.union([BrainKind, z.literal("house_ai")]).nullable(),
+            machineName: z.string().nullable(),
+            provider: z.string().nullable(),
+            model: z.string().nullable(),
+            effort: z.string().nullable(),
+            chainSteps: z.array(
+              z.object({
+                slotIndex: z.number().int(),
+                kind: z.enum(["account", "own_signin", "api", "house_ai"]),
+                accountId: z.string().nullable(),
+                accountLabel: z.string(),
+                accountKind: z.union([BrainKind, z.literal("house_ai")]),
+                machineName: z.string().nullable(),
+                provider: z.string().nullable(),
+                model: z.string().nullable(),
+                effort: z.string().nullable(),
+                usedPercent: z.number().nullable(),
+                ceilingPercent: z.number().nullable(),
+                status: z.enum([
+                  "selected",
+                  "skipped_ceiling",
+                  "skipped_limited",
+                  "skipped_paused",
+                  "skipped_offline",
+                  "skipped_blocked_paid_api",
+                  "skipped_policy",
+                  "available_backup",
+                ]),
+                reason: z.string().optional(),
+              }),
+            ),
+            reason: z.string(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { agentId, context } = c.req.valid("json");
+      const status = aiStatusDeps(deps);
+      const res = await simulateAgentBrain(
+        { db, machines: status.machines, gateway: status.gateway },
+        { orgId, userId: c.get("user").id, agentId, context },
       );
       return c.json(res, 200);
     },

@@ -1,4 +1,5 @@
 import type {
+  AiSourcesPolicyConfig,
   CodeExecApprovalScope,
   DataClassification,
   DataDictionaryTerm,
@@ -74,18 +75,34 @@ type Config = Pick<WorkspaceGuardrailsConfig, "pause"> | null | undefined;
 export const isWorkspacePaused = (config: Config): boolean =>
   !!config && (config.pause.autonomy || config.pause.allAgents || config.pause.agentIds.length > 0);
 
+export const DEFAULT_AI_SOURCES: AiSourcesPolicyConfig = {
+  allowSubscriptions: true,
+  allowFreeModels: true,
+  blockPaidApis: false,
+};
+
+export function aiSourcesOf(config: WorkspaceGuardrailsConfig | null | undefined): AiSourcesPolicyConfig {
+  return {
+    allowSubscriptions: config?.aiSources?.allowSubscriptions ?? DEFAULT_AI_SOURCES.allowSubscriptions,
+    allowFreeModels: config?.aiSources?.allowFreeModels ?? DEFAULT_AI_SOURCES.allowFreeModels,
+    blockPaidApis: config?.aiSources?.blockPaidApis ?? DEFAULT_AI_SOURCES.blockPaidApis,
+  };
+}
+
 /**
- * How many policies are on: domains, outbound email domains, WhatsApp numbers, mandatory approvals and DLP, each
- * counted once. The pause is no policy.
+ * How many policies are on: domains, outbound email domains, WhatsApp numbers, mandatory approvals, DLP,
+ * and AI source restrictions, each counted once. The pause is no policy.
  */
 export function activeGuardrailPoliciesCount(config: WorkspaceGuardrailsConfig | null | undefined): number {
   if (!config) return 0;
+  const ai = aiSourcesOf(config);
   return [
     config.domains.mode !== "off",
     config.outbound.emailDomainsMode !== "off",
     config.outbound.whatsappMode !== "off",
     config.requireApproval.categories.length > 0 || config.requireApproval.tools.length > 0,
     config.dlp.mode !== "off",
+    ai.blockPaidApis || !ai.allowSubscriptions || !ai.allowFreeModels,
   ].filter(Boolean).length;
 }
 

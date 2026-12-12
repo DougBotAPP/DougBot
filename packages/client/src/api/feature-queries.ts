@@ -38,6 +38,7 @@ import type {
   AgentMailboxInput,
   AgentSetup,
   AiCockpitBatchInput,
+  AiCockpitSimulateInput,
   AppConsentDecision,
   Approval,
   ApprovalCoverInput,
@@ -1412,6 +1413,14 @@ export function useBatchAiCockpit(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
     },
+  });
+}
+
+/** Dry-run stand-in queue simulator (0 tokens, read-only). */
+export function useSimulateAiCockpit(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (input: AiCockpitSimulateInput) => api.agents.simulateAiCockpit(orgId, input),
   });
 }
 
