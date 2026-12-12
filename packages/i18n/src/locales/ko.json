@@ -1872,69 +1872,6 @@
     "openCockpit": "정밀 제어 콕핏 열기"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "소유자와 관리자만 할 수 있어요.",
-      "neverAskReasonRequired": "이 에이전트가 행동하기 전에 묻지 않는 이유를 적어 주세요.",
-      "reviewOpen": "이미 열린 접근 검토가 있어요. 먼저 끝내 주세요.",
-      "reviewClosed": "이 검토는 이미 끝났어요.",
-      "reviewUndecided": "검토를 끝내기 전에 모든 접근을 유지하거나 회수해 주세요.",
-      "cutElsewhere": "이 접근은 에이전트 페이지에서 바꿔요.",
-      "denyNotCuttable": "제한 항목은 접근 검토에서 해제할 수 없습니다. 검토를 동기화하여 정리하세요.",
-      "unanswered": "평가를 저장하려면 모든 질문에 답해 주세요."
-    },
-    "neverAsk": {
-      "reason": "묻지 않는 이유",
-      "reasonHint": "이 예외의 기록으로 남아요. 감사 담당자가 읽어요.",
-      "reasonPlaceholder": "예: 사람이 게시하는 글의 초안만 작성해요",
-      "save": "저장하고 묻지 않기"
-    },
-    "notice": {
-      "assessmentNew": "{{name}}에 아직 영향 평가가 없습니다",
-      "assessmentNewMany": "영향 평가가 없는 에이전트: {{count}}",
-      "assessmentReach": "{{name}}의 접근 범위가 넓어졌습니다. 영향 평가를 다시 확인하세요.",
-      "assessmentOverdue": "{{name}}의 영향 평가를 검토할 때입니다",
-      "accessReviewOpen": "접근 검토 {{period}}가 열렸습니다. 각 에이전트가 쓸 수 있는 것을 유지하거나 없애세요."
-    },
-    "classes": {
-      "email": "이메일",
-      "files": "파일",
-      "calendar": "캘린더",
-      "finance": "재무",
-      "customer_data": "고객 데이터",
-      "code": "코드",
-      "web": "웹",
-      "messaging": "메시지",
-      "analytics": "분석",
-      "tasks": "작업",
-      "credentials": "비밀번호와 키",
-      "database": "데이터베이스",
-      "other": "기타 데이터"
-    },
-    "tier": {
-      "low": "낮은 위험",
-      "medium": "중간 위험",
-      "high": "높은 위험",
-      "unassessed": "평가 전"
-    },
-    "credential": {
-      "own_key": "워크스페이스 키",
-      "platform": "서버 키",
-      "plan": "구독",
-      "computer_sign_in": "컴퓨터 로그인"
-    },
-    "brain": {
-      "api": "키로 쓰는 AI",
-      "computer": "컴퓨터에서",
-      "plan": "구독 계정"
-    },
-    "inventory": {
-      "title": "AI 시스템",
-      "lead": "각 에이전트의 AI, 닿는 범위, 위험이에요.",
-      "empty": "아직 에이전트가 없어요.",
-      "noData": "연결된 데이터에 닿지 않아요",
-      "overdue": "검토 기한 지남",
-      "reachGrew": "닿는 범위가 넓어짐"
-    },
     "assess": {
       "start": "평가",
       "again": "다시 평가",
@@ -1942,6 +1879,11 @@
       "lead": "이 에이전트에 해당하는 것을 체크하세요. 위험은 답에서 나와요.",
       "save": "평가 저장",
       "saved": "{{name}}: {{tier}}"
+    },
+    "brain": {
+      "api": "키로 쓰는 AI",
+      "computer": "컴퓨터에서",
+      "plan": "구독 계정"
     },
     "card": {
       "provider": "제공업체",
@@ -1964,16 +1906,121 @@
       "noHistory": "기록된 변경이 없어요.",
       "openAgent": "에이전트 설정 열기"
     },
-    "questions": {
-      "external_contact": "고객이나 공급업체처럼 팀 밖의 사람에게 연락해요",
-      "personal_data": "고객이나 다른 사람의 개인 데이터를 읽어요",
-      "sensitive_data": "건강, 서류, 계좌 정보 같은 민감한 데이터를 다뤄요",
-      "moves_money": "돈을 옮기거나 물건을 살 수 있어요",
-      "decides_about_people": "채용, 신용, 가격처럼 사람에 관한 무언가를 결정하는 일을 해요",
-      "acts_unattended": "작업 뒤에 아무도 없이 혼자 일해요",
-      "changes_production": "코드나 운영 중인 시스템을 바꾸거나 데이터를 지워요",
-      "publishes_publicly": "회사 이름으로 게시해요",
-      "no_human_review": "만든 것이 누군가 보기 전에 사람들에게 닿아요"
+    "classes": {
+      "email": "이메일",
+      "files": "파일",
+      "calendar": "캘린더",
+      "finance": "재무",
+      "customer_data": "고객 데이터",
+      "code": "코드",
+      "web": "웹",
+      "messaging": "메시지",
+      "analytics": "분석",
+      "tasks": "작업",
+      "credentials": "비밀번호와 키",
+      "database": "데이터베이스",
+      "other": "기타 데이터"
+    },
+    "credential": {
+      "own_key": "워크스페이스 키",
+      "platform": "서버 키",
+      "plan": "구독",
+      "computer_sign_in": "컴퓨터 로그인"
+    },
+    "errors": {
+      "forbidden": "소유자와 관리자만 할 수 있어요.",
+      "neverAskReasonRequired": "이 에이전트가 행동하기 전에 묻지 않는 이유를 적어 주세요.",
+      "reviewOpen": "이미 열린 접근 검토가 있어요. 먼저 끝내 주세요.",
+      "reviewClosed": "이 검토는 이미 끝났어요.",
+      "reviewUndecided": "검토를 끝내기 전에 모든 접근을 유지하거나 회수해 주세요.",
+      "cutElsewhere": "이 접근은 에이전트 페이지에서 바꿔요.",
+      "denyNotCuttable": "제한 항목은 접근 검토에서 해제할 수 없습니다. 검토를 동기화하여 정리하세요.",
+      "unanswered": "평가를 저장하려면 모든 질문에 답해 주세요."
+    },
+    "flows": {
+      "title": "AI 제공업체로 가는 데이터",
+      "lead": "어떤 제공업체가 어떤 에이전트를 처리했는지와 그 에이전트가 닿는 데이터예요. 보낸 내용의 기록은 아니에요.",
+      "empty": "이 기간에 AI 호출이 없어요.",
+      "calls": "에이전트 {{agents}}개, 호출 {{calls}}회",
+      "reachable": "사용한 에이전트가 닿는 데이터: {{classes}}"
+    },
+    "incidents": {
+      "title": "공식 AI 인시던트 대장",
+      "lead": "거버넌스와 감사를 위해 기록된 인시던트: AI에서 무슨 일이 있었는지, 원인, 조치 내용, 재발 방지 대책.",
+      "empty": "기록된 공식 인시던트가 없습니다.",
+      "emptyWithOperational": "기록된 공식 인시던트가 없습니다. 자동 감지된 운영 인시던트가 아래에 표시됩니다.",
+      "formalSummary": "공식 AI 인시던트 {{formal}}건",
+      "formalSummaryOpen": "공식 AI 인시던트 {{formal}}건, 미해결 {{openFormal}}건",
+      "system": "서버가 기록함",
+      "links": "연결된 기록 {{links}}건",
+      "severity": {
+        "low": "낮음",
+        "medium": "중간",
+        "high": "높음",
+        "critical": "심각"
+      },
+      "status": {
+        "open": "진행 중",
+        "mitigated": "억제됨",
+        "closed": "해결됨"
+      },
+      "edit": "편집",
+      "file": "사고 기록하기",
+      "saved": "사고를 저장했어요.",
+      "filed": "사고를 기록했어요.",
+      "editTitle": "사고 편집",
+      "fileTitle": "사고 기록하기",
+      "fields": {
+        "title": "일어난 일",
+        "severity": "심각도",
+        "status": "상태",
+        "cause": "원인",
+        "fix": "수정",
+        "prevention": "재발 방지"
+      },
+      "save": "저장",
+      "operational": {
+        "title": "자동 운영 인시던트",
+        "lead": "에이전트 실행과 루틴에서 자동으로 감지된 실패나 멈춤입니다. 데이터 탭에 집계되는 운영 인시던트입니다.",
+        "empty": "감지된 운영 인시던트가 없습니다.",
+        "recentLabel": "최근 {{days}}일",
+        "openLabel": "현재 미해결",
+        "resolvedAt": "{{date}} 해결됨",
+        "retries": "재시도 {{count}}회",
+        "promote": "거버넌스에 기록",
+        "kind": {
+          "failed": "실행 실패",
+          "stalled": "실행 멈춤",
+          "could_not_start": "시작 불가",
+          "routine_failed": "루틴 실패"
+        },
+        "status": {
+          "open": "미해결",
+          "resolved": "해결됨",
+          "muted": "음소거됨"
+        }
+      }
+    },
+    "inventory": {
+      "title": "AI 시스템",
+      "lead": "각 에이전트의 AI, 닿는 범위, 위험이에요.",
+      "empty": "아직 에이전트가 없어요.",
+      "noData": "연결된 데이터에 닿지 않아요",
+      "overdue": "검토 기한 지남",
+      "reachGrew": "닿는 범위가 넓어짐"
+    },
+    "neverAsk": {
+      "reason": "묻지 않는 이유",
+      "reasonHint": "이 예외의 기록으로 남아요. 감사 담당자가 읽어요.",
+      "reasonPlaceholder": "예: 사람이 게시하는 글의 초안만 작성해요",
+      "save": "저장하고 묻지 않기"
+    },
+    "notice": {
+      "assessmentNew": "{{name}}에 아직 영향 평가가 없습니다",
+      "assessmentNewMany": "영향 평가가 없는 에이전트: {{count}}",
+      "assessmentReach": "{{name}}의 접근 범위가 넓어졌습니다. 영향 평가를 다시 확인하세요.",
+      "assessmentOverdue": "{{name}}의 영향 평가를 검토할 때입니다",
+      "accessReviewOpen": "접근 검토 {{period}}가 열렸습니다. 각 에이전트가 쓸 수 있는 것을 유지하거나 없애세요."
     },
     "oversight": {
       "title": "사람의 감독",
@@ -1984,12 +2031,16 @@
       "noReason": "적힌 이유 없음",
       "exception": "예외"
     },
-    "flows": {
-      "title": "AI 제공업체로 가는 데이터",
-      "lead": "어떤 제공업체가 어떤 에이전트를 처리했는지와 그 에이전트가 닿는 데이터예요. 보낸 내용의 기록은 아니에요.",
-      "empty": "이 기간에 AI 호출이 없어요.",
-      "calls": "에이전트 {{agents}}개, 호출 {{calls}}회",
-      "reachable": "사용한 에이전트가 닿는 데이터: {{classes}}"
+    "questions": {
+      "external_contact": "고객이나 공급업체처럼 팀 밖의 사람에게 연락해요",
+      "personal_data": "고객이나 다른 사람의 개인 데이터를 읽어요",
+      "sensitive_data": "건강, 서류, 계좌 정보 같은 민감한 데이터를 다뤄요",
+      "moves_money": "돈을 옮기거나 물건을 살 수 있어요",
+      "decides_about_people": "채용, 신용, 가격처럼 사람에 관한 무언가를 결정하는 일을 해요",
+      "acts_unattended": "작업 뒤에 아무도 없이 혼자 일해요",
+      "changes_production": "코드나 운영 중인 시스템을 바꾸거나 데이터를 지워요",
+      "publishes_publicly": "회사 이름으로 게시해요",
+      "no_human_review": "만든 것이 누군가 보기 전에 사람들에게 닿아요"
     },
     "reviews": {
       "title": "접근 검토",
@@ -2074,38 +2125,11 @@
       "close": "검토 끝내기",
       "closed": "검토를 끝냈어요."
     },
-    "incidents": {
-      "title": "사고 기록",
-      "lead": "AI에서 무엇이 잘못됐는지, 원인, 해결한 것, 재발을 막는 것을 기록해요.",
-      "empty": "기록된 사고가 없어요.",
-      "system": "서버가 기록함",
-      "links": "연결된 기록 {{links}}건",
-      "severity": {
-        "low": "낮음",
-        "medium": "중간",
-        "high": "높음",
-        "critical": "심각"
-      },
-      "status": {
-        "open": "진행 중",
-        "mitigated": "억제됨",
-        "closed": "해결됨"
-      },
-      "edit": "편집",
-      "file": "사고 기록하기",
-      "saved": "사고를 저장했어요.",
-      "filed": "사고를 기록했어요.",
-      "editTitle": "사고 편집",
-      "fileTitle": "사고 기록하기",
-      "fields": {
-        "title": "일어난 일",
-        "severity": "심각도",
-        "status": "상태",
-        "cause": "원인",
-        "fix": "수정",
-        "prevention": "재발 방지"
-      },
-      "save": "저장"
+    "tier": {
+      "low": "낮은 위험",
+      "medium": "중간 위험",
+      "high": "높은 위험",
+      "unassessed": "평가 전"
     }
   },
   "aiLimit": {

@@ -1872,69 +1872,6 @@
     "openCockpit": "AI コックピットを開く"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "この操作はオーナーと管理者のみができます。",
-      "neverAskReasonRequired": "このエージェントが行動前に確認しない理由を書いてください。",
-      "reviewOpen": "アクセスの見直しがすでに開いています。先に完了してください。",
-      "reviewClosed": "この見直しはすでに完了しています。",
-      "reviewUndecided": "見直しを完了する前に、すべてのアクセスを残すか外すか決めてください。",
-      "cutElsewhere": "このアクセスはエージェントのページで変更します。",
-      "denyNotCuttable": "制限はアクセスレビューで削除できません。レビューを同期して整理してください。",
-      "unanswered": "評価を保存するには、すべての質問に答えてください。"
-    },
-    "neverAsk": {
-      "reason": "確認しない理由",
-      "reasonHint": "この例外の記録として残ります。監査担当者が読みます。",
-      "reasonPlaceholder": "例: 人が公開する投稿の下書きだけを作る",
-      "save": "保存して確認しない"
-    },
-    "notice": {
-      "assessmentNew": "{{name}} にはまだ影響評価がありません",
-      "assessmentNewMany": "影響評価のないエージェント: {{count}}",
-      "assessmentReach": "{{name}} のアクセス範囲が広がりました。影響評価を見直してください。",
-      "assessmentOverdue": "{{name}} の影響評価の見直し時期です",
-      "accessReviewOpen": "アクセスレビュー {{period}} が始まりました。各エージェントが使えるものを残すか外してください。"
-    },
-    "classes": {
-      "email": "メール",
-      "files": "ファイル",
-      "calendar": "カレンダー",
-      "finance": "財務",
-      "customer_data": "顧客データ",
-      "code": "コード",
-      "web": "ウェブ",
-      "messaging": "メッセージ",
-      "analytics": "分析",
-      "tasks": "タスク",
-      "credentials": "パスワードとキー",
-      "database": "データベース",
-      "other": "その他のデータ"
-    },
-    "tier": {
-      "low": "低リスク",
-      "medium": "中リスク",
-      "high": "高リスク",
-      "unassessed": "未評価"
-    },
-    "credential": {
-      "own_key": "ワークスペースのキー",
-      "platform": "サーバーのキー",
-      "plan": "サブスクリプション",
-      "computer_sign_in": "コンピューターのログイン"
-    },
-    "brain": {
-      "api": "キーで使うAI",
-      "computer": "コンピューター上",
-      "plan": "サブスクリプションのアカウント"
-    },
-    "inventory": {
-      "title": "AIシステム",
-      "lead": "各エージェントのAI、届く範囲、リスクです。",
-      "empty": "まだエージェントがいません。",
-      "noData": "接続されたデータには届きません",
-      "overdue": "見直しの期限切れ",
-      "reachGrew": "届く範囲が広がりました"
-    },
     "assess": {
       "start": "評価する",
       "again": "もう一度評価する",
@@ -1942,6 +1879,11 @@
       "lead": "このエージェントに当てはまるものをチェックしてください。リスクは回答から決まります。",
       "save": "評価を保存",
       "saved": "{{name}}: {{tier}}"
+    },
+    "brain": {
+      "api": "キーで使うAI",
+      "computer": "コンピューター上",
+      "plan": "サブスクリプションのアカウント"
     },
     "card": {
       "provider": "プロバイダー",
@@ -1964,16 +1906,121 @@
       "noHistory": "記録された変更はありません。",
       "openAgent": "エージェントの設定を開く"
     },
-    "questions": {
-      "external_contact": "顧客や取引先など、チーム外の人に連絡する",
-      "personal_data": "顧客や他の人の個人データを読む",
-      "sensitive_data": "健康、書類、口座情報などの機微なデータを扱う",
-      "moves_money": "お金を動かしたり、物を買ったりできる",
-      "decides_about_people": "採用、与信、価格など、人について何かを決める仕事をする",
-      "acts_unattended": "タスクの後ろに誰もいない状態で単独で動く",
-      "changes_production": "コードや本番システムを変更したり、データを削除したりする",
-      "publishes_publicly": "会社の名前で公開する",
-      "no_human_review": "作ったものが、誰かが確認する前に人に届く"
+    "classes": {
+      "email": "メール",
+      "files": "ファイル",
+      "calendar": "カレンダー",
+      "finance": "財務",
+      "customer_data": "顧客データ",
+      "code": "コード",
+      "web": "ウェブ",
+      "messaging": "メッセージ",
+      "analytics": "分析",
+      "tasks": "タスク",
+      "credentials": "パスワードとキー",
+      "database": "データベース",
+      "other": "その他のデータ"
+    },
+    "credential": {
+      "own_key": "ワークスペースのキー",
+      "platform": "サーバーのキー",
+      "plan": "サブスクリプション",
+      "computer_sign_in": "コンピューターのログイン"
+    },
+    "errors": {
+      "forbidden": "この操作はオーナーと管理者のみができます。",
+      "neverAskReasonRequired": "このエージェントが行動前に確認しない理由を書いてください。",
+      "reviewOpen": "アクセスの見直しがすでに開いています。先に完了してください。",
+      "reviewClosed": "この見直しはすでに完了しています。",
+      "reviewUndecided": "見直しを完了する前に、すべてのアクセスを残すか外すか決めてください。",
+      "cutElsewhere": "このアクセスはエージェントのページで変更します。",
+      "denyNotCuttable": "制限はアクセスレビューで削除できません。レビューを同期して整理してください。",
+      "unanswered": "評価を保存するには、すべての質問に答えてください。"
+    },
+    "flows": {
+      "title": "AIプロバイダーへのデータ",
+      "lead": "どのプロバイダーがどのエージェントに使われたか、そのエージェントが届くデータです。送信内容の記録ではありません。",
+      "empty": "この期間にAIの呼び出しはありません。",
+      "calls": "{{agents}}エージェントから{{calls}}回の呼び出し",
+      "reachable": "利用したエージェントが届くデータ: {{classes}}"
+    },
+    "incidents": {
+      "title": "正式な AI インシデント台帳",
+      "lead": "ガバナンスと監査のために記録されたインシデント：AI で何が起きたか、原因、修正内容、再発防止策。",
+      "empty": "正式なインシデントは記録されていません。",
+      "emptyWithOperational": "正式なインシデントは記録されていません。自動検出された運用インシデントが下に表示されています。",
+      "formalSummary": "正式な AI インシデント {{formal}} 件",
+      "formalSummaryOpen": "正式な AI インシデント {{formal}} 件（未解決 {{openFormal}} 件）",
+      "system": "サーバーが記録",
+      "links": "関連する記録: {{links}}件",
+      "severity": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "critical": "重大"
+      },
+      "status": {
+        "open": "未対応",
+        "mitigated": "封じ込め済み",
+        "closed": "解決済み"
+      },
+      "edit": "編集",
+      "file": "インシデントを記録",
+      "saved": "インシデントを保存しました。",
+      "filed": "インシデントを記録しました。",
+      "editTitle": "インシデントを編集",
+      "fileTitle": "インシデントを記録",
+      "fields": {
+        "title": "起きたこと",
+        "severity": "重大度",
+        "status": "状況",
+        "cause": "原因",
+        "fix": "修正",
+        "prevention": "再発防止"
+      },
+      "save": "保存",
+      "operational": {
+        "title": "自動検出された運用インシデント",
+        "lead": "エージェントの実行やルーチンで自動的に検出された失敗や停止です。データ画面で集計される運用インシデントはこちらです。",
+        "empty": "運用インシデントは検出されていません。",
+        "recentLabel": "過去 {{days}} 日間",
+        "openLabel": "未解決",
+        "resolvedAt": "{{date}} に解決",
+        "retries": "再試行 {{count}} 回",
+        "promote": "ガバナンスに記録",
+        "kind": {
+          "failed": "実行失敗",
+          "stalled": "実行停止",
+          "could_not_start": "開始不可",
+          "routine_failed": "ルーチン失敗"
+        },
+        "status": {
+          "open": "未解決",
+          "resolved": "解決済み",
+          "muted": "ミュート"
+        }
+      }
+    },
+    "inventory": {
+      "title": "AIシステム",
+      "lead": "各エージェントのAI、届く範囲、リスクです。",
+      "empty": "まだエージェントがいません。",
+      "noData": "接続されたデータには届きません",
+      "overdue": "見直しの期限切れ",
+      "reachGrew": "届く範囲が広がりました"
+    },
+    "neverAsk": {
+      "reason": "確認しない理由",
+      "reasonHint": "この例外の記録として残ります。監査担当者が読みます。",
+      "reasonPlaceholder": "例: 人が公開する投稿の下書きだけを作る",
+      "save": "保存して確認しない"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} にはまだ影響評価がありません",
+      "assessmentNewMany": "影響評価のないエージェント: {{count}}",
+      "assessmentReach": "{{name}} のアクセス範囲が広がりました。影響評価を見直してください。",
+      "assessmentOverdue": "{{name}} の影響評価の見直し時期です",
+      "accessReviewOpen": "アクセスレビュー {{period}} が始まりました。各エージェントが使えるものを残すか外してください。"
     },
     "oversight": {
       "title": "人による監督",
@@ -1984,12 +2031,16 @@
       "noReason": "理由が書かれていません",
       "exception": "例外"
     },
-    "flows": {
-      "title": "AIプロバイダーへのデータ",
-      "lead": "どのプロバイダーがどのエージェントに使われたか、そのエージェントが届くデータです。送信内容の記録ではありません。",
-      "empty": "この期間にAIの呼び出しはありません。",
-      "calls": "{{agents}}エージェントから{{calls}}回の呼び出し",
-      "reachable": "利用したエージェントが届くデータ: {{classes}}"
+    "questions": {
+      "external_contact": "顧客や取引先など、チーム外の人に連絡する",
+      "personal_data": "顧客や他の人の個人データを読む",
+      "sensitive_data": "健康、書類、口座情報などの機微なデータを扱う",
+      "moves_money": "お金を動かしたり、物を買ったりできる",
+      "decides_about_people": "採用、与信、価格など、人について何かを決める仕事をする",
+      "acts_unattended": "タスクの後ろに誰もいない状態で単独で動く",
+      "changes_production": "コードや本番システムを変更したり、データを削除したりする",
+      "publishes_publicly": "会社の名前で公開する",
+      "no_human_review": "作ったものが、誰かが確認する前に人に届く"
     },
     "reviews": {
       "title": "アクセスの見直し",
@@ -2074,38 +2125,11 @@
       "close": "見直しを完了",
       "closed": "見直しを完了しました。"
     },
-    "incidents": {
-      "title": "インシデント記録",
-      "lead": "AIで何が起きたか、原因、解決したこと、再発を防ぐことを記録します。",
-      "empty": "記録されたインシデントはありません。",
-      "system": "サーバーが記録",
-      "links": "関連する記録: {{links}}件",
-      "severity": {
-        "low": "低",
-        "medium": "中",
-        "high": "高",
-        "critical": "重大"
-      },
-      "status": {
-        "open": "未対応",
-        "mitigated": "封じ込め済み",
-        "closed": "解決済み"
-      },
-      "edit": "編集",
-      "file": "インシデントを記録",
-      "saved": "インシデントを保存しました。",
-      "filed": "インシデントを記録しました。",
-      "editTitle": "インシデントを編集",
-      "fileTitle": "インシデントを記録",
-      "fields": {
-        "title": "起きたこと",
-        "severity": "重大度",
-        "status": "状況",
-        "cause": "原因",
-        "fix": "修正",
-        "prevention": "再発防止"
-      },
-      "save": "保存"
+    "tier": {
+      "low": "低リスク",
+      "medium": "中リスク",
+      "high": "高リスク",
+      "unassessed": "未評価"
     }
   },
   "aiLimit": {

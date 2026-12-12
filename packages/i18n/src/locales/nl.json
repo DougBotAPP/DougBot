@@ -1986,69 +1986,6 @@
     "openCockpit": "Controlepaneel openen"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "Alleen eigenaren en beheerders kunnen dit doen.",
-      "neverAskReasonRequired": "Schrijf op waarom deze agent nooit vraagt voordat hij iets doet.",
-      "reviewOpen": "Er staat al een toegangscontrole open. Rond die eerst af.",
-      "reviewClosed": "Deze controle is al afgesloten.",
-      "reviewUndecided": "Houd of trek elke toegang in voordat je de controle afsluit.",
-      "cutElsewhere": "Deze toegang pas je aan op de pagina van de agent.",
-      "denyNotCuttable": "Beperkingen kunnen niet worden ingetrokken in een beoordeling. Synchroniseer de beoordeling om ze op te schonen.",
-      "unanswered": "Beantwoord alle vragen om de beoordeling op te slaan."
-    },
-    "neverAsk": {
-      "reason": "Waarom hij nooit vraagt",
-      "reasonHint": "Bewaard als vastlegging van deze uitzondering. Auditors lezen het.",
-      "reasonPlaceholder": "Voorbeeld: hij maakt alleen concepten van berichten die iemand publiceert",
-      "save": "Opslaan en nooit vragen"
-    },
-    "notice": {
-      "assessmentNew": "{{name}} heeft nog geen impactbeoordeling",
-      "assessmentNewMany": "Agents zonder impactbeoordeling: {{count}}",
-      "assessmentReach": "{{name}} bereikt nu meer. Herzie de impactbeoordeling.",
-      "assessmentOverdue": "De impactbeoordeling van {{name}} moet herzien worden",
-      "accessReviewOpen": "De toegangsreview {{period}} is open. Houd of schrap wat elke agent mag gebruiken."
-    },
-    "classes": {
-      "email": "E-mail",
-      "files": "Bestanden",
-      "calendar": "Agenda",
-      "finance": "Financiën",
-      "customer_data": "Klantgegevens",
-      "code": "Broncode",
-      "web": "Internet",
-      "messaging": "Berichten",
-      "analytics": "Statistieken",
-      "tasks": "Taken",
-      "credentials": "Wachtwoorden en sleutels",
-      "database": "Databases",
-      "other": "Overige gegevens"
-    },
-    "tier": {
-      "low": "Laag risico",
-      "medium": "Gemiddeld risico",
-      "high": "Hoog risico",
-      "unassessed": "Niet beoordeeld"
-    },
-    "credential": {
-      "own_key": "Sleutel van de workspace",
-      "platform": "Sleutel van de server",
-      "plan": "Abonnement",
-      "computer_sign_in": "Aanmelding van de computer"
-    },
-    "brain": {
-      "api": "AI via sleutel",
-      "computer": "Op een computer",
-      "plan": "Abonnementsaccount"
-    },
-    "inventory": {
-      "title": "AI-systemen",
-      "lead": "Elke agent, zijn AI, wat hij bereikt en zijn risico.",
-      "empty": "Nog geen agenten.",
-      "noData": "Bereikt geen gekoppelde gegevens",
-      "overdue": "Controle te laat",
-      "reachGrew": "Bereik is gegroeid"
-    },
     "assess": {
       "start": "Beoordelen",
       "again": "Opnieuw beoordelen",
@@ -2056,6 +1993,11 @@
       "lead": "Vink aan wat voor deze agent klopt. Het risico volgt uit de antwoorden.",
       "save": "Beoordeling opslaan",
       "saved": "{{name}}: {{tier}}."
+    },
+    "brain": {
+      "api": "AI via sleutel",
+      "computer": "Op een computer",
+      "plan": "Abonnementsaccount"
     },
     "card": {
       "provider": "Aanbieder",
@@ -2078,16 +2020,121 @@
       "noHistory": "Geen wijzigingen vastgelegd.",
       "openAgent": "Instellingen van de agent openen"
     },
-    "questions": {
-      "external_contact": "Hij schrijft mensen buiten het team, zoals klanten of leveranciers",
-      "personal_data": "Hij leest persoonsgegevens van klanten of andere mensen",
-      "sensitive_data": "Hij verwerkt gevoelige gegevens, zoals gezondheid, documenten of bankgegevens",
-      "moves_money": "Hij kan geld verplaatsen of dingen kopen",
-      "decides_about_people": "Zijn werk beslist iets over een persoon, zoals een aanname, een krediet of een prijs",
-      "acts_unattended": "Hij werkt op zichzelf, zonder iemand achter de taak",
-      "changes_production": "Hij wijzigt code of live systemen, of verwijdert gegevens",
-      "publishes_publicly": "Hij publiceert namens het bedrijf",
-      "no_human_review": "Wat hij maakt bereikt mensen voordat iemand ernaar kijkt"
+    "classes": {
+      "email": "E-mail",
+      "files": "Bestanden",
+      "calendar": "Agenda",
+      "finance": "Financiën",
+      "customer_data": "Klantgegevens",
+      "code": "Broncode",
+      "web": "Internet",
+      "messaging": "Berichten",
+      "analytics": "Statistieken",
+      "tasks": "Taken",
+      "credentials": "Wachtwoorden en sleutels",
+      "database": "Databases",
+      "other": "Overige gegevens"
+    },
+    "credential": {
+      "own_key": "Sleutel van de workspace",
+      "platform": "Sleutel van de server",
+      "plan": "Abonnement",
+      "computer_sign_in": "Aanmelding van de computer"
+    },
+    "errors": {
+      "forbidden": "Alleen eigenaren en beheerders kunnen dit doen.",
+      "neverAskReasonRequired": "Schrijf op waarom deze agent nooit vraagt voordat hij iets doet.",
+      "reviewOpen": "Er staat al een toegangscontrole open. Rond die eerst af.",
+      "reviewClosed": "Deze controle is al afgesloten.",
+      "reviewUndecided": "Houd of trek elke toegang in voordat je de controle afsluit.",
+      "cutElsewhere": "Deze toegang pas je aan op de pagina van de agent.",
+      "denyNotCuttable": "Beperkingen kunnen niet worden ingetrokken in een beoordeling. Synchroniseer de beoordeling om ze op te schonen.",
+      "unanswered": "Beantwoord alle vragen om de beoordeling op te slaan."
+    },
+    "flows": {
+      "title": "Gegevens naar AI-aanbieders",
+      "lead": "Welke aanbieders welke agenten bedienden, en de gegevens die die agenten bereiken. Geen verslag van wat er is verstuurd.",
+      "empty": "Geen AI-aanroepen in deze maanden.",
+      "calls": "{{calls}} aanroepen door {{agents}} agenten",
+      "reachable": "Agenten die hem gebruikten bereiken: {{classes}}"
+    },
+    "incidents": {
+      "title": "Formeel AI-incidentenregister",
+      "lead": "Incidenten geregistreerd voor governance en audit: wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
+      "empty": "Geen formele incidenten geregistreerd.",
+      "emptyWithOperational": "Geen formele incidenten geregistreerd. Automatische operationele incidenten staan hieronder.",
+      "formalSummary": "{{formal}} formele AI-incidenten",
+      "formalSummaryOpen": "{{formal}} formele AI-incidenten, {{openFormal}} open",
+      "system": "Vastgelegd door de server",
+      "links": "{{links}} gekoppelde vermeldingen",
+      "severity": {
+        "low": "Laag",
+        "medium": "Gemiddeld",
+        "high": "Hoog",
+        "critical": "Kritiek"
+      },
+      "status": {
+        "open": "Lopend",
+        "mitigated": "Ingedamd",
+        "closed": "Afgesloten"
+      },
+      "edit": "Bewerken",
+      "file": "Incident vastleggen",
+      "saved": "Incident opgeslagen.",
+      "filed": "Incident vastgelegd.",
+      "editTitle": "Incident bewerken",
+      "fileTitle": "Een incident vastleggen",
+      "fields": {
+        "title": "Wat er gebeurde",
+        "severity": "Ernst",
+        "status": "Status",
+        "cause": "Oorzaak",
+        "fix": "Oplossing",
+        "prevention": "Preventie"
+      },
+      "save": "Opslaan",
+      "operational": {
+        "title": "Automatische operationele incidenten",
+        "lead": "Fouten of vastlopers die automatisch zijn gedetecteerd in uitvoeringen en routines. Dit zijn de operationele incidenten die bij Gegevens worden geteld.",
+        "empty": "Geen operationele incidenten gedetecteerd.",
+        "recentLabel": "Laatste {{days}} dagen",
+        "openLabel": "Nu open",
+        "resolvedAt": "Opgelost op {{date}}",
+        "retries": "{{count}} pogingen",
+        "promote": "Registreren in governance",
+        "kind": {
+          "failed": "Uitvoering mislukt",
+          "stalled": "Uitvoering vastgelopen",
+          "could_not_start": "Kon niet starten",
+          "routine_failed": "Routine mislukt"
+        },
+        "status": {
+          "open": "Openstaand",
+          "resolved": "Opgelost",
+          "muted": "Gedempt"
+        }
+      }
+    },
+    "inventory": {
+      "title": "AI-systemen",
+      "lead": "Elke agent, zijn AI, wat hij bereikt en zijn risico.",
+      "empty": "Nog geen agenten.",
+      "noData": "Bereikt geen gekoppelde gegevens",
+      "overdue": "Controle te laat",
+      "reachGrew": "Bereik is gegroeid"
+    },
+    "neverAsk": {
+      "reason": "Waarom hij nooit vraagt",
+      "reasonHint": "Bewaard als vastlegging van deze uitzondering. Auditors lezen het.",
+      "reasonPlaceholder": "Voorbeeld: hij maakt alleen concepten van berichten die iemand publiceert",
+      "save": "Opslaan en nooit vragen"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} heeft nog geen impactbeoordeling",
+      "assessmentNewMany": "Agents zonder impactbeoordeling: {{count}}",
+      "assessmentReach": "{{name}} bereikt nu meer. Herzie de impactbeoordeling.",
+      "assessmentOverdue": "De impactbeoordeling van {{name}} moet herzien worden",
+      "accessReviewOpen": "De toegangsreview {{period}} is open. Houd of schrap wat elke agent mag gebruiken."
     },
     "oversight": {
       "title": "Menselijk toezicht",
@@ -2098,12 +2145,16 @@
       "noReason": "Geen reden opgeschreven",
       "exception": "Uitzondering"
     },
-    "flows": {
-      "title": "Gegevens naar AI-aanbieders",
-      "lead": "Welke aanbieders welke agenten bedienden, en de gegevens die die agenten bereiken. Geen verslag van wat er is verstuurd.",
-      "empty": "Geen AI-aanroepen in deze maanden.",
-      "calls": "{{calls}} aanroepen door {{agents}} agenten",
-      "reachable": "Agenten die hem gebruikten bereiken: {{classes}}"
+    "questions": {
+      "external_contact": "Hij schrijft mensen buiten het team, zoals klanten of leveranciers",
+      "personal_data": "Hij leest persoonsgegevens van klanten of andere mensen",
+      "sensitive_data": "Hij verwerkt gevoelige gegevens, zoals gezondheid, documenten of bankgegevens",
+      "moves_money": "Hij kan geld verplaatsen of dingen kopen",
+      "decides_about_people": "Zijn werk beslist iets over een persoon, zoals een aanname, een krediet of een prijs",
+      "acts_unattended": "Hij werkt op zichzelf, zonder iemand achter de taak",
+      "changes_production": "Hij wijzigt code of live systemen, of verwijdert gegevens",
+      "publishes_publicly": "Hij publiceert namens het bedrijf",
+      "no_human_review": "Wat hij maakt bereikt mensen voordat iemand ernaar kijkt"
     },
     "reviews": {
       "title": "Toegangscontroles",
@@ -2188,38 +2239,11 @@
       "close": "Controle afsluiten",
       "closed": "Controle afgesloten."
     },
-    "incidents": {
-      "title": "Incidentenregister",
-      "lead": "Wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
-      "empty": "Geen incidenten vastgelegd.",
-      "system": "Vastgelegd door de server",
-      "links": "{{links}} gekoppelde vermeldingen",
-      "severity": {
-        "low": "Laag",
-        "medium": "Gemiddeld",
-        "high": "Hoog",
-        "critical": "Kritiek"
-      },
-      "status": {
-        "open": "Lopend",
-        "mitigated": "Ingedamd",
-        "closed": "Afgesloten"
-      },
-      "edit": "Bewerken",
-      "file": "Incident vastleggen",
-      "saved": "Incident opgeslagen.",
-      "filed": "Incident vastgelegd.",
-      "editTitle": "Incident bewerken",
-      "fileTitle": "Een incident vastleggen",
-      "fields": {
-        "title": "Wat er gebeurde",
-        "severity": "Ernst",
-        "status": "Status",
-        "cause": "Oorzaak",
-        "fix": "Oplossing",
-        "prevention": "Preventie"
-      },
-      "save": "Opslaan"
+    "tier": {
+      "low": "Laag risico",
+      "medium": "Gemiddeld risico",
+      "high": "Hoog risico",
+      "unassessed": "Niet beoordeeld"
     }
   },
   "aiLimit": {

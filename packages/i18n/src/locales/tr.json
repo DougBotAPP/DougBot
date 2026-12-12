@@ -1923,69 +1923,6 @@
     "openCockpit": "Kontrol kokpitini aç"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "Bunu yalnızca sahipler ve yöneticiler yapabilir.",
-      "neverAskReasonRequired": "Bu ajanın harekete geçmeden önce neden hiç sormadığını yaz.",
-      "reviewOpen": "Zaten açık bir erişim incelemesi var. Önce onu bitir.",
-      "reviewClosed": "Bu inceleme zaten kapandı.",
-      "reviewUndecided": "İncelemeyi kapatmadan önce her erişimi tut ya da kaldır.",
-      "cutElsewhere": "Bu erişim ajanın sayfasında değiştirilir.",
-      "denyNotCuttable": "Kısıtlamalar erişim incelemesinde kesilemez. Temizlemek için incelemeyi eşitleyin.",
-      "unanswered": "Değerlendirmeyi kaydetmek için tüm soruları yanıtla."
-    },
-    "neverAsk": {
-      "reason": "Neden hiç sormuyor",
-      "reasonHint": "Bu istisnanın kaydı olarak saklanır. Denetçiler okur.",
-      "reasonPlaceholder": "Örnek: yalnızca bir kişinin yayımladığı gönderilerin taslağını yazar",
-      "save": "Kaydet ve hiç sorma"
-    },
-    "notice": {
-      "assessmentNew": "{{name}} için henüz etki değerlendirmesi yok",
-      "assessmentNewMany": "Etki değerlendirmesi olmayan ajanlar: {{count}}",
-      "assessmentReach": "{{name}} artık daha fazlasına erişiyor. Etki değerlendirmesini gözden geçir.",
-      "assessmentOverdue": "{{name}} için etki değerlendirmesinin gözden geçirilme zamanı geldi",
-      "accessReviewOpen": "Erişim incelemesi {{period}} açıldı. Her ajanın kullanabileceklerini koru ya da kaldır."
-    },
-    "classes": {
-      "email": "E-posta",
-      "files": "Dosyalar",
-      "calendar": "Takvim",
-      "finance": "Finans",
-      "customer_data": "Müşteri verileri",
-      "code": "Kaynak kod",
-      "web": "İnternet",
-      "messaging": "Mesajlar",
-      "analytics": "Metrikler",
-      "tasks": "Görevler",
-      "credentials": "Parolalar ve anahtarlar",
-      "database": "Veritabanları",
-      "other": "Diğer veriler"
-    },
-    "tier": {
-      "low": "Düşük risk",
-      "medium": "Orta risk",
-      "high": "Yüksek risk",
-      "unassessed": "Değerlendirilmedi"
-    },
-    "credential": {
-      "own_key": "Çalışma alanının anahtarı",
-      "platform": "Sunucunun anahtarı",
-      "plan": "Abonelik",
-      "computer_sign_in": "Bilgisayarın oturumu"
-    },
-    "brain": {
-      "api": "Anahtarla yapay zekâ",
-      "computer": "Bir bilgisayarda",
-      "plan": "Abonelik hesabı"
-    },
-    "inventory": {
-      "title": "Yapay zekâ sistemleri",
-      "lead": "Her ajan, yapay zekâsı, neye eriştiği ve riski.",
-      "empty": "Henüz ajan yok.",
-      "noData": "Bağlı verilere erişmiyor",
-      "overdue": "İnceleme gecikti",
-      "reachGrew": "Erişimi genişledi"
-    },
     "assess": {
       "start": "Değerlendir",
       "again": "Yeniden değerlendir",
@@ -1993,6 +1930,11 @@
       "lead": "Bu ajan için doğru olanları işaretle. Risk yanıtlardan çıkar.",
       "save": "Değerlendirmeyi kaydet",
       "saved": "{{name}}: {{tier}}."
+    },
+    "brain": {
+      "api": "Anahtarla yapay zekâ",
+      "computer": "Bir bilgisayarda",
+      "plan": "Abonelik hesabı"
     },
     "card": {
       "provider": "Sağlayıcı",
@@ -2015,16 +1957,121 @@
       "noHistory": "Kayıtlı değişiklik yok.",
       "openAgent": "Ajanın ayarlarını aç"
     },
-    "questions": {
-      "external_contact": "Ekip dışındaki kişilere, örneğin müşterilere ya da tedarikçilere yazar",
-      "personal_data": "Müşterilerin ya da başka kişilerin kişisel verilerini okur",
-      "sensitive_data": "Sağlık, belgeler ya da banka bilgileri gibi hassas verilerle çalışır",
-      "moves_money": "Para aktarabilir ya da bir şeyler satın alabilir",
-      "decides_about_people": "İşi bir kişi hakkında bir şeye karar verir, örneğin işe alım, kredi ya da fiyat",
-      "acts_unattended": "Görevin arkasında kimse olmadan kendi başına çalışır",
-      "changes_production": "Kodu ya da canlı sistemleri değiştirir veya veri siler",
-      "publishes_publicly": "Şirket adına yayın yapar",
-      "no_human_review": "Yaptığı şey, biri bakmadan önce insanlara ulaşır"
+    "classes": {
+      "email": "E-posta",
+      "files": "Dosyalar",
+      "calendar": "Takvim",
+      "finance": "Finans",
+      "customer_data": "Müşteri verileri",
+      "code": "Kaynak kod",
+      "web": "İnternet",
+      "messaging": "Mesajlar",
+      "analytics": "Metrikler",
+      "tasks": "Görevler",
+      "credentials": "Parolalar ve anahtarlar",
+      "database": "Veritabanları",
+      "other": "Diğer veriler"
+    },
+    "credential": {
+      "own_key": "Çalışma alanının anahtarı",
+      "platform": "Sunucunun anahtarı",
+      "plan": "Abonelik",
+      "computer_sign_in": "Bilgisayarın oturumu"
+    },
+    "errors": {
+      "forbidden": "Bunu yalnızca sahipler ve yöneticiler yapabilir.",
+      "neverAskReasonRequired": "Bu ajanın harekete geçmeden önce neden hiç sormadığını yaz.",
+      "reviewOpen": "Zaten açık bir erişim incelemesi var. Önce onu bitir.",
+      "reviewClosed": "Bu inceleme zaten kapandı.",
+      "reviewUndecided": "İncelemeyi kapatmadan önce her erişimi tut ya da kaldır.",
+      "cutElsewhere": "Bu erişim ajanın sayfasında değiştirilir.",
+      "denyNotCuttable": "Kısıtlamalar erişim incelemesinde kesilemez. Temizlemek için incelemeyi eşitleyin.",
+      "unanswered": "Değerlendirmeyi kaydetmek için tüm soruları yanıtla."
+    },
+    "flows": {
+      "title": "Yapay zekâ sağlayıcılarına giden veriler",
+      "lead": "Hangi sağlayıcıların hangi ajanlara hizmet verdiği ve bu ajanların eriştiği veriler. Gönderilenlerin kaydı değildir.",
+      "empty": "Bu aylarda yapay zekâ çağrısı yok.",
+      "calls": "{{agents}} ajandan {{calls}} çağrı",
+      "reachable": "Onu kullanan ajanların eriştikleri: {{classes}}"
+    },
+    "incidents": {
+      "title": "Resmî yapay zekâ olay kaydı",
+      "lead": "Yönetişim ve denetim için kaydedilen olaylar: yapay zekâda ne ters gitti, neden, ne çözdü ve tekrarını ne önlüyor.",
+      "empty": "Kaydedilmiş resmî olay yok.",
+      "emptyWithOperational": "Kaydedilmiş resmî olay yok. Otomatik operasyonel olaylar aşağıda listelenir.",
+      "formalSummary": "{{formal}} resmî yapay zekâ olayı",
+      "formalSummaryOpen": "{{formal}} resmî yapay zekâ olayı, {{openFormal}} açık",
+      "system": "Sunucu tarafından kaydedildi",
+      "links": "{{links}} bağlı kayıt",
+      "severity": {
+        "low": "Düşük",
+        "medium": "Orta",
+        "high": "Yüksek",
+        "critical": "Kritik"
+      },
+      "status": {
+        "open": "Açık",
+        "mitigated": "Kontrol altında",
+        "closed": "Kapandı"
+      },
+      "edit": "Düzenle",
+      "file": "Olay kaydet",
+      "saved": "Olay kaydedildi.",
+      "filed": "Olay eklendi.",
+      "editTitle": "Olayı düzenle",
+      "fileTitle": "Bir olay kaydet",
+      "fields": {
+        "title": "Ne oldu",
+        "severity": "Önem",
+        "status": "Durum",
+        "cause": "Neden",
+        "fix": "Düzeltme",
+        "prevention": "Önleme"
+      },
+      "save": "Kaydet",
+      "operational": {
+        "title": "Otomatik operasyonel olaylar",
+        "lead": "Ajan çalıştırmalarında ve rutinlerde otomatik algılanan hatalar veya takılmalar. Veriler sekmesinde sayılan operasyonel olaylar bunlardır.",
+        "empty": "Algılanan operasyonel olay yok.",
+        "recentLabel": "Son {{days}} gün",
+        "openLabel": "Şu an açık",
+        "resolvedAt": "{{date}} tarihinde çözüldü",
+        "retries": "{{count}} yeniden deneme",
+        "promote": "Yönetişime kaydet",
+        "kind": {
+          "failed": "Çalıştırma başarısız",
+          "stalled": "Çalıştırma takıldı",
+          "could_not_start": "Başlatılamadı",
+          "routine_failed": "Rutin başarısız"
+        },
+        "status": {
+          "open": "Açık",
+          "resolved": "Çözüldü",
+          "muted": "Sessize alındı"
+        }
+      }
+    },
+    "inventory": {
+      "title": "Yapay zekâ sistemleri",
+      "lead": "Her ajan, yapay zekâsı, neye eriştiği ve riski.",
+      "empty": "Henüz ajan yok.",
+      "noData": "Bağlı verilere erişmiyor",
+      "overdue": "İnceleme gecikti",
+      "reachGrew": "Erişimi genişledi"
+    },
+    "neverAsk": {
+      "reason": "Neden hiç sormuyor",
+      "reasonHint": "Bu istisnanın kaydı olarak saklanır. Denetçiler okur.",
+      "reasonPlaceholder": "Örnek: yalnızca bir kişinin yayımladığı gönderilerin taslağını yazar",
+      "save": "Kaydet ve hiç sorma"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} için henüz etki değerlendirmesi yok",
+      "assessmentNewMany": "Etki değerlendirmesi olmayan ajanlar: {{count}}",
+      "assessmentReach": "{{name}} artık daha fazlasına erişiyor. Etki değerlendirmesini gözden geçir.",
+      "assessmentOverdue": "{{name}} için etki değerlendirmesinin gözden geçirilme zamanı geldi",
+      "accessReviewOpen": "Erişim incelemesi {{period}} açıldı. Her ajanın kullanabileceklerini koru ya da kaldır."
     },
     "oversight": {
       "title": "İnsan gözetimi",
@@ -2035,12 +2082,16 @@
       "noReason": "Yazılı neden yok",
       "exception": "İstisna"
     },
-    "flows": {
-      "title": "Yapay zekâ sağlayıcılarına giden veriler",
-      "lead": "Hangi sağlayıcıların hangi ajanlara hizmet verdiği ve bu ajanların eriştiği veriler. Gönderilenlerin kaydı değildir.",
-      "empty": "Bu aylarda yapay zekâ çağrısı yok.",
-      "calls": "{{agents}} ajandan {{calls}} çağrı",
-      "reachable": "Onu kullanan ajanların eriştikleri: {{classes}}"
+    "questions": {
+      "external_contact": "Ekip dışındaki kişilere, örneğin müşterilere ya da tedarikçilere yazar",
+      "personal_data": "Müşterilerin ya da başka kişilerin kişisel verilerini okur",
+      "sensitive_data": "Sağlık, belgeler ya da banka bilgileri gibi hassas verilerle çalışır",
+      "moves_money": "Para aktarabilir ya da bir şeyler satın alabilir",
+      "decides_about_people": "İşi bir kişi hakkında bir şeye karar verir, örneğin işe alım, kredi ya da fiyat",
+      "acts_unattended": "Görevin arkasında kimse olmadan kendi başına çalışır",
+      "changes_production": "Kodu ya da canlı sistemleri değiştirir veya veri siler",
+      "publishes_publicly": "Şirket adına yayın yapar",
+      "no_human_review": "Yaptığı şey, biri bakmadan önce insanlara ulaşır"
     },
     "reviews": {
       "title": "Erişim incelemeleri",
@@ -2125,38 +2176,11 @@
       "close": "İncelemeyi kapat",
       "closed": "İnceleme kapandı."
     },
-    "incidents": {
-      "title": "Olay kaydı",
-      "lead": "Yapay zekâda neyin ters gittiği, nedeni, neyin düzelttiği ve tekrarını neyin önlediği.",
-      "empty": "Kayıtlı olay yok.",
-      "system": "Sunucu tarafından kaydedildi",
-      "links": "{{links}} bağlı kayıt",
-      "severity": {
-        "low": "Düşük",
-        "medium": "Orta",
-        "high": "Yüksek",
-        "critical": "Kritik"
-      },
-      "status": {
-        "open": "Açık",
-        "mitigated": "Kontrol altında",
-        "closed": "Kapandı"
-      },
-      "edit": "Düzenle",
-      "file": "Olay kaydet",
-      "saved": "Olay kaydedildi.",
-      "filed": "Olay eklendi.",
-      "editTitle": "Olayı düzenle",
-      "fileTitle": "Bir olay kaydet",
-      "fields": {
-        "title": "Ne oldu",
-        "severity": "Önem",
-        "status": "Durum",
-        "cause": "Neden",
-        "fix": "Düzeltme",
-        "prevention": "Önleme"
-      },
-      "save": "Kaydet"
+    "tier": {
+      "low": "Düşük risk",
+      "medium": "Orta risk",
+      "high": "Yüksek risk",
+      "unassessed": "Değerlendirilmedi"
     }
   },
   "aiLimit": {

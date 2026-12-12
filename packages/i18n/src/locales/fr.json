@@ -2035,69 +2035,6 @@
     "openCockpit": "Ouvrir le poste de contrôle"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "Seuls les propriétaires et les administrateurs peuvent le faire.",
-      "neverAskReasonRequired": "Écrivez pourquoi cet agent ne demande jamais avant d’agir.",
-      "reviewOpen": "Une revue des accès est déjà ouverte. Terminez-la d’abord.",
-      "reviewClosed": "Cette revue est déjà close.",
-      "reviewUndecided": "Gardez ou retirez chaque accès avant de clore la revue.",
-      "cutElsewhere": "Cet accès se modifie sur la page de l’agent.",
-      "denyNotCuttable": "Les restrictions ne peuvent pas être retirées dans une revue. Synchronisez la revue pour les nettoyer.",
-      "unanswered": "Répondez à toutes les questions pour enregistrer l’évaluation."
-    },
-    "neverAsk": {
-      "reason": "Pourquoi il ne demande jamais",
-      "reasonHint": "Conservé comme trace de cette exception. Les auditeurs le lisent.",
-      "reasonPlaceholder": "Exemple : il ne fait que rédiger des posts qu’une personne publie",
-      "save": "Enregistrer et ne jamais demander"
-    },
-    "notice": {
-      "assessmentNew": "{{name}} n'a pas encore d'évaluation d'impact",
-      "assessmentNewMany": "Agents sans évaluation d'impact : {{count}}",
-      "assessmentReach": "{{name}} a maintenant plus d'accès. Revois son évaluation d'impact.",
-      "assessmentOverdue": "L'évaluation d'impact de {{name}} est à revoir",
-      "accessReviewOpen": "La revue des accès {{period}} est ouverte. Garde ou retire ce que chaque agent peut utiliser."
-    },
-    "classes": {
-      "email": "E-mail",
-      "files": "Fichiers",
-      "calendar": "Agenda",
-      "finance": "Finances",
-      "customer_data": "Données clients",
-      "code": "Code source",
-      "web": "Internet",
-      "messaging": "Messages",
-      "analytics": "Statistiques",
-      "tasks": "Tâches",
-      "credentials": "Mots de passe et clés",
-      "database": "Bases de données",
-      "other": "Autres données"
-    },
-    "tier": {
-      "low": "Risque faible",
-      "medium": "Risque moyen",
-      "high": "Risque élevé",
-      "unassessed": "Non évalué"
-    },
-    "credential": {
-      "own_key": "Clé du workspace",
-      "platform": "Clé du serveur",
-      "plan": "Abonnement",
-      "computer_sign_in": "Connexion de l’ordinateur"
-    },
-    "brain": {
-      "api": "IA par clé",
-      "computer": "Sur un ordinateur",
-      "plan": "Compte d’abonnement"
-    },
-    "inventory": {
-      "title": "Systèmes d’IA",
-      "lead": "Chaque agent, son IA, ce qu’il atteint et son risque.",
-      "empty": "Aucun agent pour l’instant.",
-      "noData": "N’atteint aucune donnée connectée",
-      "overdue": "Revue en retard",
-      "reachGrew": "Sa portée a grandi"
-    },
     "assess": {
       "start": "Évaluer",
       "again": "Réévaluer",
@@ -2105,6 +2042,11 @@
       "lead": "Cochez ce qui est vrai pour cet agent. Le risque découle des réponses.",
       "save": "Enregistrer l’évaluation",
       "saved": "{{name}} : {{tier}}."
+    },
+    "brain": {
+      "api": "IA par clé",
+      "computer": "Sur un ordinateur",
+      "plan": "Compte d’abonnement"
     },
     "card": {
       "provider": "Fournisseur",
@@ -2127,16 +2069,121 @@
       "noHistory": "Aucune modification enregistrée.",
       "openAgent": "Ouvrir les réglages de l’agent"
     },
-    "questions": {
-      "external_contact": "Il écrit à des personnes hors de l’équipe, comme des clients ou des fournisseurs",
-      "personal_data": "Il lit des données personnelles de clients ou d’autres personnes",
-      "sensitive_data": "Il traite des données sensibles, comme la santé, des documents ou des coordonnées bancaires",
-      "moves_money": "Il peut déplacer de l’argent ou acheter des choses",
-      "decides_about_people": "Son travail décide quelque chose sur une personne, comme une embauche, un crédit ou un prix",
-      "acts_unattended": "Il travaille seul, sans personne derrière la tâche",
-      "changes_production": "Il modifie du code ou des systèmes en production, ou supprime des données",
-      "publishes_publicly": "Il publie au nom de l’entreprise",
-      "no_human_review": "Ce qu’il produit atteint des personnes avant que quelqu’un le regarde"
+    "classes": {
+      "email": "E-mail",
+      "files": "Fichiers",
+      "calendar": "Agenda",
+      "finance": "Finances",
+      "customer_data": "Données clients",
+      "code": "Code source",
+      "web": "Internet",
+      "messaging": "Messages",
+      "analytics": "Statistiques",
+      "tasks": "Tâches",
+      "credentials": "Mots de passe et clés",
+      "database": "Bases de données",
+      "other": "Autres données"
+    },
+    "credential": {
+      "own_key": "Clé du workspace",
+      "platform": "Clé du serveur",
+      "plan": "Abonnement",
+      "computer_sign_in": "Connexion de l’ordinateur"
+    },
+    "errors": {
+      "forbidden": "Seuls les propriétaires et les administrateurs peuvent le faire.",
+      "neverAskReasonRequired": "Écrivez pourquoi cet agent ne demande jamais avant d’agir.",
+      "reviewOpen": "Une revue des accès est déjà ouverte. Terminez-la d’abord.",
+      "reviewClosed": "Cette revue est déjà close.",
+      "reviewUndecided": "Gardez ou retirez chaque accès avant de clore la revue.",
+      "cutElsewhere": "Cet accès se modifie sur la page de l’agent.",
+      "denyNotCuttable": "Les restrictions ne peuvent pas être retirées dans une revue. Synchronisez la revue pour les nettoyer.",
+      "unanswered": "Répondez à toutes les questions pour enregistrer l’évaluation."
+    },
+    "flows": {
+      "title": "Données vers les fournisseurs d’IA",
+      "lead": "Quels fournisseurs ont servi quels agents, et les données que ces agents atteignent. Ce n’est pas un relevé de ce qui a été envoyé.",
+      "empty": "Aucun appel à l’IA ces mois-ci.",
+      "calls": "{{calls}} appels de {{agents}} agents",
+      "reachable": "Les agents qui l’ont utilisé atteignent : {{classes}}"
+    },
+    "incidents": {
+      "title": "Registre formel des incidents d'IA",
+      "lead": "Incidents enregistrés pour la gouvernance et l'audit : ce qui a mal tourné avec l'IA, pourquoi, ce qui l'a corrigé et ce qui l'empêche de se reproduire.",
+      "empty": "Aucun incident formel enregistré.",
+      "emptyWithOperational": "Aucun incident formel enregistré. Les incidents opérationnels automatiques figurent ci-dessous.",
+      "formalSummary": "{{formal}} incidents formels d'IA",
+      "formalSummaryOpen": "{{formal}} incidents formels d'IA, {{openFormal}} ouverts",
+      "system": "Enregistré par le serveur",
+      "links": "{{links}} entrées liées",
+      "severity": {
+        "low": "Faible",
+        "medium": "Moyenne",
+        "high": "Élevée",
+        "critical": "Critique"
+      },
+      "status": {
+        "open": "Ouvert",
+        "mitigated": "Contenu",
+        "closed": "Clos"
+      },
+      "edit": "Modifier",
+      "file": "Enregistrer un incident",
+      "saved": "Incident enregistré.",
+      "filed": "Incident ajouté.",
+      "editTitle": "Modifier l’incident",
+      "fileTitle": "Ajouter un incident",
+      "fields": {
+        "title": "Ce qui s’est passé",
+        "severity": "Gravité",
+        "status": "État",
+        "cause": "Cause",
+        "fix": "Correction",
+        "prevention": "Prévention"
+      },
+      "save": "Enregistrer",
+      "operational": {
+        "title": "Incidents opérationnels automatiques",
+        "lead": "Échecs ou blocages détectés automatiquement dans les exécutions et routines. Ce sont les incidents opérationnels comptés dans Données.",
+        "empty": "Aucun incident opérationnel détecté.",
+        "recentLabel": "{{days}} derniers jours",
+        "openLabel": "Ouverts",
+        "resolvedAt": "Résolu le {{date}}",
+        "retries": "{{count}} tentatives",
+        "promote": "Enregistrer en gouvernance",
+        "kind": {
+          "failed": "Échec d'exécution",
+          "stalled": "Exécution bloquée",
+          "could_not_start": "Impossible de démarrer",
+          "routine_failed": "Échec de routine"
+        },
+        "status": {
+          "open": "Ouvert",
+          "resolved": "Résolu",
+          "muted": "Mis en sourdine"
+        }
+      }
+    },
+    "inventory": {
+      "title": "Systèmes d’IA",
+      "lead": "Chaque agent, son IA, ce qu’il atteint et son risque.",
+      "empty": "Aucun agent pour l’instant.",
+      "noData": "N’atteint aucune donnée connectée",
+      "overdue": "Revue en retard",
+      "reachGrew": "Sa portée a grandi"
+    },
+    "neverAsk": {
+      "reason": "Pourquoi il ne demande jamais",
+      "reasonHint": "Conservé comme trace de cette exception. Les auditeurs le lisent.",
+      "reasonPlaceholder": "Exemple : il ne fait que rédiger des posts qu’une personne publie",
+      "save": "Enregistrer et ne jamais demander"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} n'a pas encore d'évaluation d'impact",
+      "assessmentNewMany": "Agents sans évaluation d'impact : {{count}}",
+      "assessmentReach": "{{name}} a maintenant plus d'accès. Revois son évaluation d'impact.",
+      "assessmentOverdue": "L'évaluation d'impact de {{name}} est à revoir",
+      "accessReviewOpen": "La revue des accès {{period}} est ouverte. Garde ou retire ce que chaque agent peut utiliser."
     },
     "oversight": {
       "title": "Supervision humaine",
@@ -2147,12 +2194,16 @@
       "noReason": "Aucune raison écrite",
       "exception": "Exception"
     },
-    "flows": {
-      "title": "Données vers les fournisseurs d’IA",
-      "lead": "Quels fournisseurs ont servi quels agents, et les données que ces agents atteignent. Ce n’est pas un relevé de ce qui a été envoyé.",
-      "empty": "Aucun appel à l’IA ces mois-ci.",
-      "calls": "{{calls}} appels de {{agents}} agents",
-      "reachable": "Les agents qui l’ont utilisé atteignent : {{classes}}"
+    "questions": {
+      "external_contact": "Il écrit à des personnes hors de l’équipe, comme des clients ou des fournisseurs",
+      "personal_data": "Il lit des données personnelles de clients ou d’autres personnes",
+      "sensitive_data": "Il traite des données sensibles, comme la santé, des documents ou des coordonnées bancaires",
+      "moves_money": "Il peut déplacer de l’argent ou acheter des choses",
+      "decides_about_people": "Son travail décide quelque chose sur une personne, comme une embauche, un crédit ou un prix",
+      "acts_unattended": "Il travaille seul, sans personne derrière la tâche",
+      "changes_production": "Il modifie du code ou des systèmes en production, ou supprime des données",
+      "publishes_publicly": "Il publie au nom de l’entreprise",
+      "no_human_review": "Ce qu’il produit atteint des personnes avant que quelqu’un le regarde"
     },
     "reviews": {
       "title": "Revues des accès",
@@ -2237,38 +2288,11 @@
       "close": "Clore la revue",
       "closed": "Revue close."
     },
-    "incidents": {
-      "title": "Registre des incidents",
-      "lead": "Ce qui a mal tourné avec l’IA, pourquoi, ce qui l’a corrigé et ce qui évite que ça recommence.",
-      "empty": "Aucun incident enregistré.",
-      "system": "Enregistré par le serveur",
-      "links": "{{links}} entrées liées",
-      "severity": {
-        "low": "Faible",
-        "medium": "Moyenne",
-        "high": "Élevée",
-        "critical": "Critique"
-      },
-      "status": {
-        "open": "Ouvert",
-        "mitigated": "Contenu",
-        "closed": "Clos"
-      },
-      "edit": "Modifier",
-      "file": "Enregistrer un incident",
-      "saved": "Incident enregistré.",
-      "filed": "Incident ajouté.",
-      "editTitle": "Modifier l’incident",
-      "fileTitle": "Ajouter un incident",
-      "fields": {
-        "title": "Ce qui s’est passé",
-        "severity": "Gravité",
-        "status": "État",
-        "cause": "Cause",
-        "fix": "Correction",
-        "prevention": "Prévention"
-      },
-      "save": "Enregistrer"
+    "tier": {
+      "low": "Risque faible",
+      "medium": "Risque moyen",
+      "high": "Risque élevé",
+      "unassessed": "Non évalué"
     }
   },
   "aiLimit": {

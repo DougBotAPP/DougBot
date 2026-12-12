@@ -1934,69 +1934,6 @@
     "openCockpit": "打开精细控制面板"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "只有所有者和管理员可以这样做。",
-      "neverAskReasonRequired": "请写下这个智能体为什么在行动前从不询问。",
-      "reviewOpen": "已有一个访问审查正在进行。请先完成它。",
-      "reviewClosed": "这次审查已经结束。",
-      "reviewUndecided": "结束审查前，请保留或收回每一项访问。",
-      "cutElsewhere": "这项访问在智能体的页面上修改。",
-      "denyNotCuttable": "无法在访问审查中移除限制项。请同步审查以清理它们。",
-      "unanswered": "回答所有问题后才能保存评估。"
-    },
-    "neverAsk": {
-      "reason": "为什么从不询问",
-      "reasonHint": "会作为这项例外的记录保存。审计人员会阅读。",
-      "reasonPlaceholder": "例如: 它只起草由人发布的帖子",
-      "save": "保存并从不询问"
-    },
-    "notice": {
-      "assessmentNew": "{{name}} 还没有影响评估",
-      "assessmentNewMany": "没有影响评估的智能体：{{count}}",
-      "assessmentReach": "{{name}} 现在能访问更多内容。请复查它的影响评估。",
-      "assessmentOverdue": "{{name}} 的影响评估需要复查",
-      "accessReviewOpen": "访问审查 {{period}} 已开始。请保留或撤销每个智能体可用的内容。"
-    },
-    "classes": {
-      "email": "邮件",
-      "files": "文件",
-      "calendar": "日历",
-      "finance": "财务",
-      "customer_data": "客户数据",
-      "code": "代码",
-      "web": "网页",
-      "messaging": "消息",
-      "analytics": "分析",
-      "tasks": "任务",
-      "credentials": "密码和密钥",
-      "database": "数据库",
-      "other": "其他数据"
-    },
-    "tier": {
-      "low": "低风险",
-      "medium": "中风险",
-      "high": "高风险",
-      "unassessed": "未评估"
-    },
-    "credential": {
-      "own_key": "工作区的密钥",
-      "platform": "服务器的密钥",
-      "plan": "订阅",
-      "computer_sign_in": "电脑的登录"
-    },
-    "brain": {
-      "api": "通过密钥使用的 AI",
-      "computer": "在电脑上",
-      "plan": "订阅账号"
-    },
-    "inventory": {
-      "title": "AI 系统",
-      "lead": "每个智能体、它的 AI、能触及的范围和风险。",
-      "empty": "还没有智能体。",
-      "noData": "不触及已连接的数据",
-      "overdue": "审查已逾期",
-      "reachGrew": "触及范围扩大了"
-    },
     "assess": {
       "start": "评估",
       "again": "重新评估",
@@ -2004,6 +1941,11 @@
       "lead": "勾选符合这个智能体的情况。风险由答案得出。",
       "save": "保存评估",
       "saved": "{{name}}: {{tier}}"
+    },
+    "brain": {
+      "api": "通过密钥使用的 AI",
+      "computer": "在电脑上",
+      "plan": "订阅账号"
     },
     "card": {
       "provider": "提供商",
@@ -2026,16 +1968,121 @@
       "noHistory": "没有记录的变更。",
       "openAgent": "打开智能体设置"
     },
-    "questions": {
-      "external_contact": "它会联系团队以外的人，比如客户或供应商",
-      "personal_data": "它会读取客户或其他人的个人数据",
-      "sensitive_data": "它会处理敏感数据，比如健康、证件或银行信息",
-      "moves_money": "它可以转账或购买东西",
-      "decides_about_people": "它的工作会对某个人做出决定，比如招聘、信贷或价格",
-      "acts_unattended": "它会独自工作，任务背后没有人",
-      "changes_production": "它会修改代码或线上系统，或删除数据",
-      "publishes_publicly": "它会以公司的名义发布内容",
-      "no_human_review": "它做出的东西会在有人查看之前就到达别人"
+    "classes": {
+      "email": "邮件",
+      "files": "文件",
+      "calendar": "日历",
+      "finance": "财务",
+      "customer_data": "客户数据",
+      "code": "代码",
+      "web": "网页",
+      "messaging": "消息",
+      "analytics": "分析",
+      "tasks": "任务",
+      "credentials": "密码和密钥",
+      "database": "数据库",
+      "other": "其他数据"
+    },
+    "credential": {
+      "own_key": "工作区的密钥",
+      "platform": "服务器的密钥",
+      "plan": "订阅",
+      "computer_sign_in": "电脑的登录"
+    },
+    "errors": {
+      "forbidden": "只有所有者和管理员可以这样做。",
+      "neverAskReasonRequired": "请写下这个智能体为什么在行动前从不询问。",
+      "reviewOpen": "已有一个访问审查正在进行。请先完成它。",
+      "reviewClosed": "这次审查已经结束。",
+      "reviewUndecided": "结束审查前，请保留或收回每一项访问。",
+      "cutElsewhere": "这项访问在智能体的页面上修改。",
+      "denyNotCuttable": "无法在访问审查中移除限制项。请同步审查以清理它们。",
+      "unanswered": "回答所有问题后才能保存评估。"
+    },
+    "flows": {
+      "title": "发送给 AI 提供商的数据",
+      "lead": "哪些提供商服务了哪些智能体，以及这些智能体能触及的数据。这不是所发送内容的记录。",
+      "empty": "这几个月没有 AI 调用。",
+      "calls": "{{agents}} 个智能体调用了 {{calls}} 次",
+      "reachable": "使用它的智能体能触及: {{classes}}"
+    },
+    "incidents": {
+      "title": "正式 AI 事件登记册",
+      "lead": "为治理和审计记录的事件：AI 出了什么问题、原因、修复方式以及防止再次发生的措施。",
+      "empty": "暂无正式事件记录。",
+      "emptyWithOperational": "暂无正式事件记录。自动检测到的运维事件列在下方。",
+      "formalSummary": "{{formal}} 起正式 AI 事件",
+      "formalSummaryOpen": "{{formal}} 起正式 AI 事件，{{openFormal}} 起未解决",
+      "system": "由服务器记录",
+      "links": "关联了 {{links}} 条记录",
+      "severity": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "critical": "严重"
+      },
+      "status": {
+        "open": "未解决",
+        "mitigated": "已控制",
+        "closed": "已关闭"
+      },
+      "edit": "编辑",
+      "file": "记录事件",
+      "saved": "事件已保存。",
+      "filed": "事件已记录。",
+      "editTitle": "编辑事件",
+      "fileTitle": "记录一个事件",
+      "fields": {
+        "title": "发生了什么",
+        "severity": "严重程度",
+        "status": "状态",
+        "cause": "原因",
+        "fix": "修复",
+        "prevention": "预防"
+      },
+      "save": "保存",
+      "operational": {
+        "title": "自动运维事件",
+        "lead": "在智能体运行和例行任务中自动检测到的失败或卡顿。这些就是数据页中统计的运维事件。",
+        "empty": "未检测到运维事件。",
+        "recentLabel": "最近 {{days}} 天",
+        "openLabel": "当前未解决",
+        "resolvedAt": "已于 {{date}} 解决",
+        "retries": "重试 {{count}} 次",
+        "promote": "登记到治理",
+        "kind": {
+          "failed": "运行失败",
+          "stalled": "运行卡住",
+          "could_not_start": "无法启动",
+          "routine_failed": "例行任务失败"
+        },
+        "status": {
+          "open": "未解决",
+          "resolved": "已解决",
+          "muted": "已静音"
+        }
+      }
+    },
+    "inventory": {
+      "title": "AI 系统",
+      "lead": "每个智能体、它的 AI、能触及的范围和风险。",
+      "empty": "还没有智能体。",
+      "noData": "不触及已连接的数据",
+      "overdue": "审查已逾期",
+      "reachGrew": "触及范围扩大了"
+    },
+    "neverAsk": {
+      "reason": "为什么从不询问",
+      "reasonHint": "会作为这项例外的记录保存。审计人员会阅读。",
+      "reasonPlaceholder": "例如: 它只起草由人发布的帖子",
+      "save": "保存并从不询问"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} 还没有影响评估",
+      "assessmentNewMany": "没有影响评估的智能体：{{count}}",
+      "assessmentReach": "{{name}} 现在能访问更多内容。请复查它的影响评估。",
+      "assessmentOverdue": "{{name}} 的影响评估需要复查",
+      "accessReviewOpen": "访问审查 {{period}} 已开始。请保留或撤销每个智能体可用的内容。"
     },
     "oversight": {
       "title": "人工监督",
@@ -2046,12 +2093,16 @@
       "noReason": "没有写下原因",
       "exception": "例外"
     },
-    "flows": {
-      "title": "发送给 AI 提供商的数据",
-      "lead": "哪些提供商服务了哪些智能体，以及这些智能体能触及的数据。这不是所发送内容的记录。",
-      "empty": "这几个月没有 AI 调用。",
-      "calls": "{{agents}} 个智能体调用了 {{calls}} 次",
-      "reachable": "使用它的智能体能触及: {{classes}}"
+    "questions": {
+      "external_contact": "它会联系团队以外的人，比如客户或供应商",
+      "personal_data": "它会读取客户或其他人的个人数据",
+      "sensitive_data": "它会处理敏感数据，比如健康、证件或银行信息",
+      "moves_money": "它可以转账或购买东西",
+      "decides_about_people": "它的工作会对某个人做出决定，比如招聘、信贷或价格",
+      "acts_unattended": "它会独自工作，任务背后没有人",
+      "changes_production": "它会修改代码或线上系统，或删除数据",
+      "publishes_publicly": "它会以公司的名义发布内容",
+      "no_human_review": "它做出的东西会在有人查看之前就到达别人"
     },
     "reviews": {
       "title": "访问审查",
@@ -2136,38 +2187,11 @@
       "close": "结束审查",
       "closed": "审查已结束。"
     },
-    "incidents": {
-      "title": "事件登记",
-      "lead": "AI 出了什么问题、原因、如何解决以及如何防止再次发生。",
-      "empty": "没有记录的事件。",
-      "system": "由服务器记录",
-      "links": "关联了 {{links}} 条记录",
-      "severity": {
-        "low": "低",
-        "medium": "中",
-        "high": "高",
-        "critical": "严重"
-      },
-      "status": {
-        "open": "未解决",
-        "mitigated": "已控制",
-        "closed": "已关闭"
-      },
-      "edit": "编辑",
-      "file": "记录事件",
-      "saved": "事件已保存。",
-      "filed": "事件已记录。",
-      "editTitle": "编辑事件",
-      "fileTitle": "记录一个事件",
-      "fields": {
-        "title": "发生了什么",
-        "severity": "严重程度",
-        "status": "状态",
-        "cause": "原因",
-        "fix": "修复",
-        "prevention": "预防"
-      },
-      "save": "保存"
+    "tier": {
+      "low": "低风险",
+      "medium": "中风险",
+      "high": "高风险",
+      "unassessed": "未评估"
     }
   },
   "aiLimit": {

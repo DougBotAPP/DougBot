@@ -2038,69 +2038,6 @@
     "openCockpit": "Apri cockpit chirurgico"
   },
   "aiGov": {
-    "errors": {
-      "forbidden": "Solo i proprietari e gli amministratori possono farlo.",
-      "neverAskReasonRequired": "Scrivi perché questo agente non chiede mai prima di agire.",
-      "reviewOpen": "C’è già una revisione degli accessi aperta. Prima completala.",
-      "reviewClosed": "Questa revisione è già chiusa.",
-      "reviewUndecided": "Tieni o togli ogni accesso prima di chiudere la revisione.",
-      "cutElsewhere": "Questo accesso si cambia nella pagina dell’agente.",
-      "denyNotCuttable": "Le restrizioni non possono essere rimosse in una revisione. Sincronizza la revisione per ripulirle.",
-      "unanswered": "Rispondi a tutte le domande per salvare la valutazione."
-    },
-    "neverAsk": {
-      "reason": "Perché non chiede mai",
-      "reasonHint": "Resta come traccia di questa eccezione. I revisori la leggono.",
-      "reasonPlaceholder": "Esempio: scrive solo bozze di post che una persona pubblica",
-      "save": "Salva e non chiedere mai"
-    },
-    "notice": {
-      "assessmentNew": "{{name}} non ha ancora una valutazione d'impatto",
-      "assessmentNewMany": "Agenti senza valutazione d'impatto: {{count}}",
-      "assessmentReach": "{{name}} ora raggiunge di più. Rivedi la sua valutazione d'impatto.",
-      "assessmentOverdue": "La valutazione d'impatto di {{name}} va rivista",
-      "accessReviewOpen": "La revisione degli accessi {{period}} è aperta. Mantieni o togli ciò che ogni agente può usare."
-    },
-    "classes": {
-      "email": "Email",
-      "files": "File",
-      "calendar": "Calendario",
-      "finance": "Finanza",
-      "customer_data": "Dati dei clienti",
-      "code": "Codice",
-      "web": "Internet",
-      "messaging": "Messaggi",
-      "analytics": "Metriche",
-      "tasks": "Attività",
-      "credentials": "Password e chiavi",
-      "database": "Database",
-      "other": "Altri dati"
-    },
-    "tier": {
-      "low": "Rischio basso",
-      "medium": "Rischio medio",
-      "high": "Rischio alto",
-      "unassessed": "Non valutato"
-    },
-    "credential": {
-      "own_key": "Chiave del workspace",
-      "platform": "Chiave del server",
-      "plan": "Abbonamento",
-      "computer_sign_in": "Accesso del computer"
-    },
-    "brain": {
-      "api": "IA con chiave",
-      "computer": "Su un computer",
-      "plan": "Account in abbonamento"
-    },
-    "inventory": {
-      "title": "Sistemi di IA",
-      "lead": "Ogni agente, la sua IA, cosa raggiunge e il suo rischio.",
-      "empty": "Ancora nessun agente.",
-      "noData": "Non raggiunge dati collegati",
-      "overdue": "Revisione in ritardo",
-      "reachGrew": "La sua portata è cresciuta"
-    },
     "assess": {
       "start": "Valuta",
       "again": "Valuta di nuovo",
@@ -2108,6 +2045,11 @@
       "lead": "Segna cosa vale per questo agente. Il rischio viene dalle risposte.",
       "save": "Salva valutazione",
       "saved": "{{name}}: {{tier}}."
+    },
+    "brain": {
+      "api": "IA con chiave",
+      "computer": "Su un computer",
+      "plan": "Account in abbonamento"
     },
     "card": {
       "provider": "Fornitore",
@@ -2130,16 +2072,121 @@
       "noHistory": "Nessuna modifica registrata.",
       "openAgent": "Apri le impostazioni dell’agente"
     },
-    "questions": {
-      "external_contact": "Scrive a persone fuori dal team, come clienti o fornitori",
-      "personal_data": "Legge dati personali di clienti o di altre persone",
-      "sensitive_data": "Tratta dati sensibili, come salute, documenti o dati bancari",
-      "moves_money": "Può spostare denaro o comprare cose",
-      "decides_about_people": "Il suo lavoro decide qualcosa su una persona, come un’assunzione, un credito o un prezzo",
-      "acts_unattended": "Lavora da solo, senza nessuno dietro l’attività",
-      "changes_production": "Cambia codice o sistemi in produzione, o cancella dati",
-      "publishes_publicly": "Pubblica a nome dell’azienda",
-      "no_human_review": "Quello che fa arriva alle persone prima che qualcuno lo guardi"
+    "classes": {
+      "email": "Email",
+      "files": "File",
+      "calendar": "Calendario",
+      "finance": "Finanza",
+      "customer_data": "Dati dei clienti",
+      "code": "Codice",
+      "web": "Internet",
+      "messaging": "Messaggi",
+      "analytics": "Metriche",
+      "tasks": "Attività",
+      "credentials": "Password e chiavi",
+      "database": "Database",
+      "other": "Altri dati"
+    },
+    "credential": {
+      "own_key": "Chiave del workspace",
+      "platform": "Chiave del server",
+      "plan": "Abbonamento",
+      "computer_sign_in": "Accesso del computer"
+    },
+    "errors": {
+      "forbidden": "Solo i proprietari e gli amministratori possono farlo.",
+      "neverAskReasonRequired": "Scrivi perché questo agente non chiede mai prima di agire.",
+      "reviewOpen": "C’è già una revisione degli accessi aperta. Prima completala.",
+      "reviewClosed": "Questa revisione è già chiusa.",
+      "reviewUndecided": "Tieni o togli ogni accesso prima di chiudere la revisione.",
+      "cutElsewhere": "Questo accesso si cambia nella pagina dell’agente.",
+      "denyNotCuttable": "Le restrizioni non possono essere rimosse in una revisione. Sincronizza la revisione per ripulirle.",
+      "unanswered": "Rispondi a tutte le domande per salvare la valutazione."
+    },
+    "flows": {
+      "title": "Dati ai fornitori di IA",
+      "lead": "Quali fornitori hanno servito quali agenti e i dati che quegli agenti raggiungono. Non è un registro di ciò che è stato inviato.",
+      "empty": "Nessuna chiamata all’IA in questi mesi.",
+      "calls": "{{calls}} chiamate da {{agents}} agenti",
+      "reachable": "Gli agenti che lo hanno usato raggiungono: {{classes}}"
+    },
+    "incidents": {
+      "title": "Registro formale degli incidenti IA",
+      "lead": "Incidenti registrati per governance e audit: cosa è andato storto con l'IA, perché, cosa lo ha risolto e cosa impedisce che accada di nuovo.",
+      "empty": "Nessun incidente formale registrato.",
+      "emptyWithOperational": "Nessun incidente formale registrato. Gli incidenti operativi automatici sono elencati qui sotto.",
+      "formalSummary": "{{formal}} incidenti formali IA",
+      "formalSummaryOpen": "{{formal}} incidenti formali IA, {{openFormal}} aperti",
+      "system": "Registrato dal server",
+      "links": "{{links}} voci collegate",
+      "severity": {
+        "low": "Bassa",
+        "medium": "Media",
+        "high": "Alta",
+        "critical": "Critica"
+      },
+      "status": {
+        "open": "Aperto",
+        "mitigated": "Contenuto",
+        "closed": "Chiuso"
+      },
+      "edit": "Modifica",
+      "file": "Registra incidente",
+      "saved": "Incidente salvato.",
+      "filed": "Incidente registrato.",
+      "editTitle": "Modifica incidente",
+      "fileTitle": "Registra un incidente",
+      "fields": {
+        "title": "Cosa è successo",
+        "severity": "Gravità",
+        "status": "Stato",
+        "cause": "Causa",
+        "fix": "Correzione",
+        "prevention": "Prevenzione"
+      },
+      "save": "Salva",
+      "operational": {
+        "title": "Incidenti operativi automatici",
+        "lead": "Errori o blocchi rilevati automaticamente in esecuzioni e routine. Sono gli incidenti operativi contati in Dati.",
+        "empty": "Nessun incidente operativo rilevato.",
+        "recentLabel": "Ultimi {{days}} giorni",
+        "openLabel": "Aperti ora",
+        "resolvedAt": "Risolto il {{date}}",
+        "retries": "{{count}} tentativi",
+        "promote": "Registra in governance",
+        "kind": {
+          "failed": "Esecuzione fallita",
+          "stalled": "Esecuzione bloccata",
+          "could_not_start": "Impossibile avviare",
+          "routine_failed": "Routine fallita"
+        },
+        "status": {
+          "open": "Aperto",
+          "resolved": "Risolto",
+          "muted": "Silenziato"
+        }
+      }
+    },
+    "inventory": {
+      "title": "Sistemi di IA",
+      "lead": "Ogni agente, la sua IA, cosa raggiunge e il suo rischio.",
+      "empty": "Ancora nessun agente.",
+      "noData": "Non raggiunge dati collegati",
+      "overdue": "Revisione in ritardo",
+      "reachGrew": "La sua portata è cresciuta"
+    },
+    "neverAsk": {
+      "reason": "Perché non chiede mai",
+      "reasonHint": "Resta come traccia di questa eccezione. I revisori la leggono.",
+      "reasonPlaceholder": "Esempio: scrive solo bozze di post che una persona pubblica",
+      "save": "Salva e non chiedere mai"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} non ha ancora una valutazione d'impatto",
+      "assessmentNewMany": "Agenti senza valutazione d'impatto: {{count}}",
+      "assessmentReach": "{{name}} ora raggiunge di più. Rivedi la sua valutazione d'impatto.",
+      "assessmentOverdue": "La valutazione d'impatto di {{name}} va rivista",
+      "accessReviewOpen": "La revisione degli accessi {{period}} è aperta. Mantieni o togli ciò che ogni agente può usare."
     },
     "oversight": {
       "title": "Supervisione umana",
@@ -2150,12 +2197,16 @@
       "noReason": "Nessun motivo scritto",
       "exception": "Eccezione"
     },
-    "flows": {
-      "title": "Dati ai fornitori di IA",
-      "lead": "Quali fornitori hanno servito quali agenti e i dati che quegli agenti raggiungono. Non è un registro di ciò che è stato inviato.",
-      "empty": "Nessuna chiamata all’IA in questi mesi.",
-      "calls": "{{calls}} chiamate da {{agents}} agenti",
-      "reachable": "Gli agenti che lo hanno usato raggiungono: {{classes}}"
+    "questions": {
+      "external_contact": "Scrive a persone fuori dal team, come clienti o fornitori",
+      "personal_data": "Legge dati personali di clienti o di altre persone",
+      "sensitive_data": "Tratta dati sensibili, come salute, documenti o dati bancari",
+      "moves_money": "Può spostare denaro o comprare cose",
+      "decides_about_people": "Il suo lavoro decide qualcosa su una persona, come un’assunzione, un credito o un prezzo",
+      "acts_unattended": "Lavora da solo, senza nessuno dietro l’attività",
+      "changes_production": "Cambia codice o sistemi in produzione, o cancella dati",
+      "publishes_publicly": "Pubblica a nome dell’azienda",
+      "no_human_review": "Quello che fa arriva alle persone prima che qualcuno lo guardi"
     },
     "reviews": {
       "title": "Revisioni degli accessi",
@@ -2240,38 +2291,11 @@
       "close": "Chiudi revisione",
       "closed": "Revisione chiusa."
     },
-    "incidents": {
-      "title": "Registro degli incidenti",
-      "lead": "Cosa è andato storto con l’IA, perché, cosa l’ha risolto e cosa evita che si ripeta.",
-      "empty": "Nessun incidente registrato.",
-      "system": "Registrato dal server",
-      "links": "{{links}} voci collegate",
-      "severity": {
-        "low": "Bassa",
-        "medium": "Media",
-        "high": "Alta",
-        "critical": "Critica"
-      },
-      "status": {
-        "open": "Aperto",
-        "mitigated": "Contenuto",
-        "closed": "Chiuso"
-      },
-      "edit": "Modifica",
-      "file": "Registra incidente",
-      "saved": "Incidente salvato.",
-      "filed": "Incidente registrato.",
-      "editTitle": "Modifica incidente",
-      "fileTitle": "Registra un incidente",
-      "fields": {
-        "title": "Cosa è successo",
-        "severity": "Gravità",
-        "status": "Stato",
-        "cause": "Causa",
-        "fix": "Correzione",
-        "prevention": "Prevenzione"
-      },
-      "save": "Salva"
+    "tier": {
+      "low": "Rischio basso",
+      "medium": "Rischio medio",
+      "high": "Rischio alto",
+      "unassessed": "Non valutato"
     }
   },
   "aiLimit": {
