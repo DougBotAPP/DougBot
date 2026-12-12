@@ -5929,8 +5929,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
     .ac-seg,
     .ac-toolbar__filters,
     .ac-toolbar__filters > .ac-filterbar,
-    .ac-tabs,
-    .level-matrix {
+    .ac-tabs {
       --ac-fade: linear-gradient(
         to right,
         transparent,
