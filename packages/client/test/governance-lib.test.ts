@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { GovernanceAgentLevel, WorkspaceGuardrailsConfig } from "../src/api/types";
-import { operationalStatusGroup } from "../src/lib/ai-governance";
+import type { AgentAccess, GovernanceAgentLevel, WorkspaceGuardrailsConfig } from "../src/api/types";
+import { inputFromAccess } from "../src/lib/access-levels";
+import { describeReviewScope, operationalStatusGroup } from "../src/lib/ai-governance";
 import {
   activeGuardrailPoliciesCount,
   canOpenGovernance,
@@ -147,5 +148,62 @@ describe("the posture", () => {
     expect(operationalStatusGroup("escalated")).toBe("open");
     expect(operationalStatusGroup("resolved")).toBe("resolved");
     expect(operationalStatusGroup("muted")).toBe("muted");
+  });
+});
+
+describe("access review scope presentation and inputFromAccess", () => {
+  test("maps built-in, tool, and connector scopes to friendly keys and levels", () => {
+    expect(describeReviewScope("vault:read")).toEqual({ scopeKey: "vault_read", toolName: null, level: "read" });
+    expect(describeReviewScope("vault:write")).toEqual({ scopeKey: "vault_write", toolName: null, level: "write" });
+    expect(describeReviewScope("setup:write")).toEqual({ scopeKey: "setup_write", toolName: null, level: "admin" });
+    expect(describeReviewScope("sandbox:run")).toEqual({ scopeKey: "sandbox_run", toolName: null, level: "admin" });
+    expect(describeReviewScope("browser:use")).toEqual({ scopeKey: "browser_use", toolName: null, level: "tool" });
+    expect(describeReviewScope("desktop:use")).toEqual({ scopeKey: "desktop_use", toolName: null, level: "admin" });
+    expect(describeReviewScope("tasks:read")).toEqual({ scopeKey: "issues_read", toolName: null, level: "read" });
+    expect(describeReviewScope("connector:*")).toEqual({ scopeKey: "connector_all", toolName: null, level: "write" });
+    expect(describeReviewScope("tool:run_code")).toEqual({ scopeKey: null, toolName: "run_code", level: "tool" });
+    expect(describeReviewScope("github:repo.read")).toEqual({ scopeKey: null, toolName: null, level: "read" });
+    expect(describeReviewScope("stripe:charges.write")).toEqual({ scopeKey: null, toolName: null, level: "write" });
+    expect(describeReviewScope("custom:1:admin")).toEqual({ scopeKey: null, toolName: null, level: "admin" });
+  });
+
+  test("inputFromAccess omits built-in scopes whose tools are all denied (preventing phantom vault rows)", () => {
+    const tool = (name: string, scope: string, state: "granted" | "denied" | "inherited") => ({
+      name,
+      label: name,
+      description: "",
+      connectionId: null,
+      scope,
+      sensitive: false,
+      readOnly: scope.endsWith(":read"),
+      state,
+    });
+    const access: AgentAccess = {
+      all: false,
+      builtins: [
+        {
+          scope: "vault:read",
+          label: "See the Vault",
+          state: "granted",
+          tools: [tool("vault_list", "vault:read", "denied")],
+        },
+        {
+          scope: "vault:write",
+          label: "Edit Vault",
+          state: "granted",
+          tools: [tool("vault_save", "vault:write", "denied"), tool("vault_delete", "vault:write", "denied")],
+        },
+        {
+          scope: "drive:read",
+          label: "Drive",
+          state: "granted",
+          tools: [tool("read_artifact", "drive:read", "granted")],
+        },
+      ],
+      connectors: [],
+    };
+    const body = inputFromAccess(access);
+    expect(body.scopes).toEqual([{ connectionId: null, scope: "drive:read" }]);
+    expect(body.tools.deny.map((t) => t.name).sort()).toEqual(["vault_delete", "vault_list", "vault_save"]);
   });
 });

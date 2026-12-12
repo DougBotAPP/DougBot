@@ -1,12 +1,15 @@
 import {
+  ACCESS_REVIEW_BATCH_MAX,
   ACCESS_REVIEW_CADENCES,
   accessReviewCadence,
   aiInventory,
   aiSystemCard,
+  cancelAccessReview,
   closeAccessReview,
   createAiIncident,
   DATA_CLASSES,
   decideAccessReviewItem,
+  decideAccessReviewItems,
   getAccessReview,
   humanOversight,
   IMPACT_QUESTIONS,
@@ -25,6 +28,7 @@ import {
   REVIEW_DAYS_MAX,
   REVIEW_DAYS_MIN,
   REVIEW_EVERY_DAYS,
+  refreshAccessReview,
   requireGovernanceReader,
   saveImpactAssessment,
   setAccessReviewCadence,
@@ -137,7 +141,7 @@ const ReviewSummary = z
   .object({
     id: z.string(),
     period: z.string(),
-    status: z.enum(["open", "done"]),
+    status: z.enum(["open", "done", "cancelled"]),
     openedAt: z.string(),
     openedBy: z.string().nullable().openapi({ description: "Null: opened by the system on its cadence." }),
     closedAt: z.string().nullable(),
@@ -163,6 +167,7 @@ const ReviewItem = z
     decidedAt: z.string().nullable(),
     canDecide: z.boolean(),
     cuttable: z.boolean().openapi({ description: "False: changed on the agent's page (the right hand, mailboxes)." }),
+    currentlyGranted: z.boolean().openapi({ description: "Whether the agent still effectively holds this grant now." }),
   })
   .openapi("AccessReviewItem");
 
@@ -494,6 +499,83 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await getAccessReview(db, c.get("user").id, orgId, reviewId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: path("/access-reviews/{reviewId}/refresh"),
+      tags,
+      security,
+      summary: "Sync an open access review with current effective grants (owners and administrators)",
+      request: { params: ReviewParams },
+      responses: {
+        200: json(
+          z.object({
+            review: ReviewSummary,
+            items: z.array(ReviewItem),
+            added: z.number().int(),
+            removed: z.number().int(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, reviewId } = c.req.valid("param");
+      return c.json(await refreshAccessReview(db, c.get("user").id, orgId, reviewId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: path("/access-reviews/{reviewId}/cancel"),
+      tags,
+      security,
+      summary: "Cancel an open access review so a fresh one can be opened (owners and administrators)",
+      request: { params: ReviewParams },
+      responses: { 200: json(ReviewSummary), ...errors },
+    }),
+    async (c) => {
+      const { orgId, reviewId } = c.req.valid("param");
+      return c.json(await cancelAccessReview(db, c.get("user").id, orgId, reviewId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: path("/access-reviews/{reviewId}/decide-batch"),
+      tags,
+      security,
+      summary: "Keep or cut several grants of an open review at once (who manages their agents)",
+      request: {
+        params: ReviewParams,
+        body: body(
+          z
+            .object({
+              itemIds: z.array(z.uuid()).min(1).max(ACCESS_REVIEW_BATCH_MAX),
+              decision: z.enum(["keep", "cut"]),
+            })
+            .strict(),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            review: ReviewSummary,
+            items: z.array(ReviewItem),
+            decided: z.number().int(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, reviewId } = c.req.valid("param");
+      return c.json(await decideAccessReviewItems(db, c.get("user").id, orgId, reviewId, c.req.valid("json")), 200);
     },
   );
 
