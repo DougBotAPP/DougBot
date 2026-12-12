@@ -3,6 +3,7 @@ import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/d
 import { NEXT_ACCOUNT_KINDS } from "@dougbot/providers/plans";
 import type { Agent } from "./agents";
 import { brainOf } from "./brain-settings";
+import { effectiveFallbackMode } from "./brains/fallback-chain";
 import { planLimitOf } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
 import { isRightHand } from "./right-hand";
@@ -24,7 +25,8 @@ export type OutOfOfficeAgent = Pick<
   "id" | "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId" | "monthlyBudgetNanoUsd"
 > &
   Pick<Agent, "brainModel"> &
-  Pick<Agent, "ownerUserId" | "brainAccountPinned" | "builtin">;
+  Pick<Agent, "ownerUserId" | "brainAccountPinned" | "builtin"> &
+  Partial<Pick<Agent, "fallbackMode">>;
 
 export interface OutOfOfficeOptions {
   now?: Date;
@@ -102,7 +104,7 @@ export async function outOfOffice(
 const movesOn = (a: OutOfOfficeAgent, own: AccountUsage) =>
   NEXT_ACCOUNT_KINDS.includes(own.kind) &&
   own.provider === null &&
-  !a.brainAccountPinned &&
+  effectiveFallbackMode(a) === "inherit" &&
   Boolean(a.ownerUserId) &&
   !isRightHand(a);
 
@@ -216,6 +218,7 @@ export async function outOfOfficeIds(
       monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
       ownerUserId: agents.ownerUserId,
       brainAccountPinned: agents.brainAccountPinned,
+      fallbackMode: agents.fallbackMode,
       builtin: agents.builtin,
     })
     .from(agents)

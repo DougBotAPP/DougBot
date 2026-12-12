@@ -18,6 +18,7 @@ import {
   useUsage,
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
+import { fallbackSummary } from "@dougbot/client/lib/agent-fallback";
 import { audienceSummary, editorsSummary, opensDm, seesDetails } from "@dougbot/client/lib/audience";
 import { formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
@@ -294,6 +295,18 @@ export function LabProfile({
               )
             }
             onClick={() => (picksAi ? setPicking(true) : onOpen("settings", "brain"))}
+          />
+        )}
+        {!rightHand && picksAi && (
+          <Row
+            icon="layers"
+            label={t("agentFallback.title")}
+            value={fallbackSummary(
+              t,
+              brain?.fallbackMode ?? agent.brain?.fallbackMode ?? (brain?.accountPinned ? "pinned" : "inherit"),
+              brain?.fallbacks?.length ?? agent.brain?.fallbackCount ?? 0,
+            )}
+            onClick={() => onOpen("settings", "fallback")}
           />
         )}
         {!rightHand && (

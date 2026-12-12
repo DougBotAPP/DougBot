@@ -920,6 +920,14 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
           "Bir planın koşullarının neyi kapsadığı sizinle sağlayıcısı arasındadır, plan ile anahtar arasındaki seçim de sizindir.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Ajan bazında öncelik ve yedek sırası",
+        blocks: [
+          "Her ajanın ayarlarında yedek davranışını **Özel sıra** olarak değiştirerek ana yapay zekâdan (#1) sonraki #2-#8 sıralarında API anahtarlarını ve bağlı planları bir arada tutan bağımsız bir liste oluşturabilirsiniz.",
+          "Etkin sağlayıcı başarısız olduğunda, sınırına ulaştığında veya erişilemediğinde ilgili ajan çalışma alanı varsayılanı yerine kendi listesindeki sıradaki hazır seçeneği dener. Ücretli API anahtarı yedekleri yalnızca önceki seçenekler yanıt veremediğinde çalışır.",
+        ],
+      },
     ],
   },
   "integration-apps": {

@@ -1,3 +1,4 @@
+import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
 import type { LocaleStrings } from "./plurals";
 
@@ -27505,6 +27506,8 @@ export const ptBRRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovPtBR as LocaleStrings,
+  /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0171-agent-fallback-chain.md`). */
+  agentFallback: agentFallbackPtBR as LocaleStrings,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
   evidence: {
     title: "Evidências para auditoria",

@@ -917,6 +917,14 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
           "Wat de voorwaarden van een abonnement dekken, is tussen jou en de aanbieder, en de keuze tussen abonnement en sleutel is aan jou.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Prioriteits- en fallbackvolgorde per agent",
+        blocks: [
+          "Zet in de instellingen van een agent de fallback-modus op **Eigen volgorde** om een eigen lijst samen te stellen met API-sleutels en gekoppelde abonnementen op volgorde van prioriteit (#2 t/m #8 na de primaire AI).",
+          "Als de actieve aanbieder faalt, zijn limiet bereikt of onbereikbaar is, probeert die agent de eerstvolgende gereedstaande optie in zijn eigen lijst in plaats van de werkruimtestandaard. Betaalde API-sleutel-reserves draaien pas als eerdere opties niet kunnen antwoorden.",
+        ],
+      },
     ],
   },
   "integration-apps": {

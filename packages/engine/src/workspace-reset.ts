@@ -163,6 +163,7 @@ export const RESET_ERASES = [
   "account_machine_links",
   "integration_app_channels",
   "agent_actions",
+  "agent_ai_fallbacks",
   "agent_budget_periods",
   // A conversation's CLI session (docs/adr/doug-0068-agent-as-cli-session.md): the conversations it bound go too.
   "agent_cli_sessions",

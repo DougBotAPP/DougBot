@@ -316,6 +316,8 @@ async function restrictedBaseView(db: Database, userId: string, orgId: string, a
     canEdit: true,
     account: agentBrain === "model" ? null : agent.brainAccountId,
     accountPinned: agent.brainAccountPinned,
+    fallbackMode: agent.brainAccountPinned ? "pinned" : "inherit",
+    fallbacks: [],
     effort: isBrainEffortSetting(agent.brainEffort) ? agent.brainEffort : null,
     speed: "standard",
     contextTokens: null,

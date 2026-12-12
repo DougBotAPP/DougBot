@@ -39,6 +39,8 @@ export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds
       for (const key of [
         "autoModel",
         "failoverTried",
+        "customFallbackTried",
+        "activeFallbackSlotKey",
         "failedTries",
         "standInRefused",
         "keyStandInRefused",

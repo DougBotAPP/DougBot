@@ -10,15 +10,24 @@ import {
   type WhatsAppMessage,
 } from "@dougbot/adapters";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
-import { isAutoModel, ProviderError } from "@dougbot/providers";
+import { isAutoModel, modelProvider, ProviderError } from "@dougbot/providers";
 import { type Agent, getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { recordPlanUsage, toolOff } from "../brains/claude-code";
 import {
+  effectiveFallbackMode,
+  loadAgentFallbacks,
+  primarySlotKey,
+  resolveApiSlotTarget,
+  resolvePlanSlotTarget,
+  slotKey,
+} from "../brains/fallback-chain";
+import {
   accountFailureKey,
   apiFailureKey,
   clearProviderFailure,
+  customFallbackHealth,
   noteProviderFailure,
   providerFailureHeld,
   standInEffortOf,
@@ -788,12 +797,33 @@ async function thinkOnceTracked(
   };
 
   const tryBackupModels = async (): Promise<{ raw: string; usedKey: string } | null> => {
-    if (agent.brainAccountPinned) return null;
+    if (effectiveFallbackMode(agent) !== "inherit") return null;
+    const primaryProvider = modelProvider(agent.model);
     const backups = Array.isArray(agent.backupModels) ? agent.backupModels.slice(0, 8) : [];
     for (const entry of backups) {
       if (!entry || typeof entry.model !== "string" || !entry.model.trim()) continue;
-      const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
-      const candidate: Agent = { ...agent, brain: "model", model: entry.model.trim(), credentialId: credId };
+      const rawModel = entry.model.trim();
+      const entryProvider = modelProvider(rawModel);
+      const sameProvider = entryProvider !== null && entryProvider === primaryProvider;
+      const credId =
+        entry.credentialId === undefined
+          ? sameProvider
+            ? (agent.credentialId ?? null)
+            : null
+          : (entry.credentialId ?? null);
+      let resolvedModel = rawModel;
+      if (isAutoModel(rawModel)) {
+        const provider = entryProvider ?? (await autoProvider(deps.db, { ...agent, credentialId: credId }));
+        const resolved = await resolveApiSlotTarget(
+          deps.db,
+          agent.orgId,
+          { position: 0, kind: "api", provider, credentialId: credId, model: rawModel, effort: null },
+          "medium",
+        );
+        if (!resolved) continue;
+        resolvedModel = resolved.model;
+      }
+      const candidate: Agent = { ...agent, brain: "model", model: resolvedModel, credentialId: credId };
       if (deps.models.hasModelCredential && !(await deps.models.hasModelCredential(candidate).catch(() => false))) {
         continue;
       }
@@ -852,8 +882,60 @@ async function thinkOnceTracked(
           "this agent's AI account can't answer WhatsApp (it needs a Claude, ChatGPT or Gemini plan, or an API model)",
         );
   }
+  const fallbackMode = effectiveFallbackMode(agent);
+  if (fallbackMode === "custom") {
+    const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id).catch(() => []);
+    const primary = primarySlotKey(agent);
+    for (const slot of slots) {
+      if (slotKey(slot) === primary) continue;
+      if (slot.kind === "api") {
+        const api = await resolveApiSlotTarget(deps.db, agent.orgId, slot, "medium");
+        if (!api) continue;
+        const candidate: Agent = { ...agent, brain: "model", model: api.model, credentialId: api.credentialId };
+        if (deps.models.hasModelCredential && !(await deps.models.hasModelCredential(candidate).catch(() => false))) {
+          continue;
+        }
+        const res = await tryModel(candidate);
+        if (res.ok) return { raw: res.raw, usedKey: res.usedKey };
+        continue;
+      }
+      const seatPlan = routePlanOf(slot.kind);
+      if (!seatPlan || !slot.machineId || !deps.machines) continue;
+      const resolvedPlan = await resolvePlanSlotTarget(
+        { db: deps.db, machines: deps.machines, health: customFallbackHealth },
+        agent,
+        slot,
+        { now },
+      );
+      if (!resolvedPlan) continue;
+      const seatKey = accountFailureKey(resolvedPlan.machineId, seatPlan, resolvedPlan.account?.id);
+      if (excluded?.has(seatKey)) continue;
+      const level = resolvedPlan.effort;
+      const effort = level === "xhigh" || level === "max" ? "high" : level;
+      const seat: RouteSeat = {
+        kind: seatPlan,
+        machineId: resolvedPlan.machineId,
+        account: resolvedPlan.account?.id ?? null,
+        ...(resolvedPlan.model ? { model: resolvedPlan.model } : {}),
+        ...(effort ? { effort } : {}),
+      };
+      const there = await routeOnce(deps, agent, seat, input).catch((err: Error) => {
+        const cause = classifyTurnFailure(err);
+        if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(seatKey, cause);
+        return "away" as const;
+      });
+      if (there !== "away" && there !== "busy") {
+        clearProviderFailure(seatKey);
+        return { raw: there.json, usedKey: seatKey };
+      }
+    }
+    throw why;
+  }
+  if (fallbackMode === "pinned") {
+    throw why;
+  }
   // (b) The person's stand-in accounts, in their order.
-  if (agent.brain !== "model" && !agent.brainAccountPinned && deps.machines) {
+  if (agent.brain !== "model" && deps.machines) {
     for (const seat of await whatsappStandIns(deps.db, agent, now).catch(() => [])) {
       const seatKey = accountFailureKey(seat.machineId, seat.kind, seat.account);
       if (excluded?.has(seatKey)) continue;
@@ -879,12 +961,10 @@ async function thinkOnceTracked(
     if (backed) return backed;
   }
   // (d) The house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
-  if (!agent.brainAccountPinned) {
-    const housed = houseThinker(agent);
-    if (deps.models.hasModelCredential && (await deps.models.hasModelCredential(housed).catch(() => false))) {
-      const res = await tryModel(housed);
-      if (res.ok) return { raw: res.raw, usedKey: res.usedKey };
-    }
+  const housed = houseThinker(agent);
+  if (deps.models.hasModelCredential && (await deps.models.hasModelCredential(housed).catch(() => false))) {
+    const res = await tryModel(housed);
+    if (res.ok) return { raw: res.raw, usedKey: res.usedKey };
   }
   // (e) Nothing can think: the conversation goes to its people, saying why.
   throw why;
