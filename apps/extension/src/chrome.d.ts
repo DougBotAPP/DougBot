@@ -111,6 +111,7 @@ declare namespace chrome {
       remove(keys: string | string[]): Promise<void>;
     }
     const local: Area;
+    const session: Area;
     const onChanged: {
       addListener(
         cb: (changes: Record<string, { newValue?: unknown; oldValue?: unknown }>, area: string) => void,

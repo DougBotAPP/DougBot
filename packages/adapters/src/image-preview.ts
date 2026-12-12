@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findFfmpeg } from "./ffmpeg";
 
 /**
  * A light copy of a picture, for a design review's slides and thumbnails (docs/adr/doug-0010-design-review.md):
@@ -76,7 +77,7 @@ const readOrNull = (path: string) =>
   );
 
 /** ffmpeg on this server's path, or null: without it the apps receive the original picture. */
-export function createFfmpegImagePreview(binary = Bun.which("ffmpeg")): ImagePreview | null {
+export function createFfmpegImagePreview(binary = findFfmpeg()): ImagePreview | null {
   if (!binary) return null;
   return async (bytes, { width }) => {
     const dir = await mkdtemp(join(tmpdir(), "img-preview-"));

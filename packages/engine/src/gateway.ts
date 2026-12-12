@@ -119,6 +119,11 @@ export interface NavigatorRelay {
   baseURL(orgId: string): string;
   /** The installation's credentials at the relay, sent as the call's API key. */
   key(): Promise<string>;
+  /**
+   * The navigator's models the relay runs (its `GET services` hint), where Mercury is the first a relayed call tries
+   * (addendum 2026-12-11). Absent or without Mercury: the relay's OpenRouter models alone.
+   */
+  models?(): Promise<readonly string[]>;
 }
 
 /** The workspace's wallet paying the server's navigator key on a `direct` server (doug-0135 §8.5). */
@@ -137,6 +142,10 @@ export interface GatewayEmbeddings {
   /** How long a query's vector may take before search goes on with words (`EMBEDDINGS_QUERY_TIMEOUT_MS`). */
   queryTimeoutMs?: number;
 }
+
+/** Mercury, the navigator's first model (`MERCURY_NAVIGATOR` in `web-task.ts` is this one). */
+export const NAVIGATOR_MERCURY_MODEL = "mercury-3";
+const MERCURY_MODEL = NAVIGATOR_MERCURY_MODEL;
 
 export const EMBED_QUERY_TIMEOUT_MS = 1500;
 /** Only stops a hung server from holding an indexing job: a CPU server takes minutes over a long batch. */
@@ -492,11 +501,29 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       };
     throw noKey("openrouter");
   };
-  /** Mercury on the server's Inception key: its own expense, or the workspace's wallet while it is ready. */
+  /**
+   * Mercury on the server's Inception key: its own expense, or the workspace's wallet while it is ready; else, on a
+   * server on DougBot's wallet relay, the relay's Mercury paid by the workspace's wallet, unless the workspace has an
+   * OpenRouter key of its own, which wins (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11). Without a way it
+   * throws `MissingCredentialError`, and `web_task` goes on to the next model.
+   */
   const inceptionKeyFor = async (orgId: string): Promise<Key> => {
     const apiKey = deps.navigatorInceptionKey;
     if (apiKey && !deps.navigatorWallet) return { apiKey, credentialId: null };
     if (apiKey && (await walletPaysNavigator(orgId))) return { apiKey, credentialId: null, walletPaid: true };
+    const relay = deps.navigatorRelay;
+    if (
+      relay?.models &&
+      !(await workspaceOpenRouterKey(orgId).catch(() => null)) &&
+      (await relay.models().catch(() => [] as readonly string[])).includes(MERCURY_MODEL) &&
+      (await relay.ready(orgId).catch(() => false))
+    )
+      return {
+        apiKey: await relay.key(),
+        endpoint: { style: "openai", baseURL: relay.baseURL(orgId) },
+        credentialId: null,
+        relayed: true,
+      };
     throw noKey("inception");
   };
   const navigatorSource = async (orgId: string): Promise<"server" | "workspace" | "wallet" | null> => {

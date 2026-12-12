@@ -592,6 +592,8 @@
     "opencodeDesc": "Пишет и меняет код в разрешённых папках, с бесплатными моделями OpenCode или вашим ключом.",
     "grokName": "Grok Build",
     "grokDesc": "Пишет и меняет код в разрешённых папках, с вашим аккаунтом Grok.",
+    "devinName": "Devin CLI",
+    "devinDesc": "Пишет и меняет код в разрешённых папках, с вашим аккаунтом Devin.",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "Пишет и меняет код в разрешённых папках, с вашим аккаунтом Gemini.",
     "found": "Найден",

@@ -747,7 +747,7 @@ export interface UsageCapCheckResult {
  * - Under `stops: "unattended"` (default), human-waiting work (`personWaiting: true`) is NEVER blocked.
  * - Under `stops: "everything"`, all new work checks workspace caps + `agentId` caps and returns the
  *   reached cap with the latest `resetsAt`.
- * - Never intended for mid-turn interruption; callers gate only before starting new work.
+ * - Callers gate before starting new work and between a run's turns (`executor.ts`); a turn under way is never cut.
  */
 export async function checkUsageCap(
   db: Executor,

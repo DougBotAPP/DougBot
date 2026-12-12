@@ -27,8 +27,9 @@ import { enqueueWhatsAppSend } from "./send-queue";
  * - connecting, renaming, removing a number and choosing its people and its agent: `manage_connectors`;
  * - reading and answering a number's conversations: only the people on its list (`people`), whoever manages
  *   connectors included only when listed. The person who connects a number starts on its list.
- * The gateway holds the sessions; nothing here reaches it without `gateway` (no `WHATSAPP_GATEWAY_URL`: every call
- * answers "off").
+ * The gateway holds the sessions of the numbers connected by QR code; nothing here reaches it without `gateway` (no
+ * `WHATSAPP_GATEWAY_URL`: every such call answers "off"). A number of Meta's own Cloud API needs no gateway, so
+ * WhatsApp is on in every install, the ones with no Docker included (Mac, Windows, a terminal install).
  */
 export interface WhatsAppDeps {
   db: Database;
@@ -315,7 +316,10 @@ export async function listWhatsAppAccounts(deps: WhatsAppDeps, userId: string, o
     shown.map((row) => row.id),
   );
   return {
-    on: deps.gateway !== null || rows.some((row) => row.provider === "meta"),
+    // Always: a number of Meta's Cloud API needs no gateway, so a manager may connect the first one on any server.
+    on: true,
+    // Numbers by QR code (WhatsApp Web) need the gateway; without one, Meta's Cloud API is the only way in.
+    qr: deps.gateway !== null,
     manage,
     accounts: shown.map((row) => view(row, userId, manage, waiting.get(row.id))),
   };

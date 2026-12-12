@@ -49,6 +49,7 @@ import { useAgentProfileStatus } from "../status/hooks";
 import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentLook } from "./AgentLookScreen";
+import { openAgentMail, useAgentMailRow } from "./AgentMailScreen";
 import { openAgentPermissions, openAgentSettings, openAgentSkills, useAskDoug, useRemoveAgent } from "./elsewhere";
 import { HouseAwayNote, useHouseRow } from "./HouseTexts";
 import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
@@ -106,6 +107,7 @@ function Profile({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const agent = dir.agentById.get(id);
   const houseRow = useHouseRow(agent?.houseInstructions);
+  const mailRow = useAgentMailRow(id, Boolean(agent) && managesAgent(agent));
   // Someone it doesn't answer (not its owner, not an admin) sees only its public card: no tools or month.
   const details = seesDetails(agent);
   const rightHand = isRightHand(agent);
@@ -321,6 +323,18 @@ function Profile({ id }: { id: string }) {
                 ...(share !== null ? { value: formatPercent(i18n.language, share) } : {}),
                 onPress: () => openAgentUsage(id),
               },
+              ...(mailRow.shown
+                ? [
+                    {
+                      key: "mail",
+                      icon: "mail" as const,
+                      label: t("agentPage.ficha.mail"),
+                      sub: mailRow.address ?? t("mail.inbox.noAddress"),
+                      ...(mailRow.unread > 0 ? { value: String(mailRow.unread) } : {}),
+                      onPress: () => openAgentMail(id),
+                    },
+                  ]
+                : []),
             ],
           },
           {

@@ -220,7 +220,7 @@ test("the list, a check, turning off and on, and writing the person's own files"
 }, 30_000);
 
 test("a computer whose app is older says so, and writes are refused before reaching it", async () => {
-  // The MCP feature has its own protocol (84); the machine protocol moved on to 85 for another feature.
+  // The version before the one that brought the CLIs' servers, whatever the protocol has reached since.
   const w = await world(CLI_MCP_PROTOCOL - 1);
   const biaApi = w.orgApi(w.bia);
   const view = (await (await biaApi(w.mcps)).json()) as { state: string };

@@ -64,9 +64,19 @@ export function capabilityKeys(scopes: string[]) {
   return [...new Set(scopes.map(groupKeyOf))].filter((k) => k !== "");
 }
 
-/** Short, human summary of what a set of scopes allows ("Files (Drive), GitHub"), for other agents' context. */
+/**
+ * Short, human summary of what a set of scopes allows ("Files (Drive), GitHub"), for other agents' context. The Drive
+ * says whether it reads files, spreadsheets included: who hands a teammate a spreadsheet knows first whether it can
+ * open one.
+ */
 export function summarizeScopes(scopes: string[]) {
-  const groups = capabilityKeys(scopes).map((key) => groupOf({ scope: key }));
+  const held = new Set(scopes);
+  const groups = capabilityKeys(scopes).map((key) => {
+    const name = groupOf({ scope: key });
+    if (key !== "drive") return name;
+    if (held.has("drive:read")) return `${name}, spreadsheets and documents included`;
+    return `${name}, without reading them`;
+  });
   return groups.length > 0 ? groups.join(", ") : "conversation only";
 }
 

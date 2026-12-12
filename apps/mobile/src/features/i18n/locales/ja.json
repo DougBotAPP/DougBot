@@ -3,6 +3,9 @@
     "failed": "うまくいきませんでした。もう一度お試しください。",
     "send": "送信"
   },
+  "agentMail": {
+    "drafts": "下書き"
+  },
   "carplay": {
     "state": {
       "connecting": "呼び出し中",

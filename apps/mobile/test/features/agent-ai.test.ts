@@ -381,8 +381,9 @@ describe("the agent's AI", () => {
     // The flow is a component the tests can't render: what it wires in, as text.
     const flow = await Bun.file(new URL("../../src/features/ai/AddAccount.tsx", import.meta.url).pathname).text();
     expect(flow).toContain("const busy = (sending || sent) && !ended;");
-    // Claude's code, Gemini's and a plan's key: the line in place of the field and its button, never beside them.
-    expect(flow.match(/\{busy\s+\? busyLine\s+: pasteRow\(/g)).toHaveLength(3);
+    // Claude's code, Gemini's, Devin's token and a plan's key: the line in place of the field and its button, never
+    // beside them.
+    expect(flow.match(/\{busy\s+\? busyLine\s+: pasteRow\(/g)).toHaveLength(4);
     expect(flow).toMatch(/<Note icon=\{<InkOrbit size=\{15\} \/>\} live>\s*\{busyText\}/);
     // A failed send brings the field back with what was in it: only a code that went clears it.
     expect(flow).toMatch(/setSent\(true\);\s+setCode\(""\);/);
@@ -656,7 +657,7 @@ describe("the agent's AI", () => {
     };
     const view = (effectiveModel: string) => ({ brain: "claude_code" as const, effectiveModel, options: [claude] });
     const go = modelRows(t, view("deepseek-v4.1-flash"), planOf("opencode"));
-    expect(go).toHaveLength(32);
+    expect(go).toHaveLength(33);
     expect(go[0]).toEqual({
       value: "auto",
       label: "Automático",
@@ -756,7 +757,7 @@ describe("the agent's AI", () => {
       maker: "deepseek",
       needs: "globalRegion",
     });
-    expect(keyed).toHaveLength(3 + 31);
+    expect(keyed).toHaveLength(3 + 32);
   });
 
   test("picking a model saves as the web does: Automático picks the effort too, a fixed Claude model after it starts at high", () => {

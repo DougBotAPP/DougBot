@@ -10,6 +10,7 @@ import {
   CODEX_FOLDER_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  DEVIN_PROTOCOL,
   GEMINI_ANY_OS_PROTOCOL,
   GROK_PROTOCOL,
   HANDOFF_PROTOCOL,
@@ -93,6 +94,7 @@ export interface ComputerBrainLink {
       opencode?: { version: string };
       grok?: { version: string };
       antigravity?: { version: string };
+      devin?: { version: string };
       /** Every agent as its own user (`runnerUpdateWay`). */
       mode?: "system";
     };
@@ -112,6 +114,7 @@ export interface ComputerBrainLink {
         opencode?: boolean;
         grok?: boolean;
         antigravity?: boolean;
+        devin?: boolean;
         commands: boolean;
       };
     } | null;
@@ -185,7 +188,7 @@ function channel<T>() {
  * protocol 36, no version gate, no live steering). Everything else, from the request to the events, is shared.
  */
 interface CliBrainSpec {
-  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
   name: string;
   /** The runner protocol it needs. */
   protocol: number;
@@ -200,6 +203,7 @@ interface CliBrainSpec {
     opencode?: { version: string };
     grok?: { version: string };
     antigravity?: { version: string };
+    devin?: { version: string };
   }): BrainEvent | null;
 }
 
@@ -283,6 +287,21 @@ const ANTIGRAVITY_CLI: CliBrainSpec = {
         },
 };
 
+const DEVIN_CLI: CliBrainSpec = {
+  kind: "devin",
+  name: "Devin CLI",
+  protocol: DEVIN_PROTOCOL,
+  check: ({ devin }) =>
+    devin
+      ? null
+      : {
+          type: "error",
+          code: "devin_missing",
+          message: "The Devin CLI, Cognition's, is not installed on the computer.",
+          retryable: true,
+        },
+};
+
 /**
  * A ChatGPT sign-in offers Codex its own list of models, not the API's (catalog rows a plan may not have, or not yet),
  * and refuses any other: "The '<model>' model is not supported when using Codex with a ChatGPT account." It refuses
@@ -298,7 +317,7 @@ const REFUSED_MODEL_MS = 6 * 60 * 60_000;
 const refusedModels = new Map<string, number>();
 
 export class CodexBrain implements Brain {
-  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
   constructor(
     private readonly deps: CodexBrainDeps,
@@ -598,6 +617,18 @@ export class GrokBrain extends CodexBrain {
 export class AntigravityBrain extends CodexBrain {
   constructor(deps: CodexBrainDeps) {
     super(deps, ANTIGRAVITY_CLI);
+  }
+}
+
+/**
+ * The Devin brain (docs/adr/doug-0170-devin-brain.md): Cognition's Devin CLI on the agent's computer with a person's
+ * Devin plan, through the same `brain.turn` as Codex (`kind: "devin"`, runner protocol 85, `brain-devin.ts` there, over
+ * the CLI's ACP server). A person's messages wait for the turn's end: the runner answers `brain.steer` with
+ * `unsupported`.
+ */
+export class DevinBrain extends CodexBrain {
+  constructor(deps: CodexBrainDeps) {
+    super(deps, DEVIN_CLI);
   }
 }
 

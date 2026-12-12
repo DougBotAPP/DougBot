@@ -13,8 +13,10 @@ import { requestLimitIp } from "../../http/client-ip";
 import { walletRelayAiHints, walletRelayAiRoutes } from "./ai";
 import { walletRelayAudioBankRoutes } from "./audio-bank";
 import { walletRelayCraftRoutes } from "./craft";
+import { walletRelayGifsRoutes, walletRelayGifsServed } from "./gifs";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
 import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
+import { walletRelayPhoneHookRoutes, walletRelayPhoneRoutes } from "./phone";
 import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
 import { walletRelayVoiceHints, walletRelayVoiceRoutes } from "./voice";
 import { walletRelayWebHints, walletRelayWebRoutes } from "./web";
@@ -60,6 +62,9 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     return c.json({ id: created.id, secret: created.secret, known: false }, 201);
   });
 
+  // The calling service's reports, at one-use addresses whose secret is their credential: before the bearer check.
+  app.route("/", walletRelayPhoneHookRoutes(deps));
+
   app.use("*", async (c, next) => {
     const who = await authenticateWalletRelay(
       db,
@@ -81,9 +86,16 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
 
   app.get("/services", async (c) => {
     // What this server offers its own workspaces, less what the relay keeps from other installations: the house voice
-    // only where the relay's voices serve it (`WALLET_RELAY_HOUSE_VOICE`, §8.2).
+    // only where the relay's voices serve it (`WALLET_RELAY_HOUSE_VOICE`, §8.2); Gemini Live and the house phone line
+    // only where their routers have what they need (addendum 2026-12-11).
     const relayServes = (id: (typeof WALLET_SERVICES)[number]) =>
-      id !== "house-voice" || Boolean(deps.services?.voice?.houseServed());
+      id === "house-voice"
+        ? Boolean(deps.services?.voice?.houseServed())
+        : id === "gemini-live"
+          ? Boolean(deps.services?.voice?.geminiServed())
+          : id === "phone-call"
+            ? Boolean(deps.services?.phone)
+            : true;
     const served = await Promise.all(
       WALLET_SERVICES.map(async (id) => (relayServes(id) && (await deps.wallet.served(id)) ? id : null)),
     );
@@ -101,6 +113,9 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       {
         pricing: await deps.wallet.pricing(),
         services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
+        // What the relay serves free beside the wallet (addendum 2026-12-11): an id list keeps every
+        // `WalletServiceId` reader as it was.
+        capabilities: { gifs: walletRelayGifsServed(deps) },
       },
       200,
     );
@@ -213,6 +228,8 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   app.route("/", walletRelayWebRoutes(deps));
   app.route("/", walletRelayCraftRoutes(deps));
   app.route("/", walletRelayAudioBankRoutes(deps));
+  app.route("/", walletRelayGifsRoutes(deps));
+  app.route("/", walletRelayPhoneRoutes(deps));
 
   app.notFound((c) => relayError(c, 404, "not_found", "Route not found"));
   app.onError((error, c) => {

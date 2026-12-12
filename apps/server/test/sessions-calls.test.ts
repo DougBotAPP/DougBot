@@ -43,6 +43,22 @@ test("a DM's sessions: start one, list them, read and reopen the first", async (
   expect(after.sessions).toHaveLength(3);
   const current = after.sessions.find((s) => s.current)?.id as string;
   expect((await api(`/channels/${channelId}/sessions/${current}/reopen`, { json: {} })).status).toBe(404);
+
+  // A tab's name (addendum 2026-12-11): the reopened first conversation's tab, said by its newest session.
+  const named = await api(`/channels/${channelId}/sessions/${current}/title`, {
+    method: "PUT",
+    json: { title: "Relatório da semana" },
+  });
+  expect(named.status).toBe(200);
+  expect(((await named.json()) as { session: { name: string | null } }).session.name).toBe("Relatório da semana");
+  const listed = (await (await api(`/channels/${channelId}/sessions`)).json()) as {
+    sessions: { id: string | null; name: string | null }[];
+  };
+  expect(listed.sessions.find((s) => s.id === null)?.name).toBe("Relatório da semana");
+  expect(
+    (await api(`/channels/${channelId}/sessions/${current}/title`, { method: "PUT", json: { title: "x".repeat(81) } }))
+      .status,
+  ).toBe(400);
 });
 
 test("phone calls: readiness, the person's own number, and a request without a line", async () => {

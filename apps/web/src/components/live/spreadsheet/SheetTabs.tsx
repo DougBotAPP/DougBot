@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { RenameField } from "@/components/RenameField";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { COLOR_KEYS, TEXT_COLORS } from "./Toolbar";
 
@@ -181,6 +182,8 @@ export function SheetTabs(props: SheetTabsProps) {
               key={tab.id}
               name={tab.name}
               label={t("live.sheet.tabs.renameLabel")}
+              className="ac-input sheet-tabs__rename"
+              maxLength={31}
               onDone={(name) => {
                 if (name === null || name.trim() === tab.name) {
                   setRenaming(null);
@@ -276,46 +279,5 @@ export function SheetTabs(props: SheetTabsProps) {
         {props.status}
       </output>
     </div>
-  );
-}
-
-/** A tab's name being edited in place: Enter or leaving keeps it, Esc goes back. */
-function RenameField({ name, label, onDone }: { name: string; label: string; onDone(name: string | null): void }) {
-  const [value, setValue] = useState(name);
-  const field = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    field.current?.focus();
-    field.current?.select();
-  }, []);
-  const finish = (next: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(next);
-    // Refused: the field stays for another try.
-    requestAnimationFrame(() => {
-      done.current = false;
-    });
-  };
-  return (
-    <input
-      ref={field}
-      className="ac-input sheet-tabs__rename"
-      aria-label={label}
-      value={value}
-      maxLength={31}
-      size={Math.max(6, value.length + 1)}
-      onChange={(e) => setValue(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          finish(value);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          finish(null);
-        }
-      }}
-      onBlur={() => finish(value)}
-    />
   );
 }

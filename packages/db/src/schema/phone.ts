@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -78,6 +78,12 @@ export const phoneCalls = pgTable(
     recordingStorageConfigId: uuid(),
     recordingMime: text(),
     endedAt: timestamp({ withTimezone: true }),
+    /**
+     * A call on the house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
+     * the last of the relay's events this server has applied, so a restart never applies one twice. Null on every
+     * other call.
+     */
+    relayEventSeq: integer(),
   },
   (t) => [index().on(t.orgId, t.createdAt)],
 );
@@ -100,5 +106,81 @@ export const personPhones = pgTable("person_phones", {
   verifyCode: text(),
   verifyHookHash: text(),
   verifyExpiresAt: timestamp({ withTimezone: true }),
+  /**
+   * A check of the number on the house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum
+   * 2026-12-11): the relay's id for it and the workspace it was asked in, so the workers read its outcome there.
+   */
+  verifyRelayId: uuid(),
+  verifyRelayOrg: uuid(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * DougBot's wallet relay placing calls on its house line for other installations (docs/adr/doug-0135-doug-wallet.md,
+ * addendum 2026-12-11). One row per call: whose installation and workspace asked (`remote_org_id`, never a workspace of
+ * this server), the wallet that pays, what the calling service reports to (`hook_hash`, the SHA-256 of the one-use
+ * secret in the relay's own hook address) and what was held and charged. Created by `EXTRA_COLUMNS`.
+ */
+export const walletRelayPhoneCalls = pgTable(
+  "wallet_relay_phone_calls",
+  {
+    id: uuid().primaryKey(),
+    installationId: uuid().notNull(),
+    remoteOrgId: text().notNull(),
+    /** The wallet service's key: `relayWalletKey(installation, workspace)`. */
+    wallet: text().notNull(),
+    /** The calling service's own id for the call (`sid`). */
+    providerCallId: text(),
+    /** `qwen` or `gpt-live`. */
+    engine: text().notNull(),
+    hookHash: text().notNull(),
+    /** The most the call may run: what the wallet holds for it. */
+    maxSeconds: integer().notNull(),
+    heldCredits: integer().notNull().default(0),
+    /** `calling`, `live`, `taken_over`, `wrapping_up`, `ended` or `failed`. */
+    status: text().notNull().default("calling"),
+    /** Where the service keeps the recording, as its report said it (a path on its own origin). */
+    recordingPath: text(),
+    billedSeconds: integer(),
+    credits: integer(),
+    chargedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index("wallet_relay_phone_calls_installation_index").on(t.installationId, t.createdAt)],
+);
+
+/** What the calling service reported on a relayed call, in order: read by the installation that placed it. */
+export const walletRelayPhoneEvents = pgTable(
+  "wallet_relay_phone_events",
+  {
+    id: uuid().primaryKey(),
+    seq: integer().notNull(),
+    callId: uuid()
+      .notNull()
+      .references(() => walletRelayPhoneCalls.id, { onDelete: "cascade" }),
+    /** `event` (live) or `report` (the end). */
+    kind: text().notNull(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("wallet_relay_phone_events_call_seq").on(t.callId, t.seq)],
+);
+
+/** A check of a person's number on the relay's house line, asked by an installation: what the service said of it. */
+export const walletRelayPhoneVerifications = pgTable(
+  "wallet_relay_phone_verifications",
+  {
+    id: uuid().primaryKey(),
+    installationId: uuid().notNull(),
+    remoteOrgId: text().notNull(),
+    number: text().notNull(),
+    hookHash: text().notNull(),
+    /** `pending`, `verified` or `failed`. */
+    status: text().notNull().default("pending"),
+    payload: jsonb().$type<Record<string, unknown>>(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  // A call's verified number is looked up per installation and workspace: a number one workspace verified is its own.
+  (t) => [index("wallet_relay_phone_verifications_lookup").on(t.installationId, t.remoteOrgId, t.number, t.status)],
+);

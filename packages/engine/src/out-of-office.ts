@@ -3,6 +3,7 @@ import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/d
 import { NEXT_ACCOUNT_KINDS } from "@dougbot/providers/plans";
 import type { Agent } from "./agents";
 import { brainOf } from "./brain-settings";
+import { effectiveFallbackMode } from "./brains/fallback-chain";
 import { planLimitOf } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
 import { isRightHand } from "./right-hand";
@@ -23,7 +24,9 @@ export type OutOfOfficeAgent = Pick<
   Agent,
   "id" | "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId" | "monthlyBudgetNanoUsd"
 > &
-  Pick<Agent, "ownerUserId" | "brainAccountPinned" | "builtin">;
+  Pick<Agent, "brainModel"> &
+  Pick<Agent, "ownerUserId" | "brainAccountPinned" | "builtin"> &
+  Partial<Pick<Agent, "fallbackMode">>;
 
 export interface OutOfOfficeOptions {
   now?: Date;
@@ -72,7 +75,7 @@ export async function outOfOffice(
     const account = a.brainAccountId ? accounts.get(a.brainAccountId) : undefined;
     const usable = account && account.machineId === a.machineId && account.kind === kind ? account : undefined;
     const usage = usable ? usable.usage : (machines.get(a.machineId)?.[kind] ?? null);
-    const limited = planLimitOf(a.machineId, kind, usable?.id, usage, ms);
+    const limited = planLimitOf(a.machineId, kind, usable?.id, usage, ms, a.brainModel);
     if (limited) out.set(a.id, { reason: "plan", until: limited.until !== null ? new Date(limited.until) : null });
     if (limited && usable && movesOn(a, usable)) chained.push({ agent: a, own: usable, until: limited.until });
   }
@@ -84,7 +87,7 @@ export async function outOfOffice(
     for (const r of next) {
       if (r.machineId !== own.machineId || r.kind !== own.kind || r.id === own.id) continue;
       if (r.createdBy !== a.ownerUserId && r.serves !== "everyone") continue;
-      const limit = planLimitOf(own.machineId, brainOf(a.brain), r.id, r.usage as PlanUsage | null, ms);
+      const limit = planLimitOf(own.machineId, brainOf(a.brain), r.id, r.usage as PlanUsage | null, ms, a.brainModel);
       if (!limit) {
         room = true;
         break;
@@ -101,7 +104,7 @@ export async function outOfOffice(
 const movesOn = (a: OutOfOfficeAgent, own: AccountUsage) =>
   NEXT_ACCOUNT_KINDS.includes(own.kind) &&
   own.provider === null &&
-  !a.brainAccountPinned &&
+  effectiveFallbackMode(a) === "inherit" &&
   Boolean(a.ownerUserId) &&
   !isRightHand(a);
 
@@ -210,10 +213,12 @@ export async function outOfOfficeIds(
       credentialId: agents.credentialId,
       brain: agents.brain,
       brainAccountId: agents.brainAccountId,
+      brainModel: agents.brainModel,
       machineId: agents.machineId,
       monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
       ownerUserId: agents.ownerUserId,
       brainAccountPinned: agents.brainAccountPinned,
+      fallbackMode: agents.fallbackMode,
       builtin: agents.builtin,
     })
     .from(agents)

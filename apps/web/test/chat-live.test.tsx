@@ -1152,13 +1152,15 @@ describe("direct messages with an agent", () => {
     await closeSide();
     expect(document.body.textContent).toContain("Dev · de João");
     expect(document.querySelector(".channel__header .channel__brain")?.textContent).toBe("Claude Sonnet 5.5");
-    // The header's face and name: the agent's page in the panel beside the conversation (like a thread's), closed by its ×.
+    // The header's face and name: the agent's page in the DM's sidebar, its Ajustes tab, closed by the sidebar's ×.
     const header = document.querySelector(".channel__header") as HTMLElement;
     await act(async () => fireEvent.click(within(header).getByRole("button", { name: "Perfil de Ada" })));
     await settle(4);
-    const side = screen().getByRole("complementary", { name: "Perfil da Ada" });
-    await act(async () => fireEvent.click(within(side).getByRole("button", { name: "Fechar" })));
-    expect(screen().queryByRole("complementary", { name: "Perfil da Ada" })).toBeNull();
+    const side = screen().getByRole("complementary", { name: "Detalhes" });
+    expect(within(side).getByRole("radio", { name: "Ajustes" }).getAttribute("aria-checked")).toBe("true");
+    await act(async () => fireEvent.click(within(side).getByRole("button", { name: "Esconder detalhes" })));
+    await settle(2);
+    expect(screen().queryByRole("complementary", { name: "Detalhes" })).toBeNull();
     expect(document.querySelector(".ac-empty__text")?.textContent).toBe(
       "Peça para lembrar, esquecer ou trabalhar de outro jeito.",
     );

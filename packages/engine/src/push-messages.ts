@@ -120,8 +120,11 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
       return out(s.missionStoppedTitle, what || s.openBody);
     case "routine_failed":
       return out(s.routineFailedTitle, what || s.routineFailedBody);
+    case "routine_finished":
+      // The routine's name, then the first words of what its agent said.
+      return out(what || actor, text || s.openBody);
     case "routine_alert":
-      // What the routine found, in its words, then why (doug-0165): only one due today or tomorrow is pushed.
+      // What the routine found, in its words, then why (doug-0165): one due further than tomorrow waits on Início.
       return out(input.title?.trim() || s.waitingTitle, input.text?.trim() || input.label?.trim() || s.openBody);
     case "run_failed":
       return out(s.runFailedTitle(actor), s.routineFailedBody);

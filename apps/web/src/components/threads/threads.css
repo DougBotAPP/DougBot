@@ -1078,6 +1078,13 @@ html:not([data-pointer]) .thread-line:focus-visible {
   width: min(900px, calc(100vw - 20px));
   container: agp-side / inline-size;
 }
+/* The agent's profile (the lab's list of rows) reads as a column: floating over a narrower window it keeps the
+   thread's width, and the conversation behind it stays in sight. */
+@media (min-width: 861px) {
+  .thread-panel--wide:has(> .thread-panel__page > .lab-prof) {
+    width: min(560px, calc(100vw - 20px));
+  }
+}
 @media (max-width: 860px) {
   .thread-panel--wide {
     width: auto;

@@ -24,3 +24,11 @@ The Drive was one flat list. Agents save a lot (reports, tests, intermediate exp
 - A folder's name is seen by the whole workspace even when it only holds private files: people and agents are told folders are shared names.
 - The phone app reads the same list unchanged (no `folderId`: every file, as before); folders there are later work.
 - Agents decide what is a project and what is a draft. A wrong guess costs a move or a restore, never a file: removing folders deletes nothing, and the trash keeps what an agent cleared for 30 days.
+
+## Addendum 2026-12-11: a like folder named, and who reads spreadsheets
+
+A team found the same project under two folder names an agent had made a day apart, and its coordinator didn't know which colleague could read a spreadsheet.
+
+- When filing makes a new folder, the agent is told of folders already there whose name is like the new one (`likeFolders` in `drive-folders.ts`: the words of the names, accents and case ignored, at least half shared and one of them not a number), with the way to move the file and remove the new folder. Nothing is moved by itself.
+- A folder stays a shared name, never a private place: a file's audience is its conversation's, as before. An agent asked for a private folder says so.
+- What an agent can do with files reads "Files (Drive), spreadsheets and documents included" when it may read them, else "Files (Drive), without reading them" (`summarizeScopes` in `capabilities.ts`), the line `find_agent` and the teammates' list show, so a coordinator hands a spreadsheet to one that reads it.

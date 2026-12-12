@@ -1646,6 +1646,8 @@ export function createToolGateway(deps: {
           isError: output.isError === true,
           content: shown(output.shownContent ?? output.content),
           ...resultSize(output.content),
+          // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
+          ...(output.images?.length ? { images: output.images.length } : {}),
           // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
           ...(tool?.external ? { external: true } : {}),
           ...(data ? { data } : {}),

@@ -1006,6 +1006,7 @@ ones a self-hosted instance usually touches:
 | `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). Without it they go through DougBot's connector relay. |
 | `COMPOSIO_RELAY_URL` | `https://dougbot.app/api/composio-relay/v1` | DougBot's connector relay, used when `COMPOSIO_API_KEY` is unset; `off` turns it off. |
 | `WALLET_RELAY_URL` | `https://dougbot.app/api/wallet-relay/v1` | DougBot's wallet relay: Doug Wallet and the paid services that aren't an agent's brain (below), used when `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` are unset; `off` turns it off. |
+| `AGENT_MAIL_RELAY_URL` | `https://dougbot.app/api/agent-mail-relay/v1` | DougBot's mail relay: agents' own addresses at DougBot's mail domain, used when `AGENT_MAIL_DOMAIN` and `AGENT_MAIL_SECRET` are unset (works behind NAT: the server only calls out); `off` turns it off. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
 | `CONNECTOR_GOOGLE_BUNDLES` | `calendar,drive,gmail` | Comma-separated bundles users may request (`calendar`, `drive`, `drive_file`, `gmail`). Use `drive_file` instead of `drive` to limit access to created/opened files. |
@@ -1427,6 +1428,7 @@ party only when you turn that service on:
 | Composio | `COMPOSIO_API_KEY`, or through DougBot's connector relay (below) | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
 | DougBot connector relay | No `COMPOSIO_API_KEY`, unless `COMPOSIO_RELAY_URL=off` | Once, to register the instance: its `PUBLIC_URL` and version. Then everything the server would send Composio (above): which app a person connects and the address their sign-in comes back to, and each tool call's arguments and answer (a post's caption and media links, an email's text), which the relay passes to DougBot's Composio project without keeping them. The apps' sign-ins are held in that project. The relay counts calls, connections and events per installation. |
 | DougBot wallet relay | No `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`, unless `WALLET_RELAY_URL=off` | Once, to register the instance: its `PUBLIC_URL` and version. Then, with the workspace's id on each call, a workspace's balance, usage and top-ups (the pack, and the address Mercado Pago's checkout comes back to), and, for each service a workspace pays with credits and has no key of its own for: images and videos (the request, its reference files and the finished file, passed to the wallet service); the fixed IP's address and credentials (the websites themselves go through the proxy, never dougbot.app); a call's audio on the house voice; on GPT-Live, the session's setup (the agent's instructions, the browser's connection offer, a hashed id of the person) and its control messages; Jev's questions (as for TypeSafe Jev, above); recordings to transcribe, with their type, language and the workspace's names to listen for, and the text of the WhatsApp agent's voice notes; search terms, page addresses, crawls and place searches; and the reserve AI's and the navigator's requests (the conversation it answers, a page's task and what it saw). The relay passes each on to the wallet service or to the provider (Empirio Labs, OpenAI, TypeSafe, the speech engines, ElevenLabs, Brave, Firecrawl, Google, DeepSeek, OpenRouter) on DougBot's key without keeping it, and keeps only what each call cost, per workspace. |
+| DougBot mail relay | No `AGENT_MAIL_DOMAIN` and `AGENT_MAIL_SECRET`, unless `AGENT_MAIL_RELAY_URL=off`; only once someone opens an agent's mailbox | Once, to register the instance: its `PUBLIC_URL` and version. Then the workspace's id and name when its first address is made, each address made or removed, and, while the instance has a mailbox, a check every few seconds for mail. Messages to its agents' addresses wait at the relay (at most 7 days) until the instance takes them, then are deleted there. Replies an agent sends (recipients, subject, text, thread headers and attachments) pass through the relay to its email sender, which keeps nothing of them. |
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | DougBot push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
 | Firebase Cloud Messaging (Google) | An Android phone signed in to the instance (through the relay above, or directly with `FIREBASE_SERVICE_ACCOUNT`) | For each push to that phone: its FCM token, the title, the line of text and what the notification opens. Directly, also a request signed with the service account's key, for an access token. |
@@ -1561,7 +1563,7 @@ no commands) and `--no-service`.
 That computer runs the commands agents execute, the browser they drive (the computer's own Google
 Chrome, which must be installed there: get it from google.com/chrome; it keeps itself up to date, and
 each agent uses a profile of its own, never yours), and Claude Code, Codex, Cursor's, OpenCode's, xAI's Grok
-Build or Google's Antigravity CLI when an agent thinks with a subscription signed in there (OpenCode's free models need no sign-in at all).
+Build, Google's Antigravity CLI or Cognition's Devin CLI when an agent thinks with a subscription signed in there (OpenCode's free models need no sign-in at all).
 Install the ones you want on that computer, as the user that runs the runner: Cursor's with
 `curl https://cursor.com/install -fsS | bash` (it lands in `~/.local/bin`, which the runner's PATH must
 include), OpenCode's with `npm install -g opencode-ai@1.19.5`, Grok Build with
@@ -1571,7 +1573,9 @@ bubblewrap, `sudo apt install -y bubblewrap`, or Grok Build refuses to start and
 Antigravity CLI with
 `curl -fsSL https://antigravity.google/cli/install.sh | bash` (`agy` in `~/.local/bin`; Gemini accounts sign in on Linux
 computers only, each in a folder of its own, and a personal Google plan used this way is against Google's terms for
-consumer plans: Gemini Enterprise or an API key avoids that). A runner in system mode (each agent
+consumer plans: Gemini Enterprise or an API key avoids that), and Cognition's Devin CLI with
+`curl -fsSL https://cli.devin.ai/install.sh | bash` (`devin`; agents think with it only through a Devin account added
+in Settings, AI and usage, docs/adr/doug-0170-devin-brain.md). A runner in system mode (each agent
 its own system user) needs the CLI where every agent's user can run it, not in one user's home: install it
 under a shared folder and link it into `/usr/local/bin`, for example
 `sudo env HOME=/opt/cursor sh -c 'curl https://cursor.com/install -fsS | bash'`, then
@@ -1609,7 +1613,7 @@ allowance, as with Ubuntu's own profiles of this kind; `sudo apparmor_parser -R 
 what the box's check really found: on, or why it stayed off and the command to type.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
 On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`.
-`dougbot-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok` or `antigravity`) turns a capability off on that
+`dougbot-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity` or `devin`) turns a capability off on that
 computer, and `dougbot-runner folders allow <path>` shares a folder besides the agents' own.
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt

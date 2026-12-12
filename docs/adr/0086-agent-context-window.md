@@ -31,3 +31,10 @@ Most models an agent thinks with read up to a million tokens. Every turn resends
 *Amended 2026-11-29 ([doug-0093](./doug-0093-stable-cli-session.md)):* `autoContextFor` returns `null` for `claude_code`
 and `codex` instead of injecting a fixed 200K ceiling. Only an explicit limit configured in `agents.context_tokens` is
 forwarded to the runner (`contextFields`); otherwise compaction uses the real `contextWindow` reported by the provider.
+
+*Amended 2026-12-11:* 128K joins the limits (`CONTEXT_LIMITS`), the smallest one. Nothing smaller: on this instance's
+own servers a Claude Code or Codex session still held 40K to 70K tokens right after summarising (the program's
+instructions and tools, the agent's instructions and skills), so a 32K or 64K limit would summarise on every turn and
+trip the brake of [doug-0093](./doug-0093-stable-cli-session.md). A turn's `model_call` step now stores a computer
+brain's input split as its usage row is (`splitPlanInput`): fresh input apart from the cache read and written, so a
+run's calls in Uso › Por execução add up to its total.

@@ -1,6 +1,6 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
-import { planState } from "@dougbot/ui/plan-state";
+import { ownPoolModel, planState } from "@dougbot/ui/plan-state";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
@@ -120,10 +120,14 @@ async function tell(deps: AiLimitDeps, orgId: string, account: AccountRow) {
     await publishUserEvent(deps.pubsub, orgId, userId, { type: AI_LIMIT_EVENT, accountId: account.id });
 }
 
-/** The agents an account stops: the ones set on it (its brain, its computer), and those whose runs waited on it. */
+/**
+ * The agents an account stops: the ones set on it (its brain, its computer), and those whose runs waited on it. One set
+ * on a model of its own group's pool (Antigravity's Claude and GPT, `ownPoolModel`) isn't held by the account's
+ * Gemini limit, unless its runs waited on it.
+ */
 async function stoppedAgents(db: Database, orgId: string, account: AccountRow, extra: readonly string[]) {
-  return db
-    .select({ id: agents.id, name: agents.name })
+  const rows = await db
+    .select({ id: agents.id, name: agents.name, model: agents.brainModel })
     .from(agents)
     .where(
       and(
@@ -140,6 +144,9 @@ async function stoppedAgents(db: Database, orgId: string, account: AccountRow, e
       ),
     )
     .orderBy(agents.name);
+  return rows
+    .filter((r) => extra.includes(r.id) || !ownPoolModel(account.kind, r.model))
+    .map(({ id, name }) => ({ id, name }));
 }
 
 /**

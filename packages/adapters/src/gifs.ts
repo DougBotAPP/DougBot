@@ -5,6 +5,8 @@
  * the provider's address: the app loads every GIF through the server (`media`), so a viewer's browser never talks
  * to it.
  */
+import type { WalletRelayClient } from "./wallet-relay";
+
 export type GifRating = "g" | "pg";
 
 /** Which file of a GIF: a small one for the picker, the one shown in a message, or a still frame. */
@@ -423,8 +425,17 @@ const CHECK_TIMEOUT_MS = 5_000;
  * use and dropped, with its pages and lookups, when the key changes. Without a key it isn't `available`: a search
  * throws and a file is missing, as when GIPHY doesn't answer.
  */
-export function createKeyedGifs(options: GiphyOptions & { key: () => string | null }): GifProvider {
-  const { key, ...giphy } = options;
+export function createKeyedGifs(
+  options: GiphyOptions & {
+    key: () => string | null;
+    /**
+     * GIFs while the installation has no key of its own: DougBot's wallet relay (`createRelayedGifs`,
+     * docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11). A key, from `GIPHY_API_KEY` or Settings, always wins.
+     */
+    fallback?: GifProvider | null;
+  },
+): GifProvider {
+  const { key, fallback, ...giphy } = options;
   let client: { apiKey: string; gifs: GifProvider } | null = null;
   /** The client for the key now; null without one. */
   const current = () => {
@@ -436,19 +447,160 @@ export function createKeyedGifs(options: GiphyOptions & { key: () => string | nu
     if (client?.apiKey !== apiKey) client = { apiKey, gifs: createGiphyGifs({ ...giphy, apiKey }) };
     return client.gifs;
   };
+  /** The installation's own GIPHY, else the fallback while it serves, else none. */
+  const now = () => current() ?? (fallback?.available() ? fallback : null);
   const keyed = () => {
-    const gifs = current();
+    const gifs = now();
     if (!gifs) throw new GifProviderError("This server has no GIPHY key");
     return gifs;
   };
   return {
     name: "giphy",
-    available: () => key() !== null,
+    available: () => key() !== null || Boolean(fallback?.available()),
     search: async (input) => keyed().search(input),
     trending: async (input) => keyed().trending(input),
     get: async (id, rating) => keyed().get(id, rating),
-    media: async (id, size, rating) => (await current()?.media(id, size, rating)) ?? null,
-    video: async (id, rating) => (await current()?.video?.(id, rating)) ?? null,
+    media: async (id, size, rating) => (await now()?.media(id, size, rating)) ?? null,
+    video: async (id, rating) => (await now()?.video?.(id, rating)) ?? null,
+  };
+}
+
+/** How long the relay's word that it serves GIFs is believed before it is asked again (behind the scenes). */
+const RELAY_GIFS_RECHECK_MS = 60_000;
+const RELAY_TIMEOUT_MS = 10_000;
+
+/** A GIF as the relay sent it, checked: null when it isn't one. */
+function relayedGif(raw: unknown): Gif | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { id, title, width, height } = raw as Record<string, unknown>;
+  if (typeof id !== "string" || !GIF_ID_PATTERN.test(id)) return null;
+  const size = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
+  return { id, title: typeof title === "string" ? title.slice(0, 200) : "", width: size(width), height: size(height) };
+}
+
+/**
+ * GIF search through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11), for an
+ * installation without a GIPHY key: free, bounded per installation at the relay, and the relay keeps its key and
+ * GIPHY's addresses to itself, as this server keeps them from the app. `available()` never waits: it reads the relay's
+ * last `GET services` (`capabilities.gifs`), asked again behind the scenes at most once a minute, and false until it
+ * said so. Every call names one of this installation's workspaces (`orgId`), which the relay requires; nothing is
+ * charged to it.
+ */
+export function createRelayedGifs(options: {
+  relay: WalletRelayClient;
+  /** Any workspace of this installation, for `x-dougbot-org`; null while there is none. */
+  orgIdProvider: () => Promise<string | null> | string | null;
+  now?: () => number;
+}): GifProvider {
+  const { relay, orgIdProvider } = options;
+  const now = options.now ?? Date.now;
+  const pages = lru<GifPage>(PAGE_CACHE_SIZE, PAGE_CACHE_MS, now);
+  let served: { at: number; gifs: boolean } | null = null;
+  let asking = false;
+
+  const ask = () => {
+    if (asking) return;
+    asking = true;
+    void relay
+      .services()
+      .then((answer) => {
+        // No answer keeps what the relay said before (it is remembered as away for a minute anyway).
+        if (answer) served = { at: now(), gifs: answer.capabilities?.gifs === true };
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        asking = false;
+      });
+  };
+
+  /** One call to the relay; null when it says there is no such GIF (404). Anything but an answer throws. */
+  async function call(path: string, params: Record<string, string | number | undefined>): Promise<Response | null> {
+    const org = await orgIdProvider();
+    if (!org) throw new GifProviderError("This server has no workspace to ask DougBot's relay for");
+    const query = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") query.set(k, String(v));
+    const qs = query.toString();
+    let res: Response;
+    try {
+      res = await relay.request(`gifs/${path}${qs ? `?${qs}` : ""}`, { org, timeoutMs: RELAY_TIMEOUT_MS });
+    } catch (error) {
+      throw new GifProviderError(`DougBot's relay didn't answer: ${error instanceof Error ? error.name : "error"}`);
+    }
+    if (res.status === 404) {
+      await res.body?.cancel().catch(() => undefined);
+      // The relay stopped serving GIFs: believed until it is asked again.
+      if (res.headers.get("x-dougbot-gifs") === "off") served = { at: now(), gifs: false };
+      return null;
+    }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new GifProviderError(`DougBot's relay answered ${res.status}`, res.status);
+    }
+    return res;
+  }
+
+  async function page(path: string, params: Record<string, string | number | undefined>): Promise<GifPage> {
+    const key = `${path}|${JSON.stringify(params)}`;
+    const cached = pages.get(key);
+    if (cached) return cached;
+    const res = await call(path, params);
+    const body = (res ? await res.json().catch(() => null) : null) as { gifs?: unknown; next?: unknown } | null;
+    const gifs = Array.isArray(body?.gifs) ? body.gifs.flatMap((g) => relayedGif(g) ?? []) : [];
+    const next = typeof body?.next === "number" && Number.isInteger(body.next) && body.next > 0 ? body.next : null;
+    const found = { gifs, next };
+    pages.set(key, found);
+    return found;
+  }
+
+  /** A file the relay sent, only of the types this server serves and at most `GIF_FILE_MAX_BYTES`. */
+  async function file(path: string, params: Record<string, string>, types: Set<string>) {
+    const res = await call(path, params).catch(() => null);
+    if (!res) return null;
+    const type = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+    const declared = Number(res.headers.get("content-length") ?? "0");
+    if (!types.has(type) || declared > GIF_FILE_MAX_BYTES) {
+      await res.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const body = await readCapped(res, GIF_FILE_MAX_BYTES).catch(() => null);
+    return body ? { body, contentType: type } : null;
+  }
+
+  const rated = (rating: GifRating) => (rating === "pg" ? "pg" : "g");
+  const bounded = (input: { limit: number; offset: number }) => ({
+    limit: Math.min(Math.max(1, Math.floor(input.limit)), GIF_PAGE_MAX),
+    offset: Math.max(0, Math.floor(input.offset)),
+  });
+
+  return {
+    name: "relay",
+    available: () => {
+      if (!served || now() - served.at >= RELAY_GIFS_RECHECK_MS) ask();
+      return Boolean(served?.gifs) && relay.available();
+    },
+    search: (input) => {
+      const lang = input.lang && /^[a-z]{2}$/i.test(input.lang) ? input.lang.toLowerCase() : undefined;
+      const query = input.query.replace(/\s+/g, " ").trim().slice(0, QUERY_MAX);
+      return page("search", { q: query, rating: rated(input.rating), lang, ...bounded(input) });
+    },
+    trending: (input) => page("trending", { rating: rated(input.rating), ...bounded(input) }),
+    async get(id, rating) {
+      if (!GIF_ID_PATTERN.test(id)) return null;
+      const res = await call(encodeURIComponent(id), { rating: rated(rating) });
+      if (!res) return null;
+      const body = (await res.json().catch(() => null)) as { gif?: unknown } | null;
+      const gif = relayedGif(body?.gif);
+      return gif && gif.id === id ? gif : null;
+    },
+    async media(id, size, rating) {
+      if (!GIF_ID_PATTERN.test(id) || !GIF_SIZES.includes(size)) return null;
+      return file(`${encodeURIComponent(id)}/media`, { size, rating: rated(rating) }, IMAGE_TYPES);
+    },
+    async video(id, rating) {
+      if (!GIF_ID_PATTERN.test(id)) return null;
+      const found = await file(`${encodeURIComponent(id)}/video`, { rating: rated(rating) }, VIDEO_TYPES);
+      return found ? { bytes: new Uint8Array(found.body), contentType: found.contentType } : null;
+    },
   };
 }
 

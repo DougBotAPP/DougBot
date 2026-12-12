@@ -414,6 +414,8 @@ describe("the passthrough", () => {
     expect(await installation.client.services()).toEqual({
       pricing: { creditsPerUsd: 1000, marginBps: 1500 },
       services: [{ id: "media" }, { id: "fixed-ip" }],
+      // What the relay serves free beside the wallet (addendum 2026-12-11): no GIPHY here.
+      capabilities: { gifs: false },
     });
     relay.media.failNext(502);
     const down = (await installation.media.balance(ORG).catch((e: unknown) => e)) as ZimMediaError;

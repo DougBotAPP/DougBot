@@ -150,6 +150,11 @@ describe("the desktop app's notifications", () => {
       title: "Something is waiting for you",
     });
     expect(desktopNotice(t, "o1", n({ latest: { text: "x".repeat(400) } }))?.body).toHaveLength(180);
+    // A routine's report rings the desktop as it rings the phone (doug-0165, addendum 2026-12-11).
+    expect(desktopNotice(t, "o1", n({ kind: "routine_finished", latest: { text: "3 new leads" } }))).toMatchObject({
+      title: "A recurring task has a result",
+      body: "3 new leads",
+    });
   });
 
   test("someone's agent on a phone of mine: who, what for whom, the phone's page and its Stop", () => {

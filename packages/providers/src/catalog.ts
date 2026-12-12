@@ -213,7 +213,22 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // GPT-6.2 Astra and Sol (2026-12): $8 / $0.40 / $40 and Sol at 6.1 Sol's rates, the same 1,050,000-token window and
   // 272K long-context rule; Codex lists both on ChatGPT (models_cache, codex-cli 0.172.0) and calls 6.1 Sol the
   // previous generation, so 6.2 Sol is OpenAI's recommended model and Automático's medium tier.
-  // OpenAI's flagship: no tier and no pick for routing or system tasks, so "Automático" never chooses it, people do.
+  // GPT-6.3 Astra (developers.openai.com/api/docs/models/gpt-6.3-astra, read 2026-12-11): OpenAI's flagship, at
+  // 6.2 Astra's rates ($8 / $0.40 / $10 / $40, $16 / $0.80 / $20 / $60 above 272K), the same window, 128K output.
+  // No tier and no pick for routing or system tasks, so "Automático" never chooses it, people do.
+  "gpt-6.3-astra": {
+    provider: "openai",
+    label: "GPT-6.3 Astra",
+    prices: { input: 8000, output: 40000, cacheRead: 400, cacheWrite: 10000 },
+    longContext: {
+      aboveInputTokens: 272_000,
+      prices: { input: 16000, output: 60000, cacheRead: 800, cacheWrite: 20000 },
+    },
+    contextWindow: 1_050_000,
+    serverSideFallback: false,
+    reasoning: true,
+  },
+  // The previous flagship: no tier, people pick it.
   "gpt-6.2-astra": {
     provider: "openai",
     label: "GPT-6.2 Astra",

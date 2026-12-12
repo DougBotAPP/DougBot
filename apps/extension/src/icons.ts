@@ -44,6 +44,12 @@ const PATHS = {
   ],
   // "Sessões anteriores": a clock going back.
   history: ["M4.5 12a7.5 7.5 0 1 0 2.2-5.3", "M4.5 4.5v3.2h3.2", "M12 8.5V12l2.5 1.5"],
+  // "Nova sessão em outra aba": a tab with a plus.
+  tabPlus: [
+    "M4 7.5A1.5 1.5 0 0 1 5.5 6H10l1.5 2h7A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z",
+    "M12 11v5",
+    "M9.5 13.5h5",
+  ],
   globe: [
     "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
     "M4 12h16",

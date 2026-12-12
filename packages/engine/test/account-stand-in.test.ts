@@ -251,6 +251,33 @@ test("on: at 90% of a window the other account thinks, before any limit or pause
   expect(await thinks()).toBe(b);
 });
 
+test("Gemini's week used up never moves an agent on a Claude model off its Antigravity account (ADR 0143)", async () => {
+  f = await setup();
+  enableAccountStandIns();
+  const { machineId, a, b, agent } = await twoAccounts(f);
+  const monday = new Date(Date.now() + 4 * 86_400_000).toISOString();
+  await f.db
+    .update(schema.machineAccounts)
+    .set({
+      usage: {
+        source: "probe",
+        at: new Date().toISOString(),
+        windows: [
+          { kind: "seven_day", usedPercent: 100, resetsAt: monday },
+          { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 1, resetsAt: monday },
+        ],
+      },
+    })
+    .where(eq(schema.machineAccounts.id, a));
+  const thinks = async (brainModel: string) =>
+    (await brainAccountFor(f.db, { ...agent, brainModel }, "antigravity", machineId))?.id;
+  expect(await thinks("claude-opus-5-5-medium")).toBe(a);
+  expect(await thinks("gemini-4-hydrogen-high")).toBe(b);
+  // A Gemini refusal seen in this process holds back Gemini alone.
+  notePlanLimit(machineId, "antigravity", monday, Date.now(), a, "gemini-4-hydrogen-high");
+  expect(await thinks("claude-opus-5-5-medium")).toBe(a);
+});
+
 /**
  * Dev on Claude Code with the owner's second Claude account, beside their first one, a ChatGPT and a Gemini account on
  * the same computer.

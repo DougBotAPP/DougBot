@@ -112,7 +112,7 @@ function readSetup(input: AgentSetupInput): Setup {
   if (!isBrainKind(input.brain)) throw new ValidationError("Choose model, claude_code or codex", "brain.invalid");
   const contextTokens = input.contextTokens ?? null;
   if (contextTokens !== null && !isContextLimit(contextTokens)) {
-    throw new ValidationError("Choose 200000, 400000 or 1000000 tokens", "brain.invalid_context");
+    throw new ValidationError("Choose 128000, 200000, 400000 or 1000000 tokens", "brain.invalid_context");
   }
   if (input.autonomy !== undefined && !isCommandApproval(input.autonomy)) {
     throw new ValidationError("Choose always, low_risk_auto or never", "mission.invalid_command_approval");

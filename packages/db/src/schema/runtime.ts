@@ -204,6 +204,8 @@ export const agentRuns = pgTable(
     unique().on(t.triggerMessageId, t.agentId),
     index().on(t.orgId, t.status),
     index().on(t.threadRootId),
+    // A channel's usage (a conversation since it began, or a sidebar section's day) finds its runs (`EXTRA_COLUMNS`, ADR 0063 addendum).
+    index("agent_runs_org_channel_idx").on(t.orgId, t.channelId),
     // An agent's recent work across conversations (context: "Seu trabalho recente").
     index().on(t.orgId, t.agentId, t.createdAt),
     // The operator's work analytics read every workspace's runs in a range of dates.

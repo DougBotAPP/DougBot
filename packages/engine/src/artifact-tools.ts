@@ -26,7 +26,15 @@ import {
   updateArtifact,
 } from "./artifacts";
 import { assertNoHouseMaterialLeak } from "./doug-team/protected";
-import { deleteFolder, folderAtPath, folderPaths, listFolders, splitFolderPath, updateFolder } from "./drive-folders";
+import {
+  deleteFolder,
+  folderAtPath,
+  folderPaths,
+  likeFolders,
+  listFolders,
+  splitFolderPath,
+  updateFolder,
+} from "./drive-folders";
 import type { ModelFile } from "./file-reader";
 import { personBehindCall } from "./requester";
 import { replyThreadOf } from "./runs";
@@ -198,6 +206,16 @@ async function placing(deps: ArtifactDeps, ctx: ToolContext, artifactId: string,
       const path = splitFolderPath(input.folder).join("/");
       const made = at?.made.length ? ` (new folder${at.made.length > 1 ? "s" : ""}: ${at.made.join(", ")})` : "";
       notes.push(path ? `Filed in the folder "${path}"${made}.` : "Filed at the top of the Drive.");
+      // A folder made now beside one with a like name: the project's files would split in two.
+      const first = at?.made[0];
+      if (at && first) {
+        const like = likeFolders(await listFolders(deps.db, actor, ctx.orgId), first, new Set(at.madeIds));
+        if (like.length > 0) {
+          notes.push(
+            `Folders already here with a like name: ${like.map((p) => `"${p}"`).join(", ")}. If it belongs in one of them, file it there with file_artifacts, then remove the new one with drive_folder.`,
+          );
+        }
+      }
     } catch (error) {
       refused = true;
       notes.push(`It isn't filed in "${input.folder}": ${whyOf(error)}.`);

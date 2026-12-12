@@ -15,8 +15,22 @@ import {
   REMOTE_PAUSE_PROTOCOL,
   RUNNER_STOPPED_CLOSE,
 } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
+import { readAgentBrainChain } from "./account-policy";
 import { getAgent, workspaceHomeId } from "./agents";
 import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { type AuditEntry, recordAudit } from "./audit";
@@ -768,6 +782,11 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       appearance: agents.appearance,
       brain: agents.brain,
       account: agents.brainAccountId,
+      ownerUserId: agents.ownerUserId,
+      brainAccountPinned: agents.brainAccountPinned,
+      routineBrain: agents.routineBrain,
+      handoffBrain: agents.handoffBrain,
+      brainChain: agents.brainChain,
       builtin: agents.builtin,
       locale: users.locale,
     })
@@ -795,24 +814,71 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       ),
     )
     .orderBy(agents.createdAt);
-  const personal = rows.some((a) => a.builtin === RIGHT_HAND)
-    ? await db
-        .select({ id: schema.rightHandBrains.brainAccountId })
-        .from(schema.rightHandBrains)
-        .innerJoin(
-          schema.machineAccounts,
-          and(
-            eq(schema.machineAccounts.orgId, schema.rightHandBrains.orgId),
-            eq(schema.machineAccounts.id, schema.rightHandBrains.brainAccountId),
-          ),
-        )
-        .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.machineAccounts.machineId, machineId)))
-    : [];
+  const [personal, sharedRows] = await Promise.all([
+    rows.some((a) => a.builtin === RIGHT_HAND)
+      ? db
+          .select({ id: schema.rightHandBrains.brainAccountId })
+          .from(schema.rightHandBrains)
+          .innerJoin(
+            schema.machineAccounts,
+            and(
+              eq(schema.machineAccounts.orgId, schema.rightHandBrains.orgId),
+              eq(schema.machineAccounts.id, schema.rightHandBrains.brainAccountId),
+            ),
+          )
+          .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.machineAccounts.machineId, machineId)))
+      : Promise.resolve([]),
+    // Shared non-paused accounts that may serve as stand-ins or context brains in system mode (docs/adr/doug-0171-surgical-plan-control.md).
+    rows.length > 0
+      ? db
+          .select({
+            id: schema.machineAccounts.id,
+            ownerId: schema.machineAccounts.createdBy,
+            serves: schema.machineAccounts.serves,
+            accountRole: schema.machineAccounts.accountRole,
+          })
+          .from(schema.machineAccounts)
+          .where(
+            and(
+              eq(schema.machineAccounts.orgId, orgId),
+              eq(schema.machineAccounts.machineId, machineId),
+              eq(schema.machineAccounts.status, "active"),
+              eq(schema.machineAccounts.shared, true),
+              ne(schema.machineAccounts.accountRole, "paused"),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  const sharedById = new Map(sharedRows.map((s) => [s.id, s]));
   const listed = rows.map((a): MachineAgent => {
     const own = a.builtin === RIGHT_HAND ? lentAccount(a) : null;
-    const extra = a.builtin === RIGHT_HAND ? [...new Set(personal.map((p) => p.id))].filter((id) => id !== own) : [];
     // The right hand off any workspace plan here thinks only with people's own: the first is its frame's account.
-    const account = a.builtin === RIGHT_HAND ? (own ?? extra.shift() ?? null) : lentAccount(a);
+    const rhExtra = a.builtin === RIGHT_HAND ? [...new Set(personal.map((p) => p.id))].filter((id) => id !== own) : [];
+    const account = a.builtin === RIGHT_HAND ? (own ?? rhExtra.shift() ?? null) : lentAccount(a);
+    let extra = rhExtra;
+    if (a.builtin !== RIGHT_HAND) {
+      const chain = readAgentBrainChain(a.brainChain);
+      const pinned = a.brainAccountPinned || chain?.mode === "pinned";
+      const allow = (s: { ownerId: string | null; serves: string }) =>
+        (a.ownerUserId !== null && s.ownerId === a.ownerUserId) || s.serves === "everyone";
+      const ids = new Set<string>();
+      for (const accId of [
+        (a.routineBrain as { account?: unknown } | null)?.account,
+        (a.handoffBrain as { account?: unknown } | null)?.account,
+        ...(chain?.steps?.map((s) => s.accountId) ?? []),
+      ]) {
+        if (typeof accId !== "string") continue;
+        const found = sharedById.get(accId);
+        if (found && allow(found)) ids.add(found.id);
+      }
+      if (!pinned && chain?.mode !== "custom") {
+        for (const s of sharedRows) {
+          if (s.accountRole === "queue" && allow(s)) ids.add(s.id);
+        }
+      }
+      if (account) ids.delete(account);
+      extra = [...ids];
+    }
     return {
       id: a.id,
       handle: a.handle,

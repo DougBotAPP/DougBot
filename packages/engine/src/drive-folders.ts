@@ -101,6 +101,46 @@ export function folderPaths(list: Pick<DriveFolderView, "id" | "parentId" | "nam
   return out;
 }
 
+/** A folder name's words for likeness: no accents, no case, no punctuation. */
+const nameWords = (name: string) =>
+  new Set(
+    name
+      .normalize("NFD")
+      .replace(/\p{M}+/gu, "")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean),
+  );
+
+/**
+ * Folders already there whose name is like `name` (half their words or more in common, at least one beside numbers),
+ * as paths, most alike first, but never `except`: what an agent that just made a folder reads, since a project's
+ * folder made twice under two names splits its files ("Post 15 - Lideres" beside "Aurora/Post 15 Lideres").
+ */
+export function likeFolders(
+  list: Pick<DriveFolderView, "id" | "parentId" | "name">[],
+  name: string,
+  except: ReadonlySet<string> = new Set(),
+  max = 3,
+): string[] {
+  const wanted = nameWords(name);
+  if (wanted.size === 0) return [];
+  const paths = folderPaths(list);
+  return list
+    .filter((f) => !except.has(f.id))
+    .map((f) => {
+      const words = nameWords(f.name);
+      const shared = [...wanted].filter((w) => words.has(w));
+      const union = new Set([...wanted, ...words]).size;
+      const named = shared.some((w) => !/^\d+$/.test(w));
+      return { path: paths.get(f.id) ?? f.name, score: named && union > 0 ? shared.length / union : 0 };
+    })
+    .filter((x) => x.score >= 0.5)
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .slice(0, max)
+    .map((x) => x.path);
+}
+
 async function loadFolder(db: Executor, orgId: string, id: string): Promise<FolderRow> {
   const [f] = UUID.test(id)
     ? await db
@@ -233,7 +273,7 @@ export async function folderAtPath(
   orgId: string,
   path: string,
   opts: { create: boolean },
-): Promise<{ id: string | null; made: string[] } | null> {
+): Promise<{ id: string | null; made: string[]; madeIds: string[] } | null> {
   const names = splitFolderPath(path);
   if (names.length > FOLDER_DEPTH_MAX) {
     throw new ValidationError(`Folders go at most ${FOLDER_DEPTH_MAX} levels deep`, "drive.folder_too_deep", {
@@ -242,6 +282,7 @@ export async function folderAtPath(
   }
   let parentId: string | null = null;
   const made: string[] = [];
+  const madeIds: string[] = [];
   for (const name of names) {
     const there = await findNamed(deps.db, orgId, parentId, name);
     if (there) {
@@ -252,10 +293,11 @@ export async function folderAtPath(
     await canChange(deps.db, actor, orgId);
     const row = await insertFolder(deps.db, actor, orgId, parentId, name);
     made.push(name);
+    madeIds.push(row.id);
     parentId = row.id;
   }
   if (made.length > 0) await publishListChanged(deps.pubsub, orgId, "artifacts");
-  return { id: parentId, made };
+  return { id: parentId, made, madeIds };
 }
 
 /** Renames a folder and/or moves it under another (null: the top). A folder never goes inside itself. */

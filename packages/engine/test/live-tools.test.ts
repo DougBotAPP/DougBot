@@ -304,6 +304,26 @@ describe("spreadsheets", () => {
     expect(part.content).not.toContain("Revenue");
   });
 
+  test("a read of a few cells gives each whole, line breaks kept; a wide read keeps cells short", async () => {
+    const run = await runFor();
+    const made = artifactOf(await ok(run, "create_spreadsheet", { title: "Copy" }));
+    const long = `${"Destaque o número principal no título, em escala maior. ".repeat(12)}\nSegundo parágrafo: o fim que importa.`;
+    await ok(run, "edit_spreadsheet", {
+      file: made.id,
+      ops: [
+        { op: "set", range: "I16", values: [[long]] },
+        { op: "set", range: "A1:A80", values: Array.from({ length: 80 }, () => [long]) },
+      ],
+    });
+    const one = await ok(run, "read_spreadsheet", { file: made.id, range: "I16" });
+    expect(one.content).toContain("I16 in full:");
+    expect(one.content).toContain("Segundo parágrafo: o fim que importa.");
+    const wide = await ok(run, "read_spreadsheet", { file: made.id, range: "A1:A80" });
+    expect(wide.content).not.toContain("in full:");
+    expect(wide.content).not.toContain("o fim que importa");
+    expect(wide.content).toContain("…");
+  });
+
   test("a batch that fails anywhere changes nothing, and says which op", async () => {
     const run = await runFor();
     const made = artifactOf(await ok(run, "create_spreadsheet", { title: "Plan" }));

@@ -7,7 +7,10 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
@@ -279,6 +282,26 @@ describe("finding the settings", () => {
       expect({ zone, line }).toEqual({ zone, line: words });
       cleanup();
     }
+  });
+
+  test("Voltar goes back to the last page outside the settings across sections, or home when opened directly", async () => {
+    const { router } = await go("issues");
+    await click(screen().getByRole("link", { name: "Configurações" }));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
+    await click(screen().getByRole("link", { name: "Apps conectados" }));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
+    await click(screen().getByRole("button", { name: "Voltar" }));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
+    cleanup();
+    sessionStorage.clear();
+
+    const direct = await go("settings/general");
+    await click(screen().getByRole("button", { name: "Voltar" }));
+    await settle(6);
+    expect(direct.router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
   });
 });
 

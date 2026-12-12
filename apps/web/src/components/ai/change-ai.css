@@ -41,3 +41,18 @@
 .change-ai__meter {
   margin-top: var(--space-2);
 }
+
+.change-ai .ac-optrow--lead {
+  align-items: flex-start;
+}
+
+.change-ai .ac-optrow--lead > .ac-optrow__lead {
+  font-size: 14px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+
+@supports (top: 1lh) {
+  .change-ai .ac-optrow--lead > .ac-optrow__lead {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}

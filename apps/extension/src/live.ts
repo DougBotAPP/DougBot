@@ -13,6 +13,8 @@ export interface LiveEvent {
 }
 
 export interface Live {
+  /** The socket's first opening (or a few seconds' wait for it): what a first message waits on, so a call is heard. */
+  ready: Promise<void>;
   watch(channelId: string): void;
   close(): void;
 }
@@ -39,6 +41,11 @@ export function openLive(
   let ping: ReturnType<typeof setInterval> | undefined;
   let pong: ReturnType<typeof setTimeout> | undefined;
   const watched = new Set<string>();
+  let opened!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    opened = resolve;
+    setTimeout(resolve, 5000);
+  });
 
   const send = (frame: unknown) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
@@ -65,6 +72,7 @@ export function openLive(
       handlers.state(true);
       if (everOpen) handlers.reopened();
       everOpen = true;
+      opened();
       clearInterval(ping);
       ping = setInterval(() => {
         send({ type: "ping" });
@@ -110,6 +118,7 @@ export function openLive(
 
   void open();
   return {
+    ready,
     watch(channelId) {
       for (const id of watched) if (id !== channelId) send({ type: "unsubscribe", channelId: id });
       watched.clear();

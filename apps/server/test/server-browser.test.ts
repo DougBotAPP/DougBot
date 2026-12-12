@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { createFakeUpstreamProxy } from "@dougbot/adapters";
 import {
+  agentBrowserEnv,
   createServerBrowser,
+  findAgentBrowser,
   pagePolicy,
   parseAnswer,
   sessionOf,
@@ -354,4 +356,120 @@ test("a piece is edited and pictured in one Chrome: scripts off then on, each pi
   expect(readdirSync(path.join(dir, "pages"))).toEqual([]);
   // A script that fails ends the work with nothing.
   expect(await browser.pageWork?.((page) => page.eval("1"))).toBeNull();
+});
+
+test("agent-browser: the option, a copy beside the running program, the image's, then the PATH (.exe on Windows)", () => {
+  const on = (files: string[], programs: Record<string, string> = {}, platform: NodeJS.Platform = "linux") => ({
+    platform,
+    exists: (file: string) => files.includes(file),
+    which: (name: string) => programs[name] ?? null,
+  });
+  const linux = { execPath: "/opt/dougbot/runtime/bun", argv1: "/opt/dougbot/server/native.js" };
+  expect(findAgentBrowser("/set/agent-browser", { ...linux, ...on(["/set/agent-browser"]) })).toBe(
+    "/set/agent-browser",
+  );
+  // The native package's bin/, one up from its Bun.
+  expect(
+    findAgentBrowser("/nowhere", {
+      ...linux,
+      ...on(["/opt/dougbot/bin/agent-browser", "/usr/local/bin/agent-browser"]),
+    }),
+  ).toBe("/opt/dougbot/bin/agent-browser");
+  expect(findAgentBrowser(undefined, { ...linux, ...on(["/usr/local/bin/agent-browser"]) })).toBe(
+    "/usr/local/bin/agent-browser",
+  );
+  expect(
+    findAgentBrowser(undefined, { ...linux, ...on([], { "agent-browser": "/home/a/.bun/bin/agent-browser" }) }),
+  ).toBe("/home/a/.bun/bin/agent-browser");
+  expect(findAgentBrowser(undefined, { ...linux, ...on([]) })).toBeNull();
+  // The desktop app's server: its Bun is the app's runner, in the app's own bin/.
+  const app = "C:\\Program Files\\DougBot\\resources\\bin";
+  expect(
+    findAgentBrowser(undefined, {
+      execPath: `${app}\\agentes-runner.exe`,
+      argv1: "C:\\Users\\ana\\.agentes\\app\\1\\server\\native.js",
+      ...on([`${app}\\agent-browser.exe`], {}, "win32"),
+    }),
+  ).toBe(`${app}\\agent-browser.exe`);
+  expect(
+    findAgentBrowser(undefined, {
+      execPath: "C:\\bun\\bun.exe",
+      argv1: undefined,
+      ...on([], { "agent-browser.exe": "C:\\tools\\agent-browser.exe" }, "win32"),
+    }),
+  ).toBe("C:\\tools\\agent-browser.exe");
+});
+
+test("agent-browser's environment: the same few keys on a Mac and Linux, Windows' folders inside its own", () => {
+  const secrets = { DATABASE_URL: "postgres://secret", DOUGBOT_SECRET: "s3cret", PATH: "/usr/bin" };
+  const posix = agentBrowserEnv({ dir: "/var/b", sockets: "/tmp/dbb-1", platform: "darwin", env: secrets });
+  expect(posix).toEqual({
+    PATH: "/usr/bin",
+    HOME: "/var/b/home",
+    AGENT_BROWSER_SOCKET_DIR: "/tmp/dbb-1",
+    AGENT_BROWSER_HEADLESS: "1",
+    AGENT_BROWSER_NO_WEBMCP: "1",
+  });
+  expect(
+    agentBrowserEnv({ dir: "/var/b", sockets: "/s", chrome: "/c/chrome", platform: "linux", env: secrets })
+      .AGENT_BROWSER_EXECUTABLE_PATH,
+  ).toBe("/c/chrome");
+  const win = agentBrowserEnv({
+    dir: "C:\\Temp\\dougbot-browser",
+    sockets: "C:\\Temp\\dbb-0",
+    chrome: "C:\\Chrome\\chrome.exe",
+    platform: "win32",
+    env: {
+      ...secrets,
+      Path: "C:\\Windows",
+      SystemRoot: "C:\\Windows",
+      windir: "C:\\Windows",
+      ComSpec: "C:\\Windows\\cmd.exe",
+      PATHEXT: ".EXE",
+      USERPROFILE: "C:\\Users\\ana",
+      APPDATA: "C:\\Users\\ana\\AppData\\Roaming",
+    },
+  });
+  const home = "C:\\Temp\\dougbot-browser\\home";
+  expect(win).toEqual({
+    PATH: "/usr/bin",
+    HOME: home,
+    AGENT_BROWSER_SOCKET_DIR: "C:\\Temp\\dbb-0",
+    AGENT_BROWSER_HEADLESS: "1",
+    AGENT_BROWSER_NO_WEBMCP: "1",
+    AGENT_BROWSER_EXECUTABLE_PATH: "C:\\Chrome\\chrome.exe",
+    USERPROFILE: home,
+    LOCALAPPDATA: `${home}\\AppData\\Local`,
+    APPDATA: `${home}\\AppData\\Roaming`,
+    TEMP: "C:\\Temp\\dougbot-browser\\temp",
+    TMP: "C:\\Temp\\dougbot-browser\\temp",
+    SYSTEMROOT: "C:\\Windows",
+    WINDIR: "C:\\Windows",
+    COMSPEC: "C:\\Windows\\cmd.exe",
+    PATHEXT: ".EXE",
+  });
+  expect(Object.values(win)).not.toContain("s3cret");
+});
+
+test("the Chrome found at boot is the one agent-browser starts", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dbb-chrome-"));
+  const envs: Record<string, string>[] = [];
+  const browser = createServerBrowser({
+    bin: "agent-browser",
+    dir,
+    chrome: "/opt/chrome/chrome",
+    proxy: { url: "http://u:p@127.0.0.1:1", urlFor: () => "http://u:p@127.0.0.1:1", close: async () => {} },
+    maxSessions: 1,
+    spawn: async (_args, env) => {
+      envs.push(env);
+      return { success: true, data: {} };
+    },
+  });
+  cleanup.push(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await browser.link("person").act({ command: "snapshot", args: [], timeoutSeconds: 5 });
+  expect(envs[0]?.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/opt/chrome/chrome");
+  expect(envs[0]?.HOME).toBe(path.join(dir, "home"));
 });

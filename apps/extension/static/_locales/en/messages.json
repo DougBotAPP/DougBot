@@ -762,5 +762,65 @@
   },
   "agentAllowedShort": {
     "message": "Agents may use your tabs"
+  },
+  "sessionColor": {
+    "message": "This session's colour, the same as its tab's group"
+  },
+  "sessionWorking": {
+    "message": "The agent is still working in this session"
+  },
+  "sessionHere": {
+    "message": "this tab"
+  },
+  "sessionList": {
+    "message": "Sessions"
+  },
+  "sessionNewTab": {
+    "message": "New session in another tab"
+  },
+  "sessionNoAgent": {
+    "message": "Agent removed"
+  },
+  "sessionTabFailed": {
+    "message": "Chrome didn't open the new tab. Try again."
+  },
+  "sessionWaiting": {
+    "message": "Waiting for you"
+  },
+  "openAskOne": {
+    "message": "$AGENT$ wants to open a new session in a tab:",
+    "placeholders": {
+      "agent": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "openAskMany": {
+    "message": "$AGENT$ wants to open $COUNT$ sessions, each in its own tab:",
+    "placeholders": {
+      "agent": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "openOne": {
+    "message": "Open"
+  },
+  "openMany": {
+    "message": "Open $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openNotNow": {
+    "message": "Not now"
   }
 }

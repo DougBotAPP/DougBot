@@ -13,7 +13,9 @@ export type WalletServiceId =
   | "tts"
   | "web-search"
   | "web-scrape"
-  | "places";
+  | "places"
+  | "gemini-live"
+  | "phone-call";
 
 /** One service on the wallet's page: whether it is offered here, its switch, who pays it, its month and its price. */
 export interface WalletServiceView {

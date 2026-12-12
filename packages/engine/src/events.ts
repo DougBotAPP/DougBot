@@ -675,13 +675,14 @@ export type ChannelEvent =
   | { type: "message.unpinned"; channelId: string; messageId: string }
   /**
    * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`, everyone's
-   * screen empties to it) or the one it closed was compacted (`summarized`, "Sessões anteriores" shows its summary).
+   * screen empties to it), the one it closed was compacted (`summarized`, "Sessões anteriores" shows its summary) or
+   * someone named a tab (`renamed`, its name in the list; `sessionId` `first` for the conversation's first session).
    */
   | {
       type: "conversation.session";
       channelId: string;
       sessionId: string;
-      change: "started" | "summarized";
+      change: "started" | "summarized" | "renamed";
       startedByUserId?: string;
     }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */

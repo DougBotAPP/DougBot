@@ -9,6 +9,7 @@ import {
   drainOutbox,
   fireDueRoutines,
   insertMessage,
+  issueFromMessage,
   liveLodiSwitches,
   lodiPromptBlocks,
   openPersonAgentDm,
@@ -807,5 +808,31 @@ describe("keeping its word", () => {
     expect(await keepingWordBlock(f.db, { orgId: f.org.id, agentId: lodi.id, personId: f.owner.id })).toContain(
       "No reminder waits here.",
     );
+  });
+});
+
+describe("a task handed over as a thread of an ordinary channel (ADR doug-0018)", () => {
+  test("the colleague's run that worked it there settles the hand-off: no 'never got to it' after the fact", async () => {
+    f = await setup({ rightHand: true });
+    const { lodi, run } = await lodiTurn(f.owner.id, "pede pro dev: post da semana");
+    const root = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Post da semana: arte e legenda",
+    });
+    const issue = await issueFromMessage(deps(), f.owner.id, f.org.id, root.id);
+    const asked = await askAgentToImplement(deps(), f.owner.id, f.org.id, issue.id, f.agent.id, {
+      agentId: lodi.id,
+      runId: run.id,
+      hop: 1,
+    });
+    expect(asked.conversation?.channelId ?? f.general.id).toBe(f.general.id);
+    await drainOutbox(f.db, f.handlers);
+    const [c] = await f.db
+      .select()
+      .from(schema.agentConsultations)
+      .where(eq(schema.agentConsultations.askerRunId, run.id));
+    expect(c?.status).toBe("answered");
   });
 });

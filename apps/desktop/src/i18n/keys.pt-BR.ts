@@ -633,6 +633,8 @@ export const desktopPtBR = {
     opencodeDesc: "Escreve e muda código nas pastas liberadas, com os modelos grátis do OpenCode ou a sua chave.",
     grokName: "Grok Build",
     grokDesc: "Escreve e muda código nas pastas liberadas, com a sua conta do Grok.",
+    devinName: "Devin CLI",
+    devinDesc: "Escreve e muda código nas pastas liberadas, com a sua conta do Devin.",
     antigravityName: "Antigravity CLI",
     antigravityDesc: "Escreve e muda código nas pastas liberadas, com a sua conta do Gemini.",
     found: "Encontrado",

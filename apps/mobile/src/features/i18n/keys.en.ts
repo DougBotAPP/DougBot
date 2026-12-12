@@ -12,6 +12,10 @@ export const featureKeysEn = {
     failed: "That didn't work. Try again.",
     send: "Send",
   },
+  /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md): the folder the shared strings lack. */
+  agentMail: {
+    drafts: "Drafts",
+  },
   /** The app in the car (docs/adr/doug-0130-carplay-voice.md): read at a glance, so short. */
   carplay: {
     state: {

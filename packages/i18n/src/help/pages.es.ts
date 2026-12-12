@@ -921,6 +921,14 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
           "Lo que cubren los términos de un plan es cosa tuya y de su proveedor, y la elección entre plan y clave es tuya.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Orden de prioridad y respaldo por agente",
+        blocks: [
+          "En la configuración de cada agente, cambia el modo de respaldo a **Orden personalizado** para crear una lista independiente mezclando claves de API y planes conectados en orden de prioridad (#2 a #8 detrás de la IA principal).",
+          "Cuando el proveedor activo falla, alcanza su límite o no está disponible, ese agente prueba el siguiente elemento listo de su propia lista en lugar de seguir el predeterminado del espacio. Los respaldos por clave de API de pago solo actúan cuando las opciones anteriores no pueden responder.",
+        ],
+      },
     ],
   },
   "integration-apps": {

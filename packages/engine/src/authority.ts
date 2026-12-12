@@ -162,8 +162,8 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     }
     // What happened on GitHub (`git/github-events.ts`): the member whose linked account wrote it, or who asked the
     // agent to answer it; nobody for anyone else. What a person passed on to a work that ended (`followUpWork`): that
-    // person, not who asked for the work.
-    if (notice?.kind === "github_event" || notice?.kind === "work_follow_up") {
+    // person, not who asked for the work. A review's decision (`reachReviewAuthor`): the person who decided.
+    if (notice?.kind === "github_event" || notice?.kind === "work_follow_up" || notice?.kind === "review_decision") {
       const personId = notice.refs?.personId;
       if (typeof personId !== "string" || !personId) return { kind: "agent" };
       return notice.refs?.relayed === "1" ? { kind: "person", personId, relayed: true } : { kind: "person", personId };

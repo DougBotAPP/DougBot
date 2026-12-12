@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { narrowForDock } from "./dock-window";
 import { createFakeApi, fakeAgentBrain, LODI_ID, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -35,7 +36,13 @@ const planOf = (ownerId: string | undefined) =>
     usedBy: [],
   }) as never;
 
-const groups = () => [...document.querySelectorAll(".rh-group .ac-grouphead__title")].map((h) => h.textContent);
+// A heading's own words: an ⓘ's sentence beside it is hidden until asked for.
+const groups = () =>
+  [...document.querySelectorAll(".rh-group .ac-grouphead__title")].map((h) => {
+    const words = h.cloneNode(true) as HTMLElement;
+    for (const hidden of words.querySelectorAll("[hidden]")) hidden.remove();
+    return words.textContent;
+  });
 const row = (name: RegExp) => screen().getByRole("button", { name });
 
 test("Doug's old settings address opens Doug's page: three groups, the face opens the look, the fallback AI is one row that opens", async () => {
@@ -252,6 +259,7 @@ test("Poderes do workspace is one row for everyone that opens what only Doug doe
   await settle(8);
   const powers = row(/^Poderes do workspace/);
   expect(powers.matches(".settings-row--open")).toBe(true);
+  expect(document.getElementById("rh-group-mine")?.closest("section")?.contains(powers)).toBe(false);
   await act(async () => fireEvent.click(powers));
   await settle(4);
   const dialog = screen().getByRole("dialog", { name: "Poderes do workspace" });
@@ -329,7 +337,10 @@ test("Quem pode usar sits one card gap under its head, with no margin of its own
 });
 
 describe("the agent's page beside its conversation", () => {
+  // A window too narrow for the DM's sidebar column: the page floats beside the conversation (wider, it is the
+  // sidebar's own Ajustes tab, agent-sidebar.test.tsx).
   const openPanel = async () => {
+    afterThis.push(narrowForDock([DM_SIDE_NARROW_QUERY]));
     const state = withRightHand(seedState());
     seedDm(state, { type: "agent", id: LODI_ID });
     await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(state) });
@@ -343,9 +354,6 @@ describe("the agent's page beside its conversation", () => {
   const panel = () => document.querySelector(".thread-panel--wide") as HTMLElement | null;
 
   test("floats over a scrim, takes the focus, and gives it back on Esc", async () => {
-    // A window too narrow to dock it (`useDockPanels`): wider, the page stands beside the conversation.
-    const restore = narrowForDock();
-    afterThis.push(restore);
     const opener = await openPanel();
     const side = panel() as HTMLElement;
     expect(side.previousElementSibling?.classList.contains("thread-panel__scrim")).toBe(true);

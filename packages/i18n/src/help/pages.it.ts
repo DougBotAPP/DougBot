@@ -919,6 +919,14 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
           "Cosa coprono i termini di un piano riguarda te e il suo fornitore, e la scelta tra piano e chiave è tua.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Ordine di priorità e fallback per agente",
+        blocks: [
+          "Nelle impostazioni di ciascun agente, imposta la modalità di fallback su **Ordine personalizzato** per creare un elenco indipendente che combina chiavi API e piani connessi in ordine di priorità (#2 fino a #8 dopo l'IA principale).",
+          "Quando il provider attivo fallisce, raggiunge il limite o non è disponibile, quell'agente prova il prossimo elemento pronto nel proprio elenco anziché seguire il predefinito dello spazio. Le riserve tramite chiave API a pagamento intervengono solo quando le opzioni precedenti non possono rispondere.",
+        ],
+      },
     ],
   },
   "integration-apps": {

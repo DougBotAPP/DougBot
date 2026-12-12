@@ -543,7 +543,8 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
     "mac.applescript",
     "mac.clipboard_read",
     "mac.clipboard_write",
-    // The coding CLIs' MCP servers are written by the root process, like the rest of the computer's setup.
+    // The computer owner's own coding CLIs' config files (docs/adr/doug-0152-cli-mcps.md): root answers that system
+    // mode has none, never an agent's worker.
     "cli_mcp.list",
     "cli_mcp.add",
     "cli_mcp.remove",

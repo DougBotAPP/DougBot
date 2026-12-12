@@ -16,7 +16,7 @@ import { planOf } from "@dougbot/providers/plans";
 import type { CodeSetup } from "../git/machine";
 import type { SessionReplacement, SessionStartReason } from "./session-metrics";
 
-export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** A brain that runs on the agent's computer with a person's plan (ADR 0114 adds Cursor). */
 export type ComputerBrainKind = Exclude<BrainKind, "model">;
@@ -33,6 +33,7 @@ export const BRAIN_KINDS: readonly BrainKind[] = [
   "opencode",
   "grok",
   "antigravity",
+  "devin",
 ];
 
 /** What people call each computer brain's CLI, in messages. */
@@ -43,6 +44,7 @@ export const BRAIN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   opencode: "OpenCode",
   grok: "Grok Build",
   antigravity: "Antigravity CLI",
+  devin: "Devin CLI",
 };
 
 /**
@@ -72,6 +74,7 @@ export const BRAIN_PLAN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   opencode: "OpenCode",
   grok: "Grok",
   antigravity: "Gemini",
+  devin: "Devin",
 };
 
 /**
@@ -89,11 +92,17 @@ export function askingPermissions(
 
 /** Brains that run on the agent's computer with a person's plan. */
 export const isComputerBrain = (v: unknown): v is ComputerBrainKind =>
-  v === "claude_code" || v === "codex" || v === "cursor" || v === "opencode" || v === "grok" || v === "antigravity";
+  v === "claude_code" ||
+  v === "codex" ||
+  v === "cursor" ||
+  v === "opencode" ||
+  v === "grok" ||
+  v === "antigravity" ||
+  v === "devin";
 
 /**
  * Brains whose shell runs in a sandbox of the CLI's own (ADR 0053 §3, 0114, 0142, 0143), the limit of what their turns
- * do. Claude Code's own sandbox is never switched on here, and OpenCode has none.
+ * do. Claude Code's own sandbox is never switched on here, and OpenCode's and the Devin CLI's are never used.
  */
 export const isSandboxedBrain = (v: unknown) => v === "codex" || v === "cursor" || v === "grok" || v === "antigravity";
 

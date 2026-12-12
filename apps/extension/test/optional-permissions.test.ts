@@ -114,6 +114,7 @@ describe("optional permissions boot safety", () => {
         bar: () => null,
         tabId: () => 1,
         changed: () => undefined,
+        session: () => ({ key: "k", title: "Teste" }),
       }),
     ).not.toThrow();
 

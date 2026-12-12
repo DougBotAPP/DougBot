@@ -5,6 +5,7 @@ import {
   bringClientNotes,
   createFileArtifact,
   createIssue,
+  createMetaWhatsAppAccount,
   createWhatsAppAccount,
   decideVideoReview,
   EDITOR_SEND_JOB,
@@ -58,11 +59,12 @@ function fakePortal() {
   } as unknown as ApprovalPortal;
 }
 
-async function world() {
+/** `meta`: Doug's number is of Meta's Cloud API, on a server with no gateway (an install with no Docker). */
+async function world(options: { meta?: boolean } = {}) {
   const gateway = createFakeWhatsAppGateway();
   const whatsapp: WhatsAppDeps = {
     db: f.db,
-    gateway,
+    ...(options.meta ? { gateway: null, metaGateway: gateway } : { gateway }),
     keyWrappers: [f.keyWrapper],
     pubsub: f.pubsub,
     hookBase: "http://agentes:3000",
@@ -102,13 +104,23 @@ async function world() {
     });
   };
   // Doug's number, connected, with the editor's group among its conversations.
-  const account = await createWhatsAppAccount(whatsapp, f.owner.id, f.org.id, { label: "Doug" });
-  const secret = gateway.last("connect")?.webhookUrl.split("/").at(-1) as string;
-  await handleWhatsAppEvent(whatsapp, secret, {
-    event: "Connected",
-    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Doug" },
-    instanceId: "instance-1",
-  });
+  const account = options.meta
+    ? (
+        await createMetaWhatsAppAccount(whatsapp, f.owner.id, f.org.id, {
+          label: "Doug",
+          phoneNumberId: "12345678",
+          accessToken: "meta-token",
+        })
+      ).account
+    : await createWhatsAppAccount(whatsapp, f.owner.id, f.org.id, { label: "Doug" });
+  if (!options.meta) {
+    const secret = gateway.last("connect")?.webhookUrl.split("/").at(-1) as string;
+    await handleWhatsAppEvent(whatsapp, secret, {
+      event: "Connected",
+      data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Doug" },
+      instanceId: "instance-1",
+    });
+  }
   const [chat] = await f.db
     .insert(schema.whatsappChats)
     .values({ orgId: f.org.id, accountId: account.id, jid: GROUP, name: "Rony Demandas", group: true })
@@ -172,6 +184,20 @@ describe("review rounds", () => {
     const after = await getVideoReview(w.d, f.owner.id, f.org.id, review.id);
     expect(after.rounds[0]).toMatchObject({ answeredVersion: 2 });
     expect(after.round?.answeredVersion).toBe(2);
+  });
+
+  test("a number of Meta's Cloud API tells the editor on a server with no gateway", async () => {
+    f = await setup({ rightHand: true });
+    const w = await world({ meta: true });
+    await setReviewWhatsApp(f.db, f.owner.id, f.org.id, w.editor.id, { accountId: w.account.id, chatId: w.chat.id });
+    const v1 = await w.upload("v1.mp4");
+    const { review } = await submitEditorVideo(w.d, w.editor.id, f.org.id, w.task.id, { artifactId: v1.id });
+    await decideVideoReview(w.d, f.owner.id, f.org.id, review.id, { decision: "changes", message: "mais curto" });
+    const [job] = await roundJobs();
+    await notifyRound(w.d, String(job?.payload.roundId), { finalAttempt: false });
+    expect(w.gateway.last("send")?.to).toBe(GROUP);
+    const log = (await getVideoReview(w.d, f.owner.id, f.org.id, review.id)).rounds;
+    expect(log[0]?.notified).toMatchObject({ whatsapp: { chat: "Rony Demandas" } });
   });
 
   test("no conversation set: the round is kept, nothing goes out", async () => {

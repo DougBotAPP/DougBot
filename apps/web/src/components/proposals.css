@@ -73,3 +73,13 @@
 .rh-cards > .rq {
   margin: 0;
 }
+
+/*
+ * "Aplicar todos" and "Descartar todos" over a settings card of several rows: the cards' own width, wrapping on a phone
+ * instead of running past it. The conversation's rhythm spaces it from the cards under it.
+ */
+.rh-batch {
+  max-width: var(--msg-card-w);
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}

@@ -141,9 +141,9 @@ describe("estimate", () => {
   });
 
   test("the limits an agent may choose: those under the model's window; the smaller one wins", () => {
-    expect(contextLimitsFor(1_048_576)).toEqual([200_000, 400_000, 1_000_000]);
-    expect(contextLimitsFor(400_000)).toEqual([200_000, 400_000]);
-    expect(contextLimitsFor(128_000)).toEqual([]);
+    expect(contextLimitsFor(1_048_576)).toEqual([128_000, 200_000, 400_000, 1_000_000]);
+    expect(contextLimitsFor(400_000)).toEqual([128_000, 200_000, 400_000]);
+    expect(contextLimitsFor(100_000)).toEqual([]);
     expect([isContextLimit(400_000), isContextLimit(300_000), isContextLimit("400000")]).toEqual([true, false, false]);
     expect([contextWindowWithin(1_000_000, 400_000), contextWindowWithin(200_000, 400_000)]).toEqual([
       400_000, 200_000,

@@ -3,6 +3,9 @@
     "failed": "Eso no funcionó. Inténtalo de nuevo.",
     "send": "Enviar"
   },
+  "agentMail": {
+    "drafts": "Borradores"
+  },
   "carplay": {
     "state": {
       "connecting": "Llamando",

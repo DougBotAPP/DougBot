@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
+import { publishDelivery } from "./delivery";
 import { type DeviceTarget, firstNames, targetMachineId, targetName, targetRule } from "./device-resolve";
 import type { MachinePhoneRow } from "./devices";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -10,7 +11,7 @@ import { insertMessage, messageView } from "./messages";
 import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
-import { resumeRunWithResult, type StoredTranscript } from "./run-resume";
+import { deliverNoticeToRun, resumeRunWithResult, type StoredTranscript } from "./run-resume";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { personCardPlace } from "./works";
 
@@ -377,7 +378,13 @@ export function deviceWaitHooks(deps: DeviceWaitDeps) {
   };
 }
 
-/** The owner answered an access request: the run that waited on it goes on, told the answer. */
+/**
+ * The owner answered a request to use their device. The agent goes on either way: a run waiting on that device for
+ * the same person (`wait_for_device`, the run that asked or a later one of the same agent, since an open request is
+ * shared, `askDeviceOwner`) reads the answer as its wait's result; when none waits (the agent told the person and
+ * ended its turn, as the refusal allows), the run that asked hears it as a notice in its conversation and goes on
+ * there. Before, an answer with nothing waiting woke nobody: the person had to @mention the agent again.
+ */
 export async function afterDeviceAccessDecided(
   deps: DeviceWaitDeps,
   orgId: string,
@@ -386,21 +393,52 @@ export async function afterDeviceAccessDecided(
     runId: string | null;
     machineId: string | null;
     phoneId: string | null;
+    agentId?: string | null;
+    requesterUserId?: string;
+    device?: string;
   },
   ownerName: string,
 ) {
   if (!decided.runId) return false;
+  const said = (name: string) =>
+    decided.status === "denied"
+      ? `${ownerName} said no to ${name}. Tell the person and use another device.`
+      : `${ownerName} allowed you to use ${name}${decided.status === "once" ? " for this work" : ""}. Carry on with the work there.`;
+  const waits = await openDeviceWaits(
+    deps.db,
+    orgId,
+    decided.machineId ? { machineId: decided.machineId } : { runId: decided.runId },
+  );
   let any = false;
-  for (const w of await openDeviceWaits(deps.db, orgId, { runId: decided.runId })) {
+  for (const w of waits) {
     if (w.machineId !== decided.machineId || w.phoneId !== decided.phoneId) continue;
+    if (w.run.id !== decided.runId) {
+      if (!decided.agentId || w.run.agentId !== decided.agentId) continue;
+      const found = await cardOf(deps.db, w.run, w.waitId);
+      if (!found || found.card.requesterUserId !== decided.requesterUserId) continue;
+    }
     any =
       (await endWait(deps, w, decided.status === "denied" ? "denied" : "allowed", (card) =>
-        decided.status === "denied"
-          ? `${ownerName} said no to ${nameOf(card)}. Tell the person and use another device.`
-          : `${ownerName} allowed you to use ${nameOf(card)}${decided.status === "once" ? " for this work" : ""}. Carry on with the work there.`,
+        said(card?.device.name ?? decided.device ?? "the device"),
       )) || any;
   }
-  return any;
+  if (any) return true;
+  const [run] = await deps.db
+    .select()
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, decided.runId)));
+  if (!run) return false;
+  const device = decided.device ?? "the device";
+  const delivered = await deps.db.transaction((tx) =>
+    deliverNoticeToRun(tx, run, {
+      kind: "wait_result",
+      text: `${said(device)}${decided.status === "denied" ? "" : " If you need a folder there, ask for it with request_folder_access."}`,
+      from: `${ownerName}, the owner of ${device}`,
+      refs: { runId: run.id },
+    }),
+  );
+  await publishDelivery(deps.pubsub, delivered).catch(() => {});
+  return true;
 }
 
 /** A computer left the workspace with its owner: runs waiting on it, or on a phone it reaches, stop waiting. */

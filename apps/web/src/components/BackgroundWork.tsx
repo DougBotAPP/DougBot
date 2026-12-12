@@ -354,6 +354,67 @@ function ActiveWorkStripRow({
   );
 }
 
+/**
+ * Calm chat's working line names the task it is on (ADR 0121 addendum 2026-12-11): "Trabalhando em Subir a versão ·
+ * 6 min", the task's #N and Parar, beside the dots under the last message. No message says it moved: the conversation's
+ * tabs are where another ask goes. After the person wrote while it works, a new ask waits its turn here, or opens a tab
+ * of its own (`onNewTab`, where the conversation has tabs).
+ */
+export function CalmWorkTask({ work }: { work: WorkView }) {
+  const { t, stop, ctx } = useWorkActions(work);
+  const openTask = useOpenTask(work);
+  // The technical view's reading of the same work, for its clock, task and stop.
+  const view = workChatLine(t, work, { ...ctx, calm: false });
+  const title = work.title.trim();
+  // The title bold wherever the language puts it.
+  const [before = "", after = ""] = t("work.chat.doingTitled", { title: "\u0000" }).split("\u0000");
+  return (
+    <span className="calm-work">
+      <span className="calm-work__text">
+        {title ? (
+          <>
+            {before}
+            <strong>{title}</strong>
+            {after}
+          </>
+        ) : (
+          t("work.chat.doing")
+        )}
+        {view.meta ? <span className="calm-work__meta"> · {view.meta}</span> : null}
+      </span>
+      {view.task && (
+        <button type="button" className="work-chat-line__act" aria-label={view.task.ariaLabel} onClick={openTask}>
+          {view.task.label}
+        </button>
+      )}
+      {view.stop && (
+        <button
+          type="button"
+          className="work-chat-line__act work-chat-line__act--danger"
+          disabled={stop.isPending}
+          onClick={() => stop.mutate(view.stop?.runId as string)}
+        >
+          {t("work.stop")}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** After the person wrote while it works: a new ask waits its turn, or opens a tab of its own. */
+export function CalmWorkAsk({ onNewTab }: { onNewTab: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <span className="calm-work calm-work--ask">
+      <span className="calm-work__text">{t("work.chat.askAfter")}</span>
+      <button type="button" className="work-chat-line__act work-chat-line__act--primary" onClick={onNewTab}>
+        <Icon name="plus" size={14} />
+        {t("work.chat.newTab")}
+      </button>
+    </span>
+  );
+}
+
 /** The agent's plan in the card: ✓ done, the ring on the step it is on, an empty circle for what's next. */
 export function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
   return (

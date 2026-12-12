@@ -580,6 +580,8 @@
     "opencodeDesc": "OpenCodeの無料モデルまたはあなたのキーで、許可されたフォルダ内のコードを書いたり変更したりします。",
     "grokName": "Grok Build",
     "grokDesc": "あなたのGrokアカウントで、許可されたフォルダ内のコードを書いたり変更したりします。",
+    "devinName": "Devin CLI",
+    "devinDesc": "あなたのDevinアカウントで、許可されたフォルダ内のコードを書いたり変更したりします。",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "あなたのGeminiアカウントで、許可されたフォルダ内のコードを書いたり変更したりします。",
     "found": "見つかりました",

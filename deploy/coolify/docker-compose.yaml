@@ -5,7 +5,9 @@
 # logo: svgs/dougbot.svg
 # port: 3000
 #
-# DougBot on Coolify: the app and Postgres with pgvector, and nothing else.
+# DougBot on Coolify: the app, Postgres with pgvector, and the services every Docker install runs
+# (the repository's docker-compose.yml): the WhatsApp gateway and the meeting bot, on with nothing
+# to set, their keys falling back to the database password.
 #
 # The metadata above is what a Coolify one-click template needs, so this file can be copied
 # into coollabsio/coolify as templates/compose/dougbot.yaml (SELF_HOSTING.md and the
@@ -58,6 +60,15 @@ services:
       - AGENTES_SECRET=${SERVICE_HEX_64_AGENTESSECRET}
       - FILES_DIR=/data/files
       - DOUG_COMPOSE_SERVICE=agentes
+      # The WhatsApp gateway and the meeting bot below and the image's own page reader, on as in every
+      # Docker install (docs/adr/doug-0001-whatsapp-numbers.md, docs/adr/doug-0126-meeting-bot.md and
+      # docs/adr/doug-0113-firecrawl-local.md, addenda 2026-12-10). A variable set in Coolify wins.
+      - FIRECRAWL_LOCAL=${FIRECRAWL_LOCAL:-on}
+      - WHATSAPP_GATEWAY_URL=${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}
+      - WHATSAPP_GATEWAY_KEY=${WHATSAPP_GATEWAY_KEY:-${SERVICE_PASSWORD_POSTGRES}}
+      - WHATSAPP_HOOK_URL=http://agentes:3000
+      - MEETING_BRIDGE_URL=http://meeting-egress:8090
+      - MEETING_BRIDGE_KEY=${MEETING_BRIDGE_KEY:-${SERVICE_PASSWORD_POSTGRES}}
     volumes:
       - files:/data/files
     # No ports: the Coolify proxy reaches this container on the resource's network. Publishing
@@ -84,6 +95,117 @@ services:
     mem_limit: ${AGENTES_MEMORY:-8g}
     memswap_limit: ${AGENTES_MEMORY:-8g}
 
+  whatsapp-db:
+    # The WhatsApp gateway's two databases, beside the app's on the same Postgres: made once, left alone after.
+    image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+    environment:
+      - PGHOST=postgres
+      - PGUSER=agentes
+      - PGPASSWORD=${SERVICE_PASSWORD_POSTGRES}
+      - PGDATABASE=agentes
+    entrypoint:
+      - sh
+      - -c
+      - |
+        for name in evogo_auth evogo_users; do
+          psql -d "$${PGDATABASE}" -tAc "select 1 from pg_database where datname = '$$name'" | grep -q 1 || createdb "$$name"
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    # A one-shot: Coolify would otherwise wait for it to be healthy.
+    exclude_from_hc: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  whatsapp:
+    # WhatsApp numbers in the app: Evolution Go (Apache-2.0) keeps each number's WhatsApp Web session and
+    # posts its events to the app, which stores the conversations. No port and no domain: only the app reaches it.
+    image: ${WHATSAPP_GATEWAY_IMAGE:-ghcr.io/dougbotapp/whatsapp:latest}
+    environment:
+      - SERVER_PORT=8080
+      - GLOBAL_API_KEY=${WHATSAPP_GATEWAY_KEY:-${SERVICE_PASSWORD_POSTGRES}}
+      - POSTGRES_AUTH_DB=postgresql://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/evogo_auth?sslmode=disable
+      - POSTGRES_USERS_DB=postgresql://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/evogo_users?sslmode=disable
+      - DATABASE_SAVE_MESSAGES=false
+      - WEBHOOK_FILES=false
+      - EVENT_IGNORE_STATUS=true
+      - CONNECT_ON_STARTUP=true
+      - OS_NAME=${WHATSAPP_DEVICE_NAME:-DougBot}
+      - CLIENT_NAME=evolution
+      - LOGTYPE=console
+      - WADEBUG=INFO
+    volumes:
+      - whatsapp-data:/app/dbdata
+    depends_on:
+      whatsapp-db:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: ${WHATSAPP_MEMORY:-1g}
+    memswap_limit: ${WHATSAPP_MEMORY:-1g}
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  meeting-egress:
+    # Egress proxy and control gateway of the meeting bot (docs/adr/doug-0126-meeting-bot.md): the app reaches
+    # it on the resource's network, and it reaches meeting-bot on meeting-media.
+    image: ${DOUGBOT_MEETING_EGRESS_IMAGE:-ghcr.io/dougbotapp/meeting-egress:latest}
+    environment:
+      - MEETING_BRIDGE_KEY=${MEETING_BRIDGE_KEY:-${SERVICE_PASSWORD_POSTGRES}}
+      - MEETING_BOT_URL=http://meeting-bot:8092
+      - MEETING_EGRESS_PORTS=${MEETING_EGRESS_PORTS:-80,443}
+      - CONTROL_PORT=8090
+      - PROXY_PORT=8091
+    networks: [default, meeting-media]
+    restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  meeting-bot:
+    # The listen-only browser for Google Meet and Microsoft Teams (docs/adr/doug-0126-meeting-bot.md), on the
+    # internal meeting-media network alone: it reaches the internet only through meeting-egress's proxy and
+    # holds no key. Coolify also joins every service to the resource's own network; leave "Connect To
+    # Predefined Network" off so it joins nothing more.
+    image: ${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}
+    environment:
+      - PORT=8092
+      - MEETING_EGRESS_PROXY_URL=http://meeting-egress:8091
+      - MEETING_WORKER_ID=${MEETING_WORKER_ID:-meeting-bot-1}
+    networks: [meeting-media]
+    shm_size: 512m
+    cpus: ${MEETING_BOT_CPUS:-2}
+    mem_limit: ${MEETING_BOT_MEMORY:-2g}
+    memswap_limit: ${MEETING_BOT_MEMORY:-2g}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+      - /run/pulse:size=32m
+
+networks:
+  meeting-media:
+    internal: true
+
 volumes:
   pgdata:
   files:
+  whatsapp-data:

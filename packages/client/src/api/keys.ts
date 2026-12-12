@@ -118,6 +118,8 @@ export const keys = {
   aiAccounts: (orgId: string) => ["org", orgId, "ai-accounts"] as const,
   /** Under `aiAccounts`: whatever refreshes the accounts refreshes their limits' alerts too. */
   aiLimits: (orgId: string) => ["org", orgId, "ai-accounts", "limits"] as const,
+  /** Under `aiAccounts`: surgical AI plans cockpit view. */
+  aiCockpit: (orgId: string) => ["org", orgId, "ai-accounts", "cockpit"] as const,
   accountLogin: (orgId: string, machineId: string, loginId: string) =>
     ["org", orgId, "machine", machineId, "account-login", loginId] as const,
   agentChannels: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "channels"] as const,
@@ -303,6 +305,18 @@ export const keys = {
   teamAgenda: (orgId: string, from: string, days: number) => ["org", orgId, "issues", "agenda", from, days] as const,
   taskManager: (orgId: string) => ["org", orgId, "task-manager"] as const,
   taskSteps: (orgId: string, runId: string) => ["org", orgId, "task-manager", "steps", runId] as const,
+  /** What a conversation used; a thread's sits under its channel's, so one invalidation refreshes both. */
+  conversationUsage: (orgId: string, channelId: string, threadId?: string | null) =>
+    ["org", orgId, "usage-conversation", channelId, threadId ?? "main"] as const,
+  /** Usage run by run in a period, and one run's steps. */
+  runsUsage: (orgId: string, query: object) => ["org", orgId, "usage-runs", query] as const,
+  runUsage: (orgId: string, runId: string) => ["org", orgId, "usage-runs", "run", runId] as const,
+  /** Each bot in a conversation and its use over the last seven days. */
+  botsUsage: (orgId: string, channelId: string) => ["org", orgId, "usage-bots", channelId] as const,
+  /** Each sidebar section's use today. */
+  sectionUsage: (orgId: string) => ["org", orgId, "usage-sections"] as const,
+  /** The lab sidebar's sections, by the signature of their keys and channels. */
+  sidebarUsage: (orgId: string, signature: string) => ["org", orgId, "usage-sidebar", signature] as const,
   reminders: (orgId: string) => ["org", orgId, "reminders"] as const,
   /** Every mailbox read (prefix). */
   mail: (orgId: string) => ["org", orgId, "mail"] as const,

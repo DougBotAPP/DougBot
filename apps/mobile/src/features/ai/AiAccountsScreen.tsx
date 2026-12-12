@@ -19,6 +19,7 @@ import {
   offersSignInAgain,
   onSeveralComputers,
   ownSignIns,
+  stuckAtLimit,
 } from "@dougbot/client/lib/ai-accounts";
 import { accountCards, accountCardTitle } from "@dougbot/client/lib/ai-panel";
 import { mayPickModel } from "@dougbot/client/lib/brain-picker";
@@ -166,6 +167,14 @@ export function AiAccountsScreen() {
         },
       ],
     );
+  // Read as at its limit while signed in: its owner asks it again without signing in again (ADR doug-0003, addendum
+  // 2026-12-11); what it finds comes back as `machine.updated`.
+  const recheck = (a: Account) =>
+    api.machines.recheckAccount(orgId, a.id).then(() => {
+      successHaptic();
+      toast({ title: t("aiAccounts.page.rechecked", { label: a.label }), icon: "check" });
+      refetch();
+    }, failed);
   const actions = (a: Account) => {
     const plan = planOf(a.provider);
     const out = offersSignInAgain(a);
@@ -189,6 +198,7 @@ export function AiAccountsScreen() {
           ? [{ label: t("aiAccounts.page.useAll"), onPress: () => openKeyForAll(a.machineId, a.id) }]
           : []),
         ...(Platform.OS === "ios" ? [{ label: t("aiAccounts.page.rename"), onPress: () => rename(a) }] : []),
+        ...(a.mine && stuckAtLimit(a) ? [{ label: t("aiAccounts.page.recheck"), onPress: () => void recheck(a) }] : []),
         ...(out || plan
           ? [
               {

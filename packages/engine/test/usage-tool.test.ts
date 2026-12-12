@@ -1,12 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import type { PlanUsage } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import {
   agentPlanUsage,
+  agentTokenTotals,
   createAgent,
   createAgentRuns,
   createUsageToolSource,
   insertMessage,
+  RIGHT_HAND,
   recordPlanUsage,
   type ToolContext,
   USAGE_TOOL,
@@ -64,8 +66,8 @@ async function check(ctx: ToolContext) {
 }
 
 /** Dev thinks with Ana's "Pessoal" Claude Max; Atlas used it too this month. */
-async function onPlan() {
-  f = await setup({ toolSources: [createUsageToolSource()] });
+async function onPlan(opts: { rightHand?: boolean } = {}) {
+  f = await setup({ toolSources: [createUsageToolSource()], ...opts });
   const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     name: "MacBook",
     exec: true,
@@ -132,7 +134,7 @@ test("on a plan: its windows tightest first with its own part and renewal, its t
   );
   expect(text).toContain(`Week: 30% used, resets `);
   expect(text).toContain(`Your part: about ${part("seven_day")}%.`);
-  expect(text).toContain("Tokens this month (UTC): 22,000 (all on plans).");
+  expect(text).toContain("- This month: 20,000 fresh input and 2,000 output, 22,000 together (all on plans);");
   // The result stays in the run, which the agent's owner reads without `view_usage`.
   expect(text).not.toMatch(money);
   // On a plan with no API use this month: no budget line.
@@ -146,7 +148,7 @@ test("on a plan: a member and a routine's run see the same limits and tokens, ne
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   const member = await check(await runFor(f.agent.id, bia.id));
   expect(member).toContain("- 5 hours: 60% used, resets ");
-  expect(member).toContain("Tokens this month (UTC): 22,000 (all on plans).");
+  expect(member).toContain("- This month: 20,000 fresh input and 2,000 output, 22,000 together (all on plans);");
   expect(member).not.toMatch(money);
 
   // A routine's run reads too (it only looks), with nobody behind it.
@@ -199,7 +201,7 @@ test("on the API: how much of its budget it used, for an admin and a member alik
   const admin = await check(await runFor(f.agent.id, f.owner.id));
   expect(admin).toContain("You think through the API");
   expect(admin).toContain("API budget this month: 4% used. It resets ");
-  expect(admin).toContain("Tokens this month (UTC): 1,000 (all through the API).");
+  expect(admin).toContain("- This month: 1,000 fresh input and 0 output, 1,000 together (all through the API);");
   expect(admin).not.toMatch(/Atlas|9,000/);
   expect(admin).not.toMatch(money);
 
@@ -222,4 +224,52 @@ test("every agent has it, with no grant: before any tool group is loaded, find_t
   expect(text).not.toContain("request_permission");
   const routine = await f.tools?.list(await runFor(f.agent.id, f.owner.id, true));
   expect(routine?.map((t) => t.name)).toContain(USAGE_TOOL);
+});
+
+test("the right hand on a person's own plan: that plan, never 'through the API'", async () => {
+  await onPlan({ rightHand: true });
+  const [doug] = await f.db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+  if (!doug) throw new Error("no right hand");
+  expect(doug.brain).toBe("model");
+  await f.db.insert(schema.rightHandBrains).values({
+    orgId: f.org.id,
+    userId: f.owner.id,
+    brain: "claude_code",
+    brainAccountId: PESSOAL,
+  });
+
+  const text = await check(await runFor(doug.id, f.owner.id));
+  expect(text).toContain('You think with Claude plan "Pessoal" (Max)');
+  expect(text).not.toContain("through the API (a key");
+  expect(text).not.toContain("API budget");
+});
+
+test("its tokens are the usage caps' and team_usage's: the calls that routed or judged its work count too", async () => {
+  f = await setup({ toolSources: [createUsageToolSource()] });
+  const row = (kind: "agent" | "router", inputTokens: number, outputTokens: number) =>
+    f.db.insert(schema.usageRecords).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind,
+      provider: "anthropic",
+      model: "claude-haiku-5-5",
+      requestedModel: "claude-haiku-5-5",
+      inputTokens,
+      outputTokens,
+      cacheReadTokens: 7_000,
+      costNanoUsd: 1_000,
+    });
+  await row("agent", 3_000, 500);
+  await row("router", 1_200, 100);
+
+  const mine = await check(await runFor(f.agent.id, f.owner.id));
+  expect(mine).toContain(
+    "- This month: 4,200 fresh input and 600 output, 4,800 together (all through the API); besides, 14,000 read from the prompt cache",
+  );
+  // The same count team_usage lists.
+  const [team] = await agentTokenTotals(f.db, f.org.id, { agentId: f.agent.id }, new Date());
+  expect([team?.month.input, team?.month.output]).toEqual([4_200, 600]);
 });

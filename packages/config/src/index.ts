@@ -97,6 +97,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (raw.WALLET_RELAY_URL === undefined && config.NODE_ENV !== "production") config.WALLET_RELAY_URL = "off";
   // The same for the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md): a test reads no catalog off the internet.
   if (raw.MARKETPLACE_FEED_URL === undefined && config.NODE_ENV !== "production") config.MARKETPLACE_FEED_URL = "off";
+  // And for agents' mailboxes through DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11).
+  if (raw.AGENT_MAIL_RELAY_URL === undefined && config.NODE_ENV !== "production") config.AGENT_MAIL_RELAY_URL = "off";
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",
@@ -207,6 +209,34 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     config.PRIVACY_URL ??= `${site.origin}/privacidade`;
   }
   return config;
+}
+
+/**
+ * How this server gives agents their own mailboxes (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11):
+ * `direct` with a domain and its Worker's secret of its own, which always win; else `relay` through DougBot's mail
+ * relay, unless it is turned off or is this server itself; else `off`.
+ */
+export function agentMailModeOf(
+  config: Pick<Config, "AGENT_MAIL_DOMAIN" | "AGENT_MAIL_SECRET" | "AGENT_MAIL_RELAY_URL" | "PUBLIC_URL">,
+): "direct" | "relay" | "off" {
+  if (config.AGENT_MAIL_DOMAIN && config.AGENT_MAIL_SECRET) return "direct";
+  if (config.AGENT_MAIL_RELAY_URL === "off") return "off";
+  try {
+    return new URL(config.AGENT_MAIL_RELAY_URL).host !== new URL(config.PUBLIC_URL).host ? "relay" : "off";
+  } catch {
+    return "off";
+  }
+}
+
+/**
+ * Whether this server runs DougBot's mail relay for other installations: it needs a domain and a Worker of its own;
+ * `auto` serves it where the wallet relay is served too, so DougBot's own site serves it with no setting of its own.
+ */
+export function agentMailRelayServing(
+  config: Pick<Config, "AGENT_MAIL_RELAY_SERVE" | "AGENT_MAIL_DOMAIN" | "AGENT_MAIL_SECRET" | "WALLET_RELAY_SERVE">,
+): boolean {
+  if (config.AGENT_MAIL_RELAY_SERVE === "off" || !config.AGENT_MAIL_DOMAIN || !config.AGENT_MAIL_SECRET) return false;
+  return config.AGENT_MAIL_RELAY_SERVE === "on" || config.WALLET_RELAY_SERVE === "on";
 }
 
 /** Returns a copy of the config safe to log: secret values are masked. */

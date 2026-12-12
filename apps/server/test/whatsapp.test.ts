@@ -57,9 +57,9 @@ const hello = event("Message", {
 });
 
 describe("WhatsApp over HTTP", () => {
-  test("without a gateway the list says off and connecting is a 404", async () => {
+  test("without a gateway WhatsApp stays on for Meta's Cloud API, and connecting by QR code is a 404", async () => {
     const { api } = await start(null);
-    expect(await (await api("")).json()).toEqual({ on: false, manage: true, accounts: [] });
+    expect(await (await api("")).json()).toEqual({ on: true, qr: false, manage: true, accounts: [] });
     expect((await api("/accounts", { json: { label: "Comercial" } })).status).toBe(404);
   });
 
@@ -142,7 +142,7 @@ describe("WhatsApp over HTTP", () => {
 
     const member = await joinByInvitation(t, owner, orgId, "clara@example.com");
     const hers = await member(`/api/app/organizations/${orgId}/whatsapp`);
-    expect(await hers.json()).toEqual({ on: true, manage: false, accounts: [] });
+    expect(await hers.json()).toEqual({ on: true, qr: true, manage: false, accounts: [] });
     expect((await member(`/api/app/organizations/${orgId}/whatsapp/accounts/${account.id}/chats`)).status).toBe(404);
     expect((await member(`/api/app/organizations/${orgId}/whatsapp/accounts`, { json: { label: "X" } })).status).toBe(
       403,

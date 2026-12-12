@@ -76,6 +76,7 @@ export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () =
       description={rightHand ? t("rightHand.settings.workspaceHelp", g) : agent.role || undefined}
       closeLabel={t("common.close")}
       width={520}
+      className="change-ai"
     >
       {!may ? (
         <>

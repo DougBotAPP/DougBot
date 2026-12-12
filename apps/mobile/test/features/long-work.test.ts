@@ -188,7 +188,7 @@ describe("the line under 'Vou cuidar disso' (phone and web share it)", () => {
       "Ainda trabalhando nisso (22 min). Agora: programando.",
     );
     expect(serverBody(t, "fallback", { bodyCode: "work_auto_moved", bodyParams: { minutes: "10" } })).toBe(
-      "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui. O próximo update deve sair em ~10 min.",
+      "Trabalhando nisso. Te aviso aqui quando terminar.",
     );
     const en = await translator("en");
     expect(serverBody(en, "x", { bodyCode: "work_auto_update", bodyParams: { minutes: "22" } })).toBe(

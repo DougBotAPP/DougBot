@@ -53,6 +53,8 @@ export const WALLET_MARK: Readonly<Record<WalletServiceId | "other", IconName>> 
   "web-search": "search",
   "web-scrape": "doc",
   places: "pin",
+  "gemini-live": "waveform",
+  "phone-call": "phone",
   other: "more",
 };
 

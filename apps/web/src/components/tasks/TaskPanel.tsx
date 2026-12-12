@@ -22,6 +22,7 @@ import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
 import { colorOf } from "@/components/Sky";
 import { TaskStepsBlock } from "@/components/ToolCalls";
+import { TaskUsage } from "@/components/UsageLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
 import { inlineWords } from "@/lib/markdown";
@@ -120,6 +121,7 @@ export function TaskPanel({
     [t("taskManager.columns.time"), task ? taskTime(t, task, now) : took !== null ? formatDuration(t, took) : "—"],
     [t("taskManager.columns.using"), using],
   ];
+  if (source.usage) facts.push([t("peopleUsage.view.usage"), <TaskUsage key="usage" usage={source.usage} />]);
   const hasSteps = steps.data?.steps.some((s) => s.kind === "tool_call") ?? false;
 
   return (

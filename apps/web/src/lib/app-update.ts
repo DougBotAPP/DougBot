@@ -1,3 +1,4 @@
+import { BRAND_SITE, DOWNLOAD_URL } from "@dougbot/i18n/docs";
 import { useSyncExternalStore } from "react";
 import { inDesktopApp, thisMac } from "./desktop-env";
 
@@ -13,7 +14,8 @@ export type AppUpdateStage =
   | { kind: "offer" }
   | { kind: "downloading"; got: number; total: number | null }
   | { kind: "reopening" }
-  | { kind: "failed" };
+  /** `offline`: the download didn't reach the internet, and the card says so; anything else is said as such. */
+  | { kind: "failed"; offline: boolean };
 
 export interface AppUpdateCard {
   version: string;
@@ -37,6 +39,31 @@ export function noteLines(notes: string): string[] {
     .map((line) => line.replace(/^\s*[-*•]\s*/, "").trim())
     .filter((line) => line.length > 0 && !line.startsWith("#"))
     .slice(0, NOTES_SHOWN);
+}
+
+const OFFLINE = /ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_NAME_NOT_RESOLVED|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|offline/i;
+
+/**
+ * Whether a failed install failed for want of the internet: only then does the card ask to check it. Any other cause
+ * (the feed refused a file, the installer failed) is said without blaming the person's connection.
+ */
+export function isOfflineError(error: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  const text = typeof error === "string" ? error : error instanceof Error ? error.message : String(error ?? "");
+  return OFFLINE.test(text);
+}
+
+/**
+ * Where a failed install's "Baixar do site" leads: on a Mac the newest installer itself, from DougBot's site (whatever
+ * server this page is), elsewhere the download page. An app whose own updater is broken (the Electron builds before
+ * `updater.ts` loaded `electron-updater` with `require`: every install failed at once) gets out this way, one click.
+ */
+export function appDownloadUrl(
+  userAgent: string = typeof navigator === "undefined" ? "" : navigator.userAgent,
+): string {
+  return /Macintosh|Mac OS X/.test(userAgent)
+    ? `${BRAND_SITE}/api/desktop/download/latest?target=darwin`
+    : DOWNLOAD_URL;
 }
 
 /** The progress line's numbers: a percent when the size is known, else the megabytes so far. */
@@ -116,7 +143,7 @@ export function createAppUpdateStore(now: () => number = Date.now) {
         if (installing) setStage({ kind: "reopening" });
         else put(null);
       } catch (error) {
-        setStage(error === "cancelled" ? { kind: "offer" } : { kind: "failed" });
+        setStage(error === "cancelled" ? { kind: "offer" } : { kind: "failed", offline: isOfflineError(error) });
       }
     },
     /** "Depois": away for a day, then back. */

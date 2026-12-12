@@ -7,6 +7,7 @@ import {
   type BrainSpeed,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  DEVIN_PROTOCOL,
   GROK_PROTOCOL,
   isBrainEffort,
   isBrainSpeed,
@@ -17,7 +18,21 @@ import {
   type PlanUsage,
   type PubSub,
 } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
+import {
+  type AgentBrainChain,
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type MachineAccountRole,
+  ne,
+  schema,
+  sql,
+} from "@dougbot/db";
 import {
   AUTO_MODEL,
   type ContextLimit,
@@ -33,6 +48,7 @@ import {
   ANTIGRAVITY_MODELS,
   antigravityBaseModel,
   claudeCodeModel,
+  DEVIN_CLI_MODELS,
   GROK_BUILD_MODELS,
   isPlanModelId,
   OPENCODE_FREE_MODELS,
@@ -42,6 +58,15 @@ import {
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
+import {
+  accountRoleOf,
+  isMachineAccountRole,
+  normalizeAccountPolicy,
+  normalizeAgentBrainChain,
+  type RoutineBrainSetting,
+  readAgentBrainChain,
+  routineBrainOf,
+} from "./account-policy";
 import { type Agent, getAgent, rememberAgentSetup, setupOfAgent } from "./agents";
 import {
   type AgentAudience,
@@ -56,6 +81,20 @@ import {
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
+  AGENT_FALLBACKS_MAX,
+  type AgentFallbackMode,
+  type AgentFallbackSlot,
+  effectiveFallbackMode,
+  type FallbackSlotKind,
+  isAgentFallbackMode,
+  isFallbackSlotKind,
+  isProviderId,
+  loadAgentFallbacks,
+  loadAgentFallbacksBatch,
+  primarySlotKey,
+  slotKey,
+} from "./brains/fallback-chain";
+import {
   BRAIN_KINDS,
   BRAIN_NAMES,
   type BrainKind,
@@ -64,7 +103,8 @@ import {
   isComputerBrain,
 } from "./brains/types";
 import { caches } from "./cache";
-import { defaultCredentials, providerKeyOf } from "./credentials";
+import { defaultCredentials, modelInfoFor, providerKeyOf, usableCredentialRow } from "./credentials";
+import { loadEndpointModels } from "./endpoints";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   defaultAccountLabel,
@@ -193,6 +233,14 @@ export const grokModels = (listed: readonly { id: string; label?: string }[] = [
     ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
   }));
 
+/** The Devin CLI's models (ADR doug-0170): what its accounts listed on the agent's computer, else `DEVIN_CLI_MODELS`. */
+export const devinModels = (listed: readonly { id: string; label?: string }[] = []): BrainModelOption[] =>
+  (listed.length ? listed : DEVIN_CLI_MODELS).map((m) => ({
+    value: m.id,
+    label: m.label || m.id,
+    ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
+  }));
+
 /**
  * The Antigravity CLI's models (ADR 0143): what it listed on the agent's computer (`agy models`), else
  * `ANTIGRAVITY_MODELS`. A slug is a model at one thinking level (`gemini-4-argon-high`): its catalog model is the base.
@@ -243,12 +291,20 @@ function modelChoices(kind: BrainKind, machine?: { executors?: schema.MachineExe
   if (kind === "opencode") return opencodeModels(machine?.executors?.opencode?.models);
   if (kind === "grok") return grokModels(machine?.executors?.grok?.models);
   if (kind === "antigravity") return antigravityModels(machine?.executors?.antigravity?.models);
+  if (kind === "devin") return devinModels(machine?.executors?.devin?.models);
   return [];
 }
 
-/** What a computer brain runs with when nobody chose a model (Cursor, OpenCode, Grok, Antigravity: its CLI's own default, null). */
+/** What a computer brain runs with when nobody chose a model (Cursor, OpenCode, Grok, Antigravity, Devin: its CLI's own default, null). */
 export function defaultBrainModel(kind: BrainKind): string | null {
-  if (kind === "model" || kind === "cursor" || kind === "opencode" || kind === "grok" || kind === "antigravity")
+  if (
+    kind === "model" ||
+    kind === "cursor" ||
+    kind === "opencode" ||
+    kind === "grok" ||
+    kind === "antigravity" ||
+    kind === "devin"
+  )
     return null;
   const options = brainModelOptions(kind);
   return (options.find((o) => o.recommended) ?? options[0])?.value ?? (kind === "codex" ? "gpt-6.2-sol" : "sonnet");
@@ -334,6 +390,7 @@ type MachineLike = Parameters<typeof machineExecutors>[0] & {
       opencode?: boolean;
       grok?: boolean;
       antigravity?: boolean;
+      devin?: boolean;
     };
   } | null;
 } & Parameters<typeof machineOnline>[0];
@@ -384,6 +441,7 @@ export function brainOptions(machine: MachineLike | null): BrainOption[] {
     cliOption(machine, "opencode"),
     cliOption(machine, "grok"),
     cliOption(machine, "antigravity"),
+    cliOption(machine, "devin"),
   ];
 }
 
@@ -391,7 +449,10 @@ export function brainOptions(machine: MachineLike | null): BrainOption[] {
  * Cursor (ADR 0114, runner protocol 36) or OpenCode (ADR 0132, protocol 39): the runner's protocol, its switch (or
  * Codex's on a runner before it) and its CLI found there.
  */
-function cliOption(machine: MachineLike | null, kind: "cursor" | "opencode" | "grok" | "antigravity"): BrainOption {
+function cliOption(
+  machine: MachineLike | null,
+  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin",
+): BrainOption {
   const tools = machine?.access?.tools;
   let reason: BrainUnavailable | undefined;
   if (!machine) reason = "no_computer";
@@ -403,6 +464,7 @@ function cliOption(machine: MachineLike | null, kind: "cursor" | "opencode" | "g
       opencode: OPENCODE_PROTOCOL,
       grok: GROK_PROTOCOL,
       antigravity: ANTIGRAVITY_PROTOCOL,
+      devin: DEVIN_PROTOCOL,
     }[kind]
   )
     reason = "runner_old";
@@ -453,6 +515,36 @@ export interface RightHandWorkspaceAi {
   key?: { provider: string; label: string } | null;
 }
 
+export {
+  AGENT_FALLBACK_MODES,
+  AGENT_FALLBACKS_MAX,
+  type AgentFallbackInput,
+  type AgentFallbackMode,
+  type AgentFallbackSlot,
+  effectiveFallbackMode,
+  FALLBACK_SLOT_KINDS,
+  type FallbackSlotKind,
+  isAgentFallbackMode,
+  isFallbackSlotKind,
+} from "./brains/fallback-chain";
+
+export interface AgentFallbackView {
+  id: string;
+  position: number;
+  kind: FallbackSlotKind;
+  provider: string | null;
+  credentialId: string | null;
+  credentialLabel: string | null;
+  machineId: string | null;
+  machineName: string | null;
+  machineAccountId: string | null;
+  accountLabel: string | null;
+  model: string | null;
+  effort: BrainEffortSetting | null;
+  ready: boolean;
+  unavailableReason: string | null;
+}
+
 export interface AgentBrainView {
   agentId: string;
   /** The team's right hand only: which of its AIs this is. */
@@ -479,8 +571,14 @@ export interface AgentBrainView {
   canEdit: boolean;
   /** The account its computer brain runs with (ADR 0041); null = the computer's own sign-in. */
   account: string | null;
-  /** "Só esta conta" (ADR 0041 §6): at its plan's limit it waits for this account instead of going on with the next. */
+  /**
+   * "Só esta conta" (ADR 0041 §6): at its plan's limit it waits for this account instead of going on with the next.
+   */
   accountPinned: boolean;
+  /** Per-agent multi-LLM fallback mode (`inherit` | `custom` | `pinned`). */
+  fallbackMode: AgentFallbackMode;
+  /** Ordered per-agent multi-LLM fallback slots (`#2..#8`), when configured. */
+  fallbacks: AgentFallbackView[];
   /** How hard its computer brain thinks; `auto` = picked per run; null = the CLI's default. */
   effort: BrainEffortSetting | null;
   /** How fast it answers in conversations (ADR 0149): kept whatever it thinks with, applied only where it fits. */
@@ -518,12 +616,18 @@ export interface AgentBrainView {
    * The workspace's live API keys, their id and provider only (`GET …/brain`): which providers its owner may move it
    * onto in the model picker, since only admins list the keys themselves.
    */
-  keys?: { id: string; provider: string }[];
+  keys?: { id: string; provider: string; label?: string }[];
   /**
    * API models the workspace's keys can't answer with at all, as the runs found out (docs/adr/doug-0122): the pickers
    * offer none of them. Absent: none known.
    */
   lackedModels?: string[];
+  /** Per-agent default AI for routine runs (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  routineBrain?: RoutineBrainSetting | null;
+  /** Per-agent AI when answering a bot-to-bot consultation (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  handoffBrain?: RoutineBrainSetting | null;
+  /** Deterministic reserve rule and end-of-queue fallback (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  brainChain?: AgentBrainChain | null;
 }
 
 /** The account part of the brain view. */
@@ -613,7 +717,7 @@ async function settingsAgent(db: Database, agent: Agent, userId: string, account
 }
 
 /** The computers the caller may give the agent (the same rule as `setAgentComputerTarget`), with their options. */
-async function candidateMachines(
+export async function candidateMachines(
   db: Database,
   userId: string,
   orgId: string,
@@ -646,8 +750,10 @@ function view(
   machines: BrainMachineOptions[],
   accounts: BrainAccounts,
   userId: string,
+  fallbacks: AgentFallbackView[] = [],
 ): AgentBrainView {
   const brain = brainOf(agent.brain);
+  const fallbackMode = effectiveFallbackMode(agent);
   return {
     agentId: agent.id,
     brain,
@@ -661,6 +767,8 @@ function view(
     canEdit: true,
     account: agent.brainAccountId,
     accountPinned: agent.brainAccountPinned,
+    fallbackMode,
+    fallbacks,
     effort: isBrainEffortSetting(agent.brainEffort) ? agent.brainEffort : null,
     speed: isBrainSpeed(agent.brainSpeed) ? agent.brainSpeed : "standard",
     contextTokens: isContextLimit(agent.contextTokens) ? agent.contextTokens : null,
@@ -673,6 +781,9 @@ function view(
     ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === agent.ownerUserId,
     ownUsage: machine?.executors?.ownUsage ?? {},
     autonomy: agentMissionApproval(agent),
+    routineBrain: routineBrainOf(agent.routineBrain),
+    handoffBrain: routineBrainOf(agent.handoffBrain),
+    brainChain: readAgentBrainChain(agent.brainChain),
     ...(isRightHand(agent) ? { scope: "workspace" as const } : {}),
   };
 }
@@ -815,6 +926,9 @@ async function setPersonalBrain(
         .delete(schema.rightHandBrains)
         .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.userId, userId)));
       await audit(null);
+      // What waited on the old AI (its plan's limit, its computer) goes on now with the workspace's, as an agent's own
+      // change does; another person's runs look again and park quietly where nothing changed for them.
+      await wakeAgentsBrainWaits(deps, orgId, [agent.id]);
       await wakeParkedOnAiChange(db, orgId, [agent.id]);
       onResult?.({ changed: true, machineRelevant: true });
     } else {
@@ -925,7 +1039,8 @@ async function setPersonalBrain(
     return released;
   });
   forgetAgents(orgId, released);
-  await wakeAgentsBrainWaits(deps, orgId, released);
+  // The right hand too: a run parked on the old plan's limit goes on with the new AI now, never at the old one's reset.
+  await wakeAgentsBrainWaits(deps, orgId, [agent.id, ...released]);
   await wakeParkedOnAiChange(db, orgId, [agent.id]);
   await audit({ brain, model, account: account.id, effort: nextEffort });
   if (moved) {
@@ -951,6 +1066,346 @@ async function setPersonalBrain(
   return personalView(db, userId, orgId, agent);
 }
 
+async function loadFallbackViews(db: Database, orgId: string, agentId: string): Promise<AgentFallbackView[]> {
+  const slots = await loadAgentFallbacks(db, orgId, agentId);
+  if (slots.length === 0) return [];
+  const credIds = [...new Set(slots.flatMap((s) => (s.credentialId ? [s.credentialId] : [])))];
+  const machineIds = [...new Set(slots.flatMap((s) => (s.machineId ? [s.machineId] : [])))];
+  const accountIds = [...new Set(slots.flatMap((s) => (s.machineAccountId ? [s.machineAccountId] : [])))];
+  const [creds, comps, accs] = await Promise.all([
+    credIds.length
+      ? db
+          .select({
+            id: schema.providerCredentials.id,
+            provider: schema.providerCredentials.provider,
+            label: schema.providerCredentials.label,
+            revokedAt: schema.providerCredentials.revokedAt,
+            refusedAt: schema.providerCredentials.refusedAt,
+          })
+          .from(schema.providerCredentials)
+          .where(and(eq(schema.providerCredentials.orgId, orgId), inArray(schema.providerCredentials.id, credIds)))
+      : Promise.resolve([]),
+    machineIds.length
+      ? db
+          .select({
+            id: schema.machines.id,
+            name: schema.machines.name,
+            deletedAt: schema.machines.deletedAt,
+            executors: schema.machines.executors,
+          })
+          .from(schema.machines)
+          .where(and(eq(schema.machines.orgId, orgId), inArray(schema.machines.id, machineIds)))
+      : Promise.resolve([]),
+    accountIds.length
+      ? db
+          .select({
+            id: schema.machineAccounts.id,
+            machineId: schema.machineAccounts.machineId,
+            kind: schema.machineAccounts.kind,
+            label: schema.machineAccounts.label,
+            status: schema.machineAccounts.status,
+          })
+          .from(schema.machineAccounts)
+          .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
+      : Promise.resolve([]),
+  ]);
+  const credMap = new Map(creds.map((c) => [c.id, c]));
+  const compMap = new Map(comps.map((m) => [m.id, m]));
+  const accMap = new Map(accs.map((a) => [a.id, a]));
+  return slots.map((s) => {
+    const effort = isBrainEffortSetting(s.effort) ? s.effort : null;
+    if (s.kind === "api") {
+      const cred = s.credentialId ? credMap.get(s.credentialId) : null;
+      let ready = true;
+      let unavailableReason: string | null = null;
+      if (s.credentialId) {
+        if (!cred || cred.revokedAt || cred.provider !== s.provider) {
+          ready = false;
+          unavailableReason = "credential_missing";
+        } else if (cred.refusedAt) {
+          ready = false;
+          unavailableReason = "credential_refused";
+        }
+      }
+      return {
+        id: s.id,
+        position: s.position,
+        kind: "api",
+        provider: s.provider,
+        credentialId: s.credentialId,
+        credentialLabel: cred?.label ?? null,
+        machineId: null,
+        machineName: null,
+        machineAccountId: null,
+        accountLabel: null,
+        model: s.model ?? AUTO_MODEL,
+        effort,
+        ready,
+        unavailableReason,
+      };
+    }
+    const comp = s.machineId ? compMap.get(s.machineId) : null;
+    const acc = s.machineAccountId ? accMap.get(s.machineAccountId) : null;
+    const sys = comp?.executors?.mode === "system";
+    let ready = true;
+    let unavailableReason: string | null = null;
+    if (!comp || comp.deletedAt) {
+      ready = false;
+      unavailableReason = "computer_missing";
+    } else if (sys) {
+      ready = false;
+      unavailableReason = "system_mode";
+    } else if (s.kind === "devin" && !s.machineAccountId) {
+      ready = false;
+      unavailableReason = "not_signed_in";
+    } else if (s.machineAccountId && (!acc || acc.machineId !== s.machineId || acc.kind !== s.kind)) {
+      ready = false;
+      unavailableReason = "account_missing";
+    } else if (acc && acc.status === "signed_out") {
+      ready = false;
+      unavailableReason = "not_signed_in";
+    }
+    return {
+      id: s.id,
+      position: s.position,
+      kind: s.kind,
+      provider: null,
+      credentialId: null,
+      credentialLabel: null,
+      machineId: s.machineId,
+      machineName: comp && !comp.deletedAt ? comp.name : null,
+      machineAccountId: s.machineAccountId,
+      accountLabel: acc?.label ?? null,
+      model: s.model,
+      effort,
+      ready,
+      unavailableReason,
+    };
+  });
+}
+
+type NormalizedFallbackRow = {
+  kind: FallbackSlotKind;
+  provider: string | null;
+  credentialId: string | null;
+  machineId: string | null;
+  machineAccountId: string | null;
+  model: string | null;
+  effort: BrainEffortSetting | null;
+};
+
+async function validateAndNormalizeFallbacks(
+  db: Database,
+  userId: string,
+  orgId: string,
+  agent: Agent,
+  rawFallbacks: unknown,
+  primaryContext: {
+    brain: BrainKind;
+    account: string | null;
+    model: string | null;
+    admin: boolean;
+    rightHand: boolean;
+  },
+): Promise<NormalizedFallbackRow[]> {
+  if (!Array.isArray(rawFallbacks)) {
+    throw new ValidationError("fallbacks must be a list", "brain.invalid");
+  }
+  if (rawFallbacks.length > AGENT_FALLBACKS_MAX) {
+    throw new ValidationError(`At most ${AGENT_FALLBACKS_MAX} fallback providers`, "brain.fallback_limit");
+  }
+  const primaryKey = primarySlotKey({
+    brain: primaryContext.brain,
+    model: agent.model,
+    credentialId: agent.credentialId,
+    machineId: agent.machineId,
+    brainAccountId: primaryContext.account,
+    brainModel: primaryContext.model,
+  });
+  const seen = new Set<string>([primaryKey]);
+  const normalized: NormalizedFallbackRow[] = [];
+
+  for (const raw of rawFallbacks) {
+    if (!raw || typeof raw !== "object") {
+      throw new ValidationError("Each fallback entry must be an object", "brain.invalid");
+    }
+    const item = raw as Record<string, unknown>;
+    if (!isFallbackSlotKind(item.kind)) {
+      throw new ValidationError("Choose an API provider or computer plan", "brain.invalid");
+    }
+    let effort: BrainEffortSetting | null = null;
+    if (item.effort !== undefined && item.effort !== null && item.effort !== "") {
+      if (!isBrainEffortSetting(item.effort)) {
+        throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
+      }
+      effort = item.effort;
+    }
+
+    if (item.kind === "api") {
+      const rawModel =
+        item.model === undefined || item.model === null
+          ? AUTO_MODEL
+          : typeof item.model === "string"
+            ? item.model.trim() || AUTO_MODEL
+            : null;
+      if (rawModel === null || rawModel.length > 200) {
+        throw new ValidationError("The fallback model name is invalid", "brain.invalid_model");
+      }
+      let credRow: Awaited<ReturnType<typeof usableCredentialRow>> = null;
+      if (item.credentialId !== undefined && item.credentialId !== null && item.credentialId !== "") {
+        if (typeof item.credentialId !== "string") {
+          throw new ValidationError("Invalid API key id", "brain.invalid");
+        }
+        credRow = await usableCredentialRow(db, orgId, item.credentialId);
+        if (!credRow) {
+          throw new ValidationError("API key not found", "brain.invalid");
+        }
+      }
+      const inferredModelProv = !isAutoModel(rawModel) ? modelProvider(rawModel) : null;
+      let provider: string | null = null;
+      if (item.provider !== undefined && item.provider !== null && item.provider !== "") {
+        if (!isProviderId(item.provider)) {
+          throw new ValidationError("Unknown AI provider", "brain.invalid");
+        }
+        provider = item.provider;
+      } else {
+        provider = inferredModelProv ?? credRow?.provider ?? null;
+      }
+      if (!provider || !isProviderId(provider)) {
+        throw new ValidationError("Choose an AI provider", "brain.invalid");
+      }
+      if (credRow && credRow.provider !== provider) {
+        throw new ValidationError("Key belongs to another provider", "brain.invalid");
+      }
+      if (!isAutoModel(rawModel)) {
+        if (inferredModelProv !== provider) {
+          throw new ValidationError("Model belongs to another provider", "brain.invalid_model");
+        }
+        const parsedCustom = parseCustomModel(rawModel);
+        if (parsedCustom) {
+          if (credRow && credRow.id !== parsedCustom.credentialId) {
+            throw new ValidationError("Custom model key mismatch", "brain.invalid_model");
+          }
+          const customCred = credRow ?? (await usableCredentialRow(db, orgId, parsedCustom.credentialId));
+          if (customCred?.provider !== "custom") {
+            throw new ValidationError("Custom endpoint key not found", "brain.invalid_model");
+          }
+          credRow = customCred;
+          await loadEndpointModels(db, orgId);
+        }
+        const info = await modelInfoFor(db, rawModel, orgId);
+        if (!info && !parsedCustom && provider !== "openrouter") {
+          throw new ValidationError("Unknown AI model", "brain.invalid_model");
+        }
+      }
+      const row: NormalizedFallbackRow = {
+        kind: "api",
+        provider,
+        credentialId: credRow?.id ?? null,
+        machineId: null,
+        machineAccountId: null,
+        model: isAutoModel(rawModel) ? AUTO_MODEL : rawModel,
+        effort,
+      };
+      const k = slotKey(row);
+      if (seen.has(k)) {
+        throw new ValidationError("Duplicate AI provider or plan in fallback list", "brain.fallback_duplicate");
+      }
+      seen.add(k);
+      normalized.push(row);
+      continue;
+    }
+
+    if (typeof item.machineId !== "string" || !item.machineId) {
+      throw new ValidationError("Choose a computer for this plan fallback", "brain.no_computer");
+    }
+    const comp = await getMachine(db, orgId, item.machineId);
+    if (!comp || comp.deletedAt) {
+      throw new ValidationError("Computer not found", "brain.invalid");
+    }
+    if (comp.executors?.mode === "system") {
+      throw new ValidationError(
+        "Single-user mode computers cannot be used in a fallback chain",
+        "brain.fallback_system_mode",
+      );
+    }
+    if (
+      !primaryContext.admin &&
+      comp.kind === "connected" &&
+      comp.pairedByUserId !== userId &&
+      !mayBeHomeFor(comp, userId, false)
+    ) {
+      throw new ForbiddenError("You can only use computers you connected", "agent.not_owner");
+    }
+    let accountId: string | null = null;
+    if (item.machineAccountId !== undefined && item.machineAccountId !== null && item.machineAccountId !== "") {
+      if (typeof item.machineAccountId !== "string") {
+        throw new ValidationError("Invalid plan account id", "account.invalid");
+      }
+      const [acc] = await db
+        .select()
+        .from(schema.machineAccounts)
+        .where(
+          and(
+            eq(schema.machineAccounts.orgId, orgId),
+            eq(schema.machineAccounts.machineId, comp.id),
+            eq(schema.machineAccounts.id, item.machineAccountId),
+          ),
+        );
+      if (!acc || acc.kind !== item.kind) {
+        throw new ValidationError("Account not found on this computer", "account.invalid");
+      }
+      if (
+        !primaryContext.rightHand &&
+        agent.ownerUserId &&
+        acc.createdBy &&
+        acc.createdBy !== agent.ownerUserId &&
+        acc.serves !== "everyone"
+      ) {
+        throw new ForbiddenError("This plan serves only its owner", "account.not_owner");
+      }
+      accountId = acc.id;
+    }
+    const normalizedModel =
+      item.model !== undefined && item.model !== null && item.model !== ""
+        ? normalizeBrainModel(item.kind, item.model, null)
+        : null;
+    const row: NormalizedFallbackRow = {
+      kind: item.kind,
+      provider: null,
+      credentialId: null,
+      machineId: comp.id,
+      machineAccountId: accountId,
+      model: normalizedModel,
+      effort,
+    };
+    const k = slotKey(row);
+    if (seen.has(k)) {
+      throw new ValidationError("Duplicate AI provider or plan in fallback list", "brain.fallback_duplicate");
+    }
+    seen.add(k);
+    normalized.push(row);
+  }
+  return normalized;
+}
+
+function fallbacksEqual(existing: readonly AgentFallbackSlot[], next: readonly NormalizedFallbackRow[]): boolean {
+  if (existing.length !== next.length) return false;
+  return existing.every((a, i) => {
+    const b = next[i];
+    if (!b) return false;
+    return (
+      a.kind === b.kind &&
+      a.provider === b.provider &&
+      a.credentialId === b.credentialId &&
+      a.machineId === b.machineId &&
+      a.machineAccountId === b.machineAccountId &&
+      a.model === b.model &&
+      a.effort === b.effort
+    );
+  });
+}
+
 /** `GET …/agents/{id}/brain`: the choice, the computer and what it can offer. */
 export async function getAgentBrain(
   deps: BrainDeps,
@@ -966,18 +1421,19 @@ export async function getAgentBrain(
   const agent = await settingsAgent(deps.db, access.agent, userId);
   const machineLook = agentMachine(deps.db, orgId, agent.machineId);
   const { providerCredentials } = schema;
-  const [machine, machines, accounts, keys] = await Promise.all([
+  const [machine, machines, accounts, keys, fallbacks] = await Promise.all([
     machineLook,
     candidateMachines(deps.db, userId, orgId, admin, agent.machineId),
     machineLook.then((m) => brainAccounts(deps.db, userId, orgId, agent, m)),
     deps.db
-      .select({ id: providerCredentials.id, provider: providerCredentials.provider })
+      .select({ id: providerCredentials.id, provider: providerCredentials.provider, label: providerCredentials.label })
       .from(providerCredentials)
       .where(and(eq(providerCredentials.orgId, orgId), isNull(providerCredentials.revokedAt))),
+    loadFallbackViews(deps.db, orgId, agent.id),
   ]);
   const lacked = lackedModelsOf(orgId, keys);
   return {
-    ...view(agent, machine, machines, accounts, userId),
+    ...view(agent, machine, machines, accounts, userId, fallbacks),
     keys,
     ...(lacked.length ? { lackedModels: lacked } : {}),
     ...(access.scope ? { workspaceAi: await workspaceAi(deps.db, access.agent, userId) } : {}),
@@ -1025,12 +1481,22 @@ export interface AgentBrainInput {
   moveAccount?: unknown;
   /** "Só esta conta" (ADR 0041 §6). Omitted = keep it. */
   accountPinned?: unknown;
+  /** Per-agent multi-LLM fallback mode (`inherit` | `custom` | `pinned`). Omitted = keep it. */
+  fallbackMode?: unknown;
+  /** Ordered per-agent multi-LLM fallback slots (`#2..#8`). Omitted = keep existing list. */
+  fallbacks?: unknown;
   /** `low`…`max`, `auto` (picked per run), or null for the CLI's default. Omitted = keep it. */
   effort?: unknown;
   /** `standard` or `fast`, kept through any change of brain, account or model. Omitted = keep it. */
   speed?: unknown;
   /** One of `CONTEXT_LIMITS`, or null for the model's window; kept through brain switches. Omitted = keep it. */
   contextTokens?: unknown;
+  /** Per-agent default AI for routine runs (`null` clears; omitted keeps). */
+  routineBrain?: unknown;
+  /** Per-agent AI when answering bot-to-bot consultations (`null` clears; omitted keeps). */
+  handoffBrain?: unknown;
+  /** Per-agent deterministic reserve chain and end-of-queue fallback (`null` clears; omitted keeps). */
+  brainChain?: unknown;
 }
 
 const EVERYONE: AgentAudience = { mode: "everyone", userIds: [], roleIds: [] };
@@ -1051,6 +1517,122 @@ function nextAudience(agent: Agent, ontoPlan: boolean, onlyOwner: boolean | unde
   // restricted ("Só algumas pessoas ou cargos", even with nobody picked yet) stays restricted: never everyone.
   const kept = agent.audienceUserIds.length > 0 || agent.audienceRoleIds.length > 0 || agent.audienceMode === "people";
   return kept ? { mode: "people", userIds: agent.audienceUserIds, roleIds: agent.audienceRoleIds } : EVERYONE;
+}
+
+/** Validates a context AI override (`routineBrain` or `handoffBrain`) for an agent. */
+async function validateContextBrain(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "ownerUserId">,
+  machine: MachineRow | null,
+  raw: unknown,
+): Promise<RoutineBrainSetting | null> {
+  if (raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ValidationError("Choose a valid brain for this context", "brain.invalid");
+  }
+  const r = raw as Record<string, unknown>;
+  if (!isBrainKind(r.brain)) {
+    throw new ValidationError("Choose model, claude_code, codex or cursor", "brain.invalid");
+  }
+  const kind = r.brain;
+  if (r.effort !== undefined && r.effort !== null && !isBrainEffortSetting(r.effort)) {
+    throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
+  }
+  const effort = (r.effort ?? null) as BrainEffortSetting | null;
+  if (kind === "model") {
+    const modelRaw = typeof r.model === "string" ? r.model.trim().slice(0, 80) : null;
+    const model = modelRaw || null;
+    let credentialId: string | null = null;
+    if (r.credentialId !== undefined && r.credentialId !== null) {
+      if (typeof r.credentialId !== "string") {
+        throw new ValidationError("Credential id is invalid", "brain.invalid");
+      }
+      const [cred] = await db
+        .select({ id: schema.providerCredentials.id })
+        .from(schema.providerCredentials)
+        .where(
+          and(
+            eq(schema.providerCredentials.orgId, orgId),
+            eq(schema.providerCredentials.id, r.credentialId),
+            isNull(schema.providerCredentials.revokedAt),
+          ),
+        );
+      if (!cred) throw new ValidationError("API key not found", "brain.invalid");
+      credentialId = cred.id;
+    }
+    return { brain: "model", model, account: null, effort, ...(credentialId ? { credentialId } : {}) };
+  }
+  if (!machine) throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
+  const model = normalizeBrainModel(kind, r.model ?? null);
+  const accId = typeof r.account === "string" && r.account ? r.account : null;
+  if (!accId) {
+    if (agent.ownerUserId === null || machine.pairedByUserId !== agent.ownerUserId) {
+      throw new ForbiddenError(
+        "The computer's own sign-in thinks only for the agents of whoever connected that computer",
+        "account.not_owner",
+      );
+    }
+    return { brain: kind, model, account: null, effort };
+  }
+  const row = await getListedAccount(db, orgId, machine.id, accId);
+  if (!row || row.kind !== kind) {
+    throw new ValidationError("Choose an account of this brain on the agent's computer", "account.invalid", {
+      brain: kind,
+    });
+  }
+  const lent = row.createdBy !== agent.ownerUserId;
+  if (agent.ownerUserId === null || row.createdBy === null || (lent && row.serves !== "everyone")) {
+    throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+  }
+  return { brain: kind, model, account: row.id, effort };
+}
+
+/** Validates and resolves per-agent reserve chain and syncs `apiFallback` / `pinned`. */
+async function validateBrainChainInput(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "ownerUserId">,
+  machine: MachineRow | null,
+  raw: unknown,
+): Promise<AgentBrainChain | null> {
+  const chain = normalizeAgentBrainChain(raw);
+  if (!chain) return null;
+  if (chain.mode === "custom" && chain.steps) {
+    if (!machine) throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
+    const validated = [];
+    for (const step of chain.steps) {
+      const row = await getListedAccount(db, orgId, machine.id, step.accountId);
+      if (!row) {
+        throw new ValidationError("Choose accounts on the agent's computer", "account.invalid");
+      }
+      const lent = row.createdBy !== agent.ownerUserId;
+      if (agent.ownerUserId === null || row.createdBy === null || (lent && row.serves !== "everyone")) {
+        throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+      }
+      const stepModel = step.model ? normalizeBrainModel(row.kind as BrainKind, step.model) : undefined;
+      validated.push({
+        accountId: row.id,
+        ...(stepModel ? { model: stepModel } : {}),
+        ...(step.effort ? { effort: step.effort } : {}),
+      });
+    }
+    chain.steps = validated;
+  }
+  if (chain.end === "api" && chain.apiFallback?.credentialId) {
+    const [cred] = await db
+      .select({ id: schema.providerCredentials.id })
+      .from(schema.providerCredentials)
+      .where(
+        and(
+          eq(schema.providerCredentials.orgId, orgId),
+          eq(schema.providerCredentials.id, chain.apiFallback.credentialId),
+          isNull(schema.providerCredentials.revokedAt),
+        ),
+      );
+    if (!cred) throw new ValidationError("API fallback key not found", "brain.invalid");
+  }
+  return chain;
 }
 
 /**
@@ -1087,7 +1669,9 @@ export async function setAgentBrain(
   if (input.accountPinned !== undefined && typeof input.accountPinned !== "boolean") {
     throw new ValidationError("accountPinned is on or off", "brain.invalid");
   }
-  const pinned = (input.accountPinned as boolean | undefined) ?? agent.brainAccountPinned;
+  if (input.fallbackMode !== undefined && !isAgentFallbackMode(input.fallbackMode)) {
+    throw new ValidationError("Choose inherit, custom or pinned", "brain.invalid");
+  }
   const brain = (input.brain as BrainKind | undefined) ?? from;
   const changed = brain !== from;
   const [machine, machines] = await Promise.all([
@@ -1106,6 +1690,47 @@ export async function setAgentBrain(
       );
     }
   }
+  const prevRoutineBrain = routineBrainOf(agent.routineBrain);
+  const prevHandoffBrain = routineBrainOf(agent.handoffBrain);
+  const prevChain = readAgentBrainChain(agent.brainChain);
+  const routineBrain =
+    input.routineBrain !== undefined
+      ? await validateContextBrain(deps.db, orgId, agent, machine, input.routineBrain)
+      : prevRoutineBrain;
+  const handoffBrain =
+    input.handoffBrain !== undefined
+      ? await validateContextBrain(deps.db, orgId, agent, machine, input.handoffBrain)
+      : prevHandoffBrain;
+  let brainChain =
+    input.brainChain !== undefined
+      ? await validateBrainChainInput(deps.db, orgId, agent, machine, input.brainChain)
+      : prevChain;
+  const currentFallbackMode = effectiveFallbackMode(agent);
+  let nextFallbackMode: AgentFallbackMode = currentFallbackMode;
+  let pinned = (input.accountPinned as boolean | undefined) ?? agent.brainAccountPinned;
+  if (input.fallbackMode !== undefined) {
+    nextFallbackMode = input.fallbackMode as AgentFallbackMode;
+    pinned = nextFallbackMode === "pinned";
+  } else if (input.brainChain !== undefined) {
+    pinned = brainChain?.mode === "pinned";
+    nextFallbackMode = pinned ? "pinned" : currentFallbackMode === "pinned" ? "inherit" : currentFallbackMode;
+  } else if (input.accountPinned !== undefined) {
+    nextFallbackMode = pinned ? "pinned" : currentFallbackMode === "pinned" ? "inherit" : currentFallbackMode;
+    if (prevChain) {
+      if (pinned && prevChain.mode !== "pinned") brainChain = { ...prevChain, mode: "pinned" };
+      else if (!pinned && prevChain.mode === "pinned") brainChain = { ...prevChain, mode: "queue" };
+    }
+  }
+  // When transitioning onto `api` end-of-chain fallback, keep `agents.model` / `credentialId` ready too.
+  const apiModelUpdate =
+    brainChain?.end === "api" && brainChain.apiFallback?.model && isComputerBrain(brain)
+      ? {
+          model: brainChain.apiFallback.model,
+          ...(brainChain.apiFallback.credentialId !== undefined
+            ? { credentialId: brainChain.apiFallback.credentialId ?? null }
+            : {}),
+        }
+      : null;
   // "Automático" is one choice for every brain: it stays through a switch (and while on the API brain, for
   // the next one), so an agent born automatic is automatic on Claude Code or Codex too. A fixed model belongs to
   // its brain: another brain starts on Automático where it has one (docs/adr/doug-0052-smart-routing.md: the
@@ -1163,7 +1788,7 @@ export async function setAgentBrain(
   // The right hand has no speed of its own: each person's DM thinks with their plan.
   const speed = rightHand || input.speed === undefined ? agent.brainSpeed : input.speed;
   if (input.contextTokens !== undefined && input.contextTokens !== null && !isContextLimit(input.contextTokens)) {
-    throw new ValidationError("Choose 200000, 400000 or 1000000 tokens", "brain.invalid_context");
+    throw new ValidationError("Choose 128000, 200000, 400000 or 1000000 tokens", "brain.invalid_context");
   }
   const contextTokens =
     input.contextTokens === undefined ? agent.contextTokens : (input.contextTokens as number | null);
@@ -1197,6 +1822,25 @@ export async function setAgentBrain(
       );
   }
   const accounts = await brainAccounts(deps.db, userId, orgId, agent, machine);
+  const existingFallbacks = input.fallbacks !== undefined ? await loadAgentFallbacks(deps.db, orgId, agentId) : null;
+  const normalizedFallbacks =
+    input.fallbacks !== undefined
+      ? await validateAndNormalizeFallbacks(deps.db, userId, orgId, agent, input.fallbacks, {
+          brain,
+          account,
+          model,
+          admin,
+          rightHand,
+        })
+      : null;
+  const fallbacksChanged =
+    normalizedFallbacks !== null &&
+    existingFallbacks !== null &&
+    !fallbacksEqual(existingFallbacks, normalizedFallbacks);
+  const fallbackModeChanged = nextFallbackMode !== currentFallbackMode;
+  const routineChanged = JSON.stringify(routineBrain) !== JSON.stringify(prevRoutineBrain);
+  const handoffChanged = JSON.stringify(handoffBrain) !== JSON.stringify(prevHandoffBrain);
+  const chainChanged = JSON.stringify(brainChain) !== JSON.stringify(prevChain);
   const thinks =
     changed ||
     model !== agent.brainModel ||
@@ -1205,10 +1849,15 @@ export async function setAgentBrain(
     speed !== agent.brainSpeed ||
     contextTokens !== agent.contextTokens ||
     planForOthers !== agent.planForOthers ||
-    pinned !== agent.brainAccountPinned;
+    pinned !== agent.brainAccountPinned ||
+    fallbackModeChanged ||
+    fallbacksChanged ||
+    routineChanged ||
+    handoffChanged ||
+    chainChanged;
   if (!thinks && !audience) {
     options.onResult?.({ changed: false, machineRelevant: false });
-    return view(agent, machine, machines, accounts, userId);
+    return view(agent, machine, machines, accounts, userId, await loadFallbackViews(deps.db, orgId, agentId));
   }
   // Model/effort/speed-only edits apply via live setters on the next turn without churning runners (doug-0093).
   const machineRelevant =
@@ -1217,6 +1866,9 @@ export async function setAgentBrain(
     contextTokens !== agent.contextTokens ||
     planForOthers !== agent.planForOthers ||
     pinned !== agent.brainAccountPinned ||
+    routineChanged ||
+    handoffChanged ||
+    chainChanged ||
     Boolean(audience);
   const { row, released } = await deps.db.transaction(async (tx) => {
     // A login made for one agent thinks for one: the check is taken again under its row's lock, so two agents
@@ -1259,10 +1911,15 @@ export async function setAgentBrain(
         brainAccountId: account,
         brainAccountLentBy: lentBy,
         brainAccountPinned: pinned,
+        fallbackMode: nextFallbackMode,
         brainEffort: effort,
         brainSpeed: speed,
         contextTokens,
         planForOthers,
+        routineBrain,
+        handoffBrain,
+        brainChain,
+        ...(apiModelUpdate ?? {}),
         // A person moved an agent off the lab path (another brain, account or model): it stays where they put it, as it
         // was before the lab path, and the workspace's default leaves it be (docs/adr/doug-0109-cheap-models-lab-path.md).
         ...(agent.labFrom && (brain !== "opencode" || account !== agent.brainAccountId || model !== agent.brainModel)
@@ -1304,6 +1961,27 @@ export async function setAgentBrain(
       }
     } else if (row && changed) opened = await planOpened(tx, orgId, userId, row, planFrom, audienceOf(row));
     if (opened) options.onPlanOpened?.();
+    if (normalizedFallbacks !== null) {
+      await tx
+        .delete(schema.agentAiFallbacks)
+        .where(and(eq(schema.agentAiFallbacks.orgId, orgId), eq(schema.agentAiFallbacks.agentId, agentId)));
+      if (normalizedFallbacks.length > 0) {
+        await tx.insert(schema.agentAiFallbacks).values(
+          normalizedFallbacks.map((s, position) => ({
+            orgId,
+            agentId,
+            position,
+            kind: s.kind,
+            provider: s.provider,
+            credentialId: s.credentialId,
+            machineId: s.machineId,
+            machineAccountId: s.machineAccountId,
+            model: s.model,
+            effort: s.effort,
+          })),
+        );
+      }
+    }
     return { row, released };
   });
   caches.agents.delete(`${orgId}:${agentId}`);
@@ -1332,8 +2010,22 @@ export async function setAgentBrain(
           speed: agent.brainSpeed,
           contextTokens: agent.contextTokens,
           accountPinned: agent.brainAccountPinned,
+          ...(fallbackModeChanged || fallbacksChanged
+            ? { fallbackMode: currentFallbackMode, fallbacksCount: existingFallbacks?.length }
+            : {}),
         },
-        to: { brain, model, account, effort, speed, contextTokens, accountPinned: pinned },
+        to: {
+          brain,
+          model,
+          account,
+          effort,
+          speed,
+          contextTokens,
+          accountPinned: pinned,
+          ...(fallbackModeChanged || fallbacksChanged
+            ? { fallbackMode: nextFallbackMode, fallbacksCount: normalizedFallbacks?.length }
+            : {}),
+        },
         ...(rightHand ? { planForOthers: { from: agent.planForOthers, to: planForOthers } } : {}),
         ...options.audit,
       },
@@ -1364,23 +2056,31 @@ export async function setAgentBrain(
     brainAccountId: account,
     brainAccountLentBy: lentBy,
     brainAccountPinned: pinned,
+    fallbackMode: nextFallbackMode,
     brainEffort: effort,
     brainSpeed: speed,
     contextTokens,
     planForOthers,
+    routineBrain,
+    handoffBrain,
+    brainChain,
+    ...(apiModelUpdate ?? {}),
     ...(audience ? { audienceMode: audience.mode } : {}),
   };
   // Never what new agents start with: its plan and its switch are its own.
   if (thinks && options.remember !== false && !rightHand) {
     await rememberAgentSetup(deps.db, membership, setupOfAgent(saved));
   }
-  // Another AI, account or model: what waited on the old one (its plan, budget or computer) goes on now, in its line's
-  // order. "Só esta conta" changed: a run waiting on its plan may go on with another account now, or comes back to this.
   if (
     changed ||
     model !== agent.brainModel ||
     account !== agent.brainAccountId ||
-    pinned !== agent.brainAccountPinned
+    pinned !== agent.brainAccountPinned ||
+    fallbackModeChanged ||
+    fallbacksChanged ||
+    routineChanged ||
+    handoffChanged ||
+    chainChanged
   ) {
     await wakeAgentsBrainWaits(deps, orgId, [agentId]);
     await wakeParkedOnAiChange(deps.db, orgId, [agentId]);
@@ -1389,12 +2089,14 @@ export async function setAgentBrain(
   // The right hand's row is on no computer: shown as its settings see it again.
   const shown = rightHand ? await settingsAgent(deps.db, saved, userId) : saved;
   const shownMachine = shown.machineId === machine?.id ? machine : await agentMachine(deps.db, orgId, shown.machineId);
-  const fresh =
+  const [fresh, fallbackViews] = await Promise.all([
     account !== agent.brainAccountId || shownMachine !== machine
-      ? await brainAccounts(deps.db, userId, orgId, shown, shownMachine)
-      : accounts;
+      ? brainAccounts(deps.db, userId, orgId, shown, shownMachine)
+      : accounts,
+    loadFallbackViews(deps.db, orgId, agentId),
+  ]);
   options.onResult?.({ changed: true, machineRelevant });
-  return view(shown, shownMachine, machines, fresh, userId);
+  return view(shown, shownMachine, machines, fresh, userId, fallbackViews);
 }
 
 /**
@@ -1679,6 +2381,7 @@ export async function setStandInOrder(
   orgId: string,
   accountIds: unknown,
   efforts: unknown = {},
+  models: unknown = {},
 ): Promise<{ accountIds: string[] }> {
   if (
     !Array.isArray(accountIds) ||
@@ -1697,6 +2400,7 @@ export async function setStandInOrder(
       machineId: machineAccounts.machineId,
       status: machineAccounts.status,
       kind: machineAccounts.kind,
+      accountRole: machineAccounts.accountRole,
     })
     .from(machineAccounts)
     .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
@@ -1711,6 +2415,19 @@ export async function setStandInOrder(
       throw new ValidationError("Choose a level this account's AI takes", "brain.invalid_effort");
     }
   }
+  const standInModelsMap = new Map<string, string | null>();
+  for (const [id, rawModel] of Object.entries((models ?? {}) as Record<string, unknown>)) {
+    const row = ids.includes(id) ? listed.find((r) => r.id === id) : undefined;
+    if (!row) throw new ValidationError("Choose a valid account for this model", "account.invalid");
+    if (rawModel === null) {
+      standInModelsMap.set(id, null);
+    } else if (typeof rawModel === "string") {
+      const m = normalizeBrainModel(row.kind as BrainKind, rawModel);
+      standInModelsMap.set(id, m);
+    } else {
+      throw new ValidationError("Stand-in model must be a model name", "brain.invalid_model");
+    }
+  }
   await deps.db.transaction(async (tx) => {
     await tx
       .update(machineAccounts)
@@ -1720,13 +2437,15 @@ export async function setStandInOrder(
       await tx
         .update(machineAccounts)
         .set({
+          accountRole: "queue",
           useOrder: i + 1,
           ...(levels.has(id) ? { standInEffort: levels.get(id) as string | null } : {}),
+          ...(standInModelsMap.has(id) ? { standInModel: standInModelsMap.get(id) ?? null } : {}),
           updatedAt: new Date(),
         })
         .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
     }
-    // Out of the order, no level of its own.
+    // Out of the order, no queue stand-in effort (isolated accounts keep their own standInModel if configured).
     await tx
       .update(machineAccounts)
       .set({ standInEffort: null })
@@ -1738,18 +2457,188 @@ export async function setStandInOrder(
           isNotNull(machineAccounts.standInEffort),
         ),
       );
+    await tx
+      .update(machineAccounts)
+      .set({ standInModel: null })
+      .where(
+        and(
+          eq(machineAccounts.orgId, orgId),
+          eq(machineAccounts.createdBy, userId),
+          eq(machineAccounts.accountRole, "queue"),
+          isNull(machineAccounts.useOrder),
+          isNotNull(machineAccounts.standInModel),
+        ),
+      );
   });
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
     action: "account.stand_in_order",
     target: { type: "machine_account", id: ids[0] ?? userId },
-    details: { accounts: ids, ...(levels.size ? { efforts: Object.fromEntries(levels) } : {}) },
+    details: {
+      accounts: ids,
+      ...(levels.size ? { efforts: Object.fromEntries(levels) } : {}),
+      ...(standInModelsMap.size ? { models: Object.fromEntries(standInModelsMap) } : {}),
+    },
   });
   for (const machineId of new Set(mine.map((r) => r.machineId))) {
     await publishAccountsChanged(deps.pubsub, orgId, machineId);
   }
+  await publishMachineAgentsChanged(deps.pubsub, orgId);
+  const waitAgents = await deps.db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)));
+  await wakeAgentsBrainWaits(
+    deps,
+    orgId,
+    waitAgents.map((a) => a.id),
+  );
+  await wakeParkedOnAiChange(deps.db, orgId);
   return { accountIds: ids };
+}
+
+export interface AccountPolicyInput {
+  accountRole?: unknown;
+  makePrimary?: unknown;
+  standInEffort?: unknown;
+  standInModel?: unknown;
+  policy?: unknown;
+}
+
+/**
+ * `PUT …/ai-accounts/{accountId}/policy`: sets slot role (`queue`/`isolated`/`paused`), optional promotion to `Conta #1`,
+ * reserve effort/model, and surgical guardrails (`docs/adr/doug-0171-surgical-plan-control.md`). Owner-only.
+ */
+export async function setAccountPolicy(
+  deps: { db: Database; pubsub?: PubSub },
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: AccountPolicyInput,
+): Promise<MachineAccountView & { machineId: string; computer: string }> {
+  await requirePermission(deps.db, userId, orgId, "read");
+  const { machineAccounts } = schema;
+  const rows = await deps.db
+    .select()
+    .from(machineAccounts)
+    .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES)))
+    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
+  const target = rows.find((r) => r.id === accountId);
+  if (!target) throw new NotFoundError("Account not found", "account.not_found");
+  if (target.createdBy !== userId) {
+    throw new ForbiddenError("Only the person who connected this account can change its rules", "account.not_owner");
+  }
+  if (input.accountRole !== undefined && !isMachineAccountRole(input.accountRole)) {
+    throw new ValidationError("Account role must be queue, isolated or paused", "account.invalid_policy");
+  }
+  if (input.makePrimary !== undefined && typeof input.makePrimary !== "boolean") {
+    throw new ValidationError("makePrimary must be true or false", "account.invalid_policy");
+  }
+  if (input.standInEffort !== undefined && input.standInEffort !== null) {
+    if (!standInEfforts(target.kind).some((e) => e === input.standInEffort)) {
+      throw new ValidationError("Choose a level this account's AI takes", "brain.invalid_effort");
+    }
+  }
+  let nextStandInModel = target.standInModel ?? null;
+  if (input.standInModel !== undefined) {
+    if (input.standInModel === null || input.standInModel === "") {
+      nextStandInModel = null;
+    } else if (typeof input.standInModel === "string") {
+      nextStandInModel = normalizeBrainModel(target.kind as BrainKind, input.standInModel);
+    } else {
+      throw new ValidationError("Stand-in model must be a model name", "brain.invalid_model");
+    }
+  }
+  const nextRole: MachineAccountRole =
+    input.accountRole !== undefined ? input.accountRole : accountRoleOf(target.accountRole);
+  const nextEffort = input.standInEffort !== undefined ? (input.standInEffort as string | null) : target.standInEffort;
+  const nextPolicy = input.policy !== undefined ? normalizeAccountPolicy(input.policy) : target.policy;
+  const makePrimary = input.makePrimary === true;
+
+  await deps.db.transaction(async (tx) => {
+    const owned = rows.filter((r) => r.createdBy === userId);
+    const otherQueue = owned
+      .filter((r) => r.id !== accountId && accountRoleOf(r.accountRole) === "queue" && r.useOrder !== null)
+      .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
+    const orderedIds = otherQueue.map((r) => r.id);
+    if (nextRole === "queue") {
+      if (makePrimary) {
+        orderedIds.unshift(accountId);
+      } else if (target.useOrder !== null && accountRoleOf(target.accountRole) === "queue") {
+        // Preserve existing relative position inside the caller's contiguous queue slots.
+        const before = otherQueue.filter((r) => (r.useOrder ?? 0) < (target.useOrder ?? 0)).length;
+        orderedIds.splice(before, 0, accountId);
+      } else if (orderedIds.length < STAND_IN_ORDER_MAX) {
+        orderedIds.push(accountId);
+      }
+    }
+    const capped = orderedIds.slice(0, STAND_IN_ORDER_MAX);
+    // Clear existing use_order across owned accounts to renumber cleanly 1..K without gaps.
+    await tx
+      .update(machineAccounts)
+      .set({ useOrder: null })
+      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
+    const now = new Date();
+    for (const [i, id] of capped.entries()) {
+      await tx
+        .update(machineAccounts)
+        .set({
+          useOrder: i + 1,
+          ...(id === accountId
+            ? {
+                accountRole: nextRole,
+                standInEffort: nextEffort,
+                standInModel: nextStandInModel,
+                policy: nextPolicy,
+              }
+            : {}),
+          updatedAt: now,
+        })
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
+    }
+    if (!capped.includes(accountId)) {
+      await tx
+        .update(machineAccounts)
+        .set({
+          accountRole: nextRole,
+          useOrder: null,
+          standInEffort: nextEffort,
+          standInModel: nextStandInModel,
+          policy: nextPolicy,
+          updatedAt: now,
+        })
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+    }
+  });
+  await recordAudit(deps.db, {
+    orgId,
+    ...actingFor(userId),
+    action: "account.policy_changed",
+    target: { type: "machine_account", id: accountId },
+    details: {
+      accountRole: nextRole,
+      makePrimary,
+      standInEffort: nextEffort,
+      standInModel: nextStandInModel,
+      policy: nextPolicy,
+    },
+  });
+  await publishAccountsChanged(deps.pubsub, orgId, target.machineId);
+  await publishMachineAgentsChanged(deps.pubsub, orgId);
+  const affectedAgents = await deps.db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)));
+  await wakeAgentsBrainWaits(
+    deps,
+    orgId,
+    affectedAgents.map((a) => a.id),
+  );
+  await wakeParkedOnAiChange(deps.db, orgId);
+  const updated = (await listAiAccounts(deps, userId, orgId)).accounts.find((a) => a.id === accountId);
+  if (!updated) throw new NotFoundError("Account not found", "account.not_found");
+  return updated;
 }
 
 // ── Missions ────────────────────────────────────────────────────────────────
@@ -1902,6 +2791,10 @@ export interface AgentBrainSummary {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from (`agentBrainLines`), whose logo the app shows. */
   maker?: string;
+  /** Per-agent multi-LLM fallback mode when customized (`custom` or `pinned`). */
+  fallbackMode?: AgentFallbackMode;
+  /** Number of configured custom fallback slots (`#2..#8`) when > 0. */
+  fallbackCount?: number;
 }
 
 /**
@@ -1937,6 +2830,8 @@ export async function agentBrainSummaries(
     machineId: string | null;
     ownerUserId: string | null;
     brainAccountId?: string | null;
+    brainAccountPinned?: boolean | null;
+    fallbackMode?: string | null;
     brainSpeed?: string;
     builtin?: string | null;
   })[],
@@ -1950,7 +2845,7 @@ export async function agentBrainSummaries(
       agents.filter((a) => brainOf(a.brain) !== "model" && a.brainAccountId).map((a) => a.brainAccountId as string),
     ),
   ];
-  const [membership, machines, accounts] = await Promise.all([
+  const [membership, machines, accounts, fallbacksByAgent] = await Promise.all([
     computerIds.length ? getMembership(db, viewerId, orgId) : Promise.resolve(null),
     computerIds.length
       ? db
@@ -1975,6 +2870,11 @@ export async function agentBrainSummaries(
           .from(schema.machineAccounts)
           .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
       : Promise.resolve([]),
+    loadAgentFallbacksBatch(
+      db,
+      orgId,
+      agents.map((a) => a.id),
+    ),
   ]);
   const live = new Map(machines.filter((m) => !m.deletedAt).map((m) => [m.id, m]));
   const accountById = new Map(accounts.map((r) => [r.id, r]));
@@ -1998,6 +2898,8 @@ export async function agentBrainSummaries(
           }
         : null;
     const plan = row ? { account: row.label, usage: row.usage ?? undefined } : own;
+    const mode = effectiveFallbackMode(a);
+    const fbCount = fallbacksByAgent.get(a.id)?.length ?? 0;
     out.set(a.id, {
       kind,
       // On Automático it says so, never the model it maps to there (a coding plan's own default, doug-0122).
@@ -2011,6 +2913,8 @@ export async function agentBrainSummaries(
       speedFits({ kind, provider: row?.provider, model: a.brainModel })
         ? { speed: "fast" as const }
         : {}),
+      ...(mode !== "inherit" ? { fallbackMode: mode } : {}),
+      ...(fbCount > 0 ? { fallbackCount: fbCount } : {}),
     });
   }
   return out;
@@ -2040,6 +2944,7 @@ export interface AiComputer {
     opencode: boolean;
     grok: boolean;
     antigravity: boolean;
+    devin: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there, as `brainOptions` says it. */
@@ -2052,6 +2957,7 @@ export interface AiComputer {
     opencode: boolean;
     grok: boolean;
     antigravity: boolean;
+    devin: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the caller connected (it is theirs, and
@@ -2128,6 +3034,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           cursor: sharesSignIns(m, "cursor"),
           opencode: sharesSignIns(m, "opencode"),
           grok: sharesSignIns(m, "grok"),
+          devin: sharesSignIns(m, "devin"),
           antigravity: sharesSignIns(m, "antigravity"),
           key: sharesSignIns(m, "key"),
         },
@@ -2138,6 +3045,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           cursor: can("cursor"),
           opencode: can("opencode"),
           grok: can("grok"),
+          devin: can("devin"),
           antigravity: can("antigravity"),
         },
         own:

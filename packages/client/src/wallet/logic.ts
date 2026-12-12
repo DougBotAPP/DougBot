@@ -36,6 +36,8 @@ export const WALLET_COUNT_UNIT: Readonly<Record<WalletServiceId, WalletCountUnit
   "web-search": "searches",
   "web-scrape": "pages",
   places: "searches",
+  "gemini-live": "calls",
+  "phone-call": "calls",
 };
 
 /** Price units the apps can say in plain words (`wallet.price.<unit>`); another one shows no price, never a raw unit. */
@@ -93,7 +95,7 @@ export function walletRows(view: Pick<WalletView, "services" | "month">): Wallet
  */
 export const WALLET_OFFERS = [
   { id: "media", services: ["media"] },
-  { id: "calls", services: ["house-voice", "gpt-live"] },
+  { id: "calls", services: ["house-voice", "gpt-live", "gemini-live", "phone-call"] },
   { id: "speech", services: ["speech"] },
   { id: "voiceNotes", services: ["tts"] },
   { id: "search", services: ["web-search"] },

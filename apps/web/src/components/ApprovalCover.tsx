@@ -271,10 +271,10 @@ function CheckRow({
 }
 
 /** What the right hand creates and adjusts for the viewer without asking, on its own page; nothing while it loads. */
-export function RightHandApprovalsCard() {
+export function RightHandApprovalsCard({ flat }: { flat?: boolean } = {}) {
   const { org } = useOrg();
   const view = useRightHandApprovals(org.id).data;
-  return view?.rightHand ? <RightHandCard view={view} name={view.rightHand.name} /> : null;
+  return view?.rightHand ? <RightHandCard view={view} name={view.rightHand.name} flat={flat} /> : null;
 }
 
 /**
@@ -282,7 +282,7 @@ export function RightHandApprovalsCard() {
  * (greyed when the person can't decide that themselves), the budget it may add per agent and their own guidance. The
  * day and month caps are code, not fields. What never leaves the person closes the card.
  */
-function RightHandCard({ view, name }: { view: RightHandApprovals; name: string }) {
+function RightHandCard({ view, name, flat }: { view: RightHandApprovals; name: string; flat?: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -307,6 +307,99 @@ function RightHandCard({ view, name }: { view: RightHandApprovals; name: string 
     setGuidance(null);
     if (guidance.trim() !== view.guidance) save({ guidance: guidance.trim() });
   };
+  const on = view.enabled && !view.pausedAt;
+  const toggle = (
+    <Switch checked={on} disabled={set.isPending} onCheckedChange={(enabled) => save({ enabled })} aria-label={title} />
+  );
+  // Its kinds, budget and guidance, while it is on.
+  const rows = (
+    <>
+      <CheckRow
+        id="rh-new"
+        label={t("rightHandApprovals.newAgents")}
+        hint={view.mayDecide.newAgents ? t("rightHandApprovals.newAgentsHelp") : undefined}
+        status={view.mayDecide.newAgents ? undefined : t("rightHandApprovals.cantDecide")}
+        checked={view.newAgents && view.mayDecide.newAgents}
+        disabled={!view.mayDecide.newAgents}
+        onChange={(newAgents) => save({ newAgents })}
+      />
+      <CheckRow
+        id="rh-changes"
+        label={t("rightHandApprovals.agentChanges")}
+        hint={view.mayDecide.agentChanges ? t("rightHandApprovals.agentChangesHelp") : undefined}
+        status={view.mayDecide.agentChanges ? undefined : t("rightHandApprovals.cantDecide")}
+        checked={view.agentChanges && view.mayDecide.agentChanges}
+        disabled={!view.mayDecide.agentChanges}
+        onChange={(agentChanges) => save({ agentChanges })}
+      />
+      <div className="settings-row ac-actrow">
+        <span className="settings-row__text ac-actrow__text">
+          <span className="ac-hintline">
+            <label className="settings-row__label" htmlFor="rh-budget">
+              {t("rightHandApprovals.budget")}
+            </label>
+            <InfoHint id="rh-budget-help" name={t("common.about", { label: t("rightHandApprovals.budget") })}>
+              {t("rightHandApprovals.budgetHelp")}
+            </InfoHint>
+          </span>
+        </span>
+        <span className="settings-row__end rh-money">
+          <AffixInput
+            id="rh-budget"
+            prefix="US$"
+            inputMode="decimal"
+            value={budget ?? String(Math.round(view.budgetCapNanoUsd / USD))}
+            onChange={(e) => setBudget(e.target.value)}
+            onBlur={saveBudget}
+            onKeyDown={(e) => e.key === "Enter" && saveBudget()}
+            aria-describedby="rh-budget-help"
+          />
+          <span className="muted">{t("rightHandApprovals.perMonth")}</span>
+        </span>
+      </div>
+      <div className="settings-row ac-actrow rh-guidance">
+        <span className="settings-row__text ac-actrow__text">
+          <span className="ac-hintline">
+            <label className="settings-row__label" htmlFor="rh-guidance">
+              {t("rightHandApprovals.guidanceLabel", { name })}
+            </label>
+            <InfoHint
+              id="rh-guidance-help"
+              name={t("common.about", { label: t("rightHandApprovals.guidanceLabel", { name }) })}
+            >
+              {t("rightHandApprovals.guidanceHelp", { name })}
+            </InfoHint>
+          </span>
+        </span>
+        <Textarea
+          id="rh-guidance"
+          rows={3}
+          limit={guidanceLimit}
+          value={guidance ?? view.guidance}
+          onChange={(e) => setGuidance(e.target.value)}
+          onBlur={saveGuidance}
+          placeholder={t("rightHandApprovals.guidancePlaceholder")}
+          aria-describedby="rh-guidance-help"
+        />
+      </div>
+    </>
+  );
+  // In the right hand's flat list (its settings in the DM's pane): one row with its switch, why behind the ⓘ and what
+  // never leaves the person in one short line, its kinds under it while it is on. No card inside the list.
+  if (flat)
+    return (
+      <>
+        <PrefRow
+          id="rh-approvals"
+          icon="agent"
+          label={title}
+          hint={t("rightHandApprovals.subtitle")}
+          status={view.pausedAt ? t("rightHandApprovals.paused") : t("rightHandApprovals.neverWithoutYou")}
+          control={toggle}
+        />
+        {on && <div className="rh-flat__sub">{rows}</div>}
+      </>
+    );
   return (
     <Card aria-labelledby="rh-title">
       <CardHeader
@@ -314,87 +407,9 @@ function RightHandCard({ view, name }: { view: RightHandApprovals; name: string 
         icon="agent"
         title={title}
         subtitle={view.pausedAt ? t("rightHandApprovals.paused") : t("rightHandApprovals.subtitle")}
-        action={
-          <Switch
-            checked={view.enabled && !view.pausedAt}
-            disabled={set.isPending}
-            onCheckedChange={(enabled) => save({ enabled })}
-            aria-label={title}
-          />
-        }
+        action={toggle}
       />
-      {view.enabled && !view.pausedAt && (
-        <div className="settings-rows">
-          <CheckRow
-            id="rh-new"
-            label={t("rightHandApprovals.newAgents")}
-            hint={view.mayDecide.newAgents ? t("rightHandApprovals.newAgentsHelp") : undefined}
-            status={view.mayDecide.newAgents ? undefined : t("rightHandApprovals.cantDecide")}
-            checked={view.newAgents && view.mayDecide.newAgents}
-            disabled={!view.mayDecide.newAgents}
-            onChange={(newAgents) => save({ newAgents })}
-          />
-          <CheckRow
-            id="rh-changes"
-            label={t("rightHandApprovals.agentChanges")}
-            hint={view.mayDecide.agentChanges ? t("rightHandApprovals.agentChangesHelp") : undefined}
-            status={view.mayDecide.agentChanges ? undefined : t("rightHandApprovals.cantDecide")}
-            checked={view.agentChanges && view.mayDecide.agentChanges}
-            disabled={!view.mayDecide.agentChanges}
-            onChange={(agentChanges) => save({ agentChanges })}
-          />
-          <div className="settings-row ac-actrow">
-            <span className="settings-row__text ac-actrow__text">
-              <span className="ac-hintline">
-                <label className="settings-row__label" htmlFor="rh-budget">
-                  {t("rightHandApprovals.budget")}
-                </label>
-                <InfoHint id="rh-budget-help" name={t("common.about", { label: t("rightHandApprovals.budget") })}>
-                  {t("rightHandApprovals.budgetHelp")}
-                </InfoHint>
-              </span>
-            </span>
-            <span className="settings-row__end rh-money">
-              <AffixInput
-                id="rh-budget"
-                prefix="US$"
-                inputMode="decimal"
-                value={budget ?? String(Math.round(view.budgetCapNanoUsd / USD))}
-                onChange={(e) => setBudget(e.target.value)}
-                onBlur={saveBudget}
-                onKeyDown={(e) => e.key === "Enter" && saveBudget()}
-                aria-describedby="rh-budget-help"
-              />
-              <span className="muted">{t("rightHandApprovals.perMonth")}</span>
-            </span>
-          </div>
-          <div className="settings-row ac-actrow rh-guidance">
-            <span className="settings-row__text ac-actrow__text">
-              <span className="ac-hintline">
-                <label className="settings-row__label" htmlFor="rh-guidance">
-                  {t("rightHandApprovals.guidanceLabel", { name })}
-                </label>
-                <InfoHint
-                  id="rh-guidance-help"
-                  name={t("common.about", { label: t("rightHandApprovals.guidanceLabel", { name }) })}
-                >
-                  {t("rightHandApprovals.guidanceHelp", { name })}
-                </InfoHint>
-              </span>
-            </span>
-            <Textarea
-              id="rh-guidance"
-              rows={3}
-              limit={guidanceLimit}
-              value={guidance ?? view.guidance}
-              onChange={(e) => setGuidance(e.target.value)}
-              onBlur={saveGuidance}
-              placeholder={t("rightHandApprovals.guidancePlaceholder")}
-              aria-describedby="rh-guidance-help"
-            />
-          </div>
-        </div>
-      )}
+      {on && <div className="settings-rows">{rows}</div>}
       <CardFooter icon="lock">{t("approvalCover.lock")}</CardFooter>
     </Card>
   );

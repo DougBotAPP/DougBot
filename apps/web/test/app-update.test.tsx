@@ -7,7 +7,15 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { I18nextProvider } from "react-i18next";
 import { AppUpdateCard } from "@/components/AppUpdateCard";
 import { createI18n } from "@/i18n";
-import { createAppUpdateStore, LATER_MS, listenForAppUpdates, noteLines, progressOf } from "@/lib/app-update";
+import {
+  appDownloadUrl,
+  createAppUpdateStore,
+  isOfflineError,
+  LATER_MS,
+  listenForAppUpdates,
+  noteLines,
+  progressOf,
+} from "@/lib/app-update";
 
 /**
  * The desktop app's new version, said in the window (apps/desktop `app-update.ts`). Before, only the tray's menu and
@@ -105,6 +113,25 @@ describe("the card", () => {
     expect(card.getByRole("button", { name: "Atualizar agora" })).toBeTruthy();
   });
 
+  test("a failure that isn't the internet never blames it: the install failed, take it from the site", async () => {
+    const store = createAppUpdateStore();
+    act(() => store.found("0.8.35", ""));
+    const { container } = show(store);
+    const card = within(container);
+    // The feed refused a file (the multi-range 404 of 0.8.34): the person's internet was fine.
+    await act(() => store.install(() => Promise.reject("HttpError: 404 Not Found")));
+    expect(card.getByText("Não deu para instalar a atualização por aqui. Baixe a versão nova pelo site.")).toBeTruthy();
+    expect(card.queryByText(/Confira a internet/)).toBeNull();
+    // An app whose own updater is broken fails the same way again: the site's installer takes the button's place.
+    expect(card.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    const site = card.getByRole("link", { name: "Baixar do site" });
+    expect(site.getAttribute("href")).toBe(appDownloadUrl());
+    expect(site.getAttribute("target")).toBe("_blank");
+    expect(isOfflineError("net::ERR_NAME_NOT_RESOLVED")).toBe(true);
+    expect(isOfflineError(new Error("connect ECONNREFUSED 1.2.3.4:443"))).toBe(true);
+    expect(isOfflineError("sha512 checksum mismatch")).toBe(false);
+  });
+
   test("nothing newer after all: the card goes", async () => {
     const store = createAppUpdateStore();
     act(() => store.found("0.8.34", ""));
@@ -159,5 +186,15 @@ describe("in the desktop app", () => {
   test("outside the app nothing is installed", () => {
     listenForAppUpdates(createAppUpdateStore());
     expect((window as Desk).__agentesAppUpdate).toBeUndefined();
+  });
+});
+
+describe("where Baixar do site leads", () => {
+  test("a Mac gets the newest installer from DougBot's site; anything else the download page", () => {
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 DougBot/0.8.36 Electron/45.3.0";
+    expect(appDownloadUrl(mac)).toBe("https://dougbot.app/api/desktop/download/latest?target=darwin");
+    expect(appDownloadUrl("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Electron/45.3.0")).toBe(
+      "https://dougbot.app/download",
+    );
   });
 });

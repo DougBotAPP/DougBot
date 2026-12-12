@@ -155,6 +155,9 @@ test("accounts on a computer: the runner's list, signing in with a sealed code, 
         serves: "everyone",
         useOrder: null,
         standInEffort: null,
+        standInModel: null,
+        accountRole: "queue",
+        policy: null,
         // A login for one agent is never a next account.
         movable: false,
       },
@@ -352,6 +355,7 @@ test("the OpenAPI document lists the account routes", async () => {
     "/app/organizations/{orgId}/machines/{machineId}/account-logins/{loginId}/code",
     "/app/organizations/{orgId}/ai-accounts",
     "/app/organizations/{orgId}/ai-accounts/refresh",
+    "/app/organizations/{orgId}/ai-accounts/{accountId}/recheck",
   ]) {
     expect(Object.keys(doc.paths)).toContain(path);
   }
@@ -366,13 +370,35 @@ test("refreshing plan usage: 202, the computer is asked to look the caller's acc
   expect(res.status).toBe(202);
   await settle();
   expect(runner.accountRequests("list")).toEqual([
-    expect.objectContaining({ fresh: [OLD_ACCOUNT, "own:claude_code", "own:codex"] }),
+    expect.objectContaining({ fresh: [OLD_ACCOUNT, "own:claude_code", "own:codex", "own:antigravity"] }),
   ]);
   // What the computer found comes back with the list.
   const usage = { windows: [{ kind: "five_hour", usedPercent: 12 }], source: "probe", at: "2030-01-01T10:00:00.000Z" };
   await runner.changed([{ id: OLD_ACCOUNT, kind: "codex", loggedIn: true, usage } as RunnerAccountInfo]);
   const listed = (await (await api(`/machines/${mac.machineId}/accounts`)).json()) as { accounts: Account[] };
   expect(listed.accounts[0]).toMatchObject({ id: OLD_ACCOUNT, ownerId, usage });
+});
+
+test("Verificar de novo: 202 for the owner of an account at its limit, its refusal dropped, the computer asked; 403 for others", async () => {
+  const { api, asAdmin } = await workspace();
+  const mac = await pairComputer(t, api, { ...RUNNER, exec: true }, { name: "mac" });
+  const runner = fakeRunner();
+  const limited = {
+    windows: [{ kind: "five_hour", usedPercent: 60, resetsAt: "2099-01-01T00:00:00.000Z" }],
+    limited: true,
+    source: "probe",
+    at: new Date().toISOString(),
+  };
+  await runner.hello(mac.token, [
+    { id: OLD_ACCOUNT, kind: "codex", loggedIn: true, usage: limited } as RunnerAccountInfo,
+  ]);
+  await settle();
+  expect((await accountRow(OLD_ACCOUNT))?.usage?.limited).toBe(true);
+  expect((await asAdmin(`/ai-accounts/${OLD_ACCOUNT}/recheck`, { json: {} })).status).toBe(403);
+  expect((await api(`/ai-accounts/${OLD_ACCOUNT}/recheck`, { json: {} })).status).toBe(202);
+  await settle();
+  expect((await accountRow(OLD_ACCOUNT))?.usage?.limited).toBeUndefined();
+  expect(runner.accountRequests("list").at(-1)).toMatchObject({ fresh: [OLD_ACCOUNT] });
 });
 
 test("AI accounts see Codex become available after an executor update on the same connection", async () => {

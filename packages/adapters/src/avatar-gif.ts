@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findFfmpeg } from "./ffmpeg";
 
 /**
  * An agent's photo animated in one state, as a light looping GIF (docs/adr/doug-0167-animated-agent-pictures.md): the
@@ -81,7 +82,7 @@ export function avatarGifArgs(
 }
 
 /** ffmpeg on this server's path, or null: without it the photo stays still. */
-export function createFfmpegAvatarGif(binary = Bun.which("ffmpeg")): AvatarGif | null {
+export function createFfmpegAvatarGif(binary = findFfmpeg()): AvatarGif | null {
   if (!binary) return null;
   const run = async (args: string[]) => {
     const proc = Bun.spawn([binary, ...args], { stdout: "ignore", stderr: "pipe" });

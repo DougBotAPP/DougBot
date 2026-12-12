@@ -33,7 +33,7 @@ export function useSideColumn(prefix: string, sheetQuery: string, openQuery: str
     setSaved({ key, value: next });
   }, [compact, column, key]);
   const closeSheet = useCallback(() => setSheet(false), []);
-  return { open: compact ? sheet : column, column, sheet: compact && sheet, toggle, closeSheet };
+  return { open: compact ? sheet : column, column, sheet: compact && sheet, toggle, closeSheet, compact };
 }
 
 /**

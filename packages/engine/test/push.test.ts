@@ -591,6 +591,115 @@ describe("push delivery", () => {
   });
 });
 
+describe("a routine's news on an iPhone (doug-0165, addendum 2026-12-11)", () => {
+  /** Bia's iPhone, and the desktop app open in the background (a realtime connection). */
+  async function withDesktopOpen() {
+    const { bia, push } = await withPhone();
+    const presence = createMemoryPresence();
+    await presence.connect(f.org.id, bia.id, "desktop-app");
+    const handlers = createJobHandlers({ ...f.jobDeps, push: push, presence });
+    return { bia, push, drain: (now?: Date) => drainOutbox(f.db, handlers, now ? { now } : undefined) };
+  }
+  const later = () => new Date(Date.now() + PUSH_ACTIVE_DELAY_MS + 1000);
+
+  test("an alert with no deadline rings the phone at once, and again with new words", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withDesktopOpen();
+    const alert = (title: string) =>
+      notify(deps(), {
+        orgId: f.org.id,
+        userIds: [bia.id],
+        kind: "routine_alert",
+        groupKey: "routine-alert:conferencia:fila",
+        waiting: true,
+        actor: { type: "agent", id: f.agent.id },
+        source: { routineId: crypto.randomUUID(), label: "Conferência" },
+        latest: { title, text: "Falta o ok do cliente" },
+      });
+    await alert("3 posts sem aprovação");
+    await drain();
+    expect(push.sent.map((m) => [m.to, m.platform, m.title, m.body, m.data?.kind])).toEqual([
+      [TOKEN_BIA, "ios", "3 posts sem aprovação", "Falta o ok do cliente", "routine_alert"],
+    ]);
+    expect(push.sent[0]?.priority).toBe("high");
+    // The next run finds it changed: the same row, and the phone rings again as the desktop's banner does.
+    const [again] = await alert("4 posts sem aprovação");
+    expect(again?.count).toBe(2);
+    await drain();
+    expect(push.sent.map((m) => m.title)).toEqual(["3 posts sem aprovação", "4 posts sem aprovação"]);
+  });
+
+  test("an alert due in three days waits on Início", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withDesktopOpen();
+    await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "routine_alert",
+      groupKey: "routine-alert:conferencia:longe",
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source: { routineId: crypto.randomUUID(), label: "Conferência" },
+      latest: { title: "Campanha de janeiro", dueAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
+    });
+    await drain(later());
+    expect(push.sent).toHaveLength(0);
+  });
+
+  test("what a routine told outside the conversation pushes at once, with the desktop open", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withDesktopOpen();
+    expect(noticeCategoryOf("routine_finished", false)).toBe("routines");
+    const [n] = await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "routine_finished",
+      groupKey: `routine_finished:${crypto.randomUUID()}`,
+      actor: { type: "agent", id: f.agent.id },
+      source: { routineId: crypto.randomUUID(), channelId: f.general.id, label: "Conferência diária" },
+      latest: { title: "Conferência diária", text: "Tudo certo na fila de hoje" },
+    });
+    await drain();
+    expect((await pushJobs()).some((p) => p.held === true)).toBe(false);
+    expect(push.sent.map((m) => [m.platform, m.title, m.body, m.data?.notificationId])).toEqual([
+      ["ios", "Conferência diária", "Tudo certo na fila de hoje", n?.id],
+    ]);
+    // Read on the computer afterwards: the phone already had it.
+    await markNotificationRead(deps(), bia.id, f.org.id, n?.id ?? "", true);
+    await drain(later());
+    expect(push.sent).toHaveLength(1);
+  });
+
+  test("a routine's message in a DM pushes at once; a person's DM still holds while the app is open", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withDesktopOpen();
+    const routineSaid = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "fila conferida" });
+    await f.db
+      .update(schema.messages)
+      .set({ meta: { routine: { id: crypto.randomUUID(), name: "Conferência" } } })
+      .where(eq(schema.messages.id, routineSaid.id));
+    const personSaid = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "oi bia" });
+    await drain();
+    const dm = (messageId: string, text: string) =>
+      notify(deps(), {
+        orgId: f.org.id,
+        userIds: [bia.id],
+        kind: "dm",
+        groupKey: `dm:${messageId}`,
+        actor: { type: "agent", id: f.agent.id },
+        source: { channelId: f.general.id, messageId },
+        latest: { text },
+      });
+    const [fromRoutine] = await dm(routineSaid.id, "fila conferida");
+    const [fromPerson] = await dm(personSaid.id, "oi bia");
+    await drain();
+    expect(push.sent.map((m) => [m.platform, m.body])).toEqual([["ios", "fila conferida"]]);
+    const held = (await pushJobs()).filter((p) => p.held === true).map((p) => p.notificationId);
+    expect(held).toEqual([fromPerson?.id]);
+    expect(held).not.toContain(fromRoutine?.id);
+  });
+});
+
 describe("Android push (FCM)", () => {
   test("each phone's push says its platform; nothing taken and FCM busy: the job is tried again", async () => {
     f = await setup();

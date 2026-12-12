@@ -1,5 +1,5 @@
 import { type Routine, useRoutines } from "@dougbot/client";
-import { ROUTINE_REPORT_SECTIONS, type RoutineReportParts } from "@dougbot/client/lib/routines";
+import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -19,7 +19,7 @@ const SECTION_MARK: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], IconName> =
 
 /**
  * A routine's report as a card (`meta.routineReport`), the web's `RoutineReportCard`: what it is about and why it came
- * (who set it up, when it runs), what it checked, what is missing and what comes next, what is out of its reach, and
+ * (who set it up, when it runs), its numbers first as tiles, what it checked, what is missing and what comes next, what is out of its reach, and
  * the full text on demand. Nothing new since the last report: one line. "Ver rotina" opens its screen.
  */
 export function RoutineReportCard({
@@ -84,6 +84,7 @@ export function RoutineReportCard({
     <View style={frame}>
       <Head title={title} routine={routine} />
       {routine ? <Why routine={routine} /> : null}
+      {parts.metrics.length > 0 ? <Metrics metrics={parts.metrics} /> : null}
       {parts.headline ? (
         <Text variant="subhead" tone="ink2">
           {parts.headline}
@@ -127,6 +128,36 @@ export function RoutineReportCard({
         {routine?.canManage && routine.active ? <PauseButton routine={routine} /> : null}
       </View>
       {fullText}
+    </View>
+  );
+}
+
+/** The report's scoreboard, the web's `Metrics`: two tiles to a row, what each counts, its value and its note. */
+function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
+  const { colors } = useTheme();
+  const tone = { good: "ok", bad: "danger" } as const;
+  return (
+    <View style={styles.metrics}>
+      {metrics.map((m) => (
+        <View
+          key={m.label}
+          style={[styles.metric, { backgroundColor: colors.sunken, borderColor: colors.line }]}
+          accessible
+          accessibilityLabel={[m.label, m.value, m.note].filter(Boolean).join(", ")}
+        >
+          <Text variant="caption" tone="muted">
+            {m.label}
+          </Text>
+          <Text variant="title2" style={styles.value}>
+            {m.value}
+          </Text>
+          {m.note ? (
+            <Text variant="caption" tone={m.tone ? tone[m.tone] : "muted"}>
+              {m.note}
+            </Text>
+          ) : null}
+        </View>
+      ))}
     </View>
   );
 }
@@ -194,6 +225,19 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   title: { fontWeight: "650" as "600" },
   strong: { fontWeight: "600" },
+  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  // Two to a row: half the row less half the gap between them.
+  metric: {
+    flexBasis: "47%",
+    flexGrow: 1,
+    minWidth: 0,
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  value: { fontWeight: "650" as "600", fontVariant: ["tabular-nums"] },
   part: { gap: 2 },
   label: { flexDirection: "row", alignItems: "center", gap: 6 },
   blocked: { flexDirection: "row", gap: 8, alignItems: "flex-start", padding: 10, borderRadius: 12 },

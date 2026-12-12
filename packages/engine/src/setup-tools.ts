@@ -15,6 +15,7 @@ import {
   supersedeOlderProposals,
 } from "./agent-proposals";
 import { agentsByHandle, getAgentCached } from "./agents";
+import { matchAiAccount } from "./ai-account-match";
 import type { AiStatusDeps } from "./ai-status";
 import { LOOK_INPUT_SCHEMA } from "./appearance";
 import { listApprovals } from "./approvals";
@@ -36,6 +37,7 @@ import { can, getMembership } from "./organizations";
 import type { RolePermission } from "./permissions";
 import { personBehindCall, relayedRefusal, relayedRequest } from "./requester";
 import { isRightHand } from "./right-hand";
+import { inspectAiTool } from "./right-hand-ai";
 import { queueRightHandLook } from "./right-hand-approvals";
 import { liveLodiSwitches } from "./right-hand-lane";
 import { type LodiPrefsPatch, setLodiPrefs } from "./right-hand-prefs";
@@ -997,6 +999,8 @@ export function createSetupToolSource(deps: {
     ...rightHandCards(deps),
     ...teamTools({ ...deps, cardsLeft, hopOf }),
     workspaceActionTool({ ...deps, cardsLeft, hopOf }),
+    // What each agent thinks with and how much each AI account has left, read before changing any of it.
+    inspectAiTool(SETUP_SCOPE),
   ];
   return {
     name: "setup",
@@ -1112,7 +1116,7 @@ const SETUP_TOOLS_PERSONAL: Record<string, string> = {
   [OFFER_INVITES_TOOL]:
     "Offer to invite someone the person trusts (family, a partner, someone who helps them) to this workspace with a card in this conversation: its button opens the app's invite dialog with these addresses filled in, as members. A person who may invite sends it there (and may change roles); you send nothing. Use it when they ask to invite or add someone by email, never on your own.",
   [PROPOSE_SETTINGS_TOOL]:
-    "Change agents' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, who may talk to it, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.",
+    "Change agents' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, who may talk to it, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. Change only the agents the person named, never the rest of their agents. A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.",
   [OFFER_ANSWERS_TOOL]:
     "Ask the person one short question with answers to tap under it, in this conversation: each tap sends the answer as their own message (several at once with `multiple`), and they can always type instead. Use it for the questions that set their agents up (what they want help with, what takes most of their time, when they want to hear from their agents), one per turn, with `step` and `of` ('Pergunta 2 de 3'). The question shows as your message: write nothing else in this turn and end it. Their answer comes as their next message.",
   [PROPOSE_TEAM_TOOL]:
@@ -1535,8 +1539,15 @@ const NANO_PER_USD = 1_000_000_000;
 const NAMES_SHOWN = 20;
 const names = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x).trim()).filter(Boolean) : []);
 
-/** Each change's names read as ids (people, channels, roles, AI accounts), or why one can't be. */
-async function wantedLines(ctx: ToolContext, change: SettingsChangeInput): Promise<WantedLine[] | string> {
+/**
+ * Each change's names read as ids (people, channels, roles, AI accounts), or why one can't be. `ownerId`: the agent's
+ * owner, whose plan is the one an AI account named loosely ("o Gemini") means when several answer to it.
+ */
+async function wantedLines(
+  ctx: ToolContext,
+  change: SettingsChangeInput,
+  ownerId: string | null = null,
+): Promise<WantedLine[] | string> {
   const lines: WantedLine[] = [];
   if (typeof change.model === "string") lines.push({ field: "model", to: change.model.trim() });
   if (change.budget_default === true) lines.push({ field: "budget", to: null });
@@ -1578,18 +1589,22 @@ async function wantedLines(ctx: ToolContext, change: SettingsChangeInput): Promi
     }
   }
   if (typeof change.ai_account === "string") {
-    const wanted = change.ai_account.trim().toLowerCase();
     const rows = await ctx.db
       .select()
       .from(machineAccounts)
       .where(and(eq(machineAccounts.orgId, ctx.orgId), eq(machineAccounts.status, "active")));
-    const account = rows.find((a) => a.id === change.ai_account || a.label.toLowerCase() === wanted);
-    if (!account) return `No AI account "${change.ai_account}" is connected.`;
-    lines.push({
-      field: "ai_account",
-      to: { brain: account.kind, accountId: account.id },
-      label: { to: account.label },
-    });
+    // Any plan signed in here (Claude, ChatGPT, Gemini, OpenCode Go, Z.ai, Kimi, Cursor, Grok, Devin) by its name or
+    // its plan's, or "model" for the API; a name that answers to none or to several lists the ones there.
+    const found = matchAiAccount(change.ai_account, rows, ownerId);
+    if ("error" in found) return found.error;
+    if ("api" in found)
+      lines.push({ field: "ai_account", to: { brain: "model", accountId: null }, label: { to: "API" } });
+    else
+      lines.push({
+        field: "ai_account",
+        to: { brain: found.account.kind, accountId: found.account.id },
+        label: { to: found.account.label },
+      });
   }
   const replies = (Array.isArray(change.replies) ? change.replies : []) as {
     channel?: unknown;
@@ -1695,7 +1710,8 @@ const CHANGE_PROPERTIES = {
     type: "string",
     minLength: 1,
     maxLength: 200,
-    description: "A Claude or ChatGPT plan signed in on a computer, by its name: only its owner gives it.",
+    description:
+      "The AI it thinks with: a plan signed in here (Claude, ChatGPT/Codex, Gemini, OpenCode Go, Z.ai, Kimi, MiniMax, Cursor, Grok, Devin) by the account's name as inspect_ai lists it, or by its plan when only one answers; \"model\" for the API with its model. Only a plan's owner gives it, to an agent they own. With `model` in the same change, that is the model on this AI: one step, one row.",
   },
   budget_usd: { type: "number", minimum: 0, maximum: 100_000, description: "Monthly, in US dollars." },
   budget_default: { type: "boolean", description: "True: back to the workspace's default budget." },
@@ -1760,6 +1776,13 @@ const CHANGE_PROPERTIES = {
   },
   archive: { type: "boolean", description: "True: archive it (it stops working; Undo brings it back)." },
 };
+
+/**
+ * The settings card changes the agents the person named and nothing else: asked to move three agents to another AI,
+ * a card for the whole team leaves a pile of rows nobody asked for.
+ */
+const ONLY_NAMED =
+  "Change only the agents the person named, each once, with only what they asked for it: never the rest of the team, and an AI and its model for one agent in one change (`ai_account` and `model` together). For an AI, read inspect_ai first when you have it, so you name accounts that exist.";
 
 const REASON = {
   type: "string",
@@ -1872,7 +1895,7 @@ function settingsTool(deps: { pubsub?: PubSub }, own = false): ToolDefinition {
     name: own ? REQUEST_SETTINGS_TOOL : PROPOSE_SETTINGS_TOOL,
     description: own
       ? "Ask a person to change a setting of your own, with one card in this conversation: turn on or off a skill installed here, join or leave a channel or how you answer there, your model, the AI account you think with, your monthly budget, your owner, who may talk to you, your name, your look, the department you are in or who you report to. Use it whenever a request needs a setting of yours you don't have, instead of telling the person how to change it by hand or saying you can't ask. Nothing changes until a person clicks, even when the person who asked could change it: the card waits for whoever may (they send one they can't decide from there), and the result says which. Apps and permissions: request_permission. A skill not installed yet: offer_install_skill."
-      : "Change teammates' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, who may talk to it, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.",
+      : `Change teammates' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, who may talk to it, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. ${ONLY_NAMED} A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.`,
     scope: own ? "" : SETUP_SCOPE,
     inputSchema: own
       ? {
@@ -1921,7 +1944,10 @@ function settingsTool(deps: { pubsub?: PubSub }, own = false): ToolDefinition {
         if (named.missing.length > 0) return noAgents(ctx, named.missing);
         const targets: { agentId: string; lines: WantedLine[] }[] = [];
         for (const change of changes) {
-          const lines = await wantedLines(ctx, change);
+          const id = named.rowOf(change.agent)?.id;
+          const owner =
+            id && typeof change.ai_account === "string" ? await getAgentCached(ctx.db, ctx.orgId, id) : null;
+          const lines = await wantedLines(ctx, change, owner?.ownerUserId ?? null);
           if (typeof lines === "string") return { content: lines, isError: true };
           targets.push({ agentId: named.rowOf(change.agent)?.id ?? "", lines });
         }

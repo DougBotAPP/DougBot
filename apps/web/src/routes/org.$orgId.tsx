@@ -29,6 +29,7 @@ import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { inExtension } from "@/lib/extension-env";
 import { notePlace } from "@/lib/return-to";
+import { rememberNonSettings } from "@/lib/settings-return";
 import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { markFirstRows } from "@/lib/vitals";
@@ -211,6 +212,8 @@ function OrgLayout() {
   }, [membership, orgId, path]);
   // Where "Criar agente" and the other flows go back to when left.
   useEffect(() => notePlace(href), [href]);
+  // …and where the settings' "Voltar" goes.
+  useEffect(() => rememberNonSettings(href), [href]);
   // A workspace shown as being deleted that leaves `GET /me` was deleted for good: on to the person's start.
   const closing = useRef<string | null>(null);
   if (membership) closing.current = membership.deletion ? orgId : null;

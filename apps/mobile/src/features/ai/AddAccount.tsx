@@ -537,6 +537,39 @@ function AddAccountFlow({
         ) : null}
       </>
     );
+  } else if (kind === "devin") {
+    // Devin's manual token flow (ADR doug-0170): its page shows a token, pasted here for the computer.
+    steps = (
+      <>
+        <Step
+          n={1}
+          state={login && opened ? "done" : "now"}
+          title={t("agentPage.work.brain.add.stepOne.devin")}
+          hint={signInHint}
+          side={login ? openAgain(login.url) : startButton(t("agentPage.work.brain.add.open.devin"), !ready)}
+        >
+          {starting ? <StepText>{t("agentPage.work.brain.add.starting", { computer })}</StepText> : null}
+        </Step>
+        {login && opened ? (
+          <Step
+            n={2}
+            divider
+            title={t("agentPage.work.brain.add.devinStepTwo")}
+            hint={t("agentPage.work.brain.add.devinTokenHint")}
+            side={read === "reconnecting" ? waiting : undefined}
+          >
+            {busy
+              ? busyLine
+              : pasteRow(
+                  t("agentPage.work.brain.add.devinToken"),
+                  t("agentPage.work.brain.add.devinToken"),
+                  false,
+                  key.length > 0 && !/\s/.test(key),
+                )}
+          </Step>
+        ) : null}
+      </>
+    );
   } else if (kind === "grok") {
     steps = (
       <>

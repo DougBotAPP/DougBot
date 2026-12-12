@@ -228,8 +228,13 @@ export const AGY_NETWORK =
 export const AGY_RETRY_NOTICE = /^\n?(?:[\u26A0!]\uFE0F?\s*)?API error \(attempt \d+\): /u;
 
 const AGY_ERROR_PREFIX = /^\s*(?:[\u26A0]\uFE0F?\s*)?/;
+/**
+ * The CLI's quota answers: "Usage Limit Reached", the AI credits, and its plan's own quota ("⚠ Individual quota
+ * reached. Please upgrade your subscription to increase your limits. Resets in 81h51m46s.", 1.5.x), which it streams
+ * as the turn's answer: a limit with its reset, never the agent's reply.
+ */
 const AGY_ANSWER_QUOTA =
-  /^\s*(?:[\u26A0]\uFE0F?\s*)?(?:Usage Limit Reached\b|Your AI credits balance is too low to continue\b)/iu;
+  /^\s*(?:[\u26A0]\uFE0F?\s*)?(?:Usage Limit Reached\b|Your AI credits balance is too low to continue\b|(?:Individual|Team|Organization) quota (?:reached|exceeded)\b)/iu;
 const AGY_ANSWER_TERMINATED = /^\s*(?:[\u26A0]\uFE0F?\s*)?Agent execution terminated due to error\.?\s*$/iu;
 const AGY_ANSWER_ERROR_TEXT =
   /^\s*(?:[\u26A0]\uFE0F?\s*)?(?:failed to construct executor:|Agent execution error:|Agent connection was lost and could not be re-established:|The MCP server '[^']+' failed to initialize\b|API error \(attempt \d+\):)/iu;

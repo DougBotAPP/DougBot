@@ -7,6 +7,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { AskPeek } from "./AskPeek";
+import { type DockOption, sameOptions, touchesOptions } from "./ask-dock-options";
 import type { AskRegistry, PendingAsk } from "./RequestCard";
 import "./ask-dock.css";
 
@@ -17,15 +18,12 @@ import "./ask-dock.css";
  */
 const OPTIONS = "[data-choice]:not(:disabled), .rq__foot button.ac-btn:not(:disabled):not(.ac-btn--icon)";
 
-/** `key`: its place among the card's buttons and its words, so React keeps each one's focus as the card changes. */
-type Option = { key: string; label: string; press: () => void };
-
-function readOptions(card: HTMLElement): Option[] {
+function readOptions(card: HTMLElement): DockOption[] {
   return [...card.querySelectorAll<HTMLButtonElement>(OPTIONS)]
     .map((button, place) => {
       const words = button.querySelector(".rq__choice-text, .q-card__choice-text, .ac-btn__label") ?? button;
       const label = (words.textContent ?? "").trim();
-      return { key: `${place}:${label}`, label, press: () => button.click() };
+      return { key: `${place}:${label}`, label, button, press: () => button.click() };
     })
     .filter((o) => o.label)
     .slice(0, DOCK_KEYS);
@@ -68,7 +66,7 @@ export function AskDock({
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const ask = dockedAsk(asks.filter((a) => !closed.has(a.id)));
   const root = useRef<HTMLFieldSetElement>(null);
-  const [options, setOptions] = useState<Option[]>([]);
+  const [options, setOptions] = useState<DockOption[]>([]);
   // The option chosen, for this request only: another one starts with none.
   const [chosen, setChosen] = useState<{ id: string; index: number } | null>(null);
   const selected = ask && chosen?.id === ask.id ? chosen.index : -1;
@@ -81,9 +79,16 @@ export function AskDock({
       setOptions([]);
       return;
     }
-    const read = () => setOptions(readOptions(card));
+    // Read again only when it can matter (not the Doug redrawing on the card's edge), and kept when it is the same.
+    const read = () =>
+      setOptions((before) => {
+        const now = readOptions(card);
+        return sameOptions(before, now) ? before : now;
+      });
     read();
-    const watch = new MutationObserver(read);
+    const watch = new MutationObserver((records) => {
+      if (touchesOptions(records)) read();
+    });
     watch.observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
     return () => watch.disconnect();
   }, [registry, ask]);
@@ -108,28 +113,33 @@ export function AskDock({
     buttons()[index]?.focus();
   };
 
-  // ↑ from the empty composer beside it comes to the dock.
+  // ↑ from the empty composer beside it comes to the dock. One listener while it has options, reading this draw's
+  // state through a ref: not one taken off and put back on the document at every draw.
+  const keyState = useRef({ count, selected, composer, choose });
+  keyState.current = { count, selected, composer, choose };
+  const listening = count > 0;
   useEffect(() => {
-    if (!count) return;
+    if (!listening) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      const box = composer();
+      const now = keyState.current;
+      const box = now.composer();
       if (!box || e.target !== box || e.isComposing) return;
       const action = dockKeyAction({
         key: e.key,
         composerEmpty: box.value.trim() === "",
         inDock: false,
-        count,
-        selected,
+        count: now.count,
+        selected: now.selected,
         mods: { alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey },
       });
       if (action?.type !== "focus") return;
       e.preventDefault();
       e.stopPropagation();
-      choose(Math.max(0, selected));
+      now.choose(Math.max(0, now.selected));
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  });
+  }, [listening]);
 
   const shown = ask && count ? ask.id : null;
   useEffect(() => onShown?.(shown), [onShown, shown]);

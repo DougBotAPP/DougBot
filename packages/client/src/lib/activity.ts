@@ -245,6 +245,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   send_for_review: "requestingReview",
   set_review_brief: "requestingReview",
   find_reviews: "readingIssues",
+  read_review: "readingIssues",
+  archive_review: "updatingWork",
   // The video studio: its styles shown as a card, the house's sound bank, and an edit's timeline beside the review.
   present_video_templates: "showingVideoStyles",
   search_audio_bank: "findingSounds",
@@ -357,6 +359,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   use_tool: "findingTools",
   follow_up: "followingUp",
   get_my_usage: "checkingUsage",
+  team_usage: "checkingUsage",
   ignore_usage_limit: "updatingWork",
   find_agent: "findingAgent",
   // The right hand's look at the team: its tasks, open and stuck, and what waits.

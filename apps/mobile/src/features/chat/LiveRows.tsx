@@ -1,4 +1,4 @@
-import { elapsedClock, type LiveRun, type TypingWho, usesBrowser } from "@dougbot/client";
+import { elapsedClock, type LiveRun, type TypingWho, usesBrowser, type WorkView } from "@dougbot/client";
 import {
   type ActivityEntry,
   activitySentence,
@@ -69,6 +69,7 @@ import {
 import { StepsSheet } from "./StepsSheet";
 import type { PlanStep } from "./steps-timeline";
 import { WaitMark } from "./WaitMark";
+import { CalmWorkTask } from "./WorkLine";
 
 /** The runs at work in their browser, one per agent: each gets its browser card. */
 export function browsingRuns(runs: LiveRun[]): LiveRun[] {
@@ -107,6 +108,7 @@ export function WorkingLine({
   inline = false,
   busy = false,
   busyAgentId = null,
+  busyWork = null,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -141,6 +143,8 @@ export function WorkingLine({
   /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
   busy?: boolean;
   busyAgentId?: string | null;
+  /** That long work: calm chat's line says the task it is on (`CalmWorkTask`, ADR 0121 addendum 2026-12-11). */
+  busyWork?: WorkView | null;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -162,8 +166,9 @@ export function WorkingLine({
   const [stepsOf, setStepsOf] = useState<string | null>(null);
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, waiting on
   // the one it asked or on a long work, is a tiny hopping bot beside three small dots in a quiet pill: no step, no
-  // clock, no Parar (the agent's name in the header opens what it does and its stop).
+  // clock. A long work's task follows the dots with its #N and Parar (ADR 0121 addendum 2026-12-11).
   const botId = lead?.id ?? busyAgentId ?? null;
+  const task = busyWork && busyWork.agentId === botId ? busyWork : null;
   if (org && calmChat(org) && (agents.length > 0 || busy))
     return (
       <View style={inline ? styles.inline : styles.dock}>
@@ -171,13 +176,15 @@ export function WorkingLine({
           entering={reduced ? undefined : LINE_IN}
           exiting={reduced ? undefined : LINE_OUT}
           style={styles.calmBubble}
-          accessible
-          accessibilityRole="text"
+          // With a task its words and buttons are read one by one; the dots alone read as one.
+          accessible={!task}
+          accessibilityRole={task ? undefined : "text"}
           accessibilityLiveRegion="polite"
-          accessibilityLabel={t("channel.writing")}
+          accessibilityLabel={task ? undefined : t("channel.writing")}
         >
           <HoppingBot agentId={botId} />
           <TypingDots color={c.greenText} calm />
+          {task && <CalmWorkTask work={task} />}
         </Animated.View>
       </View>
     );
@@ -883,6 +890,7 @@ const styles = StyleSheet.create({
   // Calm chat's agent at work: a compact borderless hopping Doug head and three small dots centered cleanly together.
   calmBubble: {
     alignSelf: "flex-start",
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,

@@ -1,17 +1,12 @@
-import { existsSync } from "node:fs";
 import type { Config } from "@dougbot/config";
 import type { ServerBrowser } from "@dougbot/engine";
+import { findChromeExecutable } from "../chrome-path";
 import { createServerBrowser, findAgentBrowser } from "./driver";
 import { type BrowserProxyOptions, startBrowserProxy } from "./proxy";
 
-/** Chromes `agent-browser` finds by itself on Linux, after `AGENT_BROWSER_EXECUTABLE_PATH`. */
-const CHROMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
-
-/** Whether a Chrome is here for `agent-browser` to start. */
+/** Whether a Chrome is here for `agent-browser` to start, on any system (`chrome-path.ts`). */
 export function chromeFound(): boolean {
-  const set = process.env.AGENT_BROWSER_EXECUTABLE_PATH;
-  if (set) return existsSync(set);
-  return CHROMES.some((name) => Bun.which(name) !== null);
+  return findChromeExecutable() !== null;
 }
 
 /**
@@ -33,7 +28,8 @@ export async function startServerBrowser(
     log.info("server browser off: agent-browser not found", { set: "SERVER_BROWSER_BIN" });
     return null;
   }
-  if (!chromeFound()) {
+  const chrome = findChromeExecutable();
+  if (!chrome) {
     log.info("server browser off: no Chrome found", { set: "AGENT_BROWSER_EXECUTABLE_PATH" });
     return null;
   }
@@ -45,5 +41,6 @@ export async function startServerBrowser(
     proxy,
     maxSessions: config.SERVER_BROWSER_SESSIONS,
     log,
+    chrome,
   });
 }

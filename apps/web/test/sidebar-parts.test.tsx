@@ -330,7 +330,9 @@ describe("a row's buttons on hover or focus", () => {
     await click(within(row).getByRole("button", { name: "Configurações de Ada" }));
     await settle(8);
     expect(away.router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
-    expect(document.querySelector("aside.thread-panel--wide")).not.toBeNull();
+    // Its own DM's sidebar holds the page, in its Ajustes tab: no second panel over the conversation.
+    expect(document.querySelector("aside.thread-panel--wide")).toBeNull();
+    expect(document.querySelector(".dm-side .vd-runpane__settings")).not.toBeNull();
     cleanup();
     await go(asMember(withDms()));
     expect(within(nav()).getByRole("link", { name: /^Ada/ })).toBeTruthy();

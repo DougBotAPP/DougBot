@@ -19,6 +19,7 @@ export * from "./key-check";
 export * from "./openai";
 export * from "./opendesign";
 export * from "./openrouter";
+export * from "./plan-prices";
 export * from "./types";
 
 /**

@@ -55,6 +55,8 @@ const MARK: Record<WalletServiceId | "other", IconName> = {
   "web-search": "search",
   "web-scrape": "page",
   places: "pin",
+  "gemini-live": "waveform",
+  "phone-call": "phone",
   other: "more",
 };
 

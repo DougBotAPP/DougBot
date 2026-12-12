@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
 import { WHATSAPP_INSTRUCTIONS_MAX, type WhatsAppAccountRow } from "./accounts";
 import { thinkOnce, type WhatsAppAgentDeps } from "./agent";
-import { whatsappBrainOf, whatsappThinker } from "./brain";
+import { whatsappMind } from "./brain";
 
 /**
  * A new direction for a number's instructions, typed or spoken (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17): what a
@@ -145,7 +145,7 @@ export async function draftWhatsAppInstructions(
 export async function mergeWhatsAppDirection(
   deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
   input: {
-    row: Pick<WhatsAppAccountRow, "label" | "brain">;
+    row: Pick<WhatsAppAccountRow, "label" | "brain" | "people">;
     agent: Agent;
     current: string;
     direction: string;
@@ -160,7 +160,7 @@ export async function mergeWhatsAppDirection(
   ]
     .join("\n\n")
     .slice(0, ROUTE_LIMITS.prompt);
-  const thinker = whatsappThinker(agent, whatsappBrainOf(row.brain));
+  const thinker = await whatsappMind(deps.db, agent, row);
   const raw = await thinkOnce(deps, thinker, { system: SYSTEM, prompt, schema: DRAFT_SCHEMA, maxTokens: 8000 });
   const instructions = parseInstructionsDraft(raw);
   if (!instructions) throw new Error("the agent's AI didn't answer with the instructions");

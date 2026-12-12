@@ -28,6 +28,7 @@ import { ApiError, type UploadOptions } from "./http";
 import { keys } from "./keys";
 import { cacheMessageMeta, useAgents } from "./queries";
 import type {
+  AccountPolicyInput,
   AgentComputer,
   AgentDatabase,
   AgentDatabaseInput,
@@ -36,6 +37,7 @@ import type {
   AgentMailbox,
   AgentMailboxInput,
   AgentSetup,
+  AiCockpitBatchInput,
   AppConsentDecision,
   Approval,
   ApprovalCoverInput,
@@ -1371,6 +1373,47 @@ export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | fa
     refetchInterval: pollMs,
   });
 };
+
+/** Surgical AI plans cockpit (`docs/adr/doug-0171-surgical-plan-control.md`). */
+export const useAiCockpit = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.aiCockpit(orgId),
+    queryFn: () => api.agents.aiCockpit(orgId),
+    enabled,
+    retry: false,
+  });
+};
+
+/** Update slot role, primary slot, stand-in model/effort, or guardrails on one account. */
+export function useSetAccountPolicy(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { accountId: string; input: AccountPolicyInput }) =>
+      api.machines.setAccountPolicy(orgId, v.accountId, v.input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+    },
+  });
+}
+
+/** Batch-update chat, routine, handoff, reserve chain, or context limits across agents. */
+export function useBatchAiCockpit(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AiCockpitBatchInput) => api.agents.batchAiCockpit(orgId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    },
+  });
+}
 
 /**
  * The viewer's AI accounts at their plan's limit with agents stopped on them (ADR doug-0003, addendum 2026-11-27).

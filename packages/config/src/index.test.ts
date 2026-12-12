@@ -510,3 +510,22 @@ describe("FIREBASE_SERVICE_ACCOUNT", () => {
     expect(message).not.toContain("MIIEvQ");
   });
 });
+
+describe("cross-platform absolute paths", () => {
+  test("accepts POSIX, Windows drive and UNC paths and rejects relative ones", () => {
+    const vars = [
+      "FILES_DIR",
+      "SERVER_BROWSER_BIN",
+      "SERVER_BROWSER_DIR",
+      "FIRECRAWL_LOCAL_BIN",
+      "FIRECRAWL_CHROME_PATH",
+      "FFMPEG_PATH",
+    ] as const;
+    for (const key of vars) {
+      expect(loadConfig({ ...valid, [key]: "/opt/dougbot/tool" })[key]).toBe("/opt/dougbot/tool");
+      expect(loadConfig({ ...valid, [key]: "C:\\DougBot\\tool.exe" })[key]).toBe("C:\\DougBot\\tool.exe");
+      expect(loadConfig({ ...valid, [key]: "\\\\fileserver\\share\\tool" })[key]).toBe("\\\\fileserver\\share\\tool");
+      expect(() => loadConfig({ ...valid, [key]: "relative/tool" })).toThrow(key);
+    }
+  });
+});

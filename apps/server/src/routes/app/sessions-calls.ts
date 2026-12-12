@@ -10,8 +10,10 @@ import {
   phoneCallReadiness,
   phoneCallRecording,
   phoneCallView,
+  renameSession,
   reopenSession,
   requestPhoneCall,
+  SESSION_TITLE_MAX,
   saveMyPhoneNumber,
   sessionMessages,
   setUseMyCallerId,
@@ -40,6 +42,7 @@ export const ConversationSession = z
     endedAt: z.string().nullable(),
     current: z.boolean(),
     title: z.string().nullable().openapi({ description: "The first thing a person said in it." }),
+    name: z.string().nullable().openapi({ description: "The name a person gave its tab, shown before the title." }),
     messages: z.number().int(),
     spans: z.array(Span).openapi({ description: "What a reopened session carries from the one it reopened." }),
     heldRunIds: z.array(z.string()).openapi({
@@ -239,6 +242,34 @@ export function sessionsAndCallsRoutes(deps: AppDeps) {
       if (!(await allowed(`sessions:${user.id}`, SESSION_WRITES)))
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
       const session = await reopenSession(db, user.id, orgId, channelId, sessionIdOf(sessionId), {
+        pubsub: deps.adapters.pubsub,
+      });
+      return c.json({ session }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/channels/{channelId}/sessions/{sessionId}/title",
+      tags,
+      security,
+      summary: "Name a session's tab",
+      description:
+        "The name goes to the tab the session belongs to (its chain of reopenings), for everyone in the conversation; blank gives the tab back its first line (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11). 404 for an unknown session, 403 `session.not_allowed` for who may not start a session here.",
+      request: {
+        params: SessionParams,
+        body: body(z.object({ title: z.string().max(SESSION_TITLE_MAX * 4) })),
+      },
+      responses: { 200: json(z.object({ session: ConversationSession.nullable() })), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, channelId, sessionId } = c.req.valid("param");
+      const { title } = c.req.valid("json");
+      const user = c.get("user");
+      if (!(await allowed(`sessions:${user.id}`, SESSION_WRITES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const session = await renameSession(db, user.id, orgId, channelId, sessionIdOf(sessionId), title, {
         pubsub: deps.adapters.pubsub,
       });
       return c.json({ session }, 200);

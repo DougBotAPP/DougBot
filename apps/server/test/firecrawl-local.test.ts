@@ -3,7 +3,13 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { startFirecrawlLocal } from "../src/firecrawl-local";
-import { findFirecrawlChrome, findFirecrawlLocal, freePort } from "../src/firecrawl-local/driver";
+import {
+  findFirecrawlChrome,
+  findFirecrawlLocal,
+  firecrawlHome,
+  firecrawlLocalEnv,
+  freePort,
+} from "../src/firecrawl-local/driver";
 import { createTestServer } from "./harness";
 
 /** Firecrawl Local on the server (docs/adr/doug-0113-firecrawl-local.md): its program's life, and who sees it is on. */
@@ -131,8 +137,8 @@ test("it serves on loopback, on a port of its own, and sees nothing of this serv
   expect(start?.args).toEqual(["serve", "--host", "127.0.0.1", "--port", new URL(local.url).port]);
   expect(start?.env).toEqual({
     PATH: process.env.PATH as string,
-    HOME: "/tmp/dougbot-firecrawl-local",
-    TMPDIR: "/tmp",
+    HOME: firecrawlHome(),
+    TMPDIR: os.tmpdir(),
     FIRECRAWL_CLOUD: "search",
     FIRECRAWL_CHROME_PATH: fake.bin,
   });
@@ -233,4 +239,86 @@ test("the image builds the pinned release and starts its Chromium without a sand
     "COPY --from=firecrawl-local /usr/local/cargo/bin/firecrawl-local /usr/local/bin/firecrawl-local",
   );
   expect(dockerfile).toContain("ENV FIRECRAWL_CHROME_PATH=/usr/local/bin/firecrawl-chromium");
+});
+
+test("its home is in the system's temporary folder, and on Windows so are its per-user folders", () => {
+  const secrets = { DATABASE_URL: "postgres://secret", FIRECRAWL_API_KEY: "fc-secret", PATH: "/usr/bin" };
+  expect(
+    firecrawlLocalEnv({ chrome: null, cloud: "off" }, { platform: "darwin", env: secrets, tmp: "/var/t" }),
+  ).toEqual({ PATH: "/usr/bin", HOME: "/var/t/dougbot-firecrawl-local", TMPDIR: "/var/t", FIRECRAWL_CLOUD: "off" });
+  const tmp = "C:\\Users\\ana\\AppData\\Local\\Temp";
+  const home = `${tmp}\\dougbot-firecrawl-local`;
+  const win = firecrawlLocalEnv(
+    { chrome: "C:\\Chrome\\chrome.exe", cloud: "auto" },
+    {
+      platform: "win32",
+      tmp,
+      env: { ...secrets, Path: "C:\\Windows", SystemRoot: "C:\\Windows", ComSpec: "C:\\Windows\\cmd.exe" },
+    },
+  );
+  expect(win).toEqual({
+    PATH: "/usr/bin",
+    HOME: home,
+    TMPDIR: tmp,
+    FIRECRAWL_CLOUD: "auto",
+    FIRECRAWL_CHROME_PATH: "C:\\Chrome\\chrome.exe",
+    USERPROFILE: home,
+    LOCALAPPDATA: `${home}\\AppData\\Local`,
+    TEMP: tmp,
+    TMP: tmp,
+    SYSTEMROOT: "C:\\Windows",
+    COMSPEC: "C:\\Windows\\cmd.exe",
+  });
+  expect(Object.values(win)).not.toContain("fc-secret");
+});
+
+test("the program: the PATH, a copy beside the running program, the image's, then cargo's (.exe on Windows)", () => {
+  const on = (files: string[], programs: Record<string, string> = {}, platform: NodeJS.Platform = "linux") => ({
+    platform,
+    exists: (file: string) => files.includes(file),
+    which: (name: string) => programs[name] ?? null,
+  });
+  const mac = { execPath: "/Applications/DougBot.app/Contents/Resources/bin/agentes-runner", argv1: undefined };
+  expect(
+    findFirecrawlLocal(undefined, {
+      ...mac,
+      homeDir: "/Users/ana",
+      ...on(["/Applications/DougBot.app/Contents/Resources/bin/firecrawl-local"], {}, "darwin"),
+    }),
+  ).toBe("/Applications/DougBot.app/Contents/Resources/bin/firecrawl-local");
+  expect(
+    findFirecrawlLocal(undefined, {
+      ...mac,
+      homeDir: "/Users/ana",
+      ...on(
+        ["/Users/ana/.cargo/bin/firecrawl-local"],
+        { "firecrawl-local": "/opt/homebrew/bin/firecrawl-local" },
+        "darwin",
+      ),
+    }),
+  ).toBe("/opt/homebrew/bin/firecrawl-local");
+  expect(
+    findFirecrawlLocal(undefined, {
+      ...mac,
+      homeDir: "/Users/ana",
+      ...on(["/Users/ana/.cargo/bin/firecrawl-local"], {}, "darwin"),
+    }),
+  ).toBe("/Users/ana/.cargo/bin/firecrawl-local");
+  expect(
+    findFirecrawlLocal(undefined, {
+      execPath: "/usr/local/bin/bun",
+      argv1: undefined,
+      homeDir: "/root",
+      ...on(["/usr/local/bin/firecrawl-local"]),
+    }),
+  ).toBe("/usr/local/bin/firecrawl-local");
+  expect(
+    findFirecrawlLocal(undefined, {
+      execPath: "C:\\bun\\bun.exe",
+      argv1: undefined,
+      homeDir: "C:\\Users\\ana",
+      ...on(["C:\\Users\\ana\\.cargo\\bin\\firecrawl-local.exe"], {}, "win32"),
+    }),
+  ).toBe("C:\\Users\\ana\\.cargo\\bin\\firecrawl-local.exe");
+  expect(findFirecrawlLocal(undefined, { execPath: "/x/bun", argv1: undefined, homeDir: "/h", ...on([]) })).toBeNull();
 });

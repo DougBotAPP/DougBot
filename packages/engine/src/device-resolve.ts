@@ -438,6 +438,10 @@ export async function decideDeviceAccess(
   runId: string | null;
   machineId: string | null;
   phoneId: string | null;
+  agentId: string | null;
+  requesterUserId: string;
+  /** The device's name, as its wait card says it. */
+  device: string;
 }> {
   const [row] = await deps.db
     .select()
@@ -476,7 +480,15 @@ export async function decideDeviceAccess(
     }
   }
   await resolveNotifications(deps, orgId, { groupKey: `device-access:${row.id}` }).catch(() => 0);
-  return { status, runId: row.runId, machineId: row.machineId, phoneId: row.phoneId };
+  return {
+    status,
+    runId: row.runId,
+    machineId: row.machineId,
+    phoneId: row.phoneId,
+    agentId: row.agentId,
+    requesterUserId: row.requesterUserId,
+    device: phone?.name ?? host?.name ?? "the device",
+  };
 }
 
 /** Whether the workspace has a device besides this computer: the `computer` argument is offered then. */

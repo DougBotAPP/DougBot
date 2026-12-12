@@ -84,6 +84,7 @@ import { fileSaver } from "@/components/artifacts/fileSaver";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
+import { RunUsageTab } from "@/components/RunUsage";
 import { colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -106,20 +107,23 @@ const partStyle = (dir: Dir, agentId: string) =>
 const agentName = (t: TFunction, dir: Dir, id: string) => dir.anyAgent(id)?.name ?? t("channel.unknownAgent");
 
 /**
- * The tabs of Orçamento e uso: Resumo (what was there) and Pessoas for who sees money, else Seu uso. Alone in a
- * personal workspace, only Resumo, without tabs (ADR 0159): an owner has no limit and nobody else uses it. A link to a
- * person still opens Pessoas.
+ * The tabs of Orçamento e uso: Resumo (what was there), Pessoas for who sees money, else Seu uso, and Por execução
+ * (each run's tokens by kind, ADR 0063 addendum 2026-12-11). Alone in a personal workspace, only Resumo, without tabs
+ * (ADR 0159): an owner has no limit and nobody else uses it. A link to a person still opens Pessoas.
  */
 export function UsageTabs({ summary, person }: { summary: ReactNode; person?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { solo } = usePersonalView();
   const money = can(org, "view_usage");
-  const [tab, setTab] = useState<"summary" | "people">(person ? "people" : "summary");
+  const api = useApi();
+  const [tab, setTab] = useState<"summary" | "people" | "runs">(person ? "people" : "summary");
   useEffect(() => {
     if (person) setTab("people");
   }, [person]);
   if (solo && !person) return <>{summary}</>;
+  // Por execução (ADR 0063 addendum 2026-12-11) where the server has it.
+  const runs = Boolean(api.orgs.usageRuns);
   return (
     <Tabs
       value={tab}
@@ -128,10 +132,16 @@ export function UsageTabs({ summary, person }: { summary: ReactNode; person?: st
       items={[
         { value: "summary", label: t("peopleUsage.tabs.summary") },
         { value: "people", label: money ? t("peopleUsage.tabs.people") : t("peopleUsage.tabs.mine") },
+        ...(runs ? [{ value: "runs" as const, label: t("runUsage.tab") }] : []),
       ]}
     >
       <TabPanel value="summary">{summary}</TabPanel>
       <TabPanel value="people">{money ? <PeopleTab person={person} /> : <MyUsage />}</TabPanel>
+      {runs && (
+        <TabPanel value="runs">
+          <RunUsageTab />
+        </TabPanel>
+      )}
     </Tabs>
   );
 }

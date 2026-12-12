@@ -209,3 +209,4 @@ deb:
 publish:
   provider: generic
   url: https://dougbot.app/api/desktop/electron-update
+  useMultipleRangeRequest: false

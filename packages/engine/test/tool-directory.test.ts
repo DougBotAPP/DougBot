@@ -13,6 +13,8 @@ import {
   type ToolContext,
   type ToolDefinition,
 } from "../src";
+import { deferrableGroups, isCore } from "../src/tools/directory";
+import { workspaceActionTool } from "../src/workspace-actions";
 import { type Fixture, setup } from "./fixtures";
 
 const WHY = "The person asked for this and the checks passed: this action finishes what was requested.";
@@ -405,4 +407,15 @@ test("a write tool with read access is refused plainly: it exists, who can chang
     "Beyond your access to their connector; only an admin can change it, on your page in Tools and access (in Portuguese, Ferramentas e acesso):\n- vega_crm_criar_tickets: [Vega CRM] criar tickets: Changes tickets in the CRM.",
   );
   expect(executed).toEqual([]);
+});
+
+// A person told the Doug to put an agent on a WhatsApp number and it answered it had no such tool: `workspace_action`
+// is deferred, and neither its description nor its group named WhatsApp, so a search for it never found it.
+test("a search for a WhatsApp number's agent finds the right hand's workspace_action, and its group says so", () => {
+  const action = workspaceActionTool({ cardsLeft: async () => null, hopOf: async () => 0 });
+  // The word itself must match: "agent" alone matches half the catalog.
+  expect(rankTools([action], "", "whatsapp").map((t) => t.name)).toEqual(["workspace_action"]);
+  // And it is in hand from the first turn, never behind the tool-groups judge.
+  expect(isCore(action)).toBe(true);
+  expect(deferrableGroups([action])).toEqual([]);
 });

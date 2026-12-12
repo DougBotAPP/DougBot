@@ -913,6 +913,14 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
           "Co obejmują warunki planu, to sprawa między tobą a jego dostawcą, a wybór między planem a kluczem należy do ciebie.",
         ],
       },
+      {
+        id: "fallback",
+        heading: "Kolejność priorytetów i zapasów na agenta",
+        blocks: [
+          "W ustawieniach każdego agenta zmień tryb zapasowy na **Własna kolejność**, aby utworzyć niezależną listę łączącą klucze API oraz połączone plany według priorytetu (#2 do #8 za głównym AI).",
+          "Gdy aktywny dostawca zawiedzie, osiągnie limit lub jest niedostępny, agent próbuje kolejnej gotowej pozycji z własnej listy zamiast domyślnych ustawień przestrzeni. Płatne zapasy przez klucz API uruchamiają się dopiero wtedy, gdy wcześniejsze pozycje nie mogą odpowiedzieć.",
+        ],
+      },
     ],
   },
   "integration-apps": {

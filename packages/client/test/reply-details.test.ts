@@ -160,13 +160,13 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
       expect(replyLook(off, { meta: quick, longWork: { status } })).toBe("none");
   });
 
-  test("the server's own anchor of an ended work has nothing left to show: no row, never an empty bubble", () => {
+  test("the server's own anchor in calm chat has nothing to show: no row, never an empty bubble nor a face alone", () => {
     const moved = { bodyCode: "work_auto_moved" };
-    for (const status of ["done", "failed", "canceled"] as const)
+    // Ended, or still at work (calm chat's dots say so, its line draws nothing): no row.
+    for (const status of ["done", "failed", "canceled", "live", "queued"] as const)
       expect(silentWorkAnchor(off, { meta: moved, longWork: { status } })).toBe(true);
-    // While it works its line speaks; with the steps shown its card stays; an agent's own words always show.
-    expect(silentWorkAnchor(off, { meta: moved, longWork: { status: "live" } })).toBe(false);
-    expect(silentWorkAnchor(off, { meta: moved, longWork: { status: "queued" } })).toBe(false);
+    // With the steps shown its card stays; an agent's own words always show.
+    expect(silentWorkAnchor(on, { meta: moved, longWork: { status: "live" } })).toBe(false);
     expect(silentWorkAnchor(on, { meta: moved, longWork: { status: "done" } })).toBe(false);
     expect(silentWorkAnchor(off, { meta: {}, longWork: { status: "done" } })).toBe(false);
     expect(silentWorkAnchor(off, { meta: moved, longWork: null })).toBe(false);

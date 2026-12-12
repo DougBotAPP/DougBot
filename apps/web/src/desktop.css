@@ -173,6 +173,15 @@ html[data-desktop="windows"] .titlebar {
 .titlebar__nav > .ac-btn[aria-expanded="true"] {
   color: var(--vd-ink);
 }
+/* Back or forward with nowhere to go: faded, no hover plate (the tip still names it and its keys). */
+.titlebar__arrow.ac-btn[data-idle] {
+  opacity: 0.4;
+  cursor: default;
+}
+.titlebar__arrow.ac-btn[data-idle]:hover {
+  background: none;
+  color: var(--vd-ink-2);
+}
 /* Title-bar navigation tooltip with shortcut pills (NavShortcutTip): high-contrast keys on the ink plate. */
 .titlebar__tip {
   display: inline-flex;

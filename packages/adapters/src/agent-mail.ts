@@ -163,4 +163,13 @@ export async function inboundAttachment(
 }
 
 /** Replies and forwards from an agent's mailbox read like the IMAP path's (subjects, thread headers, quoted text). */
-export { forwardBody, forwardSubject, replyHeaders, replySubject } from "./imap-parse";
+export {
+  forwardBody,
+  forwardSubject,
+  MAIL_REFERENCES_MAX,
+  mailAttachmentFilename,
+  mailAttachmentType,
+  replyHeaders,
+  replySubject,
+  trimReferences,
+} from "./imap-parse";

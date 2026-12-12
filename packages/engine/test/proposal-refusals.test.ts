@@ -232,7 +232,7 @@ describe("what waits on a person", () => {
     expect(agent?.instructions).toBe("Texto novo.\n- Segunda regra.");
   });
 
-  test("a swap of existing words can't be carried: it reads as stale once the text moved", async () => {
+  test("a swap of other words is carried onto the moved text; one of the same words reads as stale", async () => {
     f = await setup();
     const ada = await teammate("ada");
     const [first] = (await propose([ada.id], "Primeira regra.")).proposals;
@@ -249,8 +249,24 @@ describe("what waits on a person", () => {
         requesterId: f.owner.id,
       },
     );
+    const clash = await proposeChange(
+      { db: f.db, pubsub: f.pubsub, judge: f.context.judge },
+      {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        target: "agent_instructions",
+        agentIds: [ada.id],
+        change: "Seja curto.",
+        replaces: "Seja breve.",
+        rationale: "",
+        requesterId: f.owner.id,
+      },
+    );
     await decideProposal(f.db, f.owner.id, f.org.id, first?.id ?? "", "accept");
-    const shown = (await listProposals(f.db, f.owner.id, f.org.id)).find((p) => p.id === swap.proposals[0]?.id);
+    const carried = (await listProposals(f.db, f.owner.id, f.org.id)).find((p) => p.id === swap.proposals[0]?.id);
+    expect(carried).toMatchObject({ status: "pending", canDecide: true });
+    await decideProposal(f.db, f.owner.id, f.org.id, swap.proposals[0]?.id ?? "", "accept");
+    const shown = (await listProposals(f.db, f.owner.id, f.org.id)).find((p) => p.id === clash.proposals[0]?.id);
     expect(shown).toMatchObject({ status: "stale", canDecide: false });
   });
 

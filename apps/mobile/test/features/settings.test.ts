@@ -259,6 +259,13 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
     expect(src("ai/AiAccountsScreen.tsx")).toContain("<PersonalParts />");
   });
 
+  test("an account stuck at its limit offers its owner Verificar de novo, as the web does (doug-0003, 2026-12-11)", () => {
+    const screen = src("ai/AiAccountsScreen.tsx");
+    expect(screen).toContain("a.mine && stuckAtLimit(a)");
+    expect(screen).toContain("api.machines.recheckAccount(orgId, a.id)");
+    expect(screen).toContain('t("aiAccounts.page.recheck")');
+  });
+
   test("General has instinct mode for who configures the workspace, as the web's card", () => {
     expect(src("settings/GeneralScreen.tsx")).toContain("<InstinctModeSection />");
     const section = src("settings/InstinctModeSection.tsx");

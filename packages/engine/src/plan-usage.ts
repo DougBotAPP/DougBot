@@ -6,7 +6,7 @@ import {
   type PlanWindowKind,
 } from "@dougbot/adapters";
 import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { catalogModelOf, nanoUsdToUsd, summedCostNanoUsd } from "@dougbot/providers";
+import { catalogModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
 import { agentIdsWithDetails, canTalkTo, speakerFor } from "./audience";
 import { ownSignInProven, pickOwnSignInStandIn } from "./brains/select";
@@ -129,14 +129,20 @@ export const tokensOf = (u: Counts) => u.input + u.output + u.cacheRead + u.cach
 /** What these tokens (an hour's or a day's) would cost through the API, in nano-USD; null for a model without a price. */
 export function apiNano(model: string | null, u: Counts): number | null {
   const id = catalogModelOf(model);
-  return id
-    ? summedCostNanoUsd(id, {
-        inputTokens: u.input,
-        outputTokens: u.output,
-        cacheReadTokens: u.cacheRead,
-        cacheWriteTokens: u.cacheWrite,
-      })
-    : null;
+  if (id)
+    return summedCostNanoUsd(id, {
+      inputTokens: u.input,
+      outputTokens: u.output,
+      cacheReadTokens: u.cacheRead,
+      cacheWriteTokens: u.cacheWrite,
+    });
+  // A plan model outside the API catalog (OpenCode Go): its list prices, from the provider's own table.
+  return planModelCostNanoUsd(model, {
+    inputTokens: u.input,
+    outputTokens: u.output,
+    cacheReadTokens: u.cacheRead,
+    cacheWriteTokens: u.cacheWrite,
+  });
 }
 
 /** Priced rows summed; null when none had a price. */
@@ -816,15 +822,25 @@ export async function agentUsageFor(
   orgId: string,
   agentId: string,
   now = new Date(),
+  /**
+   * What thinks for the agent in this run when it isn't its own setting: the right hand with a person's own AI
+   * (`thinkingAgent`, ADR 0137 §11). Its plan is then the one shown as now, and its brain the one said.
+   */
+  thinks?: { brain: string; machineId: string | null; accountId: string | null; ownerId: string | null },
 ): Promise<{ view: AgentPlanUsageView; brain: string; api: ApiAgentUsage | null }> {
   const since = monthStartUtc(now);
-  const [ctx, money, read, budgets] = await Promise.all([
+  const [loaded, money, read, budgets] = await Promise.all([
     loadContext(db, orgId),
     viewer ? canViewCost(db, viewer, orgId) : false,
     readUsage(db, orgId, since, { agentId }),
     agentBudgetsThisMonth(db, orgId, now),
   ]);
-  if (!ctx.agents.has(agentId)) throw new NotFoundError("Agent not found");
+  const own = loaded.agents.get(agentId);
+  if (!own) throw new NotFoundError("Agent not found");
+  // A copy: the loaded context may be shared with other reads.
+  const ctx: Context = thinks
+    ? { ...loaded, agents: new Map(loaded.agents).set(agentId, { ...own, ...thinks }) }
+    : loaded;
   const rows = rekeyed(ctx, read);
 
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);

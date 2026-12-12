@@ -86,6 +86,49 @@ const originHref = (work: WorkView) =>
 const threadHref = (work: WorkView) =>
   chatHref(work.channelId, work.threadId ?? work.anchorMessageId, work.question?.messageId);
 
+/**
+ * Calm chat's working line names the task its long work is on (ADR 0121 addendum 2026-12-11): "Trabalhando em Subir a
+ * versão · há 6 min", then its #N and Parar, beside the dots. No message says it moved.
+ */
+export function CalmWorkTask({ work }: { work: WorkView }) {
+  const c = useColors();
+  const { t, stop, ctx } = useWorkActions(work);
+  // The technical view's reading of the same work, for its clock, task and stop.
+  const view = workChatLine(t, work, { ...ctx, calm: false });
+  const title = work.title.trim();
+  const [before = "", after = ""] = t("work.chat.doingTitled", { title: "\u0000" }).split("\u0000");
+  const number = view.task?.number;
+  return (
+    <View style={styles.calmTask}>
+      <Text variant="small" tone="muted" numberOfLines={1} style={styles.calmTaskText}>
+        {title ? (
+          <>
+            {before}
+            <Text variant="small" style={[styles.calmTaskTitle, { color: c.ink }]}>
+              {title}
+            </Text>
+            {after}
+          </>
+        ) : (
+          t("work.chat.doing")
+        )}
+        {view.meta ? ` · ${view.meta}` : ""}
+      </Text>
+      {number !== undefined && view.task && (
+        <Action label={view.task.label} onPress={() => router.push(`/issues/${number}`)} />
+      )}
+      {view.stop && (
+        <Action
+          label={t("work.stop")}
+          danger
+          disabled={stop.isPending}
+          onPress={() => stop.mutate(view.stop?.runId as string)}
+        />
+      )}
+    </View>
+  );
+}
+
 /** At most this many actions on an issue card's summary line. */
 const MAX_ACTIONS = 3;
 
@@ -649,6 +692,9 @@ export function useShareWork(issue: Issue): { share: () => void; pending: boolea
 }
 
 const styles = StyleSheet.create({
+  calmTask: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 },
+  calmTaskText: { flexShrink: 1 },
+  calmTaskTitle: { fontWeight: "600" },
   line: {
     flexDirection: "row",
     gap: 10,

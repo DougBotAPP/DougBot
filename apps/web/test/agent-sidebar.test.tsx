@@ -160,7 +160,7 @@ describe("the toggle", () => {
     expect(side()).toBeNull();
   });
 
-  test("sits under the header, in the members' place, and stays under the agent's page floating over it", async () => {
+  test("sits under the header, in the members' place, and holds the agent's page in its own Ajustes tab", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     await openDm();
     const body = screen().getByRole("main").querySelector(":scope > .channel__body") as HTMLElement;
@@ -169,14 +169,26 @@ describe("the toggle", () => {
     const header = screen().getByRole("main").querySelector(".channel__header") as HTMLElement;
     await act(async () => fireEvent.click(within(header).getByRole("button", { name: "Perfil de Ada" })));
     await settle(6);
-    const page = document.querySelector(".thread-panel--wide") as HTMLElement;
-    expect(page).toBeTruthy();
-    expect(side()).toBe(column);
-    expect(column?.closest("[inert]")).toBeTruthy();
-    await act(async () => fireEvent.click(document.querySelector(".thread-panel__scrim") as HTMLElement));
-    await settle(6);
+    // One right pane: no page floating over the conversation, the column's own tab holds it.
     expect(document.querySelector(".thread-panel--wide")).toBeNull();
     expect(side()).toBe(column);
+    expect(column?.closest("[inert]")).toBeNull();
+    const pane = column as HTMLElement;
+    expect(within(pane).getByRole("radio", { name: "Ajustes" }).getAttribute("aria-checked")).toBe("true");
+    expect(pane.querySelector(".vd-runpane__settings :is(.agf, .lab-prof, .agp)")).toBeTruthy();
+    // Another tab leaves the page, the column stays.
+    await act(async () => fireEvent.click(within(pane).getByRole("radio", { name: "Agora" })));
+    await settle(6);
+    expect(pane.querySelector(".vd-runpane__settings")).toBeNull();
+    expect(side()).toBe(column);
+    // The tab opens it again, and the pane's × closes both.
+    await act(async () => fireEvent.click(within(pane).getByRole("radio", { name: "Ajustes" })));
+    await settle(6);
+    expect(pane.querySelector(".vd-runpane__settings :is(.agf, .lab-prof, .agp)")).toBeTruthy();
+    await act(async () => fireEvent.click(within(pane).getByRole("button", { name: "Esconder detalhes" })));
+    await settle(6);
+    expect(side()).toBeNull();
+    expect(document.querySelector(".thread-panel--wide")).toBeNull();
   });
 
   test("no sidebar in a DM with a person", async () => {

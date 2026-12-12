@@ -38,6 +38,8 @@ import { Route as DevGalleryRouteImport } from './routes/dev.gallery'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as MarketplaceIndexRouteImport } from './routes/marketplace.index'
+import { Route as MarketplaceItemIdRouteImport } from './routes/marketplace.$itemId'
 import { Route as OrgOrgIdRouteImport } from './routes/org.$orgId'
 import { Route as PIndexRouteImport } from './routes/p.index'
 import { Route as PTokenRouteImport } from './routes/p.$token'
@@ -239,6 +241,16 @@ const DocsSlugRoute = DocsSlugRouteImport.update({
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketplaceIndexRoute = MarketplaceIndexRouteImport.update({
+  id: '/marketplace/',
+  path: '/marketplace/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketplaceItemIdRoute = MarketplaceItemIdRouteImport.update({
+  id: '/marketplace/$itemId',
+  path: '/marketplace/$itemId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrgOrgIdRoute = OrgOrgIdRouteImport.update({
@@ -565,10 +577,12 @@ export interface FileRoutesByFullPath {
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
   '/p/$token': typeof PTokenRoute
   '/s/$shareId': typeof SShareIdRoute
   '/docs/': typeof DocsIndexRoute
+  '/marketplace/': typeof MarketplaceIndexRoute
   '/p/': typeof PIndexRoute
   '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
@@ -653,9 +667,11 @@ export interface FileRoutesByTo {
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/p/$token': typeof PTokenRoute
   '/s/$shareId': typeof SShareIdRoute
   '/docs': typeof DocsIndexRoute
+  '/marketplace': typeof MarketplaceIndexRoute
   '/p': typeof PIndexRoute
   '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
@@ -741,10 +757,12 @@ export interface FileRoutesById {
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
   '/p/$token': typeof PTokenRoute
   '/s/$shareId': typeof SShareIdRoute
   '/docs/': typeof DocsIndexRoute
+  '/marketplace/': typeof MarketplaceIndexRoute
   '/p/': typeof PIndexRoute
   '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
@@ -831,10 +849,12 @@ export interface FileRouteTypes {
     | '/dev/gallery'
     | '/docs/$slug'
     | '/invite/$token'
+    | '/marketplace/$itemId'
     | '/org/$orgId'
     | '/p/$token'
     | '/s/$shareId'
     | '/docs/'
+    | '/marketplace/'
     | '/p/'
     | '/local-app/$orgId/$appId'
     | '/org/$orgId/ai'
@@ -919,9 +939,11 @@ export interface FileRouteTypes {
     | '/dev/gallery'
     | '/docs/$slug'
     | '/invite/$token'
+    | '/marketplace/$itemId'
     | '/p/$token'
     | '/s/$shareId'
     | '/docs'
+    | '/marketplace'
     | '/p'
     | '/local-app/$orgId/$appId'
     | '/org/$orgId/ai'
@@ -1006,10 +1028,12 @@ export interface FileRouteTypes {
     | '/dev/gallery'
     | '/docs/$slug'
     | '/invite/$token'
+    | '/marketplace/$itemId'
     | '/org/$orgId'
     | '/p/$token'
     | '/s/$shareId'
     | '/docs/'
+    | '/marketplace/'
     | '/p/'
     | '/local-app/$orgId/$appId'
     | '/org/$orgId/ai'
@@ -1095,10 +1119,12 @@ export interface RootRouteChildren {
   DevGalleryRoute: typeof DevGalleryRoute
   DocsSlugRoute: typeof DocsSlugRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  MarketplaceItemIdRoute: typeof MarketplaceItemIdRoute
   OrgOrgIdRoute: typeof OrgOrgIdRouteWithChildren
   PTokenRoute: typeof PTokenRoute
   SShareIdRoute: typeof SShareIdRoute
   DocsIndexRoute: typeof DocsIndexRoute
+  MarketplaceIndexRoute: typeof MarketplaceIndexRoute
   PIndexRoute: typeof PIndexRoute
   LocalAppOrgIdAppIdRoute: typeof LocalAppOrgIdAppIdRoute
 }
@@ -1306,6 +1332,20 @@ declare module '@tanstack/react-router' {
       path: '/invite/$token'
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/': {
+      id: '/marketplace/'
+      path: '/marketplace'
+      fullPath: '/marketplace/'
+      preLoaderRoute: typeof MarketplaceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/$itemId': {
+      id: '/marketplace/$itemId'
+      path: '/marketplace/$itemId'
+      fullPath: '/marketplace/$itemId'
+      preLoaderRoute: typeof MarketplaceItemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/org/$orgId': {
@@ -1857,10 +1897,12 @@ const rootRouteChildren: RootRouteChildren = {
   DevGalleryRoute: DevGalleryRoute,
   DocsSlugRoute: DocsSlugRoute,
   InviteTokenRoute: InviteTokenRoute,
+  MarketplaceItemIdRoute: MarketplaceItemIdRoute,
   OrgOrgIdRoute: OrgOrgIdRouteWithChildren,
   PTokenRoute: PTokenRoute,
   SShareIdRoute: SShareIdRoute,
   DocsIndexRoute: DocsIndexRoute,
+  MarketplaceIndexRoute: MarketplaceIndexRoute,
   PIndexRoute: PIndexRoute,
   LocalAppOrgIdAppIdRoute: LocalAppOrgIdAppIdRoute,
 }

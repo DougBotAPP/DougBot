@@ -98,8 +98,9 @@ const View = z
       .openapi({ description: "GPT-Live's payer (docs/adr/doug-0135-doug-wallet.md §8.3)." }),
     gemini: z
       .object({
-        paidBy: z.enum(["own", "platform", "none"]).openapi({
-          description: "Whose key Gemini Live calls on: the workspace's Gemini key, the server's, or none.",
+        paidBy: z.enum(["own", "platform", "wallet", "none"]).openapi({
+          description:
+            "Whose key Gemini Live calls on: the workspace's Gemini key, the server's, DougBot's wallet relay paid in credits (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11), or none.",
         }),
       })
       .nullable()

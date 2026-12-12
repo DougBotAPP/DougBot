@@ -241,6 +241,33 @@ export type RequestAnswer = {
  * component instance, its caller's branches differ) grows or shrinks from there instead of jumping.
  */
 const waitingHeights = new Map<string, number>();
+
+/**
+ * One observer for every waiting card's height (by its root element, the request's id), not one per card: a
+ * conversation can hold a dozen waiting cards at once.
+ */
+const heightOf = new Map<Element, string>();
+let heightWatch: ResizeObserver | null = null;
+export function watchWaitingHeight(el: HTMLElement, id: string): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  heightWatch ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const at = heightOf.get(entry.target);
+      if (at === undefined) continue;
+      const h = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight;
+      if (h) waitingHeights.set(at, Math.round(h));
+    }
+  });
+  heightOf.set(el, id);
+  heightWatch.observe(el);
+  return () => {
+    heightOf.delete(el);
+    heightWatch?.unobserve(el);
+  };
+}
+
+/** How many waiting cards the shared observer watches now (tests). */
+export const watchedHeights = () => heightOf.size;
 const SETTLE_MS = 220;
 
 /**
@@ -393,17 +420,12 @@ export function RequestCard({
       ],
       { duration: SETTLE_MS, easing: "ease-out" },
     );
-  });
+  }, [ended, id]);
   // A waiting card's height, kept by the observer as it changes (after layout, never forcing one).
   useEffect(() => {
     const el = root.current;
-    if (!el || ended || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([entry]) => {
-      const h = entry?.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
-      if (h) waitingHeights.set(id, Math.round(h));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (!el || ended) return;
+    return watchWaitingHeight(el, id);
   }, [ended, id]);
   // A waiting card that left the screen for good (scrolled out of a long list) is no start for a later one.
   useEffect(() => () => void waitingHeights.delete(id), [id]);

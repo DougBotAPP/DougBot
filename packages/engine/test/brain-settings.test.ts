@@ -73,8 +73,9 @@ describe("brain settings", () => {
     expect(brainModelId("claude_code", "fable")).toBe("claude-fable-5-2");
     expect(brainModelLabel("claude_code", "fable")).toBe("Fable 5.2");
     expect(brainModelOptions("codex").every((o) => o.modelId?.startsWith("gpt"))).toBe(true);
-    // Codex offers the catalog's OpenAI rows, GPT-6.2 first; GPT-6.2 Sol is its default.
+    // Codex offers the catalog's OpenAI rows, GPT-6.3 Astra first; GPT-6.2 Sol is its default.
     expect(brainModelOptions("codex").map((o) => o.label)).toEqual([
+      "GPT-6.3 Astra",
       "GPT-6.2 Astra",
       "GPT-6.2 Sol",
       "GPT-6 Astra",
@@ -84,12 +85,12 @@ describe("brain settings", () => {
       "GPT-6 Luna",
     ]);
     expect(brainModelOptions("codex")[0]).toMatchObject({
-      value: "gpt-6.2-astra",
-      modelId: "gpt-6.2-astra",
+      value: "gpt-6.3-astra",
+      modelId: "gpt-6.3-astra",
       contextWindow: 1_050_000,
     });
     expect(normalizeBrainModel("codex", "gpt-6-astra")).toBe("gpt-6-astra");
-    for (const model of ["gpt-6.2-astra", "gpt-6.2-sol"]) {
+    for (const model of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]) {
       expect(brainModelOptions("codex").find((o) => o.value === model)).toMatchObject({
         modelId: model,
         contextWindow: 1_050_000,
@@ -179,6 +180,8 @@ describe("brain settings", () => {
       Object.fromEntries(
         brainOptions(m)
           .slice(3)
+          // Devin's own protocol is held in brain-devin.test.ts.
+          .filter((o) => o.kind !== "devin")
           .map((o) => [o.kind, o.reason ?? null]),
       );
     // An older Windows runner refuses every OpenCode turn; Cursor and Grok Build don't run on Windows; the Antigravity
@@ -220,6 +223,7 @@ describe("brain settings", () => {
       ["opencode", false, "no_computer"],
       ["grok", false, "no_computer"],
       ["antigravity", false, "no_computer"],
+      ["devin", false, "no_computer"],
     ]);
     expect(reasons(mac())).toEqual([
       ["model", true, null],
@@ -233,6 +237,8 @@ describe("brain settings", () => {
       ["grok", false, "runner_old"],
       // The Antigravity CLI needs runner protocol 44 (`ANTIGRAVITY_PROTOCOL`).
       ["antigravity", false, "runner_old"],
+      // The Devin CLI needs runner protocol 85 (`DEVIN_PROTOCOL`).
+      ["devin", false, "runner_old"],
     ]);
     expect(reasons(mac({ execAllowed: false }))[1]).toEqual(["claude_code", false, "exec_off"]);
     expect(reasons(mac({ protocol: MISSION_PROTOCOL - 1 }))[1]).toEqual(["claude_code", false, "runner_old"]);
@@ -263,7 +269,9 @@ describe("brain settings", () => {
     ]);
     const both = mac({ executors: { claude: { version: "2" }, codex: { version: "0.170.0" }, detectedAt: "x" } });
     expect(
-      brainOptions(both).every((o) => o.available || ["cursor", "opencode", "grok", "antigravity"].includes(o.kind)),
+      brainOptions(both).every(
+        (o) => o.available || ["cursor", "opencode", "grok", "antigravity", "devin"].includes(o.kind),
+      ),
     ).toBe(true);
     // Installed but turned off in the app's Tools: says so (not "not installed"); turned on, available.
     const off = mac({ ...both, access: { tools: { claude: false, codex: true } } });

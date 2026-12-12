@@ -161,3 +161,47 @@ test("a call reaches the person's panel and comes back with its answer, only fro
   );
   expect(await tabLinkOf(t.db, orgId, userId)).toBeNull();
 });
+
+test("the panel's sessions: a message from a panel starts one, its replies stay in it, only its person lists them", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  const stranger = browser(t);
+  await signUp(stranger, "zed@example.com");
+  const dm = await owner(`/api/app/organizations/${orgId}/dms`, { method: "POST", json: { agentId } });
+  const { channelId } = (await dm.json()) as { channelId: string };
+  const linkId = crypto.randomUUID();
+  const first = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+    method: "POST",
+    json: {
+      body: "Teste o checkout",
+      clientId: crypto.randomUUID(),
+      fromBrowser: true,
+      tabLink: linkId,
+      panelSession: true,
+    },
+  });
+  expect(first.status).toBe(201);
+  const root = (await first.json()) as { id: string; threadId: string | null; meta: Record<string, unknown> };
+  expect(root.threadId).toBeNull();
+  expect(root.meta).toMatchObject({ fromBrowser: true, tabLink: linkId, panelSession: true });
+  const next = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+    method: "POST",
+    json: {
+      body: "E o carrinho",
+      clientId: crypto.randomUUID(),
+      fromBrowser: true,
+      tabLink: linkId,
+      threadId: root.id,
+    },
+  });
+  expect(next.status).toBe(201);
+  expect(((await next.json()) as { threadId: string }).threadId).toBe(root.id);
+
+  const listed = await owner(`/api/app/organizations/${orgId}/panel-sessions`);
+  expect(listed.status).toBe(200);
+  const { sessions } = (await listed.json()) as { sessions: { id: string; agentId: string; tabLink: string }[] };
+  expect(sessions.map((s) => s.id)).toEqual([root.id]);
+  expect(sessions[0]).toMatchObject({ agentId, tabLink: linkId });
+  expect((await stranger(`/api/app/organizations/${orgId}/panel-sessions`)).status).toBe(403);
+});

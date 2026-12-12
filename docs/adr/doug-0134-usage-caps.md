@@ -43,3 +43,11 @@ At the same time, DougBot runs solely against PostgreSQL (no Redis or external s
 ### Attribution
 
 Cap semantics, UTC reset boundary math, `blockingCap` selection, and `unattended` vs. `everything` gating were adapted from `milind-soni/OpenMausBot` (Apache-2.0: `docs/usage-caps.md`, `server/usage-caps.ts`, `server/usage-caps-config.ts`, `server/host/usage-cap-gate.ts`) and credited in `NOTICE`.
+
+## Addendum 2026-12-11: checked between a run's turns
+
+A run that started under its cap could run past it: a reviewer agent with a 500,000-token daily cap started at 442,800 and ended at 594,800, because the cap was only read before a run's first turn. Now `executeRunInner` also reads it at the top of every later turn (`run.turns > 0`), with the same `personWaiting` rule as the start (computed once per run). When a cap is reached, the run ends with `run.usage_cap` and says when the cap resets.
+
+- A turn already under way still finishes whole. For a CLI brain (Claude Code, Codex), one turn holds every internal call, and its usage lands when the turn ends. A run can therefore pass its cap by at most one turn.
+- Under `unattended` (the default), a run a person waits on is still never stopped. Under `everything`, it stops at its next turn, which is what "bloqueia novos turnos no chat" promised.
+- `get_my_usage` says its monthly total includes the prompt cache, and gives the fresh input + output that the caps and the agent's page count. Before, an agent quoted a total about 10× the page's.

@@ -22,14 +22,17 @@ import { useAgentPresence } from "@/hooks/usePresence";
 import { AgentMailPane, useMailTab } from "@/pages/agent/AgentInbox";
 import { useStreams } from "@/realtime/context";
 
-type Tab = "now" | "screen" | "files" | "mail";
+export type RunPaneTab = "now" | "screen" | "files" | "mail" | "settings";
+type Tab = RunPaneTab;
 
 /**
  * The conversation's right glass pane (docs/adr/doug-0055-redesign-vidro.md): Agora, the run at work here, its steps as
  * a timeline in lay words (doug-0046's `toolPhrase`, simple screens unless the person asked for technical), Parar and
  * Dar uma ideia; with nothing at work, the agent's own page (`idle`). Tela: the agent's computer, as the side column
  * already showed it (`screen`). Arquivos: what this conversation made. E-mail: the agent's own mailbox
- * (docs/adr/doug-0134-agent-mailbox.md), for who manages it on a server with agent mailboxes.
+ * (docs/adr/doug-0134-agent-mailbox.md), for who manages it on a server with agent mailboxes. Ajustes: the agent's own
+ * page (`settings`), for who may see it, so a DM has one pane for what the agent does and how it is set up instead of
+ * a second panel floating over the conversation.
  */
 export function RunPane({
   agent,
@@ -38,6 +41,10 @@ export function RunPane({
   elsewhere,
   screen,
   onClose,
+  settings,
+  activeTab,
+  onTabChange,
+  defaultTab = "now",
 }: {
   agent: Agent;
   channelId: string;
@@ -47,12 +54,24 @@ export function RunPane({
   screen: ReactNode;
   /** Hides the pane, from inside it (the owner, 24 November 2026: closing belongs to the pane that opened). */
   onClose?: () => void;
+  /** The agent's page under Ajustes. Without it there is no such tab. */
+  settings?: ReactNode;
+  /** The tab shown, when the pane's owner holds it (Ajustes follows the conversation's address, `?agent=`). */
+  activeTab?: Tab;
+  /** A tab picked here. Without `activeTab` the pane changes tabs by itself too. */
+  onTabChange?: (tab: Tab) => void;
+  defaultTab?: Tab;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const [chosen, setTab] = useState<Tab>("now");
+  const [own, setOwn] = useState<Tab>(defaultTab);
+  const chosen = activeTab ?? own;
+  const setTab = (next: Tab) => {
+    setOwn(next);
+    onTabChange?.(next);
+  };
   const mail = useMailTab(agent);
-  const tab = chosen === "mail" && !mail.shown ? "now" : chosen;
+  const tab = (chosen === "mail" && !mail.shown) || (chosen === "settings" && !settings) ? "now" : chosen;
   const run = useStreams((s) => runsAtWork(s, channelId).find((r) => r.agentId === agent.id && !r.provisional));
   const { canStop, stop } = useStopRun();
   const simple = simpleScreens(org);
@@ -78,6 +97,7 @@ export function RunPane({
             { value: "screen", label: t("places.run.screen") },
             { value: "files", label: t("places.run.files") },
             ...(mail.shown ? [{ value: "mail" as const, label: t("agentPage.ficha.mail"), count: mail.unread }] : []),
+            ...(settings ? [{ value: "settings" as const, label: t("agentFront.settings") }] : []),
           ]}
         />
         {onClose && (
@@ -170,6 +190,7 @@ export function RunPane({
       {tab === "screen" && screen}
       {tab === "files" && <RunFiles channelId={channelId} />}
       {tab === "mail" && <AgentMailPane agent={agent} />}
+      {tab === "settings" && <div className="vd-runpane__settings">{settings}</div>}
     </div>
   );
 }

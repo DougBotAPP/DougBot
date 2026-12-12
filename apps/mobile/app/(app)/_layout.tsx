@@ -167,6 +167,7 @@ function AppStack() {
       <Stack.Screen name="agent-ai/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-model/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-advanced/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-fallback/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-settings/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-look/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-new" options={{ ...pushed, ...scrollUnder }} />
@@ -175,6 +176,8 @@ function AppStack() {
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-proposal/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-editors/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-mail/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-mail-message/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-step/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="new" options={newSheet} />
       <Stack.Screen name="share-to" options={shareSheet} />

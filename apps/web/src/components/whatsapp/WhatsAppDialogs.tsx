@@ -23,6 +23,7 @@ import {
 } from "@dougbot/client";
 import { agentThinks } from "@dougbot/client/lib/brain";
 import { freeHandle, handleForName } from "@dougbot/client/lib/new-agent";
+import { whatsappQr } from "@dougbot/client/lib/whatsapp-shown";
 import {
   AccessDialog,
   type AccessSubject,
@@ -141,13 +142,15 @@ export function ConnectDialog({ accountId, onClose }: { accountId?: string; onCl
   const { org } = useOrg();
   const api = useApi();
   const [madeId, setMadeId] = useState(accountId);
-  const [mode, setMode] = useState<"qr" | "meta">("qr");
+  const overview = useWhatsApp(org.id);
+  // With no gateway (an install with no Docker), Meta's Cloud API is the only way in.
+  const qr = whatsappQr(overview.data);
+  const [mode, setMode] = useState<"qr" | "meta">(qr || !api.whatsapp?.connectMeta ? "qr" : "meta");
   /** A Meta number just connected: what Meta's console asks for, told by the server only this once. */
   const [hook, setHook] = useState<{ accountId: string; webhookPath: string; verifyToken: string } | null>(null);
   const [label, setLabel] = useState("");
   const connect = useConnectWhatsApp(org.id);
   const say = useWhatsAppError();
-  const overview = useWhatsApp(org.id);
   const account = overview.data?.accounts.find((a) => a.id === madeId);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -155,19 +158,20 @@ export function ConnectDialog({ accountId, onClose }: { accountId?: string; onCl
     connect.mutate(label, { onSuccess: (made) => setMadeId(made.id) });
   };
   const close = () => onClose(account?.status === "connected" ? account.id : madeId);
-  // An older server connects by QR code alone.
-  const modes = api.whatsapp?.connectMeta ? (
-    <Segmented
-      block
-      label={extra.mode}
-      value={mode}
-      onValueChange={setMode}
-      options={[
-        { value: "qr", label: extra.qr },
-        { value: "meta", label: extra.meta },
-      ]}
-    />
-  ) : null;
+  // An older server connects by QR code alone, and one with no gateway by Meta's Cloud API alone.
+  const modes =
+    api.whatsapp?.connectMeta && qr ? (
+      <Segmented
+        block
+        label={extra.mode}
+        value={mode}
+        onValueChange={setMode}
+        options={[
+          { value: "qr", label: extra.qr },
+          { value: "meta", label: extra.meta },
+        ]}
+      />
+    ) : null;
   if (hook) {
     const done = () => onClose(hook.accountId);
     return (

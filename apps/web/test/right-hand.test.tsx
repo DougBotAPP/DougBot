@@ -289,10 +289,13 @@ describe("the right hand elsewhere", () => {
     };
     const mine = await page({ available: true, reason: null });
     expect(mine.tagName).toBe("BUTTON");
-    expect(mine.textContent).toContain("Seu espaço próprio no computador do workspace.");
-    // No computer of the workspace's own, or one user for every agent: nothing to open, and the reason in sight.
+    // One short line under its name in the flat list.
+    expect(mine.querySelector(".settings-row__status")?.textContent).toBe("Seu espaço próprio");
+    // No computer of the workspace's own, or one user for every agent: nothing to open, a short line in sight and the
+    // reason behind its ⓘ.
     const none = await page({ available: false, reason: "no_home" });
     expect(none.tagName).toBe("DIV");
+    expect(none.querySelector(".settings-row__status")?.textContent).toBe("Sem computador");
     expect(none.textContent).toContain("Ainda sem computador.");
     // Whoever may add one gets there from the row itself, not from a path in its words.
     expect(none.textContent).not.toContain("Configurações");

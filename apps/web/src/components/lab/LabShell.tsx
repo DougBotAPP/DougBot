@@ -21,6 +21,7 @@ import {
   useNotificationCount,
   usePrefetchMessages,
   usePrefetchRecent,
+  useSidebarUsage,
   useSidebarView,
   useVideoReviews,
   useWhatsApp,
@@ -118,6 +119,7 @@ import { useLocalAppsWords } from "../local-apps/words";
 import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
+import { UsageBadge } from "../UsageLine";
 
 const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
 
@@ -380,6 +382,28 @@ export function LabSidebar() {
   const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
   const unreadCount = everyRow.filter((r) => r.unread > 0).length;
+  // The sections' use today: each folder's and sector's conversations' channels, one read for the whole list.
+  const channelOf = new Map<string, string>(
+    everyRow.flatMap((r) => (r.channelId ? [[r.key, r.channelId] as const] : [])),
+  );
+  const usageSections = [
+    ...sectors.map((g) => ({
+      key: `sector:${g.id}`,
+      channelIds: g.agentIds.flatMap((id) => {
+        const channelId = channelOf.get(`a:${id}`);
+        return channelId ? [channelId] : [];
+      }),
+    })),
+    ...folders.map((f) => ({
+      key: `folder:${f.id}`,
+      channelIds: f.items.flatMap((key) => {
+        const channelId = channelOf.get(key);
+        return channelId ? [channelId] : [];
+      }),
+    })),
+  ].filter((section) => section.channelIds.length > 0);
+  const sectionUsage = useSidebarUsage(orgId, usageSections);
+  const usageOf = (key: string) => sectionUsage.data?.sections.find((s) => s.key === key)?.usage;
   // In the person's own order (`pinnedOrder`): the strip, the pinned on top of another tab and the collapsed rail
   // all stand in it.
   const pinnedKeys = new Set<string>(order);
@@ -799,6 +823,7 @@ export function LabSidebar() {
               >
                 <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={16} />
                 <TabWord>{g.name}</TabWord>
+                <UsageBadge usage={usageOf(`sector:${g.id}`)} period="today" />
               </button>
             ))}
             {/* The person's categories, each a tab of its own: the list filtered to it, still newest first. */}
@@ -812,6 +837,7 @@ export function LabSidebar() {
                 {...entityMenu(() => folderEntries(f))}
               >
                 <TabWord>{f.name}</TabWord>
+                <UsageBadge usage={usageOf(`folder:${f.id}`)} period="today" />
               </button>
             ))}
           </div>

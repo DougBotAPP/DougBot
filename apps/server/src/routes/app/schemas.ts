@@ -1,6 +1,7 @@
 import { ACCOUNT_KINDS, BRAIN_EFFORTS, BRAIN_SPEEDS } from "@dougbot/adapters";
 import {
   AGENT_ACTION_KINDS,
+  AGENT_FALLBACK_MODES,
   AGENT_STYLES,
   CHANNEL_BROWSER_MODES,
   CHANNEL_LEAD_MODES,
@@ -762,7 +763,7 @@ export const Agent = z
     }),
     brain: z
       .object({
-        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]),
+        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
         model: z
           .string()
           .nullable()
@@ -784,6 +785,12 @@ export const Agent = z
         maker: z.string().optional().openapi({
           description:
             "An API brain on Automático: the maker its models come from (its own key's, else the workspace's), whose logo shows beside it.",
+        }),
+        fallbackMode: z.enum(AGENT_FALLBACK_MODES).optional().openapi({
+          description: "Per-agent multi-LLM fallback mode when customized (`custom` or `pinned`).",
+        }),
+        fallbackCount: z.number().int().optional().openapi({
+          description: "Count of configured fallback providers/plans after the primary AI (`#2..#8`).",
         }),
       })
       .optional()
@@ -1201,7 +1208,7 @@ export const Model = z
 
 /** ADR 0032: who thinks for an agent. */
 export const BrainKind = z
-  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"])
+  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"])
   .openapi("BrainKind");
 
 export const BrainUnavailable = z.enum([
@@ -1259,9 +1266,9 @@ export const BrainEffortSetting = z.enum([...BRAIN_EFFORTS, "auto"]).openapi("Br
 });
 
 /** The context limits an agent may choose (`CONTEXT_LIMITS`), in tokens. */
-export const ContextLimit = z
-  .literal(CONTEXT_LIMITS)
-  .openapi("ContextLimit", { description: "The most context an agent reads, in tokens: 200000, 400000 or 1000000." });
+export const ContextLimit = z.literal(CONTEXT_LIMITS).openapi("ContextLimit", {
+  description: "The most context an agent reads, in tokens: 128000, 200000, 400000 or 1000000.",
+});
 
 export const CommandApproval = z.enum(["always", "low_risk_auto", "never"]).openapi({
   description:
@@ -1269,6 +1276,54 @@ export const CommandApproval = z.enum(["always", "low_risk_auto", "never"]).open
 });
 
 export const AccountKind = z.enum(ACCOUNT_KINDS).openapi("AccountKind");
+
+export const MachineAccountRole = z.enum(["queue", "isolated", "paused"]).openapi("MachineAccountRole");
+
+export const AccountRunOrigin = z.enum(["chat", "routine", "handoff"]).openapi("AccountRunOrigin");
+
+export const MachineAccountPolicy = z
+  .object({
+    maxWindowPercent: z.number().int().min(10).max(100).nullable().optional(),
+    allowedOrigins: z.array(AccountRunOrigin).nullable().optional(),
+    allowedModels: z.array(z.string().max(80)).max(40).nullable().optional(),
+    allowedAgentIds: z.array(z.uuid()).max(200).nullable().optional(),
+  })
+  .openapi("MachineAccountPolicy");
+
+export const ContextBrainSetting = z
+  .object({
+    brain: BrainKind,
+    model: z.string().max(80).nullable(),
+    account: z.uuid().nullable(),
+    effort: BrainEffortSetting.nullable(),
+    credentialId: z.uuid().nullable().optional(),
+  })
+  .openapi("ContextBrainSetting");
+
+export const AgentBrainChain = z
+  .object({
+    mode: z.enum(["queue", "pinned", "custom"]),
+    followPrimary: z.boolean().optional(),
+    steps: z
+      .array(
+        z.object({
+          accountId: z.uuid(),
+          model: z.string().max(80).nullable().optional(),
+          effort: BrainEffortSetting.nullable().optional(),
+        }),
+      )
+      .max(12)
+      .optional(),
+    end: z.enum(["stop", "api"]).optional(),
+    apiFallback: z
+      .object({
+        model: z.string().max(80),
+        credentialId: z.uuid().nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+  })
+  .openapi("AgentBrainChain");
 
 export const MachineAccount = z
   .object({
@@ -1317,6 +1372,18 @@ export const MachineAccount = z
       description:
         "How hard it thinks while it stands in for another account, only for its owner (ADR doug-0003, addendum 2026-12-03). Null: automatic.",
     }),
+    standInModel: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ description: "Explicit model run while standing in, only for its owner (null: automatic)." }),
+    accountRole: MachineAccountRole.optional().openapi({
+      description: "Pool slot role: `queue` (primary/reserves), `isolated` (dedicated manual targets), or `paused`.",
+    }),
+    policy: MachineAccountPolicy.nullable().optional().openapi({
+      description:
+        "Per-account guardrails (`maxWindowPercent`, `allowedOrigins`, `allowedModels`, `allowedAgentIds`), only for its owner.",
+    }),
     movable: z.boolean().openapi({
       description:
         "A run at another account's limit may go on with it at once: Claude Code's or Codex's own sign-in (never a key), shared between agents and signed in (ADR 0041 §6).",
@@ -1331,6 +1398,130 @@ export const MachineAccount = z
 export const BrainMachine = z
   .object({ machineId: z.uuid(), name: z.string(), online: z.boolean(), options: z.array(BrainOption) })
   .openapi("BrainMachine");
+
+export const AgentFallbackMode = z.enum(AGENT_FALLBACK_MODES).openapi("AgentFallbackMode");
+
+export const FallbackSlotKind = z
+  .enum(["api", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"])
+  .openapi("FallbackSlotKind");
+
+export const AgentFallbackSlot = z
+  .object({
+    id: z.uuid(),
+    position: z.number().int(),
+    kind: FallbackSlotKind,
+    provider: z.string().nullable(),
+    credentialId: z.string().nullable(),
+    credentialLabel: z.string().nullable(),
+    machineId: z.string().nullable(),
+    machineName: z.string().nullable(),
+    machineAccountId: z.string().nullable(),
+    accountLabel: z.string().nullable(),
+    model: z.string().nullable(),
+    effort: BrainEffortSetting.nullable(),
+    ready: z.boolean(),
+    unavailableReason: z.string().nullable(),
+  })
+  .openapi("AgentFallbackSlot");
+
+export const AgentFallbackInput = z
+  .object({
+    kind: FallbackSlotKind,
+    provider: z.string().nullable().optional(),
+    credentialId: z.uuid().nullable().optional(),
+    machineId: z.uuid().nullable().optional(),
+    machineAccountId: z.uuid().nullable().optional(),
+    model: z.string().max(200).nullable().optional(),
+    effort: BrainEffortSetting.nullable().optional(),
+  })
+  .openapi("AgentFallbackInput");
+
+export const AiComputer = z
+  .object({
+    machineId: z.uuid(),
+    name: z.string(),
+    online: z.boolean(),
+    mine: z.boolean().openapi({ description: "The caller connected it." }),
+    canAdd: z.boolean().openapi({
+      description: "The caller adds accounts there (they connected it, or nobody did) and its runner knows accounts.",
+    }),
+    keys: z.boolean().openapi({ description: "Its runner takes coding plans' keys (protocol 20)." }),
+    shares: z.object({
+      claude_code: z.boolean(),
+      codex: z.boolean(),
+      cursor: z.boolean(),
+      opencode: z.boolean(),
+      grok: z.boolean(),
+      antigravity: z.boolean(),
+      devin: z.boolean().optional(),
+      key: z.boolean(),
+    }),
+    off: z.record(z.string(), BrainUnavailable),
+    brains: z.object({
+      claude_code: z.boolean(),
+      codex: z.boolean(),
+      cursor: z.boolean(),
+      opencode: z.boolean(),
+      grok: z.boolean(),
+      antigravity: z.boolean(),
+      devin: z.boolean().optional(),
+    }),
+    own: z.object({
+      claude_code: z
+        .object({
+          plan: z.string().optional(),
+          usage: PlanUsage.optional(),
+          account: z.string().uuid().optional(),
+        })
+        .optional(),
+      codex: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
+      antigravity: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
+      opencode: z.object({}).optional(),
+    }),
+  })
+  .openapi("AiComputer");
+
+export const AiCockpitAgent = z
+  .object({
+    agentId: z.uuid(),
+    name: z.string(),
+    handle: z.string(),
+    role: z.string(),
+    rightHand: z.boolean(),
+    canEdit: z.boolean(),
+    canUsePlans: z.boolean(),
+    ownSignIn: z.boolean(),
+    onlyOwner: z.boolean(),
+    brain: BrainKind,
+    model: z.string().nullable(),
+    effectiveModel: z.string().nullable(),
+    apiModel: z.string(),
+    credentialId: z.uuid().nullable(),
+    computer: z.object({ machineId: z.uuid(), name: z.string(), online: z.boolean() }).nullable(),
+    options: z.array(BrainOption),
+    account: z.uuid().nullable(),
+    accountPinned: z.boolean(),
+    effort: BrainEffortSetting.nullable(),
+    speed: BrainSpeed,
+    contextTokens: ContextLimit.nullable(),
+    routineBrain: ContextBrainSetting.nullable(),
+    handoffBrain: ContextBrainSetting.nullable(),
+    brainChain: AgentBrainChain.nullable(),
+    routineCount: z.number().int(),
+    routineOverrideCount: z.number().int(),
+  })
+  .openapi("AiCockpitAgent");
+
+export const AiCockpit = z
+  .object({
+    accounts: z.array(MachineAccount.extend({ machineId: z.uuid(), computer: z.string() })),
+    computers: z.array(AiComputer),
+    keys: z.array(z.object({ id: z.string(), provider: z.string(), label: z.string() })),
+    lackedModels: z.array(z.string()),
+    agents: z.array(AiCockpitAgent),
+    machines: z.array(BrainMachine),
+  })
+  .openapi("AiCockpit");
 
 export const AgentBrain = z
   .object({
@@ -1384,6 +1575,14 @@ export const AgentBrain = z
       description:
         "\"Só esta conta\" (ADR 0041 §6): at its plan's limit it waits for `account` to reset. Off (the default): the run goes on with the next account of the order (`GET …/ai-accounts/order`), its owner's first, and the next run starts on `account` again.",
     }),
+    fallbackMode: AgentFallbackMode.optional().openapi({
+      description:
+        "Per-agent multi-LLM priority & fallback mode: `inherit` (follow owner/workspace defaults), `custom` (strictly follow `fallbacks`), or `pinned` (stay on primary AI).",
+    }),
+    fallbacks: z.array(AgentFallbackSlot).optional().openapi({
+      description:
+        "Ordered fallback providers and/or computer plans (`#2..#8`) tried when primary AI fails or reaches its limit in `custom` mode.",
+    }),
     effort: BrainEffortSetting.nullable().openapi({ description: "`auto` = per run; null = the CLI's default." }),
     speed: BrainSpeed,
     contextTokens: ContextLimit.nullable().openapi({
@@ -1418,7 +1617,7 @@ export const AgentBrain = z
         'Its Autonomia: the autonomy its new missions start with ("Usar como padrão"), copied with its setup.',
     }),
     keys: z
-      .array(z.object({ id: z.string(), provider: z.string() }))
+      .array(z.object({ id: z.string(), provider: z.string(), label: z.string().optional() }))
       .optional()
       .openapi({
         description:
@@ -1428,6 +1627,9 @@ export const AgentBrain = z
       description:
         "API models the workspace's keys can't answer with at all (not offered to them, or a limit of 0), as runs found out: pickers offer none of them. Absent: none known.",
     }),
+    routineBrain: ContextBrainSetting.nullable().optional(),
+    handoffBrain: ContextBrainSetting.nullable().optional(),
+    brainChain: AgentBrainChain.nullable().optional(),
   })
   .openapi("AgentBrain");
 

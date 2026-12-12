@@ -3,6 +3,9 @@
     "failed": "Nie udało się. Spróbuj ponownie.",
     "send": "Wyślij"
   },
+  "agentMail": {
+    "drafts": "Wersje robocze"
+  },
   "carplay": {
     "state": {
       "connecting": "Łączenie",

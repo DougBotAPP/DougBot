@@ -584,6 +584,8 @@
     "opencodeDesc": "Schrijft en wijzigt code in de toegestane mappen, met de gratis modellen van OpenCode of je sleutel.",
     "grokName": "Grok Build",
     "grokDesc": "Schrijft en wijzigt code in de toegestane mappen, met je Grok-account.",
+    "devinName": "Devin CLI",
+    "devinDesc": "Schrijft en wijzigt code in de toegestane mappen, met je Devin-account.",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "Schrijft en wijzigt code in de toegestane mappen, met je Gemini-account.",
     "found": "Gevonden",

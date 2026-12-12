@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findFfmpeg } from "./ffmpeg";
 
 /**
  * A light copy of a video, for watching it on a phone over a mobile connection (docs/adr/doug-0007-video-review.md):
@@ -110,7 +111,7 @@ export type VideoCopies = (kind: "light" | "post", input: string, output: string
 const POST_TIMEOUT_MS = 40 * 60_000;
 
 /** ffmpeg on this server's path, or null: without it no copy is made from a file. */
-export function createFfmpegVideoCopies(binary = Bun.which("ffmpeg")): VideoCopies | null {
+export function createFfmpegVideoCopies(binary = findFfmpeg()): VideoCopies | null {
   if (!binary) return null;
   return async (kind, input, output) => {
     const args = kind === "post" ? postCopyArgs(input, output) : lightCopyArgs(input, output);
@@ -125,7 +126,7 @@ export function createFfmpegVideoCopies(binary = Bun.which("ffmpeg")): VideoCopi
 }
 
 /** ffmpeg on this server's path, or null: without it the apps play the original. */
-export function createFfmpegLightCopy(binary = Bun.which("ffmpeg")): LightCopy | null {
+export function createFfmpegLightCopy(binary = findFfmpeg()): LightCopy | null {
   if (!binary) return null;
   return async (video) => {
     const dir = await mkdtemp(join(tmpdir(), "light-"));

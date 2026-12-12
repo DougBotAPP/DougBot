@@ -27,14 +27,17 @@ import { requireActiveMembership } from "./organizations";
 import { pendingIds } from "./recovery";
 import { canceledBySql, personStopOf, replyThreadOf, shownStatusSql } from "./runs";
 import { channelReaderSql } from "./task-access";
+import { canViewCost } from "./usage";
 import { mayContinuePause } from "./usage-pause";
+import { type UsageSummary, usageForRuns } from "./usage-summary";
 
 /**
  * The task manager (ADR 0128): every task the caller may see, what each one uses right now, each agent's activity
  * over the last hour and what ended since `since`. Who sees what is `seesRunSql`: the conversations the caller is in
  * (`listWorkingRuns`), plus what no person is a member of (routines' background runs, agents' private conversations)
  * for who manages that agent (`managesAgent`, ADR 0085 addendum of 2026-11-17) and for its owner. The rest only
- * counts (`hidden`). No cost: people stop work here, they don't audit spend.
+ * counts (`hidden`). Tokens and, for who may see money, the run's cost: one quiet line, not an audit (addendum of
+ * 2026-12-10).
  */
 
 const {
@@ -196,6 +199,8 @@ export interface ManagedTask {
     /** With `outage`: it waits on a spent AI quota, with when it renews if known (`AgentWork.quota`). */
     quota?: QuotaWait;
   } | null;
+  /** What its model calls used so far: tokens, and the cost only for who may see money. Absent: no call yet. */
+  usage?: UsageSummary;
 }
 
 /** A computer with work on it or a line for its room: the task manager's computers row and "Ver fila". */
@@ -224,6 +229,8 @@ export interface EndedTask {
   finishedAt: string;
   /** Stopped by a person: who, and the agent that stopped it at their word (the right hand). */
   stoppedBy: { userId: string; name: string; agentId?: string } | null;
+  /** What its model calls used: tokens, and the cost only for who may see money. Absent: no call. */
+  usage?: UsageSummary;
 }
 
 /** The workspace's work the caller may not see: how much, never what. */
@@ -801,6 +808,23 @@ export async function taskManager(
         : null,
     };
   });
+  // Tokens and money per task: one read for the whole page, and only amounts the reader may see. A task with no call
+  // yet gets none, and the row shows no line.
+  const money = await canViewCost(db, userId, orgId);
+  const usage = await usageForRuns(
+    db,
+    orgId,
+    [...tasks, ...endedTasks].map((t) => t.runId),
+    money,
+  );
+  for (const task of tasks) {
+    const used = usage.get(task.runId);
+    if (used) task.usage = used;
+  }
+  for (const task of endedTasks) {
+    const used = usage.get(task.runId);
+    if (used) task.usage = used;
+  }
   return {
     tasks,
     ended: endedTasks,

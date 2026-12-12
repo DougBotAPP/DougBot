@@ -580,6 +580,8 @@
     "opencodeDesc": "使用 OpenCode 的免费模型或你的密钥，在允许的文件夹中编写和修改代码。",
     "grokName": "Grok Build",
     "grokDesc": "使用你的 Grok 账号，在允许的文件夹中编写和修改代码。",
+    "devinName": "Devin CLI",
+    "devinDesc": "使用你的 Devin 账号，在允许的文件夹中编写和修改代码。",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "使用你的 Gemini 账号，在允许的文件夹中编写和修改代码。",
     "found": "已找到",

@@ -1,4 +1,5 @@
 import {
+  AGENT_MAIL_RELAY_LIMITS,
   ARTIFACT_LIMITS,
   DESIGN_SOURCE_BYTES,
   FEEDBACK_INBOX_BYTES,
@@ -77,6 +78,9 @@ const LIMITS: [RegExp, number][] = [
   [/^\/api\/wallet-relay\/v1\/wallet\/v1\/wallets\/[^/]+\/refs$/, MEDIA_REF_LIMITS.video + 64 * KIB],
   // Another installation's recording to transcribe through the wallet relay, at most a voice clip's (doug-0135 §8.6).
   [/^\/api\/wallet-relay\/v1\/speech\/transcribe$/, VOICE_MAX_BYTES + 64 * KIB],
+  // An agent's email from another installation through the mail relay, its attachments in base64 (doug-0134 addendum
+  // 2026-12-11).
+  [/^\/api\/agent-mail-relay\/v1\/send$/, AGENT_MAIL_RELAY_LIMITS.sendRequestBytes],
 ];
 
 /** The most a request to `path` may send, or null where the route caps it itself. */

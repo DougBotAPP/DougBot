@@ -71,8 +71,8 @@ export const NOTIFICATION_KINDS = [
    * What a routine found that needs a person (docs/adr/doug-0165-routine-alerts.md): one row per thing it found
    * (`routine-alert:<routineId>:<key>`), waiting, on Início and never in the chat; `source.routineId` and its name in
    * `label`, the agent's words in `latest.title` (what) and `latest.text` (why it matters), `latest.dueAt` when it has a
-   * deadline (only then it reaches the phone). The same thing found again updates its row; its routine's next report
-   * that no longer lists it, or anyone's "Resolvido", closes it for everyone.
+   * deadline (one far off waits on Início without reaching the phone). The same thing found again updates its row; its
+   * routine's next report that no longer lists it, or anyone's "Resolvido", closes it for everyone.
    */
   "routine_alert",
   /**
@@ -705,8 +705,13 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
       });
     await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
-    // once while unread: only the event that opened its row.
+    // once while unread: only the event that opened its row. A routine's alert comes back only with new words
+    // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
     if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+    else if (row.kind === "routine_alert")
+      await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${row.updatedAt.getTime()}`).catch(
+        () => false,
+      );
   }
   return out;
 }

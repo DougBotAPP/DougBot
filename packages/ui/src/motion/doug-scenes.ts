@@ -15,7 +15,7 @@
  * - `byeFrame`: signing out: the opening backwards, a wink, a hop out of the tile and a walk off.
  * - `sideFrame`: a new version: he rises over the card's edge, surprised, then looks at its button.
  */
-import { clamp01, type DougFaceName, idleBlink } from "./doug-face";
+import { BLINK_MS, clamp01, type DougFaceName, idleBlink } from "./doug-face";
 import { type DougPose, FRONT, lerpPose, PEEK, WALK } from "./doug-walk";
 
 export interface SceneEyes {
@@ -49,6 +49,22 @@ function eyes(face: DougFaceName = "idle", lookX = 0, lookY = 0, blink = 0): Sce
 function pose(x: number, y: number, size: number, turn = 0, squashX = 1, squashY = 1): DougPose {
   "worklet";
   return { x, y, size, turn, squashX, squashY };
+}
+
+/**
+ * How long until `idleBlink(ms, seed)` next moves (0 while it blinks): the same period and double blinks as there, so
+ * a scene that only blinks can sleep in between instead of painting a still frame sixty times a second.
+ */
+export function nextBlinkIn(ms: number, seed: number): number {
+  "worklet";
+  const period = 2600 + (Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1) * 2800;
+  const t = (ms + seed * 997) % period;
+  const twice = Math.floor((ms + seed * 997) / period) % 3 === 1;
+  if (t <= BLINK_MS) return 0;
+  const second = BLINK_MS + 90;
+  if (twice && t < second) return second - t;
+  if (twice && t <= second + BLINK_MS) return 0;
+  return period - t;
 }
 
 /** A step of a walk, `k` 0 → 1 over `steps` hops: how high this hop is (0–1) and how far he rocks. */
@@ -407,6 +423,11 @@ export interface ApproveFrame {
   /** Lime confetti around him once approved (box units). */
   confetti: { x: number; y: number; turn: number; opacity: number; light: boolean }[];
   done: boolean;
+  /**
+   * How long the frame stays as it is (ms): waiting, once he has risen, nothing moves but a blink every few seconds,
+   * so the clock sleeps until the next one (docs/adr/doug-0060-animations.md). 0 while something moves.
+   */
+  still: number;
 }
 
 /**
@@ -428,10 +449,18 @@ export function approveFrame(
   const x = A.width / 2;
   if (decidedAt === null || ms < decidedAt) {
     const y = reduced ? up : lerp(low, up, easeOut(seg(ms, 0, A.rise)));
-    return { doug: pose(x, y, A.size), eyes: eyes("idle", 0.4, 0.7, idleBlink(ms, 11)), confetti: [], done: false };
+    // Risen, he only blinks: until the next blink (or the decision, which wakes the clock) the frame stays.
+    const still = reduced ? 0 : ms < A.rise ? 0 : nextBlinkIn(ms, 11);
+    return {
+      doug: pose(x, y, A.size),
+      eyes: eyes("idle", 0.4, 0.7, idleBlink(ms, 11)),
+      confetti: [],
+      done: false,
+      still,
+    };
   }
   const t = ms - decidedAt;
-  if (reduced) return { doug: pose(x, low, A.size), eyes: eyes(), confetti: [], done: true };
+  if (reduced) return { doug: pose(x, low, A.size), eyes: eyes(), confetti: [], done: true, still: 0 };
   const stay = approved ? A.stay : 0;
   const hop = approved ? -Math.sin(seg(t, 0, A.hop) * Math.PI) * 8 : 0;
   const sink = easeInOut(seg(t, stay, stay + A.sink));
@@ -456,6 +485,7 @@ export function approveFrame(
     eyes: eyes(approved && t < stay ? "happy" : "idle"),
     confetti,
     done: t >= stay + A.sink && (!celebrate || t >= A.confetti),
+    still: 0,
   };
 }
 

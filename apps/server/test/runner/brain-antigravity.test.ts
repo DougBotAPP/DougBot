@@ -1536,6 +1536,16 @@ test("antigravityAnswerError avoids normal warning prose and classifies CLI erro
     message: "failed to construct executor: plan model not specified; you must specify a valid model",
   });
   expect(antigravityAnswerError("⚠ Usage Limit Reached\n\nQuota exceeded.")).toMatchObject({ kind: "limit" });
+  // Its plan's own quota, streamed as the answer (seen 2026-11-29 and 2026-12-10): a limit that says when it resets.
+  const quota =
+    "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 81h51m46s.";
+  expect(antigravityAnswerError(quota)).toMatchObject({ kind: "limit" });
+  const now = Date.parse("2026-12-10T23:53:00Z");
+  expect(antigravityProblem(quota.slice(2), { limit: true, now })).toEqual([
+    { type: "limit", resetsAt: new Date(now + ((81 * 60 + 51) * 60 + 46) * 1000).toISOString() },
+    expect.objectContaining({ type: "error", code: "plan_limit" }),
+  ]);
+  expect(antigravityAnswerError("A cota individual do cliente foi atingida, veja o relatório.")).toBeNull();
   expect(
     antigravityAnswerError("⚠ Verification required. Please complete verification in your browser to continue."),
   ).toMatchObject({ kind: "verify" });
@@ -1640,6 +1650,11 @@ test.skipIf(!posix)(
     expect(quotaChunk.find((e) => e.type === "limit")).toBeDefined();
     expect(quotaChunk.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
     expect(said(quotaChunk)).toBe("");
+
+    const individual = await run(ctx, turn({ runId: RUN.replace(/1$/, "a"), prompt: "INDIVIDUAL_QUOTA" }));
+    expect(individual.find((e) => e.type === "limit")).toMatchObject({ resetsAt: expect.any(String) });
+    expect(individual.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    expect(said(individual)).toBe("");
 
     const terminated = await run(ctx, turn({ runId: RUN.replace(/1$/, "8"), prompt: "TERMINATED" }));
     expect(terminated.at(-1)).toMatchObject({

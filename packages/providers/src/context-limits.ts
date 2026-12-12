@@ -3,7 +3,11 @@
  * imports nothing. None chosen is the model's own window. A limit past a model's window means that window: the
  * smaller one wins at run time, so changing the model never needs the limit changed.
  */
-export const CONTEXT_LIMITS = [200_000, 400_000, 1_000_000] as const;
+/**
+ * 128K is the floor: a Claude Code or Codex session already holds 40K to 70K tokens right after it summarises (the
+ * program's own instructions, its tools and the agent's), so a smaller limit would summarise on every turn.
+ */
+export const CONTEXT_LIMITS = [128_000, 200_000, 400_000, 1_000_000] as const;
 export type ContextLimit = (typeof CONTEXT_LIMITS)[number];
 export const isContextLimit = (v: unknown): v is ContextLimit => (CONTEXT_LIMITS as readonly unknown[]).includes(v);
 

@@ -137,6 +137,20 @@ const MARKETING = {
   permissions: ["talk_to_agents", "assign_work", "manage_routines", "edit_wiki", "upload_files"],
 };
 
+describe("an agent's own settings", () => {
+  test("a search or an unknown action about an agent points at its own tools; one about a channel doesn't", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "muda o nome do @dev pra Devão");
+    const pointer = "an agent's own name, look, model";
+    expect((await act(f, ctx, { find: "rename the agent" })).content).toContain(pointer);
+    // A Doug that guesses an action's name gets the same pointer with the closest actions.
+    const guessed = await act(f, ctx, { action: "change agent name", input: {}, why: "Nome" });
+    expect(guessed.content).toContain(pointer);
+    expect(guessed.content).toContain("propose_settings_change");
+    expect((await act(f, ctx, { find: "rename a channel" })).content).not.toContain(pointer);
+  });
+});
+
 describe("roles through the right hand", () => {
   test("the owner's marketing role, made and given at once; Desfazer tudo takes both back", async () => {
     f = await setup({ rightHand: true });

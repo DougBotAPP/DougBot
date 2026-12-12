@@ -140,3 +140,62 @@ describe("reopening an earlier session", () => {
     expect(back).not.toContain("Outro assunto agora");
   });
 });
+
+describe("going back and forth between session tabs", () => {
+  test("ten switches keep every message of the first conversation", async () => {
+    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const first = await say(f.owner.id, dm.id, "Primeira mensagem da conversa original");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, first.id));
+    const second = await say(f.owner.id, dm.id, "Segunda mensagem da conversa original");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, second.id));
+    const other = await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    const elsewhere = await say(f.owner.id, dm.id, "Assunto da outra aba");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, elsewhere.id));
+
+    // Tab A is the first session (id null), tab B the new one: each switch reopens the other tab's latest session.
+    let a: string | null = null;
+    let b: string | null = other?.id ?? null;
+    for (let i = 0; i < 10; i++) {
+      const toA = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, a);
+      a = toA?.id ?? null;
+      await tick();
+      const toB = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, b);
+      b = toB?.id ?? null;
+      await tick();
+    }
+    const back = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, a);
+    await tick();
+    // No stretch was added for switches with nothing said: the first conversation's stretch is still carried.
+    expect(back?.spans.length).toBeLessThanOrEqual(2);
+    const shown = JSON.stringify(await sessionMessages(f.db, f.owner.id, f.org.id, dm.id, back?.id ?? ""));
+    expect(shown).toContain("Primeira mensagem da conversa original");
+    expect(shown).toContain("Segunda mensagem da conversa original");
+    expect(shown).not.toContain("Assunto da outra aba");
+    const again = await say(f.owner.id, dm.id, "E agora, onde paramos?");
+    const context = await contextOf(again);
+    expect(context).toContain("Primeira mensagem da conversa original");
+    expect(context).toContain("Segunda mensagem da conversa original");
+    expect(context).not.toContain("Assunto da outra aba");
+  });
+
+  test("an empty new tab reopened stays empty and new", async () => {
+    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const asked = await say(f.owner.id, dm.id, "Uma conversa que já existia");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, asked.id));
+    const empty = await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    // Peek at the first tab, then come back to the empty one.
+    await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+    await tick();
+    const back = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, empty?.id ?? "");
+    await tick();
+    expect(back?.spans).toEqual([]);
+    const current = (await listSessions(f.db, f.owner.id, f.org.id, dm.id)).find((s) => s.current);
+    expect(current?.id).toBe(back?.id ?? "");
+    expect(current?.spans).toEqual([]);
+    expect(current?.messages).toBe(0);
+  });
+});

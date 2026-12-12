@@ -55,7 +55,12 @@ async function makeClient(client = "padaria-aurora", name = "Padaria Aurora", co
  * A connected WhatsApp number of the workspace, sealed as `createWhatsAppAccount` does: what a notice needs to be sent
  * as a real one, without the gateway's own session.
  */
-async function connectedNumber(fixture: Awaited<ReturnType<typeof setup>>, label: string, people: string[] = []) {
+async function connectedNumber(
+  fixture: Awaited<ReturnType<typeof setup>>,
+  label: string,
+  people: string[] = [],
+  provider: "evolution" | "meta" = "evolution",
+) {
   const id = Bun.randomUUIDv7();
   const token = "token-for-tests";
   const sealed = await sealSecret(fixture.keyWrapper, token, `whatsapp:${fixture.org.id}:${id}`);
@@ -65,6 +70,7 @@ async function connectedNumber(fixture: Awaited<ReturnType<typeof setup>>, label
       id,
       orgId: fixture.org.id,
       label,
+      provider,
       status: "connected",
       people,
       instanceId: `i-${id.slice(0, 6)}`,
@@ -277,6 +283,36 @@ describe("a client's notices (ADR doug-0031 §7)", () => {
     const chosen = await announcePortalPost(waDeps(), f.org.id, job2.item as string, 1);
     expect(chosen.sent).toBe(1);
     expect(gateway.last("send")?.to).toBe("5511999990000@s.whatsapp.net");
+  });
+
+  test("with no gateway (an install with no Docker), a number of Meta's Cloud API tells the client; a QR one doesn't", async () => {
+    await makeClient("padaria-aurora", "Padaria Aurora", [{ name: "Ana", whatsapp: "5511999990000" }]);
+    const meta = createFakeWhatsAppGateway();
+    const waDeps = () => ({
+      db: f.db,
+      publicUrl: PUBLIC_URL,
+      secret: SECRET,
+      whatsapp: {
+        gateway: null,
+        metaGateway: meta,
+        keyWrappers: [f.keyWrapper],
+        pubsub: f.pubsub,
+        hookBase: "https://acme.example",
+      },
+    });
+    const post = async (name: string) => {
+      const upload = await portal.upload(name, new Uint8Array([1]));
+      return (await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], caption: name })).item;
+    };
+    // A number connected by QR code needs the gateway: the notice stays on the client's page, nothing breaks.
+    const qr = await connectedNumber(f, "QR");
+    await setPortalNoticeNumber(f.db, f.org.id, qr.id, { userId: f.owner.id, manages: true });
+    expect((await announcePortalPost(waDeps(), f.org.id, (await post("a.mp4")) as string, 1)).sent).toBe(0);
+    expect(meta.last("send")).toBeUndefined();
+    const cloud = await connectedNumber(f, "Meta", [], "meta");
+    await setPortalNoticeNumber(f.db, f.org.id, cloud.id, { userId: f.owner.id, manages: true });
+    expect((await announcePortalPost(waDeps(), f.org.id, (await post("b.mp4")) as string, 1)).sent).toBe(1);
+    expect(meta.last("send")?.to).toBe("5511999990000@s.whatsapp.net");
   });
 });
 

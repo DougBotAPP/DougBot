@@ -133,6 +133,12 @@ test("a model's own limit: the note names the model and the way out, the brain c
     'chat.modelStandIn.text {"plan":"Gemini","from":"Gemini 4 Argon","to":"Gemini 4 Hydrogen"}',
   );
   expect(modelStandInText(t, { modelStandIn: { plan: "x", from: 1, to: "y" } })).toBeNull();
+  // One of OpenCode's free models at its limit: both free models are named.
+  const free = { modelStandIn: { plan: "OpenCode", from: "Flint 40B Free", to: "MiMo V2.6 Flash Free", free: true } };
+  expect(modelStandInText(t, free)).toBe(
+    'chat.modelStandIn.free {"plan":"OpenCode","from":"Flint 40B Free","to":"MiMo V2.6 Flash Free"}',
+  );
+  expect(modelStandInKey(free)).toBeNull();
   expect(modelStandInText(t, {})).toBeNull();
   // A computer's "Automático" gave way: neither model is named, on a new reply or an older one that stored them.
   const auto = { auto: true, plan: "OpenCode Go", model: "glm-5.3", machineId: "m1", account: "a1" };

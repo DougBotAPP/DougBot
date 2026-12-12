@@ -260,6 +260,29 @@ export function useSharedMarketplaceItem(shareId: string) {
   });
 }
 
+/** The Marketplace's grid (doug-0114 addendum 2026-12-10): for people signed in (addendum 2026-12-11). */
+export function usePublicMarketplace(locale: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["marketplace-public", locale] as const,
+    queryFn: () => api.marketplace.publicCatalog(locale),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** One Marketplace item's page: open to all, its texts whole only for someone signed in. */
+export function usePublicMarketplaceItem(itemId: string, locale: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["marketplace-public", locale, itemId] as const,
+    queryFn: () => api.marketplace.publicItem(itemId, locale),
+    enabled: Boolean(itemId),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
 /** "Copiar link" on a bot or a skill, or on a listing: the listing's link, made once. */
 export function useShareMarketplace(orgId: string) {
   const api = useApi();
@@ -305,6 +328,39 @@ export function useImportSharedMarketplace() {
       shareId: string;
       input?: ImportSharedMarketplaceItemInput;
     }) => api.marketplace.importShared(orgId, shareId, input),
+    onSuccess: (_result, { orgId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+    },
+  });
+}
+
+/** Adds a public Marketplace item to one of the person's workspaces (the Marketplace's own import). */
+export function useImportPublicMarketplace() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: async ({
+      orgId,
+      itemId,
+      kind,
+      locale,
+    }: {
+      orgId: string;
+      itemId: string;
+      kind: "bot" | "skill";
+      locale?: string;
+    }): Promise<{ kind: "bot"; agentId: string } | { kind: "skill" }> => {
+      if (kind === "bot") {
+        const done = await api.marketplace.importBot(orgId, itemId, { locale });
+        return { kind: "bot", agentId: done.agent.id };
+      }
+      await api.marketplace.importSkill(orgId, itemId, { locale });
+      return { kind: "skill" };
+    },
     onSuccess: (_result, { orgId }) => {
       void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });

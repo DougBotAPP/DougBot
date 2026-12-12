@@ -94,6 +94,14 @@ export function voiceRoutes(deps: AppDeps) {
                 clientId: z.string().min(1).max(64),
                 threadId: z.uuid().optional(),
                 replyTo: z.uuid().optional(),
+                tabLink: z.uuid().optional().openapi({
+                  description:
+                    "Said in the DougBot panel on that tab (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): its message comes from the browser, as a typed one with `fromBrowser`.",
+                }),
+                panelSession: z
+                  .enum(["true"])
+                  .optional()
+                  .openapi({ description: "With `tabLink` and no `threadId`: the take starts a panel session." }),
                 language: z
                   .string()
                   .max(8)
@@ -157,6 +165,9 @@ export function voiceRoutes(deps: AppDeps) {
           peaks,
           clientId: form.clientId,
           threadId: form.threadId ?? null,
+          browser: form.tabLink
+            ? { tabLink: form.tabLink, ...(form.panelSession === "true" ? { panelSession: true } : {}) }
+            : null,
           replyTo: form.replyTo ?? null,
           language: form.language ?? null,
           text: form.text ?? null,

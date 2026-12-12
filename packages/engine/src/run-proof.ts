@@ -14,7 +14,8 @@ const { agentRunSteps, artifacts, teamActions } = schema;
  * - `task`: a task it created or changed (`ref` its number).
  * - `link`: a page out there it made or changed: a pull request, a page a connector answered with (`ref` the URL,
  *   never its query or fragment).
- * - `action`: an outside action with no page to open (an email sent, a branch pushed): `label` alone.
+ * - `action`: an outside action with no page to open (an email sent, a branch pushed, a session opened in the
+ *   person's browser): `label` alone.
  */
 export type ProofKind = "file" | "image" | "task" | "link" | "action";
 
@@ -111,6 +112,13 @@ export function proofOf(steps: ProofStep[], actions: ProofAction[] = [], max = P
         label: shot ? "" : cut(typeof artifact.title === "string" ? artifact.title : ""),
         ref: artifact.id,
       });
+    }
+    // Sessions opened in the person's browser (doug-0079, addendum 2026-12-11): each an action, its agent and its task.
+    if (Array.isArray(data.sessionsOpened)) {
+      for (const s of data.sessionsOpened as { agent?: unknown; task?: unknown }[]) {
+        if (typeof s?.agent === "string" && typeof s.task === "string")
+          found.push({ kind: "action", label: cut(`${s.agent}: ${s.task}`) });
+      }
     }
     const issue = data.issue as { number?: unknown } | undefined;
     if (issue && typeof issue.number === "number")

@@ -3,6 +3,9 @@
     "failed": "Non ha funzionato. Riprova.",
     "send": "Invia"
   },
+  "agentMail": {
+    "drafts": "Bozze"
+  },
   "carplay": {
     "state": {
       "connecting": "Chiamata in corso",

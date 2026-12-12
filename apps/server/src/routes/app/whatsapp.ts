@@ -447,10 +447,10 @@ export function whatsappRoutes(deps: AppDeps) {
       security,
       summary: "The WhatsApp numbers the asker may use (members)",
       description:
-        "`on`: the server has a gateway. Someone who manages connectors gets every number (`manage`), anyone else only the ones they are listed on. A change to a number or its conversations is told to its people as the user event `whatsapp.changed` (`accountId`, `chatId` when it is about one conversation).",
+        "`on`: WhatsApp is on (always: a number of Meta's Cloud API needs no gateway). `qr`: the server has a gateway, so numbers may be connected by QR code; false: only Meta's Cloud API (`POST …/whatsapp/accounts/meta`). Someone who manages connectors gets every number (`manage`), anyone else only the ones they are listed on. A change to a number or its conversations is told to its people as the user event `whatsapp.changed` (`accountId`, `chatId` when it is about one conversation).",
       request: { params: OrgParams },
       responses: {
-        200: json(z.object({ on: z.boolean(), manage: z.boolean(), accounts: z.array(Account) })),
+        200: json(z.object({ on: z.boolean(), qr: z.boolean(), manage: z.boolean(), accounts: z.array(Account) })),
         ...errors,
       },
     }),

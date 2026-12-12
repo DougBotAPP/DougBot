@@ -3,6 +3,9 @@
     "failed": "Dat lukte niet. Probeer het opnieuw.",
     "send": "Versturen"
   },
+  "agentMail": {
+    "drafts": "Concepten"
+  },
   "carplay": {
     "state": {
       "connecting": "Belt",

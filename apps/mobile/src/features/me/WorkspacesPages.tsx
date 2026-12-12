@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { addAccount, addressProblem, openWorkspace, problemText } from "@/features/server";
+import { afterScreensClose } from "@/features/server/close-screens";
 import { createApi } from "@/lib/api";
 import { askNewWorkspace, offersDougWorkspace, offersNewWorkspaceHere } from "@/lib/new-workspace";
 import { openOrgs } from "@/lib/org-choice";
@@ -104,11 +105,10 @@ export function useOpenWorkspaceRow() {
     const here = g.current && o.id === org.orgId;
     if (here) return;
     haptics.light();
-    // One close only: `dismissTo` below (or `openWorkspace`'s) also closes the sheet the list may sit in; closing it
-    // separately raced the switch and left the stack half drawn.
+    // One close only, and the switch after it: the sheet the list may sit in closes first, then the workspace changes
+    // (`afterScreensClose`). Changing it while the native sheet was still closing closed the app on Android.
     if (g.current) {
-      org.setOrgId(o.id);
-      router.dismissTo("/");
+      void afterScreensClose(router, () => org.setOrgId(o.id));
       return;
     }
     toast({ title: t("mobile.auth.server.now", { host: o.name }) });

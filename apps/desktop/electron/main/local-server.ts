@@ -36,6 +36,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type {
   KeepRunning,
@@ -52,7 +53,19 @@ import type {
 import { hooks } from "./hooks";
 import { healthy, http } from "./loopback-http";
 import { markNotice } from "./notify";
-import { appConfigDir, archName, isMac, isWindows, nativeBundleDir, osName, runnerBinary, serverFolder } from "./paths";
+import {
+  agentBrowserBinary,
+  appConfigDir,
+  archName,
+  binDir,
+  firecrawlLocalBinary,
+  isMac,
+  isWindows,
+  nativeBundleDir,
+  osName,
+  runnerBinary,
+  serverFolder,
+} from "./paths";
 import { type Ran, runProgram, sleep } from "./process";
 import { backoff, runners, hostHomes as runnersHostHomes } from "./runners";
 import {
@@ -246,12 +259,30 @@ export interface Launch {
   version: string;
 }
 
-function launchEnv(): NodeJS.ProcessEnv {
+/**
+ * The server's environment: only what the system needs (`KEPT_ENV`, `WINDOWS_ENV`), the app's programs first on the
+ * PATH (and Homebrew's on a Mac, where an app opened from the Finder gets no shell's PATH), and the programs the app
+ * carries named, so the Doug's browser and Firecrawl Local find them on every system. On Windows the browser's
+ * profiles go in Windows' own temporary folder.
+ */
+export function launchEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { BUN_BE_BUN: "1" };
+  const windows = isWindows();
   for (const key of [...KEPT_ENV, ...WINDOWS_ENV]) {
-    const value = process.env[key];
+    // Windows' environment is case-blind: its PATH is often `Path`.
+    const found = windows ? Object.keys(source).find((k) => k.toUpperCase() === key.toUpperCase()) : key;
+    const value = found === undefined ? undefined : source[found];
     if (value !== undefined) env[key] = value;
   }
+  const sep = windows ? ";" : ":";
+  const had = (env.PATH ?? "").split(sep).filter(Boolean);
+  const first = [binDir(), ...(isMac() ? ["/opt/homebrew/bin", "/usr/local/bin"] : [])];
+  env.PATH = [...first, ...had.filter((dir) => !first.includes(dir))].join(sep);
+  const browser = agentBrowserBinary();
+  if (browser) env.SERVER_BROWSER_BIN = browser;
+  const firecrawl = firecrawlLocalBinary();
+  if (firecrawl) env.FIRECRAWL_LOCAL_BIN = firecrawl;
+  if (windows) env.SERVER_BROWSER_DIR = join(tmpdir(), "dougbot-browser");
   return env;
 }
 

@@ -163,6 +163,42 @@ test("at its account's limit, an agent with another account of the order that ha
   });
 });
 
+test("Gemini's week used up: an agent on a Claude model of the same Antigravity account isn't out (ADR 0143)", async () => {
+  f = await setup();
+  const fx = f;
+  const machineId = await onPlan(fx, fx.agent.id);
+  const monday = new Date(Date.now() + 4 * 86_400_000).toISOString();
+  const account = "0193eeee-0000-4000-8000-00000000a901";
+  await fx.db.insert(schema.machineAccounts).values({
+    id: account,
+    orgId: fx.org.id,
+    machineId,
+    kind: "antigravity",
+    label: "Gemini",
+    status: "active",
+    createdBy: fx.owner.id,
+    usage: {
+      windows: [
+        { kind: "seven_day", usedPercent: 100, resetsAt: monday },
+        { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 1, resetsAt: monday },
+      ],
+      limited: true,
+      source: "probe",
+      at: new Date().toISOString(),
+    } as never,
+  });
+  const set = (brainModel: string) =>
+    fx.db
+      .update(schema.agents)
+      .set({ brain: "antigravity", brainAccountId: account, brainAccountPinned: true, brainModel })
+      .where(eq(schema.agents.id, fx.agent.id));
+  await set("gemini-4-hydrogen-high");
+  expect([...(await outOfOfficeIds(fx.db, fx.org.id, [fx.agent.id]))]).toEqual([fx.agent.id]);
+  await set("claude-sonnet-5-5");
+  expect([...(await outOfOfficeIds(fx.db, fx.org.id, [fx.agent.id]))]).toEqual([]);
+  expect((await statusOf(fx, fx.agent.id))?.presence).toBe("online");
+});
+
 test("out of office keeps the agent's own words, and a held agent still reads offline", async () => {
   f = await setup();
   await spendBudget(f, f.agent.id);

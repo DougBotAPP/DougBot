@@ -444,3 +444,91 @@ th.pu-num .pu-sort {
 .nt-wr > .pu-asks {
   margin-top: 0;
 }
+
+/* Usage by run (RunUsage.tsx): when and where on one cell, the four kinds of token on the right edge. */
+/* The numbers stay on one line, the words wrap: a long task or agent name never pushes the numbers off the card. */
+.ru-table td.pu-num {
+  white-space: nowrap;
+}
+.ru-table td.ru-what {
+  min-width: 160px;
+}
+/* Two-word headings take two lines: the card fits its numbers in Ajustes' column. */
+.ru-table th.pu-num,
+.ru-mini th.pu-num {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.ru-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+.ru-when {
+  font-weight: 600;
+}
+.ru-sub {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.ru-agent {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+/* The face on the name's first line, however many lines the name takes: a box one line high, the face in its middle. */
+.ru-agent__face {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 1lh;
+}
+.ru-total {
+  font-weight: 600;
+}
+.ru-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ru-steps__sum {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 2px;
+  font-size: 14.5px;
+}
+.ru-mini {
+  font-size: 14px;
+}
+.ru-mini th:first-child,
+.ru-mini td:first-child {
+  padding-left: 0;
+}
+.ru-mini th:last-child,
+.ru-mini td:last-child {
+  padding-right: 0;
+}
+.ru-errors {
+  display: block;
+  margin-top: 4px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--danger);
+}
+/* A run's tables in its dialog scroll sideways on a phone, never past the screen. */
+.ru-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.ru-steps__sum > span {
+  white-space: nowrap;
+}

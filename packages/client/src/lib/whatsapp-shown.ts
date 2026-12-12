@@ -6,11 +6,19 @@ import type { WhatsAppOverview } from "../whatsapp/types";
  * the workspace (`hiddenTools`) is checked beside it, by each screen's own list of hidden tools.
  */
 
-type Overview = Pick<WhatsAppOverview, "on" | "manage" | "accounts"> | null | undefined;
+type Overview = Pick<WhatsAppOverview, "on" | "manage" | "accounts" | "qr"> | null | undefined;
 
-/** The server has a gateway and the person has a number, or may connect the first one. */
+/** WhatsApp is on (any current server) and the person has a number, or may connect the first one. */
 export function whatsappShown(overview: Overview): boolean {
   return Boolean(overview?.on) && Boolean(overview?.manage || (overview?.accounts.length ?? 0) > 0);
+}
+
+/**
+ * Whether a number may be connected by QR code: the server has the gateway. An older server that doesn't say had it
+ * whenever WhatsApp was on.
+ */
+export function whatsappQr(overview: Overview): boolean {
+  return Boolean(overview?.on) && overview?.qr !== false;
 }
 
 /** What waits in WhatsApp for the person: unread messages and conversations handed to a person, on every number. */

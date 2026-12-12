@@ -62,6 +62,34 @@ export interface LabFrom {
   at: string;
 }
 
+/** Per-agent default context brain (`routine_brain` / `handoff_brain`, `docs/adr/doug-0171-surgical-plan-control.md`). */
+export interface StoredContextBrain {
+  brain: string;
+  model: string | null;
+  account: string | null;
+  effort: string | null;
+  credentialId?: string | null;
+}
+
+/** Explicit step in a custom agent reserve chain (`docs/adr/doug-0171-surgical-plan-control.md`). */
+export interface AgentBrainChainStep {
+  accountId: string;
+  model?: string | null;
+  effort?: "auto" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+}
+
+/** Per-agent deterministic account reserve rule and end-of-chain behavior (`docs/adr/doug-0171-surgical-plan-control.md`). */
+export interface AgentBrainChain {
+  mode: "queue" | "pinned" | "custom";
+  /** When true in `queue` mode, follows the owner's current primary slot (`useOrder = 1`, `accountRole = "queue"`) before escalating to reserves. */
+  followPrimary?: boolean;
+  /** Explicit ordered accounts when `mode === "custom"`. */
+  steps?: AgentBrainChainStep[];
+  /** What happens when every plan step is unavailable: wait (`stop`, default) or fall back to an API model (`api`). */
+  end?: "stop" | "api";
+  apiFallback?: { model: string; credentialId?: string | null } | null;
+}
+
 export const providerCredentials = pgTable(
   "provider_credentials",
   {
@@ -347,6 +375,28 @@ export const agents = pgTable(
      * with the next account in the workspace's order (`nextAccountPlan`).
      */
     brainAccountPinned: boolean().notNull().default(false),
+    /**
+     * How fallback behaves for this agent (`docs/adr/doug-0171-agent-fallback-chain.md`):
+     * `inherit` follows the owner's `Contas reserva` / automatic sibling swap; `custom` follows
+     * `agent_ai_fallbacks` exclusively in priority order; `pinned` locks strictly to the primary AI.
+     * Created by `EXTRA_COLUMNS`.
+     */
+    fallbackMode: text().$type<"inherit" | "custom" | "pinned">().notNull().default("inherit"),
+    /**
+     * Default AI for this agent's routines when a routine sets no override of its own (`routines.brain`); created by
+     * `EXTRA_COLUMNS` (`docs/adr/doug-0171-surgical-plan-control.md`).
+     */
+    routineBrain: jsonb().$type<StoredContextBrain>(),
+    /**
+     * AI used when this agent answers a bot-to-bot consultation (`ask_agent` / `tell_agent`); created by `EXTRA_COLUMNS`
+     * (`docs/adr/doug-0171-surgical-plan-control.md`).
+     */
+    handoffBrain: jsonb().$type<StoredContextBrain>(),
+    /**
+     * Deterministic reserve chain and end-of-queue rule (`queue` / `pinned` / `custom`, `followPrimary`, `end`); created by
+     * `EXTRA_COLUMNS` (`docs/adr/doug-0171-surgical-plan-control.md`).
+     */
+    brainChain: jsonb().$type<AgentBrainChain>(),
     /**
      * Its computer brain runs as one long-lived CLI session per conversation that owns the loop (docs/adr/doug-0068-agent-as-cli-session.md):
      * a bound session, a stable system prompt with changes sent in the turn, few direct tools and `tool_call`, cancel as
@@ -784,7 +834,7 @@ export const organizationSettings = pgTable("organization_settings", {
  * agents, is what new agents start with. Validated in code (`agent-setup.ts`).
  */
 export interface AgentSetup {
-  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
   /** The API brain: the agent's model (`auto` included). A computer brain: its model as stored (null: the default). */
   model: string | null;
   /** The API brain's key (null: the workspace's default). */
@@ -852,4 +902,39 @@ export const rightHandSeats = pgTable(
     removedAt: timestamp({ withTimezone: true }),
   },
   (t) => [uniqueIndex("right_hand_seats_one_live").on(t.orgId, t.userId).where(sql`${t.removedAt} is null`)],
+);
+
+/**
+ * Per-agent ordered multi-LLM priority & fallback slots (`#2..#8`, after the primary AI on `agents`).
+ * Combines API credentials/providers and/or connected computer plans in explicit order
+ * (`docs/adr/doug-0171-agent-fallback-chain.md`). Created by `EXTRA_COLUMNS`.
+ */
+export const agentAiFallbacks = pgTable(
+  "agent_ai_fallbacks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid().notNull(),
+    position: integer().notNull(),
+    kind: text().notNull(),
+    provider: text(),
+    credentialId: uuid().references(() => providerCredentials.id, { onDelete: "cascade" }),
+    machineId: uuid(),
+    machineAccountId: uuid(),
+    model: text(),
+    effort: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.agentId, t.position),
+    index("agent_ai_fallbacks_org_agent_idx").on(t.orgId, t.agentId, t.position),
+    foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
+    foreignKey({ columns: [t.orgId, t.machineId], foreignColumns: [machines.orgId, machines.id] }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.orgId, t.machineAccountId],
+      foreignColumns: [machineAccounts.orgId, machineAccounts.id],
+    }).onDelete("cascade"),
+  ],
 );

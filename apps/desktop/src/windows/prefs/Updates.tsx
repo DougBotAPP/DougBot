@@ -181,7 +181,13 @@ export function Updates({ update }: { update: UpdateCheck }) {
                   <p className="dk-help">{t("desktop.prefs.updates.installerNote")}</p>
                 )}
                 <div className="dk-ver__acts">
-                  <Button variant="primary" icon="download" onClick={() => void host.openExternal(latest.url)}>
+                  <Button
+                    variant="primary"
+                    icon="download"
+                    onClick={() =>
+                      void host.openExternal(latest.url).catch(() => toast(t("desktop.common.error"), "alert"))
+                    }
+                  >
                     {t("desktop.prefs.updates.download", { version: latest.version })}
                   </Button>
                   <span className="dk-help">{t("desktop.prefs.updates.keepNote")}</span>

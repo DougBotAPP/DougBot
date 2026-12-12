@@ -6,11 +6,12 @@ import {
   type ComposioWebhookEvent,
   WhatsAppGatewayError,
 } from "@dougbot/adapters";
-import { connectorOAuthApps } from "@dougbot/config";
+import { agentMailRelayServing, connectorOAuthApps } from "@dougbot/config";
 import {
   addGitHubRepoHook,
   ConflictError,
   createWebhookEndpoint,
+  enqueueRelayedAgentMail,
   ensureWebhookEndpoint,
   ForbiddenError,
   ForbiddenSignatureError,
@@ -237,14 +238,28 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
   });
   // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md): one message from the Cloudflare Email Worker, signed
   // with AGENT_MAIL_SECRET. 404 says the address doesn't exist (the Worker bounces it); 503 that mailboxes are off here
-  // (the Worker keeps the message and tries again).
+  // or the installation it is for has as much waiting as it may (the Worker keeps the message and tries again). On a
+  // server that runs DougBot's mail relay, an address none of its mailboxes has may be another installation's: the
+  // message waits for it in the relay's queue (addendum 2026-12-11). A server whose own mailboxes are on the relay
+  // takes no Worker's message.
   api.post("/webhooks/agent-mail", async (c) => {
-    if (!deps.adapters.mail?.agentMail) return c.json({ error: "agent mailboxes are off" }, 503);
+    const agentMail = deps.adapters.mail?.agentMail;
+    if (!agentMail || agentMail.mode === "relay") return c.json({ error: "agent mailboxes are off" }, 503);
     const raw = await readWebhookBytes(c.req.raw, AGENT_MAIL_MAX_BYTES);
     if (raw === null) return c.json({ error: "too large" }, 413);
     try {
       const r = await receiveAgentMail({ db: deps.db, mail: deps.adapters.mail }, c.req.raw.headers, raw);
-      if (r.outcome === "unknown") return c.json({ error: "unknown address" }, 404);
+      if (r.outcome === "unknown") {
+        if (!agentMailRelayServing(deps.config)) return c.json({ error: "unknown address" }, 404);
+        const relayed = await enqueueRelayedAgentMail(
+          { db: deps.db, mail: deps.adapters.mail, pubsub: deps.adapters.pubsub },
+          c.req.raw.headers,
+          raw,
+        );
+        if (relayed.outcome === "unknown") return c.json({ error: "unknown address" }, 404);
+        if (relayed.outcome === "full") return c.json({ error: "the installation's queue is full" }, 503);
+        return c.json({ ok: true, outcome: relayed.outcome, id: relayed.id }, 200);
+      }
       if (r.fired > 0) deps.wakeWorkers?.();
       return c.json({ ok: true, outcome: r.outcome, id: r.messageId }, 200);
     } catch (error) {

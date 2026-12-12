@@ -32,9 +32,16 @@ export interface WalletRelayAiDeps {
   houseKey?: string | null;
   /** DeepSeek's Anthropic-style base; default the catalog's. */
   houseBaseUrl?: string;
-  /** The navigator's OpenRouter key (`NAVIGATOR_OPENROUTER_KEY`); absent: `ai/navigator` serves nothing. */
+  /** The navigator's OpenRouter key (`NAVIGATOR_OPENROUTER_KEY`); absent with no Inception key: no navigator. */
   navigatorKey?: string | null;
-  /** The OpenRouter models the navigator may run (`NAVIGATOR_MODELS`): any other is refused. */
+  /**
+   * The server's Inception key (`INCEPTION_API_KEY`): Mercury (`mercury-3`) on Inception's own API, for installations on
+   * the relay as for this server's workspaces (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11).
+   */
+  navigatorInceptionKey?: string | null;
+  /** Inception's base; default the catalog's. */
+  inceptionBaseUrl?: string;
+  /** The models the navigator may run (Mercury, then `NAVIGATOR_MODELS`): any other is refused. */
   navigatorModels?: readonly string[];
   /** OpenRouter's base; default its API. */
   navigatorBaseUrl?: string;
@@ -97,6 +104,12 @@ const NAVIGATOR_REFUSED_FIELDS = ["models", "plugins", "web_search_options", "ro
 
 const DEEPSEEK_BASE =
   (PROVIDERS as Record<string, ProviderInfo>).deepseek?.baseURL ?? "https://api.deepseek.com/anthropic";
+const INCEPTION_BASE =
+  (PROVIDERS as Record<string, ProviderInfo>).inception?.baseURL ?? "https://api.inceptionlabs.ai/v1";
+/** Mercury on Inception's API (`MERCURY_NAVIGATOR`). */
+const MERCURY = "mercury-3";
+/** OpenRouter's own fields, which Inception's Chat Completions doesn't take. */
+const OPENROUTER_ONLY_FIELDS = ["usage", "provider", "transforms", "reasoning"] as const;
 
 /** The charges in flight after answers that ended (tests wait for them). */
 const charging = new Set<Promise<unknown>>();
@@ -113,7 +126,9 @@ export function walletRelayAiHints(deps: WalletRelayDeps): WalletRelayHints {
   const ai = deps.services?.ai;
   return {
     ...(ai?.houseKey ? { "house-ai": { model: HOUSE_AI_MODEL, unit: "token" } } : {}),
-    ...(ai?.navigatorKey ? { navigator: { unit: "token" } } : {}),
+    ...(ai?.navigatorKey || ai?.navigatorInceptionKey
+      ? { navigator: { unit: "token", models: [...(ai.navigatorModels ?? [])] } }
+      : {}),
   };
 }
 
@@ -272,14 +287,18 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
 
   app.post("/ai/navigator/:orgId/chat/completions", async (c) => {
     const slot = deps.services?.ai;
-    if (!slot?.navigatorKey) return relayError(c, 404, "service_off", "This relay has no navigator");
+    if (!slot?.navigatorKey && !slot?.navigatorInceptionKey)
+      return relayError(c, 404, "service_off", "This relay has no navigator");
     const limits = WALLET_RELAY_AI_LIMITS.navigator;
     const refused = await refusal(c, "navigator", limits);
     if (refused) return refused;
     const body = await jsonBody(c, limits.bodyBytes);
     if (body instanceof Response) return body;
     const model = typeof body.model === "string" ? body.model : "";
-    if (!(slot.navigatorModels ?? []).includes(model))
+    // Mercury goes to Inception on its key; every other model to OpenRouter on its own.
+    const mercury = model === MERCURY;
+    const providerKey = mercury ? slot.navigatorInceptionKey : slot.navigatorKey;
+    if (!(slot.navigatorModels ?? []).includes(model) || !providerKey)
       return relayError(c, 400, "model", "Only the navigator's models answer here", {
         models: slot.navigatorModels ?? [],
       });
@@ -289,8 +308,14 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     if (body.stream !== true) return streamRequired(c);
     capTokens(body, "max_tokens", limits.maxTokens);
     delete body.max_completion_tokens;
-    // OpenRouter says what the call cost in its usage, which the charge reads.
-    body.usage = { include: true };
+    if (mercury) {
+      // Inception takes plain Chat Completions: OpenRouter's fields go, and its usage comes in the stream's last chunk.
+      for (const field of OPENROUTER_ONLY_FIELDS) delete body[field];
+      body.stream_options = { include_usage: true };
+    } else {
+      // OpenRouter says what the call cost in its usage, which the charge reads.
+      body.usage = { include: true };
+    }
     const wallet = c.get("wallet");
     const id = crypto.randomUUID();
     const maxOut = body.max_tokens as number;
@@ -313,16 +338,19 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     if (held === "short") return noCredit(c, deps);
     const life = lifetime();
 
-    const base = (slot.navigatorBaseUrl ?? OPENROUTER_API).replace(/\/+$/, "");
+    const base = (
+      mercury ? (slot.inceptionBaseUrl ?? INCEPTION_BASE) : (slot.navigatorBaseUrl ?? OPENROUTER_API)
+    ).replace(/\/+$/, "");
     let usage: Record<string, unknown> | null = null;
     let answeredBy = model;
     let generation: string | null = null;
     let text = 0;
     let streamed = true;
     const settle = async (bytes: number) => {
-      let cost = usage ? navigatorCost(answeredBy, model, usage) : null;
-      if (cost === null && generation)
-        cost = await generationCost(http, base, slot.navigatorKey as string, generation, slot.generationLookupMs);
+      // Mercury is priced by its tokens at the catalog's price (Inception reports no cost); OpenRouter by what it said.
+      let cost = usage ? (mercury ? mercuryCost(usage) : navigatorCost(answeredBy, model, usage)) : null;
+      if (cost === null && generation && !mercury)
+        cost = await generationCost(http, base, providerKey, generation, slot.generationLookupMs);
       if (cost === null) {
         // Ended without its usage and OpenRouter didn't say: the estimate at the ceiling price, never zero.
         const crossed = streamed ? text : Math.max(text, bytes);
@@ -337,9 +365,8 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
       {
         "content-type": "application/json",
         accept: "text/event-stream",
-        authorization: `Bearer ${slot.navigatorKey}`,
-        "HTTP-Referer": "https://dougbot.app",
-        "X-OpenRouter-Title": "DougBot",
+        authorization: `Bearer ${providerKey}`,
+        ...(mercury ? {} : { "HTTP-Referer": "https://dougbot.app", "X-OpenRouter-Title": "DougBot" }),
       },
       body,
     );
@@ -679,6 +706,24 @@ function relayAnswer(
     onEnd(bytes);
   })();
   return stream;
+}
+
+/** What a Mercury call cost: its tokens at the catalog's price for `mercury-3`, else the ceiling price. */
+function mercuryCost(usage: Record<string, unknown>): number {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+  const prompt = num(usage.prompt_tokens);
+  const cached = num((usage.prompt_tokens_details as Record<string, unknown> | undefined)?.cached_tokens);
+  const output = num(usage.completion_tokens);
+  try {
+    return costNanoUsd(MERCURY, {
+      inputTokens: Math.max(0, prompt - cached),
+      outputTokens: output,
+      cacheReadTokens: cached,
+      cacheWriteTokens: 0,
+    });
+  } catch {
+    return prompt * UNPRICED_NAVIGATOR_NANO_PER_TOKEN.input + output * UNPRICED_NAVIGATOR_NANO_PER_TOKEN.output;
+  }
 }
 
 /**

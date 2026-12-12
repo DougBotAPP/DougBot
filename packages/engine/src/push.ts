@@ -13,7 +13,7 @@ import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
-import { type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
+import { NOTICE_KINDS, type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
 import type { PushBlock } from "./push-actions";
@@ -21,7 +21,7 @@ import { type PushTextInput, pushLocale, pushStrings, renderPush } from "./push-
 import { accountClosed } from "./standing";
 import { isPersonalWorkspace } from "./workspace-mode";
 
-const { pushDevices, notifications, agents, users, approvals, sessions } = schema;
+const { pushDevices, notifications, agents, users, approvals, sessions, messages } = schema;
 
 /**
  * Push to the phone app (ADR 0035, ADR 0152, ADR 0178) and to browsers (Web Push, ADR 0071). A
@@ -34,9 +34,9 @@ const { pushDevices, notifications, agents, users, approvals, sessions } = schem
  * What pushes: what the person chose in this workspace (`noticeOn`, ADR 0071 §8; by default everything in
  * "Esperando você", mentions, DMs from a person, an agent's answer to them, and missions or routines that
  * stopped or failed). Not what is read, done or snoozed by the time the job runs. Grouped notifications push
- * once per group while unread (only the event that opened the row pushes). Something not waiting on the
- * person waits `PUSH_ACTIVE_DELAY_MS` while they have the app open (ADR 0071 §5): read meanwhile, it never
- * pushes.
+ * once per group while unread (only the event that opened the row pushes; a routine's alert with new words pushes
+ * again, as its banner rings again). Something not waiting on the person waits `PUSH_ACTIVE_DELAY_MS` while they
+ * have the app open (ADR 0071 §5): read meanwhile, it never pushes. A routine's news never waits (doug-0165).
  */
 
 /** Devices kept per person, phones and browsers together (the oldest are dropped when a new one registers). */
@@ -100,11 +100,26 @@ type NotificationRow = typeof notifications.$inferSelect;
 /** How close a routine alert's deadline must be for it to reach the phone (doug-0165): today or tomorrow. */
 export const ALERT_PUSH_WITHIN_MS = 36 * 3600_000;
 
+/** A routine alert's deadline (`latest.dueAt`), or NaN when it has none (or none that reads as a date). */
+function alertDueAt(latest: unknown): number {
+  const due = latest && typeof latest === "object" ? (latest as { dueAt?: unknown }).dueAt : undefined;
+  return typeof due === "string" ? Date.parse(due) : Number.NaN;
+}
+
 /** A routine alert's deadline (`latest.dueAt`) has come or comes within `ALERT_PUSH_WITHIN_MS`. */
 export function alertDueSoon(latest: unknown, now: Date): boolean {
-  const due = latest && typeof latest === "object" ? (latest as { dueAt?: unknown }).dueAt : undefined;
-  const at = typeof due === "string" ? Date.parse(due) : Number.NaN;
+  const at = alertDueAt(latest);
   return !Number.isNaN(at) && at - now.getTime() <= ALERT_PUSH_WITHIN_MS;
+}
+
+/**
+ * A routine alert that waits on Início instead of ringing the phone (doug-0165, addendum 2026-12-11): only one with a
+ * deadline further than `ALERT_PUSH_WITHIN_MS` away. One with no deadline rings, as the desktop's banner does: it is
+ * what the routine was asked to tell the person, and nothing would ring for it later.
+ */
+export function alertDueLater(latest: unknown, now: Date): boolean {
+  const at = alertDueAt(latest);
+  return !Number.isNaN(at) && at - now.getTime() > ALERT_PUSH_WITHIN_MS;
 }
 
 /** Whether a notification should be on the person's devices (now), given their choices in its workspace. */
@@ -115,8 +130,9 @@ export function pushWorthy(
   prefs: NoticePrefs = {},
 ): boolean {
   if (!noticeOn(prefs, row.kind, row.waiting)) return false;
-  // What a routine found waits on Início; only one with a deadline close by rings the phone (doug-0165).
-  if (row.kind === "routine_alert" && !alertDueSoon(row.latest, now)) return false;
+  // What a routine found rings the phone as it rings the desktop, but for one whose deadline is still far off: that one
+  // waits on Início (doug-0165, addendum 2026-12-11).
+  if (row.kind === "routine_alert" && alertDueLater(row.latest, now)) return false;
   if (row.readAt || row.doneAt) return false;
   return !(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime());
 }
@@ -421,6 +437,29 @@ async function isLooking(presence: PushDeps["presence"], orgId: string, userId: 
   }
 }
 
+/** What routines and missions tell while nobody asked for it right then: their reports, alerts and troubles. */
+const UNATTENDED_KINDS: ReadonlySet<string> = new Set([...NOTICE_KINDS.routines, "routine_finished", "routine_alert"]);
+
+/**
+ * News nobody sat in front of the app for (doug-0165, addendum 2026-12-11): a routine's report, alert or trouble, and a
+ * message a routine, a reminder or an agent on someone's behalf (`send_dm`) posted, as `notifyMessage` reads them. An
+ * open connection says nothing about whether the person looks at these (the desktop app keeps one in the background,
+ * and its banner already rang), so their push never holds: held, a read on the computer later meant the phone never
+ * rang at all.
+ */
+async function unattendedNews(db: Database, row: NotificationRow): Promise<boolean> {
+  if (UNATTENDED_KINDS.has(row.kind)) return true;
+  const messageId = (row.source as NotificationSource).messageId;
+  if (!messageId) return false;
+  const [message] = await db
+    .select({ meta: messages.meta })
+    .from(messages)
+    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, String(messageId))))
+    .limit(1);
+  const meta = message?.meta ?? {};
+  return Boolean(meta.routine || meta.viaRoutine || meta.agentDm || typeof meta.reminderText === "string");
+}
+
 /**
  * What a push quotes of the latest message: never a body the server wrote (English: only the apps word it, by its code,
  * so the push says to open it), and of a reply a restart or its computer cut, only what the agent itself wrote.
@@ -439,7 +478,8 @@ export function pushQuote(latest: Pick<NotificationLatest, "text" | "meta">): st
  * whose session ended.
  *
  * Not waiting on the person and they have the app open: the first run holds
- * it, enqueueing itself once more `PUSH_ACTIVE_DELAY_MS` later (`held`).
+ * it, enqueueing itself once more `PUSH_ACTIVE_DELAY_MS` later (`held`), except
+ * news nobody sat in front of the app for (`unattendedNews`), which goes at once.
  *
  * Throws (so the outbox tries again) only when no device took it and every
  * failure can be retried, so a retry never pushes a device twice; a failed
@@ -468,7 +508,12 @@ export async function deliverPush(
   const browsers = deps.webPush ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
 
-  if (!options.held && !row.waiting && (await isLooking(deps.presence, row.orgId, row.userId))) {
+  if (
+    !options.held &&
+    !row.waiting &&
+    (await isLooking(deps.presence, row.orgId, row.userId)) &&
+    !(await unattendedNews(db, row))
+  ) {
     await enqueue(db, {
       orgId: row.orgId,
       kind: "push.send",

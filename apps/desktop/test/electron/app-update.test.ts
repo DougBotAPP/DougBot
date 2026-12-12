@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   callServerPages,
   cardScript,
@@ -16,7 +18,7 @@ import {
   updateOf,
 } from "../../electron/main/app-update";
 import { type Caller, checked, thisMac } from "../../electron/main/main-window";
-import { installUpdate, provideUpdater, watchUpdate } from "../../electron/main/updater";
+import { FEED_URL, installUpdate, provideUpdater, watchUpdate } from "../../electron/main/updater";
 import { WINDOW_COMMANDS } from "../../electron/shared/commands";
 
 const OWN = "https://team.example";
@@ -157,5 +159,57 @@ describe("Update now, from a window", () => {
     expect(checks).toBe(1);
     expect(quits).toBe(1);
     expect(scripts).toEqual([progressScript(50, 100), progressScript("reopening")]);
+  });
+
+  test("the feed asks for the whole build, never parts, and a failed install leaves its cause in the log", async () => {
+    const feeds: unknown[] = [];
+    let differential: unknown;
+    const logged: unknown[][] = [];
+    provideUpdater({
+      CancellationToken: class {
+        cancel() {}
+      },
+      autoUpdater: {
+        setFeedURL: (options: unknown) => feeds.push(options),
+        set disableDifferentialDownload(value: unknown) {
+          differential = value;
+        },
+        on() {},
+        removeListener() {},
+        checkForUpdates: async () => ({ isUpdateAvailable: true }),
+        downloadUpdate: async () => {
+          throw new Error("HttpError: 404");
+        },
+        quitAndInstall() {},
+      },
+    } as unknown as Parameters<typeof provideUpdater>[0]);
+    const error = console.error;
+    console.error = (...args: unknown[]) => logged.push(args);
+    try {
+      await expect(installUpdate()).rejects.toBe("HttpError: 404");
+    } finally {
+      console.error = error;
+      provideUpdater(null);
+    }
+    // GitHub's storage refuses several ranges in one request: electron-updater must never ask for them.
+    expect(feeds).toEqual([{ provider: "generic", url: FEED_URL, useMultipleRangeRequest: false }]);
+    // Hundreds of parts through the server, and a refused one broke the install: the whole build, from the mirror.
+    expect(differential).toBe(true);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.[0]).toBe("[updater] install failed:");
+  });
+});
+
+describe("packages the main process loads", () => {
+  test("never through import(): a CommonJS package's getters come back undefined there", () => {
+    // The packaged app is ESM: `await import("electron-updater")` gave `autoUpdater` undefined and every install
+    // failed at once. Bun reads those getters, so only the source can be held to it: `createRequire` instead.
+    const root = join(import.meta.dir, "../../electron");
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((name) => name.endsWith(".ts"));
+    const dynamic = /(?<!typeof )\bimport\(\s*["'`](?![./]|node:|electron["'`])([^"'`]+)["'`]/g;
+    const found = files.flatMap((name) =>
+      [...readFileSync(join(root, name), "utf8").matchAll(dynamic)].map((hit) => `${name}: ${hit[1]}`),
+    );
+    expect(found).toEqual([]);
   });
 });

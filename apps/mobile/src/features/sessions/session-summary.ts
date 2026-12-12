@@ -33,7 +33,7 @@ export function startedByOf(session: Pick<ConversationSession, "startedBy"> | nu
 export function onSessionEvent(
   qc: QueryClient,
   orgId: string,
-  event: { channelId: string; change: "started" | "summarized" },
+  event: { channelId: string; change: "started" | "summarized" | "renamed" },
 ) {
   void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, event.channelId) });
   void qc.invalidateQueries({ queryKey: ["vidro", "sessions", orgId, event.channelId] });

@@ -5,7 +5,7 @@ import { NotFoundError, ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { timecode } from "./video-reviews";
-import { accountToken, type WhatsAppDeps, whatsappGateway } from "./whatsapp/accounts";
+import { accountToken, gatewayOrNull, type WhatsAppDeps } from "./whatsapp/accounts";
 import { whatsappText } from "./whatsapp/contacts";
 import { storeWhatsAppMessage } from "./whatsapp/inbound";
 
@@ -246,7 +246,11 @@ export function roundMessage(input: {
  * chose, as that number's agent. What happened is kept on the round (the log shows it).
  */
 export async function notifyRound(
-  deps: { db: Database; publicUrl: string; whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "keyWrappers"> | null },
+  deps: {
+    db: Database;
+    publicUrl: string;
+    whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "metaGateway" | "keyWrappers"> | null;
+  },
   roundId: string,
   options: { finalAttempt: boolean },
 ) {
@@ -259,7 +263,7 @@ export async function notifyRound(
     .select()
     .from(reviewWhatsapp)
     .where(and(eq(reviewWhatsapp.orgId, round.orgId), eq(reviewWhatsapp.userId, round.forUserId)));
-  if (!target || !deps.whatsapp?.gateway) {
+  if (!target || !deps.whatsapp) {
     await settle({ none: true });
     return;
   }
@@ -269,6 +273,12 @@ export async function notifyRound(
   const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, round.forUserId));
   if (!review || !account || !chat) {
     await settle({ error: "a conversa do WhatsApp não existe mais" });
+    return;
+  }
+  // A number of Meta's Cloud API goes out with no gateway; one connected by QR code needs the server's.
+  const gateway = gatewayOrNull(deps.whatsapp, account);
+  if (!gateway) {
+    await settle({ none: true });
     return;
   }
   if (account.status !== "connected") {
@@ -296,7 +306,6 @@ export async function notifyRound(
     taskLink: task ? `${base}/org/${review.orgId}/issues/${task.number}` : null,
   });
   try {
-    const gateway = whatsappGateway(deps.whatsapp as WhatsAppDeps);
     const sent = await gateway.sendText(await accountToken(deps.whatsapp as WhatsAppDeps, account), {
       to: chat.jid,
       text,

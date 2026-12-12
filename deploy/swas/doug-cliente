@@ -772,7 +772,8 @@ confere_disco() { # <pasta do cliente novo>
 # Só o root lê a pasta de um cliente por dentro: a pasta e dados/ deixam passar (711) para o
 # Postgres da imagem, que entra por dados/postgres (o PGDATA dele é 700 do usuário postgres), e
 # dados/files é só do uid do cliente (DOUG_UID do .env, 700): nem o de um login da máquina nem o de
-# outro cliente. A pasta, o compose.yml e o .env são do root e sem escrita para grupo nem outros: o
+# outro cliente. dados/whatsapp (a sessão do gateway do WhatsApp, que roda como root no contêiner, sem
+# capacidades) é do root e 700. A pasta, o compose.yml e o .env são do root e sem escrita para grupo nem outros: o
 # doug-atualizar-clientes recusa o cliente que não estiver assim. Com `-hR` (o `compose`), dados/files
 # inteiro passa ao uid do .env: um cliente que veio com os arquivos de outro uid fica certo.
 # A decisão de "sou root" passa por `id -u`, que o teste troca.
@@ -781,14 +782,17 @@ ajusta_permissoes() { # <pasta> [-hR]
   [[ $(id -u) == 0 ]] && raiz=1
   uid=$(env_valor "$p/.env" DOUG_UID)
   [[ $uid =~ ^[0-9]+$ ]] || erro "$p/.env não tem DOUG_UID (doug-cliente compose <codigo> acrescenta)"
+  # Um cliente de antes do WhatsApp em toda instalação ganha a pasta aqui (o `compose` passa por esta função).
+  mkdir -p "$p/dados/whatsapp"
   chmod 711 "$p" "$p/dados"
-  chmod 700 "$p/dados/files"
+  chmod 700 "$p/dados/files" "$p/dados/whatsapp"
   chmod 644 "$p/compose.yml"
   for f in "$p/.env" "$p/link-do-dono.txt"; do
     [[ -f $f ]] && chmod 600 "$f"
   done
   donos=("$p" "$p/dados" "$p/compose.yml" "$p/.env")
   [[ ! -f $p/link-do-dono.txt ]] || donos+=("$p/link-do-dono.txt")
+  donos+=("$p/dados/whatsapp")
   # Sem root o chown não muda o dono: avisa em vez de parar (em produção este script roda como root).
   if ((raiz)); then
     chown root:root "${donos[@]}" || erro "não consegui dar $p ao root"
@@ -940,7 +944,7 @@ cmd_novo() {
 
   if ((DRY)); then
     ((existente)) && simula "a pasta já foi começada: mantenho o .env e os segredos que ela tem"
-    simula "criar $pasta/dados/postgres e $pasta/dados/files (700, dono o uid $uid); pasta e dados/ com 711"
+    simula "criar $pasta/dados/postgres, $pasta/dados/files (700, dono o uid $uid) e $pasta/dados/whatsapp (700, do root); pasta e dados/ com 711"
     simula "copiar compose.cliente.yml para $pasta/compose.yml (dono root, sem escrita para grupo nem outros)"
     ((existente)) || simula "gerar $pasta/.env (root, chmod 600) com segredos de openssl rand"
     simula "docker compose -p doug-$CODIGO up -d"
@@ -953,7 +957,7 @@ cmd_novo() {
   fi
 
   passo "preparando a pasta"
-  mkdir -p "$pasta/dados/postgres" "$pasta/dados/files"
+  mkdir -p "$pasta/dados/postgres" "$pasta/dados/files" "$pasta/dados/whatsapp"
   install -m 644 "$SWAS_DIR/compose.cliente.yml" "$pasta/compose.yml"
 
   local link=$pasta/link-do-dono.txt

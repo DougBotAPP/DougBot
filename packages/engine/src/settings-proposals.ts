@@ -6,7 +6,7 @@ import { type Agent, archiveAgent, getAgent, unarchiveAgent, updateAgent, valida
 import { type AppearanceInput, setAgentAppearance, validateAppearance, withItsForm } from "./appearance";
 import { agentEditorIds, agentManagerIds, audienceOf, editsAgent, managesAgent, setAgentAudience } from "./audience";
 import { normalizeBrainModel, setAgentBrain } from "./brain-settings";
-import { isComputerBrain } from "./brains/types";
+import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
 import { invalidateOrg } from "./cache";
 import { addChannelMember, removeChannelMember, setChannelAgentAutoReply } from "./channels";
 import { sha256 } from "./crypto";
@@ -90,11 +90,22 @@ const ORDER: SettingField[] = [
 
 const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJson(b ?? null);
 
-/** What `from` and `to` hold for an AI account: the brain it thinks with and the account (null: the API). */
-interface AccountValue {
+/**
+ * What `from` and `to` hold for an AI account: the brain it thinks with and the account (null: the API). `model`, when
+ * the line carries one, is the model it thinks with there, changed with the account in one step: a model checked
+ * against the brain the agent leaves would be refused, or would land on the wrong brain (`settingLines`).
+ */
+export interface AccountValue {
   brain: string;
   accountId: string | null;
+  model?: string | null;
 }
+
+/** The line's account value carries a model of its own (one folded in by `settingLines`). */
+const carriesModel = (to: unknown) => !!to && typeof to === "object" && "model" in to;
+
+/** The model an agent thinks with now: its brain's on a computer, else its API model. */
+const modelNow = (agent: Agent) => (isComputerBrain(agent.brain) ? agent.brainModel : agent.model);
 
 /** An agent's grants in one order, however they were last written: what an apps receipt compares. */
 export const agentApps = async (db: Executor, orgId: string, agentId: string) =>
@@ -106,7 +117,11 @@ export const agentApps = async (db: Executor, orgId: string, agentId: string) =>
  * model of an agent that thinks on a computer is its brain's ("Quem pensa"), null for its CLI's default. A skill's is
  * whether the agent has it on, null once the skill is gone.
  */
-async function valueNow(db: Executor, agent: Agent, line: Pick<ReceiptLine, "field" | "channelId" | "skillId">) {
+async function valueNow(
+  db: Executor,
+  agent: Agent,
+  line: Pick<ReceiptLine, "field" | "channelId" | "skillId"> & { to?: unknown },
+) {
   switch (line.field) {
     case "instructions":
       return agent.instructions;
@@ -123,7 +138,7 @@ async function valueNow(db: Executor, agent: Agent, line: Pick<ReceiptLine, "fie
     case "group":
       return departmentOf(db, agent);
     case "model":
-      return isComputerBrain(agent.brain) ? agent.brainModel : agent.model;
+      return modelNow(agent);
     case "budget":
       return agent.monthlyBudgetNanoUsd;
     case "owner":
@@ -137,7 +152,12 @@ async function valueNow(db: Executor, agent: Agent, line: Pick<ReceiptLine, "fie
       return { mode, userIds, roleIds };
     }
     case "ai_account":
-      return { brain: agent.brain, accountId: agent.brainAccountId } satisfies AccountValue;
+      return {
+        brain: agent.brain,
+        // The API keeps no account: a stale id left on the row reads as none, as the brain does.
+        accountId: isComputerBrain(agent.brain) ? agent.brainAccountId : null,
+        ...(carriesModel(line.to) ? { model: modelNow(agent) } : {}),
+      } satisfies AccountValue;
     case "skill":
       return skillOn(db, agent, line.skillId ?? "");
     default:
@@ -277,8 +297,14 @@ async function setValue(
       ));
     case "ai_account": {
       const to = value as AccountValue;
-      if (!to.accountId || !isComputerBrain(to.brain))
-        return void (await setAgentBrain(deps, actorId, orgId, agentId, { brain: "model" }));
+      const model = carriesModel(to) ? { model: to.model ?? null } : {};
+      if (!to.accountId || !isComputerBrain(to.brain)) {
+        await setAgentBrain(deps, actorId, orgId, agentId, { brain: "model" });
+        // The API's model is the agent's own, never its brain's.
+        if (typeof model.model === "string" && model.model)
+          await updateAgent(db, actorId, orgId, agentId, { model: model.model }, { pubsub });
+        return;
+      }
       const [account] = await db
         .select({ machineId: machineAccounts.machineId })
         .from(machineAccounts)
@@ -287,7 +313,11 @@ async function setValue(
       const agent = await getAgent(db, orgId, agentId);
       if (agent?.machineId !== account.machineId)
         await setAgentComputerTarget(deps, actorId, orgId, agentId, account.machineId, { wakeWaits: false });
-      return void (await setAgentBrain(deps, actorId, orgId, agentId, { brain: to.brain, account: to.accountId }));
+      return void (await setAgentBrain(deps, actorId, orgId, agentId, {
+        brain: to.brain,
+        account: to.accountId,
+        ...model,
+      }));
     }
     case "skill":
       return void (await setAgentSkills(db, actorId, orgId, agentId, [
@@ -307,8 +337,18 @@ async function setValue(
 /** A row that deletes its agent for good (ADR 0082's rules, applied as whoever clicks). */
 export const deletes = (p: Pick<Proposal, "settings">) => (p.settings ?? []).some((l) => l.field === "delete");
 
+/**
+ * Who decides one line (`SETTING_GROUP`). Back to the API takes no one's plan: it is decided as its model is, by who
+ * manages the agent; only a plan is its owner's to give (ADR 0059 §3).
+ */
+export const lineGroup = (l: Pick<SettingLine, "field" | "to">) =>
+  l.field === "ai_account" && !(l.to as AccountValue | null)?.accountId ? "admin" : SETTING_GROUP[l.field];
+
 /** The row's group (all its lines share one). */
-export const settingsGroup = (p: Pick<Proposal, "settings">) => SETTING_GROUP[p.settings?.[0]?.field ?? "model"];
+export const settingsGroup = (p: Pick<Proposal, "settings">) => {
+  const [first] = p.settings ?? [];
+  return first ? lineGroup(first) : SETTING_GROUP.model;
+};
 
 const accountOwner = async (db: Executor, orgId: string, lines: SettingLine[]) => {
   const id = (lines.find((l) => l.field === "ai_account")?.to as AccountValue | undefined)?.accountId;
@@ -406,7 +446,7 @@ export async function settingLines(
   const lines: SettingLine[] = [];
   const skipped: string[] = [];
   const seen = new Set<string>();
-  for (const w of wanted) {
+  for (const w of withModelInAccount(wanted)) {
     const key = `${w.field}:${w.channelId ?? w.skillId ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -426,7 +466,9 @@ export async function settingLines(
         ? validateAppearance(withItsForm(w.to as AppearanceInput, agent))
         : w.field === "model" && isComputerBrain(agent.brain)
           ? normalizeBrainModel(agent.brain, w.to, agent.brainModel)
-          : w.to;
+          : w.field === "ai_account" && carriesModel(w.to)
+            ? accountWithModel(agent, w.to as AccountValue)
+            : w.to;
     if (same(from, to)) {
       skipped.push(
         w.field === "skill"
@@ -437,11 +479,13 @@ export async function settingLines(
       );
       continue;
     }
-    // The card names who it reported to: the agent's page knows only ids.
+    // The card names who it reported to, and the AI it thinks with now: the agent's page knows only ids.
     const label =
       w.field === "reports_to" && typeof from === "string"
         ? { ...w.label, from: (await getAgent(db, orgId, from))?.name }
-        : w.label;
+        : w.field === "ai_account"
+          ? { ...w.label, from: await accountLabel(db, orgId, from as AccountValue) }
+          : w.label;
     lines.push({ ...w, to, from, ...(label ? { label } : {}) });
   }
   return { lines, skipped };
@@ -481,7 +525,19 @@ async function refusal(db: Database, orgId: string, requesterId: string, agent: 
     case "delete":
       return w.to === true ? null : "only deleting is proposed here.";
     case "ai_account": {
-      const id = (w.to as AccountValue | null)?.accountId;
+      const value = w.to as AccountValue | null;
+      const id = value?.accountId;
+      // Back to the API: its model is checked as the model line's would be, never against a plan's brain.
+      if (!id) {
+        if (value?.brain !== "model") return "no such AI account is connected.";
+        if (!carriesModel(value) || !value.model) return null;
+        try {
+          await validateAgentFields(db, orgId, { model: value.model });
+        } catch (error) {
+          return error instanceof Error ? error.message : "unknown model";
+        }
+        return null;
+      }
       const [account] = id
         ? await db
             .select()
@@ -491,9 +547,16 @@ async function refusal(db: Database, orgId: string, requesterId: string, agent: 
             )
         : [];
       if (!account || !isComputerBrain(account.kind)) return "no such AI account is connected.";
-      return account.createdBy && account.createdBy === agent.ownerUserId
-        ? null
-        : "an AI account is given only by its owner, to an agent they own: its owner must own the agent first.";
+      if (!(account.createdBy && account.createdBy === agent.ownerUserId))
+        return "an AI account is given only by its owner, to an agent they own: its owner must own the agent first.";
+      // The model goes with the account: checked against the brain the agent moves to, never the one it leaves.
+      if (carriesModel(value))
+        try {
+          accountWithModel(agent, { brain: account.kind, accountId: id, model: value?.model ?? null });
+        } catch (error) {
+          return error instanceof Error ? error.message : "unknown model";
+        }
+      return null;
     }
     case "audience":
       return null;
@@ -541,11 +604,46 @@ async function refusal(db: Database, orgId: string, requesterId: string, agent: 
   }
 }
 
+/**
+ * An AI account and a model asked for one agent are one line: the model is the one it thinks with on that account, set
+ * with it in one step. Apart, the model would be checked against the brain the agent leaves (and refused, or set
+ * there) and would make a second row with another decider: two cards for one change.
+ */
+export function withModelInAccount(wanted: WantedLine[]): WantedLine[] {
+  const account = wanted.find((w) => w.field === "ai_account");
+  const model = wanted.find((w) => w.field === "model");
+  if (!account || !model || typeof model.to !== "string") return wanted;
+  const to = { ...(account.to as AccountValue), model: model.to };
+  const label = account.label?.to ? { ...account.label, to: `${account.label.to} · ${model.to}` } : account.label;
+  return wanted.flatMap((w) =>
+    w === model ? [] : w === account ? [{ ...account, to, ...(label ? { label } : {}) }] : [w],
+  );
+}
+
+/** An account's value with its model as it is stored: the brain's name for it on a plan, the API's own model else. */
+function accountWithModel(agent: Agent, to: AccountValue): AccountValue {
+  if (!isComputerBrain(to.brain)) return { brain: "model", accountId: null, model: to.model ?? null };
+  const stays = to.brain === agent.brain;
+  return { ...to, model: normalizeBrainModel(to.brain, to.model, stays ? agent.brainModel : null) };
+}
+
+/** The AI an agent thinks with, as a card names it: its account's label (the API's "API"), then its model. */
+async function accountLabel(db: Executor, orgId: string, v: AccountValue) {
+  const [row] = v.accountId
+    ? await db
+        .select({ label: machineAccounts.label })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, v.accountId)))
+    : [];
+  const name = row?.label ?? (isComputerBrain(v.brain) ? BRAIN_PLAN_NAMES[v.brain] : "API");
+  return carriesModel(v) && v.model ? `${name} · ${v.model}` : name;
+}
+
 /** The rows for one agent's lines: one per decider group, each with the hash of what it was made against. */
 export function settingsRows(lines: SettingLine[]) {
   const groups = new Map<string, SettingLine[]>();
   for (const l of [...lines].sort((a, b) => ORDER.indexOf(a.field) - ORDER.indexOf(b.field)))
-    groups.set(SETTING_GROUP[l.field], [...(groups.get(SETTING_GROUP[l.field]) ?? []), l]);
+    groups.set(lineGroup(l), [...(groups.get(lineGroup(l)) ?? []), l]);
   return [...groups.values()].map((settings) => ({
     settings,
     baseHash: sha256(canonicalJson(settings.map((l) => [l.field, l.channelId ?? l.skillId ?? null, l.from]))),

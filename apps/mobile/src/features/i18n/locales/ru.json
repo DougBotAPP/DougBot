@@ -3,6 +3,9 @@
     "failed": "Не получилось. Попробуйте снова.",
     "send": "Отправить"
   },
+  "agentMail": {
+    "drafts": "Черновики"
+  },
   "carplay": {
     "state": {
       "connecting": "Вызов",

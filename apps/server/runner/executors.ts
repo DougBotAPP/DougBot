@@ -653,6 +653,61 @@ export function withAccountModels(found: Executors, models: readonly CursorModel
   return { ...found, antigravity: { ...agy, models: [...models] } };
 }
 
+/** Cognition's Devin CLI (docs/adr/doug-0170-devin-brain.md). */
+export const DEVIN_BIN = "devin";
+
+/** The Devin CLI's version line: `devin 3000.17.16 (fd34b432f577)`; a `devin` that says anything else is skipped. */
+const DEVIN_VERSION = /^devin \d+\.\d+\.\d+\b/;
+
+const MODEL_ID = /^[\w.:/-]{1,80}$/;
+
+/**
+ * `devin models list --format json` → the models an account offers. Its shape isn't documented: an array, or an
+ * object holding one (`models`, `data`), of ids or of objects naming one (`uid`, `model_uid`, `id`, `slug`, `name`)
+ * and maybe a label (`display_name`, `label`, `name`). Anything else is skipped.
+ */
+export function parseDevinModels(output: string): CursorModelInfo[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(output);
+  } catch {
+    return [];
+  }
+  const rec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const list = Array.isArray(data) ? data : rec(data) ? (data.models ?? data.data ?? data.items) : null;
+  if (!Array.isArray(list)) return [];
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const out: CursorModelInfo[] = [];
+  for (const item of list) {
+    const id = rec(item)
+      ? text(item.uid) ||
+        text(item.model_uid) ||
+        text(item.modelUid) ||
+        text(item.id) ||
+        text(item.slug) ||
+        text(item.name)
+      : text(item);
+    if (!MODEL_ID.test(id) || out.some((m) => m.id === id)) continue;
+    const label = rec(item)
+      ? text(item.display_name) || text(item.displayName) || text(item.label) || text(item.name)
+      : "";
+    out.push({ id, ...(label && label !== id ? { label: label.slice(0, 80) } : {}) });
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
+/**
+ * Protocol 85: the Devin CLI. Only its version: its models need a sign-in, and the computer's own isn't the one an
+ * agent thinks with (each account lists its own, `AccountManager.devinModels`).
+ */
+async function detectDevin(run: Run): Promise<Probe> {
+  const r = await readVersion(run, DEVIN_BIN);
+  if (r.error || r.status !== 0) return versionFailed(r);
+  const version = firstLine(r);
+  return DEVIN_VERSION.test(version) ? { entry: { version } } : {};
+}
+
 /** The Antigravity CLI's version line has its version in it (`agy 1.4.12`, `1.4.12`); anything else is skipped. */
 const AGY_VERSION = /^(?:agy|antigravity(?: cli)?)?[\s:v]*\d+\.\d+\.\d+\b/i;
 
@@ -798,7 +853,7 @@ export async function detectExecutors(
   codexBins: () => string[] = run === defaultRun ? codexCandidates : () => [],
 ): Promise<{ found: Executors; unsure: boolean }> {
   const safe = (p: () => Promise<Probe>) => p().catch((): Probe => ({ unsure: true }));
-  const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity"] as const;
+  const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin"] as const;
   const probes = await Promise.all([
     safe(() => detectVersion(run, "claude")),
     safe(() => detectCodex(run, codexBins())),
@@ -806,6 +861,7 @@ export async function detectExecutors(
     safe(() => detectOpencode(run)),
     safe(() => detectGrok(run)),
     safe(() => detectAntigravity(run)),
+    safe(() => detectDevin(run)),
   ]);
   const found: Executors = {};
   const broken: NonNullable<Executors["broken"]> = {};

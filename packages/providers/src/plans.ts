@@ -202,6 +202,7 @@ export const CODING_PLANS = {
         { id: "longcat-2.5-free", label: "LongCat 2.5 Free", free: true, maker: "Meituan" },
         { id: "hy3", label: "Hy3", tag: "cheap", maker: "Tencent" },
         { id: "hy4", label: "Hy4", maker: "Tencent" },
+        { id: "hy4-flash", label: "Hy4 Flash", tag: "cheap", maker: "Tencent" },
         { id: "hy4-preview", label: "Hy4 Preview", maker: "Tencent" },
         { id: "step-5-preview", label: "Step 5 Preview", maker: "StepFun" },
         {
@@ -239,9 +240,11 @@ export const CODING_PLANS = {
 
 /**
  * The models ChatGPT's Fast mode serves (developers.openai.com/api/docs/guides/fast-mode, ids as Codex lists them in
- * its `service_tiers`, codex-cli 0.166.0; the 6.2 models from 0.172.0). Codex drops the tier without a word for any other model.
+ * its `service_tiers`, codex-cli 0.166.0; the 6.2 models from 0.172.0; GPT-6.3 Astra from its model page, which prices
+ * Fast mode). Codex drops the tier without a word for any other model.
  */
 export const FAST_MODE_MODELS: readonly string[] = [
+  "gpt-6.3-astra",
   "gpt-6.2-sol",
   "gpt-6.2-astra",
   "gpt-6.1-sol",
@@ -689,6 +692,21 @@ export const GROK_BUILD_MODELS: readonly { id: string; label: string }[] = [
   { id: "grok-4.7", label: "Grok 4.7" },
   { id: "grok-4.6", label: "Grok 4.6" },
   { id: "grok-4.5", label: "Grok 4.5" },
+];
+
+/**
+ * The Devin CLI's models (ADR doug-0170) where the agent's computer listed none (`devin models list` needs a signed-in
+ * account). Devin's `--model` takes a family name as well as a model id, so the fallback is its families; with none
+ * chosen the account's default (SWE) runs.
+ * ponytail: hand-copied from docs.devin.ai/cli (read 2026-12-10); an account's own listing replaces it.
+ */
+export const DEVIN_CLI_MODELS: readonly { id: string; label: string }[] = [
+  { id: "swe", label: "SWE" },
+  { id: "opus", label: "Claude Opus" },
+  { id: "sonnet", label: "Claude Sonnet" },
+  { id: "gpt", label: "GPT" },
+  { id: "codex", label: "GPT Codex" },
+  { id: "gemini", label: "Gemini" },
 ];
 
 /**

@@ -17,6 +17,7 @@ import {
   folderPaths,
   getArtifact,
   grantScopes,
+  likeFolders,
   listArtifacts,
   listFolders,
   postPersonMessage,
@@ -59,7 +60,7 @@ describe("folders", () => {
     const made = await folderAtPath(f.artifactDeps, me, f.org.id, "Clientes / Aurora/Roteiros", { create: true });
     expect(made?.made).toEqual(["Clientes", "Aurora", "Roteiros"]);
     const again = await folderAtPath(f.artifactDeps, me, f.org.id, "clientes/AURORA/roteiros", { create: true });
-    expect(again).toEqual({ id: made?.id ?? null, made: [] });
+    expect(again).toEqual({ id: made?.id ?? null, made: [], madeIds: [] });
     expect(await paths()).toEqual(["Clientes", "Clientes/Aurora", "Clientes/Aurora/Roteiros"]);
 
     const [filed] = await fileArtifacts(f.artifactDeps, me, f.org.id, [a.id], made?.id ?? null);
@@ -166,6 +167,52 @@ describe("drafts and clearing out", () => {
 
 describe("the agent's tools", () => {
   const last = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
+
+  test("a folder an agent makes beside one with a like name is said, so a project's files don't split", async () => {
+    const results: string[] = [];
+    f = await setup({
+      artifactTools: true,
+      reply: (req) => {
+        const text = last(req);
+        if (text.includes("tool_result")) {
+          results.push(text);
+          return { chunks: ["feito"] };
+        }
+        if (text.includes("salva a peca"))
+          return {
+            chunks: [],
+            toolUses: [
+              {
+                name: "create_artifact",
+                input: { title: "Peca v3", kind: "document", markdown: "# v3", folder: "Post 15 - Lideres de dados" },
+              },
+            ],
+          };
+        return { chunks: ["ok"] };
+      },
+    });
+    await grantScopes(f.db, f.org.id, f.agent.id, DRIVE);
+    await folderAtPath(f.artifactDeps, person(f.owner.id), f.org.id, "Aurora/Post 15 Líderes", { create: true });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev salva a peca",
+    });
+    await drainOutbox(f.db, f.handlers);
+    expect(results.at(-1)).toContain("(new folder: Post 15 - Lideres de dados)");
+    expect(results.at(-1)).toContain('Folders already here with a like name: \\"Aurora/Post 15 Líderes\\".');
+  });
+
+  test("likeFolders: half the words in common, accents and case aside, numbers alone never", () => {
+    const list = [
+      { id: "a", parentId: null, name: "Aurora" },
+      { id: "b", parentId: "a", name: "Post 15 Líderes" },
+      { id: "c", parentId: null, name: "Post 16" },
+      { id: "d", parentId: null, name: "15" },
+    ];
+    expect(likeFolders(list, "post 15 - lideres de dados")).toEqual(["Aurora/Post 15 Líderes"]);
+    expect(likeFolders(list, "15")).toEqual([]);
+    expect(likeFolders(list, "Post 15 Líderes", new Set(["b"]))).toEqual([]);
+    expect(likeFolders(list, "Roteiros")).toEqual([]);
+  });
 
   test("an agent saves into a project folder as a draft, sees the folders and files loose files", async () => {
     const results: string[] = [];

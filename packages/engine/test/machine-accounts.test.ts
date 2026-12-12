@@ -483,6 +483,9 @@ test("signing in: the person who connected the computer; the code is sealed to i
       serves: "everyone",
       useOrder: null,
       standInEffort: null,
+      standInModel: null,
+      accountRole: "queue",
+      policy: null,
       // A login for one agent is never a next account.
       movable: false,
     },
@@ -628,6 +631,7 @@ test("a coding plan's key: no sign-in page but the plan's key page, the key seal
         opencode: false,
         grok: false,
         antigravity: false,
+        devin: false,
         key: false,
       },
       off: expect.any(Object),
@@ -638,6 +642,7 @@ test("a coding plan's key: no sign-in page but the plan's key page, the key seal
         opencode: expect.any(Boolean),
         grok: expect.any(Boolean),
         antigravity: expect.any(Boolean),
+        devin: expect.any(Boolean),
       },
       // Its Claude Code is signed in on its own, with no plan or usage known yet.
       own: { claude_code: {} },
@@ -1669,7 +1674,9 @@ test("refreshing usage: the caller's own accounts, and their computers' own sign
   const live = fakeHub(machineId, () => ({ accounts: [] }), { protocol: PLAN_USAGE_PROTOCOL });
   await refreshAiAccounts(live.deps, f.owner.id, f.org.id);
   // The person who connected it: their account and the computer's own sign-ins.
-  expect(live.calls).toEqual([{ op: "account", action: "list", fresh: [CLAUDE_ID, "own:claude_code", "own:codex"] }]);
+  expect(live.calls).toEqual([
+    { op: "account", action: "list", fresh: [CLAUDE_ID, "own:claude_code", "own:codex", "own:antigravity"] },
+  ]);
   await refreshAiAccounts(live.deps, member.id, f.org.id);
   expect(live.calls.at(-1)).toEqual({ op: "account", action: "list", fresh: [CODEX_ID] });
   // Nothing goes to a runner that doesn't know usage, nor to one that's offline.
@@ -1753,6 +1760,7 @@ test("one sign-in for all agents (protocol 29): asked for, it thinks for two age
     opencode: true,
     grok: true,
     antigravity: true,
+    devin: true,
     key: true,
   });
 
@@ -1888,6 +1896,7 @@ test("where each agent is its own OS user, the switch decides: Claude's, ChatGPT
     opencode: false,
     grok: false,
     antigravity: true,
+    devin: false,
     key: true,
   });
   // A runner before protocol 58 shares Gemini's with no one.
@@ -1902,6 +1911,7 @@ test("where each agent is its own OS user, the switch decides: Claude's, ChatGPT
     opencode: false,
     grok: false,
     antigravity: false,
+    devin: false,
     key: true,
   });
   // A runner before protocol 38 shares Claude's and keys only, and an older one nothing.
@@ -1916,6 +1926,7 @@ test("where each agent is its own OS user, the switch decides: Claude's, ChatGPT
     opencode: false,
     grok: false,
     antigravity: false,
+    devin: false,
     key: true,
   });
   await f.db
@@ -1929,6 +1940,7 @@ test("where each agent is its own OS user, the switch decides: Claude's, ChatGPT
     opencode: false,
     grok: false,
     antigravity: false,
+    devin: false,
     key: false,
   });
 });

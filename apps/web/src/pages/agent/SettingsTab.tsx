@@ -42,6 +42,7 @@ import { cleanHandle } from "@/lib/new-agent";
 import { AgentVoiceField } from "@/live-voice/LiveVoiceSettings";
 import { BrakesCard } from "./BrakesCard";
 import { CardHead, useAgentEdit, WasLine } from "./context";
+import { FallbackCard } from "./FallbackCard";
 import { MarketplaceCard } from "./MarketplaceCard";
 import { MediaAllowanceCard } from "./MediaAllowanceCard";
 import { ReadOnlyNote, useVisibleChannels } from "./pieces";
@@ -363,6 +364,7 @@ export function SettingsTab({
           {/* The same agent in the person's other workspaces, trained as one (ADR doug-0013). */}
           {(!onlySection || onlySection === "twins") && <TwinsCard />}
           {(!onlySection || onlySection === "marketplace") && <MarketplaceCard />}
+          {(!onlySection ? part !== "basic" : onlySection === "fallback") && !isRightHand(agent) && <FallbackCard />}
           {(!onlySection ? part !== "basic" : onlySection === "ronda") && <RondaCard />}
 
           {(!onlySection ? part !== "basic" : onlySection === "brakes") && <BrakesCard />}
