@@ -27032,7 +27032,12 @@
     "periodMonthlyTokens": "Token monatlich",
     "resetsAt": "Setzt zurück {{when}}",
     "nearLimit": "80% erreicht",
+    "thresholdReached": "{{percent}}% erreicht",
     "atLimit": "Limit erreicht",
+    "alertsLabel": "Verbrauchswarnungen (%)",
+    "alertsHelp": "Benachrichtigt Admins, wenn die Nutzung diese Prozentsätze vor dem Limit überschreitet (bis zu 5 Werte zwischen 1 und 99)",
+    "alertsPlaceholder": "z. B. 50, 75, 80, 90",
+    "alertsInvalid": "Gib bis zu 5 ganze Prozentsätze zwischen 1 und 99 ein (z. B. 50, 75, 90).",
     "workspaceBlockedNote": "Ein Workspace-Limit ist erreicht, autonome Arbeit ist bis {{when}} blockiert",
     "agentsConfigured": "Agenten mit Limits",
     "saved": "Nutzungslimits gespeichert.",
@@ -27040,6 +27045,8 @@
     "notice": {
       "workspace": "Workspace-Nutzungslimit erreicht",
       "agent": "{{name}} hat sein Nutzungslimit erreicht",
+      "workspaceThreshold": "Workspace hat {{percent}}% seines Nutzungslimits erreicht",
+      "agentThreshold": "{{name}} hat {{percent}}% seines Nutzungslimits erreicht",
       "resets": "Setzt zurück {{when}}"
     }
   },
@@ -27128,6 +27135,19 @@
   "usageViews": {
     "signedOut": "Abgemeldet",
     "whose": "von {{name}}",
+    "breakdown": {
+      "title": "Kostenaufschlüsselung",
+      "subtitle": "Monatliche Nutzung aufgeteilt nach Abonnements, tatsächlichen Ausgaben und kostenlosen Modellen",
+      "apiEquivalent": "API-Äquivalenzkosten",
+      "apiEquivalentSub": "Geschätzter Referenzwert der Abonnements",
+      "apiEquivalentHint": "Referenzwert dessen, was die Abonnementnutzung zu API-Preisen kosten würde. Wird nicht separat berechnet.",
+      "subscriptions": "Abonnementnutzung",
+      "paidActual": "Tatsächliche bezahlte Ausgaben",
+      "paidSplit": "Eigene API {{api}} · Guthaben/Wallet {{credits}}",
+      "platform": "Plattform {{amount}}",
+      "freeModels": "Kostenlose Modelle",
+      "freeZeroCost": "Kosten {{amount}}"
+    },
     "cache": {
       "title": "Prompt-Cache",
       "about": "Der Teil dessen, was Agenten an ihre KI senden, den der Anbieter von früheren Nachrichten behalten hat. Er kostet weniger und antwortet schneller, also je höher, desto besser.",

@@ -26340,7 +26340,12 @@
     "periodMonthlyTokens": "월간 토큰",
     "resetsAt": "{{when}} 초기화",
     "nearLimit": "80% 도달",
+    "thresholdReached": "{{percent}}% 도달",
     "atLimit": "한도 도달",
+    "alertsLabel": "사용량 알림 (%)",
+    "alertsHelp": "한도에 도달하기 전에 이 비율을 넘으면 관리자에게 알립니다 (1~99 사이 최대 5개)",
+    "alertsPlaceholder": "예: 50, 75, 80, 90",
+    "alertsInvalid": "1에서 99 사이의 정수를 최대 5개 입력하세요 (예: 50, 75, 90).",
     "workspaceBlockedNote": "워크스페이스 한도에 도달해 {{when}}까지 자율 작업이 차단됩니다",
     "agentsConfigured": "한도가 설정된 에이전트",
     "saved": "사용 한도를 저장했습니다.",
@@ -26348,6 +26353,8 @@
     "notice": {
       "workspace": "워크스페이스 사용 한도에 도달했습니다",
       "agent": "{{name}} 사용 한도에 도달했습니다",
+      "workspaceThreshold": "워크스페이스가 사용량 한도의 {{percent}}%에 도달했습니다",
+      "agentThreshold": "{{name}}이(가) 사용량 한도의 {{percent}}%에 도달했습니다",
       "resets": "{{when}} 초기화"
     }
   },
@@ -26431,6 +26438,19 @@
   "usageViews": {
     "signedOut": "로그아웃됨",
     "whose": "{{name}}의 계정",
+    "breakdown": {
+      "title": "비용 내역",
+      "subtitle": "구독, 실제 결제 비용, 무료 모델별 월간 사용량",
+      "apiEquivalent": "API 환산 비용",
+      "apiEquivalentSub": "구독 사용량의 추정 참고치",
+      "apiEquivalentHint": "구독 사용량을 API 요금으로 환산한 참고 금액입니다. 별도로 청구되지 않습니다.",
+      "subscriptions": "구독 사용량",
+      "paidActual": "실제 결제 금액",
+      "paidSplit": "자체 API {{api}} · 크레딧/지갑 {{credits}}",
+      "platform": "플랫폼 {{amount}}",
+      "freeModels": "무료 모델",
+      "freeZeroCost": "비용 {{amount}}"
+    },
     "cache": {
       "title": "프롬프트 캐시",
       "about": "에이전트가 AI에 보내는 내용 중 제공업체가 이전 메시지에서 보관해 둔 부분입니다. 비용이 적고 응답이 빨라서 높을수록 좋습니다.",

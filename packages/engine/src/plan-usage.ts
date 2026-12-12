@@ -668,6 +668,31 @@ const apiUsageOf = (
     : {}),
 });
 
+export interface OrgCostBreakdown {
+  /** Estimated API-equivalent USD value of subscription (`billedTo = "plan"`) usage this month; null when no subscription model had a price. */
+  apiEquivalentUsd: number | null;
+  /** Total tokens consumed under subscriptions (`billedTo = "plan"`). */
+  subscriptionTokens: number;
+  /** Total calls under subscriptions (`billedTo = "plan"`). */
+  subscriptionCalls: number;
+  /** Actual workspace spend in USD (`paidApiUsd + paidCreditsUsd`). */
+  paidActualUsd: number;
+  /** Actual spend on the workspace's own API keys (`billedTo = "org"`). */
+  paidApiUsd: number;
+  /** Actual spend on credits/wallet and house AI (`billedTo = "wallet" | "house"`). */
+  paidCreditsUsd: number;
+  /** Platform-billed USD (`billedTo = "platform"`), present when > 0. */
+  platformUsd?: number;
+  /** Total tokens consumed on paid calls (`billedTo !== "plan"` and `costNanoUsd > 0`). */
+  paidTokens: number;
+  /** Total paid calls (`billedTo !== "plan"` and `costNanoUsd > 0`). */
+  paidCalls: number;
+  /** Total tokens consumed on zero-cost / free-tier models (`billedTo !== "plan"` and `costNanoUsd === 0`). */
+  freeModelsTokens: number;
+  /** Total calls on zero-cost / free-tier models (`billedTo !== "plan"` and `costNanoUsd === 0`). */
+  freeModelsCalls: number;
+}
+
 export interface OrgPlanUsageView {
   /** `YYYY-MM` (UTC). */
   month: string;
@@ -683,6 +708,97 @@ export interface OrgPlanUsageView {
   cacheByAgent: ({ agentId: string; name: string } & PromptCacheStats)[];
   /** The same per model, the biggest prompt first. */
   cacheByModel: ({ model: string } & PromptCacheStats)[];
+  /** `view_usage` only: 4-way separation of API-equivalent subscription value, subscription tokens, actual paid spend, and free models. */
+  costBreakdown?: OrgCostBreakdown;
+}
+
+async function readCostBreakdown(db: Database, orgId: string, since: Date): Promise<OrgCostBreakdown> {
+  const isFree = sql<boolean>`${usageRecords.costNanoUsd} = 0`;
+  const rows = await db
+    .select({
+      billedTo: usageRecords.billedTo,
+      model: usageRecords.model,
+      isFree,
+      calls: sql<number>`count(*)::int`,
+      input: sql<string>`coalesce(sum(${usageRecords.inputTokens}), 0)`,
+      output: sql<string>`coalesce(sum(${usageRecords.outputTokens}), 0)`,
+      cacheRead: sql<string>`coalesce(sum(${usageRecords.cacheReadTokens}), 0)`,
+      cacheWrite: sql<string>`coalesce(sum(${usageRecords.cacheWriteTokens}), 0)`,
+      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+    })
+    .from(usageRecords)
+    .where(
+      and(
+        eq(usageRecords.orgId, orgId),
+        gte(usageRecords.createdAt, since),
+        sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
+      ),
+    )
+    .groupBy(usageRecords.billedTo, usageRecords.model, isFree);
+
+  let planEquivalentNano: number | null = null;
+  let subscriptionTokens = 0;
+  let subscriptionCalls = 0;
+  let paidApiNano = 0;
+  let paidCreditsNano = 0;
+  let platformNano = 0;
+  let paidTokens = 0;
+  let paidCalls = 0;
+  let freeModelsTokens = 0;
+  let freeModelsCalls = 0;
+
+  for (const r of rows) {
+    const counts: Counts = {
+      input: Number(r.input),
+      output: Number(r.output),
+      cacheRead: Number(r.cacheRead),
+      cacheWrite: Number(r.cacheWrite),
+    };
+    const tokens = tokensOf(counts);
+    const calls = Number(r.calls);
+    const costNano = Number(r.cost);
+
+    if (r.billedTo === "plan") {
+      subscriptionTokens += tokens;
+      subscriptionCalls += calls;
+      const eqNano = apiNano(r.model, counts);
+      if (eqNano !== null) planEquivalentNano = (planEquivalentNano ?? 0) + eqNano;
+      continue;
+    }
+
+    if (r.isFree || costNano === 0) {
+      freeModelsTokens += tokens;
+      freeModelsCalls += calls;
+      continue;
+    }
+
+    paidTokens += tokens;
+    paidCalls += calls;
+    if (r.billedTo === "wallet" || r.billedTo === "house") {
+      paidCreditsNano += costNano;
+    } else if (r.billedTo === "platform") {
+      platformNano += costNano;
+    } else {
+      paidApiNano += costNano;
+    }
+  }
+
+  const apiEquivalentUsd =
+    subscriptionCalls === 0 ? 0 : planEquivalentNano === null ? null : nanoUsdToUsd(planEquivalentNano);
+
+  return {
+    apiEquivalentUsd,
+    subscriptionTokens,
+    subscriptionCalls,
+    paidActualUsd: nanoUsdToUsd(paidApiNano + paidCreditsNano),
+    paidApiUsd: nanoUsdToUsd(paidApiNano),
+    paidCreditsUsd: nanoUsdToUsd(paidCreditsNano),
+    ...(platformNano > 0 ? { platformUsd: nanoUsdToUsd(platformNano) } : {}),
+    paidTokens,
+    paidCalls,
+    freeModelsTokens,
+    freeModelsCalls,
+  };
 }
 
 export async function orgPlanUsage(
@@ -708,7 +824,7 @@ export async function orgPlanUsage(
     if (key) keys.add(key);
   }
   const found = [...keys].flatMap((k) => accountOf(ctx, k, userId) ?? []);
-  const [hourly, mayTalk] = await Promise.all([
+  const [hourly, mayTalk, costBreakdown] = await Promise.all([
     hourlySince(
       db,
       ctx,
@@ -717,6 +833,7 @@ export async function orgPlanUsage(
       now,
     ),
     talkableBy(db, orgId, ctx, userId),
+    money ? readCostBreakdown(db, orgId, since) : Promise.resolve(undefined),
   ]);
   const accounts = found
     .map((a) => accountUsage(ctx, a, money, month, hourly, now, mayTalk))
@@ -751,6 +868,7 @@ export async function orgPlanUsage(
     cache: promptCacheOf(month),
     cacheByAgent,
     cacheByModel: cacheByModelOf(month),
+    ...(costBreakdown ? { costBreakdown } : {}),
   };
 }
 

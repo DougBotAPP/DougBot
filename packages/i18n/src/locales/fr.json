@@ -27827,7 +27827,12 @@
     "periodMonthlyTokens": "Tokens mensuels",
     "resetsAt": "Réinitialisation {{when}}",
     "nearLimit": "80% atteint",
+    "thresholdReached": "{{percent}}% atteint",
     "atLimit": "Plafond atteint",
+    "alertsLabel": "Alertes de consommation (%)",
+    "alertsHelp": "Avertit les administrateurs lorsque l'usage dépasse ces pourcentages avant le plafond (jusqu'à 5 valeurs entre 1 et 99)",
+    "alertsPlaceholder": "Ex. : 50, 75, 80, 90",
+    "alertsInvalid": "Indiquez jusqu'à 5 pourcentages entiers entre 1 et 99 (ex. : 50, 75, 90).",
     "workspaceBlockedNote": "Un plafond de l'espace de travail est atteint, bloquant le travail autonome jusqu'à {{when}}",
     "agentsConfigured": "Agents avec plafond",
     "saved": "Plafonds d'utilisation enregistrés.",
@@ -27835,6 +27840,8 @@
     "notice": {
       "workspace": "Plafond d'utilisation de l'espace de travail atteint",
       "agent": "{{name}} a atteint son plafond d'utilisation",
+      "workspaceThreshold": "L'espace de travail a atteint {{percent}}% de son plafond d'utilisation",
+      "agentThreshold": "{{name}} a atteint {{percent}}% de son plafond d'utilisation",
       "resets": "Réinitialisation {{when}}"
     }
   },
@@ -27928,6 +27935,19 @@
   "usageViews": {
     "signedOut": "Déconnecté",
     "whose": "De {{name}}",
+    "breakdown": {
+      "title": "Répartition des coûts",
+      "subtitle": "Consommation du mois répartie entre abonnements, dépenses réelles et modèles gratuits",
+      "apiEquivalent": "Coût équivalent API",
+      "apiEquivalentSub": "Référence estimée des abonnements",
+      "apiEquivalentHint": "Valeur de référence de ce que coûterait l'usage des abonnements aux tarifs API. Non facturé séparément.",
+      "subscriptions": "Utilisation des abonnements",
+      "paidActual": "Dépenses réelles payées",
+      "paidSplit": "API propre {{api}} · Crédits/Portefeuille {{credits}}",
+      "platform": "Plateforme {{amount}}",
+      "freeModels": "Modèles gratuits",
+      "freeZeroCost": "Coût {{amount}}"
+    },
     "cache": {
       "title": "Cache des prompts",
       "about": "La part de ce que les agents envoient à leur IA que le fournisseur a gardée des messages précédents. Elle coûte moins et répond plus vite, donc plus c'est haut, mieux c'est.",

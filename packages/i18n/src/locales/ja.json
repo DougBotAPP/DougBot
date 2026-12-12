@@ -26348,7 +26348,12 @@
     "periodMonthlyTokens": "月次トークン",
     "resetsAt": "{{when}}にリセット",
     "nearLimit": "80% 到達",
+    "thresholdReached": "{{percent}}%到達",
     "atLimit": "上限到達",
+    "alertsLabel": "消費アラート (%)",
+    "alertsHelp": "上限に達する前にこれらの割合を超えると管理者に通知します（1〜99の整数を最大5件）",
+    "alertsPlaceholder": "例: 50, 75, 80, 90",
+    "alertsInvalid": "1〜99の整数を最大5件入力してください（例: 50, 75, 90）。",
     "workspaceBlockedNote": "ワークスペース上限に達しているため、{{when}}まで自律作業はブロックされます",
     "agentsConfigured": "上限設定済みのエージェント",
     "saved": "使用上限を保存しました。",
@@ -26356,6 +26361,8 @@
     "notice": {
       "workspace": "ワークスペースの使用上限に達しました",
       "agent": "{{name}} が使用上限に達しました",
+      "workspaceThreshold": "ワークスペースが使用上限の{{percent}}%に達しました",
+      "agentThreshold": "{{name}}が使用上限の{{percent}}%に達しました",
       "resets": "{{when}}にリセット"
     }
   },
@@ -26439,6 +26446,19 @@
   "usageViews": {
     "signedOut": "ログアウト済み",
     "whose": "{{name}}の",
+    "breakdown": {
+      "title": "コスト内訳",
+      "subtitle": "サブスクリプション・実費・無料モデル別の月間使用量",
+      "apiEquivalent": "API換算コスト",
+      "apiEquivalentSub": "サブスクリプションの推定参考値",
+      "apiEquivalentHint": "サブスクリプションでの利用をAPI料金に換算した参考値です。別途請求されません。",
+      "subscriptions": "サブスクリプション使用量",
+      "paidActual": "実際の課金額",
+      "paidSplit": "自社API {{api}} · クレジット/ウォレット {{credits}}",
+      "platform": "プラットフォーム {{amount}}",
+      "freeModels": "無料モデル",
+      "freeZeroCost": "費用 {{amount}}"
+    },
     "cache": {
       "title": "プロンプトキャッシュ",
       "about": "エージェントがAIに送る内容のうち、プロバイダーが以前のメッセージから保持していた部分です。費用が安く応答も速いので、高いほど良好です。",

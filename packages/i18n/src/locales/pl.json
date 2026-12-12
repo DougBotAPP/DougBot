@@ -28418,7 +28418,12 @@
     "periodMonthlyTokens": "Tokeny miesięcznie",
     "resetsAt": "Reset {{when}}",
     "nearLimit": "Osiągnięto 80%",
+    "thresholdReached": "Osiągnięto {{percent}}%",
     "atLimit": "Limit osiągnięty",
+    "alertsLabel": "Alerty zużycia (%)",
+    "alertsHelp": "Powiadamia administratorów po przekroczeniu tych progów przed limitem (do 5 wartości od 1 do 99)",
+    "alertsPlaceholder": "Np. 50, 75, 80, 90",
+    "alertsInvalid": "Podaj maksymalnie 5 całkowitych wartości procentowych od 1 do 99 (np. 50, 75, 90).",
     "workspaceBlockedNote": "Osiągnięto limit przestrzeni roboczej, praca autonomiczna jest zablokowana do {{when}}",
     "agentsConfigured": "Agenci z limitami",
     "saved": "Limity użycia zapisane.",
@@ -28426,6 +28431,8 @@
     "notice": {
       "workspace": "Osiągnięto limit użycia przestrzeni roboczej",
       "agent": "{{name}} osiągnął limit użycia",
+      "workspaceThreshold": "Przestrzeń robocza osiągnęła {{percent}}% limitu użycia",
+      "agentThreshold": "{{name}} osiągnął {{percent}}% limitu użycia",
       "resets": "Reset {{when}}"
     }
   },
@@ -28524,6 +28531,19 @@
   "usageViews": {
     "signedOut": "Wylogowane",
     "whose": "Należy do: {{name}}",
+    "breakdown": {
+      "title": "Podział kosztów",
+      "subtitle": "Miesięczne zużycie z podziałem na subskrypcje, faktyczne wydatki i darmowe modele",
+      "apiEquivalent": "Koszt równoważny API",
+      "apiEquivalentSub": "Szacunkowa wartość referencyjna subskrypcji",
+      "apiEquivalentHint": "Wartość referencyjna tego, ile kosztowałoby użycie subskrypcji według stawek API. Nie jest rozliczana osobno.",
+      "subscriptions": "Zużycie subskrypcji",
+      "paidActual": "Faktyczne poniesione wydatki",
+      "paidSplit": "Własne API {{api}} · Środki/Portfel {{credits}}",
+      "platform": "Platforma {{amount}}",
+      "freeModels": "Darmowe modele",
+      "freeZeroCost": "Koszt {{amount}}"
+    },
     "cache": {
       "title": "Pamięć podręczna promptów",
       "about": "Część tego, co agenci wysyłają do swojej AI, którą dostawca zachował z wcześniejszych wiadomości. Kosztuje mniej i odpowiada szybciej, więc im wyżej, tym lepiej.",

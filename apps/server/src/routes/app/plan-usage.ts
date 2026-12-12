@@ -82,6 +82,31 @@ export const PromptCache = z
   })
   .openapi("PromptCache");
 
+const OrgCostBreakdown = z
+  .object({
+    apiEquivalentUsd: z.number().nullable().openapi({
+      description: "Estimated API-equivalent USD value of subscription (`billedTo = plan`) usage this month.",
+    }),
+    subscriptionTokens: z.number(),
+    subscriptionCalls: z.number(),
+    paidActualUsd: z.number().openapi({ description: "Actual workspace spend (`paidApiUsd + paidCreditsUsd`)." }),
+    paidApiUsd: z.number().openapi({ description: "Actual spend on the workspace's own API keys (`billedTo = org`)." }),
+    paidCreditsUsd: z
+      .number()
+      .openapi({ description: "Actual spend on credits/wallet and house AI (`billedTo = wallet | house`)." }),
+    platformUsd: z
+      .number()
+      .optional()
+      .openapi({ description: "Platform-billed USD (`billedTo = platform`), when > 0." }),
+    paidTokens: z.number(),
+    paidCalls: z.number(),
+    freeModelsTokens: z
+      .number()
+      .openapi({ description: "Tokens on zero-cost / free-tier models (`costNanoUsd = 0`)." }),
+    freeModelsCalls: z.number(),
+  })
+  .openapi("OrgCostBreakdown");
+
 const OrgPlanUsage = z
   .object({
     month: z.string().openapi({ description: "`YYYY-MM` (UTC)." }),
@@ -101,6 +126,10 @@ const OrgPlanUsage = z
     cache: PromptCache.openapi({ description: "The month's prompt cache across every agent." }),
     cacheByAgent: z.array(PromptCache.extend({ agentId: z.uuid(), name: z.string() })),
     cacheByModel: z.array(PromptCache.extend({ model: z.string() })),
+    costBreakdown: OrgCostBreakdown.optional().openapi({
+      description:
+        "`view_usage` only: 4-way separation of API-equivalent, subscriptions, paid actual, and free models.",
+    }),
   })
   .openapi("OrgPlanUsage");
 

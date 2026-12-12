@@ -27222,7 +27222,12 @@
     "periodMonthlyTokens": "Tokens per maand",
     "resetsAt": "Reset {{when}}",
     "nearLimit": "80% bereikt",
+    "thresholdReached": "{{percent}}% bereikt",
     "atLimit": "Limiet bereikt",
+    "alertsLabel": "Verbruiksmeldingen (%)",
+    "alertsHelp": "Waarschuwt beheerders wanneer het verbruik deze percentages vóór de limiet passeert (max. 5 waarden tussen 1 en 99)",
+    "alertsPlaceholder": "Bijv. 50, 75, 80, 90",
+    "alertsInvalid": "Voer maximaal 5 gehele percentages tussen 1 en 99 in (bijv. 50, 75, 90).",
     "workspaceBlockedNote": "Een werkruimtelimiet is bereikt, autonoom werk is geblokkeerd tot {{when}}",
     "agentsConfigured": "Agenten met limieten",
     "saved": "Gebruikslimieten opgeslagen.",
@@ -27230,6 +27235,8 @@
     "notice": {
       "workspace": "Gebruikslimiet van werkruimte bereikt",
       "agent": "{{name}} heeft zijn gebruikslimiet bereikt",
+      "workspaceThreshold": "Workspace heeft {{percent}}% van de verbruikslimiet bereikt",
+      "agentThreshold": "{{name}} heeft {{percent}}% van de verbruikslimiet bereikt",
       "resets": "Reset {{when}}"
     }
   },
@@ -27318,6 +27325,19 @@
   "usageViews": {
     "signedOut": "Uitgelogd",
     "whose": "Van {{name}}",
+    "breakdown": {
+      "title": "Kostenoverzicht",
+      "subtitle": "Maandelijks verbruik opgesplitst in abonnementen, werkelijke uitgaven en gratis modellen",
+      "apiEquivalent": "API-equivalente kosten",
+      "apiEquivalentSub": "Geschatte referentiewaarde van abonnementen",
+      "apiEquivalentHint": "Referentiewaarde van wat abonnementsverbruik tegen API-tarieven zou kosten. Wordt niet apart gefactureerd.",
+      "subscriptions": "Abonnementsverbruik",
+      "paidActual": "Werkelijk betaalde kosten",
+      "paidSplit": "Eigen API {{api}} · Tegoed/Wallet {{credits}}",
+      "platform": "Platformkosten {{amount}}",
+      "freeModels": "Gratis modellen",
+      "freeZeroCost": "Kosten {{amount}}"
+    },
     "cache": {
       "title": "Promptcache",
       "about": "Het deel van wat agents naar hun AI sturen dat de aanbieder van eerdere berichten bewaarde. Het kost minder en antwoordt sneller, dus hoe hoger, hoe beter.",

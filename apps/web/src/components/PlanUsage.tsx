@@ -97,6 +97,87 @@ export function AccountHead({ account, extra }: { account: PlanAccountInfo; extr
 }
 
 /**
+ * 4-way visual cost separation for admins (`view_usage`): API-equivalent reference of subscriptions,
+ * subscription token/call consumption, actual paid spend (own API + credits/wallet), and zero-cost free models.
+ */
+export function CostBreakdownCard() {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const headingId = useId();
+  const data = usePlanUsage(org.id).data;
+  const breakdown = data?.money ? data.costBreakdown : undefined;
+  if (!breakdown) return null;
+
+  const lang = i18n.language;
+  const paidSub = [
+    t("usageViews.breakdown.paidSplit", {
+      api: formatUsd(lang, breakdown.paidApiUsd),
+      credits: formatUsd(lang, breakdown.paidCreditsUsd),
+    }),
+    breakdown.platformUsd && breakdown.platformUsd > 0
+      ? t("usageViews.breakdown.platform", { amount: formatUsd(lang, breakdown.platformUsd) })
+      : null,
+    breakdown.paidTokens > 0
+      ? t("usageViews.tokens", { tokens: formatTokensShort(t, lang, breakdown.paidTokens) })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <Card aria-labelledby={headingId}>
+      <CardHeader
+        id={headingId}
+        icon="chart"
+        title={t("usageViews.breakdown.title")}
+        subtitle={t("usageViews.breakdown.subtitle")}
+      />
+      <div className="plan-breakdown">
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label ac-hintline">
+            <span>{t("usageViews.breakdown.apiEquivalent")}</span>
+            <InfoHint name={t("common.about", { label: t("usageViews.breakdown.apiEquivalent") })}>
+              {t("usageViews.breakdown.apiEquivalentHint")}
+            </InfoHint>
+          </span>
+          <strong className="plan-breakdown__value">
+            {breakdown.apiEquivalentUsd !== null ? formatUsd(lang, breakdown.apiEquivalentUsd) : "—"}
+          </strong>
+          <span className="plan-breakdown__sub">{t("usageViews.breakdown.apiEquivalentSub")}</span>
+        </div>
+
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label">{t("usageViews.breakdown.subscriptions")}</span>
+          <strong className="plan-breakdown__value">
+            {t("usageViews.tokens", { tokens: formatTokensShort(t, lang, breakdown.subscriptionTokens) })}
+          </strong>
+          <span className="plan-breakdown__sub">
+            {t("settings.usageCalls", { count: breakdown.subscriptionCalls })}
+          </span>
+        </div>
+
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label">{t("usageViews.breakdown.paidActual")}</span>
+          <strong className="plan-breakdown__value">{formatUsd(lang, breakdown.paidActualUsd)}</strong>
+          <span className="plan-breakdown__sub">{paidSub}</span>
+        </div>
+
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label">{t("usageViews.breakdown.freeModels")}</span>
+          <strong className="plan-breakdown__value">
+            {t("usageViews.tokens", { tokens: formatTokensShort(t, lang, breakdown.freeModelsTokens) })}
+          </strong>
+          <span className="plan-breakdown__sub">
+            {t("settings.usageCalls", { count: breakdown.freeModelsCalls })} ·{" "}
+            {t("usageViews.breakdown.freeZeroCost", { amount: formatUsd(lang, 0) })}
+          </span>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/**
  * Configurações › IA e uso, "Contas": every plan account of the workspace as one row that opens. The API per agent is
  * `ApiCard`, its own card, only where the workspace bills per use.
  */

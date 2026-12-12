@@ -26966,7 +26966,12 @@
     "periodMonthlyTokens": "Aylık token",
     "resetsAt": "{{when}} sıfırlanır",
     "nearLimit": "%80 ulaşıldı",
+    "thresholdReached": "%{{percent}} ulaşıldı",
     "atLimit": "Sınıra ulaşıldı",
+    "alertsLabel": "Tüketim uyarıları (%)",
+    "alertsHelp": "Sınıra ulaşmadan önce bu yüzdeler geçildiğinde yöneticilere bildirim gönderir (1-99 arası en fazla 5 değer)",
+    "alertsPlaceholder": "Örn. 50, 75, 80, 90",
+    "alertsInvalid": "1 ile 99 arasında en fazla 5 tam yüzde girin (örn. 50, 75, 90).",
     "workspaceBlockedNote": "Bir çalışma alanı sınırına ulaşıldı, otonom görevler {{when}} tarihine kadar engellendi",
     "agentsConfigured": "Sınırlı ajanlar",
     "saved": "Kullanım sınırları kaydedildi.",
@@ -26974,6 +26979,8 @@
     "notice": {
       "workspace": "Çalışma alanı kullanım sınırına ulaşıldı",
       "agent": "{{name}} kullanım sınırına ulaştı",
+      "workspaceThreshold": "Çalışma alanı kullanım sınırının %{{percent}} değerine ulaştı",
+      "agentThreshold": "{{name}} kullanım sınırının %{{percent}} değerine ulaştı",
       "resets": "{{when}} sıfırlanır"
     }
   },
@@ -27062,6 +27069,19 @@
   "usageViews": {
     "signedOut": "Oturum kapatıldı",
     "whose": "{{name}} hesabı",
+    "breakdown": {
+      "title": "Maliyet dağılımı",
+      "subtitle": "Abonelikler, gerçek harcamalar ve ücretsiz modellere göre aylık kullanım",
+      "apiEquivalent": "API eşdeğeri maliyet",
+      "apiEquivalentSub": "Tahmini abonelik referansı",
+      "apiEquivalentHint": "Abonelik kullanımının API tarifeleriyle ne kadara mal olacağının referans değeri. Ayrı faturalandırılmaz.",
+      "subscriptions": "Abonelik kullanımı",
+      "paidActual": "Gerçek ödenen harcama",
+      "paidSplit": "Kendi API {{api}} · Kredi/Cüzdan {{credits}}",
+      "platform": "Platform maliyeti {{amount}}",
+      "freeModels": "Ücretsiz modeller",
+      "freeZeroCost": "Maliyet {{amount}}"
+    },
     "cache": {
       "title": "İstem önbelleği",
       "about": "Ajanların yapay zekâlarına gönderdiklerinin, sağlayıcının önceki mesajlardan sakladığı kısmı. Daha ucuzdur ve daha hızlı yanıt verir, yani ne kadar yüksekse o kadar iyi.",

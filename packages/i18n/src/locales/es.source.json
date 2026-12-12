@@ -65457,6 +65457,18 @@
   "usageCaps.agentsConfigured": {
     "value": "Agents with caps"
   },
+  "usageCaps.alertsHelp": {
+    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
+  },
+  "usageCaps.alertsInvalid": {
+    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
+  },
+  "usageCaps.alertsLabel": {
+    "value": "Consumption alerts (%)"
+  },
+  "usageCaps.alertsPlaceholder": {
+    "value": "e.g. 50, 75, 80, 90"
+  },
   "usageCaps.atLimit": {
     "value": "Cap reached"
   },
@@ -65484,11 +65496,17 @@
   "usageCaps.notice.agent": {
     "value": "{{name}} reached its usage cap"
   },
+  "usageCaps.notice.agentThreshold": {
+    "value": "{{name}} reached {{percent}}% of its usage cap"
+  },
   "usageCaps.notice.resets": {
     "value": "Resets {{when}}"
   },
   "usageCaps.notice.workspace": {
     "value": "Workspace usage cap reached"
+  },
+  "usageCaps.notice.workspaceThreshold": {
+    "value": "Workspace reached {{percent}}% of its usage cap"
   },
   "usageCaps.periodDailyTokens": {
     "value": "Daily tokens"
@@ -65534,6 +65552,9 @@
   },
   "usageCaps.subtitle": {
     "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
+  },
+  "usageCaps.thresholdReached": {
+    "value": "{{percent}}% reached"
   },
   "usageCaps.title": {
     "value": "Usage caps"
@@ -65867,6 +65888,39 @@
   },
   "usageViews.apiPriceHint": {
     "value": "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API."
+  },
+  "usageViews.breakdown.apiEquivalent": {
+    "value": "API-equivalent cost"
+  },
+  "usageViews.breakdown.apiEquivalentHint": {
+    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
+  },
+  "usageViews.breakdown.apiEquivalentSub": {
+    "value": "Estimated subscription reference"
+  },
+  "usageViews.breakdown.freeModels": {
+    "value": "Free models"
+  },
+  "usageViews.breakdown.freeZeroCost": {
+    "value": "Cost {{amount}}"
+  },
+  "usageViews.breakdown.paidActual": {
+    "value": "Actual paid spend"
+  },
+  "usageViews.breakdown.paidSplit": {
+    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
+  },
+  "usageViews.breakdown.platform": {
+    "value": "Platform {{amount}}"
+  },
+  "usageViews.breakdown.subscriptions": {
+    "value": "Subscription usage"
+  },
+  "usageViews.breakdown.subtitle": {
+    "value": "Monthly usage split across subscriptions, actual spend, and free models"
+  },
+  "usageViews.breakdown.title": {
+    "value": "Cost breakdown"
   },
   "usageViews.budgetShare": {
     "value": "{{percent}} of the budget"

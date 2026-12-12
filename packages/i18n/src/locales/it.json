@@ -27842,7 +27842,12 @@
     "periodMonthlyTokens": "Token mensili",
     "resetsAt": "Si azzera {{when}}",
     "nearLimit": "80% raggiunto",
+    "thresholdReached": "{{percent}}% raggiunto",
     "atLimit": "Limite raggiunto",
+    "alertsLabel": "Avvisi di consumo (%)",
+    "alertsHelp": "Avvisa gli amministratori quando il consumo supera queste percentuali prima del limite (fino a 5 valori tra 1 e 99)",
+    "alertsPlaceholder": "Es. 50, 75, 80, 90",
+    "alertsInvalid": "Inserisci fino a 5 percentuali intere tra 1 e 99 (es. 50, 75, 90).",
     "workspaceBlockedNote": "Un limite dello spazio di lavoro è raggiunto, bloccando il lavoro autonomo fino a {{when}}",
     "agentsConfigured": "Agenti con limiti",
     "saved": "Limiti di utilizzo salvati.",
@@ -27850,6 +27855,8 @@
     "notice": {
       "workspace": "Limite di utilizzo dello spazio di lavoro raggiunto",
       "agent": "{{name}} ha raggiunto il limite di utilizzo",
+      "workspaceThreshold": "Il workspace ha raggiunto il {{percent}}% del limite di utilizzo",
+      "agentThreshold": "{{name}} ha raggiunto il {{percent}}% del limite di utilizzo",
       "resets": "Si azzera {{when}}"
     }
   },
@@ -27943,6 +27950,19 @@
   "usageViews": {
     "signedOut": "Disconnesso",
     "whose": "di {{name}}",
+    "breakdown": {
+      "title": "Ripartizione dei costi",
+      "subtitle": "Consumo mensile suddiviso tra abbonamenti, spesa effettiva e modelli gratuiti",
+      "apiEquivalent": "Costo equivalente API",
+      "apiEquivalentSub": "Riferimento stimato degli abbonamenti",
+      "apiEquivalentHint": "Valore di riferimento di quanto costerebbe l'uso degli abbonamenti alle tariffe API. Non addebitato separatamente.",
+      "subscriptions": "Consumo abbonamenti",
+      "paidActual": "Spesa effettiva pagata",
+      "paidSplit": "API propria {{api}} · Crediti/Portafoglio {{credits}}",
+      "platform": "Piattaforma {{amount}}",
+      "freeModels": "Modelli gratuiti",
+      "freeZeroCost": "Costo {{amount}}"
+    },
     "cache": {
       "title": "Cache dei prompt",
       "about": "La parte di ciò che gli agenti inviano alla loro IA che il fornitore ha conservato dai messaggi precedenti. Costa meno e risponde più in fretta, quindi più è alta, meglio è.",

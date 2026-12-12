@@ -27678,7 +27678,12 @@
     "periodMonthlyTokens": "Tokens mensuales",
     "resetsAt": "Se reinicia {{when}}",
     "nearLimit": "80% alcanzado",
+    "thresholdReached": "{{percent}}% alcanzado",
     "atLimit": "Límite alcanzado",
+    "alertsLabel": "Alertas de consumo (%)",
+    "alertsHelp": "Notifica a administradores al superar estos porcentajes antes del límite (hasta 5 valores entre 1 y 99)",
+    "alertsPlaceholder": "Ej.: 50, 75, 80, 90",
+    "alertsInvalid": "Ingresa hasta 5 porcentajes enteros entre 1 y 99 (ej.: 50, 75, 90).",
     "workspaceBlockedNote": "Se alcanzó un límite del espacio de trabajo, bloqueando trabajo autónomo hasta {{when}}",
     "agentsConfigured": "Agentes con límite",
     "saved": "Límites de uso guardados.",
@@ -27686,6 +27691,8 @@
     "notice": {
       "workspace": "Límite de uso del espacio de trabajo alcanzado",
       "agent": "{{name}} alcanzó su límite de uso",
+      "workspaceThreshold": "El espacio de trabajo alcanzó el {{percent}}% de su límite de uso",
+      "agentThreshold": "{{name}} alcanzó el {{percent}}% de su límite de uso",
       "resets": "Se reinicia {{when}}"
     }
   },
@@ -27779,6 +27786,19 @@
   "usageViews": {
     "signedOut": "Sesión cerrada",
     "whose": "De {{name}}",
+    "breakdown": {
+      "title": "Desglose de costos",
+      "subtitle": "Consumo del mes dividido entre suscripciones, gasto real y modelos gratuitos",
+      "apiEquivalent": "Costo equivalente en API",
+      "apiEquivalentSub": "Referencia estimada de suscripciones",
+      "apiEquivalentHint": "Valor de referencia de lo que costaría el uso de suscripciones a tarifas de API. No se cobra aparte.",
+      "subscriptions": "Consumo de suscripciones",
+      "paidActual": "Gasto real pagado",
+      "paidSplit": "API propia {{api}} · Créditos/Billetera {{credits}}",
+      "platform": "Plataforma {{amount}}",
+      "freeModels": "Modelos gratuitos",
+      "freeZeroCost": "Costo {{amount}}"
+    },
     "cache": {
       "title": "Caché de prompts",
       "about": "La parte de lo que los agentes envían a su IA que el proveedor guardó de mensajes anteriores. Cuesta menos y responde más rápido, así que cuanto más alto, mejor.",

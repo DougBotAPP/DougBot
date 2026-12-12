@@ -26451,7 +26451,12 @@
     "periodMonthlyTokens": "Token bulanan",
     "resetsAt": "Direset {{when}}",
     "nearLimit": "80% tercapai",
+    "thresholdReached": "{{percent}}% tercapai",
     "atLimit": "Batas tercapai",
+    "alertsLabel": "Peringatan konsumsi (%)",
+    "alertsHelp": "Memberi tahu admin saat pemakaian melewati persentase ini sebelum batas (hingga 5 nilai antara 1 dan 99)",
+    "alertsPlaceholder": "Mis. 50, 75, 80, 90",
+    "alertsInvalid": "Masukkan hingga 5 persentase bulat antara 1 dan 99 (mis. 50, 75, 90).",
     "workspaceBlockedNote": "Batas ruang kerja sedang tercapai, memblokir kerja otonom hingga {{when}}",
     "agentsConfigured": "Agen dengan batas",
     "saved": "Batas penggunaan disimpan.",
@@ -26459,6 +26464,8 @@
     "notice": {
       "workspace": "Batas penggunaan ruang kerja tercapai",
       "agent": "{{name}} mencapai batas penggunaan",
+      "workspaceThreshold": "Workspace mencapai {{percent}}% dari batas pemakaian",
+      "agentThreshold": "{{name}} mencapai {{percent}}% dari batas pemakaian",
       "resets": "Direset {{when}}"
     }
   },
@@ -26542,6 +26549,19 @@
   "usageViews": {
     "signedOut": "Sudah keluar",
     "whose": "Milik {{name}}",
+    "breakdown": {
+      "title": "Rincian biaya",
+      "subtitle": "Pemakaian bulanan dipisah antara langganan, pengeluaran aktual, dan model gratis",
+      "apiEquivalent": "Biaya setara API",
+      "apiEquivalentSub": "Referensi perkiraan langganan",
+      "apiEquivalentHint": "Nilai referensi berapa biaya pemakaian langganan dengan tarif API. Tidak ditagih terpisah.",
+      "subscriptions": "Pemakaian langganan",
+      "paidActual": "Pengeluaran aktual berbayar",
+      "paidSplit": "API sendiri {{api}} · Kredit/Dompet {{credits}}",
+      "platform": "Biaya platform {{amount}}",
+      "freeModels": "Model gratis",
+      "freeZeroCost": "Biaya {{amount}}"
+    },
     "cache": {
       "title": "Cache prompt",
       "about": "Bagian dari yang dikirim agen ke AI mereka yang sudah disimpan penyedia dari pesan sebelumnya. Lebih murah dan lebih cepat menjawab, jadi makin tinggi makin baik.",
