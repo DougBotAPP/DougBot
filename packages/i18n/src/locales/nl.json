@@ -8548,7 +8548,18 @@
       "responsible": "Verantwoordelijk: {{names}}",
       "lodi": "volgt alles met je",
       "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Sleep op een agent zodat de agenten van deze sector aan hem rapporteren"
+      "dragSector": "Sleep op een agent zodat de agenten van deze sector aan hem rapporteren",
+      "layoutLabel": "Indeling van organogram",
+      "layoutGrid": "Raster",
+      "layoutHorizontal": "Horizontaal",
+      "collapseAll": "Alles samenvouwen",
+      "expandAll": "Alles uitvouwen",
+      "collapseBranch": "Team van {{name}} samenvouwen",
+      "expandBranch": "Team van {{name}} uitvouwen",
+      "zoomLabel": "Zoom van organogram",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "zoomReset": "Zoom terugzetten naar 100%"
     },
     "map": {
       "lead": "Wie voor de agenten zorgt, in welke kanalen ze zitten, wat elk zelfstandig doet en wat op een persoon wacht. Stippellijnen zijn agenten die elkaar de afgelopen dag om hulp vroegen.",

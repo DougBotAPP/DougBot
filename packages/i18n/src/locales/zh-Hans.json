@@ -8187,7 +8187,18 @@
       "responsible": "负责人：{{names}}",
       "lodi": "和你一起关注一切",
       "supervisor": "主管：{{name}}",
-      "dragSector": "拖到一个智能体上，让这个部门的智能体向它汇报"
+      "dragSector": "拖到一个智能体上，让这个部门的智能体向它汇报",
+      "layoutLabel": "组织架构图布局",
+      "layoutGrid": "网格",
+      "layoutHorizontal": "横向",
+      "collapseAll": "全部收起",
+      "expandAll": "全部展开",
+      "collapseBranch": "收起{{name}}的团队",
+      "expandBranch": "展开{{name}}的团队",
+      "zoomLabel": "组织架构图缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomReset": "将缩放重置为 100%"
     },
     "map": {
       "lead": "谁负责这些智能体、它们在哪些频道、各自独立做什么、哪些在等人处理。虚线表示过去一天里互相求助过的智能体。",

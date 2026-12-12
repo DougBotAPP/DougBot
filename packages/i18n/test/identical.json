@@ -430,7 +430,8 @@
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
       "look.material",
-      "runUsage.columns.total"
+      "runUsage.columns.total",
+      "team.chart.layoutHorizontal"
     ],
     "es": [
       "photo.studio.styles.animated",
@@ -813,7 +814,8 @@
       "liveVoice.settings.gemini",
       "mediaGen.videos",
       "look.material",
-      "runUsage.columns.total"
+      "runUsage.columns.total",
+      "team.chart.layoutHorizontal"
     ],
     "fr": [
       "photo.studio.style",
@@ -1473,7 +1475,8 @@
       "runUsage.agentLabel",
       "runUsage.group.agent",
       "runUsage.columns.total",
-      "runUsage.steps.images"
+      "runUsage.steps.images",
+      "team.chart.layoutHorizontal"
     ],
     "de": [
       "photo.studio.styles.animated",
@@ -2092,7 +2095,8 @@
       "mediaGen.viewerFormat",
       "look.material",
       "runUsage.agentLabel",
-      "runUsage.group.agent"
+      "runUsage.group.agent",
+      "team.chart.layoutHorizontal"
     ],
     "it": [
       "photo.studio.styles.animated",
@@ -4608,7 +4612,8 @@
       "mediaGen.viewerPrompt",
       "mediaGen.viewerModel",
       "mediaGen.viewerFormat",
-      "runUsage.columns.total"
+      "runUsage.columns.total",
+      "team.chart.layoutHorizontal"
     ],
     "tr": [
       "photo.studio.styles.animated",

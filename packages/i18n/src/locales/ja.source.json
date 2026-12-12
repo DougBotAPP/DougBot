@@ -20923,6 +20923,39 @@
   "team.chart.dragSector": {
     "value": "Drag onto an agent to make this sector's agents report to it"
   },
+  "team.chart.layoutLabel": {
+    "value": "Org chart layout"
+  },
+  "team.chart.layoutGrid": {
+    "value": "Grid"
+  },
+  "team.chart.layoutHorizontal": {
+    "value": "Horizontal"
+  },
+  "team.chart.collapseAll": {
+    "value": "Collapse all"
+  },
+  "team.chart.expandAll": {
+    "value": "Expand all"
+  },
+  "team.chart.collapseBranch": {
+    "value": "Collapse {{name}}'s team"
+  },
+  "team.chart.expandBranch": {
+    "value": "Expand {{name}}'s team"
+  },
+  "team.chart.zoomLabel": {
+    "value": "Org chart zoom"
+  },
+  "team.chart.zoomIn": {
+    "value": "Zoom in"
+  },
+  "team.chart.zoomOut": {
+    "value": "Zoom out"
+  },
+  "team.chart.zoomReset": {
+    "value": "Reset zoom to 100%"
+  },
   "team.map.lead": {
     "value": "Who looks after the agents, the channels they are in, what each one does on its own and what waits for a person. Dashed lines are agents that asked each other in the last day."
   },

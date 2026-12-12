@@ -8838,7 +8838,18 @@
       "responsible": "Responsables : {{names}}",
       "lodi": "suit tout avec vous",
       "supervisor": "Superviseur : {{name}}",
-      "dragSector": "Glissez sur un agent pour que les agents de ce secteur lui rendent compte"
+      "dragSector": "Glissez sur un agent pour que les agents de ce secteur lui rendent compte",
+      "layoutLabel": "Disposition de l'organigramme",
+      "layoutGrid": "Grille",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Tout réduire",
+      "expandAll": "Tout développer",
+      "collapseBranch": "Réduire l'équipe de {{name}}",
+      "expandBranch": "Développer l'équipe de {{name}}",
+      "zoomLabel": "Zoom de l'organigramme",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "zoomReset": "Réinitialiser le zoom à 100 %"
     },
     "map": {
       "lead": "Qui s'occupe des agents, les canaux où ils sont, ce que chacun fait seul et ce qui attend une personne. Les lignes pointillées relient les agents qui se sont demandé de l'aide ces dernières 24 h.",
