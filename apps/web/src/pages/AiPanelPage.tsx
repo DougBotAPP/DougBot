@@ -275,7 +275,7 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
   const saveAgentUpdate = async (agent: AiCockpitAgent, input: AgentBrainInput) => {
     setSavingAgentId(agent.agentId);
     try {
-      await api.agents.setBrain(org.id, agent.agentId, input);
+      await api.agents.setBrain(org.id, agent.agentId, agent.rightHand ? { ...input, scope: "workspace" } : input);
       invalidateCockpit();
     } catch (err) {
       toast.show(errorText(t, err));
@@ -511,13 +511,13 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
                               { value: "api", label: t("aiCockpit.endModeApi") },
                             ]}
                             onValueChange={(nextEnd) => {
-                              const nextChain: AgentBrainChain = agent.brainChain ?? {
-                                mode: "queue",
+                              const { apiFallback: _prevFallback, ...baseChain } = agent.brainChain ?? {
+                                mode: "queue" as const,
                                 followPrimary: ruleVal === FOLLOW_PRIMARY,
                               };
                               void saveAgentUpdate(agent, {
                                 brainChain: {
-                                  ...nextChain,
+                                  ...baseChain,
                                   end: nextEnd as "stop" | "api",
                                   ...(nextEnd === "api" ? { apiFallback: { model: agent.apiModel } } : {}),
                                 },

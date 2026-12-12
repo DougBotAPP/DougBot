@@ -127,15 +127,27 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
   ]);
 
   const machineById = new Map(machineRows.map((m) => [m.id, m]));
+  const accountMachineById = new Map(aiAccounts.accounts.map((a) => [a.id, a.machineId]));
   const statsByAgent = new Map(routineStats.map((r) => [r.agentId, r]));
   const visible = agentRows.filter((a) => listsAgentTo(a, userId, membership));
   const ordered = [...visible.filter(isRightHand), ...visible.filter((a) => !isRightHand(a))];
+
+  const rightHandRow = ordered.find(isRightHand);
+  if (rightHandRow?.brainAccountId && !accountMachineById.has(rightHandRow.brainAccountId)) {
+    const [acc] = await deps.db
+      .select({ id: schema.machineAccounts.id, machineId: schema.machineAccounts.machineId })
+      .from(schema.machineAccounts)
+      .where(and(eq(schema.machineAccounts.orgId, orgId), eq(schema.machineAccounts.id, rightHandRow.brainAccountId)));
+    if (acc) accountMachineById.set(acc.id, acc.machineId);
+  }
 
   const agents: AiCockpitAgent[] = ordered.map((a) => {
     const rightHand = isRightHand(a);
     const manages = managesAgent(a, userId, membership);
     const canEdit = rightHand ? manages : manages || a.ownerUserId === userId;
-    const machine = a.machineId ? (machineById.get(a.machineId) ?? null) : null;
+    const machineId =
+      a.machineId ?? (rightHand && a.brainAccountId ? (accountMachineById.get(a.brainAccountId) ?? null) : null);
+    const machine = machineId ? (machineById.get(machineId) ?? null) : null;
     const brain = brainOf(a.brain);
     const stats = statsByAgent.get(a.id);
     return {
@@ -145,7 +157,8 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
       role: a.role,
       rightHand,
       canEdit,
-      canUsePlans: a.ownerUserId === userId,
+      // Any manager of the workspace's right hand can assign their own plans to it (`scope: "workspace"`).
+      canUsePlans: rightHand ? canEdit : a.ownerUserId === userId,
       ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === a.ownerUserId,
       onlyOwner: rightHand ? !a.planForOthers : !answersOthers(audienceOf(a), a.ownerUserId),
       brain,
