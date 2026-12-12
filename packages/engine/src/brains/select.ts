@@ -1119,7 +1119,10 @@ export async function primaryQueueAccount(
   orgId: string,
   ownerId: string,
   machineId: string,
-): Promise<{ kind: BrainKind; account: BrainAccount; standInModel: string | null } | undefined> {
+): Promise<
+  | { kind: BrainKind; account: BrainAccount; standInModel: string | null; serves: string; ownerId: string | null }
+  | undefined
+> {
   const { machineAccounts } = schema;
   const [row] = await db
     .select({
@@ -1128,6 +1131,8 @@ export async function primaryQueueAccount(
       kind: machineAccounts.kind,
       provider: machineAccounts.provider,
       standInModel: machineAccounts.standInModel,
+      serves: machineAccounts.serves,
+      createdBy: machineAccounts.createdBy,
     })
     .from(machineAccounts)
     .where(
@@ -1145,6 +1150,8 @@ export async function primaryQueueAccount(
   return {
     kind: kindOf(row.kind),
     standInModel: row.standInModel ?? null,
+    serves: row.serves,
+    ownerId: row.createdBy,
     account: {
       id: row.id,
       label: row.label,
@@ -1816,7 +1823,6 @@ export async function resolveBrain(
   if (
     !mission &&
     !contextOverridden &&
-    !isRightHand(agent) &&
     targetMachineId &&
     !pinned &&
     chain?.mode === "queue" &&
@@ -1826,7 +1832,12 @@ export async function resolveBrain(
     const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId).catch(
       () => undefined,
     );
-    if (primary) {
+    const rightHandAllowed =
+      !isRightHand(agent) ||
+      (primary !== undefined &&
+        (primary.serves === "everyone" || primary.ownerId === person) &&
+        locksForRightHand(targetMachineId, primary.kind, nowMs));
+    if (primary && rightHandAllowed) {
       if (primary.kind !== kind)
         model = primary.standInModel ?? STAND_IN_MODELS[primary.kind] ?? brainModelFor(primary.kind, agent, null);
       kind = primary.kind;
@@ -1987,7 +1998,7 @@ export async function resolveBrain(
   if (
     unavailable?.code === "plan_limit" &&
     !mission &&
-    !isRightHand(agent) &&
+    !movesOn &&
     !options.thinker &&
     !backSoon &&
     chain?.end === "api" &&

@@ -141,4 +141,37 @@ test("cockpit endpoints: account policy, stand-in models, agent brain extensions
   });
   expect(batchRes.status).toBe(200);
   expect(await batchRes.json()).toEqual({ updatedIds: [agentId], skipped: [] });
+
+  // Single-row update on Doug (right hand) with `scope: "workspace"` persists and reads back in `/ai-cockpit`.
+  const cockpitBefore = (await (await api("/ai-cockpit")).json()) as {
+    agents: {
+      agentId: string;
+      rightHand: boolean;
+      brain: string;
+      account: string | null;
+      brainChain: { mode: string; followPrimary?: boolean; end?: string } | null;
+      routineBrain: { brain: string; account: string | null } | null;
+    }[];
+  };
+  const dougBefore = cockpitBefore.agents.find((a) => a.rightHand);
+  if (dougBefore) {
+    const dougSave = await api(`/agents/${dougBefore.agentId}/brain`, {
+      method: "PUT",
+      json: {
+        scope: "workspace",
+        brain: "claude_code",
+        account: A1,
+        brainChain: { mode: "queue", followPrimary: true, end: "stop" },
+        routineBrain: { brain: "claude_code", account: A2, model: null, effort: null },
+      },
+    });
+    expect(dougSave.status).toBe(200);
+    const cockpitAfter = (await (await api("/ai-cockpit")).json()) as typeof cockpitBefore;
+    expect(cockpitAfter.agents.find((a) => a.agentId === dougBefore.agentId)).toMatchObject({
+      brain: "claude_code",
+      account: A1,
+      brainChain: { mode: "queue", followPrimary: true, end: "stop" },
+      routineBrain: { brain: "claude_code", account: A2 },
+    });
+  }
 });

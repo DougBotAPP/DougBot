@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { ACCOUNTS_PROTOCOL } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   aiGovernanceTick,
   aiInventory,
+  aiInventoryOf,
   aiSystemCard,
   CONNECTOR_ALL,
   closeAccessReview,
@@ -21,15 +23,18 @@ import {
   openAccessReview,
   operationalIncidentsOf,
   providerDataFlows,
+  RIGHT_HAND,
   saveImpactAssessment,
   scoreImpactAssessment,
   setAccessReviewCadence,
+  setAgentBrain,
   setWorkspaceApprovalsLevel,
   updateAgent,
   updateAiIncident,
   ValidationError,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -107,6 +112,119 @@ describe("AI inventory", () => {
     f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     await expect(aiInventory(f.db, member.id, f.org.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("right hand (Doug) reflects active subscription from right_hand_brains, servingPlanFor, or workspace plan instead of platform key", async () => {
+    f = await setup({ rightHand: true });
+    const [doug] = await f.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+    if (!doug) throw new Error("missing right hand");
+
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Mac",
+      protocol: ACCOUNTS_PROTOCOL,
+      exec: true,
+    });
+    await f.db
+      .update(schema.machines)
+      .set({
+        online: true,
+        executors: { claude: { version: "2.1.318", loggedIn: true }, detectedAt: new Date().toISOString() },
+      })
+      .where(eq(schema.machines.id, machineId));
+    const planId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: planId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Claude Max",
+      status: "active",
+      createdBy: f.owner.id,
+      serves: "everyone",
+      shared: true,
+    });
+
+    // 1. Default model/auto with an active workspace key and no personal brain: reports own_key, not platform.
+    const withWorkspaceKey = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(withWorkspaceKey).toMatchObject({
+      brain: "api",
+      provider: "anthropic",
+      credentialSource: "own_key",
+      credentialLabel: "main",
+    });
+
+    // 2. Personal brain configured in `right_hand_brains` while workspace row stays default model/auto: reports plan.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, {
+      scope: "mine",
+      brain: "claude_code",
+      account: planId,
+      model: "sonnet",
+    });
+    const fromPersonal = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(fromPersonal).toMatchObject({
+      brain: "plan",
+      brainKind: "claude_code",
+      provider: "anthropic",
+      model: "sonnet",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+    const cardFromPersonal = await aiSystemCard(f.db, f.owner.id, f.org.id, doug.id);
+    expect(cardFromPersonal).toMatchObject({
+      brain: "plan",
+      provider: "anthropic",
+      model: "sonnet",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+    const systemFromPersonal = (await aiInventoryOf(f.db, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(systemFromPersonal).toMatchObject({
+      brain: "plan",
+      provider: "anthropic",
+      credentialSource: "plan",
+    });
+
+    // 3. Clear personal brain and revoke API keys: `servingPlanFor` resolves the active serving plan.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, { scope: "mine", brain: "model" });
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const fromServing = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(fromServing).toMatchObject({
+      brain: "plan",
+      brainKind: "claude_code",
+      provider: "anthropic",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+
+    // 4. Explicit workspace plan (`scope: "workspace"`): reports plan cleanly.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, {
+      scope: "workspace",
+      brain: "claude_code",
+      account: planId,
+      model: "opus",
+    });
+    const fromWorkspace = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(fromWorkspace).toMatchObject({
+      brain: "plan",
+      brainKind: "claude_code",
+      provider: "anthropic",
+      model: "opus",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+
+    // 5. Back to model/auto with no plans and no API keys: falls back to platform.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, { scope: "workspace", brain: "model" });
+    await f.db.delete(schema.machineAccounts).where(eq(schema.machineAccounts.id, planId));
+    const onPlatform = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(onPlatform).toMatchObject({
+      brain: "api",
+      credentialSource: "platform",
+      credentialLabel: null,
+    });
   });
 });
 
