@@ -20717,6 +20717,59 @@
       "workLocked": "이 워크스페이스를 관리하는 사람만 팀으로 바꿀 수 있어요."
     }
   },
+  "runUsage": {
+    "tab": "실행별",
+    "title": "실행별 사용량",
+    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
+    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
+    "export": "CSV 내보내기",
+    "periodLabel": "기간",
+    "period": {
+      "today": "오늘",
+      "last7": "최근 7일",
+      "month": "이번 달",
+      "lastMonth": "지난달"
+    },
+    "agentLabel": "에이전트",
+    "agentAll": "에이전트: 전체",
+    "groupLabel": "묶는 기준",
+    "group": {
+      "run": "실행",
+      "task": "작업",
+      "agent": "에이전트"
+    },
+    "columns": {
+      "when": "시간",
+      "runs": "실행 수",
+      "input": "새 입력",
+      "output": "출력",
+      "cacheRead": "캐시 읽기",
+      "cacheWrite": "캐시 쓰기",
+      "total": "합계",
+      "cost": "비용"
+    },
+    "place": {
+      "dm": "다이렉트 메시지",
+      "hidden": "볼 수 없는 대화",
+      "noTask": "작업 없음"
+    },
+    "agents": "에이전트: {{n}}",
+    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
+    "emptyTitle": "이 기간에 실행이 없습니다",
+    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
+    "steps": {
+      "title": "실행",
+      "calls": "모델 호출: {{n}}",
+      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
+      "tools": "도구: {{n}}",
+      "noTools": "호출한 도구가 없습니다.",
+      "tool": "도구",
+      "toolCalls": "호출",
+      "images": "이미지",
+      "resultChars": "돌려받은 글자 수",
+      "errors": "실패: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "요약",
@@ -27561,6 +27614,7 @@
       "reviewClosed": "이 검토는 이미 끝났어요.",
       "reviewUndecided": "검토를 끝내기 전에 모든 접근을 유지하거나 회수해 주세요.",
       "cutElsewhere": "이 접근은 에이전트 페이지에서 바꿔요.",
+      "denyNotCuttable": "제한 항목은 접근 검토에서 해제할 수 없습니다. 검토를 동기화하여 정리하세요.",
       "unanswered": "평가를 저장하려면 모든 질문에 답해 주세요."
     },
     "neverAsk": {
@@ -27687,22 +27741,71 @@
       "progress": "{{items}}건 중 {{decided}}건 결정, {{cut}}건 회수",
       "status": {
         "open": "진행 중",
-        "done": "완료"
+        "done": "완료",
+        "cancelled": "취소됨"
       },
       "see": "보기",
       "openNow": "지금 검토 열기",
       "reviewTitle": "검토 {{period}}",
       "reviewLead": "에이전트에게 아직 필요한 것은 유지하세요. 회수하면 바로 접근이 사라져요.",
       "noItems": "접근을 가진 에이전트가 없어요.",
+      "noFilteredItems": "이 필터에 일치하는 접근 권한이 없습니다.",
       "items": "검토할 접근",
       "builtin": "기본: {{scope}}",
+      "toolScope": "도구: {{tool}}",
       "cutElsewhere": "에이전트 페이지에서 변경",
+      "alreadyRevoked": "이미 취소됨",
       "decision": {
         "keep": "유지함",
         "cut": "회수함"
       },
+      "level": {
+        "read": "읽기",
+        "write": "쓰기",
+        "admin": "관리자",
+        "tool": "도구"
+      },
+      "scopes": {
+        "all": "워크스페이스의 모든 도구",
+        "connector_all": "이 연결에 대한 전체 접근 권한",
+        "context_read": "채널 메시지, 요약 및 맥락 읽기",
+        "memory_write": "자체 메모리 노트 저장 및 수정",
+        "drive_read": "Drive의 파일 및 폴더 읽기",
+        "drive_write": "Drive의 파일 생성, 편집 및 정리",
+        "issues_read": "작업 및 이슈 보기",
+        "issues_write": "작업 및 이슈 생성 및 업데이트",
+        "calendar_read": "캘린더 일정 및 빈 시간 보기",
+        "calendar_write": "새 캘린더 일정 제안",
+        "skills_read": "활성화된 스킬 불러오기 및 사용",
+        "wiki_read": "워크스페이스 위키 페이지 검색 및 읽기",
+        "wiki_write": "워크스페이스 위키 페이지 생성 및 편집",
+        "schedule_write": "알림 및 반복 루틴 생성",
+        "sandbox_run": "에이전트 컴퓨터에서 코드 및 스크립트 실행",
+        "browser_use": "에이전트 브라우저에서 웹사이트 탐색",
+        "desktop_use": "에이전트 데스크톱에서 앱 제어",
+        "setup_write": "워크스페이스 채널, 에이전트 및 초대 설정",
+        "vault_read": "금고에 공유된 로그인 정보와 키 조회 및 사용",
+        "vault_write": "금고의 연락처 및 항목 저장, 수정, 삭제",
+        "mail_read": "이 메일함의 이메일 읽기",
+        "mail_write": "이 메일함에서 이메일 보내기",
+        "database_read": "이 데이터베이스에서 읽기 전용 쿼리 실행",
+        "database_write": "이 데이터베이스에 데이터 쓰기 및 수정"
+      },
       "keep": "유지",
       "cut": "회수",
+      "keepAll": "모두 유지 ({{count}})",
+      "cutAll": "모두 해제 ({{count}})",
+      "batchDone": "{{count}}개의 접근 권한을 업데이트했습니다.",
+      "filterAll": "전체 ({{count}})",
+      "filterPending": "대기 중 ({{count}})",
+      "filterRevoked": "이미 취소됨 ({{count}})",
+      "filterAgentAll": "모든 에이전트",
+      "refresh": "현재 권한과 동기화",
+      "refreshed": "동기화됨: {{added}}개 추가, {{removed}}개 제거.",
+      "upToDate": "이미 최신 상태입니다.",
+      "cancel": "검토 취소",
+      "cancelConfirm": "취소 확인",
+      "cancelled": "검토가 취소되었습니다.",
       "close": "검토 끝내기",
       "closed": "검토를 끝냈어요."
     },
@@ -27738,97 +27841,6 @@
         "prevention": "재발 방지"
       },
       "save": "저장"
-    }
-  },
-  "evidence": {
-    "title": "감사용 증거",
-    "lead": "ISO/IEC 42001 감사인이 요구하는 모든 기록을 서명된 파일 하나로.",
-    "from": "시작",
-    "to": "종료",
-    "generate": "패키지 만들기",
-    "invalid": "종료일이 시작일보다 앞섭니다.",
-    "tooLong": "패키지당 최대 {{days}}일입니다.",
-    "integrity": {
-      "title": "기록 무결성",
-      "ok": "검증됨: {{checked}}개 행에서 변경이 없습니다.",
-      "broken": "체인이 {{seq}}번 행에서 끊깁니다."
-    },
-    "controls": {
-      "title": "통제 항목 지도",
-      "lead": "각 통제 항목에 대해 제품이 증명하는 것과 조직에 남는 것."
-    },
-    "support": {
-      "product": "제품이 증명",
-      "shared": "조직과 공유",
-      "organization": "조직의 몫"
-    },
-    "orgDuty": "조직: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "이 대화의 컴퓨터",
-    "online": "온라인",
-    "offline": "오프라인",
-    "worksOn": "{{name}}에서 작업",
-    "linkedBadge": "다른 워크스페이스에서",
-    "linksTitle": "다른 워크스페이스에 있는 내 컴퓨터",
-    "linksHint": "다른 워크스페이스에서 연결한 컴퓨터를 가져오면 이 워크스페이스에서도 상태를 볼 수 있어요.",
-    "linksBring": "여기로 가져오기",
-    "linksRemove": "여기서 빼기",
-    "linksFrom": "{{workspace}}에서",
-    "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
-    "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
-  },
-  "runUsage": {
-    "tab": "실행별",
-    "title": "실행별 사용량",
-    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
-    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
-    "export": "CSV 내보내기",
-    "periodLabel": "기간",
-    "period": {
-      "today": "오늘",
-      "last7": "최근 7일",
-      "month": "이번 달",
-      "lastMonth": "지난달"
-    },
-    "agentLabel": "에이전트",
-    "agentAll": "에이전트: 전체",
-    "groupLabel": "묶는 기준",
-    "group": {
-      "run": "실행",
-      "task": "작업",
-      "agent": "에이전트"
-    },
-    "columns": {
-      "when": "시간",
-      "runs": "실행 수",
-      "input": "새 입력",
-      "output": "출력",
-      "cacheRead": "캐시 읽기",
-      "cacheWrite": "캐시 쓰기",
-      "total": "합계",
-      "cost": "비용"
-    },
-    "place": {
-      "dm": "다이렉트 메시지",
-      "hidden": "볼 수 없는 대화",
-      "noTask": "작업 없음"
-    },
-    "agents": "에이전트: {{n}}",
-    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
-    "emptyTitle": "이 기간에 실행이 없습니다",
-    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
-    "steps": {
-      "title": "실행",
-      "calls": "모델 호출: {{n}}",
-      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
-      "tools": "도구: {{n}}",
-      "noTools": "호출한 도구가 없습니다.",
-      "tool": "도구",
-      "toolCalls": "호출",
-      "images": "이미지",
-      "resultChars": "돌려받은 글자 수",
-      "errors": "실패: {{n}}"
     }
   },
   "agentFallback": {
@@ -27876,5 +27888,43 @@
     "errSystemMode": "단일 사용자 모드 컴퓨터에서는 폴백 슬롯을 사용할 수 없습니다",
     "errDuplicate": "해당 제공자 또는 요금제가 이미 이 에이전트 순서에 있습니다",
     "errLimit": "에이전트당 최대 7개의 예비 제공자만 설정할 수 있습니다"
+  },
+  "evidence": {
+    "title": "감사용 증거",
+    "lead": "ISO/IEC 42001 감사인이 요구하는 모든 기록을 서명된 파일 하나로.",
+    "from": "시작",
+    "to": "종료",
+    "generate": "패키지 만들기",
+    "invalid": "종료일이 시작일보다 앞섭니다.",
+    "tooLong": "패키지당 최대 {{days}}일입니다.",
+    "integrity": {
+      "title": "기록 무결성",
+      "ok": "검증됨: {{checked}}개 행에서 변경이 없습니다.",
+      "broken": "체인이 {{seq}}번 행에서 끊깁니다."
+    },
+    "controls": {
+      "title": "통제 항목 지도",
+      "lead": "각 통제 항목에 대해 제품이 증명하는 것과 조직에 남는 것."
+    },
+    "support": {
+      "product": "제품이 증명",
+      "shared": "조직과 공유",
+      "organization": "조직의 몫"
+    },
+    "orgDuty": "조직: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "이 대화의 컴퓨터",
+    "online": "온라인",
+    "offline": "오프라인",
+    "worksOn": "{{name}}에서 작업",
+    "linkedBadge": "다른 워크스페이스에서",
+    "linksTitle": "다른 워크스페이스에 있는 내 컴퓨터",
+    "linksHint": "다른 워크스페이스에서 연결한 컴퓨터를 가져오면 이 워크스페이스에서도 상태를 볼 수 있어요.",
+    "linksBring": "여기로 가져오기",
+    "linksRemove": "여기서 빼기",
+    "linksFrom": "{{workspace}}에서",
+    "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
+    "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
   }
 }

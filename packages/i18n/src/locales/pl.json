@@ -22624,6 +22624,59 @@
       "workLocked": "Tylko zarządzający tą przestrzenią mogą przełączyć ją na zespół."
     }
   },
+  "runUsage": {
+    "tab": "Według uruchomień",
+    "title": "Użycie według uruchomień",
+    "about": "Każda praca agenta z tokenami według rodzaju: nowe wejście, wyjście, odczytane z pamięci podręcznej i zapisane w niej. Limity użycia liczą tylko nowe wejście i wyjście.",
+    "sub": "Uruchomienia: {{runs}} · Tokeny: {{tokens}}",
+    "export": "Eksportuj CSV",
+    "periodLabel": "Okres",
+    "period": {
+      "today": "Dziś",
+      "last7": "Ostatnie 7 dni",
+      "month": "Ten miesiąc",
+      "lastMonth": "Poprzedni miesiąc"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent: wszyscy",
+    "groupLabel": "Grupuj według",
+    "group": {
+      "run": "Uruchomienie",
+      "task": "Zadanie",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Kiedy",
+      "runs": "Uruchomienia",
+      "input": "Nowe wejście",
+      "output": "Wyjście",
+      "cacheRead": "Odczyt z pamięci podręcznej",
+      "cacheWrite": "Zapis do pamięci podręcznej",
+      "total": "Razem",
+      "cost": "Koszt"
+    },
+    "place": {
+      "dm": "Wiadomość bezpośrednia",
+      "hidden": "Rozmowa, której nie widzisz",
+      "noTask": "Bez zadania"
+    },
+    "agents": "Agenci: {{n}}",
+    "truncated": "Pokazano {{n}} najnowszych uruchomień. Wybierz krótszy okres lub jednego agenta, aby zobaczyć resztę.",
+    "emptyTitle": "Brak uruchomień w tym okresie",
+    "empty": "Gdy agent pracuje, każde uruchomienie pojawia się tutaj z jego tokenami.",
+    "steps": {
+      "title": "Uruchomienie",
+      "calls": "Wywołania modelu: {{n}}",
+      "noCalls": "Brak wywołań modelu z tokenami.",
+      "tools": "Narzędzia: {{n}}",
+      "noTools": "Nie wywołano żadnego narzędzia.",
+      "tool": "Narzędzie",
+      "toolCalls": "Wywołania",
+      "images": "Obrazy",
+      "resultChars": "Zwrócone znaki",
+      "errors": "Nieudane: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Podsumowanie",
@@ -29891,6 +29944,7 @@
       "reviewClosed": "Ten przegląd jest już zamknięty.",
       "reviewUndecided": "Zachowaj lub odbierz każdy dostęp przed zamknięciem przeglądu.",
       "cutElsewhere": "Ten dostęp zmienia się na stronie agenta.",
+      "denyNotCuttable": "Ograniczeń nie można usunąć podczas przeglądu dostępu. Zsynchronizuj przegląd, aby je wyczyścić.",
       "unanswered": "Odpowiedz na wszystkie pytania, aby zapisać ocenę."
     },
     "neverAsk": {
@@ -30017,22 +30071,71 @@
       "progress": "Zdecydowano {{decided}} z {{items}}, odebrano {{cut}}",
       "status": {
         "open": "Otwarty",
-        "done": "Zamknięty"
+        "done": "Zamknięty",
+        "cancelled": "Anulowany"
       },
       "see": "Zobacz",
       "openNow": "Otwórz przegląd teraz",
       "reviewTitle": "Przegląd {{period}}",
       "reviewLead": "Zachowaj to, czego agent nadal potrzebuje. Odebranie od razu usuwa dostęp.",
       "noItems": "Żaden agent nie ma dostępów.",
+      "noFilteredItems": "Żaden dostęp nie pasuje do tego filtra.",
       "items": "Dostępy do przeglądu",
       "builtin": "Wbudowane: {{scope}}",
+      "toolScope": "Narzędzie: {{tool}}",
       "cutElsewhere": "Zmienia się na stronie agenta",
+      "alreadyRevoked": "Już odebrany",
       "decision": {
         "keep": "Zachowany",
         "cut": "Odebrany"
       },
+      "level": {
+        "read": "Odczyt",
+        "write": "Zapis",
+        "admin": "Administracja",
+        "tool": "Narzędzie"
+      },
+      "scopes": {
+        "all": "Wszystkie narzędzia obszaru roboczego",
+        "connector_all": "Pełny dostęp do tego połączenia",
+        "context_read": "Czytaj wiadomości, podsumowania i kontekst kanałów",
+        "memory_write": "Zapisuj i aktualizuj własne notatki pamięci",
+        "drive_read": "Czytaj pliki i foldery w Drive",
+        "drive_write": "Twórz, edytuj i porządkuj pliki w Drive",
+        "issues_read": "Przeglądaj zadania i zgłoszenia",
+        "issues_write": "Twórz i aktualizuj zadania oraz zgłoszenia",
+        "calendar_read": "Przeglądaj wydarzenia w kalendarzu i dostępność",
+        "calendar_write": "Proponuj nowe wydarzenia w kalendarzu",
+        "skills_read": "Wczytuj i używaj włączonych umiejętności",
+        "wiki_read": "Wyszukuj i czytaj strony wiki obszaru roboczego",
+        "wiki_write": "Twórz i edytuj strony wiki obszaru roboczego",
+        "schedule_write": "Twórz przypomnienia i cykliczne rutyny",
+        "sandbox_run": "Uruchamiaj kod i skrypty na komputerze agenta",
+        "browser_use": "Przeglądaj strony w przeglądarce agenta",
+        "desktop_use": "Steruj aplikacjami na pulpicie agenta",
+        "setup_write": "Konfiguruj kanały, agentów i zaproszenia obszaru roboczego",
+        "vault_read": "Przeglądaj i używaj loginów oraz kluczy udostępnionych w Sejfie",
+        "vault_write": "Zapisuj, aktualizuj i usuwaj kontakty oraz wpisy w Sejfie",
+        "mail_read": "Czytaj e-maile w tej skrzynce",
+        "mail_write": "Wysyłaj e-maile z tej skrzynki",
+        "database_read": "Wykonuj zapytania tylko do odczytu w tej bazie danych",
+        "database_write": "Zapisuj i modyfikuj dane w tej bazie danych"
+      },
       "keep": "Zachowaj",
       "cut": "Odbierz",
+      "keepAll": "Zachowaj wszystkie ({{count}})",
+      "cutAll": "Odbierz wszystkie ({{count}})",
+      "batchDone": "Zaktualizowano {{count}} dostępów.",
+      "filterAll": "Wszystkie ({{count}})",
+      "filterPending": "Oczekujące ({{count}})",
+      "filterRevoked": "Już odebrane ({{count}})",
+      "filterAgentAll": "Wszyscy agenci",
+      "refresh": "Synchronizuj z bieżącym dostępem",
+      "refreshed": "Zsynchronizowano: dodano {{added}}, usunięto {{removed}}.",
+      "upToDate": "Wszystko aktualne.",
+      "cancel": "Anuluj przegląd",
+      "cancelConfirm": "Potwierdź anulowanie",
+      "cancelled": "Przegląd anulowany.",
       "close": "Zamknij przegląd",
       "closed": "Przegląd zamknięty."
     },
@@ -30068,97 +30171,6 @@
         "prevention": "Zapobieganie"
       },
       "save": "Zapisz"
-    }
-  },
-  "evidence": {
-    "title": "Dowody do audytu",
-    "lead": "Każdy zapis, o który prosi audytor ISO/IEC 42001, w jednym podpisanym pliku.",
-    "from": "Od",
-    "to": "Do",
-    "generate": "Utwórz pakiet",
-    "invalid": "Koniec jest przed początkiem.",
-    "tooLong": "Najwyżej {{days}} dni na pakiet.",
-    "integrity": {
-      "title": "Integralność dziennika",
-      "ok": "Sprawdzono: brak zmian w {{checked}} wierszach.",
-      "broken": "Łańcuch przerywa się w wierszu {{seq}}."
-    },
-    "controls": {
-      "title": "Mapa zabezpieczeń",
-      "lead": "Co produkt dowodzi dla każdego zabezpieczenia i co pozostaje po stronie organizacji."
-    },
-    "support": {
-      "product": "Produkt to dowodzi",
-      "shared": "Wspólnie z organizacją",
-      "organization": "Po stronie organizacji"
-    },
-    "orgDuty": "Organizacja: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Komputery w tej rozmowie",
-    "online": "połączony",
-    "offline": "niepołączony",
-    "worksOn": "Pracuje na {{name}}",
-    "linkedBadge": "z innej przestrzeni roboczej",
-    "linksTitle": "Twoje komputery w innych przestrzeniach roboczych",
-    "linksHint": "Przenieś tu komputer połączony w innej twojej przestrzeni roboczej, żeby ta widziała go i jego stan.",
-    "linksBring": "Przenieś tutaj",
-    "linksRemove": "Usuń stąd",
-    "linksFrom": "Z {{workspace}}",
-    "linksFailed": "Nie udało się zmienić. Spróbuj ponownie.",
-    "sameWorkspace": "Ten komputer jest już w tej przestrzeni roboczej."
-  },
-  "runUsage": {
-    "tab": "Według uruchomień",
-    "title": "Użycie według uruchomień",
-    "about": "Każda praca agenta z tokenami według rodzaju: nowe wejście, wyjście, odczytane z pamięci podręcznej i zapisane w niej. Limity użycia liczą tylko nowe wejście i wyjście.",
-    "sub": "Uruchomienia: {{runs}} · Tokeny: {{tokens}}",
-    "export": "Eksportuj CSV",
-    "periodLabel": "Okres",
-    "period": {
-      "today": "Dziś",
-      "last7": "Ostatnie 7 dni",
-      "month": "Ten miesiąc",
-      "lastMonth": "Poprzedni miesiąc"
-    },
-    "agentLabel": "Agent",
-    "agentAll": "Agent: wszyscy",
-    "groupLabel": "Grupuj według",
-    "group": {
-      "run": "Uruchomienie",
-      "task": "Zadanie",
-      "agent": "Agent"
-    },
-    "columns": {
-      "when": "Kiedy",
-      "runs": "Uruchomienia",
-      "input": "Nowe wejście",
-      "output": "Wyjście",
-      "cacheRead": "Odczyt z pamięci podręcznej",
-      "cacheWrite": "Zapis do pamięci podręcznej",
-      "total": "Razem",
-      "cost": "Koszt"
-    },
-    "place": {
-      "dm": "Wiadomość bezpośrednia",
-      "hidden": "Rozmowa, której nie widzisz",
-      "noTask": "Bez zadania"
-    },
-    "agents": "Agenci: {{n}}",
-    "truncated": "Pokazano {{n}} najnowszych uruchomień. Wybierz krótszy okres lub jednego agenta, aby zobaczyć resztę.",
-    "emptyTitle": "Brak uruchomień w tym okresie",
-    "empty": "Gdy agent pracuje, każde uruchomienie pojawia się tutaj z jego tokenami.",
-    "steps": {
-      "title": "Uruchomienie",
-      "calls": "Wywołania modelu: {{n}}",
-      "noCalls": "Brak wywołań modelu z tokenami.",
-      "tools": "Narzędzia: {{n}}",
-      "noTools": "Nie wywołano żadnego narzędzia.",
-      "tool": "Narzędzie",
-      "toolCalls": "Wywołania",
-      "images": "Obrazy",
-      "resultChars": "Zwrócone znaki",
-      "errors": "Nieudane: {{n}}"
     }
   },
   "agentFallback": {
@@ -30206,5 +30218,43 @@
     "errSystemMode": "Komputery w trybie jednego użytkownika nie obsługują pozycji zapasowych",
     "errDuplicate": "Ten dostawca lub plan jest już na liście tego agenta",
     "errLimit": "Można skonfigurować maksymalnie 7 zapasowych dostawców na agenta"
+  },
+  "evidence": {
+    "title": "Dowody do audytu",
+    "lead": "Każdy zapis, o który prosi audytor ISO/IEC 42001, w jednym podpisanym pliku.",
+    "from": "Od",
+    "to": "Do",
+    "generate": "Utwórz pakiet",
+    "invalid": "Koniec jest przed początkiem.",
+    "tooLong": "Najwyżej {{days}} dni na pakiet.",
+    "integrity": {
+      "title": "Integralność dziennika",
+      "ok": "Sprawdzono: brak zmian w {{checked}} wierszach.",
+      "broken": "Łańcuch przerywa się w wierszu {{seq}}."
+    },
+    "controls": {
+      "title": "Mapa zabezpieczeń",
+      "lead": "Co produkt dowodzi dla każdego zabezpieczenia i co pozostaje po stronie organizacji."
+    },
+    "support": {
+      "product": "Produkt to dowodzi",
+      "shared": "Wspólnie z organizacją",
+      "organization": "Po stronie organizacji"
+    },
+    "orgDuty": "Organizacja: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Komputery w tej rozmowie",
+    "online": "połączony",
+    "offline": "niepołączony",
+    "worksOn": "Pracuje na {{name}}",
+    "linkedBadge": "z innej przestrzeni roboczej",
+    "linksTitle": "Twoje komputery w innych przestrzeniach roboczych",
+    "linksHint": "Przenieś tu komputer połączony w innej twojej przestrzeni roboczej, żeby ta widziała go i jego stan.",
+    "linksBring": "Przenieś tutaj",
+    "linksRemove": "Usuń stąd",
+    "linksFrom": "Z {{workspace}}",
+    "linksFailed": "Nie udało się zmienić. Spróbuj ponownie.",
+    "sameWorkspace": "Ten komputer jest już w tej przestrzeni roboczej."
   }
 }

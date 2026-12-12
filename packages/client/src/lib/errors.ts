@@ -216,6 +216,7 @@ const KNOWN = {
   "aiGov.reviewClosed": "aiGov.errors.reviewClosed",
   "aiGov.reviewUndecided": "aiGov.errors.reviewUndecided",
   "aiGov.cutElsewhere": "aiGov.errors.cutElsewhere",
+  "aiGov.denyNotCuttable": "aiGov.errors.denyNotCuttable",
   "aiGov.unanswered": "aiGov.errors.unanswered",
   "guardrails.agent_pause_forbidden": "governance.errors.agentPauseForbidden",
   "guardrails.invalid": "governance.errors.invalid",

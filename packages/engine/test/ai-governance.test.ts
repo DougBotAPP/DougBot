@@ -5,12 +5,16 @@ import {
   aiInventory,
   aiSystemCard,
   CONNECTOR_ALL,
+  cancelAccessReview,
   closeAccessReview,
   createAiIncident,
   decideAccessReviewItem,
+  decideAccessReviewItems,
+  ensureRightHand,
   ForbiddenError,
   fileTwinLoopIncident,
   getAccessReview,
+  getAgentAccess,
   grantScopes,
   humanOversight,
   IMPACT_QUESTION_IDS,
@@ -19,9 +23,11 @@ import {
   listAiIncidents,
   openAccessReview,
   providerDataFlows,
+  refreshAccessReview,
   saveImpactAssessment,
   scoreImpactAssessment,
   setAccessReviewCadence,
+  setAgentAccess,
   setWorkspaceApprovalsLevel,
   updateAgent,
   updateAiIncident,
@@ -271,6 +277,218 @@ describe("access reviews", () => {
     await aiGovernanceTick(deps(), new Date("2027-02-01T12:00:00Z"));
     expect(await listAccessReviews(f.db, f.owner.id, f.org.id)).toHaveLength(1);
     await expect(setAccessReviewCadence(f.db, f.owner.id, f.org.id, 5)).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test("excludes deny:* rows and denied tool:* allows, and guards legacy deny:* items from cut", async () => {
+    f = await setup();
+    await grantScopes(
+      f.db,
+      f.org.id,
+      f.agent.id,
+      [
+        { connectionId: null, scope: "deny:vault_list" },
+        { connectionId: null, scope: "deny:run_code" },
+        { connectionId: null, scope: "tool:run_code" },
+        { connectionId: null, scope: "tool:read_artifact" },
+      ],
+      f.owner.id,
+    );
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    const detail = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const scopes = detail.items.filter((i) => i.agentId === f.agent.id).map((i) => i.scope);
+    expect(scopes.some((s) => s.startsWith("deny:"))).toBe(false);
+    expect(scopes).not.toContain("tool:run_code");
+    expect(scopes).toContain("tool:read_artifact");
+    // vault:read has only vault_list, which is denied: must not appear as active.
+    expect(scopes).not.toContain("vault:read");
+
+    // Simulate a legacy open review containing a raw `deny:vault_list` row: cut must NEVER delete the restriction.
+    const [legacyDeny] = await f.db
+      .insert(schema.accessReviewItems)
+      .values({
+        reviewId: review.id,
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        connectionId: null,
+        scope: "deny:vault_list",
+      })
+      .returning();
+    if (!legacyDeny) throw new Error("legacy insert failed");
+    const withLegacy = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const legacyView = withLegacy.items.find((i) => i.id === legacyDeny.id);
+    expect(legacyView).toMatchObject({ cuttable: false, currentlyGranted: false });
+    await expect(decideAccessReviewItem(f.db, f.owner.id, f.org.id, legacyDeny.id, "cut")).rejects.toMatchObject({
+      code: "aiGov.denyNotCuttable",
+    });
+    await expect(
+      decideAccessReviewItems(f.db, f.owner.id, f.org.id, review.id, { itemIds: [legacyDeny.id], decision: "cut" }),
+    ).rejects.toMatchObject({ code: "aiGov.denyNotCuttable" });
+    // The restriction row is still intact in agent_scopes.
+    expect((await listAgentScopes(f.db, f.org.id, f.agent.id)).some((g) => g.scope === "deny:vault_list")).toBe(true);
+  });
+
+  test("right-hand fully denied vault scopes never persist phantom rows and stay out of reviews", async () => {
+    f = await setup();
+    const dougId =
+      (await ensureRightHand(f.db, f.org.id)) ??
+      (
+        await f.db
+          .select({ id: schema.agents.id })
+          .from(schema.agents)
+          .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, "right_hand")))
+      )[0]?.id ??
+      "";
+    expect(dougId).toBeTruthy();
+
+    // Save with vault:read + vault:write alongside denials of all their tools (as an unrelated cell save might send).
+    const tree = await getAgentAccess(f.db, f.owner.id, f.org.id, dougId);
+    await setAgentAccess(f.db, f.owner.id, f.org.id, dougId, {
+      all: tree.all,
+      connectors: {},
+      scopes: tree.builtins
+        .filter((b) => b.scope !== "" && b.state === "granted")
+        .map((b) => ({ connectionId: null, scope: b.scope })),
+      tools: {
+        allow: [],
+        deny: [
+          { connectionId: null, name: "vault_list" },
+          { connectionId: null, name: "vault_save" },
+          { connectionId: null, name: "vault_delete" },
+        ],
+      },
+    });
+    const persisted = (await listAgentScopes(f.db, f.org.id, dougId)).map((g) => g.scope);
+    expect(persisted).not.toContain("vault:read");
+    expect(persisted).not.toContain("vault:write");
+    expect(persisted).toEqual(expect.arrayContaining(["deny:vault_list", "deny:vault_save", "deny:vault_delete"]));
+
+    // Even if legacy phantom vault:read / vault:write rows exist alongside denials, openAccessReview excludes them.
+    await grantScopes(
+      f.db,
+      f.org.id,
+      dougId,
+      [
+        { connectionId: null, scope: "vault:read" },
+        { connectionId: null, scope: "vault:write" },
+      ],
+      f.owner.id,
+    );
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    const detail = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const dougItems = detail.items.filter((i) => i.agentId === dougId);
+    expect(dougItems.map((i) => i.scope)).not.toContain("vault:read");
+    expect(dougItems.map((i) => i.scope)).not.toContain("vault:write");
+    expect(dougItems.some((i) => i.scope === "sandbox:run" && i.currentlyGranted && !i.cuttable)).toBe(true);
+
+    // Legacy review item for Doug's phantom vault:read can be cleanly acknowledged as cut without touching deny:vault_list.
+    const [phantomItem] = await f.db
+      .insert(schema.accessReviewItems)
+      .values({ reviewId: review.id, orgId: f.org.id, agentId: dougId, connectionId: null, scope: "vault:read" })
+      .returning();
+    if (!phantomItem) throw new Error("phantom insert failed");
+    const withPhantom = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(withPhantom.items.find((i) => i.id === phantomItem.id)).toMatchObject({
+      currentlyGranted: false,
+      cuttable: true,
+    });
+    const cutRes = await decideAccessReviewItem(f.db, f.owner.id, f.org.id, phantomItem.id, "cut");
+    expect(cutRes).toMatchObject({ decision: "cut", currentlyGranted: false });
+    const afterScopes = (await listAgentScopes(f.db, f.org.id, dougId)).map((g) => g.scope);
+    expect(afterScopes).not.toContain("vault:read");
+    expect(afterScopes).toContain("deny:vault_list");
+  });
+
+  test("live currentlyGranted diff, refresh/sync, batch decide, and cancel + reopen lifecycle", async () => {
+    f = await setup();
+    const stripe = await connect("stripe");
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    const before = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const stripeItem = before.items.find((i) => i.connectionId === stripe.id);
+    const driveRead = before.items.find((i) => i.agentId === f.agent.id && i.scope === "drive:read");
+    expect(stripeItem?.currentlyGranted).toBe(true);
+    expect(driveRead?.currentlyGranted).toBe(true);
+
+    // Decide drive:read as keep, then revoke BOTH drive:read and stripe outside the review, add github, and inject a legacy deny item.
+    await decideAccessReviewItem(f.db, f.owner.id, f.org.id, driveRead?.id ?? "", "keep");
+    await f.db
+      .delete(schema.agentScopes)
+      .where(and(eq(schema.agentScopes.orgId, f.org.id), eq(schema.agentScopes.connectionId, stripe.id)));
+    await f.db
+      .delete(schema.agentScopes)
+      .where(
+        and(
+          eq(schema.agentScopes.orgId, f.org.id),
+          eq(schema.agentScopes.agentId, f.agent.id),
+          eq(schema.agentScopes.scope, "drive:read"),
+        ),
+      );
+    const github = await connect("github");
+    await f.db.insert(schema.accessReviewItems).values({
+      reviewId: review.id,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      connectionId: null,
+      scope: "deny:run_code",
+    });
+
+    // Live diff reports currentlyGranted: false for revoked scopes before refresh.
+    const live = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(live.items.find((i) => i.id === stripeItem?.id)?.currentlyGranted).toBe(false);
+    expect(live.items.find((i) => i.id === driveRead?.id)?.currentlyGranted).toBe(false);
+
+    // Refresh removes undecided revoked stripe + legacy deny item, keeps decided drive:read, adds new github grant.
+    const refreshed = await refreshAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(refreshed.added).toBe(1);
+    expect(refreshed.removed).toBe(2);
+    expect(refreshed.items.some((i) => i.id === stripeItem?.id)).toBe(false);
+    expect(refreshed.items.some((i) => i.scope === "deny:run_code")).toBe(false);
+    expect(refreshed.items.find((i) => i.id === driveRead?.id)).toMatchObject({
+      decision: "keep",
+      currentlyGranted: false,
+    });
+    const githubItem = refreshed.items.find((i) => i.connectionId === github.id);
+    expect(githubItem).toMatchObject({ decision: null, currentlyGranted: true });
+
+    // Batch decide cuts multiple items atomically under one audit operation.
+    const batchTargetIds = refreshed.items
+      .filter((i) => i.agentId === f.agent.id && i.decision === null && i.cuttable)
+      .slice(0, 3)
+      .map((i) => i.id);
+    expect(batchTargetIds.length).toBeGreaterThanOrEqual(2);
+    const batch = await decideAccessReviewItems(f.db, f.owner.id, f.org.id, review.id, {
+      itemIds: batchTargetIds,
+      decision: "cut",
+    });
+    expect(batch.decided).toBe(batchTargetIds.length);
+    for (const id of batchTargetIds) {
+      expect(batch.items.find((i) => i.id === id)).toMatchObject({ decision: "cut", currentlyGranted: false });
+    }
+    const batchAudits = await f.db
+      .select({ operationId: schema.auditLog.operationId, action: schema.auditLog.action })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "access_review.decided"));
+    const opIds = new Set(batchAudits.filter((a) => a.operationId !== null).map((a) => a.operationId));
+    expect(opIds.size).toBe(1);
+
+    // Cancel discards the open review, audits cancellation, and allows opening a fresh review right away.
+    const cancelled = await cancelAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(cancelled.status).toBe("cancelled");
+    expect(cancelled.closedBy).toBe(f.owner.id);
+    await expect(refreshAccessReview(f.db, f.owner.id, f.org.id, review.id)).rejects.toMatchObject({
+      code: "aiGov.reviewClosed",
+    });
+    await expect(cancelAccessReview(f.db, f.owner.id, f.org.id, review.id)).rejects.toMatchObject({
+      code: "aiGov.reviewClosed",
+    });
+    const [cancelAudit] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "access_review.cancelled"));
+    expect(cancelAudit?.targetId).toBe(review.id);
+
+    const reopened = await openAccessReview(deps(), f.owner.id, f.org.id);
+    expect(reopened.status).toBe("open");
+    expect(reopened.id).not.toBe(review.id);
   });
 });
 

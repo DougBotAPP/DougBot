@@ -22037,6 +22037,59 @@
       "workLocked": "Solo chi gestisce questo spazio di lavoro può passarlo a team."
     }
   },
+  "runUsage": {
+    "tab": "Per esecuzione",
+    "title": "Utilizzo per esecuzione",
+    "about": "Ogni lavoro di un agente, con i token per tipo: input nuovo, output, letti dalla cache e scritti nella cache. I limiti di utilizzo contano solo input nuovo e output.",
+    "sub": "Esecuzioni: {{runs}} · Token: {{tokens}}",
+    "export": "Esporta CSV",
+    "periodLabel": "Periodo",
+    "period": {
+      "today": "Oggi",
+      "last7": "Ultimi 7 giorni",
+      "month": "Questo mese",
+      "lastMonth": "Mese scorso"
+    },
+    "agentLabel": "Agente",
+    "agentAll": "Agente: tutti",
+    "groupLabel": "Raggruppa per",
+    "group": {
+      "run": "Esecuzione",
+      "task": "Attività",
+      "agent": "Agente"
+    },
+    "columns": {
+      "when": "Quando",
+      "runs": "Esecuzioni",
+      "input": "Input nuovo",
+      "output": "Output",
+      "cacheRead": "Cache letta",
+      "cacheWrite": "Cache scritta",
+      "total": "Totale",
+      "cost": "Costo"
+    },
+    "place": {
+      "dm": "Messaggio diretto",
+      "hidden": "Una conversazione che non vedi",
+      "noTask": "Senza attività"
+    },
+    "agents": "Agenti: {{n}}",
+    "truncated": "Sono mostrate le {{n}} esecuzioni più recenti. Scegli un periodo più breve o un agente per vedere il resto.",
+    "emptyTitle": "Nessuna esecuzione in questo periodo",
+    "empty": "Quando un agente lavora, ogni esecuzione appare qui con i suoi token.",
+    "steps": {
+      "title": "Esecuzione",
+      "calls": "Chiamate al modello: {{n}}",
+      "noCalls": "Nessuna chiamata al modello con token.",
+      "tools": "Strumenti: {{n}}",
+      "noTools": "Nessuno strumento chiamato.",
+      "tool": "Strumento",
+      "toolCalls": "Chiamate",
+      "images": "Immagini",
+      "resultChars": "Caratteri restituiti",
+      "errors": "Non riuscite: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Riepilogo",
@@ -29188,6 +29241,7 @@
       "reviewClosed": "Questa revisione è già chiusa.",
       "reviewUndecided": "Tieni o togli ogni accesso prima di chiudere la revisione.",
       "cutElsewhere": "Questo accesso si cambia nella pagina dell’agente.",
+      "denyNotCuttable": "Le restrizioni non possono essere rimosse in una revisione. Sincronizza la revisione per ripulirle.",
       "unanswered": "Rispondi a tutte le domande per salvare la valutazione."
     },
     "neverAsk": {
@@ -29314,22 +29368,71 @@
       "progress": "{{decided}} su {{items}} decisi, {{cut}} tolti",
       "status": {
         "open": "Aperta",
-        "done": "Chiusa"
+        "done": "Chiusa",
+        "cancelled": "Annullata"
       },
       "see": "Vedi",
       "openNow": "Apri una revisione ora",
       "reviewTitle": "Revisione {{period}}",
       "reviewLead": "Tieni ciò che serve ancora all’agente. Togliere rimuove l’accesso subito.",
       "noItems": "Nessun agente ha accessi.",
+      "noFilteredItems": "Nessun accesso corrisponde a questo filtro.",
       "items": "Accessi da rivedere",
       "builtin": "Integrato: {{scope}}",
+      "toolScope": "Strumento: {{tool}}",
       "cutElsewhere": "Si cambia nella pagina dell’agente",
+      "alreadyRevoked": "Già revocato",
       "decision": {
         "keep": "Tenuto",
         "cut": "Tolto"
       },
+      "level": {
+        "read": "Lettura",
+        "write": "Scrittura",
+        "admin": "Amministrazione",
+        "tool": "Strumento"
+      },
+      "scopes": {
+        "all": "Tutti gli strumenti dello spazio di lavoro",
+        "connector_all": "Accesso completo a questa connessione",
+        "context_read": "Leggere messaggi, riassunti e contesto dei canali",
+        "memory_write": "Salvare e aggiornare le proprie note di memoria",
+        "drive_read": "Leggere file e cartelle in Drive",
+        "drive_write": "Creare, modificare e organizzare file in Drive",
+        "issues_read": "Visualizzare attività e segnalazioni",
+        "issues_write": "Creare e aggiornare attività e segnalazioni",
+        "calendar_read": "Visualizzare eventi e disponibilità in calendario",
+        "calendar_write": "Proporre nuovi eventi in calendario",
+        "skills_read": "Caricare e usare le skill abilitate",
+        "wiki_read": "Cercare e leggere pagine della wiki",
+        "wiki_write": "Creare e modificare pagine della wiki",
+        "schedule_write": "Creare promemoria e routine ricorrenti",
+        "sandbox_run": "Eseguire codice e script sul computer dell'agente",
+        "browser_use": "Navigare siti web nel browser dell'agente",
+        "desktop_use": "Controllare applicazioni sul desktop dell'agente",
+        "setup_write": "Configurare canali, agenti e inviti dello spazio",
+        "vault_read": "Vedere e usare credenziali e chiavi condivise nel Caveau",
+        "vault_write": "Salvare, modificare e rimuovere contatti ed elementi nel Caveau",
+        "mail_read": "Leggere e-mail in questa casella",
+        "mail_write": "Inviare e-mail da questa casella",
+        "database_read": "Eseguire query di sola lettura su questo database",
+        "database_write": "Scrivere e modificare dati in questo database"
+      },
       "keep": "Tieni",
       "cut": "Togli",
+      "keepAll": "Mantieni tutti ({{count}})",
+      "cutAll": "Rimuovi tutti ({{count}})",
+      "batchDone": "Aggiornati {{count}} accessi.",
+      "filterAll": "Tutti ({{count}})",
+      "filterPending": "In attesa ({{count}})",
+      "filterRevoked": "Già revocati ({{count}})",
+      "filterAgentAll": "Tutti gli agenti",
+      "refresh": "Sincronizza accessi",
+      "refreshed": "Sincronizzato: {{added}} aggiunti, {{removed}} rimossi.",
+      "upToDate": "Già aggiornato.",
+      "cancel": "Annulla revisione",
+      "cancelConfirm": "Conferma annullamento",
+      "cancelled": "Revisione annullata.",
       "close": "Chiudi revisione",
       "closed": "Revisione chiusa."
     },
@@ -29365,97 +29468,6 @@
         "prevention": "Prevenzione"
       },
       "save": "Salva"
-    }
-  },
-  "evidence": {
-    "title": "Evidenze per un audit",
-    "lead": "Ogni registrazione che un auditor ISO/IEC 42001 chiede, in un file firmato.",
-    "from": "Dal",
-    "to": "Al",
-    "generate": "Genera pacchetto",
-    "invalid": "La fine viene prima dell'inizio.",
-    "tooLong": "Al massimo {{days}} giorni per pacchetto.",
-    "integrity": {
-      "title": "Integrità del registro",
-      "ok": "Verificato: nessuna modifica in {{checked}} righe.",
-      "broken": "La catena si rompe alla riga {{seq}}."
-    },
-    "controls": {
-      "title": "Mappa dei controlli",
-      "lead": "Cosa il prodotto dimostra per ogni controllo, e cosa resta all'organizzazione."
-    },
-    "support": {
-      "product": "Il prodotto lo dimostra",
-      "shared": "Condiviso con l'organizzazione",
-      "organization": "Dell'organizzazione"
-    },
-    "orgDuty": "Organizzazione: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Computer in questa conversazione",
-    "online": "attivo",
-    "offline": "non attivo",
-    "worksOn": "Lavora su {{name}}",
-    "linkedBadge": "da un altro spazio di lavoro",
-    "linksTitle": "I tuoi computer in altri spazi di lavoro",
-    "linksHint": "Porta qui un computer che hai collegato in un altro tuo spazio di lavoro, così questo lo vede insieme al suo stato.",
-    "linksBring": "Porta qui",
-    "linksRemove": "Togli da qui",
-    "linksFrom": "Da {{workspace}}",
-    "linksFailed": "Non è stato possibile cambiarlo. Riprova.",
-    "sameWorkspace": "Questo computer è già in questo spazio di lavoro."
-  },
-  "runUsage": {
-    "tab": "Per esecuzione",
-    "title": "Utilizzo per esecuzione",
-    "about": "Ogni lavoro di un agente, con i token per tipo: input nuovo, output, letti dalla cache e scritti nella cache. I limiti di utilizzo contano solo input nuovo e output.",
-    "sub": "Esecuzioni: {{runs}} · Token: {{tokens}}",
-    "export": "Esporta CSV",
-    "periodLabel": "Periodo",
-    "period": {
-      "today": "Oggi",
-      "last7": "Ultimi 7 giorni",
-      "month": "Questo mese",
-      "lastMonth": "Mese scorso"
-    },
-    "agentLabel": "Agente",
-    "agentAll": "Agente: tutti",
-    "groupLabel": "Raggruppa per",
-    "group": {
-      "run": "Esecuzione",
-      "task": "Attività",
-      "agent": "Agente"
-    },
-    "columns": {
-      "when": "Quando",
-      "runs": "Esecuzioni",
-      "input": "Input nuovo",
-      "output": "Output",
-      "cacheRead": "Cache letta",
-      "cacheWrite": "Cache scritta",
-      "total": "Totale",
-      "cost": "Costo"
-    },
-    "place": {
-      "dm": "Messaggio diretto",
-      "hidden": "Una conversazione che non vedi",
-      "noTask": "Senza attività"
-    },
-    "agents": "Agenti: {{n}}",
-    "truncated": "Sono mostrate le {{n}} esecuzioni più recenti. Scegli un periodo più breve o un agente per vedere il resto.",
-    "emptyTitle": "Nessuna esecuzione in questo periodo",
-    "empty": "Quando un agente lavora, ogni esecuzione appare qui con i suoi token.",
-    "steps": {
-      "title": "Esecuzione",
-      "calls": "Chiamate al modello: {{n}}",
-      "noCalls": "Nessuna chiamata al modello con token.",
-      "tools": "Strumenti: {{n}}",
-      "noTools": "Nessuno strumento chiamato.",
-      "tool": "Strumento",
-      "toolCalls": "Chiamate",
-      "images": "Immagini",
-      "resultChars": "Caratteri restituiti",
-      "errors": "Non riuscite: {{n}}"
     }
   },
   "agentFallback": {
@@ -29503,5 +29515,43 @@
     "errSystemMode": "I computer in modalità utente singolo non supportano gli slot di fallback",
     "errDuplicate": "Questo provider o piano è già nell'ordine di questo agente",
     "errLimit": "È possibile configurare al massimo 7 riserve per agente"
+  },
+  "evidence": {
+    "title": "Evidenze per un audit",
+    "lead": "Ogni registrazione che un auditor ISO/IEC 42001 chiede, in un file firmato.",
+    "from": "Dal",
+    "to": "Al",
+    "generate": "Genera pacchetto",
+    "invalid": "La fine viene prima dell'inizio.",
+    "tooLong": "Al massimo {{days}} giorni per pacchetto.",
+    "integrity": {
+      "title": "Integrità del registro",
+      "ok": "Verificato: nessuna modifica in {{checked}} righe.",
+      "broken": "La catena si rompe alla riga {{seq}}."
+    },
+    "controls": {
+      "title": "Mappa dei controlli",
+      "lead": "Cosa il prodotto dimostra per ogni controllo, e cosa resta all'organizzazione."
+    },
+    "support": {
+      "product": "Il prodotto lo dimostra",
+      "shared": "Condiviso con l'organizzazione",
+      "organization": "Dell'organizzazione"
+    },
+    "orgDuty": "Organizzazione: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computer in questa conversazione",
+    "online": "attivo",
+    "offline": "non attivo",
+    "worksOn": "Lavora su {{name}}",
+    "linkedBadge": "da un altro spazio di lavoro",
+    "linksTitle": "I tuoi computer in altri spazi di lavoro",
+    "linksHint": "Porta qui un computer che hai collegato in un altro tuo spazio di lavoro, così questo lo vede insieme al suo stato.",
+    "linksBring": "Porta qui",
+    "linksRemove": "Togli da qui",
+    "linksFrom": "Da {{workspace}}",
+    "linksFailed": "Non è stato possibile cambiarlo. Riprova.",
+    "sameWorkspace": "Questo computer è già in questo spazio di lavoro."
   }
 }

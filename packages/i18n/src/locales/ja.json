@@ -20725,6 +20725,59 @@
       "workLocked": "チームに切り替えられるのは、このワークスペースを管理する人だけです。"
     }
   },
+  "runUsage": {
+    "tab": "実行ごと",
+    "title": "実行ごとの使用量",
+    "about": "エージェントの作業ごとに、種類別のトークンを表示します: 新しい入力、出力、キャッシュからの読み取り、キャッシュへの書き込み。使用上限が数えるのは新しい入力と出力だけです。",
+    "sub": "実行: {{runs}} · トークン: {{tokens}}",
+    "export": "CSVを書き出す",
+    "periodLabel": "期間",
+    "period": {
+      "today": "今日",
+      "last7": "過去7日間",
+      "month": "今月",
+      "lastMonth": "先月"
+    },
+    "agentLabel": "エージェント",
+    "agentAll": "エージェント: すべて",
+    "groupLabel": "グループ化",
+    "group": {
+      "run": "実行",
+      "task": "タスク",
+      "agent": "エージェント"
+    },
+    "columns": {
+      "when": "日時",
+      "runs": "実行数",
+      "input": "新しい入力",
+      "output": "出力",
+      "cacheRead": "キャッシュ読み取り",
+      "cacheWrite": "キャッシュ書き込み",
+      "total": "合計",
+      "cost": "費用"
+    },
+    "place": {
+      "dm": "ダイレクトメッセージ",
+      "hidden": "あなたが見られない会話",
+      "noTask": "タスクなし"
+    },
+    "agents": "エージェント: {{n}}",
+    "truncated": "最新の{{n}}件の実行を表示しています。残りを見るには、期間を短くするかエージェントを1つ選んでください。",
+    "emptyTitle": "この期間の実行はありません",
+    "empty": "エージェントが作業すると、実行ごとにトークンとともにここに表示されます。",
+    "steps": {
+      "title": "実行",
+      "calls": "モデル呼び出し: {{n}}",
+      "noCalls": "トークンのあるモデル呼び出しはありません。",
+      "tools": "ツール: {{n}}",
+      "noTools": "呼び出したツールはありません。",
+      "tool": "ツール",
+      "toolCalls": "呼び出し",
+      "images": "画像",
+      "resultChars": "返った文字数",
+      "errors": "失敗: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "概要",
@@ -27569,6 +27622,7 @@
       "reviewClosed": "この見直しはすでに完了しています。",
       "reviewUndecided": "見直しを完了する前に、すべてのアクセスを残すか外すか決めてください。",
       "cutElsewhere": "このアクセスはエージェントのページで変更します。",
+      "denyNotCuttable": "制限はアクセスレビューで削除できません。レビューを同期して整理してください。",
       "unanswered": "評価を保存するには、すべての質問に答えてください。"
     },
     "neverAsk": {
@@ -27695,22 +27749,71 @@
       "progress": "{{items}}件中{{decided}}件決定、{{cut}}件外しました",
       "status": {
         "open": "進行中",
-        "done": "完了"
+        "done": "完了",
+        "cancelled": "キャンセル済み"
       },
       "see": "表示",
       "openNow": "今すぐ見直しを開く",
       "reviewTitle": "見直し {{period}}",
       "reviewLead": "エージェントにまだ必要なものは残してください。外すとすぐにアクセスがなくなります。",
       "noItems": "アクセスを持つエージェントはいません。",
+      "noFilteredItems": "このフィルターに一致するアクセス権はありません。",
       "items": "見直すアクセス",
       "builtin": "組み込み: {{scope}}",
+      "toolScope": "ツール: {{tool}}",
       "cutElsewhere": "エージェントのページで変更",
+      "alreadyRevoked": "取り消し済み",
       "decision": {
         "keep": "残した",
         "cut": "外した"
       },
+      "level": {
+        "read": "読み取り",
+        "write": "書き込み",
+        "admin": "管理",
+        "tool": "ツール"
+      },
+      "scopes": {
+        "all": "ワークスペースの全ツール",
+        "connector_all": "この接続へのフルアクセス",
+        "context_read": "チャンネルのメッセージ・要約・文脈を読み取る",
+        "memory_write": "自身のメモリノートを保存・更新する",
+        "drive_read": "Driveのファイルとフォルダを読み取る",
+        "drive_write": "Driveのファイルを作成・編集・整理する",
+        "issues_read": "タスクと課題を閲覧する",
+        "issues_write": "タスクと課題を作成・更新する",
+        "calendar_read": "カレンダーの予定と空き時間を閲覧する",
+        "calendar_write": "新しいカレンダー予定を提案する",
+        "skills_read": "有効なスキルを読み込んで使う",
+        "wiki_read": "ワークスペースのWikiページを検索・閲覧する",
+        "wiki_write": "ワークスペースのWikiページを作成・編集する",
+        "schedule_write": "リマインダーと定期ルーティンを作成する",
+        "sandbox_run": "エージェントのコンピューターでコードやスクリプトを実行する",
+        "browser_use": "エージェントのブラウザーでウェブサイトを閲覧する",
+        "desktop_use": "エージェントのデスクトップ上のアプリを操作する",
+        "setup_write": "チャンネル・エージェント・招待を設定する",
+        "vault_read": "保管庫で共有されたログインやキーを閲覧・使用する",
+        "vault_write": "保管庫の連絡先や項目を保存・更新・削除する",
+        "mail_read": "このメールボックスのメールを読む",
+        "mail_write": "このメールボックスからメールを送信する",
+        "database_read": "このデータベースで読み取り専用クエリを実行する",
+        "database_write": "このデータベースにデータを書き込み・変更する"
+      },
       "keep": "残す",
       "cut": "外す",
+      "keepAll": "すべて維持 ({{count}})",
+      "cutAll": "すべて削除 ({{count}})",
+      "batchDone": "{{count}}件のアクセス権を更新しました。",
+      "filterAll": "すべて ({{count}})",
+      "filterPending": "未決定 ({{count}})",
+      "filterRevoked": "取り消し済み ({{count}})",
+      "filterAgentAll": "すべてのエージェント",
+      "refresh": "現在のアクセス権と同期",
+      "refreshed": "同期しました: {{added}}件追加、{{removed}}件削除。",
+      "upToDate": "すでに最新です。",
+      "cancel": "レビューをキャンセル",
+      "cancelConfirm": "キャンセルを確定",
+      "cancelled": "レビューをキャンセルしました。",
       "close": "見直しを完了",
       "closed": "見直しを完了しました。"
     },
@@ -27746,97 +27849,6 @@
         "prevention": "再発防止"
       },
       "save": "保存"
-    }
-  },
-  "evidence": {
-    "title": "監査のための証跡",
-    "lead": "ISO/IEC 42001 の監査人が求める記録を、署名付きの1つのファイルで。",
-    "from": "開始",
-    "to": "終了",
-    "generate": "パッケージを作成",
-    "invalid": "終了日が開始日より前です。",
-    "tooLong": "1つのパッケージは最大 {{days}} 日です。",
-    "integrity": {
-      "title": "記録の完全性",
-      "ok": "検証済み: {{checked}} 行に変更はありません。",
-      "broken": "チェーンは {{seq}} 行目で途切れています。"
-    },
-    "controls": {
-      "title": "管理策マップ",
-      "lead": "各管理策について製品が示せることと、組織に残ること。"
-    },
-    "support": {
-      "product": "製品が証跡を示す",
-      "shared": "組織と分担",
-      "organization": "組織の責任"
-    },
-    "orgDuty": "組織: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "この会話のコンピューター",
-    "online": "オンライン",
-    "offline": "オフライン",
-    "worksOn": "{{name}} で作業",
-    "linkedBadge": "別のワークスペースから",
-    "linksTitle": "ほかのワークスペースにあるあなたのコンピューター",
-    "linksHint": "ほかのワークスペースで接続したコンピューターを持ってくると、このワークスペースでもその状態が見えます。",
-    "linksBring": "ここに持ってくる",
-    "linksRemove": "ここから外す",
-    "linksFrom": "{{workspace}} から",
-    "linksFailed": "変更できませんでした。もう一度お試しください。",
-    "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
-  },
-  "runUsage": {
-    "tab": "実行ごと",
-    "title": "実行ごとの使用量",
-    "about": "エージェントの作業ごとに、種類別のトークンを表示します: 新しい入力、出力、キャッシュからの読み取り、キャッシュへの書き込み。使用上限が数えるのは新しい入力と出力だけです。",
-    "sub": "実行: {{runs}} · トークン: {{tokens}}",
-    "export": "CSVを書き出す",
-    "periodLabel": "期間",
-    "period": {
-      "today": "今日",
-      "last7": "過去7日間",
-      "month": "今月",
-      "lastMonth": "先月"
-    },
-    "agentLabel": "エージェント",
-    "agentAll": "エージェント: すべて",
-    "groupLabel": "グループ化",
-    "group": {
-      "run": "実行",
-      "task": "タスク",
-      "agent": "エージェント"
-    },
-    "columns": {
-      "when": "日時",
-      "runs": "実行数",
-      "input": "新しい入力",
-      "output": "出力",
-      "cacheRead": "キャッシュ読み取り",
-      "cacheWrite": "キャッシュ書き込み",
-      "total": "合計",
-      "cost": "費用"
-    },
-    "place": {
-      "dm": "ダイレクトメッセージ",
-      "hidden": "あなたが見られない会話",
-      "noTask": "タスクなし"
-    },
-    "agents": "エージェント: {{n}}",
-    "truncated": "最新の{{n}}件の実行を表示しています。残りを見るには、期間を短くするかエージェントを1つ選んでください。",
-    "emptyTitle": "この期間の実行はありません",
-    "empty": "エージェントが作業すると、実行ごとにトークンとともにここに表示されます。",
-    "steps": {
-      "title": "実行",
-      "calls": "モデル呼び出し: {{n}}",
-      "noCalls": "トークンのあるモデル呼び出しはありません。",
-      "tools": "ツール: {{n}}",
-      "noTools": "呼び出したツールはありません。",
-      "tool": "ツール",
-      "toolCalls": "呼び出し",
-      "images": "画像",
-      "resultChars": "返った文字数",
-      "errors": "失敗: {{n}}"
     }
   },
   "agentFallback": {
@@ -27884,5 +27896,43 @@
     "errSystemMode": "単一ユーザーモードのコンピュータはフォールバックに使えません",
     "errDuplicate": "そのプロバイダーまたはプランは既に順番に入っています",
     "errLimit": "エージェントごとに最大7件の予備を設定できます"
+  },
+  "evidence": {
+    "title": "監査のための証跡",
+    "lead": "ISO/IEC 42001 の監査人が求める記録を、署名付きの1つのファイルで。",
+    "from": "開始",
+    "to": "終了",
+    "generate": "パッケージを作成",
+    "invalid": "終了日が開始日より前です。",
+    "tooLong": "1つのパッケージは最大 {{days}} 日です。",
+    "integrity": {
+      "title": "記録の完全性",
+      "ok": "検証済み: {{checked}} 行に変更はありません。",
+      "broken": "チェーンは {{seq}} 行目で途切れています。"
+    },
+    "controls": {
+      "title": "管理策マップ",
+      "lead": "各管理策について製品が示せることと、組織に残ること。"
+    },
+    "support": {
+      "product": "製品が証跡を示す",
+      "shared": "組織と分担",
+      "organization": "組織の責任"
+    },
+    "orgDuty": "組織: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "この会話のコンピューター",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "worksOn": "{{name}} で作業",
+    "linkedBadge": "別のワークスペースから",
+    "linksTitle": "ほかのワークスペースにあるあなたのコンピューター",
+    "linksHint": "ほかのワークスペースで接続したコンピューターを持ってくると、このワークスペースでもその状態が見えます。",
+    "linksBring": "ここに持ってくる",
+    "linksRemove": "ここから外す",
+    "linksFrom": "{{workspace}} から",
+    "linksFailed": "変更できませんでした。もう一度お試しください。",
+    "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
   }
 }

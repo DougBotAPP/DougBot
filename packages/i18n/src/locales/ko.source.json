@@ -52015,6 +52015,129 @@
   "personalMode.invite.workLocked": {
     "value": "Only whoever manages this workspace can switch it to a team's."
   },
+  "runUsage.tab": {
+    "value": "By run"
+  },
+  "runUsage.title": {
+    "value": "Usage by run"
+  },
+  "runUsage.about": {
+    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
+  },
+  "runUsage.sub": {
+    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
+  },
+  "runUsage.export": {
+    "value": "Export CSV"
+  },
+  "runUsage.periodLabel": {
+    "value": "Period"
+  },
+  "runUsage.period.today": {
+    "value": "Today"
+  },
+  "runUsage.period.last7": {
+    "value": "Last 7 days"
+  },
+  "runUsage.period.month": {
+    "value": "This month"
+  },
+  "runUsage.period.lastMonth": {
+    "value": "Last month"
+  },
+  "runUsage.agentLabel": {
+    "value": "Agent"
+  },
+  "runUsage.agentAll": {
+    "value": "Agent: all"
+  },
+  "runUsage.groupLabel": {
+    "value": "Group by"
+  },
+  "runUsage.group.run": {
+    "value": "Run"
+  },
+  "runUsage.group.task": {
+    "value": "Task"
+  },
+  "runUsage.group.agent": {
+    "value": "Agent"
+  },
+  "runUsage.columns.when": {
+    "value": "When"
+  },
+  "runUsage.columns.runs": {
+    "value": "Runs"
+  },
+  "runUsage.columns.input": {
+    "value": "New input"
+  },
+  "runUsage.columns.output": {
+    "value": "Output"
+  },
+  "runUsage.columns.cacheRead": {
+    "value": "Cache read"
+  },
+  "runUsage.columns.cacheWrite": {
+    "value": "Cache written"
+  },
+  "runUsage.columns.total": {
+    "value": "Total"
+  },
+  "runUsage.columns.cost": {
+    "value": "Cost"
+  },
+  "runUsage.place.dm": {
+    "value": "Direct message"
+  },
+  "runUsage.place.hidden": {
+    "value": "A conversation you don't see"
+  },
+  "runUsage.place.noTask": {
+    "value": "No task"
+  },
+  "runUsage.agents": {
+    "value": "Agents: {{n}}"
+  },
+  "runUsage.truncated": {
+    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
+  },
+  "runUsage.emptyTitle": {
+    "value": "No runs in this period"
+  },
+  "runUsage.empty": {
+    "value": "When an agent works, each run shows here with its tokens."
+  },
+  "runUsage.steps.title": {
+    "value": "Run"
+  },
+  "runUsage.steps.calls": {
+    "value": "Model calls: {{n}}"
+  },
+  "runUsage.steps.noCalls": {
+    "value": "No model call with tokens."
+  },
+  "runUsage.steps.tools": {
+    "value": "Tools: {{n}}"
+  },
+  "runUsage.steps.noTools": {
+    "value": "No tool called."
+  },
+  "runUsage.steps.tool": {
+    "value": "Tool"
+  },
+  "runUsage.steps.toolCalls": {
+    "value": "Calls"
+  },
+  "runUsage.steps.images": {
+    "value": "Images"
+  },
+  "runUsage.steps.resultChars": {
+    "value": "Characters back"
+  },
+  "runUsage.steps.errors": {
+    "value": "Failed: {{n}}"
+  },
   "peopleUsage.tabs.summary": {
     "value": "Summary"
   },
@@ -68916,6 +69039,9 @@
   "aiGov.errors.cutElsewhere": {
     "value": "This access is changed on the agent's page."
   },
+  "aiGov.errors.denyNotCuttable": {
+    "value": "Restrictions cannot be cut in an access review. Sync the review to clear them."
+  },
   "aiGov.errors.unanswered": {
     "value": "Answer every question to save the assessment."
   },
@@ -69210,6 +69336,9 @@
   "aiGov.reviews.status.done": {
     "value": "Closed"
   },
+  "aiGov.reviews.status.cancelled": {
+    "value": "Cancelled"
+  },
   "aiGov.reviews.see": {
     "value": "See"
   },
@@ -69225,14 +69354,23 @@
   "aiGov.reviews.noItems": {
     "value": "No agent holds any access."
   },
+  "aiGov.reviews.noFilteredItems": {
+    "value": "No grants match this filter."
+  },
   "aiGov.reviews.items": {
     "value": "Accesses to review"
   },
   "aiGov.reviews.builtin": {
     "value": "Built-in: {{scope}}"
   },
+  "aiGov.reviews.toolScope": {
+    "value": "Tool: {{tool}}"
+  },
   "aiGov.reviews.cutElsewhere": {
     "value": "Changed on the agent's page"
+  },
+  "aiGov.reviews.alreadyRevoked": {
+    "value": "Already revoked"
   },
   "aiGov.reviews.decision.keep": {
     "value": "Kept"
@@ -69240,11 +69378,134 @@
   "aiGov.reviews.decision.cut": {
     "value": "Cut"
   },
+  "aiGov.reviews.level.read": {
+    "value": "Read"
+  },
+  "aiGov.reviews.level.write": {
+    "value": "Write"
+  },
+  "aiGov.reviews.level.admin": {
+    "value": "Admin"
+  },
+  "aiGov.reviews.level.tool": {
+    "value": "Tool"
+  },
+  "aiGov.reviews.scopes.all": {
+    "value": "All workspace tools"
+  },
+  "aiGov.reviews.scopes.connector_all": {
+    "value": "Full access to this connection"
+  },
+  "aiGov.reviews.scopes.context_read": {
+    "value": "Read channel messages, summaries and context"
+  },
+  "aiGov.reviews.scopes.memory_write": {
+    "value": "Save and update its own memory notes"
+  },
+  "aiGov.reviews.scopes.drive_read": {
+    "value": "Read files and folders in Drive"
+  },
+  "aiGov.reviews.scopes.drive_write": {
+    "value": "Create, edit and organize files in Drive"
+  },
+  "aiGov.reviews.scopes.issues_read": {
+    "value": "View tasks and issues"
+  },
+  "aiGov.reviews.scopes.issues_write": {
+    "value": "Create and update tasks and issues"
+  },
+  "aiGov.reviews.scopes.calendar_read": {
+    "value": "View calendar events and availability"
+  },
+  "aiGov.reviews.scopes.calendar_write": {
+    "value": "Propose new calendar events"
+  },
+  "aiGov.reviews.scopes.skills_read": {
+    "value": "Load and use enabled skills"
+  },
+  "aiGov.reviews.scopes.wiki_read": {
+    "value": "Search and read workspace wiki pages"
+  },
+  "aiGov.reviews.scopes.wiki_write": {
+    "value": "Create and edit workspace wiki pages"
+  },
+  "aiGov.reviews.scopes.schedule_write": {
+    "value": "Create reminders and recurring routines"
+  },
+  "aiGov.reviews.scopes.sandbox_run": {
+    "value": "Run code and scripts on the agent's computer"
+  },
+  "aiGov.reviews.scopes.browser_use": {
+    "value": "Browse websites in the agent's browser"
+  },
+  "aiGov.reviews.scopes.desktop_use": {
+    "value": "Control apps on the agent's desktop"
+  },
+  "aiGov.reviews.scopes.setup_write": {
+    "value": "Configure workspace channels, agents and invites"
+  },
+  "aiGov.reviews.scopes.vault_read": {
+    "value": "View and use logins and keys shared in the Vault"
+  },
+  "aiGov.reviews.scopes.vault_write": {
+    "value": "Save, update and remove contacts and items in the Vault"
+  },
+  "aiGov.reviews.scopes.mail_read": {
+    "value": "Read emails in this mailbox"
+  },
+  "aiGov.reviews.scopes.mail_write": {
+    "value": "Send emails from this mailbox"
+  },
+  "aiGov.reviews.scopes.database_read": {
+    "value": "Run read-only queries on this database"
+  },
+  "aiGov.reviews.scopes.database_write": {
+    "value": "Write and modify data in this database"
+  },
   "aiGov.reviews.keep": {
     "value": "Keep"
   },
   "aiGov.reviews.cut": {
     "value": "Cut"
+  },
+  "aiGov.reviews.keepAll": {
+    "value": "Keep all ({{count}})"
+  },
+  "aiGov.reviews.cutAll": {
+    "value": "Cut all ({{count}})"
+  },
+  "aiGov.reviews.batchDone": {
+    "value": "Updated {{count}} grants."
+  },
+  "aiGov.reviews.filterAll": {
+    "value": "All ({{count}})"
+  },
+  "aiGov.reviews.filterPending": {
+    "value": "Pending ({{count}})"
+  },
+  "aiGov.reviews.filterRevoked": {
+    "value": "Already revoked ({{count}})"
+  },
+  "aiGov.reviews.filterAgentAll": {
+    "value": "All agents"
+  },
+  "aiGov.reviews.refresh": {
+    "value": "Sync with current access"
+  },
+  "aiGov.reviews.refreshed": {
+    "value": "Synced: {{added}} added, {{removed}} removed."
+  },
+  "aiGov.reviews.upToDate": {
+    "value": "Already up to date."
+  },
+  "aiGov.reviews.cancel": {
+    "value": "Cancel review"
+  },
+  "aiGov.reviews.cancelConfirm": {
+    "value": "Confirm cancel"
+  },
+  "aiGov.reviews.cancelled": {
+    "value": "Review cancelled."
   },
   "aiGov.reviews.close": {
     "value": "Close review"
@@ -69410,128 +69671,5 @@
   },
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
-  },
-  "runUsage.tab": {
-    "value": "By run"
-  },
-  "runUsage.title": {
-    "value": "Usage by run"
-  },
-  "runUsage.about": {
-    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
-  },
-  "runUsage.sub": {
-    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
-  },
-  "runUsage.export": {
-    "value": "Export CSV"
-  },
-  "runUsage.periodLabel": {
-    "value": "Period"
-  },
-  "runUsage.period.today": {
-    "value": "Today"
-  },
-  "runUsage.period.last7": {
-    "value": "Last 7 days"
-  },
-  "runUsage.period.month": {
-    "value": "This month"
-  },
-  "runUsage.period.lastMonth": {
-    "value": "Last month"
-  },
-  "runUsage.agentLabel": {
-    "value": "Agent"
-  },
-  "runUsage.agentAll": {
-    "value": "Agent: all"
-  },
-  "runUsage.groupLabel": {
-    "value": "Group by"
-  },
-  "runUsage.group.run": {
-    "value": "Run"
-  },
-  "runUsage.group.task": {
-    "value": "Task"
-  },
-  "runUsage.group.agent": {
-    "value": "Agent"
-  },
-  "runUsage.columns.when": {
-    "value": "When"
-  },
-  "runUsage.columns.runs": {
-    "value": "Runs"
-  },
-  "runUsage.columns.input": {
-    "value": "New input"
-  },
-  "runUsage.columns.output": {
-    "value": "Output"
-  },
-  "runUsage.columns.cacheRead": {
-    "value": "Cache read"
-  },
-  "runUsage.columns.cacheWrite": {
-    "value": "Cache written"
-  },
-  "runUsage.columns.total": {
-    "value": "Total"
-  },
-  "runUsage.columns.cost": {
-    "value": "Cost"
-  },
-  "runUsage.place.dm": {
-    "value": "Direct message"
-  },
-  "runUsage.place.hidden": {
-    "value": "A conversation you don't see"
-  },
-  "runUsage.place.noTask": {
-    "value": "No task"
-  },
-  "runUsage.agents": {
-    "value": "Agents: {{n}}"
-  },
-  "runUsage.truncated": {
-    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
-  },
-  "runUsage.emptyTitle": {
-    "value": "No runs in this period"
-  },
-  "runUsage.empty": {
-    "value": "When an agent works, each run shows here with its tokens."
-  },
-  "runUsage.steps.title": {
-    "value": "Run"
-  },
-  "runUsage.steps.calls": {
-    "value": "Model calls: {{n}}"
-  },
-  "runUsage.steps.noCalls": {
-    "value": "No model call with tokens."
-  },
-  "runUsage.steps.tools": {
-    "value": "Tools: {{n}}"
-  },
-  "runUsage.steps.noTools": {
-    "value": "No tool called."
-  },
-  "runUsage.steps.tool": {
-    "value": "Tool"
-  },
-  "runUsage.steps.toolCalls": {
-    "value": "Calls"
-  },
-  "runUsage.steps.images": {
-    "value": "Images"
-  },
-  "runUsage.steps.resultChars": {
-    "value": "Characters back"
-  },
-  "runUsage.steps.errors": {
-    "value": "Failed: {{n}}"
   }
 }

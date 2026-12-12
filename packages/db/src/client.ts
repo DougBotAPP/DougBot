@@ -2551,8 +2551,11 @@ export const EXTRA_COLUMNS = [
     "opened_by" text,
     "closed_at" timestamp with time zone,
     "closed_by" text,
-    CONSTRAINT "access_reviews_status" CHECK ("status" in ('open', 'done'))
+    CONSTRAINT "access_reviews_status" CHECK ("status" in ('open', 'done', 'cancelled'))
   )`,
+  `ALTER TABLE "access_reviews" DROP CONSTRAINT IF EXISTS "access_reviews_status"`,
+  `ALTER TABLE "access_reviews" ADD CONSTRAINT "access_reviews_status"
+    CHECK ("status" in ('open', 'done', 'cancelled'))`,
   `CREATE INDEX IF NOT EXISTS "access_reviews_org_id_opened_at_index" ON "access_reviews" ("org_id", "opened_at")`,
   // One open review per workspace at a time.
   `CREATE UNIQUE INDEX IF NOT EXISTS "access_reviews_one_open" ON "access_reviews" ("org_id") WHERE "status" = 'open'`,

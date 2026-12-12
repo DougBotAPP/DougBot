@@ -21313,6 +21313,59 @@
       "workLocked": "Bu çalışma alanını yalnızca onu yönetenler ekibe geçirebilir."
     }
   },
+  "runUsage": {
+    "tab": "Çalıştırmaya göre",
+    "title": "Çalıştırmaya göre kullanım",
+    "about": "Bir ajanın her işi, türe göre tokenlarıyla: yeni giriş, çıkış, önbellekten okunan ve önbelleğe yazılan. Kullanım sınırları yalnızca yeni girişi ve çıkışı sayar.",
+    "sub": "Çalıştırmalar: {{runs}} · Token: {{tokens}}",
+    "export": "CSV dışa aktar",
+    "periodLabel": "Dönem",
+    "period": {
+      "today": "Bugün",
+      "last7": "Son 7 gün",
+      "month": "Bu ay",
+      "lastMonth": "Geçen ay"
+    },
+    "agentLabel": "Ajan",
+    "agentAll": "Ajan: tümü",
+    "groupLabel": "Gruplama",
+    "group": {
+      "run": "Çalıştırma",
+      "task": "Görev",
+      "agent": "Ajan"
+    },
+    "columns": {
+      "when": "Ne zaman",
+      "runs": "Çalıştırmalar",
+      "input": "Yeni giriş",
+      "output": "Çıkış",
+      "cacheRead": "Önbellekten okunan",
+      "cacheWrite": "Önbelleğe yazılan",
+      "total": "Toplam",
+      "cost": "Maliyet"
+    },
+    "place": {
+      "dm": "Doğrudan mesaj",
+      "hidden": "Göremediğiniz bir konuşma",
+      "noTask": "Görev yok"
+    },
+    "agents": "Ajanlar: {{n}}",
+    "truncated": "En yeni {{n}} çalıştırma gösteriliyor. Gerisini görmek için daha kısa bir dönem ya da bir ajan seçin.",
+    "emptyTitle": "Bu dönemde çalıştırma yok",
+    "empty": "Bir ajan çalıştığında her çalıştırma tokenlarıyla birlikte burada görünür.",
+    "steps": {
+      "title": "Çalıştırma",
+      "calls": "Model çağrıları: {{n}}",
+      "noCalls": "Tokenlı model çağrısı yok.",
+      "tools": "Araçlar: {{n}}",
+      "noTools": "Hiç araç çağrılmadı.",
+      "tool": "Araç",
+      "toolCalls": "Çağrılar",
+      "images": "Görseller",
+      "resultChars": "Dönen karakter",
+      "errors": "Başarısız: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Özet",
@@ -28267,6 +28320,7 @@
       "reviewClosed": "Bu inceleme zaten kapandı.",
       "reviewUndecided": "İncelemeyi kapatmadan önce her erişimi tut ya da kaldır.",
       "cutElsewhere": "Bu erişim ajanın sayfasında değiştirilir.",
+      "denyNotCuttable": "Kısıtlamalar erişim incelemesinde kesilemez. Temizlemek için incelemeyi eşitleyin.",
       "unanswered": "Değerlendirmeyi kaydetmek için tüm soruları yanıtla."
     },
     "neverAsk": {
@@ -28393,22 +28447,71 @@
       "progress": "{{items}} erişimden {{decided}} karar verildi, {{cut}} kaldırıldı",
       "status": {
         "open": "Açık",
-        "done": "Kapandı"
+        "done": "Kapandı",
+        "cancelled": "İptal edildi"
       },
       "see": "Gör",
       "openNow": "Şimdi bir inceleme aç",
       "reviewTitle": "İnceleme {{period}}",
       "reviewLead": "Ajanın hâlâ ihtiyaç duyduğunu tut. Kaldırmak erişimi hemen alır.",
       "noItems": "Hiçbir ajanın erişimi yok.",
+      "noFilteredItems": "Bu filtreyle eşleşen erişim yok.",
       "items": "İncelenecek erişimler",
       "builtin": "Yerleşik: {{scope}}",
+      "toolScope": "Araç: {{tool}}",
       "cutElsewhere": "Ajanın sayfasında değiştirilir",
+      "alreadyRevoked": "Zaten kaldırıldı",
       "decision": {
         "keep": "Tutuldu",
         "cut": "Kaldırıldı"
       },
+      "level": {
+        "read": "Okuma",
+        "write": "Yazma",
+        "admin": "Yönetici",
+        "tool": "Araç"
+      },
+      "scopes": {
+        "all": "Çalışma alanındaki tüm araçlar",
+        "connector_all": "Bu bağlantıya tam erişim",
+        "context_read": "Kanal mesajlarını, özetleri ve bağlamı oku",
+        "memory_write": "Kendi hafıza notlarını kaydet ve güncelle",
+        "drive_read": "Drive'daki dosya ve klasörleri oku",
+        "drive_write": "Drive'da dosya oluştur, düzenle ve düzenle",
+        "issues_read": "Görevleri ve konuları görüntüle",
+        "issues_write": "Görev ve konu oluştur, güncelle",
+        "calendar_read": "Takvim etkinliklerini ve uygun saatleri görüntüle",
+        "calendar_write": "Yeni takvim etkinlikleri öner",
+        "skills_read": "Etkin yetenekleri yükle ve kullan",
+        "wiki_read": "Çalışma alanı wiki sayfalarını ara ve oku",
+        "wiki_write": "Çalışma alanı wiki sayfaları oluştur ve düzenle",
+        "schedule_write": "Hatırlatıcılar ve yinelenen rutinler oluştur",
+        "sandbox_run": "Ajanın bilgisayarında kod ve betik çalıştır",
+        "browser_use": "Ajanın tarayıcısında web sitelerinde gezin",
+        "desktop_use": "Ajanın masaüstündeki uygulamaları kontrol et",
+        "setup_write": "Çalışma alanı kanallarını, ajanları ve davetleri yapılandır",
+        "vault_read": "Kasada paylaşılan giriş bilgilerini ve anahtarları gör ve kullan",
+        "vault_write": "Kasadaki kişileri ve öğeleri kaydet, güncelle ve sil",
+        "mail_read": "Bu posta kutusundaki e-postaları oku",
+        "mail_write": "Bu posta kutusundan e-posta gönder",
+        "database_read": "Bu veritabanında salt okunur sorgular çalıştır",
+        "database_write": "Bu veritabanına veri yaz ve değiştir"
+      },
       "keep": "Tut",
       "cut": "Kaldır",
+      "keepAll": "Tümünü koru ({{count}})",
+      "cutAll": "Tümünü kes ({{count}})",
+      "batchDone": "{{count}} erişim güncellendi.",
+      "filterAll": "Tümü ({{count}})",
+      "filterPending": "Bekleyen ({{count}})",
+      "filterRevoked": "Zaten kaldırıldı ({{count}})",
+      "filterAgentAll": "Tüm ajanlar",
+      "refresh": "Mevcut erişimle eşitle",
+      "refreshed": "Eşitlendi: {{added}} eklendi, {{removed}} kaldırıldı.",
+      "upToDate": "Zaten güncel.",
+      "cancel": "İncelemeyi iptal et",
+      "cancelConfirm": "İptali onayla",
+      "cancelled": "İnceleme iptal edildi.",
       "close": "İncelemeyi kapat",
       "closed": "İnceleme kapandı."
     },
@@ -28444,97 +28547,6 @@
         "prevention": "Önleme"
       },
       "save": "Kaydet"
-    }
-  },
-  "evidence": {
-    "title": "Denetim için kanıtlar",
-    "lead": "Bir ISO/IEC 42001 denetçisinin istediği her kayıt, imzalı tek bir dosyada.",
-    "from": "Başlangıç",
-    "to": "Bitiş",
-    "generate": "Paket oluştur",
-    "invalid": "Bitiş, başlangıçtan önce.",
-    "tooLong": "Paket başına en fazla {{days}} gün.",
-    "integrity": {
-      "title": "Kayıt bütünlüğü",
-      "ok": "Doğrulandı: {{checked}} satırda değişiklik yok.",
-      "broken": "Zincir {{seq}}. satırda kopuyor."
-    },
-    "controls": {
-      "title": "Kontrol haritası",
-      "lead": "Ürünün her kontrol için kanıtladığı ve kuruluşa kalan."
-    },
-    "support": {
-      "product": "Ürün kanıtlıyor",
-      "shared": "Kuruluşla paylaşılan",
-      "organization": "Kuruluşun kendi işi"
-    },
-    "orgDuty": "Kuruluş: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Bu konuşmadaki bilgisayarlar",
-    "online": "çevrimiçi",
-    "offline": "çevrimdışı",
-    "worksOn": "{{name}} üzerinde çalışıyor",
-    "linkedBadge": "başka bir çalışma alanından",
-    "linksTitle": "Diğer çalışma alanlarındaki bilgisayarlarınız",
-    "linksHint": "Diğer çalışma alanlarınızdan birinde bağladığınız bir bilgisayarı buraya getirin, bu çalışma alanı onu ve durumunu görsün.",
-    "linksBring": "Buraya getir",
-    "linksRemove": "Buradan kaldır",
-    "linksFrom": "{{workspace}} alanından",
-    "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
-    "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
-  },
-  "runUsage": {
-    "tab": "Çalıştırmaya göre",
-    "title": "Çalıştırmaya göre kullanım",
-    "about": "Bir ajanın her işi, türe göre tokenlarıyla: yeni giriş, çıkış, önbellekten okunan ve önbelleğe yazılan. Kullanım sınırları yalnızca yeni girişi ve çıkışı sayar.",
-    "sub": "Çalıştırmalar: {{runs}} · Token: {{tokens}}",
-    "export": "CSV dışa aktar",
-    "periodLabel": "Dönem",
-    "period": {
-      "today": "Bugün",
-      "last7": "Son 7 gün",
-      "month": "Bu ay",
-      "lastMonth": "Geçen ay"
-    },
-    "agentLabel": "Ajan",
-    "agentAll": "Ajan: tümü",
-    "groupLabel": "Gruplama",
-    "group": {
-      "run": "Çalıştırma",
-      "task": "Görev",
-      "agent": "Ajan"
-    },
-    "columns": {
-      "when": "Ne zaman",
-      "runs": "Çalıştırmalar",
-      "input": "Yeni giriş",
-      "output": "Çıkış",
-      "cacheRead": "Önbellekten okunan",
-      "cacheWrite": "Önbelleğe yazılan",
-      "total": "Toplam",
-      "cost": "Maliyet"
-    },
-    "place": {
-      "dm": "Doğrudan mesaj",
-      "hidden": "Göremediğiniz bir konuşma",
-      "noTask": "Görev yok"
-    },
-    "agents": "Ajanlar: {{n}}",
-    "truncated": "En yeni {{n}} çalıştırma gösteriliyor. Gerisini görmek için daha kısa bir dönem ya da bir ajan seçin.",
-    "emptyTitle": "Bu dönemde çalıştırma yok",
-    "empty": "Bir ajan çalıştığında her çalıştırma tokenlarıyla birlikte burada görünür.",
-    "steps": {
-      "title": "Çalıştırma",
-      "calls": "Model çağrıları: {{n}}",
-      "noCalls": "Tokenlı model çağrısı yok.",
-      "tools": "Araçlar: {{n}}",
-      "noTools": "Hiç araç çağrılmadı.",
-      "tool": "Araç",
-      "toolCalls": "Çağrılar",
-      "images": "Görseller",
-      "resultChars": "Dönen karakter",
-      "errors": "Başarısız: {{n}}"
     }
   },
   "agentFallback": {
@@ -28582,5 +28594,43 @@
     "errSystemMode": "Tek kullanıcı modundaki bilgisayarlar yedek yuva çalıştıramaz",
     "errDuplicate": "Bu sağlayıcı veya plan zaten bu ajanın sırasında",
     "errLimit": "Ajan başına en fazla 7 yedek sağlayıcı ayarlanabilir"
+  },
+  "evidence": {
+    "title": "Denetim için kanıtlar",
+    "lead": "Bir ISO/IEC 42001 denetçisinin istediği her kayıt, imzalı tek bir dosyada.",
+    "from": "Başlangıç",
+    "to": "Bitiş",
+    "generate": "Paket oluştur",
+    "invalid": "Bitiş, başlangıçtan önce.",
+    "tooLong": "Paket başına en fazla {{days}} gün.",
+    "integrity": {
+      "title": "Kayıt bütünlüğü",
+      "ok": "Doğrulandı: {{checked}} satırda değişiklik yok.",
+      "broken": "Zincir {{seq}}. satırda kopuyor."
+    },
+    "controls": {
+      "title": "Kontrol haritası",
+      "lead": "Ürünün her kontrol için kanıtladığı ve kuruluşa kalan."
+    },
+    "support": {
+      "product": "Ürün kanıtlıyor",
+      "shared": "Kuruluşla paylaşılan",
+      "organization": "Kuruluşun kendi işi"
+    },
+    "orgDuty": "Kuruluş: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Bu konuşmadaki bilgisayarlar",
+    "online": "çevrimiçi",
+    "offline": "çevrimdışı",
+    "worksOn": "{{name}} üzerinde çalışıyor",
+    "linkedBadge": "başka bir çalışma alanından",
+    "linksTitle": "Diğer çalışma alanlarındaki bilgisayarlarınız",
+    "linksHint": "Diğer çalışma alanlarınızdan birinde bağladığınız bir bilgisayarı buraya getirin, bu çalışma alanı onu ve durumunu görsün.",
+    "linksBring": "Buraya getir",
+    "linksRemove": "Buradan kaldır",
+    "linksFrom": "{{workspace}} alanından",
+    "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
+    "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
   }
 }

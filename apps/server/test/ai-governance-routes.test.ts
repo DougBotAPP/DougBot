@@ -42,14 +42,33 @@ test("inventory, assessments, reviews and incidents: read by the governance hub,
   const review = (await opened.json()) as { id: string };
   expect((await owner(`${gov}/access-reviews`, { json: {} })).status).toBe(409);
   expect((await bia(`${gov}/access-reviews`, { json: {} })).status).toBe(403);
-  const detail = (await (await owner(`${gov}/access-reviews/${review.id}`)).json()) as { items: { id: string }[] };
-  for (const item of detail.items) {
-    expect(
-      (await owner(`${gov}/access-review-items/${item.id}`, { method: "PUT", json: { decision: "keep" } })).status,
-    ).toBe(200);
-  }
+  const detail = (await (await owner(`${gov}/access-reviews/${review.id}`)).json()) as {
+    items: { id: string; currentlyGranted: boolean }[];
+  };
+  expect(detail.items.length).toBeGreaterThan(0);
+  expect(detail.items.every((i) => typeof i.currentlyGranted === "boolean")).toBe(true);
+
+  const refreshed = await owner(`${gov}/access-reviews/${review.id}/refresh`, { json: {} });
+  expect(refreshed.status).toBe(200);
+  expect((await bia(`${gov}/access-reviews/${review.id}/refresh`, { json: {} })).status).toBe(403);
+
+  const batchIds = detail.items.map((i) => i.id);
+  const batched = await owner(`${gov}/access-reviews/${review.id}/decide-batch`, {
+    json: { itemIds: batchIds, decision: "keep" },
+  });
+  expect(batched.status).toBe(200);
+  expect(((await batched.json()) as { decided: number }).decided).toBe(batchIds.length);
   const closed = await owner(`${gov}/access-reviews/${review.id}/close`, { json: {} });
   expect(((await closed.json()) as { status: string }).status).toBe("done");
+
+  // Open another review and cancel it, then verify a fresh one can be opened.
+  const second = (await (await owner(`${gov}/access-reviews`, { json: {} })).json()) as { id: string };
+  expect((await bia(`${gov}/access-reviews/${second.id}/cancel`, { json: {} })).status).toBe(403);
+  const cancelled = await owner(`${gov}/access-reviews/${second.id}/cancel`, { json: {} });
+  expect(cancelled.status).toBe(200);
+  expect(((await cancelled.json()) as { status: string }).status).toBe("cancelled");
+  const third = await owner(`${gov}/access-reviews`, { json: {} });
+  expect(third.status).toBe(201);
 
   expect((await owner(`${gov}/access-review-cadence`, { method: "PUT", json: { everyMonths: 5 } })).status).toBe(400);
   const cadence = await owner(`${gov}/access-review-cadence`, { method: "PUT", json: { everyMonths: 6 } });

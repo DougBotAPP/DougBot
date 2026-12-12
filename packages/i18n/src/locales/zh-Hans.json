@@ -20839,6 +20839,59 @@
       "workLocked": "只有管理这个工作区的人才能把它切换为团队工作区。"
     }
   },
+  "runUsage": {
+    "tab": "按运行",
+    "title": "按运行查看用量",
+    "about": "智能体的每项工作，按类型列出 token：新输入、输出、从缓存读取和写入缓存。用量上限只计算新输入和输出。",
+    "sub": "运行: {{runs}} · Token: {{tokens}}",
+    "export": "导出 CSV",
+    "periodLabel": "时间段",
+    "period": {
+      "today": "今天",
+      "last7": "最近 7 天",
+      "month": "本月",
+      "lastMonth": "上月"
+    },
+    "agentLabel": "智能体",
+    "agentAll": "智能体:全部",
+    "groupLabel": "分组方式",
+    "group": {
+      "run": "运行",
+      "task": "任务",
+      "agent": "智能体"
+    },
+    "columns": {
+      "when": "时间",
+      "runs": "运行次数",
+      "input": "新输入",
+      "output": "输出",
+      "cacheRead": "缓存读取",
+      "cacheWrite": "缓存写入",
+      "total": "合计",
+      "cost": "费用"
+    },
+    "place": {
+      "dm": "私信",
+      "hidden": "你看不到的对话",
+      "noTask": "无任务"
+    },
+    "agents": "智能体: {{n}}",
+    "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
+    "emptyTitle": "此时间段内没有运行",
+    "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",
+    "steps": {
+      "title": "运行",
+      "calls": "模型调用: {{n}}",
+      "noCalls": "没有带 token 的模型调用。",
+      "tools": "工具: {{n}}",
+      "noTools": "没有调用工具。",
+      "tool": "工具",
+      "toolCalls": "调用",
+      "images": "图片",
+      "resultChars": "返回字符数",
+      "errors": "失败: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "概览",
@@ -27755,6 +27808,7 @@
       "reviewClosed": "这次审查已经结束。",
       "reviewUndecided": "结束审查前，请保留或收回每一项访问。",
       "cutElsewhere": "这项访问在智能体的页面上修改。",
+      "denyNotCuttable": "无法在访问审查中移除限制项。请同步审查以清理它们。",
       "unanswered": "回答所有问题后才能保存评估。"
     },
     "neverAsk": {
@@ -27881,22 +27935,71 @@
       "progress": "{{items}} 项中已决定 {{decided}} 项，收回 {{cut}} 项",
       "status": {
         "open": "进行中",
-        "done": "已结束"
+        "done": "已结束",
+        "cancelled": "已取消"
       },
       "see": "查看",
       "openNow": "立即开始审查",
       "reviewTitle": "审查 {{period}}",
       "reviewLead": "保留智能体仍需要的访问。收回会立即取消访问。",
       "noItems": "没有智能体拥有访问。",
+      "noFilteredItems": "没有符合此筛选条件的访问权限。",
       "items": "待审查的访问",
       "builtin": "内置: {{scope}}",
+      "toolScope": "工具：{{tool}}",
       "cutElsewhere": "在智能体页面修改",
+      "alreadyRevoked": "已撤销",
       "decision": {
         "keep": "已保留",
         "cut": "已收回"
       },
+      "level": {
+        "read": "读取",
+        "write": "写入",
+        "admin": "管理",
+        "tool": "工具"
+      },
+      "scopes": {
+        "all": "工作区中的所有工具",
+        "connector_all": "此连接的完整访问权限",
+        "context_read": "读取频道消息、摘要和上下文",
+        "memory_write": "保存和更新自身的记忆笔记",
+        "drive_read": "读取 Drive 中的文件和文件夹",
+        "drive_write": "在 Drive 中创建、编辑和整理文件",
+        "issues_read": "查看任务和事项",
+        "issues_write": "创建和更新任务及事项",
+        "calendar_read": "查看日历日程和空闲时段",
+        "calendar_write": "提议新的日历日程",
+        "skills_read": "加载并使用已启用的技能",
+        "wiki_read": "搜索并阅读工作区百科页面",
+        "wiki_write": "创建和编辑工作区百科页面",
+        "schedule_write": "创建提醒和定期例程",
+        "sandbox_run": "在智能体的电脑上运行代码和脚本",
+        "browser_use": "在智能体的浏览器中浏览网站",
+        "desktop_use": "控制智能体桌面上的应用",
+        "setup_write": "配置工作区频道、智能体和邀请",
+        "vault_read": "查看并使用保险库中共享的登录信息和密钥",
+        "vault_write": "在保险库中保存、更新和删除联系人及项目",
+        "mail_read": "读取此邮箱中的邮件",
+        "mail_write": "通过此邮箱发送邮件",
+        "database_read": "在此数据库上运行只读查询",
+        "database_write": "在此数据库中写入和修改数据"
+      },
       "keep": "保留",
       "cut": "收回",
+      "keepAll": "全部保留（{{count}}）",
+      "cutAll": "全部撤回（{{count}}）",
+      "batchDone": "已更新 {{count}} 项访问权限。",
+      "filterAll": "全部（{{count}}）",
+      "filterPending": "待决定（{{count}}）",
+      "filterRevoked": "已撤销（{{count}}）",
+      "filterAgentAll": "所有智能体",
+      "refresh": "与当前权限同步",
+      "refreshed": "已同步：新增 {{added}} 项，移除 {{removed}} 项。",
+      "upToDate": "已是最新状态。",
+      "cancel": "取消审查",
+      "cancelConfirm": "确认取消",
+      "cancelled": "审查已取消。",
       "close": "结束审查",
       "closed": "审查已结束。"
     },
@@ -27932,97 +28035,6 @@
         "prevention": "预防"
       },
       "save": "保存"
-    }
-  },
-  "evidence": {
-    "title": "审计证据",
-    "lead": "ISO/IEC 42001 审核员要求的所有记录，打包在一个签名文件中。",
-    "from": "从",
-    "to": "到",
-    "generate": "生成证据包",
-    "invalid": "结束日期早于开始日期。",
-    "tooLong": "每个证据包最多 {{days}} 天。",
-    "integrity": {
-      "title": "记录完整性",
-      "ok": "已验证：{{checked}} 行中没有发现改动。",
-      "broken": "链条在第 {{seq}} 行断开。"
-    },
-    "controls": {
-      "title": "控制项对照",
-      "lead": "产品能为每个控制项提供的证据，以及组织自己的部分。"
-    },
-    "support": {
-      "product": "产品提供证据",
-      "shared": "与组织共担",
-      "organization": "组织自己的部分"
-    },
-    "orgDuty": "组织：{{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "这个对话里的电脑",
-    "online": "在线",
-    "offline": "离线",
-    "worksOn": "在 {{name}} 上工作",
-    "linkedBadge": "来自另一个工作区",
-    "linksTitle": "你在其他工作区的电脑",
-    "linksHint": "把你在其他工作区连接的电脑带到这里，这个工作区就能看到它和它的状态。",
-    "linksBring": "带到这里",
-    "linksRemove": "从这里移除",
-    "linksFrom": "来自 {{workspace}}",
-    "linksFailed": "无法更改。请再试一次。",
-    "sameWorkspace": "这台电脑已经在这个工作区里了。"
-  },
-  "runUsage": {
-    "tab": "按运行",
-    "title": "按运行查看用量",
-    "about": "智能体的每项工作，按类型列出 token：新输入、输出、从缓存读取和写入缓存。用量上限只计算新输入和输出。",
-    "sub": "运行: {{runs}} · Token: {{tokens}}",
-    "export": "导出 CSV",
-    "periodLabel": "时间段",
-    "period": {
-      "today": "今天",
-      "last7": "最近 7 天",
-      "month": "本月",
-      "lastMonth": "上月"
-    },
-    "agentLabel": "智能体",
-    "agentAll": "智能体:全部",
-    "groupLabel": "分组方式",
-    "group": {
-      "run": "运行",
-      "task": "任务",
-      "agent": "智能体"
-    },
-    "columns": {
-      "when": "时间",
-      "runs": "运行次数",
-      "input": "新输入",
-      "output": "输出",
-      "cacheRead": "缓存读取",
-      "cacheWrite": "缓存写入",
-      "total": "合计",
-      "cost": "费用"
-    },
-    "place": {
-      "dm": "私信",
-      "hidden": "你看不到的对话",
-      "noTask": "无任务"
-    },
-    "agents": "智能体: {{n}}",
-    "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
-    "emptyTitle": "此时间段内没有运行",
-    "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",
-    "steps": {
-      "title": "运行",
-      "calls": "模型调用: {{n}}",
-      "noCalls": "没有带 token 的模型调用。",
-      "tools": "工具: {{n}}",
-      "noTools": "没有调用工具。",
-      "tool": "工具",
-      "toolCalls": "调用",
-      "images": "图片",
-      "resultChars": "返回字符数",
-      "errors": "失败: {{n}}"
     }
   },
   "agentFallback": {
@@ -28070,5 +28082,43 @@
     "errSystemMode": "单用户模式电脑不能用于备用顺序",
     "errDuplicate": "该提供商或套餐已在此智能体的顺序中",
     "errLimit": "每个智能体最多可配置 7 个备用提供商"
+  },
+  "evidence": {
+    "title": "审计证据",
+    "lead": "ISO/IEC 42001 审核员要求的所有记录，打包在一个签名文件中。",
+    "from": "从",
+    "to": "到",
+    "generate": "生成证据包",
+    "invalid": "结束日期早于开始日期。",
+    "tooLong": "每个证据包最多 {{days}} 天。",
+    "integrity": {
+      "title": "记录完整性",
+      "ok": "已验证：{{checked}} 行中没有发现改动。",
+      "broken": "链条在第 {{seq}} 行断开。"
+    },
+    "controls": {
+      "title": "控制项对照",
+      "lead": "产品能为每个控制项提供的证据，以及组织自己的部分。"
+    },
+    "support": {
+      "product": "产品提供证据",
+      "shared": "与组织共担",
+      "organization": "组织自己的部分"
+    },
+    "orgDuty": "组织：{{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "这个对话里的电脑",
+    "online": "在线",
+    "offline": "离线",
+    "worksOn": "在 {{name}} 上工作",
+    "linkedBadge": "来自另一个工作区",
+    "linksTitle": "你在其他工作区的电脑",
+    "linksHint": "把你在其他工作区连接的电脑带到这里，这个工作区就能看到它和它的状态。",
+    "linksBring": "带到这里",
+    "linksRemove": "从这里移除",
+    "linksFrom": "来自 {{workspace}}",
+    "linksFailed": "无法更改。请再试一次。",
+    "sameWorkspace": "这台电脑已经在这个工作区里了。"
   }
 }

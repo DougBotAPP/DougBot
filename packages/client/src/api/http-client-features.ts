@@ -13,8 +13,10 @@ import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type {
+  AccessReviewBatchResult,
   AccessReviewDetail,
   AccessReviewItem,
+  AccessReviewRefreshResult,
   AccessReviewSummary,
   AiHumanOversight,
   AiImpactAssessment,
@@ -2526,6 +2528,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       openReview: (orgId) => request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews`, { json: {} }),
       review: (orgId, reviewId) =>
         request<AccessReviewDetail>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}`),
+      refreshReview: (orgId, reviewId) =>
+        request<AccessReviewRefreshResult>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/refresh`, {
+          json: {},
+        }),
+      cancelReview: (orgId, reviewId) =>
+        request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/cancel`, {
+          json: {},
+        }),
       closeReview: (orgId, reviewId) =>
         request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/close`, {
           json: {},
@@ -2534,6 +2544,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<AccessReviewItem>(`${org(orgId)}/ai-governance/access-review-items/${enc(itemId)}`, {
           method: "PUT",
           json: { decision },
+        }),
+      decideBatch: (orgId, reviewId, input) =>
+        request<AccessReviewBatchResult>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/decide-batch`, {
+          json: input,
         }),
       setCadence: (orgId, everyMonths) =>
         request<{ everyMonths: number }>(`${org(orgId)}/ai-governance/access-review-cadence`, {

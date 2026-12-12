@@ -20825,6 +20825,59 @@
       "workLocked": "Hanya pengelola ruang kerja ini yang bisa mengubahnya menjadi ruang kerja tim."
     }
   },
+  "runUsage": {
+    "tab": "Per eksekusi",
+    "title": "Penggunaan per eksekusi",
+    "about": "Setiap pekerjaan agen, dengan token per jenis: masukan baru, keluaran, dibaca dari cache, dan ditulis ke cache. Batas penggunaan hanya menghitung masukan baru dan keluaran.",
+    "sub": "Eksekusi: {{runs}} · Token: {{tokens}}",
+    "export": "Ekspor CSV",
+    "periodLabel": "Periode",
+    "period": {
+      "today": "Hari ini",
+      "last7": "7 hari terakhir",
+      "month": "Bulan ini",
+      "lastMonth": "Bulan lalu"
+    },
+    "agentLabel": "Agen",
+    "agentAll": "Agen: semua",
+    "groupLabel": "Kelompokkan menurut",
+    "group": {
+      "run": "Eksekusi",
+      "task": "Tugas",
+      "agent": "Agen"
+    },
+    "columns": {
+      "when": "Kapan",
+      "runs": "Eksekusi",
+      "input": "Masukan baru",
+      "output": "Keluaran",
+      "cacheRead": "Cache dibaca",
+      "cacheWrite": "Cache ditulis",
+      "total": "Total",
+      "cost": "Biaya"
+    },
+    "place": {
+      "dm": "Pesan langsung",
+      "hidden": "Percakapan yang tidak kamu lihat",
+      "noTask": "Tanpa tugas"
+    },
+    "agents": "Agen: {{n}}",
+    "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
+    "emptyTitle": "Tidak ada eksekusi pada periode ini",
+    "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
+    "steps": {
+      "title": "Eksekusi",
+      "calls": "Panggilan model: {{n}}",
+      "noCalls": "Tidak ada panggilan model dengan token.",
+      "tools": "Alat: {{n}}",
+      "noTools": "Tidak ada alat yang dipanggil.",
+      "tool": "Alat",
+      "toolCalls": "Panggilan",
+      "images": "Gambar",
+      "resultChars": "Karakter kembali",
+      "errors": "Gagal: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Ringkasan",
@@ -27672,6 +27725,7 @@
       "reviewClosed": "Tinjauan ini sudah ditutup.",
       "reviewUndecided": "Pertahankan atau cabut setiap akses sebelum menutup tinjauan.",
       "cutElsewhere": "Akses ini diubah di halaman agen.",
+      "denyNotCuttable": "Batasan tidak dapat dicabut dalam tinjauan akses. Sinkronkan tinjauan untuk membersihkannya.",
       "unanswered": "Jawab semua pertanyaan untuk menyimpan penilaian."
     },
     "neverAsk": {
@@ -27798,22 +27852,71 @@
       "progress": "{{decided}} dari {{items}} diputuskan, {{cut}} dicabut",
       "status": {
         "open": "Terbuka",
-        "done": "Ditutup"
+        "done": "Ditutup",
+        "cancelled": "Dibatalkan"
       },
       "see": "Lihat",
       "openNow": "Buka tinjauan sekarang",
       "reviewTitle": "Tinjauan {{period}}",
       "reviewLead": "Pertahankan yang masih dibutuhkan agen. Mencabut langsung menghapus aksesnya.",
       "noItems": "Tidak ada agen yang punya akses.",
+      "noFilteredItems": "Tidak ada akses yang cocok dengan filter ini.",
       "items": "Akses yang perlu ditinjau",
       "builtin": "Bawaan: {{scope}}",
+      "toolScope": "Alat: {{tool}}",
       "cutElsewhere": "Diubah di halaman agen",
+      "alreadyRevoked": "Sudah dicabut",
       "decision": {
         "keep": "Dipertahankan",
         "cut": "Dicabut"
       },
+      "level": {
+        "read": "Baca",
+        "write": "Tulis",
+        "admin": "Pengelola",
+        "tool": "Alat"
+      },
+      "scopes": {
+        "all": "Semua alat di ruang kerja",
+        "connector_all": "Akses penuh ke koneksi ini",
+        "context_read": "Membaca pesan, ringkasan, dan konteks kanal",
+        "memory_write": "Menyimpan dan memperbarui catatan memorinya sendiri",
+        "drive_read": "Membaca berkas dan folder di Drive",
+        "drive_write": "Membuat, mengubah, dan menata berkas di Drive",
+        "issues_read": "Melihat tugas dan isu",
+        "issues_write": "Membuat dan memperbarui tugas dan isu",
+        "calendar_read": "Melihat acara kalender dan waktu luang",
+        "calendar_write": "Mengusulkan acara kalender baru",
+        "skills_read": "Memuat dan memakai skill yang diaktifkan",
+        "wiki_read": "Mencari dan membaca halaman wiki ruang kerja",
+        "wiki_write": "Membuat dan menyunting halaman wiki ruang kerja",
+        "schedule_write": "Membuat pengingat dan rutinitas berkala",
+        "sandbox_run": "Menjalankan kode dan skrip di komputer agen",
+        "browser_use": "Menjelajahi situs web di peramban agen",
+        "desktop_use": "Mengendalikan aplikasi di desktop agen",
+        "setup_write": "Mengatur kanal, agen, dan undangan ruang kerja",
+        "vault_read": "Melihat dan memakai login serta kunci yang dibagikan di Brankas",
+        "vault_write": "Menyimpan, memperbarui, dan menghapus kontak serta item di Brankas",
+        "mail_read": "Membaca email di kotak surat ini",
+        "mail_write": "Mengirim email dari kotak surat ini",
+        "database_read": "Menjalankan kueri baca-saja pada basis data ini",
+        "database_write": "Menulis dan mengubah data di basis data ini"
+      },
       "keep": "Pertahankan",
       "cut": "Cabut",
+      "keepAll": "Pertahankan semua ({{count}})",
+      "cutAll": "Cabut semua ({{count}})",
+      "batchDone": "{{count}} akses diperbarui.",
+      "filterAll": "Semua ({{count}})",
+      "filterPending": "Tertunda ({{count}})",
+      "filterRevoked": "Sudah dicabut ({{count}})",
+      "filterAgentAll": "Semua agen",
+      "refresh": "Sinkronkan dengan akses saat ini",
+      "refreshed": "Disinkronkan: {{added}} ditambah, {{removed}} dihapus.",
+      "upToDate": "Sudah terbaru.",
+      "cancel": "Batalkan tinjauan",
+      "cancelConfirm": "Konfirmasi pembatalan",
+      "cancelled": "Tinjauan dibatalkan.",
       "close": "Tutup tinjauan",
       "closed": "Tinjauan ditutup."
     },
@@ -27849,97 +27952,6 @@
         "prevention": "Pencegahan"
       },
       "save": "Simpan"
-    }
-  },
-  "evidence": {
-    "title": "Bukti untuk audit",
-    "lead": "Semua catatan yang diminta auditor ISO/IEC 42001, dalam satu berkas bertanda tangan.",
-    "from": "Dari",
-    "to": "Sampai",
-    "generate": "Buat paket",
-    "invalid": "Akhir berada sebelum awal.",
-    "tooLong": "Paling lama {{days}} hari per paket.",
-    "integrity": {
-      "title": "Integritas jejak",
-      "ok": "Terverifikasi: tidak ada perubahan di {{checked}} baris.",
-      "broken": "Rantai putus di baris {{seq}}."
-    },
-    "controls": {
-      "title": "Peta kontrol",
-      "lead": "Apa yang dibuktikan produk untuk tiap kontrol, dan apa yang tetap menjadi tugas organisasi."
-    },
-    "support": {
-      "product": "Dibuktikan produk",
-      "shared": "Dibagi dengan organisasi",
-      "organization": "Milik organisasi"
-    },
-    "orgDuty": "Organisasi: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Komputer di percakapan ini",
-    "online": "aktif",
-    "offline": "tidak aktif",
-    "worksOn": "Bekerja di {{name}}",
-    "linkedBadge": "dari ruang kerja lain",
-    "linksTitle": "Komputer Anda di ruang kerja lain",
-    "linksHint": "Bawa komputer yang Anda hubungkan di ruang kerja Anda yang lain, agar ruang kerja ini melihatnya dan kondisinya.",
-    "linksBring": "Bawa ke sini",
-    "linksRemove": "Hapus dari sini",
-    "linksFrom": "Dari {{workspace}}",
-    "linksFailed": "Tidak bisa diubah. Coba lagi.",
-    "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
-  },
-  "runUsage": {
-    "tab": "Per eksekusi",
-    "title": "Penggunaan per eksekusi",
-    "about": "Setiap pekerjaan agen, dengan token per jenis: masukan baru, keluaran, dibaca dari cache, dan ditulis ke cache. Batas penggunaan hanya menghitung masukan baru dan keluaran.",
-    "sub": "Eksekusi: {{runs}} · Token: {{tokens}}",
-    "export": "Ekspor CSV",
-    "periodLabel": "Periode",
-    "period": {
-      "today": "Hari ini",
-      "last7": "7 hari terakhir",
-      "month": "Bulan ini",
-      "lastMonth": "Bulan lalu"
-    },
-    "agentLabel": "Agen",
-    "agentAll": "Agen: semua",
-    "groupLabel": "Kelompokkan menurut",
-    "group": {
-      "run": "Eksekusi",
-      "task": "Tugas",
-      "agent": "Agen"
-    },
-    "columns": {
-      "when": "Kapan",
-      "runs": "Eksekusi",
-      "input": "Masukan baru",
-      "output": "Keluaran",
-      "cacheRead": "Cache dibaca",
-      "cacheWrite": "Cache ditulis",
-      "total": "Total",
-      "cost": "Biaya"
-    },
-    "place": {
-      "dm": "Pesan langsung",
-      "hidden": "Percakapan yang tidak kamu lihat",
-      "noTask": "Tanpa tugas"
-    },
-    "agents": "Agen: {{n}}",
-    "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
-    "emptyTitle": "Tidak ada eksekusi pada periode ini",
-    "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
-    "steps": {
-      "title": "Eksekusi",
-      "calls": "Panggilan model: {{n}}",
-      "noCalls": "Tidak ada panggilan model dengan token.",
-      "tools": "Alat: {{n}}",
-      "noTools": "Tidak ada alat yang dipanggil.",
-      "tool": "Alat",
-      "toolCalls": "Panggilan",
-      "images": "Gambar",
-      "resultChars": "Karakter kembali",
-      "errors": "Gagal: {{n}}"
     }
   },
   "agentFallback": {
@@ -27987,5 +27999,43 @@
     "errSystemMode": "Komputer mode pengguna tunggal tidak bisa menjalankan cadangan",
     "errDuplicate": "Penyedia atau paket itu sudah ada dalam urutan agen ini",
     "errLimit": "Maksimal 7 penyedia cadangan dapat diatur per agen"
+  },
+  "evidence": {
+    "title": "Bukti untuk audit",
+    "lead": "Semua catatan yang diminta auditor ISO/IEC 42001, dalam satu berkas bertanda tangan.",
+    "from": "Dari",
+    "to": "Sampai",
+    "generate": "Buat paket",
+    "invalid": "Akhir berada sebelum awal.",
+    "tooLong": "Paling lama {{days}} hari per paket.",
+    "integrity": {
+      "title": "Integritas jejak",
+      "ok": "Terverifikasi: tidak ada perubahan di {{checked}} baris.",
+      "broken": "Rantai putus di baris {{seq}}."
+    },
+    "controls": {
+      "title": "Peta kontrol",
+      "lead": "Apa yang dibuktikan produk untuk tiap kontrol, dan apa yang tetap menjadi tugas organisasi."
+    },
+    "support": {
+      "product": "Dibuktikan produk",
+      "shared": "Dibagi dengan organisasi",
+      "organization": "Milik organisasi"
+    },
+    "orgDuty": "Organisasi: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Komputer di percakapan ini",
+    "online": "aktif",
+    "offline": "tidak aktif",
+    "worksOn": "Bekerja di {{name}}",
+    "linkedBadge": "dari ruang kerja lain",
+    "linksTitle": "Komputer Anda di ruang kerja lain",
+    "linksHint": "Bawa komputer yang Anda hubungkan di ruang kerja Anda yang lain, agar ruang kerja ini melihatnya dan kondisinya.",
+    "linksBring": "Bawa ke sini",
+    "linksRemove": "Hapus dari sini",
+    "linksFrom": "Dari {{workspace}}",
+    "linksFailed": "Tidak bisa diubah. Coba lagi.",
+    "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
   }
 }
