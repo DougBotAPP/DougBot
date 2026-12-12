@@ -130,6 +130,9 @@ ON CONFLICT DO NOTHING`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
+  // A voice take from the DougBot panel keeps where it was said: its tab and session (docs/adr/doug-0079-person-browser.md,
+  // addendum 2026-12-11), passed to its message once its words are read.
+  `ALTER TABLE "voice_clips" ADD COLUMN IF NOT EXISTS "browser" jsonb`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "icon" text`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
@@ -145,6 +148,10 @@ export const EXTRA_COLUMNS = [
   `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
   // How hard an account thinks while it stands in (ADR doug-0003, addendum 2026-12-03); null: automatic.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_effort" text`,
+  // Surgical plan roles, stand-in model and per-account guardrails (docs/adr/doug-0171-surgical-plan-control.md).
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_model" text`,
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "account_role" text NOT NULL DEFAULT 'queue'`,
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "policy" jsonb`,
   // A routine named from its instructions was cut at 60 characters mid-word ("…nesta DM privada com"): the same name cut
   // at its last whole word with "…" (`routineNameOf` in packages/engine/src/routines.ts). Once: the new name no longer
   // matches its instructions' first 60 characters. Reminders (`once`) keep theirs: the app shows their text.
@@ -177,6 +184,10 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "agent_ai_fallbacks_account_fk" FOREIGN KEY ("org_id", "machine_account_id") REFERENCES "machine_accounts"("org_id", "id") ON DELETE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "agent_ai_fallbacks_org_agent_idx" ON "agent_ai_fallbacks" ("org_id", "agent_id", "position")`,
+  // Per-agent routine/handoff AI and deterministic reserve chain (docs/adr/doug-0171-surgical-plan-control.md).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "routine_brain" jsonb`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "handoff_brain" jsonb`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_chain" jsonb`,
   // Ordered backup API models for turn-level failover on model brains (docs/adr/doug-0094-turn-failover-and-recovery.md).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "backup_models" jsonb`,
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): off for every agent until turned on.
@@ -1064,6 +1075,17 @@ export const EXTRA_COLUMNS = [
     "held_run_ids" jsonb NOT NULL DEFAULT '[]'::jsonb
   )`,
   `CREATE INDEX IF NOT EXISTS "conversation_sessions_org_id_channel_id_started_at_index" ON "conversation_sessions" ("org_id", "channel_id", "started_at")`,
+  // A tab's name a person chose (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11).
+  `CREATE TABLE IF NOT EXISTS "conversation_session_names" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "tab" text NOT NULL,
+    "title" text NOT NULL,
+    "named_by" text REFERENCES "users"("id") ON DELETE set null,
+    "named_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "conversation_session_names_channel_id_tab_pk" PRIMARY KEY ("channel_id", "tab")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "conversation_session_names_org_id_channel_id_index" ON "conversation_session_names" ("org_id", "channel_id")`,
   // A closed session compacted into knowledge (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
   `CREATE TABLE IF NOT EXISTS "session_summaries" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -1787,6 +1809,63 @@ export const EXTRA_COLUMNS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "agent_mail_messages_delivery" ON "agent_mail_messages" ("account_id", "delivery_id")`,
   `CREATE INDEX IF NOT EXISTS "agent_mail_messages_box" ON "agent_mail_messages" ("account_id", "folder", "received_at")`,
   `CREATE INDEX IF NOT EXISTS "agent_mail_messages_org_id_index" ON "agent_mail_messages" ("org_id")`,
+  // DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11): on dougbot.app, the installations
+  // whose agents have addresses at its domain, what each holds and the mail waiting for it; elsewhere, this server's
+  // own identity there. An installation's workspace is `remote_org_id`, never `org_id`: none of these is a tenant's.
+  `CREATE TABLE IF NOT EXISTS "agent_mail_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL UNIQUE,
+    "public_url" text,
+    "version" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "agent_mail_relay_workspaces" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "agent_mail_relay_installations"("id") ON DELETE cascade,
+    "remote_org_id" text NOT NULL,
+    "workspace_part" text NOT NULL UNIQUE,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "agent_mail_relay_workspaces_org" UNIQUE ("installation_id", "remote_org_id")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "agent_mail_relay_addresses" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "agent_mail_relay_installations"("id") ON DELETE cascade,
+    "remote_org_id" text NOT NULL,
+    "address" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "revoked_at" timestamp with time zone
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "agent_mail_relay_addresses_active" ON "agent_mail_relay_addresses" ("address")
+     WHERE "revoked_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_mail_relay_addresses_installation" ON "agent_mail_relay_addresses" ("installation_id", "revoked_at")`,
+  `CREATE TABLE IF NOT EXISTS "agent_mail_relay_inbox" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "agent_mail_relay_installations"("id") ON DELETE cascade,
+    "address" text NOT NULL,
+    "delivery_id" text NOT NULL,
+    "from_address" text,
+    "raw_key" text NOT NULL,
+    "size" integer NOT NULL,
+    "received_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "acked_at" timestamp with time zone,
+    "expires_at" timestamp with time zone NOT NULL,
+    CONSTRAINT "agent_mail_relay_inbox_delivery" UNIQUE ("installation_id", "address", "delivery_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "agent_mail_relay_inbox_pending" ON "agent_mail_relay_inbox" ("installation_id", "received_at")
+     WHERE "acked_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_mail_relay_inbox_expires" ON "agent_mail_relay_inbox" ("expires_at")`,
+  `CREATE TABLE IF NOT EXISTS "instance_agent_mail_relay" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "instance_id" text NOT NULL,
+    "secret" text NOT NULL,
+    "domain" text NOT NULL,
+    "sends" boolean NOT NULL DEFAULT false,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_agent_mail_relay_one_row" CHECK ("id" = 1)
+  )`,
   // Conversation-bound history recall and session handoff (docs/adr/doug-0092-history-recall-and-session-handoff.md):
   // per-partition anchor lookup and reverse keyset scan on `messages` (no CONCURRENTLY: `messages` is partitioned),
   // plus `replaced_from` on `agent_cli_sessions` to track the previous session id across replacements.
@@ -2594,6 +2673,51 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "approval_grants_lookup" ON "approval_grants" ("org_id", "agent_id", "channel_id", "expires_at")`,
   // Per-conversation and per-section usage lookups (ADR 0063 addendum): `usage_records_run_id_index` is already above.
   `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_idx" ON "agent_runs" ("org_id", "channel_id")`,
+  // The house line through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): the relay's
+  // calls, what the calling service reported on them and its number checks, read by the installation that asked; and,
+  // on the installation, the last relayed event applied to a call and the relay's id of a number check.
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_phone_calls" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "remote_org_id" text NOT NULL,
+    "wallet" text NOT NULL,
+    "provider_call_id" text,
+    "engine" text NOT NULL,
+    "hook_hash" text NOT NULL,
+    "max_seconds" integer NOT NULL,
+    "held_credits" integer NOT NULL DEFAULT 0,
+    "status" text NOT NULL DEFAULT 'calling',
+    "recording_path" text,
+    "billed_seconds" integer,
+    "credits" integer,
+    "charged_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_phone_calls_installation_index" ON "wallet_relay_phone_calls" ("installation_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_phone_events" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "seq" integer NOT NULL,
+    "call_id" uuid NOT NULL REFERENCES "wallet_relay_phone_calls"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "payload" jsonb NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "wallet_relay_phone_events_call_seq" UNIQUE ("call_id", "seq")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_phone_verifications" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "remote_org_id" text NOT NULL,
+    "number" text NOT NULL,
+    "hook_hash" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "payload" jsonb,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_phone_verifications_lookup" ON "wallet_relay_phone_verifications" ("installation_id", "remote_org_id", "number", "status")`,
+  `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "relay_event_seq" integer`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_id" uuid`,
+  `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_org" uuid`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

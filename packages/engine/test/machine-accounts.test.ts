@@ -483,6 +483,9 @@ test("signing in: the person who connected the computer; the code is sealed to i
       serves: "everyone",
       useOrder: null,
       standInEffort: null,
+      standInModel: null,
+      accountRole: "queue",
+      policy: null,
       // A login for one agent is never a next account.
       movable: false,
     },
@@ -1671,7 +1674,9 @@ test("refreshing usage: the caller's own accounts, and their computers' own sign
   const live = fakeHub(machineId, () => ({ accounts: [] }), { protocol: PLAN_USAGE_PROTOCOL });
   await refreshAiAccounts(live.deps, f.owner.id, f.org.id);
   // The person who connected it: their account and the computer's own sign-ins.
-  expect(live.calls).toEqual([{ op: "account", action: "list", fresh: [CLAUDE_ID, "own:claude_code", "own:codex"] }]);
+  expect(live.calls).toEqual([
+    { op: "account", action: "list", fresh: [CLAUDE_ID, "own:claude_code", "own:codex", "own:antigravity"] },
+  ]);
   await refreshAiAccounts(live.deps, member.id, f.org.id);
   expect(live.calls.at(-1)).toEqual({ op: "account", action: "list", fresh: [CODEX_ID] });
   // Nothing goes to a runner that doesn't know usage, nor to one that's offline.

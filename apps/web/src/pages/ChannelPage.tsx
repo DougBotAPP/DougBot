@@ -59,7 +59,6 @@ import {
   useChannelThreads,
   useConsultations,
   useCreateMission,
-  useCurrentSession,
   useDmReads,
   useDms,
   useFollowUps,
@@ -74,8 +73,10 @@ import {
   usePostMessage,
   useRoster,
   useSendVoice,
+  useSessions,
   useSetChannelIcon,
   useSettings,
+  useStartSession,
   usesBrowser,
   useTaskManager,
   useThreadActivity,
@@ -200,8 +201,9 @@ import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { FIRST_SESSION_KEY, sessionRootKey } from "@dougbot/client/lib/session-tabs";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
-import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, labShape, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { teamChecksOf } from "@dougbot/client/lib/team-checks";
 import {
@@ -640,6 +642,8 @@ const LazyActiveWorkStrip = lazy(() =>
 const LazyMessageWorkLine = lazy(() =>
   import("@/components/BackgroundWork").then((m) => ({ default: m.MessageWorkLine })),
 );
+const LazyCalmWorkTask = lazy(() => import("@/components/BackgroundWork").then((m) => ({ default: m.CalmWorkTask })));
+const LazyCalmWorkAsk = lazy(() => import("@/components/BackgroundWork").then((m) => ({ default: m.CalmWorkAsk })));
 const LazyQueueWaitTurns = lazy(() =>
   import("@/components/ComputerQueue").then((m) => ({ default: m.QueueWaitTurns })),
 );
@@ -1546,7 +1550,8 @@ function ChannelView({
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): only conversations with an agent have sessions;
   // older pages stop at its earliest stretch.
   const hasAgents = Boolean(chrome?.dmAgentId) || channelAgents.length > 0;
-  const session = useCurrentSession(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id);
+  const sessionList = useSessions(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id).data;
+  const session = useMemo(() => sessionList?.find((s) => s.current) ?? null, [sessionList]);
   const keptBefore = useMemo(() => heldRunsOf(session), [session]);
   heldRuns.current = keptBefore;
   // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
@@ -1598,9 +1603,17 @@ function ChannelView({
   const oldestLoaded = older[0]?.createdAt ?? channelMessages.data?.[0]?.createdAt ?? null;
   const pageFull = (channelMessages.data?.length ?? 0) >= MESSAGES_PAGE;
   useEffect(() => {
-    const sessionId = session?.id;
-    if (thread || !sessionId || !session?.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
-    if (!oldestLoaded || oldestLoaded <= sessionFloor || carriedFor.current === sessionId) return;
+    if (thread || !session?.id || !session.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
+    // A tab shown before the server answered (`reopenedLocally`) carries what the session it reopens owns: read that.
+    // The server's session that takes its place carries the same, read already.
+    const carriedFrom = session.continuesId ?? FIRST_SESSION_KEY;
+    if (session.pending ? carriedFor.current === carriedFrom : carriedFor.current === session.id) return;
+    if (!session.pending && carriedFor.current === carriedFrom) {
+      carriedFor.current = session.id;
+      return;
+    }
+    if (!oldestLoaded || oldestLoaded <= sessionFloor) return;
+    const sessionId = session.pending ? carriedFrom : session.id;
     carriedFor.current = sessionId;
     api.sessions
       .messages(org.id, channel.id, sessionId)
@@ -2206,6 +2219,62 @@ function ChannelView({
     setHold(false);
     clearUnseen();
   };
+  // Another session in front (a tab of the header gone to, "Nova sessão"; docs/adr/doug-0056-conversation-sessions.md):
+  // its messages replace the others in the same list, so it opens as a conversation does, at once: at the "Novas" line
+  // when something came in it after the person last saw it, else at its end. Read as rows arriving, the list glided
+  // down through the whole session from wherever the swap left it. A list with no session yet (still reading it) is no
+  // switch: where the conversation opened stays. A switch is a change of tab (its chain's root, which keeps its key
+  // while the person goes back and forth): the tab shows before the server answers, and its answer, a session of the
+  // same tab, lands nothing again.
+  const sessionTab = session && sessionList ? sessionRootKey(session, sessionList) : null;
+  const shownTab = useRef<string | null>(sessionTab);
+  // When the person left each tab: what came in it after that is new to them.
+  const tabLeftAt = useRef(new Map<string, string>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a switch of tab lands it again
+  useLayoutEffect(() => {
+    if (!sessionTab) return;
+    const before = shownTab.current;
+    shownTab.current = sessionTab;
+    if (!before || before === sessionTab || thread) return;
+    tabLeftAt.current.set(before, new Date().toISOString());
+    openedAt.current = Date.now();
+    readyAt.current = Date.now();
+    letGo();
+    setHold(false);
+    lastScrollTop.current = null;
+    // What the list showed before is no "Novas" here.
+    unseenFromRef.current = null;
+    dropDividerTimers();
+    dividerOn.current = false;
+    setUnseenFrom(null);
+    setUnseenRun(false);
+    setDivider(null);
+    catchUp.current = false;
+    // The rows swapped in are this tab's, not arrivals: the effect below finds nothing new in them.
+    previousLastKey.current = lastKey;
+    previousKeys.current = new Set(timeline.map((i) => i.key));
+    previousSlots.current = slotsKey;
+    // Seen in this page: since it was left; never: since the last read mark the conversation opened with.
+    const seenUntil = (sessionTab ? tabLeftAt.current.get(sessionTab) : undefined) ?? openedUnread.at;
+    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
+    const unread = seenUntil
+      ? firstUnreadId(
+          items.map((i) => i.message),
+          seenUntil,
+          me.user.id,
+        )
+      : null;
+    const key = unread ? items.find((i) => i.message.id === unread)?.key : undefined;
+    if (key) {
+      stick.current = false;
+      landingAtRead.current = true;
+      catchUp.current = true;
+      markUnseen(key);
+      return;
+    }
+    stick.current = true;
+    follow();
+  }, [sessionTab]);
   const previousSlots = useRef(slotsKey);
   const previousKeys = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come
@@ -2279,19 +2348,41 @@ function ChannelView({
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
   );
+  // The works at work here, from the rows and from their anchors that draw no row (`silentWorkAnchor`): calm chat's
+  // dots still say it works.
   const activeLongWorks = useMemo(() => {
     const seen = new Set<string>();
     const out: WorkView[] = [];
-    for (const item of timeline) {
-      if (item.kind !== "message") continue;
-      const m = item.message;
+    const silent = thread ? [] : (channelList?.visible ?? []).filter((m) => silentWorkAnchor(org, m));
+    for (const m of [...timeline.flatMap((i) => (i.kind === "message" ? [i.message] : [])), ...silent]) {
       if (m.author.type !== "agent" || m.local || !m.longWork || workIsOver(m.longWork)) continue;
       if (seen.has(m.longWork.id)) continue;
       seen.add(m.longWork.id);
       out.push(m.longWork);
     }
     return out;
-  }, [timeline]);
+  }, [timeline, thread, channelList?.visible, org]);
+  // Calm chat's working line names this work's task (ADR 0121 addendum 2026-12-11), and once I wrote while it works,
+  // offers a tab of its own for a new ask where the conversation has tabs (a DM with an agent, doug-0056).
+  const busyWork = activeLongWorks.find(workKeepsBusy) ?? null;
+  const askedSince = Boolean(
+    busyWork &&
+      timeline.some(
+        (i) =>
+          i.kind === "message" &&
+          i.message.author.type === "person" &&
+          i.message.author.id === me.user.id &&
+          i.message.createdAt > busyWork.startedAt,
+      ),
+  );
+  const startSession = useStartSession(org.id, channel.id);
+  const tabbed = Boolean(chrome?.dmAgentId) && !thread && labShape(org) && Boolean(api.sessions);
+  const newTab = tabbed
+    ? () =>
+        startSession.mutate(undefined, {
+          onSuccess: () => document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus(),
+        })
+    : undefined;
   const waitingHere = useMemo(
     () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
     [isMember, waitingOnMe, channel.id, thread?.id, loadedIds, sessionFloor],
@@ -3569,8 +3660,10 @@ function ChannelView({
                               consultBlocks={consultGroups.nearEnd}
                               member={isMember}
                               inlineSlot={inlineSlot}
-                              longWorking={activeLongWorks.some(workKeepsBusy)}
-                              longWorkingAgentId={activeLongWorks.find(workKeepsBusy)?.agentId ?? null}
+                              longWorking={Boolean(busyWork)}
+                              longWorkingAgentId={busyWork?.agentId ?? null}
+                              longWork={busyWork}
+                              {...(askedSince && newTab ? { onNewTab: newTab } : {})}
                               named={!side}
                               onSeePane={(agentId) => {
                                 if (side) {
@@ -5312,6 +5405,8 @@ function ActivityBar({
   inlineSlot,
   longWorking = false,
   longWorkingAgentId = null,
+  longWork = null,
+  onNewTab,
   named = true,
   onSeePane,
 }: {
@@ -5345,6 +5440,10 @@ function ActivityBar({
   /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
   longWorking?: boolean;
   longWorkingAgentId?: string | null;
+  /** That long work: calm chat's line says its task (`CalmWorkTask`). */
+  longWork?: WorkView | null;
+  /** I wrote while it works: a new ask may go to a tab of its own (`CalmWorkAsk`). */
+  onNewTab?: () => void;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
   /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
@@ -5701,13 +5800,34 @@ function ActivityBar({
         createPortal(
           <div className="vd-inl-list">
             {calm ? (
-              <CalmTyping
-                agentId={working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId}
-                label={t("channel.writing")}
-                {...(working[0] && isStoppable(working[0]) && canStop(working[0])
-                  ? { run: working[0], onStop: stopRun }
-                  : {})}
-              />
+              (() => {
+                const agentId =
+                  working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId;
+                // The task it is on, when the agent the dots stand for is that work's.
+                const task = longWork && longWork.agentId === agentId ? longWork : null;
+                return (
+                  <>
+                    <CalmTyping
+                      agentId={agentId}
+                      label={task?.title.trim() || t("channel.writing")}
+                      {...(working[0] && isStoppable(working[0]) && canStop(working[0])
+                        ? { run: working[0], onStop: stopRun }
+                        : {})}
+                    >
+                      {task && (
+                        <Suspense fallback={null}>
+                          <LazyCalmWorkTask work={task} />
+                        </Suspense>
+                      )}
+                    </CalmTyping>
+                    {task && onNewTab && (
+                      <Suspense fallback={null}>
+                        <LazyCalmWorkAsk onNewTab={onNewTab} />
+                      </Suspense>
+                    )}
+                  </>
+                );
+              })()
             ) : working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
                 run={working[0] as LiveRun}

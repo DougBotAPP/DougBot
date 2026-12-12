@@ -80,6 +80,7 @@ import type {
   AccountLoginStart,
   AccountLoginStatus,
   AccountMachine,
+  AccountPolicyInput,
   Agent,
   AgentAccess,
   AgentAction,
@@ -107,6 +108,8 @@ import type {
   AgentTwins,
   AgentUsageCapsView,
   AiAccounts,
+  AiCockpit,
+  AiCockpitBatchResult,
   AiLimit,
   AppConsent,
   Approval,
@@ -325,6 +328,8 @@ import type {
   RunConsultation,
   RunSkillDraft,
   RunStep,
+  RunUsageDetail,
+  RunUsageList,
   SandboxSettings,
   ScheduleOrOnceParse,
   ScopeGrant,
@@ -642,6 +647,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       setUsageCaps: (orgId, input) =>
         request<UsageCapsView>(`${org(orgId)}/usage/caps`, { method: "PUT", json: input }),
+      usageRuns: (orgId, query) => request<RunUsageList>(`${org(orgId)}/usage/runs`, { query: { ...query } }),
+      usageRun: (orgId, runId) => request<RunUsageDetail>(`${org(orgId)}/usage/runs/${enc(runId)}`),
       peopleUsage: (orgId, period = {}) => request<PeopleUsage>(`${org(orgId)}/usage/people`, { query: period }),
       personUsage: (orgId, userId, period = {}) =>
         request<PersonUsage>(`${org(orgId)}/usage/people/${enc(userId)}`, { query: period }),
@@ -878,6 +885,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         ).channels,
       setBrain: (orgId, agentId, input) =>
         request<AgentBrain>(`${org(orgId)}/agents/${enc(agentId)}/brain`, { method: "PUT", json: input }),
+      aiCockpit: (orgId) => request<AiCockpit>(`${org(orgId)}/ai-cockpit`),
+      batchAiCockpit: (orgId, input) =>
+        request<AiCockpitBatchResult>(`${org(orgId)}/ai-cockpit/batch`, { json: input }),
       brainMachines: async (orgId) =>
         (await request<{ machines: BrainMachine[] }>(`${org(orgId)}/brain-machines`)).machines,
       applySetup: async (orgId, input) => {
@@ -1301,6 +1311,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<{ session: ConversationSession | null }>(
           `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,
           { json: {} },
+        ),
+      rename: (orgId, channelId, sessionId, title) =>
+        request<{ session: ConversationSession | null }>(
+          `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/title`,
+          { method: "PUT", json: { title } },
         ),
     },
     phoneCalls: {
@@ -2111,6 +2126,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       refreshAccountUsage: (orgId) => request<void>(`${org(orgId)}/ai-accounts/refresh`, { json: {} }),
       aiAccounts: (orgId) => request<AiAccounts>(`${org(orgId)}/ai-accounts`),
+      recheckAccount: (orgId, accountId) =>
+        request<void>(`${org(orgId)}/ai-accounts/${enc(accountId)}/recheck`, { json: {} }),
       takeBackPlan: (orgId, accountId, agentId) =>
         request<{ agentIds: string[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/take-back`, {
           json: agentId ? { agentId } : {},
@@ -2120,11 +2137,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { serves },
         }),
-      setStandInOrder: (orgId, accountIds, efforts) =>
+      setStandInOrder: (orgId, accountIds, efforts, models) =>
         request<{ accountIds: string[] }>(`${org(orgId)}/ai-accounts/stand-in-order`, {
           method: "PUT",
-          json: { accountIds, ...(efforts ? { efforts } : {}) },
+          json: { accountIds, ...(efforts ? { efforts } : {}), ...(models ? { models } : {}) },
         }),
+      setAccountPolicy: (orgId, accountId, input: AccountPolicyInput) =>
+        request<MachineAccount & { machineId: string; computer: string }>(
+          `${org(orgId)}/ai-accounts/${enc(accountId)}/policy`,
+          { method: "PUT", json: input },
+        ),
       aiLimits: (orgId) => request<{ alerts: AiLimit[] }>(`${org(orgId)}/ai-limits`),
       chooseBackup: (orgId, accountId, backupId) =>
         request<{ accountIds: string[] }>(`${org(orgId)}/ai-limits/${enc(accountId)}/backup`, {

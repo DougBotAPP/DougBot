@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { whatsappShown, whatsappWaiting } from "../src/lib/whatsapp-shown";
+import { whatsappQr, whatsappShown, whatsappWaiting } from "../src/lib/whatsapp-shown";
 import type { WhatsAppAccount } from "../src/whatsapp/types";
 
 const account = (counts: Partial<Pick<WhatsAppAccount, "unreadCount" | "needsPersonCount">>) =>
   ({ id: "a", ...counts }) as WhatsAppAccount;
 
 describe("whatsappShown (one rule for the rail, the full sidebar, Ferramentas and the phone)", () => {
-  test("needs the server's gateway", () => {
+  test("needs WhatsApp on (every current server: Meta's Cloud API needs no gateway)", () => {
     expect(whatsappShown(undefined)).toBe(false);
     expect(whatsappShown({ on: false, manage: true, accounts: [account({})] })).toBe(false);
   });
@@ -27,5 +27,17 @@ describe("whatsappWaiting", () => {
   test("is nothing where WhatsApp doesn't show", () => {
     expect(whatsappWaiting({ on: false, manage: false, accounts: [account({ unreadCount: 3 })] })).toBe(0);
     expect(whatsappWaiting(null)).toBe(0);
+  });
+});
+
+describe("whatsappQr (a number by QR code needs the server's gateway)", () => {
+  test("false where the server says so: only Meta's Cloud API, as on an install with no Docker", () => {
+    expect(whatsappQr({ on: true, qr: false, manage: true, accounts: [] })).toBe(false);
+    expect(whatsappQr({ on: true, qr: true, manage: true, accounts: [] })).toBe(true);
+  });
+  test("an older server that doesn't say had the gateway whenever WhatsApp was on", () => {
+    expect(whatsappQr({ on: true, manage: true, accounts: [] })).toBe(true);
+    expect(whatsappQr({ on: false, manage: true, accounts: [] })).toBe(false);
+    expect(whatsappQr(undefined)).toBe(false);
   });
 });

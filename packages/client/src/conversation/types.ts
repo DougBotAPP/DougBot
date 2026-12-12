@@ -29,6 +29,8 @@ export interface ConversationSession {
   current: boolean;
   /** The first thing a person said in it; null while nobody wrote. */
   title: string | null;
+  /** The name a person gave its tab, shown before any other (`sessionTitle`). Optional for older servers. */
+  name?: string | null;
   messages: number;
   /** What a reopened session carries from the one it reopened. */
   spans: SessionSpan[];
@@ -39,6 +41,8 @@ export interface ConversationSession {
   startedBy?: { id: string; name: string } | null;
   /** A closed session's compaction ("Sessões anteriores"); null for the current one. Optional for older servers. */
   summary?: SessionSummary | null;
+  /** Shown before the server answered a switch of tab (`reopenedLocally`): its id is not one the server knows. */
+  pending?: boolean;
 }
 
 /** What a closed session left: its summary, decisions, what is still open and its files. `pending` while written. */
@@ -52,8 +56,11 @@ export interface SessionSummary {
 }
 
 /** A session's name in a list: its summary's title once written, else the first thing a person said in it. */
-export const sessionTitle = (s: Pick<ConversationSession, "title" | "summary">) =>
-  (s.summary?.status === "done" ? s.summary.title : null) ?? s.title;
+/** A tab's name a person gives, this long at most (the server's `SESSION_TITLE_MAX`). */
+export const SESSION_TITLE_MAX = 80;
+
+export const sessionTitle = (s: Pick<ConversationSession, "title" | "summary" | "name">) =>
+  s.name || ((s.summary?.status === "done" ? s.summary.title : null) ?? s.title);
 
 export interface SessionMessages {
   messages: Message[];

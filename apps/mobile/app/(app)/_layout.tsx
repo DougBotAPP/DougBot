@@ -176,6 +176,8 @@ function AppStack() {
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-proposal/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-editors/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-mail/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-mail-message/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-step/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="new" options={newSheet} />
       <Stack.Screen name="share-to" options={shareSheet} />

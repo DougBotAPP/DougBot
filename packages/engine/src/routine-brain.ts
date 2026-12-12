@@ -1,6 +1,10 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { type AccountRunOrigin, and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
 import { AUTO_MODEL, isAutoModel, parseCustomModel } from "@dougbot/providers";
+import {
+  routineBrainOf as parseRoutineBrain,
+  type RoutineBrainSetting as StoredRoutineBrainSetting,
+} from "./account-policy";
 import { type Agent, getAgent } from "./agents";
 import { managesRoutinesOf, ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
@@ -52,18 +56,12 @@ export type RoutineBrainSetting = {
 
 /** Reads a stored `routines.brain` (or brief `brain`) safely; anything malformed reads as none (the agent's own AI). */
 export function routineBrainOf(value: unknown): RoutineBrainSetting | null {
-  if (typeof value !== "object" || value === null) return null;
-  const v = value as Record<string, unknown>;
-  if (!isBrainKind(v.brain)) return null;
-  const credentialId = typeof v.credentialId === "string" && v.credentialId ? v.credentialId : null;
-  return {
-    brain: v.brain,
-    model: typeof v.model === "string" && v.model ? v.model : null,
-    account: v.brain === "model" ? null : typeof v.account === "string" && v.account ? v.account : null,
-    effort: isBrainEffortSetting(v.effort) ? v.effort : null,
-    ...(v.brain === "model" && credentialId ? { credentialId } : {}),
-  };
+  return parseRoutineBrain(value) as RoutineBrainSetting | null;
 }
+
+const _typeCheck: (v: StoredRoutineBrainSetting | null) => RoutineBrainSetting | null = (v) =>
+  v as RoutineBrainSetting | null;
+void _typeCheck;
 
 export type RoutineThinkerFields = {
   orgId: string;
@@ -133,23 +131,66 @@ export async function routineThinkerResolved<T extends RoutineThinkerFields>(
 }
 
 /**
- * Resolves the effective thinker for a background run: if the run's authority is a routine with its own `brain` (or a
- * legacy ronda `model`), applies it on top of the agent's (or Right Hand's) brain. Foreground person runs skip at once.
+ * Classifies where a run started (`chat`, `routine`, or `handoff`) so per-account `allowedOrigins` guardrails can
+ * filter mechanically without touching LLMs (docs/adr/doug-0171-surgical-plan-control.md).
+ */
+export async function runOriginOf(
+  db: Executor,
+  run: { orgId: string; id: string; background?: boolean },
+): Promise<AccountRunOrigin> {
+  const [consult] = await db
+    .select({ id: schema.agentConsultations.id })
+    .from(schema.agentConsultations)
+    .where(and(eq(schema.agentConsultations.orgId, run.orgId), eq(schema.agentConsultations.targetRunId, run.id)))
+    .limit(1);
+  if (consult) return "handoff";
+  if (run.background !== false) {
+    const { runAuthorityById } = await import("./authority");
+    const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
+    if (authority?.kind === "routine") return "routine";
+  }
+  return "chat";
+}
+
+/**
+ * Resolves the effective thinker for a run:
+ * - Bot-to-bot consultations (`agent_consultations.target_run_id`) apply `agent.handoffBrain` when configured;
+ * - Routine runs apply per-routine `authority.brief.brain`, else legacy `authority.brief.model`, else agent-level
+ *   `agent.routineBrain` (docs/adr/doug-0085-routine-brain.md, docs/adr/doug-0171-surgical-plan-control.md).
  */
 export async function withRoutineBrain<
-  T extends { orgId: string; brain: string; model: string; credentialId: string | null },
+  T extends { orgId: string; brain: string; model: string; credentialId: string | null } & {
+    routineBrain?: unknown;
+    handoffBrain?: unknown;
+  },
 >(db: Executor, agent: T, run: { orgId: string; id: string; background?: boolean }): Promise<T> {
+  const handoff = routineBrainOf(agent.handoffBrain);
+  if (handoff) {
+    const [consult] = await db
+      .select({ id: schema.agentConsultations.id })
+      .from(schema.agentConsultations)
+      .where(and(eq(schema.agentConsultations.orgId, run.orgId), eq(schema.agentConsultations.targetRunId, run.id)))
+      .limit(1);
+    if (consult) {
+      return routineThinkerResolved(db, agent as T & RoutineThinkerFields, handoff);
+    }
+  }
   if (run.background === false) return agent;
   const { runAuthorityById } = await import("./authority");
   const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
-  if (authority?.kind !== "routine" || !authority.brief) return agent;
-  if (authority.brief.brain) {
+  if (authority?.kind !== "routine") return agent;
+  if (authority.brief?.brain) {
     return routineThinkerResolved(db, agent as T & RoutineThinkerFields, authority.brief.brain);
   }
-  const model = authority.brief.model;
-  if (!model) return agent;
-  const pinned = parseCustomModel(model)?.credentialId ?? null;
-  return { ...agent, brain: "model", model, credentialId: pinned };
+  if (authority.brief?.model) {
+    const pinned = parseCustomModel(authority.brief.model)?.credentialId ?? null;
+    return { ...agent, brain: "model", model: authority.brief.model, credentialId: pinned };
+  }
+  const agentRoutine = routineBrainOf(agent.routineBrain);
+  if (agentRoutine) {
+    return routineThinkerResolved(db, agent as T & RoutineThinkerFields, agentRoutine);
+  }
+  return agent;
 }
 
 /** What a routine with no AI of its own starts from when one is picked: its agent's current AI. */

@@ -56,7 +56,7 @@ const noneServed = Object.fromEntries(WALLET_SERVICES.map((id) => [id, () => fal
 >;
 
 describe("services", () => {
-  test("the ADR's twelve, in its order", () => {
+  test("the ADR's fourteen, in its order", () => {
     expect(WALLET_SERVICES).toEqual([
       "media",
       "fixed-ip",
@@ -70,6 +70,8 @@ describe("services", () => {
       "web-search",
       "web-scrape",
       "places",
+      "gemini-live",
+      "phone-call",
     ]);
     expect(isWalletService("jev")).toBe(true);
     expect(isWalletService("claude")).toBe(false);

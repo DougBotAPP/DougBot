@@ -143,7 +143,10 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     const native = readSrc("electron/main/mac-native.ts");
     expect(native).toContain('requireModule("koffi")');
     expect(native).not.toMatch(/^import[^\n]*koffi/m);
-    expect(readSrc("electron/main/updater.ts")).toContain('await import("electron-updater")');
+    // `require` at the first install, never an import at start: `import()` can't see `autoUpdater`'s getter.
+    const updater = readSrc("electron/main/updater.ts");
+    expect(updater).toContain('requireModule("electron-updater")');
+    expect(updater).not.toMatch(/^import(?! type)[^\n]*electron-updater/m);
     // What runs at start doesn't pull the Mac's calls in (they are asked for when the notch or a permission needs them).
     for (const file of ["start.ts", "index.ts", "shell.ts", "main-window.ts", "ui-windows.ts", "tray.ts", "menus.ts"]) {
       expect({ file, eager: /^import[^\n]*from "\.\/mac-native"/m.test(readSrc(`electron/main/${file}`)) }).toEqual({

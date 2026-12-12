@@ -54,6 +54,8 @@ import {
   inArray,
   isNotNull,
   isNull,
+  type MachineAccountPolicy,
+  type MachineAccountRole,
   ne,
   or,
   schema,
@@ -69,11 +71,18 @@ import {
   SHARED_SIGN_INS,
   sharedSignIn,
 } from "@dougbot/providers/plans";
-import { PLAN_PAUSE, planCheckedAt, planFull, planState, resetSinceRead } from "@dougbot/ui/plan-state";
-import { reviewAiLimitReadings } from "./ai-limits";
+import { PLAN_PAUSE, planCheckedAt, planFull, planOwn, planState, resetSinceRead } from "@dougbot/ui/plan-state";
+import { accountRoleOf, readAccountPolicy } from "./account-policy";
+import { clearAiLimit, reviewAiLimitReadings } from "./ai-limits";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { liveModelLimits } from "./brains/select";
+import {
+  accountFailureKey,
+  clearProviderFailure,
+  forgetPlanLimit,
+  liveModelLimits,
+  storedPlanLimit,
+} from "./brains/select";
 import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
 import { caches } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
@@ -90,7 +99,7 @@ import { recordAccountFailure } from "./operator-events";
 import { can, requirePermission } from "./organizations";
 import { runnerUpdateWay } from "./runner-update";
 import { scrubSignIns } from "./tool-detail";
-import { agentsMovedOnto, usageWaitKey, wakeAgentsBrainWaits, wakeOnRoom } from "./usage-pause";
+import { agentsMovedOnto, usageWaitKey, wakeAgentsBrainWaits, wakeOnRoom, wakePlanWaits } from "./usage-pause";
 
 const { machineAccounts, agents, machines, rightHandBrains, users } = schema;
 
@@ -169,6 +178,12 @@ export interface MachineAccountView {
   useOrder: number | null;
   /** How hard it thinks while it stands in, for its owner's eyes only; null: automatic (ADR doug-0003, addendum 2026-12-03). */
   standInEffort: BrainEffort | null;
+  /** Explicit model used when standing in as a reserve, for its owner's eyes only; null: automatic (docs/adr/doug-0171-surgical-plan-control.md). */
+  standInModel: string | null;
+  /** Pool role: `queue` (primary/reserves), `isolated` (manual/dedicated only), or `paused` (skipped without revoking OAuth). */
+  accountRole: MachineAccountRole;
+  /** Per-account guardrails (usage ceiling, allowed origins/models/agents), for its owner's eyes only. */
+  policy: MachineAccountPolicy | null;
   /**
    * A run at another account's limit may go on with it (`nextAccountPlan`): Claude Code's or Codex's own sign-in (never
    * a key), shared between agents and signed in. Only these have a place in the order of use.
@@ -274,17 +289,23 @@ function accountView(
     serves: servesOf(row.serves),
     useOrder: row.useOrder,
     standInEffort: mine && isBrainEffort(row.standInEffort) ? row.standInEffort : null,
+    standInModel: mine ? (row.standInModel ?? null) : null,
+    accountRole: accountRoleOf(row.accountRole),
+    policy: mine ? readAccountPolicy(row.policy) : null,
     movable: runMayMoveTo(row),
   };
 }
 
 /** `MachineAccountView.movable`, as `chainWhere` in `spill.ts` reads it, short of whom the account serves. */
-const runMayMoveTo = (row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status">) =>
+const runMayMoveTo = (
+  row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status" | "accountRole">,
+) =>
   (NEXT_ACCOUNT_KINDS as readonly string[]).includes(row.kind) &&
   row.provider === null &&
   row.authMethod !== "api_key" &&
   row.shared &&
-  row.status === "active";
+  row.status === "active" &&
+  accountRoleOf(row.accountRole) === "queue";
 
 /** People would see a difference: a window moved a point or more, its reset moved, one came or went, or the limit. */
 export function usageMoved(prev: PlanUsage | null | undefined, next: PlanUsage | null | undefined): boolean {
@@ -840,8 +861,11 @@ async function settleAccount(
     const released = await releaseAgents(db, orgId, [row.id], now);
     return { row: gone ?? row, duplicate, released, changed: !signingIn };
   }
-  // The runner says it when it knows it; one that just started doesn't yet (the last stays).
-  const usage = info.usage ? { usage: accountReading(row.provider, row.usage, info.usage) } : {};
+  // The runner says it when it knows it; one that just started doesn't yet (the last stays). The same reading said
+  // again (a runner whose probe can't answer repeats the last one it holds) is nothing new: it never undoes what the
+  // server learned since, a limit dropped by a sign-in again or by `recheckStuckPlans`.
+  const newer = info.usage !== undefined && readingNewer(row.usage, info.usage);
+  const usage = info.usage && newer ? { usage: accountReading(row.provider, row.usage, info.usage) } : {};
   if (signingIn) {
     // Signed in: the owner's dead logins of this CLI here go first, so the name isn't numbered past them.
     const dead = status === "active" ? await deadLogins(db, { ...row, ...identity }, false) : [];
@@ -895,7 +919,7 @@ async function settleAccount(
     state.authMethod === row.authMethod &&
     state.providerOrgId === row.providerOrgId &&
     state.orgName === row.orgName;
-  if (same && !info.usage) return { row, released: [], changed: false };
+  if (same && !newer) return { row, released: [], changed: false };
   const [fresh] = await db
     .update(machineAccounts)
     .set({ email, plan, keyHint, ...state, shared, ...usage, updatedAt: now })
@@ -905,6 +929,12 @@ async function settleAccount(
   const moved = usageMoved(row.usage, usage.usage);
   if (moved && usage.usage) await wakeOnRoom(db, orgId, machine.id, kindOf(row), row.id, usage.usage, now.getTime());
   return { row: fresh ?? row, released, changed: !same || moved };
+}
+
+/** Whether `next` was read after `prev` (none kept, or one without a time, is older than any). */
+function readingNewer(prev: PlanUsage | null | undefined, next: PlanUsage): boolean {
+  const before = Date.parse(prev?.at ?? "");
+  return !Number.isFinite(before) || !(Date.parse(next.at) <= before);
 }
 
 /**
@@ -1095,7 +1125,14 @@ export async function storeOwnUsage(deps: MachineAccountDeps, orgId: string, mac
   const [row] = await deps.db.select({ executors: machines.executors }).from(machines).where(where);
   if (!row) return;
   const prev = row.executors?.ownUsage ?? {};
-  const next = { ...prev, ...own };
+  // Only readings newer than the one kept (`readingNewer`): the same one said again changes nothing.
+  const fresh: OwnPlanUsage = {};
+  for (const k of ACCOUNT_KINDS) {
+    const u = own[k];
+    if (u && readingNewer(prev[k], u)) fresh[k] = u;
+  }
+  if (!ACCOUNT_KINDS.some((k) => fresh[k])) return;
+  const next = { ...prev, ...fresh };
   // Only this key: what `hello` wrote meanwhile (the CLIs, the browser) stays.
   await deps.db
     .update(machines)
@@ -1103,11 +1140,27 @@ export async function storeOwnUsage(deps: MachineAccountDeps, orgId: string, mac
     .where(where);
   const moved = ACCOUNT_KINDS.filter((k) => usageMoved(prev[k], next[k]));
   for (const k of moved) {
-    const usage = own[k];
+    const usage = fresh[k];
     if (usage) await wakeOnRoom(deps.db, orgId, machineId, k, undefined, usage).catch(() => []);
   }
   if (moved.length) await publishAccountsChanged(deps.pubsub, orgId, machineId);
 }
+
+/**
+ * A reading that still reads as at its limit (`planState`) though the engine no longer holds it there
+ * (`storedPlanLimit`: a refusal with no window full, or a full window with no reset, after `UNKNOWN_LIMIT_MS`, or
+ * past a reset): the same reading without what is no longer known, so the apps stop calling the account out and a
+ * turn asks the plan itself. A probe that can't answer (Gemini's `agy usage` failing) would otherwise keep the last
+ * reading "No limite" for good. Null when nothing in it is out of date.
+ */
+export function withoutStaleLimit(usage: PlanUsage, now = Date.now()): PlanUsage | null {
+  if (planState(usage, now).state !== "limited" || storedPlanLimit(usage, now)) return null;
+  const { limited: _refused, ...rest } = usage;
+  return { ...rest, windows: usage.windows.filter((w) => !(planOwn(w) && w.usedPercent >= 100 && !w.resetsAt)) };
+}
+
+/** The computer's own sign-ins whose usage its runner can look up (`refreshAiAccounts`). */
+const OWN_USAGE_KINDS: readonly AccountKind[] = ["claude_code", "codex", "antigravity"];
 
 /**
  * `POST …/ai-accounts/refresh` (an accounts screen opened): the caller's accounts, and the own sign-ins of
@@ -1132,8 +1185,9 @@ export async function refreshAiAccounts(deps: MachineAccountHubDeps, userId: str
     .where(and(eq(machines.orgId, orgId), eq(machines.pairedByUserId, userId), isNull(machines.deletedAt)));
   const fresh = new Map<string, string[]>();
   for (const a of mine) fresh.set(a.machineId, [...(fresh.get(a.machineId) ?? []), a.id]);
-  // Cursor's CLI reports no plan usage to look up: only its turns say what they used.
-  const own = [OWN_USAGE_ID.claude_code, OWN_USAGE_ID.codex];
+  // The CLIs that can read their plan's usage: Claude's, Codex's and Gemini's (`agy usage`). Cursor's, OpenCode's,
+  // Grok Build's and Devin's report none: only their turns say what they used.
+  const own = OWN_USAGE_KINDS.map((k) => OWN_USAGE_ID[k]);
   for (const m of paired) fresh.set(m.id, [...(fresh.get(m.id) ?? []), ...own]);
   await Promise.all(
     [...fresh].map(async ([machineId, ids]) => {
@@ -1189,6 +1243,38 @@ export async function recheckStuckPlans(deps: Pick<MachineAccountHubDeps, "db" |
     }),
   );
   if (rows.length === 0 && owned.length === 0) return [];
+  // A limit the engine no longer believes (`withoutStaleLimit`) stops showing and stops holding runs: the reading
+  // loses it, kept only if nothing newer came meanwhile, and what waited on it goes on.
+  for (const r of rows) {
+    const fresh = r.usage ? withoutStaleLimit(r.usage, now) : null;
+    if (!fresh || !r.usage) continue;
+    const [kept] = await db
+      .update(machineAccounts)
+      .set({ usage: fresh })
+      .where(and(eq(machineAccounts.id, r.id), sql`${machineAccounts.usage}->>'at' = ${r.usage.at}`))
+      .returning({ id: machineAccounts.id });
+    if (!kept) continue;
+    r.usage = fresh;
+    await clearAiLimit({ db }, r.orgId, r.id, now).catch(() => {});
+    await wakeOnRoom(db, r.orgId, r.machineId, kindOf(r), r.id, fresh, now).catch(() => []);
+  }
+  for (const o of owned) {
+    const fresh = withoutStaleLimit(o.usage, now);
+    if (!fresh) continue;
+    await db
+      .update(machines)
+      .set({
+        executors: sql`jsonb_set(${machines.executors}, array['ownUsage', ${o.kind}::text], ${JSON.stringify(fresh)}::jsonb)`,
+      })
+      .where(
+        and(
+          eq(machines.id, o.machineId),
+          sql`${machines.executors}->'ownUsage'->${o.kind}::text->>'at' = ${o.usage.at}`,
+        ),
+      );
+    o.usage = fresh;
+    await wakeOnRoom(db, o.orgId, o.machineId, o.kind, undefined, fresh, now).catch(() => []);
+  }
   const { agentRuns } = schema;
   const waitKey = sql<string>`${agentRuns.transcript}->'waitingForBrain'->>'waitKey'`;
   const waiting = new Set(
@@ -1785,6 +1871,9 @@ export async function accountLoginStatus(
     };
   }
   if (settled.duplicate) {
+    // Its owner signed in to the account they have here again (a Gemini stuck "No limite" connected once more): the
+    // one here is the one it proves signed in, so whatever held it back goes, as for "Entrar de novo".
+    if (settled.duplicate.status === "active") await signedInAgain(deps, orgId, settled.duplicate, info.usage);
     await removeOnComputer(deps, orgId, machine.id, [{ kind: info.kind, id: info.id }]);
     if (settled.changed) await publishAccountsChanged(deps.pubsub, orgId, machine.id);
     return {
@@ -1799,15 +1888,71 @@ export async function accountLoginStatus(
   if (!settled.row || !LISTED_ACCOUNT_STATUSES.includes(settled.row.status)) {
     return { state: "failed", error: "The account was removed from this computer." };
   }
-  // A new key: what the plan refused the old one (a model switched off, its region) is asked again.
-  if (settled.row.usage?.models) {
-    await deps.db
-      .update(schema.machineAccounts)
-      .set({ usage: sql`${schema.machineAccounts.usage} #- '{models}'` })
-      .where(and(eq(schema.machineAccounts.orgId, orgId), eq(schema.machineAccounts.id, settled.row.id)));
-  }
-  if (settled.changed || settled.row.usage?.models) await publishAccountsChanged(deps.pubsub, orgId, machine.id);
+  // Signed in (again): what held the account back before is asked again, a model's own limits included (a new key:
+  // what the plan refused the old one, a model switched off, its region).
+  const held = settled.row.status === "active" && (await signedInAgain(deps, orgId, settled.row));
+  if (settled.changed || held) await publishAccountsChanged(deps.pubsub, orgId, machine.id);
   return { state, account: await accountViewOf(deps.db, orgId, settled.row, userId) };
+}
+
+/**
+ * An account its owner just signed in to (again): a sign-in says nothing of the plan's limit, and what held it back
+ * may be days old (ADR doug-0003, addendum 2026-12-11). So it is all asked again: this process's cached limit and
+ * failure hold go (a refused sign-in backs off up to an hour), the stored refusal (`limited`) and models' own limits
+ * go (the new reading `fresh` too, when the runner read one), its open "limit" alert ends, the runs parked on it try
+ * again (one still at its limit parks again) and its computer is asked to read its usage now. A window full with a
+ * known reset stays: that is a reading, not a refusal. Whether the stored reading changed.
+ */
+async function signedInAgain(
+  deps: MachineAccountHubDeps,
+  orgId: string,
+  row: MachineAccountRow,
+  fresh?: PlanUsage,
+  now = Date.now(),
+): Promise<boolean> {
+  const kind = kindOf(row);
+  forgetPlanLimit(row.machineId, kind, row.id);
+  // Gemini's other model groups have a cache entry of their own (`ownPoolModel`): a Claude model stands for them.
+  if (kind === "antigravity") forgetPlanLimit(row.machineId, kind, row.id, "claude");
+  clearProviderFailure(accountFailureKey(row.machineId, kind, row.id));
+  const kept = row.usage;
+  const next = fresh && readingNewer(kept, fresh) ? fresh : kept;
+  const changed = Boolean(next && (next !== kept || next.limited || next.models));
+  if (next && changed) {
+    const { limited: _refused, models: _models, answered: _answered, ...rest } = next;
+    const usage: PlanUsage = { ...rest, ...(kept?.answered ? { answered: kept.answered } : {}) };
+    await deps.db
+      .update(machineAccounts)
+      .set({ usage })
+      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, row.id)));
+  }
+  await clearAiLimit(deps, orgId, row.id, now).catch(() => {});
+  const key = usageWaitKey({ code: "plan_limit", machineId: row.machineId, kind, accountId: row.id });
+  await wakePlanWaits(deps.db, orgId, key, null, now, { at: now }).catch(() => []);
+  const status = await deps.hub.status(row.machineId).catch(() => null);
+  if (status?.online && status.protocol >= PLAN_USAGE_PROTOCOL)
+    await deps.hub.call(row.machineId, { op: "account", action: "list", fresh: [row.id] }).catch(() => undefined);
+  return changed;
+}
+
+/**
+ * "Verificar de novo" (`POST …/ai-accounts/{accountId}/recheck`): its owner asks whether an account read as at its
+ * limit really is, without signing in again. Everything that held it back is asked again (`signedInAgain`): its next
+ * turn asks the plan itself, and its computer reads its usage now (both put it back at its limit if it still is).
+ */
+export async function recheckAiAccount(deps: MachineAccountHubDeps, userId: string, orgId: string, accountId: string) {
+  await requirePermission(deps.db, userId, orgId, "read");
+  const [row] = await deps.db
+    .select()
+    .from(machineAccounts)
+    .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+  if (!row || !LISTED_ACCOUNT_STATUSES.includes(row.status))
+    throw new NotFoundError("Account not found", "account.not_found");
+  if (row.createdBy !== userId)
+    throw new ForbiddenError("Only the account's owner can check it again", "account.not_owner");
+  if (row.status !== "active")
+    throw new ConflictError("Sign in to this account again first", "account.signed_out", { label: row.label });
+  if (await signedInAgain(deps, orgId, row)) await publishAccountsChanged(deps.pubsub, orgId, row.machineId);
 }
 
 /**

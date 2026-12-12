@@ -7,6 +7,7 @@
  * HEIC, so as they come they could only go as documents. And WhatsApp's voice messages are Ogg Opus, which an
  * iPhone's player can't open: the app gets them as AAC in an M4A.
  */
+import { findFfmpeg } from "./ffmpeg";
 
 /** What ffmpeg read of a file: its container, its first video and audio codecs, its length and picture size. */
 export interface MediaProbe {
@@ -280,7 +281,7 @@ const wrote = async (path: string) => {
 };
 
 /** ffmpeg on this server's path, or null: without it files go as they came (a video that isn't MP4 as a document). */
-export function createFfmpegWhatsAppMedia(binary = Bun.which("ffmpeg")): WhatsAppMediaTools | null {
+export function createFfmpegWhatsAppMedia(binary = findFfmpeg()): WhatsAppMediaTools | null {
   if (!binary) return null;
   const make = async (args: string[], output: string, timeoutMs: number) =>
     (await run(binary, args, timeoutMs)).code === 0 && (await wrote(output));

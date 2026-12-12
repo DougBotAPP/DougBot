@@ -284,7 +284,9 @@ function EngineRow({ engine, editable }: { engine: LiveVoiceEngine; editable: bo
             ? "liveVoice.settings.geminiOwn"
             : geminiPaidBy === "platform"
               ? "liveVoice.settings.geminiPlatform"
-              : "liveVoice.settings.geminiNoKey",
+              : geminiPaidBy === "wallet"
+                ? "liveVoice.settings.geminiWallet"
+                : "liveVoice.settings.geminiNoKey",
         )
       : engine === "house"
         ? house?.balance == null

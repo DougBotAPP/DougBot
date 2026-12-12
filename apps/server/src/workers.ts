@@ -1,5 +1,7 @@
 import type {
+  AgentMailAdapter,
   ApprovalPortal,
+  BlobStore,
   ErrorReporter,
   KeyWrapper,
   LiveActivitySender,
@@ -47,8 +49,10 @@ import {
   expireSecretRequests,
   type FeedbackFileDeps,
   fireDueRoutines,
+  forgetUnusedAgentMailRelayInstallations,
   forgetUnusedWalletRelayRegistrations,
   type HouseAi,
+  hasAgentMailboxes,
   isHandback,
   type JobHandlers,
   LANE_SLOW_FOR_MS,
@@ -63,7 +67,9 @@ import {
   type MailDeps,
   type MarketplaceFeedSource,
   type OutboxJob,
+  type PhoneDeps,
   pollMailWatches,
+  pollRelayPhoneCalls,
   pollTelegramBots,
   portalTasksTick,
   postAutonomyDigests,
@@ -77,6 +83,7 @@ import {
   purgeApps,
   purgeDeletedArtifacts,
   purgeDeletedWikiPages,
+  purgeExpiredRelayInbox,
   purgeJudgments,
   purgeLiveActivities,
   purgeMcpSessions,
@@ -191,6 +198,15 @@ export interface WorkerDeps {
   walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
   walletRelayServe?: boolean;
+  /**
+   * Calls on DougBot's house line through the wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
+   * what the calling service reported there is read back; null: this server has no relay line.
+   */
+  phoneRelay?: PhoneDeps | null;
+  /** Agents' mailboxes on DougBot's mail relay (doug-0134 addendum 2026-12-11): their mail is taken from it; null: not. */
+  agentMailRelay?: AgentMailAdapter | null;
+  /** This server runs the mail relay: the store its queue's sources are in, purged hourly; null: it doesn't. */
+  agentMailRelayServe?: { blobs: BlobStore } | null;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -250,6 +266,9 @@ const TICK_CAUSES: Record<string, AuditCause> = {
   routines: { type: "routine", id: null },
 };
 
+/** How often a server on DougBot's mail relay tells it every address it holds (and at its first look). */
+const AGENT_MAIL_RECONCILE_MS = 6 * 3600_000;
+
 /** Pub/sub topic that wakes every instance's outbox worker (cross-replica, over LISTEN/NOTIFY). */
 export const WAKE_TOPIC = "system:outbox-wake";
 
@@ -299,6 +318,18 @@ export const WORKER_INTERVALS_MS = {
   walletCharges: 20_000,
   walletRelayVoice: 60_000,
   walletRelayRegistrations: 3600_000,
+  /**
+   * Calls on the relay's house line (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): a call's lines show
+   * within two seconds. One SQL look first: with no call or check under way, nothing is asked of the relay.
+   */
+  phoneRelayPoll: 2_000,
+  /**
+   * Agents' mailboxes on DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11): the mail
+   * waiting there is taken by then. One SQL look first: with no mailbox, nothing is asked of the relay.
+   */
+  agentMailRelaySync: 5_000,
+  /** On the server that runs the mail relay: messages taken, or waiting past their time, are deleted. */
+  agentMailRelayPurge: 3600_000,
   /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
   cliSessions: 60_000,
   /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
@@ -675,10 +706,65 @@ export function startWorkers(deps: WorkerDeps) {
     });
   }
 
+  const phoneRelay = deps.phoneRelay;
+  if (phoneRelay?.relay) {
+    every("phoneRelayPoll", WORKER_INTERVALS_MS.phoneRelayPoll, async () => {
+      await pollRelayPhoneCalls(phoneRelay);
+    });
+  }
+
   if (deps.walletRelayServe) {
     every("walletRelayRegistrations", WORKER_INTERVALS_MS.walletRelayRegistrations, async () => {
       const gone = await forgetUnusedWalletRelayRegistrations(db);
       if (gone > 0) log.info("wallet relay: registrations never used forgotten", { installations: gone });
+    });
+  }
+
+  const relayMail = deps.agentMailRelay;
+  if (relayMail?.syncInbox) {
+    const sync = relayMail.syncInbox.bind(relayMail);
+    // Out of reach: asked again after a pause that grows to 5 minutes, said once when it goes and once when it's back.
+    let pausedUntil = 0;
+    let misses = 0;
+    let reconciledAt = 0;
+    every("agentMailRelaySync", WORKER_INTERVALS_MS.agentMailRelaySync, async () => {
+      if (Date.now() < pausedUntil || !(await hasAgentMailboxes(db))) return;
+      try {
+        // At the first look and every 6 hours: the addresses held there are the ones the mailboxes here have.
+        if (relayMail.reconcile && Date.now() - reconciledAt >= AGENT_MAIL_RECONCILE_MS) {
+          const r = await relayMail.reconcile();
+          reconciledAt = Date.now();
+          if (r.released.length || r.claimed.length || r.conflicts.length)
+            log.info("mail relay: addresses put right", {
+              released: r.released.length,
+              claimed: r.claimed.length,
+              conflicts: r.conflicts.length,
+            });
+          if (r.conflicts.length)
+            log.warn("mail relay: addresses another installation holds", { count: r.conflicts.length });
+        }
+        const r = await sync();
+        if (misses > 0) log.info("mail relay: reachable again", { misses });
+        misses = 0;
+        if (r.stored > 0 || r.fired > 0) {
+          log.info("mail relay: mail taken", r);
+          void ticks.get("outbox")?.();
+        } else if (r.failed > 0) log.warn("mail relay: messages not kept yet", r);
+      } catch (error) {
+        misses++;
+        pausedUntil =
+          Date.now() + Math.min(5 * 60_000, WORKER_INTERVALS_MS.agentMailRelaySync * 2 ** Math.min(misses, 6));
+        if (misses === 1) log.warn("mail relay: out of reach, trying again later", { error: String(error) });
+      }
+    });
+  }
+  const relayServe = deps.agentMailRelayServe;
+  if (relayServe) {
+    every("agentMailRelayPurge", WORKER_INTERVALS_MS.agentMailRelayPurge, async () => {
+      const purged = await purgeExpiredRelayInbox({ db, blobs: relayServe.blobs });
+      if (purged > 0) log.info("mail relay: queue purged", { messages: purged });
+      const gone = await forgetUnusedAgentMailRelayInstallations(db);
+      if (gone > 0) log.info("mail relay: registrations never used forgotten", { installations: gone });
     });
   }
 

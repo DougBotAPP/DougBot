@@ -7,6 +7,7 @@ import {
   identityUnknown,
   offersSignInAgain,
   type PlanAccount,
+  stuckAtLimit,
   unusedCopies,
 } from "@dougbot/client/lib/ai-accounts";
 import { computerNameOf } from "@dougbot/client/lib/computer";
@@ -111,6 +112,21 @@ export function AccountActions({ machineId, accountId }: { machineId: string; ac
     }
   };
 
+  // Read as at its limit while signed in: its owner asks it again ("Verificar de novo") without signing in again.
+  const stuck = logins.find((l) => stuckAtLimit(l));
+  const recheck = async (login: Row) => {
+    setBusy(true);
+    try {
+      await api.machines.recheckAccount(org.id, login.id);
+      toast.show(t("aiAccounts.page.rechecked", { label: a.label }));
+      refetch();
+    } catch {
+      toast.show(t("agentPage.work.failed"), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copies = unusedCopies(account);
   const plan = planOf(a.provider);
   const allOut = signedOut.length === logins.length;
@@ -173,6 +189,11 @@ export function AccountActions({ machineId, accountId }: { machineId: string; ac
         <Button variant="link" disabled={busy} onClick={() => setOpen({ type: "rename", account })}>
           {t("aiAccounts.page.rename")}
         </Button>
+        {stuck && (
+          <Button variant="link" disabled={busy} onClick={() => void recheck(stuck)}>
+            {t("aiAccounts.page.recheck")}
+          </Button>
+        )}
         {(logins.some(offersSignInAgain) || plan) && (
           <Button variant="link" disabled={busy} onClick={() => setOpen({ type: "again", account })}>
             {plan ? t("aiAccounts.page.newKey") : t("aiAccounts.page.signInAgain")}

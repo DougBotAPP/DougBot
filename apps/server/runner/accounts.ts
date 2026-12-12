@@ -3417,8 +3417,8 @@ export class AccountManager {
     if (target.kind === "cursor" || target.kind === "opencode" || target.kind === "grok" || target.kind === "devin")
       return null;
     // The Antigravity CLI answers `usage --json` (1.5.22+) or `-p /usage` in print mode: the plan's quotas and resets.
+    // The computer's own Gemini sign-in too: without it, a reading of it at its limit stayed until a turn said more.
     if (target.kind === "antigravity") {
-      if (own) return null;
       const env = { ...probe.env, SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" };
       const timeout = timeoutMs ?? STATUS_TIMEOUT_MS;
       const json = await runCli(probe.command, ["usage", "--json"], env, timeout);

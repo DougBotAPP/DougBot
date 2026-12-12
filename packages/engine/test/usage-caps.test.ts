@@ -414,14 +414,14 @@ describe("unattended vs everything enforcement & no mid-turn cutoff", () => {
     expect(await f.db.select().from(schema.agentConsultations)).toHaveLength(1);
   });
 
-  test("everything mode blocks turn 0 of human chat, complete(), manual routines & live voice, but never cuts off mid-turn", async () => {
+  test("everything mode blocks turn 0 of human chat, complete(), manual routines & live voice, and a run's next turn once its own turns reach the cap", async () => {
     let turnCallCount = 0;
     f = await setup({
       contextTools: true,
       reply: () => {
         turnCallCount++;
         if (turnCallCount === 1) {
-          // Simulates tool use on turn 1 that pushes token total past cap; turn 2 must still finish!
+          // Tool use on turn 1 pushes the token total past the cap: turn 1 finishes, turn 2 never starts.
           return {
             chunks: [],
             usage: { inputTokens: 800, outputTokens: 200 },
@@ -440,15 +440,16 @@ describe("unattended vs everything enforcement & no mid-turn cutoff", () => {
       workspace: { dailyTokens: 900 },
     });
 
-    // Mid-turn test: start a human chat run BELOW the cap (0 < 900); turn 1 pushes tokens to 1000 (>= 900),
-    // and turn 2 inside the SAME run completes cleanly rather than cutting off mid-turn!
+    // A human chat run starts BELOW the cap (0 < 900); its turn 1 reaches 1000 (>= 900) and finishes whole, and
+    // the run stops before turn 2, saying when the cap resets, instead of running past it.
     const m1 = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev run step",
     });
     await drainOutbox(f.db, f.handlers);
     const [firstRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, m1.id));
-    expect(firstRun?.status).toBe("done");
-    expect(turnCallCount).toBe(2);
+    expect(firstRun?.status).toBe("failed");
+    expect(firstRun?.error).toStartWith("usage_cap:");
+    expect(turnCallCount).toBe(1);
 
     // Subsequent NEW turn (turn 0) is now blocked under "everything"!
     const callsBeforeBlocked = f.provider.calls.length;

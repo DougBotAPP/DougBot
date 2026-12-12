@@ -11,7 +11,21 @@ import {
   OPENCODE_PROTOCOL,
   type PlanUsage,
 } from "@dougbot/adapters";
-import { and, desc, type Executor, eq, isNotNull, ne, or, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  type AccountRunOrigin,
+  type AgentBrainChain,
+  and,
+  desc,
+  type Executor,
+  eq,
+  isNotNull,
+  type MachineAccountPolicy,
+  ne,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
 import {
   autoPlanModel,
@@ -26,6 +40,15 @@ import {
   standInEfforts,
 } from "@dougbot/providers/plans";
 import { ownPoolModel, PLAN_CRITICAL, planFull, planState, usageForModel } from "@dougbot/ui/plan-state";
+import {
+  accountRoleOf,
+  type PolicyViolationKind,
+  policyViolation,
+  readAccountPolicy,
+  readAgentBrainChain,
+  usedPercentOf,
+  windowResetsAtOf,
+} from "../account-policy";
 import type { Agent } from "../agents";
 import { bindSession, boundSession } from "../cli-session/bindings";
 import { pieceOf } from "../cli-session/pieces";
@@ -41,7 +64,8 @@ import {
   rightHandStandIn,
   thinkingAgent,
 } from "../right-hand";
-import { withRoutineBrain } from "../routine-brain";
+import { runOriginOf, withRoutineBrain } from "../routine-brain";
+import { isPanelSession } from "../run-scope";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
@@ -124,7 +148,12 @@ const modelLimitKey = (machineId: string, kind: BrainKind, accountId?: string, m
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
 export const UNKNOWN_LIMIT_MS = 30 * 60_000;
 
-/** A computer brain hit its plan limit (until `resetsAt`, or `UNKNOWN_LIMIT_MS` when unknown). */
+/**
+ * A computer brain hit its plan limit (until `resetsAt`, or `UNKNOWN_LIMIT_MS` when unknown). A refusal that says no
+ * time never erases a reset already seen for the same sign-in and still ahead: a second look at the same limit
+ * (a failover noting it again) would otherwise turn a known reset into an unknown one, and the run would wait on
+ * another account's time.
+ */
 export function notePlanLimit(
   machineId: string,
   kind: BrainKind,
@@ -134,9 +163,11 @@ export function notePlanLimit(
   /** The model the plan refused: one on its own pool (`ownPoolModel`) holds back only that pool. */
   model?: string | null,
 ) {
-  const until = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  planLimits.set(modelLimitKey(machineId, kind, accountId, model), {
-    until: Number.isFinite(until) && until > now ? until : null,
+  const key = modelLimitKey(machineId, kind, accountId, model);
+  const given = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  const known = planLimits.get(key)?.until ?? null;
+  planLimits.set(key, {
+    until: Number.isFinite(given) && given > now ? given : known !== null && known > now ? known : null,
     seen: now,
   });
 }
@@ -399,9 +430,72 @@ export async function forgetModelLimit(db: Executor, orgId: string, accountId: s
 }
 
 /**
- * What the runner last said about the plan this run would think with: the account's usage, or the computer's own
- * sign-in's (`executors.ownUsage`). Read from the database, so every replica sees the same limit.
+ * What the runner last said about the plan and its surgical guardrails (`docs/adr/doug-0171-surgical-plan-control.md`).
  */
+export async function storedPlanAccountState(
+  db: Executor,
+  orgId: string,
+  machineId: string,
+  kind: BrainKind,
+  accountId?: string,
+): Promise<{ usage: PlanUsage | null; accountRole: string; policy: MachineAccountPolicy | null }> {
+  if (kind === "model") return { usage: null, accountRole: "queue", policy: null };
+  const { machineAccounts, machines } = schema;
+  if (accountId) {
+    const [row] = await db
+      .select({
+        usage: machineAccounts.usage,
+        accountRole: machineAccounts.accountRole,
+        policy: machineAccounts.policy,
+      })
+      .from(machineAccounts)
+      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+    return {
+      usage: (row?.usage as PlanUsage | null | undefined) ?? null,
+      accountRole: accountRoleOf(row?.accountRole),
+      policy: readAccountPolicy(row?.policy),
+    };
+  }
+  const [row] = await db
+    .select({ executors: machines.executors })
+    .from(machines)
+    .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
+  return {
+    usage: (row?.executors.ownUsage?.[kind] as PlanUsage | undefined) ?? null,
+    accountRole: "queue",
+    policy: null,
+  };
+}
+
+export function policyUnavailability(
+  violation: PolicyViolationKind,
+  account: Pick<BrainAccount, "label">,
+  usage: PlanUsage | null | undefined,
+  now: number,
+  kind: BrainKind,
+  model?: string | null,
+): BrainUnavailability {
+  if (violation === "paused") {
+    return { code: "plan_limit", message: `The account "${account.label}" is paused in DougBot.` };
+  }
+  if (violation === "origin") {
+    return { code: "plan_limit", message: `The account "${account.label}" does not allow this run origin.` };
+  }
+  if (violation === "agent") {
+    return { code: "plan_limit", message: `The account "${account.label}" is restricted to other agents.` };
+  }
+  if (violation === "model") {
+    return { code: "plan_limit", message: `The account "${account.label}" does not allow model "${model ?? ""}".` };
+  }
+  const resetsAt = windowResetsAtOf(usage, now, kind, model);
+  return {
+    code: "plan_limit",
+    message: `The account "${account.label}" reached its DougBot usage ceiling.`,
+    ...(resetsAt ? { resetsAt } : {}),
+  };
+}
+
+/** What the runner last said about the plan this run would think with: the account's usage, or the computer's own sign-in's. */
 export async function storedPlanUsage(
   db: Executor,
   orgId: string,
@@ -409,20 +503,7 @@ export async function storedPlanUsage(
   kind: BrainKind,
   accountId?: string,
 ): Promise<PlanUsage | null> {
-  if (kind === "model") return null;
-  const { machineAccounts, machines } = schema;
-  if (accountId) {
-    const [row] = await db
-      .select({ usage: machineAccounts.usage })
-      .from(machineAccounts)
-      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
-    return (row?.usage as PlanUsage | null | undefined) ?? null;
-  }
-  const [row] = await db
-    .select({ executors: machines.executors })
-    .from(machines)
-    .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
-  return (row?.executors.ownUsage?.[kind] as PlanUsage | undefined) ?? null;
+  return (await storedPlanAccountState(db, orgId, machineId, kind, accountId)).usage;
 }
 
 export interface BrainUnavailability {
@@ -625,6 +706,8 @@ export interface BrainPlan {
   kind: BrainKind;
   /** The brain's model (`opus`, `sonnet`, a Codex model); undefined = the brain's default (model brain: the agent's). */
   model?: string;
+  /** Optional API credential (`provider_credentials.id`) when an end-of-chain API fallback routes to `kind: "model"`. */
+  credentialId?: string | null;
   session?: BrainSession;
   missionId?: string;
   /** Set when the computer brain can't take the turn now. */
@@ -874,6 +957,9 @@ export async function standInAccount(
       serves: machineAccounts.serves,
       useOrder: machineAccounts.useOrder,
       standInEffort: machineAccounts.standInEffort,
+      shared: machineAccounts.shared,
+      accountRole: machineAccounts.accountRole,
+      policy: machineAccounts.policy,
     })
     .from(machineAccounts)
     .where(
@@ -890,19 +976,23 @@ export async function standInAccount(
   const key = (id: string) => limitKey(machineId, kind, id);
   const failed = (id: string) => Boolean(providerFailureHeld(accountFailureKey(machineId, kind, id), now));
   const usage = (r: (typeof rows)[number]) => r.usage as PlanUsage | null;
-  if (!handsOver(key(own.id), usage(mine), now, kind, model) && !failed(own.id)) return undefined;
+  const mineViolates =
+    policyViolation(mine, { model: model ?? null }, usedPercentOf(usage(mine), now, kind, model)) !== null;
+  if (!handsOver(key(own.id), usage(mine), now, kind, model) && !failed(own.id) && !mineViolates) return undefined;
   const others = rows.filter(
     (r) =>
       r.id !== own.id &&
       r.createdBy === mine.createdBy &&
       r.serves === mine.serves &&
       (r.provider ?? null) === (mine.provider ?? null) &&
+      accountRoleOf(r.accountRole) === "queue" &&
+      policyViolation(r, { model: model ?? null }, usedPercentOf(usage(r), now, kind, model)) === null &&
       !failed(r.id),
   );
   // One under the line first; with none, and `own` at its very limit (or failed), one that still has any room.
   const other =
     others.find((r) => !handsOver(key(r.id), usage(r), now, kind, model)) ??
-    (limitFor(key(own.id), usage(mine), now, kind, model) || failed(own.id)
+    (limitFor(key(own.id), usage(mine), now, kind, model) || failed(own.id) || mineViolates
       ? others.find((r) => !limitFor(key(r.id), usage(r), now, kind, model))
       : undefined);
   if (!other) return undefined;
@@ -910,7 +1000,8 @@ export async function standInAccount(
     .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })
     .from(machines)
     .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
-  if (machine?.mode === "system") return undefined;
+  // Non-shared logins hold a single OS user folder and cannot be lent across system-mode workers (ADR doug-0003).
+  if (machine?.mode === "system" && !other.shared) return undefined;
   return {
     id: other.id,
     label: other.label,
@@ -1016,6 +1107,53 @@ export function clearUnlocked() {
  * account that serves everyone, or that person's own, stands in, so a plan kept to its owner never answers others,
  * and only on a brain whose CLI keeps it to our tools (`locksForRightHand`).
  */
+export interface ChainContext {
+  origin?: AccountRunOrigin;
+  agentId?: string;
+  chain?: AgentBrainChain | null;
+}
+
+/** Resolves the owner's primary queue account (`Conta #1`, `useOrder = 1`, `account_role = 'queue'`) on `machineId`. */
+export async function primaryQueueAccount(
+  db: Executor,
+  orgId: string,
+  ownerId: string,
+  machineId: string,
+): Promise<{ kind: BrainKind; account: BrainAccount; standInModel: string | null } | undefined> {
+  const { machineAccounts } = schema;
+  const [row] = await db
+    .select({
+      id: machineAccounts.id,
+      label: machineAccounts.label,
+      kind: machineAccounts.kind,
+      provider: machineAccounts.provider,
+      standInModel: machineAccounts.standInModel,
+    })
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        eq(machineAccounts.machineId, machineId),
+        eq(machineAccounts.createdBy, ownerId),
+        eq(machineAccounts.status, "active"),
+        eq(machineAccounts.accountRole, "queue"),
+        eq(machineAccounts.useOrder, 1),
+      ),
+    )
+    .limit(1);
+  if (!row) return undefined;
+  return {
+    kind: kindOf(row.kind),
+    standInModel: row.standInModel ?? null,
+    account: {
+      id: row.id,
+      label: row.label,
+      status: "active",
+      ...(row.provider ? { provider: row.provider } : {}),
+    },
+  };
+}
+
 export async function chainStandIn(
   db: Executor,
   orgId: string,
@@ -1027,8 +1165,12 @@ export async function chainStandIn(
   exclude?: ReadonlySet<string>,
   /** The model the agent's own brain runs (`handsOver`): its accounts of that brain are judged for it. */
   ownModel?: string | null,
+  /** Run origin, agent id and optional per-agent chain (`docs/adr/doug-0171-surgical-plan-control.md`). */
+  context?: ChainContext,
 ): Promise<{ kind: BrainKind; model?: string; account: BrainAccount } | undefined> {
   if (kind === "model" || !account) return undefined;
+  const chain = readAgentBrainChain(context?.chain);
+  if (chain?.mode === "pinned") return undefined;
   const own = account.standsInFor ?? account;
   // A signed-out own account doesn't hand over silently at initial resolve, unless caller explicitly excludes it (failover, ADR doug-0094).
   if (account.status !== "active" && !exclude?.has(account.id)) return undefined;
@@ -1043,6 +1185,10 @@ export async function chainStandIn(
       createdBy: machineAccounts.createdBy,
       rank: machineAccounts.useOrder,
       standInEffort: machineAccounts.standInEffort,
+      standInModel: machineAccounts.standInModel,
+      shared: machineAccounts.shared,
+      accountRole: machineAccounts.accountRole,
+      policy: machineAccounts.policy,
       serves: machineAccounts.serves,
     })
     .from(machineAccounts)
@@ -1064,35 +1210,80 @@ export async function chainStandIn(
           .then(([r]) => (r ? { ...r } : undefined))
       : undefined);
   if (!mine?.createdBy) return undefined;
-  const order = rows.filter(
-    (r) =>
-      r.rank !== null &&
-      r.createdBy === mine.createdBy &&
-      (!answers ||
-        ((r.serves === "everyone" || r.createdBy === answers.person) &&
-          locksForRightHand(machineId, r.kind as BrainKind, now))),
-  );
-  if (order.length === 0) return undefined;
-  const past = (r: (typeof rows)[number]) =>
-    handsOver(
-      limitKey(machineId, r.kind as BrainKind, r.id),
-      r.usage as PlanUsage | null,
-      now,
-      r.kind as BrainKind,
-      r.kind === kind ? ownModel : undefined,
-    ) || Boolean(providerFailureHeld(accountFailureKey(machineId, r.kind as BrainKind, r.id), now));
-  // The account thinking now (its own, or one `standInAccount` chose) still has room and isn't excluded: it goes on.
-  const thinking = rows.find((r) => r.id === account.id);
-  if (thinking && !exclude?.has(thinking.id) && !past(thinking)) return undefined;
-  const next = order.find((r) => r.id !== own.id && r.id !== account.id && !exclude?.has(r.id) && !past(r));
-  if (!next) return undefined;
   const [machine] = await db
     .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })
     .from(machines)
     .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
-  if (machine?.mode === "system") return undefined;
+  const systemMode = machine?.mode === "system";
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const rightHandOk = (r: (typeof rows)[number]) =>
+    !answers ||
+    ((r.serves === "everyone" || r.createdBy === answers.person) &&
+      locksForRightHand(machineId, r.kind as BrainKind, now));
+  type Candidate = { row: (typeof rows)[number]; stepModel?: string | null; stepEffort?: string | null };
+  const order: Candidate[] =
+    chain?.mode === "custom" && chain.steps?.length
+      ? chain.steps.flatMap((step): Candidate[] => {
+          const r = rowById.get(step.accountId);
+          if (!r) return [];
+          if (accountRoleOf(r.accountRole) === "paused") return [];
+          if (r.createdBy !== mine.createdBy && r.serves !== "everyone") return [];
+          if (systemMode && !r.shared) return [];
+          if (!rightHandOk(r)) return [];
+          return [{ row: r, stepModel: step.model ?? null, stepEffort: step.effort ?? null }];
+        })
+      : rows
+          .filter(
+            (r) =>
+              accountRoleOf(r.accountRole) === "queue" &&
+              r.rank !== null &&
+              r.createdBy === mine.createdBy &&
+              (!systemMode || r.shared) &&
+              rightHandOk(r),
+          )
+          .map((row) => ({ row }));
+  if (order.length === 0) return undefined;
+  const past = (r: (typeof rows)[number], candKind: BrainKind, candModel?: string | null) => {
+    const usage = r.usage as PlanUsage | null;
+    if (
+      policyViolation(
+        r,
+        {
+          ...(context?.origin ? { origin: context.origin } : {}),
+          ...(context?.agentId ? { agentId: context.agentId } : {}),
+          model: candModel ?? null,
+        },
+        usedPercentOf(usage, now, candKind, candModel),
+      ) !== null
+    ) {
+      return true;
+    }
+    return (
+      handsOver(limitKey(machineId, candKind, r.id), usage, now, candKind, candModel) ||
+      Boolean(providerFailureHeld(accountFailureKey(machineId, candKind, r.id), now))
+    );
+  };
+  // The account thinking now still has room and passes policy: stay on it.
+  const thinking = rows.find((r) => r.id === account.id);
+  if (thinking && !exclude?.has(thinking.id) && !past(thinking, kind, ownModel)) return undefined;
+  const modelFor = (cand: Candidate) => {
+    const candKind = cand.row.kind as BrainKind;
+    return cand.stepModel ?? cand.row.standInModel ?? (candKind === kind ? ownModel : STAND_IN_MODELS[candKind]);
+  };
+  const chosen = order.find(
+    (c) =>
+      c.row.id !== own.id &&
+      c.row.id !== account.id &&
+      !exclude?.has(c.row.id) &&
+      !past(c.row, c.row.kind as BrainKind, modelFor(c)),
+  );
+  if (!chosen) return undefined;
+  const next = chosen.row;
   const nextKind = next.kind as BrainKind;
-  const model = nextKind === kind ? undefined : STAND_IN_MODELS[nextKind];
+  const model = chosen.stepModel ?? next.standInModel ?? (nextKind === kind ? undefined : STAND_IN_MODELS[nextKind]);
+  const effort = chosen.stepEffort
+    ? ({ standInEffort: chosen.stepEffort as BrainEffort } as Pick<BrainAccount, "standInEffort">)
+    : standInEffortOf({ ...next, useOrder: next.rank ?? 1 });
   return {
     kind: nextKind,
     ...(model ? { model } : {}),
@@ -1101,7 +1292,7 @@ export async function chainStandIn(
       label: next.label,
       status: "active",
       ...(next.provider ? { provider: next.provider } : {}),
-      ...standInEffortOf({ ...next, useOrder: next.rank }),
+      ...effort,
       standsInFor: { id: own.id, label: own.label },
     },
   };
@@ -1327,7 +1518,7 @@ async function sessionFor(
     const found = firing
       ? await routineBinding(db, key, where)
       : ((await boundSession(db, key, where)) ??
-        (conversation === run.channelId || piece?.kind !== "conversation"
+        (conversation === run.channelId || piece?.kind !== "conversation" || (await panelSessionRoot(db, run))
           ? null
           : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
     let startReason: SessionStartReason = firing ? "background-run" : "new-session";
@@ -1535,9 +1726,12 @@ export async function resolveBrain(
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
   const person = await rightHandPerson(deps.db, given, run);
   const thinker = options.thinker ?? (await thinkingAgent(deps.db, given, person));
-  // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md). A stand-in plan is the
-  // thinker already.
+  // A routine's or handoff's own AI thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md, docs/adr/doug-0171-surgical-plan-control.md).
   const agent = options.thinker ? thinker : await withRoutineBrain(deps.db, thinker, run);
+  const contextOverridden = agent !== thinker;
+  const origin = await runOriginOf(deps.db, run).catch(() => "chat" as AccountRunOrigin);
+  const chain = readAgentBrainChain(agent.brainChain);
+  const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   let kind = brainFor(agent, run, mission);
   const fallbackMode = effectiveFallbackMode(agent);
   const nowMs = (options.now ?? new Date()).getTime();
@@ -1619,12 +1813,29 @@ export async function resolveBrain(
   const status =
     targetMachineId && deps.machines ? await deps.machines.status(targetMachineId).catch(() => null) : null;
   let account = await brainAccountFor(deps.db, agent, kind, targetMachineId);
-  // Its account at 90%: the next one in its owner's stand-in order thinks instead, of any brain (ADR doug-0003,
-  // addenda 2026-11-14 and 2026-11-15). Never a mission's session (it stays where its work is). The right hand takes
-  // one that may answer the person it thinks for (`answers`).
-  // "Só esta conta" (`brain_account_pinned`, ADR 0041 §6): the agent waits for its own account, nothing stands in.
+  if (
+    !mission &&
+    !contextOverridden &&
+    !isRightHand(agent) &&
+    targetMachineId &&
+    !pinned &&
+    chain?.mode === "queue" &&
+    chain.followPrimary &&
+    agent.ownerUserId
+  ) {
+    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId).catch(
+      () => undefined,
+    );
+    if (primary) {
+      if (primary.kind !== kind)
+        model = primary.standInModel ?? STAND_IN_MODELS[primary.kind] ?? brainModelFor(primary.kind, agent, null);
+      kind = primary.kind;
+      account = primary.account;
+    }
+  }
+  // Its account at 90% or over its ceiling/origin/agent policy: the next eligible account in the queue or custom chain takes over.
   const instead =
-    !mission && targetMachineId && fallbackMode === "inherit"
+    !mission && targetMachineId && !pinned && fallbackMode === "inherit"
       ? await chainStandIn(
           deps.db,
           agent.orgId,
@@ -1635,24 +1846,44 @@ export async function resolveBrain(
           isRightHand(agent) ? { person } : undefined,
           undefined,
           model,
+          { origin, agentId: agent.id, chain },
         ).catch(() => undefined)
       : undefined;
   if (instead) {
-    if (instead.kind !== kind) model = instead.model ?? brainModelFor(instead.kind, agent, null);
+    if (instead.model) model = instead.model;
+    else if (instead.kind !== kind) model = brainModelFor(instead.kind, agent, null);
     kind = instead.kind;
     account = instead.account;
   }
-  let usage =
-    targetMachineId && deps.machines
-      ? await storedPlanUsage(deps.db, agent.orgId, targetMachineId, kind, account?.id).catch(() => null)
-      : null;
+  const accountState = targetMachineId
+    ? await storedPlanAccountState(deps.db, agent.orgId, targetMachineId, kind, account?.id).catch(() => ({
+        usage: null,
+        accountRole: "queue",
+        policy: null,
+      }))
+    : { usage: null, accountRole: "queue", policy: null };
+  let usage = deps.machines || accountState.policy || accountState.accountRole !== "queue" ? accountState.usage : null;
   // A plan's model kept while another account thinks (or none): what that one runs instead, so no turn asks a
   // provider for a model it doesn't have.
   let runs =
     kind === "claude_code" && model && !isAutoModel(model) ? claudeCodeModel(planOf(account?.provider), model) : model;
   let effort = brainEffortFor(agent, kind);
+  const checkedModel = isAutoModel(runs) ? autoPlanModel(account?.provider, runs, usage) : runs;
+  const violation =
+    account && !mission
+      ? policyViolation(
+          { accountRole: accountState.accountRole, policy: accountState.policy },
+          { origin, agentId: agent.id, model: checkedModel },
+          usedPercentOf(accountState.usage, nowMs, kind, checkedModel),
+        )
+      : null;
+  const policyBlock =
+    violation && account
+      ? policyUnavailability(violation, account, accountState.usage, nowMs, kind, checkedModel)
+      : null;
   let unavailable: BrainUnavailability | null =
     (isRightHand(agent) && agent.brainAccountId ? await rightHandPlanRefusal(deps.db, agent, run, status) : null) ??
+    policyBlock ??
     (targetMachineId && !deps.machines
       ? null
       : computerBrainUnavailable(
@@ -1664,7 +1895,7 @@ export async function resolveBrain(
           targetMachineId ? await planIsOwners(deps.db, agent, targetMachineId, account) : true,
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
-          isAutoModel(runs) ? autoPlanModel(account?.provider, runs, usage) : runs,
+          checkedModel,
           // The lab path's free tier thinks for the agent whoever connected its computer.
           Boolean(agent.labFrom) && kind === "opencode" && !account,
         ));
@@ -1731,6 +1962,7 @@ export async function resolveBrain(
     targetMachineId &&
     account &&
     !options.thinker &&
+    !pinned &&
     fallbackMode === "inherit" &&
     isRightHand(agent) &&
     Boolean(
@@ -1751,6 +1983,35 @@ export async function resolveBrain(
         )
       ).plan,
     );
+  // Per-agent deterministic end-of-chain API fallback (docs/adr/doug-0171-surgical-plan-control.md).
+  if (
+    unavailable?.code === "plan_limit" &&
+    !mission &&
+    !isRightHand(agent) &&
+    !options.thinker &&
+    !backSoon &&
+    chain?.end === "api" &&
+    chain.apiFallback?.model
+  ) {
+    const fb = chain.apiFallback;
+    const ready = deps.gateway
+      ? await deps.gateway
+          .hasModelCredential({
+            orgId: agent.orgId,
+            model: fb.model,
+            credentialId: fb.credentialId ?? agent.credentialId ?? null,
+          })
+          .catch(() => false)
+      : true;
+    if (ready) {
+      return {
+        kind: "model",
+        model: fb.model,
+        ...(fb.credentialId !== undefined ? { credentialId: fb.credentialId } : {}),
+        ...base,
+      };
+    }
+  }
   if (
     unavailable &&
     fallbackMode === "inherit" &&
@@ -1846,4 +2107,17 @@ export async function resolveBrain(
     ...(settingsChanged ? { settingsChanged } : {}),
     ...(customSlotKey ? { customSlotKey } : {}),
   };
+}
+
+/**
+ * The run's thread is a session of the DougBot panel (doug-0079, addendum 2026-12-11): a conversation of its own, so it
+ * never resumes the CLI session of the conversation it sits in.
+ */
+async function panelSessionRoot(db: Executor, run: { orgId: string; threadRootId: string }): Promise<boolean> {
+  const [row] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.threadRootId)))
+    .limit(1);
+  return isPanelSession(row?.meta as Record<string, unknown> | null | undefined);
 }

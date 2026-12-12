@@ -8,10 +8,12 @@ import {
   getMachineAccounts,
   listAiAccounts,
   publishMachineAgentsChanged,
+  recheckAiAccount,
   refreshAiAccounts,
   removeMachineAccount,
   renameMachineAccount,
   sendAccountLoginCode,
+  setAccountPolicy,
   setAccountServes,
   setStandInOrder,
   takeBackPlan,
@@ -30,7 +32,14 @@ import {
   requireSession,
   security,
 } from "./context";
-import { AccountKind, BrainEffort, BrainUnavailable, MachineAccount, PlanUsage } from "./schemas";
+import {
+  AccountKind,
+  AiComputer,
+  BrainEffort,
+  MachineAccount,
+  MachineAccountPolicy,
+  MachineAccountRole,
+} from "./schemas";
 import { SecretBox } from "./secrets";
 
 const tags = ["Connected computers"];
@@ -290,70 +299,7 @@ export function machineAccountRoutes(deps: AppDeps) {
           z
             .object({
               accounts: z.array(MachineAccount.extend({ machineId: z.uuid(), computer: z.string() })),
-              computers: z.array(
-                z.object({
-                  machineId: z.uuid(),
-                  name: z.string(),
-                  online: z.boolean(),
-                  mine: z.boolean().openapi({ description: "The caller connected it." }),
-                  canAdd: z.boolean().openapi({
-                    description:
-                      "The caller adds accounts there (they connected it, or nobody did) and its runner knows accounts.",
-                  }),
-                  keys: z.boolean().openapi({ description: "Its runner takes coding plans' keys (protocol 20)." }),
-                  shares: z
-                    .object({
-                      claude_code: z.boolean(),
-                      codex: z.boolean(),
-                      cursor: z.boolean(),
-                      opencode: z.boolean(),
-                      grok: z.boolean(),
-                      antigravity: z.boolean(),
-                      devin: z.boolean().optional(),
-                      key: z.boolean(),
-                    })
-                    .openapi({
-                      description:
-                        "A new sign-in there thinks for all of the caller's agents on it (protocol 29): Claude's, ChatGPT's, Gemini's (protocol 58), a coding plan's key.",
-                    }),
-                  off: z
-                    .record(z.string(), BrainUnavailable)
-                    .openapi({ description: "Why a CLI of `brains` can't think there, by its kind." }),
-                  brains: z
-                    .object({
-                      claude_code: z.boolean(),
-                      codex: z.boolean(),
-                      cursor: z.boolean(),
-                      opencode: z.boolean(),
-                      grok: z.boolean(),
-                      antigravity: z.boolean(),
-                      devin: z.boolean().optional(),
-                    })
-                    .openapi({
-                      description:
-                        "What it can think with now: Claude Code (Claude, the coding plans), Codex (ChatGPT), Cursor, OpenCode, Grok Build, the Antigravity CLI (Gemini) and the Devin CLI.",
-                    }),
-                  own: z
-                    .object({
-                      claude_code: z
-                        .object({
-                          plan: z.string().optional(),
-                          usage: PlanUsage.optional(),
-                          account: z.string().uuid().optional().openapi({
-                            description:
-                              "The caller's account on that computer this sign-in is (the same Claude account): listed as that account, not twice.",
-                          }),
-                        })
-                        .optional(),
-                      codex: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
-                      opencode: z.object({}).optional(),
-                    })
-                    .openapi({
-                      description:
-                        "Each CLI's own sign-in there (\"this computer's account\"), on a computer the caller connected: its plan and usage when known. `opencode` also on a computer nobody connected: OpenCode's free tier thinks for anyone's agents (ADR 0132).",
-                    }),
-                }),
-              ),
+              computers: z.array(AiComputer),
             })
             .openapi("AiAccounts"),
         ),
@@ -377,6 +323,25 @@ export function machineAccountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       await refreshAiAccounts(withHub(), c.get("user").id, c.req.valid("param").orgId);
+      return c.body(null, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/ai-accounts/{accountId}/recheck",
+      tags,
+      security,
+      summary: "Ask an account read as at its limit again, without signing in again (its owner)",
+      description:
+        "ADR doug-0003, addendum 2026-12-11: what held the account back (this server's cached limit and failure hold, the stored refusal, its open limit alert) is asked again, the runs parked on it try again, and its computer reads its usage now. A window full with a known reset stays. What it finds comes as `machine.updated` org events with `accounts: true`.",
+      request: { params: PlanParams },
+      responses: { 202: { description: "Asked" }, ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      await recheckAiAccount(withHub(), c.get("user").id, orgId, accountId);
       return c.body(null, 202);
     },
   );
@@ -501,20 +466,53 @@ export function machineAccountRoutes(deps: AppDeps) {
           z.object({
             accountIds: z.array(z.uuid()).max(12),
             efforts: z.record(z.uuid(), BrainEffort.nullable()).optional(),
+            models: z.record(z.uuid(), z.string().max(80).nullable()).optional(),
           }),
         ),
       },
       responses: { 200: json(z.object({ accountIds: z.array(z.uuid()) })), ...errors },
     }),
     async (c) => {
+      const payload = c.req.valid("json");
       const result = await setStandInOrder(
         { db, pubsub },
         c.get("user").id,
         c.req.valid("param").orgId,
-        c.req.valid("json").accountIds,
-        c.req.valid("json").efforts,
+        payload.accountIds,
+        payload.efforts,
+        payload.models,
       );
       return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/ai-accounts/{accountId}/policy",
+      tags,
+      security,
+      summary: "Update role, primary slot promotion, stand-in model/effort, and guardrails for one of your AI accounts",
+      description:
+        "Owner-only (`docs/adr/doug-0171-surgical-plan-control.md`). Supports setting `accountRole` (`queue`/`isolated`/`paused`), promoting to primary (`makePrimary: true`), `standInModel`, `standInEffort`, and `policy` (`maxWindowPercent`, `allowedOrigins`, `allowedModels`, `allowedAgentIds`).",
+      request: {
+        params: PlanParams,
+        body: body(
+          z.object({
+            accountRole: MachineAccountRole.optional(),
+            makePrimary: z.boolean().optional(),
+            standInEffort: BrainEffort.nullable().optional(),
+            standInModel: z.string().max(80).nullable().optional(),
+            policy: MachineAccountPolicy.nullable().optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(MachineAccount.extend({ machineId: z.uuid(), computer: z.string() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const updated = await setAccountPolicy({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json"));
+      return c.json(updated, 200);
     },
   );
 

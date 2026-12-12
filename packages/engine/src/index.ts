@@ -1,5 +1,18 @@
 export * from "./access";
 export * from "./account-contacts";
+export {
+  accountRoleOf,
+  isAccountRunOrigin,
+  isMachineAccountRole,
+  normalizeAccountPolicy,
+  normalizeAgentBrainChain,
+  type PolicyViolationKind,
+  policyViolation,
+  readAccountPolicy,
+  readAgentBrainChain,
+  usedPercentOf,
+  windowResetsAtOf,
+} from "./account-policy";
 export * from "./admin-asks";
 export * from "./admin-commands";
 export * from "./agent-actions";
@@ -19,7 +32,9 @@ export { joinInstructions, mergeInstructions } from "./agent-twins-merge";
 export * from "./agent-undo";
 export * from "./agent-work";
 export * from "./agents";
+export * from "./ai-account-match";
 export * from "./ai-accounts-analytics";
+export * from "./ai-cockpit";
 export * from "./ai-governance";
 export * from "./ai-intent";
 export * from "./ai-limits";
@@ -413,6 +428,8 @@ export * from "./machine-tasks";
 export * from "./machine-wake";
 export * from "./machines";
 export * from "./mail/accounts";
+export * from "./mail/agent-mail-relay";
+export * from "./mail/agent-mail-relay-client";
 export * from "./mail/agent-mailbox";
 export * from "./mail/inbound";
 export * from "./mail/policies";
@@ -534,6 +551,7 @@ export * from "./review-files";
 export * from "./review-gate";
 export * from "./review-rounds";
 export * from "./right-hand";
+export * from "./right-hand-ai";
 export * from "./right-hand-approvals";
 export * from "./right-hand-defaults";
 export * from "./right-hand-follow";
@@ -569,6 +587,7 @@ export * from "./run-skill-draft";
 export { STOP_REASON_MAX, setStopReason, stoppedText, tellAgentStopped } from "./run-stopped";
 export * from "./run-tool-tokens";
 export * from "./run-tools";
+export * from "./run-usage";
 export * from "./runs";
 export * from "./safety";
 export * from "./sandbox";
@@ -620,6 +639,7 @@ export * from "./team-map";
 export * from "./team-proposals";
 export * from "./team-status";
 export * from "./team-templates";
+export * from "./team-usage";
 export * from "./team-watch";
 export * from "./team-week";
 export * from "./telemetry";

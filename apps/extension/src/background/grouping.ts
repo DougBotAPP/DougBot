@@ -1,3 +1,4 @@
+import { serialQueue } from "../serial";
 import {
   AGENT_GROUP_COLLAPSE_KEY,
   AGENT_GROUPING_KEY,
@@ -250,32 +251,215 @@ async function lentGrouped(): Promise<number[]> {
 }
 
 /**
- * A tab of the person's that an agent starts using goes into the DougBot group of its window, so the tab strip shows
- * which tabs the agent holds. A tab already in one of the person's own groups stays where they put it.
+ * Each panel's session gets a colour of its own (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): its tab's
+ * group on the tab strip and the dot in its panel show the same one, so with several sessions at work the person sees
+ * which drives which tab. Green stays the house's (one session alone keeps it); the rest go in Chrome's order.
  */
-export async function groupLentTab(tabId: number, agent: { id: string; name: string }): Promise<void> {
+const SESSION_COLORS = ["green", "blue", "pink", "purple", "cyan", "orange", "yellow", "red", "grey"] as const;
+export type SessionColor = (typeof SESSION_COLORS)[number];
+const SESSION_KEY = "dougbotSessionColors";
+
+/** A session's colour, kept for its panel's life: the first one no other open panel or DougBot group in the window shows. */
+export function sessionColor(key: string, windowId: number): Promise<SessionColor> {
+  return colorQueue(() => pickSessionColor(key, windowId));
+}
+
+/**
+ * One write at a time to each stored list (colours, tab sessions, lent tabs): two panels opening together read and
+ * write them across awaits, and without the queue one's write drops the other's.
+ */
+const colorQueue = serialQueue();
+const tabQueue = serialQueue();
+const lentQueue = serialQueue();
+
+async function pickSessionColor(key: string, windowId: number): Promise<SessionColor> {
+  const stored = await chrome.storage.local.get(SESSION_KEY).catch((): Record<string, unknown> => ({}));
+  const known = (stored[SESSION_KEY] ?? {}) as Record<string, SessionColor>;
+  const mine = known[key];
+  if (mine && SESSION_COLORS.includes(mine)) return mine;
+  await restore();
+  const taken = new Set<string>();
+  for (const groupId of groups) {
+    const g = await chrome.tabGroups.get(groupId).catch(() => undefined);
+    if (g && g.windowId === windowId) taken.add(g.color);
+  }
+  // Only panels still open hold a colour: a browser closed without its panels closing first frees theirs too.
+  const live = new Set(Object.values(await tabSessions()).map((x) => x.key));
+  for (const [k, color] of Object.entries(known)) if (k !== key && live.has(k)) taken.add(color);
+  const color: SessionColor =
+    SESSION_COLORS.find((c) => !taken.has(c)) ?? SESSION_COLORS[Object.keys(known).length % 9] ?? "green";
+  // The last 40 sessions are remembered: older panels have closed.
+  const kept = Object.fromEntries([...Object.entries(known), [key, color]].slice(-40));
+  await chrome.storage.local.set({ [SESSION_KEY]: kept }).catch(() => undefined);
+  return color;
+}
+
+/** A panel closed: its colour is free for the next session. */
+export function forgetSessionColor(key: string): Promise<void> {
+  return colorQueue(async () => {
+    const stored = await chrome.storage.local.get(SESSION_KEY).catch((): Record<string, unknown> => ({}));
+    const known = { ...((stored[SESSION_KEY] ?? {}) as Record<string, SessionColor>) };
+    if (!(key in known)) return;
+    delete known[key];
+    await chrome.storage.local.set({ [SESSION_KEY]: known }).catch(() => undefined);
+  });
+}
+
+/** Chrome's group titles are short: the session's name, cut at a word. */
+export function sessionGroupTitle(title: string): string {
+  const clean = title.replace(/\s+/g, " ").trim();
+  if (clean.length <= 28) return clean;
+  const cut = clean.slice(0, 28);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 12 ? cut.slice(0, space) : cut).replace(/[\s·,.-]+$/, "")}…`;
+}
+
+/** The session's tab in a group of its own, named after the session and in its colour. */
+async function groupSessionTab(tabId: number, windowId: number, session: { key: string; title: string }) {
+  const color = await sessionColor(session.key, windowId);
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  let groupId = tab?.groupId;
+  // A group the session shares with other tabs (the shared "Doug" one) is not its own: it gets one.
+  const alone =
+    groupId !== undefined &&
+    groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE &&
+    groups.has(groupId) &&
+    (await chrome.tabs.query({ groupId }).catch(() => [])).length === 1;
+  if (!alone) {
+    groupId = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId } });
+    groups.add(groupId);
+    save();
+  }
+  const id = groupId as number;
+  await chrome.tabGroups.update(id, { title: sessionGroupTitle(session.title), color }).catch(() => undefined);
+  await keepFirst(windowId);
+  return id;
+}
+
+/** The session's name changed (a new task in its panel): its group says so. */
+export async function renameSessionGroup(tabId: number, session: { key: string; title: string }): Promise<void> {
+  await restore();
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab || tab.groupId === undefined || !groups.has(tab.groupId)) return;
+  const color = await sessionColor(session.key, tab.windowId);
+  await chrome.tabGroups.update(tab.groupId, { title: sessionGroupTitle(session.title), color }).catch(() => undefined);
+}
+
+/**
+ * A tab of the person's that an agent starts using goes into the DougBot group of its window, so the tab strip shows
+ * which tabs the agent holds; with a panel's session, a group of that session's own (`groupSessionTab`). A tab already
+ * in one of the person's own groups stays where they put it.
+ */
+export async function groupLentTab(
+  tabId: number,
+  agent: { id: string; name: string },
+  session?: { key: string; title: string },
+): Promise<void> {
   await restore();
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   if (!tab || tab.windowId === undefined) return;
-  if (tab.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return;
-  const groupId = await groupAgentTab(tabId, tab.windowId, agent);
-  if (groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return;
-  const list = await lentGrouped();
-  if (!list.includes(tabId)) {
-    await chrome.storage.local.set({ [LENT_KEY]: [...list, tabId] }).catch(() => undefined);
+  if (tab.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE && !groups.has(tab.groupId)) {
+    return;
   }
+  let groupId: number;
+  if (session && (await groupingMode()) !== "none") {
+    try {
+      groupId = await groupSessionTab(tabId, tab.windowId, session);
+    } catch (error) {
+      recordEvent("groups.error", { tabId, error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  } else {
+    if (tab.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return;
+    groupId = await groupAgentTab(tabId, tab.windowId, agent);
+  }
+  if (groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return;
+  await lentQueue(async () => {
+    const list = await lentGrouped();
+    if (!list.includes(tabId)) await chrome.storage.local.set({ [LENT_KEY]: [...list, tabId] }).catch(() => undefined);
+  });
 }
 
 /** Puts the person's tabs back out of the DougBot group once the agent lets them go (one tab, or all of them). */
-export async function ungroupLentTabs(tabId?: number): Promise<void> {
+export function ungroupLentTabs(tabId?: number): Promise<void> {
+  return lentQueue(() => ungroupLent(tabId));
+}
+
+async function ungroupLent(tabId?: number): Promise<void> {
+  // A worker just woken knows its groups only from storage.
+  await restore();
   const list = await lentGrouped();
   const going = tabId === undefined ? list : list.filter((id) => id === tabId);
   if (!going.length) return;
+  const held = await tabSessions();
   for (const id of going) {
+    // A tab whose panel holds a session keeps its session's group: it stays the session's tab after the agent stops.
+    if (held[id]?.root) continue;
     const tab = await chrome.tabs.get(id).catch(() => undefined);
     if (tab?.groupId !== undefined && groups.has(tab.groupId)) await chrome.tabs.ungroup([id]).catch(() => undefined);
   }
   const left = list.filter((id) => !going.includes(id));
   await chrome.storage.local.set({ [LENT_KEY]: left }).catch(() => undefined);
   if (sharedGroupId !== undefined) await refreshSharedTitle(sharedGroupId);
+}
+
+/**
+ * The session each tab's panel holds (addendum 2026-12-11), kept for the browser's life: the panel's key (its colour),
+ * the session's root once it has one, its agent and name. A tab holding a session sits in that session's group, so the
+ * tab strip shows it in the colour the panel shows.
+ */
+export interface TabSession {
+  key: string;
+  root: string | null;
+  agentId: string | null;
+  title: string;
+}
+const TAB_SESSIONS_KEY = "dougbotTabSessions";
+
+export async function tabSessions(): Promise<Record<string, TabSession>> {
+  const got = await chrome.storage.session.get(TAB_SESSIONS_KEY).catch((): Record<string, unknown> => ({}));
+  return (got[TAB_SESSIONS_KEY] ?? {}) as Record<string, TabSession>;
+}
+
+export async function setTabSession(tabId: number, session: TabSession | null): Promise<void> {
+  const before = await tabQueue(async () => {
+    const all = { ...(await tabSessions()) };
+    const was = all[tabId];
+    if (session) all[tabId] = session;
+    else delete all[tabId];
+    await chrome.storage.session.set({ [TAB_SESSIONS_KEY]: all }).catch(() => undefined);
+    return was;
+  });
+  if (!session) return;
+  await restore();
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab || tab.windowId === undefined) return;
+  const inOurs = tab.groupId !== undefined && groups.has(tab.groupId);
+  const inTheirs = tab.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE && !inOurs;
+  if (session.root && session.title.trim() && !inTheirs && (await groupingMode()) !== "none") {
+    await groupSessionTab(tabId, tab.windowId, { key: session.key, title: session.title }).catch((error) =>
+      recordEvent("groups.error", { tabId, error: error instanceof Error ? error.message : String(error) }),
+    );
+  } else if (!session.root && before?.root && inOurs) {
+    // A new, empty session in this tab: the last one's group lets the tab go until this one starts (an agent that
+    // takes the tab again groups it again).
+    await chrome.tabs.ungroup([tabId]).catch(() => undefined);
+    await lentQueue(async () => {
+      const list = await lentGrouped();
+      if (list.includes(tabId)) {
+        await chrome.storage.local.set({ [LENT_KEY]: list.filter((id) => id !== tabId) }).catch(() => undefined);
+      }
+    });
+  }
+}
+
+/** A panel asked for its colour: its key counts as open from now on, before it says which session it shows. */
+export function noteTabKey(tabId: number, key: string): Promise<void> {
+  return tabQueue(async () => {
+    const all = { ...(await tabSessions()) };
+    const was = all[tabId];
+    if (was?.key === key) return;
+    all[tabId] = { key, root: was?.root ?? null, agentId: was?.agentId ?? null, title: was?.title ?? "" };
+    await chrome.storage.session.set({ [TAB_SESSIONS_KEY]: all }).catch(() => undefined);
+  });
 }

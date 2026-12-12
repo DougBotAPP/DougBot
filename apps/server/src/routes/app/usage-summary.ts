@@ -1,4 +1,14 @@
-import { botsUsage, conversationUsage, sectionsUsage, sidebarUsage } from "@dougbot/engine";
+import {
+  botsUsage,
+  conversationUsage,
+  RUN_USAGE_DEFAULT,
+  RUN_USAGE_MAX,
+  runsUsage,
+  runsUsageCsv,
+  runUsageDetail,
+  sectionsUsage,
+  sidebarUsage,
+} from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, security } from "./context";
 
@@ -41,6 +51,47 @@ export const UsageSummary = z
     models: z.array(UsageModel),
   })
   .openapi("UsageSummary");
+
+const RunUsage = z
+  .object({
+    runId: z.uuid(),
+    agentId: z.uuid(),
+    agentName: z.string(),
+    agentHandle: z.string(),
+    status: z.string(),
+    background: z.boolean(),
+    createdAt: z.string(),
+    finishedAt: z.string().nullable(),
+    place: z
+      .object({ channelId: z.uuid(), kind: z.string(), name: z.string().nullable() })
+      .nullable()
+      .openapi({ description: "Where it ran; null when the reader may see only its numbers." }),
+    task: z
+      .object({ id: z.uuid(), number: z.number().int(), title: z.string() })
+      .nullable()
+      .openapi({ description: "The task it worked on, when the reader sees it." }),
+    hidden: z.boolean().openapi({ description: "The reader sees only its agent, its time and its numbers." }),
+    toolCalls: z.number().int(),
+    usage: UsageSummary,
+  })
+  .openapi("RunUsage");
+
+const RunUsageQuery = z.object({
+  from: z.iso.datetime({ offset: true }).openapi({ description: "Runs created at or after this instant." }),
+  to: z.iso.datetime({ offset: true }).openapi({ description: "Runs created before this instant." }),
+  agentId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(RUN_USAGE_MAX).default(RUN_USAGE_DEFAULT),
+});
+
+const RunUsageList = z
+  .object({
+    from: z.string(),
+    to: z.string(),
+    truncated: z.boolean().openapi({ description: "More runs matched than `limit`: the newest are listed." }),
+    money: z.boolean().openapi({ description: "Amounts are shown to this reader." }),
+    runs: z.array(RunUsage),
+  })
+  .openapi("RunUsageList");
 
 const ConversationQuery = z.object({
   channelId: z.uuid(),
@@ -186,6 +237,120 @@ export function usageSummaryRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await sidebarUsage(deps.db, c.get("user").id, orgId, c.req.valid("json").sections), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/usage/runs",
+      tags,
+      security,
+      summary: "Usage run by run: each agent run of a period with its tokens by kind, its task and its tool calls",
+      description:
+        "Newest first, only runs with a model call. A run whose place the reader can't read is listed only to who may see the workspace's usage, with no place or task. Money only for who may see it.",
+      request: { params: OrgParams, query: RunUsageQuery },
+      responses: { 200: json(RunUsageList), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const q = c.req.valid("query");
+      return c.json(
+        await runsUsage(deps.db, c.get("user").id, orgId, {
+          from: new Date(q.from),
+          to: new Date(q.to),
+          agentId: q.agentId ?? null,
+          limit: q.limit,
+        }),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/usage/runs/export",
+      tags,
+      security,
+      summary: "Usage run by run as a CSV file, the four kinds of token apart",
+      request: {
+        params: OrgParams,
+        query: RunUsageQuery.extend({
+          limit: z.coerce.number().int().min(1).max(RUN_USAGE_MAX).default(RUN_USAGE_MAX),
+        }),
+      },
+      responses: {
+        200: {
+          description:
+            "The file (`Content-Disposition: attachment`); a cell that would read as a formula starts with `'`.",
+          content: { "text/csv": { schema: z.string() } },
+        },
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const q = c.req.valid("query");
+      const list = await runsUsage(deps.db, c.get("user").id, orgId, {
+        from: new Date(q.from),
+        to: new Date(q.to),
+        agentId: q.agentId ?? null,
+        limit: q.limit,
+      });
+      const day = (iso: string) => iso.slice(0, 10);
+      return c.body(runsUsageCsv(list), 200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="usage-by-run-${day(list.from)}-${day(list.to)}.csv"`,
+        "Cache-Control": "no-store",
+      });
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/usage/runs/{runId}",
+      tags,
+      security,
+      summary: "One run's usage step by step: each model call's tokens and each tool it called",
+      description:
+        "Its model calls in order (a computer's AI records one per turn), and its tools with how many calls, failures, pictures and characters their results put before the model.",
+      request: { params: OrgParams.extend({ runId: z.uuid() }) },
+      responses: {
+        200: json(
+          z
+            .object({
+              run: RunUsage,
+              calls: z.array(
+                z.object({
+                  at: z.string(),
+                  turn: z.number().int().nullable(),
+                  model: z.string().nullable(),
+                  inputTokens: z.number().int(),
+                  outputTokens: z.number().int(),
+                  cacheReadTokens: z.number().int(),
+                  cacheWriteTokens: z.number().int(),
+                }),
+              ),
+              tools: z.array(
+                z.object({
+                  name: z.string(),
+                  calls: z.number().int(),
+                  errors: z.number().int(),
+                  images: z.number().int(),
+                  resultChars: z.number().int(),
+                }),
+              ),
+            })
+            .openapi("RunUsageDetail"),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, runId } = c.req.valid("param");
+      return c.json(await runUsageDetail(deps.db, c.get("user").id, orgId, runId), 200);
     },
   );
 

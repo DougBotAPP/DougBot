@@ -411,9 +411,15 @@ rede do Docker alcançam.
 
 ## Fora desta versão
 
-O modelo do cliente tem o servidor e o Postgres. Voz, busca por vetores, WhatsApp e o backup diário
-automático para um bucket ficam de fora por enquanto: o backup é o `doug-cliente backup`, e o do
-Drive do cliente se liga pelas variáveis `BACKUP_GOOGLE_DRIVE_*` do `.env`.
+O modelo do cliente tem o servidor, o Postgres e, como toda instalação Docker, o gateway do WhatsApp
+(`whatsapp`, com os bancos `evogo_*` criados pelo `whatsapp-db` no Postgres do cliente e a sessão em
+`dados/whatsapp`, do root e 700), o bot de reuniões (`meeting-egress` e `meeting-bot`, este só numa
+rede interna do cliente) e o Firecrawl Local. As chaves caem na senha do Postgres do cliente; limites
+em `DOUG_WHATSAPP_*`, `DOUG_MEETING_EGRESS_*` e `DOUG_MEETING_BOT_*` do `.env`. O `doug-cliente backup`
+leva só o banco `agentes`: depois de uma restauração, cada número de WhatsApp entra de novo pelo QR code.
+Voz, busca por vetores e o backup diário automático para um bucket ficam de fora por enquanto: o
+backup é o `doug-cliente backup`, e o do Drive do cliente se liga pelas variáveis
+`BACKUP_GOOGLE_DRIVE_*` do `.env`.
 
 ## Testes
 

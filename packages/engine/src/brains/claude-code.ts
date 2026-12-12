@@ -573,6 +573,25 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
 }
 
 /**
+ * A computer brain's turn as usage rows store it: the runner's `input` counts every input token, cache included, so
+ * the fresh input is what's left after the cache read and written. `recordPlanUsage` and the turn's `model_call` step
+ * both read it here, so the run's total and its calls say the same.
+ */
+export function splitPlanInput(u: { input: number; cacheRead?: number; cacheWrite?: number }): {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+} {
+  const cacheReadTokens = Math.max(0, Math.round(u.cacheRead ?? 0));
+  const cacheWriteTokens = Math.max(0, Math.round(u.cacheWrite ?? 0));
+  return {
+    inputTokens: Math.max(0, Math.round(u.input) - cacheReadTokens - cacheWriteTokens),
+    cacheReadTokens,
+    cacheWriteTokens,
+  };
+}
+
+/**
  * Records a computer brain's plan usage (source "plan"): tokens with the
  * run, agent and org, cost zero, billed to the owner's plan. The engine calls
  * it for each `usage` event with `source: "plan"` (the Model Gateway records
@@ -602,8 +621,13 @@ export async function recordPlanUsage(
     cacheWriteTokens?: number;
   },
 ): Promise<string | null> {
-  const cacheRead = Math.max(0, Math.round(input.cacheReadTokens ?? 0));
-  const cacheWrite = Math.max(0, Math.round(input.cacheWriteTokens ?? 0));
+  const split = splitPlanInput({
+    input: input.inputTokens,
+    cacheRead: input.cacheReadTokens,
+    cacheWrite: input.cacheWriteTokens,
+  });
+  const cacheRead = split.cacheReadTokens;
+  const cacheWrite = split.cacheWriteTokens;
   const [row] = await db
     .insert(schema.usageRecords)
     .values({
@@ -616,7 +640,7 @@ export async function recordPlanUsage(
       model: input.model ?? input.provider,
       requestedModel: input.model ?? input.provider,
       // Stored like API usage: uncached input apart from cache reads and writes (the totals are the same).
-      inputTokens: Math.max(0, Math.round(input.inputTokens) - cacheRead - cacheWrite),
+      inputTokens: split.inputTokens,
       outputTokens: Math.max(0, Math.round(input.outputTokens)),
       cacheReadTokens: cacheRead,
       cacheWriteTokens: cacheWrite,

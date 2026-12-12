@@ -1,10 +1,13 @@
 import type { PubSub } from "@dougbot/adapters";
+import { and, eq, schema } from "@dougbot/db";
 import { planState, planWindows } from "@dougbot/ui/plan-state";
 import { ago, zoneOf } from "./context";
 import { defaultAccountLabel } from "./machine-accounts";
 import { type AgentPlanUsageView, type ApiAgentUsage, agentUsageFor, type PlanAccountUsage } from "./plan-usage";
 import { personBehindCall } from "./requester";
+import { thinkingAgent } from "./right-hand";
 import { describeWhen } from "./schedule";
+import { agentTokenTotals, type TokenKinds } from "./team-usage";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { checkUsageCap } from "./usage-caps";
 import { grantUsageOverride, IGNORE_LIMIT_TOOL } from "./usage-pause";
@@ -60,19 +63,32 @@ function planText(a: PlanAccountUsage, agentId: string, zone: string, now: Date)
     .join("\n");
 }
 
-/** This month's tokens, plans and API apart. */
-function tokensText(view: AgentPlanUsageView) {
-  const plan = view.sources.filter((s) => s.type === "plan").reduce((n, s) => n + s.tokens, 0);
-  const api = view.tokens - plan;
-  const split =
-    plan > 0 && api > 0
-      ? ` (${plan.toLocaleString("en-US")} on plans, ${api.toLocaleString("en-US")} through the API)`
-      : plan > 0
-        ? " (all on plans)"
-        : api > 0
-          ? " (all through the API)"
-          : "";
-  return `Tokens this month (UTC): ${view.tokens.toLocaleString("en-US")}${split}.`;
+/**
+ * Today's and this month's tokens, counted as the usage caps and `team_usage` count them (`agentTokenTotals`): fresh
+ * input and output apart, then the prompt cache, plans and API apart. The Usage tab's figures count only the agent's
+ * own work, without the calls that routed or judged it: said, so the two never read as a discrepancy.
+ */
+function tokensText(t: { day: TokenKinds; month: TokenKinds } | undefined) {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const line = (name: string, k: TokenKinds) => {
+    const fresh = k.input + k.output;
+    const api = fresh - k.onPlans;
+    const split =
+      k.onPlans > 0 && api > 0
+        ? ` (${n(k.onPlans)} of it on plans, ${n(api)} through the API)`
+        : k.onPlans > 0
+          ? " (all on plans)"
+          : api > 0
+            ? " (all through the API)"
+            : "";
+    return `- ${name}: ${n(k.input)} fresh input and ${n(k.output)} output, ${n(fresh)} together${split}; besides, ${n(k.cacheRead)} read from the prompt cache and ${n(k.cacheWrite)} written to it.`;
+  };
+  if (!t) return "Tokens: none recorded this month.";
+  return [
+    "Tokens (UTC day and month), counted as the usage caps and team_usage count them: every model call made for you, your own and the ones that routed or judged your work. Fresh input plus output is what the caps count; the prompt cache is apart.",
+    line("Today", t.day),
+    line("This month", t.month),
+  ].join("\n");
 }
 
 function budgetText(api: ApiAgentUsage, zone: string, now: Date) {
@@ -97,10 +113,26 @@ export function createUsageToolSource(deps: { pubsub?: PubSub } = {}): ToolSourc
     async execute(_input, ctx) {
       const now = new Date();
       const person = await personBehindCall(ctx);
-      const [{ view, brain, api }, zone, cap] = await Promise.all([
-        agentUsageFor(ctx.db, null, ctx.orgId, ctx.agentId, now),
+      // What thinks for it in this run: the right hand thinks with the person's own AI when they chose one (§11).
+      const [row] = await ctx.db
+        .select()
+        .from(schema.agents)
+        .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)));
+      const thinker = row ? await thinkingAgent(ctx.db, row, person) : null;
+      const thinks =
+        thinker && row && thinker !== row
+          ? {
+              brain: thinker.brain,
+              machineId: thinker.machineId,
+              accountId: thinker.brainAccountId,
+              ownerId: thinker.ownerUserId,
+            }
+          : undefined;
+      const [{ view, brain, api }, zone, cap, [totals]] = await Promise.all([
+        agentUsageFor(ctx.db, null, ctx.orgId, ctx.agentId, now, thinks),
         zoneOf(ctx.db, ctx.orgId, person),
         checkUsageCap(ctx.db, ctx.orgId, { agentId: ctx.agentId, personWaiting: true, now }),
+        agentTokenTotals(ctx.db, ctx.orgId, { agentId: ctx.agentId }, now),
       ]);
       const capNotes = cap.states
         .filter((s) => s.unit === "tokens" || s.reached)
@@ -121,7 +153,7 @@ export function createUsageToolSource(deps: { pubsub?: PubSub } = {}): ToolSourc
           : onApi
             ? "You think through the API (a key, not a plan): no plan limits, only your monthly budget."
             : "No plan thinks for you right now.",
-        tokensText(view),
+        tokensText(totals),
         api && (onApi || view.sources.some((s) => s.type === "api")) ? budgetText(api, zone, now) : "",
         capNotes.length > 0 ? `Usage caps:\n${capNotes.join("\n")}` : "",
         "People see the same on your page's Usage tab and in Settings › AI and usage (in Portuguese, Uso and Configurações › IA e uso). Amounts in US$ are there too, for people allowed to see the workspace's costs, never here.",

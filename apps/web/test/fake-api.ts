@@ -13,6 +13,8 @@ import type {
   AgentSetupResult,
   AgentStatus,
   AgentTwins,
+  AiCockpit,
+  AiCockpitAgent,
   AiStatus,
   ApiClient,
   AppNotification,
@@ -100,6 +102,8 @@ import type {
   Run,
   RunConsultation,
   RunStep,
+  RunUsageDetail,
+  RunUsageList,
   ScopeGrant,
   SearchHit,
   SecretRequest,
@@ -415,6 +419,10 @@ export interface FakeState {
   rondas?: Record<string, Ronda>;
   /** Uso › Pessoas (ADR 0141); unset: nobody used agents yet. */
   peopleUsage?: PeopleUsage;
+  /** Uso › Por execução (ADR 0063 addendum 2026-12-11); unset: no run in the period. */
+  runsUsage?: RunUsageList;
+  /** One run's steps by run id; unset: no call and no tool. */
+  runUsage?: Record<string, RunUsageDetail>;
   /** A person's month by id; unset: an empty month. */
   personUsage?: Record<string, PersonUsage>;
   personLimits?: PersonLimits;
@@ -489,6 +497,8 @@ export interface FakeState {
   limits?: WorkspaceLimits;
   /** `agents.aiStatus`; unset = every agent ready. */
   aiStatus?: AiStatus;
+  /** `agents.aiCockpit`; unset = synthesized from agents, brains, and machines.aiAccounts. */
+  aiCockpit?: AiCockpit;
   /** Make `chat.answerNow` fail with this error (`ai.still_missing`…). */
   answerNowError?: ApiError;
   /** What `chat.answerNow` says answers the message (default none). */
@@ -2767,6 +2777,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           live: [],
         },
       peopleUsageCsvUrl: (orgId) => `/api/app/organizations/${orgId}/usage/people.csv`,
+      usageRuns: async (orgId, query) => {
+        log("orgs.usageRuns", orgId, query);
+        const list = state.runsUsage ?? { from: query.from, to: query.to, truncated: false, money: true, runs: [] };
+        return { ...list, runs: list.runs.filter((r) => !query.agentId || r.agentId === query.agentId) };
+      },
+      usageRun: async (_orgId, runId) => {
+        const run = state.runsUsage?.runs.find((r) => r.runId === runId);
+        if (!run) throw new Error("run not found");
+        return state.runUsage?.[runId] ?? { run, calls: [], tools: [] };
+      },
+      usageRunsCsvUrl: (orgId) => `/api/app/organizations/${orgId}/usage/runs/export`,
       personUsage: async (_orgId, userId) =>
         state.personUsage?.[userId] ?? {
           userId,
@@ -4002,6 +4023,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           fallbacks,
           effort: input.effort !== undefined ? input.effort : b.effort,
           speed: input.speed ?? b.speed,
+          ...(input.contextTokens !== undefined ? { contextTokens: input.contextTokens } : {}),
+          ...(input.routineBrain !== undefined ? { routineBrain: input.routineBrain } : {}),
+          ...(input.handoffBrain !== undefined ? { handoffBrain: input.handoffBrain } : {}),
+          ...(input.brainChain !== undefined
+            ? {
+                brainChain: input.brainChain,
+                accountPinned: input.brainChain?.mode === "pinned",
+              }
+            : {}),
           onlyOwner,
         };
         brains.set(agentId, next);
@@ -4142,6 +4172,113 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
                 costUsd: 3.1,
               },
             ],
+      aiCockpit: async () => {
+        if (state.aiCockpit) return structuredClone(state.aiCockpit);
+        const agents: AiCockpitAgent[] = listed().map((a) => {
+          const b = brainOf(a.id);
+          const right = rightsOf(a);
+          return {
+            agentId: a.id,
+            name: a.name,
+            handle: a.handle,
+            role: a.role,
+            rightHand: a.builtin === "right_hand",
+            canEdit: right.canEdit,
+            canUsePlans: b.canUsePlans ?? true,
+            ownSignIn: b.ownSignIn ?? true,
+            onlyOwner: b.onlyOwner ?? false,
+            brain: b.brain,
+            model: b.model,
+            effectiveModel: b.effectiveModel,
+            apiModel: a.model,
+            credentialId: a.hasCredential ? "cred-1" : null,
+            computer: b.computer ?? null,
+            options: b.options,
+            account: b.account ?? null,
+            accountPinned: b.accountPinned ?? false,
+            effort: b.effort ?? null,
+            speed: b.speed ?? "standard",
+            contextTokens: b.contextTokens ?? null,
+            routineBrain: b.routineBrain ?? null,
+            handoffBrain: b.handoffBrain ?? null,
+            brainChain: b.brainChain ?? null,
+            routineCount: 0,
+            routineOverrideCount: 0,
+          };
+        });
+        return {
+          accounts: [],
+          computers: [],
+          keys: state.credentials.map((c) => ({ id: c.id, provider: c.provider, label: c.label })),
+          lackedModels: [],
+          agents,
+          machines: [],
+        };
+      },
+      batchAiCockpit: async (orgId, input) => {
+        log("agents.batchAiCockpit", orgId, input);
+        const updatedIds: string[] = [];
+        const skipped: { agentId: string; reason: string }[] = [];
+        const { patch } = input;
+        for (const agentId of input.agentIds) {
+          const row = state.agents.find((a) => a.id === agentId);
+          if (!row) {
+            skipped.push({ agentId, reason: "not_found" });
+            continue;
+          }
+          const b = brainOf(agentId);
+          const nextChat = patch.chat;
+          const brain = nextChat?.brain ?? b.brain;
+          const changed = brain !== b.brain;
+          const option = b.options.find((o) => o.kind === brain);
+          const model =
+            brain === "model" ? null : nextChat?.model !== undefined ? nextChat.model : changed ? null : b.model;
+          const nextChain = patch.brainChain !== undefined ? patch.brainChain : b.brainChain;
+          if (nextChat?.apiModel !== undefined) row.model = nextChat.apiModel;
+          const updatedBrain: AgentBrain = {
+            ...b,
+            brain,
+            model,
+            effectiveModel: brain === "model" ? null : (model ?? option?.defaultModel ?? null),
+            account: nextChat?.account !== undefined ? nextChat.account : changed ? null : b.account,
+            effort: nextChat?.effort !== undefined ? nextChat.effort : b.effort,
+            speed: nextChat?.speed ?? b.speed,
+            ...(patch.contextTokens !== undefined ? { contextTokens: patch.contextTokens } : {}),
+            ...(patch.routineBrain !== undefined ? { routineBrain: patch.routineBrain } : {}),
+            ...(patch.handoffBrain !== undefined ? { handoffBrain: patch.handoffBrain } : {}),
+            ...(patch.brainChain !== undefined
+              ? { brainChain: nextChain, accountPinned: nextChain?.mode === "pinned" }
+              : {}),
+            ...(nextChat?.onlyOwner !== undefined
+              ? { onlyOwner: nextChat.onlyOwner }
+              : patch.onlyOwner !== undefined
+                ? { onlyOwner: patch.onlyOwner }
+                : {}),
+          };
+          brains.set(agentId, updatedBrain);
+          if (state.aiCockpit) {
+            const c = state.aiCockpit.agents.find((x) => x.agentId === agentId);
+            if (c) {
+              Object.assign(c, {
+                brain: updatedBrain.brain,
+                model: updatedBrain.model,
+                effectiveModel: updatedBrain.effectiveModel,
+                apiModel: row.model,
+                account: updatedBrain.account ?? null,
+                accountPinned: updatedBrain.accountPinned ?? false,
+                effort: updatedBrain.effort ?? null,
+                speed: updatedBrain.speed ?? "standard",
+                contextTokens: updatedBrain.contextTokens ?? null,
+                routineBrain: updatedBrain.routineBrain ?? null,
+                handoffBrain: updatedBrain.handoffBrain ?? null,
+                brainChain: updatedBrain.brainChain ?? null,
+              });
+            }
+          }
+          updatedIds.push(agentId);
+        }
+        return { updatedIds, skipped };
+      },
     },
     // Like the backend on an empty workspace: every picked item is new; a taken handle gets the next free one.
     imports: {
@@ -5764,6 +5901,15 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
         })),
       ],
     };
+  };
+  const seededCockpit = client.agents.aiCockpit;
+  client.agents.aiCockpit = async (orgId) => {
+    const base = await seededCockpit(orgId);
+    if (base.accounts.length === 0) {
+      const { accounts, computers } = await client.machines.aiAccounts(orgId);
+      return { ...base, accounts, computers: base.computers.length > 0 ? base.computers : computers };
+    }
+    return base;
   };
   fakeMachinesOf.set(client, machines);
   fakeDevicesOf.set(client, devices);
