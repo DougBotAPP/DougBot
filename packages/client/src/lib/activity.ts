@@ -232,6 +232,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   person_browser_do: "browsing",
   person_browser_task: "browsing",
   person_browser_hand_over: "browsing",
+  person_browser_open_sessions: "browsing",
   // Finding which apps can be connected, and a command as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
   apps_catalog: "findingTools",
   run_as_admin: "runningCommandAny",
@@ -360,6 +361,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   follow_up: "followingUp",
   get_my_usage: "checkingUsage",
   team_usage: "checkingUsage",
+  inspect_ai: "checkingUsage",
   ignore_usage_limit: "updatingWork",
   find_agent: "findingAgent",
   // The right hand's look at the team: its tasks, open and stuck, and what waits.
