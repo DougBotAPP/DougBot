@@ -49,7 +49,7 @@ const OFFLINE = /ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_NAME_NOT_RESOLVED|ENO
  */
 export function isOfflineError(error: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  const text = typeof error === "string" ? error : error instanceof Error ? error.message : String(error ?? "");
+  const text = typeof error === "string" ? error : String(error ?? "");
   return OFFLINE.test(text);
 }
 
