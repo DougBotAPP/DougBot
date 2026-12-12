@@ -19739,6 +19739,21 @@ export const ptBRRest = {
   usageViews: {
     signedOut: "Saiu da conta",
     whose: "de {{name}}",
+    /** Separação em 4 blocos dos custos mensais para administradores: equivalente em API, assinaturas, gastos pagos e modelos gratuitos. */
+    breakdown: {
+      title: "Separação de custos",
+      subtitle: "Consumo do mês separado por assinaturas, gastos pagos e modelos gratuitos",
+      apiEquivalent: "Custo equivalente em API",
+      apiEquivalentSub: "Referência estimada das assinaturas",
+      apiEquivalentHint:
+        "Valor de referência do que o uso das assinaturas custaria em preços de API. Não é cobrado à parte.",
+      subscriptions: "Consumo das assinaturas",
+      paidActual: "Gastos efetivos pagos",
+      paidSplit: "API própria {{api}} · Créditos/Carteira {{credits}}",
+      platform: "Plataforma {{amount}}",
+      freeModels: "Modelos gratuitos",
+      freeZeroCost: "Custo {{amount}}",
+    },
     /** The month's prompt cache: what the provider read from its cache, over everything sent to the AI. */
     cache: {
       title: "Cache de prompt",
@@ -24263,7 +24278,12 @@ export const ptBRRest = {
     periodMonthlyTokens: "Tokens por mês",
     resetsAt: "Zera {{when}}",
     nearLimit: "80% atingido",
+    thresholdReached: "{{percent}}% atingido",
     atLimit: "Teto atingido",
+    alertsLabel: "Alertas de consumo (%)",
+    alertsHelp: "Notifica administradores ao cruzar estes percentuais antes do teto (até 5 valores entre 1 e 99)",
+    alertsPlaceholder: "Ex.: 50, 75, 80, 90",
+    alertsInvalid: "Informe até 5 percentuais inteiros entre 1 e 99 (ex.: 50, 75, 90).",
     workspaceBlockedNote: "Um teto do workspace está atingido, bloqueando trabalho autônomo até {{when}}",
     agentsConfigured: "Agentes com teto",
     saved: "Tetos de uso salvos.",
@@ -24271,6 +24291,8 @@ export const ptBRRest = {
     notice: {
       workspace: "Teto de uso do workspace atingido",
       agent: "{{name}} atingiu o teto de uso",
+      workspaceThreshold: "Workspace atingiu {{percent}}% do teto de uso",
+      agentThreshold: "{{name}} atingiu {{percent}}% do teto de uso",
       resets: "Zera {{when}}",
     },
   },

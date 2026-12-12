@@ -10392,6 +10392,21 @@ export interface PromptCache {
   cacheHitRate: number | null;
 }
 
+/** `view_usage` only: 4-way separation of API-equivalent, subscriptions, actual paid spend, and free models. */
+export interface OrgCostBreakdown {
+  apiEquivalentUsd: number | null;
+  subscriptionTokens: number;
+  subscriptionCalls: number;
+  paidActualUsd: number;
+  paidApiUsd: number;
+  paidCreditsUsd: number;
+  platformUsd?: number;
+  paidTokens: number;
+  paidCalls: number;
+  freeModelsTokens: number;
+  freeModelsCalls: number;
+}
+
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
 export interface OrgPlanUsage {
   /** `YYYY-MM`. */
@@ -10412,6 +10427,8 @@ export interface OrgPlanUsage {
   cache?: PromptCache;
   cacheByAgent?: (PromptCache & { agentId: string; name: string })[];
   cacheByModel?: (PromptCache & { model: string })[];
+  /** `view_usage` only (absent from an older server or for members without `view_usage`). */
+  costBreakdown?: OrgCostBreakdown;
 }
 
 export interface AgentUsageSource {
@@ -10486,6 +10503,8 @@ export interface UsageCapsView {
   stops: UsageCapStops;
   money: boolean;
   canEdit: boolean;
+  /** Effective sorted alert percentage thresholds in 1..99 (absent on older servers: defaults to `[80]`). */
+  alertPercents?: number[];
   workspace: UsageCapLimits;
   agents: Record<string, UsageCapLimits>;
   totals: UsageCapBucketTotals;
@@ -10500,6 +10519,8 @@ export interface AgentUsageCapsView {
   stops: UsageCapStops;
   money: boolean;
   canEdit: boolean;
+  /** Effective sorted alert percentage thresholds in 1..99 (absent on older servers: defaults to `[80]`). */
+  alertPercents?: number[];
   limits: UsageCapLimits;
   totals: UsageCapBucketTotals;
   states: UsageCapState[];
@@ -10512,6 +10533,7 @@ export interface SetUsageCapsInput {
   stops?: UsageCapStops;
   workspace?: UsageCapLimits;
   agents?: Record<string, UsageCapLimits>;
+  alertPercents?: number[] | null;
 }
 
 // ── AI apps (ADR 0119): this server as a remote MCP server ──

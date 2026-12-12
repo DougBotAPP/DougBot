@@ -8,8 +8,14 @@ import {
   capProgressLine,
   capsShowMoney,
   capTotalsSummary,
+  crossedAlertPercent,
+  effectiveAlertMarks,
+  formatAlertPercentsInput,
+  parseAlertPercentsInput,
   parseCapForm,
+  sameAlertPercents,
   sameCapForm,
+  toggleAlertPercent,
   usageCapNoticeLine,
 } from "../src/lib/usage-caps";
 
@@ -90,5 +96,32 @@ describe("usage-caps client helpers", () => {
     expect(usageCapNoticeLine(t, "en", notice)).toContain("$10.00");
     expect(usageCapNoticeLine(t, "en", notice)).toContain("usageCaps.periodDailyUsd");
     expect(usageCapNoticeLine(t, "en", notice)).toContain("usageCaps.notice.resets");
+  });
+
+  test("parses, toggles, and evaluates custom alert percentage thresholds", () => {
+    expect(effectiveAlertMarks(undefined)).toEqual([80]);
+    expect(effectiveAlertMarks([90, 50, 90, 0, 100])).toEqual([50, 90]);
+    expect(formatAlertPercentsInput([50, 75, 90])).toBe("50, 75, 90");
+
+    expect(parseAlertPercentsInput("")).toEqual({ valid: true, percents: [80], isDefaultReset: true });
+    expect(parseAlertPercentsInput("90%, 50, 75")).toEqual({
+      valid: true,
+      percents: [50, 75, 90],
+      isDefaultReset: false,
+    });
+    expect(parseAlertPercentsInput("0, 50").valid).toBe(false);
+    expect(parseAlertPercentsInput("100").valid).toBe(false);
+    expect(parseAlertPercentsInput("10, 20, 30, 40, 50, 60").valid).toBe(false);
+
+    expect(toggleAlertPercent([80], 50)).toEqual([50, 80]);
+    expect(toggleAlertPercent([50, 80], 80)).toEqual([50]);
+    expect(toggleAlertPercent([10, 20, 30, 40, 50], 90)).toEqual([10, 20, 30, 40, 50]);
+    expect(sameAlertPercents([50, 80], [50, 80])).toBe(true);
+    expect(sameAlertPercents([50, 80], [80])).toBe(false);
+
+    expect(crossedAlertPercent(45, [50, 75, 90])).toBeNull();
+    expect(crossedAlertPercent(50, [50, 75, 90])).toBe(50);
+    expect(crossedAlertPercent(88, [50, 75, 90])).toBe(75);
+    expect(crossedAlertPercent(95, [50, 75, 90])).toBe(90);
   });
 });

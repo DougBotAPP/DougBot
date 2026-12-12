@@ -19859,6 +19859,20 @@ export const enRest = {
   usageViews: {
     signedOut: "Signed out",
     whose: "{{name}}'s",
+    /** 4-way separation of monthly usage costs for admins: API-equivalent reference, subscriptions, actual paid spend, and free models. */
+    breakdown: {
+      title: "Cost breakdown",
+      subtitle: "Monthly usage split across subscriptions, actual spend, and free models",
+      apiEquivalent: "API-equivalent cost",
+      apiEquivalentSub: "Estimated subscription reference",
+      apiEquivalentHint: "Reference value of what subscription usage would cost at API rates. Not billed separately.",
+      subscriptions: "Subscription usage",
+      paidActual: "Actual paid spend",
+      paidSplit: "Own API {{api}} · Credits/Wallet {{credits}}",
+      platform: "Platform {{amount}}",
+      freeModels: "Free models",
+      freeZeroCost: "Cost {{amount}}",
+    } as unknown as LooseWords,
     /** The month's prompt cache: what the provider read from its cache, over everything sent to the AI. */
     cache: {
       title: "Prompt cache",
@@ -24488,7 +24502,12 @@ export const enRest = {
     periodMonthlyTokens: "Monthly tokens",
     resetsAt: "Resets {{when}}",
     nearLimit: "80% reached",
+    thresholdReached: "{{percent}}% reached",
     atLimit: "Cap reached",
+    alertsLabel: "Consumption alerts (%)",
+    alertsHelp: "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)",
+    alertsPlaceholder: "e.g. 50, 75, 80, 90",
+    alertsInvalid: "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90).",
     workspaceBlockedNote: "A workspace cap is currently reached, blocking unattended work until {{when}}",
     agentsConfigured: "Agents with caps",
     saved: "Usage caps saved.",
@@ -24496,9 +24515,11 @@ export const enRest = {
     notice: {
       workspace: "Workspace usage cap reached",
       agent: "{{name}} reached its usage cap",
+      workspaceThreshold: "Workspace reached {{percent}}% of its usage cap",
+      agentThreshold: "{{name}} reached {{percent}}% of its usage cap",
       resets: "Resets {{when}}",
     },
-  },
+  } as unknown as LooseWords,
   /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md). */
   governance: {
     title: "Guardrails & governance",
