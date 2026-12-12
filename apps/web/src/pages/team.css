@@ -700,7 +700,7 @@ span.team-now[data-waiting] {
   color: color-mix(in srgb, var(--sector) 70%, var(--ink));
 }
 
-/* Mapa: people on top, a column per channel, the lines drawn under the cards. */
+/* Mapa: people on top, a column per channel, orthogonal lines drawn under opaque cards. */
 .team-map {
   display: flex;
   flex-direction: column;
@@ -715,8 +715,28 @@ span.team-now[data-waiting] {
   align-items: center;
   gap: 6px;
 }
+.team-map .ac-filtertoggle__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.team-map__swatch {
+  display: inline-block;
+  width: 12px;
+  height: 0;
+  flex: none;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.team-map__swatch[data-kind="line"] {
+  border-top-width: 2px;
+  border-top-color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+.team-map__swatch[data-kind="ask"] {
+  border-top: 2px dashed var(--agent);
+}
 .team-map__canvas {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 56px;
@@ -729,6 +749,7 @@ span.team-now[data-waiting] {
 .team-map__lines {
   position: absolute;
   inset: 0;
+  z-index: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -736,20 +757,93 @@ span.team-now[data-waiting] {
 }
 .team-map__lines path {
   fill: none;
-  stroke: color-mix(in srgb, var(--ink) 35%, transparent);
+  stroke: color-mix(in srgb, var(--ink) 28%, transparent);
   stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    opacity 160ms ease,
+    stroke 160ms ease,
+    stroke-width 160ms ease;
+}
+.team-map__lines circle {
+  fill: color-mix(in srgb, var(--ink) 38%, transparent);
+  transition:
+    opacity 160ms ease,
+    fill 160ms ease;
 }
 .team-map__lines path[data-kind="ask"] {
-  stroke: var(--agent);
-  stroke-dasharray: 4 4;
+  stroke: color-mix(in srgb, var(--agent) 62%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.team-map__lines circle[data-kind="ask"] {
+  fill: color-mix(in srgb, var(--agent) 72%, transparent);
 }
 .team-map__lines path[data-kind="line"] {
-  stroke: color-mix(in srgb, var(--ink) 55%, transparent);
-  stroke-width: 1.75;
+  stroke: color-mix(in srgb, var(--ink) 44%, transparent);
+  stroke-width: 1.5;
+}
+.team-map__lines circle[data-kind="line"] {
+  fill: color-mix(in srgb, var(--ink) 56%, transparent);
+}
+.team-map__lines path[data-state="dim"],
+.team-map__lines circle[data-state="dim"] {
+  opacity: 0.12;
+}
+.team-map__lines path[data-state="active"] {
+  opacity: 1;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.team-map__lines circle[data-state="active"] {
+  opacity: 1;
+  fill: var(--ink);
+}
+.team-map__lines path[data-kind="line"][data-state="active"] {
+  stroke: var(--ink);
+  stroke-width: 2.25;
+}
+.team-map__lines path[data-kind="ask"][data-state="active"] {
+  stroke: var(--agent);
+  stroke-width: 2.25;
+}
+.team-map__lines circle[data-kind="ask"][data-state="active"] {
+  fill: var(--agent);
+}
+/* Opaque surface for every map node so SVG lines routed beneath never bleed through in glass themes. */
+.team-map .team-node {
+  background: var(--vd-base, var(--surface));
+  transition:
+    opacity 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.team-map__person-btn {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.team-map__person-btn[aria-pressed="true"],
+.team-map__card[data-pinned] {
+  border-color: var(--agent);
+  box-shadow: 0 0 0 2px var(--agent-soft);
+}
+.team-map__person-btn[data-focus="active"],
+.team-map__sup[data-focus="active"],
+.team-map__card[data-focus="active"] {
+  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.team-map__person-btn[data-focus="dim"],
+.team-map__sup[data-focus="dim"],
+.team-map__card[data-focus="dim"],
+.team-map__col[data-collapsed][data-focus="dim"] {
+  opacity: 0.45;
 }
 /* The supervisors' band, between the people and the channels (ADR 0148 addendum). */
 .team-map__band {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -764,13 +858,13 @@ span.team-now[data-waiting] {
 }
 .team-map__face {
   display: inline-flex;
-  margin-left: auto;
 }
 .team-map__reports-to {
   display: none;
 }
 @media (max-width: 720px) {
-  .team-map__lines path[data-kind="line"] {
+  .team-map__lines path[data-kind="line"],
+  .team-map__lines circle[data-kind="line"] {
     display: none;
   }
   .team-map__reports-to {
@@ -779,6 +873,7 @@ span.team-now[data-waiting] {
 }
 .team-map__people {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -789,24 +884,31 @@ span.team-now[data-waiting] {
 }
 .team-map__cols {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px;
+  gap: 32px 24px;
   align-items: start;
 }
 .team-map__col {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface);
+  background: var(--vd-base, var(--surface));
   box-shadow: var(--e1);
+  transition: opacity 160ms ease;
+}
+.team-map__col[data-collapsed] {
+  gap: 0;
 }
 .team-map__col[data-none] {
   border-style: dashed;
-  background: none;
+  background: var(--vd-base, var(--surface));
   box-shadow: none;
 }
 .team-map__col[data-drop="true"] {
@@ -816,8 +918,21 @@ span.team-now[data-waiting] {
 .team-map__head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
   font-weight: 650;
+}
+.team-map__head-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.team-map__head-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 .team-map__head a {
   color: inherit;
@@ -828,9 +943,14 @@ span.team-now[data-waiting] {
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
+  border: 1px solid transparent;
   border-radius: 12px;
-  background: var(--sunken);
+  background: color-mix(in srgb, var(--ink) 4%, var(--vd-base, var(--surface)));
   cursor: grab;
+  transition:
+    opacity 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 .team-map__who {
   display: flex;
@@ -862,6 +982,7 @@ span.team-now[data-waiting] {
 }
 .team-map__others {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -872,9 +993,19 @@ span.team-now[data-waiting] {
 }
 .team-map__lodi {
   position: relative;
+  z-index: 1;
   align-self: center;
   min-width: 260px;
   border-style: dashed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-map__lines path,
+  .team-map__lines circle,
+  .team-map .team-node,
+  .team-map__col,
+  .team-map__card {
+    transition: none;
+  }
 }
 
 /* Setores: one card per setor in two columns, a row per thing it has. */

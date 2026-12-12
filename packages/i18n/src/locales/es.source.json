@@ -60465,8 +60465,20 @@
   "team.list.search": {
     "value": "Search the team"
   },
+  "team.map.allSectors": {
+    "value": "All departments"
+  },
   "team.map.band": {
     "value": "Supervisors"
+  },
+  "team.map.collapseAll": {
+    "value": "Collapse groups"
+  },
+  "team.map.collapseGroup": {
+    "value": "Collapse {{name}}"
+  },
+  "team.map.controlsLabel": {
+    "value": "Map filters and connections"
   },
   "team.map.empty": {
     "value": "Add an agent to a channel and it shows up here, with who looks after it."
@@ -60480,8 +60492,26 @@
   "team.map.emptyViewer": {
     "value": "Whoever manages the agents adds them to channels, and the map shows up here."
   },
+  "team.map.expandAll": {
+    "value": "Expand groups"
+  },
+  "team.map.expandGroup": {
+    "value": "Expand {{name}}"
+  },
+  "team.map.filteredEmpty": {
+    "value": "No agent matches this filter."
+  },
   "team.map.hint": {
     "value": "Drag an agent to another channel and {{name}} prepares the change for you to apply"
+  },
+  "team.map.layer.ask": {
+    "value": "Handoffs"
+  },
+  "team.map.layer.line": {
+    "value": "Supervisors"
+  },
+  "team.map.layer.owner": {
+    "value": "Owners"
   },
   "team.map.lead": {
     "value": "Who looks after the agents, the channels they are in, what each one does on its own and what waits for a person. Dashed lines are agents that asked each other in the last day."
@@ -60512,6 +60542,12 @@
   },
   "team.map.reportsTo": {
     "value": "Reports to {{name}}"
+  },
+  "team.map.search": {
+    "value": "Search agent or group"
+  },
+  "team.map.sectorLabel": {
+    "value": "Filter by department"
   },
   "team.map.short": {
     "value": "Who looks after each agent and where it works."

@@ -25042,33 +25042,37 @@
     }
   },
   "team": {
-    "title": "Team",
-    "people_one": "{{count}} Person",
-    "people_other": "{{count}} Personen",
     "agents_one": "{{count}} Agent",
     "agents_other": "{{count}} Agenten",
-    "sectorsCount_one": "{{count}} Abteilung",
-    "sectorsCount_other": "{{count}} Abteilungen",
-    "viewLabel": "Teamansicht",
-    "view": {
-      "now": "Jetzt",
-      "list": "Liste",
-      "chart": "Organigramm",
-      "map": "Karte",
-      "sectors": "Abteilungen",
-      "usage": "Steuerung und Nutzung"
-    },
-    "noOwner": "Niemand verantwortlich",
-    "workingNow": "Arbeitet gerade",
-    "available": "Verfügbar",
     "archived": "Archiviert",
-    "restore": "Wiederherstellen",
-    "restoreAction": "{{name}} wiederherstellen",
-    "restored": "{{name}} ist wieder im Team.",
-    "emptyTitle": "Stell dein Team aus Agenten zusammen",
+    "available": "Verfügbar",
+    "chart": {
+      "byLabel": "Organigramm nach",
+      "byPerson": "Nach Person",
+      "bySector": "Nach Abteilung",
+      "subPerson": "Jeder Agent unter der verantwortlichen Person, oder unter der Leitung seiner Abteilung, wenn er keine hat.",
+      "subSector": "Jede Abteilung mit ihren Agenten. {{name}} arbeitet mit allen.",
+      "workspace": "Arbeitsbereich",
+      "responsible": "Verantwortlich: {{names}}",
+      "lodi": "begleitet alles mit dir",
+      "supervisor": "Supervisor: {{name}}",
+      "dragSector": "Auf einen Agenten ziehen, damit die Agenten dieses Bereichs ihm berichten",
+      "layoutLabel": "Organigramm-Layout",
+      "layoutGrid": "Raster",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Alle einklappen",
+      "expandAll": "Alle ausklappen",
+      "collapseBranch": "Team von {{name}} einklappen",
+      "expandBranch": "Team von {{name}} ausklappen",
+      "zoomLabel": "Organigramm-Zoom",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "zoomReset": "Zoom auf 100 % zurücksetzen"
+    },
     "empty": "Jeder Agent hat eine Rolle und arbeitet mit den Personen zusammen, in denselben Kanälen.",
-    "emptyViewerTitle": "Dein Team aus Agenten erscheint hier",
+    "emptyTitle": "Stell dein Team aus Agenten zusammen",
     "emptyViewer": "Wer Agenten erstellen darf, baut das Team auf, und jeder erscheint hier.",
+    "emptyViewerTitle": "Dein Team aus Agenten erscheint hier",
     "list": {
       "agents": "Agenten",
       "people": "Personen",
@@ -25100,29 +25104,6 @@
       "noChannel": "In keinem Kanal",
       "none": "Kein Agent passt."
     },
-    "chart": {
-      "byLabel": "Organigramm nach",
-      "byPerson": "Nach Person",
-      "bySector": "Nach Abteilung",
-      "subPerson": "Jeder Agent unter der verantwortlichen Person, oder unter der Leitung seiner Abteilung, wenn er keine hat.",
-      "subSector": "Jede Abteilung mit ihren Agenten. {{name}} arbeitet mit allen.",
-      "workspace": "Arbeitsbereich",
-      "responsible": "Verantwortlich: {{names}}",
-      "lodi": "begleitet alles mit dir",
-      "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Auf einen Agenten ziehen, damit die Agenten dieses Bereichs ihm berichten",
-      "layoutLabel": "Organigramm-Layout",
-      "layoutGrid": "Raster",
-      "layoutHorizontal": "Horizontal",
-      "collapseAll": "Alle einklappen",
-      "expandAll": "Alle ausklappen",
-      "collapseBranch": "Team von {{name}} einklappen",
-      "expandBranch": "Team von {{name}} ausklappen",
-      "zoomLabel": "Organigramm-Zoom",
-      "zoomIn": "Vergrößern",
-      "zoomOut": "Verkleinern",
-      "zoomReset": "Zoom auf 100 % zurücksetzen"
-    },
     "map": {
       "lead": "Wer sich um die Agenten kümmert, in welchen Kanälen sie sind, was jeder selbstständig macht und was auf eine Person wartet. Gestrichelte Linien verbinden Agenten, die sich am letzten Tag um Hilfe gebeten haben.",
       "short": "Wer sich um jeden Agenten kümmert und wo er arbeitet.",
@@ -25142,8 +25123,36 @@
       "emptyViewer": "Wer die Agenten verwaltet, fügt sie zu Kanälen hinzu, und die Karte erscheint hier.",
       "others": "Andere Kanäle",
       "band": "Supervisoren",
-      "reportsTo": "Berichtet an {{name}}"
+      "reportsTo": "Berichtet an {{name}}",
+      "controlsLabel": "Kartenfilter und Verbindungen",
+      "search": "Agent oder Gruppe suchen",
+      "sectorLabel": "Nach Abteilung filtern",
+      "allSectors": "Alle Abteilungen",
+      "collapseAll": "Gruppen einklappen",
+      "expandAll": "Gruppen ausklappen",
+      "collapseGroup": "{{name}} einklappen",
+      "expandGroup": "{{name}} ausklappen",
+      "filteredEmpty": "Kein Agent entspricht diesem Filter.",
+      "layer": {
+        "owner": "Verantwortliche",
+        "line": "Supervisoren",
+        "ask": "Übergaben"
+      }
     },
+    "noOwner": "Niemand verantwortlich",
+    "people_one": "{{count}} Person",
+    "people_other": "{{count}} Personen",
+    "reportsTo": {
+      "label": "Berichtet an",
+      "help": "Sagt nur, wem dieser Agent Rechenschaft gibt. Gibt keine Berechtigung.",
+      "none": "Niemand",
+      "done": "{{agent}} berichtet jetzt an {{to}}",
+      "cleared": "{{agent}} berichtet keinem Agenten mehr",
+      "reports": "Wer an {{name}} berichtet"
+    },
+    "restore": "Wiederherstellen",
+    "restoreAction": "{{name}} wiederherstellen",
+    "restored": "{{name}} ist wieder im Team.",
     "sectors": {
       "lead": "Jede Abteilung hat eine Leitung, eine Vertretung, ihre Agenten und deren Kanäle und Routinen.",
       "ask": "Mit {{name}} sprechen",
@@ -25177,18 +25186,23 @@
       "emptyViewerTitle": "Sieh, wer sich um was kümmert",
       "emptyViewer": "Wer die Agenten verwaltet, erstellt die Abteilungen. Sie erscheinen dann hier."
     },
-    "reportsTo": {
-      "label": "Berichtet an",
-      "help": "Sagt nur, wem dieser Agent Rechenschaft gibt. Gibt keine Berechtigung.",
-      "none": "Niemand",
-      "done": "{{agent}} berichtet jetzt an {{to}}",
-      "cleared": "{{agent}} berichtet keinem Agenten mehr",
-      "reports": "Wer an {{name}} berichtet"
-    },
+    "sectorsCount_one": "{{count}} Abteilung",
+    "sectorsCount_other": "{{count}} Abteilungen",
+    "title": "Team",
     "usage": {
       "lead": "Was jede Person diesen Monat von den Agenten nutzt, und die Limits.",
       "settings": "Auch in den Einstellungen"
-    }
+    },
+    "view": {
+      "now": "Jetzt",
+      "list": "Liste",
+      "chart": "Organigramm",
+      "map": "Karte",
+      "sectors": "Abteilungen",
+      "usage": "Steuerung und Nutzung"
+    },
+    "viewLabel": "Teamansicht",
+    "workingNow": "Arbeitet gerade"
   },
   "teamChecks": {
     "group": "Was der Agent nicht wiederholt hat",

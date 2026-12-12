@@ -24419,30 +24419,36 @@
     }
   },
   "team": {
-    "title": "팀",
-    "people_other": "{{count}}명",
     "agents_other": "에이전트 {{count}}개",
-    "sectorsCount_other": "부서 {{count}}개",
-    "viewLabel": "팀 보기",
-    "view": {
-      "now": "지금",
-      "list": "목록",
-      "chart": "조직도",
-      "map": "지도",
-      "sectors": "부서",
-      "usage": "거버넌스와 사용량"
-    },
-    "noOwner": "담당자 없음",
-    "workingNow": "지금 작업 중",
-    "available": "대기 중",
     "archived": "보관됨",
-    "restore": "복원",
-    "restoreAction": "{{name}} 복원",
-    "restored": "{{name}}이(가) 팀으로 돌아왔어요.",
-    "emptyTitle": "에이전트 팀을 꾸려 보세요",
+    "available": "대기 중",
+    "chart": {
+      "byLabel": "조직도 기준",
+      "byPerson": "사람별",
+      "bySector": "부서별",
+      "subPerson": "각 에이전트를 담당자 아래에, 담당자가 없으면 부서 리더 아래에 보여줘요.",
+      "subSector": "부서별 에이전트예요. {{name}}은(는) 모두와 함께 일해요.",
+      "workspace": "워크스페이스",
+      "responsible": "담당자: {{names}}",
+      "lodi": "당신과 함께 모든 것을 지켜봐요",
+      "supervisor": "감독: {{name}}",
+      "dragSector": "에이전트 위로 끌어다 놓으면 이 부서의 에이전트가 그 에이전트에게 보고해요",
+      "layoutLabel": "조직도 레이아웃",
+      "layoutGrid": "격자",
+      "layoutHorizontal": "가로",
+      "collapseAll": "모두 접기",
+      "expandAll": "모두 펼치기",
+      "collapseBranch": "{{name}} 팀 접기",
+      "expandBranch": "{{name}} 팀 펼치기",
+      "zoomLabel": "조직도 확대/축소",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "zoomReset": "배율을 100%로 초기화"
+    },
     "empty": "에이전트마다 역할이 있고, 같은 채널에서 사람과 함께 일해요.",
-    "emptyViewerTitle": "에이전트 팀이 여기에 표시돼요",
+    "emptyTitle": "에이전트 팀을 꾸려 보세요",
     "emptyViewer": "에이전트를 만들 수 있는 사람이 팀을 꾸리면 여기에 표시돼요.",
+    "emptyViewerTitle": "에이전트 팀이 여기에 표시돼요",
     "list": {
       "agents": "에이전트",
       "people": "사람",
@@ -24474,29 +24480,6 @@
       "noChannel": "어느 채널에도 없음",
       "none": "일치하는 에이전트가 없어요."
     },
-    "chart": {
-      "byLabel": "조직도 기준",
-      "byPerson": "사람별",
-      "bySector": "부서별",
-      "subPerson": "각 에이전트를 담당자 아래에, 담당자가 없으면 부서 리더 아래에 보여줘요.",
-      "subSector": "부서별 에이전트예요. {{name}}은(는) 모두와 함께 일해요.",
-      "workspace": "워크스페이스",
-      "responsible": "담당자: {{names}}",
-      "lodi": "당신과 함께 모든 것을 지켜봐요",
-      "supervisor": "감독: {{name}}",
-      "dragSector": "에이전트 위로 끌어다 놓으면 이 부서의 에이전트가 그 에이전트에게 보고해요",
-      "layoutLabel": "조직도 레이아웃",
-      "layoutGrid": "격자",
-      "layoutHorizontal": "가로",
-      "collapseAll": "모두 접기",
-      "expandAll": "모두 펼치기",
-      "collapseBranch": "{{name}} 팀 접기",
-      "expandBranch": "{{name}} 팀 펼치기",
-      "zoomLabel": "조직도 확대/축소",
-      "zoomIn": "확대",
-      "zoomOut": "축소",
-      "zoomReset": "배율을 100%로 초기화"
-    },
     "map": {
       "lead": "에이전트를 맡은 사람, 에이전트가 있는 채널, 각자 스스로 하는 일, 사람을 기다리는 일을 보여줘요. 점선은 지난 하루 동안 서로 도움을 요청한 에이전트예요.",
       "short": "각 에이전트를 맡은 사람과 일하는 곳을 보여줘요.",
@@ -24514,8 +24497,35 @@
       "emptyViewer": "에이전트 관리자가 채널에 추가하면 여기에 지도가 표시돼요.",
       "others": "다른 채널",
       "band": "감독",
-      "reportsTo": "{{name}}에게 보고"
+      "reportsTo": "{{name}}에게 보고",
+      "controlsLabel": "맵 필터 및 연결",
+      "search": "에이전트 또는 그룹 검색",
+      "sectorLabel": "부서별 필터",
+      "allSectors": "모든 부서",
+      "collapseAll": "그룹 접기",
+      "expandAll": "그룹 펼치기",
+      "collapseGroup": "{{name}} 접기",
+      "expandGroup": "{{name}} 펼치기",
+      "filteredEmpty": "이 필터와 일치하는 에이전트가 없어요.",
+      "layer": {
+        "owner": "담당자",
+        "line": "감독",
+        "ask": "협업 요청"
+      }
     },
+    "noOwner": "담당자 없음",
+    "people_other": "{{count}}명",
+    "reportsTo": {
+      "label": "보고 대상",
+      "help": "이 에이전트가 누구에게 보고하는지만 알려줘요. 어떤 권한도 주지 않아요.",
+      "none": "없음",
+      "done": "{{agent}}이(가) 이제 {{to}}에게 보고해요",
+      "cleared": "{{agent}}이(가) 더 이상 에이전트에게 보고하지 않아요",
+      "reports": "{{name}}에게 보고하는 에이전트"
+    },
+    "restore": "복원",
+    "restoreAction": "{{name}} 복원",
+    "restored": "{{name}}이(가) 팀으로 돌아왔어요.",
     "sectors": {
       "lead": "각 부서에는 담당자, 대리, 에이전트, 그리고 그 채널과 루틴이 있어요.",
       "ask": "{{name}}과(와) 대화",
@@ -24546,18 +24556,22 @@
       "emptyViewerTitle": "누가 무엇을 맡는지 확인해요",
       "emptyViewer": "에이전트를 관리하는 사람이 부서를 만들면 여기에 보여요."
     },
-    "reportsTo": {
-      "label": "보고 대상",
-      "help": "이 에이전트가 누구에게 보고하는지만 알려줘요. 어떤 권한도 주지 않아요.",
-      "none": "없음",
-      "done": "{{agent}}이(가) 이제 {{to}}에게 보고해요",
-      "cleared": "{{agent}}이(가) 더 이상 에이전트에게 보고하지 않아요",
-      "reports": "{{name}}에게 보고하는 에이전트"
-    },
+    "sectorsCount_other": "부서 {{count}}개",
+    "title": "팀",
     "usage": {
       "lead": "이번 달 각 사람이 에이전트를 얼마나 쓰는지와 한도예요.",
       "settings": "설정에도 있어요"
-    }
+    },
+    "view": {
+      "now": "지금",
+      "list": "목록",
+      "chart": "조직도",
+      "map": "지도",
+      "sectors": "부서",
+      "usage": "거버넌스와 사용량"
+    },
+    "viewLabel": "팀 보기",
+    "workingNow": "지금 작업 중"
   },
   "teamChecks": {
     "group": "에이전트가 반복하지 않은 일",

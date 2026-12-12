@@ -24976,33 +24976,37 @@
     }
   },
   "team": {
-    "title": "Ekip",
-    "people_one": "{{count}} kişi",
-    "people_other": "{{count}} kişi",
     "agents_one": "{{count}} ajan",
     "agents_other": "{{count}} ajan",
-    "sectorsCount_one": "{{count}} departman",
-    "sectorsCount_other": "{{count}} departman",
-    "viewLabel": "Ekip görünümü",
-    "view": {
-      "now": "Şimdi",
-      "list": "Liste",
-      "chart": "Organizasyon şeması",
-      "map": "Harita",
-      "sectors": "Departmanlar",
-      "usage": "Yönetişim ve kullanım"
-    },
-    "noOwner": "Sorumlu yok",
-    "workingNow": "Şu anda çalışıyor",
-    "available": "Müsait",
     "archived": "Arşivlenenler",
-    "restore": "Geri getir",
-    "restoreAction": "{{name}} ajanını geri getir",
-    "restored": "{{name}} ekibe geri döndü.",
-    "emptyTitle": "Ajan ekibinizi kurun",
+    "available": "Müsait",
+    "chart": {
+      "byLabel": "Organizasyon şeması",
+      "byPerson": "Kişiye göre",
+      "bySector": "Departmana göre",
+      "subPerson": "Her ajan, sorumlu kişinin altında, sorumlusu yoksa departmanının liderinin altında.",
+      "subSector": "Her departman ajanlarıyla. {{name}} herkesle çalışır.",
+      "workspace": "Çalışma alanı",
+      "responsible": "Sorumlular: {{names}}",
+      "lodi": "her şeyi seninle takip eder",
+      "supervisor": "Yönetici: {{name}}",
+      "dragSector": "Bu sektörün ajanları ona rapor versin diye bir ajanın üstüne sürükle",
+      "layoutLabel": "Organizasyon şeması düzeni",
+      "layoutGrid": "Izgara",
+      "layoutHorizontal": "Yatay",
+      "collapseAll": "Tümünü daralt",
+      "expandAll": "Tümünü genişlet",
+      "collapseBranch": "{{name}} ekibini daralt",
+      "expandBranch": "{{name}} ekibini genişlet",
+      "zoomLabel": "Organizasyon şeması yakınlaştırması",
+      "zoomIn": "Yakınlaştır",
+      "zoomOut": "Uzaklaştır",
+      "zoomReset": "Yakınlaştırmayı %100 yap"
+    },
     "empty": "Her ajanın bir rolü vardır ve kişilerle aynı kanallarda birlikte çalışır.",
-    "emptyViewerTitle": "Ajan ekibiniz burada görünür",
+    "emptyTitle": "Ajan ekibinizi kurun",
     "emptyViewer": "Ajan oluşturabilen kişi ekibi kurar ve her ajan burada görünür.",
+    "emptyViewerTitle": "Ajan ekibiniz burada görünür",
     "list": {
       "agents": "Ajanlar",
       "people": "Kişiler",
@@ -25034,29 +25038,6 @@
       "noChannel": "Hiçbir kanalda değil",
       "none": "Eşleşen ajan yok."
     },
-    "chart": {
-      "byLabel": "Organizasyon şeması",
-      "byPerson": "Kişiye göre",
-      "bySector": "Departmana göre",
-      "subPerson": "Her ajan, sorumlu kişinin altında, sorumlusu yoksa departmanının liderinin altında.",
-      "subSector": "Her departman ajanlarıyla. {{name}} herkesle çalışır.",
-      "workspace": "Çalışma alanı",
-      "responsible": "Sorumlular: {{names}}",
-      "lodi": "her şeyi seninle takip eder",
-      "supervisor": "Yönetici: {{name}}",
-      "dragSector": "Bu sektörün ajanları ona rapor versin diye bir ajanın üstüne sürükle",
-      "layoutLabel": "Organizasyon şeması düzeni",
-      "layoutGrid": "Izgara",
-      "layoutHorizontal": "Yatay",
-      "collapseAll": "Tümünü daralt",
-      "expandAll": "Tümünü genişlet",
-      "collapseBranch": "{{name}} ekibini daralt",
-      "expandBranch": "{{name}} ekibini genişlet",
-      "zoomLabel": "Organizasyon şeması yakınlaştırması",
-      "zoomIn": "Yakınlaştır",
-      "zoomOut": "Uzaklaştır",
-      "zoomReset": "Yakınlaştırmayı %100 yap"
-    },
     "map": {
       "lead": "Ajanlarla kim ilgileniyor, hangi kanallarda bulunuyorlar, her biri kendi başına ne yapıyor ve ne bir kişiyi bekliyor. Kesikli çizgiler son bir günde birbirinden yardım isteyen ajanlardır.",
       "short": "Her ajanla kim ilgileniyor ve ajan nerede çalışıyor.",
@@ -25076,8 +25057,36 @@
       "emptyViewer": "Ajanları yöneten kişi onları kanallara ekler ve harita burada görünür.",
       "others": "Diğer kanallar",
       "band": "Yöneticiler",
-      "reportsTo": "{{name}} adlı ajana rapor verir"
+      "reportsTo": "{{name}} adlı ajana rapor verir",
+      "controlsLabel": "Harita filtreleri ve bağlantılar",
+      "search": "Ajan veya grup ara",
+      "sectorLabel": "Departmana göre filtrele",
+      "allSectors": "Tüm departmanlar",
+      "collapseAll": "Grupları daralt",
+      "expandAll": "Grupları genişlet",
+      "collapseGroup": "{{name}} grubunu daralt",
+      "expandGroup": "{{name}} grubunu genişlet",
+      "filteredEmpty": "Bu filtreyle eşleşen ajan yok.",
+      "layer": {
+        "owner": "Sorumlular",
+        "line": "Yöneticiler",
+        "ask": "Aktarımlar"
+      }
     },
+    "noOwner": "Sorumlu yok",
+    "people_one": "{{count}} kişi",
+    "people_other": "{{count}} kişi",
+    "reportsTo": {
+      "label": "Rapor verdiği",
+      "help": "Yalnızca bu ajanın kime hesap verdiğini söyler. Hiçbir izin vermez.",
+      "none": "Kimse",
+      "done": "{{agent}} artık {{to}} adlı ajana rapor veriyor",
+      "cleared": "{{agent}} artık bir ajana rapor vermiyor",
+      "reports": "{{name}} adlı ajana rapor verenler"
+    },
+    "restore": "Geri getir",
+    "restoreAction": "{{name}} ajanını geri getir",
+    "restored": "{{name}} ekibe geri döndü.",
     "sectors": {
       "lead": "Her departmanın bir sorumlusu, bir yedeği, ajanları ve onların kanalları ile rutinleri vardır.",
       "ask": "{{name}} ile konuşun",
@@ -25111,18 +25120,23 @@
       "emptyViewerTitle": "Kimin neyle ilgilendiğini gör",
       "emptyViewer": "Departmanları ajanları yöneten kişi oluşturur, sonra burada görünürler."
     },
-    "reportsTo": {
-      "label": "Rapor verdiği",
-      "help": "Yalnızca bu ajanın kime hesap verdiğini söyler. Hiçbir izin vermez.",
-      "none": "Kimse",
-      "done": "{{agent}} artık {{to}} adlı ajana rapor veriyor",
-      "cleared": "{{agent}} artık bir ajana rapor vermiyor",
-      "reports": "{{name}} adlı ajana rapor verenler"
-    },
+    "sectorsCount_one": "{{count}} departman",
+    "sectorsCount_other": "{{count}} departman",
+    "title": "Ekip",
     "usage": {
       "lead": "Bu ay her kişinin ajanları ne kadar kullandığı ve sınırlar.",
       "settings": "Ayarlar'da da var"
-    }
+    },
+    "view": {
+      "now": "Şimdi",
+      "list": "Liste",
+      "chart": "Organizasyon şeması",
+      "map": "Harita",
+      "sectors": "Departmanlar",
+      "usage": "Yönetişim ve kullanım"
+    },
+    "viewLabel": "Ekip görünümü",
+    "workingNow": "Şu anda çalışıyor"
   },
   "teamChecks": {
     "group": "Ajanın tekrarlamadıkları",

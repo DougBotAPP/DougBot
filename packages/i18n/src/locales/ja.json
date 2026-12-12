@@ -24427,30 +24427,36 @@
     }
   },
   "team": {
-    "title": "チーム",
-    "people_other": "{{count}} 人",
     "agents_other": "{{count}} 体のエージェント",
-    "sectorsCount_other": "{{count}} 部署",
-    "viewLabel": "チームの表示",
-    "view": {
-      "now": "いま",
-      "list": "一覧",
-      "chart": "組織図",
-      "map": "マップ",
-      "sectors": "部署",
-      "usage": "ガバナンスと利用状況"
-    },
-    "noOwner": "担当者なし",
-    "workingNow": "作業中",
-    "available": "対応可能",
     "archived": "アーカイブ済み",
-    "restore": "元に戻す",
-    "restoreAction": "{{name}}を元に戻す",
-    "restored": "{{name}}がチームに戻りました。",
-    "emptyTitle": "エージェントのチームを作りましょう",
+    "available": "対応可能",
+    "chart": {
+      "byLabel": "組織図の表示",
+      "byPerson": "人ごと",
+      "bySector": "部署ごと",
+      "subPerson": "各エージェントを担当者の下に表示します。担当者がいない場合は、部署のリーダーの下に表示します。",
+      "subSector": "部署ごとにエージェントを表示します。{{name}} は全員と働きます。",
+      "workspace": "ワークスペース",
+      "responsible": "担当者: {{names}}",
+      "lodi": "あなたと一緒にすべてを見ています",
+      "supervisor": "監督：{{name}}",
+      "dragSector": "エージェントにドラッグすると、この部門のエージェントがそのエージェントに報告します",
+      "layoutLabel": "組織図のレイアウト",
+      "layoutGrid": "グリッド",
+      "layoutHorizontal": "横向き",
+      "collapseAll": "すべて折りたたむ",
+      "expandAll": "すべて展開",
+      "collapseBranch": "{{name}}のチームを折りたたむ",
+      "expandBranch": "{{name}}のチームを展開",
+      "zoomLabel": "組織図のズーム",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "zoomReset": "ズームを100%に戻す"
+    },
     "empty": "エージェントはそれぞれ役割を持ち、同じチャンネルで人と一緒に働きます。",
-    "emptyViewerTitle": "エージェントのチームはここに表示されます",
+    "emptyTitle": "エージェントのチームを作りましょう",
     "emptyViewer": "エージェントを作成できる人がチームを作ると、ここに表示されます。",
+    "emptyViewerTitle": "エージェントのチームはここに表示されます",
     "list": {
       "agents": "エージェント",
       "people": "メンバー",
@@ -24482,29 +24488,6 @@
       "noChannel": "どのチャンネルにもいません",
       "none": "該当するエージェントはいません。"
     },
-    "chart": {
-      "byLabel": "組織図の表示",
-      "byPerson": "人ごと",
-      "bySector": "部署ごと",
-      "subPerson": "各エージェントを担当者の下に表示します。担当者がいない場合は、部署のリーダーの下に表示します。",
-      "subSector": "部署ごとにエージェントを表示します。{{name}} は全員と働きます。",
-      "workspace": "ワークスペース",
-      "responsible": "担当者: {{names}}",
-      "lodi": "あなたと一緒にすべてを見ています",
-      "supervisor": "監督：{{name}}",
-      "dragSector": "エージェントにドラッグすると、この部門のエージェントがそのエージェントに報告します",
-      "layoutLabel": "組織図のレイアウト",
-      "layoutGrid": "グリッド",
-      "layoutHorizontal": "横向き",
-      "collapseAll": "すべて折りたたむ",
-      "expandAll": "すべて展開",
-      "collapseBranch": "{{name}}のチームを折りたたむ",
-      "expandBranch": "{{name}}のチームを展開",
-      "zoomLabel": "組織図のズーム",
-      "zoomIn": "拡大",
-      "zoomOut": "縮小",
-      "zoomReset": "ズームを100%に戻す"
-    },
     "map": {
       "lead": "エージェントの担当者、エージェントがいるチャンネル、それぞれが自分で行うこと、人の対応を待っていることを表示します。点線は直近 1 日に助けを求め合ったエージェントです。",
       "short": "各エージェントの担当者と、働いている場所です。",
@@ -24522,8 +24505,35 @@
       "emptyViewer": "エージェントの管理者がチャンネルに追加すると、ここにマップが表示されます。",
       "others": "ほかのチャンネル",
       "band": "監督",
-      "reportsTo": "{{name}} に報告"
+      "reportsTo": "{{name}} に報告",
+      "controlsLabel": "マップのフィルターと接続",
+      "search": "エージェントやグループを検索",
+      "sectorLabel": "部署で絞り込む",
+      "allSectors": "すべての部署",
+      "collapseAll": "グループを折りたたむ",
+      "expandAll": "グループを展開する",
+      "collapseGroup": "{{name}}を折りたたむ",
+      "expandGroup": "{{name}}を展開する",
+      "filteredEmpty": "このフィルターに一致するエージェントはいません。",
+      "layer": {
+        "owner": "担当者",
+        "line": "監督",
+        "ask": "引き継ぎ"
+      }
     },
+    "noOwner": "担当者なし",
+    "people_other": "{{count}} 人",
+    "reportsTo": {
+      "label": "報告先",
+      "help": "このエージェントが誰に報告するかを示すだけです。権限は何も与えません。",
+      "none": "なし",
+      "done": "{{agent}} は {{to}} に報告するようになりました",
+      "cleared": "{{agent}} はエージェントに報告しなくなりました",
+      "reports": "{{name}} に報告するエージェント"
+    },
+    "restore": "元に戻す",
+    "restoreAction": "{{name}}を元に戻す",
+    "restored": "{{name}}がチームに戻りました。",
     "sectors": {
       "lead": "各部署には担当者、代理、エージェント、そのチャンネルとルーティンがあります。",
       "ask": "{{name}} と話す",
@@ -24554,18 +24564,22 @@
       "emptyViewerTitle": "誰が何を担当しているかを確認",
       "emptyViewer": "部署はエージェントを管理する人が作成します。作成するとここに表示されます。"
     },
-    "reportsTo": {
-      "label": "報告先",
-      "help": "このエージェントが誰に報告するかを示すだけです。権限は何も与えません。",
-      "none": "なし",
-      "done": "{{agent}} は {{to}} に報告するようになりました",
-      "cleared": "{{agent}} はエージェントに報告しなくなりました",
-      "reports": "{{name}} に報告するエージェント"
-    },
+    "sectorsCount_other": "{{count}} 部署",
+    "title": "チーム",
     "usage": {
       "lead": "今月、各メンバーがエージェントをどれだけ使っているかと、その上限です。",
       "settings": "設定にもあります"
-    }
+    },
+    "view": {
+      "now": "いま",
+      "list": "一覧",
+      "chart": "組織図",
+      "map": "マップ",
+      "sectors": "部署",
+      "usage": "ガバナンスと利用状況"
+    },
+    "viewLabel": "チームの表示",
+    "workingNow": "作業中"
   },
   "teamChecks": {
     "group": "エージェントが繰り返さなかったこと",

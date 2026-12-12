@@ -25232,33 +25232,37 @@
     }
   },
   "team": {
-    "title": "Team",
-    "people_one": "{{count}} persoon",
-    "people_other": "{{count}} mensen",
     "agents_one": "{{count}} agent",
     "agents_other": "{{count}} agenten",
-    "sectorsCount_one": "{{count}} afdeling",
-    "sectorsCount_other": "{{count}} afdelingen",
-    "viewLabel": "Teamweergave",
-    "view": {
-      "now": "Nu",
-      "list": "Lijst",
-      "chart": "Organogram",
-      "map": "Kaart",
-      "sectors": "Afdelingen",
-      "usage": "Beheer en gebruik"
-    },
-    "noOwner": "Niemand verantwoordelijk",
-    "workingNow": "Nu aan het werk",
-    "available": "Beschikbaar",
     "archived": "Gearchiveerd",
-    "restore": "Terugzetten",
-    "restoreAction": "{{name}} terugzetten",
-    "restored": "{{name}} is terug in het team.",
-    "emptyTitle": "Stel je team van agents samen",
+    "available": "Beschikbaar",
+    "chart": {
+      "byLabel": "Organogram per",
+      "byPerson": "Per persoon",
+      "bySector": "Per afdeling",
+      "subPerson": "Elke agent onder de verantwoordelijke persoon, of onder het hoofd van zijn afdeling als hij er geen heeft.",
+      "subSector": "Elke afdeling met haar agenten. {{name}} werkt met iedereen.",
+      "workspace": "Werkruimte",
+      "responsible": "Verantwoordelijk: {{names}}",
+      "lodi": "volgt alles met je",
+      "supervisor": "Supervisor: {{name}}",
+      "dragSector": "Sleep op een agent zodat de agenten van deze sector aan hem rapporteren",
+      "layoutLabel": "Indeling van organogram",
+      "layoutGrid": "Raster",
+      "layoutHorizontal": "Horizontaal",
+      "collapseAll": "Alles samenvouwen",
+      "expandAll": "Alles uitvouwen",
+      "collapseBranch": "Team van {{name}} samenvouwen",
+      "expandBranch": "Team van {{name}} uitvouwen",
+      "zoomLabel": "Zoom van organogram",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "zoomReset": "Zoom terugzetten naar 100%"
+    },
     "empty": "Elke agent heeft een rol en werkt samen met mensen, in dezelfde kanalen.",
-    "emptyViewerTitle": "Je team van agents verschijnt hier",
+    "emptyTitle": "Stel je team van agents samen",
     "emptyViewer": "Wie agents mag maken stelt het team samen, en elke agent verschijnt hier.",
+    "emptyViewerTitle": "Je team van agents verschijnt hier",
     "list": {
       "agents": "Agenten",
       "people": "Mensen",
@@ -25290,29 +25294,6 @@
       "noChannel": "In geen kanaal",
       "none": "Geen agent gevonden."
     },
-    "chart": {
-      "byLabel": "Organogram per",
-      "byPerson": "Per persoon",
-      "bySector": "Per afdeling",
-      "subPerson": "Elke agent onder de verantwoordelijke persoon, of onder het hoofd van zijn afdeling als hij er geen heeft.",
-      "subSector": "Elke afdeling met haar agenten. {{name}} werkt met iedereen.",
-      "workspace": "Werkruimte",
-      "responsible": "Verantwoordelijk: {{names}}",
-      "lodi": "volgt alles met je",
-      "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Sleep op een agent zodat de agenten van deze sector aan hem rapporteren",
-      "layoutLabel": "Indeling van organogram",
-      "layoutGrid": "Raster",
-      "layoutHorizontal": "Horizontaal",
-      "collapseAll": "Alles samenvouwen",
-      "expandAll": "Alles uitvouwen",
-      "collapseBranch": "Team van {{name}} samenvouwen",
-      "expandBranch": "Team van {{name}} uitvouwen",
-      "zoomLabel": "Zoom van organogram",
-      "zoomIn": "Inzoomen",
-      "zoomOut": "Uitzoomen",
-      "zoomReset": "Zoom terugzetten naar 100%"
-    },
     "map": {
       "lead": "Wie voor de agenten zorgt, in welke kanalen ze zitten, wat elk zelfstandig doet en wat op een persoon wacht. Stippellijnen zijn agenten die elkaar de afgelopen dag om hulp vroegen.",
       "short": "Wie voor elke agent zorgt en waar die werkt.",
@@ -25332,8 +25313,36 @@
       "emptyViewer": "Wie de agents beheert, voegt ze toe aan kanalen, en de kaart verschijnt hier.",
       "others": "Andere kanalen",
       "band": "Supervisors",
-      "reportsTo": "Rapporteert aan {{name}}"
+      "reportsTo": "Rapporteert aan {{name}}",
+      "controlsLabel": "Kaartfilters en verbindingen",
+      "search": "Zoek agent of groep",
+      "sectorLabel": "Filter op afdeling",
+      "allSectors": "Alle afdelingen",
+      "collapseAll": "Groepen inklappen",
+      "expandAll": "Groepen uitklappen",
+      "collapseGroup": "{{name}} inklappen",
+      "expandGroup": "{{name}} uitklappen",
+      "filteredEmpty": "Geen agent past bij dit filter.",
+      "layer": {
+        "owner": "Verantwoordelijken",
+        "line": "Supervisors",
+        "ask": "Overdrachten"
+      }
     },
+    "noOwner": "Niemand verantwoordelijk",
+    "people_one": "{{count}} persoon",
+    "people_other": "{{count}} mensen",
+    "reportsTo": {
+      "label": "Rapporteert aan",
+      "help": "Zegt alleen aan wie deze agent verantwoording aflegt. Geeft geen enkele toestemming.",
+      "none": "Niemand",
+      "done": "{{agent}} rapporteert nu aan {{to}}",
+      "cleared": "{{agent}} rapporteert niet meer aan een agent",
+      "reports": "Wie aan {{name}} rapporteert"
+    },
+    "restore": "Terugzetten",
+    "restoreAction": "{{name}} terugzetten",
+    "restored": "{{name}} is terug in het team.",
     "sectors": {
       "lead": "Elke afdeling heeft een hoofd, een vervanger, haar agenten en hun kanalen en routines.",
       "ask": "Praat met {{name}}",
@@ -25367,18 +25376,23 @@
       "emptyViewerTitle": "Zie wie waarvoor zorgt",
       "emptyViewer": "Wie de agenten beheert, maakt de afdelingen. Ze verschijnen dan hier."
     },
-    "reportsTo": {
-      "label": "Rapporteert aan",
-      "help": "Zegt alleen aan wie deze agent verantwoording aflegt. Geeft geen enkele toestemming.",
-      "none": "Niemand",
-      "done": "{{agent}} rapporteert nu aan {{to}}",
-      "cleared": "{{agent}} rapporteert niet meer aan een agent",
-      "reports": "Wie aan {{name}} rapporteert"
-    },
+    "sectorsCount_one": "{{count}} afdeling",
+    "sectorsCount_other": "{{count}} afdelingen",
+    "title": "Team",
     "usage": {
       "lead": "Wat elke persoon deze maand van de agenten gebruikt, en de limieten.",
       "settings": "Ook in Instellingen"
-    }
+    },
+    "view": {
+      "now": "Nu",
+      "list": "Lijst",
+      "chart": "Organogram",
+      "map": "Kaart",
+      "sectors": "Afdelingen",
+      "usage": "Beheer en gebruik"
+    },
+    "viewLabel": "Teamweergave",
+    "workingNow": "Nu aan het werk"
   },
   "teamChecks": {
     "group": "Wat de agent niet herhaalde",

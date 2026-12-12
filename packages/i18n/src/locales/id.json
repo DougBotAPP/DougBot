@@ -24530,30 +24530,36 @@
     }
   },
   "team": {
-    "title": "Tim",
-    "people_other": "{{count}} orang",
     "agents_other": "{{count}} agen",
-    "sectorsCount_other": "{{count}} departemen",
-    "viewLabel": "Tampilan tim",
-    "view": {
-      "now": "Sekarang",
-      "list": "Daftar",
-      "chart": "Bagan organisasi",
-      "map": "Peta",
-      "sectors": "Departemen",
-      "usage": "Tata kelola dan penggunaan"
-    },
-    "noOwner": "Tanpa penanggung jawab",
-    "workingNow": "Sedang bekerja",
-    "available": "Tersedia",
     "archived": "Diarsipkan",
-    "restore": "Pulihkan",
-    "restoreAction": "Pulihkan {{name}}",
-    "restored": "{{name}} kembali ke tim.",
-    "emptyTitle": "Bangun tim agenmu",
+    "available": "Tersedia",
+    "chart": {
+      "byLabel": "Bagan organisasi menurut",
+      "byPerson": "Per orang",
+      "bySector": "Per departemen",
+      "subPerson": "Setiap agen di bawah orang yang bertanggung jawab atasnya, atau di bawah pemimpin departemennya bila tidak ada.",
+      "subSector": "Setiap departemen dengan agennya. {{name}} bekerja dengan semua orang.",
+      "workspace": "Ruang kerja",
+      "responsible": "Penanggung jawab: {{names}}",
+      "lodi": "mengikuti semuanya bersamamu",
+      "supervisor": "Supervisor: {{name}}",
+      "dragSector": "Seret ke sebuah agen agar agen di sektor ini melapor kepadanya",
+      "layoutLabel": "Tata letak bagan organisasi",
+      "layoutGrid": "Kisi",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Ciutkan semua",
+      "expandAll": "Bentangkan semua",
+      "collapseBranch": "Ciutkan tim {{name}}",
+      "expandBranch": "Bentangkan tim {{name}}",
+      "zoomLabel": "Zoom bagan organisasi",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil",
+      "zoomReset": "Atur ulang zoom ke 100%"
+    },
     "empty": "Setiap agen punya peran dan bekerja bersama orang-orang, di kanal yang sama.",
-    "emptyViewerTitle": "Tim agenmu muncul di sini",
+    "emptyTitle": "Bangun tim agenmu",
     "emptyViewer": "Orang yang bisa membuat agen menyusun timnya, dan setiap agen muncul di sini.",
+    "emptyViewerTitle": "Tim agenmu muncul di sini",
     "list": {
       "agents": "Agen",
       "people": "Orang",
@@ -24585,29 +24591,6 @@
       "noChannel": "Tidak di kanal mana pun",
       "none": "Tidak ada agen yang cocok."
     },
-    "chart": {
-      "byLabel": "Bagan organisasi menurut",
-      "byPerson": "Per orang",
-      "bySector": "Per departemen",
-      "subPerson": "Setiap agen di bawah orang yang bertanggung jawab atasnya, atau di bawah pemimpin departemennya bila tidak ada.",
-      "subSector": "Setiap departemen dengan agennya. {{name}} bekerja dengan semua orang.",
-      "workspace": "Ruang kerja",
-      "responsible": "Penanggung jawab: {{names}}",
-      "lodi": "mengikuti semuanya bersamamu",
-      "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Seret ke sebuah agen agar agen di sektor ini melapor kepadanya",
-      "layoutLabel": "Tata letak bagan organisasi",
-      "layoutGrid": "Kisi",
-      "layoutHorizontal": "Horizontal",
-      "collapseAll": "Ciutkan semua",
-      "expandAll": "Bentangkan semua",
-      "collapseBranch": "Ciutkan tim {{name}}",
-      "expandBranch": "Bentangkan tim {{name}}",
-      "zoomLabel": "Zoom bagan organisasi",
-      "zoomIn": "Perbesar",
-      "zoomOut": "Perkecil",
-      "zoomReset": "Atur ulang zoom ke 100%"
-    },
     "map": {
       "lead": "Siapa yang mengurus agen, kanal tempat mereka berada, apa yang dikerjakan masing-masing sendiri, dan apa yang menunggu seseorang. Garis putus-putus adalah agen yang saling minta bantuan dalam sehari terakhir.",
       "short": "Siapa yang mengurus tiap agen dan di mana ia bekerja.",
@@ -24625,8 +24608,35 @@
       "emptyViewer": "Orang yang mengelola agen menambahkannya ke kanal, lalu peta muncul di sini.",
       "others": "Kanal lain",
       "band": "Supervisor",
-      "reportsTo": "Melapor ke {{name}}"
+      "reportsTo": "Melapor ke {{name}}",
+      "controlsLabel": "Filter dan koneksi peta",
+      "search": "Cari agen atau grup",
+      "sectorLabel": "Filter menurut departemen",
+      "allSectors": "Semua departemen",
+      "collapseAll": "Ciutkan grup",
+      "expandAll": "Bentangkan grup",
+      "collapseGroup": "Ciutkan {{name}}",
+      "expandGroup": "Bentangkan {{name}}",
+      "filteredEmpty": "Tidak ada agen yang cocok dengan filter ini.",
+      "layer": {
+        "owner": "Penanggung jawab",
+        "line": "Supervisor",
+        "ask": "Serah terima"
+      }
     },
+    "noOwner": "Tanpa penanggung jawab",
+    "people_other": "{{count}} orang",
+    "reportsTo": {
+      "label": "Melapor ke",
+      "help": "Hanya menunjukkan kepada siapa agen ini bertanggung jawab. Tidak memberi izin apa pun.",
+      "none": "Tidak ada",
+      "done": "{{agent}} sekarang melapor ke {{to}}",
+      "cleared": "{{agent}} tidak lagi melapor ke agen",
+      "reports": "Yang melapor ke {{name}}"
+    },
+    "restore": "Pulihkan",
+    "restoreAction": "Pulihkan {{name}}",
+    "restored": "{{name}} kembali ke tim.",
     "sectors": {
       "lead": "Setiap departemen punya penanggung jawab, pengganti, agen, serta kanal dan rutinitas mereka.",
       "ask": "Bicara dengan {{name}}",
@@ -24657,18 +24667,22 @@
       "emptyViewerTitle": "Lihat siapa mengurus apa",
       "emptyViewer": "Orang yang mengelola agen membuat departemen, lalu departemen muncul di sini."
     },
-    "reportsTo": {
-      "label": "Melapor ke",
-      "help": "Hanya menunjukkan kepada siapa agen ini bertanggung jawab. Tidak memberi izin apa pun.",
-      "none": "Tidak ada",
-      "done": "{{agent}} sekarang melapor ke {{to}}",
-      "cleared": "{{agent}} tidak lagi melapor ke agen",
-      "reports": "Yang melapor ke {{name}}"
-    },
+    "sectorsCount_other": "{{count}} departemen",
+    "title": "Tim",
     "usage": {
       "lead": "Penggunaan agen oleh setiap orang bulan ini, dan batasnya.",
       "settings": "Juga di Pengaturan"
-    }
+    },
+    "view": {
+      "now": "Sekarang",
+      "list": "Daftar",
+      "chart": "Bagan organisasi",
+      "map": "Peta",
+      "sectors": "Departemen",
+      "usage": "Tata kelola dan penggunaan"
+    },
+    "viewLabel": "Tampilan tim",
+    "workingNow": "Sedang bekerja"
   },
   "teamChecks": {
     "group": "Yang tidak diulangi agen",

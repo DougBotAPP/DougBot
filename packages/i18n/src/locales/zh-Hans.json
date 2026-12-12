@@ -24619,30 +24619,36 @@
     }
   },
   "team": {
-    "title": "团队",
-    "people_other": "{{count}} 人",
     "agents_other": "{{count}} 个智能体",
-    "sectorsCount_other": "{{count}} 个部门",
-    "viewLabel": "团队视图",
-    "view": {
-      "now": "现在",
-      "list": "列表",
-      "chart": "组织架构图",
-      "map": "地图",
-      "sectors": "部门",
-      "usage": "治理与用量"
-    },
-    "noOwner": "无负责人",
-    "workingNow": "正在工作",
-    "available": "空闲",
     "archived": "已归档",
-    "restore": "恢复",
-    "restoreAction": "恢复 {{name}}",
-    "restored": "{{name}} 已回到团队。",
-    "emptyTitle": "组建你的智能体团队",
+    "available": "空闲",
+    "chart": {
+      "byLabel": "组织架构图方式",
+      "byPerson": "按人员",
+      "bySector": "按部门",
+      "subPerson": "每个智能体显示在负责人之下，没有负责人时显示在其部门负责人之下。",
+      "subSector": "每个部门及其智能体。{{name}} 和所有人一起工作。",
+      "workspace": "工作区",
+      "responsible": "负责人：{{names}}",
+      "lodi": "和你一起关注一切",
+      "supervisor": "主管：{{name}}",
+      "dragSector": "拖到一个智能体上，让这个部门的智能体向它汇报",
+      "layoutLabel": "组织架构图布局",
+      "layoutGrid": "网格",
+      "layoutHorizontal": "横向",
+      "collapseAll": "全部收起",
+      "expandAll": "全部展开",
+      "collapseBranch": "收起{{name}}的团队",
+      "expandBranch": "展开{{name}}的团队",
+      "zoomLabel": "组织架构图缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomReset": "将缩放重置为 100%"
+    },
     "empty": "每个智能体都有自己的角色，和成员在同一个频道里一起工作。",
-    "emptyViewerTitle": "你的智能体团队会显示在这里",
+    "emptyTitle": "组建你的智能体团队",
     "emptyViewer": "能创建智能体的成员组建团队后，每个智能体都会显示在这里。",
+    "emptyViewerTitle": "你的智能体团队会显示在这里",
     "list": {
       "agents": "智能体",
       "people": "成员",
@@ -24674,29 +24680,6 @@
       "noChannel": "不在任何频道",
       "none": "没有匹配的智能体。"
     },
-    "chart": {
-      "byLabel": "组织架构图方式",
-      "byPerson": "按人员",
-      "bySector": "按部门",
-      "subPerson": "每个智能体显示在负责人之下，没有负责人时显示在其部门负责人之下。",
-      "subSector": "每个部门及其智能体。{{name}} 和所有人一起工作。",
-      "workspace": "工作区",
-      "responsible": "负责人：{{names}}",
-      "lodi": "和你一起关注一切",
-      "supervisor": "主管：{{name}}",
-      "dragSector": "拖到一个智能体上，让这个部门的智能体向它汇报",
-      "layoutLabel": "组织架构图布局",
-      "layoutGrid": "网格",
-      "layoutHorizontal": "横向",
-      "collapseAll": "全部收起",
-      "expandAll": "全部展开",
-      "collapseBranch": "收起{{name}}的团队",
-      "expandBranch": "展开{{name}}的团队",
-      "zoomLabel": "组织架构图缩放",
-      "zoomIn": "放大",
-      "zoomOut": "缩小",
-      "zoomReset": "将缩放重置为 100%"
-    },
     "map": {
       "lead": "谁负责这些智能体、它们在哪些频道、各自独立做什么、哪些在等人处理。虚线表示过去一天里互相求助过的智能体。",
       "short": "谁负责每个智能体，以及它在哪里工作。",
@@ -24714,8 +24697,35 @@
       "emptyViewer": "管理智能体的成员把它们加入频道后，地图会显示在这里。",
       "others": "其他频道",
       "band": "主管",
-      "reportsTo": "向 {{name}} 汇报"
+      "reportsTo": "向 {{name}} 汇报",
+      "controlsLabel": "地图筛选与连接",
+      "search": "搜索智能体或群组",
+      "sectorLabel": "按部门筛选",
+      "allSectors": "全部部门",
+      "collapseAll": "折叠群组",
+      "expandAll": "展开群组",
+      "collapseGroup": "折叠 {{name}}",
+      "expandGroup": "展开 {{name}}",
+      "filteredEmpty": "没有符合此筛选条件的智能体。",
+      "layer": {
+        "owner": "负责人",
+        "line": "主管",
+        "ask": "协作转交"
+      }
     },
+    "noOwner": "无负责人",
+    "people_other": "{{count}} 人",
+    "reportsTo": {
+      "label": "汇报对象",
+      "help": "只说明这个智能体向谁汇报。不授予任何权限。",
+      "none": "无",
+      "done": "{{agent}} 现在向 {{to}} 汇报",
+      "cleared": "{{agent}} 不再向智能体汇报",
+      "reports": "向 {{name}} 汇报的智能体"
+    },
+    "restore": "恢复",
+    "restoreAction": "恢复 {{name}}",
+    "restored": "{{name}} 已回到团队。",
     "sectors": {
       "lead": "每个部门都有负责人、替补、智能体，以及它们的频道和例行工作。",
       "ask": "和 {{name}} 对话",
@@ -24746,18 +24756,22 @@
       "emptyViewerTitle": "看看谁负责什么",
       "emptyViewer": "管理智能体的人创建部门后，部门会显示在这里。"
     },
-    "reportsTo": {
-      "label": "汇报对象",
-      "help": "只说明这个智能体向谁汇报。不授予任何权限。",
-      "none": "无",
-      "done": "{{agent}} 现在向 {{to}} 汇报",
-      "cleared": "{{agent}} 不再向智能体汇报",
-      "reports": "向 {{name}} 汇报的智能体"
-    },
+    "sectorsCount_other": "{{count}} 个部门",
+    "title": "团队",
     "usage": {
       "lead": "本月每个人使用智能体的情况，以及上限。",
       "settings": "设置中也有"
-    }
+    },
+    "view": {
+      "now": "现在",
+      "list": "列表",
+      "chart": "组织架构图",
+      "map": "地图",
+      "sectors": "部门",
+      "usage": "治理与用量"
+    },
+    "viewLabel": "团队视图",
+    "workingNow": "正在工作"
   },
   "teamChecks": {
     "group": "智能体没有重复做的事",
