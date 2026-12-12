@@ -8569,7 +8569,21 @@
       "emptyViewer": "Wie de agents beheert, voegt ze toe aan kanalen, en de kaart verschijnt hier.",
       "others": "Andere kanalen",
       "band": "Supervisors",
-      "reportsTo": "Rapporteert aan {{name}}"
+      "reportsTo": "Rapporteert aan {{name}}",
+      "controlsLabel": "Kaartfilters en verbindingen",
+      "search": "Zoek agent of groep",
+      "sectorLabel": "Filter op afdeling",
+      "allSectors": "Alle afdelingen",
+      "collapseAll": "Groepen inklappen",
+      "expandAll": "Groepen uitklappen",
+      "collapseGroup": "{{name}} inklappen",
+      "expandGroup": "{{name}} uitklappen",
+      "filteredEmpty": "Geen agent past bij dit filter.",
+      "layer": {
+        "owner": "Verantwoordelijken",
+        "line": "Supervisors",
+        "ask": "Overdrachten"
+      }
     },
     "sectors": {
       "lead": "Elke afdeling heeft een hoofd, een vervanger, haar agenten en hun kanalen en routines.",

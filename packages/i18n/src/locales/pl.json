@@ -9192,7 +9192,21 @@
       "emptyViewer": "Osoba zarządzająca agentami dodaje ich do kanałów, a mapa pojawi się tutaj.",
       "others": "Inne kanały",
       "band": "Przełożeni",
-      "reportsTo": "Podlega: {{name}}"
+      "reportsTo": "Podlega: {{name}}",
+      "controlsLabel": "Filtry i połączenia mapy",
+      "search": "Szukaj agenta lub grupy",
+      "sectorLabel": "Filtruj według działu",
+      "allSectors": "Wszystkie działy",
+      "collapseAll": "Zwiń grupy",
+      "expandAll": "Rozwiń grupy",
+      "collapseGroup": "Zwiń {{name}}",
+      "expandGroup": "Rozwiń {{name}}",
+      "filteredEmpty": "Żaden agent nie pasuje do tego filtra.",
+      "layer": {
+        "owner": "Odpowiedzialni",
+        "line": "Przełożeni",
+        "ask": "Przekazania"
+      }
     },
     "sectors": {
       "lead": "Każdy dział ma kierownika, zastępcę, swoich agentów oraz ich kanały i rutyny.",

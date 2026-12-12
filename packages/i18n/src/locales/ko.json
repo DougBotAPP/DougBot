@@ -8143,7 +8143,21 @@
       "emptyViewer": "에이전트 관리자가 채널에 추가하면 여기에 지도가 표시돼요.",
       "others": "다른 채널",
       "band": "감독",
-      "reportsTo": "{{name}}에게 보고"
+      "reportsTo": "{{name}}에게 보고",
+      "controlsLabel": "맵 필터 및 연결",
+      "search": "에이전트 또는 그룹 검색",
+      "sectorLabel": "부서별 필터",
+      "allSectors": "모든 부서",
+      "collapseAll": "그룹 접기",
+      "expandAll": "그룹 펼치기",
+      "collapseGroup": "{{name}} 접기",
+      "expandGroup": "{{name}} 펼치기",
+      "filteredEmpty": "이 필터와 일치하는 에이전트가 없어요.",
+      "layer": {
+        "owner": "담당자",
+        "line": "감독",
+        "ask": "협업 요청"
+      }
     },
     "sectors": {
       "lead": "각 부서에는 담당자, 대리, 에이전트, 그리고 그 채널과 루틴이 있어요.",

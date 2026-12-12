@@ -8512,7 +8512,21 @@
       "emptyViewer": "Wer die Agenten verwaltet, fügt sie zu Kanälen hinzu, und die Karte erscheint hier.",
       "others": "Andere Kanäle",
       "band": "Supervisoren",
-      "reportsTo": "Berichtet an {{name}}"
+      "reportsTo": "Berichtet an {{name}}",
+      "controlsLabel": "Kartenfilter und Verbindungen",
+      "search": "Agent oder Gruppe suchen",
+      "sectorLabel": "Nach Abteilung filtern",
+      "allSectors": "Alle Abteilungen",
+      "collapseAll": "Gruppen einklappen",
+      "expandAll": "Gruppen ausklappen",
+      "collapseGroup": "{{name}} einklappen",
+      "expandGroup": "{{name}} ausklappen",
+      "filteredEmpty": "Kein Agent entspricht diesem Filter.",
+      "layer": {
+        "owner": "Verantwortliche",
+        "line": "Supervisoren",
+        "ask": "Übergaben"
+      }
     },
     "sectors": {
       "lead": "Jede Abteilung hat eine Leitung, eine Vertretung, ihre Agenten und deren Kanäle und Routinen.",

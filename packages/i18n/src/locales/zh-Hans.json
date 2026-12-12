@@ -8206,7 +8206,21 @@
       "emptyViewer": "管理智能体的成员把它们加入频道后，地图会显示在这里。",
       "others": "其他频道",
       "band": "主管",
-      "reportsTo": "向 {{name}} 汇报"
+      "reportsTo": "向 {{name}} 汇报",
+      "controlsLabel": "地图筛选与连接",
+      "search": "搜索智能体或群组",
+      "sectorLabel": "按部门筛选",
+      "allSectors": "全部部门",
+      "collapseAll": "折叠群组",
+      "expandAll": "展开群组",
+      "collapseGroup": "折叠 {{name}}",
+      "expandGroup": "展开 {{name}}",
+      "filteredEmpty": "没有符合此筛选条件的智能体。",
+      "layer": {
+        "owner": "负责人",
+        "line": "主管",
+        "ask": "协作转交"
+      }
     },
     "sectors": {
       "lead": "每个部门都有负责人、替补、智能体，以及它们的频道和例行工作。",

@@ -8219,7 +8219,21 @@
       "emptyViewer": "Orang yang mengelola agen menambahkannya ke kanal, lalu peta muncul di sini.",
       "others": "Kanal lain",
       "band": "Supervisor",
-      "reportsTo": "Melapor ke {{name}}"
+      "reportsTo": "Melapor ke {{name}}",
+      "controlsLabel": "Filter dan koneksi peta",
+      "search": "Cari agen atau grup",
+      "sectorLabel": "Filter menurut departemen",
+      "allSectors": "Semua departemen",
+      "collapseAll": "Ciutkan grup",
+      "expandAll": "Bentangkan grup",
+      "collapseGroup": "Ciutkan {{name}}",
+      "expandGroup": "Bentangkan {{name}}",
+      "filteredEmpty": "Tidak ada agen yang cocok dengan filter ini.",
+      "layer": {
+        "owner": "Penanggung jawab",
+        "line": "Supervisor",
+        "ask": "Serah terima"
+      }
     },
     "sectors": {
       "lead": "Setiap departemen punya penanggung jawab, pengganti, agen, serta kanal dan rutinitas mereka.",

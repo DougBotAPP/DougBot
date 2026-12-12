@@ -240,6 +240,43 @@ export function mapColumns(
   return nowhere.length > 0 ? [...columns, { channelId: null, agents: nowhere }] : columns;
 }
 
+const foldSearch = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** Sentinel value for filtering agents that do not belong to any setor on the team map. */
+export const NO_SECTOR_FILTER = "none";
+
+/**
+ * Filters agents for the team map by optional setor (`sectorId`: null = all, `"none"` = agents outside any setor,
+ * or a group's id) and a case/diacritic-insensitive search across name, handle, role and channel names.
+ */
+export function filterMapAgents(
+  agents: readonly TeamAgent[],
+  opts: {
+    q: string;
+    sectorId: string | null;
+    groups: readonly AgentGroup[];
+    channelName?: (id: string) => string | undefined;
+  },
+): TeamAgent[] {
+  const q = foldSearch(opts.q.trim());
+  const sectorAgents =
+    opts.sectorId && opts.sectorId !== NO_SECTOR_FILTER
+      ? new Set(opts.groups.find((g) => g.id === opts.sectorId)?.agentIds ?? [])
+      : null;
+  const groupedAgents = opts.sectorId === NO_SECTOR_FILTER ? new Set(opts.groups.flatMap((g) => g.agentIds)) : null;
+  return agents.filter((a) => {
+    if (sectorAgents && !sectorAgents.has(a.id)) return false;
+    if (groupedAgents?.has(a.id)) return false;
+    if (!q) return true;
+    const words = [a.name, a.handle, a.role, ...(a.channelIds ?? []).map((id) => opts.channelName?.(id) ?? "")];
+    return words.some((w) => foldSearch(w).includes(q));
+  });
+}
+
 /**
  * A setor's people and channels: its lead, its substitute and its agents' owners (each once, in that order), and the
  * channels its agents are in (in the team's order of first appearance).

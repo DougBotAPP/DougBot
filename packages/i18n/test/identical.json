@@ -3194,6 +3194,7 @@
       "browser.live.emulated.desktop",
       "team.chart.supervisor",
       "team.map.band",
+      "team.map.layer.line",
       "team.sectors.supervisor",
       "agentSetup.how.model",
       "share.agent",

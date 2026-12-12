@@ -8148,7 +8148,21 @@
       "emptyViewer": "エージェントの管理者がチャンネルに追加すると、ここにマップが表示されます。",
       "others": "ほかのチャンネル",
       "band": "監督",
-      "reportsTo": "{{name}} に報告"
+      "reportsTo": "{{name}} に報告",
+      "controlsLabel": "マップのフィルターと接続",
+      "search": "エージェントやグループを検索",
+      "sectorLabel": "部署で絞り込む",
+      "allSectors": "すべての部署",
+      "collapseAll": "グループを折りたたむ",
+      "expandAll": "グループを展開する",
+      "collapseGroup": "{{name}}を折りたたむ",
+      "expandGroup": "{{name}}を展開する",
+      "filteredEmpty": "このフィルターに一致するエージェントはいません。",
+      "layer": {
+        "owner": "担当者",
+        "line": "監督",
+        "ask": "引き継ぎ"
+      }
     },
     "sectors": {
       "lead": "各部署には担当者、代理、エージェント、そのチャンネルとルーティンがあります。",

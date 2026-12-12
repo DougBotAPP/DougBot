@@ -8485,7 +8485,21 @@
       "emptyViewer": "Ajanları yöneten kişi onları kanallara ekler ve harita burada görünür.",
       "others": "Diğer kanallar",
       "band": "Yöneticiler",
-      "reportsTo": "{{name}} adlı ajana rapor verir"
+      "reportsTo": "{{name}} adlı ajana rapor verir",
+      "controlsLabel": "Harita filtreleri ve bağlantılar",
+      "search": "Ajan veya grup ara",
+      "sectorLabel": "Departmana göre filtrele",
+      "allSectors": "Tüm departmanlar",
+      "collapseAll": "Grupları daralt",
+      "expandAll": "Grupları genişlet",
+      "collapseGroup": "{{name}} grubunu daralt",
+      "expandGroup": "{{name}} grubunu genişlet",
+      "filteredEmpty": "Bu filtreyle eşleşen ajan yok.",
+      "layer": {
+        "owner": "Sorumlular",
+        "line": "Yöneticiler",
+        "ask": "Aktarımlar"
+      }
     },
     "sectors": {
       "lead": "Her departmanın bir sorumlusu, bir yedeği, ajanları ve onların kanalları ile rutinleri vardır.",

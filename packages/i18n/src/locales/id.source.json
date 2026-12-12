@@ -20980,6 +20980,42 @@
   "team.map.reportsTo": {
     "value": "Reports to {{name}}"
   },
+  "team.map.controlsLabel": {
+    "value": "Map filters and connections"
+  },
+  "team.map.search": {
+    "value": "Search agent or group"
+  },
+  "team.map.sectorLabel": {
+    "value": "Filter by department"
+  },
+  "team.map.allSectors": {
+    "value": "All departments"
+  },
+  "team.map.collapseAll": {
+    "value": "Collapse groups"
+  },
+  "team.map.expandAll": {
+    "value": "Expand groups"
+  },
+  "team.map.collapseGroup": {
+    "value": "Collapse {{name}}"
+  },
+  "team.map.expandGroup": {
+    "value": "Expand {{name}}"
+  },
+  "team.map.filteredEmpty": {
+    "value": "No agent matches this filter."
+  },
+  "team.map.layer.owner": {
+    "value": "Owners"
+  },
+  "team.map.layer.line": {
+    "value": "Supervisors"
+  },
+  "team.map.layer.ask": {
+    "value": "Handoffs"
+  },
   "team.sectors.lead": {
     "value": "Each department has a lead, a substitute, its agents and their channels and routines."
   },

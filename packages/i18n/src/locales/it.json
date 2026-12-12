@@ -8878,7 +8878,21 @@
       "emptyViewer": "Chi gestisce gli agenti li aggiunge ai canali, e la mappa compare qui.",
       "others": "Altri canali",
       "band": "Supervisori",
-      "reportsTo": "Risponde a {{name}}"
+      "reportsTo": "Risponde a {{name}}",
+      "controlsLabel": "Filtri e collegamenti della mappa",
+      "search": "Cerca agente o gruppo",
+      "sectorLabel": "Filtra per reparto",
+      "allSectors": "Tutti i reparti",
+      "collapseAll": "Comprimi gruppi",
+      "expandAll": "Espandi gruppi",
+      "collapseGroup": "Comprimi {{name}}",
+      "expandGroup": "Espandi {{name}}",
+      "filteredEmpty": "Nessun agente corrisponde a questo filtro.",
+      "layer": {
+        "owner": "Responsabili",
+        "line": "Supervisori",
+        "ask": "Passaggi"
+      }
     },
     "sectors": {
       "lead": "Ogni reparto ha un responsabile, un sostituto, i suoi agenti e i loro canali e routine.",

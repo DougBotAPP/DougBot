@@ -8849,7 +8849,21 @@
       "emptyViewer": "Quien gestiona los agentes los agrega a los grupos, y el mapa aparece aquí.",
       "others": "Otros grupos",
       "band": "Supervisores",
-      "reportsTo": "Responde a {{name}}"
+      "reportsTo": "Responde a {{name}}",
+      "controlsLabel": "Filtros y conexiones del mapa",
+      "search": "Buscar agente o grupo",
+      "sectorLabel": "Filtrar por departamento",
+      "allSectors": "Todos los departamentos",
+      "collapseAll": "Contraer grupos",
+      "expandAll": "Expandir grupos",
+      "collapseGroup": "Contraer {{name}}",
+      "expandGroup": "Expandir {{name}}",
+      "filteredEmpty": "Ningún agente coincide con este filtro.",
+      "layer": {
+        "owner": "Responsables",
+        "line": "Supervisores",
+        "ask": "Consultas"
+      }
     },
     "sectors": {
       "lead": "Cada departamento tiene un responsable, un suplente, sus agentes y los grupos y rutinas de ellos.",
