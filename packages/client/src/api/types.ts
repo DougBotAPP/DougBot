@@ -9079,6 +9079,8 @@ export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
 /** Which calls DLP reads: those that send something out, or every tool call. */
 export type DlpScope = "outbound" | "all_tools";
 export type DlpDetectorId = "cpf" | "cnpj" | "creditCard" | "email" | "phoneBr" | "pixKey" | "customTerm";
+/** Which code-execution calls trigger mandatory approval when `code_exec` is selected. */
+export type CodeExecApprovalScope = "all" | "host_and_risky";
 /** Kinds of action that always open an approval card, whatever the agent's level. */
 export type MandatoryApprovalCategory =
   | "external_send"
@@ -9122,6 +9124,8 @@ export interface WorkspaceGuardrailsConfig {
     tools: string[];
     /** Hold agents whose approvals are "Nunca perguntar" too. */
     overrideNeverAsk: boolean;
+    /** Whether `code_exec` holds every command or only host, system, remote and destructive ones. */
+    codeExecScope?: CodeExecApprovalScope;
   };
   dlp: {
     mode: DlpMode;

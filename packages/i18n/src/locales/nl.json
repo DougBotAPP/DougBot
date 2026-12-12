@@ -25781,6 +25781,15 @@
         "browser_act": "Klikken en typen op websites.",
         "financial": "Alles wat geld uitgeeft."
       },
+      "codeExecScope": "Wat om goedkeuring vraagt",
+      "codeExecScopes": {
+        "all": "Elke code-uitvoering",
+        "host_and_risky": "Alleen systeem-, productie- of destructieve opdrachten (veilige sandboxscripts toestaan)"
+      },
+      "codeExecScopeText": {
+        "all": "Elke opdracht, elk script of elke schrijfactie op een computer opent een goedkeuringskaart.",
+        "host_and_risky": "Lokale scripts in de map van de agent draaien zonder kaart. Beheer-, externe, systeem- en destructieve opdrachten vragen nog steeds om goedkeuring."
+      },
       "tools": "Specifieke tools",
       "toolsText": "Namen van tools die altijd vragen. Eén per regel, tot {{max}}.",
       "toolsPlaceholder": "Eén toolnaam per regel",

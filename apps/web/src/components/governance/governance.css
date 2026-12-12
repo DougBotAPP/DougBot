@@ -159,6 +159,9 @@
   color: var(--muted);
   font-size: 13px;
 }
+.gov-check__sub {
+  padding: 0 0 var(--space-3) var(--space-6);
+}
 
 /* What the DLP tester found: the counts, masked samples and the text as it would go. */
 .gov-result {

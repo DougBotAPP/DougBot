@@ -27043,6 +27043,15 @@
         "browser_act": "Klikanie i pisanie na stronach.",
         "financial": "Wszystko, co wydaje pieniądze."
       },
+      "codeExecScope": "Co wymaga zatwierdzenia",
+      "codeExecScopes": {
+        "all": "Każde uruchomienie kodu",
+        "host_and_risky": "Tylko polecenia systemowe, produkcyjne lub destrukcyjne (zezwól na bezpieczne skrypty w piaskownicy)"
+      },
+      "codeExecScopeText": {
+        "all": "Każde polecenie, skrypt lub zapis pliku na komputerze otwiera kartę zatwierdzenia.",
+        "host_and_risky": "Lokalne skrypty w folderze agenta działają bez karty. Polecenia administratora, zdalne, zewnętrzne, systemowe i destrukcyjne nadal pytają."
+      },
       "tools": "Konkretne narzędzia",
       "toolsText": "Nazwy narzędzi, które zawsze pytają. Jedna w wierszu, do {{max}}.",
       "toolsPlaceholder": "Jedna nazwa narzędzia w wierszu",

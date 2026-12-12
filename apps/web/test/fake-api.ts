@@ -932,7 +932,7 @@ export function defaultGuardrails(): WorkspaceGuardrailsConfig {
     pause: { autonomy: false, allAgents: false, agentIds: [], reason: null, updatedAt: null, updatedByUserId: null },
     domains: { mode: "off", list: [] },
     outbound: { emailDomainsMode: "off", emailDomains: [], whatsappMode: "off", whatsappNumbers: [] },
-    requireApproval: { categories: [], tools: [], overrideNeverAsk: false },
+    requireApproval: { categories: [], tools: [], overrideNeverAsk: false, codeExecScope: "all" },
     dlp: {
       mode: "off",
       detectors: { cpf: true, cnpj: true, creditCard: true, email: false, phoneBr: false, pixKey: false },

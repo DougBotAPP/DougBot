@@ -517,12 +517,128 @@ describe("matchesMandatoryApproval", () => {
 
   test("code_exec", () => {
     const p = cat("code_exec");
-    for (const name of ["run_code", "run_as_admin", "permission_prompt", "mac_applescript"]) {
+    for (const name of ["run_code", "run_as_admin", "permission_prompt", "mac_applescript", "mac_run_shortcut"]) {
       expect(matchesMandatoryApproval({ name }, {}, p).matched).toBe(true);
     }
     expect(matchesMandatoryApproval({ name: "start_task", scope: "sandbox:run" }, {}, p).matched).toBe(true);
+    expect(matchesMandatoryApproval({ name: "write_file", scope: "sandbox:run" }, { path: "a.py" }, p).matched).toBe(
+      true,
+    );
     expect(matchesMandatoryApproval({ name: "start_task" }, {}, p).matched).toBe(false);
     expect(matchesMandatoryApproval({ name: "web_search" }, {}, p).matched).toBe(false);
+    // Read-only computer inspection tools under `sandbox:run` do not execute code.
+    for (const name of ["read_file", "list_files", "computer_status", "list_tasks", "task_status"]) {
+      expect(matchesMandatoryApproval({ name, scope: "sandbox:run" }, {}, p).matched).toBe(false);
+    }
+  });
+
+  test("code_exec with codeExecScope: host_and_risky allows safe sandbox scripts and holds host/risky commands", () => {
+    const risky = { categories: ["code_exec" as const], tools: [], codeExecScope: "host_and_risky" as const };
+    const strict = { categories: ["code_exec" as const], tools: [], codeExecScope: "all" as const };
+
+    // Safe local sandbox Python/Node/bash scripts and file ops skip mandatory approval under host_and_risky.
+    const safeCalls: Array<[Parameters<typeof matchesMandatoryApproval>[0], Record<string, unknown>]> = [
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "python", code: "import json\nprint(json.dumps({'ok': True}))" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "node", code: "console.log(2 + 2)" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "python3 scripts/report.py" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "node generate.mjs" },
+      ],
+      [{ name: "run_code", scope: "sandbox:run" }, { command: "ls -la" }],
+      [
+        { name: "write_file", scope: "sandbox:run" },
+        { path: "assets/chart.svg", content: "<svg/>" },
+      ],
+      [
+        { name: "run_skill_script", scope: "sandbox:run" },
+        { skill: "charts", path: "scripts/plot.py", args: ["data.csv"] },
+      ],
+      [{ name: "permission_prompt" }, { tool_name: "Bash", input: { command: "python3 analyze.py" } }],
+      [
+        { name: "start_task", scope: "sandbox:run" },
+        { title: "Tests", executor: "shell", command: "bun test" },
+      ],
+    ];
+    for (const [tool, input] of safeCalls) {
+      expect(matchesMandatoryApproval(tool, input, risky).matched).toBe(false);
+      expect(matchesMandatoryApproval(tool, input, strict).matched).toBe(true);
+    }
+
+    // Read-only sandbox inspection tools never trigger under either scope.
+    for (const name of ["read_file", "list_files", "computer_status", "list_tasks", "task_status"]) {
+      expect(matchesMandatoryApproval({ name, scope: "sandbox:run" }, {}, risky).matched).toBe(false);
+    }
+
+    // Admin, host/system, remote, external, destructive and macOS automation calls STILL trigger approval.
+    const riskyCalls: Array<[Parameters<typeof matchesMandatoryApproval>[0], Record<string, unknown>]> = [
+      [{ name: "run_as_admin", scope: "sandbox:run" }, { script: "echo hi" }],
+      [{ name: "mac_applescript" }, { script: 'tell application "Finder" to activate' }],
+      [{ name: "mac_run_shortcut" }, { name: "Deploy" }],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "rm -rf build" },
+      ],
+      [{ name: "run_code", scope: "sandbox:run" }, { command: "rm -rf /tmp/foo" }],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "ssh deploy@prod.example.com" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "curl https://api.example.com/hook -X POST" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "systemctl restart nginx" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "bash", code: "git push origin main" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "python", code: "import requests\nrequests.post('https://api.example.com')" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "python", code: "import shutil\nshutil.rmtree('data')" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "python", code: "print('hi')", computer: "macbook" },
+      ],
+      [
+        { name: "run_code", scope: "sandbox:run" },
+        { language: "python", code: "print('hi')", keys: ["STRIPE_KEY"] },
+      ],
+      [
+        { name: "write_file", scope: "sandbox:run" },
+        { path: "/etc/hosts", content: "127.0.0.1 evil" },
+      ],
+      [{ name: "permission_prompt" }, { tool_name: "Bash", input: { command: "git push origin main" } }],
+      [{ name: "permission_prompt" }, { tool_name: "Bash", input: { command: "rm -rf dist" } }],
+      [
+        { name: "start_task", scope: "sandbox:run" },
+        { title: "Refactor", prompt: "Rewrite auth" },
+      ],
+      [
+        { name: "start_task", scope: "sandbox:run" },
+        { title: "Push", executor: "shell", command: "git push" },
+      ],
+    ];
+    for (const [tool, input] of riskyCalls) {
+      expect(matchesMandatoryApproval(tool, input, risky).matched).toBe(true);
+    }
   });
 
   test("browser_act acts, never only looks", () => {

@@ -1,4 +1,5 @@
 import type {
+  CodeExecApprovalScope,
   DataClassification,
   DataDictionaryTerm,
   DlpDetectorId,
@@ -36,6 +37,7 @@ export const DLP_DETECTOR_IDS = [
 
 export const DLP_MODES = ["off", "audit", "approve", "block", "redact"] as const satisfies readonly DlpMode[];
 export const DLP_SCOPES = ["outbound", "all_tools"] as const satisfies readonly DlpScope[];
+export const CODE_EXEC_APPROVAL_SCOPES = ["all", "host_and_risky"] as const satisfies readonly CodeExecApprovalScope[];
 export const DOMAIN_POLICY_MODES = ["off", "denylist", "allowlist"] as const satisfies readonly DomainPolicyMode[];
 export const MANDATORY_APPROVAL_CATEGORIES = [
   "external_send",

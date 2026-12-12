@@ -25543,6 +25543,15 @@
         "browser_act": "Web sitelerinde tıklama ve yazma.",
         "financial": "Para harcayan her şey."
       },
+      "codeExecScope": "Neyin onay isteyeceği",
+      "codeExecScopes": {
+        "all": "Herhangi bir kod çalıştırma",
+        "host_and_risky": "Yalnızca sistem, üretim veya yıkıcı komutlar (güvenli korumalı alan betiklerine izin ver)"
+      },
+      "codeExecScopeText": {
+        "all": "Bilgisayardaki her komut, betik veya dosya yazma işlemi bir onay kartı açar.",
+        "host_and_risky": "Ajanın klasöründeki yerel betikler kart olmadan çalışır. Yönetici, uzak, dış, sistem ve yıkıcı komutlar hâlâ onay ister."
+      },
       "tools": "Belirli araçlar",
       "toolsText": "Her zaman soran araçların adları. Her satıra bir tane, en fazla {{max}}.",
       "toolsPlaceholder": "Her satıra bir araç adı",

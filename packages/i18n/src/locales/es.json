@@ -26249,6 +26249,15 @@
         "browser_act": "Clics y escritura en sitios web.",
         "financial": "Todo lo que gasta dinero."
       },
+      "codeExecScope": "Qué pide aprobación",
+      "codeExecScopes": {
+        "all": "Cualquier ejecución de código",
+        "host_and_risky": "Solo comandos del sistema, producción o destructivos (permitir scripts seguros en el sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Cada comando, script o escritura de archivo en una computadora abre una tarjeta de aprobación.",
+        "host_and_risky": "Los scripts locales en la carpeta del agente se ejecutan sin tarjeta. Los comandos de administrador, remotos, externos, del sistema y destructivos siguen pidiendo aprobación."
+      },
       "tools": "Herramientas concretas",
       "toolsText": "Nombres de herramientas que siempre preguntan. Uno por línea, hasta {{max}}.",
       "toolsPlaceholder": "Un nombre de herramienta por línea",

@@ -33,6 +33,7 @@ const { agents, agentRuns, approvalRules, auditLog, channels, connectorConnectio
 export type DomainPolicyMode = "off" | "denylist" | "allowlist";
 export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
 export type DlpScope = "outbound" | "all_tools";
+export type CodeExecApprovalScope = "all" | "host_and_risky";
 export type MandatoryApprovalCategory =
   | "external_send"
   | "delete"
@@ -44,6 +45,7 @@ export type MandatoryApprovalCategory =
 export const DOMAIN_POLICY_MODES: readonly DomainPolicyMode[] = ["off", "denylist", "allowlist"];
 export const DLP_MODES: readonly DlpMode[] = ["off", "audit", "approve", "block", "redact"];
 export const DLP_SCOPES: readonly DlpScope[] = ["outbound", "all_tools"];
+export const CODE_EXEC_APPROVAL_SCOPES: readonly CodeExecApprovalScope[] = ["all", "host_and_risky"];
 export const MANDATORY_APPROVAL_CATEGORIES: readonly MandatoryApprovalCategory[] = [
   "external_send",
   "delete",
@@ -85,6 +87,7 @@ export interface WorkspaceGuardrailsConfig {
     categories: MandatoryApprovalCategory[];
     tools: string[];
     overrideNeverAsk: boolean;
+    codeExecScope: CodeExecApprovalScope;
   };
   dlp: {
     mode: DlpMode;
@@ -114,7 +117,7 @@ export const DEFAULT_GUARDRAILS: WorkspaceGuardrailsConfig = {
   pause: { autonomy: false, allAgents: false, agentIds: [], reason: null, updatedAt: null, updatedByUserId: null },
   domains: { mode: "off", list: [] },
   outbound: { emailDomainsMode: "off", emailDomains: [], whatsappMode: "off", whatsappNumbers: [] },
-  requireApproval: { categories: [], tools: [], overrideNeverAsk: false },
+  requireApproval: { categories: [], tools: [], overrideNeverAsk: false, codeExecScope: "all" },
   dlp: {
     mode: "off",
     detectors: { cpf: true, cnpj: true, creditCard: true, email: false, phoneBr: false, pixKey: false },
@@ -248,6 +251,7 @@ export function normalizeGuardrails(raw: unknown): WorkspaceGuardrailsConfig {
         : [],
       tools: cleanTerms(approval.tools, L.tools, L.toolLength),
       overrideNeverAsk: bool(approval.overrideNeverAsk, false),
+      codeExecScope: pick(approval.codeExecScope, CODE_EXEC_APPROVAL_SCOPES, "all"),
     },
     dlp: {
       mode: pick(dlp.mode, DLP_MODES, "off"),
@@ -335,6 +339,7 @@ export const guardrailsPolicyPatchSchema = z
           .optional(),
         tools: termList(GUARDRAIL_LIMITS.tools, GUARDRAIL_LIMITS.toolLength).optional(),
         overrideNeverAsk: z.boolean().optional(),
+        codeExecScope: z.enum(["all", "host_and_risky"]).optional(),
       })
       .strict()
       .optional(),
@@ -505,6 +510,7 @@ const policySummary = (c: WorkspaceGuardrailsConfig) => ({
     categories: c.requireApproval.categories,
     tools: c.requireApproval.tools.length,
     overrideNeverAsk: c.requireApproval.overrideNeverAsk,
+    codeExecScope: c.requireApproval.codeExecScope,
   },
   dlp: {
     mode: c.dlp.mode,

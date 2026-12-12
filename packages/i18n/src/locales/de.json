@@ -25613,6 +25613,15 @@
         "browser_act": "Klicks und Eingaben auf Websites.",
         "financial": "Alles, was Geld ausgibt."
       },
+      "codeExecScope": "Was eine Genehmigung erfordert",
+      "codeExecScopes": {
+        "all": "Jede Codeausführung",
+        "host_and_risky": "Nur System-, Produktions- oder destruktive Befehle (sichere Sandbox-Skripte erlauben)"
+      },
+      "codeExecScopeText": {
+        "all": "Jeder Befehl, jedes Skript oder jeder Schreibvorgang auf einem Computer öffnet eine Genehmigungskarte.",
+        "host_and_risky": "Lokale Skripte im Ordner des Agenten laufen ohne Karte. Admin-, Remote-, externe, System- und destruktive Befehle fragen weiterhin."
+      },
       "tools": "Bestimmte Tools",
       "toolsText": "Namen von Tools, die immer fragen. Einer pro Zeile, bis zu {{max}}.",
       "toolsPlaceholder": "Ein Tool-Name pro Zeile",
