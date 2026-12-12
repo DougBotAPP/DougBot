@@ -3295,6 +3295,7 @@
     "filters": "Tampilkan",
     "filter": {
       "all": "Semua",
+      "settings": "Perubahan pengaturan",
       "problems": "Ditolak dan gagal",
       "waiting": "Menunggu",
       "people": "Perubahan oleh orang",
@@ -3489,6 +3490,10 @@
       "someone": "seseorang",
       "when": "Kapan",
       "sent": "Yang dikirim",
+      "changes": "Yang berubah",
+      "before": "Sebelum",
+      "after": "Sesudah",
+      "emptyValue": "Kosong",
       "details": "Detail",
       "hidden": "disembunyikan",
       "sentHint": "Kata sandi dan kunci tidak pernah disimpan di sini. Teks panjang dipotong.",
@@ -22655,6 +22660,8 @@
       "noTask": "Tanpa tugas"
     },
     "agents": "Agen: {{n}}",
+    "handoffs_other": "{{count}} pengalihan",
+    "handoffFrom": "Pengalihan dari {{agent}}",
     "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
     "emptyTitle": "Tidak ada eksekusi pada periode ini",
     "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
@@ -23243,7 +23250,11 @@
       "license": "Perangkat lunak bebas di bawah <license>GNU Affero General Public License v3</license>, tanpa jaminan.",
       "source": "Kode sumber",
       "copyright": "Copyright © 2026 Codari Global, LLC dan para kontributor",
-      "firecrawlLocal": "Ekstraksi web bawaan didukung oleh <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Ekstraksi web bawaan didukung oleh <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Riwayat pembaruan",
+      "historyShowAll": "Tampilkan semua pembaruan ({{count}})",
+      "historyShowLess": "Tampilkan lebih sedikit",
+      "historyOpenPanel": "Buka pembaruan"
     },
     "title": "Pengaturan",
     "account": {

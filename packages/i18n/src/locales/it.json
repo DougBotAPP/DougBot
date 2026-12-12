@@ -3529,6 +3529,7 @@
     "filters": "Mostra",
     "filter": {
       "all": "Tutto",
+      "settings": "Modifiche alle impostazioni",
       "problems": "Rifiutate e non riuscite",
       "waiting": "In attesa",
       "people": "Modifiche delle persone",
@@ -3723,6 +3724,10 @@
       "someone": "qualcuno",
       "when": "Quando",
       "sent": "Cosa è stato inviato",
+      "changes": "Cosa è cambiato",
+      "before": "Prima",
+      "after": "Dopo",
+      "emptyValue": "Vuoto",
       "details": "Dettagli",
       "hidden": "nascosto",
       "sentHint": "Password e chiavi non vengono mai conservate qui. I testi lunghi sono tagliati.",
@@ -23817,6 +23822,10 @@
       "noTask": "Senza attività"
     },
     "agents": "Agenti: {{n}}",
+    "handoffs_one": "{{count}} passaggio",
+    "handoffs_many": "{{count}} passaggi",
+    "handoffs_other": "{{count}} passaggi",
+    "handoffFrom": "Passaggio da {{agent}}",
     "truncated": "Sono mostrate le {{n}} esecuzioni più recenti. Scegli un periodo più breve o un agente per vedere il resto.",
     "emptyTitle": "Nessuna esecuzione in questo periodo",
     "empty": "Quando un agente lavora, ogni esecuzione appare qui con i suoi token.",
@@ -24413,7 +24422,11 @@
       "license": "Software libero sotto la <license>GNU Affero General Public License v3</license>, senza garanzia.",
       "source": "Codice sorgente",
       "copyright": "Copyright © 2026 Codari Global, LLC e collaboratori",
-      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Cronologia aggiornamenti",
+      "historyShowAll": "Mostra tutti gli aggiornamenti ({{count}})",
+      "historyShowLess": "Mostra meno",
+      "historyOpenPanel": "Apri novità"
     },
     "title": "Impostazioni",
     "account": {

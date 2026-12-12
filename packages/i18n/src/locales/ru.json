@@ -3527,6 +3527,7 @@
     "filters": "Показать",
     "filter": {
       "all": "Все",
+      "settings": "Изменения настроек",
       "problems": "Отклонённые и сбои",
       "waiting": "Ожидают",
       "people": "Изменения людей",
@@ -3721,6 +3722,10 @@
       "someone": "кто-то",
       "when": "Когда",
       "sent": "Что отправлено",
+      "changes": "Что изменилось",
+      "before": "До",
+      "after": "После",
+      "emptyValue": "Пусто",
       "details": "Подробности",
       "hidden": "скрыто",
       "sentHint": "Пароли и ключи здесь никогда не хранятся. Длинные тексты обрезаются.",
@@ -24180,6 +24185,11 @@
       "noTask": "Без задачи"
     },
     "agents": "Агенты: {{n}}",
+    "handoffs_one": "{{count}} передача",
+    "handoffs_few": "{{count}} передачи",
+    "handoffs_many": "{{count}} передач",
+    "handoffs_other": "{{count}} передачи",
+    "handoffFrom": "Передача от {{agent}}",
     "truncated": "Показаны {{n}} последних запусков. Выберите период короче или одного агента, чтобы увидеть остальные.",
     "emptyTitle": "За этот период запусков нет",
     "empty": "Когда агент работает, каждый запуск появляется здесь вместе с его токенами.",
@@ -24780,7 +24790,11 @@
       "license": "Свободное ПО по лицензии <license>GNU Affero General Public License v3</license>, без гарантий.",
       "source": "Исходный код",
       "copyright": "Copyright © 2026 Codari Global, LLC и участники",
-      "firecrawlLocal": "Встроенное извлечение веб-данных на базе <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Встроенное извлечение веб-данных на базе <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "История обновлений",
+      "historyShowAll": "Показать все обновления ({{count}})",
+      "historyShowLess": "Свернуть",
+      "historyOpenPanel": "Открыть новости"
     },
     "title": "Настройки",
     "account": {

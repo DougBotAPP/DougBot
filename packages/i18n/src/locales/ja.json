@@ -3295,6 +3295,7 @@
     "filters": "表示",
     "filter": {
       "all": "すべて",
+      "settings": "設定の変更",
       "problems": "却下と失敗",
       "waiting": "待機中",
       "people": "人による変更",
@@ -3489,6 +3490,10 @@
       "someone": "誰か",
       "when": "日時",
       "sent": "送信された内容",
+      "changes": "変更内容",
+      "before": "変更前",
+      "after": "変更後",
+      "emptyValue": "空",
       "details": "詳細",
       "hidden": "非表示",
       "sentHint": "パスワードやキーがここに保存されることはありません。長いテキストは省略されます。",
@@ -22552,6 +22557,8 @@
       "noTask": "タスクなし"
     },
     "agents": "エージェント: {{n}}",
+    "handoffs_other": "引き継ぎ {{count}} 件",
+    "handoffFrom": "{{agent}} からの引き継ぎ",
     "truncated": "最新の{{n}}件の実行を表示しています。残りを見るには、期間を短くするかエージェントを1つ選んでください。",
     "emptyTitle": "この期間の実行はありません",
     "empty": "エージェントが作業すると、実行ごとにトークンとともにここに表示されます。",
@@ -23140,7 +23147,11 @@
       "license": "<license>GNU Affero General Public License v3</license> のもとで提供される自由ソフトウェアです。保証はありません。",
       "source": "ソースコード",
       "copyright": "Copyright © 2026 Codari Global, LLC およびコントリビューター",
-      "firecrawlLocal": "<repo>Firecrawl Local</repo>によるネイティブWeb抽出 · AGPL-3.0"
+      "firecrawlLocal": "<repo>Firecrawl Local</repo>によるネイティブWeb抽出 · AGPL-3.0",
+      "historyTitle": "アップデート履歴",
+      "historyShowAll": "すべてのアップデートを表示 ({{count}})",
+      "historyShowLess": "折りたたむ",
+      "historyOpenPanel": "新着情報を開く"
     },
     "title": "設定",
     "account": {

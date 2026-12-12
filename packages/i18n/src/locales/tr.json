@@ -3372,6 +3372,7 @@
     "filters": "Göster",
     "filter": {
       "all": "Tümü",
+      "settings": "Ayar değişiklikleri",
       "problems": "Reddedilen ve başarısız olanlar",
       "waiting": "Bekleyenler",
       "people": "Kişilerin yaptığı değişiklikler",
@@ -3566,6 +3567,10 @@
       "someone": "biri",
       "when": "Ne zaman",
       "sent": "Ne gönderildi",
+      "changes": "Ne değişti",
+      "before": "Önce",
+      "after": "Sonra",
+      "emptyValue": "Boş",
       "details": "Ayrıntılar",
       "hidden": "gizli",
       "sentHint": "Şifreler ve anahtarlar burada asla saklanmaz. Uzun metinler kısaltılır.",
@@ -23053,6 +23058,9 @@
       "noTask": "Görev yok"
     },
     "agents": "Ajanlar: {{n}}",
+    "handoffs_one": "{{count}} aktarım",
+    "handoffs_other": "{{count}} aktarım",
+    "handoffFrom": "{{agent}} aktarımı",
     "truncated": "En yeni {{n}} çalıştırma gösteriliyor. Gerisini görmek için daha kısa bir dönem ya da bir ajan seçin.",
     "emptyTitle": "Bu dönemde çalıştırma yok",
     "empty": "Bir ajan çalıştığında her çalıştırma tokenlarıyla birlikte burada görünür.",
@@ -23645,7 +23653,11 @@
       "license": "<license>GNU Affero General Public License v3</license> kapsamında özgür yazılım, garantisi yoktur.",
       "source": "Kaynak kodu",
       "copyright": "Copyright © 2026 Codari Global, LLC ve katkıda bulunanlar",
-      "firecrawlLocal": "<repo>Firecrawl Local</repo> destekli yerleşik web çıkarma · AGPL-3.0"
+      "firecrawlLocal": "<repo>Firecrawl Local</repo> destekli yerleşik web çıkarma · AGPL-3.0",
+      "historyTitle": "Güncelleme geçmişi",
+      "historyShowAll": "Tüm güncellemeleri göster ({{count}})",
+      "historyShowLess": "Daha az göster",
+      "historyOpenPanel": "Yenilikleri aç"
     },
     "title": "Ayarlar",
     "account": {

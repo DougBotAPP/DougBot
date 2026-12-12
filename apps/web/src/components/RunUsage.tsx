@@ -14,7 +14,7 @@ import {
 } from "@dougbot/client/lib/run-usage";
 import { Button, Card, Dialog, DialogBody, EmptyState, Icon, InfoHint, Segmented, Select, Toolbar } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { fileSaver } from "@/components/artifacts/fileSaver";
@@ -36,11 +36,16 @@ function placeName(t: TFunction, run: RunUsage) {
   return run.place.name ? `#${run.place.name}` : t("runUsage.place.hidden");
 }
 
+function runContextLabel(t: TFunction, run: RunUsage) {
+  if (run.handoff) return t("runUsage.handoffFrom", { agent: run.handoff.fromAgentName });
+  return placeName(t, run);
+}
+
 function lineTitle(t: TFunction, line: RunUsageLine, group: RunUsageGroup) {
   const run = line.latest;
   if (group === "agent") return run.agentName;
   if (group === "task") return run.task ? `#${run.task.number} ${run.task.title}` : t("runUsage.place.noTask");
-  return run.task ? `#${run.task.number} ${run.task.title}` : placeName(t, run);
+  return run.task ? `#${run.task.number} ${run.task.title}` : runContextLabel(t, run);
 }
 
 function Amount({ totals }: { totals: RunUsageTotals }) {
@@ -62,7 +67,15 @@ export function RunUsageTab() {
   const [period, setPeriod] = useState<RunUsagePeriod>("today");
   const [agentId, setAgentId] = useState("all");
   const [group, setGroup] = useState<RunUsageGroup>("run");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<string | null>(null);
+  const toggleTask = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   // The period's bounds are taken once per choice: a new "now" on every render would be a new query each time.
   const range = useMemo(() => runUsageRange(period), [period]);
   const query = agentId === "all" ? range : { ...range, agentId };
@@ -165,10 +178,15 @@ export function RunUsageTab() {
                 {lines.map((line) => {
                   const run = line.run;
                   const openRun = run && !run.hidden ? () => setOpen(run.runId) : undefined;
+                  const expandable = group === "task" && line.runs.length > 0;
+                  const isExpanded = expandable && expanded.has(line.key);
+                  const rowAction = openRun ?? (expandable ? () => toggleTask(line.key) : undefined);
                   const who =
                     line.agentIds.length > 1
                       ? t("runUsage.agents", { n: line.agentIds.length })
                       : line.latest.agentName;
+                  const taskSub =
+                    line.handoffCount > 0 ? `${who} · ${t("runUsage.handoffs", { count: line.handoffCount })}` : who;
                   const text = run ? (
                     <>
                       <span className="ru-when tabular">{clockAt(i18n.language, run.createdAt)}</span>
@@ -183,35 +201,108 @@ export function RunUsageTab() {
                     </span>
                   ) : (
                     <>
-                      <span className="ru-when">{lineTitle(t, line, group)}</span>
-                      <span className="ru-sub">{who}</span>
+                      <span className="ru-task-head">
+                        <Icon
+                          name={isExpanded ? "chevronDown" : "chevronRight"}
+                          size={14}
+                          className="ru-task-chevron"
+                        />
+                        <span className="ru-when">{lineTitle(t, line, group)}</span>
+                      </span>
+                      <span className="ru-sub ru-task-sub">{taskSub}</span>
                     </>
                   );
                   return (
-                    <tr key={line.key} className={openRun ? "pu-row" : undefined} onClick={openRun}>
-                      <td className="ru-what">
-                        {openRun ? (
-                          <button type="button" className="ru-open" onClick={openRun}>
-                            {text}
-                          </button>
-                        ) : (
-                          <span className="ru-open">{text}</span>
-                        )}
-                      </td>
-                      {group !== "run" && (
-                        <td className="pu-num tabular">{formatInt(i18n.language, line.totals.runs)}</td>
-                      )}
-                      <td className="pu-num tabular">{short(line.totals.input)}</td>
-                      <td className="pu-num tabular">{short(line.totals.output)}</td>
-                      <td className="pu-num tabular">{short(line.totals.cacheRead)}</td>
-                      <td className="pu-num tabular">{short(line.totals.cacheWrite)}</td>
-                      <td className="pu-num tabular ru-total">{short(line.totals.total)}</td>
-                      {money && (
-                        <td className="pu-num tabular">
-                          <Amount totals={line.totals} />
+                    <Fragment key={line.key}>
+                      <tr className={rowAction ? "pu-row" : undefined} onClick={rowAction}>
+                        <td className="ru-what">
+                          {rowAction ? (
+                            <button
+                              type="button"
+                              className="ru-open"
+                              aria-expanded={expandable ? isExpanded : undefined}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                rowAction();
+                              }}
+                            >
+                              {text}
+                            </button>
+                          ) : (
+                            <span className="ru-open">{text}</span>
+                          )}
                         </td>
-                      )}
-                    </tr>
+                        {group !== "run" && (
+                          <td className="pu-num tabular">{formatInt(i18n.language, line.totals.runs)}</td>
+                        )}
+                        <td className="pu-num tabular">{short(line.totals.input)}</td>
+                        <td className="pu-num tabular">{short(line.totals.output)}</td>
+                        <td className="pu-num tabular">{short(line.totals.cacheRead)}</td>
+                        <td className="pu-num tabular">{short(line.totals.cacheWrite)}</td>
+                        <td className="pu-num tabular ru-total">{short(line.totals.total)}</td>
+                        {money && (
+                          <td className="pu-num tabular">
+                            <Amount totals={line.totals} />
+                          </td>
+                        )}
+                      </tr>
+                      {isExpanded &&
+                        line.runs.map((child) => {
+                          const childTotals = runsTotals([child]);
+                          const openChild = !child.hidden ? () => setOpen(child.runId) : undefined;
+                          const childLabel = (
+                            <span className="ru-agent">
+                              <span className="ru-agent__face">
+                                <AgentAvatar agentId={child.agentId} name={child.agentName} size="xs" />
+                              </span>
+                              <span className="ru-child__body">
+                                <span className="ru-child__head">
+                                  <span className="ru-when">{child.agentName}</span>
+                                  <span className="ru-child__time tabular">
+                                    {clockAt(i18n.language, child.createdAt)}
+                                  </span>
+                                </span>
+                                <span className="ru-sub">{runContextLabel(t, child)}</span>
+                              </span>
+                            </span>
+                          );
+                          return (
+                            <tr
+                              key={`${line.key}:${child.runId}`}
+                              className={openChild ? "pu-row ru-child" : "ru-child"}
+                              onClick={openChild}
+                            >
+                              <td className="ru-what ru-child__what">
+                                {openChild ? (
+                                  <button
+                                    type="button"
+                                    className="ru-open"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openChild();
+                                    }}
+                                  >
+                                    {childLabel}
+                                  </button>
+                                ) : (
+                                  <span className="ru-open">{childLabel}</span>
+                                )}
+                              </td>
+                              <td className="pu-num tabular muted" aria-hidden="true" />
+                              <td className="pu-num tabular">{short(childTotals.input)}</td>
+                              <td className="pu-num tabular">{short(childTotals.output)}</td>
+                              <td className="pu-num tabular">{short(childTotals.cacheRead)}</td>
+                              <td className="pu-num tabular">{short(childTotals.cacheWrite)}</td>
+                              <td className="pu-num tabular">{short(childTotals.total)}</td>
+                              {money && (
+                                <td className="pu-num tabular">
+                                  <Amount totals={childTotals} />
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -241,7 +332,7 @@ function RunSteps({ runId, money, onClose }: { runId: string | null; money: bool
       closeLabel={t("common.close")}
       width={560}
       leading={run ? <AgentAvatar agentId={run.agentId} name={run.agentName} size="md" /> : null}
-      subtitle={run ? `${clockAt(i18n.language, run.createdAt)} · ${placeName(t, run)}` : undefined}
+      subtitle={run ? `${clockAt(i18n.language, run.createdAt)} · ${runContextLabel(t, run)}` : undefined}
     >
       <DialogBody>
         {!data || !totals ? (

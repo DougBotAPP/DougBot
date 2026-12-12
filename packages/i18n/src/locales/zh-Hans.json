@@ -3372,6 +3372,7 @@
     "filters": "显示",
     "filter": {
       "all": "全部",
+      "settings": "配置变更",
       "problems": "已拒绝和失败",
       "waiting": "等待中",
       "people": "成员所做的更改",
@@ -3566,6 +3567,10 @@
       "someone": "某人",
       "when": "时间",
       "sent": "发送的内容",
+      "changes": "变更内容",
+      "before": "变更前",
+      "after": "变更后",
+      "emptyValue": "空",
       "details": "详情",
       "hidden": "已隐藏",
       "sentHint": "这里从不保存密码和密钥。长文本会被截断。",
@@ -22744,6 +22749,8 @@
       "noTask": "无任务"
     },
     "agents": "智能体: {{n}}",
+    "handoffs_other": "{{count}} 次转交",
+    "handoffFrom": "由 {{agent}} 转交",
     "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
     "emptyTitle": "此时间段内没有运行",
     "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",
@@ -23332,7 +23339,11 @@
       "license": "依据 <license>GNU Affero General Public License v3</license> 发布的自由软件，不提供任何担保。",
       "source": "源代码",
       "copyright": "Copyright © 2026 Codari Global, LLC 及贡献者",
-      "firecrawlLocal": "原生网页提取由 <repo>Firecrawl Local</repo> 驱动 · AGPL-3.0"
+      "firecrawlLocal": "原生网页提取由 <repo>Firecrawl Local</repo> 驱动 · AGPL-3.0",
+      "historyTitle": "更新历史",
+      "historyShowAll": "查看全部更新 ({{count}})",
+      "historyShowLess": "收起",
+      "historyOpenPanel": "打开更新动态"
     },
     "title": "设置",
     "account": {

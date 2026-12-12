@@ -9020,6 +9020,8 @@ export interface AuditQuery {
   to?: string;
   /** Only guardrail and security events: refusals by a guardrail, DLP detections, policy and pause changes. */
   guardrailsOnly?: boolean;
+  /** Only workspace, agent, access, connector and governance configuration changes. */
+  configOnly?: boolean;
 }
 
 /** What the audit's export takes (`GET …/audit/export`, administrators): the list's filters and a format. */
@@ -9691,8 +9693,15 @@ export interface RunUsage {
   finishedAt: string | null;
   /** Null: the reader may not see where it ran (only its numbers). */
   place: { channelId: string; kind: string; name: string | null } | null;
-  /** The task it worked on, when the reader sees it. */
+  /** The task it worked on, directly or via an agent-to-agent handoff chain, when the reader sees it. */
   task: { id: string; number: number; title: string } | null;
+  /** Set when this run was spawned by an agent-to-agent consultation or handoff. */
+  handoff?: {
+    fromRunId: string;
+    fromAgentId: string;
+    fromAgentName: string;
+    kind: "question" | "note";
+  } | null;
   /** The reader sees only its agent, its time and its numbers. */
   hidden: boolean;
   toolCalls: number;

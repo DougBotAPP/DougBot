@@ -681,6 +681,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             from: query.from,
             to: query.to,
             guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
+            configOnly: query.configOnly ? "true" : undefined,
             operation: query.operation,
             before: query.before,
             limit: query.limit,

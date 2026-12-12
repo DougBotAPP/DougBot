@@ -3605,6 +3605,7 @@
     "filters": "Pokaż",
     "filter": {
       "all": "Wszystko",
+      "settings": "Zmiany ustawień",
       "problems": "Odrzucone i nieudane",
       "waiting": "Oczekujące",
       "people": "Zmiany wprowadzone przez osoby",
@@ -3799,6 +3800,10 @@
       "someone": "ktoś",
       "when": "Kiedy",
       "sent": "Co wysłano",
+      "changes": "Co się zmieniło",
+      "before": "Przed",
+      "after": "Po",
+      "emptyValue": "Puste",
       "details": "Szczegóły",
       "hidden": "ukryte",
       "sentHint": "Hasła i klucze nigdy nie są tu przechowywane. Długie teksty są skracane.",
@@ -24269,6 +24274,11 @@
       "noTask": "Bez zadania"
     },
     "agents": "Agenci: {{n}}",
+    "handoffs_one": "{{count}} przekazanie",
+    "handoffs_few": "{{count}} przekazania",
+    "handoffs_many": "{{count}} przekazań",
+    "handoffs_other": "{{count}} przekazania",
+    "handoffFrom": "Przekazanie od {{agent}}",
     "truncated": "Pokazano {{n}} najnowszych uruchomień. Wybierz krótszy okres lub jednego agenta, aby zobaczyć resztę.",
     "emptyTitle": "Brak uruchomień w tym okresie",
     "empty": "Gdy agent pracuje, każde uruchomienie pojawia się tutaj z jego tokenami.",
@@ -24869,7 +24879,11 @@
       "license": "Wolne oprogramowanie na licencji <license>GNU Affero General Public License v3</license>, bez gwarancji.",
       "source": "Kod źródłowy",
       "copyright": "Copyright © 2026 Codari Global, LLC i współtwórcy",
-      "firecrawlLocal": "Natywna ekstrakcja stron dzięki <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Natywna ekstrakcja stron dzięki <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Historia aktualizacji",
+      "historyShowAll": "Pokaż wszystkie aktualizacje ({{count}})",
+      "historyShowLess": "Pokaż mniej",
+      "historyOpenPanel": "Otwórz nowości"
     },
     "title": "Ustawienia",
     "account": {

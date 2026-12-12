@@ -8635,6 +8635,9 @@
   "audit.filter.problems": {
     "value": "Refused and failed"
   },
+  "audit.filter.settings": {
+    "value": "Settings changes"
+  },
   "audit.filter.waiting": {
     "value": "Waiting"
   },
@@ -8743,6 +8746,9 @@
   "audit.outcome.refusedByPerson": {
     "value": "Refused"
   },
+  "audit.panel.after": {
+    "value": "After"
+  },
   "audit.panel.approval": {
     "value": "Approval"
   },
@@ -8764,6 +8770,12 @@
   "audit.panel.asked": {
     "value": "Asked by"
   },
+  "audit.panel.before": {
+    "value": "Before"
+  },
+  "audit.panel.changes": {
+    "value": "What changed"
+  },
   "audit.panel.copied": {
     "value": "Record copied"
   },
@@ -8772,6 +8784,9 @@
   },
   "audit.panel.details": {
     "value": "Details"
+  },
+  "audit.panel.emptyValue": {
+    "value": "Empty"
   },
   "audit.panel.hidden": {
     "value": "hidden"
@@ -55745,6 +55760,15 @@
   "runUsage.groupLabel": {
     "value": "Group by"
   },
+  "runUsage.handoffFrom": {
+    "value": "Handoff from {{agent}}"
+  },
+  "runUsage.handoffs": {
+    "value": {
+      "one": "{{count}} handoff",
+      "other": "{{count}} handoffs"
+    }
+  },
   "runUsage.period.last7": {
     "value": "Last 7 days"
   },
@@ -56740,6 +56764,18 @@
   },
   "settings.about.copyright": {
     "value": "Copyright © 2026 Codari Global, LLC and contributors"
+  },
+  "settings.about.historyOpenPanel": {
+    "value": "Open what's new"
+  },
+  "settings.about.historyShowAll": {
+    "value": "Show all updates ({{count}})"
+  },
+  "settings.about.historyShowLess": {
+    "value": "Show less"
+  },
+  "settings.about.historyTitle": {
+    "value": "Update history"
   },
   "settings.about.license": {
     "value": "Free software under the <license>GNU Affero General Public License v3</license>, with no warranty."

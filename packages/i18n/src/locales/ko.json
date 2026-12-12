@@ -3295,6 +3295,7 @@
     "filters": "표시",
     "filter": {
       "all": "전체",
+      "settings": "설정 변경",
       "problems": "거절 및 실패",
       "waiting": "대기 중",
       "people": "사람이 한 변경",
@@ -3489,6 +3490,10 @@
       "someone": "누군가",
       "when": "시간",
       "sent": "보낸 내용",
+      "changes": "변경된 내용",
+      "before": "이전",
+      "after": "이후",
+      "emptyValue": "비어 있음",
       "details": "세부 정보",
       "hidden": "숨김",
       "sentHint": "비밀번호와 키는 여기에 절대 보관되지 않아요. 긴 텍스트는 잘려요.",
@@ -22544,6 +22549,8 @@
       "noTask": "작업 없음"
     },
     "agents": "에이전트: {{n}}",
+    "handoffs_other": "전달 {{count}}건",
+    "handoffFrom": "{{agent}}에서 전달됨",
     "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
     "emptyTitle": "이 기간에 실행이 없습니다",
     "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
@@ -23132,7 +23139,11 @@
       "license": "<license>GNU Affero General Public License v3</license>에 따른 자유 소프트웨어이며 보증은 없습니다.",
       "source": "소스 코드",
       "copyright": "Copyright © 2026 Codari Global, LLC 및 기여자",
-      "firecrawlLocal": "<repo>Firecrawl Local</repo> 기반 기본 웹 추출 · AGPL-3.0"
+      "firecrawlLocal": "<repo>Firecrawl Local</repo> 기반 기본 웹 추출 · AGPL-3.0",
+      "historyTitle": "업데이트 기록",
+      "historyShowAll": "모든 업데이트 보기 ({{count}})",
+      "historyShowLess": "간략히 보기",
+      "historyOpenPanel": "새 소식 열기"
     },
     "title": "설정",
     "account": {
