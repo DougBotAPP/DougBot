@@ -2737,7 +2737,9 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
         author: { type: "agent", agentId: f.agent.id, runId: devRuns[0]?.id ?? null, hop: 1, stretchId: null },
         body: "Check Y?",
       });
-      const fakeAskerRun = devRuns[1] as AgentRun;
+      // The run the duplicate wake started, by its trigger: the fixture now starts a run before it, and the list's
+      // order is not a promise.
+      const fakeAskerRun = devRuns.find((r) => r.triggerMessageId === dupMsg.id) as AgentRun;
       const synthId = Bun.randomUUIDv7();
       await f.db.insert(schema.agentConsultations).values({
         id: synthId,
