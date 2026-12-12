@@ -242,6 +242,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         put("from", query.from);
         put("to", query.to);
         put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
+        put("configOnly", query.configOnly ? "true" : undefined);
         return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
       },
       auditEvidencePackUrl: (orgId, { from, to, locale }) => {

@@ -242,6 +242,69 @@ html:not([data-pointer]) .audit-row:focus-visible {
   gap: 6px;
   color: var(--muted);
 }
+/* Scannable before → after change summary inside the audit detail panel. */
+.audit-diff__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-item);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  overflow: hidden;
+}
+.audit-diff__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  font-size: 14.5px;
+}
+.audit-diff__row + .audit-diff__row {
+  border-top: 1px solid var(--line);
+}
+.audit-diff__field {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.audit-diff__pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.audit-diff__before,
+.audit-diff__after {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.audit-diff__before {
+  background: var(--plate-soft);
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+.audit-diff__arrow {
+  flex: none;
+  color: var(--faint);
+}
+.audit-diff__after {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.audit-diff__empty {
+  color: var(--faint);
+  font-style: italic;
+  font-weight: 400;
+  text-decoration: none;
+}
 .audit-panel__tech {
   padding-top: 12px;
   border-top: 1px solid var(--line);

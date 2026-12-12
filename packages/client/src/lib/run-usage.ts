@@ -46,6 +46,10 @@ export interface RunUsageLine {
   key: string;
   /** The run it is, when the line is one run (it opens its steps). */
   run: RunUsage | null;
+  /** All constituent runs in this line, ordered chronologically so task drilldowns follow execution order. */
+  runs: RunUsage[];
+  /** How many constituent runs were agent-to-agent consultations/handoffs. */
+  handoffCount: number;
   /** The newest run of the line (its agent, its place, its task). */
   latest: RunUsage;
   agentIds: string[];
@@ -90,17 +94,26 @@ export function groupRuns(runs: RunUsage[], group: RunUsageGroup): RunUsageLine[
       lines.set(key, {
         key,
         run: group === "run" ? run : null,
+        runs: [run],
+        handoffCount: run.handoff ? 1 : 0,
         latest: run,
         agentIds: [run.agentId],
         totals: addRun(emptyTotals(), run),
       });
       continue;
     }
+    line.runs.push(run);
+    if (run.handoff) line.handoffCount += 1;
     if (run.createdAt > line.latest.createdAt) line.latest = run;
     if (!line.agentIds.includes(run.agentId)) line.agentIds.push(run.agentId);
     line.totals = addRun(line.totals, run);
   }
   const list = [...lines.values()];
+  for (const line of list) {
+    if (line.runs.length > 1) {
+      line.runs.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.runId.localeCompare(b.runId));
+    }
+  }
   if (group === "run") return list.sort((a, b) => b.latest.createdAt.localeCompare(a.latest.createdAt));
   return list.sort((a, b) => {
     if (a.key === "task:none") return 1;
