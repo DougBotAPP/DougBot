@@ -135,8 +135,6 @@ describe("GET /api/instance", () => {
       signup: "open",
       ownerClaim: false,
       cloud: false,
-      marketplaceFeed: false,
-      personalComputer: false,
       // Firecrawl Local runs only where the server started it (docs/adr/doug-0113-firecrawl-local.md).
       firecrawlLocal: false,
       // A test server reads no Marketplace feed (`MARKETPLACE_FEED_URL` is off outside production, doug-0151).
