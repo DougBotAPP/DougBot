@@ -21376,6 +21376,59 @@
       "workLocked": "Nur wer diesen Workspace verwaltet, kann ihn zu einem Team-Workspace machen."
     }
   },
+  "runUsage": {
+    "tab": "Nach Ausführung",
+    "title": "Nutzung nach Ausführung",
+    "about": "Jede Arbeit eines Agenten, mit den Tokens nach Art: neue Eingabe, Ausgabe, aus dem Cache gelesen und in den Cache geschrieben. Nutzungsgrenzen zählen nur neue Eingabe und Ausgabe.",
+    "sub": "Ausführungen: {{runs}} · Tokens: {{tokens}}",
+    "export": "CSV exportieren",
+    "periodLabel": "Zeitraum",
+    "period": {
+      "today": "Heute",
+      "last7": "Letzte 7 Tage",
+      "month": "Dieser Monat",
+      "lastMonth": "Letzter Monat"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent: alle",
+    "groupLabel": "Gruppieren nach",
+    "group": {
+      "run": "Ausführung",
+      "task": "Aufgabe",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Wann",
+      "runs": "Ausführungen",
+      "input": "Neue Eingabe",
+      "output": "Ausgabe",
+      "cacheRead": "Cache gelesen",
+      "cacheWrite": "Cache geschrieben",
+      "total": "Gesamt",
+      "cost": "Kosten"
+    },
+    "place": {
+      "dm": "Direktnachricht",
+      "hidden": "Eine Unterhaltung, die du nicht siehst",
+      "noTask": "Ohne Aufgabe"
+    },
+    "agents": "Agenten: {{n}}",
+    "truncated": "Die neuesten {{n}} Ausführungen werden gezeigt. Wähle einen kürzeren Zeitraum oder einen Agenten, um den Rest zu sehen.",
+    "emptyTitle": "Keine Ausführungen in diesem Zeitraum",
+    "empty": "Wenn ein Agent arbeitet, erscheint hier jede Ausführung mit ihren Tokens.",
+    "steps": {
+      "title": "Ausführung",
+      "calls": "Modellaufrufe: {{n}}",
+      "noCalls": "Kein Modellaufruf mit Tokens.",
+      "tools": "Werkzeuge: {{n}}",
+      "noTools": "Kein Werkzeug aufgerufen.",
+      "tool": "Werkzeug",
+      "toolCalls": "Aufrufe",
+      "images": "Bilder",
+      "resultChars": "Zeichen zurück",
+      "errors": "Fehlgeschlagen: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Übersicht",
@@ -25326,7 +25379,7 @@
         "quality": {
           "name": "Datenqualität",
           "how": "Jede Lieferung wird an ihrem Ziel und ihrem Nachweis geprüft. Die Qualität einer Quelle wird an der Quelle gemessen.",
-          "facts": "{{incidents}} Vorfälle erfasst"
+          "facts": "{{incidents}} operative Vorfälle erfasst"
         },
         "versioning": {
           "name": "Datenversionierung",
@@ -25345,8 +25398,8 @@
         },
         "observability": {
           "name": "Beobachtbarkeit",
-          "how": "Arbeit, die fehlgeschlagen ist, hängt oder nicht starten konnte, eröffnet einen Vorfall mit der verantwortlichen Person.",
-          "facts": "{{incidents}} Vorfälle, {{open}} offen"
+          "how": "Arbeit, die fehlgeschlagen, hängen geblieben oder nicht gestartet ist, öffnet einen operativen Vorfall bei der verantwortlichen Person.",
+          "facts": "{{incidents}} operative Vorfälle, {{open}} offen"
         },
         "cybersecurity": {
           "name": "Cybersicherheit",
@@ -28485,9 +28538,12 @@
       "closed": "Prüfung abgeschlossen."
     },
     "incidents": {
-      "title": "Vorfallregister",
-      "lead": "Was mit der KI schiefging, warum, was es behoben hat und was eine Wiederholung verhindert.",
-      "empty": "Keine Vorfälle erfasst.",
+      "title": "Formelles KI-Vorfallsregister",
+      "lead": "Für Governance und Audit erfasste Vorfälle: was mit der KI schieflief, warum, was es behoben hat und was eine Wiederholung verhindert.",
+      "empty": "Keine formellen Vorfälle erfasst.",
+      "emptyWithOperational": "Keine formellen Vorfälle erfasst. Automatische operative Vorfälle sind unten aufgeführt.",
+      "formalSummary": "{{formal}} formelle KI-Vorfälle",
+      "formalSummaryOpen": "{{formal}} formelle KI-Vorfälle, {{openFormal}} offen",
       "system": "Vom Server erfasst",
       "links": "{{links}} verknüpfte Einträge",
       "severity": {
@@ -28515,98 +28571,28 @@
         "fix": "Behebung",
         "prevention": "Vorbeugung"
       },
-      "save": "Speichern"
-    }
-  },
-  "evidence": {
-    "title": "Nachweise für ein Audit",
-    "lead": "Alle Aufzeichnungen, die ein ISO/IEC 42001-Auditor verlangt, in einer signierten Datei.",
-    "from": "Von",
-    "to": "Bis",
-    "generate": "Paket erstellen",
-    "invalid": "Das Ende liegt vor dem Anfang.",
-    "tooLong": "Höchstens {{days}} Tage pro Paket.",
-    "integrity": {
-      "title": "Integrität des Protokolls",
-      "ok": "Geprüft: keine Änderung in {{checked}} Zeilen.",
-      "broken": "Die Kette bricht bei Zeile {{seq}}."
-    },
-    "controls": {
-      "title": "Kontrollübersicht",
-      "lead": "Was das Produkt für jede Kontrolle nachweist und was bei der Organisation bleibt."
-    },
-    "support": {
-      "product": "Das Produkt weist es nach",
-      "shared": "Mit der Organisation geteilt",
-      "organization": "Sache der Organisation"
-    },
-    "orgDuty": "Organisation: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Computer in dieser Unterhaltung",
-    "online": "erreichbar",
-    "offline": "nicht erreichbar",
-    "worksOn": "Arbeitet auf {{name}}",
-    "linkedBadge": "aus einem anderen Workspace",
-    "linksTitle": "Deine Computer in anderen Workspaces",
-    "linksHint": "Hol einen Computer, den du in einem anderen deiner Workspaces verbunden hast, damit dieser ihn und seinen Zustand sieht.",
-    "linksBring": "Hierher holen",
-    "linksRemove": "Von hier entfernen",
-    "linksFrom": "Aus {{workspace}}",
-    "linksFailed": "Konnte nicht geändert werden. Versuch es noch einmal.",
-    "sameWorkspace": "Dieser Computer gehört schon zu diesem Workspace."
-  },
-  "runUsage": {
-    "tab": "Nach Ausführung",
-    "title": "Nutzung nach Ausführung",
-    "about": "Jede Arbeit eines Agenten, mit den Tokens nach Art: neue Eingabe, Ausgabe, aus dem Cache gelesen und in den Cache geschrieben. Nutzungsgrenzen zählen nur neue Eingabe und Ausgabe.",
-    "sub": "Ausführungen: {{runs}} · Tokens: {{tokens}}",
-    "export": "CSV exportieren",
-    "periodLabel": "Zeitraum",
-    "period": {
-      "today": "Heute",
-      "last7": "Letzte 7 Tage",
-      "month": "Dieser Monat",
-      "lastMonth": "Letzter Monat"
-    },
-    "agentLabel": "Agent",
-    "agentAll": "Agent: alle",
-    "groupLabel": "Gruppieren nach",
-    "group": {
-      "run": "Ausführung",
-      "task": "Aufgabe",
-      "agent": "Agent"
-    },
-    "columns": {
-      "when": "Wann",
-      "runs": "Ausführungen",
-      "input": "Neue Eingabe",
-      "output": "Ausgabe",
-      "cacheRead": "Cache gelesen",
-      "cacheWrite": "Cache geschrieben",
-      "total": "Gesamt",
-      "cost": "Kosten"
-    },
-    "place": {
-      "dm": "Direktnachricht",
-      "hidden": "Eine Unterhaltung, die du nicht siehst",
-      "noTask": "Ohne Aufgabe"
-    },
-    "agents": "Agenten: {{n}}",
-    "truncated": "Die neuesten {{n}} Ausführungen werden gezeigt. Wähle einen kürzeren Zeitraum oder einen Agenten, um den Rest zu sehen.",
-    "emptyTitle": "Keine Ausführungen in diesem Zeitraum",
-    "empty": "Wenn ein Agent arbeitet, erscheint hier jede Ausführung mit ihren Tokens.",
-    "steps": {
-      "title": "Ausführung",
-      "calls": "Modellaufrufe: {{n}}",
-      "noCalls": "Kein Modellaufruf mit Tokens.",
-      "tools": "Werkzeuge: {{n}}",
-      "noTools": "Kein Werkzeug aufgerufen.",
-      "tool": "Werkzeug",
-      "toolCalls": "Aufrufe",
-      "images": "Bilder",
-      "resultChars": "Zeichen zurück",
-      "errors": "Fehlgeschlagen: {{n}}"
+      "save": "Speichern",
+      "operational": {
+        "title": "Automatische operative Vorfälle",
+        "lead": "Automatisch erkannte Fehler oder Blockaden in Ausführungen und Routinen. Das sind die in Daten gezählten operativen Vorfälle.",
+        "empty": "Keine operativen Vorfälle erkannt.",
+        "recentLabel": "Letzte {{days}} Tage",
+        "openLabel": "Aktuell offen",
+        "resolvedAt": "Behoben am {{date}}",
+        "retries": "{{count}} Wiederholungen",
+        "promote": "In Governance erfassen",
+        "kind": {
+          "failed": "Ausführung fehlgeschlagen",
+          "stalled": "Ausführung stockt",
+          "could_not_start": "Konnte nicht starten",
+          "routine_failed": "Routine fehlgeschlagen"
+        },
+        "status": {
+          "open": "Offen",
+          "resolved": "Behoben",
+          "muted": "Stummgeschaltet"
+        }
+      }
     }
   },
   "agentFallback": {
@@ -28654,5 +28640,43 @@
     "errSystemMode": "Einzelbenutzer-Computer unterstützen keine Fallback-Slots",
     "errDuplicate": "Dieser Anbieter oder Tarif ist bereits in der Liste dieses Agenten",
     "errLimit": "Maximal 7 Ersatz-Anbieter können pro Agent konfiguriert werden"
+  },
+  "evidence": {
+    "title": "Nachweise für ein Audit",
+    "lead": "Alle Aufzeichnungen, die ein ISO/IEC 42001-Auditor verlangt, in einer signierten Datei.",
+    "from": "Von",
+    "to": "Bis",
+    "generate": "Paket erstellen",
+    "invalid": "Das Ende liegt vor dem Anfang.",
+    "tooLong": "Höchstens {{days}} Tage pro Paket.",
+    "integrity": {
+      "title": "Integrität des Protokolls",
+      "ok": "Geprüft: keine Änderung in {{checked}} Zeilen.",
+      "broken": "Die Kette bricht bei Zeile {{seq}}."
+    },
+    "controls": {
+      "title": "Kontrollübersicht",
+      "lead": "Was das Produkt für jede Kontrolle nachweist und was bei der Organisation bleibt."
+    },
+    "support": {
+      "product": "Das Produkt weist es nach",
+      "shared": "Mit der Organisation geteilt",
+      "organization": "Sache der Organisation"
+    },
+    "orgDuty": "Organisation: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computer in dieser Unterhaltung",
+    "online": "erreichbar",
+    "offline": "nicht erreichbar",
+    "worksOn": "Arbeitet auf {{name}}",
+    "linkedBadge": "aus einem anderen Workspace",
+    "linksTitle": "Deine Computer in anderen Workspaces",
+    "linksHint": "Hol einen Computer, den du in einem anderen deiner Workspaces verbunden hast, damit dieser ihn und seinen Zustand sieht.",
+    "linksBring": "Hierher holen",
+    "linksRemove": "Von hier entfernen",
+    "linksFrom": "Aus {{workspace}}",
+    "linksFailed": "Konnte nicht geändert werden. Versuch es noch einmal.",
+    "sameWorkspace": "Dieser Computer gehört schon zu diesem Workspace."
   }
 }

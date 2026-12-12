@@ -20,6 +20,7 @@ import type {
   AiImpactAssessment,
   AiImpactQuestionnaire,
   AiIncident,
+  AiIncidentsResponse,
   AiProviderDataFlows,
   AiSystemCard,
   AiSystemSummary,
@@ -2540,7 +2541,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { everyMonths },
         }),
-      incidents: (orgId) => request<{ incidents: AiIncident[] }>(`${org(orgId)}/ai-governance/incidents`),
+      incidents: (orgId) => request<AiIncidentsResponse>(`${org(orgId)}/ai-governance/incidents`),
       fileIncident: (orgId, input) => request<AiIncident>(`${org(orgId)}/ai-governance/incidents`, { json: input }),
       updateIncident: (orgId, incidentId, input) =>
         request<AiIncident>(`${org(orgId)}/ai-governance/incidents/${enc(incidentId)}`, {

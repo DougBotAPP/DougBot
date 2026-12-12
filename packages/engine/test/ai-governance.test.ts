@@ -17,7 +17,9 @@ import {
   listAccessReviews,
   listAgentScopes,
   listAiIncidents,
+  listOperationalIncidents,
   openAccessReview,
+  operationalIncidentsOf,
   providerDataFlows,
   saveImpactAssessment,
   scoreImpactAssessment,
@@ -408,5 +410,85 @@ describe("incident register", () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ system: true, status: "closed", openedBy: null });
     expect(list[0]?.links).toEqual([{ auditId: null, operationId: incident.operation }]);
+  });
+
+  test("operational incidents match Data Foundation counts, list open first and enforce governance access", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member");
+    await expect(listOperationalIncidents(f.db, member.id, f.org.id)).rejects.toBeInstanceOf(ForbiddenError);
+
+    const now = new Date("2026-12-12T12:00:00Z");
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+    await f.db.insert(schema.teamIncidents).values([
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "failed",
+        errorCode: "run.timeout",
+        detail: "Timed out waiting for tool",
+        status: "reported",
+        retryCount: 1,
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(2),
+      },
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "routine_failed",
+        errorCode: "run.no_ai",
+        detail: "Routine could not reach model",
+        status: "escalated",
+        retryCount: 2,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "stalled",
+        errorCode: null,
+        detail: "Recovered after retry",
+        status: "resolved",
+        retryCount: 1,
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(0.5),
+      },
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "could_not_start",
+        errorCode: "run.budget_exceeded",
+        detail: "Muted burst",
+        status: "muted",
+        retryCount: 0,
+        createdAt: daysAgo(3),
+        updatedAt: daysAgo(3),
+      },
+    ]);
+
+    const res = await listOperationalIncidents(f.db, f.owner.id, f.org.id, now);
+    // 3 operational incidents in the last 30 days (40-day-old one excluded from recentTotal, included in openCount).
+    expect(res.operationalSummary).toEqual({ recentTotal: 3, openCount: 2, windowDays: 30 });
+    expect(res.operationalIncidents).toHaveLength(4);
+    // Open incidents come first (newest open first), then resolved/muted (newest first).
+    expect(res.operationalIncidents.map((i) => i.status)).toEqual(["reported", "escalated", "resolved", "muted"]);
+    expect(res.operationalIncidents[0]).toMatchObject({
+      agentId: f.agent.id,
+      agentName: f.agent.name,
+      kind: "failed",
+      errorCode: "run.timeout",
+      summary: "Timed out waiting for tool",
+      retryCount: 1,
+      resolvedAt: null,
+    });
+    expect(res.operationalIncidents[2]?.resolvedAt).toBe(daysAgo(0.5).toISOString());
+    expect(res.operationalIncidents[3]?.resolvedAt).toBeNull();
+
+    const direct = await operationalIncidentsOf(f.db, f.org.id, now);
+    expect(direct.operationalSummary).toEqual(res.operationalSummary);
   });
 });

@@ -22021,6 +22021,59 @@
       "workLocked": "Seul qui gère cet espace de travail peut le passer en équipe."
     }
   },
+  "runUsage": {
+    "tab": "Par exécution",
+    "title": "Utilisation par exécution",
+    "about": "Chaque travail d'un agent, avec ses tokens par type : nouvelle entrée, sortie, lus dans le cache et écrits dans le cache. Les plafonds d'utilisation ne comptent que la nouvelle entrée et la sortie.",
+    "sub": "Exécutions : {{runs}} · Tokens : {{tokens}}",
+    "export": "Exporter en CSV",
+    "periodLabel": "Période",
+    "period": {
+      "today": "Aujourd'hui",
+      "last7": "7 derniers jours",
+      "month": "Ce mois-ci",
+      "lastMonth": "Le mois dernier"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent : tous",
+    "groupLabel": "Regrouper par",
+    "group": {
+      "run": "Exécution",
+      "task": "Tâche",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Quand",
+      "runs": "Exécutions",
+      "input": "Nouvelle entrée",
+      "output": "Sortie",
+      "cacheRead": "Cache lu",
+      "cacheWrite": "Cache écrit",
+      "total": "Total",
+      "cost": "Coût"
+    },
+    "place": {
+      "dm": "Message direct",
+      "hidden": "Une conversation que vous ne voyez pas",
+      "noTask": "Sans tâche"
+    },
+    "agents": "Agents : {{n}}",
+    "truncated": "Les {{n}} exécutions les plus récentes sont affichées. Choisissez une période plus courte ou un agent pour voir le reste.",
+    "emptyTitle": "Aucune exécution sur cette période",
+    "empty": "Quand un agent travaille, chaque exécution apparaît ici avec ses tokens.",
+    "steps": {
+      "title": "Exécution",
+      "calls": "Appels au modèle : {{n}}",
+      "noCalls": "Aucun appel au modèle avec des tokens.",
+      "tools": "Outils : {{n}}",
+      "noTools": "Aucun outil appelé.",
+      "tool": "Outil",
+      "toolCalls": "Appels",
+      "images": "Images",
+      "resultChars": "Caractères renvoyés",
+      "errors": "Échecs : {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Résumé",
@@ -26095,7 +26148,7 @@
         "quality": {
           "name": "Qualité des données",
           "how": "Chaque livraison est vérifiée par rapport à son objectif et à sa preuve. La qualité propre d'une source se mesure à la source.",
-          "facts": "{{incidents}} incidents enregistrés"
+          "facts": "{{incidents}} incidents opérationnels enregistrés"
         },
         "versioning": {
           "name": "Versionnage des données",
@@ -26114,8 +26167,8 @@
         },
         "observability": {
           "name": "Observabilité",
-          "how": "Un travail qui a échoué, calé ou n'a pas pu démarrer ouvre un incident avec la personne responsable.",
-          "facts": "{{incidents}} incidents, {{open}} ouverts"
+          "how": "Un travail qui a échoué, s'est bloqué ou n'a pas pu démarrer ouvre un incident opérationnel auprès de la personne responsable.",
+          "facts": "{{incidents}} incidents opérationnels, {{open}} ouverts"
         },
         "cybersecurity": {
           "name": "Cybersécurité",
@@ -29325,9 +29378,12 @@
       "closed": "Revue close."
     },
     "incidents": {
-      "title": "Registre des incidents",
-      "lead": "Ce qui a mal tourné avec l’IA, pourquoi, ce qui l’a corrigé et ce qui évite que ça recommence.",
-      "empty": "Aucun incident enregistré.",
+      "title": "Registre formel des incidents d'IA",
+      "lead": "Incidents enregistrés pour la gouvernance et l'audit : ce qui a mal tourné avec l'IA, pourquoi, ce qui l'a corrigé et ce qui l'empêche de se reproduire.",
+      "empty": "Aucun incident formel enregistré.",
+      "emptyWithOperational": "Aucun incident formel enregistré. Les incidents opérationnels automatiques figurent ci-dessous.",
+      "formalSummary": "{{formal}} incidents formels d'IA",
+      "formalSummaryOpen": "{{formal}} incidents formels d'IA, {{openFormal}} ouverts",
       "system": "Enregistré par le serveur",
       "links": "{{links}} entrées liées",
       "severity": {
@@ -29355,98 +29411,28 @@
         "fix": "Correction",
         "prevention": "Prévention"
       },
-      "save": "Enregistrer"
-    }
-  },
-  "evidence": {
-    "title": "Preuves pour un audit",
-    "lead": "Tous les enregistrements qu'un auditeur ISO/IEC 42001 demande, dans un fichier signé.",
-    "from": "Du",
-    "to": "Au",
-    "generate": "Générer le dossier",
-    "invalid": "La fin précède le début.",
-    "tooLong": "Au plus {{days}} jours par dossier.",
-    "integrity": {
-      "title": "Intégrité du journal",
-      "ok": "Vérifié : aucun changement dans {{checked}} lignes.",
-      "broken": "La chaîne se rompt à la ligne {{seq}}."
-    },
-    "controls": {
-      "title": "Carte des contrôles",
-      "lead": "Ce que le produit prouve pour chaque contrôle, et ce qui reste à l'organisation."
-    },
-    "support": {
-      "product": "Le produit le prouve",
-      "shared": "Partagé avec l'organisation",
-      "organization": "Propre à l'organisation"
-    },
-    "orgDuty": "Organisation : {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Ordinateurs dans cette conversation",
-    "online": "en ligne",
-    "offline": "hors ligne",
-    "worksOn": "Travaille sur {{name}}",
-    "linkedBadge": "d'un autre espace de travail",
-    "linksTitle": "Vos ordinateurs dans d'autres espaces de travail",
-    "linksHint": "Amenez un ordinateur connecté dans un autre de vos espaces de travail, pour que celui-ci le voie avec son état.",
-    "linksBring": "Amener ici",
-    "linksRemove": "Retirer d'ici",
-    "linksFrom": "De {{workspace}}",
-    "linksFailed": "Impossible de le modifier. Réessayez.",
-    "sameWorkspace": "Cet ordinateur fait déjà partie de cet espace de travail."
-  },
-  "runUsage": {
-    "tab": "Par exécution",
-    "title": "Utilisation par exécution",
-    "about": "Chaque travail d'un agent, avec ses tokens par type : nouvelle entrée, sortie, lus dans le cache et écrits dans le cache. Les plafonds d'utilisation ne comptent que la nouvelle entrée et la sortie.",
-    "sub": "Exécutions : {{runs}} · Tokens : {{tokens}}",
-    "export": "Exporter en CSV",
-    "periodLabel": "Période",
-    "period": {
-      "today": "Aujourd'hui",
-      "last7": "7 derniers jours",
-      "month": "Ce mois-ci",
-      "lastMonth": "Le mois dernier"
-    },
-    "agentLabel": "Agent",
-    "agentAll": "Agent : tous",
-    "groupLabel": "Regrouper par",
-    "group": {
-      "run": "Exécution",
-      "task": "Tâche",
-      "agent": "Agent"
-    },
-    "columns": {
-      "when": "Quand",
-      "runs": "Exécutions",
-      "input": "Nouvelle entrée",
-      "output": "Sortie",
-      "cacheRead": "Cache lu",
-      "cacheWrite": "Cache écrit",
-      "total": "Total",
-      "cost": "Coût"
-    },
-    "place": {
-      "dm": "Message direct",
-      "hidden": "Une conversation que vous ne voyez pas",
-      "noTask": "Sans tâche"
-    },
-    "agents": "Agents : {{n}}",
-    "truncated": "Les {{n}} exécutions les plus récentes sont affichées. Choisissez une période plus courte ou un agent pour voir le reste.",
-    "emptyTitle": "Aucune exécution sur cette période",
-    "empty": "Quand un agent travaille, chaque exécution apparaît ici avec ses tokens.",
-    "steps": {
-      "title": "Exécution",
-      "calls": "Appels au modèle : {{n}}",
-      "noCalls": "Aucun appel au modèle avec des tokens.",
-      "tools": "Outils : {{n}}",
-      "noTools": "Aucun outil appelé.",
-      "tool": "Outil",
-      "toolCalls": "Appels",
-      "images": "Images",
-      "resultChars": "Caractères renvoyés",
-      "errors": "Échecs : {{n}}"
+      "save": "Enregistrer",
+      "operational": {
+        "title": "Incidents opérationnels automatiques",
+        "lead": "Échecs ou blocages détectés automatiquement dans les exécutions et routines. Ce sont les incidents opérationnels comptés dans Données.",
+        "empty": "Aucun incident opérationnel détecté.",
+        "recentLabel": "{{days}} derniers jours",
+        "openLabel": "Ouverts",
+        "resolvedAt": "Résolu le {{date}}",
+        "retries": "{{count}} tentatives",
+        "promote": "Enregistrer en gouvernance",
+        "kind": {
+          "failed": "Échec d'exécution",
+          "stalled": "Exécution bloquée",
+          "could_not_start": "Impossible de démarrer",
+          "routine_failed": "Échec de routine"
+        },
+        "status": {
+          "open": "Ouvert",
+          "resolved": "Résolu",
+          "muted": "Mis en sourdine"
+        }
+      }
     }
   },
   "agentFallback": {
@@ -29494,5 +29480,43 @@
     "errSystemMode": "Les ordinateurs en mode mono-utilisateur ne prennent pas en charge les secours",
     "errDuplicate": "Ce fournisseur ou forfait figure déjà dans la liste de cet agent",
     "errLimit": "Au plus 7 secours peuvent être configurés par agent"
+  },
+  "evidence": {
+    "title": "Preuves pour un audit",
+    "lead": "Tous les enregistrements qu'un auditeur ISO/IEC 42001 demande, dans un fichier signé.",
+    "from": "Du",
+    "to": "Au",
+    "generate": "Générer le dossier",
+    "invalid": "La fin précède le début.",
+    "tooLong": "Au plus {{days}} jours par dossier.",
+    "integrity": {
+      "title": "Intégrité du journal",
+      "ok": "Vérifié : aucun changement dans {{checked}} lignes.",
+      "broken": "La chaîne se rompt à la ligne {{seq}}."
+    },
+    "controls": {
+      "title": "Carte des contrôles",
+      "lead": "Ce que le produit prouve pour chaque contrôle, et ce qui reste à l'organisation."
+    },
+    "support": {
+      "product": "Le produit le prouve",
+      "shared": "Partagé avec l'organisation",
+      "organization": "Propre à l'organisation"
+    },
+    "orgDuty": "Organisation : {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Ordinateurs dans cette conversation",
+    "online": "en ligne",
+    "offline": "hors ligne",
+    "worksOn": "Travaille sur {{name}}",
+    "linkedBadge": "d'un autre espace de travail",
+    "linksTitle": "Vos ordinateurs dans d'autres espaces de travail",
+    "linksHint": "Amenez un ordinateur connecté dans un autre de vos espaces de travail, pour que celui-ci le voie avec son état.",
+    "linksBring": "Amener ici",
+    "linksRemove": "Retirer d'ici",
+    "linksFrom": "De {{workspace}}",
+    "linksFailed": "Impossible de le modifier. Réessayez.",
+    "sameWorkspace": "Cet ordinateur fait déjà partie de cet espace de travail."
   }
 }

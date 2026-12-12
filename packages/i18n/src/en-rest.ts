@@ -24572,7 +24572,7 @@ export const enRest = {
         quality: {
           name: "Data quality",
           how: "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source.",
-          facts: "{{incidents}} incidents recorded",
+          facts: "{{incidents}} operational incidents recorded",
         },
         versioning: {
           name: "Data versioning",
@@ -24591,8 +24591,8 @@ export const enRest = {
         },
         observability: {
           name: "Observability",
-          how: "Work that failed, stalled or couldn't start opens an incident with the person responsible.",
-          facts: "{{incidents}} incidents, {{open}} open",
+          how: "Work that failed, stalled or couldn't start opens an operational incident with the person responsible.",
+          facts: "{{incidents}} operational incidents, {{open}} open",
         },
         cybersecurity: {
           name: "Cybersecurity",

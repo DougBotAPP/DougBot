@@ -21949,6 +21949,59 @@
       "workLocked": "Solo quien administra este espacio de trabajo puede cambiarlo a equipo."
     }
   },
+  "runUsage": {
+    "tab": "Por ejecución",
+    "title": "Uso por ejecución",
+    "about": "Cada trabajo de un agente, con los tokens por tipo: entrada nueva, salida, leídos de la caché y escritos en la caché. Los límites de uso cuentan solo la entrada nueva y la salida.",
+    "sub": "Ejecuciones: {{runs}} · Tokens: {{tokens}}",
+    "export": "Exportar CSV",
+    "periodLabel": "Periodo",
+    "period": {
+      "today": "Hoy",
+      "last7": "Últimos 7 días",
+      "month": "Este mes",
+      "lastMonth": "Mes pasado"
+    },
+    "agentLabel": "Agente",
+    "agentAll": "Agente: todos",
+    "groupLabel": "Agrupar por",
+    "group": {
+      "run": "Ejecución",
+      "task": "Tarea",
+      "agent": "Agente"
+    },
+    "columns": {
+      "when": "Cuándo",
+      "runs": "Ejecuciones",
+      "input": "Entrada nueva",
+      "output": "Salida",
+      "cacheRead": "Caché leída",
+      "cacheWrite": "Caché escrita",
+      "total": "Total",
+      "cost": "Costo"
+    },
+    "place": {
+      "dm": "Mensaje directo",
+      "hidden": "Una conversación que no ves",
+      "noTask": "Sin tarea"
+    },
+    "agents": "Agentes: {{n}}",
+    "truncated": "Se muestran las {{n}} ejecuciones más recientes. Elige un periodo más corto o un agente para ver el resto.",
+    "emptyTitle": "No hay ejecuciones en este periodo",
+    "empty": "Cuando un agente trabaja, cada ejecución aparece aquí con sus tokens.",
+    "steps": {
+      "title": "Ejecución",
+      "calls": "Llamadas al modelo: {{n}}",
+      "noCalls": "Ninguna llamada al modelo con tokens.",
+      "tools": "Herramientas: {{n}}",
+      "noTools": "No se llamó ninguna herramienta.",
+      "tool": "Herramienta",
+      "toolCalls": "Llamadas",
+      "images": "Imágenes",
+      "resultChars": "Caracteres devueltos",
+      "errors": "Fallidas: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Resumen",
@@ -25962,7 +26015,7 @@
         "quality": {
           "name": "Calidad de datos",
           "how": "Cada entrega se revisa contra su objetivo y su prueba. La calidad propia de una fuente se mide en la fuente.",
-          "facts": "{{incidents}} incidentes registrados"
+          "facts": "{{incidents}} incidentes operativos registrados"
         },
         "versioning": {
           "name": "Versionado de datos",
@@ -25981,8 +26034,8 @@
         },
         "observability": {
           "name": "Observabilidad",
-          "how": "El trabajo que falló, se detuvo o no pudo empezar abre un incidente con la persona responsable.",
-          "facts": "{{incidents}} incidentes, {{open}} abiertos"
+          "how": "El trabajo que falló, se trabó o no pudo iniciarse abre un incidente operativo con la persona responsable.",
+          "facts": "{{incidents}} incidentes operativos, {{open}} abiertos"
         },
         "cybersecurity": {
           "name": "Ciberseguridad",
@@ -29176,9 +29229,12 @@
       "closed": "Revisión cerrada."
     },
     "incidents": {
-      "title": "Registro de incidentes",
-      "lead": "Qué salió mal con la IA, por qué, qué lo resolvió y qué evita que se repita.",
-      "empty": "No hay incidentes registrados.",
+      "title": "Registro formal de incidentes de IA",
+      "lead": "Incidentes registrados para gobernanza y auditoría: qué salió mal con la IA, por qué, qué lo resolvió y qué evita que vuelva a pasar.",
+      "empty": "Ningún incidente formal registrado.",
+      "emptyWithOperational": "Ningún incidente formal registrado. Los incidentes operativos automáticos aparecen abajo.",
+      "formalSummary": "{{formal}} incidentes formales de IA",
+      "formalSummaryOpen": "{{formal}} incidentes formales de IA, {{openFormal}} abiertos",
       "system": "Registrado por el servidor",
       "links": "{{links}} registros vinculados",
       "severity": {
@@ -29206,98 +29262,28 @@
         "fix": "Corrección",
         "prevention": "Prevención"
       },
-      "save": "Guardar"
-    }
-  },
-  "evidence": {
-    "title": "Evidencias para una auditoría",
-    "lead": "Todo registro que pide un auditor de ISO/IEC 42001, en un archivo firmado.",
-    "from": "Desde",
-    "to": "Hasta",
-    "generate": "Generar paquete",
-    "invalid": "El fin es anterior al inicio.",
-    "tooLong": "Como máximo {{days}} días por paquete.",
-    "integrity": {
-      "title": "Integridad del registro",
-      "ok": "Verificado: ningún cambio en {{checked}} filas.",
-      "broken": "La cadena se rompe en la fila {{seq}}."
-    },
-    "controls": {
-      "title": "Mapa de controles",
-      "lead": "Lo que el producto evidencia en cada control y lo que queda a cargo de la organización."
-    },
-    "support": {
-      "product": "El producto lo evidencia",
-      "shared": "Compartido con la organización",
-      "organization": "De la organización"
-    },
-    "orgDuty": "Organización: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Computadoras en esta conversación",
-    "online": "en línea",
-    "offline": "sin conexión",
-    "worksOn": "Trabaja en {{name}}",
-    "linkedBadge": "de otro espacio de trabajo",
-    "linksTitle": "Tus computadoras en otros espacios de trabajo",
-    "linksHint": "Trae una computadora que conectaste en otro de tus espacios de trabajo, para que este la vea y vea su estado.",
-    "linksBring": "Traer aquí",
-    "linksRemove": "Quitar de aquí",
-    "linksFrom": "De {{workspace}}",
-    "linksFailed": "No se pudo cambiar. Inténtalo de nuevo.",
-    "sameWorkspace": "Esta computadora ya es de este espacio de trabajo."
-  },
-  "runUsage": {
-    "tab": "Por ejecución",
-    "title": "Uso por ejecución",
-    "about": "Cada trabajo de un agente, con los tokens por tipo: entrada nueva, salida, leídos de la caché y escritos en la caché. Los límites de uso cuentan solo la entrada nueva y la salida.",
-    "sub": "Ejecuciones: {{runs}} · Tokens: {{tokens}}",
-    "export": "Exportar CSV",
-    "periodLabel": "Periodo",
-    "period": {
-      "today": "Hoy",
-      "last7": "Últimos 7 días",
-      "month": "Este mes",
-      "lastMonth": "Mes pasado"
-    },
-    "agentLabel": "Agente",
-    "agentAll": "Agente: todos",
-    "groupLabel": "Agrupar por",
-    "group": {
-      "run": "Ejecución",
-      "task": "Tarea",
-      "agent": "Agente"
-    },
-    "columns": {
-      "when": "Cuándo",
-      "runs": "Ejecuciones",
-      "input": "Entrada nueva",
-      "output": "Salida",
-      "cacheRead": "Caché leída",
-      "cacheWrite": "Caché escrita",
-      "total": "Total",
-      "cost": "Costo"
-    },
-    "place": {
-      "dm": "Mensaje directo",
-      "hidden": "Una conversación que no ves",
-      "noTask": "Sin tarea"
-    },
-    "agents": "Agentes: {{n}}",
-    "truncated": "Se muestran las {{n}} ejecuciones más recientes. Elige un periodo más corto o un agente para ver el resto.",
-    "emptyTitle": "No hay ejecuciones en este periodo",
-    "empty": "Cuando un agente trabaja, cada ejecución aparece aquí con sus tokens.",
-    "steps": {
-      "title": "Ejecución",
-      "calls": "Llamadas al modelo: {{n}}",
-      "noCalls": "Ninguna llamada al modelo con tokens.",
-      "tools": "Herramientas: {{n}}",
-      "noTools": "No se llamó ninguna herramienta.",
-      "tool": "Herramienta",
-      "toolCalls": "Llamadas",
-      "images": "Imágenes",
-      "resultChars": "Caracteres devueltos",
-      "errors": "Fallidas: {{n}}"
+      "save": "Guardar",
+      "operational": {
+        "title": "Incidentes operativos automáticos",
+        "lead": "Fallos o bloqueos detectados automáticamente en ejecuciones y rutinas. Son los incidentes operativos contados en Datos.",
+        "empty": "Ningún incidente operativo detectado.",
+        "recentLabel": "Últimos {{days}} días",
+        "openLabel": "Abiertos ahora",
+        "resolvedAt": "Resuelto el {{date}}",
+        "retries": "{{count}} reintentos",
+        "promote": "Registrar en gobernanza",
+        "kind": {
+          "failed": "Fallo en la ejecución",
+          "stalled": "Ejecución trabada",
+          "could_not_start": "No pudo iniciarse",
+          "routine_failed": "Fallo en rutina"
+        },
+        "status": {
+          "open": "Abierto",
+          "resolved": "Resuelto",
+          "muted": "Silenciado"
+        }
+      }
     }
   },
   "agentFallback": {
@@ -29345,5 +29331,43 @@
     "errSystemMode": "Las computadoras en modo de usuario único no pueden ejecutar respaldos",
     "errDuplicate": "Ese proveedor o plan ya está en el orden de este agente",
     "errLimit": "Se pueden configurar como máximo 7 respaldos por agente"
+  },
+  "evidence": {
+    "title": "Evidencias para una auditoría",
+    "lead": "Todo registro que pide un auditor de ISO/IEC 42001, en un archivo firmado.",
+    "from": "Desde",
+    "to": "Hasta",
+    "generate": "Generar paquete",
+    "invalid": "El fin es anterior al inicio.",
+    "tooLong": "Como máximo {{days}} días por paquete.",
+    "integrity": {
+      "title": "Integridad del registro",
+      "ok": "Verificado: ningún cambio en {{checked}} filas.",
+      "broken": "La cadena se rompe en la fila {{seq}}."
+    },
+    "controls": {
+      "title": "Mapa de controles",
+      "lead": "Lo que el producto evidencia en cada control y lo que queda a cargo de la organización."
+    },
+    "support": {
+      "product": "El producto lo evidencia",
+      "shared": "Compartido con la organización",
+      "organization": "De la organización"
+    },
+    "orgDuty": "Organización: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computadoras en esta conversación",
+    "online": "en línea",
+    "offline": "sin conexión",
+    "worksOn": "Trabaja en {{name}}",
+    "linkedBadge": "de otro espacio de trabajo",
+    "linksTitle": "Tus computadoras en otros espacios de trabajo",
+    "linksHint": "Trae una computadora que conectaste en otro de tus espacios de trabajo, para que este la vea y vea su estado.",
+    "linksBring": "Traer aquí",
+    "linksRemove": "Quitar de aquí",
+    "linksFrom": "De {{workspace}}",
+    "linksFailed": "No se pudo cambiar. Inténtalo de nuevo.",
+    "sameWorkspace": "Esta computadora ya es de este espacio de trabajo."
   }
 }

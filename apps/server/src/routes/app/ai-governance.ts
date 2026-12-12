@@ -16,6 +16,9 @@ import {
   listAccessReviews,
   listAiIncidents,
   listImpactAssessments,
+  listOperationalIncidents,
+  OPERATIONAL_INCIDENT_KINDS,
+  OPERATIONAL_INCIDENT_STATUSES,
   OVERSIGHT_MONTHS_MAX,
   openAccessReview,
   providerDataFlows,
@@ -38,6 +41,8 @@ const DataClass = z.enum(DATA_CLASSES).openapi("AiDataClass");
 const RiskTier = z.enum(["low", "medium", "high"]).openapi("AiRiskTier");
 const Severity = z.enum(INCIDENT_SEVERITIES).openapi("AiIncidentSeverity");
 const IncidentStatus = z.enum(INCIDENT_STATUSES).openapi("AiIncidentStatus");
+const OperationalIncidentKind = z.enum(OPERATIONAL_INCIDENT_KINDS).openapi("OperationalIncidentKind");
+const OperationalIncidentStatus = z.enum(OPERATIONAL_INCIDENT_STATUSES).openapi("OperationalIncidentStatus");
 
 const Reach = z.object({
   hash: z.string(),
@@ -223,6 +228,29 @@ const Incident = z
     links: z.array(IncidentLink),
   })
   .openapi("AiIncident");
+
+const OperationalIncident = z
+  .object({
+    id: z.string(),
+    agentId: z.string(),
+    agentName: z.string().nullable(),
+    kind: OperationalIncidentKind,
+    errorCode: z.string().nullable(),
+    summary: z.string(),
+    status: OperationalIncidentStatus,
+    retryCount: z.number().int(),
+    createdAt: z.string(),
+    resolvedAt: z.string().nullable(),
+  })
+  .openapi("OperationalIncident");
+
+const OperationalIncidentsSummary = z
+  .object({
+    recentTotal: z.number().int(),
+    openCount: z.number().int(),
+    windowDays: z.number().int(),
+  })
+  .openapi("OperationalIncidentsSummary");
 
 const text = z.string().max(INCIDENT_LIMITS.text);
 const IncidentPatch = z
@@ -508,11 +536,28 @@ export function aiGovernanceRoutes(deps: AppDeps) {
       path: path("/incidents"),
       tags,
       security,
-      summary: "The workspace's AI incident register, newest first",
+      summary: "The workspace's formal AI incident register and automatic operational incidents",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ incidents: z.array(Incident) })), ...errors },
+      responses: {
+        200: json(
+          z.object({
+            incidents: z.array(Incident),
+            operationalIncidents: z.array(OperationalIncident),
+            operationalSummary: OperationalIncidentsSummary,
+          }),
+        ),
+        ...errors,
+      },
     }),
-    async (c) => c.json({ incidents: await listAiIncidents(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      const [incidents, operational] = await Promise.all([
+        listAiIncidents(db, userId, orgId),
+        listOperationalIncidents(db, userId, orgId),
+      ]);
+      return c.json({ incidents, ...operational }, 200);
+    },
   );
 
   app.openapi(

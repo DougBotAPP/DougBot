@@ -21489,6 +21489,59 @@
       "workLocked": "Alleen wie deze werkruimte beheert, kan er een teamwerkruimte van maken."
     }
   },
+  "runUsage": {
+    "tab": "Per uitvoering",
+    "title": "Gebruik per uitvoering",
+    "about": "Elk werk van een agent, met de tokens per soort: nieuwe invoer, uitvoer, uit de cache gelezen en in de cache geschreven. Gebruikslimieten tellen alleen nieuwe invoer en uitvoer.",
+    "sub": "Uitvoeringen: {{runs}} · Tokens: {{tokens}}",
+    "export": "CSV exporteren",
+    "periodLabel": "Periode",
+    "period": {
+      "today": "Vandaag",
+      "last7": "Afgelopen 7 dagen",
+      "month": "Deze maand",
+      "lastMonth": "Vorige maand"
+    },
+    "agentLabel": "Agent",
+    "agentAll": "Agent: alle",
+    "groupLabel": "Groeperen op",
+    "group": {
+      "run": "Uitvoering",
+      "task": "Taak",
+      "agent": "Agent"
+    },
+    "columns": {
+      "when": "Wanneer",
+      "runs": "Uitvoeringen",
+      "input": "Nieuwe invoer",
+      "output": "Uitvoer",
+      "cacheRead": "Cache gelezen",
+      "cacheWrite": "Cache geschreven",
+      "total": "Totaal",
+      "cost": "Kosten"
+    },
+    "place": {
+      "dm": "Direct bericht",
+      "hidden": "Een gesprek dat je niet ziet",
+      "noTask": "Zonder taak"
+    },
+    "agents": "Agents: {{n}}",
+    "truncated": "De {{n}} nieuwste uitvoeringen worden getoond. Kies een kortere periode of één agent om de rest te zien.",
+    "emptyTitle": "Geen uitvoeringen in deze periode",
+    "empty": "Als een agent werkt, verschijnt hier elke uitvoering met haar tokens.",
+    "steps": {
+      "title": "Uitvoering",
+      "calls": "Modelaanroepen: {{n}}",
+      "noCalls": "Geen modelaanroep met tokens.",
+      "tools": "Hulpmiddelen: {{n}}",
+      "noTools": "Geen hulpmiddel aangeroepen.",
+      "tool": "Hulpmiddel",
+      "toolCalls": "Aanroepen",
+      "images": "Afbeeldingen",
+      "resultChars": "Tekens terug",
+      "errors": "Mislukt: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Overzicht",
@@ -25494,7 +25547,7 @@
         "quality": {
           "name": "Datakwaliteit",
           "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
-          "facts": "{{incidents}} incidenten vastgelegd"
+          "facts": "{{incidents}} operationele incidenten geregistreerd"
         },
         "versioning": {
           "name": "Dataversiebeheer",
@@ -25513,8 +25566,8 @@
         },
         "observability": {
           "name": "Waarneembaarheid",
-          "how": "Werk dat mislukte, vastliep of niet kon starten opent een incident met de verantwoordelijke persoon.",
-          "facts": "{{incidents}} incidenten, {{open}} open"
+          "how": "Werk dat mislukte, vastliep of niet kon starten opent een operationeel incident bij de verantwoordelijke persoon.",
+          "facts": "{{incidents}} operationele incidenten, {{open}} open"
         },
         "cybersecurity": {
           "name": "Cyberveiligheid",
@@ -28669,9 +28722,12 @@
       "closed": "Controle afgesloten."
     },
     "incidents": {
-      "title": "Incidentenregister",
-      "lead": "Wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
-      "empty": "Geen incidenten vastgelegd.",
+      "title": "Formeel AI-incidentenregister",
+      "lead": "Incidenten geregistreerd voor governance en audit: wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
+      "empty": "Geen formele incidenten geregistreerd.",
+      "emptyWithOperational": "Geen formele incidenten geregistreerd. Automatische operationele incidenten staan hieronder.",
+      "formalSummary": "{{formal}} formele AI-incidenten",
+      "formalSummaryOpen": "{{formal}} formele AI-incidenten, {{openFormal}} open",
       "system": "Vastgelegd door de server",
       "links": "{{links}} gekoppelde vermeldingen",
       "severity": {
@@ -28699,98 +28755,28 @@
         "fix": "Oplossing",
         "prevention": "Preventie"
       },
-      "save": "Opslaan"
-    }
-  },
-  "evidence": {
-    "title": "Bewijs voor een audit",
-    "lead": "Elk record dat een ISO/IEC 42001-auditor vraagt, in één ondertekend bestand.",
-    "from": "Van",
-    "to": "Tot",
-    "generate": "Pakket maken",
-    "invalid": "Het einde ligt voor het begin.",
-    "tooLong": "Hoogstens {{days}} dagen per pakket.",
-    "integrity": {
-      "title": "Integriteit van het logboek",
-      "ok": "Gecontroleerd: geen wijziging in {{checked}} regels.",
-      "broken": "De keten breekt bij regel {{seq}}."
-    },
-    "controls": {
-      "title": "Overzicht van beheersmaatregelen",
-      "lead": "Wat het product per maatregel aantoont, en wat bij de organisatie blijft."
-    },
-    "support": {
-      "product": "Het product toont het aan",
-      "shared": "Gedeeld met de organisatie",
-      "organization": "Van de organisatie"
-    },
-    "orgDuty": "Organisatie: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Computers in dit gesprek",
-    "online": "verbonden",
-    "offline": "niet verbonden",
-    "worksOn": "Werkt op {{name}}",
-    "linkedBadge": "uit een andere werkruimte",
-    "linksTitle": "Je computers in andere werkruimtes",
-    "linksHint": "Haal een computer die je in een andere werkruimte van je hebt verbonden hierheen, zodat deze hem en zijn status ziet.",
-    "linksBring": "Hierheen halen",
-    "linksRemove": "Hier weghalen",
-    "linksFrom": "Uit {{workspace}}",
-    "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
-    "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
-  },
-  "runUsage": {
-    "tab": "Per uitvoering",
-    "title": "Gebruik per uitvoering",
-    "about": "Elk werk van een agent, met de tokens per soort: nieuwe invoer, uitvoer, uit de cache gelezen en in de cache geschreven. Gebruikslimieten tellen alleen nieuwe invoer en uitvoer.",
-    "sub": "Uitvoeringen: {{runs}} · Tokens: {{tokens}}",
-    "export": "CSV exporteren",
-    "periodLabel": "Periode",
-    "period": {
-      "today": "Vandaag",
-      "last7": "Afgelopen 7 dagen",
-      "month": "Deze maand",
-      "lastMonth": "Vorige maand"
-    },
-    "agentLabel": "Agent",
-    "agentAll": "Agent: alle",
-    "groupLabel": "Groeperen op",
-    "group": {
-      "run": "Uitvoering",
-      "task": "Taak",
-      "agent": "Agent"
-    },
-    "columns": {
-      "when": "Wanneer",
-      "runs": "Uitvoeringen",
-      "input": "Nieuwe invoer",
-      "output": "Uitvoer",
-      "cacheRead": "Cache gelezen",
-      "cacheWrite": "Cache geschreven",
-      "total": "Totaal",
-      "cost": "Kosten"
-    },
-    "place": {
-      "dm": "Direct bericht",
-      "hidden": "Een gesprek dat je niet ziet",
-      "noTask": "Zonder taak"
-    },
-    "agents": "Agents: {{n}}",
-    "truncated": "De {{n}} nieuwste uitvoeringen worden getoond. Kies een kortere periode of één agent om de rest te zien.",
-    "emptyTitle": "Geen uitvoeringen in deze periode",
-    "empty": "Als een agent werkt, verschijnt hier elke uitvoering met haar tokens.",
-    "steps": {
-      "title": "Uitvoering",
-      "calls": "Modelaanroepen: {{n}}",
-      "noCalls": "Geen modelaanroep met tokens.",
-      "tools": "Hulpmiddelen: {{n}}",
-      "noTools": "Geen hulpmiddel aangeroepen.",
-      "tool": "Hulpmiddel",
-      "toolCalls": "Aanroepen",
-      "images": "Afbeeldingen",
-      "resultChars": "Tekens terug",
-      "errors": "Mislukt: {{n}}"
+      "save": "Opslaan",
+      "operational": {
+        "title": "Automatische operationele incidenten",
+        "lead": "Fouten of vastlopers die automatisch zijn gedetecteerd in uitvoeringen en routines. Dit zijn de operationele incidenten die bij Gegevens worden geteld.",
+        "empty": "Geen operationele incidenten gedetecteerd.",
+        "recentLabel": "Laatste {{days}} dagen",
+        "openLabel": "Nu open",
+        "resolvedAt": "Opgelost op {{date}}",
+        "retries": "{{count}} pogingen",
+        "promote": "Registreren in governance",
+        "kind": {
+          "failed": "Uitvoering mislukt",
+          "stalled": "Uitvoering vastgelopen",
+          "could_not_start": "Kon niet starten",
+          "routine_failed": "Routine mislukt"
+        },
+        "status": {
+          "open": "Openstaand",
+          "resolved": "Opgelost",
+          "muted": "Gedempt"
+        }
+      }
     }
   },
   "agentFallback": {
@@ -28838,5 +28824,43 @@
     "errSystemMode": "Computers in eengebruikersmodus kunnen geen fallback uitvoeren",
     "errDuplicate": "Deze provider of dit abonnement staat al in de volgorde van deze agent",
     "errLimit": "Er kunnen maximaal 7 reserveopties per agent worden ingesteld"
+  },
+  "evidence": {
+    "title": "Bewijs voor een audit",
+    "lead": "Elk record dat een ISO/IEC 42001-auditor vraagt, in één ondertekend bestand.",
+    "from": "Van",
+    "to": "Tot",
+    "generate": "Pakket maken",
+    "invalid": "Het einde ligt voor het begin.",
+    "tooLong": "Hoogstens {{days}} dagen per pakket.",
+    "integrity": {
+      "title": "Integriteit van het logboek",
+      "ok": "Gecontroleerd: geen wijziging in {{checked}} regels.",
+      "broken": "De keten breekt bij regel {{seq}}."
+    },
+    "controls": {
+      "title": "Overzicht van beheersmaatregelen",
+      "lead": "Wat het product per maatregel aantoont, en wat bij de organisatie blijft."
+    },
+    "support": {
+      "product": "Het product toont het aan",
+      "shared": "Gedeeld met de organisatie",
+      "organization": "Van de organisatie"
+    },
+    "orgDuty": "Organisatie: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computers in dit gesprek",
+    "online": "verbonden",
+    "offline": "niet verbonden",
+    "worksOn": "Werkt op {{name}}",
+    "linkedBadge": "uit een andere werkruimte",
+    "linksTitle": "Je computers in andere werkruimtes",
+    "linksHint": "Haal een computer die je in een andere werkruimte van je hebt verbonden hierheen, zodat deze hem en zijn status ziet.",
+    "linksBring": "Hierheen halen",
+    "linksRemove": "Hier weghalen",
+    "linksFrom": "Uit {{workspace}}",
+    "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
+    "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
   }
 }

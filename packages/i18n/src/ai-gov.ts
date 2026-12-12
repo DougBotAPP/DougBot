@@ -171,9 +171,12 @@ export const aiGovEn = {
     closed: "Review closed.",
   },
   incidents: {
-    title: "Incident register",
-    lead: "What went wrong with the AI, why, what fixed it and what keeps it from happening again.",
-    empty: "No incidents recorded.",
+    title: "Formal AI incident register",
+    lead: "Incidents recorded for governance and audit: what went wrong with the AI, why, what fixed it and what keeps it from happening again.",
+    empty: "No formal incidents recorded.",
+    emptyWithOperational: "No formal incidents recorded. Automatic operational incidents are listed below.",
+    formalSummary: "{{formal}} formal AI incidents",
+    formalSummaryOpen: "{{formal}} formal AI incidents, {{openFormal}} open",
     system: "Recorded by the server",
     links: "{{links}} records linked",
     severity: {
@@ -202,6 +205,27 @@ export const aiGovEn = {
       prevention: "Prevention",
     },
     save: "Save",
+    operational: {
+      title: "Automatic operational incidents",
+      lead: "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data.",
+      empty: "No operational incidents detected.",
+      recentLabel: "Last {{days}} days",
+      openLabel: "Open now",
+      resolvedAt: "Resolved {{date}}",
+      retries: "{{count}} retries",
+      promote: "Record in governance",
+      kind: {
+        failed: "Run failed",
+        stalled: "Run stalled",
+        could_not_start: "Could not start",
+        routine_failed: "Routine failed",
+      },
+      status: {
+        open: "Open",
+        resolved: "Resolved",
+        muted: "Muted",
+      },
+    },
   },
 } satisfies LocaleStrings;
 
@@ -359,9 +383,13 @@ export const aiGovPtBR = {
     closed: "Revisão encerrada.",
   },
   incidents: {
-    title: "Registro de incidentes",
-    lead: "O que deu errado com a IA, por quê, o que resolveu e o que evita que se repita.",
-    empty: "Nenhum incidente registrado.",
+    title: "Registro formal de incidentes de IA",
+    lead: "Incidentes registrados para governança e auditoria: o que deu errado com a IA, por quê, o que resolveu e o que evita que se repita.",
+    empty: "Nenhum incidente formal registrado.",
+    emptyWithOperational:
+      "Nenhum incidente formal registrado. Os incidentes operacionais automáticos aparecem logo abaixo.",
+    formalSummary: "{{formal}} incidentes formais de IA",
+    formalSummaryOpen: "{{formal}} incidentes formais de IA, {{openFormal}} em aberto",
     system: "Registrado pelo servidor",
     links: "{{links}} registros ligados",
     severity: {
@@ -390,5 +418,26 @@ export const aiGovPtBR = {
       prevention: "Prevenção",
     },
     save: "Salvar",
+    operational: {
+      title: "Incidentes operacionais automáticos",
+      lead: "Falhas ou travamentos detectados automaticamente em execuções e rotinas. Estes são os incidentes operacionais contados em Dados.",
+      empty: "Nenhum incidente operacional detectado.",
+      recentLabel: "Últimos {{days}} dias",
+      openLabel: "Em aberto",
+      resolvedAt: "Resolvido em {{date}}",
+      retries: "{{count}} tentativas",
+      promote: "Registrar na governança",
+      kind: {
+        failed: "Falha na execução",
+        stalled: "Execução travada",
+        could_not_start: "Não conseguiu iniciar",
+        routine_failed: "Falha em rotina",
+      },
+      status: {
+        open: "Em aberto",
+        resolved: "Resolvido",
+        muted: "Silenciado",
+      },
+    },
   },
 } satisfies LocaleStrings;

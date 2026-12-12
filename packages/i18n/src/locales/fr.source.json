@@ -52015,6 +52015,129 @@
   "personalMode.invite.workLocked": {
     "value": "Only whoever manages this workspace can switch it to a team's."
   },
+  "runUsage.tab": {
+    "value": "By run"
+  },
+  "runUsage.title": {
+    "value": "Usage by run"
+  },
+  "runUsage.about": {
+    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
+  },
+  "runUsage.sub": {
+    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
+  },
+  "runUsage.export": {
+    "value": "Export CSV"
+  },
+  "runUsage.periodLabel": {
+    "value": "Period"
+  },
+  "runUsage.period.today": {
+    "value": "Today"
+  },
+  "runUsage.period.last7": {
+    "value": "Last 7 days"
+  },
+  "runUsage.period.month": {
+    "value": "This month"
+  },
+  "runUsage.period.lastMonth": {
+    "value": "Last month"
+  },
+  "runUsage.agentLabel": {
+    "value": "Agent"
+  },
+  "runUsage.agentAll": {
+    "value": "Agent: all"
+  },
+  "runUsage.groupLabel": {
+    "value": "Group by"
+  },
+  "runUsage.group.run": {
+    "value": "Run"
+  },
+  "runUsage.group.task": {
+    "value": "Task"
+  },
+  "runUsage.group.agent": {
+    "value": "Agent"
+  },
+  "runUsage.columns.when": {
+    "value": "When"
+  },
+  "runUsage.columns.runs": {
+    "value": "Runs"
+  },
+  "runUsage.columns.input": {
+    "value": "New input"
+  },
+  "runUsage.columns.output": {
+    "value": "Output"
+  },
+  "runUsage.columns.cacheRead": {
+    "value": "Cache read"
+  },
+  "runUsage.columns.cacheWrite": {
+    "value": "Cache written"
+  },
+  "runUsage.columns.total": {
+    "value": "Total"
+  },
+  "runUsage.columns.cost": {
+    "value": "Cost"
+  },
+  "runUsage.place.dm": {
+    "value": "Direct message"
+  },
+  "runUsage.place.hidden": {
+    "value": "A conversation you don't see"
+  },
+  "runUsage.place.noTask": {
+    "value": "No task"
+  },
+  "runUsage.agents": {
+    "value": "Agents: {{n}}"
+  },
+  "runUsage.truncated": {
+    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
+  },
+  "runUsage.emptyTitle": {
+    "value": "No runs in this period"
+  },
+  "runUsage.empty": {
+    "value": "When an agent works, each run shows here with its tokens."
+  },
+  "runUsage.steps.title": {
+    "value": "Run"
+  },
+  "runUsage.steps.calls": {
+    "value": "Model calls: {{n}}"
+  },
+  "runUsage.steps.noCalls": {
+    "value": "No model call with tokens."
+  },
+  "runUsage.steps.tools": {
+    "value": "Tools: {{n}}"
+  },
+  "runUsage.steps.noTools": {
+    "value": "No tool called."
+  },
+  "runUsage.steps.tool": {
+    "value": "Tool"
+  },
+  "runUsage.steps.toolCalls": {
+    "value": "Calls"
+  },
+  "runUsage.steps.images": {
+    "value": "Images"
+  },
+  "runUsage.steps.resultChars": {
+    "value": "Characters back"
+  },
+  "runUsage.steps.errors": {
+    "value": "Failed: {{n}}"
+  },
   "peopleUsage.tabs.summary": {
     "value": "Summary"
   },
@@ -61344,7 +61467,7 @@
     "value": "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source."
   },
   "governance.data.protocols.quality.facts": {
-    "value": "{{incidents}} incidents recorded"
+    "value": "{{incidents}} operational incidents recorded"
   },
   "governance.data.protocols.versioning.name": {
     "value": "Data versioning"
@@ -61377,10 +61500,10 @@
     "value": "Observability"
   },
   "governance.data.protocols.observability.how": {
-    "value": "Work that failed, stalled or couldn't start opens an incident with the person responsible."
+    "value": "Work that failed, stalled or couldn't start opens an operational incident with the person responsible."
   },
   "governance.data.protocols.observability.facts": {
-    "value": "{{incidents}} incidents, {{open}} open"
+    "value": "{{incidents}} operational incidents, {{open}} open"
   },
   "governance.data.protocols.cybersecurity.name": {
     "value": "Cybersecurity"
@@ -69253,13 +69376,22 @@
     "value": "Review closed."
   },
   "aiGov.incidents.title": {
-    "value": "Incident register"
+    "value": "Formal AI incident register"
   },
   "aiGov.incidents.lead": {
-    "value": "What went wrong with the AI, why, what fixed it and what keeps it from happening again."
+    "value": "Incidents recorded for governance and audit: what went wrong with the AI, why, what fixed it and what keeps it from happening again."
   },
   "aiGov.incidents.empty": {
-    "value": "No incidents recorded."
+    "value": "No formal incidents recorded."
+  },
+  "aiGov.incidents.emptyWithOperational": {
+    "value": "No formal incidents recorded. Automatic operational incidents are listed below."
+  },
+  "aiGov.incidents.formalSummary": {
+    "value": "{{formal}} formal AI incidents"
+  },
+  "aiGov.incidents.formalSummaryOpen": {
+    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
   },
   "aiGov.incidents.system": {
     "value": "Recorded by the server"
@@ -69326,6 +69458,51 @@
   },
   "aiGov.incidents.save": {
     "value": "Save"
+  },
+  "aiGov.incidents.operational.title": {
+    "value": "Automatic operational incidents"
+  },
+  "aiGov.incidents.operational.lead": {
+    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
+  },
+  "aiGov.incidents.operational.empty": {
+    "value": "No operational incidents detected."
+  },
+  "aiGov.incidents.operational.recentLabel": {
+    "value": "Last {{days}} days"
+  },
+  "aiGov.incidents.operational.openLabel": {
+    "value": "Open now"
+  },
+  "aiGov.incidents.operational.resolvedAt": {
+    "value": "Resolved {{date}}"
+  },
+  "aiGov.incidents.operational.retries": {
+    "value": "{{count}} retries"
+  },
+  "aiGov.incidents.operational.promote": {
+    "value": "Record in governance"
+  },
+  "aiGov.incidents.operational.kind.failed": {
+    "value": "Run failed"
+  },
+  "aiGov.incidents.operational.kind.stalled": {
+    "value": "Run stalled"
+  },
+  "aiGov.incidents.operational.kind.could_not_start": {
+    "value": "Could not start"
+  },
+  "aiGov.incidents.operational.kind.routine_failed": {
+    "value": "Routine failed"
+  },
+  "aiGov.incidents.operational.status.open": {
+    "value": "Open"
+  },
+  "aiGov.incidents.operational.status.resolved": {
+    "value": "Resolved"
+  },
+  "aiGov.incidents.operational.status.muted": {
+    "value": "Muted"
   },
   "evidence.title": {
     "value": "Evidence for an audit"
@@ -69410,128 +69587,5 @@
   },
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
-  },
-  "runUsage.tab": {
-    "value": "By run"
-  },
-  "runUsage.title": {
-    "value": "Usage by run"
-  },
-  "runUsage.about": {
-    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
-  },
-  "runUsage.sub": {
-    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
-  },
-  "runUsage.export": {
-    "value": "Export CSV"
-  },
-  "runUsage.periodLabel": {
-    "value": "Period"
-  },
-  "runUsage.period.today": {
-    "value": "Today"
-  },
-  "runUsage.period.last7": {
-    "value": "Last 7 days"
-  },
-  "runUsage.period.month": {
-    "value": "This month"
-  },
-  "runUsage.period.lastMonth": {
-    "value": "Last month"
-  },
-  "runUsage.agentLabel": {
-    "value": "Agent"
-  },
-  "runUsage.agentAll": {
-    "value": "Agent: all"
-  },
-  "runUsage.groupLabel": {
-    "value": "Group by"
-  },
-  "runUsage.group.run": {
-    "value": "Run"
-  },
-  "runUsage.group.task": {
-    "value": "Task"
-  },
-  "runUsage.group.agent": {
-    "value": "Agent"
-  },
-  "runUsage.columns.when": {
-    "value": "When"
-  },
-  "runUsage.columns.runs": {
-    "value": "Runs"
-  },
-  "runUsage.columns.input": {
-    "value": "New input"
-  },
-  "runUsage.columns.output": {
-    "value": "Output"
-  },
-  "runUsage.columns.cacheRead": {
-    "value": "Cache read"
-  },
-  "runUsage.columns.cacheWrite": {
-    "value": "Cache written"
-  },
-  "runUsage.columns.total": {
-    "value": "Total"
-  },
-  "runUsage.columns.cost": {
-    "value": "Cost"
-  },
-  "runUsage.place.dm": {
-    "value": "Direct message"
-  },
-  "runUsage.place.hidden": {
-    "value": "A conversation you don't see"
-  },
-  "runUsage.place.noTask": {
-    "value": "No task"
-  },
-  "runUsage.agents": {
-    "value": "Agents: {{n}}"
-  },
-  "runUsage.truncated": {
-    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
-  },
-  "runUsage.emptyTitle": {
-    "value": "No runs in this period"
-  },
-  "runUsage.empty": {
-    "value": "When an agent works, each run shows here with its tokens."
-  },
-  "runUsage.steps.title": {
-    "value": "Run"
-  },
-  "runUsage.steps.calls": {
-    "value": "Model calls: {{n}}"
-  },
-  "runUsage.steps.noCalls": {
-    "value": "No model call with tokens."
-  },
-  "runUsage.steps.tools": {
-    "value": "Tools: {{n}}"
-  },
-  "runUsage.steps.noTools": {
-    "value": "No tool called."
-  },
-  "runUsage.steps.tool": {
-    "value": "Tool"
-  },
-  "runUsage.steps.toolCalls": {
-    "value": "Calls"
-  },
-  "runUsage.steps.images": {
-    "value": "Images"
-  },
-  "runUsage.steps.resultChars": {
-    "value": "Characters back"
-  },
-  "runUsage.steps.errors": {
-    "value": "Failed: {{n}}"
   }
 }

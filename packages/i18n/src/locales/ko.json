@@ -20717,6 +20717,59 @@
       "workLocked": "이 워크스페이스를 관리하는 사람만 팀으로 바꿀 수 있어요."
     }
   },
+  "runUsage": {
+    "tab": "실행별",
+    "title": "실행별 사용량",
+    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
+    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
+    "export": "CSV 내보내기",
+    "periodLabel": "기간",
+    "period": {
+      "today": "오늘",
+      "last7": "최근 7일",
+      "month": "이번 달",
+      "lastMonth": "지난달"
+    },
+    "agentLabel": "에이전트",
+    "agentAll": "에이전트: 전체",
+    "groupLabel": "묶는 기준",
+    "group": {
+      "run": "실행",
+      "task": "작업",
+      "agent": "에이전트"
+    },
+    "columns": {
+      "when": "시간",
+      "runs": "실행 수",
+      "input": "새 입력",
+      "output": "출력",
+      "cacheRead": "캐시 읽기",
+      "cacheWrite": "캐시 쓰기",
+      "total": "합계",
+      "cost": "비용"
+    },
+    "place": {
+      "dm": "다이렉트 메시지",
+      "hidden": "볼 수 없는 대화",
+      "noTask": "작업 없음"
+    },
+    "agents": "에이전트: {{n}}",
+    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
+    "emptyTitle": "이 기간에 실행이 없습니다",
+    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
+    "steps": {
+      "title": "실행",
+      "calls": "모델 호출: {{n}}",
+      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
+      "tools": "도구: {{n}}",
+      "noTools": "호출한 도구가 없습니다.",
+      "tool": "도구",
+      "toolCalls": "호출",
+      "images": "이미지",
+      "resultChars": "돌려받은 글자 수",
+      "errors": "실패: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "요약",
@@ -24602,7 +24655,7 @@
         "quality": {
           "name": "데이터 품질",
           "how": "납품물마다 목표와 증빙에 비춰 확인해요. 소스 자체의 품질은 소스에서 측정해요.",
-          "facts": "기록된 인시던트 {{incidents}}건"
+          "facts": "운영 인시던트 {{incidents}}건 기록됨"
         },
         "versioning": {
           "name": "데이터 버전 관리",
@@ -24621,8 +24674,8 @@
         },
         "observability": {
           "name": "관측 가능성",
-          "how": "실패했거나 멈췄거나 시작하지 못한 작업은 담당자와 함께 인시던트로 열려요.",
-          "facts": "인시던트 {{incidents}}건, 진행 중 {{open}}건"
+          "how": "실패하거나 멈추거나 시작되지 못한 작업은 담당자에게 운영 인시던트를 엽니다.",
+          "facts": "운영 인시던트 {{incidents}}건, 미해결 {{open}}건"
         },
         "cybersecurity": {
           "name": "사이버 보안",
@@ -27707,9 +27760,12 @@
       "closed": "검토를 끝냈어요."
     },
     "incidents": {
-      "title": "사고 기록",
-      "lead": "AI에서 무엇이 잘못됐는지, 원인, 해결한 것, 재발을 막는 것을 기록해요.",
-      "empty": "기록된 사고가 없어요.",
+      "title": "공식 AI 인시던트 대장",
+      "lead": "거버넌스와 감사를 위해 기록된 인시던트: AI에서 무슨 일이 있었는지, 원인, 조치 내용, 재발 방지 대책.",
+      "empty": "기록된 공식 인시던트가 없습니다.",
+      "emptyWithOperational": "기록된 공식 인시던트가 없습니다. 자동 감지된 운영 인시던트가 아래에 표시됩니다.",
+      "formalSummary": "공식 AI 인시던트 {{formal}}건",
+      "formalSummaryOpen": "공식 AI 인시던트 {{formal}}건, 미해결 {{openFormal}}건",
       "system": "서버가 기록함",
       "links": "연결된 기록 {{links}}건",
       "severity": {
@@ -27737,98 +27793,28 @@
         "fix": "수정",
         "prevention": "재발 방지"
       },
-      "save": "저장"
-    }
-  },
-  "evidence": {
-    "title": "감사용 증거",
-    "lead": "ISO/IEC 42001 감사인이 요구하는 모든 기록을 서명된 파일 하나로.",
-    "from": "시작",
-    "to": "종료",
-    "generate": "패키지 만들기",
-    "invalid": "종료일이 시작일보다 앞섭니다.",
-    "tooLong": "패키지당 최대 {{days}}일입니다.",
-    "integrity": {
-      "title": "기록 무결성",
-      "ok": "검증됨: {{checked}}개 행에서 변경이 없습니다.",
-      "broken": "체인이 {{seq}}번 행에서 끊깁니다."
-    },
-    "controls": {
-      "title": "통제 항목 지도",
-      "lead": "각 통제 항목에 대해 제품이 증명하는 것과 조직에 남는 것."
-    },
-    "support": {
-      "product": "제품이 증명",
-      "shared": "조직과 공유",
-      "organization": "조직의 몫"
-    },
-    "orgDuty": "조직: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "이 대화의 컴퓨터",
-    "online": "온라인",
-    "offline": "오프라인",
-    "worksOn": "{{name}}에서 작업",
-    "linkedBadge": "다른 워크스페이스에서",
-    "linksTitle": "다른 워크스페이스에 있는 내 컴퓨터",
-    "linksHint": "다른 워크스페이스에서 연결한 컴퓨터를 가져오면 이 워크스페이스에서도 상태를 볼 수 있어요.",
-    "linksBring": "여기로 가져오기",
-    "linksRemove": "여기서 빼기",
-    "linksFrom": "{{workspace}}에서",
-    "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
-    "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
-  },
-  "runUsage": {
-    "tab": "실행별",
-    "title": "실행별 사용량",
-    "about": "에이전트의 작업마다 종류별 토큰을 보여줍니다: 새 입력, 출력, 캐시에서 읽음, 캐시에 씀. 사용 한도는 새 입력과 출력만 셉니다.",
-    "sub": "실행: {{runs}} · 토큰: {{tokens}}",
-    "export": "CSV 내보내기",
-    "periodLabel": "기간",
-    "period": {
-      "today": "오늘",
-      "last7": "최근 7일",
-      "month": "이번 달",
-      "lastMonth": "지난달"
-    },
-    "agentLabel": "에이전트",
-    "agentAll": "에이전트: 전체",
-    "groupLabel": "묶는 기준",
-    "group": {
-      "run": "실행",
-      "task": "작업",
-      "agent": "에이전트"
-    },
-    "columns": {
-      "when": "시간",
-      "runs": "실행 수",
-      "input": "새 입력",
-      "output": "출력",
-      "cacheRead": "캐시 읽기",
-      "cacheWrite": "캐시 쓰기",
-      "total": "합계",
-      "cost": "비용"
-    },
-    "place": {
-      "dm": "다이렉트 메시지",
-      "hidden": "볼 수 없는 대화",
-      "noTask": "작업 없음"
-    },
-    "agents": "에이전트: {{n}}",
-    "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
-    "emptyTitle": "이 기간에 실행이 없습니다",
-    "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",
-    "steps": {
-      "title": "실행",
-      "calls": "모델 호출: {{n}}",
-      "noCalls": "토큰이 있는 모델 호출이 없습니다.",
-      "tools": "도구: {{n}}",
-      "noTools": "호출한 도구가 없습니다.",
-      "tool": "도구",
-      "toolCalls": "호출",
-      "images": "이미지",
-      "resultChars": "돌려받은 글자 수",
-      "errors": "실패: {{n}}"
+      "save": "저장",
+      "operational": {
+        "title": "자동 운영 인시던트",
+        "lead": "에이전트 실행과 루틴에서 자동으로 감지된 실패나 멈춤입니다. 데이터 탭에 집계되는 운영 인시던트입니다.",
+        "empty": "감지된 운영 인시던트가 없습니다.",
+        "recentLabel": "최근 {{days}}일",
+        "openLabel": "현재 미해결",
+        "resolvedAt": "{{date}} 해결됨",
+        "retries": "재시도 {{count}}회",
+        "promote": "거버넌스에 기록",
+        "kind": {
+          "failed": "실행 실패",
+          "stalled": "실행 멈춤",
+          "could_not_start": "시작 불가",
+          "routine_failed": "루틴 실패"
+        },
+        "status": {
+          "open": "미해결",
+          "resolved": "해결됨",
+          "muted": "음소거됨"
+        }
+      }
     }
   },
   "agentFallback": {
@@ -27876,5 +27862,43 @@
     "errSystemMode": "단일 사용자 모드 컴퓨터에서는 폴백 슬롯을 사용할 수 없습니다",
     "errDuplicate": "해당 제공자 또는 요금제가 이미 이 에이전트 순서에 있습니다",
     "errLimit": "에이전트당 최대 7개의 예비 제공자만 설정할 수 있습니다"
+  },
+  "evidence": {
+    "title": "감사용 증거",
+    "lead": "ISO/IEC 42001 감사인이 요구하는 모든 기록을 서명된 파일 하나로.",
+    "from": "시작",
+    "to": "종료",
+    "generate": "패키지 만들기",
+    "invalid": "종료일이 시작일보다 앞섭니다.",
+    "tooLong": "패키지당 최대 {{days}}일입니다.",
+    "integrity": {
+      "title": "기록 무결성",
+      "ok": "검증됨: {{checked}}개 행에서 변경이 없습니다.",
+      "broken": "체인이 {{seq}}번 행에서 끊깁니다."
+    },
+    "controls": {
+      "title": "통제 항목 지도",
+      "lead": "각 통제 항목에 대해 제품이 증명하는 것과 조직에 남는 것."
+    },
+    "support": {
+      "product": "제품이 증명",
+      "shared": "조직과 공유",
+      "organization": "조직의 몫"
+    },
+    "orgDuty": "조직: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "이 대화의 컴퓨터",
+    "online": "온라인",
+    "offline": "오프라인",
+    "worksOn": "{{name}}에서 작업",
+    "linkedBadge": "다른 워크스페이스에서",
+    "linksTitle": "다른 워크스페이스에 있는 내 컴퓨터",
+    "linksHint": "다른 워크스페이스에서 연결한 컴퓨터를 가져오면 이 워크스페이스에서도 상태를 볼 수 있어요.",
+    "linksBring": "여기로 가져오기",
+    "linksRemove": "여기서 빼기",
+    "linksFrom": "{{workspace}}에서",
+    "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
+    "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
   }
 }

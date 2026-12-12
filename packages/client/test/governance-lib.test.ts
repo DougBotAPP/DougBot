@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GovernanceAgentLevel, WorkspaceGuardrailsConfig } from "../src/api/types";
+import { operationalStatusGroup } from "../src/lib/ai-governance";
 import {
   activeGuardrailPoliciesCount,
   canOpenGovernance,
@@ -138,5 +139,13 @@ describe("the posture", () => {
     expect(overrideAgentsCount({ agentLevels })).toBe(2);
     expect(neverAskAgentsCount(null)).toBe(0);
     expect(overrideAgentsCount(undefined)).toBe(0);
+  });
+
+  test("operational incident statuses map to open, resolved or muted matching Data Foundation", () => {
+    expect(operationalStatusGroup("reported")).toBe("open");
+    expect(operationalStatusGroup("retried")).toBe("open");
+    expect(operationalStatusGroup("escalated")).toBe("open");
+    expect(operationalStatusGroup("resolved")).toBe("resolved");
+    expect(operationalStatusGroup("muted")).toBe("muted");
   });
 });

@@ -151,6 +151,35 @@ export type AiIncidentSeverity = "low" | "medium" | "high" | "critical";
 export type AiIncidentStatus = "open" | "mitigated" | "closed";
 export type AiIncidentLink = { auditId: string | null; operationId: string | null };
 
+export type OperationalIncidentKind = "failed" | "stalled" | "could_not_start" | "routine_failed";
+export type OperationalIncidentStatus = "reported" | "retried" | "escalated" | "muted" | "resolved";
+
+export type OperationalIncident = {
+  id: string;
+  agentId: string;
+  agentName: string | null;
+  kind: OperationalIncidentKind;
+  errorCode: string | null;
+  summary: string;
+  status: OperationalIncidentStatus;
+  retryCount: number;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type OperationalIncidentsSummary = {
+  recentTotal: number;
+  openCount: number;
+  windowDays: number;
+};
+
+export type AiIncidentsResponse = {
+  incidents: AiIncident[];
+  /** Optional for compatibility with older servers that only return formal AI incidents. */
+  operationalIncidents?: OperationalIncident[];
+  operationalSummary?: OperationalIncidentsSummary;
+};
+
 export type AiIncident = {
   id: string;
   title: string;
@@ -199,7 +228,7 @@ export interface AiGovernanceApi {
   closeReview(orgId: string, reviewId: string): Promise<AccessReviewSummary>;
   decide(orgId: string, itemId: string, decision: AccessReviewDecision): Promise<AccessReviewItem>;
   setCadence(orgId: string, everyMonths: number): Promise<{ everyMonths: number }>;
-  incidents(orgId: string): Promise<{ incidents: AiIncident[] }>;
+  incidents(orgId: string): Promise<AiIncidentsResponse>;
   fileIncident(
     orgId: string,
     input: AiIncidentInput & { title: string; severity: AiIncidentSeverity },

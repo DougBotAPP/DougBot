@@ -20825,6 +20825,59 @@
       "workLocked": "Hanya pengelola ruang kerja ini yang bisa mengubahnya menjadi ruang kerja tim."
     }
   },
+  "runUsage": {
+    "tab": "Per eksekusi",
+    "title": "Penggunaan per eksekusi",
+    "about": "Setiap pekerjaan agen, dengan token per jenis: masukan baru, keluaran, dibaca dari cache, dan ditulis ke cache. Batas penggunaan hanya menghitung masukan baru dan keluaran.",
+    "sub": "Eksekusi: {{runs}} · Token: {{tokens}}",
+    "export": "Ekspor CSV",
+    "periodLabel": "Periode",
+    "period": {
+      "today": "Hari ini",
+      "last7": "7 hari terakhir",
+      "month": "Bulan ini",
+      "lastMonth": "Bulan lalu"
+    },
+    "agentLabel": "Agen",
+    "agentAll": "Agen: semua",
+    "groupLabel": "Kelompokkan menurut",
+    "group": {
+      "run": "Eksekusi",
+      "task": "Tugas",
+      "agent": "Agen"
+    },
+    "columns": {
+      "when": "Kapan",
+      "runs": "Eksekusi",
+      "input": "Masukan baru",
+      "output": "Keluaran",
+      "cacheRead": "Cache dibaca",
+      "cacheWrite": "Cache ditulis",
+      "total": "Total",
+      "cost": "Biaya"
+    },
+    "place": {
+      "dm": "Pesan langsung",
+      "hidden": "Percakapan yang tidak kamu lihat",
+      "noTask": "Tanpa tugas"
+    },
+    "agents": "Agen: {{n}}",
+    "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
+    "emptyTitle": "Tidak ada eksekusi pada periode ini",
+    "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
+    "steps": {
+      "title": "Eksekusi",
+      "calls": "Panggilan model: {{n}}",
+      "noCalls": "Tidak ada panggilan model dengan token.",
+      "tools": "Alat: {{n}}",
+      "noTools": "Tidak ada alat yang dipanggil.",
+      "tool": "Alat",
+      "toolCalls": "Panggilan",
+      "images": "Gambar",
+      "resultChars": "Karakter kembali",
+      "errors": "Gagal: {{n}}"
+    }
+  },
   "peopleUsage": {
     "tabs": {
       "summary": "Ringkasan",
@@ -24711,7 +24764,7 @@
         "quality": {
           "name": "Kualitas data",
           "how": "Setiap hasil diperiksa terhadap tujuan dan buktinya. Kualitas bawaan sebuah sumber diukur di sumbernya.",
-          "facts": "{{incidents}} insiden tercatat"
+          "facts": "{{incidents}} insiden operasional tercatat"
         },
         "versioning": {
           "name": "Versi data",
@@ -24730,8 +24783,8 @@
         },
         "observability": {
           "name": "Observabilitas",
-          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden dengan orang yang bertanggung jawab.",
-          "facts": "{{incidents}} insiden, {{open}} terbuka"
+          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden operasional kepada penanggung jawab.",
+          "facts": "{{incidents}} insiden operasional, {{open}} terbuka"
         },
         "cybersecurity": {
           "name": "Keamanan siber",
@@ -27818,9 +27871,12 @@
       "closed": "Tinjauan ditutup."
     },
     "incidents": {
-      "title": "Daftar insiden",
-      "lead": "Apa yang salah dengan AI, mengapa, apa yang memperbaikinya, dan apa yang mencegahnya terulang.",
-      "empty": "Tidak ada insiden tercatat.",
+      "title": "Daftar insiden AI formal",
+      "lead": "Insiden yang dicatat untuk tata kelola dan audit: apa yang salah dengan AI, mengapa, apa yang memperbaikinya, dan apa yang mencegahnya terulang.",
+      "empty": "Belum ada insiden formal tercatat.",
+      "emptyWithOperational": "Belum ada insiden formal tercatat. Insiden operasional otomatis tercantum di bawah.",
+      "formalSummary": "{{formal}} insiden AI formal",
+      "formalSummaryOpen": "{{formal}} insiden AI formal, {{openFormal}} terbuka",
       "system": "Dicatat oleh server",
       "links": "{{links}} catatan tertaut",
       "severity": {
@@ -27848,98 +27904,28 @@
         "fix": "Perbaikan",
         "prevention": "Pencegahan"
       },
-      "save": "Simpan"
-    }
-  },
-  "evidence": {
-    "title": "Bukti untuk audit",
-    "lead": "Semua catatan yang diminta auditor ISO/IEC 42001, dalam satu berkas bertanda tangan.",
-    "from": "Dari",
-    "to": "Sampai",
-    "generate": "Buat paket",
-    "invalid": "Akhir berada sebelum awal.",
-    "tooLong": "Paling lama {{days}} hari per paket.",
-    "integrity": {
-      "title": "Integritas jejak",
-      "ok": "Terverifikasi: tidak ada perubahan di {{checked}} baris.",
-      "broken": "Rantai putus di baris {{seq}}."
-    },
-    "controls": {
-      "title": "Peta kontrol",
-      "lead": "Apa yang dibuktikan produk untuk tiap kontrol, dan apa yang tetap menjadi tugas organisasi."
-    },
-    "support": {
-      "product": "Dibuktikan produk",
-      "shared": "Dibagi dengan organisasi",
-      "organization": "Milik organisasi"
-    },
-    "orgDuty": "Organisasi: {{duty}}"
-  },
-  "crossMachine": {
-    "channelLabel": "Komputer di percakapan ini",
-    "online": "aktif",
-    "offline": "tidak aktif",
-    "worksOn": "Bekerja di {{name}}",
-    "linkedBadge": "dari ruang kerja lain",
-    "linksTitle": "Komputer Anda di ruang kerja lain",
-    "linksHint": "Bawa komputer yang Anda hubungkan di ruang kerja Anda yang lain, agar ruang kerja ini melihatnya dan kondisinya.",
-    "linksBring": "Bawa ke sini",
-    "linksRemove": "Hapus dari sini",
-    "linksFrom": "Dari {{workspace}}",
-    "linksFailed": "Tidak bisa diubah. Coba lagi.",
-    "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
-  },
-  "runUsage": {
-    "tab": "Per eksekusi",
-    "title": "Penggunaan per eksekusi",
-    "about": "Setiap pekerjaan agen, dengan token per jenis: masukan baru, keluaran, dibaca dari cache, dan ditulis ke cache. Batas penggunaan hanya menghitung masukan baru dan keluaran.",
-    "sub": "Eksekusi: {{runs}} · Token: {{tokens}}",
-    "export": "Ekspor CSV",
-    "periodLabel": "Periode",
-    "period": {
-      "today": "Hari ini",
-      "last7": "7 hari terakhir",
-      "month": "Bulan ini",
-      "lastMonth": "Bulan lalu"
-    },
-    "agentLabel": "Agen",
-    "agentAll": "Agen: semua",
-    "groupLabel": "Kelompokkan menurut",
-    "group": {
-      "run": "Eksekusi",
-      "task": "Tugas",
-      "agent": "Agen"
-    },
-    "columns": {
-      "when": "Kapan",
-      "runs": "Eksekusi",
-      "input": "Masukan baru",
-      "output": "Keluaran",
-      "cacheRead": "Cache dibaca",
-      "cacheWrite": "Cache ditulis",
-      "total": "Total",
-      "cost": "Biaya"
-    },
-    "place": {
-      "dm": "Pesan langsung",
-      "hidden": "Percakapan yang tidak kamu lihat",
-      "noTask": "Tanpa tugas"
-    },
-    "agents": "Agen: {{n}}",
-    "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
-    "emptyTitle": "Tidak ada eksekusi pada periode ini",
-    "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",
-    "steps": {
-      "title": "Eksekusi",
-      "calls": "Panggilan model: {{n}}",
-      "noCalls": "Tidak ada panggilan model dengan token.",
-      "tools": "Alat: {{n}}",
-      "noTools": "Tidak ada alat yang dipanggil.",
-      "tool": "Alat",
-      "toolCalls": "Panggilan",
-      "images": "Gambar",
-      "resultChars": "Karakter kembali",
-      "errors": "Gagal: {{n}}"
+      "save": "Simpan",
+      "operational": {
+        "title": "Insiden operasional otomatis",
+        "lead": "Kegagalan atau kemacetan yang terdeteksi otomatis dalam eksekusi dan rutinitas. Ini adalah insiden operasional yang dihitung di Data.",
+        "empty": "Tidak ada insiden operasional terdeteksi.",
+        "recentLabel": "{{days}} hari terakhir",
+        "openLabel": "Terbuka sekarang",
+        "resolvedAt": "Diselesaikan {{date}}",
+        "retries": "{{count}} percobaan ulang",
+        "promote": "Catat di tata kelola",
+        "kind": {
+          "failed": "Eksekusi gagal",
+          "stalled": "Eksekusi macet",
+          "could_not_start": "Tidak dapat dimulai",
+          "routine_failed": "Rutinitas gagal"
+        },
+        "status": {
+          "open": "Terbuka",
+          "resolved": "Selesai",
+          "muted": "Dibisukan"
+        }
+      }
     }
   },
   "agentFallback": {
@@ -27987,5 +27973,43 @@
     "errSystemMode": "Komputer mode pengguna tunggal tidak bisa menjalankan cadangan",
     "errDuplicate": "Penyedia atau paket itu sudah ada dalam urutan agen ini",
     "errLimit": "Maksimal 7 penyedia cadangan dapat diatur per agen"
+  },
+  "evidence": {
+    "title": "Bukti untuk audit",
+    "lead": "Semua catatan yang diminta auditor ISO/IEC 42001, dalam satu berkas bertanda tangan.",
+    "from": "Dari",
+    "to": "Sampai",
+    "generate": "Buat paket",
+    "invalid": "Akhir berada sebelum awal.",
+    "tooLong": "Paling lama {{days}} hari per paket.",
+    "integrity": {
+      "title": "Integritas jejak",
+      "ok": "Terverifikasi: tidak ada perubahan di {{checked}} baris.",
+      "broken": "Rantai putus di baris {{seq}}."
+    },
+    "controls": {
+      "title": "Peta kontrol",
+      "lead": "Apa yang dibuktikan produk untuk tiap kontrol, dan apa yang tetap menjadi tugas organisasi."
+    },
+    "support": {
+      "product": "Dibuktikan produk",
+      "shared": "Dibagi dengan organisasi",
+      "organization": "Milik organisasi"
+    },
+    "orgDuty": "Organisasi: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Komputer di percakapan ini",
+    "online": "aktif",
+    "offline": "tidak aktif",
+    "worksOn": "Bekerja di {{name}}",
+    "linkedBadge": "dari ruang kerja lain",
+    "linksTitle": "Komputer Anda di ruang kerja lain",
+    "linksHint": "Bawa komputer yang Anda hubungkan di ruang kerja Anda yang lain, agar ruang kerja ini melihatnya dan kondisinya.",
+    "linksBring": "Bawa ke sini",
+    "linksRemove": "Hapus dari sini",
+    "linksFrom": "Dari {{workspace}}",
+    "linksFailed": "Tidak bisa diubah. Coba lagi.",
+    "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
   }
 }

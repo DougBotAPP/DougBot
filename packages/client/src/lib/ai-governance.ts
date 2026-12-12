@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
+import { keys } from "../api/keys";
 import type { AuditRow } from "../api/types";
 import type {
   AccessReviewDecision,
@@ -12,6 +13,7 @@ import type {
   AiIncidentSeverity,
   AiRiskTierShown,
   AiSystemSummary,
+  OperationalIncidentStatus,
 } from "./ai-governance-types";
 
 export type * from "./ai-governance-types";
@@ -64,6 +66,13 @@ export const needsAssessment = (s: Pick<AiSystemSummary, "assessment">): boolean
 
 /** A share 0..1 as a whole percent, or null when there was nothing to decide. */
 export const sharePercent = (share: number | null): number | null => (share === null ? null : Math.round(share * 100));
+
+/** Groups an operational incident's status into the three states shown in Governance › Incidents and counted in Data Foundation. */
+export function operationalStatusGroup(status: OperationalIncidentStatus): "open" | "resolved" | "muted" {
+  if (status === "resolved") return "resolved";
+  if (status === "muted") return "muted";
+  return "open";
+}
 
 /** What is left to decide in a review. */
 export const reviewLeft = (r: Pick<AccessReviewSummary, "items" | "decided">): number =>
@@ -196,7 +205,10 @@ export const useFileAiIncident = (orgId: string) => {
   return useMutation({
     mutationFn: (input: AiIncidentInput & { title: string; severity: AiIncidentSeverity }) =>
       gov(api).fileIncident(orgId, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
+    },
   });
 };
 
@@ -205,7 +217,10 @@ export const useUpdateAiIncident = (orgId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...input }: AiIncidentInput & { id: string }) => gov(api).updateIncident(orgId, id, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
+    },
   });
 };
 

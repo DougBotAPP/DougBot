@@ -24347,7 +24347,7 @@ export const ptBRRest = {
         quality: {
           name: "Qualidade de dados",
           how: "Cada entrega é conferida contra o objetivo e a prova. A qualidade da própria fonte é medida na fonte.",
-          facts: "{{incidents}} incidentes registrados",
+          facts: "{{incidents}} incidentes operacionais registrados",
         },
         versioning: {
           name: "Versionamento de dados",
@@ -24366,8 +24366,8 @@ export const ptBRRest = {
         },
         observability: {
           name: "Observabilidade",
-          how: "Trabalho que falhou, travou ou não começou abre um incidente com a pessoa responsável.",
-          facts: "{{incidents}} incidentes, {{open}} em aberto",
+          how: "Trabalho que falhou, travou ou não começou abre um incidente operacional com a pessoa responsável.",
+          facts: "{{incidents}} incidentes operacionais, {{open}} em aberto",
         },
         cybersecurity: {
           name: "Cibersegurança",
