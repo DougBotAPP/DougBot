@@ -2159,7 +2159,7 @@ html[data-shape="lab"] .channel__header.lab-head {
 .lab-sessions__tab:has(> .lab-sessions__close) {
   padding-right: 8px;
 }
-.lab-sessions__tab:has(> .lab-sessions__select:focus-visible) {
+html:not([data-pointer]) .lab-sessions__tab:has(> .lab-sessions__select:focus-visible) {
   box-shadow: var(--focus-ring);
 }
 /* The tab's words are its button, over the whole pill but the "×": a click on the pill's padding goes to it too. */
@@ -2183,7 +2183,7 @@ html[data-shape="lab"] .channel__header.lab-head {
   margin-right: 0;
   padding-right: 0;
 }
-.lab-sessions__select:focus-visible {
+html:not([data-pointer]) .lab-sessions__select:focus-visible {
   outline: none;
 }
 .lab-sessions__title {
