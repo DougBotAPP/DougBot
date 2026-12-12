@@ -241,6 +241,24 @@ describe("the policies", () => {
     ).toBe("true");
     expect(state.guardrails?.requireApproval.categories).toEqual(["delete"]);
   });
+
+  test("checking Rodar código reveals the granular codeExecScope selector and saves host_and_risky", async () => {
+    const state = withChatPrefs(seedState(), {});
+    await go("settings/governance?tab=policies", state);
+    expect(screen().queryByLabelText("O que pede aprovação")).toBeNull();
+
+    await click(screen().getByRole("checkbox", { name: /^Rodar código/ }));
+    const scope = screen().getByLabelText("O que pede aprovação");
+    expect(scope).toBeTruthy();
+    await click(scope);
+    await click(screen().getByRole("option", { name: /Apenas comandos no sistema, produção ou destrutivos/ }));
+
+    const bar = screen().getByRole("region", { name: "Mudanças não salvas" });
+    await click(within(bar).getByRole("button", { name: "Salvar" }));
+
+    expect(state.guardrails?.requireApproval.categories).toEqual(["code_exec"]);
+    expect(state.guardrails?.requireApproval.codeExecScope).toBe("host_and_risky");
+  });
 });
 
 describe("the approvals", () => {

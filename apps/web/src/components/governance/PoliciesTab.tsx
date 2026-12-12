@@ -1,4 +1,5 @@
 import {
+  type CodeExecApprovalScope,
   type DlpDetectorsConfig,
   type DlpMode,
   type DlpScope,
@@ -13,6 +14,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
+  CODE_EXEC_APPROVAL_SCOPES,
   DLP_DETECTOR_IDS,
   DLP_MODES,
   DLP_SCOPES,
@@ -37,7 +39,7 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
@@ -54,6 +56,7 @@ interface Draft {
   detectors: DlpDetectorsConfig;
   customTerms: string;
   categories: MandatoryApprovalCategory[];
+  codeExecScope: CodeExecApprovalScope;
   tools: string;
   overrideNeverAsk: boolean;
   domainsMode: DomainPolicyMode;
@@ -70,6 +73,7 @@ const draftOf = (c: WorkspaceGuardrailsConfig): Draft => ({
   detectors: { ...c.dlp.detectors },
   customTerms: formatListLines(c.dlp.customTerms),
   categories: [...c.requireApproval.categories],
+  codeExecScope: c.requireApproval.codeExecScope ?? "all",
   tools: formatListLines(c.requireApproval.tools),
   overrideNeverAsk: c.requireApproval.overrideNeverAsk,
   domainsMode: c.domains.mode,
@@ -91,6 +95,7 @@ const patchOf = (d: Draft) =>
     },
     requireApproval: {
       categories: MANDATORY_APPROVAL_CATEGORIES.filter((c) => d.categories.includes(c)),
+      codeExecScope: d.codeExecScope,
       tools: parseListLines(d.tools),
       overrideNeverAsk: d.overrideNeverAsk,
     },
@@ -358,14 +363,33 @@ function MandatoryCard({ draft, set, disabled }: PartProps) {
       <div className="gov-form">
         <div className="gov-checks">
           {MANDATORY_APPROVAL_CATEGORIES.map((c) => (
-            <CheckRow
-              key={c}
-              checked={draft.categories.includes(c)}
-              onChange={(on) => toggle(c, on)}
-              disabled={disabled}
-              label={t(`governance.mandatory.categories.${c}`)}
-              text={t(`governance.mandatory.categoryText.${c}`)}
-            />
+            <Fragment key={c}>
+              <CheckRow
+                checked={draft.categories.includes(c)}
+                onChange={(on) => toggle(c, on)}
+                disabled={disabled}
+                label={t(`governance.mandatory.categories.${c}`)}
+                text={t(`governance.mandatory.categoryText.${c}`)}
+              />
+              {c === "code_exec" && draft.categories.includes("code_exec") && (
+                <div className="gov-check__sub">
+                  <Field
+                    label={t("governance.mandatory.codeExecScope")}
+                    example={t(`governance.mandatory.codeExecScopeText.${draft.codeExecScope}`)}
+                  >
+                    <Select<CodeExecApprovalScope>
+                      value={draft.codeExecScope}
+                      onValueChange={(v) => set("codeExecScope", v)}
+                      disabled={disabled}
+                      options={CODE_EXEC_APPROVAL_SCOPES.map((s) => ({
+                        value: s,
+                        label: t(`governance.mandatory.codeExecScopes.${s}`),
+                      }))}
+                    />
+                  </Field>
+                </div>
+              )}
+            </Fragment>
           ))}
         </div>
         <Field

@@ -25120,6 +25120,15 @@
         "browser_act": "在网站上点击和输入。",
         "financial": "任何花钱的操作。"
       },
+      "codeExecScope": "需要审批的范围",
+      "codeExecScopes": {
+        "all": "任何代码执行",
+        "host_and_risky": "仅系统、生产或破坏性命令（允许安全的沙盒脚本）"
+      },
+      "codeExecScopeText": {
+        "all": "电脑上的每条命令、脚本或文件写入都会打开审批卡片。",
+        "host_and_risky": "智能体文件夹内的本地脚本无需卡片即可运行。管理员、远程、外部、系统和破坏性命令仍会请求审批。"
+      },
       "tools": "特定工具",
       "toolsText": "总是要询问的工具名。每行一个，最多 {{max}} 个。",
       "toolsPlaceholder": "每行一个工具名",

@@ -26435,6 +26435,15 @@
         "browser_act": "Clics et saisie sur des sites web.",
         "financial": "Tout ce qui dépense de l'argent."
       },
+      "codeExecScope": "Ce qui demande une approbation",
+      "codeExecScopes": {
+        "all": "Toute exécution de code",
+        "host_and_risky": "Uniquement les commandes système, de production ou destructives (autoriser les scripts sûrs dans le sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Chaque commande, script ou écriture de fichier sur un ordinateur ouvre une carte d’approbation.",
+        "host_and_risky": "Les scripts locaux dans le dossier de l’agent s’exécutent sans carte. Les commandes administrateur, distantes, externes, système et destructives demandent toujours."
+      },
       "tools": "Outils précis",
       "toolsText": "Noms d'outils qui demandent toujours. Un par ligne, jusqu'à {{max}}.",
       "toolsPlaceholder": "Un nom d'outil par ligne",

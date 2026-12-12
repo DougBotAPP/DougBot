@@ -25051,6 +25051,15 @@
         "browser_act": "Klik dan mengetik di situs web.",
         "financial": "Apa pun yang mengeluarkan uang."
       },
+      "codeExecScope": "Yang meminta persetujuan",
+      "codeExecScopes": {
+        "all": "Setiap eksekusi kode",
+        "host_and_risky": "Hanya perintah sistem, produksi, atau destruktif (izinkan skrip aman di sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Setiap perintah, skrip, atau penulisan berkas di komputer membuka kartu persetujuan.",
+        "host_and_risky": "Skrip lokal di folder agen berjalan tanpa kartu. Perintah admin, jarak jauh, eksternal, sistem, dan destruktif tetap meminta persetujuan."
+      },
       "tools": "Alat tertentu",
       "toolsText": "Nama alat yang selalu bertanya. Satu per baris, sampai {{max}}.",
       "toolsPlaceholder": "Satu nama alat per baris",

@@ -229,6 +229,8 @@ export interface OrgCall {
   /** Agent the call is about, if any (recorded, not billed to its budget). */
   agentId?: string | null;
   runId?: string;
+  /** Whether a human is waiting for this call (defaults to true; background helpers pass false). */
+  personWaiting?: boolean;
   signal?: AbortSignal;
 }
 
@@ -1353,7 +1355,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       await assertCanWork(db, call.orgId);
       await assertUsageCapAllowed(db, call.orgId, {
         agentId: call.agentId ?? null,
-        personWaiting: true,
+        personWaiting: call.personWaiting ?? true,
         now: now(),
         log: deps.log,
       });

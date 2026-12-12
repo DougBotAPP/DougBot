@@ -24639,6 +24639,16 @@ export const ptBRRest = {
         browser_act: "Cliques e digitação em sites.",
         financial: "Tudo que gasta dinheiro.",
       },
+      codeExecScope: "O que pede aprovação",
+      codeExecScopes: {
+        all: "Qualquer execução de código",
+        host_and_risky: "Apenas comandos no sistema, produção ou destrutivos (liberar scripts seguros no sandbox)",
+      },
+      codeExecScopeText: {
+        all: "Todo comando, script ou escrita de arquivo no computador abre um cartão de aprovação.",
+        host_and_risky:
+          "Scripts locais na pasta do agente rodam sem cartão. Comandos de administrador, remotos, externos, de sistema e destrutivos continuam pedindo aprovação.",
+      },
       tools: "Ferramentas específicas",
       toolsText: "Nomes de ferramentas que sempre perguntam. Um por linha, até {{max}}.",
       toolsPlaceholder: "Um nome de ferramenta por linha",

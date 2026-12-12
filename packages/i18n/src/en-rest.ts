@@ -24860,6 +24860,16 @@ export const enRest = {
         browser_act: "Clicks and typing on websites.",
         financial: "Anything that spends money.",
       },
+      codeExecScope: "What asks for approval",
+      codeExecScopes: {
+        all: "Any code execution",
+        host_and_risky: "Only system, production or destructive commands (allow safe sandbox scripts)",
+      },
+      codeExecScopeText: {
+        all: "Every command, script or file write on a computer opens an approval card.",
+        host_and_risky:
+          "Local scripts inside the agent's folder run without a card. Admin, remote, external, system and destructive commands still ask.",
+      },
       tools: "Specific tools",
       toolsText: "Tool names that always ask. One per line, up to {{max}}.",
       toolsPlaceholder: "One tool name per line",

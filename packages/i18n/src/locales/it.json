@@ -26446,6 +26446,15 @@
         "browser_act": "Clic e digitazione sui siti web.",
         "financial": "Tutto ciò che spende denaro."
       },
+      "codeExecScope": "Cosa richiede approvazione",
+      "codeExecScopes": {
+        "all": "Qualsiasi esecuzione di codice",
+        "host_and_risky": "Solo comandi di sistema, produzione o distruttivi (consenti script sicuri nella sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Ogni comando, script o scrittura di file su un computer apre una scheda di approvazione.",
+        "host_and_risky": "Gli script locali nella cartella dell’agente girano senza scheda. I comandi di amministrazione, remoti, esterni, di sistema e distruttivi chiedono comunque approvazione."
+      },
       "tools": "Strumenti specifici",
       "toolsText": "Nomi di strumenti che chiedono sempre. Uno per riga, fino a {{max}}.",
       "toolsPlaceholder": "Un nome di strumento per riga",
