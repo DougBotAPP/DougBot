@@ -171,6 +171,7 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     const dots = document.querySelectorAll<HTMLElement>(".calm-typing");
     expect(dots).toHaveLength(1);
     const pill = dots[0] as HTMLElement;
+    expect(pill.querySelector(".ac-visually-hidden")?.getAttribute("role")).toBe("status");
     expect(pill.querySelectorAll(".calm-typing__dots > span")).toHaveLength(3);
     expect(pill.querySelector('[role="status"]')?.textContent).toBe("Filmes de referência");
     // What it is on (ADR 0121 addendum 2026-12-11): the task, its clock, #97 and Parar.

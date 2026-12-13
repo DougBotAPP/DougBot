@@ -646,6 +646,7 @@ const PLAIN_LINE = new Set([
   "mail.preset",
   "mail.window_days",
   // Worded in `apps/web/src/components/marketplace/words.ts`.
+  "marketplace.item_gone",
   "marketplace.not_installed",
   "marketplace.share_gone",
   // An item's page says it is gone in its own words (`PublicMarketplaceItemPage`).
@@ -782,6 +783,32 @@ const PLAIN_LINE = new Set([
   "whatsapp.group_manage",
   "whatsapp.group_sender",
   "whatsapp.not_group",
+  // The merge's two sides: the branch's server still refuses with these, and the main's new routes keep their plain
+  // line too. The conflict at the top of this set had kept only one side.
+  "account.invalid_policy",
+  "account.signed_out",
+  "agent.invalid",
+  "brain.invalid_chain",
+  "brain.no_computer",
+  "design_edit.closed",
+  "design_edit.invalid",
+  "design_edit.no_page",
+  "design_edit.none",
+  "design_edit.refused",
+  "design_edit.too_many",
+  "pipeline.agent_required",
+  "pipeline.busy",
+  "pipeline.card_required",
+  "pipeline.client_required",
+  "pipeline.conflict",
+  "pipeline.files_required",
+  "pipeline.items_required",
+  "pipeline.list_taken",
+  "pipeline.not_applicable",
+  "pipeline.state_save_failed",
+  "video_review.design_check",
+  "whatsapp.contact_taken",
+  "workspace_limit",
 ]);
 
 /** Every code the server refuses with: `new XError(message, "code")`. */
