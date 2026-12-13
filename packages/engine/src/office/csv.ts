@@ -22,7 +22,8 @@ export function decodeText(bytes: Uint8Array): string {
 /** The separator a file uses: the one that splits its first lines into the same, largest number of fields. */
 export function guessSeparator(text: string, name = ""): string {
   if (/\.tsv$/i.test(name)) return "\t";
-  const sample = text.slice(0, 16_384);
+  // Skip leading blank lines only for detection so the imported rows keep their positions.
+  const sample = text.slice(0, 16_384).replace(/^[\r\n]+/, "");
   let best = ",";
   let bestScore = -1;
   for (const sep of [",", ";", "\t", "|"]) {
