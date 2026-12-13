@@ -62,6 +62,7 @@ Components
 26. A link that only shows one dialog opens it in place. It never navigates away.
 27. Calendar events follow Google Calendar's look, with no curved accent border.
 28. A long-running screen always has a way out (stop or back). A failure says what happened and offers a retry.
+28a. A state that stops the agents (an account that signed out) carries its fix where it shows, in one click: "Reconectar" on the account's row opens the provider's sign-in from the click itself, never a fold, a menu and a step first. `apps/web/test/ai-accounts.test.tsx` holds it.
 29. Motion is smooth. Nothing pops in, not a new card, not an opened thread.
 29b. A list never removes a row above what the person reads while it glides. A conversation's mounted window only grows
     as rows arrive at its end (the reply, the agent's quick line, a notice) and gives the extra rows back at rest, 350 ms

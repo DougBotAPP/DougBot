@@ -34,7 +34,7 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AccountActions } from "@/components/ai/AiAccounts";
+import { AccountActions, ReconnectButton } from "@/components/ai/AiAccounts";
 import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -89,6 +89,9 @@ export function AccountHead({ account, extra }: { account: PlanAccountInfo; extr
           )}
         </span>
       </span>
+      {account.mine && account.accountId && account.signedOut && (
+        <ReconnectButton className="ac-mediarow__end" machineId={account.machineId} accountId={account.accountId} />
+      )}
       <span className="ac-mediarow__body plan-acct__sub">
         {[brandOf(account), whose, extra].filter(Boolean).join(" · ")}
       </span>
@@ -370,6 +373,10 @@ function AccountRow({
           </span>
         )}
       </button>
+      {/* Signed out: the way back in stands under the name, never only inside the fold (a click away from sight). */}
+      {account.mine && account.accountId && account.signedOut && (
+        <ReconnectButton className="plan-row__again" machineId={account.machineId} accountId={account.accountId} />
+      )}
       <div
         id={body}
         className="plan-row__fold"
@@ -421,7 +428,11 @@ function AccountRow({
                 <WhoUses accountId={account.accountId} account={account} />
               )}
               {account.mine && account.accountId && (
-                <AccountActions machineId={account.machineId} accountId={account.accountId} />
+                <AccountActions
+                  machineId={account.machineId}
+                  accountId={account.accountId}
+                  reconnectShown={Boolean(account.signedOut)}
+                />
               )}
             </>
           )}

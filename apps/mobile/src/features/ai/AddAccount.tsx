@@ -77,6 +77,11 @@ export interface AddAccountProps {
    * is offline keeps it meanwhile, so the same sign-in goes on once it's back.
    */
   onSigningIn?: (on: boolean) => void;
+  /**
+   * Opened by "Reconectar" on a signed-out account: the sign-in starts at once and its page opens, with no step to
+   * press first. A key's account has no page to start: its step stays.
+   */
+  startNow?: boolean;
 }
 
 export function AddAccount(props: AddAccountProps) {
@@ -131,6 +136,8 @@ export function AddAccount(props: AddAccountProps) {
       <AddAccountFlow
         key={`${attempt}:${chosen}`}
         {...props}
+        // Only the first sign-in starts by itself: "Tentar de novo" waits for its own tap.
+        startNow={attempt === 0 && props.startNow === true}
         {...(reuse && chosen === "again" ? { again: reuse.id, email: reuse.email } : {})}
         onRetry={() => setAttempt((n) => n + 1)}
       />
@@ -151,6 +158,7 @@ function AddAccountFlow({
   onAdded,
   onUse,
   onSigningIn,
+  startNow = false,
   onRetry,
 }: AddAccountProps & { onRetry: () => void }) {
   const { t } = useTranslation();
@@ -393,6 +401,14 @@ function AddAccountFlow({
     const l = await begin();
     if (l) openLink(l.url);
   };
+  // "Reconectar": once, as soon as the computer can start it (also under React's double effects).
+  const startedNow = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it can start
+  useEffect(() => {
+    if (!startNow || startedNow.current || plan || !ready) return;
+    startedNow.current = true;
+    void start();
+  }, [startNow, plan, ready]);
   const openAgain = (url: string) => (
     <OpenPage href={url} label={t("agentPage.work.brain.add.openAgain")} onOpened={() => setOpened(true)} />
   );

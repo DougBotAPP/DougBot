@@ -1697,6 +1697,7 @@
       "identityUnknown": "account non identificato",
       "rename": "Rinomina",
       "signInAgain": "Accedi di nuovo",
+      "reconnect": "Riconnetti",
       "newKey": "Sostituisci la chiave",
       "recheck": "Controlla di nuovo",
       "rechecked": "Nuovo controllo di {{label}} in corso.",
