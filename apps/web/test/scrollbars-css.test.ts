@@ -102,8 +102,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   // DougBot's own: a rich answer's pictures (docs/adr/doug-0054-rich-answers.md), the companies' page, the client
   // portal's tabs, legend and table, a design review's strip and a live block's slides.
   ".ac-answer-images": "strip",
-  ".cl-crew__view": "strip",
-  ".cl-strip": "strip",
   "section.plan-legend": "strip",
   ".portal .plan-legend": "strip",
   ".portal-tabs": "strip",

@@ -16,6 +16,24 @@ export const COMPRESSED = /\.(?:js|mjs|css|html|svg|json|txt|xml|webmanifest)$/;
 /** Under this a compressed copy saves less than its headers cost. */
 export const MIN_BYTES = 1024;
 
+export async function compressFile(file: string) {
+  const bytes = await readFile(file);
+  if (bytes.length < MIN_BYTES) return;
+  const [zst, br, gzipped] = await Promise.all([
+    zstd(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_BUILD_LEVEL } }),
+    brotli(bytes, {
+      params: {
+        [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+        [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+      },
+    }),
+    gz(bytes, { level: constants.Z_BEST_COMPRESSION }),
+  ]);
+  if (zst.length < bytes.length) await writeFile(`${file}.zst`, zst);
+  if (br.length < bytes.length) await writeFile(`${file}.br`, br);
+  if (gzipped.length < bytes.length) await writeFile(`${file}.gz`, gzipped);
+}
+
 async function filesUnder(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   const nested = await Promise.all(
@@ -44,21 +62,7 @@ export function precompress(): Plugin {
         while (nextIndex < files.length) {
           const file = files[nextIndex++];
           if (!file) break;
-          const bytes = await readFile(file);
-          if (bytes.length < MIN_BYTES) continue;
-          const [zst, br, gzipped] = await Promise.all([
-            zstd(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_BUILD_LEVEL } }),
-            brotli(bytes, {
-              params: {
-                [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
-                [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
-              },
-            }),
-            gz(bytes, { level: constants.Z_BEST_COMPRESSION }),
-          ]);
-          if (zst.length < bytes.length) await writeFile(`${file}.zst`, zst);
-          if (br.length < bytes.length) await writeFile(`${file}.br`, br);
-          if (gzipped.length < bytes.length) await writeFile(`${file}.gz`, gzipped);
+          await compressFile(file);
         }
       };
       const workers = Math.min(PRECOMPRESS_CONCURRENCY, files.length);

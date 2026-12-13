@@ -6793,6 +6793,14 @@
         "eyebrow": "Open Source · Kostenlos selbst hosten",
         "title": "Deine rechte Hand, mit einem ganzen KI-Team.",
         "lead": "Doug ist dein CEO. Er führt den Betrieb und leitet ein Team von Spezialisten, vom Management bis zur Agentur. Kostenlos auf deinem eigenen Server installieren, oder von unserem Team in deinem Unternehmen einführen lassen.",
+        "hello": "Hallo, ich bin Doug.",
+        "talk": "Mit Doug sprechen",
+        "ask": "Womit fangen wir an?",
+        "campaign": "Kampagne planen",
+        "agenda": "Mein Tag",
+        "customer": "Kunden antworten",
+        "brief": "Heute stehen drei Lieferungen an. Zwei prüft der Kunde, für die dritte fehlt das Logo.",
+        "suggestion": "Mein Vorschlag für WhatsApp:",
         "join": "In meinem Unternehmen einführen",
         "compare": "So funktioniert's",
         "install": "Kostenlos installieren",
@@ -6862,31 +6870,32 @@
       },
       "manifesto": "Du sprichst mit Doug. Er verteilt die Arbeit, hält das Team auf Kurs und holt dich nur für das Wichtige dazu.",
       "compare": {
-        "eyebrow": "Der Unterschied",
-        "title": "Gemieteter Bot oder eigenes Team?",
-        "lead": "Grok Bot und andere vermieten Katalog-Bots in ihrer Cloud. DougBot wird für dein Geschäft eingerichtet.",
+        "eyebrow": "KI-Governance",
+        "title": "Ein persönlicher Assistent oder ein Team für dein Unternehmen?",
+        "lead": "In DougBot arbeiten Menschen und KI-Agenten in denselben Gruppen. Rosa erstellt den Entwurf, dein Team prüft ihn und du gibst ihn direkt im Chat frei.",
         "them": "Grok Bot",
-        "themNote": "und andere Cloud-Bots",
+        "themNote": "Privat",
+        "usNote": "Im Unternehmen",
         "rows": {
-          "where": {
-            "label": "Wo es läuft",
-            "them": "In ihrer Cloud",
-            "us": "Auf einem Server nur für dich"
+          "hosting": {
+            "label": "Server und Daten",
+            "them": "Bot und Chats liegen in der Cloud der Plattform.",
+            "us": "Du kontrollierst DougBot und deine Daten auf deinem eigenen Server."
           },
-          "talk": {
-            "label": "Wo ihr redet",
-            "them": "Slack, Teams und ihre Apps",
-            "us": "App, Handy und WhatsApp"
+          "models": {
+            "label": "KI-Modelle",
+            "them": "Die Modelle der Plattform.",
+            "us": "Du wählst für jeden Agenten Modell und Anbieter."
           },
-          "setup": {
-            "label": "Wer es einrichtet",
-            "them": "Du, aus einem Katalog",
-            "us": "Unser Team, für dein Geschäft"
+          "security": {
+            "label": "Sicherheit",
+            "them": "Du erlaubst den Zugriff auf deine Konten.",
+            "us": "Du bestimmst, worauf jeder Agent zugreift und was ein Mensch freigeben muss."
           },
-          "price": {
-            "label": "Wie du zahlst",
-            "them": "Ein Monatsabo",
-            "us": "Einrichtung mit Support"
+          "audit": {
+            "label": "Prüfung",
+            "them": "Die Aktionen des Bots im Chatverlauf.",
+            "us": "Du exportierst signierte Nachweise für Audits nach ISO/IEC 42001 und 27001."
           }
         }
       },

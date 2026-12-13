@@ -6850,6 +6850,14 @@
         "eyebrow": "Opensource · Gratis zelf hosten",
         "title": "Je rechterhand, met een heel AI-team.",
         "lead": "Doug is je CEO. Hij runt de operatie en leidt een team van specialisten, van management tot bureau. Installeer het gratis op je eigen server, of laat ons team het in je bedrijf implementeren.",
+        "hello": "Hoi, ik ben Doug.",
+        "talk": "Praat met Doug",
+        "ask": "Waar beginnen we?",
+        "campaign": "Campagne maken",
+        "agenda": "Mijn dag",
+        "customer": "Klant antwoorden",
+        "brief": "Vandaag zijn er drie leveringen. Twee liggen bij de klant en voor de derde ontbreekt het logo.",
+        "suggestion": "Mijn voorstel voor WhatsApp:",
         "join": "Implementeren in mijn bedrijf",
         "compare": "Bekijk hoe het werkt",
         "install": "Gratis installeren",
@@ -6919,31 +6927,32 @@
       },
       "manifesto": "Jij praat met Doug. Hij verdeelt het werk, houdt het team scherp en roept je alleen voor wat telt.",
       "compare": {
-        "eyebrow": "Het verschil",
-        "title": "Een gehuurde bot, of een eigen team?",
-        "lead": "Grok Bot en anderen verhuren catalogusbots in hun cloud. DougBot wordt ingericht voor jouw bedrijf.",
+        "eyebrow": "AI-governance",
+        "title": "Een persoonlijke assistent of een team voor je bedrijf?",
+        "lead": "In DougBot werken mensen en AI-agenten in dezelfde groepen. Rosa maakt het ontwerp, je team kijkt het na en jij keurt het meteen goed in de chat.",
         "them": "Grok Bot",
-        "themNote": "en andere cloudbots",
+        "themNote": "Persoonlijk",
+        "usNote": "Zakelijk",
         "rows": {
-          "where": {
-            "label": "Waar het draait",
-            "them": "In hun cloud",
-            "us": "Op een server die alleen van jou is"
+          "hosting": {
+            "label": "Server en data",
+            "them": "Je bot en gesprekken staan in de cloud van het platform.",
+            "us": "Je beheert DougBot en je gegevens op je eigen server."
           },
-          "talk": {
-            "label": "Waar je praat",
-            "them": "Slack, Teams en hun apps",
-            "us": "App, telefoon en WhatsApp"
+          "models": {
+            "label": "AI-modellen",
+            "them": "De modellen die het platform aanbiedt.",
+            "us": "Je kiest per agent het model en de aanbieder."
           },
-          "setup": {
-            "label": "Wie het inricht",
-            "them": "Jij, uit een catalogus",
-            "us": "Ons team, voor jouw bedrijf"
+          "security": {
+            "label": "Beveiliging",
+            "them": "Je geeft toegang tot je accounts.",
+            "us": "Je bepaalt per agent wie of wat hij kan bereiken en wanneer een mens moet goedkeuren."
           },
-          "price": {
-            "label": "Hoe je betaalt",
-            "them": "Een maandabonnement",
-            "us": "Een implementatie met support"
+          "audit": {
+            "label": "Controle",
+            "them": "De acties van de bot in het chatverloop.",
+            "us": "Je exporteert ondertekende bewijsstukken voor audits volgens ISO/IEC 42001 en 27001."
           }
         }
       },

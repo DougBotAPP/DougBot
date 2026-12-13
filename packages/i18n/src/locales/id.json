@@ -6550,6 +6550,14 @@
         "eyebrow": "Sumber terbuka · Hosting sendiri gratis",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
         "lead": "Doug adalah CEO-mu. Ia menjalankan operasi dan memimpin tim spesialis, dari manajemen sampai agensi. Instal gratis di server milikmu sendiri, atau biarkan tim kami mengimplementasikannya di perusahaanmu.",
+        "hello": "Hai, aku Doug.",
+        "talk": "Bicara dengan Doug",
+        "ask": "Mulai dari mana?",
+        "campaign": "Buat kampanye",
+        "agenda": "Agenda hari ini",
+        "customer": "Balas pelanggan",
+        "brief": "Ada tiga pengiriman hari ini. Dua sedang ditinjau klien dan satu masih menunggu logo.",
+        "suggestion": "Saran balasan WhatsApp dariku:",
         "join": "Implementasikan di perusahaanku",
         "compare": "Lihat cara kerjanya",
         "install": "Instal gratis",
@@ -6619,31 +6627,32 @@
       },
       "manifesto": "Kamu cukup bicara dengan Doug. Ia membagi pekerjaan, menjaga tim tetap jalan dan hanya memanggilmu untuk hal penting.",
       "compare": {
-        "eyebrow": "Bedanya",
-        "title": "Bot sewaan, atau tim sendiri?",
-        "lead": "Grok Bot dan lainnya menyewakan bot katalog di cloud mereka. DougBot disiapkan untuk bisnismu.",
+        "eyebrow": "Tata kelola AI",
+        "title": "Asisten pribadi atau tim untuk bisnismu?",
+        "lead": "Di DougBot, manusia dan agen AI bekerja di grup yang sama. Rosa membuat desain, timmu meninjaunya, dan kamu bisa langsung menyetujuinya di sana.",
         "them": "Grok Bot",
-        "themNote": "dan bot cloud lainnya",
+        "themNote": "Untuk pribadi",
+        "usNote": "Untuk perusahaan",
         "rows": {
-          "where": {
-            "label": "Tempat berjalan",
-            "them": "Di cloud mereka",
-            "us": "Di server khusus milikmu"
+          "hosting": {
+            "label": "Server dan data",
+            "them": "Bot dan percakapan disimpan di cloud milik platform.",
+            "us": "Kamu mengelola DougBot dan data di servermu sendiri."
           },
-          "talk": {
-            "label": "Tempat ngobrol",
-            "them": "Slack, Teams dan aplikasi mereka",
-            "us": "Aplikasi, ponsel dan WhatsApp"
+          "models": {
+            "label": "Model AI",
+            "them": "Model yang tersedia di platform.",
+            "us": "Kamu memilih model dan penyedia untuk setiap agen."
           },
-          "setup": {
-            "label": "Siapa yang menyiapkan",
-            "them": "Kamu, dari katalog",
-            "us": "Tim kami, untuk bisnismu"
+          "security": {
+            "label": "Keamanan",
+            "them": "Kamu memberi akses ke akunmu.",
+            "us": "Kamu mengatur akses tiap agen dan menentukan tindakan yang perlu persetujuan manusia."
           },
-          "price": {
-            "label": "Cara bayar",
-            "them": "Paket bulanan",
-            "us": "Implementasi dengan dukungan"
+          "audit": {
+            "label": "Audit",
+            "them": "Riwayat tindakan bot di obrolan.",
+            "us": "Kamu bisa mengekspor bukti bertanda tangan digital untuk audit ISO/IEC 42001 dan 27001."
           }
         }
       },

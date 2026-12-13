@@ -6766,6 +6766,14 @@
         "eyebrow": "Açık kaynak · Kendi sunucunda ücretsiz",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
         "lead": "Doug senin CEO'n. Operasyonu yürütür ve yönetimden ajansa bir uzman ekibini yönetir. Kendi sunucuna ücretsiz kur ya da ekibimiz şirketinde devreye alsın.",
+        "hello": "Merhaba, ben Doug.",
+        "talk": "Doug ile konuş",
+        "ask": "Nereden başlayalım?",
+        "campaign": "Kampanya oluştur",
+        "agenda": "Günümü göster",
+        "customer": "Müşteriye yanıt ver",
+        "brief": "Bugün üç teslimat var. Müşteri ikisini inceliyor, üçüncüsü için logo bekliyoruz.",
+        "suggestion": "WhatsApp için önerim:",
         "join": "Şirketimde kurulum istiyorum",
         "compare": "Nasıl çalıştığını gör",
         "install": "Ücretsiz kur",
@@ -6835,31 +6843,32 @@
       },
       "manifesto": "Sen Doug’la konuşursun. O işi dağıtır, ekibi takipte tutar ve seni yalnızca önemli şeyler için çağırır.",
       "compare": {
-        "eyebrow": "Fark",
-        "title": "Kiralık bir bot mu, kendi ekibin mi?",
-        "lead": "Grok Bot ve diğerleri kendi bulutlarında katalog botları kiralar. DougBot senin işine göre kurulur.",
+        "eyebrow": "Yapay zekâ yönetişimi",
+        "title": "Kişisel asistan mı, şirketin için bir ekip mi?",
+        "lead": "DougBot’ta insanlar ve yapay zekâ ajanları aynı gruplarda çalışır. Rosa tasarımı hazırlar, ekibin inceler, sen de aynı sohbette onaylarsın.",
         "them": "Grok Bot",
-        "themNote": "ve diğer bulut botları",
+        "themNote": "Kişisel kullanım",
+        "usNote": "Kurumsal kullanım",
         "rows": {
-          "where": {
-            "label": "Nerede çalışır",
-            "them": "Onların bulutunda",
-            "us": "Yalnızca sana ait bir sunucuda"
+          "hosting": {
+            "label": "Sunucu ve veriler",
+            "them": "Bot ve sohbetler platformun bulutunda tutulur.",
+            "us": "Kendi sunucunda DougBot ve verilerin senin kontrolünde."
           },
-          "talk": {
-            "label": "Nerede konuşursunuz",
-            "them": "Slack, Teams ve kendi uygulamaları",
-            "us": "Uygulama, telefon ve WhatsApp"
+          "models": {
+            "label": "Yapay zekâ modelleri",
+            "them": "Platformun sunduğu modeller.",
+            "us": "Her ajan için modeli ve sağlayıcıyı sen seçersin."
           },
-          "setup": {
-            "label": "Kim kurar",
-            "them": "Sen, bir katalogdan",
-            "us": "Ekibimiz, senin işine göre"
+          "security": {
+            "label": "Güvenlik",
+            "them": "Hesaplarına erişim izni verirsin.",
+            "us": "Her ajanın nelere erişebileceğini ve hangi işlemlerin insan onayı gerektirdiğini belirlersin."
           },
-          "price": {
-            "label": "Nasıl ödersin",
-            "them": "Aylık bir plan",
-            "us": "Destekli kurulum"
+          "audit": {
+            "label": "Denetim",
+            "them": "Sohbette botun işlem geçmişi.",
+            "us": "ISO/IEC 42001 ve 27001 denetimleri için imzalı kanıtları dışa aktarabilirsin."
           }
         }
       },
