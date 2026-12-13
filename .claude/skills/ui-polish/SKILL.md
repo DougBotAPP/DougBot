@@ -57,10 +57,12 @@ Text
 Components
 23. On phones, a card's lone primary button is full width (at least 90% of the card).
 24. Bulk actions (Aprovar tudo, Agora não para todos) are compact and aligned, never tall floating buttons.
+24a. A button always shows its plate: an event pill's action ("Trocar" under "Respondi com…") is the secondary button's glass, never bare bold words. `apps/web/test/vidro-rules.test.ts` holds it.
 25. Cards inside a message share one width and stand apart from the row's hover in both themes. A group of one shows the item itself, not "Used 1 tool".
 26. A link that only shows one dialog opens it in place. It never navigates away.
 27. Calendar events follow Google Calendar's look, with no curved accent border.
 28. A long-running screen always has a way out (stop or back). A failure says what happened and offers a retry.
+28a. A state that stops the agents (an account that signed out) carries its fix where it shows, in one click: "Reconectar" on the account's row opens the provider's sign-in from the click itself, never a fold, a menu and a step first. `apps/web/test/ai-accounts.test.tsx` holds it.
 29. Motion is smooth. Nothing pops in, not a new card, not an opened thread.
 29b. A list never removes a row above what the person reads while it glides. A conversation's mounted window only grows
     as rows arrive at its end (the reply, the agent's quick line, a notice) and gives the extra rows back at rest, 350 ms

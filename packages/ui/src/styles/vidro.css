@@ -6224,6 +6224,18 @@ html[data-theme] .ac-menu .ac-mo__item,
 [data-theme] .setup-cl {
   border-radius: 16px;
 }
+/* An event pill's action is a button the eye can find: the secondary button's glass plate under its words, never bare
+   bold words floating under the sentence ("Trocar" under "Respondi com…"). A primary action keeps its tint, and the
+   compact look's actions stay words in the line (looks.css, stronger). */
+[data-theme] .ac-eventpill__action:where(:not(.ac-eventpill__action--primary)) {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .ac-eventpill__action:where(:not(.ac-eventpill__action--primary)):hover:not(:disabled) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 6%, transparent), color-mix(in srgb, var(--ink) 6%, transparent)),
+    var(--vd-pill);
+}
 [data-theme] .noai-banner {
   padding: 12px;
   border-radius: 28px;

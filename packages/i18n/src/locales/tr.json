@@ -1630,6 +1630,7 @@
       "identityUnknown": "hesap belirlenemedi",
       "rename": "Yeniden adlandır",
       "signInAgain": "Yeniden giriş yap",
+      "reconnect": "Yeniden bağlan",
       "newKey": "Anahtarı değiştir",
       "recheck": "Tekrar kontrol et",
       "rechecked": "{{label}} tekrar kontrol ediliyor.",
