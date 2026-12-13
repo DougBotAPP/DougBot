@@ -1723,7 +1723,7 @@ function ChannelView({
       );
       const passed = supersededBrainNotices(list);
       return buildTimeline(
-        list.filter((m) => !passed.has(m.id)),
+        list.filter((m) => !passed.has(m.id) && !silentWorkAnchor(org, m)),
         [],
         [],
       );
@@ -6558,8 +6558,14 @@ const TimelineRow = memo(function TimelineRow({
   const said = reminderBody(listedText(stopped.body, m.meta), m.meta);
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended).
   // A review's decision: its body is the agent's instructions, shown whole only in the technical style.
+  // Calm chat (ADR doug-0046 addendum 2026-12-04): who it asked on the way is its own business.
+  const calm = calmChat(org);
   const decided = simple ? reviewDecisionOf(m.body, m.meta) : null;
-  const words = decided ? decided.said : m.longWork ? workAnchorBody(t, said, m.meta, m.longWork) : said;
+  const words = decided
+    ? decided.said
+    : m.longWork || m.meta?.bodyCode === "work_auto_moved"
+      ? workAnchorBody(t, said, m.meta, m.longWork, { calm })
+      : said;
   // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
   // included (docs/adr/doug-0054-rich-answers.md).
   const body = m.author.type === "agent" ? withoutStrayDirectives(words) : words;
@@ -6707,8 +6713,6 @@ const TimelineRow = memo(function TimelineRow({
     !live,
     reached,
   );
-  // Calm chat (ADR doug-0046 addendum 2026-12-04): who it asked on the way is its own business.
-  const calm = calmChat(org);
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
     !calm && m.author.type === "agent" && m.author.id && paired.length > 0 ? (

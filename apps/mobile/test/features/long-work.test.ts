@@ -12,7 +12,7 @@ import {
   workStatusText,
   workWaitsOnPerson,
 } from "@dougbot/client/lib/long-work";
-import { serverBody } from "@dougbot/client/lib/message-body";
+import { previewBody, serverBody } from "@dougbot/client/lib/message-body";
 import { workingNow } from "@dougbot/client/lib/working";
 import { translator } from "./fixtures";
 
@@ -290,6 +290,21 @@ describe("a finished work's anchor (ADR 0121, owner decisions)", () => {
     expect(workLine(t, work({ status: "done", state: null, finishedAt: ago(-26) }), ctx).text).toBe(
       "Terminou em 38 min",
     );
+  });
+
+  test("calm chat shows clean anchor words for a mute auto-moved work while active, never when silent or over", async () => {
+    const t = await translator("pt-BR");
+    const over = "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.";
+    const auto = { bodyCode: "work_auto_moved", bodyParams: { minutes: "10" } };
+    const silent = { ...auto, longWork: { id: "w1", auto: true, silent: true } };
+    expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work(), { calm: true })).toBe(over);
+    expect(workAnchorBody(t, serverBody(t, "x", auto), auto, null, { calm: true })).toBe(over);
+    expect(workAnchorBody(t, serverBody(t, "x", auto), silent, work(), { calm: true })).toBe("");
+    for (const status of ["done", "failed", "canceled"] as const) {
+      expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work({ status, state: null }), { calm: true })).toBe("");
+    }
+    expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work(), { calm: false })).toBe("");
+    expect(previewBody(t, serverBody(t, "x", auto), auto)).toBe(over);
   });
 
   test("Continuar only under the end of a work its AI provider failed, until it was continued", () => {

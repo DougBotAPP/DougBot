@@ -881,7 +881,10 @@ function Chat({
               },
             ]
           : [];
-      return withRelays([...head, ...buildRows(replies, (m) => superseded.has(m.id) || folded(m))]);
+      return withRelays([
+        ...head,
+        ...buildRows(replies, (m) => superseded.has(m.id) || folded(m) || silentWorkAnchor(org, m)),
+      ]);
     }
     // A thread's replies live in the thread; the channel shows its link. A background work's own anchor with nothing
     // left to say (`silentWorkAnchor`) is not a row, unless its thread's link hangs from it.

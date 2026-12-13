@@ -195,3 +195,10 @@ the pill: on the left, on the darker ground, the AIs as a grid of 40 px plates f
 "+" to connect one, then the account it thinks with and its use, and "Vale a partir da próxima resposta."; on the
 right the chosen AI's name with its logo, the search and its models by account, the effort on the chosen one's plate.
 Below 560 px the two columns stack.
+
+## Adendo (2026-12-10): auto-moved long work in calm chat
+
+When the safety net moves a long-running run to background work (`work_auto_moved`), `workAnchorBody` used to clear the text while `calmWorkLine` cleared the status line, leaving an empty avatar row in calm chat even as the sidebar still previewed `"Isso vai levar um tempo..."`.
+
+- **Silent when the run already spoke (`meta.longWork.silent`).** If the run already posted spoken words in the conversation (`quick_ack`, `say_now`, or an earlier spoken reply — not bare approval/secret/question cards or `mediaAfter` stickers), `moveToBackground` marks `meta.longWork.silent = true` and publishes without `channel.activity`. It is excluded from DM/channel `lastMessage` previews, unread counts, thread counts/previews, notifications, and WhatsApp group mirroring. In calm chat, `silentWorkAnchor` hides the row across all work states (including before `longWork` attaches) while `activeLongWorks`/`busyWork` read unfiltered conversation messages so the three dots stay alive.
+- **Visible bubble when the run stayed mute.** Otherwise, `moveToBackground` writes `chat.body.work_auto_movedOver` (no `~10 min` promise). While active, calm chat (`workAnchorBody` with `{ calm: true }`) and sidebar previews (`previewBody`) both show `work_auto_movedOver` cleanly above the three dots without sending a notification; once finished, `silentWorkAnchor` hides the anchor row so the final reply speaks for itself. Technical mode (`showActivity = true`) keeps `AnchorWorkLine` with no duplicate text.
