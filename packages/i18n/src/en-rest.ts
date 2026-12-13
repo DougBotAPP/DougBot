@@ -7071,7 +7071,8 @@ export const enRest = {
     } as unknown as LooseWords,
     simulator: {
       title: "Simulate reserve queue",
-      subtitle: "Preview which account, model, and fallback would run right now for any agent, without spending tokens.",
+      subtitle:
+        "Preview which account, model, and fallback would run right now for any agent, without spending tokens.",
       agentLabel: "Agent",
       contextLabel: "Context",
       contextChat: "Direct chat",
