@@ -41,6 +41,15 @@ export function cronSaid(t: TFunction, cron: string): string | null {
   const c = cron.trim();
   const minutes = everyMinutes(c);
   if (minutes) return t("recurrence.s.minutely", { count: minutes });
+  const hourly = /^([0-5]?\d) \*(?:\/(\d{1,2}))? \* \* \*$/.exec(c);
+  if (hourly) {
+    const minute = Number(hourly[1]);
+    const hours = Number(hourly[2] ?? 1);
+    if (hours > 0 && hours < 24 && 24 % hours === 0) {
+      const interval = t("recurrence.s.hourly", { count: hours });
+      return minute === 0 ? interval : t("recurrence.s.hourStep", { interval, time: clock(0, minute) });
+    }
+  }
   const range = /^([0-5]?\d) (\d{1,2})-(\d{1,2}) \* \* (\S+)$/.exec(c);
   if (range) {
     const [minute, first, last] = [Number(range[1]), Number(range[2]), Number(range[3])];

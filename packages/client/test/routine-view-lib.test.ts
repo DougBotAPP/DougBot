@@ -11,6 +11,7 @@ import {
   pausedFix,
   routineChannelOf,
   routineNotificationWords,
+  routineRunPreview,
   routineStateTime,
   routineStateWords,
   runMessageLink,
@@ -49,6 +50,26 @@ const state = (over: Partial<Routine>) => ({
 });
 
 describe("a routine's runs", () => {
+  test("a card only previews a readable record, without markup, internal relays or raw failure text", () => {
+    const say = (words: { key: string }) => words.key;
+    const report = run({
+      status: "reported",
+      summary:
+        "[@Ada mentioned you in #ops so it reaches you here]\n**38 pedidos**\n[confirmados](https://example.test)",
+    });
+    const routine = { canSeeDetails: true, state: "active" as const, lastRun: report };
+    expect(routineRunPreview(routine, say)).toBe("38 pedidos confirmados");
+    expect(routineRunPreview({ ...routine, canSeeDetails: false }, say)).toBe("");
+    expect(routineRunPreview({ ...routine, state: "waiting_person" }, say)).toBe("");
+    expect(routineRunPreview({ ...routine, state: "running" }, say)).toBe("");
+    expect(routineRunPreview({ ...routine, lastRun: null }, say)).toBe("");
+    const failed = run({ status: "failed", code: "computer_timeout", summary: "private log" });
+    expect(routineRunPreview(routine, say, failed)).toBe("routines.code.computer_timeout");
+    expect(routineRunPreview(routine, say, { ...failed, code: "private_log" })).toBe("");
+    expect(routineRunPreview({ ...routine, canSeeDetails: false }, say, failed)).toBe("");
+    expect(routineRunPreview(routine, say, { ...failed, status: "waiting" })).toBe("");
+  });
+
   test("every status as a pixel; at work is the strip's own 'running'", () => {
     expect(runPixelStatus("reported")).toBe("ok");
     expect(runPixelStatus("silent")).toBe("silent");

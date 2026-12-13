@@ -396,6 +396,23 @@ export const useRoutines = (orgId: string) => {
   return useQuery({ ...routinesQuery(api, orgId), refetchInterval: (q) => usagePauseRefetchMs(q.state.data) });
 };
 
+const routineIndexes = new WeakMap<readonly Routine[], Map<string, Routine>>();
+
+export function useRoutineById(orgId: string, id: string) {
+  const api = useApi();
+  return useQuery({
+    ...routinesQuery(api, orgId),
+    select: (list) => {
+      let index = routineIndexes.get(list);
+      if (!index) {
+        index = new Map(list.map((routine) => [routine.id, routine]));
+        routineIndexes.set(list, index);
+      }
+      return index.get(id) ?? null;
+    },
+  });
+}
+
 export const useRoutineRuns = (orgId: string, id: string | null) => {
   const api = useApi();
   return useQuery({

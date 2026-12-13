@@ -1,6 +1,6 @@
 import { type Routine, useRoutines } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
-import { routineStateTime, routineStateWords } from "@dougbot/client/lib/routine-view";
+import { routineRunPreview, routineStateTime, routineStateWords } from "@dougbot/client/lib/routine-view";
 import { isOnceTask } from "@dougbot/client/lib/routines";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,6 +38,7 @@ import {
   isRunning,
   KIND_FILTERS,
   type KindFilter,
+  mailTrouble,
   routineSections,
   routineTitle,
   STATUS_FILTERS,
@@ -75,7 +76,7 @@ function RoutineList({ agentId }: { agentId: string | null }) {
   const routines = useRoutines(orgId);
   const pull = usePullRefresh(routines.refetch);
   const now = useNow(60_000);
-  const whenText = useWhenText();
+  const whenText = useWhenText(routines.data?.some((routine) => routine.trigger.type === "email") ?? false);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -113,7 +114,7 @@ function RoutineList({ agentId }: { agentId: string | null }) {
       row += 1;
       return (
         <Animated.View key={r.id} {...fade} layout={layout}>
-          <RoutineListRow routine={r} divider={i > 0} live={row <= LIVE_ROWS} />
+          <RoutineListRow routine={r} whenText={whenText} divider={i > 0} live={row <= LIVE_ROWS} />
         </Animated.View>
       );
     });
@@ -152,7 +153,10 @@ function RoutineList({ agentId }: { agentId: string | null }) {
             <Filters
               items={KIND_FILTERS.map((k) => ({ key: k, label: t(`routines.kind.${k}`) }))}
               value={kind}
-              onChange={(k) => setKind(k as KindFilter)}
+              onChange={(choice) => {
+                setKind(choice as KindFilter);
+                if (choice === "done") setStatus("all");
+              }}
             />
             {/* One row of filters, words only: the sections below say how many. */}
             {kind === "done" ? null : (
@@ -181,7 +185,7 @@ function RoutineList({ agentId }: { agentId: string | null }) {
             {sections.live.length === 0 &&
             sections.paused.length === 0 &&
             sections.filtered &&
-            !(kind === "done" && sections.done.length > 0) ? (
+            !(status === "all" && sections.done.length > 0) ? (
               <Animated.View {...fade} layout={layout}>
                 <EmptyState
                   size="inline"
@@ -228,10 +232,12 @@ function RoutineList({ agentId }: { agentId: string | null }) {
  */
 const RoutineListRow = memo(function RoutineListRow({
   routine: r,
+  whenText,
   divider,
   live,
 }: {
   routine: Routine;
+  whenText: (routine: Routine) => string;
   divider: boolean;
   live: boolean;
 }) {
@@ -239,17 +245,24 @@ const RoutineListRow = memo(function RoutineListRow({
   const c = useColors();
   const say = useSay();
   const names = useNamesComputers();
-  const whenText = useWhenText();
   const menu = useRoutineMenu(r, "list");
   const paused = isPaused(r);
   const done = isDoneOnce(r);
   const running = isRunning(r);
   const state = routineStateWords(r, routineStateTime(t, i18n.language, r), names);
-  const needsLook = !done && state.tone === "waiting";
+  const trouble = mailTrouble(r);
+  const needsLook = !done && (state.tone === "waiting" || Boolean(trouble));
   // A one-off task says so before its moment ("Tarefa única · Uma vez · …").
-  const line = needsLook ? say(state) : isOnceTask(r) ? `${t("routines.onceChip")} · ${whenText(r)}` : whenText(r);
+  const line = trouble
+    ? t(trouble === "error" ? "mail.routine.error" : "mail.routine.needsReconnect")
+    : needsLook
+      ? say(state)
+      : isOnceTask(r)
+        ? `${t("routines.onceChip")} · ${whenText(r)}`
+        : whenText(r);
   const href = r.target.type === "widget" ? widgetHref(r.target.widgetId, r.target.dashboardId) : routineHref(r.id);
   const tint = needsLook ? c.amber : paused || done ? c.faint : c.muted;
+  const preview = routineRunPreview(r, say);
   return (
     <ListRow
       divider={divider}
@@ -258,18 +271,21 @@ const RoutineListRow = memo(function RoutineListRow({
       }
       title={routineTitle(r)}
       sub={
-        <View style={styles.when}>
-          <LineIcon variant="subhead" name={needsLook ? "wait" : whenIcon(r)} size={14} color={tint} />
-          <Text
-            variant="subhead"
-            numberOfLines={1}
-            style={[styles.shrink, { color: needsLook ? c.amber : paused || done ? c.faint : c.muted }]}
-          >
-            {line}
-          </Text>
+        <View style={styles.result}>
+          <View style={styles.when}>
+            <LineIcon variant="subhead" name={needsLook ? "wait" : whenIcon(r)} size={14} color={tint} />
+            <Text variant="subhead" numberOfLines={1} style={[styles.shrink, { color: tint }]}>
+              {line}
+            </Text>
+          </View>
+          {preview ? (
+            <Text variant="subhead" numberOfLines={2}>
+              {preview}
+            </Text>
+          ) : null}
         </View>
       }
-      accessibilityLabel={[routineTitle(r), line].join(", ")}
+      accessibilityLabel={[routineTitle(r), line, preview].filter(Boolean).join(", ")}
       accessibilityActions={[{ name: "menu", label: menu.label }]}
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === "menu") menu.open();
@@ -282,6 +298,7 @@ const RoutineListRow = memo(function RoutineListRow({
 });
 
 const styles = StyleSheet.create({
+  result: { gap: 4, minWidth: 0 },
   when: { flexDirection: "row", alignItems: "flex-start", gap: 6, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
   center: { alignItems: "center", gap: 12, paddingVertical: 48, paddingHorizontal: 24 },

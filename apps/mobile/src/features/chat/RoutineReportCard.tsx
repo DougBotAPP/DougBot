@@ -1,4 +1,4 @@
-import { type Routine, useRoutines } from "@dougbot/client";
+import { type Routine, useRoutineById } from "@dougbot/client";
 import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,8 +35,7 @@ export function RoutineReportCard({
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const routines = useRoutines(useOrgId());
-  const routine = routines.data?.find((r) => r.id === routineId) ?? null;
+  const routine = useRoutineById(useOrgId(), routineId).data ?? null;
   const [open, setOpen] = useState(false);
   const title = routine?.name.trim() || name;
   const mark: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], string> = {
@@ -67,6 +66,19 @@ export function RoutineReportCard({
     </View>
   ) : null;
   const frame = [styles.card, { backgroundColor: colors.raised, borderColor: colors.glassEdge }];
+  const details = routine ? (
+    <Pressable
+      onPress={() => router.push(routineHref(routineId))}
+      accessibilityRole="link"
+      hitSlop={6}
+      style={styles.toggle}
+    >
+      <Text variant="subhead" style={styles.strong}>
+        {t("channel.routineCard.open")}
+      </Text>
+      <Icon name="right" size={14} color={colors.inkMuted} />
+    </Pressable>
+  ) : null;
 
   if (parts.nothingNew)
     return (
@@ -75,7 +87,12 @@ export function RoutineReportCard({
         <Text variant="subhead" tone="ink2">
           {parts.headline}
         </Text>
-        {full}
+        {full || details ? (
+          <View style={styles.acts}>
+            {full}
+            {details}
+          </View>
+        ) : null}
         {fullText}
       </View>
     );
@@ -86,7 +103,7 @@ export function RoutineReportCard({
       {routine ? <Why routine={routine} /> : null}
       {parts.metrics.length > 0 ? <Metrics metrics={parts.metrics} /> : null}
       {parts.headline ? (
-        <Text variant="subhead" tone="ink2">
+        <Text variant="callout" style={styles.strong}>
           {parts.headline}
         </Text>
       ) : null}
@@ -115,16 +132,7 @@ export function RoutineReportCard({
       ) : null}
       <View style={styles.acts}>
         {full}
-        <Pressable
-          onPress={() => router.push(routineHref(routineId))}
-          accessibilityRole="link"
-          hitSlop={6}
-          style={styles.toggle}
-        >
-          <Text variant="subhead" style={styles.strong}>
-            {t("channel.routineCard.open")}
-          </Text>
-        </Pressable>
+        {details}
         {routine?.canManage && routine.active ? <PauseButton routine={routine} /> : null}
       </View>
       {fullText}
@@ -165,7 +173,8 @@ function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
 /** The routine's mark, what it is about and when it runs. */
 function Head({ title, routine }: { title: string; routine: Routine | null }) {
   const { colors } = useTheme();
-  const when = useWhenText();
+  const { t } = useTranslation();
+  const when = useWhenText(routine?.trigger.type === "email");
   return (
     <View style={styles.head}>
       <View style={styles.markLine}>
@@ -177,6 +186,7 @@ function Head({ title, routine }: { title: string; routine: Routine | null }) {
         </Text>
         {routine ? (
           <Text variant="footnote" tone="muted">
+            {routine.state === "paused" ? `${t("routines.paused")} · ` : ""}
             {when(routine)}
           </Text>
         ) : null}
