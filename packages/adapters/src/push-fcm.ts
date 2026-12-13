@@ -107,6 +107,11 @@ export function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+export function importFcmSigningKey(privateKey: string): Promise<CryptoKey> {
+  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+  return crypto.subtle.importKey("pkcs8", pemToDer(privateKey), algorithm, false, ["sign"]);
+}
+
 /** The service account's signed JWT asking for an FCM access token (RFC 7523). */
 export async function fcmAssertion(account: FcmServiceAccount, key: CryptoKey, now = Date.now()): Promise<string> {
   const iat = Math.floor(now / 1000);
@@ -164,8 +169,7 @@ export function createFcmPushSender(options: {
 
   function key(): Promise<CryptoKey> {
     if (!signingKey) {
-      const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-      const imported = crypto.subtle.importKey("pkcs8", pemToDer(account.privateKey), algorithm, false, ["sign"]);
+      const imported = importFcmSigningKey(account.privateKey);
       imported.catch(() => {
         if (signingKey === imported) signingKey = null;
       });

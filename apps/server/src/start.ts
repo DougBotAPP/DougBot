@@ -26,14 +26,12 @@ import {
   createMemoryRateLimiter,
   createMillionSendSender,
   createOnePasswordSource,
-  createPhonePushSender,
   createPostgresBlobStore,
   createPostgresDatabaseDriver,
   createPostgresPubSub,
   createPostgresSearchResolver,
   createProcessSandboxLauncher,
   createRelayedGifs,
-  createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
   createWalletRelayClient,
@@ -119,7 +117,6 @@ import {
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
-  relayCredentials,
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
@@ -173,7 +170,7 @@ import { createLogger, type Logger } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { isLoopbackUrl, peopleUrl } from "./people-url";
-import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
+import { apnsKeyGaps, createServerPushSenders, liveActivitySender } from "./push-senders";
 import { createLiveSockets } from "./realtime/live";
 import { createMachineSockets } from "./realtime/machines";
 import { createStreamSockets } from "./realtime/streams";
@@ -498,22 +495,11 @@ async function boot(
   const keyWrappers = () => [resolved?.keyWrapper ?? localKeyWrapper, ...(resolved?.legacyKeyWrappers ?? [])];
   // Pushes straight to Firebase and to Apple, and the push relay this server may run, share one sender each: one
   // access token, one connection to APNs (ADR 0152, ADR 0178).
-  const direct = directPushSenders(config);
-  const pushModes = {
-    android: phonePushMode(config, direct.android),
-    ios: phonePushMode(config, direct.ios),
-  };
-  // One relay sender for both platforms, so this installation registers there once.
-  const relayed =
-    pushModes.android === "relay" || pushModes.ios === "relay"
-      ? createRelayPushSender({
-          url: config.PUSH_RELAY_URL,
-          credentials: relayCredentials(database.db, keyWrappers, config.PUSH_RELAY_URL),
-          version: release,
-        })
-      : null;
-  const phoneSender = (platform: "android" | "ios") =>
-    pushModes[platform] === "direct" ? direct[platform] : pushModes[platform] === "relay" ? relayed : null;
+  const { direct, pushModes, relayed, push, pushRelaySender } = createServerPushSenders(config, {
+    db: database.db,
+    keyWrappers,
+    version: release,
+  });
   // The GIPHY key its owner may add in Settings (ADR 0091, amended 2026-10-31), made below once modules had their
   // say on the key wrappers; the GIF provider asks it on every call.
   let gifKey: GifKey | null = null;
@@ -586,7 +572,7 @@ async function boot(
     platformBlobs,
     // Phone app push (ADR 0035, ADR 0152, ADR 0178): only devices that registered get anything. Android straight
     // to Firebase and iPhones straight to Apple, or through the push relay (`PUSH_SENDER`).
-    push: createPhonePushSender({ android: phoneSender("android"), ios: phoneSender("ios") }),
+    push,
     // Live Activities (docs/adr/doug-0021-lock-screen.md): straight to Apple only, never through the relay.
     liveActivities: liveActivitySender(direct, pushModes.ios),
     // Browser push (ADR 0071): the installation's own VAPID pair, made on first use.
@@ -1079,7 +1065,7 @@ async function boot(
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         gitProxy: engine.gitProxy,
-        pushRelaySender: relayServeSender(direct),
+        pushRelaySender,
         live: engine.live,
         liveDeps: engine.liveDeps,
       },
