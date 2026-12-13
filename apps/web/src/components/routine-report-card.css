@@ -22,33 +22,27 @@
 }
 .rrc__head {
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
 .rrc__mark {
-  display: grid;
-  place-items: center;
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
-  border-radius: var(--radius-md);
-  flex: none;
+  margin-inline-end: var(--space-2);
   color: var(--agent);
-  background: color-mix(in srgb, var(--agent) 12%, transparent);
 }
 .rrc__title {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
+  font-size: 15px;
 }
 .rrc__title b {
-  font-size: 15px;
   font-weight: 650;
   overflow-wrap: anywhere;
 }
 .rrc__when,
 .rrc__why {
+  flex-basis: 100%;
   margin: 0;
   font-size: 13px;
   line-height: 18px;
@@ -121,6 +115,9 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.rrc__metrics[data-count="1"] .rrc__value {
+  font-size: clamp(14px, 8.3cqi, 20px);
+}
 .rrc__note {
   font-size: 12px;
   line-height: 16px;
@@ -160,15 +157,8 @@
     flex-basis: 100%;
     justify-content: space-between;
   }
-  .rrc__head {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  .rrc__title {
-    flex-basis: 120px;
-  }
 }
-@container (min-width: 248px) and (max-width: 300px) {
+@container (max-width: 300px) {
   .rrc__metric {
     padding-inline: var(--space-2);
   }

@@ -151,6 +151,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -929,19 +930,33 @@ function UsagePausedNote({ routine: r }: { routine: Routine }) {
 }
 
 /** The one-tap fix of a paused routine ("Adicionar agente ao canal", "Assumir rotina", "Retomar"). */
-function FixButton({ routine: r, fix, size = "sm" }: { routine: Routine; fix: RoutineFix; size?: "sm" }) {
+function FixButton({ routine: r, fix, explain = false }: { routine: Routine; fix: RoutineFix; explain?: boolean }) {
   const { t } = useTranslation();
+  const say = useSay();
+  const reasonId = useId();
   const controls = useRoutineControls(r);
-  return (
+  const button = (
     <Button
-      size={size}
+      size="sm"
       variant={fix === "resume" ? "default" : "primary"}
       icon={fix === "add_agent" ? "plus" : fix === "take_over" ? "person" : "play"}
+      aria-describedby={explain ? reasonId : undefined}
       loading={controls.action.isPending}
       onClick={() => controls.fix(fix)}
     >
       {t(`routines.fix.${fix}`)}
     </Button>
+  );
+  if (!explain) return button;
+  const state = routineStateWords(r);
+  return (
+    <div className="routine-row__repair">
+      <span className="ac-iconline" id={reasonId}>
+        <Icon name={state.icon} size={14} />
+        <span>{say(state)}</span>
+      </span>
+      {button}
+    </div>
   );
 }
 
@@ -1095,6 +1110,7 @@ function RoutineRow({
   // Its agent as the directory has it: whether I may make (or copy, or take over) a routine for it.
   const itsAgent = actors.dir.agentById.get(r.agentId);
   const fix = needsLook ? fixFor(r, itsAgent) : null;
+  const repair = fix === "resume" ? null : fix;
   // Paused near its plan's limit: said quietly (it picks up by itself), with no fix.
   const singleFailure = r.state === "failing" && r.failuresInRow === 1 && r.lastRun?.status === "failed";
   const showState = (needsLook && !singleFailure) || r.state === "usage_paused";
@@ -1252,8 +1268,7 @@ function RoutineRow({
               {t(mailTrouble(r) === "error" ? "mail.routine.error" : "mail.routine.needsReconnect")}
             </Chip>
           )}
-          {showState && <RoutineStateChip routine={r} className="routine-row__chip" />}
-          {fix && fix !== "resume" && <FixButton routine={r} fix={fix} />}
+          {showState && !repair && <RoutineStateChip routine={r} className="routine-row__chip" />}
         </span>
       </div>
       {layout === "grid" && toggle && <span className="routine-row__toggle">{toggle}</span>}
@@ -1334,6 +1349,7 @@ function RoutineRow({
           <MenuEntries entries={entries()} />
         </Menu>
       </div>
+      {repair && <FixButton routine={r} fix={repair} explain />}
       {deleting && (
         <Dialog
           open
@@ -1471,7 +1487,7 @@ function RoutineSpotlight({
     >
       <RoutineClock at={at} now={now} agentId={routine.agentId} />
       <span className="routine-spotlight__words">
-        <span className="routine-spotlight__day">
+        <span className="routine-spotlight__day ac-captop">
           {day}
           {countdown && <> · {countdown}</>}
         </span>
@@ -1724,7 +1740,7 @@ const RoutineHorizon = memo(function RoutineHorizon({
                 <div key={agentId} className="routines-agenda__lane">
                   <button
                     type="button"
-                    className="routines-horizon__label"
+                    className="routines-horizon__label ac-iconline"
                     title={filter}
                     aria-label={filter}
                     aria-pressed={picked.includes(`agent:${agentId}`)}
@@ -2996,7 +3012,7 @@ function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun
       <span className={`routine-runs__node routine-runs__node--${refused ? "failed" : "ok"}`}>
         <Icon name={refused ? "close" : "check"} size={14} />
       </span>
-      <span>
+      <div>
         <b>
           {[
             c.outcome === "guardrail_paused"
@@ -3007,7 +3023,7 @@ function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun
           ].join(" · ")}
         </b>
         {run && <RunChatLink run={run} />}
-      </span>
+      </div>
       <time dateTime={c.at}>{whenAt(t, i18n.language, c.at)}</time>
     </li>
   );

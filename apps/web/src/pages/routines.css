@@ -286,7 +286,7 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
 }
 .routine-spotlight {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-6);
   min-width: 0;
   padding: var(--space-1) 0;
@@ -399,7 +399,6 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
 .routines-agenda .routines-horizon__label {
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1);
-  align-items: center;
   padding: var(--space-1);
   min-height: var(--control-h-sm);
 }
@@ -577,7 +576,6 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-/* Its chips and its fix go under the words when they don't fit beside them, never squeeze them a word a line. */
 .routine-row__sub {
   display: flex;
   flex-wrap: wrap;
@@ -587,6 +585,28 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   min-width: 0;
   font-size: 12.5px;
   color: var(--muted);
+}
+.routine-row__repair {
+  grid-column: 2 / -1;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.routine-row__repair > .ac-btn {
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  height: auto;
+  padding-block: var(--space-1);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 /* Who and where it delivers, whole: the words wrap with the icon on their first line (`.ac-iconline`), never "…". */
 .routine-row__to {
@@ -1170,6 +1190,13 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   .routine-row__who {
     align-self: start;
   }
+  [data-layout="list"] .routine-row__title {
+    line-height: 24px;
+  }
+  .routine-row__repair {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
   .routine-row__runs {
     flex-direction: column;
     align-items: flex-start;
@@ -1228,6 +1255,10 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   font-size: 18px;
   line-height: 1.25;
   letter-spacing: -0.02em;
+}
+[data-layout="grid"] .routine-row__repair {
+  grid-column: 1 / -1;
+  justify-self: stretch;
 }
 .routine-row__main:has(+ .routine-row__toggle) {
   padding-inline-end: 54px;
@@ -1332,7 +1363,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
     transition: right 0.1s;
   }
 }
-.routine-replay:has(:focus-visible) {
+html:not([data-pointer]) .routine-replay:has(:focus-visible) {
   box-shadow: var(--focus-ring);
 }
 .routine-replay input {
@@ -1409,6 +1440,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   }
 }
 @container (max-width: 365px) {
+  .routine-spotlight__name b,
   [data-layout="grid"] .routine-row__title {
     font-size: 16px;
     white-space: normal;
@@ -1423,6 +1455,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   }
   [data-layout="grid"] .routine-row__when.ac-mediarow {
     grid-template-columns: minmax(0, 1fr);
+    grid-column: 1 / -1;
   }
   [data-layout="grid"] .routine-row__when-icon {
     display: none;
@@ -1430,16 +1463,11 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
   [data-layout="grid"] .routine-row__when-text {
     grid-column: 1;
   }
-}
-@container (max-width: 305px) {
   [data-layout="grid"] .routine-row__actions {
     grid-row: 4;
     grid-column: 1 / -1;
     justify-content: start;
     max-width: 100%;
-  }
-  [data-layout="grid"] .routine-row__when.ac-mediarow {
-    grid-column: 1 / -1;
   }
 }
 

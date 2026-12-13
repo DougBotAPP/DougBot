@@ -409,8 +409,9 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
       }),
     ]);
     const row = card("Vigiar erros");
-    expect(row.textContent).toContain("Pausada: o agente não está mais no grupo");
-    await click(within(row).getByRole("button", { name: "Adicionar agente ao grupo" }));
+    const addAgent = within(row).getByRole("button", { name: "Adicionar agente ao grupo" });
+    expect(meaning(addAgent)).toBe("Pausada: o agente não está mais no grupo");
+    await click(addAgent);
     await settle(6);
     // The agent joins the channel it reports to, then the routine runs again.
     expect(state.calls.find((c) => c.method === "chat.addMember")?.args).toEqual([
@@ -427,8 +428,9 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
       routine({ id: "rt-gone", name: "Resumo diário", active: false, state: "paused", pausedReason: "creator_left" }),
     ]);
     const row = card("Resumo diário");
-    expect(row.textContent).toContain("Pausada: quem criou saiu do workspace");
-    await click(within(row).getByRole("button", { name: "Assumir tarefa que se repete" }));
+    const takeOver = within(row).getByRole("button", { name: "Assumir tarefa que se repete" });
+    expect(meaning(takeOver)).toBe("Pausada: quem criou saiu do workspace");
+    await click(takeOver);
     await settle(6);
     expect(calls).toEqual(["takeOver:rt-gone", "active:rt-gone:true"]);
   });

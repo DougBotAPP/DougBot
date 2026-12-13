@@ -150,15 +150,13 @@ function Head({ title, routine }: { title: string; routine: Routine | null }) {
   const when = useWhen(routine?.trigger.type === "email");
   return (
     <div className="rrc__head">
-      <span className="rrc__mark">
-        <Icon name="routines" size={18} />
-      </span>
       <div className="rrc__title">
+        <Icon className="rrc__mark" name="routines" size={18} inline />
         <b>{title}</b>
-        {routine && <span className="rrc__when">{when(routine)}</span>}
-        {routine?.createdByUserId && <Why routine={routine} />}
       </div>
       {routine?.state === "paused" && <Chip icon="pause">{t("routines.paused")}</Chip>}
+      {routine && <span className="rrc__when">{when(routine)}</span>}
+      {routine?.createdByUserId && <Why routine={routine} />}
     </div>
   );
 }
