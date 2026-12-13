@@ -937,3 +937,89 @@ export function savedOneLine(
     result: null,
   };
 }
+
+/** One step shown inside the live reasoning/activity disclosure while an agent works. */
+export interface LiveCalmStep {
+  key: string;
+  label: string;
+  state: ToolLine["state"];
+}
+
+/** What the collapsible live indicator shows while an agent works (reasoning + steps). */
+export interface LiveCalmSummary {
+  headline: string;
+  reasoning: string | null;
+  steps: LiveCalmStep[];
+  hasDetails: boolean;
+}
+
+/**
+ * Extracts the latest clean, single-line heading or thought from streamed model reasoning so the collapsed indicator
+ * shows live movement instead of static dots.
+ */
+export function reasoningHeadline(reasoning?: string | null, maxLen = 84): string | null {
+  if (!reasoning) return null;
+  const lines = reasoning.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const raw = lines[i]?.trim();
+    if (!raw) continue;
+    const clean = raw
+      .replace(/^#+\s*/, "")
+      .replace(/^[-*•>]\s+/, "")
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (clean.length < 3) continue;
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+  }
+  return null;
+}
+
+/**
+ * Builds the live reasoning + steps summary for a working run (shared by web and mobile).
+ */
+export function liveCalmSummary(
+  t: TFunction,
+  run: Pick<LiveRun, "status" | "work" | "step" | "reasoning" | "plan" | "retry"> | null | undefined,
+  locale?: string,
+  simple = true,
+  now = Date.now(),
+): LiveCalmSummary {
+  if (!run) {
+    return { headline: t("chat.wait.thinking"), reasoning: null, steps: [], hasDetails: false };
+  }
+  const lines = linesOf(toolItemsLive(run.work ?? []));
+  const steps: LiveCalmStep[] = lines.map((line) => {
+    const label = toolPhrase(t, line, locale, simple);
+    return {
+      key: line.key,
+      label: simple || !line.hint ? label : `${label} · ${shortTarget(line.hint)}`,
+      state: line.state,
+    };
+  });
+  const reasoning = run.reasoning?.trim() || null;
+  const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
+  let headline: string;
+  if (run.retry) {
+    headline = retryWords(t, run.retry, now);
+  } else if (calling) {
+    headline = waitStep(t, run.work, run.step, simple);
+  } else {
+    const thought = reasoningHeadline(reasoning);
+    if (thought) {
+      headline = thought;
+    } else if (run.status === "running") {
+      headline = `${capitalize(activityVerb(t, { kind: "writing" }))}…`;
+    } else {
+      headline = waitStep(t, run.work, run.step, simple);
+    }
+  }
+  return {
+    headline,
+    reasoning,
+    steps,
+    hasDetails: Boolean(reasoning || steps.length > 0 || (run.plan?.length ?? 0) > 0),
+  };
+}

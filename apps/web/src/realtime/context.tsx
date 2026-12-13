@@ -268,7 +268,10 @@ export function createStreamsStore(
             }
           : state.continued;
       const streaming =
-        event.type === "agent.delta" || event.type === "agent.draft" || event.type === ("agent.tool.output" as string);
+        event.type === "agent.delta" ||
+        event.type === "agent.draft" ||
+        event.type === "agent.reasoning" ||
+        event.type === ("agent.tool.output" as string);
       let streams = applyChannelEvent(state.streams, event, now());
       // Tentar de novo: a new run took a message whose run failed (the server deleted that one), so its failed row goes
       // and only the new run's shows.

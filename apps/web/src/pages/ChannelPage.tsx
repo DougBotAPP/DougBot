@@ -6226,6 +6226,8 @@ function ActivityBar({
                     <CalmTyping
                       agentId={agentId}
                       label={task?.title.trim() || t("channel.writing")}
+                      liveRun={working[0]}
+                      now={now}
                       {...(working[0] && isStoppable(working[0]) && canStop(working[0])
                         ? { run: working[0], onStop: stopRun }
                         : {})}

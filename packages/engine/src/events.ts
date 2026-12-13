@@ -335,6 +335,19 @@ export type ChannelEvent =
   /** It writes (a model call's first text): the apps say so; its words wait for the message that posts them whole. */
   | { type: "agent.typing"; channelId: string; threadId: string | null; agentId: string; runId: string }
   /**
+   * The model's live reasoning/thinking as it works (throttled, credential-redacted, never stored): `reset` starts a
+   * fresh stretch, otherwise `text` appends to the run's live reasoning.
+   */
+  | {
+      type: "agent.reasoning";
+      channelId: string;
+      threadId: string | null;
+      agentId: string;
+      runId: string;
+      text: string;
+      reset?: true;
+    }
+  /**
    * The reply as it is written (docs/adr/doug-0054-rich-answers.md, ADR 0010 addendum 2026-11-21): once a stretch of
    * its text reads as the answer, its words from `at` on (what the app holds is cut at `at`, then `text` follows), and
    * the cards its lines name, each once. A new `key` is a new stretch: the app drops what it held, so after a call the

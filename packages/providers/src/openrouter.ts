@@ -604,7 +604,7 @@ export function createOpenRouterProvider(
   const compatible = options.compatible;
   return {
     id: compatible?.id ?? "openrouter",
-    async stream(input, { apiKey, endpoint, onDelta, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, endpoint, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       // OpenRouter's calls on a key that names its own address: DougBot's wallet relay serving the navigator
       // (docs/adr/doug-0135-doug-wallet.md §8.5), which answers in OpenRouter's own shape, its cost included.
@@ -679,6 +679,13 @@ export function createOpenRouterProvider(
             thought?.reasoning_content
           )
             onOutput?.();
+          const reasoningText =
+            typeof thought?.reasoning_content === "string"
+              ? thought.reasoning_content
+              : typeof thought?.reasoning === "string"
+                ? thought.reasoning
+                : "";
+          if (reasoningText) onReasoning?.(reasoningText);
           if (typeof delta?.content === "string" && delta.content) {
             text += delta.content;
             partial.outputChars += delta.content.length;
@@ -706,6 +713,15 @@ export function createOpenRouterProvider(
             if (!obj(d)) continue;
             mergeDetail(details, d);
             partial.outputChars += JSON.stringify(d).length;
+            if (!reasoningText) {
+              const piece =
+                d.type === "reasoning.text" && typeof d.text === "string"
+                  ? d.text
+                  : d.type === "reasoning.summary" && typeof d.summary === "string"
+                    ? d.summary
+                    : "";
+              if (piece) onReasoning?.(piece);
+            }
           }
         }
         if (!finish) throw droppedReply("could not read the model's reply: the stream ended early");

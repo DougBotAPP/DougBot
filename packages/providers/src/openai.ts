@@ -57,7 +57,7 @@ export function createOpenAIProvider(
 
   return {
     id: "openai",
-    async stream(input, { apiKey, organization, project, onDelta, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, organization, project, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -92,7 +92,9 @@ export function createOpenAIProvider(
                   },
                 }
               : {}),
-            ...(info?.reasoning && effort ? { reasoning: { effort } } : {}),
+            ...(info?.reasoning && effort
+              ? { reasoning: { effort, ...(onReasoning ? { summary: "auto" as const } : {}) } }
+              : {}),
           },
           { signal: request.signal },
         );
@@ -107,6 +109,14 @@ export function createOpenAIProvider(
             onDelta(event.delta);
           } else if (event.type === "response.function_call_arguments.delta") {
             partial.outputChars += event.delta.length;
+          } else if (
+            (event.type === "response.reasoning_summary_text.delta" ||
+              event.type === "response.reasoning_text.delta") &&
+            typeof (event as { delta?: unknown }).delta === "string"
+          ) {
+            const delta = (event as { delta: string }).delta;
+            partial.outputChars += delta.length;
+            onReasoning?.(delta);
           }
         });
         const response = await stream.finalResponse();

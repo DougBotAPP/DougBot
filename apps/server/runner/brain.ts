@@ -576,6 +576,9 @@ export class ClaudeStreamParser {
           this.sawDelta = true;
           return { events: [{ type: "text_delta", text: str(delta.text) }] };
         }
+        if (main && e.type === "content_block_delta" && delta.type === "thinking_delta" && str(delta.thinking)) {
+          return { events: [{ type: "reasoning_delta", text: str(delta.thinking) }] };
+        }
         return { events: [] };
       }
       case "assistant": {
@@ -1917,6 +1920,7 @@ export function runTurnOnProcess(
       if (cut > 0) opts.emit({ type: "text_delta", text: out.slice(0, cut) });
     };
     const clean = (e: WireBrainEvent): WireBrainEvent => {
+      if (e.type === "reasoning_delta") return { type: "reasoning_delta", text: redact(e.text) };
       if (e.type === "tool_call") {
         return {
           ...e,
