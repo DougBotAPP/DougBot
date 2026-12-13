@@ -1143,7 +1143,9 @@ async function pickAgent(found: Agent, keepRoot = false) {
   if (!orgId || found.id === agent?.id) return;
   openCard?.cancel();
   retryOpened = undefined;
-  // Another agent is another conversation: this tab starts a new session with it (unless one of its is opened here).
+  // Another agent is another conversation, and each tab holds one session: with one here, its draft (sent in a tab of
+  // its own); else this tab starts it (unless one of its is opened here).
+  if (!keepRoot && holdsSession()) return openDraft(found);
   if (!keepRoot) setRoot(null);
   state.title = "";
   agent = found;
@@ -1472,31 +1474,40 @@ function freshHere() {
 }
 
 /**
- * "Nova sessão": here when this tab's agent is idle. While it works, a draft in this same tab: the person writes the
- * new task on the page they are on, and only sending it opens a tab of the same page beside this one, where the new
- * session starts with its own colour; the work under way keeps this tab (addendum 2026-12-11).
+ * "Nova sessão": a draft in this same tab whenever this tab already holds a session, at work or not: the person writes
+ * the new task on the page they are on, and only sending it opens a tab of the same page beside this one, where the
+ * new session starts with its own colour. A session keeps its tab, so a new one never acts in an older one's page
+ * (addendum 2026-12-11). A tab with no session yet starts it here.
  */
 async function startSession() {
   if (!api || !orgId || !agent) return;
   closeSessions();
-  if (!state.working) return freshHere();
+  if (!holdsSession()) return freshHere();
   openDraft();
+}
+
+/** This tab already holds a session (begun, at work or with words in it): a new one goes to a tab of its own. */
+function holdsSession(): boolean {
+  return Boolean(state.root) || state.working || state.messages.size > 0 || state.pending.size > 0;
 }
 
 /** The draft of a new session over this tab's conversation, which stays as it is underneath. */
 let draft: HTMLElement | null = null;
 /** A draft's send is opening its tab: a second Enter does nothing. */
 let draftSending = false;
+/** Who the draft's session is with: another agent picked while this tab holds a session, else this tab's. */
+let draftAgent: Agent | null = null;
 
-function openDraft() {
+function openDraft(withAgent?: Agent) {
   if (!ui.list || !agent) return;
   closeDraft();
+  draftAgent = withAgent ?? null;
   const back = el(
     "button",
     { type: "button", className: "draft__back", onclick: () => closeDraft() },
     t("sessionDraftBack"),
   );
-  const empty = emptyState(agent);
+  const empty = emptyState(draftAgent ?? agent);
   empty.append(el("p", { className: "session-note draft__note" }, t("sessionDraftNote")), back);
   draft = el("div", { className: "chat chat--draft" }, empty);
   ui.list.hidden = true;
@@ -1510,6 +1521,7 @@ function closeDraft() {
   draft.remove();
   draft = null;
   draftSending = false;
+  draftAgent = null;
   if (ui.list) ui.list.hidden = false;
   drawSendButton();
   scrollDown(true);
@@ -1518,7 +1530,8 @@ function closeDraft() {
 /** Sends the draft: a tab of this page beside this one, whose panel starts the session with it. */
 async function sendDraft() {
   const input = ui.input;
-  if (!input || !agent || draftSending) return;
+  const who = draftAgent ?? agent;
+  if (!input || !who || draftSending) return;
   const body = input.value.trim();
   if (!body) return;
   draftSending = true;
@@ -1528,7 +1541,7 @@ async function sendDraft() {
   const opened = await openSessionTabs(
     [
       {
-        agentId: agent.id,
+        agentId: who.id,
         task: body,
         ...(qa ? { qa: true } : {}),
         ...(url ? { url } : {}),
@@ -1713,8 +1726,8 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
   }
   const who = (s.agentId ? agentList.find((a) => a.id === s.agentId) : agent) ?? null;
   if (!who) return showStatus(t("sessionFailed"));
-  // This tab's agent is at work: the session opens in a tab of its own.
-  if (state.working) {
+  // This tab holds a session: the other one opens in a tab of its own (one session per tab).
+  if (holdsSession()) {
     await openSessionTabs([{ agentId: who.id, root: s.id }], { stay: false });
     return;
   }
@@ -1901,6 +1914,14 @@ function addMessage(m: Message) {
   if (!state.root || (m.id !== state.root && m.threadId !== state.root)) return;
   if (m.author.type === "system" || (m.author.type === "agent" && !m.body.trim())) return;
   if (isNotice(m)) return;
+  const standIn = standInNote(m);
+  if (standIn) {
+    state.messages.set(m.id, m);
+    ui.list.append(standIn);
+    keepTrailLast();
+    scrollDown();
+    return;
+  }
   state.messages.set(m.id, m);
   ui.list.querySelector(".empty")?.remove();
   const mine = m.author.type === "person";
@@ -1924,6 +1945,28 @@ function addMessage(m: Message) {
   }
   keepTrailLast();
   scrollDown();
+}
+
+const STAND_IN_WORDS: Record<string, string> = {
+  needsComputer: "standInNeedsComputer",
+  away: "standInAway",
+  notShared: "standInNotShared",
+  limit: "standInLimit",
+  cant: "standInCant",
+};
+
+/**
+ * The line the server posts when another AI answered for the agent's own (`meta.noAi.standIn`, `postStandInLine`):
+ * a quiet note under the reply in the reader's words, as the apps draw it, never an agent's bubble in English.
+ */
+function standInNote(m: Message): HTMLElement | null {
+  const s = (
+    m.meta?.noAi as { standIn?: { via?: unknown; plan?: unknown; why?: unknown; house?: unknown } } | undefined
+  )?.standIn;
+  if (!s || typeof s.via !== "string" || typeof s.plan !== "string") return null;
+  const key = STAND_IN_WORDS[typeof s.why === "string" ? s.why : ""] ?? "standInCant";
+  const via = s.house === true ? t("standInHouse") : s.via;
+  return el("p", { className: "session-note stand-in" }, t(key, [via, s.plan]));
 }
 
 function bubble(text: string, mine: boolean): HTMLElement {

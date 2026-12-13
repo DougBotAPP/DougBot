@@ -277,7 +277,8 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   list (`GET …/panel-sessions`, `panelSessions` in `person-browser/sessions.ts`) shows the person's sessions with every
   agent, newest activity first, a ring while one works and a still dot while one waits on them, and the colour of the
   tab that holds it (the service worker keeps which session each tab's panel shows: `setTabSession`). A click goes to
-  that tab, else opens the session here, or in a new tab while this one works. A panel reloaded keeps its session
+  that tab, else opens the session here when this tab holds none, or in a new tab when it holds one (one session per
+  tab, as below). A panel reloaded keeps its session
   (`chrome.storage.session`).
 - **An agent opens sessions in new tabs.** `person_browser_open_sessions` (up to 4: a task each, an optional site, the
   agent that does it) shows a card over the panel's composer with each session; Abrir opens a tab and its panel per
@@ -296,12 +297,14 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   session's run (`notPanelSession` in `run-scope.ts`), a session waiting on an approval shows its dot, an agent offers
   only agents the person may talk to, two messages sent before the first comes back make one session, and an Aprovar
   on screen stays until it is answered (the agent's 15 s quiet no longer hides it).
-- **A new session waits for its task (after the first person's use).** "Nova sessão" while this tab's agent works no
-  longer opens a blank tab at once: the panel shows a draft over the session under way, which keeps running underneath,
-  so the person writes the next test on the page they are on. Sending it opens a tab of that same page right beside
-  this one, whose panel starts the session with the message (QA mode kept) and gets its own colour; "Voltar à sessão
-  em andamento" drops the draft. With the agent idle, "Nova sessão" still starts here (`openDraft`, `sendDraft` in
-  `panel.ts`).
+- **A new session waits for its task (after the first person's use).** "Nova sessão" no longer opens a blank tab at
+  once: the panel shows a draft over this tab's session, which keeps running underneath if it works, so the person
+  writes the next test on the page they are on. Sending it opens a tab of that same page right beside this one, whose
+  panel starts the session with the message (QA mode kept) and gets its own colour; "Voltar à sessão desta aba" drops
+  the draft. This holds with the agent idle too: a session keeps its tab, and a new one started in it acted in the
+  older one's page, which read as the agent mixing two sessions up. Picking another agent at the top does the same
+  (its draft, sent in a new tab). Only a tab with no session yet starts it here (`holdsSession`, `startSession`,
+  `openDraft`, `sendDraft` in `panel.ts`).
 - **The Doug on the tab (after the first person's use).** Chrome draws nothing of an extension's in the tab strip (a
   group has only a name and one of nine colours), so the page's own icon says it: while an agent has a tab, the page
   status script puts the site's icons aside and shows the DougBot logo, with a green dot while it waits on the person,

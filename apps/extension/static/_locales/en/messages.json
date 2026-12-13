@@ -785,7 +785,7 @@
     "message": "When you send, the request opens in a new tab of this page."
   },
   "sessionDraftBack": {
-    "message": "Back to the session under way"
+    "message": "Back to this tab's session"
   },
   "sessionTabFailed": {
     "message": "Chrome didn't open the new tab. Try again."
@@ -828,5 +828,63 @@
   },
   "openNotNow": {
     "message": "Not now"
+  },
+  "standInNeedsComputer": {
+    "message": "Answered with $VIA$: $PLAN$ needs a computer.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInAway": {
+    "message": "Answered with $VIA$: the computer $PLAN$ is on is away.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInNotShared": {
+    "message": "Answered with $VIA$: $PLAN$ serves only whoever connected it.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInLimit": {
+    "message": "Answered with $VIA$: $PLAN$ reached its limit.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInCant": {
+    "message": "Answered with $VIA$: $PLAN$ can't think right now.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInHouse": {
+    "message": "DougBot's backup AI"
   }
 }

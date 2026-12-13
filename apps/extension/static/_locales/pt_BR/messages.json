@@ -785,7 +785,7 @@
     "message": "Ao enviar, o pedido abre numa aba nova desta página."
   },
   "sessionDraftBack": {
-    "message": "Voltar à sessão em andamento"
+    "message": "Voltar à sessão desta aba"
   },
   "sessionTabFailed": {
     "message": "O Chrome não abriu a nova aba. Tente de novo."
@@ -828,5 +828,63 @@
   },
   "openNotNow": {
     "message": "Agora não"
+  },
+  "standInNeedsComputer": {
+    "message": "Respondi com $VIA$: $PLAN$ precisa de um computador.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInAway": {
+    "message": "Respondi com $VIA$: o computador do $PLAN$ está ausente.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInNotShared": {
+    "message": "Respondi com $VIA$: $PLAN$ atende só quem o conectou.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInLimit": {
+    "message": "Respondi com $VIA$: $PLAN$ chegou ao limite.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInCant": {
+    "message": "Respondi com $VIA$: $PLAN$ não consegue pensar agora.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInHouse": {
+    "message": "a IA reserva do DougBot"
   }
 }
