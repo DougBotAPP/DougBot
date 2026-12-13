@@ -22,10 +22,13 @@ import {
   checked,
   downloadTarget,
   filesGate,
+  framePlays,
   MAX_WAITING,
   noticeFits,
   openOutside,
+  opensAsDownload,
   outsideOrDrop,
+  PDF_VIEWER_ID,
   quarantineValue,
   replyTo,
   resetMainWindow,
@@ -366,6 +369,24 @@ describe("the main window's navigation: where a link goes", () => {
     for (const url of ["blob:https://app.example/abc", "data:text/html,<p>x</p>", "about:blank"]) {
       expect(go(url)).toBe("stay");
     }
+  });
+
+  test("a new window for one of the server's files downloads it; its pages and other sites don't", () => {
+    const at = (url: string) => opensAsDownload(new URL(url), site);
+    expect(at("https://app.example/api/app/orgs/o/artifacts/a/file")).toBe(true);
+    expect(at("https://app.example/org/x/drive")).toBe(false);
+    expect(at("https://other.example/api/app/x")).toBe(false);
+    expect(at("http://app.example/api/app/x")).toBe(false);
+    expect(at("blob:https://app.example/abc")).toBe(false);
+  });
+
+  test("a frame inside the page plays only YouTube's player and the PDF viewer's pages, never as the window's page", () => {
+    expect(framePlays("https://www.youtube-nocookie.com/embed/abc")).toBe(true);
+    expect(framePlays("https://www.youtube-nocookie.com/watch?v=abc")).toBe(false);
+    expect(framePlays(`chrome-extension://${PDF_VIEWER_ID}/0b7c9f2e-1d1a-4c5e-9d55-2f1f3c1a7b10`)).toBe(true);
+    expect(framePlays("chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh/index.html")).toBe(false);
+    expect(framePlays(`https://${PDF_VIEWER_ID}/x`)).toBe(false);
+    expect(go(`chrome-extension://${PDF_VIEWER_ID}/x`)).toBe("drop");
   });
 
   test("the bot check's frame stays in the window, on its own host and default port, and nothing else of that host", () => {
