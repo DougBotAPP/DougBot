@@ -58,6 +58,19 @@ and in every workflow: a build for a phone needs Apple's entitlement in its prov
 (`docs/stores/carplay-request.en.md`), and a published build shows the icon in everyone's car. A simulator build works
 without it.
 
+## Android releases and Firebase
+
+For the direct-download APK (EAS profile `apk`) and the Play bundle (`production`), set `GOOGLE_SERVICES_JSON` as a
+**file** variable in the EAS `production` environment. Use the Android client `google-services.json` for `app.dougbot`
+from the Firebase project that sends the pushes, never a service account. For `eas build --local`, supply the path
+locally. GitHub's separate Android workflow takes the same file in base64 as described below.
+
+Expo adds the Google Services plugin at prebuild. The release Gradle tasks check the final APK or AAB against the
+file with `aapt2` before upload. To recheck a file, run `node scripts/android-firebase.js path/to/app.apk` in
+`apps/mobile` with `GOOGLE_SERVICES_JSON` set and `aapt2` on `PATH` (an AAB also needs the JDK's `jar`). Development,
+preview and local self-builds using the standard `assembleRelease` or `bundleRelease` tasks can omit Firebase and
+run without Android push.
+
 ## Android on GitHub Actions
 
 Run **Android build** (Actions → Run workflow) with `preview` (an arm64 APK to install directly, kept as the run's
@@ -74,10 +87,8 @@ One time, in GitHub → Settings → Secrets and variables → Actions:
    (`base64 -i upload.keystore`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`) and
    `ANDROID_KEY_PASSWORD` (a PKCS12 keystore uses the same password for both). Without them the workflow stops at
    its first step.
-2. Optional: `GOOGLE_SERVICES_JSON_BASE64`, Firebase's `google-services.json` in base64, for push on Android. The
-   file must list the variant's package (`app.dougbot`, `app.dougbot.preview`); otherwise that build is
-   made without push and the run says so. The server sends those pushes to Firebase itself, with a service account of
-   the same Firebase project (`FIREBASE_SERVICE_ACCOUNT`); other servers send through its push relay (ADR 0152).
+2. `GOOGLE_SERVICES_JSON_BASE64`: Firebase's `google-services.json` in base64, required for `production`.
+   A preview without a matching `app.dougbot.preview` client builds without push (ADR 0152).
 3. The variable `ANDROID_VERSION_CODE_BASE` (Variables tab, not Secrets), added to the run number: the last version
    code on Play, or `0` before the first upload. A production build stops at once without it.
 4. Optional: `PLAY_SERVICE_ACCOUNT_JSON` (a Play Console service account allowed to release; Play takes API uploads

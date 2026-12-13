@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { androidFirebase } from "./scripts/android-firebase";
 
 /**
  * DougBot's Expo config (the fork of agentes.chat by Codari Global, LLC, AGPL-3.0; identity in
@@ -268,7 +269,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: BUNDLE_ID,
     // Firebase's config comes from the build's environment, so the public repo carries none and a self-built app
     // brings its own Firebase project.
-    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
+    ...androidFirebase(BUNDLE_ID),
     ...(process.env.ANDROID_VERSION_CODE ? { versionCode: Number(process.env.ANDROID_VERSION_CODE) } : {}),
     // Two layers (the green glass, the Doug's head on it), so the launcher's mask and motion cut them like the iOS
     // icon, and the one-colour layer a themed home screen tints. All drawn from his code (scripts/brand-assets.ts).
@@ -364,6 +365,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Android release builds signed with the upload key from the environment (the Android build workflow).
     "./plugins/with-android-release-signing",
+    "./plugins/with-android-firebase",
     // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
     ["./plugins/with-local-network", { variant }],
     // Android's shortcuts to talk to an agent (modules/talk-entry). Before the icons: their entries point at it.
