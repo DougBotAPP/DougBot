@@ -170,6 +170,16 @@ describe("what the agent reads", () => {
     expect(sanitizeOuterHtmlSnippet("<input name=pin value=1234>")).toBe('<input name=pin value="[redacted]">');
   });
 
+  test("a page sent from the panel is the tab the agent works in: it starts from its words", () => {
+    const page = { url: "https://web.whatsapp.com/", title: "WhatsApp", text: "Hola, la cisterna no descarga." };
+    const line = pageRefLine({ page, fromBrowser: true });
+    expect(line).toContain("start from its words here");
+    expect(line).toContain("person_browser_read");
+    expect(line).not.toContain("you can't click on it");
+    expect(line).toContain("la cisterna no descarga");
+    expect(pageRefLine({ page })).toContain("you can't click on it");
+  });
+
   test("a page without its text says so; a message without a page adds nothing", () => {
     const line = pageRefLine({ page: { url: "https://e.example", title: "E" } });
     expect(line).toContain("the page's text could not be read");

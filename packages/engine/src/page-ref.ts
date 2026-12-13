@@ -458,7 +458,13 @@ export function pageRefLine(meta: Record<string, unknown> | null | undefined): s
     : page.annotations?.length
       ? ""
       : "\n(only its address and title came: the page's text could not be read)";
-  return `\n(sent with the web page they have open beside the conversation, read in their own browser; you can't click on it, but you can open its address with your web tools)\n${head}${selection}${annotations}${text}${cue}`;
+  // From the panel the page is the tab the agent works in (docs/adr/doug-0079-person-browser.md): its words came with
+  // the request, so the work starts from them rather than from a first read of the tab.
+  const lead =
+    meta?.fromBrowser === true
+      ? "sent from their DougBot panel with the tab it sits beside, read as they sent this; start from its words here, and read the tab again (person_browser_read) only to act on it or for what isn't here"
+      : "sent with the web page they have open beside the conversation, read in their own browser; you can't click on it, but you can open its address with your web tools";
+  return `\n(${lead})\n${head}${selection}${annotations}${text}${cue}`;
 }
 
 /**

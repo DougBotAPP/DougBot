@@ -1644,6 +1644,7 @@
       "identityUnknown": "account niet herkend",
       "rename": "Hernoemen",
       "signInAgain": "Opnieuw inloggen",
+      "reconnect": "Opnieuw verbinden",
       "newKey": "Sleutel vervangen",
       "recheck": "Opnieuw controleren",
       "rechecked": "{{label}} wordt opnieuw gecontroleerd.",

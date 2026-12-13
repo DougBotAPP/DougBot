@@ -1584,6 +1584,7 @@
       "identityUnknown": "未识别的账号",
       "rename": "重命名",
       "signInAgain": "重新登录",
+      "reconnect": "重新连接",
       "newKey": "更换密钥",
       "recheck": "重新检查",
       "rechecked": "正在重新检查 {{label}}。",

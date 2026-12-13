@@ -12634,6 +12634,8 @@ export const enRest = {
       identityUnknown: "account not identified",
       rename: "Rename",
       signInAgain: "Sign in again",
+      /** Beside "Signed out": signs in again in one click, the provider's window opened by it. */
+      reconnect: "Reconnect",
       newKey: "Replace the key",
       /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
       recheck: "Check again",

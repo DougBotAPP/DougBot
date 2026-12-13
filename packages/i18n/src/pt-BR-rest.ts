@@ -12641,6 +12641,8 @@ export const ptBRRest = {
       identityUnknown: "conta não identificada",
       rename: "Renomear",
       signInAgain: "Entrar de novo",
+      /** Beside "Saiu da conta": signs in again in one click, the provider's window opened by it. */
+      reconnect: "Reconectar",
       newKey: "Trocar a chave",
       /** An account read as at its limit: its owner asks the plan again without signing in again (`recheckAiAccount`). */
       recheck: "Verificar de novo",

@@ -1760,6 +1760,7 @@
       "identityUnknown": "konto nierozpoznane",
       "rename": "Zmień nazwę",
       "signInAgain": "Zaloguj się ponownie",
+      "reconnect": "Połącz ponownie",
       "newKey": "Zastąp klucz",
       "recheck": "Sprawdź ponownie",
       "rechecked": "Ponowne sprawdzanie {{label}}.",

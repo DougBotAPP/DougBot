@@ -1632,6 +1632,7 @@
       "identityUnknown": "Konto nicht erkannt",
       "rename": "Umbenennen",
       "signInAgain": "Erneut anmelden",
+      "reconnect": "Neu verbinden",
       "newKey": "Schlüssel ersetzen",
       "recheck": "Erneut prüfen",
       "rechecked": "{{label}} wird erneut geprüft.",

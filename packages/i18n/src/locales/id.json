@@ -1573,6 +1573,7 @@
       "identityUnknown": "akun tidak dikenali",
       "rename": "Ganti nama",
       "signInAgain": "Masuk lagi",
+      "reconnect": "Hubungkan ulang",
       "newKey": "Ganti kunci",
       "recheck": "Periksa lagi",
       "rechecked": "Memeriksa {{label}} lagi.",

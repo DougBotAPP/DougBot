@@ -1571,6 +1571,7 @@
       "identityUnknown": "アカウント不明",
       "rename": "名前を変更",
       "signInAgain": "もう一度ログイン",
+      "reconnect": "再接続",
       "newKey": "キーを置き換える",
       "recheck": "もう一度確認",
       "rechecked": "{{label}} をもう一度確認しています。",
