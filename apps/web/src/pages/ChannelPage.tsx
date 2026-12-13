@@ -2540,7 +2540,6 @@ function ChannelView({
   const createMission = useCreateMission(org.id);
   const missionControl = useMissionControl(org.id);
   const agentSkills = useAgentSkills(org.id, commandAgent?.id ?? "", Boolean(commandAgent));
-  const startSession = useStartSession(org.id, channel.id);
   const compactConversation = useCompactConversation(org.id, channel.id);
   const setRonda = useSetRonda(org.id, commandAgent?.id ?? "");
   const slashIcons: Record<SlashCommandId, IconName> = {
