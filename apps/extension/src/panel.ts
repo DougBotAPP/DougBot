@@ -1,5 +1,7 @@
+import type { ArtifactRef } from "../../../packages/client/src/api/types";
 import { kitSvg, stillFaceSpec } from "../../../packages/ui/src/brand/bot-still";
 import { DOUG_LOGO_SVG } from "../../../packages/ui/src/brand/doug-logo.gen";
+import { DOUG_OUTLINE_PATH } from "../../../packages/ui/src/brand/doug-outline";
 import { botDoAgente } from "../../../packages/ui/src/brand/dougbot-time";
 import { markOf, PROVIDER_MARKS } from "../../../packages/ui/src/brand/marks";
 import { callOf, createAgents } from "./agents";
@@ -27,8 +29,18 @@ import {
 import { icon } from "./icons";
 import { LANG_KEY, languageOf, loadLanguage, reloadOnLanguageChange } from "./lang";
 import { type Live, type LiveEvent, openLive } from "./live";
-import { renderMarkdown } from "./markdown";
-import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
+import { agentReply, chatView, outgoing, setReply } from "./panel-chat";
+import { attachmentTray, fileCards } from "./panel-files";
+import {
+  cleanAnnotations,
+  cleanRead,
+  cleanViewport,
+  originPattern,
+  PAGE_MAX,
+  type PageAnnotation,
+  tabInfo,
+} from "./protocol";
+import { readPage } from "./read-page";
 import { el, followTheme, SERVER_KEY, savedServer, setupForm, THEME_KEY, t } from "./setup";
 import { taskTitle } from "./task-title";
 import { clock, type Recorder, startRecording, VOICE_MAX_MS } from "./voice";
@@ -251,7 +263,11 @@ function firstAgent(list: Agent[], picked: string | undefined): Agent | undefine
 }
 
 const ui = {
-  list: null as HTMLElement | null,
+  chat: null as ReturnType<typeof chatView> | null,
+  get list() {
+    return this.chat?.list ?? null;
+  },
+  files: null as ReturnType<typeof attachmentTray> | null,
   status: null as HTMLElement | null,
   input: null as HTMLTextAreaElement | null,
   mirror: null as HTMLElement | null,
@@ -348,9 +364,9 @@ function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
 }
 
 /** What a first look offers: the usual browser work in one click. */
-function emptyState(a: Agent): HTMLElement {
+function emptyState(a: Agent, lead = t("panelHelloLead")): HTMLElement {
   const ask = (text: string) => () => {
-    if (!ui.input) return;
+    if (!ui.input || ui.files?.busy) return;
     ui.input.value = text;
     void sendMessage();
   };
@@ -366,7 +382,7 @@ function emptyState(a: Agent): HTMLElement {
     { className: "empty" },
     el("span", { className: "empty__face" }, face(a, "l")),
     el("p", { className: "empty__title" }, t("panelHelp")),
-    el("p", { className: "empty__lead" }, t("panelHelloLead")),
+    el("p", { className: "empty__lead" }, lead),
     el(
       "div",
       { className: "suggests" },
@@ -382,7 +398,7 @@ function emptyState(a: Agent): HTMLElement {
 const state = {
   messages: new Map<string, Message>(),
   pending: new Map<string, HTMLElement>(),
-  draft: null as { runId: string; node: HTMLElement } | null,
+  draft: null as { runId: string; node: HTMLElement; body: HTMLElement } | null,
   runId: null as string | null,
   working: false,
   trail: null as Trail | null,
@@ -511,47 +527,48 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   const who = el(
     "button",
     { type: "button", className: "who-pick", title: t("panelAgent") },
-    el("span", { className: "who-pick__name" }, agent?.name ?? ""),
-    icon("down", 14),
+    el("span", { className: "head__face" }, ui.headFace),
+    el(
+      "span",
+      { className: "head__who" },
+      el(
+        "span",
+        { className: "who-pick__line" },
+        el("span", { className: "who-pick__name" }, agent?.name ?? ""),
+        icon("down", 16),
+      ),
+      el(
+        "span",
+        { className: "head__ws", title: org.name },
+        el("span", { className: "head__session", hidden: true } as Partial<HTMLSpanElement>),
+        org.name,
+      ),
+    ),
   );
   who.setAttribute("aria-haspopup", "menu");
   who.setAttribute("aria-expanded", "false");
   who.onclick = () => showMenu(who, agentMenu(orgs, org, list), "left");
   ui.whoName = who.querySelector(".who-pick__name");
-  ui.modelPick = el("button", { type: "button", className: "model-pick", hidden: true } as Partial<HTMLButtonElement>);
-  // The app's conversation head, small: the face, the name over its workspace, the AI as a pill, the actions.
-  const head = el(
-    "header",
-    { className: "head" },
-    el("span", { className: "head__face" }, ui.headFace),
-    el(
-      "div",
-      { className: "head__who" },
-      who,
-      el(
-        "span",
-        { className: "head__ws" },
-        el("span", { className: "head__session", hidden: true } as Partial<HTMLSpanElement>),
-        org.name,
-      ),
-    ),
-    ui.modelPick,
-  );
+  ui.modelPick = el("button", { type: "button", className: "model-pick", hidden: true });
+  const head = el("header", { className: "head" }, who);
   void drawModelPick();
   const more = el("button", { type: "button", className: "head__btn", title: t("panelMore") }, icon("more", 18));
   more.setAttribute("aria-label", t("panelMore"));
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
   more.onclick = () => showMenu(more, moreMenu(), "right");
-  head.append(el("span", { className: "head__acts" }, ...sessionButtons(), more));
+  head.append(el("span", { className: "head__acts" }, ui.modelPick, ...sessionButtons(), more));
 
-  ui.list = el("div", { className: "chat" });
-  ui.list.setAttribute("aria-live", "polite");
+  ui.chat = chatView();
   ui.status = el("div", { className: "status", hidden: true } as Partial<HTMLDivElement>);
   ui.status.setAttribute("role", "status");
   ui.conn = el("div", { className: "conn", hidden: true } as Partial<HTMLDivElement>, t("panelReconnecting"));
   ui.marks = el("div", { className: "marks", hidden: true } as Partial<HTMLDivElement>);
-  ui.input = el("textarea", { className: "input", rows: 1, placeholder: t("panelAsk") });
+  ui.input = el("textarea", { className: "input", rows: 1, placeholder: t("panelAsk"), ariaLabel: t("panelAsk") });
+  ui.files = attachmentTray(ui.input, () => {
+    drawSendButton();
+    scrollDown();
+  });
   const mention = el("div", { className: "menu menu--mention", hidden: true } as Partial<HTMLDivElement>);
   mention.setAttribute("role", "listbox");
   const mentions = mentionPicker(ui.input, mention);
@@ -574,17 +591,18 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   ui.markButton = el(
     "button",
     { type: "button", className: "tool", title: t("panelMarkHint"), onclick: () => void toggleMarking() },
-    icon("mark", 14),
+    icon("mark", 16),
     el("span", {}, t("panelMark")),
   );
   // QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): the next message is what to test.
   ui.qaButton = el(
     "button",
     { type: "button", className: "tool", title: t("panelQaHint"), onclick: () => setQa(!qaOn) },
-    icon("qa", 14),
-    el("span", {}, "QA"),
+    icon("qa", 16),
+    el("span", {}, t("panelTest")),
   );
-  ui.qaButton.setAttribute("aria-pressed", "false");
+  ui.markButton.setAttribute("aria-pressed", String(marking.on));
+  ui.qaButton.setAttribute("aria-pressed", String(qaOn));
   ui.mic = el(
     "button",
     { type: "button", className: "mic", title: t("voiceRecord"), hidden: true, onclick: () => void startTake() },
@@ -603,10 +621,12 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   ui.box = el(
     "div",
     { className: "box" },
+    ui.files.tray,
     el("div", { className: "input-wrap" }, ui.mirror, ui.input),
     el(
       "div",
       { className: "row" },
+      ui.files.button,
       ui.markButton,
       ui.qaButton,
       ui.rec,
@@ -617,7 +637,21 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   );
   // As a chat app's: the conversation, then what the agent does and asks right over the composer.
   const composer = el("div", { className: "composer" }, ui.xBar, agentBar, ui.marks, mention, ui.box);
-  show(head, ui.conn, ui.list, composer);
+  show(head, ui.conn, ui.chat.view, composer);
+  root.ondragover = (event) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    if (!draft && !take.rec && !ui.files?.busy) composer.classList.add("composer--drop");
+  };
+  root.ondragleave = (event) => {
+    if (!root.contains(event.relatedTarget as Node | null)) composer.classList.remove("composer--drop");
+  };
+  root.ondrop = (event) => {
+    composer.classList.remove("composer--drop");
+    if (!event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    ui.files?.add(event.dataTransfer.files);
+  };
   void drawXOffer();
   void drawMic();
   drawSendButton();
@@ -699,12 +733,8 @@ async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
   if (!api || !orgId || !channelId || durationMs < 600 || blob.size === 0) return;
   agents.personAsked();
   const clientId = crypto.randomUUID();
-  const node = el(
-    "div",
-    { className: "msg msg--me msg--voice msg--pending" },
-    icon("mic", 14),
-    el("span", {}, clock(durationMs)),
-  );
+  const node = outgoing(clock(durationMs), null, true);
+  node.classList.add("msg--pending");
   ui.list?.querySelector(".empty")?.remove();
   ui.list?.append(node);
   state.pending.set(clientId, node);
@@ -717,6 +747,7 @@ async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
   form.append("clientId", clientId);
   form.append("tabLink", linkId);
   const root = await claimSessionStart();
+  if (root === undefined) return;
   if (root) form.append("threadId", root);
   else form.append("panelSession", "true");
   form.append("language", chrome.i18n.getUILanguage().toLowerCase().startsWith("pt") ? "pt" : "en");
@@ -767,6 +798,7 @@ async function drawModelPick() {
     el("span", { className: "model-pick__model" }, driver === "doug" ? t("panelModelAuto") : shortModel(words.model)),
     ...(words.effort ? [el("span", { className: "model-pick__effort" }, words.effort)] : []),
   );
+  if (!button.querySelector(".logo")) button.prepend(icon("auto", 18));
   const label = words.effort ? `${words.model} · ${words.effort}` : words.model;
   // "Doug Automático" is the person's own choice; a model is the agent's, changed by who the server says
   // (`canEdit` of `GET …/brain`), the Doug's AI for an admin too.
@@ -862,14 +894,22 @@ function logo(id: string | null | undefined): Node {
 }
 
 /** The Doug's own mark, for "Doug Automático". */
-function dougMark(): HTMLElement {
-  const img = el("img", {
-    className: "logo logo--doug",
-    src: "icons/icon-32.png",
-    alt: "",
-  } as Partial<HTMLImageElement>);
-  img.setAttribute("aria-hidden", "true");
-  return img;
+function dougMark(): SVGSVGElement {
+  const namespace = "http://www.w3.org/2000/svg";
+  const mark = document.createElementNS(namespace, "svg");
+  mark.setAttribute("class", "logo logo--doug");
+  mark.setAttribute("viewBox", "12 12 96 96");
+  mark.setAttribute("aria-hidden", "true");
+  const outline = document.createElementNS(namespace, "path");
+  outline.setAttribute("d", DOUG_OUTLINE_PATH);
+  outline.setAttribute("fill", "none");
+  outline.setAttribute("stroke", "currentColor");
+  outline.setAttribute("stroke-width", "8");
+  const star = document.createElementNS(namespace, "path");
+  star.setAttribute("d", "M60 49Q63 66 80 69Q63 72 60 89Q57 72 40 69Q57 66 60 49Z");
+  star.setAttribute("fill", "currentColor");
+  mark.append(outline, star);
+  return mark;
 }
 
 const MAKER_NAMES: Record<string, string> = {
@@ -1091,10 +1131,10 @@ function agentMenu(orgs: Org[], org: Org, list: Agent[]): HTMLElement {
     menuRow({
       face: face(a, "s"),
       label: a.name,
-      sub: `@${a.handle}`,
+      sub: [`@${a.handle}`, a.role?.trim()].filter(Boolean).join(" · "),
       on: a.id === agent?.id,
       onclick: () => void pickAgent(a),
-      find: `${a.name} @${a.handle}`.toLowerCase(),
+      find: `${a.name} @${a.handle} ${a.role ?? ""}`.toLowerCase(),
     }),
   );
   const top = el(
@@ -1116,7 +1156,6 @@ function agentMenu(orgs: Org[], org: Org, list: Agent[]): HTMLElement {
       for (const r of rows) r.hidden = Boolean(q) && !(r.dataset.find ?? "").includes(q);
     });
     parts.push(search);
-    requestAnimationFrame(() => search.focus());
   }
   parts.push(...rows);
   const others = orgs.filter((o) => o.id !== org.id);
@@ -1143,7 +1182,9 @@ async function pickAgent(found: Agent, keepRoot = false) {
   if (!orgId || found.id === agent?.id) return;
   openCard?.cancel();
   retryOpened = undefined;
-  // Another agent is another conversation: this tab starts a new session with it (unless one of its is opened here).
+  // Another agent is another conversation, and each tab holds one session: with one here, its draft (sent in a tab of
+  // its own); else this tab starts it (unless one of its is opened here).
+  if (!keepRoot && holdsSession()) return openDraft(found);
   if (!keepRoot) setRoot(null);
   state.title = "";
   agent = found;
@@ -1152,10 +1193,10 @@ async function pickAgent(found: Agent, keepRoot = false) {
   ui.headFace = nextFace;
   if (ui.whoName) ui.whoName.textContent = found.name;
   void drawModelPick();
+  void openChat(startSeq);
   const p = await prefs();
   await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
   void tellWorkerSession();
-  void openChat(startSeq);
 }
 
 /** A workspace's tile: its initial on the quiet plate, as the app's workspace switcher draws one without a logo. */
@@ -1251,7 +1292,9 @@ function awayFromMenu(e: MouseEvent) {
 }
 
 function escapeMenu(e: KeyboardEvent) {
-  if (e.key === "Escape") closeMenu();
+  if (e.key !== "Escape") return;
+  shown?.anchor.focus();
+  closeMenu();
 }
 
 function showMenu(anchor: HTMLElement, node: HTMLElement, side: "left" | "right") {
@@ -1261,11 +1304,10 @@ function showMenu(anchor: HTMLElement, node: HTMLElement, side: "left" | "right"
   const head = anchor.closest(".head");
   if (!head) return;
   node.classList.add(`menu--${side}`);
-  if (side === "left")
-    node.style.left = `${Math.max(8, anchor.getBoundingClientRect().left - head.getBoundingClientRect().left - 12)}px`;
   head.append(node);
   anchor.setAttribute("aria-expanded", "true");
   shown = { node, anchor };
+  node.querySelector<HTMLElement>("input, button:enabled")?.focus({ preventScroll: true });
   document.addEventListener("mousedown", awayFromMenu);
   document.addEventListener("keydown", escapeMenu);
 }
@@ -1296,6 +1338,7 @@ function mentionPicker(input: HTMLTextAreaElement, box: HTMLElement) {
     close();
     input.focus();
     fitInput();
+    drawSendButton();
   };
   const draw = () => {
     box.replaceChildren(
@@ -1389,15 +1432,20 @@ async function openChat(seq: number) {
   if (!api || !orgId || !agent) return;
   closeDraft();
   const mine = ++chatSeq;
+  channelId = null;
   state.messages.clear();
   state.pending.clear();
   state.draft = null;
+  state.trail = null;
+  ui.files?.clear();
   setWorking(false, null);
   ui.list?.replaceChildren();
+  scrollDown(true);
   try {
     const dm = await dmWith(api, orgId, agent.id);
     if (mine !== chatSeq || seq !== startSeq) return;
     channelId = dm;
+    drawSendButton();
   } catch (error) {
     if (mine !== chatSeq || seq !== startSeq) return;
     return showFailed(api.origin, error);
@@ -1439,7 +1487,7 @@ async function catchUp() {
     ui.list.replaceChildren(emptyState(agent));
   }
   if (root && list?.length) void followSessionState(root);
-  scrollDown(true);
+  scrollDown();
 }
 
 /** A session opened here again may still be at work: its working line comes back. */
@@ -1455,6 +1503,7 @@ async function followSessionState(root: string) {
 /** A new session in this tab: the conversation empties and the next message starts it. */
 function freshHere() {
   closeDraft();
+  if (channelId) ++chatSeq;
   openCard?.cancel();
   retryOpened = undefined;
   state.messages.clear();
@@ -1467,37 +1516,48 @@ function freshHere() {
   endTrail(false);
   setWorking(false, null);
   if (ui.list && agent) ui.list.replaceChildren(emptyState(agent));
+  ui.files?.clear();
+  scrollDown(true);
   void tellWorkerSession();
   ui.input?.focus();
 }
 
 /**
- * "Nova sessão": here when this tab's agent is idle. While it works, a draft in this same tab: the person writes the
- * new task on the page they are on, and only sending it opens a tab of the same page beside this one, where the new
- * session starts with its own colour; the work under way keeps this tab (addendum 2026-12-11).
+ * "Nova sessão": a draft in this same tab whenever this tab already holds a session, at work or not: the person writes
+ * the new task on the page they are on, and only sending it opens a tab of the same page beside this one, where the
+ * new session starts with its own colour. A session keeps its tab, so a new one never acts in an older one's page
+ * (addendum 2026-12-11). A tab with no session yet starts it here.
  */
 async function startSession() {
   if (!api || !orgId || !agent) return;
   closeSessions();
-  if (!state.working) return freshHere();
+  if (!holdsSession()) return freshHere();
   openDraft();
+}
+
+/** This tab already holds a session (begun, at work or with words in it): a new one goes to a tab of its own. */
+function holdsSession(): boolean {
+  return Boolean(state.root) || state.working || state.messages.size > 0 || state.pending.size > 0;
 }
 
 /** The draft of a new session over this tab's conversation, which stays as it is underneath. */
 let draft: HTMLElement | null = null;
 /** A draft's send is opening its tab: a second Enter does nothing. */
 let draftSending = false;
+/** Who the draft's session is with: another agent picked while this tab holds a session, else this tab's. */
+let draftAgent: Agent | null = null;
 
-function openDraft() {
+function openDraft(withAgent?: Agent) {
   if (!ui.list || !agent) return;
   closeDraft();
+  draftAgent = withAgent ?? null;
   const back = el(
     "button",
     { type: "button", className: "draft__back", onclick: () => closeDraft() },
     t("sessionDraftBack"),
   );
-  const empty = emptyState(agent);
-  empty.append(el("p", { className: "session-note draft__note" }, t("sessionDraftNote")), back);
+  const empty = emptyState(draftAgent ?? agent, t("sessionDraftNote"));
+  empty.append(back);
   draft = el("div", { className: "chat chat--draft" }, empty);
   ui.list.hidden = true;
   ui.list.after(draft);
@@ -1510,6 +1570,7 @@ function closeDraft() {
   draft.remove();
   draft = null;
   draftSending = false;
+  draftAgent = null;
   if (ui.list) ui.list.hidden = false;
   drawSendButton();
   scrollDown(true);
@@ -1518,7 +1579,8 @@ function closeDraft() {
 /** Sends the draft: a tab of this page beside this one, whose panel starts the session with it. */
 async function sendDraft() {
   const input = ui.input;
-  if (!input || !agent || draftSending) return;
+  const who = draftAgent ?? agent;
+  if (!input || !who || draftSending) return;
   const body = input.value.trim();
   if (!body) return;
   draftSending = true;
@@ -1528,7 +1590,7 @@ async function sendDraft() {
   const opened = await openSessionTabs(
     [
       {
-        agentId: agent.id,
+        agentId: who.id,
         task: body,
         ...(qa ? { qa: true } : {}),
         ...(url ? { url } : {}),
@@ -1713,8 +1775,8 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
   }
   const who = (s.agentId ? agentList.find((a) => a.id === s.agentId) : agent) ?? null;
   if (!who) return showStatus(t("sessionFailed"));
-  // This tab's agent is at work: the session opens in a tab of its own.
-  if (state.working) {
+  // This tab holds a session: the other one opens in a tab of its own (one session per tab).
+  if (holdsSession()) {
     await openSessionTabs([{ agentId: who.id, root: s.id }], { stay: false });
     return;
   }
@@ -1731,7 +1793,7 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
 
 function sessionWhen(at: string): string {
   const d = new Date(at);
-  const lang = chrome.i18n.getUILanguage();
+  const lang = document.documentElement.lang;
   return new Date().toDateString() === d.toDateString()
     ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleDateString(lang, { day: "numeric", month: "short" });
@@ -1741,10 +1803,10 @@ function sessionButtons(): HTMLElement[] {
   const fresh = el(
     "button",
     { type: "button", className: "head__btn", title: t("sessionNew"), onclick: () => void startSession() },
-    icon("compose", 16),
+    icon("compose", 19),
   );
   fresh.setAttribute("aria-label", t("sessionNew"));
-  const past = el("button", { type: "button", className: "head__btn", title: t("sessionList") }, icon("history", 16));
+  const past = el("button", { type: "button", className: "head__btn", title: t("sessionList") }, icon("history", 19));
   past.setAttribute("aria-label", t("sessionList"));
   past.setAttribute("aria-expanded", "false");
   past.onclick = () => void toggleSessions(past);
@@ -1891,7 +1953,7 @@ function isNotice(m: Message): boolean {
 }
 
 function addMessage(m: Message) {
-  if (!ui.list || state.messages.has(m.id)) return;
+  if (!ui.list || !api || !orgId || !agent || state.messages.has(m.id)) return;
   // A session this panel started without knowing its id yet (a voice message, transcribed on the server) is this tab's.
   if (!state.root && !m.threadId && m.meta?.panelSession === true && m.meta?.tabLink === linkId) {
     setRoot(m.id);
@@ -1899,25 +1961,38 @@ function addMessage(m: Message) {
   }
   // Only this session: its first message and the thread under it.
   if (!state.root || (m.id !== state.root && m.threadId !== state.root)) return;
-  if (m.author.type === "system" || (m.author.type === "agent" && !m.body.trim())) return;
-  if (isNotice(m)) return;
+  if (m.author.type === "system" || isNotice(m)) return;
+  const standIn = standInNote(m);
+  if (standIn) {
+    state.messages.set(m.id, m);
+    ui.list.append(standIn);
+    keepTrailLast();
+    scrollDown();
+    return;
+  }
+  const files = fileCards(m.meta, artifactBase(api, orgId));
+  const mine = m.author.type === "person";
+  const streamed = !mine && state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId) ? state.draft : null;
+  const sender = agentList.find((candidate) => candidate.id === m.author.id) ?? agent;
+  const previous = streamed ? streamed.node.previousElementSibling : ui.list.lastElementChild;
+  const reply = mine ? null : agentReply(sender, () => face(sender, "s"), previous, m.createdAt);
+  const node = reply?.node ?? outgoing(m.body, files, Boolean(m.meta?.voice));
+  if (reply ? !setReply(reply.body, m.body, files) : !m.body.trim() && !files) {
+    if (streamed) {
+      streamed.node.remove();
+      state.draft = null;
+    }
+    return;
+  }
   state.messages.set(m.id, m);
   ui.list.querySelector(".empty")?.remove();
-  const mine = m.author.type === "person";
-  if (mine && !m.meta?.voice) nameTask(m.body);
+  if (mine && !m.meta?.voice) nameTask(m.body || files?.querySelector(".file-name")?.textContent || t("filesUntitled"));
   const pending = m.clientId ? state.pending.get(m.clientId) : undefined;
-  const node = bubble(m.body, mine);
-  if (mine && m.meta?.voice) {
-    node.classList.add("msg--voice");
-    node.prepend(icon("mic", 14));
-  }
-  if (!mine && !(state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId))) withWho(node, m.createdAt);
   if (pending) {
     pending.replaceWith(node);
     if (m.clientId) state.pending.delete(m.clientId);
-  } else if (!mine && state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId)) {
-    takeWho(state.draft.node, node, m.createdAt);
-    state.draft.node.replaceWith(node);
+  } else if (streamed) {
+    streamed.node.replaceWith(node);
     state.draft = null;
   } else {
     ui.list.append(node);
@@ -1926,82 +2001,34 @@ function addMessage(m: Message) {
   scrollDown();
 }
 
-function bubble(text: string, mine: boolean): HTMLElement {
-  if (mine) {
-    const node = el("div", { className: "msg msg--me" });
-    node.textContent = text;
-    return node;
-  }
-  return agentBubble(renderMarkdown(text));
+const STAND_IN_WORDS: Record<string, string> = {
+  needsComputer: "standInNeedsComputer",
+  away: "standInAway",
+  notShared: "standInNotShared",
+  limit: "standInLimit",
+  cant: "standInCant",
+};
+
+/**
+ * The line the server posts when another AI answered for the agent's own (`meta.noAi.standIn`, `postStandInLine`):
+ * a quiet note under the reply in the reader's words, as the apps draw it, never an agent's bubble in English.
+ */
+function standInNote(m: Message): HTMLElement | null {
+  const s = (
+    m.meta?.noAi as { standIn?: { via?: unknown; plan?: unknown; why?: unknown; house?: unknown } } | undefined
+  )?.standIn;
+  if (!s || typeof s.via !== "string" || typeof s.plan !== "string") return null;
+  const key = STAND_IN_WORDS[typeof s.why === "string" ? s.why : ""] ?? "standInCant";
+  const via = s.house === true ? t("standInHouse") : s.via;
+  return el("p", { className: "session-note stand-in" }, t(key, [via, s.plan]));
 }
 
-/** The app's agent message: the face in its own column, the words in a bordered card beside it. */
-function agentBubble(body: Node | null): HTMLElement {
-  const content = el("div", { className: "msg__body" });
-  if (body) content.append(body);
-  return el(
-    "div",
-    { className: "msg msg--agent" },
-    el("span", { className: "msg__face" }),
-    el("div", { className: "msg__card" }, content),
-  );
-}
-
-function bodyOf(node: HTMLElement): HTMLElement {
-  return (node.querySelector(".msg__body") as HTMLElement | null) ?? node;
-}
-
-function timeOf(at: string | undefined): string {
-  const d = at ? new Date(at) : new Date();
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleTimeString(navigator.language, { hour: "2-digit", minute: "2-digit" });
-}
-
-/** The agent's face and "name · role · time" on the first of its messages in a row; the next ones only line up. */
-function withWho(node: HTMLElement, at?: string) {
-  const list = ui.list;
-  if (!list || !agent) return;
-  let prev = list.lastElementChild;
-  while (prev?.classList.contains("trail")) prev = prev.previousElementSibling;
-  if (prev?.classList.contains("msg--agent")) {
-    node.classList.add("msg--more");
-    return;
-  }
-  const slot = node.querySelector(".msg__face");
-  const dot = el("span", { className: "msg__dot", ariaHidden: "true" });
-  slot?.replaceChildren(face(agent, "s"), dot);
-  const role = agent.role?.trim();
-  const meta = [role, timeOf(at)].filter(Boolean).join(" · ");
-  node
-    .querySelector(".msg__card")
-    ?.prepend(
-      el(
-        "div",
-        { className: "msg__head" },
-        el("span", { className: "msg__name" }, agent.name),
-        ...(meta ? [el("span", { className: "msg__meta" }, meta)] : []),
-      ),
-    );
-}
-
-/** The live answer's face and head carried over to the message that replaces it, with the message's own time. */
-function takeWho(from: HTMLElement, to: HTMLElement, at: string) {
-  if (from.classList.contains("msg--more")) to.classList.add("msg--more");
-  const face = from.querySelector(".msg__face");
-  if (face?.childElementCount) to.querySelector(".msg__face")?.replaceWith(face);
-  const head = from.querySelector(".msg__head");
-  if (!head) return;
-  const meta = head.querySelector(".msg__meta");
-  if (meta) meta.textContent = [agent?.role?.trim(), timeOf(at)].filter(Boolean).join(" · ");
-  to.querySelector(".msg__card")?.prepend(head);
+function artifactBase(server: Api, workspace: string) {
+  return `${server.origin}/api/app/organizations/${workspace}/artifacts`;
 }
 
 function scrollDown(force = false) {
-  const list = ui.list;
-  if (!list) return;
-  const near = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
-  if (force || near) list.scrollTop = list.scrollHeight;
+  ui.chat?.scrollDown(force);
 }
 
 // ── Live events ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -2027,17 +2054,17 @@ function onChannelEvent(event: LiveEvent) {
     case "agent.draft": {
       if (!mine(event.agentId) || elsewhere) return;
       const text = String(event.text ?? "");
-      if (!ui.list) return;
+      if (!ui.list || !agent) return;
       if (!state.draft || state.draft.runId !== event.runId) {
-        const node = agentBubble(null);
+        const sender = agent;
+        const { node, body } = agentReply(sender, () => face(sender, "s"), ui.list.lastElementChild);
         node.classList.add("msg--live");
-        withWho(node);
+        node.ariaBusy = "true";
         ui.list.append(node);
         keepTrailLast();
-        state.draft = { runId: event.runId as string, node };
+        state.draft = { runId: event.runId as string, node, body };
       }
-      bodyOf(state.draft.node).replaceChildren(renderMarkdown(text));
-      if (!text.trim()) {
+      if (!setReply(state.draft.body, text)) {
         state.draft.node.remove();
         state.draft = null;
       }
@@ -2250,9 +2277,19 @@ function setWorking(on: boolean, runId: string | null) {
 function drawSendButton() {
   const b = ui.send;
   if (!b) return;
-  const stop = !take.rec && !draft && state.working && !(ui.input?.value.trim() ?? "");
+  if (ui.files) {
+    ui.files.button.hidden = Boolean(take.rec || draft);
+    ui.files.tray.hidden = Boolean(draft);
+  }
+  const ready = Boolean(ui.input?.value.trim() || (!draft && ui.files?.count));
+  const busy = Boolean(ui.files?.busy);
+  const stop = !take.rec && !draft && state.working && !ready;
+  b.disabled = !take.rec && (!channelId || (!ready && !stop) || busy);
+  if (ui.mic) ui.mic.disabled = !channelId || Boolean(draft || ui.files?.count);
+  if (ui.qaButton) ui.qaButton.disabled = busy;
+  if (ui.markButton) ui.markButton.disabled = busy;
   b.replaceChildren(icon(stop ? "stop" : "send", stop ? 16 : 18));
-  b.title = take.rec ? t("voiceSend") : stop ? t("panelStop") : t("panelSend");
+  b.title = take.rec ? t("voiceSend") : stop ? t("panelStop") : busy ? t("filesSending") : t("panelSend");
   b.setAttribute("aria-label", b.title);
   b.dataset.stop = stop ? "1" : "";
 }
@@ -2279,6 +2316,13 @@ async function pageOfTab(): Promise<Record<string, unknown> | null> {
   const info = tabInfo(tab);
   if (!info) return null;
   const page: Record<string, unknown> = { url: info.url, title: info.title.slice(0, PAGE_MAX.title) };
+  // What the person asks here is about this page: its words go with the request, so the agent starts from them
+  // instead of spending its first turns reading the tab (docs/adr/doug-0079-person-browser.md).
+  const read = cleanRead(await readTab(tabId));
+  if (read?.url === info.url) {
+    if (read.text) page.text = read.text;
+    if (read.selection) page.selection = read.selection;
+  }
   if (marking.annotations.length > 0 && marking.url === info.url) {
     page.annotations = marking.annotations;
     if (marking.viewport) page.viewport = marking.viewport;
@@ -2286,16 +2330,27 @@ async function pageOfTab(): Promise<Record<string, unknown> | null> {
   return page;
 }
 
+/** How long a request waits for the tab's words before it goes with the address alone. */
+const READ_TAB_MS = 800;
+
+/** The tab's address, title, selection and readable text, or null where Chrome lets no script in or it's slow. */
+async function readTab(id: number): Promise<unknown> {
+  const read = chrome.scripting
+    .executeScript({ target: { tabId: id }, world: "ISOLATED", func: readPage, args: [PAGE_MAX.text] })
+    .then((results) => results[0]?.result ?? null)
+    .catch(() => null);
+  const late = new Promise<null>((done) => setTimeout(() => done(null), READ_TAB_MS));
+  return Promise.race([read, late]);
+}
+
 /** QA mode, on until the request is sent: the composer asks what to test, the message carries `qa`. */
 let qaOn = false;
 function setQa(on: boolean) {
   qaOn = on;
-  if (ui.qaButton) {
-    ui.qaButton.dataset.on = on ? "1" : "";
-    ui.qaButton.setAttribute("aria-pressed", String(on));
-  }
+  ui.qaButton?.setAttribute("aria-pressed", String(on));
   if (ui.input) {
     ui.input.placeholder = on ? t("panelQaAsk") : t("panelAsk");
+    ui.input.ariaLabel = ui.input.placeholder;
     if (on) ui.input.focus();
   }
 }
@@ -2318,13 +2373,15 @@ function setRoot(root: string | null) {
  * or fails). Waits while another first message is on its way; the check and the claim happen in one step, so two
  * messages woken together never both start one.
  */
-async function claimSessionStart(): Promise<string | null> {
+async function claimSessionStart(): Promise<string | null | undefined> {
+  const conversation = chatSeq;
   const until = Date.now() + 60_000;
   while (startingSession && !state.root && Date.now() < until) {
     await new Promise<void>((resolve) => {
       rootWaiters.push(resolve);
       setTimeout(resolve, Math.max(0, until - Date.now()));
     });
+    if (conversation !== chatSeq) return undefined;
   }
   if (state.root) return state.root;
   startingSession = true;
@@ -2334,43 +2391,64 @@ async function claimSessionStart(): Promise<string | null> {
 /** The offer's token a refused first message carried, for the retry. */
 let retryOpened: string | undefined;
 
-async function sendMessage(openedSession?: string) {
-  // A draft of a new session goes to a tab of its own (`sendDraft`), never into the session at work here.
-  if (draft && openedSession === undefined) return sendDraft();
+async function sendMessage(
+  openedSession?: string,
+  retry?: { clientId: string; body: string; files: ArtifactRef[]; qa: boolean },
+) {
   const input = ui.input;
-  if (!input || !api || !orgId || !channelId) return;
-  const body = input.value.trim();
-  if (!body) return;
+  if (!input || !api || !orgId || !channelId || ui.files?.busy) return;
+  if (draft && openedSession === undefined) return sendDraft();
+  const conversation = chatSeq;
+  const body = retry?.body ?? input.value.trim();
+  const qa = retry?.qa ?? qaOn;
+  const base = artifactBase(api, orgId);
+  let files = retry?.files ?? [];
+  if (!retry && !openedSession && ui.files?.count) {
+    const uploaded = await ui.files.upload(base, channelId, state.root);
+    if (!uploaded || conversation !== chatSeq) return;
+    files = uploaded;
+    ui.files.clear();
+  }
+  if (!body && !files.length) return;
   agents.personAsked();
-  const clientId = crypto.randomUUID();
-  const node = bubble(body, true);
+  const clientId = retry?.clientId ?? crypto.randomUUID();
+  const node = outgoing(body, fileCards({ artifacts: files }, base));
   node.classList.add("msg--pending");
   ui.list?.querySelector(".empty")?.remove();
-  ui.list?.append(node);
+  const previous = state.pending.get(clientId);
+  if (previous) previous.replaceWith(node);
+  else ui.list?.append(node);
   state.pending.set(clientId, node);
-  input.value = "";
-  fitInput();
+  if (!retry) {
+    input.value = "";
+    fitInput();
+    if (qa) setQa(false);
+    drawSendButton();
+    input.focus();
+  }
   scrollDown(true);
-  const qa = qaOn;
-  if (qa) setQa(false);
   const page = await pageOfTab();
-  nameTask(body, typeof page?.url === "string" ? page.url : null, qa);
+  if (conversation !== chatSeq) return;
+  nameTask(body || files[0]?.title || t("filesUntitled"), typeof page?.url === "string" ? page.url : null, qa);
   setWorking(true, null);
   // The first message starts this tab's session (its thread); the rest go in it.
   const root = await claimSessionStart();
+  if (root === undefined || conversation !== chatSeq) return;
   const offer = root ? undefined : (openedSession ?? retryOpened);
   if (!root) retryOpened = undefined;
   try {
     const m = await api.send<Message>("POST", `/organizations/${orgId}/channels/${channelId}/messages`, {
       body,
       clientId,
+      ...(files.length ? { attachments: files.map((file) => file.id) } : {}),
       fromBrowser: true,
       tabLink: linkId,
       ...(root ? { threadId: root } : { panelSession: true, ...(offer ? { openedSession: offer } : {}) }),
       ...(qa ? { qa: true } : {}),
       ...(page ? { page } : {}),
     });
-    if (page?.annotations) await clearMarks();
+    if (conversation !== chatSeq) return;
+    if (page?.annotations) void clearMarks();
     const started = !root && !state.root;
     if (started) {
       setRoot(m.id);
@@ -2380,20 +2458,20 @@ async function sendMessage(openedSession?: string) {
     // What came for this session before the server said its id (a quick first line) is read again.
     if (started) void catchUp();
   } catch {
+    if (conversation !== chatSeq) return;
     if (!root) {
       retryOpened = offer;
       setRoot(state.root);
     }
+    if (!state.pending.has(clientId)) return;
+    node.classList.remove("msg--pending");
     node.classList.add("msg--failed");
-    node.title = t("panelSendFailed");
-    node.onclick = () => {
-      node.remove();
-      state.pending.delete(clientId);
-      input.value = body;
-      fitInput();
-      input.focus();
-    };
+    const again = el("button", { type: "button", className: "msg__retry" }, t("retry"));
+    again.onclick = () => void sendMessage(offer, { clientId, body, files, qa });
+    node.append(el("div", { className: "msg__why", role: "alert" }, t("panelSendFailed"), again));
+    if (!state.runId) endTrail(true);
     setWorking(false, null);
+    scrollDown();
   }
 }
 
@@ -2441,6 +2519,10 @@ function dropLink() {
 }
 
 function stopSession() {
+  ++chatSeq;
+  ui.chat?.disconnect();
+  ui.files?.clear();
+  root.ondragover = root.ondragleave = root.ondrop = null;
   clearInterval(beat);
   live?.close();
   live = null;
@@ -2566,7 +2648,7 @@ async function clearMarks() {
 }
 
 function drawMarks() {
-  if (ui.markButton) ui.markButton.dataset.on = marking.on ? "1" : "";
+  ui.markButton?.setAttribute("aria-pressed", String(marking.on));
   const box = ui.marks;
   if (!box) return;
   const n = marking.annotations.length;
