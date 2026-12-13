@@ -99,6 +99,24 @@ export function popoverSpot(
   };
 }
 
+/**
+ * Where the popover goes when its content changes height while it shows: the edge by the tray icon stays put, so a
+ * popover opened above a Windows taskbar grows and shrinks upward and never leaves a gap below it or runs under the
+ * taskbar; one under a menu bar keeps its top. Always inside the screen's work area.
+ */
+export function resizedSpot(current: Box, size: { width: number; height: number }, area: Box): Box {
+  const margin = 4;
+  const toTop = current.y - area.y;
+  const toBottom = area.y + area.height - (current.y + current.height);
+  const y = toBottom < toTop ? current.y + current.height - size.height : current.y;
+  return {
+    x: Math.round(clamp(current.x, area.x + margin, area.x + area.width - size.width - margin)),
+    y: Math.round(clamp(y, area.y, area.y + area.height - size.height - margin)),
+    width: Math.round(size.width),
+    height: Math.round(size.height),
+  };
+}
+
 function placePopover(win: BrowserWindow): void {
   const { screen } = api();
   const icon = anchor();
@@ -193,6 +211,18 @@ function create(name: UiWindow): BrowserWindow {
     win.hide();
     popoverClosedAt = Date.now();
   });
+  if (name === "popover") {
+    // Another of the app's windows came forward: the popover goes, as it does on blur. Windows may refuse the popover
+    // focus when it opens (it then never blurs), and without this it would stay in the screen's corner over the app.
+    const onOtherFocus = (_event: unknown, other: BrowserWindow) => {
+      if (other === win || win.isDestroyed() || !win.isVisible()) return;
+      win.hide();
+      popoverClosedAt = Date.now();
+    };
+    const { app } = api();
+    app.on("browser-window-focus", onOtherFocus);
+    win.once("closed", () => app.removeListener("browser-window-focus", onOtherFocus));
+  }
   win.on("close", (event) => {
     if (leaving) return;
     if (name === "popover") {
@@ -307,7 +337,15 @@ export function markPopoverClosed(at: number): void {
 export function resizePage(label: string, width: number, height: number): void {
   if (label !== "popover") return;
   const win = windowOf("popover");
-  if (win) win.setContentSize(Math.round(width), Math.round(height));
+  if (!win) return;
+  // Hidden, it only takes the size: where it goes is decided when it opens (`placePopover`).
+  if (!win.isVisible()) {
+    win.setContentSize(Math.round(width), Math.round(height));
+    return;
+  }
+  const current = win.getBounds();
+  const area = api().screen.getDisplayMatching(current).workArea;
+  win.setBounds(resizedSpot(current, { width, height }, area));
 }
 
 /** The welcome window exists but is hidden (a setup runs behind it). */

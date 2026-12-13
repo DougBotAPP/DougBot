@@ -59,6 +59,8 @@ const POP_WIDTH = 360;
 /** Transparent margin around the card, so its shadow (`.dk-pop`) isn't cut by the window's edge. */
 const POP_PAD = { x: 22, top: 6, bottom: 34 };
 const POP_PADDING = `${POP_PAD.top}px ${POP_PAD.x}px ${POP_PAD.bottom}px`;
+/** After the last folder request is answered, the popover goes once its toast has been read. */
+const ANSWERED_CLOSE_MS = 1400;
 
 export function Popover() {
   const { t, i18n } = useTranslation();
@@ -89,6 +91,19 @@ export function Popover() {
   const runningJobs = useRef(0);
   runningJobs.current = jobs.length;
   const requests = homes.flatMap((h) => h.requests.map((r) => ({ home: h, request: r })));
+  const requestIds = useRef<string[]>([]);
+  requestIds.current = requests.map((r) => r.request.requestId);
+  /**
+   * A request answered here: when it was the last one, nothing is left to do in the popover, so it goes on its own
+   * (after its toast) instead of staying in the screen's corner. A request that arrived meanwhile keeps it open.
+   */
+  const afterAnswer = (answered: string) => {
+    if (requestIds.current.some((id) => id !== answered)) return;
+    window.setTimeout(() => {
+      if (requestIds.current.some((id) => id !== answered)) return;
+      void host.hideWindow("popover").catch(() => {});
+    }, ANSWERED_CLOSE_MS);
+  };
   const incompatible = snap.homes.some(isIncompatible);
   const refused = homes.find(isRefusedHome);
   const outdated = homes.some((h) => h.status?.connection === "outdated");
@@ -846,7 +861,7 @@ export function Popover() {
                 {t("desktop.tray.requests")} <Count n={requests.length} />
               </div>
               {requests.map(({ home, request }) => (
-                <RequestCard key={request.requestId} home={home} request={request} now={now} />
+                <RequestCard key={request.requestId} home={home} request={request} now={now} onAnswered={afterAnswer} />
               ))}
             </section>
           )}
@@ -1523,7 +1538,17 @@ function AllowedBanner({ home }: { home: Home }) {
 }
 
 /** An agent asks for a folder: Liberar (this agent or all) or Agora não. The click is on the machine. */
-function RequestCard({ home, request, now }: { home: Home; request: ControlAccessRequest; now: number }) {
+function RequestCard({
+  home,
+  request,
+  now,
+  onAnswered,
+}: {
+  home: Home;
+  request: ControlAccessRequest;
+  now: number;
+  onAnswered: (requestId: string) => void;
+}) {
   const { t } = useTranslation();
   const store = useStore();
   const toast = useToast();
@@ -1543,6 +1568,7 @@ function RequestCard({ home, request, now }: { home: Home; request: ControlAcces
             : t("desktop.tray.allowedOne", { folder, agent: agent.name }),
         decision === "denied" ? "close" : "check",
       );
+      onAnswered(request.requestId);
     } catch {
       toast(t("desktop.common.error"), "alert");
       setBusy(false);
