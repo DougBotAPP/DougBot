@@ -10,11 +10,18 @@
 .rq-draft {
   min-width: 0;
 }
-.rq-draft .rq-mail__body {
+.rq-draft .rq-mail__body[data-folded] {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 6;
   overflow: hidden;
+}
+/* "Ver mais" right under the folded words, on their edge. */
+.rq-draft .rq-mail__more {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 13px;
+  font-weight: 650;
 }
 .rq-draft__tool {
   display: flex;

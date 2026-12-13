@@ -41,7 +41,7 @@ import { importantApproval } from "@dougbot/ui/motion/micro";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApprovalDraftBlock, draftLine } from "@/components/ApprovalDraft";
+import { ApprovalDraftBlock, draftLine, MailWords } from "@/components/ApprovalDraft";
 import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
 import { DraftSteps, draftSteps } from "@/components/ApprovalSteps";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
@@ -329,7 +329,7 @@ function ApprovalPreview({ approval }: { approval: Approval }) {
       <div className="rq-mail">
         {letter.subject && <b className="rq-mail__subject">{letter.subject}</b>}
         {approvalLetterTo(t, letter) && <span className="rq-mail__to">{approvalLetterTo(t, letter)}</span>}
-        <p className="rq-mail__body">{letter.body}</p>
+        <MailWords text={letter.body} />
       </div>
     );
   }
@@ -341,7 +341,7 @@ function ApprovalPreview({ approval }: { approval: Approval }) {
       <div className="rq-mail">
         {editable.subject?.value && <b className="rq-mail__subject">{editable.subject.value}</b>}
         {phone && <span className="rq-mail__to">{t("approval.email.toList", { to: phone })}</span>}
-        <p className="rq-mail__body">{editable.body.value}</p>
+        <MailWords text={editable.body.value} />
       </div>
     );
   }
@@ -349,7 +349,7 @@ function ApprovalPreview({ approval }: { approval: Approval }) {
     <div className="rq-mail">
       <b className="rq-mail__subject">{email.subject || t("approval.email.noSubject")}</b>
       <span className="rq-mail__to">{email.to.join(", ")}</span>
-      {email.body && <p className="rq-mail__body">{email.body}</p>}
+      {email.body && <MailWords text={email.body} />}
     </div>
   );
 }
