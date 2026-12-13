@@ -1,17 +1,14 @@
-import { ApiError } from "@dougbot/client";
-import { errorText } from "@dougbot/client/lib/errors";
-import { withHumanCheck } from "@dougbot/client/lib/human-check";
-import { isStrictEmail } from "@dougbot/client/lib/text";
-import { Button, Input, Locked, Spinner } from "@dougbot/ui";
-import { Link, useSearch } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useAuthConfig } from "@dougbot/client/boot";
+import { Button, Spinner } from "@dougbot/ui";
+import { useSearch } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AuthShell } from "@/components/AuthLayout";
-import { TYPED_VALUES } from "@/i18n";
+import { chooseLocale } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
-import { useHumanCheck } from "@/lib/human-check";
-import { CompaniesLanding, type JoinState } from "./CompaniesLanding";
+import { CompaniesLanding } from "./CompaniesLanding";
+import "./companies-landing.css";
+import "./landing/scenes.css";
 import "./companies.css";
 
 type State =
@@ -32,7 +29,8 @@ type State =
  * on a POST, never on the open.
  */
 export function CompaniesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const siteKey = useAuthConfig().data?.turnstileSiteKey ?? null;
   const {
     confirm,
     lista,
@@ -42,14 +40,17 @@ export function CompaniesPage() {
   const [state, setState] = useState<State>(
     lista ? { step: "lista" } : confirm ? { step: "confirm" } : deleteToken ? { step: "delete" } : { step: "form" },
   );
+  const onJoined = useCallback(() => setState({ step: "joined" }), []);
 
   // The confirmation and delete links keep the calm column of the sign-in: one question, nothing else to read.
   if (state.step === "form" || state.step === "joined" || state.step === "confirmed") {
-    const join: JoinState = state.step === "form" ? "open" : state.step;
     return (
       <CompaniesLanding
-        join={join}
-        form={join === "open" ? <WaitlistForm onDone={() => setState({ step: "joined" })} /> : null}
+        key={i18n.language}
+        join={state.step === "form" ? "open" : state.step}
+        siteKey={siteKey}
+        onJoined={onJoined}
+        onLocale={(code) => chooseLocale(code, i18n, false)}
       />
     );
   }
@@ -209,125 +210,4 @@ function ConfirmRequest({
       )}
     </>
   );
-}
-
-/**
- * The waiting list's one field (`POST /api/waitlist`): the email alone, kept in `waitlist_entries` for the invitations
- * (ADR 0078's waves), with the bot check a public form gets. The server emails a link that confirms the address; the
- * answer is the same whether the address was there or not, so the list can't be probed.
- */
-function WaitlistForm({ onDone }: { onDone: () => void }) {
-  const { t, i18n } = useTranslation();
-  const emailId = useId();
-  const [email, setEmail] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const human = useHumanCheck("waitlist");
-  const field = useRef<HTMLInputElement>(null);
-  const ready = isStrictEmail(email);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (pending) return;
-    if (!ready) {
-      setError(t("companies.page.invalidEmail"));
-      field.current?.focus();
-      return;
-    }
-    setPending(true);
-    setError(null);
-    try {
-      // The app's own resolved language, never the browser's raw tag: the invitation goes out in it.
-      await withHumanCheck(human.check, (token) => postWaitlist({ email: email.trim(), locale: i18n.language }, token));
-      onDone();
-    } catch (err) {
-      setError(waitlistErrorText(t, err));
-      field.current?.focus();
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <form className="companies__list" onSubmit={submit} noValidate>
-      <Locked when={pending}>
-        <label className="ac-visually-hidden" htmlFor={emailId}>
-          {t("companies.landing.join.emailLabel")}
-        </label>
-        <div className="companies__row">
-          <Input
-            ref={field}
-            id={emailId}
-            type="email"
-            inputMode="email"
-            value={email}
-            autoComplete="email"
-            placeholder={t("companies.page.emailExample")}
-            invalid={error ? true : undefined}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (error) setError(null);
-            }}
-          />
-          <Button type="submit" variant="primary" loading={pending}>
-            {t("companies.landing.join.submit")}
-          </Button>
-        </div>
-        {human.slot}
-        {error && (
-          <p className="ac-field__error" role="alert">
-            {error}
-          </p>
-        )}
-        <p className="companies__privacy">
-          <Trans
-            i18nKey="companies.landing.join.privacy"
-            components={{
-              link: (
-                <Link
-                  className="ac-link"
-                  to={i18n.language?.toLowerCase().startsWith("pt") ? "/privacidade" : "/privacy"}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              ),
-            }}
-            {...TYPED_VALUES}
-          />
-        </p>
-      </Locked>
-    </form>
-  );
-}
-
-/** Sends the address to the public route, with the bot check's token when the page made one. */
-async function postWaitlist(body: Record<string, unknown>, token: string | undefined) {
-  const res = await fetch("/api/waitlist", {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(token ? { "x-captcha-response": token } : {}) },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-    throw new ApiError(res.status, data?.error?.code ?? "request_failed", data?.error?.message ?? res.statusText);
-  }
-}
-
-/** The line under the field: the address where the server refused it, the check where it refused, else the page's own. */
-function waitlistErrorText(t: TFunction, error: unknown): string {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case "invalid_email":
-        return t("companies.page.invalidEmail") as string;
-      case "human_check":
-      case "human_check_blocked":
-      case "rate_limited":
-      case "bad_origin":
-      case "invalid_request":
-        return errorText(t as never, error);
-      default:
-        return t("companies.page.failed") as string;
-    }
-  }
-  return t("companies.page.failed") as string;
 }

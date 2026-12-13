@@ -1,6 +1,6 @@
 /*
  * A shared bot's or skill's page (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): a page of the
- * site, on the landing's dark stage between its bar and its foot (`.cl`, companies-landing.css), with one glass card:
+ * site, on the dark stage between its bar and its foot (`.cl`, shared-item-frame.css), with one glass card:
  * a cover in the bot's own colour, the bot big over it, what it does, and the way in, the person's own server first.
  */
 .share-page {

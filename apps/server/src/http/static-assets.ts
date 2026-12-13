@@ -156,7 +156,7 @@ function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
 function isSafeRelativePath(decodedPath: string): boolean {
   if (decodedPath.includes("\0") || decodedPath.includes("\\")) return false;
   for (const segment of decodedPath.split("/")) {
-    if (segment === "..") return false;
+    if (segment === ".." || segment === ".landing") return false;
   }
   return true;
 }
