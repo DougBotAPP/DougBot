@@ -28,8 +28,10 @@ import {
   saveSkillSuggestion,
   setAgentAudience,
   setAgentEditors,
+  setAgentPaused,
   setMemoryReviewSettings,
   setSeparateOperation,
+  setWorkspacePause,
   startSession,
   ValidationError,
 } from "../src";
@@ -660,5 +662,81 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
     await drainOutbox(f.db, handlers);
     expect(seenPrompts).toHaveLength(4);
     expect(seenPrompts[3]).not.toContain(MEMORY_REVIEW_TURN_LINE);
+  });
+
+  test("guardrails pause (autonomy, allAgents, agentIds) stops memory review jobs and idle sweep without calling the model", async () => {
+    let modelCalls = 0;
+    f = await setup({
+      reply: () => {
+        modelCalls++;
+        return { chunks: ['{"operations":[],"skill":null}'] };
+      },
+    });
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "ask" });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    for (let i = 0; i < 3; i++) {
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "person", userId: f.owner.id },
+        body: `Turno ${i}`,
+      });
+      const run = await createRunRow(f, { channelId: dm.id });
+      await recordReviewTurn({ db: f.db }, run, { memoryCommitted: false });
+    }
+    const future = new Date(Date.now() + MEMORY_REVIEW_IDLE_MS + 60_000);
+    const payload = { orgId: f.org.id, agentId: f.agent.id, channelId: dm.id, threadId: null, reason: "idle" };
+
+    // 1. pause.autonomy blocks both enqueueIdleMemoryReviews and runMemoryReviewJob.
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { autonomy: true, reason: "pause autonomous" });
+    expect(await enqueueIdleMemoryReviews({ db: f.db }, future)).toBe(0);
+    expect(await runMemoryReviewJob(f.context, payload)).toEqual({ status: "skipped", changes: 0 });
+    expect(modelCalls).toBe(0);
+
+    // 2. pause.allAgents blocks both enqueueIdleMemoryReviews and runMemoryReviewJob.
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { autonomy: false, allAgents: true, reason: "pause all" });
+    expect(await enqueueIdleMemoryReviews({ db: f.db }, future)).toBe(0);
+    expect(await runMemoryReviewJob(f.context, payload)).toEqual({ status: "skipped", changes: 0 });
+    expect(modelCalls).toBe(0);
+
+    // 3. pause.agentIds blocks that agent specifically.
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { allAgents: false });
+    await setAgentPaused(f.db, f.owner.id, f.org.id, f.agent.id, { paused: true, reason: "pause dev" });
+    expect(await enqueueIdleMemoryReviews({ db: f.db }, future)).toBe(0);
+    expect(await runMemoryReviewJob(f.context, payload)).toEqual({ status: "skipped", changes: 0 });
+    expect(modelCalls).toBe(0);
+
+    // 4. saveSkillSuggestion (human clicked Save): blocked by agentIds/allAgents, allowed under autonomy-only pause.
+    const sugCard = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+      body: "Salvar skill de relatório?",
+      meta: {
+        skillSuggestion: {
+          action: "create",
+          name: "relatorio-mensal",
+          lesson: "Gerar relatório mensal padronizado.",
+          status: "pending",
+        },
+      },
+    });
+    await expect(saveSkillSuggestion(f.context, f.owner.id, f.org.id, f.agent.id, sugCard.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(modelCalls).toBe(0);
+
+    await setAgentPaused(f.db, f.owner.id, f.org.id, f.agent.id, { paused: false });
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { allAgents: true });
+    await expect(saveSkillSuggestion(f.context, f.owner.id, f.org.id, f.agent.id, sugCard.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(modelCalls).toBe(0);
+
+    // 5. Once unpaused, idle sweep enqueues and runMemoryReviewJob runs normally.
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { allAgents: false, autonomy: false });
+    expect(await enqueueIdleMemoryReviews({ db: f.db }, future)).toBe(1);
+    expect((await runMemoryReviewJob(f.context, payload)).status).toBe("done");
+    expect(modelCalls).toBe(1);
   });
 });

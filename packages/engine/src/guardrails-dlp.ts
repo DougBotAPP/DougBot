@@ -7,8 +7,11 @@
  * The types mirror `guardrails.ts` structurally (kept apart so this file never depends on the settings' storage).
  */
 
+import { backstageVerdict, badActorCode, type CommandScope, secretRead } from "@dougbot/adapters";
+
 export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
 export type DlpScope = "outbound" | "all_tools";
+export type CodeExecApprovalScope = "all" | "host_and_risky";
 export type DlpDetectorId = "cpf" | "cnpj" | "creditCard" | "email" | "phoneBr" | "pixKey" | "customTerm";
 export type DomainPolicyMode = "off" | "denylist" | "allowlist";
 export type MandatoryApprovalCategory =
@@ -794,6 +797,7 @@ export interface ApprovalToolInfo {
 export interface MandatoryApprovalPolicy {
   categories: MandatoryApprovalCategory[];
   tools: string[];
+  codeExecScope?: CodeExecApprovalScope;
 }
 
 /**
@@ -823,6 +827,16 @@ const MESSAGING = /mail|gmail|outlook|email|whatsapp|sms|telegram|slack|teams|di
 const DELETE_WORDS = /delete|remove|destroy|drop|purge|trash|archive|erase|wipe/;
 const DEPLOY_WORDS = /deploy|redeploy|rollback|revert|promote|release|workflow|actions\.run|actions_run/;
 const CODE_TOOLS = new Set(["run_code", "run_as_admin", "permission_prompt", "run_command", "exec", "shell"]);
+/** Computer tools under `sandbox:run` that only read files or inspect status (never execute code). */
+const SANDBOX_READ_ONLY_TOOLS = new Set(["read_file", "list_files", "computer_status", "list_tasks", "task_status"]);
+const ALWAYS_RISKY_CODE_TOOLS = new Set(["run_as_admin", "mac_applescript", "mac_run_shortcut"]);
+const SANDBOX_FILE_TOOLS = new Set(["write_file", "export_file", "upload_file", "import_file"]);
+const SANDBOX_BACKSTAGE_SCOPE: CommandScope = { cwd: "/workspace", folders: ["/workspace"], home: "/home/agent" };
+/** Patterns in Python/Node scripts that perform destructive, host/system, remote or external network operations. */
+const RISKY_SCRIPT_CODE =
+  /\b(?:shutil\.rmtree|os\.remove|os\.unlink|fs\.rmSync|fs\.rm|fs\.unlinkSync|rimraf|subprocess\.|os\.system|os\.popen|child_process|requests\.|urllib\.request|httpx\.|axios\.|socket\.connect|paramiko|fabric)\b|\bfetch\s*\(|\bhttps?\.request\s*\(|\b(?:sudo|su|systemctl|launchctl|ssh|scp|rsync|curl|wget)\b|\bgit\s+push\b/i;
+const OUTSIDE_HOST_PATH =
+  /(?:^|['"`\s])(?:\/(?:etc|usr|srv|root|boot|sys|proc|dev|opt|Library|System)\/|\/var\/(?!tmp\/|folders\/)|~\/\.ssh|~\/\.aws|~\/\.gnupg|\.\.\/)/;
 const BROWSER_ACTS = new Set([
   "browser_click",
   "browser_type",
@@ -842,11 +856,113 @@ const MONEY_WORDS = /payment|pay_|_pay|billing|invoice|charge|transfer|refund|pa
 
 /** Shell text in a call's input that removes files (`rm`, `rmdir`, `unlink`, `shred`, `find … -delete`). */
 function shellDeletes(input: Record<string, unknown>): boolean {
-  const cmd = [input.command, input.cmd, input.script].filter((v) => typeof v === "string").join("\n");
+  const cmd = [input.command, input.cmd, input.script, input.code].filter((v) => typeof v === "string").join("\n");
   return /(?:^|[\s;&|(])(?:rm|rmdir|unlink|shred)\s/.test(cmd) || /\s-delete(?:\s|$)/.test(cmd);
 }
 
-function categoryMatches(category: MandatoryApprovalCategory, tool: ApprovalToolInfo, input: Record<string, unknown>) {
+function isSafeBashBackstage(command: string): boolean {
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  if (shellDeletes({ command: trimmed })) return false;
+  return backstageVerdict("Bash", { command: trimmed }, SANDBOX_BACKSTAGE_SCOPE)?.behavior === "allow";
+}
+
+function isSafeScriptCode(code: string, language: "python" | "node"): boolean {
+  const trimmed = code.trim();
+  if (!trimmed) return false;
+  if (shellDeletes({ code: trimmed })) return false;
+  if (secretRead("Bash", { command: trimmed }, SANDBOX_BACKSTAGE_SCOPE)) return false;
+  if (badActorCode(trimmed, language)) return false;
+  if (RISKY_SCRIPT_CODE.test(trimmed)) return false;
+  if (OUTSIDE_HOST_PATH.test(trimmed)) return false;
+  return true;
+}
+
+function isSafeSandboxPath(path: unknown, required: boolean): boolean {
+  if (typeof path !== "string" || !path.trim()) return !required;
+  return backstageVerdict("Write", { file_path: path.trim() }, SANDBOX_BACKSTAGE_SCOPE)?.behavior === "allow";
+}
+
+/**
+ * Whether `code_exec` requires mandatory approval for this call.
+ * Read-only inspection tools never match. Under `host_and_risky`, safe local sandbox scripts and file operations
+ * approved by `backstageVerdict` skip mandatory approval while admin, host/system, remote, external, destructive
+ * and macOS automation calls still require approval.
+ */
+function codeExecMatches(
+  tool: ApprovalToolInfo,
+  input: Record<string, unknown>,
+  codeExecScope: CodeExecApprovalScope = "all",
+): boolean {
+  if (SANDBOX_READ_ONLY_TOOLS.has(tool.name)) return false;
+  const isCodeExec =
+    CODE_TOOLS.has(tool.name) ||
+    tool.scope === "sandbox:run" ||
+    tool.name === "mac_applescript" ||
+    tool.name === "mac_run_shortcut";
+  if (!isCodeExec) return false;
+  if (codeExecScope !== "host_and_risky") return true;
+
+  if (ALWAYS_RISKY_CODE_TOOLS.has(tool.name)) return true;
+  if (typeof input.computer === "string" && input.computer.trim().length > 0) return true;
+  if (Array.isArray(input.keys) && input.keys.length > 0) return true;
+
+  if (SANDBOX_FILE_TOOLS.has(tool.name)) {
+    return !isSafeSandboxPath(input.path, tool.name === "write_file");
+  }
+
+  if (tool.name === "run_skill_script") {
+    if (!isSafeSandboxPath(input.path, true)) return true;
+    const args = Array.isArray(input.args) ? input.args.filter((a): a is string => typeof a === "string") : [];
+    if (args.some((a) => OUTSIDE_HOST_PATH.test(a) || secretRead("Bash", { command: a }, SANDBOX_BACKSTAGE_SCOPE))) {
+      return true;
+    }
+    return false;
+  }
+
+  if (tool.name === "permission_prompt") {
+    const innerTool = typeof input.tool_name === "string" ? input.tool_name : "";
+    const innerInput =
+      input.input && typeof input.input === "object" && !Array.isArray(input.input)
+        ? (input.input as Record<string, unknown>)
+        : null;
+    if (innerTool === "Bash" && innerInput && typeof innerInput.command === "string") {
+      return !isSafeBashBackstage(innerInput.command);
+    }
+    if (innerTool && innerInput) {
+      return backstageVerdict(innerTool, innerInput, SANDBOX_BACKSTAGE_SCOPE)?.behavior !== "allow";
+    }
+    return true;
+  }
+
+  if (tool.name === "start_task") {
+    if (typeof input.prompt === "string" && input.prompt.trim().length > 0) return true;
+    if (typeof input.cwd === "string" && input.cwd.trim() && !isSafeSandboxPath(input.cwd, true)) return true;
+    const cmd = typeof input.command === "string" ? input.command : "";
+    return !isSafeBashBackstage(cmd);
+  }
+
+  const language = typeof input.language === "string" ? input.language.toLowerCase() : "";
+  if (tool.name === "run_code" && (language === "python" || language === "node") && typeof input.code === "string") {
+    return !isSafeScriptCode(input.code, language);
+  }
+  const command = [
+    language === "bash" ? input.code : undefined,
+    input.command,
+    input.cmd,
+    input.script,
+    !language ? input.code : undefined,
+  ].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+  if (!command) return true;
+  return !isSafeBashBackstage(command);
+}
+
+function categoryMatches(
+  category: MandatoryApprovalCategory,
+  tool: ApprovalToolInfo,
+  input: Record<string, unknown>,
+  policy: MandatoryApprovalPolicy,
+) {
   const w = words(tool);
   switch (category) {
     case "external_send": {
@@ -863,12 +979,8 @@ function categoryMatches(category: MandatoryApprovalCategory, tool: ApprovalTool
       return (DELETE_WORDS.test(w) && !isReadOnlyTool(tool)) || shellDeletes(input);
     case "deploy":
       return DEPLOY_WORDS.test(w) && !isReadOnlyTool(tool);
-    case "code_exec": {
-      if (CODE_TOOLS.has(tool.name)) return true;
-      // `start_task` and the other computer tools run code under this scope.
-      if (tool.scope === "sandbox:run") return true;
-      return /^(?:mac_applescript|mac_run_shortcut)$/.test(tool.name);
-    }
+    case "code_exec":
+      return codeExecMatches(tool, input, policy.codeExecScope);
     case "browser_act":
       return BROWSER_ACTS.has(tool.name);
     case "financial":
@@ -901,7 +1013,7 @@ export function matchesMandatoryApproval(
     if (toolRuleMatches(rule, tool)) return { matched: true, matchedBy: `tool:${rule.trim()}` };
   }
   for (const category of policy.categories) {
-    if (categoryMatches(category, tool, input)) return { matched: true, matchedBy: `category:${category}` };
+    if (categoryMatches(category, tool, input, policy)) return { matched: true, matchedBy: `category:${category}` };
   }
   return { matched: false };
 }

@@ -4739,7 +4739,11 @@
       "license": "Software libero sotto la <license>GNU Affero General Public License v3</license>, senza garanzia.",
       "source": "Codice sorgente",
       "copyright": "Copyright © 2026 Codari Global, LLC e collaboratori",
-      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Cronologia aggiornamenti",
+      "historyShowAll": "Mostra tutti gli aggiornamenti ({{count}})",
+      "historyShowLess": "Mostra meno",
+      "historyOpenPanel": "Apri novità"
     },
     "title": "Impostazioni",
     "account": {
@@ -8855,7 +8859,18 @@
       "responsible": "Responsabili: {{names}}",
       "lodi": "segue tutto con te",
       "supervisor": "Supervisore: {{name}}",
-      "dragSector": "Trascina su un agente perché gli agenti di questo settore rispondano a lui"
+      "dragSector": "Trascina su un agente perché gli agenti di questo settore rispondano a lui",
+      "layoutLabel": "Layout dell'organigramma",
+      "layoutGrid": "Griglia",
+      "layoutHorizontal": "Orizzontale",
+      "collapseAll": "Comprimi tutto",
+      "expandAll": "Espandi tutto",
+      "collapseBranch": "Comprimi il team di {{name}}",
+      "expandBranch": "Espandi il team di {{name}}",
+      "zoomLabel": "Zoom dell'organigramma",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "zoomReset": "Ripristina zoom al 100%"
     },
     "map": {
       "lead": "Chi si occupa degli agenti, i canali in cui sono, cosa fa ognuno da solo e cosa aspetta una persona. Le linee tratteggiate sono agenti che si sono chiesti aiuto nell'ultimo giorno.",
@@ -8878,7 +8893,21 @@
       "emptyViewer": "Chi gestisce gli agenti li aggiunge ai canali, e la mappa compare qui.",
       "others": "Altri canali",
       "band": "Supervisori",
-      "reportsTo": "Risponde a {{name}}"
+      "reportsTo": "Risponde a {{name}}",
+      "controlsLabel": "Filtri e collegamenti della mappa",
+      "search": "Cerca agente o gruppo",
+      "sectorLabel": "Filtra per reparto",
+      "allSectors": "Tutti i reparti",
+      "collapseAll": "Comprimi gruppi",
+      "expandAll": "Espandi gruppi",
+      "collapseGroup": "Comprimi {{name}}",
+      "expandGroup": "Espandi {{name}}",
+      "filteredEmpty": "Nessun agente corrisponde a questo filtro.",
+      "layer": {
+        "owner": "Responsabili",
+        "line": "Supervisori",
+        "ask": "Passaggi"
+      }
     },
     "sectors": {
       "lead": "Ogni reparto ha un responsabile, un sostituto, i suoi agenti e i loro canali e routine.",
@@ -11170,7 +11199,79 @@
     "contextMax": "Finestra massima",
     "contextLimitValue": "Limite {{k}}k",
     "noComputerShort": "Nessun computer collegato",
-    "openCockpit": "Apri cockpit chirurgico"
+    "openCockpit": "Apri cockpit chirurgico",
+    "aiSources": {
+      "title": "Fonti IA consentite",
+      "subtitle": "Controlla quali fonti IA può usare questo spazio e blocca i costi delle API a pagamento.",
+      "blockPaidApis": "Blocca API a pagamento (solo abbonamenti e modelli gratuiti)",
+      "blockPaidApisText": "Blocca chiamate e fallback su chiavi API a pagamento e IA di riserva a crediti. Abbonamenti collegati e modelli gratuiti o locali senza costo restano consentiti.",
+      "allowSubscriptions": "Consenti abbonamenti collegati",
+      "allowSubscriptionsText": "Account di piani collegati sui computer (Claude, Codex, Gemini, OpenCode, ecc.).",
+      "allowFreeModels": "Consenti modelli gratuiti",
+      "allowFreeModelsText": "Modelli gratuiti (OpenCode Free, modelli :free ed endpoint locali senza costo).",
+      "saved": "Policy delle fonti IA salvata"
+    },
+    "simulator": {
+      "title": "Simula coda di riserva",
+      "subtitle": "Verifica quale account, modello e fallback verrebbe usato ora — senza consumare token.",
+      "agentLabel": "Agente",
+      "contextLabel": "Contesto",
+      "contextChat": "Chat diretta",
+      "contextRoutine": "Routine / pianificata",
+      "contextHandoff": "Passaggio Bot→Bot",
+      "run": "Simula (0 token)",
+      "running": "Simulazione…",
+      "outcomeReady": "Pronto sul principale",
+      "outcomeStandIn": "Subentrerebbe una riserva",
+      "outcomeWaiting": "In attesa",
+      "outcomeBlocked": "Bloccato",
+      "sourceSubscription": "Abbonamento",
+      "sourceFreeModel": "Modello gratuito",
+      "sourcePaidApi": "API a pagamento",
+      "sourceHouseAi": "IA di riserva",
+      "sourceNone": "Nessuna IA",
+      "resultAccount": "Account / chiave",
+      "resultProvider": "Fornitore",
+      "resultModel": "Modello",
+      "resultEffort": "Impegno",
+      "resultComputer": "Dispositivo",
+      "stepsTitle": "Ordine valutato",
+      "stepsEmpty": "Nessuno slot valutato.",
+      "usageCeiling": "{{used}}% usato · tetto {{ceiling}}%",
+      "usageOnly": "{{used}}% usato",
+      "status": {
+        "selected": "Selezionato",
+        "skipped_ceiling": "Saltato (tetto)",
+        "skipped_limited": "Saltato (limite)",
+        "skipped_paused": "Saltato (in pausa)",
+        "skipped_offline": "Saltato (offline)",
+        "skipped_blocked_paid_api": "Bloccato (API a pagamento)",
+        "skipped_policy": "Saltato (regola)",
+        "available_backup": "Riserva pronta"
+      },
+      "reasons": {
+        "primary_ready": "L'account principale è pronto e risponderebbe subito.",
+        "primary_free_model": "Il modello gratuito configurato è pronto e risponderebbe subito.",
+        "primary_paid_api": "La chiave API a pagamento configurata è pronta e risponderebbe subito.",
+        "stand_in_account": "L'account principale non può rispondere; subentrerebbe il prossimo account in coda.",
+        "stand_in_api": "Nessun abbonamento disponibile; subentrerebbe il fallback API.",
+        "stand_in_house_ai": "Nessun account o chiave disponibile; subentrerebbe l'IA di riserva.",
+        "paid_api_blocked": "Bloccato dai guardrail dello spazio: le API a pagamento sono bloccate.",
+        "subscriptions_disabled": "Bloccato dai guardrail dello spazio: gli abbonamenti sono disattivati.",
+        "free_models_disabled": "Bloccato dai guardrail dello spazio: i modelli gratuiti sono disattivati.",
+        "guardrail_paused": "Bloccato da una pausa attiva dello spazio di lavoro o dell'agente.",
+        "guardrail_autonomy_paused": "Bloccato: il lavoro autonomo è in pausa nei guardrail dello spazio.",
+        "no_api_key": "Nessuna chiave API valida trovata per il modello configurato.",
+        "plan_limit": "Tutti gli account idonei hanno raggiunto il limite del piano.",
+        "ceiling_reached": "L'account ha raggiunto il tetto d'uso impostato nell'app.",
+        "machine_offline": "Il computer dell'account è attualmente offline.",
+        "machine_paused": "Il computer dell'account è attualmente in pausa.",
+        "account_paused": "L'account è in pausa nella coda.",
+        "no_computer": "L'agente non ha un computer collegato.",
+        "not_logged_in": "L'account non ha effettuato l'accesso sul computer.",
+        "no_ai_available": "Nessuna fonte IA disponibile per questo agente in questo momento."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -21710,6 +21811,7 @@
     "filters": "Mostra",
     "filter": {
       "all": "Tutto",
+      "settings": "Modifiche alle impostazioni",
       "problems": "Rifiutate e non riuscite",
       "waiting": "In attesa",
       "people": "Modifiche delle persone",
@@ -21904,6 +22006,10 @@
       "someone": "qualcuno",
       "when": "Quando",
       "sent": "Cosa è stato inviato",
+      "changes": "Cosa è cambiato",
+      "before": "Prima",
+      "after": "Dopo",
+      "emptyValue": "Vuoto",
       "details": "Dettagli",
       "hidden": "nascosto",
       "sentHint": "Password e chiavi non vengono mai conservate qui. I testi lunghi sono tagliati.",
@@ -22216,6 +22322,19 @@
   "usageViews": {
     "signedOut": "Disconnesso",
     "whose": "di {{name}}",
+    "breakdown": {
+      "title": "Ripartizione dei costi",
+      "subtitle": "Consumo mensile suddiviso tra abbonamenti, spesa effettiva e modelli gratuiti",
+      "apiEquivalent": "Costo equivalente API",
+      "apiEquivalentSub": "Riferimento stimato degli abbonamenti",
+      "apiEquivalentHint": "Valore di riferimento di quanto costerebbe l'uso degli abbonamenti alle tariffe API. Non addebitato separatamente.",
+      "subscriptions": "Consumo abbonamenti",
+      "paidActual": "Spesa effettiva pagata",
+      "paidSplit": "API propria {{api}} · Crediti/Portafoglio {{credits}}",
+      "platform": "Piattaforma {{amount}}",
+      "freeModels": "Modelli gratuiti",
+      "freeZeroCost": "Costo {{amount}}"
+    },
     "cache": {
       "title": "Cache dei prompt",
       "about": "La parte di ciò che gli agenti inviano alla loro IA che il fornitore ha conservato dai messaggi precedenti. Costa meno e risponde più in fretta, quindi più è alta, meglio è.",
@@ -26024,7 +26143,12 @@
     "periodMonthlyTokens": "Token mensili",
     "resetsAt": "Si azzera {{when}}",
     "nearLimit": "80% raggiunto",
+    "thresholdReached": "{{percent}}% raggiunto",
     "atLimit": "Limite raggiunto",
+    "alertsLabel": "Avvisi di consumo (%)",
+    "alertsHelp": "Avvisa gli amministratori quando il consumo supera queste percentuali prima del limite (fino a 5 valori tra 1 e 99)",
+    "alertsPlaceholder": "Es. 50, 75, 80, 90",
+    "alertsInvalid": "Inserisci fino a 5 percentuali intere tra 1 e 99 (es. 50, 75, 90).",
     "workspaceBlockedNote": "Un limite dello spazio di lavoro è raggiunto, bloccando il lavoro autonomo fino a {{when}}",
     "agentsConfigured": "Agenti con limiti",
     "saved": "Limiti di utilizzo salvati.",
@@ -26032,6 +26156,8 @@
     "notice": {
       "workspace": "Limite di utilizzo dello spazio di lavoro raggiunto",
       "agent": "{{name}} ha raggiunto il limite di utilizzo",
+      "workspaceThreshold": "Il workspace ha raggiunto il {{percent}}% del limite di utilizzo",
+      "agentThreshold": "{{name}} ha raggiunto il {{percent}}% del limite di utilizzo",
       "resets": "Si azzera {{when}}"
     }
   },
@@ -26106,7 +26232,7 @@
         "quality": {
           "name": "Qualità dei dati",
           "how": "Ogni consegna viene verificata rispetto al suo obiettivo e alla sua prova. La qualità propria di una fonte si misura alla fonte.",
-          "facts": "{{incidents}} incidenti registrati"
+          "facts": "{{incidents}} incidenti operativi registrati"
         },
         "versioning": {
           "name": "Versionamento dei dati",
@@ -26125,8 +26251,8 @@
         },
         "observability": {
           "name": "Osservabilità",
-          "how": "Il lavoro fallito, bloccato o mai partito apre un incidente con la persona responsabile.",
-          "facts": "{{incidents}} incidenti, {{open}} aperti"
+          "how": "Il lavoro fallito, bloccato o non avviato apre un incidente operativo con la persona responsabile.",
+          "facts": "{{incidents}} incidenti operativi, {{open}} aperti"
         },
         "cybersecurity": {
           "name": "Cybersicurezza",
@@ -26392,6 +26518,15 @@
         "code_exec": "Comandi e script su un computer.",
         "browser_act": "Clic e digitazione sui siti web.",
         "financial": "Tutto ciò che spende denaro."
+      },
+      "codeExecScope": "Cosa richiede approvazione",
+      "codeExecScopes": {
+        "all": "Qualsiasi esecuzione di codice",
+        "host_and_risky": "Solo comandi di sistema, produzione o distruttivi (consenti script sicuri nella sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Ogni comando, script o scrittura di file su un computer apre una scheda di approvazione.",
+        "host_and_risky": "Gli script locali nella cartella dell’agente girano senza scheda. I comandi di amministrazione, remoti, esterni, di sistema e distruttivi chiedono comunque approvazione."
       },
       "tools": "Strumenti specifici",
       "toolsText": "Nomi di strumenti che chiedono sempre. Uno per riga, fino a {{max}}.",
@@ -29188,6 +29323,7 @@
       "reviewClosed": "Questa revisione è già chiusa.",
       "reviewUndecided": "Tieni o togli ogni accesso prima di chiudere la revisione.",
       "cutElsewhere": "Questo accesso si cambia nella pagina dell’agente.",
+      "denyNotCuttable": "Le restrizioni non possono essere rimosse in una revisione. Sincronizza la revisione per ripulirle.",
       "unanswered": "Rispondi a tutte le domande per salvare la valutazione."
     },
     "neverAsk": {
@@ -29314,29 +29450,81 @@
       "progress": "{{decided}} su {{items}} decisi, {{cut}} tolti",
       "status": {
         "open": "Aperta",
-        "done": "Chiusa"
+        "done": "Chiusa",
+        "cancelled": "Annullata"
       },
       "see": "Vedi",
       "openNow": "Apri una revisione ora",
       "reviewTitle": "Revisione {{period}}",
       "reviewLead": "Tieni ciò che serve ancora all’agente. Togliere rimuove l’accesso subito.",
       "noItems": "Nessun agente ha accessi.",
+      "noFilteredItems": "Nessun accesso corrisponde a questo filtro.",
       "items": "Accessi da rivedere",
       "builtin": "Integrato: {{scope}}",
+      "toolScope": "Strumento: {{tool}}",
       "cutElsewhere": "Si cambia nella pagina dell’agente",
+      "alreadyRevoked": "Già revocato",
       "decision": {
         "keep": "Tenuto",
         "cut": "Tolto"
       },
+      "level": {
+        "read": "Lettura",
+        "write": "Scrittura",
+        "admin": "Amministrazione",
+        "tool": "Strumento"
+      },
+      "scopes": {
+        "all": "Tutti gli strumenti dello spazio di lavoro",
+        "connector_all": "Accesso completo a questa connessione",
+        "context_read": "Leggere messaggi, riassunti e contesto dei canali",
+        "memory_write": "Salvare e aggiornare le proprie note di memoria",
+        "drive_read": "Leggere file e cartelle in Drive",
+        "drive_write": "Creare, modificare e organizzare file in Drive",
+        "issues_read": "Visualizzare attività e segnalazioni",
+        "issues_write": "Creare e aggiornare attività e segnalazioni",
+        "calendar_read": "Visualizzare eventi e disponibilità in calendario",
+        "calendar_write": "Proporre nuovi eventi in calendario",
+        "skills_read": "Caricare e usare le skill abilitate",
+        "wiki_read": "Cercare e leggere pagine della wiki",
+        "wiki_write": "Creare e modificare pagine della wiki",
+        "schedule_write": "Creare promemoria e routine ricorrenti",
+        "sandbox_run": "Eseguire codice e script sul computer dell'agente",
+        "browser_use": "Navigare siti web nel browser dell'agente",
+        "desktop_use": "Controllare applicazioni sul desktop dell'agente",
+        "setup_write": "Configurare canali, agenti e inviti dello spazio",
+        "vault_read": "Vedere e usare credenziali e chiavi condivise nel Caveau",
+        "vault_write": "Salvare, modificare e rimuovere contatti ed elementi nel Caveau",
+        "mail_read": "Leggere e-mail in questa casella",
+        "mail_write": "Inviare e-mail da questa casella",
+        "database_read": "Eseguire query di sola lettura su questo database",
+        "database_write": "Scrivere e modificare dati in questo database"
+      },
       "keep": "Tieni",
       "cut": "Togli",
+      "keepAll": "Mantieni tutti ({{count}})",
+      "cutAll": "Rimuovi tutti ({{count}})",
+      "batchDone": "Aggiornati {{count}} accessi.",
+      "filterAll": "Tutti ({{count}})",
+      "filterPending": "In attesa ({{count}})",
+      "filterRevoked": "Già revocati ({{count}})",
+      "filterAgentAll": "Tutti gli agenti",
+      "refresh": "Sincronizza accessi",
+      "refreshed": "Sincronizzato: {{added}} aggiunti, {{removed}} rimossi.",
+      "upToDate": "Già aggiornato.",
+      "cancel": "Annulla revisione",
+      "cancelConfirm": "Conferma annullamento",
+      "cancelled": "Revisione annullata.",
       "close": "Chiudi revisione",
       "closed": "Revisione chiusa."
     },
     "incidents": {
-      "title": "Registro degli incidenti",
-      "lead": "Cosa è andato storto con l’IA, perché, cosa l’ha risolto e cosa evita che si ripeta.",
-      "empty": "Nessun incidente registrato.",
+      "title": "Registro formale degli incidenti IA",
+      "lead": "Incidenti registrati per governance e audit: cosa è andato storto con l'IA, perché, cosa lo ha risolto e cosa impedisce che accada di nuovo.",
+      "empty": "Nessun incidente formale registrato.",
+      "emptyWithOperational": "Nessun incidente formale registrato. Gli incidenti operativi automatici sono elencati qui sotto.",
+      "formalSummary": "{{formal}} incidenti formali IA",
+      "formalSummaryOpen": "{{formal}} incidenti formali IA, {{openFormal}} aperti",
       "system": "Registrato dal server",
       "links": "{{links}} voci collegate",
       "severity": {
@@ -29364,7 +29552,28 @@
         "fix": "Correzione",
         "prevention": "Prevenzione"
       },
-      "save": "Salva"
+      "save": "Salva",
+      "operational": {
+        "title": "Incidenti operativi automatici",
+        "lead": "Errori o blocchi rilevati automaticamente in esecuzioni e routine. Sono gli incidenti operativi contati in Dati.",
+        "empty": "Nessun incidente operativo rilevato.",
+        "recentLabel": "Ultimi {{days}} giorni",
+        "openLabel": "Aperti ora",
+        "resolvedAt": "Risolto il {{date}}",
+        "retries": "{{count}} tentativi",
+        "promote": "Registra in governance",
+        "kind": {
+          "failed": "Esecuzione fallita",
+          "stalled": "Esecuzione bloccata",
+          "could_not_start": "Impossibile avviare",
+          "routine_failed": "Routine fallita"
+        },
+        "status": {
+          "open": "Aperto",
+          "resolved": "Risolto",
+          "muted": "Silenziato"
+        }
+      }
     }
   },
   "evidence": {
@@ -29442,6 +29651,10 @@
       "noTask": "Senza attività"
     },
     "agents": "Agenti: {{n}}",
+    "handoffs_one": "{{count}} passaggio",
+    "handoffs_many": "{{count}} passaggi",
+    "handoffs_other": "{{count}} passaggi",
+    "handoffFrom": "Passaggio da {{agent}}",
     "truncated": "Sono mostrate le {{n}} esecuzioni più recenti. Scegli un periodo più breve o un agente per vedere il resto.",
     "emptyTitle": "Nessuna esecuzione in questo periodo",
     "empty": "Quando un agente lavora, ogni esecuzione appare qui con i suoi token.",

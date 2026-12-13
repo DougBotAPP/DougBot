@@ -2,7 +2,15 @@ import { afterEach, expect, test } from "bun:test";
 import type { PlanUsage } from "@dougbot/adapters";
 import { eq, schema, sql } from "@dougbot/db";
 import { catalogModelOf } from "@dougbot/providers";
-import { agentPlanUsage, createAgent, orgPlanUsage, ownSignInPrint, recordPlanUsage, sourceKeyOf } from "../src";
+import {
+  agentPlanUsage,
+  createAgent,
+  orgPlanUsage,
+  ownSignInPrint,
+  recordPlanUsage,
+  sourceKeyOf,
+  WEB_USAGE_PROVIDER,
+} from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -592,4 +600,152 @@ test("the prompt cache: the month's hit rate overall, per agent and per model, f
   const agent = await agentPlanUsage(f.db, f.owner.id, f.org.id, f.agent.id);
   expect(agent.cache.cacheHitRate).toBe(0.35);
   expect(agent.cacheByModel.map((m) => m.model)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+});
+
+test("costBreakdown separates subscription API-equivalent, subscription tokens, paid org/wallet/house/platform spend, and free models", async () => {
+  const { spend } = await scene();
+  const now = new Date("2026-09-15T12:00:00.000Z");
+  const inMonth = new Date("2026-09-10T10:00:00.000Z");
+  const prevMonth = new Date("2026-08-31T23:00:00.000Z");
+
+  // 1. Subscription usage (billedTo = "plan")
+  await spend(f.agent.id, PESSOAL, "claude-sonnet-5-5", 10_000, 2_000);
+  await f.db.update(schema.usageRecords).set({ createdAt: inMonth }).where(eq(schema.usageRecords.billedTo, "plan"));
+
+  // 2. Paid own API key (billedTo = "org", costNanoUsd > 0)
+  // 3. Paid wallet credits (billedTo = "wallet", costNanoUsd > 0)
+  // 4. Paid house AI (billedTo = "house", costNanoUsd > 0)
+  // 5. Platform billed (billedTo = "platform", costNanoUsd > 0)
+  // 6. Free / zero-cost models (billedTo !== "plan", costNanoUsd === 0)
+  // 7. Web search (excluded) and previous month (excluded)
+  await f.db.insert(schema.usageRecords).values([
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "org",
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requestedModel: "claude-sonnet-5-5",
+      inputTokens: 4_000,
+      outputTokens: 1_000,
+      costNanoUsd: 1_500_000_000, // $1.50
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "wallet",
+      provider: "openai",
+      model: "gpt-5",
+      requestedModel: "gpt-5",
+      inputTokens: 3_000,
+      outputTokens: 500,
+      costNanoUsd: 750_000_000, // $0.75
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "house",
+      provider: "openai",
+      model: "gpt-5-mini",
+      requestedModel: "gpt-5-mini",
+      inputTokens: 1_500,
+      outputTokens: 500,
+      costNanoUsd: 250_000_000, // $0.25
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: null,
+      kind: "router",
+      billedTo: "platform",
+      provider: "openai",
+      model: "gpt-5-mini",
+      requestedModel: "gpt-5-mini",
+      inputTokens: 800,
+      outputTokens: 200,
+      costNanoUsd: 100_000_000, // $0.10
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "org",
+      provider: "opencode",
+      model: "big-pickle-free",
+      requestedModel: "big-pickle-free",
+      inputTokens: 6_000,
+      outputTokens: 1_500,
+      costNanoUsd: 0,
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "org",
+      provider: "opencode",
+      model: "big-pickle-free",
+      requestedModel: "big-pickle-free",
+      inputTokens: 2_000,
+      outputTokens: 500,
+      costNanoUsd: 0,
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "wallet",
+      provider: WEB_USAGE_PROVIDER,
+      model: "web-search",
+      requestedModel: "web-search",
+      inputTokens: 0,
+      outputTokens: 0,
+      costNanoUsd: 50_000_000,
+      createdAt: inMonth,
+    },
+    {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      billedTo: "org",
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requestedModel: "claude-sonnet-5-5",
+      inputTokens: 99_000,
+      outputTokens: 1_000,
+      costNanoUsd: 99_000_000_000,
+      createdAt: prevMonth,
+    },
+  ]);
+
+  const ownerView = await orgPlanUsage(f.db, f.owner.id, f.org.id, now);
+  expect(ownerView.money).toBe(true);
+  expect(ownerView.costBreakdown).toBeDefined();
+  expect(ownerView.costBreakdown?.apiEquivalentUsd).toBeGreaterThan(0);
+  expect(ownerView.costBreakdown).toMatchObject({
+    subscriptionTokens: 12_000,
+    subscriptionCalls: 1,
+    paidApiUsd: 1.5,
+    paidCreditsUsd: 1.0,
+    paidActualUsd: 2.5,
+    platformUsd: 0.1,
+    paidTokens: 11_500,
+    paidCalls: 4,
+    freeModelsTokens: 10_000,
+    freeModelsCalls: 2,
+  });
+
+  // Member without view_usage never receives costBreakdown or any USD/cost fields
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  const memberView = await orgPlanUsage(f.db, bia.id, f.org.id, now);
+  expect(memberView.money).toBe(false);
+  expect(memberView.costBreakdown).toBeUndefined();
+  expect(JSON.stringify(memberView)).not.toMatch(/usd|cost/i);
 });

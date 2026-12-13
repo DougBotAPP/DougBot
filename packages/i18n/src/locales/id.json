@@ -4337,7 +4337,11 @@
       "license": "Perangkat lunak bebas di bawah <license>GNU Affero General Public License v3</license>, tanpa jaminan.",
       "source": "Kode sumber",
       "copyright": "Copyright © 2026 Codari Global, LLC dan para kontributor",
-      "firecrawlLocal": "Ekstraksi web bawaan didukung oleh <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Ekstraksi web bawaan didukung oleh <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Riwayat pembaruan",
+      "historyShowAll": "Tampilkan semua pembaruan ({{count}})",
+      "historyShowLess": "Tampilkan lebih sedikit",
+      "historyOpenPanel": "Buka pembaruan"
     },
     "title": "Pengaturan",
     "account": {
@@ -8200,7 +8204,18 @@
       "responsible": "Penanggung jawab: {{names}}",
       "lodi": "mengikuti semuanya bersamamu",
       "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Seret ke sebuah agen agar agen di sektor ini melapor kepadanya"
+      "dragSector": "Seret ke sebuah agen agar agen di sektor ini melapor kepadanya",
+      "layoutLabel": "Tata letak bagan organisasi",
+      "layoutGrid": "Kisi",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Ciutkan semua",
+      "expandAll": "Bentangkan semua",
+      "collapseBranch": "Ciutkan tim {{name}}",
+      "expandBranch": "Bentangkan tim {{name}}",
+      "zoomLabel": "Zoom bagan organisasi",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil",
+      "zoomReset": "Atur ulang zoom ke 100%"
     },
     "map": {
       "lead": "Siapa yang mengurus agen, kanal tempat mereka berada, apa yang dikerjakan masing-masing sendiri, dan apa yang menunggu seseorang. Garis putus-putus adalah agen yang saling minta bantuan dalam sehari terakhir.",
@@ -8219,7 +8234,21 @@
       "emptyViewer": "Orang yang mengelola agen menambahkannya ke kanal, lalu peta muncul di sini.",
       "others": "Kanal lain",
       "band": "Supervisor",
-      "reportsTo": "Melapor ke {{name}}"
+      "reportsTo": "Melapor ke {{name}}",
+      "controlsLabel": "Filter dan koneksi peta",
+      "search": "Cari agen atau grup",
+      "sectorLabel": "Filter menurut departemen",
+      "allSectors": "Semua departemen",
+      "collapseAll": "Ciutkan grup",
+      "expandAll": "Bentangkan grup",
+      "collapseGroup": "Ciutkan {{name}}",
+      "expandGroup": "Bentangkan {{name}}",
+      "filteredEmpty": "Tidak ada agen yang cocok dengan filter ini.",
+      "layer": {
+        "owner": "Penanggung jawab",
+        "line": "Supervisor",
+        "ask": "Serah terima"
+      }
     },
     "sectors": {
       "lead": "Setiap departemen punya penanggung jawab, pengganti, agen, serta kanal dan rutinitas mereka.",
@@ -10402,7 +10431,79 @@
     "contextMax": "Jendela maksimum",
     "contextLimitValue": "Batas {{k}}k",
     "noComputerShort": "Tidak ada komputer terhubung",
-    "openCockpit": "Buka kokpit bedah AI"
+    "openCockpit": "Buka kokpit bedah AI",
+    "aiSources": {
+      "title": "Sumber AI yang diizinkan",
+      "subtitle": "Atur sumber AI yang boleh digunakan ruang kerja ini dan blokir biaya API berbayar.",
+      "blockPaidApis": "Blokir API berbayar (hanya langganan dan model gratis)",
+      "blockPaidApisText": "Memblokir panggilan dan fallback ke kunci API berbayar serta AI cadangan berbayar kredit. Langganan terhubung dan model gratis atau lokal tanpa biaya tetap diizinkan.",
+      "allowSubscriptions": "Izinkan langganan terhubung",
+      "allowSubscriptionsText": "Akun paket yang masuk di komputer (Claude, Codex, Gemini, OpenCode, dll.).",
+      "allowFreeModels": "Izinkan model gratis",
+      "allowFreeModelsText": "Model gratis (OpenCode Free, model :free, dan endpoint lokal tanpa tarif).",
+      "saved": "Kebijakan sumber AI disimpan"
+    },
+    "simulator": {
+      "title": "Simulasikan antrean cadangan",
+      "subtitle": "Lihat akun, model, dan fallback mana yang akan berjalan sekarang — 0 token terpakai.",
+      "agentLabel": "Agen",
+      "contextLabel": "Konteks",
+      "contextChat": "Obrolan langsung",
+      "contextRoutine": "Rutinitas / cron",
+      "contextHandoff": "Serah terima Bot→Bot",
+      "run": "Simulasikan (0 token)",
+      "running": "Menyimulasikan…",
+      "outcomeReady": "Siap di akun utama",
+      "outcomeStandIn": "Cadangan akan mengambil alih",
+      "outcomeWaiting": "Menunggu",
+      "outcomeBlocked": "Diblokir",
+      "sourceSubscription": "Langganan",
+      "sourceFreeModel": "Model gratis",
+      "sourcePaidApi": "API berbayar",
+      "sourceHouseAi": "AI cadangan",
+      "sourceNone": "Tidak ada AI",
+      "resultAccount": "Akun / kunci",
+      "resultProvider": "Penyedia",
+      "resultModel": "Model AI",
+      "resultEffort": "Tingkat upaya",
+      "resultComputer": "Komputer",
+      "stepsTitle": "Urutan yang dievaluasi",
+      "stepsEmpty": "Tidak ada slot yang dievaluasi.",
+      "usageCeiling": "{{used}}% terpakai · batas {{ceiling}}%",
+      "usageOnly": "{{used}}% terpakai",
+      "status": {
+        "selected": "Dipilih",
+        "skipped_ceiling": "Dilewati (batas atas)",
+        "skipped_limited": "Dilewati (kuota habis)",
+        "skipped_paused": "Dilewati (dijeda)",
+        "skipped_offline": "Dilewati (offline)",
+        "skipped_blocked_paid_api": "Diblokir (API berbayar)",
+        "skipped_policy": "Dilewati (aturan)",
+        "available_backup": "Cadangan siap"
+      },
+      "reasons": {
+        "primary_ready": "Akun utama sehat dan akan langsung menjawab.",
+        "primary_free_model": "Model gratis yang dikonfigurasi siap dan akan langsung menjawab.",
+        "primary_paid_api": "Kunci API berbayar yang dikonfigurasi siap dan akan langsung menjawab.",
+        "stand_in_account": "Akun utama tidak bisa berjalan; akun berikutnya di antrean akan mengambil alih.",
+        "stand_in_api": "Tidak ada langganan yang bisa berjalan; fallback API akan mengambil alih.",
+        "stand_in_house_ai": "Tidak ada akun atau kunci tersedia; AI cadangan akan mengambil alih.",
+        "paid_api_blocked": "Diblokir oleh pagar pembatas ruang kerja: API berbayar diblokir.",
+        "subscriptions_disabled": "Diblokir oleh pagar pembatas ruang kerja: langganan dinonaktifkan.",
+        "free_models_disabled": "Diblokir oleh pagar pembatas ruang kerja: model gratis dinonaktifkan.",
+        "guardrail_paused": "Diblokir oleh jeda aktif pada ruang kerja atau agen.",
+        "guardrail_autonomy_paused": "Diblokir: pekerjaan otonom sedang dijeda di aturan ruang kerja.",
+        "no_api_key": "Tidak ada kunci API valid untuk model yang dikonfigurasi.",
+        "plan_limit": "Semua akun yang memenuhi syarat telah mencapai batas paket.",
+        "ceiling_reached": "Akun telah mencapai batas atas penggunaan aplikasi.",
+        "machine_offline": "Komputer akun sedang offline saat ini.",
+        "machine_paused": "Komputer akun sedang dijeda saat ini.",
+        "account_paused": "Akun sedang dijeda di antrean.",
+        "no_computer": "Agen belum terhubung ke komputer.",
+        "not_logged_in": "Akun belum masuk di komputer.",
+        "no_ai_available": "Tidak ada sumber AI yang tersedia untuk agen ini sekarang."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -20500,6 +20601,7 @@
     "filters": "Tampilkan",
     "filter": {
       "all": "Semua",
+      "settings": "Perubahan pengaturan",
       "problems": "Ditolak dan gagal",
       "waiting": "Menunggu",
       "people": "Perubahan oleh orang",
@@ -20694,6 +20796,10 @@
       "someone": "seseorang",
       "when": "Kapan",
       "sent": "Yang dikirim",
+      "changes": "Yang berubah",
+      "before": "Sebelum",
+      "after": "Sesudah",
+      "emptyValue": "Kosong",
       "details": "Detail",
       "hidden": "disembunyikan",
       "sentHint": "Kata sandi dan kunci tidak pernah disimpan di sini. Teks panjang dipotong.",
@@ -20998,6 +21104,19 @@
   "usageViews": {
     "signedOut": "Sudah keluar",
     "whose": "Milik {{name}}",
+    "breakdown": {
+      "title": "Rincian biaya",
+      "subtitle": "Pemakaian bulanan dipisah antara langganan, pengeluaran aktual, dan model gratis",
+      "apiEquivalent": "Biaya setara API",
+      "apiEquivalentSub": "Referensi perkiraan langganan",
+      "apiEquivalentHint": "Nilai referensi berapa biaya pemakaian langganan dengan tarif API. Tidak ditagih terpisah.",
+      "subscriptions": "Pemakaian langganan",
+      "paidActual": "Pengeluaran aktual berbayar",
+      "paidSplit": "API sendiri {{api}} · Kredit/Dompet {{credits}}",
+      "platform": "Biaya platform {{amount}}",
+      "freeModels": "Model gratis",
+      "freeZeroCost": "Biaya {{amount}}"
+    },
     "cache": {
       "title": "Cache prompt",
       "about": "Bagian dari yang dikirim agen ke AI mereka yang sudah disimpan penyedia dari pesan sebelumnya. Lebih murah dan lebih cepat menjawab, jadi makin tinggi makin baik.",
@@ -24629,7 +24748,12 @@
     "periodMonthlyTokens": "Token bulanan",
     "resetsAt": "Direset {{when}}",
     "nearLimit": "80% tercapai",
+    "thresholdReached": "{{percent}}% tercapai",
     "atLimit": "Batas tercapai",
+    "alertsLabel": "Peringatan konsumsi (%)",
+    "alertsHelp": "Memberi tahu admin saat pemakaian melewati persentase ini sebelum batas (hingga 5 nilai antara 1 dan 99)",
+    "alertsPlaceholder": "Mis. 50, 75, 80, 90",
+    "alertsInvalid": "Masukkan hingga 5 persentase bulat antara 1 dan 99 (mis. 50, 75, 90).",
     "workspaceBlockedNote": "Batas ruang kerja sedang tercapai, memblokir kerja otonom hingga {{when}}",
     "agentsConfigured": "Agen dengan batas",
     "saved": "Batas penggunaan disimpan.",
@@ -24637,6 +24761,8 @@
     "notice": {
       "workspace": "Batas penggunaan ruang kerja tercapai",
       "agent": "{{name}} mencapai batas penggunaan",
+      "workspaceThreshold": "Workspace mencapai {{percent}}% dari batas pemakaian",
+      "agentThreshold": "{{name}} mencapai {{percent}}% dari batas pemakaian",
       "resets": "Direset {{when}}"
     }
   },
@@ -24711,7 +24837,7 @@
         "quality": {
           "name": "Kualitas data",
           "how": "Setiap hasil diperiksa terhadap tujuan dan buktinya. Kualitas bawaan sebuah sumber diukur di sumbernya.",
-          "facts": "{{incidents}} insiden tercatat"
+          "facts": "{{incidents}} insiden operasional tercatat"
         },
         "versioning": {
           "name": "Versi data",
@@ -24730,8 +24856,8 @@
         },
         "observability": {
           "name": "Observabilitas",
-          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden dengan orang yang bertanggung jawab.",
-          "facts": "{{incidents}} insiden, {{open}} terbuka"
+          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden operasional kepada penanggung jawab.",
+          "facts": "{{incidents}} insiden operasional, {{open}} terbuka"
         },
         "cybersecurity": {
           "name": "Keamanan siber",
@@ -24997,6 +25123,15 @@
         "code_exec": "Perintah dan skrip di komputer.",
         "browser_act": "Klik dan mengetik di situs web.",
         "financial": "Apa pun yang mengeluarkan uang."
+      },
+      "codeExecScope": "Yang meminta persetujuan",
+      "codeExecScopes": {
+        "all": "Setiap eksekusi kode",
+        "host_and_risky": "Hanya perintah sistem, produksi, atau destruktif (izinkan skrip aman di sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Setiap perintah, skrip, atau penulisan berkas di komputer membuka kartu persetujuan.",
+        "host_and_risky": "Skrip lokal di folder agen berjalan tanpa kartu. Perintah admin, jarak jauh, eksternal, sistem, dan destruktif tetap meminta persetujuan."
       },
       "tools": "Alat tertentu",
       "toolsText": "Nama alat yang selalu bertanya. Satu per baris, sampai {{max}}.",
@@ -27672,6 +27807,7 @@
       "reviewClosed": "Tinjauan ini sudah ditutup.",
       "reviewUndecided": "Pertahankan atau cabut setiap akses sebelum menutup tinjauan.",
       "cutElsewhere": "Akses ini diubah di halaman agen.",
+      "denyNotCuttable": "Batasan tidak dapat dicabut dalam tinjauan akses. Sinkronkan tinjauan untuk membersihkannya.",
       "unanswered": "Jawab semua pertanyaan untuk menyimpan penilaian."
     },
     "neverAsk": {
@@ -27798,29 +27934,81 @@
       "progress": "{{decided}} dari {{items}} diputuskan, {{cut}} dicabut",
       "status": {
         "open": "Terbuka",
-        "done": "Ditutup"
+        "done": "Ditutup",
+        "cancelled": "Dibatalkan"
       },
       "see": "Lihat",
       "openNow": "Buka tinjauan sekarang",
       "reviewTitle": "Tinjauan {{period}}",
       "reviewLead": "Pertahankan yang masih dibutuhkan agen. Mencabut langsung menghapus aksesnya.",
       "noItems": "Tidak ada agen yang punya akses.",
+      "noFilteredItems": "Tidak ada akses yang cocok dengan filter ini.",
       "items": "Akses yang perlu ditinjau",
       "builtin": "Bawaan: {{scope}}",
+      "toolScope": "Alat: {{tool}}",
       "cutElsewhere": "Diubah di halaman agen",
+      "alreadyRevoked": "Sudah dicabut",
       "decision": {
         "keep": "Dipertahankan",
         "cut": "Dicabut"
       },
+      "level": {
+        "read": "Baca",
+        "write": "Tulis",
+        "admin": "Pengelola",
+        "tool": "Alat"
+      },
+      "scopes": {
+        "all": "Semua alat di ruang kerja",
+        "connector_all": "Akses penuh ke koneksi ini",
+        "context_read": "Membaca pesan, ringkasan, dan konteks kanal",
+        "memory_write": "Menyimpan dan memperbarui catatan memorinya sendiri",
+        "drive_read": "Membaca berkas dan folder di Drive",
+        "drive_write": "Membuat, mengubah, dan menata berkas di Drive",
+        "issues_read": "Melihat tugas dan isu",
+        "issues_write": "Membuat dan memperbarui tugas dan isu",
+        "calendar_read": "Melihat acara kalender dan waktu luang",
+        "calendar_write": "Mengusulkan acara kalender baru",
+        "skills_read": "Memuat dan memakai skill yang diaktifkan",
+        "wiki_read": "Mencari dan membaca halaman wiki ruang kerja",
+        "wiki_write": "Membuat dan menyunting halaman wiki ruang kerja",
+        "schedule_write": "Membuat pengingat dan rutinitas berkala",
+        "sandbox_run": "Menjalankan kode dan skrip di komputer agen",
+        "browser_use": "Menjelajahi situs web di peramban agen",
+        "desktop_use": "Mengendalikan aplikasi di desktop agen",
+        "setup_write": "Mengatur kanal, agen, dan undangan ruang kerja",
+        "vault_read": "Melihat dan memakai login serta kunci yang dibagikan di Brankas",
+        "vault_write": "Menyimpan, memperbarui, dan menghapus kontak serta item di Brankas",
+        "mail_read": "Membaca email di kotak surat ini",
+        "mail_write": "Mengirim email dari kotak surat ini",
+        "database_read": "Menjalankan kueri baca-saja pada basis data ini",
+        "database_write": "Menulis dan mengubah data di basis data ini"
+      },
       "keep": "Pertahankan",
       "cut": "Cabut",
+      "keepAll": "Pertahankan semua ({{count}})",
+      "cutAll": "Cabut semua ({{count}})",
+      "batchDone": "{{count}} akses diperbarui.",
+      "filterAll": "Semua ({{count}})",
+      "filterPending": "Tertunda ({{count}})",
+      "filterRevoked": "Sudah dicabut ({{count}})",
+      "filterAgentAll": "Semua agen",
+      "refresh": "Sinkronkan dengan akses saat ini",
+      "refreshed": "Disinkronkan: {{added}} ditambah, {{removed}} dihapus.",
+      "upToDate": "Sudah terbaru.",
+      "cancel": "Batalkan tinjauan",
+      "cancelConfirm": "Konfirmasi pembatalan",
+      "cancelled": "Tinjauan dibatalkan.",
       "close": "Tutup tinjauan",
       "closed": "Tinjauan ditutup."
     },
     "incidents": {
-      "title": "Daftar insiden",
-      "lead": "Apa yang salah dengan AI, mengapa, apa yang memperbaikinya, dan apa yang mencegahnya terulang.",
-      "empty": "Tidak ada insiden tercatat.",
+      "title": "Daftar insiden AI formal",
+      "lead": "Insiden yang dicatat untuk tata kelola dan audit: apa yang salah dengan AI, mengapa, apa yang memperbaikinya, dan apa yang mencegahnya terulang.",
+      "empty": "Belum ada insiden formal tercatat.",
+      "emptyWithOperational": "Belum ada insiden formal tercatat. Insiden operasional otomatis tercantum di bawah.",
+      "formalSummary": "{{formal}} insiden AI formal",
+      "formalSummaryOpen": "{{formal}} insiden AI formal, {{openFormal}} terbuka",
       "system": "Dicatat oleh server",
       "links": "{{links}} catatan tertaut",
       "severity": {
@@ -27848,7 +28036,28 @@
         "fix": "Perbaikan",
         "prevention": "Pencegahan"
       },
-      "save": "Simpan"
+      "save": "Simpan",
+      "operational": {
+        "title": "Insiden operasional otomatis",
+        "lead": "Kegagalan atau kemacetan yang terdeteksi otomatis dalam eksekusi dan rutinitas. Ini adalah insiden operasional yang dihitung di Data.",
+        "empty": "Tidak ada insiden operasional terdeteksi.",
+        "recentLabel": "{{days}} hari terakhir",
+        "openLabel": "Terbuka sekarang",
+        "resolvedAt": "Diselesaikan {{date}}",
+        "retries": "{{count}} percobaan ulang",
+        "promote": "Catat di tata kelola",
+        "kind": {
+          "failed": "Eksekusi gagal",
+          "stalled": "Eksekusi macet",
+          "could_not_start": "Tidak dapat dimulai",
+          "routine_failed": "Rutinitas gagal"
+        },
+        "status": {
+          "open": "Terbuka",
+          "resolved": "Selesai",
+          "muted": "Dibisukan"
+        }
+      }
     }
   },
   "evidence": {
@@ -27926,6 +28135,8 @@
       "noTask": "Tanpa tugas"
     },
     "agents": "Agen: {{n}}",
+    "handoffs_other": "{{count}} pengalihan",
+    "handoffFrom": "Pengalihan dari {{agent}}",
     "truncated": "Menampilkan {{n}} eksekusi terbaru. Pilih periode yang lebih pendek atau satu agen untuk melihat sisanya.",
     "emptyTitle": "Tidak ada eksekusi pada periode ini",
     "empty": "Saat agen bekerja, setiap eksekusi muncul di sini beserta tokennya.",

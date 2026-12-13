@@ -31,7 +31,11 @@ const { agents, organizationMembers, organizationSettings, organizations, outbox
 
 /** Percentage at which a quiet amber warning bar and single structured log line fire. */
 export const USAGE_CAP_WARN_PERCENT = 80;
-/** Outbox job kind delivering the single 100% cap notice to workspace owners/admins. */
+/** Default warning threshold when no custom `alertPercents` are configured. */
+export const DEFAULT_USAGE_CAP_ALERT_PERCENTS: readonly number[] = [USAGE_CAP_WARN_PERCENT];
+/** Maximum number of custom alert thresholds per workspace. */
+export const MAX_USAGE_CAP_ALERT_PERCENTS = 5;
+/** Outbox job kind delivering 100% cap notices and custom threshold alert notices to workspace owners/admins. */
 export const USAGE_CAP_JOB = "usage.cap_reached";
 /** Run error code stored when a run cannot start because a usage cap was reached. */
 export const USAGE_CAP_ERROR = "usage_cap" as const;
@@ -55,6 +59,8 @@ export interface UsageCapsConfig {
   stops: UsageCapStops;
   workspace: UsageCapLimits;
   agents: Record<string, UsageCapLimits>;
+  /** Sorted unique integers in 1..99 (max 5). Omitted means default `[80]` (silent amber warn). */
+  alertPercents?: number[];
 }
 
 export interface UsageCapState {
@@ -94,6 +100,7 @@ export interface UsageCapsView {
   stops: UsageCapStops;
   money: boolean;
   canEdit: boolean;
+  alertPercents: number[];
   workspace: UsageCapLimits;
   agents: Record<string, UsageCapLimits>;
   totals: {
@@ -111,6 +118,7 @@ export interface AgentUsageCapsView {
   stops: UsageCapStops;
   money: boolean;
   canEdit: boolean;
+  alertPercents: number[];
   limits: UsageCapLimits;
   totals: {
     today: { usd?: number; tokens: number };
@@ -121,6 +129,8 @@ export interface AgentUsageCapsView {
   blockedUnattended: UsageCapState | null;
   blockedEverything: UsageCapState | null;
 }
+
+export const usageCapAlertPercentsSchema = z.array(z.number().int().min(1).max(99)).max(MAX_USAGE_CAP_ALERT_PERCENTS);
 
 export const usageCapLimitsSchema = z
   .object({
@@ -136,6 +146,7 @@ export const usageCapsConfigSchema = z
     stops: z.enum(["unattended", "everything"]).optional(),
     workspace: usageCapLimitsSchema.optional(),
     agents: z.record(z.string(), usageCapLimitsSchema).optional(),
+    alertPercents: usageCapAlertPercentsSchema.nullish(),
   })
   .strict();
 
@@ -165,6 +176,26 @@ export function normalizeUsageCapLimits(raw: unknown): UsageCapLimits {
 export const anyLimits = (l: UsageCapLimits | undefined): boolean =>
   !!l && ((l.dailyUsd ?? 0) > 0 || (l.monthlyUsd ?? 0) > 0 || (l.dailyTokens ?? 0) > 0 || (l.monthlyTokens ?? 0) > 0);
 
+/** Normalizes custom alert thresholds into sorted unique integers in `1..99` (max 5); undefined if empty/unset. */
+export function normalizeAlertPercents(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const unique = new Set<number>();
+  for (const item of raw) {
+    if (typeof item === "number" && Number.isInteger(item) && item >= 1 && item <= 99) {
+      unique.add(item);
+    }
+  }
+  if (unique.size === 0) return undefined;
+  return [...unique].sort((a, b) => a - b).slice(0, MAX_USAGE_CAP_ALERT_PERCENTS);
+}
+
+/** Returns the effective sorted alert thresholds (`[80]` when none are explicitly configured). */
+export function effectiveAlertPercents(config?: Pick<UsageCapsConfig, "alertPercents">): number[] {
+  return config?.alertPercents && config.alertPercents.length > 0
+    ? [...config.alertPercents]
+    : [...DEFAULT_USAGE_CAP_ALERT_PERCENTS];
+}
+
 /** Normalizes what `organization_settings.usage_caps` stores or receives. */
 export function normalizeUsageCapsConfig(raw: unknown): UsageCapsConfig {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -178,7 +209,13 @@ export function normalizeUsageCapsConfig(raw: unknown): UsageCapsConfig {
       if (anyLimits(clean)) agentsOut[id] = clean;
     }
   }
-  return { stops, workspace, agents: agentsOut };
+  const alertPercents = normalizeAlertPercents(o.alertPercents);
+  return {
+    stops,
+    workspace,
+    agents: agentsOut,
+    ...(alertPercents ? { alertPercents } : {}),
+  };
 }
 
 /** Fast check: when false, no cap exists anywhere in the workspace and hot paths skip DB reads. */
@@ -234,8 +271,10 @@ export function capStatesFor(
   limits: UsageCapLimits | undefined,
   totals: CapUsageBucket,
   now: Date,
+  alertPercents?: readonly number[],
 ): UsageCapState[] {
   if (!limits) return [];
+  const warnAt = alertPercents && alertPercents.length > 0 ? Math.min(...alertPercents) : USAGE_CAP_WARN_PERCENT;
   const prefix = scope === "workspace" ? "workspace" : `agent:${agentId ?? ""}`;
   const dKey = dayKeyUtc(now);
   const mKey = monthKeyUtc(now);
@@ -252,7 +291,7 @@ export function capStatesFor(
   ) => {
     const limit = limits[slot];
     if (limit === undefined || limit <= 0) return;
-    const m = measureCap(limit, used);
+    const m = measureCap(limit, used, warnAt);
     out.push({
       id: `${prefix}:${slot}`,
       scope,
@@ -300,10 +339,17 @@ export function evaluateUsageCaps(
   now: Date,
   agentId?: string | null,
 ): UsageCapState[] {
-  const workspaceStates = capStatesFor("workspace", null, config.workspace, totals.workspace, now);
+  const workspaceStates = capStatesFor(
+    "workspace",
+    null,
+    config.workspace,
+    totals.workspace,
+    now,
+    config.alertPercents,
+  );
   if (!agentId) return workspaceStates;
   const agentBucket = totals.agents.get(agentId) ?? emptyBucket();
-  const agentStates = capStatesFor("agent", agentId, config.agents[agentId], agentBucket, now);
+  const agentStates = capStatesFor("agent", agentId, config.agents[agentId], agentBucket, now, config.alertPercents);
   return [...workspaceStates, ...agentStates];
 }
 
@@ -323,6 +369,14 @@ export function formatUsageCapMessage(cap: UsageCapState): string {
   const periodLabel = cap.period === "day" ? "daily" : "monthly";
   const metricLabel = cap.unit === "usd" ? "spend" : "token";
   return `${who} ${periodLabel} ${metricLabel} cap reached (${formatCapAmount(cap.unit, cap.used)} / ${formatCapAmount(cap.unit, cap.limit)}); resets ${cap.resetsAt}`;
+}
+
+/** Concise English description when a configured alert threshold (< 100%) is crossed. */
+export function formatUsageCapThresholdMessage(cap: UsageCapState, threshold: number): string {
+  const who = cap.scope === "workspace" ? "Workspace" : "Agent";
+  const periodLabel = cap.period === "day" ? "daily" : "monthly";
+  const metricLabel = cap.unit === "usd" ? "spend" : "token";
+  return `${who} ${periodLabel} ${metricLabel} cap crossed ${threshold}% (${formatCapAmount(cap.unit, cap.used)} / ${formatCapAmount(cap.unit, cap.limit)}); resets ${cap.resetsAt}`;
 }
 
 /** Coded run error stored on `agent_runs.error` when blocked before turn 0. */
@@ -437,11 +491,11 @@ export async function getUsageCapsView(
   const canEdit = can(actor, "configure") && money;
   const [config, totals] = await Promise.all([orgUsageCaps(db, orgId), orgUsageCapTotals(db, orgId, now)]);
 
-  const wsStates = capStatesFor("workspace", null, config.workspace, totals.workspace, now);
+  const wsStates = capStatesFor("workspace", null, config.workspace, totals.workspace, now, config.alertPercents);
   const allStates: UsageCapState[] = [...wsStates];
   for (const [agentId, limits] of Object.entries(config.agents)) {
     const bucket = totals.agents.get(agentId) ?? emptyBucket();
-    allStates.push(...capStatesFor("agent", agentId, limits, bucket, now));
+    allStates.push(...capStatesFor("agent", agentId, limits, bucket, now, config.alertPercents));
   }
 
   const blockedUnattended = blockingCap(wsStates);
@@ -455,6 +509,7 @@ export async function getUsageCapsView(
     stops: config.stops,
     money,
     canEdit,
+    alertPercents: effectiveAlertPercents(config),
     workspace: money ? config.workspace : stripMoneyFromLimits(config.workspace),
     agents: Object.fromEntries(
       Object.entries(config.agents).map(([id, lim]) => [id, money ? lim : stripMoneyFromLimits(lim)]),
@@ -483,8 +538,8 @@ export async function getAgentUsageCapsView(
   const [config, totals] = await Promise.all([orgUsageCaps(db, orgId), orgUsageCapTotals(db, orgId, now)]);
   const limits = config.agents[agentId] ?? {};
   const bucket = totals.agents.get(agentId) ?? emptyBucket();
-  const agentStates = capStatesFor("agent", agentId, limits, bucket, now);
-  const wsStates = capStatesFor("workspace", null, config.workspace, totals.workspace, now);
+  const agentStates = capStatesFor("agent", agentId, limits, bucket, now, config.alertPercents);
+  const wsStates = capStatesFor("workspace", null, config.workspace, totals.workspace, now, config.alertPercents);
   const workspaceBlocking = blockingCap(wsStates);
   const blockedAll = blockingCap([...wsStates, ...agentStates]);
 
@@ -495,6 +550,7 @@ export async function getAgentUsageCapsView(
     stops: config.stops,
     money,
     canEdit,
+    alertPercents: effectiveAlertPercents(config),
     limits: money ? limits : stripMoneyFromLimits(limits),
     totals: formatBucketView(bucket, money),
     states: money ? agentStates : stripMoneyFromStates(agentStates),
@@ -509,6 +565,7 @@ function serializeCapsForStorage(config: UsageCapsConfig): Record<string, unknow
     stops: config.stops,
     workspace: config.workspace,
     agents: config.agents,
+    ...(config.alertPercents ? { alertPercents: config.alertPercents } : {}),
   };
 }
 
@@ -539,10 +596,18 @@ export async function setUsageCaps(
       )
     : new Set<string>();
 
+  const nextAlertPercents =
+    parsed.data.alertPercents !== undefined
+      ? parsed.data.alertPercents === null
+        ? undefined
+        : parsed.data.alertPercents
+      : current.alertPercents;
+
   const next = normalizeUsageCapsConfig({
     stops: parsed.data.stops ?? current.stops,
     workspace: parsed.data.workspace !== undefined ? parsed.data.workspace : current.workspace,
     agents: Object.fromEntries(Object.entries(nextAgentsInput).filter(([id]) => validIds.has(id))),
+    ...(nextAlertPercents !== undefined ? { alertPercents: nextAlertPercents } : {}),
   });
 
   const value = serializeCapsForStorage(next);
@@ -590,6 +655,7 @@ export async function setAgentUsageCaps(
     stops: current.stops,
     workspace: current.workspace,
     agents: agentsNext,
+    ...(current.alertPercents ? { alertPercents: current.alertPercents } : {}),
   });
   const value = serializeCapsForStorage(next);
   await db
@@ -617,18 +683,23 @@ const fallbackLog: UsageCapLog = {
 };
 
 /**
- * Records 80% warn log marks (silent amber bar, no notice) and enqueues 100% reached notices,
- * deduplicated per `(orgId, capId, periodKey, limit)` via `outbox.dedupe_key`.
+ * Records threshold warning marks and enqueues cap notices, deduplicated per `(orgId, capId, periodKey, limit[, threshold])`
+ * via `outbox.dedupe_key`.
+ *
+ * - At 100% (`state.reached`): enqueues a single reached notice.
+ * - With custom `alertPercents`: crossing each configured threshold enqueues a deduplicated threshold notice.
+ * - Without custom `alertPercents` (default `[80]`): crossing 80% logs once silently (amber bar, no notice).
  */
 export async function recordCapMarks(
   db: Executor,
   orgId: string,
   states: readonly UsageCapState[],
   stops: UsageCapStops,
-  options: { now?: Date; log?: UsageCapLog } = {},
+  options: { now?: Date; log?: UsageCapLog; alertPercents?: readonly number[] } = {},
 ) {
   const now = options.now ?? new Date();
   const log = options.log ?? fallbackLog;
+  const customThresholds = normalizeAlertPercents(options.alertPercents);
   for (const state of states) {
     if (state.reached) {
       const enqueued = await enqueue(db, {
@@ -667,6 +738,51 @@ export async function recordCapMarks(
             stops,
           },
         );
+      }
+      continue;
+    }
+    if (customThresholds) {
+      for (const threshold of customThresholds) {
+        if (state.percent < threshold) continue;
+        const enqueued = await enqueue(db, {
+          orgId,
+          kind: USAGE_CAP_JOB,
+          payload: {
+            capId: state.id,
+            scope: state.scope,
+            agentId: state.agentId,
+            period: state.period,
+            periodKey: state.periodKey,
+            unit: state.unit,
+            used: state.used,
+            limit: state.limit,
+            percent: state.percent,
+            threshold,
+            resetsAt: state.resetsAt,
+            stops,
+          },
+          dedupeKey: `usage_cap.threshold:${orgId}:${state.id}:${state.periodKey}:${state.limit}:${threshold}`,
+          runAt: now,
+        });
+        if (enqueued) {
+          log.warn(
+            `[usage-caps] cap crossed ${threshold}% (${state.percent}%): ${state.id} (${formatCapAmount(state.unit, state.used)} / ${formatCapAmount(state.unit, state.limit)}; resets ${state.resetsAt})`,
+            {
+              orgId,
+              capId: state.id,
+              scope: state.scope,
+              agentId: state.agentId,
+              period: state.period,
+              periodKey: state.periodKey,
+              unit: state.unit,
+              used: state.used,
+              limit: state.limit,
+              percent: state.percent,
+              threshold,
+              resetsAt: state.resetsAt,
+            },
+          );
+        }
       }
       continue;
     }
@@ -714,7 +830,7 @@ export async function recordCapMarks(
 }
 
 /**
- * Evaluates usage caps after usage is recorded to emit 80%/100% marks without ever throwing
+ * Evaluates usage caps after usage is recorded to emit threshold/100% marks without ever throwing
  * back into the caller (the model call has already completed).
  */
 export async function recordUsageCapActivity(
@@ -729,7 +845,7 @@ export async function recordUsageCapActivity(
     const now = options.now ?? new Date();
     const totals = await orgUsageCapTotals(db, orgId, now);
     const states = evaluateUsageCaps(config, totals, now, agentId);
-    await recordCapMarks(db, orgId, states, config.stops, options);
+    await recordCapMarks(db, orgId, states, config.stops, { ...options, alertPercents: config.alertPercents });
   } catch {
     // Recording cap warnings is best-effort and never breaks a completed model call.
   }
@@ -763,7 +879,11 @@ export async function checkUsageCap(
   const blocked = options.personWaiting && config.stops !== "everything" ? null : candidate;
   if (candidate) {
     // Ensures lowering a cap below existing spend still emits its single notice on gate hit.
-    await recordCapMarks(db, orgId, states, config.stops, { now, log: options.log }).catch(() => {});
+    await recordCapMarks(db, orgId, states, config.stops, {
+      now,
+      log: options.log,
+      alertPercents: config.alertPercents,
+    }).catch(() => {});
   }
   return { stops: config.stops, states, blocked };
 }
@@ -791,7 +911,7 @@ export async function assertUsageCapAllowed(
   }
 }
 
-/** Outbox job handler: delivers the single 100% notification once per `(capId, periodKey, limit)`. */
+/** Outbox job handler: delivers a single notification per `(capId, periodKey, limit[, threshold])`. */
 export async function notifyUsageCapReached(
   deps: { db: Database; pubsub?: PubSub },
   orgId: string,
@@ -806,6 +926,13 @@ export async function notifyUsageCapReached(
   const used = Number(rawPayload.used ?? 0);
   const limit = Number(rawPayload.limit ?? 0);
   const percent = Number(rawPayload.percent ?? 100);
+  const threshold =
+    typeof rawPayload.threshold === "number" &&
+    Number.isInteger(rawPayload.threshold) &&
+    rawPayload.threshold >= 1 &&
+    rawPayload.threshold <= 99
+      ? rawPayload.threshold
+      : null;
   const resetsAt = String(rawPayload.resetsAt ?? "");
   const stops: UsageCapStops = rawPayload.stops === "everything" ? "everything" : "unattended";
   if (!capId || !periodKey || !(limit > 0) || !resetsAt) return;
@@ -839,11 +966,28 @@ export async function notifyUsageCapReached(
   if (userIds.size === 0) return;
 
   const label = scope === "agent" ? (agent?.name ?? "") : (org?.name ?? "");
+  const stateSnapshot: UsageCapState = {
+    id: capId,
+    scope,
+    agentId,
+    period,
+    periodKey,
+    unit,
+    used,
+    limit,
+    percent,
+    warn: true,
+    reached: threshold === null,
+    resetsAt,
+  };
   await notify(deps, {
     orgId,
     userIds,
     kind: "usage_cap",
-    groupKey: `usage_cap:${capId}:${periodKey}:${limit}`,
+    groupKey:
+      threshold !== null
+        ? `usage_cap:${capId}:${periodKey}:${limit}:${threshold}`
+        : `usage_cap:${capId}:${periodKey}:${limit}`,
     actor: agentId ? { type: "agent", id: agentId } : null,
     source: {
       ...(agentId ? { agentId } : {}),
@@ -853,23 +997,13 @@ export async function notifyUsageCapReached(
       reason: capReasonCode({ scope, period, unit }),
       statusTo: stops,
       expiresAt: resetsAt,
-      percent,
+      percent: threshold !== null ? threshold : percent,
       ...(unit === "usd" ? { limitUsd: limit } : { limitTokens: limit }),
       ...(label ? { title: label } : {}),
-      text: formatUsageCapMessage({
-        id: capId,
-        scope,
-        agentId,
-        period,
-        periodKey,
-        unit,
-        used,
-        limit,
-        percent,
-        warn: true,
-        reached: true,
-        resetsAt,
-      }),
+      text:
+        threshold !== null
+          ? formatUsageCapThresholdMessage(stateSnapshot, threshold)
+          : formatUsageCapMessage(stateSnapshot),
     },
   });
 }

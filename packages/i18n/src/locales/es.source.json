@@ -11500,6 +11500,18 @@
   "settings.about.copyright": {
     "value": "Copyright © 2026 Codari Global, LLC and contributors"
   },
+  "settings.about.historyOpenPanel": {
+    "value": "Open what's new"
+  },
+  "settings.about.historyShowAll": {
+    "value": "Show all updates ({{count}})"
+  },
+  "settings.about.historyShowLess": {
+    "value": "Show less"
+  },
+  "settings.about.historyTitle": {
+    "value": "Update history"
+  },
   "settings.title": {
     "value": "Settings"
   },
@@ -20833,6 +20845,9 @@
   "team.list.search": {
     "value": "Search the team"
   },
+  "team.map.allSectors": {
+    "value": "All departments"
+  },
   "team.list.filterLabel": {
     "value": "Show agents"
   },
@@ -20902,6 +20917,12 @@
   "team.chart.bySector": {
     "value": "By department"
   },
+  "team.chart.collapseAll": {
+    "value": "Collapse all"
+  },
+  "team.chart.collapseBranch": {
+    "value": "Collapse {{name}}'s team"
+  },
   "team.chart.subPerson": {
     "value": "Each agent under the person responsible for it, or under its department's lead when it has none."
   },
@@ -20910,6 +20931,18 @@
   },
   "team.chart.workspace": {
     "value": "Workspace"
+  },
+  "team.chart.zoomIn": {
+    "value": "Zoom in"
+  },
+  "team.chart.zoomLabel": {
+    "value": "Org chart zoom"
+  },
+  "team.chart.zoomOut": {
+    "value": "Zoom out"
+  },
+  "team.chart.zoomReset": {
+    "value": "Reset zoom to 100%"
   },
   "team.chart.responsible": {
     "value": "Responsible: {{names}}"
@@ -20923,6 +20956,21 @@
   "team.chart.dragSector": {
     "value": "Drag onto an agent to make this sector's agents report to it"
   },
+  "team.chart.expandAll": {
+    "value": "Expand all"
+  },
+  "team.chart.expandBranch": {
+    "value": "Expand {{name}}'s team"
+  },
+  "team.chart.layoutGrid": {
+    "value": "Grid"
+  },
+  "team.chart.layoutHorizontal": {
+    "value": "Horizontal"
+  },
+  "team.chart.layoutLabel": {
+    "value": "Org chart layout"
+  },
   "team.map.lead": {
     "value": "Who looks after the agents, the channels they are in, what each one does on its own and what waits for a person. Dashed lines are agents that asked each other in the last day."
   },
@@ -20934,6 +20982,15 @@
   },
   "team.map.hint": {
     "value": "Drag an agent to another channel and {{name}} prepares the change for you to apply"
+  },
+  "team.map.layer.ask": {
+    "value": "Handoffs"
+  },
+  "team.map.layer.line": {
+    "value": "Supervisors"
+  },
+  "team.map.layer.owner": {
+    "value": "Owners"
   },
   "team.map.proposed": {
     "value": "{{name}} prepared the change in your conversation. Apply it there."
@@ -20971,14 +21028,38 @@
   "team.map.emptyViewer": {
     "value": "Whoever manages the agents adds them to channels, and the map shows up here."
   },
+  "team.map.expandAll": {
+    "value": "Expand groups"
+  },
+  "team.map.expandGroup": {
+    "value": "Expand {{name}}"
+  },
+  "team.map.filteredEmpty": {
+    "value": "No agent matches this filter."
+  },
   "team.map.others": {
     "value": "Other channels"
   },
   "team.map.band": {
     "value": "Supervisors"
   },
+  "team.map.collapseAll": {
+    "value": "Collapse groups"
+  },
+  "team.map.collapseGroup": {
+    "value": "Collapse {{name}}"
+  },
+  "team.map.controlsLabel": {
+    "value": "Map filters and connections"
+  },
   "team.map.reportsTo": {
     "value": "Reports to {{name}}"
+  },
+  "team.map.search": {
+    "value": "Search agent or group"
+  },
+  "team.map.sectorLabel": {
+    "value": "Filter by department"
   },
   "team.sectors.lead": {
     "value": "Each department has a lead, a substitute, its agents and their channels and routines."
@@ -26164,6 +26245,33 @@
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
   },
+  "aiCockpit.aiSources.allowFreeModels": {
+    "value": "Allow free models"
+  },
+  "aiCockpit.aiSources.allowFreeModelsText": {
+    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
+  },
+  "aiCockpit.aiSources.allowSubscriptions": {
+    "value": "Allow connected subscriptions"
+  },
+  "aiCockpit.aiSources.allowSubscriptionsText": {
+    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
+  },
+  "aiCockpit.aiSources.blockPaidApis": {
+    "value": "Block paid APIs (subscriptions and free models only)"
+  },
+  "aiCockpit.aiSources.blockPaidApisText": {
+    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
+  },
+  "aiCockpit.aiSources.saved": {
+    "value": "AI source policy saved"
+  },
+  "aiCockpit.aiSources.subtitle": {
+    "value": "Control which AI sources this workspace may use and block paid API charges."
+  },
+  "aiCockpit.aiSources.title": {
+    "value": "Allowed AI sources"
+  },
   "aiCockpit.slotsTitle": {
     "value": "Your accounts and reserve queue"
   },
@@ -26274,6 +26382,171 @@
   },
   "aiCockpit.selectedCount": {
     "value": "{{count}} selected"
+  },
+  "aiCockpit.simulator.agentLabel": {
+    "value": "Agent"
+  },
+  "aiCockpit.simulator.contextChat": {
+    "value": "Direct chat"
+  },
+  "aiCockpit.simulator.contextHandoff": {
+    "value": "Bot→Bot handoff"
+  },
+  "aiCockpit.simulator.contextLabel": {
+    "value": "Context"
+  },
+  "aiCockpit.simulator.contextRoutine": {
+    "value": "Routine / cron"
+  },
+  "aiCockpit.simulator.outcomeBlocked": {
+    "value": "Blocked"
+  },
+  "aiCockpit.simulator.outcomeReady": {
+    "value": "Ready on primary"
+  },
+  "aiCockpit.simulator.outcomeStandIn": {
+    "value": "Stand-in would take over"
+  },
+  "aiCockpit.simulator.outcomeWaiting": {
+    "value": "Waiting"
+  },
+  "aiCockpit.simulator.reasons.account_paused": {
+    "value": "The account is paused in the queue."
+  },
+  "aiCockpit.simulator.reasons.ceiling_reached": {
+    "value": "The account reached its app usage ceiling."
+  },
+  "aiCockpit.simulator.reasons.free_models_disabled": {
+    "value": "Blocked by workspace guardrail: free models are disabled."
+  },
+  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
+    "value": "Blocked: autonomous work is paused in workspace guardrails."
+  },
+  "aiCockpit.simulator.reasons.guardrail_paused": {
+    "value": "Blocked by an active workspace or agent pause."
+  },
+  "aiCockpit.simulator.reasons.machine_offline": {
+    "value": "The account's computer is currently offline."
+  },
+  "aiCockpit.simulator.reasons.machine_paused": {
+    "value": "The account's computer is currently paused."
+  },
+  "aiCockpit.simulator.reasons.no_ai_available": {
+    "value": "No AI source is available for this agent right now."
+  },
+  "aiCockpit.simulator.reasons.no_api_key": {
+    "value": "No valid API key found for the configured model."
+  },
+  "aiCockpit.simulator.reasons.no_computer": {
+    "value": "The agent has no connected computer."
+  },
+  "aiCockpit.simulator.reasons.not_logged_in": {
+    "value": "The account is not signed in on the computer."
+  },
+  "aiCockpit.simulator.reasons.paid_api_blocked": {
+    "value": "Blocked by workspace guardrail: paid APIs are blocked."
+  },
+  "aiCockpit.simulator.reasons.plan_limit": {
+    "value": "All eligible accounts have reached their plan limit."
+  },
+  "aiCockpit.simulator.reasons.primary_free_model": {
+    "value": "The configured free model is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_paid_api": {
+    "value": "The configured paid API key is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_ready": {
+    "value": "The primary account is healthy and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.stand_in_account": {
+    "value": "The primary account could not run; the next account in the queue would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_api": {
+    "value": "No subscription could run; the API fallback would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_house_ai": {
+    "value": "No account or key available; the reserve AI would take over."
+  },
+  "aiCockpit.simulator.reasons.subscriptions_disabled": {
+    "value": "Blocked by workspace guardrail: subscriptions are disabled."
+  },
+  "aiCockpit.simulator.resultAccount": {
+    "value": "Account / key"
+  },
+  "aiCockpit.simulator.resultComputer": {
+    "value": "Computer"
+  },
+  "aiCockpit.simulator.resultEffort": {
+    "value": "Effort"
+  },
+  "aiCockpit.simulator.resultModel": {
+    "value": "Model"
+  },
+  "aiCockpit.simulator.resultProvider": {
+    "value": "Provider"
+  },
+  "aiCockpit.simulator.run": {
+    "value": "Simulate (0 tokens)"
+  },
+  "aiCockpit.simulator.running": {
+    "value": "Simulating…"
+  },
+  "aiCockpit.simulator.sourceFreeModel": {
+    "value": "Free model"
+  },
+  "aiCockpit.simulator.sourceHouseAi": {
+    "value": "Reserve AI"
+  },
+  "aiCockpit.simulator.sourceNone": {
+    "value": "No AI"
+  },
+  "aiCockpit.simulator.sourcePaidApi": {
+    "value": "Paid API"
+  },
+  "aiCockpit.simulator.sourceSubscription": {
+    "value": "Subscription"
+  },
+  "aiCockpit.simulator.status.available_backup": {
+    "value": "Backup ready"
+  },
+  "aiCockpit.simulator.status.selected": {
+    "value": "Selected"
+  },
+  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
+    "value": "Blocked (paid API)"
+  },
+  "aiCockpit.simulator.status.skipped_ceiling": {
+    "value": "Skipped (ceiling)"
+  },
+  "aiCockpit.simulator.status.skipped_limited": {
+    "value": "Skipped (limit)"
+  },
+  "aiCockpit.simulator.status.skipped_offline": {
+    "value": "Skipped (offline)"
+  },
+  "aiCockpit.simulator.status.skipped_paused": {
+    "value": "Skipped (paused)"
+  },
+  "aiCockpit.simulator.status.skipped_policy": {
+    "value": "Skipped (policy)"
+  },
+  "aiCockpit.simulator.stepsEmpty": {
+    "value": "No slots evaluated."
+  },
+  "aiCockpit.simulator.stepsTitle": {
+    "value": "Evaluated order"
+  },
+  "aiCockpit.simulator.subtitle": {
+    "value": "Preview which account, model, and fallback would run right now for any agent — 0 tokens spent."
+  },
+  "aiCockpit.simulator.title": {
+    "value": "Simulate reserve queue"
+  },
+  "aiCockpit.simulator.usageCeiling": {
+    "value": "{{used}}% used · {{ceiling}}% ceiling"
+  },
+  "aiCockpit.simulator.usageOnly": {
+    "value": "{{used}}% used"
   },
   "aiCockpit.batchApply": {
     "value": "Apply to {{count}}"
@@ -51214,6 +51487,9 @@
   "audit.filter.problems": {
     "value": "Refused and failed"
   },
+  "audit.filter.settings": {
+    "value": "Settings changes"
+  },
   "audit.filter.waiting": {
     "value": "Waiting"
   },
@@ -51267,6 +51543,9 @@
   },
   "audit.outcome.refusedByPerson": {
     "value": "Refused"
+  },
+  "audit.panel.after": {
+    "value": "After"
   },
   "audit.outcome.expired": {
     "value": "Expired"
@@ -51640,6 +51919,12 @@
   "audit.panel.asked": {
     "value": "Asked by"
   },
+  "audit.panel.before": {
+    "value": "Before"
+  },
+  "audit.panel.changes": {
+    "value": "What changed"
+  },
   "audit.panel.nobody": {
     "value": "Nobody: the agent did it on its own"
   },
@@ -51693,6 +51978,9 @@
   },
   "audit.panel.details": {
     "value": "Details"
+  },
+  "audit.panel.emptyValue": {
+    "value": "Empty"
   },
   "audit.panel.hidden": {
     "value": "hidden"
@@ -52533,6 +52821,39 @@
   },
   "usageViews.apiPriceHint": {
     "value": "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API."
+  },
+  "usageViews.breakdown.apiEquivalent": {
+    "value": "API-equivalent cost"
+  },
+  "usageViews.breakdown.apiEquivalentHint": {
+    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
+  },
+  "usageViews.breakdown.apiEquivalentSub": {
+    "value": "Estimated subscription reference"
+  },
+  "usageViews.breakdown.freeModels": {
+    "value": "Free models"
+  },
+  "usageViews.breakdown.freeZeroCost": {
+    "value": "Cost {{amount}}"
+  },
+  "usageViews.breakdown.paidActual": {
+    "value": "Actual paid spend"
+  },
+  "usageViews.breakdown.paidSplit": {
+    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
+  },
+  "usageViews.breakdown.platform": {
+    "value": "Platform {{amount}}"
+  },
+  "usageViews.breakdown.subscriptions": {
+    "value": "Subscription usage"
+  },
+  "usageViews.breakdown.subtitle": {
+    "value": "Monthly usage split across subscriptions, actual spend, and free models"
+  },
+  "usageViews.breakdown.title": {
+    "value": "Cost breakdown"
   },
   "usageViews.moreAgents": {
     "value": {
@@ -61091,6 +61412,9 @@
   "usageCaps.subtitle": {
     "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
   },
+  "usageCaps.thresholdReached": {
+    "value": "{{percent}}% reached"
+  },
   "usageCaps.agentTitle": {
     "value": "Agent usage caps"
   },
@@ -61169,6 +61493,18 @@
   "usageCaps.agentsConfigured": {
     "value": "Agents with caps"
   },
+  "usageCaps.alertsHelp": {
+    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
+  },
+  "usageCaps.alertsInvalid": {
+    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
+  },
+  "usageCaps.alertsLabel": {
+    "value": "Consumption alerts (%)"
+  },
+  "usageCaps.alertsPlaceholder": {
+    "value": "e.g. 50, 75, 80, 90"
+  },
   "usageCaps.saved": {
     "value": "Usage caps saved."
   },
@@ -61178,8 +61514,14 @@
   "usageCaps.notice.workspace": {
     "value": "Workspace usage cap reached"
   },
+  "usageCaps.notice.workspaceThreshold": {
+    "value": "Workspace reached {{percent}}% of its usage cap"
+  },
   "usageCaps.notice.agent": {
     "value": "{{name}} reached its usage cap"
+  },
+  "usageCaps.notice.agentThreshold": {
+    "value": "{{name}} reached {{percent}}% of its usage cap"
   },
   "usageCaps.notice.resets": {
     "value": "Resets {{when}}"
@@ -61320,7 +61662,7 @@
     "value": "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source."
   },
   "governance.data.protocols.quality.facts": {
-    "value": "{{incidents}} incidents recorded"
+    "value": "{{incidents}} operational incidents recorded"
   },
   "governance.data.protocols.versioning.name": {
     "value": "Data versioning"
@@ -61353,10 +61695,10 @@
     "value": "Observability"
   },
   "governance.data.protocols.observability.how": {
-    "value": "Work that failed, stalled or couldn't start opens an incident with the person responsible."
+    "value": "Work that failed, stalled or couldn't start opens an operational incident with the person responsible."
   },
   "governance.data.protocols.observability.facts": {
-    "value": "{{incidents}} incidents, {{open}} open"
+    "value": "{{incidents}} operational incidents, {{open}} open"
   },
   "governance.data.protocols.cybersecurity.name": {
     "value": "Cybersecurity"
@@ -68892,6 +69234,9 @@
   "aiGov.errors.cutElsewhere": {
     "value": "This access is changed on the agent's page."
   },
+  "aiGov.errors.denyNotCuttable": {
+    "value": "Restrictions cannot be cut in an access review. Sync the review to clear them."
+  },
   "aiGov.errors.unanswered": {
     "value": "Answer every question to save the assessment."
   },
@@ -69096,6 +69441,12 @@
   "aiGov.questions.sensitive_data": {
     "value": "It handles sensitive data, such as health, documents or bank details"
   },
+  "aiGov.reviews.alreadyRevoked": {
+    "value": "Already revoked"
+  },
+  "aiGov.reviews.batchDone": {
+    "value": "Updated {{count}} grants."
+  },
   "aiGov.questions.moves_money": {
     "value": "It can move money or buy things"
   },
@@ -69153,11 +69504,41 @@
   "aiGov.reviews.title": {
     "value": "Access reviews"
   },
+  "aiGov.reviews.toolScope": {
+    "value": "Tool: {{tool}}"
+  },
+  "aiGov.reviews.upToDate": {
+    "value": "Already up to date."
+  },
   "aiGov.reviews.lead": {
     "value": "Every access an agent holds, kept or cut by who manages it."
   },
+  "aiGov.reviews.level.admin": {
+    "value": "Admin"
+  },
+  "aiGov.reviews.level.read": {
+    "value": "Read"
+  },
+  "aiGov.reviews.level.tool": {
+    "value": "Tool"
+  },
+  "aiGov.reviews.level.write": {
+    "value": "Write"
+  },
+  "aiGov.reviews.noFilteredItems": {
+    "value": "No grants match this filter."
+  },
   "aiGov.reviews.cadence": {
     "value": "Open a review"
+  },
+  "aiGov.reviews.cancel": {
+    "value": "Cancel review"
+  },
+  "aiGov.reviews.cancelConfirm": {
+    "value": "Confirm cancel"
+  },
+  "aiGov.reviews.cancelled": {
+    "value": "Review cancelled."
   },
   "aiGov.reviews.every.manual": {
     "value": "Only by hand"
@@ -69174,11 +69555,29 @@
   "aiGov.reviews.every.yearly": {
     "value": "Every year"
   },
+  "aiGov.reviews.filterAgentAll": {
+    "value": "All agents"
+  },
+  "aiGov.reviews.filterAll": {
+    "value": "All ({{count}})"
+  },
+  "aiGov.reviews.filterPending": {
+    "value": "Pending ({{count}})"
+  },
+  "aiGov.reviews.filterRevoked": {
+    "value": "Already revoked ({{count}})"
+  },
   "aiGov.reviews.empty": {
     "value": "No reviews yet."
   },
   "aiGov.reviews.progress": {
     "value": "{{decided}} of {{items}} decided, {{cut}} cut"
+  },
+  "aiGov.reviews.refresh": {
+    "value": "Sync with current access"
+  },
+  "aiGov.reviews.refreshed": {
+    "value": "Synced: {{added}} added, {{removed}} removed."
   },
   "aiGov.reviews.status.open": {
     "value": "Open"
@@ -69189,11 +69588,86 @@
   "aiGov.reviews.see": {
     "value": "See"
   },
+  "aiGov.reviews.status.cancelled": {
+    "value": "Cancelled"
+  },
   "aiGov.reviews.openNow": {
     "value": "Open a review now"
   },
   "aiGov.reviews.reviewTitle": {
     "value": "Review {{period}}"
+  },
+  "aiGov.reviews.scopes.all": {
+    "value": "All workspace tools"
+  },
+  "aiGov.reviews.scopes.browser_use": {
+    "value": "Browse websites in the agent's browser"
+  },
+  "aiGov.reviews.scopes.calendar_read": {
+    "value": "View calendar events and availability"
+  },
+  "aiGov.reviews.scopes.calendar_write": {
+    "value": "Propose new calendar events"
+  },
+  "aiGov.reviews.scopes.connector_all": {
+    "value": "Full access to this connection"
+  },
+  "aiGov.reviews.scopes.context_read": {
+    "value": "Read channel messages, summaries and context"
+  },
+  "aiGov.reviews.scopes.database_read": {
+    "value": "Run read-only queries on this database"
+  },
+  "aiGov.reviews.scopes.database_write": {
+    "value": "Write and modify data in this database"
+  },
+  "aiGov.reviews.scopes.desktop_use": {
+    "value": "Control apps on the agent's desktop"
+  },
+  "aiGov.reviews.scopes.drive_read": {
+    "value": "Read files and folders in Drive"
+  },
+  "aiGov.reviews.scopes.drive_write": {
+    "value": "Create, edit and organize files in Drive"
+  },
+  "aiGov.reviews.scopes.issues_read": {
+    "value": "View tasks and issues"
+  },
+  "aiGov.reviews.scopes.issues_write": {
+    "value": "Create and update tasks and issues"
+  },
+  "aiGov.reviews.scopes.mail_read": {
+    "value": "Read emails in this mailbox"
+  },
+  "aiGov.reviews.scopes.mail_write": {
+    "value": "Send emails from this mailbox"
+  },
+  "aiGov.reviews.scopes.memory_write": {
+    "value": "Save and update its own memory notes"
+  },
+  "aiGov.reviews.scopes.sandbox_run": {
+    "value": "Run code and scripts on the agent's computer"
+  },
+  "aiGov.reviews.scopes.schedule_write": {
+    "value": "Create reminders and recurring routines"
+  },
+  "aiGov.reviews.scopes.setup_write": {
+    "value": "Configure workspace channels, agents and invites"
+  },
+  "aiGov.reviews.scopes.skills_read": {
+    "value": "Load and use enabled skills"
+  },
+  "aiGov.reviews.scopes.vault_read": {
+    "value": "View and use logins and keys shared in the Vault"
+  },
+  "aiGov.reviews.scopes.vault_write": {
+    "value": "Save, update and remove contacts and items in the Vault"
+  },
+  "aiGov.reviews.scopes.wiki_read": {
+    "value": "Search and read workspace wiki pages"
+  },
+  "aiGov.reviews.scopes.wiki_write": {
+    "value": "Create and edit workspace wiki pages"
   },
   "aiGov.reviews.reviewLead": {
     "value": "Keep what the agent still needs. Cut takes the access away at once."
@@ -69219,8 +69693,14 @@
   "aiGov.reviews.keep": {
     "value": "Keep"
   },
+  "aiGov.reviews.keepAll": {
+    "value": "Keep all ({{count}})"
+  },
   "aiGov.reviews.cut": {
     "value": "Cut"
+  },
+  "aiGov.reviews.cutAll": {
+    "value": "Cut all ({{count}})"
   },
   "aiGov.reviews.close": {
     "value": "Close review"
@@ -69229,19 +69709,67 @@
     "value": "Review closed."
   },
   "aiGov.incidents.title": {
-    "value": "Incident register"
+    "value": "Formal AI incident register"
   },
   "aiGov.incidents.lead": {
-    "value": "What went wrong with the AI, why, what fixed it and what keeps it from happening again."
+    "value": "Incidents recorded for governance and audit: what went wrong with the AI, why, what fixed it and what keeps it from happening again."
   },
   "aiGov.incidents.empty": {
-    "value": "No incidents recorded."
+    "value": "No formal incidents recorded."
+  },
+  "aiGov.incidents.emptyWithOperational": {
+    "value": "No formal incidents recorded. Automatic operational incidents are listed below."
   },
   "aiGov.incidents.system": {
     "value": "Recorded by the server"
   },
   "aiGov.incidents.links": {
     "value": "{{links}} records linked"
+  },
+  "aiGov.incidents.operational.empty": {
+    "value": "No operational incidents detected."
+  },
+  "aiGov.incidents.operational.kind.could_not_start": {
+    "value": "Could not start"
+  },
+  "aiGov.incidents.operational.kind.failed": {
+    "value": "Run failed"
+  },
+  "aiGov.incidents.operational.kind.routine_failed": {
+    "value": "Routine failed"
+  },
+  "aiGov.incidents.operational.kind.stalled": {
+    "value": "Run stalled"
+  },
+  "aiGov.incidents.operational.lead": {
+    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
+  },
+  "aiGov.incidents.operational.openLabel": {
+    "value": "Open now"
+  },
+  "aiGov.incidents.operational.promote": {
+    "value": "Record in governance"
+  },
+  "aiGov.incidents.operational.recentLabel": {
+    "value": "Last {{days}} days"
+  },
+  "aiGov.incidents.operational.resolvedAt": {
+    "value": "Resolved {{date}}"
+  },
+  "aiGov.incidents.operational.retries": {
+    "value": "{{count}} retries"
+  },
+  "aiGov.incidents.operational.status.muted": {
+    "value": "Muted"
+  },
+  "aiGov.incidents.operational.status.open": {
+    "value": "Open"
+  },
+  "aiGov.incidents.operational.status.resolved": {
+    "value": "Resolved"
+  },
+  "aiGov.incidents.operational.title": {
+    "value": "Automatic operational incidents"
   },
   "aiGov.incidents.severity.low": {
     "value": "Low"
@@ -69275,6 +69803,12 @@
   },
   "aiGov.incidents.filed": {
     "value": "Incident recorded."
+  },
+  "aiGov.incidents.formalSummary": {
+    "value": "{{formal}} formal AI incidents"
+  },
+  "aiGov.incidents.formalSummaryOpen": {
+    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
   },
   "aiGov.incidents.editTitle": {
     "value": "Edit incident"
@@ -69425,6 +69959,15 @@
   },
   "runUsage.groupLabel": {
     "value": "Group by"
+  },
+  "runUsage.handoffFrom": {
+    "value": "Handoff from {{agent}}"
+  },
+  "runUsage.handoffs": {
+    "value": {
+      "one": "{{count}} handoff",
+      "other": "{{count}} handoffs"
+    }
   },
   "runUsage.group.run": {
     "value": "Run"

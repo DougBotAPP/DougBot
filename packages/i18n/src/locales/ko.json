@@ -4309,7 +4309,11 @@
       "license": "<license>GNU Affero General Public License v3</license>에 따른 자유 소프트웨어이며 보증은 없습니다.",
       "source": "소스 코드",
       "copyright": "Copyright © 2026 Codari Global, LLC 및 기여자",
-      "firecrawlLocal": "<repo>Firecrawl Local</repo> 기반 기본 웹 추출 · AGPL-3.0"
+      "firecrawlLocal": "<repo>Firecrawl Local</repo> 기반 기본 웹 추출 · AGPL-3.0",
+      "historyTitle": "업데이트 기록",
+      "historyShowAll": "모든 업데이트 보기 ({{count}})",
+      "historyShowLess": "간략히 보기",
+      "historyOpenPanel": "새 소식 열기"
     },
     "title": "설정",
     "account": {
@@ -8124,7 +8128,18 @@
       "responsible": "담당자: {{names}}",
       "lodi": "당신과 함께 모든 것을 지켜봐요",
       "supervisor": "감독: {{name}}",
-      "dragSector": "에이전트 위로 끌어다 놓으면 이 부서의 에이전트가 그 에이전트에게 보고해요"
+      "dragSector": "에이전트 위로 끌어다 놓으면 이 부서의 에이전트가 그 에이전트에게 보고해요",
+      "layoutLabel": "조직도 레이아웃",
+      "layoutGrid": "격자",
+      "layoutHorizontal": "가로",
+      "collapseAll": "모두 접기",
+      "expandAll": "모두 펼치기",
+      "collapseBranch": "{{name}} 팀 접기",
+      "expandBranch": "{{name}} 팀 펼치기",
+      "zoomLabel": "조직도 확대/축소",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "zoomReset": "배율을 100%로 초기화"
     },
     "map": {
       "lead": "에이전트를 맡은 사람, 에이전트가 있는 채널, 각자 스스로 하는 일, 사람을 기다리는 일을 보여줘요. 점선은 지난 하루 동안 서로 도움을 요청한 에이전트예요.",
@@ -8143,7 +8158,21 @@
       "emptyViewer": "에이전트 관리자가 채널에 추가하면 여기에 지도가 표시돼요.",
       "others": "다른 채널",
       "band": "감독",
-      "reportsTo": "{{name}}에게 보고"
+      "reportsTo": "{{name}}에게 보고",
+      "controlsLabel": "맵 필터 및 연결",
+      "search": "에이전트 또는 그룹 검색",
+      "sectorLabel": "부서별 필터",
+      "allSectors": "모든 부서",
+      "collapseAll": "그룹 접기",
+      "expandAll": "그룹 펼치기",
+      "collapseGroup": "{{name}} 접기",
+      "expandGroup": "{{name}} 펼치기",
+      "filteredEmpty": "이 필터와 일치하는 에이전트가 없어요.",
+      "layer": {
+        "owner": "담당자",
+        "line": "감독",
+        "ask": "협업 요청"
+      }
     },
     "sectors": {
       "lead": "각 부서에는 담당자, 대리, 에이전트, 그리고 그 채널과 루틴이 있어요.",
@@ -10321,7 +10350,79 @@
     "contextMax": "최대 컨텍스트",
     "contextLimitValue": "한도 {{k}}k",
     "noComputerShort": "연결된 컴퓨터 없음",
-    "openCockpit": "정밀 제어 콕핏 열기"
+    "openCockpit": "정밀 제어 콕핏 열기",
+    "aiSources": {
+      "title": "허용된 AI 소스",
+      "subtitle": "워크스페이스에서 사용할 수 있는 AI 소스를 제어하고 유료 API 과금을 차단합니다.",
+      "blockPaidApis": "유료 API 차단 (구독 및 무료 모델만 허용)",
+      "blockPaidApisText": "유료 API 키와 크레딧 과금 예비 AI로의 호출 및 폴백을 차단합니다. 연결된 구독과 무료·로컬 모델은 계속 사용할 수 있습니다.",
+      "allowSubscriptions": "연결된 구독 허용",
+      "allowSubscriptionsText": "컴퓨터에 로그인된 요금제 계정 (Claude, Codex, Gemini, OpenCode 등).",
+      "allowFreeModels": "무료 모델 허용",
+      "allowFreeModelsText": "무료 모델 (OpenCode Free, :free 모델 및 무과금 로컬 엔드포인트).",
+      "saved": "AI 소스 정책이 저장되었습니다"
+    },
+    "simulator": {
+      "title": "예비 대기열 시뮬레이션",
+      "subtitle": "토큰을 쓰지 않고 지금 어떤 계정·모델·폴백이 실행될지 미리 확인합니다.",
+      "agentLabel": "에이전트",
+      "contextLabel": "컨텍스트",
+      "contextChat": "직접 채팅",
+      "contextRoutine": "루틴 / cron",
+      "contextHandoff": "봇→봇 전달",
+      "run": "시뮬레이션 (0토큰)",
+      "running": "시뮬레이션 중…",
+      "outcomeReady": "기본 계정 준비됨",
+      "outcomeStandIn": "예비 계정이 대체함",
+      "outcomeWaiting": "대기 중",
+      "outcomeBlocked": "차단됨",
+      "sourceSubscription": "구독",
+      "sourceFreeModel": "무료 모델",
+      "sourcePaidApi": "유료 API",
+      "sourceHouseAi": "예비 AI",
+      "sourceNone": "AI 없음",
+      "resultAccount": "계정 / 키",
+      "resultProvider": "제공자",
+      "resultModel": "모델",
+      "resultEffort": "추론 수준",
+      "resultComputer": "컴퓨터",
+      "stepsTitle": "평가 순서",
+      "stepsEmpty": "평가된 슬롯이 없습니다.",
+      "usageCeiling": "{{used}}% 사용 · 상한 {{ceiling}}%",
+      "usageOnly": "{{used}}% 사용",
+      "status": {
+        "selected": "선택됨",
+        "skipped_ceiling": "건너뜀 (상한)",
+        "skipped_limited": "건너뜀 (한도 도달)",
+        "skipped_paused": "건너뜀 (일시정지)",
+        "skipped_offline": "건너뜀 (오프라인)",
+        "skipped_blocked_paid_api": "차단됨 (유료 API)",
+        "skipped_policy": "건너뜀 (규칙)",
+        "available_backup": "예비 대기 중"
+      },
+      "reasons": {
+        "primary_ready": "기본 계정이 정상이며 즉시 응답합니다.",
+        "primary_free_model": "설정된 무료 모델이 준비되어 즉시 응답합니다.",
+        "primary_paid_api": "설정된 유료 API 키가 준비되어 즉시 응답합니다.",
+        "stand_in_account": "기본 계정이 응답할 수 없어 다음 대기열 계정이 대신 실행합니다.",
+        "stand_in_api": "사용 가능한 구독이 없어 API 폴백이 실행됩니다.",
+        "stand_in_house_ai": "사용 가능한 계정이나 키가 없어 예비 AI가 실행됩니다.",
+        "paid_api_blocked": "워크스페이스 가드레일에 의해 유료 API가 차단되었습니다.",
+        "subscriptions_disabled": "워크스페이스 가드레일에 의해 구독이 비활성화되었습니다.",
+        "free_models_disabled": "워크스페이스 가드레일에 의해 무료 모델이 비활성화되었습니다.",
+        "guardrail_paused": "워크스페이스 또는 에이전트 일시정지로 차단되었습니다.",
+        "guardrail_autonomy_paused": "워크스페이스 규칙에서 자율 작업이 일시정지되어 차단되었습니다.",
+        "no_api_key": "설정된 모델에 유효한 API 키가 없습니다.",
+        "plan_limit": "대상 계정이 모두 요금제 한도에 도달했습니다.",
+        "ceiling_reached": "계정이 앱 사용 상한에 도달했습니다.",
+        "machine_offline": "계정의 컴퓨터가 현재 오프라인입니다.",
+        "machine_paused": "계정의 컴퓨터가 현재 일시정지되었습니다.",
+        "account_paused": "계정이 대기열에서 일시정지되었습니다.",
+        "no_computer": "에이전트에 연결된 컴퓨터가 없습니다.",
+        "not_logged_in": "컴퓨터에 계정이 로그인되어 있지 않습니다.",
+        "no_ai_available": "지금 이 에이전트에 사용할 수 있는 AI 소스가 없습니다."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -20392,6 +20493,7 @@
     "filters": "표시",
     "filter": {
       "all": "전체",
+      "settings": "설정 변경",
       "problems": "거절 및 실패",
       "waiting": "대기 중",
       "people": "사람이 한 변경",
@@ -20586,6 +20688,10 @@
       "someone": "누군가",
       "when": "시간",
       "sent": "보낸 내용",
+      "changes": "변경된 내용",
+      "before": "이전",
+      "after": "이후",
+      "emptyValue": "비어 있음",
       "details": "세부 정보",
       "hidden": "숨김",
       "sentHint": "비밀번호와 키는 여기에 절대 보관되지 않아요. 긴 텍스트는 잘려요.",
@@ -20890,6 +20996,19 @@
   "usageViews": {
     "signedOut": "로그아웃됨",
     "whose": "{{name}}의 계정",
+    "breakdown": {
+      "title": "비용 내역",
+      "subtitle": "구독, 실제 결제 비용, 무료 모델별 월간 사용량",
+      "apiEquivalent": "API 환산 비용",
+      "apiEquivalentSub": "구독 사용량의 추정 참고치",
+      "apiEquivalentHint": "구독 사용량을 API 요금으로 환산한 참고 금액입니다. 별도로 청구되지 않습니다.",
+      "subscriptions": "구독 사용량",
+      "paidActual": "실제 결제 금액",
+      "paidSplit": "자체 API {{api}} · 크레딧/지갑 {{credits}}",
+      "platform": "플랫폼 {{amount}}",
+      "freeModels": "무료 모델",
+      "freeZeroCost": "비용 {{amount}}"
+    },
     "cache": {
       "title": "프롬프트 캐시",
       "about": "에이전트가 AI에 보내는 내용 중 제공업체가 이전 메시지에서 보관해 둔 부분입니다. 비용이 적고 응답이 빨라서 높을수록 좋습니다.",
@@ -24520,7 +24639,12 @@
     "periodMonthlyTokens": "월간 토큰",
     "resetsAt": "{{when}} 초기화",
     "nearLimit": "80% 도달",
+    "thresholdReached": "{{percent}}% 도달",
     "atLimit": "한도 도달",
+    "alertsLabel": "사용량 알림 (%)",
+    "alertsHelp": "한도에 도달하기 전에 이 비율을 넘으면 관리자에게 알립니다 (1~99 사이 최대 5개)",
+    "alertsPlaceholder": "예: 50, 75, 80, 90",
+    "alertsInvalid": "1에서 99 사이의 정수를 최대 5개 입력하세요 (예: 50, 75, 90).",
     "workspaceBlockedNote": "워크스페이스 한도에 도달해 {{when}}까지 자율 작업이 차단됩니다",
     "agentsConfigured": "한도가 설정된 에이전트",
     "saved": "사용 한도를 저장했습니다.",
@@ -24528,6 +24652,8 @@
     "notice": {
       "workspace": "워크스페이스 사용 한도에 도달했습니다",
       "agent": "{{name}} 사용 한도에 도달했습니다",
+      "workspaceThreshold": "워크스페이스가 사용량 한도의 {{percent}}%에 도달했습니다",
+      "agentThreshold": "{{name}}이(가) 사용량 한도의 {{percent}}%에 도달했습니다",
       "resets": "{{when}} 초기화"
     }
   },
@@ -24602,7 +24728,7 @@
         "quality": {
           "name": "데이터 품질",
           "how": "납품물마다 목표와 증빙에 비춰 확인해요. 소스 자체의 품질은 소스에서 측정해요.",
-          "facts": "기록된 인시던트 {{incidents}}건"
+          "facts": "운영 인시던트 {{incidents}}건 기록됨"
         },
         "versioning": {
           "name": "데이터 버전 관리",
@@ -24621,8 +24747,8 @@
         },
         "observability": {
           "name": "관측 가능성",
-          "how": "실패했거나 멈췄거나 시작하지 못한 작업은 담당자와 함께 인시던트로 열려요.",
-          "facts": "인시던트 {{incidents}}건, 진행 중 {{open}}건"
+          "how": "실패하거나 멈추거나 시작되지 못한 작업은 담당자에게 운영 인시던트를 엽니다.",
+          "facts": "운영 인시던트 {{incidents}}건, 미해결 {{open}}건"
         },
         "cybersecurity": {
           "name": "사이버 보안",
@@ -24888,6 +25014,15 @@
         "code_exec": "컴퓨터에서 실행하는 명령과 스크립트.",
         "browser_act": "웹사이트에서 클릭하고 입력하기.",
         "financial": "돈을 쓰는 모든 것."
+      },
+      "codeExecScope": "승인을 요청할 범위",
+      "codeExecScopes": {
+        "all": "모든 코드 실행",
+        "host_and_risky": "시스템, 프로덕션 또는 파괴적 명령만 (안전한 샌드박스 스크립트 허용)"
+      },
+      "codeExecScopeText": {
+        "all": "컴퓨터에서 실행하는 모든 명령, 스크립트, 파일 쓰기가 승인 카드를 엽니다.",
+        "host_and_risky": "에이전트 폴더 안의 로컬 스크립트는 카드 없이 실행돼요. 관리자, 원격, 외부, 시스템 및 파괴적 명령은 계속 확인해요."
       },
       "tools": "특정 도구",
       "toolsText": "항상 묻는 도구 이름. 한 줄에 하나씩, 최대 {{max}}개.",
@@ -27561,6 +27696,7 @@
       "reviewClosed": "이 검토는 이미 끝났어요.",
       "reviewUndecided": "검토를 끝내기 전에 모든 접근을 유지하거나 회수해 주세요.",
       "cutElsewhere": "이 접근은 에이전트 페이지에서 바꿔요.",
+      "denyNotCuttable": "제한 항목은 접근 검토에서 해제할 수 없습니다. 검토를 동기화하여 정리하세요.",
       "unanswered": "평가를 저장하려면 모든 질문에 답해 주세요."
     },
     "neverAsk": {
@@ -27687,29 +27823,81 @@
       "progress": "{{items}}건 중 {{decided}}건 결정, {{cut}}건 회수",
       "status": {
         "open": "진행 중",
-        "done": "완료"
+        "done": "완료",
+        "cancelled": "취소됨"
       },
       "see": "보기",
       "openNow": "지금 검토 열기",
       "reviewTitle": "검토 {{period}}",
       "reviewLead": "에이전트에게 아직 필요한 것은 유지하세요. 회수하면 바로 접근이 사라져요.",
       "noItems": "접근을 가진 에이전트가 없어요.",
+      "noFilteredItems": "이 필터에 일치하는 접근 권한이 없습니다.",
       "items": "검토할 접근",
       "builtin": "기본: {{scope}}",
+      "toolScope": "도구: {{tool}}",
       "cutElsewhere": "에이전트 페이지에서 변경",
+      "alreadyRevoked": "이미 취소됨",
       "decision": {
         "keep": "유지함",
         "cut": "회수함"
       },
+      "level": {
+        "read": "읽기",
+        "write": "쓰기",
+        "admin": "관리자",
+        "tool": "도구"
+      },
+      "scopes": {
+        "all": "워크스페이스의 모든 도구",
+        "connector_all": "이 연결에 대한 전체 접근 권한",
+        "context_read": "채널 메시지, 요약 및 맥락 읽기",
+        "memory_write": "자체 메모리 노트 저장 및 수정",
+        "drive_read": "Drive의 파일 및 폴더 읽기",
+        "drive_write": "Drive의 파일 생성, 편집 및 정리",
+        "issues_read": "작업 및 이슈 보기",
+        "issues_write": "작업 및 이슈 생성 및 업데이트",
+        "calendar_read": "캘린더 일정 및 빈 시간 보기",
+        "calendar_write": "새 캘린더 일정 제안",
+        "skills_read": "활성화된 스킬 불러오기 및 사용",
+        "wiki_read": "워크스페이스 위키 페이지 검색 및 읽기",
+        "wiki_write": "워크스페이스 위키 페이지 생성 및 편집",
+        "schedule_write": "알림 및 반복 루틴 생성",
+        "sandbox_run": "에이전트 컴퓨터에서 코드 및 스크립트 실행",
+        "browser_use": "에이전트 브라우저에서 웹사이트 탐색",
+        "desktop_use": "에이전트 데스크톱에서 앱 제어",
+        "setup_write": "워크스페이스 채널, 에이전트 및 초대 설정",
+        "vault_read": "금고에 공유된 로그인 정보와 키 조회 및 사용",
+        "vault_write": "금고의 연락처 및 항목 저장, 수정, 삭제",
+        "mail_read": "이 메일함의 이메일 읽기",
+        "mail_write": "이 메일함에서 이메일 보내기",
+        "database_read": "이 데이터베이스에서 읽기 전용 쿼리 실행",
+        "database_write": "이 데이터베이스에 데이터 쓰기 및 수정"
+      },
       "keep": "유지",
       "cut": "회수",
+      "keepAll": "모두 유지 ({{count}})",
+      "cutAll": "모두 해제 ({{count}})",
+      "batchDone": "{{count}}개의 접근 권한을 업데이트했습니다.",
+      "filterAll": "전체 ({{count}})",
+      "filterPending": "대기 중 ({{count}})",
+      "filterRevoked": "이미 취소됨 ({{count}})",
+      "filterAgentAll": "모든 에이전트",
+      "refresh": "현재 권한과 동기화",
+      "refreshed": "동기화됨: {{added}}개 추가, {{removed}}개 제거.",
+      "upToDate": "이미 최신 상태입니다.",
+      "cancel": "검토 취소",
+      "cancelConfirm": "취소 확인",
+      "cancelled": "검토가 취소되었습니다.",
       "close": "검토 끝내기",
       "closed": "검토를 끝냈어요."
     },
     "incidents": {
-      "title": "사고 기록",
-      "lead": "AI에서 무엇이 잘못됐는지, 원인, 해결한 것, 재발을 막는 것을 기록해요.",
-      "empty": "기록된 사고가 없어요.",
+      "title": "공식 AI 인시던트 대장",
+      "lead": "거버넌스와 감사를 위해 기록된 인시던트: AI에서 무슨 일이 있었는지, 원인, 조치 내용, 재발 방지 대책.",
+      "empty": "기록된 공식 인시던트가 없습니다.",
+      "emptyWithOperational": "기록된 공식 인시던트가 없습니다. 자동 감지된 운영 인시던트가 아래에 표시됩니다.",
+      "formalSummary": "공식 AI 인시던트 {{formal}}건",
+      "formalSummaryOpen": "공식 AI 인시던트 {{formal}}건, 미해결 {{openFormal}}건",
       "system": "서버가 기록함",
       "links": "연결된 기록 {{links}}건",
       "severity": {
@@ -27737,7 +27925,28 @@
         "fix": "수정",
         "prevention": "재발 방지"
       },
-      "save": "저장"
+      "save": "저장",
+      "operational": {
+        "title": "자동 운영 인시던트",
+        "lead": "에이전트 실행과 루틴에서 자동으로 감지된 실패나 멈춤입니다. 데이터 탭에 집계되는 운영 인시던트입니다.",
+        "empty": "감지된 운영 인시던트가 없습니다.",
+        "recentLabel": "최근 {{days}}일",
+        "openLabel": "현재 미해결",
+        "resolvedAt": "{{date}} 해결됨",
+        "retries": "재시도 {{count}}회",
+        "promote": "거버넌스에 기록",
+        "kind": {
+          "failed": "실행 실패",
+          "stalled": "실행 멈춤",
+          "could_not_start": "시작 불가",
+          "routine_failed": "루틴 실패"
+        },
+        "status": {
+          "open": "미해결",
+          "resolved": "해결됨",
+          "muted": "음소거됨"
+        }
+      }
     }
   },
   "evidence": {
@@ -27815,6 +28024,8 @@
       "noTask": "작업 없음"
     },
     "agents": "에이전트: {{n}}",
+    "handoffs_other": "전달 {{count}}건",
+    "handoffFrom": "{{agent}}에서 전달됨",
     "truncated": "최근 실행 {{n}}개를 보여줍니다. 나머지를 보려면 기간을 줄이거나 에이전트 하나를 고르세요.",
     "emptyTitle": "이 기간에 실행이 없습니다",
     "empty": "에이전트가 일하면 실행마다 토큰과 함께 여기에 나타납니다.",

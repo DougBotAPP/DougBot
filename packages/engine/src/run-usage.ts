@@ -9,7 +9,7 @@ import { canViewCost } from "./usage";
 import { EMPTY_USAGE, type UsageSummary, usageForRuns } from "./usage-summary";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
-const { agentRuns, agentRunSteps, agents, channels, issues, usageRecords } = schema;
+const { agentConsultations, agentRuns, agentRunSteps, agents, channels, issues, usageRecords } = schema;
 
 /**
  * Usage run by run (docs/adr/0063-usage-views.md, addendum 2026-12-11): every agent run of a period with what its model
@@ -30,6 +30,16 @@ export const RUN_USAGE_DEFAULT = 500;
 /** One run's model calls and tools listed at most. */
 export const RUN_STEPS_MAX = 2000;
 
+/** Maximum consultation/handoff hops traversed when resolving a run's originating task. */
+export const CONSULTATION_CHAIN_MAX = 10;
+
+export interface RunHandoffInfo {
+  fromRunId: string;
+  fromAgentId: string;
+  fromAgentName: string;
+  kind: "question" | "note";
+}
+
 export interface RunUsageRow {
   runId: string;
   agentId: string;
@@ -41,8 +51,10 @@ export interface RunUsageRow {
   finishedAt: string | null;
   /** Null: the reader may not see where it ran (only its numbers). */
   place: { channelId: string; kind: string; name: string | null } | null;
-  /** The task it worked on, when the reader sees it. */
+  /** The task it worked on, directly or via an agent-to-agent handoff chain, when the reader sees it. */
   task: { id: string; number: number; title: string } | null;
+  /** Present when this run was spawned by an agent-to-agent consultation/handoff and the reader sees it or its task. */
+  handoff: RunHandoffInfo | null;
   /** The reader may see only its numbers. */
   hidden: boolean;
   toolCalls: number;
@@ -89,14 +101,9 @@ const seesWholeSql = (userId: string, orgId: string) =>
     managesAgentSql("a", sql`${userId}::text`),
   )})`;
 
-/** The task run `r` worked on: its own, else the task whose conversation or held thread it ran in. */
-const TASK_OF_RUN = sql`(select ti.id from ${issues} ti where ti.org_id = r.org_id
-    and (ti.id = r.issue_id
-      or (ti.conversation_channel_id = r.channel_id and ti.conversation_root_id = r.thread_root_id)
-      or (ti.thread_channel_id = r.channel_id and ti.thread_root_id = r.thread_root_id))
-    order by (ti.id = r.issue_id) desc nulls last limit 1)`;
-
-/** Whether `userId` may read usage run by run at all: any member; `all` when they may see the workspace's usage. */
+/**
+ * Whether `userId` may read usage run by run at all: any member; `all` when they may see the workspace's usage.
+ */
 async function readerOf(db: Database, userId: string, orgId: string) {
   const membership = await getMembership(db, userId, orgId);
   if (!membership) throw new NotFoundError("Organization not found");
@@ -133,28 +140,105 @@ export async function runsUsage(
     task_number: number | null;
     task_title: string | null;
     task_seen: boolean | string | null;
+    handoff_from_run_id: string | null;
+    handoff_from_agent_id: string | null;
+    handoff_from_agent_name: string | null;
+    handoff_kind: "question" | "note" | null;
     tool_calls: number | string;
   };
   const seen = seesWholeSql(userId, orgId);
   const rows = rowsOf<Row>(
-    await db.execute(sql`select r.id, r.agent_id, a.name as agent_name, a.handle as agent_handle, r.status::text as status,
+    await db.execute(sql`with recursive
+      direct_runs as (
+        select r.id, r.org_id, r.issue_id, r.channel_id, r.thread_root_id, r.trigger_message_id
+        from ${agentRuns} r
+        where r.org_id = ${orgId}::uuid
+          ${
+            filter.runId
+              ? sql`and r.id = ${filter.runId}::uuid`
+              : sql`and r.created_at >= ${filter.from.toISOString()}::timestamptz and r.created_at < ${filter.to.toISOString()}::timestamptz`
+          }
+          ${filter.agentId ? sql`and r.agent_id = ${filter.agentId}::uuid` : sql``}
+          and exists (select 1 from ${usageRecords} u where u.run_id = r.id and u.org_id = r.org_id and u.kind = 'agent'
+            and u.provider <> ${WEB_USAGE_PROVIDER})
+      ),
+      run_chain as (
+        select
+          d.id as leaf_run_id,
+          d.id as cur_run_id,
+          d.issue_id,
+          d.channel_id,
+          d.thread_root_id,
+          d.trigger_message_id,
+          0 as depth,
+          array[d.id] as visited
+        from direct_runs d
+        union all
+        select
+          rc.leaf_run_id,
+          parent.id as cur_run_id,
+          parent.issue_id,
+          parent.channel_id,
+          parent.thread_root_id,
+          parent.trigger_message_id,
+          rc.depth + 1 as depth,
+          rc.visited || parent.id
+        from run_chain rc
+        join ${agentConsultations} ac
+          on ac.org_id = ${orgId}::uuid
+          and (ac.target_run_id = rc.cur_run_id or (ac.target_run_id is null and ac.message_id = rc.trigger_message_id))
+        join ${agentRuns} parent
+          on parent.id = ac.asker_run_id
+          and parent.org_id = ${orgId}::uuid
+        where rc.depth < ${CONSULTATION_CHAIN_MAX}
+          and not (parent.id = any(rc.visited))
+      ),
+      run_task as (
+        select distinct on (rc.leaf_run_id)
+          rc.leaf_run_id as run_id,
+          ti.id as task_id
+        from run_chain rc
+        join ${issues} ti
+          on ti.org_id = ${orgId}::uuid
+          and (
+            ti.id = rc.issue_id
+            or (ti.conversation_channel_id = rc.channel_id and ti.conversation_root_id = rc.thread_root_id)
+            or (ti.thread_channel_id = rc.channel_id and ti.thread_root_id = rc.thread_root_id)
+          )
+        order by rc.leaf_run_id, rc.depth asc, (ti.id = rc.issue_id) desc nulls last
+      ),
+      run_handoff as (
+        select distinct on (d.id)
+          d.id as run_id,
+          ac.asker_run_id as from_run_id,
+          ac.asker_agent_id as from_agent_id,
+          asker.name as from_agent_name,
+          ac.kind::text as kind
+        from direct_runs d
+        join ${agentConsultations} ac
+          on ac.org_id = ${orgId}::uuid
+          and (ac.target_run_id = d.id or (ac.target_run_id is null and ac.message_id = d.trigger_message_id))
+        join ${agents} asker
+          on asker.id = ac.asker_agent_id and asker.org_id = ${orgId}::uuid
+        order by d.id, ac.created_at asc
+      )
+      select r.id, r.agent_id, a.name as agent_name, a.handle as agent_handle, r.status::text as status,
         r.background, r.created_at, r.finished_at, c.id as channel_id, c.kind::text as channel_kind, c.name as channel_name,
         ${seen} as sees, t.id as task_id, t.number as task_number, t.title as task_title,
         (t.id is not null and ${taskSeenSql("t", sql`${userId}::text`)}) as task_seen,
+        rh.from_run_id as handoff_from_run_id,
+        rh.from_agent_id as handoff_from_agent_id,
+        rh.from_agent_name as handoff_from_agent_name,
+        rh.kind as handoff_kind,
         (select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call') as tool_calls
-      from ${agentRuns} r
+      from direct_runs d
+      join ${agentRuns} r on r.id = d.id
       join ${agents} a on a.id = r.agent_id and a.org_id = r.org_id
       join ${channels} c on c.id = r.channel_id
-      left join ${issues} t on t.id = ${TASK_OF_RUN}
-      where r.org_id = ${orgId}::uuid
-        ${
-          filter.runId
-            ? sql`and r.id = ${filter.runId}::uuid`
-            : sql`and r.created_at >= ${filter.from.toISOString()}::timestamptz and r.created_at < ${filter.to.toISOString()}::timestamptz`
-        }
-        ${filter.agentId ? sql`and r.agent_id = ${filter.agentId}::uuid` : sql``}
-        and exists (select 1 from ${usageRecords} u where u.run_id = r.id and u.org_id = r.org_id and u.kind = 'agent'
-          and u.provider <> ${WEB_USAGE_PROVIDER})
+      left join run_task rt on rt.run_id = r.id
+      left join ${issues} t on t.id = rt.task_id
+      left join run_handoff rh on rh.run_id = r.id
+      where true
         ${reader.all ? sql`` : sql`and (${seen} or (t.id is not null and ${taskSeenSql("t", sql`${userId}::text`)}))`}
       order by r.created_at desc, r.id desc
       limit ${limit + 1}`),
@@ -170,6 +254,7 @@ export async function runsUsage(
   const runs = kept.map((r): RunUsageRow => {
     const sees = truthy(r.sees);
     const taskSeen = truthy(r.task_seen);
+    const hidden = !sees && !taskSeen;
     return {
       runId: r.id,
       agentId: r.agent_id,
@@ -186,7 +271,16 @@ export async function runsUsage(
         taskSeen && r.task_id && r.task_number !== null
           ? { id: r.task_id, number: Number(r.task_number), title: r.task_title ?? "" }
           : null,
-      hidden: !sees && !taskSeen,
+      handoff:
+        !hidden && r.handoff_from_run_id && r.handoff_from_agent_id && r.handoff_from_agent_name && r.handoff_kind
+          ? {
+              fromRunId: r.handoff_from_run_id,
+              fromAgentId: r.handoff_from_agent_id,
+              fromAgentName: r.handoff_from_agent_name,
+              kind: r.handoff_kind,
+            }
+          : null,
+      hidden,
       toolCalls: Number(r.tool_calls) || 0,
       usage: usage.get(r.id) ?? EMPTY_USAGE,
     };

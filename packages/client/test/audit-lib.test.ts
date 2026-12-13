@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { AuditRow } from "../src/api/types";
 import {
+  AUDIT_HIDDEN,
+  AUDIT_SHOWS,
   auditDetailEntries,
+  auditDiffEntries,
   auditHint,
   auditOutcome,
   auditQueryOf,
@@ -50,6 +53,63 @@ describe("Auditoria in words (web and phone)", () => {
     expect(auditQueryOf("waiting", null)).toEqual({ waiting: true });
     // People's changes are people's, whichever agent was picked.
     expect(auditQueryOf("people", "ag")).toEqual({ actorType: "person", kind: "change" });
+    // Settings changes ask for configOnly regardless of agent selection.
+    expect(AUDIT_SHOWS).toContain("settings");
+    expect(auditQueryOf("settings", null)).toEqual({ configOnly: true });
+    expect(auditQueryOf("settings", "ag")).toEqual({ configOnly: true });
+  });
+
+  test("auditDiffEntries extracts before/after, from/to, previous/next and per-field diffs while keeping secret masking", () => {
+    // Top-level scalar pair.
+    expect(auditDiffEntries({ from: "Old name", to: "New name", label: "Workspace" })).toEqual({
+      diffs: [{ field: null, before: "Old name", after: "New name" }],
+      remaining: [["label", "Workspace"]],
+    });
+
+    // Top-level object pair: expands only changed non-id fields and keeps AUDIT_HIDDEN.
+    expect(
+      auditDiffEntries({
+        before: { autonomy: false, allAgents: false, secretKey: AUDIT_HIDDEN, agentId: "a1" },
+        after: { autonomy: true, allAgents: false, secretKey: AUDIT_HIDDEN, agentId: "a2" },
+      }),
+    ).toEqual({
+      diffs: [
+        { field: "autonomy", before: false, after: true },
+        { field: "secretKey", before: AUDIT_HIDDEN, after: AUDIT_HIDDEN },
+      ],
+      remaining: [],
+    });
+
+    // Per-field diff objects and previous/next pair.
+    expect(
+      auditDiffEntries({
+        classification: { before: "publico", after: "confidencial" },
+        retentionDays: { previous: 30, next: 90 },
+        name: "CRM",
+      }),
+    ).toEqual({
+      diffs: [
+        { field: "classification", before: "publico", after: "confidencial" },
+        { field: "retentionDays", before: 30, after: 90 },
+      ],
+      remaining: [["name", "CRM"]],
+    });
+
+    // Array of named before/after items.
+    expect(
+      auditDiffEntries({
+        changes: [
+          { id: "r1", name: "Admin", before: false, after: true },
+          { id: "r2", name: "Membro", before: true, after: false },
+        ],
+      }),
+    ).toEqual({
+      diffs: [
+        { field: "Admin", before: false, after: true },
+        { field: "Membro", before: true, after: false },
+      ],
+      remaining: [],
+    });
   });
 
   test("who may do one thing, changed for everyone and the roles at once, says which thing", () => {

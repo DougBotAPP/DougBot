@@ -15,7 +15,11 @@ import {
   insertMessage,
   type MachineStatus,
   machineAgents,
+  openPersonAgentDm,
+  postPersonMessage,
+  RIGHT_HAND,
   resolveBrain,
+  rightHandStandIn,
   setAccountPolicy,
   setAgentBrain,
   setStandInOrder,
@@ -527,4 +531,177 @@ test("brainChain followPrimary and end=api fallback + cockpit get and batch upda
   expect(cockpitDev?.contextTokens).toBe(200_000);
   expect(cockpitDev?.routineBrain?.brain).toBe("model");
   expect(cockpitDev?.handoffBrain?.account).toBe(ids.c1);
+});
+
+test("right hand (Doug): workspace scope persists in getAiCockpit and respects brainChain end=stop, end=api, and followPrimary", async () => {
+  f = await setup({ rightHand: true });
+  const fx = f;
+  const { machineId, ids } = await seedAccounts(fx, "system");
+  const admin = await addMember(fx.db, fx.org.id, "admin", "Caio");
+  const member = await addMember(fx.db, fx.org.id, "member", "Bia");
+  const adminAccId = crypto.randomUUID();
+  await fx.db.insert(schema.machineAccounts).values({
+    id: adminAccId,
+    orgId: fx.org.id,
+    machineId,
+    kind: "claude_code",
+    label: "Caio Claude",
+    status: "active",
+    createdBy: admin.id,
+    serves: "everyone",
+    shared: true,
+    createdAt: new Date(5000),
+  });
+  const [doug] = await fx.db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, fx.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+  if (!doug) throw new Error("missing right hand");
+
+  await setStandInOrder({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, [ids.c1, ids.c2]);
+  await setAccountPolicy({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, ids.iso, {
+    accountRole: "isolated",
+  });
+
+  // Owner configures Doug via `scope: "workspace"` with chain, routineBrain, and handoffBrain.
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, doug.id, {
+    scope: "workspace",
+    brain: "claude_code",
+    account: ids.c1,
+    brainChain: { mode: "queue", followPrimary: true, end: "stop" },
+    routineBrain: { brain: "claude_code", account: ids.c2, model: "haiku", effort: null },
+    handoffBrain: { brain: "codex", account: ids.gpt, model: null, effort: null },
+  });
+
+  const ownerCockpit = await getAiCockpit({ db: fx.db }, fx.owner.id, fx.org.id);
+  const cockpitDoug = ownerCockpit.agents.find((a) => a.agentId === doug.id);
+  expect(cockpitDoug).toMatchObject({
+    rightHand: true,
+    canEdit: true,
+    canUsePlans: true,
+    brain: "claude_code",
+    account: ids.c1,
+    computer: { machineId, name: "Mac" },
+    brainChain: { mode: "queue", followPrimary: true, end: "stop" },
+    routineBrain: { brain: "claude_code", account: ids.c2, model: "haiku" },
+    handoffBrain: { brain: "codex", account: ids.gpt },
+  });
+
+  // Admin managing Doug sees `canEdit: true` and `canUsePlans: true`; member sees both false.
+  const adminCockpit = await getAiCockpit({ db: fx.db }, admin.id, fx.org.id);
+  expect(adminCockpit.agents.find((a) => a.agentId === doug.id)).toMatchObject({
+    canEdit: true,
+    canUsePlans: true,
+  });
+  const memberCockpit = await getAiCockpit({ db: fx.db }, member.id, fx.org.id);
+  expect(memberCockpit.agents.find((a) => a.agentId === doug.id)).toMatchObject({
+    canEdit: false,
+    canUsePlans: false,
+  });
+
+  // Admin can also update Doug's workspace brain to their own plan with `scope: "workspace"`.
+  await setAgentBrain({ db: fx.db }, admin.id, fx.org.id, doug.id, {
+    scope: "workspace",
+    brain: "claude_code",
+    account: adminAccId,
+    brainChain: { mode: "queue", followPrimary: false, end: "stop" },
+  });
+  expect(
+    (await getAiCockpit({ db: fx.db }, admin.id, fx.org.id)).agents.find((a) => a.agentId === doug.id),
+  ).toMatchObject({
+    account: adminAccId,
+    brainChain: { mode: "queue", end: "stop" },
+  });
+
+  // Restore owner's plan with `end: "stop"` and test runtime enforcement.
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, doug.id, {
+    scope: "workspace",
+    brain: "claude_code",
+    account: ids.c1,
+    brainChain: { mode: "queue", followPrimary: true, end: "stop" },
+  });
+  await setAccountPolicy({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, ids.c1, {
+    policy: { maxWindowPercent: 80 },
+  });
+  await setAccountPolicy({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, ids.c2, {
+    policy: { maxWindowPercent: 80 },
+  });
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ usage: reading(95) })
+    .where(eq(schema.machineAccounts.id, ids.c1));
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ usage: reading(95) })
+    .where(eq(schema.machineAccounts.id, ids.c2));
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ usage: reading(0) })
+    .where(eq(schema.machineAccounts.id, ids.iso));
+  // Mark adminAccId and gpt paused so only `iso` (isolated) and the workspace's paid API key have room.
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ accountRole: "paused" })
+    .where(eq(schema.machineAccounts.id, adminAccId));
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ accountRole: "paused" })
+    .where(eq(schema.machineAccounts.id, ids.gpt));
+
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, doug.id);
+  const msg = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, {
+    body: "Olá Doug",
+  });
+  const [dougRun] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+  if (!dougRun) throw new Error("missing doug run");
+  const [dougStopped] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, doug.id));
+  if (!dougStopped) throw new Error("missing doug");
+
+  const machines = { status: async (id: string) => statusOf(id, "system") };
+  // With `end: "stop"`, Doug MUST NOT fall back to the workspace's paid API key or draft an isolated account.
+  expect(
+    await rightHandStandIn({ db: fx.db, gateway: fx.gateway, machines }, dougStopped, fx.owner.id, "plan_limit"),
+  ).toBeNull();
+  const resolvedStop = await resolveBrain({ db: fx.db, machines, gateway: fx.gateway }, dougStopped, dougRun, dm.id);
+  expect(resolvedStop.kind).not.toBe("model");
+  expect(resolvedStop.unavailable?.code).toBe("plan_limit");
+  expect(await agentAiState({ db: fx.db, gateway: fx.gateway, machines }, dougStopped, dougRun)).toEqual({
+    state: "waiting",
+  });
+
+  // Switching `end` to `"api"` deterministically falls back to the configured API model/credential.
+  const cred = await createCredential(fx.db, fx.keyWrapper, fx.owner.id, fx.org.id, {
+    provider: "anthropic",
+    label: "Fallback key",
+    apiKey: "sk-ant-test-key-0002",
+  });
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, doug.id, {
+    scope: "workspace",
+    brainChain: {
+      mode: "queue",
+      followPrimary: true,
+      end: "api",
+      apiFallback: { model: "claude-sonnet-5-5", credentialId: cred.id },
+    },
+  });
+  const [dougApi] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, doug.id));
+  if (!dougApi) throw new Error("missing doug");
+  const resolvedApi = await resolveBrain({ db: fx.db, machines, gateway: fx.gateway }, dougApi, dougRun, dm.id);
+  expect(resolvedApi.kind).toBe("model");
+  expect(resolvedApi.model).toBe("claude-sonnet-5-5");
+  expect(resolvedApi.credentialId).toBe(cred.id);
+
+  // With `followPrimary: true`, promoting `gpt` to primary queue slot routes Doug to `gpt`.
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ usage: reading(10) })
+    .where(eq(schema.machineAccounts.id, ids.gpt));
+  await setAccountPolicy({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, ids.gpt, {
+    accountRole: "queue",
+    makePrimary: true,
+  });
+  const resolvedPrimary = await resolveBrain({ db: fx.db, machines, gateway: fx.gateway }, dougApi, dougRun, dm.id);
+  expect(resolvedPrimary.kind).toBe("codex");
+  expect(resolvedPrimary.account?.id).toBe(ids.gpt);
+  expect(resolvedPrimary.unavailable).toBeUndefined();
 });

@@ -4,6 +4,7 @@ import { and, eq, schema } from "@dougbot/db";
 import {
   addRunStep,
   type Brain,
+  createAgent,
   createIssue,
   createJobHandlers,
   createTeamUsageToolSource,
@@ -267,6 +268,142 @@ describe("usage run by run", () => {
       [69_100, 90_000, 0],
     ]);
     expect([detail.run.usage.inputTokens, detail.run.usage.cacheReadTokens]).toEqual([69_100, 90_000]);
+  });
+
+  test("consolidates agent consultation handoffs (single-hop and multi-hop) under the originating task", async () => {
+    f = await setup();
+    const designer = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Designer", handle: "designer", role: "Design", instructions: "Help.", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const reviewer = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Reviewer", handle: "reviewer", role: "Review", instructions: "Help.", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const task = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Campanha de lançamento",
+    });
+
+    // Root run on the task.
+    const rootRun = await run(f.agent.id, f.general.id, { issueId: task.id, at: new Date(Date.now() - 30 * 60_000) });
+    await used(rootRun, f.agent.id, { input: 1000, output: 200 });
+
+    // Private agent-to-agent DM channels for the consultations.
+    const [dm1] = await f.db
+      .insert(schema.channels)
+      .values({ orgId: f.org.id, kind: "dm", name: "dev-designer", dmKey: `ag:${f.agent.id}:${designer.id}` })
+      .returning({ id: schema.channels.id });
+    const [dm2] = await f.db
+      .insert(schema.channels)
+      .values({ orgId: f.org.id, kind: "dm", name: "designer-reviewer", dmKey: `ag:${designer.id}:${reviewer.id}` })
+      .returning({ id: schema.channels.id });
+    if (!dm1 || !dm2) throw new Error("no dm");
+
+    // Hop 1: Dev hands off to Designer (in separate DM, no issueId on the run).
+    const hop1Run = await run(designer.id, dm1.id, { at: new Date(Date.now() - 20 * 60_000) });
+    await used(hop1Run, designer.id, { input: 2000, output: 400 });
+    await f.db.insert(schema.agentConsultations).values({
+      orgId: f.org.id,
+      askerRunId: rootRun.id,
+      askerAgentId: f.agent.id,
+      targetAgentId: designer.id,
+      channelId: dm1.id,
+      messageId: crypto.randomUUID(),
+      targetRunId: hop1Run.id,
+      waitId: `w-${crypto.randomUUID()}`,
+      question: "Crie a arte da campanha",
+      chain: [f.agent.id],
+      status: "answered",
+      kind: "note",
+      expiresAt: new Date(Date.now() + HOUR),
+    });
+
+    // Hop 2: Designer asks Reviewer (2 hops away from the originating task).
+    const hop2Run = await run(reviewer.id, dm2.id, { at: new Date(Date.now() - 10 * 60_000) });
+    await used(hop2Run, reviewer.id, { input: 500, output: 100 });
+    await f.db.insert(schema.agentConsultations).values({
+      orgId: f.org.id,
+      askerRunId: hop1Run.id,
+      askerAgentId: designer.id,
+      targetAgentId: reviewer.id,
+      channelId: dm2.id,
+      messageId: crypto.randomUUID(),
+      targetRunId: hop2Run.id,
+      waitId: `w-${crypto.randomUUID()}`,
+      question: "Revise o texto da arte",
+      chain: [f.agent.id, designer.id],
+      status: "answered",
+      kind: "question",
+      expiresAt: new Date(Date.now() + HOUR),
+    });
+
+    // Unrelated consultation with no task stays task: null.
+    const freeRoot = await run(f.agent.id, f.general.id, { at: new Date(Date.now() - 5 * 60_000) });
+    await used(freeRoot, f.agent.id, { input: 100, output: 20 });
+    const freeHop = await run(designer.id, dm1.id, { at: new Date(Date.now() - 4 * 60_000) });
+    await used(freeHop, designer.id, { input: 150, output: 30 });
+    await f.db.insert(schema.agentConsultations).values({
+      orgId: f.org.id,
+      askerRunId: freeRoot.id,
+      askerAgentId: f.agent.id,
+      targetAgentId: designer.id,
+      channelId: dm1.id,
+      messageId: crypto.randomUUID(),
+      targetRunId: freeHop.id,
+      waitId: `w-${crypto.randomUUID()}`,
+      question: "Pergunta avulsa",
+      chain: [f.agent.id],
+      status: "answered",
+      kind: "question",
+      expiresAt: new Date(Date.now() + HOUR),
+    });
+
+    const list = await runsUsage(f.db, f.owner.id, f.org.id, window());
+    const byId = new Map(list.runs.map((r) => [r.runId, r]));
+
+    expect(byId.get(rootRun.id)?.task).toEqual({ id: task.id, number: task.number, title: "Campanha de lançamento" });
+    expect(byId.get(rootRun.id)?.handoff).toBeNull();
+
+    expect(byId.get(hop1Run.id)?.task).toEqual({ id: task.id, number: task.number, title: "Campanha de lançamento" });
+    expect(byId.get(hop1Run.id)?.handoff).toEqual({
+      fromRunId: rootRun.id,
+      fromAgentId: f.agent.id,
+      fromAgentName: "Dev",
+      kind: "note",
+    });
+
+    expect(byId.get(hop2Run.id)?.task).toEqual({ id: task.id, number: task.number, title: "Campanha de lançamento" });
+    expect(byId.get(hop2Run.id)?.handoff).toEqual({
+      fromRunId: hop1Run.id,
+      fromAgentId: designer.id,
+      fromAgentName: "Designer",
+      kind: "question",
+    });
+
+    expect(byId.get(freeHop.id)?.task).toBeNull();
+    expect(byId.get(freeHop.id)?.handoff?.fromRunId).toBe(freeRoot.id);
+
+    // A plain member who sees the task (even without reading the agent-to-agent DM) sees all task handoff runs.
+    const member = await addMember(f.db, f.org.id, "member", "bia");
+    const memberList = await runsUsage(f.db, member.id, f.org.id, window());
+    const memberById = new Map(memberList.runs.map((r) => [r.runId, r]));
+    expect(memberById.get(hop1Run.id)).toMatchObject({
+      hidden: false,
+      place: null,
+      task: { id: task.id, number: task.number, title: "Campanha de lançamento" },
+      handoff: { fromRunId: rootRun.id, fromAgentName: "Dev", kind: "note" },
+    });
+    expect(memberById.get(hop2Run.id)?.task?.id).toBe(task.id);
+    // Detail drilldown works for the handoff run too.
+    const hopDetail = await runUsageDetail(f.db, member.id, f.org.id, hop1Run.id);
+    expect(hopDetail.run.task?.id).toBe(task.id);
+    expect(hopDetail.run.handoff?.fromAgentName).toBe("Dev");
   });
 });
 

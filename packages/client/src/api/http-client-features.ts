@@ -13,13 +13,16 @@ import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type {
+  AccessReviewBatchResult,
   AccessReviewDetail,
   AccessReviewItem,
+  AccessReviewRefreshResult,
   AccessReviewSummary,
   AiHumanOversight,
   AiImpactAssessment,
   AiImpactQuestionnaire,
   AiIncident,
+  AiIncidentsResponse,
   AiProviderDataFlows,
   AiSystemCard,
   AiSystemSummary,
@@ -110,6 +113,7 @@ import type {
   AiAccounts,
   AiCockpit,
   AiCockpitBatchResult,
+  AiCockpitSimulateResult,
   AiLimit,
   AppConsent,
   Approval,
@@ -678,6 +682,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             from: query.from,
             to: query.to,
             guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
+            configOnly: query.configOnly ? "true" : undefined,
             operation: query.operation,
             before: query.before,
             limit: query.limit,
@@ -888,6 +893,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       aiCockpit: (orgId) => request<AiCockpit>(`${org(orgId)}/ai-cockpit`),
       batchAiCockpit: (orgId, input) =>
         request<AiCockpitBatchResult>(`${org(orgId)}/ai-cockpit/batch`, { json: input }),
+      simulateAiCockpit: (orgId, input) =>
+        request<AiCockpitSimulateResult>(`${org(orgId)}/ai-cockpit/simulate`, { json: input }),
       brainMachines: async (orgId) =>
         (await request<{ machines: BrainMachine[] }>(`${org(orgId)}/brain-machines`)).machines,
       applySetup: async (orgId, input) => {
@@ -2526,6 +2533,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       openReview: (orgId) => request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews`, { json: {} }),
       review: (orgId, reviewId) =>
         request<AccessReviewDetail>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}`),
+      refreshReview: (orgId, reviewId) =>
+        request<AccessReviewRefreshResult>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/refresh`, {
+          json: {},
+        }),
+      cancelReview: (orgId, reviewId) =>
+        request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/cancel`, {
+          json: {},
+        }),
       closeReview: (orgId, reviewId) =>
         request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/close`, {
           json: {},
@@ -2535,12 +2550,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { decision },
         }),
+      decideBatch: (orgId, reviewId, input) =>
+        request<AccessReviewBatchResult>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/decide-batch`, {
+          json: input,
+        }),
       setCadence: (orgId, everyMonths) =>
         request<{ everyMonths: number }>(`${org(orgId)}/ai-governance/access-review-cadence`, {
           method: "PUT",
           json: { everyMonths },
         }),
-      incidents: (orgId) => request<{ incidents: AiIncident[] }>(`${org(orgId)}/ai-governance/incidents`),
+      incidents: (orgId) => request<AiIncidentsResponse>(`${org(orgId)}/ai-governance/incidents`),
       fileIncident: (orgId, input) => request<AiIncident>(`${org(orgId)}/ai-governance/incidents`, { json: input }),
       updateIncident: (orgId, incidentId, input) =>
         request<AiIncident>(`${org(orgId)}/ai-governance/incidents/${enc(incidentId)}`, {

@@ -5,8 +5,10 @@ import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
 import { isChannelIsolated } from "../channel-policies";
 import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
+import { UsageCapExceededError } from "../errors";
 import { cutText, cutTextEnd } from "../format";
 import { agentBudgetState } from "../gateway";
+import { checkGuardrailPause } from "../guardrails";
 import { enqueueLearnedLine } from "../learned-words";
 import { ownTyped } from "../message-origin";
 import { enqueue } from "../outbox";
@@ -243,6 +245,7 @@ export async function afterTurnDone(
     if (!learn) return false;
     // A person's correction is never crowded out by the day's other learning (a routine every 15 minutes).
     if (input.signal !== "correction" && (await jobsToday(db, run.agentId)) >= cfg.maxPerAgentDay) return false;
+    if (await checkGuardrailPause(db, run.orgId, { agentId: run.agentId, personWaiting: false })) return false;
     await enqueue(db, {
       orgId: run.orgId,
       kind: LEARN_JOB,
@@ -413,7 +416,16 @@ function parseLearnOutput(text: string): { items: LearnedItem[]; skillFixes: { s
 
 export interface LearnResult {
   /** `running`: the run took more messages after the turn that queued this; the job retries (`jobs.ts`). */
-  skipped?: "missing" | "cap_reached" | "busy" | "running" | "budget" | "no_model" | "model_failed" | "right_hand";
+  skipped?:
+    | "missing"
+    | "cap_reached"
+    | "busy"
+    | "running"
+    | "budget"
+    | "no_model"
+    | "model_failed"
+    | "right_hand"
+    | "paused";
   saved: { id: string; action: string; trust: string; scopeType: string }[];
   rejected: { content: string; reason: "no_sources" | "secret" | "refused" | "held_by_skill" }[];
   skills: { slug: string; action: string }[];
@@ -468,6 +480,9 @@ export async function learnRun(
   if (!agent || agent.archivedAt) return { ...out, skipped: "missing" };
   // Nothing is learned from its runs for the team (ADR 0137): it keeps only what it saves for the person it answers.
   if (isRightHand(agent)) return { ...out, skipped: "right_hand" };
+  if (await checkGuardrailPause(db, run.orgId, { agentId: agent.id, personWaiting: false })) {
+    return { ...out, skipped: "paused" };
+  }
   if (agent.monthlyBudgetNanoUsd !== null) {
     const spent = await agentBudgetState(db, run.orgId, agent.id);
     if (spent.spentNanoUsd + spent.reservedNanoUsd >= agent.monthlyBudgetNanoUsd) return { ...out, skipped: "budget" };
@@ -570,6 +585,7 @@ export async function learnRun(
       agentId: agent.id,
       runId: run.id,
       kind: "summary",
+      personWaiting: false,
       model,
       system: (await isPersonalWorkspace(deps.db, run.orgId)) ? LEARN_SYSTEM_PERSONAL : LEARN_SYSTEM,
       messages: [{ role: "user", content: `<turn>\n${cutTextEnd(text, LEARN_INPUT_CHARS)}\n</turn>` }],
@@ -578,6 +594,7 @@ export async function learnRun(
       outputSchema: LEARN_SCHEMA,
     });
   } catch (error) {
+    if (error instanceof UsageCapExceededError) return { ...out, skipped: "budget" };
     // A rate limit or an overload: the outbox tries again later.
     if ((error as { retryable?: unknown } | null)?.retryable === true) throw error;
     const provider = modelInfo(model)?.provider ?? "unknown";

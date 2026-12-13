@@ -322,7 +322,7 @@ import {
 import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
-import { checkGuardrailPause } from "./guardrails";
+import { checkGuardrailPause, getGuardrailsConfig, isFreeApiModel } from "./guardrails";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
@@ -5179,7 +5179,7 @@ async function executeRunInner(
     look?: "first" | "again",
   ): Promise<"fallback" | "waited" | "failed" | "no" | "back" | "canceled" | "moved"> => {
     const from = plan.kind;
-    if (from === "model") return "no";
+    if (from === "model" || u.code === "paid_api_blocked" || u.code === "ai_source_blocked") return "no";
     const t = transcript as Transcript;
     if (
       fallbackMode === "custom" &&
@@ -5264,7 +5264,10 @@ async function executeRunInner(
               : false,
         },
       ) &&
-      (await deps.gateway.hasModelCredential(thinker).catch(() => false))
+      (await deps.gateway.hasModelCredential(thinker).catch(() => false)) &&
+      !(await getGuardrailsConfig(db, run.orgId)
+        .then((g) => g.aiSources.blockPaidApis && !isFreeApiModel(run.orgId, thinker.model))
+        .catch(() => false))
     ) {
       await leaveLine();
       t.labFallback = true;

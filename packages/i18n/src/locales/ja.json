@@ -4314,7 +4314,11 @@
       "license": "<license>GNU Affero General Public License v3</license> のもとで提供される自由ソフトウェアです。保証はありません。",
       "source": "ソースコード",
       "copyright": "Copyright © 2026 Codari Global, LLC およびコントリビューター",
-      "firecrawlLocal": "<repo>Firecrawl Local</repo>によるネイティブWeb抽出 · AGPL-3.0"
+      "firecrawlLocal": "<repo>Firecrawl Local</repo>によるネイティブWeb抽出 · AGPL-3.0",
+      "historyTitle": "アップデート履歴",
+      "historyShowAll": "すべてのアップデートを表示 ({{count}})",
+      "historyShowLess": "折りたたむ",
+      "historyOpenPanel": "新着情報を開く"
     },
     "title": "設定",
     "account": {
@@ -8129,7 +8133,18 @@
       "responsible": "担当者: {{names}}",
       "lodi": "あなたと一緒にすべてを見ています",
       "supervisor": "監督：{{name}}",
-      "dragSector": "エージェントにドラッグすると、この部門のエージェントがそのエージェントに報告します"
+      "dragSector": "エージェントにドラッグすると、この部門のエージェントがそのエージェントに報告します",
+      "layoutLabel": "組織図のレイアウト",
+      "layoutGrid": "グリッド",
+      "layoutHorizontal": "横向き",
+      "collapseAll": "すべて折りたたむ",
+      "expandAll": "すべて展開",
+      "collapseBranch": "{{name}}のチームを折りたたむ",
+      "expandBranch": "{{name}}のチームを展開",
+      "zoomLabel": "組織図のズーム",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "zoomReset": "ズームを100%に戻す"
     },
     "map": {
       "lead": "エージェントの担当者、エージェントがいるチャンネル、それぞれが自分で行うこと、人の対応を待っていることを表示します。点線は直近 1 日に助けを求め合ったエージェントです。",
@@ -8148,7 +8163,21 @@
       "emptyViewer": "エージェントの管理者がチャンネルに追加すると、ここにマップが表示されます。",
       "others": "ほかのチャンネル",
       "band": "監督",
-      "reportsTo": "{{name}} に報告"
+      "reportsTo": "{{name}} に報告",
+      "controlsLabel": "マップのフィルターと接続",
+      "search": "エージェントやグループを検索",
+      "sectorLabel": "部署で絞り込む",
+      "allSectors": "すべての部署",
+      "collapseAll": "グループを折りたたむ",
+      "expandAll": "グループを展開する",
+      "collapseGroup": "{{name}}を折りたたむ",
+      "expandGroup": "{{name}}を展開する",
+      "filteredEmpty": "このフィルターに一致するエージェントはいません。",
+      "layer": {
+        "owner": "担当者",
+        "line": "監督",
+        "ask": "引き継ぎ"
+      }
     },
     "sectors": {
       "lead": "各部署には担当者、代理、エージェント、そのチャンネルとルーティンがあります。",
@@ -10326,7 +10355,79 @@
     "contextMax": "最大ウィンドウ",
     "contextLimitValue": "上限 {{k}}k",
     "noComputerShort": "コンピューター未接続",
-    "openCockpit": "AI コックピットを開く"
+    "openCockpit": "AI コックピットを開く",
+    "aiSources": {
+      "title": "許可するAIソース",
+      "subtitle": "ワークスペースが使用できるAIソースを制御し、有料API課金をブロックします。",
+      "blockPaidApis": "有料APIをブロック（サブスクリプションと無料モデルのみ）",
+      "blockPaidApisText": "有料APIキーおよびクレジット課金の予備AIへの呼び出しとフォールバックをブロックします。接続済みのサブスクリプションと無料・ローカルモデルは引き続き利用できます。",
+      "allowSubscriptions": "接続済みサブスクリプションを許可",
+      "allowSubscriptionsText": "コンピュータでサインイン済みのプランアカウント（Claude、Codex、Gemini、OpenCodeなど）。",
+      "allowFreeModels": "無料モデルを許可",
+      "allowFreeModelsText": "無料モデル（OpenCode Free、:freeモデル、課金なしのローカルエンドポイント）。",
+      "saved": "AIソースポリシーを保存しました"
+    },
+    "simulator": {
+      "title": "予備キューをシミュレート",
+      "subtitle": "どのアカウント・モデル・フォールバックが今実行されるかをトークン消費なしで試算します。",
+      "agentLabel": "エージェント",
+      "contextLabel": "コンテキスト",
+      "contextChat": "ダイレクトチャット",
+      "contextRoutine": "ルーティン / cron",
+      "contextHandoff": "Bot→Bot引き継ぎ",
+      "run": "シミュレート（0トークン）",
+      "running": "シミュレート中…",
+      "outcomeReady": "メインで実行可能",
+      "outcomeStandIn": "予備が引き継ぎ",
+      "outcomeWaiting": "待機中",
+      "outcomeBlocked": "ブロック済み",
+      "sourceSubscription": "サブスクリプション",
+      "sourceFreeModel": "無料モデル",
+      "sourcePaidApi": "有料API",
+      "sourceHouseAi": "予備AI",
+      "sourceNone": "AIなし",
+      "resultAccount": "アカウント / キー",
+      "resultProvider": "プロバイダー",
+      "resultModel": "モデル",
+      "resultEffort": "推論レベル",
+      "resultComputer": "コンピュータ",
+      "stepsTitle": "評価順",
+      "stepsEmpty": "評価されたスロットはありません。",
+      "usageCeiling": "{{used}}%使用 · 上限{{ceiling}}%",
+      "usageOnly": "{{used}}%使用",
+      "status": {
+        "selected": "選択済み",
+        "skipped_ceiling": "スキップ（上限）",
+        "skipped_limited": "スキップ（制限到達）",
+        "skipped_paused": "スキップ（一時停止）",
+        "skipped_offline": "スキップ（オフライン）",
+        "skipped_blocked_paid_api": "ブロック（有料API）",
+        "skipped_policy": "スキップ（ルール）",
+        "available_backup": "予備待機中"
+      },
+      "reasons": {
+        "primary_ready": "メインアカウントが利用可能で、すぐに応答します。",
+        "primary_free_model": "設定された無料モデルが利用可能で、すぐに応答します。",
+        "primary_paid_api": "設定された有料APIキーが利用可能で、すぐに応答します。",
+        "stand_in_account": "メインアカウントが応答できないため、次の予備アカウントが引き継ぎます。",
+        "stand_in_api": "サブスクリプションが利用できないため、APIフォールバックが引き継ぎます。",
+        "stand_in_house_ai": "アカウントもキーも利用できないため、予備AIが引き継ぎます。",
+        "paid_api_blocked": "ワークスペースのガードレールにより有料APIがブロックされています。",
+        "subscriptions_disabled": "ワークスペースのガードレールによりサブスクリプションが無効です。",
+        "free_models_disabled": "ワークスペースのガードレールにより無料モデルが無効です。",
+        "guardrail_paused": "ワークスペースまたはエージェントの一時停止によりブロックされています。",
+        "guardrail_autonomy_paused": "ワークスペース設定で自律実行が一時停止されているためブロックされています。",
+        "no_api_key": "設定されたモデルに対応する有効なAPIキーがありません。",
+        "plan_limit": "対象アカウントがすべてプラン上限に達しています。",
+        "ceiling_reached": "アカウントがアプリ内の使用上限に達しています。",
+        "machine_offline": "アカウントのコンピュータが現在オフラインです。",
+        "machine_paused": "アカウントのコンピュータが現在一時停止中です。",
+        "account_paused": "アカウントがキューで一時停止されています。",
+        "no_computer": "エージェントに接続されたコンピュータがありません。",
+        "not_logged_in": "コンピュータでアカウントにサインインしていません。",
+        "no_ai_available": "このエージェントで現在利用できるAIソースはありません。"
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -20400,6 +20501,7 @@
     "filters": "表示",
     "filter": {
       "all": "すべて",
+      "settings": "設定の変更",
       "problems": "却下と失敗",
       "waiting": "待機中",
       "people": "人による変更",
@@ -20594,6 +20696,10 @@
       "someone": "誰か",
       "when": "日時",
       "sent": "送信された内容",
+      "changes": "変更内容",
+      "before": "変更前",
+      "after": "変更後",
+      "emptyValue": "空",
       "details": "詳細",
       "hidden": "非表示",
       "sentHint": "パスワードやキーがここに保存されることはありません。長いテキストは省略されます。",
@@ -20898,6 +21004,19 @@
   "usageViews": {
     "signedOut": "ログアウト済み",
     "whose": "{{name}}の",
+    "breakdown": {
+      "title": "コスト内訳",
+      "subtitle": "サブスクリプション・実費・無料モデル別の月間使用量",
+      "apiEquivalent": "API換算コスト",
+      "apiEquivalentSub": "サブスクリプションの推定参考値",
+      "apiEquivalentHint": "サブスクリプションでの利用をAPI料金に換算した参考値です。別途請求されません。",
+      "subscriptions": "サブスクリプション使用量",
+      "paidActual": "実際の課金額",
+      "paidSplit": "自社API {{api}} · クレジット/ウォレット {{credits}}",
+      "platform": "プラットフォーム {{amount}}",
+      "freeModels": "無料モデル",
+      "freeZeroCost": "費用 {{amount}}"
+    },
     "cache": {
       "title": "プロンプトキャッシュ",
       "about": "エージェントがAIに送る内容のうち、プロバイダーが以前のメッセージから保持していた部分です。費用が安く応答も速いので、高いほど良好です。",
@@ -24528,7 +24647,12 @@
     "periodMonthlyTokens": "月次トークン",
     "resetsAt": "{{when}}にリセット",
     "nearLimit": "80% 到達",
+    "thresholdReached": "{{percent}}%到達",
     "atLimit": "上限到達",
+    "alertsLabel": "消費アラート (%)",
+    "alertsHelp": "上限に達する前にこれらの割合を超えると管理者に通知します（1〜99の整数を最大5件）",
+    "alertsPlaceholder": "例: 50, 75, 80, 90",
+    "alertsInvalid": "1〜99の整数を最大5件入力してください（例: 50, 75, 90）。",
     "workspaceBlockedNote": "ワークスペース上限に達しているため、{{when}}まで自律作業はブロックされます",
     "agentsConfigured": "上限設定済みのエージェント",
     "saved": "使用上限を保存しました。",
@@ -24536,6 +24660,8 @@
     "notice": {
       "workspace": "ワークスペースの使用上限に達しました",
       "agent": "{{name}} が使用上限に達しました",
+      "workspaceThreshold": "ワークスペースが使用上限の{{percent}}%に達しました",
+      "agentThreshold": "{{name}}が使用上限の{{percent}}%に達しました",
       "resets": "{{when}}にリセット"
     }
   },
@@ -24610,7 +24736,7 @@
         "quality": {
           "name": "データ品質",
           "how": "納品物ごとに、目標と根拠に照らして確認します。ソース自体の品質はソース側で測ります。",
-          "facts": "記録されたインシデント{{incidents}}件"
+          "facts": "運用インシデント {{incidents}} 件を記録"
         },
         "versioning": {
           "name": "データのバージョン管理",
@@ -24629,8 +24755,8 @@
         },
         "observability": {
           "name": "オブザーバビリティ",
-          "how": "失敗、停止、開始できなかった作業は、責任者つきのインシデントになります。",
-          "facts": "インシデント{{incidents}}件、未解決{{open}}件"
+          "how": "失敗・停止・開始できなかった作業は、担当者宛てに運用インシデントを開きます。",
+          "facts": "運用インシデント {{incidents}} 件（未解決 {{open}} 件）"
         },
         "cybersecurity": {
           "name": "サイバーセキュリティ",
@@ -24896,6 +25022,15 @@
         "code_exec": "コンピューター上のコマンドやスクリプト。",
         "browser_act": "Webサイトでのクリックや入力。",
         "financial": "お金を使うものすべて。"
+      },
+      "codeExecScope": "承認を求める範囲",
+      "codeExecScopes": {
+        "all": "すべてのコード実行",
+        "host_and_risky": "システム・本番・破壊的なコマンドのみ（安全なサンドボックスのスクリプトは許可）"
+      },
+      "codeExecScopeText": {
+        "all": "コンピューター上のすべてのコマンド、スクリプト、ファイル書き込みで承認カードが開きます。",
+        "host_and_risky": "エージェントのフォルダー内のローカルスクリプトはカードなしで実行されます。管理者、リモート、外部、システム、破壊的なコマンドは引き続き確認します。"
       },
       "tools": "特定のツール",
       "toolsText": "常に確認するツールの名前。1行に1つ、{{max}}個まで。",
@@ -27569,6 +27704,7 @@
       "reviewClosed": "この見直しはすでに完了しています。",
       "reviewUndecided": "見直しを完了する前に、すべてのアクセスを残すか外すか決めてください。",
       "cutElsewhere": "このアクセスはエージェントのページで変更します。",
+      "denyNotCuttable": "制限はアクセスレビューで削除できません。レビューを同期して整理してください。",
       "unanswered": "評価を保存するには、すべての質問に答えてください。"
     },
     "neverAsk": {
@@ -27695,29 +27831,81 @@
       "progress": "{{items}}件中{{decided}}件決定、{{cut}}件外しました",
       "status": {
         "open": "進行中",
-        "done": "完了"
+        "done": "完了",
+        "cancelled": "キャンセル済み"
       },
       "see": "表示",
       "openNow": "今すぐ見直しを開く",
       "reviewTitle": "見直し {{period}}",
       "reviewLead": "エージェントにまだ必要なものは残してください。外すとすぐにアクセスがなくなります。",
       "noItems": "アクセスを持つエージェントはいません。",
+      "noFilteredItems": "このフィルターに一致するアクセス権はありません。",
       "items": "見直すアクセス",
       "builtin": "組み込み: {{scope}}",
+      "toolScope": "ツール: {{tool}}",
       "cutElsewhere": "エージェントのページで変更",
+      "alreadyRevoked": "取り消し済み",
       "decision": {
         "keep": "残した",
         "cut": "外した"
       },
+      "level": {
+        "read": "読み取り",
+        "write": "書き込み",
+        "admin": "管理",
+        "tool": "ツール"
+      },
+      "scopes": {
+        "all": "ワークスペースの全ツール",
+        "connector_all": "この接続へのフルアクセス",
+        "context_read": "チャンネルのメッセージ・要約・文脈を読み取る",
+        "memory_write": "自身のメモリノートを保存・更新する",
+        "drive_read": "Driveのファイルとフォルダを読み取る",
+        "drive_write": "Driveのファイルを作成・編集・整理する",
+        "issues_read": "タスクと課題を閲覧する",
+        "issues_write": "タスクと課題を作成・更新する",
+        "calendar_read": "カレンダーの予定と空き時間を閲覧する",
+        "calendar_write": "新しいカレンダー予定を提案する",
+        "skills_read": "有効なスキルを読み込んで使う",
+        "wiki_read": "ワークスペースのWikiページを検索・閲覧する",
+        "wiki_write": "ワークスペースのWikiページを作成・編集する",
+        "schedule_write": "リマインダーと定期ルーティンを作成する",
+        "sandbox_run": "エージェントのコンピューターでコードやスクリプトを実行する",
+        "browser_use": "エージェントのブラウザーでウェブサイトを閲覧する",
+        "desktop_use": "エージェントのデスクトップ上のアプリを操作する",
+        "setup_write": "チャンネル・エージェント・招待を設定する",
+        "vault_read": "保管庫で共有されたログインやキーを閲覧・使用する",
+        "vault_write": "保管庫の連絡先や項目を保存・更新・削除する",
+        "mail_read": "このメールボックスのメールを読む",
+        "mail_write": "このメールボックスからメールを送信する",
+        "database_read": "このデータベースで読み取り専用クエリを実行する",
+        "database_write": "このデータベースにデータを書き込み・変更する"
+      },
       "keep": "残す",
       "cut": "外す",
+      "keepAll": "すべて維持 ({{count}})",
+      "cutAll": "すべて削除 ({{count}})",
+      "batchDone": "{{count}}件のアクセス権を更新しました。",
+      "filterAll": "すべて ({{count}})",
+      "filterPending": "未決定 ({{count}})",
+      "filterRevoked": "取り消し済み ({{count}})",
+      "filterAgentAll": "すべてのエージェント",
+      "refresh": "現在のアクセス権と同期",
+      "refreshed": "同期しました: {{added}}件追加、{{removed}}件削除。",
+      "upToDate": "すでに最新です。",
+      "cancel": "レビューをキャンセル",
+      "cancelConfirm": "キャンセルを確定",
+      "cancelled": "レビューをキャンセルしました。",
       "close": "見直しを完了",
       "closed": "見直しを完了しました。"
     },
     "incidents": {
-      "title": "インシデント記録",
-      "lead": "AIで何が起きたか、原因、解決したこと、再発を防ぐことを記録します。",
-      "empty": "記録されたインシデントはありません。",
+      "title": "正式な AI インシデント台帳",
+      "lead": "ガバナンスと監査のために記録されたインシデント：AI で何が起きたか、原因、修正内容、再発防止策。",
+      "empty": "正式なインシデントは記録されていません。",
+      "emptyWithOperational": "正式なインシデントは記録されていません。自動検出された運用インシデントが下に表示されています。",
+      "formalSummary": "正式な AI インシデント {{formal}} 件",
+      "formalSummaryOpen": "正式な AI インシデント {{formal}} 件（未解決 {{openFormal}} 件）",
       "system": "サーバーが記録",
       "links": "関連する記録: {{links}}件",
       "severity": {
@@ -27745,7 +27933,28 @@
         "fix": "修正",
         "prevention": "再発防止"
       },
-      "save": "保存"
+      "save": "保存",
+      "operational": {
+        "title": "自動検出された運用インシデント",
+        "lead": "エージェントの実行やルーチンで自動的に検出された失敗や停止です。データ画面で集計される運用インシデントはこちらです。",
+        "empty": "運用インシデントは検出されていません。",
+        "recentLabel": "過去 {{days}} 日間",
+        "openLabel": "未解決",
+        "resolvedAt": "{{date}} に解決",
+        "retries": "再試行 {{count}} 回",
+        "promote": "ガバナンスに記録",
+        "kind": {
+          "failed": "実行失敗",
+          "stalled": "実行停止",
+          "could_not_start": "開始不可",
+          "routine_failed": "ルーチン失敗"
+        },
+        "status": {
+          "open": "未解決",
+          "resolved": "解決済み",
+          "muted": "ミュート"
+        }
+      }
     }
   },
   "evidence": {
@@ -27823,6 +28032,8 @@
       "noTask": "タスクなし"
     },
     "agents": "エージェント: {{n}}",
+    "handoffs_other": "引き継ぎ {{count}} 件",
+    "handoffFrom": "{{agent}} からの引き継ぎ",
     "truncated": "最新の{{n}}件の実行を表示しています。残りを見るには、期間を短くするかエージェントを1つ選んでください。",
     "emptyTitle": "この期間の実行はありません",
     "empty": "エージェントが作業すると、実行ごとにトークンとともにここに表示されます。",

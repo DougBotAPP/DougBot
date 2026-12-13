@@ -493,6 +493,46 @@ th.pu-num .pu-sort {
 .ru-total {
   font-weight: 600;
 }
+/* Expandable task row and its constituent runs (resumes and handoffs) underneath. */
+.ru-task-head {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.ru-task-chevron {
+  flex: none;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.ru-task-sub {
+  padding-inline-start: 18px;
+}
+.ru-child td {
+  background: var(--plate-soft);
+}
+.ru-child.pu-row:hover td {
+  background: var(--plate);
+}
+.ru-table td.ru-child__what {
+  padding-left: var(--space-8);
+}
+.ru-child__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ru-child__head {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.ru-child__time {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
 .ru-steps {
   display: flex;
   flex-direction: column;

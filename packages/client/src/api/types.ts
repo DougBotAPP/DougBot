@@ -8069,6 +8069,57 @@ export interface AiCockpitBatchResult {
   skipped: { agentId: string; reason: string }[];
 }
 
+export type SimulationContext = "chat" | "routine" | "handoff";
+export type SimulationOutcome = "ready" | "stand_in" | "waiting" | "blocked";
+export type SimulationSource = "subscription" | "free_model" | "paid_api" | "house_ai" | "none";
+export type SimulationStepStatus =
+  | "selected"
+  | "skipped_ceiling"
+  | "skipped_limited"
+  | "skipped_paused"
+  | "skipped_offline"
+  | "skipped_blocked_paid_api"
+  | "skipped_policy"
+  | "available_backup";
+
+export interface SimulationChainStep {
+  slotIndex: number;
+  kind: "account" | "own_signin" | "api" | "house_ai";
+  accountId: string | null;
+  accountLabel: string;
+  accountKind: BrainKind | "house_ai";
+  machineName: string | null;
+  provider: string | null;
+  model: string | null;
+  effort: string | null;
+  usedPercent: number | null;
+  ceilingPercent: number | null;
+  status: SimulationStepStatus;
+  reason?: string;
+}
+
+export interface AiCockpitSimulateInput {
+  agentId: string;
+  context?: SimulationContext;
+}
+
+export interface AiCockpitSimulateResult {
+  agentId: string;
+  agentName: string;
+  context: SimulationContext;
+  outcome: SimulationOutcome;
+  source: SimulationSource;
+  accountId: string | null;
+  accountLabel: string | null;
+  accountKind: BrainKind | "house_ai" | null;
+  machineName: string | null;
+  provider: string | null;
+  model: string | null;
+  effort: string | null;
+  chainSteps: SimulationChainStep[];
+  reason: string;
+}
+
 /** One agent's "Quem pensa" as a value, to use on other agents (ADR 0094, `POST …/agent-setup`). */
 export interface AgentSetup {
   brain: BrainKind;
@@ -9020,6 +9071,8 @@ export interface AuditQuery {
   to?: string;
   /** Only guardrail and security events: refusals by a guardrail, DLP detections, policy and pause changes. */
   guardrailsOnly?: boolean;
+  /** Only workspace, agent, access, connector and governance configuration changes. */
+  configOnly?: boolean;
 }
 
 /** What the audit's export takes (`GET …/audit/export`, administrators): the list's filters and a format. */
@@ -9079,6 +9132,8 @@ export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
 /** Which calls DLP reads: those that send something out, or every tool call. */
 export type DlpScope = "outbound" | "all_tools";
 export type DlpDetectorId = "cpf" | "cnpj" | "creditCard" | "email" | "phoneBr" | "pixKey" | "customTerm";
+/** Which code-execution calls trigger mandatory approval when `code_exec` is selected. */
+export type CodeExecApprovalScope = "all" | "host_and_risky";
 /** Kinds of action that always open an approval card, whatever the agent's level. */
 export type MandatoryApprovalCategory =
   | "external_send"
@@ -9096,6 +9151,12 @@ export interface DlpDetectorsConfig {
   email: boolean;
   phoneBr: boolean;
   pixKey: boolean;
+}
+
+export interface AiSourcesPolicyConfig {
+  allowSubscriptions: boolean;
+  allowFreeModels: boolean;
+  blockPaidApis: boolean;
 }
 
 /** A workspace's guardrails (`organization_settings.guardrails`), every one off by default. */
@@ -9122,6 +9183,8 @@ export interface WorkspaceGuardrailsConfig {
     tools: string[];
     /** Hold agents whose approvals are "Nunca perguntar" too. */
     overrideNeverAsk: boolean;
+    /** Whether `code_exec` holds every command or only host, system, remote and destructive ones. */
+    codeExecScope?: CodeExecApprovalScope;
   };
   dlp: {
     mode: DlpMode;
@@ -9129,6 +9192,7 @@ export interface WorkspaceGuardrailsConfig {
     customTerms: string[];
     scope: DlpScope;
   };
+  aiSources?: AiSourcesPolicyConfig;
 }
 
 /** A change to the policies (`PUT …/governance/policies`): only what is sent changes. Never the pause. */
@@ -9137,6 +9201,7 @@ export interface GuardrailPoliciesPatch {
   outbound?: Partial<WorkspaceGuardrailsConfig["outbound"]>;
   requireApproval?: Partial<WorkspaceGuardrailsConfig["requireApproval"]>;
   dlp?: Partial<Omit<WorkspaceGuardrailsConfig["dlp"], "detectors">> & { detectors?: Partial<DlpDetectorsConfig> };
+  aiSources?: Partial<AiSourcesPolicyConfig>;
 }
 
 /** The last 7 days' guardrail counts. */
@@ -9687,8 +9752,15 @@ export interface RunUsage {
   finishedAt: string | null;
   /** Null: the reader may not see where it ran (only its numbers). */
   place: { channelId: string; kind: string; name: string | null } | null;
-  /** The task it worked on, when the reader sees it. */
+  /** The task it worked on, directly or via an agent-to-agent handoff chain, when the reader sees it. */
   task: { id: string; number: number; title: string } | null;
+  /** Set when this run was spawned by an agent-to-agent consultation or handoff. */
+  handoff?: {
+    fromRunId: string;
+    fromAgentId: string;
+    fromAgentName: string;
+    kind: "question" | "note";
+  } | null;
   /** The reader sees only its agent, its time and its numbers. */
   hidden: boolean;
   toolCalls: number;
@@ -10388,6 +10460,21 @@ export interface PromptCache {
   cacheHitRate: number | null;
 }
 
+/** `view_usage` only: 4-way separation of API-equivalent, subscriptions, actual paid spend, and free models. */
+export interface OrgCostBreakdown {
+  apiEquivalentUsd: number | null;
+  subscriptionTokens: number;
+  subscriptionCalls: number;
+  paidActualUsd: number;
+  paidApiUsd: number;
+  paidCreditsUsd: number;
+  platformUsd?: number;
+  paidTokens: number;
+  paidCalls: number;
+  freeModelsTokens: number;
+  freeModelsCalls: number;
+}
+
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
 export interface OrgPlanUsage {
   /** `YYYY-MM`. */
@@ -10408,6 +10495,8 @@ export interface OrgPlanUsage {
   cache?: PromptCache;
   cacheByAgent?: (PromptCache & { agentId: string; name: string })[];
   cacheByModel?: (PromptCache & { model: string })[];
+  /** `view_usage` only (absent from an older server or for members without `view_usage`). */
+  costBreakdown?: OrgCostBreakdown;
 }
 
 export interface AgentUsageSource {
@@ -10482,6 +10571,8 @@ export interface UsageCapsView {
   stops: UsageCapStops;
   money: boolean;
   canEdit: boolean;
+  /** Effective sorted alert percentage thresholds in 1..99 (absent on older servers: defaults to `[80]`). */
+  alertPercents?: number[];
   workspace: UsageCapLimits;
   agents: Record<string, UsageCapLimits>;
   totals: UsageCapBucketTotals;
@@ -10496,6 +10587,8 @@ export interface AgentUsageCapsView {
   stops: UsageCapStops;
   money: boolean;
   canEdit: boolean;
+  /** Effective sorted alert percentage thresholds in 1..99 (absent on older servers: defaults to `[80]`). */
+  alertPercents?: number[];
   limits: UsageCapLimits;
   totals: UsageCapBucketTotals;
   states: UsageCapState[];
@@ -10508,6 +10601,7 @@ export interface SetUsageCapsInput {
   stops?: UsageCapStops;
   workspace?: UsageCapLimits;
   agents?: Record<string, UsageCapLimits>;
+  alertPercents?: number[] | null;
 }
 
 // ── AI apps (ADR 0119): this server as a remote MCP server ──

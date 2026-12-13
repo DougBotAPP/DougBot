@@ -112,6 +112,59 @@ describe("Responde a, by clicking (ADR 0148 addendum)", () => {
     expect(calls(state, "agents.setLines").at(-1)).toEqual([[{ agentId: ADA_ID, reportsToAgentId: null }]]);
   });
 
+  test("Organograma: layout toggle, zoom controls, and collapsible branches", async () => {
+    await team(lined(), "chart");
+    const tree = () => document.querySelector(".team-tree") as HTMLElement;
+    expect(tree().getAttribute("data-layout")).toBe("grid");
+    expect(tree().getAttribute("data-zoom")).toBe("100");
+
+    // Layout switches between Grade and Horizontal.
+    await click(screen().getByRole("radio", { name: "Horizontal" }));
+    expect(tree().getAttribute("data-layout")).toBe("horizontal");
+    await click(screen().getByRole("radio", { name: "Grade" }));
+    expect(tree().getAttribute("data-layout")).toBe("grid");
+
+    // Zoom out, zoom in, and reset to 100%.
+    const zoomOut = screen().getByRole("button", { name: "Diminuir zoom" });
+    const zoomIn = screen().getByRole("button", { name: "Aumentar zoom" });
+    const zoomReset = screen().getByRole("button", { name: "Restaurar zoom para 100%" });
+    await click(zoomOut);
+    expect(tree().getAttribute("data-zoom")).toBe("90");
+    expect(zoomReset.textContent).toBe("90%");
+    await click(zoomIn);
+    await click(zoomIn);
+    expect(tree().getAttribute("data-zoom")).toBe("110");
+    expect(zoomReset.textContent).toBe("110%");
+    await click(zoomReset);
+    expect(tree().getAttribute("data-zoom")).toBe("100");
+    expect(zoomReset.textContent).toBe("100%");
+
+    // Supervisor branch collapses and expands via its CountChip toggle.
+    const supToggle = screen().getByRole("button", { name: "Recolher equipe de Atlas" });
+    expect(supToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector(`.team-tree [data-agent-row="${ADA_ID}"]`)).not.toBeNull();
+    await click(supToggle);
+    expect(screen().getByRole("button", { name: "Expandir equipe de Atlas" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(document.querySelector(`.team-tree [data-agent-row="${ADA_ID}"]`)).toBeNull();
+
+    // Bulk toggle switches to "Expandir tudo" when all supervisor branches are collapsed, then restores them.
+    await click(screen().getByRole("button", { name: "Expandir tudo" }));
+    expect(document.querySelector(`.team-tree [data-agent-row="${ADA_ID}"]`)).not.toBeNull();
+    await click(screen().getByRole("button", { name: "Recolher tudo" }));
+    expect(document.querySelector(`.team-tree [data-agent-row="${ADA_ID}"]`)).toBeNull();
+    await click(screen().getByRole("button", { name: "Expandir tudo" }));
+    expect(document.querySelector(`.team-tree [data-agent-row="${ADA_ID}"]`)).not.toBeNull();
+
+    // Person branch collapses and expands its agents too.
+    const personToggle = screen().getByRole("button", { name: /Recolher equipe de João/ });
+    await click(personToggle);
+    expect(document.querySelector(`.team-tree [data-agent-row="${ATLAS_ID}"]`)).toBeNull();
+    await click(screen().getByRole("button", { name: /Expandir equipe de João/ }));
+    expect(document.querySelector(`.team-tree [data-agent-row="${ATLAS_ID}"]`)).not.toBeNull();
+  });
+
   test("Mapa: a band of supervisors appears, and dropping an agent on one sets it", async () => {
     const inGeneral = (state: ReturnType<typeof seedState>) => {
       state.agents.push({

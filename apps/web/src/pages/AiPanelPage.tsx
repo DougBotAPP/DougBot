@@ -3,15 +3,27 @@ import type {
   AgentBrainInput,
   AiCockpitAgent,
   AiCockpitBatchInput,
+  AiCockpitSimulateResult,
+  AiSourcesPolicyConfig,
   ContextBrainSetting,
   MachineAccount,
+  SimulationContext,
 } from "@dougbot/client";
-import { keys, useAiCockpit, useApi, useBatchAiCockpit } from "@dougbot/client";
+import {
+  keys,
+  useAiCockpit,
+  useApi,
+  useBatchAiCockpit,
+  useGovernanceOverview,
+  useSimulateAiCockpit,
+  useUpdateGuardrailPolicies,
+} from "@dougbot/client";
 import { partitionAccountSlots } from "@dougbot/client/lib/ai-cockpit";
 import { CONTEXT_LIMITS, contextSize } from "@dougbot/client/lib/context-limits";
 import { errorText } from "@dougbot/client/lib/errors";
+import { aiSourcesOf, canOpenGovernance } from "@dougbot/client/lib/governance";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Card, CardHeader, Checkbox, Field, PageHeader, Select } from "@dougbot/ui";
+import { Button, Card, CardHeader, Checkbox, Field, PageHeader, Select, SettingRow, Switch } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -218,9 +230,18 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
   const batchMutation = useBatchAiCockpit(org.id);
   const connectAi = useConnectAi();
   const mayConnect = useMayConnectAi();
+  const showGovernance = canOpenGovernance(org);
+  const governance = useGovernanceOverview(org.id, showGovernance);
+  const updateGuardrails = useUpdateGuardrailPolicies(org.id);
+  const simulator = useSimulateAiCockpit(org.id);
 
   const matrixHeadingId = useId();
   const selectAllId = useId();
+  const aiSourcesHeadingId = useId();
+  const simulatorHeadingId = useId();
+  const blockPaidId = useId();
+  const allowSubsId = useId();
+  const allowFreeId = useId();
 
   const [pickedAgentId, setPickedAgentId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -229,6 +250,9 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
   const [batchRoutine, setBatchRoutine] = useState<string>(KEEP);
   const [batchHandoff, setBatchHandoff] = useState<string>(KEEP);
   const [batchContext, setBatchContext] = useState<string>(KEEP);
+  const [simAgentId, setSimAgentId] = useState<string>("");
+  const [simContext, setSimContext] = useState<SimulationContext>("chat");
+  const [simResult, setSimResult] = useState<AiCockpitSimulateResult | null>(null);
 
   const modalAgentId = pickedAgentId ?? agentId ?? null;
   const modalAgent = modalAgentId ? dir.agents.find((a) => a.id === modalAgentId) : undefined;
@@ -275,7 +299,7 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
   const saveAgentUpdate = async (agent: AiCockpitAgent, input: AgentBrainInput) => {
     setSavingAgentId(agent.agentId);
     try {
-      await api.agents.setBrain(org.id, agent.agentId, input);
+      await api.agents.setBrain(org.id, agent.agentId, agent.rightHand ? { ...input, scope: "workspace" } : input);
       invalidateCockpit();
     } catch (err) {
       toast.show(errorText(t, err));
@@ -331,6 +355,58 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
     })),
   ];
 
+  const aiSources = aiSourcesOf(governance.data?.config);
+  const canEditAiSources = Boolean(governance.data?.canEdit);
+  const effectiveSimAgentId =
+    simAgentId && agents.some((a) => a.agentId === simAgentId) ? simAgentId : (agents[0]?.agentId ?? "");
+
+  const updateAiSources = (patch: Partial<AiSourcesPolicyConfig>) => {
+    if (!canEditAiSources || updateGuardrails.isPending) return;
+    updateGuardrails.mutate(
+      { aiSources: { ...aiSources, ...patch } },
+      {
+        onSuccess: () => toast.show(t("aiCockpit.aiSources.saved")),
+        onError: (err) => toast.show(errorText(t, err), "error"),
+      },
+    );
+  };
+
+  const runSimulation = () => {
+    if (!effectiveSimAgentId || simulator.isPending) return;
+    simulator.mutate(
+      { agentId: effectiveSimAgentId, context: simContext },
+      {
+        onSuccess: (res) => setSimResult(res),
+        onError: (err) => toast.show(errorText(t, err), "error"),
+      },
+    );
+  };
+
+  const simOutcomeLabel = (outcome: AiCockpitSimulateResult["outcome"]) =>
+    outcome === "ready"
+      ? t("aiCockpit.simulator.outcomeReady")
+      : outcome === "stand_in"
+        ? t("aiCockpit.simulator.outcomeStandIn")
+        : outcome === "waiting"
+          ? t("aiCockpit.simulator.outcomeWaiting")
+          : t("aiCockpit.simulator.outcomeBlocked");
+
+  const simSourceLabel = (source: AiCockpitSimulateResult["source"]) =>
+    source === "subscription"
+      ? t("aiCockpit.simulator.sourceSubscription")
+      : source === "free_model"
+        ? t("aiCockpit.simulator.sourceFreeModel")
+        : source === "paid_api"
+          ? t("aiCockpit.simulator.sourcePaidApi")
+          : source === "house_ai"
+            ? t("aiCockpit.simulator.sourceHouseAi")
+            : t("aiCockpit.simulator.sourceNone");
+
+  const simReasonLabel = (reason: string) => {
+    const key = `aiCockpit.simulator.reasons.${reason}`;
+    return t(key, { defaultValue: t("aiCockpit.simulator.reasons.no_ai_available") });
+  };
+
   return (
     <div className="page aip">
       <PageHeader
@@ -361,6 +437,207 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
       ) : (
         <>
           <AccountSlotsCard data={cockpit.data} modelOptionsByKind={modelOptionsByKind} />
+
+          {showGovernance && governance.data && (
+            <Card padded aria-labelledby={aiSourcesHeadingId}>
+              <CardHeader
+                id={aiSourcesHeadingId}
+                icon="shield"
+                title={t("aiCockpit.aiSources.title")}
+                subtitle={t("aiCockpit.aiSources.subtitle")}
+              />
+              <div className="aip-sources">
+                <SettingRow
+                  title={t("aiCockpit.aiSources.blockPaidApis")}
+                  htmlFor={blockPaidId}
+                  hint={{
+                    name: t("common.about", { label: t("aiCockpit.aiSources.blockPaidApis") }),
+                    text: t("aiCockpit.aiSources.blockPaidApisText"),
+                  }}
+                >
+                  <Switch
+                    id={blockPaidId}
+                    checked={aiSources.blockPaidApis}
+                    disabled={!canEditAiSources || updateGuardrails.isPending}
+                    onCheckedChange={(on) => updateAiSources({ blockPaidApis: on })}
+                  />
+                </SettingRow>
+                <SettingRow
+                  title={t("aiCockpit.aiSources.allowSubscriptions")}
+                  htmlFor={allowSubsId}
+                  hint={{
+                    name: t("common.about", { label: t("aiCockpit.aiSources.allowSubscriptions") }),
+                    text: t("aiCockpit.aiSources.allowSubscriptionsText"),
+                  }}
+                >
+                  <Switch
+                    id={allowSubsId}
+                    checked={aiSources.allowSubscriptions}
+                    disabled={!canEditAiSources || updateGuardrails.isPending}
+                    onCheckedChange={(on) => updateAiSources({ allowSubscriptions: on })}
+                  />
+                </SettingRow>
+                <SettingRow
+                  title={t("aiCockpit.aiSources.allowFreeModels")}
+                  htmlFor={allowFreeId}
+                  hint={{
+                    name: t("common.about", { label: t("aiCockpit.aiSources.allowFreeModels") }),
+                    text: t("aiCockpit.aiSources.allowFreeModelsText"),
+                  }}
+                >
+                  <Switch
+                    id={allowFreeId}
+                    checked={aiSources.allowFreeModels}
+                    disabled={!canEditAiSources || updateGuardrails.isPending}
+                    onCheckedChange={(on) => updateAiSources({ allowFreeModels: on })}
+                  />
+                </SettingRow>
+              </div>
+            </Card>
+          )}
+
+          {agents.length > 0 && (
+            <Card padded aria-labelledby={simulatorHeadingId}>
+              <CardHeader
+                id={simulatorHeadingId}
+                icon="search"
+                title={t("aiCockpit.simulator.title")}
+                subtitle={t("aiCockpit.simulator.subtitle")}
+              />
+              <div className="aip-sim">
+                <div className="aip-sim__controls">
+                  <Field label={t("aiCockpit.simulator.agentLabel")}>
+                    <Select
+                      size="sm"
+                      aria-label={t("aiCockpit.simulator.agentLabel")}
+                      value={effectiveSimAgentId}
+                      options={agents.map((a) => ({ value: a.agentId, label: shownName(a.name) }))}
+                      onValueChange={(nextId) => {
+                        setSimAgentId(nextId);
+                        setSimResult(null);
+                      }}
+                    />
+                  </Field>
+                  <Field label={t("aiCockpit.simulator.contextLabel")}>
+                    <Select<SimulationContext>
+                      size="sm"
+                      aria-label={t("aiCockpit.simulator.contextLabel")}
+                      value={simContext}
+                      options={[
+                        { value: "chat", label: t("aiCockpit.simulator.contextChat") },
+                        { value: "routine", label: t("aiCockpit.simulator.contextRoutine") },
+                        { value: "handoff", label: t("aiCockpit.simulator.contextHandoff") },
+                      ]}
+                      onValueChange={(nextCtx) => {
+                        setSimContext(nextCtx);
+                        setSimResult(null);
+                      }}
+                    />
+                  </Field>
+                  <div className="aip-sim__action">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={simulator.isPending}
+                      disabled={!effectiveSimAgentId || simulator.isPending}
+                      onClick={runSimulation}
+                    >
+                      {simulator.isPending ? t("aiCockpit.simulator.running") : t("aiCockpit.simulator.run")}
+                    </Button>
+                  </div>
+                </div>
+
+                {simResult && (
+                  <div className="aip-sim__result" role="status">
+                    <div className="aip-sim__summary">
+                      <span className="aip-sim__pill" data-outcome={simResult.outcome}>
+                        {simOutcomeLabel(simResult.outcome)}
+                      </span>
+                      <span className="slots-tag">{simSourceLabel(simResult.source)}</span>
+                      <span className="aip-sim__reason">{simReasonLabel(simResult.reason)}</span>
+                    </div>
+
+                    {(simResult.accountLabel || simResult.model || simResult.provider) && (
+                      <dl className="aip-sim__facts">
+                        {simResult.accountLabel && (
+                          <div>
+                            <dt>{t("aiCockpit.simulator.resultAccount")}</dt>
+                            <dd>{simResult.accountLabel}</dd>
+                          </div>
+                        )}
+                        {simResult.provider && (
+                          <div>
+                            <dt>{t("aiCockpit.simulator.resultProvider")}</dt>
+                            <dd>{simResult.provider}</dd>
+                          </div>
+                        )}
+                        {simResult.model && (
+                          <div>
+                            <dt>{t("aiCockpit.simulator.resultModel")}</dt>
+                            <dd>
+                              <code className="ac-inlinecode">{simResult.model}</code>
+                            </dd>
+                          </div>
+                        )}
+                        {simResult.effort && (
+                          <div>
+                            <dt>{t("aiCockpit.simulator.resultEffort")}</dt>
+                            <dd>{simResult.effort}</dd>
+                          </div>
+                        )}
+                        {simResult.machineName && (
+                          <div>
+                            <dt>{t("aiCockpit.simulator.resultComputer")}</dt>
+                            <dd>{simResult.machineName}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
+
+                    <div className="aip-sim__steps-wrap">
+                      <p className="aip-sim__steps-title">{t("aiCockpit.simulator.stepsTitle")}</p>
+                      {simResult.chainSteps.length === 0 ? (
+                        <p className="aip-sim__empty">{t("aiCockpit.simulator.stepsEmpty")}</p>
+                      ) : (
+                        <ol className="aip-sim__steps">
+                          {simResult.chainSteps.map((step) => (
+                            <li
+                              key={`${step.slotIndex}-${step.accountId ?? step.accountLabel}`}
+                              className="aip-sim__step"
+                            >
+                              <span className="aip-sim__step-idx">#{step.slotIndex}</span>
+                              <div className="aip-sim__step-main">
+                                <b>{step.accountLabel}</b>
+                                <span className="aip-sim__step-meta">
+                                  {[
+                                    step.model,
+                                    step.machineName,
+                                    step.usedPercent !== null
+                                      ? step.ceilingPercent !== null
+                                        ? t("aiCockpit.simulator.usageCeiling", {
+                                            used: Math.round(step.usedPercent),
+                                            ceiling: step.ceilingPercent,
+                                          })
+                                        : t("aiCockpit.simulator.usageOnly", { used: Math.round(step.usedPercent) })
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              </div>
+                              <span className="aip-sim__step-status" data-status={step.status}>
+                                {t(`aiCockpit.simulator.status.${step.status}`)}
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
 
           <Card padded aria-labelledby={matrixHeadingId}>
             <CardHeader
@@ -511,13 +788,13 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
                               { value: "api", label: t("aiCockpit.endModeApi") },
                             ]}
                             onValueChange={(nextEnd) => {
-                              const nextChain: AgentBrainChain = agent.brainChain ?? {
-                                mode: "queue",
+                              const { apiFallback: _prevFallback, ...baseChain } = agent.brainChain ?? {
+                                mode: "queue" as const,
                                 followPrimary: ruleVal === FOLLOW_PRIMARY,
                               };
                               void saveAgentUpdate(agent, {
                                 brainChain: {
-                                  ...nextChain,
+                                  ...baseChain,
                                   end: nextEnd as "stop" | "api",
                                   ...(nextEnd === "api" ? { apiFallback: { model: agent.apiModel } } : {}),
                                 },

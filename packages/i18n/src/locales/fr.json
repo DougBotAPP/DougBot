@@ -4717,7 +4717,11 @@
       "license": "Logiciel libre sous la <license>GNU Affero General Public License v3</license>, sans garantie.",
       "source": "Code source",
       "copyright": "Copyright © 2026 Codari Global, LLC et contributeurs",
-      "firecrawlLocal": "Extraction web native propulsée par <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Extraction web native propulsée par <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Historique des mises à jour",
+      "historyShowAll": "Voir toutes les mises à jour ({{count}})",
+      "historyShowLess": "Afficher moins",
+      "historyOpenPanel": "Ouvrir les nouveautés"
     },
     "title": "Paramètres",
     "account": {
@@ -8838,7 +8842,18 @@
       "responsible": "Responsables : {{names}}",
       "lodi": "suit tout avec vous",
       "supervisor": "Superviseur : {{name}}",
-      "dragSector": "Glissez sur un agent pour que les agents de ce secteur lui rendent compte"
+      "dragSector": "Glissez sur un agent pour que les agents de ce secteur lui rendent compte",
+      "layoutLabel": "Disposition de l'organigramme",
+      "layoutGrid": "Grille",
+      "layoutHorizontal": "Horizontal",
+      "collapseAll": "Tout réduire",
+      "expandAll": "Tout développer",
+      "collapseBranch": "Réduire l'équipe de {{name}}",
+      "expandBranch": "Développer l'équipe de {{name}}",
+      "zoomLabel": "Zoom de l'organigramme",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "zoomReset": "Réinitialiser le zoom à 100 %"
     },
     "map": {
       "lead": "Qui s'occupe des agents, les canaux où ils sont, ce que chacun fait seul et ce qui attend une personne. Les lignes pointillées relient les agents qui se sont demandé de l'aide ces dernières 24 h.",
@@ -8861,7 +8876,21 @@
       "emptyViewer": "Les personnes qui gèrent les agents les ajoutent aux canaux, et la carte apparaît ici.",
       "others": "Autres canaux",
       "band": "Superviseurs",
-      "reportsTo": "Rend compte à {{name}}"
+      "reportsTo": "Rend compte à {{name}}",
+      "controlsLabel": "Filtres et connexions de la carte",
+      "search": "Rechercher un agent ou un groupe",
+      "sectorLabel": "Filtrer par service",
+      "allSectors": "Tous les services",
+      "collapseAll": "Replier les groupes",
+      "expandAll": "Déplier les groupes",
+      "collapseGroup": "Replier {{name}}",
+      "expandGroup": "Déplier {{name}}",
+      "filteredEmpty": "Aucun agent ne correspond à ce filtre.",
+      "layer": {
+        "owner": "Responsables",
+        "line": "Superviseurs",
+        "ask": "Relais"
+      }
     },
     "sectors": {
       "lead": "Chaque service a un responsable, un suppléant, ses agents, leurs canaux et leurs routines.",
@@ -11154,7 +11183,79 @@
     "contextMax": "Fenêtre maximale",
     "contextLimitValue": "Limite {{k}}k",
     "noComputerShort": "Aucun ordinateur connecté",
-    "openCockpit": "Ouvrir le poste de contrôle"
+    "openCockpit": "Ouvrir le poste de contrôle",
+    "aiSources": {
+      "title": "Sources d'IA autorisées",
+      "subtitle": "Contrôlez les sources d'IA autorisées dans cet espace et bloquez les frais d'API payantes.",
+      "blockPaidApis": "Bloquer les API payantes (abonnements et modèles gratuits uniquement)",
+      "blockPaidApisText": "Bloque les appels et basculements vers les clés API payantes et l'IA de réserve facturée en crédits. Les abonnements connectés et les modèles gratuits ou locaux restent autorisés.",
+      "allowSubscriptions": "Autoriser les abonnements connectés",
+      "allowSubscriptionsText": "Comptes d'abonnements connectés sur des ordinateurs (Claude, Codex, Gemini, OpenCode, etc.).",
+      "allowFreeModels": "Autoriser les modèles gratuits",
+      "allowFreeModelsText": "Modèles gratuits (OpenCode Free, modèles :free et points d'accès locaux sans tarif).",
+      "saved": "Politique des sources d'IA enregistrée"
+    },
+    "simulator": {
+      "title": "Simuler la file de réserve",
+      "subtitle": "Prévisualisez quel compte, modèle et secours s'exécuterait maintenant — sans consommer de jetons.",
+      "agentLabel": "Choix de l'agent",
+      "contextLabel": "Contexte",
+      "contextChat": "Chat direct",
+      "contextRoutine": "Routine / tâche planifiée",
+      "contextHandoff": "Relais Bot→Bot",
+      "run": "Simuler (0 jeton)",
+      "running": "Simulation…",
+      "outcomeReady": "Prêt sur le principal",
+      "outcomeStandIn": "Une réserve prendrait le relais",
+      "outcomeWaiting": "En attente",
+      "outcomeBlocked": "Bloqué",
+      "sourceSubscription": "Abonnement",
+      "sourceFreeModel": "Modèle gratuit",
+      "sourcePaidApi": "API payante",
+      "sourceHouseAi": "IA de réserve",
+      "sourceNone": "Aucune IA",
+      "resultAccount": "Compte / clé",
+      "resultProvider": "Fournisseur",
+      "resultModel": "Modèle",
+      "resultEffort": "Niveau d'effort",
+      "resultComputer": "Ordinateur",
+      "stepsTitle": "Ordre évalué",
+      "stepsEmpty": "Aucun emplacement évalué.",
+      "usageCeiling": "{{used}}% utilisé · plafond {{ceiling}}%",
+      "usageOnly": "{{used}}% utilisé",
+      "status": {
+        "selected": "Sélectionné",
+        "skipped_ceiling": "Ignoré (plafond)",
+        "skipped_limited": "Ignoré (limite)",
+        "skipped_paused": "Ignoré (en pause)",
+        "skipped_offline": "Ignoré (hors ligne)",
+        "skipped_blocked_paid_api": "Bloqué (API payante)",
+        "skipped_policy": "Ignoré (règle)",
+        "available_backup": "Réserve prête"
+      },
+      "reasons": {
+        "primary_ready": "Le compte principal est prêt et répondrait immédiatement.",
+        "primary_free_model": "Le modèle gratuit configuré est prêt et répondrait immédiatement.",
+        "primary_paid_api": "La clé API payante configurée est prête et répondrait immédiatement.",
+        "stand_in_account": "Le compte principal n'a pas pu répondre ; le compte suivant prendrait le relais.",
+        "stand_in_api": "Aucun abonnement disponible ; le secours API prendrait le relais.",
+        "stand_in_house_ai": "Aucun compte ni clé disponible ; l'IA de réserve prendrait le relais.",
+        "paid_api_blocked": "Bloqué par les garde-fous de l'espace : les API payantes sont bloquées.",
+        "subscriptions_disabled": "Bloqué par les garde-fous de l'espace : les abonnements sont désactivés.",
+        "free_models_disabled": "Bloqué par les garde-fous de l'espace : les modèles gratuits sont désactivés.",
+        "guardrail_paused": "Bloqué par une pause active de l'espace ou de l'agent.",
+        "guardrail_autonomy_paused": "Bloqué : le travail autonome est en pause dans les règles de l'espace.",
+        "no_api_key": "Aucune clé API valide trouvée pour le modèle configuré.",
+        "plan_limit": "Tous les comptes éligibles ont atteint la limite de leur forfait.",
+        "ceiling_reached": "Le compte a atteint son plafond d'utilisation dans l'application.",
+        "machine_offline": "L'ordinateur du compte est actuellement hors ligne.",
+        "machine_paused": "L'ordinateur du compte est actuellement en pause.",
+        "account_paused": "Le compte est en pause dans la file.",
+        "no_computer": "L'agent n'a aucun ordinateur connecté.",
+        "not_logged_in": "Le compte n'est pas connecté sur l'ordinateur.",
+        "no_ai_available": "Aucune source d'IA n'est disponible pour cet agent actuellement."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -21694,6 +21795,7 @@
     "filters": "Afficher",
     "filter": {
       "all": "Tout",
+      "settings": "Changements de configuration",
       "problems": "Refusés et en échec",
       "waiting": "En attente",
       "people": "Modifications par des personnes",
@@ -21888,6 +21990,10 @@
       "someone": "quelqu'un",
       "when": "Quand",
       "sent": "Ce qui a été envoyé",
+      "changes": "Ce qui a changé",
+      "before": "Avant",
+      "after": "Après",
+      "emptyValue": "Vide",
       "details": "Détails",
       "hidden": "masqué",
       "sentHint": "Les mots de passe et les clés ne sont jamais conservés ici. Les textes longs sont coupés.",
@@ -22200,6 +22306,19 @@
   "usageViews": {
     "signedOut": "Déconnecté",
     "whose": "De {{name}}",
+    "breakdown": {
+      "title": "Répartition des coûts",
+      "subtitle": "Consommation du mois répartie entre abonnements, dépenses réelles et modèles gratuits",
+      "apiEquivalent": "Coût équivalent API",
+      "apiEquivalentSub": "Référence estimée des abonnements",
+      "apiEquivalentHint": "Valeur de référence de ce que coûterait l'usage des abonnements aux tarifs API. Non facturé séparément.",
+      "subscriptions": "Utilisation des abonnements",
+      "paidActual": "Dépenses réelles payées",
+      "paidSplit": "API propre {{api}} · Crédits/Portefeuille {{credits}}",
+      "platform": "Plateforme {{amount}}",
+      "freeModels": "Modèles gratuits",
+      "freeZeroCost": "Coût {{amount}}"
+    },
     "cache": {
       "title": "Cache des prompts",
       "about": "La part de ce que les agents envoient à leur IA que le fournisseur a gardée des messages précédents. Elle coûte moins et répond plus vite, donc plus c'est haut, mieux c'est.",
@@ -26013,7 +26132,12 @@
     "periodMonthlyTokens": "Tokens mensuels",
     "resetsAt": "Réinitialisation {{when}}",
     "nearLimit": "80% atteint",
+    "thresholdReached": "{{percent}}% atteint",
     "atLimit": "Plafond atteint",
+    "alertsLabel": "Alertes de consommation (%)",
+    "alertsHelp": "Avertit les administrateurs lorsque l'usage dépasse ces pourcentages avant le plafond (jusqu'à 5 valeurs entre 1 et 99)",
+    "alertsPlaceholder": "Ex. : 50, 75, 80, 90",
+    "alertsInvalid": "Indiquez jusqu'à 5 pourcentages entiers entre 1 et 99 (ex. : 50, 75, 90).",
     "workspaceBlockedNote": "Un plafond de l'espace de travail est atteint, bloquant le travail autonome jusqu'à {{when}}",
     "agentsConfigured": "Agents avec plafond",
     "saved": "Plafonds d'utilisation enregistrés.",
@@ -26021,6 +26145,8 @@
     "notice": {
       "workspace": "Plafond d'utilisation de l'espace de travail atteint",
       "agent": "{{name}} a atteint son plafond d'utilisation",
+      "workspaceThreshold": "L'espace de travail a atteint {{percent}}% de son plafond d'utilisation",
+      "agentThreshold": "{{name}} a atteint {{percent}}% de son plafond d'utilisation",
       "resets": "Réinitialisation {{when}}"
     }
   },
@@ -26095,7 +26221,7 @@
         "quality": {
           "name": "Qualité des données",
           "how": "Chaque livraison est vérifiée par rapport à son objectif et à sa preuve. La qualité propre d'une source se mesure à la source.",
-          "facts": "{{incidents}} incidents enregistrés"
+          "facts": "{{incidents}} incidents opérationnels enregistrés"
         },
         "versioning": {
           "name": "Versionnage des données",
@@ -26114,8 +26240,8 @@
         },
         "observability": {
           "name": "Observabilité",
-          "how": "Un travail qui a échoué, calé ou n'a pas pu démarrer ouvre un incident avec la personne responsable.",
-          "facts": "{{incidents}} incidents, {{open}} ouverts"
+          "how": "Un travail qui a échoué, s'est bloqué ou n'a pas pu démarrer ouvre un incident opérationnel auprès de la personne responsable.",
+          "facts": "{{incidents}} incidents opérationnels, {{open}} ouverts"
         },
         "cybersecurity": {
           "name": "Cybersécurité",
@@ -26381,6 +26507,15 @@
         "code_exec": "Commandes et scripts sur un ordinateur.",
         "browser_act": "Clics et saisie sur des sites web.",
         "financial": "Tout ce qui dépense de l'argent."
+      },
+      "codeExecScope": "Ce qui demande une approbation",
+      "codeExecScopes": {
+        "all": "Toute exécution de code",
+        "host_and_risky": "Uniquement les commandes système, de production ou destructives (autoriser les scripts sûrs dans le sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Chaque commande, script ou écriture de fichier sur un ordinateur ouvre une carte d’approbation.",
+        "host_and_risky": "Les scripts locaux dans le dossier de l’agent s’exécutent sans carte. Les commandes administrateur, distantes, externes, système et destructives demandent toujours."
       },
       "tools": "Outils précis",
       "toolsText": "Noms d'outils qui demandent toujours. Un par ligne, jusqu'à {{max}}.",
@@ -29179,6 +29314,7 @@
       "reviewClosed": "Cette revue est déjà close.",
       "reviewUndecided": "Gardez ou retirez chaque accès avant de clore la revue.",
       "cutElsewhere": "Cet accès se modifie sur la page de l’agent.",
+      "denyNotCuttable": "Les restrictions ne peuvent pas être retirées dans une revue. Synchronisez la revue pour les nettoyer.",
       "unanswered": "Répondez à toutes les questions pour enregistrer l’évaluation."
     },
     "neverAsk": {
@@ -29305,29 +29441,81 @@
       "progress": "{{decided}} sur {{items}} décidés, {{cut}} retirés",
       "status": {
         "open": "Ouverte",
-        "done": "Close"
+        "done": "Close",
+        "cancelled": "Annulée"
       },
       "see": "Voir",
       "openNow": "Ouvrir une revue maintenant",
       "reviewTitle": "Revue {{period}}",
       "reviewLead": "Gardez ce dont l’agent a encore besoin. Retirer enlève l’accès tout de suite.",
       "noItems": "Aucun agent n’a d’accès.",
+      "noFilteredItems": "Aucun accès ne correspond à ce filtre.",
       "items": "Accès à revoir",
       "builtin": "Intégré : {{scope}}",
+      "toolScope": "Outil : {{tool}}",
       "cutElsewhere": "Se modifie sur la page de l’agent",
+      "alreadyRevoked": "Déjà révoqué",
       "decision": {
         "keep": "Gardé",
         "cut": "Retiré"
       },
+      "level": {
+        "read": "Lecture",
+        "write": "Écriture",
+        "admin": "Administration",
+        "tool": "Outil"
+      },
+      "scopes": {
+        "all": "Tous les outils de l'espace de travail",
+        "connector_all": "Accès complet à cette connexion",
+        "context_read": "Lire les messages, résumés et le contexte des canaux",
+        "memory_write": "Enregistrer et mettre à jour ses propres notes mémoire",
+        "drive_read": "Lire les fichiers et dossiers dans Drive",
+        "drive_write": "Créer, modifier et organiser des fichiers dans Drive",
+        "issues_read": "Voir les tâches et tickets",
+        "issues_write": "Créer et mettre à jour les tâches et tickets",
+        "calendar_read": "Voir les événements du calendrier et disponibilités",
+        "calendar_write": "Proposer de nouveaux événements dans le calendrier",
+        "skills_read": "Charger et utiliser les skills activées",
+        "wiki_read": "Rechercher et lire les pages du wiki",
+        "wiki_write": "Créer et modifier les pages du wiki",
+        "schedule_write": "Créer des rappels et routines récurrentes",
+        "sandbox_run": "Exécuter du code et des scripts sur l'ordinateur de l'agent",
+        "browser_use": "Naviguer sur des sites dans le navigateur de l'agent",
+        "desktop_use": "Contrôler les applications sur le bureau de l'agent",
+        "setup_write": "Configurer les canaux, agents et invitations de l'espace",
+        "vault_read": "Voir et utiliser les identifiants et clés partagés dans le Coffre",
+        "vault_write": "Enregistrer, modifier et supprimer des contacts et éléments du Coffre",
+        "mail_read": "Lire les e-mails de cette boîte",
+        "mail_write": "Envoyer des e-mails depuis cette boîte",
+        "database_read": "Exécuter des requêtes en lecture seule sur cette base de données",
+        "database_write": "Écrire et modifier des données dans cette base de données"
+      },
       "keep": "Garder",
       "cut": "Retirer",
+      "keepAll": "Tout garder ({{count}})",
+      "cutAll": "Tout couper ({{count}})",
+      "batchDone": "{{count}} accès mis à jour.",
+      "filterAll": "Tous ({{count}})",
+      "filterPending": "En attente ({{count}})",
+      "filterRevoked": "Déjà révoqués ({{count}})",
+      "filterAgentAll": "Tous les agents",
+      "refresh": "Synchroniser les accès",
+      "refreshed": "Synchronisé : {{added}} ajoutés, {{removed}} retirés.",
+      "upToDate": "Déjà à jour.",
+      "cancel": "Annuler la revue",
+      "cancelConfirm": "Confirmer l'annulation",
+      "cancelled": "Revue annulée.",
       "close": "Clore la revue",
       "closed": "Revue close."
     },
     "incidents": {
-      "title": "Registre des incidents",
-      "lead": "Ce qui a mal tourné avec l’IA, pourquoi, ce qui l’a corrigé et ce qui évite que ça recommence.",
-      "empty": "Aucun incident enregistré.",
+      "title": "Registre formel des incidents d'IA",
+      "lead": "Incidents enregistrés pour la gouvernance et l'audit : ce qui a mal tourné avec l'IA, pourquoi, ce qui l'a corrigé et ce qui l'empêche de se reproduire.",
+      "empty": "Aucun incident formel enregistré.",
+      "emptyWithOperational": "Aucun incident formel enregistré. Les incidents opérationnels automatiques figurent ci-dessous.",
+      "formalSummary": "{{formal}} incidents formels d'IA",
+      "formalSummaryOpen": "{{formal}} incidents formels d'IA, {{openFormal}} ouverts",
       "system": "Enregistré par le serveur",
       "links": "{{links}} entrées liées",
       "severity": {
@@ -29355,7 +29543,28 @@
         "fix": "Correction",
         "prevention": "Prévention"
       },
-      "save": "Enregistrer"
+      "save": "Enregistrer",
+      "operational": {
+        "title": "Incidents opérationnels automatiques",
+        "lead": "Échecs ou blocages détectés automatiquement dans les exécutions et routines. Ce sont les incidents opérationnels comptés dans Données.",
+        "empty": "Aucun incident opérationnel détecté.",
+        "recentLabel": "{{days}} derniers jours",
+        "openLabel": "Ouverts",
+        "resolvedAt": "Résolu le {{date}}",
+        "retries": "{{count}} tentatives",
+        "promote": "Enregistrer en gouvernance",
+        "kind": {
+          "failed": "Échec d'exécution",
+          "stalled": "Exécution bloquée",
+          "could_not_start": "Impossible de démarrer",
+          "routine_failed": "Échec de routine"
+        },
+        "status": {
+          "open": "Ouvert",
+          "resolved": "Résolu",
+          "muted": "Mis en sourdine"
+        }
+      }
     }
   },
   "evidence": {
@@ -29433,6 +29642,10 @@
       "noTask": "Sans tâche"
     },
     "agents": "Agents : {{n}}",
+    "handoffs_one": "{{count}} relais",
+    "handoffs_many": "{{count}} relais",
+    "handoffs_other": "{{count}} relais",
+    "handoffFrom": "Relais de {{agent}}",
     "truncated": "Les {{n}} exécutions les plus récentes sont affichées. Choisissez une période plus courte ou un agent pour voir le reste.",
     "emptyTitle": "Aucune exécution sur cette période",
     "empty": "Quand un agent travaille, chaque exécution apparaît ici avec ses tokens.",
