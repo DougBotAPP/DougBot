@@ -55,6 +55,7 @@ const SCREENS: Record<string, string> = {
   welcome: "WindowView.tsx#Welcome",
   prefs: "windows/Prefs.tsx#Prefs",
   notch: "windows/Notch.tsx#Notch",
+  pointer: "windows/Pointer.tsx#Pointer",
 };
 const ROUTER = "WindowView.tsx#WindowView";
 

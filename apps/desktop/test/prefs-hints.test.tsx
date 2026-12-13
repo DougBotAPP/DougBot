@@ -122,6 +122,11 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
             switch: "The request already reaches your phone and the site. This tells you here too.",
             line: null,
           },
+          {
+            title: "Apontar na tela",
+            hint: "Segure ⌥ direita para apontar (cursor verde) · ⌥Space abre o DougBot flutuante.",
+            line: null,
+          },
           { title: "Show in the menu bar", hint: null, switch: null, line: null },
           {
             title: "Keep this Mac available in the background",

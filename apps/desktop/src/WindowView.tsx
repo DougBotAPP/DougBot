@@ -11,6 +11,7 @@ import { FirstRun } from "./windows/FirstRun";
 import { IphoneSetup } from "./windows/IphoneSetup";
 import { Notch } from "./windows/Notch";
 import { Framed, PairOffer, PermissionAskSheet, type PermissionResumed, Prepare } from "./windows/Pair";
+import { Pointer } from "./windows/Pointer";
 import { Popover } from "./windows/Popover";
 import { Prefs } from "./windows/Prefs";
 
@@ -22,6 +23,7 @@ export function WindowView({ name }: { name: WindowName }) {
   if (name === "welcome") return <Welcome />;
   if (name === "prefs") return <Prefs />;
   if (name === "notch") return <Notch />;
+  if (name === "pointer") return <Pointer />;
   return <Popover />;
 }
 

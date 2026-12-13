@@ -199,6 +199,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
+import { screenRefOf } from "@dougbot/client/lib/screen-ref";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { FIRST_SESSION_KEY, sessionRootKey } from "@dougbot/client/lib/session-tabs";
@@ -407,7 +408,7 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
-import { PageBar, PageRefLine } from "@/components/PageBits";
+import { PageBar, PageRefLine, ScreenRefLine } from "@/components/PageBits";
 import { AuthorStatus } from "@/components/Presence";
 import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { ProfileTrigger } from "@/components/ProfileTrigger";
@@ -6260,6 +6261,7 @@ const TimelineRow = memo(function TimelineRow({
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
   const comment = useMemo(() => fileCommentOf(m.meta), [m.meta]);
   const page = useMemo(() => pageRefOf(m.meta), [m]);
+  const screen = useMemo(() => screenRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
   const missionDecision = m.author.type === "agent" && meta.missionDecision ? m : null;
@@ -6585,7 +6587,7 @@ const TimelineRow = memo(function TimelineRow({
         bare={waiting || !bodyShown}
         cardHead={askOnly && bubbled}
         quote={
-          quoted || liveRef || page || (!calm && relay) ? (
+          quoted || liveRef || page || screen || (!calm && relay) ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
               {!calm && relay && <RelayQuote relay={relay} />}
@@ -6594,6 +6596,7 @@ const TimelineRow = memo(function TimelineRow({
                 <FileCommentMark channelId={m.channelId} messageId={m.id} comment={comment} readOnly={readOnly} />
               )}
               {page && <PageRefLine page={page} />}
+              {screen && <ScreenRefLine screen={screen} />}
             </>
           ) : undefined
         }

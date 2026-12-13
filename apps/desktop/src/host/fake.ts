@@ -210,6 +210,19 @@ export function createFakeHost(
   const stateListeners = new Set<(c: RunnerStateChange) => void>();
   const shownListeners = new Set<(n: WindowName) => void>();
   const devListeners = new Set<() => void>();
+  const fakePointerMessages = new Map<
+    string,
+    Array<{
+      id: string;
+      authorType: "person" | "agent" | "system";
+      authorId: string;
+      authorName: string;
+      body: string;
+      createdAt: string;
+      screen?: { app: string; label?: string; text?: string } | null;
+    }>
+  >();
+  let fakePointerShortcuts = true;
   const thisMacListeners = new Set<(id: number, request: ThisMacRequest) => void>();
   const thisMacReplies = new Map<number, (reply: { ok: boolean; data: unknown }) => void>();
   let thisMacAsked = 0;
@@ -825,6 +838,95 @@ export function createFakeHost(
     setSetupState: async (state) => {
       host.mac.setup = state && { ...state, resumed: false };
     },
+    pointerHit: async () => null,
+    pointerHide: async () => {},
+    pointerLocked: async () => {},
+    pointerTargets: async () => ({
+      workspaces: [
+        {
+          server: CLOUD_SERVER,
+          orgId: "o-1",
+          orgName: "Acme",
+          agents: [
+            { id: "a-doug", name: "Doug", handle: "doug", isRightHand: true },
+            { id: "a-junin", name: "Junin", handle: "junin", isRightHand: false },
+            { id: "a-chess", name: "Chess", handle: "chess", isRightHand: false },
+          ],
+        },
+      ],
+      defaultServer: CLOUD_SERVER,
+      defaultOrgId: "o-1",
+      defaultAgentId: "a-doug",
+    }),
+    pointerAsk: async (input) => {
+      const id = `fake-msg-${Date.now()}`;
+      const createdAt = new Date().toISOString();
+      const ch = input.channelId ?? "fake-dm-channel";
+      const list = fakePointerMessages.get(ch) ?? [];
+      list.push({
+        id,
+        authorType: "person",
+        authorId: "me",
+        authorName: "",
+        body: input.text,
+        createdAt,
+        screen: input.screen ? { app: input.screen.app, label: input.screen.label, text: input.screen.text } : null,
+      });
+      fakePointerMessages.set(ch, list);
+      setTimeout(() => {
+        const cur = fakePointerMessages.get(ch) ?? [];
+        const ctx = input.screen ? ` sobre **${input.screen.app}**` : "";
+        cur.push({
+          id: `fake-reply-${Date.now()}`,
+          authorType: "agent",
+          authorId: input.agentId,
+          authorName: "Doug",
+          body: `Entendi sua pergunta${ctx}:\n\n- **Resumo**: pronto para agir sem sair do app\n- Próximo passo: só me dizer se quer que eu execute agora.`,
+          createdAt: new Date().toISOString(),
+          screen: null,
+        });
+        fakePointerMessages.set(ch, cur);
+      }, 650);
+      return {
+        server: input.server,
+        orgId: input.orgId,
+        agentId: input.agentId,
+        channelId: ch,
+        messageId: id,
+        createdAt,
+      };
+    },
+    pointerTranscribe: async (input) => ({
+      text: "Me resume isso e já sugere a resposta",
+      channelId: input.channelId ?? "fake-dm-channel",
+    }),
+    pointerHandoffNotch: async () => ({ handedOff: true }),
+    pointerPasteReply: async () => ({ copied: true, pasted: true }),
+    pointerCreateTask: async (input) => ({
+      id: `fake-issue-${Date.now()}`,
+      number: 42,
+      title: input.title,
+      path: `/org/${input.orgId}/issues/42`,
+    }),
+    pointerPoll: async (_server, _orgId, channelId) => {
+      const msgs = fakePointerMessages.get(channelId) ?? [];
+      const hasReply = msgs.some((m) => m.authorType === "agent");
+      return {
+        messages: [...msgs],
+        working: !hasReply && msgs.length > 0,
+        statusText: !hasReply && msgs.length > 0 ? "Lendo contexto..." : null,
+      };
+    },
+    pointerOpenChat: async () => {},
+    pointerOpen: async () => {
+      host.window = "pointer";
+      for (const l of devListeners) l();
+    },
+    setPointerShortcuts: async (on) => {
+      fakePointerShortcuts = on;
+    },
+    pointerShortcuts: async () => fakePointerShortcuts,
+    onPointerOpen: () => () => {},
     onDev: (cb) => {
       devListeners.add(cb);
       return () => devListeners.delete(cb);
