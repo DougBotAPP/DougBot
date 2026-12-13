@@ -9719,6 +9719,96 @@
   "usageSheet.monthWorth": {
     "value": "This month would cost {{amount}} through the API"
   },
+  "watch.title": {
+    "value": "{{watch}}"
+  },
+  "watch.state.unsupported": {
+    "value": "This iPhone can't pair a watch"
+  },
+  "watch.state.unpaired": {
+    "value": "No watch paired"
+  },
+  "watch.state.noApp": {
+    "value": "DougBot isn't on the watch yet"
+  },
+  "watch.state.away": {
+    "value": "Paired, the app is closed"
+  },
+  "watch.state.connected": {
+    "value": "Connected"
+  },
+  "watch.stateSub.unsupported": {
+    "value": "Use an iPhone that pairs with the watch."
+  },
+  "watch.stateSub.unpaired": {
+    "value": "Pair it in the Watch app on this iPhone."
+  },
+  "watch.stateSub.noApp": {
+    "value": "Open the Watch app on this iPhone, find DougBot and tap Install."
+  },
+  "watch.stateSub.away": {
+    "value": "It gets your agents as soon as you open it on the wrist."
+  },
+  "watch.stateSub.connected": {
+    "value": "Your agents and their conversations are on the wrist."
+  },
+  "watch.syncNow": {
+    "value": "Sync now"
+  },
+  "watch.synced": {
+    "value": "Sent to the watch"
+  },
+  "watch.notSynced": {
+    "value": "The watch didn't get it. Open DougBot on the wrist and try again."
+  },
+  "watch.onWatch": {
+    "value": "On the wrist"
+  },
+  "watch.agent": {
+    "value": "Default agent"
+  },
+  "watch.agentDefault": {
+    "value": "Right hand"
+  },
+  "watch.agentDefaultSub": {
+    "value": "Who leads the workspace that is open"
+  },
+  "watch.approvals": {
+    "value": "Approvals on {{watch}}"
+  },
+  "watch.approvalsSub": {
+    "value": "What an agent asks you to approve shows on the wrist, decided with a tap."
+  },
+  "watch.approvalsFooter": {
+    "value": "Money, sends and deletions still ask for a look on the iPhone when the agent says so."
+  },
+  "watch.tipsTitle": {
+    "value": "Set it up on the watch"
+  },
+  "watch.tips.complication": {
+    "value": "On the watch face"
+  },
+  "watch.tips.complicationSteps": {
+    "value": "Touch and hold the watch face, tap Edit and pick DougBot for a slot. A tap opens your agent."
+  },
+  "watch.tips.smartStack": {
+    "value": "In the Smart Stack"
+  },
+  "watch.tips.smartStackSteps": {
+    "value": "Turn the Digital Crown on the watch face and pin DougBot to see who is working."
+  },
+  "watch.tips.actionButton": {
+    "value": "With the Action Button"
+  },
+  "watch.tips.actionButtonSteps": {
+    "value": "On a watch with the button, open Settings on the wrist, then Action Button, and pick DougBot."
+  },
+  "watch.tips.standalone": {
+    "value": "Without the iPhone nearby"
+  },
+  "watch.tips.standaloneSteps": {
+    "value": "On Wi-Fi or cellular the watch talks with your agents by itself, once the iPhone signed it in."
+  },
   "vidro.place.chats": {
     "value": "Chats"
   },

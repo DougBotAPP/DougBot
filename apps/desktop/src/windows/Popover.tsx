@@ -59,6 +59,8 @@ const POP_WIDTH = 360;
 /** Transparent margin around the card, so its shadow (`.dk-pop`) isn't cut by the window's edge. */
 const POP_PAD = { x: 22, top: 6, bottom: 34 };
 const POP_PADDING = `${POP_PAD.top}px ${POP_PAD.x}px ${POP_PAD.bottom}px`;
+/** After the last folder request is answered, the popover goes once its toast has been read. */
+const ANSWERED_CLOSE_MS = 1400;
 
 export function Popover() {
   const { t, i18n } = useTranslation();
@@ -89,6 +91,19 @@ export function Popover() {
   const runningJobs = useRef(0);
   runningJobs.current = jobs.length;
   const requests = homes.flatMap((h) => h.requests.map((r) => ({ home: h, request: r })));
+  const requestIds = useRef<string[]>([]);
+  requestIds.current = requests.map((r) => r.request.requestId);
+  /**
+   * A request answered here: when it was the last one, nothing is left to do in the popover, so it goes on its own
+   * (after its toast) instead of staying in the screen's corner. A request that arrived meanwhile keeps it open.
+   */
+  const afterAnswer = (answered: string) => {
+    if (requestIds.current.some((id) => id !== answered)) return;
+    window.setTimeout(() => {
+      if (requestIds.current.some((id) => id !== answered)) return;
+      void host.hideWindow("popover").catch(() => {});
+    }, ANSWERED_CLOSE_MS);
+  };
   const incompatible = snap.homes.some(isIncompatible);
   const refused = homes.find(isRefusedHome);
   const outdated = homes.some((h) => h.status?.connection === "outdated");
@@ -287,10 +302,25 @@ export function Popover() {
     const fit = () => {
       void host.resize(POP_WIDTH + POP_PAD.x * 2, el.offsetHeight + POP_PAD.top + POP_PAD.bottom).catch(() => {});
     };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
+    let ro: ResizeObserver | null = null;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        fit();
+        if (!ro) {
+          ro = new ResizeObserver(fit);
+          ro.observe(el);
+        }
+      } else if (ro) {
+        ro.disconnect();
+        ro = null;
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      ro?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [host, confirmQuit]);
 
   // The middle's end out of sight: it fades out at the bottom, so what's below reads as more to scroll to.
@@ -298,12 +328,26 @@ export function Popover() {
   useEffect(() => {
     const end = bodyEnd.current;
     if (!end || typeof IntersectionObserver === "undefined") return;
-    // Crossings queued before the callback runs arrive together, oldest first.
-    const io = new IntersectionObserver((entries) => setMore(entries.at(-1)?.isIntersecting === false), {
-      root: end.parentElement,
-    });
-    io.observe(end);
-    return () => io.disconnect();
+    let io: IntersectionObserver | null = null;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        if (!io) {
+          io = new IntersectionObserver((entries) => setMore(entries.at(-1)?.isIntersecting === false), {
+            root: end.parentElement,
+          });
+          io.observe(end);
+        }
+      } else if (io) {
+        io.disconnect();
+        io = null;
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [works, confirmQuit]);
 
   // "Agora"'s caption past the middle's fold (where it starts plus its height): it then sits on the fold. Measured on
@@ -316,28 +360,48 @@ export function Popover() {
     if (!mark || !body || !(cap instanceof HTMLElement)) return;
     const measure = () =>
       setNowBelow(mark.getBoundingClientRect().top + cap.offsetHeight > body.getBoundingClientRect().bottom + 0.5);
-    measure();
-    body.addEventListener("scroll", measure, { passive: true });
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    ro?.observe(body);
-    const watch = () => {
-      for (const child of body.children) ro?.observe(child);
+    let ro: ResizeObserver | null = null;
+    let mo: MutationObserver | null = null;
+    let attached = false;
+    const attach = () => {
+      if (attached) return;
+      attached = true;
+      measure();
+      body.addEventListener("scroll", measure, { passive: true });
+      ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+      ro?.observe(body);
+      const watch = () => {
+        for (const child of body.children) ro?.observe(child);
+      };
+      watch();
+      mo =
+        typeof MutationObserver === "undefined"
+          ? null
+          : new MutationObserver(() => {
+              watch();
+              measure();
+            });
+      mo?.observe(body, { childList: true });
+      void document.fonts?.ready.then(measure);
     };
-    watch();
-    // A part coming or going (a request, a banner): watched too, and measured again.
-    const mo =
-      typeof MutationObserver === "undefined"
-        ? null
-        : new MutationObserver(() => {
-            watch();
-            measure();
-          });
-    mo?.observe(body, { childList: true });
-    void document.fonts?.ready.then(measure);
-    return () => {
+    const detach = () => {
+      if (!attached) return;
+      attached = false;
       body.removeEventListener("scroll", measure);
       ro?.disconnect();
       mo?.disconnect();
+      ro = null;
+      mo = null;
+    };
+    const sync = () => {
+      if (document.visibilityState === "visible") attach();
+      else detach();
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      detach();
+      document.removeEventListener("visibilitychange", sync);
     };
   }, [works, confirmQuit]);
 
@@ -456,30 +520,34 @@ export function Popover() {
     void host.hideWindow("popover").catch(() => {});
   };
 
+  const keyStateRef = useRef({ confirmQuit: false, pauseMenu: false, openMain, openPrefs, quit, host });
+  keyStateRef.current = { confirmQuit, pauseMenu, openMain, openPrefs, quit, host };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const state = keyStateRef.current;
       if (e.key === "Escape") {
-        if (confirmQuit) setConfirmQuit(false);
-        else if (pauseMenu) setPauseMenu(false);
-        else void host.hideWindow("popover").catch(() => {});
+        if (state.confirmQuit) setConfirmQuit(false);
+        else if (state.pauseMenu) setPauseMenu(false);
+        else void state.host.hideWindow("popover").catch(() => {});
         return;
       }
       if (!e.metaKey && !e.ctrlKey) return;
       const k = e.key.toLowerCase();
       if (k === "o") {
         e.preventDefault();
-        openMain();
+        state.openMain();
       } else if (k === ",") {
         e.preventDefault();
-        openPrefs();
+        state.openPrefs();
       } else if (k === "q") {
         e.preventDefault();
-        quit();
+        state.quit();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   /** Pauses every workspace's agents here, or only `home`'s. */
   const doPause = async (choice: PauseChoice, home?: Home) => {
@@ -846,7 +914,7 @@ export function Popover() {
                 {t("desktop.tray.requests")} <Count n={requests.length} />
               </div>
               {requests.map(({ home, request }) => (
-                <RequestCard key={request.requestId} home={home} request={request} now={now} />
+                <RequestCard key={request.requestId} home={home} request={request} now={now} onAnswered={afterAnswer} />
               ))}
             </section>
           )}
@@ -1164,18 +1232,21 @@ function useComputerUse(homes: Home[]) {
       setLists((prev) => (prev.size === 0 ? prev : new Map()));
       return;
     }
-    const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
-    if (visible()) void refresh();
-    const timer = setInterval(() => {
-      if (visible()) void refresh();
-    }, COMPUTER_USE_POLL_MS);
-    const onVisibility = () => {
-      if (visible()) void refresh();
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        void refresh();
+        if (!timer) timer = setInterval(() => void refresh(), COMPUTER_USE_POLL_MS);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
     };
-    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    sync();
+    document.addEventListener("visibilitychange", sync);
     return () => {
-      clearInterval(timer);
-      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, [key, refresh]);
   useOnShown("popover", () => void refresh());
@@ -1533,7 +1604,17 @@ function AllowedBanner({ home }: { home: Home }) {
 }
 
 /** An agent asks for a folder: Liberar (this agent or all) or Agora não. The click is on the machine. */
-function RequestCard({ home, request, now }: { home: Home; request: ControlAccessRequest; now: number }) {
+function RequestCard({
+  home,
+  request,
+  now,
+  onAnswered,
+}: {
+  home: Home;
+  request: ControlAccessRequest;
+  now: number;
+  onAnswered: (requestId: string) => void;
+}) {
   const { t } = useTranslation();
   const store = useStore();
   const toast = useToast();
@@ -1553,6 +1634,7 @@ function RequestCard({ home, request, now }: { home: Home; request: ControlAcces
             : t("desktop.tray.allowedOne", { folder, agent: agent.name }),
         decision === "denied" ? "close" : "check",
       );
+      onAnswered(request.requestId);
     } catch {
       toast(t("desktop.common.error"), "alert");
       setBusy(false);

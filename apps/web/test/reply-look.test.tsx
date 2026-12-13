@@ -171,6 +171,7 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     const dots = document.querySelectorAll<HTMLElement>(".calm-typing");
     expect(dots).toHaveLength(1);
     const pill = dots[0] as HTMLElement;
+    expect(pill.querySelector(".ac-visually-hidden")?.getAttribute("role")).toBe("status");
     expect(pill.querySelectorAll(".calm-typing__dots > span")).toHaveLength(3);
     expect(pill.querySelector('[role="status"]')?.textContent).toBe("Filmes de referência");
     // What it is on (ADR 0121 addendum 2026-12-11): the task, its clock, #97 and Parar.
@@ -220,5 +221,52 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     const { row } = await open(true);
     expect(row("moved")).not.toBeNull();
     expect(row("moved").querySelector(".ac-msg__text")).toBeNull();
+  });
+
+  async function openAutoMoved(showActivity: boolean, silent: boolean) {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = showActivity;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(
+      reply("auto-live", 1, {
+        body: "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.",
+        meta: {
+          bodyCode: "work_auto_moved",
+          bodyParams: { minutes: "10" },
+          longWork: { id: "w-auto", auto: true, ...(silent ? { silent: true } : {}) },
+        },
+        longWork: work({ id: "w-auto", anchorMessageId: "auto-live", how: "auto", status: "live", state: "working" }),
+      }),
+    );
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    return (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement | null;
+  }
+
+  // Calm chat draws no auto-moved anchor at all, mute or not (ADR 0121 addendum 2026-12-11): the dots say it works.
+  test("live auto-moved work when mute hides row while keeping dots", async () => {
+    const row = await openAutoMoved(false, false);
+    expect(row("auto-live")).toBeNull();
+    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+  });
+
+  test("live auto-moved work when silent hides row while keeping dots", async () => {
+    const row = await openAutoMoved(false, true);
+    expect(row("auto-live")).toBeNull();
+    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+  });
+
+  test("technical view keeps status line for both mute and silent live auto-moved work", async () => {
+    const rowMute = await openAutoMoved(true, false);
+    expect(rowMute("auto-live")).not.toBeNull();
+    expect(rowMute("auto-live")?.querySelector(".ac-msg__text .md")).toBeNull();
+    expect(rowMute("auto-live")?.querySelector(".work-chat-line--working")).not.toBeNull();
+    cleanup();
+
+    const rowSilent = await openAutoMoved(true, true);
+    expect(rowSilent("auto-live")).not.toBeNull();
+    expect(rowSilent("auto-live")?.querySelector(".ac-msg__text .md")).toBeNull();
+    expect(rowSilent("auto-live")?.querySelector(".work-chat-line--working")).not.toBeNull();
   });
 });

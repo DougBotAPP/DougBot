@@ -57,10 +57,12 @@ Text
 Components
 23. On phones, a card's lone primary button is full width (at least 90% of the card).
 24. Bulk actions (Aprovar tudo, Agora não para todos) are compact and aligned, never tall floating buttons.
+24a. A button always shows its plate: an event pill's action ("Trocar" under "Respondi com…") is the secondary button's glass, never bare bold words. `apps/web/test/vidro-rules.test.ts` holds it.
 25. Cards inside a message share one width and stand apart from the row's hover in both themes. A group of one shows the item itself, not "Used 1 tool".
 26. A link that only shows one dialog opens it in place. It never navigates away.
 27. Calendar events follow Google Calendar's look, with no curved accent border.
 28. A long-running screen always has a way out (stop or back). A failure says what happened and offers a retry.
+28a. A state that stops the agents (an account that signed out) carries its fix where it shows, in one click: "Reconectar" on the account's row opens the provider's sign-in from the click itself, never a fold, a menu and a step first. `apps/web/test/ai-accounts.test.tsx` holds it.
 29. Motion is smooth. Nothing pops in, not a new card, not an opened thread.
 29b. A list never removes a row above what the person reads while it glides. A conversation's mounted window only grows
     as rows arrive at its end (the reply, the agent's quick line, a notice) and gives the extra rows back at rest, 350 ms
@@ -199,7 +201,9 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
 73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
 74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
-    under it, one card for a message's generations. `apps/web/test/media-studio.test.tsx` and
+    under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
+    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
+    `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
     `apps/mobile/test/features/gen-card.test.ts` hold it.
 75. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
     match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow

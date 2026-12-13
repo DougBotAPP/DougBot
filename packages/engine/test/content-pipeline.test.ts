@@ -769,14 +769,19 @@ describe("7. every format, and blocks that aren't content", () => {
     const ideasPlan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, ideas.id);
     expect(ideasPlan).toMatchObject({ applicable: true, contentKind: "ideas", stage: "ideation" });
     expect(ideasPlan.recommendation.action).toBe("batch_schedule_cards");
-    const draftChannel = await createChannel(t.db, t.owner.id, t.org.id, { name: "cafe-aurora-email" });
-    const draft = await showBlock(t, t.org.id, s.team.writer.id, draftChannel.id, "E-mail de dezembro", [
-      { type: "channel_draft", channel: "email", subject: "Novidades", text: "Olá, segue a programação." },
+    const draftChannel = await createChannel(t.db, t.owner.id, t.org.id, { name: "cafe-aurora-linkedin" });
+    const draft = await showBlock(t, t.org.id, s.team.writer.id, draftChannel.id, "Post de dezembro", [
+      { type: "channel_draft", channel: "linkedin", text: "Olá, segue a programação." },
     ]);
     const draftPlan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, draft.id);
     expect(draftPlan).toMatchObject({ applicable: true, contentKind: "channel_draft" });
     expect(draftPlan.cardPreview.caption).toBe("Olá, segue a programação.");
     expect(["create_card_only", "handoff_and_card"]).toContain(draftPlan.recommendation.action);
+    const reply = await showBlock(t, t.org.id, s.team.writer.id, draftChannel.id, "Responder a imobiliária", [
+      { type: "channel_draft", channel: "email", subject: "Re: visita", text: "Podemos visitar amanhã?" },
+    ]);
+    const replyPlan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, reply.id);
+    expect(replyPlan).toMatchObject({ applicable: false, steps: [], recommendation: { action: "none" } });
 
     const before = s.jev.calls.length;
     const calc = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Margem do café", [

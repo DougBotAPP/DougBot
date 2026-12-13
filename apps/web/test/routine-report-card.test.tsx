@@ -109,7 +109,8 @@ describe("a routine's report in parts", () => {
     expect(tiles.map((t) => t.getAttribute("data-tone"))).toEqual(["bad", null, null, "good"]);
     // The scoreboard before the headline and the lists.
     const order = [...card().children].map((el) => el.className);
-    expect(order.indexOf("rrc__metrics")).toBeLessThan(order.indexOf("rrc__headline"));
+    expect(order.indexOf("rrc__board")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("rrc__board")).toBeLessThan(order.indexOf("rrc__headline"));
     expect(order.indexOf("rrc__headline")).toBeLessThan(order.indexOf("rrc__parts"));
   });
 
@@ -127,6 +128,43 @@ describe("a routine's report in parts", () => {
     expect(card().classList.contains("rrc--quiet")).toBe(true);
     expect(card().querySelector(".rrc__headline")?.textContent).toBe("Nada novo desde ontem.");
     expect(card().querySelector(".rrc__parts")).toBeNull();
+    expect(card().querySelector(".rrc__link")?.textContent).toContain("Ver rotina");
+  });
+
+  test("reports expand independently, with long values and no controls for an unavailable routine", async () => {
+    const long = "Conciliação".repeat(16);
+    await open((id) =>
+      [id, "unavailable"].map((routineId, index) =>
+        agentMessage(
+          `delivery-${index}`,
+          {
+            routine: { id: routineId, name: long, runId: `run-${index}` },
+            routineReport: {
+              ...REPORT,
+              metrics: [{ label: long, value: "R$ 128.329.987.104,68", note: long }],
+              blocked: long,
+            },
+          },
+          `Texto da entrega ${index}`,
+        ),
+      ),
+    );
+    const cards = [...document.querySelectorAll(".rrc")];
+    expect(cards).toHaveLength(2);
+    expect(cards[1]?.querySelector(".rrc__acts .ac-btn, .rrc__link")).toBeNull();
+    const [first, second] = screen().getAllByRole("button", { name: /Ver relatório completo/ });
+    if (!first || !second) throw Error("Missing report control");
+    await act(async () => fireEvent.click(first));
+    expect(first.getAttribute("aria-expanded")).toBe("true");
+    expect(second.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(first.getAttribute("aria-controls") ?? "")?.textContent).toContain(
+      "Texto da entrega 0",
+    );
+    await act(async () => fireEvent.click(second));
+    expect(second.getAttribute("aria-controls")).not.toBe(first.getAttribute("aria-controls"));
+    await act(async () => fireEvent.click(first));
+    expect(screen().queryByText("Texto da entrega 0")).toBeNull();
+    expect(screen().getByText("Texto da entrega 1")).toBeTruthy();
   });
 
   test("a report that woke the agent shows the same card in place of the notice's line", async () => {

@@ -856,14 +856,28 @@ export const IMAGE_TOOL = "image_generation";
 
 /** Ours (ADR 0197): images made onto a canvas, as `agent.tool` names its call (a computer brain's through the bridge). */
 export const GENERATE_IMAGE_TOOL = "generate_image";
-const GENERATE_IMAGE_NAMES = new Set([GENERATE_IMAGE_TOOL, `mcp__agentes__${GENERATE_IMAGE_TOOL}`]);
 
 /**
- * It is making a picture now (its own image tool's step, `agent.step`, or our `generate_image` while it runs,
- * `agent.tool`): the conversation shows where the picture will be until its reply, with the picture, takes its place.
+ * A tool that makes or changes a picture: ours (`generate_image`, `mcp__agentes__generate_image` through the bridge)
+ * and a connected app's (Zim Studio's `zim_studio_gerar_imagem`, `editar_imagem`, another's `…_generate_image`).
  */
-export const makingImage = (run: Pick<LiveRun, "step"> & Partial<Pick<LiveRun, "tool">>) =>
-  run.step?.tool === IMAGE_TOOL || GENERATE_IMAGE_NAMES.has(run.tool ?? "");
+export const isImageTool = (tool: string | null | undefined) =>
+  Boolean(tool) && /(?:^|_)(?:generate|edit|create)_image$|(?:^|_)(?:gerar|editar)_imagem$/.test(tool ?? "");
+
+/**
+ * It is making a picture (docs/adr/doug-0011-media-generation.md, addendum 2026-12-10): the conversation shows where
+ * the picture will be until its reply, with the picture, takes its place. Now: its own image tool's step
+ * (`agent.step`) or an image tool while it runs (`agent.tool`), whatever it writes beside it. From its start: the
+ * message asked for a picture (`imageAsked`), or it called an image tool already and checks on it, until it writes
+ * words of its own (a question back, its reply).
+ */
+export const makingImage = (
+  run: Pick<LiveRun, "step"> & Partial<Pick<LiveRun, "tool" | "imageAsked" | "work" | "draft">>,
+) => {
+  if (run.step?.tool === IMAGE_TOOL || isImageTool(run.tool)) return true;
+  if (run.draft?.text.trim()) return false;
+  return Boolean(run.imageAsked) || Boolean(run.work?.some((w) => w.kind === "call" && isImageTool(w.tool)));
+};
 
 /** A step running this long is no quick read: its card stays. */
 const LONG_STEP_MS = 4000;

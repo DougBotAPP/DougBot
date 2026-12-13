@@ -26,10 +26,14 @@ import {
   postPersonMessage,
   proposeFromItem,
   recordContextUse,
+  reflectThread,
   retrieveForRun,
   SKILL_MIN_SPREAD,
+  setAgentPaused,
   setSkillLocked,
   setSkillSettings,
+  setUsageCaps,
+  setWorkspacePause,
   shareAcrossAgents,
   type ToolContext,
   type ToolSource,
@@ -1714,5 +1718,90 @@ describe("quiet learning (ADR 0120 addendum)", () => {
       (await listAgentMemoryRows(f.db, userId, f.org.id, f.agent.id)).items.map((i) => i.kind).sort();
     expect(await seen(f.owner.id)).toEqual(["fact", "lesson"]);
     expect(await seen(bia.id)).toEqual(["fact"]);
+  });
+
+  test("guardrails pause and stops: unattended usage caps block background learn and reflect", async () => {
+    let modelCalls = 0;
+    f = await baseSetup({
+      contextTools: true,
+      reply: () => {
+        modelCalls++;
+        return { chunks: ['{"items":[],"skill_fixes":[],"summary":"","entities":[]}'] };
+      },
+    });
+    const root = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Vamos documentar o processo de deploy.",
+    });
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: root.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+      body: "Certo, vou registrar os passos.",
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: root.id,
+        triggerMessageId: root.id,
+        trigger: "mention",
+        hop: 1,
+        status: "done",
+      })
+      .returning();
+    if (!run) throw new Error("missing run");
+
+    // 1. pause.autonomy blocks both learnRun and reflectThread without calling the model.
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { autonomy: true });
+    expect((await learnRun(f.context, { orgId: f.org.id, runId: run.id })).skipped).toBe("paused");
+    expect((await reflectThread(f.context, { orgId: f.org.id, threadRootId: root.id })).skipped).toBe("paused");
+    expect(modelCalls).toBe(0);
+
+    // 2. pause.agentIds blocks learnRun and single-agent reflectThread.
+    await setWorkspacePause(f.db, f.owner.id, f.org.id, { autonomy: false });
+    await setAgentPaused(f.db, f.owner.id, f.org.id, f.agent.id, { paused: true });
+    expect((await learnRun(f.context, { orgId: f.org.id, runId: run.id })).skipped).toBe("paused");
+    expect((await reflectThread(f.context, { orgId: f.org.id, threadRootId: root.id })).skipped).toBe("paused");
+    expect(modelCalls).toBe(0);
+
+    // 3. Unpaused, with a reached workspace cap and stops: "unattended":
+    //    background learnRun & reflectThread pass personWaiting: false and skip cleanly with "budget",
+    //    while interactive gateway.complete (default personWaiting: true) is still allowed.
+    await setAgentPaused(f.db, f.owner.id, f.org.id, f.agent.id, { paused: false });
+    await setUsageCaps(f.db, f.owner.id, f.org.id, {
+      stops: "unattended",
+      workspace: { dailyTokens: 100 },
+    });
+    await f.db.insert(schema.usageRecords).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      kind: "agent",
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requestedModel: "claude-sonnet-5-5",
+      inputTokens: 120,
+      outputTokens: 30,
+      costNanoUsd: 1000,
+    });
+    expect((await learnRun(f.context, { orgId: f.org.id, runId: run.id })).skipped).toBe("budget");
+    expect((await reflectThread(f.context, { orgId: f.org.id, threadRootId: root.id })).skipped).toBe("budget");
+    expect(modelCalls).toBe(0);
+
+    const interactive = await f.gateway.complete({
+      orgId: f.org.id,
+      kind: "router",
+      model: "claude-sonnet-5-5",
+      system: "test",
+      messages: [{ role: "user", content: "oi" }],
+      maxTokens: 64,
+    });
+    expect(interactive.text).toBeTruthy();
+    expect(modelCalls).toBe(1);
   });
 });

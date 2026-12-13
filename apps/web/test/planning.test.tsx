@@ -337,6 +337,33 @@ describe("Issues (board and list)", () => {
     expect(created.artifacts).toHaveLength(1);
   });
 
+  test("Nova tarefa: o card entra no quadro antes de a lista voltar", async () => {
+    const api = createFakeApi(seedState());
+    const list = api.issues.list;
+    let hold = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    api.issues.list = async (orgId, filters) => {
+      if (hold) await gate;
+      return list(orgId, filters);
+    };
+    await renderApp(`/org/${ORG_ID}/issues`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: "Nova tarefa" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova tarefa" });
+    await type(within(dialog).getByLabelText("Título"), "Exportar agenda em PDF");
+    // The board's next read waits: what shows the new card is the answer to the create, not the list.
+    hold = true;
+    await click(within(dialog).getByRole("button", { name: "Criar tarefa" }));
+    await settle(3);
+    expect(cardTitles(column("A fazer"))).toContain("Exportar agenda em PDF");
+    release();
+    await settle(6);
+    expect(cardTitles(column("A fazer"))).toContain("Exportar agenda em PDF");
+  });
+
   test("Nova tarefa with an agent that can't start: created, why it didn't start, and Pedir de novo starts it", async () => {
     const state = seedState();
     const api = createFakeApi(state);

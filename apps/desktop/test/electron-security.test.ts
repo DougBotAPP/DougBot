@@ -5,27 +5,36 @@ import { cookieFor, isLoopbackHost } from "../electron/main/cookies";
 import { hasControl } from "../electron/main/ids";
 import { answerFor, dispatch, installIpc, onlyOf, registeredCommands } from "../electron/main/ipc";
 import {
+  answerBody,
+  currentWorking,
   decideBody,
   firstTime,
   fromPage,
   grew,
   holdsNote,
   openUrl as islandOpenUrl,
+  markRead,
   pick,
   READ_EVENT,
   replyBody,
   resetIsland,
+  setWorkingFromPage,
   stillUnread,
+  WORKING_EVENT,
+  workingFromPage,
 } from "../electron/main/island";
 import {
   type Caller,
   checked,
   downloadTarget,
   filesGate,
+  framePlays,
   MAX_WAITING,
   noticeFits,
   openOutside,
+  opensAsDownload,
   outsideOrDrop,
+  PDF_VIEWER_ID,
   quarantineValue,
   replyTo,
   resetMainWindow,
@@ -312,6 +321,8 @@ describe("what an app window may ask a server with the window's session", () => 
       ["POST", `${base}/channels/c1/messages`],
       ["GET", `${base}/approvals/a1`],
       ["POST", `${base}/approvals/decide`],
+      ["POST", `${base}/questions/q1/answer`],
+      ["POST", `${base}/runs/r1/cancel`],
       ["PATCH", `${base}/devices/phones/p1`],
       ["POST", `${base}/devices/phones/p1/stop`],
       ["POST", `${base}/machines/device/ABCD1234/confirm`],
@@ -328,6 +339,8 @@ describe("what an app window may ask a server with the window's session", () => 
       ["GET", `/api/app/organizations/${org}%2f/members`],
       ["POST", `${base}/channels/c1/messages/extra`],
       ["POST", `${base}/channels/..%2f/messages`],
+      ["POST", `${base}/questions/..%2f/answer`],
+      ["POST", `${base}/runs/..%2f/cancel`],
       ["POST", `${base}/machines/device/ab/confirm`],
       ["GET", "/api/admin"],
       ["GET", `/api/app/organizations/${"x".repeat(600)}/members`],
@@ -366,6 +379,25 @@ describe("the main window's navigation: where a link goes", () => {
     for (const url of ["blob:https://app.example/abc", "data:text/html,<p>x</p>", "about:blank"]) {
       expect(go(url)).toBe("stay");
     }
+  });
+
+  test("a new window for one of the server's files downloads it; its pages, the GitHub manifest and other sites don't", () => {
+    const at = (url: string) => opensAsDownload(new URL(url), site);
+    expect(at("https://app.example/api/app/orgs/o/artifacts/a/file")).toBe(true);
+    expect(at("https://app.example/api/app/github-app/manifest/start?state=s")).toBe(false);
+    expect(at("https://app.example/org/x/drive")).toBe(false);
+    expect(at("https://other.example/api/app/x")).toBe(false);
+    expect(at("http://app.example/api/app/x")).toBe(false);
+    expect(at("blob:https://app.example/abc")).toBe(false);
+  });
+
+  test("a frame inside the page plays only YouTube's player and the PDF viewer's pages, never as the window's page", () => {
+    expect(framePlays("https://www.youtube-nocookie.com/embed/abc")).toBe(true);
+    expect(framePlays("https://www.youtube-nocookie.com/watch?v=abc")).toBe(false);
+    expect(framePlays(`chrome-extension://${PDF_VIEWER_ID}/0b7c9f2e-1d1a-4c5e-9d55-2f1f3c1a7b10`)).toBe(true);
+    expect(framePlays("chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh/index.html")).toBe(false);
+    expect(framePlays(`https://${PDF_VIEWER_ID}/x`)).toBe(false);
+    expect(go(`chrome-extension://${PDF_VIEWER_ID}/x`)).toBe("drop");
   });
 
   test("the bot check's frame stays in the window, on its own host and default port, and nothing else of that host", () => {
@@ -643,6 +675,8 @@ describe("the bridge: who may call it, and what it relays", () => {
         signIn: async () => void calls.push("signIn"),
         notify: () => calls.push("notify"),
         island: () => calls.push("island"),
+        islandRead: () => calls.push("islandRead"),
+        islandWorking: () => calls.push("islandWorking"),
         servers: () => calls.push("servers"),
         workspaces: async () => ({ servers: [] }),
         coverNote: () => calls.push("coverNote"),
@@ -794,6 +828,102 @@ describe("the bridge: who may call it, and what it relays", () => {
     const none = env({ relay: () => false });
     await expect(thisMac(caller(), { kind: "status" }, none.env)).rejects.toBe("this computer didn't answer");
   });
+
+  test("islandRead and islandWorking requests validate ids, workspace links, appearance size, and agent count", () => {
+    const ORG = "0b7a1c9e-0000-4000-8000-000000000001";
+    const ID = "0b7a1c9e-0000-4000-8000-000000000101";
+    expect(checked({ kind: "islandRead", orgId: ORG, id: ID })).toEqual({ kind: "islandRead", orgId: ORG, id: ID });
+    expect(() => checked({ kind: "islandRead", orgId: ORG, id: "../x" })).toThrow("bad notification");
+
+    const ok = checked({
+      kind: "islandWorking",
+      orgId: ORG,
+      agents: Array.from({ length: 5 }, (_, i) => ({
+        runId: `run-${i}`,
+        agentId: `ag-${i}`,
+        name: `Agent ${i}`,
+        task: "  Checking deployment  ",
+        link: `/org/${ORG}/c/c1`,
+        appearance: { color: "green" },
+      })),
+    }) as { kind: string; agents: Array<{ runId: string; task: string }> };
+    expect(ok.kind).toBe("islandWorking");
+    expect(ok.agents).toHaveLength(3);
+    expect(ok.agents[0]?.task).toBe("Checking deployment");
+
+    expect(() =>
+      checked({
+        kind: "islandWorking",
+        orgId: ORG,
+        agents: [{ runId: "r1", agentId: "a1", name: "Ada", task: "x", link: "/org/other-org/c/c1" }],
+      }),
+    ).toThrow("bad working");
+    expect(() =>
+      checked({
+        kind: "islandWorking",
+        orgId: ORG,
+        agents: [{ runId: "r1", agentId: "a1", name: "Ada", task: "x\u0007", link: `/org/${ORG}/c/c1` }],
+      }),
+    ).toThrow("bad working");
+    expect(() =>
+      checked({
+        kind: "islandWorking",
+        orgId: ORG,
+        agents: [
+          {
+            runId: "r1",
+            agentId: "a1",
+            name: "Ada",
+            task: "ok",
+            link: `/org/${ORG}/c/c1`,
+            appearance: { blob: "x".repeat(1100) },
+          },
+        ],
+      }),
+    ).toThrow("bad working");
+
+    const okAgents = checked({
+      kind: "islandAgents",
+      orgId: ORG,
+      agents: Array.from({ length: 30 }, (_, i) => ({
+        agentId: `ag-${i}`,
+        name: `Bot ${i}`,
+        link: `/org/${ORG}/dm/agent/ag-${i}`,
+        appearance: { color: "green" },
+      })),
+    }) as { kind: string; agents: Array<{ agentId: string; name: string }> };
+    expect(okAgents.kind).toBe("islandAgents");
+    expect(okAgents.agents).toHaveLength(24);
+
+    expect(() =>
+      checked({
+        kind: "islandAgents",
+        orgId: ORG,
+        agents: [{ agentId: "ag1", name: "Doug", link: "/org/other-org/dm/agent/ag1" }],
+      }),
+    ).toThrow("bad agents");
+    expect(() =>
+      checked({
+        kind: "islandAgents",
+        orgId: ORG,
+        agents: [{ agentId: "../bad", name: "Doug", link: `/org/${ORG}/dm/agent/ag1` }],
+      }),
+    ).toThrow("bad agents");
+    expect(() =>
+      checked({
+        kind: "islandAgents",
+        orgId: ORG,
+        agents: [
+          {
+            agentId: "ag1",
+            name: "Doug",
+            link: `/org/${ORG}/dm/agent/ag1`,
+            appearance: { blob: "x".repeat(1100) },
+          },
+        ],
+      }),
+    ).toThrow("bad agents");
+  });
 });
 
 describe("the right-click menu the page asks for is small, plain and one level deep", () => {
@@ -936,6 +1066,50 @@ describe("the island: an approval is decided only as routine, a reply is a plain
     expect(stillUnread({ items: [] }, id)).toBe(false);
     // An answer that isn't the list says nothing.
     expect(stillUnread({ error: "x" }, id)).toBe(true);
+  });
+
+  test("question choices, live working agents across servers, and immediate markRead", () => {
+    resetIsland();
+    expect(APP_EVENTS).toContain(WORKING_EVENT);
+    expect(JSON.parse(answerBody("  Publicar agora  ", true))).toEqual({ choice: "Publicar agora" });
+    expect(JSON.parse(answerBody("  Revisar primeiro  ", false))).toEqual({ text: "Revisar primeiro" });
+    expect(() => answerBody("   ", false)).toThrow("bad_answer");
+    expect(() => answerBody("a".repeat(4001), false)).toThrow("bad_answer");
+
+    const qNote = {
+      id: "0b7a1c9e-0000-4000-8000-000000000202",
+      kind: "agent_question",
+      actors: [{ type: "agent", id: AGENT }],
+      source: { questionId: CH, channelId: CH },
+      latest: { text: "Qual ambiente?", suggestions: ["Produção", "Produção", "Staging"] },
+      readAt: null,
+      doneAt: null,
+      updatedAt: "2026-12-10T10:00:00Z",
+    };
+    const picked = pick({ items: [qNote] }, "https://app.example", ORG, "Acme", 1);
+    expect(picked?.question).toEqual({ id: CH, suggestions: ["Produção", "Staging"] });
+
+    const parsed = workingFromPage("https://cloud.example", {
+      orgId: ORG,
+      agents: [
+        {
+          runId: "r1",
+          agentId: "ag1",
+          name: "Ada",
+          task: "Deploy",
+          link: `/org/${ORG}/c/${CH}`,
+          appearance: { color: "green" },
+        },
+        { runId: "r2", agentId: "ag1", name: "Ada dup", task: "Dup", link: `/org/${ORG}/c/${CH}` },
+      ],
+    });
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]?.agent).toEqual({ id: "ag1", name: "Ada", look: { color: "green" } });
+
+    setWorkingFromPage("https://cloud.example", parsed);
+    expect(currentWorking()).toHaveLength(1);
+    markRead(qNote.id);
+    expect(holdsNote()).toBe(false);
   });
 });
 

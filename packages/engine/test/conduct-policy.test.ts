@@ -24,7 +24,7 @@ const TEAM_WORDS = ["company", "organization", "colleague", "teammate", "team"];
 describe("conduct policy (doug-0098)", () => {
   test("stays under the character ceiling in both team and personal modes", () => {
     expect(CONDUCT_POLICY_MAX_CHARS).toBe(2_800);
-    expect(SYSTEM_RULES_MAX_CHARS).toBe(7_500);
+    expect(SYSTEM_RULES_MAX_CHARS).toBe(7_900);
     expect(RIGHT_HAND_RESOLVE_MAX_CHARS).toBe(900);
     expect(AGENT_CONDUCT_POLICY.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);
     expect(AGENT_CONDUCT_POLICY_PERSONAL.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);

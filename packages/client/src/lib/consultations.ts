@@ -1,7 +1,6 @@
 import { withoutRelayLine } from "@dougbot/ui/agent-talk";
 import type { TFunction } from "i18next";
 import type { ConsultationStatus, MessageConsultation } from "../api/types";
-import { plainLine } from "./markdown";
 import { formatLineTime } from "./work";
 
 export { CONSULT_SUBJECT_CHARS, consultSubject, withoutRelayLine } from "@dougbot/ui/agent-talk";
@@ -52,5 +51,4 @@ export function forPeople<C extends { question: string }, M extends { body: stri
   };
 }
 
-/** One line of an answer for the folded card: no Markdown marks, spaces collapsed. */
-export const previewOf = (text: string) => plainLine(withoutRelayLine(text));
+export { previewOf } from "./markdown";

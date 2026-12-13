@@ -480,7 +480,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
           full: {
             type: "boolean",
             description:
-              "The whole page even when you read it before: a second read of the same page otherwise sends only what changed.",
+              "The whole page, even when you read it before (a second read of the same page otherwise sends only what changed), and all of it even with `find`.",
           },
         },
         additionalProperties: false,
@@ -502,7 +502,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         const read = screenPageText(look.look.url, `${look.look.title ?? ""}\n${look.look.snapshot}`);
         const hidden = hiddenResult([read.report]);
         const question = typeof input.find === "string" ? input.find.trim() : "";
-        if (question && deps.judge) {
+        // Asked for the whole page, it gets the whole page: a `find` beside it only narrowed it to the wrong lines.
+        if (question && deps.judge && input.full !== true) {
           const found = await findInPage({
             judge,
             orgId: ctx.orgId,

@@ -3960,6 +3960,44 @@
     "seeAll": "Alles ansehen",
     "monthWorth": "Diesen Monat würde es über die API {{amount}} kosten"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Dieses iPhone kann keine Uhr koppeln",
+      "unpaired": "Keine Uhr gekoppelt",
+      "noApp": "DougBot ist noch nicht auf der Uhr",
+      "away": "Gekoppelt, die App ist geschlossen",
+      "connected": "Verbunden"
+    },
+    "stateSub": {
+      "unsupported": "Nutze ein iPhone, das sich mit der Uhr koppeln lässt.",
+      "unpaired": "Kopple sie in der Watch-App auf diesem iPhone.",
+      "noApp": "Öffne die Watch-App auf diesem iPhone, such DougBot und tippe auf Installieren.",
+      "away": "Sie bekommt deine Agenten, sobald du die App am Handgelenk öffnest.",
+      "connected": "Deine Agenten und ihre Unterhaltungen sind am Handgelenk."
+    },
+    "syncNow": "Jetzt synchronisieren",
+    "synced": "An die Uhr gesendet",
+    "notSynced": "Die Uhr hat es nicht bekommen. Öffne DougBot am Handgelenk und versuch es noch einmal.",
+    "onWatch": "Am Handgelenk",
+    "agent": "Standard-Agent",
+    "agentDefault": "Rechte Hand",
+    "agentDefaultSub": "Wer den offenen Workspace leitet",
+    "approvals": "Freigaben auf der {{watch}}",
+    "approvalsSub": "Was ein Agent dich freigeben lässt, erscheint am Handgelenk und ist mit einem Tippen entschieden.",
+    "approvalsFooter": "Geld, Sendungen und Löschungen brauchen weiter einen Blick aufs iPhone, wenn der Agent das sagt.",
+    "tipsTitle": "Auf der Uhr einrichten",
+    "tips": {
+      "complication": "Auf dem Zifferblatt",
+      "complicationSteps": "Halte das Zifferblatt gedrückt, tippe auf Bearbeiten und wähle DougBot für einen Platz. Ein Tippen öffnet deinen Agenten.",
+      "smartStack": "Im Smart Stack",
+      "smartStackSteps": "Dreh die Digital Crown auf dem Zifferblatt und hefte DougBot an, um zu sehen, wer gerade arbeitet.",
+      "actionButton": "Mit der Aktionstaste",
+      "actionButtonSteps": "Auf einer Uhr mit dieser Taste öffne die Einstellungen am Handgelenk, dann Aktionstaste, und wähle DougBot.",
+      "standalone": "Ohne iPhone in der Nähe",
+      "standaloneSteps": "Über WLAN oder Mobilfunk spricht die Uhr selbst mit deinen Agenten, sobald das iPhone sie angemeldet hat."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

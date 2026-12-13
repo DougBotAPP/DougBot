@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { coverOf, MoreInMarketplace } from "@/components/marketplace/PublicCard";
 import { categoryName, useMarketplaceError, useMarketplaceWords } from "@/components/marketplace/words";
-import { LandingBar, LandingFoot } from "./CompaniesLanding";
+import { LandingBar, LandingFoot } from "./SharedItemFrame";
 import "./shared-item.css";
 
 /** Instructions longer than this open folded, "Ler mais" showing the rest. */

@@ -64,7 +64,7 @@ describe("the list", () => {
       "Desenvolvedor",
     ]);
     // Senhas e acessos (the Vault) is a tab of Apps conectados (docs/adr/doug-0055-redesign-vidro.md).
-    expect(tabs()).toEqual(["Apps conectados", "Apps de IA", "Senhas e acessos"]);
+    expect(tabs()).toEqual(["Apps conectados", "Apps de IA", "Senhas e acessos", "MCPs das CLIs"]);
   });
 
   test("the tile grid is gone from Geral", async () => {

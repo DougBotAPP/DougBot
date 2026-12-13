@@ -53,13 +53,13 @@ import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveR
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
 import { readableBody, voiceOf } from "./message-preview";
-import { quietNoticeSql } from "./notices";
+import { isAutoMovedWork, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can } from "./organizations";
 import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
 import { takeOpenedSession } from "./person-browser/sessions";
 import { afterReplyAnswered } from "./questions";
-import { isQuickAck } from "./quick-ack";
+import { asksForImage, isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
 import {
   type Arrival,
@@ -82,6 +82,7 @@ import {
   runErrorDetail,
   usageWaitSql,
 } from "./runs";
+import { cleanScreenRef, type ScreenRefInput } from "./screen-ref";
 import { accountInUse, closedRefusal } from "./standing";
 import { afterSteered } from "./steering";
 import {
@@ -770,7 +771,8 @@ export async function insertMessageWithRuns(
     isMediaAfterReply(input.meta) ||
     isQuickAck(input.meta) ||
     isLearnedLine(input.meta) ||
-    isMemoryReviewLine(input.meta);
+    isMemoryReviewLine(input.meta) ||
+    isAutoMovedWork(input.meta);
   if (body.length > MAX_MESSAGE_LENGTH)
     throw new ValidationError(`Message is longer than ${MAX_MESSAGE_LENGTH} characters`, "message.too_long", {
       length: body.length,
@@ -1564,6 +1566,11 @@ export async function postPersonMessage(
      */
     page?: PageRefInput | null;
     /**
+     * An element or region pointed at on the person's screen from the desktop floating overlay:
+     * checked and cut by `cleanScreenRef`, stored as `meta.screen`.
+     */
+    screen?: ScreenRefInput | null;
+    /**
      * Typed in the DougBot panel of the person's own Chrome (docs/adr/doug-0079-person-browser.md, addendum
      * 2026-12-07): stored as `meta.fromBrowser`, read by the agent as "do this turn's web work in their browser".
      */
@@ -1631,6 +1638,7 @@ export async function postPersonMessage(
   }
   const comment = input.comment && liveRef ? OPEN_COMMENT : null;
   const page = input.page ? cleanPageRef(input.page) : null;
+  const screen = input.screen ? cleanScreenRef(input.screen) : null;
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
   const qa = fromBrowser && input.qa === true;
@@ -1665,12 +1673,13 @@ export async function postPersonMessage(
       : null;
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
-    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page || fromBrowser
+    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page || screen || fromBrowser
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
           ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
+          ...(screen ? { screen } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(tabLink ? { tabLink } : {}),
           ...(panelSession ? { panelSession: true } : {}),
@@ -1790,7 +1799,9 @@ export async function postPersonMessage(
       strategy: channel.kind === "dm" && message.mentionedAgentIds.length === 0 ? "dm" : "mention",
     });
   }
-  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214).
+  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214). A message that
+  // asks for a picture says so now: its wait shows as the run starts (`asksForImage`).
+  const image = runs.length > 0 && asksForImage(message.body);
   for (const run of runs) {
     await publishChannelEvent(deps.pubsub, {
       type: "agent.thinking",
@@ -1798,6 +1809,7 @@ export async function postPersonMessage(
       threadId: run.replyInThread ? message.id : message.threadId,
       agentId: run.agentId,
       runId: run.id,
+      ...(image ? { image: true as const } : {}),
     });
   }
   return view;
@@ -2244,6 +2256,7 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
         isNull(messages.deletedAt),
         // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
         sql`${messages.meta}->>'mediaAfter' is null`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
       ),
     )
@@ -2257,6 +2270,7 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
         inArray(messages.threadId, ids),
         isNull(messages.deletedAt),
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))

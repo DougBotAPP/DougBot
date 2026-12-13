@@ -1644,6 +1644,7 @@
       "identityUnknown": "account niet herkend",
       "rename": "Hernoemen",
       "signInAgain": "Opnieuw inloggen",
+      "reconnect": "Opnieuw verbinden",
       "newKey": "Sleutel vervangen",
       "recheck": "Opnieuw controleren",
       "rechecked": "{{label}} wordt opnieuw gecontroleerd.",
@@ -4559,7 +4560,11 @@
       "license": "Vrije software onder de <license>GNU Affero General Public License v3</license>, zonder garantie.",
       "source": "Broncode",
       "copyright": "Copyright © 2026 Codari Global, LLC en bijdragers",
-      "firecrawlLocal": "Native webextractie via <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Native webextractie via <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Updategeschiedenis",
+      "historyShowAll": "Alle updates tonen ({{count}})",
+      "historyShowLess": "Minder tonen",
+      "historyOpenPanel": "Nieuws openen"
     },
     "title": "Instellingen",
     "account": {
@@ -6846,6 +6851,14 @@
         "eyebrow": "Opensource · Gratis zelf hosten",
         "title": "Je rechterhand, met een heel AI-team.",
         "lead": "Doug is je CEO. Hij runt de operatie en leidt een team van specialisten, van management tot bureau. Installeer het gratis op je eigen server, of laat ons team het in je bedrijf implementeren.",
+        "hello": "Hoi, ik ben Doug.",
+        "talk": "Praat met Doug",
+        "ask": "Waar beginnen we?",
+        "campaign": "Campagne maken",
+        "agenda": "Mijn dag",
+        "customer": "Klant antwoorden",
+        "brief": "Vandaag zijn er drie leveringen. Twee liggen bij de klant en voor de derde ontbreekt het logo.",
+        "suggestion": "Mijn voorstel voor WhatsApp:",
         "join": "Implementeren in mijn bedrijf",
         "compare": "Bekijk hoe het werkt",
         "install": "Gratis installeren",
@@ -6915,31 +6928,32 @@
       },
       "manifesto": "Jij praat met Doug. Hij verdeelt het werk, houdt het team scherp en roept je alleen voor wat telt.",
       "compare": {
-        "eyebrow": "Het verschil",
-        "title": "Een gehuurde bot, of een eigen team?",
-        "lead": "Grok Bot en anderen verhuren catalogusbots in hun cloud. DougBot wordt ingericht voor jouw bedrijf.",
+        "eyebrow": "AI-governance",
+        "title": "Een persoonlijke assistent of een team voor je bedrijf?",
+        "lead": "In DougBot werken mensen en AI-agenten in dezelfde groepen. Rosa maakt het ontwerp, je team kijkt het na en jij keurt het meteen goed in de chat.",
         "them": "Grok Bot",
-        "themNote": "en andere cloudbots",
+        "themNote": "Persoonlijk",
+        "usNote": "Zakelijk",
         "rows": {
-          "where": {
-            "label": "Waar het draait",
-            "them": "In hun cloud",
-            "us": "Op een server die alleen van jou is"
+          "hosting": {
+            "label": "Server en data",
+            "them": "Je bot en gesprekken staan in de cloud van het platform.",
+            "us": "Je beheert DougBot en je gegevens op je eigen server."
           },
-          "talk": {
-            "label": "Waar je praat",
-            "them": "Slack, Teams en hun apps",
-            "us": "App, telefoon en WhatsApp"
+          "models": {
+            "label": "AI-modellen",
+            "them": "De modellen die het platform aanbiedt.",
+            "us": "Je kiest per agent het model en de aanbieder."
           },
-          "setup": {
-            "label": "Wie het inricht",
-            "them": "Jij, uit een catalogus",
-            "us": "Ons team, voor jouw bedrijf"
+          "security": {
+            "label": "Beveiliging",
+            "them": "Je geeft toegang tot je accounts.",
+            "us": "Je bepaalt per agent wie of wat hij kan bereiken en wanneer een mens moet goedkeuren."
           },
-          "price": {
-            "label": "Hoe je betaalt",
-            "them": "Een maandabonnement",
-            "us": "Een implementatie met support"
+          "audit": {
+            "label": "Controle",
+            "them": "De acties van de bot in het chatverloop.",
+            "us": "Je exporteert ondertekende bewijsstukken voor audits volgens ISO/IEC 42001 en 27001."
           }
         }
       },
@@ -8548,7 +8562,18 @@
       "responsible": "Verantwoordelijk: {{names}}",
       "lodi": "volgt alles met je",
       "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Sleep op een agent zodat de agenten van deze sector aan hem rapporteren"
+      "dragSector": "Sleep op een agent zodat de agenten van deze sector aan hem rapporteren",
+      "layoutLabel": "Indeling van organogram",
+      "layoutGrid": "Raster",
+      "layoutHorizontal": "Horizontaal",
+      "collapseAll": "Alles samenvouwen",
+      "expandAll": "Alles uitvouwen",
+      "collapseBranch": "Team van {{name}} samenvouwen",
+      "expandBranch": "Team van {{name}} uitvouwen",
+      "zoomLabel": "Zoom van organogram",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "zoomReset": "Zoom terugzetten naar 100%"
     },
     "map": {
       "lead": "Wie voor de agenten zorgt, in welke kanalen ze zitten, wat elk zelfstandig doet en wat op een persoon wacht. Stippellijnen zijn agenten die elkaar de afgelopen dag om hulp vroegen.",
@@ -8569,7 +8594,21 @@
       "emptyViewer": "Wie de agents beheert, voegt ze toe aan kanalen, en de kaart verschijnt hier.",
       "others": "Andere kanalen",
       "band": "Supervisors",
-      "reportsTo": "Rapporteert aan {{name}}"
+      "reportsTo": "Rapporteert aan {{name}}",
+      "controlsLabel": "Kaartfilters en verbindingen",
+      "search": "Zoek agent of groep",
+      "sectorLabel": "Filter op afdeling",
+      "allSectors": "Alle afdelingen",
+      "collapseAll": "Groepen inklappen",
+      "expandAll": "Groepen uitklappen",
+      "collapseGroup": "{{name}} inklappen",
+      "expandGroup": "{{name}} uitklappen",
+      "filteredEmpty": "Geen agent past bij dit filter.",
+      "layer": {
+        "owner": "Verantwoordelijken",
+        "line": "Supervisors",
+        "ask": "Overdrachten"
+      }
     },
     "sectors": {
       "lead": "Elke afdeling heeft een hoofd, een vervanger, haar agenten en hun kanalen en routines.",
@@ -9346,6 +9385,21 @@
       "asked": "Wacht tot {{names}} het verbindt",
       "expired": "Wacht niet meer op {{name}}",
       "connector": "Koppeling"
+    },
+    "sign_document": {
+      "title": "{{name}} ondertekenen",
+      "sign": "Ondertekenen",
+      "decline": "Niet ondertekenen",
+      "waitingFor": "Wacht tot {{name}} ondertekent",
+      "signed": "Ondertekend",
+      "open": "Openen",
+      "declined": "Niet ondertekend: {{name}}",
+      "expired": "Wacht niet meer op een handtekening voor {{name}}",
+      "hint": "Teken je handtekening in het witte vak.",
+      "pad": "Handtekeningvak",
+      "placeholder": "Hier tekenen",
+      "clear": "Wissen",
+      "send": "Ondertekenen en versturen"
     },
     "invite": {
       "title_one": "{{count}} persoon uitnodigen",
@@ -10817,7 +10871,79 @@
     "contextMax": "Maximumvenster",
     "contextLimitValue": "Limiet {{k}}k",
     "noComputerShort": "Geen computer verbonden",
-    "openCockpit": "Controlepaneel openen"
+    "openCockpit": "Controlepaneel openen",
+    "aiSources": {
+      "title": "Toegestane AI-bronnen",
+      "subtitle": "Bepaal welke AI-bronnen deze werkruimte mag gebruiken en blokkeer betaalde API-kosten.",
+      "blockPaidApis": "Betaalde API's blokkeren (alleen abonnementen en gratis modellen)",
+      "blockPaidApisText": "Blokkeert aanroepen en fallbacks naar betaalde API-sleutels en reserve-AI op credits. Gekoppelde abonnementen en gratis of lokale modellen blijven toegestaan.",
+      "allowSubscriptions": "Gekoppelde abonnementen toestaan",
+      "allowSubscriptionsText": "Abonnementsaccounts ingelogd op computers (Claude, Codex, Gemini, OpenCode, enz.).",
+      "allowFreeModels": "Gratis modellen toestaan",
+      "allowFreeModelsText": "Gratis modellen (OpenCode Free, :free-modellen en kosteloze lokale endpoints).",
+      "saved": "AI-bronnenbeleid opgeslagen"
+    },
+    "simulator": {
+      "title": "Reservewachtrij simuleren",
+      "subtitle": "Bekijk welk account, model en fallback nu zou draaien — zonder tokens te verbruiken.",
+      "agentLabel": "Agentkeuze",
+      "contextLabel": "Contextkeuze",
+      "contextChat": "Directe chat",
+      "contextRoutine": "Routine / schema",
+      "contextHandoff": "Bot→Bot-overdracht",
+      "run": "Simuleren (0 tokens)",
+      "running": "Simuleren…",
+      "outcomeReady": "Klaar op hoofdaccount",
+      "outcomeStandIn": "Reserve zou overnemen",
+      "outcomeWaiting": "Wachtend",
+      "outcomeBlocked": "Geblokkeerd",
+      "sourceSubscription": "Abonnement",
+      "sourceFreeModel": "Gratis model",
+      "sourcePaidApi": "Betaalde API",
+      "sourceHouseAi": "Reserve-AI",
+      "sourceNone": "Geen AI",
+      "resultAccount": "Account / sleutel",
+      "resultProvider": "Aanbieder",
+      "resultModel": "Modelnaam",
+      "resultEffort": "Inspanning",
+      "resultComputer": "Apparaat",
+      "stepsTitle": "Beoordeelde volgorde",
+      "stepsEmpty": "Geen posities beoordeeld.",
+      "usageCeiling": "{{used}}% gebruikt · plafond {{ceiling}}%",
+      "usageOnly": "{{used}}% gebruikt",
+      "status": {
+        "selected": "Geselecteerd",
+        "skipped_ceiling": "Overgeslagen (plafond)",
+        "skipped_limited": "Overgeslagen (limiet)",
+        "skipped_paused": "Overgeslagen (gepauzeerd)",
+        "skipped_offline": "Overgeslagen (offline)",
+        "skipped_blocked_paid_api": "Geblokkeerd (betaalde API)",
+        "skipped_policy": "Overgeslagen (regel)",
+        "available_backup": "Reserve klaar"
+      },
+      "reasons": {
+        "primary_ready": "Het hoofdaccount is gezond en zou direct antwoorden.",
+        "primary_free_model": "Het ingestelde gratis model is klaar en zou direct antwoorden.",
+        "primary_paid_api": "De ingestelde betaalde API-sleutel is klaar en zou direct antwoorden.",
+        "stand_in_account": "Het hoofdaccount kon niet draaien, het volgende account in de rij neemt over.",
+        "stand_in_api": "Geen abonnement beschikbaar, de API-fallback neemt over.",
+        "stand_in_house_ai": "Geen account of sleutel beschikbaar, de reserve-AI neemt over.",
+        "paid_api_blocked": "Geblokkeerd door werkruimtebeleid: betaalde API's zijn geblokkeerd.",
+        "subscriptions_disabled": "Geblokkeerd door werkruimtebeleid: abonnementen zijn uitgeschakeld.",
+        "free_models_disabled": "Geblokkeerd door werkruimtebeleid: gratis modellen zijn uitgeschakeld.",
+        "guardrail_paused": "Geblokkeerd door een actieve pauze van de werkruimte of agent.",
+        "guardrail_autonomy_paused": "Geblokkeerd: autonoom werk is gepauzeerd in de werkruimteregels.",
+        "no_api_key": "Geen geldige API-sleutel gevonden voor het gekozen model.",
+        "plan_limit": "Alle geschikte accounts hebben hun abonnementslimiet bereikt.",
+        "ceiling_reached": "Het account heeft zijn gebruiks-plafond in de app bereikt.",
+        "machine_offline": "De computer van het account is momenteel offline.",
+        "machine_paused": "De computer van het account is momenteel gepauzeerd.",
+        "account_paused": "Het account is gepauzeerd in de wachtrij.",
+        "no_computer": "De agent heeft geen gekoppelde computer.",
+        "not_logged_in": "Het account is niet ingelogd op de computer.",
+        "no_ai_available": "Er is nu geen AI-bron beschikbaar voor deze agent."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -14277,10 +14403,17 @@
     "statusLabel": "Tonen",
     "status": {
       "all": "Alle",
+      "attention": "Aandacht nodig",
       "active": "Actief",
       "paused": "Gepauzeerd",
       "event": "Bij gebeurtenissen"
     },
+    "moreRows": "Nog {{count}} tonen",
+    "openHistory": "Uitvoeringen van {{name}} bekijken",
+    "attentionShort": "Aandacht nodig",
+    "lastReport": "Laatste antwoord bekijken",
+    "backToLatest": "Terug naar de laatste uitvoering",
+    "replayHint": "Sleep of gebruik de pijltjestoetsen om eerdere uitvoeringen te bekijken.",
     "kindLabel": "Soort",
     "kind": {
       "all": "Alle",
@@ -15086,6 +15219,7 @@
       "minutely_other": "Elke {{count}} minuten",
       "hourly_one": "Elk uur",
       "hourly_other": "Elke {{count}} uur",
+      "hourStep": "{{interval}}, vanaf {{time}}",
       "daily_one": "Elke dag",
       "daily_other": "Elke {{count}} dagen",
       "businessDays": "Maandag tot en met vrijdag",
@@ -19528,6 +19662,11 @@
       "badTimeline": "Die tijdlijn van de montage is niet geldig.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
+    "signature": {
+      "badDrawing": "Die handtekening kon niet worden gelezen. Teken hem opnieuw.",
+      "fileGone": "Dat bestand is er niet meer.",
+      "fileUnreadable": "De handtekening kon niet in dat bestand worden gezet."
+    },
     "role": {
       "nameRequired": "Een rol heeft een naam nodig.",
       "nameLong": "Maximaal {{max}} tekens.",
@@ -21157,12 +21296,14 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app"
+    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app",
+    "whatsappTip": "Verstuurd door {{person}} via WhatsApp"
   },
   "audit": {
     "filters": "Toon",
     "filter": {
       "all": "Alle",
+      "settings": "Instellingswijzigingen",
       "problems": "Geweigerd en mislukt",
       "waiting": "Wachtend",
       "people": "Wijzigingen door mensen",
@@ -21357,6 +21498,10 @@
       "someone": "iemand",
       "when": "Wanneer",
       "sent": "Wat er verstuurd is",
+      "changes": "Wat er is veranderd",
+      "before": "Vooraf",
+      "after": "Nadien",
+      "emptyValue": "Leeg",
       "details": "Details",
       "hidden": "verborgen",
       "sentHint": "Wachtwoorden en sleutels worden hier nooit bewaard. Lange teksten worden ingekort.",
@@ -21665,6 +21810,19 @@
   "usageViews": {
     "signedOut": "Uitgelogd",
     "whose": "Van {{name}}",
+    "breakdown": {
+      "title": "Kostenoverzicht",
+      "subtitle": "Maandelijks verbruik opgesplitst in abonnementen, werkelijke uitgaven en gratis modellen",
+      "apiEquivalent": "API-equivalente kosten",
+      "apiEquivalentSub": "Geschatte referentiewaarde van abonnementen",
+      "apiEquivalentHint": "Referentiewaarde van wat abonnementsverbruik tegen API-tarieven zou kosten. Wordt niet apart gefactureerd.",
+      "subscriptions": "Abonnementsverbruik",
+      "paidActual": "Werkelijk betaalde kosten",
+      "paidSplit": "Eigen API {{api}} · Tegoed/Wallet {{credits}}",
+      "platform": "Platformkosten {{amount}}",
+      "freeModels": "Gratis modellen",
+      "freeZeroCost": "Kosten {{amount}}"
+    },
     "cache": {
       "title": "Promptcache",
       "about": "Het deel van wat agents naar hun AI sturen dat de aanbieder van eerdere berichten bewaarde. Het kost minder en antwoordt sneller, dus hoe hoger, hoe beter.",
@@ -25412,7 +25570,12 @@
     "periodMonthlyTokens": "Tokens per maand",
     "resetsAt": "Reset {{when}}",
     "nearLimit": "80% bereikt",
+    "thresholdReached": "{{percent}}% bereikt",
     "atLimit": "Limiet bereikt",
+    "alertsLabel": "Verbruiksmeldingen (%)",
+    "alertsHelp": "Waarschuwt beheerders wanneer het verbruik deze percentages vóór de limiet passeert (max. 5 waarden tussen 1 en 99)",
+    "alertsPlaceholder": "Bijv. 50, 75, 80, 90",
+    "alertsInvalid": "Voer maximaal 5 gehele percentages tussen 1 en 99 in (bijv. 50, 75, 90).",
     "workspaceBlockedNote": "Een werkruimtelimiet is bereikt, autonoom werk is geblokkeerd tot {{when}}",
     "agentsConfigured": "Agenten met limieten",
     "saved": "Gebruikslimieten opgeslagen.",
@@ -25420,6 +25583,8 @@
     "notice": {
       "workspace": "Gebruikslimiet van werkruimte bereikt",
       "agent": "{{name}} heeft zijn gebruikslimiet bereikt",
+      "workspaceThreshold": "Workspace heeft {{percent}}% van de verbruikslimiet bereikt",
+      "agentThreshold": "{{name}} heeft {{percent}}% van de verbruikslimiet bereikt",
       "resets": "Reset {{when}}"
     }
   },
@@ -25494,7 +25659,7 @@
         "quality": {
           "name": "Datakwaliteit",
           "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
-          "facts": "{{incidents}} incidenten vastgelegd"
+          "facts": "{{incidents}} operationele incidenten geregistreerd"
         },
         "versioning": {
           "name": "Dataversiebeheer",
@@ -25513,8 +25678,8 @@
         },
         "observability": {
           "name": "Waarneembaarheid",
-          "how": "Werk dat mislukte, vastliep of niet kon starten opent een incident met de verantwoordelijke persoon.",
-          "facts": "{{incidents}} incidenten, {{open}} open"
+          "how": "Werk dat mislukte, vastliep of niet kon starten opent een operationeel incident bij de verantwoordelijke persoon.",
+          "facts": "{{incidents}} operationele incidenten, {{open}} open"
         },
         "cybersecurity": {
           "name": "Cyberveiligheid",
@@ -25780,6 +25945,15 @@
         "code_exec": "Opdrachten en scripts op een computer.",
         "browser_act": "Klikken en typen op websites.",
         "financial": "Alles wat geld uitgeeft."
+      },
+      "codeExecScope": "Wat om goedkeuring vraagt",
+      "codeExecScopes": {
+        "all": "Elke code-uitvoering",
+        "host_and_risky": "Alleen systeem-, productie- of destructieve opdrachten (veilige sandboxscripts toestaan)"
+      },
+      "codeExecScopeText": {
+        "all": "Elke opdracht, elk script of elke schrijfactie op een computer opent een goedkeuringskaart.",
+        "host_and_risky": "Lokale scripts in de map van de agent draaien zonder kaart. Beheer-, externe, systeem- en destructieve opdrachten vragen nog steeds om goedkeuring."
       },
       "tools": "Specifieke tools",
       "toolsText": "Namen van tools die altijd vragen. Eén per regel, tot {{max}}.",
@@ -27094,6 +27268,7 @@
         "creatingChannel": "Een kanaal gemaakt",
         "offeringConnectAi": "Aangeboden een AI te koppelen",
         "offeringConnectApp": "Aangeboden een app te koppelen",
+        "askingSignature": "Vroeg om een handtekening",
         "offeringSkill": "Aangeboden een skill te installeren",
         "updatingSkills": "Skills bijgewerkt",
         "creatingSkill": "Skill gemaakt",
@@ -27239,6 +27414,7 @@
       "creatingChannel": "een kanaal aan het maken",
       "offeringConnectAi": "een AI klaar aan het zetten om te koppelen",
       "offeringConnectApp": "een app klaar aan het zetten om te koppelen",
+      "askingSignature": "vraagt om een handtekening",
       "offeringSkill": "een skill klaarzetten om te installeren",
       "updatingSkills": "skills bijwerken",
       "creatingSkill": "skill maken",
@@ -27486,6 +27662,7 @@
       "redacted": "[verwijderd: leek op inloggegevens of een sleutel]",
       "action_connect_ai": "AI koppelen",
       "action_connect_app": "{{name}} koppelen",
+      "action_sign_document": "{{name}} ondertekenen",
       "action_add_mcp": "Een MCP-server toevoegen",
       "action_invite_people": "Mensen uitnodigen",
       "action_install_skill": "Een skill installeren",
@@ -28165,6 +28342,47 @@
       "numberedList": "Genummerde lijst",
       "quote": "Citaat",
       "linkText": "tekst"
+    },
+    "slash": {
+      "skillsList": "Vaardigheden van agent",
+      "new": "Een nieuwe, lege sessie openen",
+      "compact": "Gesprekscontext nu comprimeren",
+      "autocompact": "Automatisch comprimeren of limiet wisselen",
+      "context": "Huidig contextvenster bekijken",
+      "skill": "Actieve vaardigheid van agent aanroepen",
+      "reload-skills": "Vaardigheden uit werkruimte en pc vernieuwen",
+      "fast": "Snelle modus wisselen indien ondersteund",
+      "model": "Agentmodel wisselen of kiezen",
+      "effort": "Redeneerinspanning aanpassen",
+      "mcp": "Verbonden MCPs en integraties tonen",
+      "watch": "Controles, ronda en actieve routines beheren",
+      "clear": "Een nieuwe gespreksessie starten",
+      "side": "Een zijvraag stellen in een thread",
+      "usage": "Abonnementsvensters en verbruik bekijken",
+      "cost": "Tokens en kosten van dit gesprek bekijken",
+      "goal": "Huidige doelstelling maken of beheren",
+      "bug": "Bugrapport en feedback openen",
+      "toast": {
+        "compact": {
+          "scheduled": "Comprimeren gepland voor de volgende beurt.",
+          "summarized": "Gesprek gecomprimeerd tot een samenvatting.",
+          "nothing_to_compact": "Nog niet genoeg berichten om samen te vatten.",
+          "unavailable": "Comprimeren is hier nog niet beschikbaar."
+        },
+        "autoCompactOn": "Automatisch comprimeren ingeschakeld.",
+        "autoCompactOff": "Automatisch comprimeren uitgeschakeld.",
+        "skillsReloaded": "Vaardigheden vernieuwd.",
+        "fastOn": "Snelle modus ingeschakeld.",
+        "fastOff": "Snelle modus uitgeschakeld.",
+        "fastSavedNotApplied": "Snelle modus opgeslagen. Nog niet ondersteund door het actieve model.",
+        "watchRonda": "Ronda bijgewerkt naar {{schedule}}.",
+        "modelUpdated": "Model ingesteld op {{model}}.",
+        "effortUpdated": "Inspanning ingesteld op {{effort}}.",
+        "cleared": "Nieuwe sessie gestart.",
+        "sideNeedText": "Typ je vraag achter /side.",
+        "contextPercent": "Contextbezetting: {{percent}}%",
+        "bugWebOnly": "Open DougBot op het web om het bugrapport te gebruiken."
+      }
     }
   },
   "houseAi": {
@@ -28523,6 +28741,7 @@
       "reviewClosed": "Deze controle is al afgesloten.",
       "reviewUndecided": "Houd of trek elke toegang in voordat je de controle afsluit.",
       "cutElsewhere": "Deze toegang pas je aan op de pagina van de agent.",
+      "denyNotCuttable": "Beperkingen kunnen niet worden ingetrokken in een beoordeling. Synchroniseer de beoordeling om ze op te schonen.",
       "unanswered": "Beantwoord alle vragen om de beoordeling op te slaan."
     },
     "neverAsk": {
@@ -28649,29 +28868,81 @@
       "progress": "{{decided}} van {{items}} beslist, {{cut}} ingetrokken",
       "status": {
         "open": "Open",
-        "done": "Afgesloten"
+        "done": "Afgesloten",
+        "cancelled": "Geannuleerd"
       },
       "see": "Bekijken",
       "openNow": "Nu een controle openen",
       "reviewTitle": "Controle {{period}}",
       "reviewLead": "Houd wat de agent nog nodig heeft. Intrekken haalt de toegang meteen weg.",
       "noItems": "Geen enkele agent heeft toegang.",
+      "noFilteredItems": "Geen toegangsrechten komen overeen met dit filter.",
       "items": "Te controleren toegang",
       "builtin": "Ingebouwd: {{scope}}",
+      "toolScope": "Hulpmiddel: {{tool}}",
       "cutElsewhere": "Aanpassen op de pagina van de agent",
+      "alreadyRevoked": "Al ingetrokken",
       "decision": {
         "keep": "Gehouden",
         "cut": "Ingetrokken"
       },
+      "level": {
+        "read": "Lezen",
+        "write": "Schrijven",
+        "admin": "Beheer",
+        "tool": "Hulpmiddel"
+      },
+      "scopes": {
+        "all": "Alle hulpmiddelen van de werkruimte",
+        "connector_all": "Volledige toegang tot deze verbinding",
+        "context_read": "Berichten, samenvattingen en context in kanalen lezen",
+        "memory_write": "Eigen geheugennotities opslaan en bijwerken",
+        "drive_read": "Bestanden en mappen in Drive lezen",
+        "drive_write": "Bestanden in Drive maken, bewerken en ordenen",
+        "issues_read": "Taken en meldingen bekijken",
+        "issues_write": "Taken en meldingen aanmaken en bijwerken",
+        "calendar_read": "Agenda-afspraken en beschikbaarheid bekijken",
+        "calendar_write": "Nieuwe agenda-afspraken voorstellen",
+        "skills_read": "Ingeschakelde skills laden en gebruiken",
+        "wiki_read": "Wiki-pagina's zoeken en lezen",
+        "wiki_write": "Wiki-pagina's maken en bewerken",
+        "schedule_write": "Herinneringen en terugkerende routines maken",
+        "sandbox_run": "Code en scripts uitvoeren op de computer van de agent",
+        "browser_use": "Websites openen in de browser van de agent",
+        "desktop_use": "Apps bedienen op het bureaublad van de agent",
+        "setup_write": "Kanalen, agenten en uitnodigingen van de werkruimte instellen",
+        "vault_read": "Gedeelde inloggegevens en sleutels in de Kluis bekijken en gebruiken",
+        "vault_write": "Contacten en items in de Kluis opslaan, bijwerken en verwijderen",
+        "mail_read": "E-mails in deze mailbox lezen",
+        "mail_write": "E-mails versturen vanuit deze mailbox",
+        "database_read": "Alleen-lezen query's uitvoeren op deze database",
+        "database_write": "Gegevens schrijven en wijzigen in deze database"
+      },
       "keep": "Houden",
       "cut": "Intrekken",
+      "keepAll": "Alles behouden ({{count}})",
+      "cutAll": "Alles intrekken ({{count}})",
+      "batchDone": "{{count}} toegangsrechten bijgewerkt.",
+      "filterAll": "Alle ({{count}})",
+      "filterPending": "Openstaand ({{count}})",
+      "filterRevoked": "Al ingetrokken ({{count}})",
+      "filterAgentAll": "Alle agenten",
+      "refresh": "Synchroniseren met huidige toegang",
+      "refreshed": "Gesynchroniseerd: {{added}} toegevoegd, {{removed}} verwijderd.",
+      "upToDate": "Al bijgewerkt.",
+      "cancel": "Beoordeling annuleren",
+      "cancelConfirm": "Annulering bevestigen",
+      "cancelled": "Beoordeling geannuleerd.",
       "close": "Controle afsluiten",
       "closed": "Controle afgesloten."
     },
     "incidents": {
-      "title": "Incidentenregister",
-      "lead": "Wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
-      "empty": "Geen incidenten vastgelegd.",
+      "title": "Formeel AI-incidentenregister",
+      "lead": "Incidenten geregistreerd voor governance en audit: wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
+      "empty": "Geen formele incidenten geregistreerd.",
+      "emptyWithOperational": "Geen formele incidenten geregistreerd. Automatische operationele incidenten staan hieronder.",
+      "formalSummary": "{{formal}} formele AI-incidenten",
+      "formalSummaryOpen": "{{formal}} formele AI-incidenten, {{openFormal}} open",
       "system": "Vastgelegd door de server",
       "links": "{{links}} gekoppelde vermeldingen",
       "severity": {
@@ -28699,7 +28970,28 @@
         "fix": "Oplossing",
         "prevention": "Preventie"
       },
-      "save": "Opslaan"
+      "save": "Opslaan",
+      "operational": {
+        "title": "Automatische operationele incidenten",
+        "lead": "Fouten of vastlopers die automatisch zijn gedetecteerd in uitvoeringen en routines. Dit zijn de operationele incidenten die bij Gegevens worden geteld.",
+        "empty": "Geen operationele incidenten gedetecteerd.",
+        "recentLabel": "Laatste {{days}} dagen",
+        "openLabel": "Nu open",
+        "resolvedAt": "Opgelost op {{date}}",
+        "retries": "{{count}} pogingen",
+        "promote": "Registreren in governance",
+        "kind": {
+          "failed": "Uitvoering mislukt",
+          "stalled": "Uitvoering vastgelopen",
+          "could_not_start": "Kon niet starten",
+          "routine_failed": "Routine mislukt"
+        },
+        "status": {
+          "open": "Openstaand",
+          "resolved": "Opgelost",
+          "muted": "Gedempt"
+        }
+      }
     }
   },
   "evidence": {
@@ -28740,6 +29032,87 @@
     "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
     "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
   },
+  "slashCard": {
+    "common": {
+      "noAgent": "Selecteer of noem eerst een agent.",
+      "on": "ingeschakeld",
+      "off": "uitgeschakeld"
+    },
+    "context": {
+      "title": "Sessiecontext",
+      "empty": "Nog geen contextgegevens beschikbaar.",
+      "occupancy": "{{used}} van {{window}} tokens ({{percent}}%)",
+      "activeSession": "Actieve sessie ({{provider}})",
+      "pausedBrake": "Automatisch comprimeren gepauzeerd na herhaalde controles.",
+      "messageCount": "Berichten in sessie: {{count}}",
+      "autoCompactState": "Automatisch comprimeren {{state}}",
+      "pending": "Comprimeren in wachtrij",
+      "compactNow": "Nu comprimeren",
+      "turnOffAuto": "Automatisch pauzeren",
+      "turnOnAuto": "Automatisch hervatten",
+      "windowAuto": "Automatisch"
+    },
+    "mcp": {
+      "title": "Verbonden MCPs en tools",
+      "empty": "Geen koppelingen of MCP-servers gevonden.",
+      "reconnect": "Opnieuw inloggen nodig",
+      "active": "Verbonden",
+      "refresh": "Servers controleren",
+      "manage": "Beheren in Instellingen"
+    },
+    "watch": {
+      "title": "Controles en routines",
+      "ronda": "Rondaschema:",
+      "schedule": {
+        "off": "Uit",
+        "daily": "Dagelijks",
+        "three_daily": "3x per dag",
+        "hourly": "Elk uur"
+      },
+      "emptyRoutines": "Geen routines ingesteld voor deze agent.",
+      "active": "Actief",
+      "paused": "Gepauzeerd",
+      "pause": "Pauzeren",
+      "resume": "Hervatten",
+      "openRoutines": "Routines openen"
+    },
+    "usage": {
+      "title": "Verbruik en abonnementslimieten",
+      "monthTotal": "Maandtotaal agent: {{tokens}}",
+      "conversationTotal": "Dit gesprek: {{tokens}}",
+      "empty": "Nog geen verbruik geregistreerd."
+    },
+    "cost": {
+      "title": "Kosten en tokens van het gesprek",
+      "empty": "Nog geen modelaanroepen geregistreerd."
+    },
+    "effort": {
+      "title": "Redeneerinspanning",
+      "levels": {
+        "auto": "Automatisch",
+        "low": "Laag",
+        "medium": "Normaal",
+        "high": "Hoog",
+        "max": "Maximaal"
+      },
+      "fastOn": "Snelle modus actief",
+      "fastOff": "Snelle modus aanzetten"
+    },
+    "skills": {
+      "title": "Beschikbare vaardigheden",
+      "empty": "Geen passende vaardigheden ingeschakeld voor deze agent.",
+      "use": "Gebruiken",
+      "reload": "Vaardigheden vernieuwen"
+    },
+    "goal": {
+      "title": "Doelen en missies",
+      "pause": "Pauzeren",
+      "resume": "Hervatten",
+      "stop": "Stoppen",
+      "empty": "Geen actieve missies in dit gesprek.",
+      "open": "Openen"
+    }
+  },
   "runUsage": {
     "tab": "Per uitvoering",
     "title": "Gebruik per uitvoering",
@@ -28777,6 +29150,9 @@
       "noTask": "Zonder taak"
     },
     "agents": "Agents: {{n}}",
+    "handoffs_one": "{{count}} overdracht",
+    "handoffs_other": "{{count}} overdrachten",
+    "handoffFrom": "Overdracht van {{agent}}",
     "truncated": "De {{n}} nieuwste uitvoeringen worden getoond. Kies een kortere periode of één agent om de rest te zien.",
     "emptyTitle": "Geen uitvoeringen in deze periode",
     "empty": "Als een agent werkt, verschijnt hier elke uitvoering met haar tokens.",

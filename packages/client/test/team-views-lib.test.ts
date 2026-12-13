@@ -1,13 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentGroup, TeamAgent } from "../src/api/types";
 import {
+  agentBranchId,
+  CHART_ZOOM_DEFAULT,
+  CHART_ZOOM_MAX,
+  CHART_ZOOM_MIN,
+  CHART_ZOOM_STEP,
   chartByPerson,
+  chartCollapsibleIds,
+  filterMapAgents,
   filterTeam,
   lineSize,
   lineTop,
   mapColumns,
   mayReportTo,
+  NO_SECTOR_FILTER,
   noSectorsCopy,
+  personBranchId,
   reportsOf,
   reportsTo,
   sectorGap,
@@ -16,6 +25,7 @@ import {
   sectorSupervisor,
   sharedSupervisor,
   sortTeam,
+  stepChartZoom,
   supervisorOf,
   supervisors,
 } from "../src/lib/team-views";
@@ -90,6 +100,38 @@ describe("Equipe's views (ADR 0148)", () => {
     // A channel I don't see doesn't place an agent.
     expect(mapColumns([kai], ["c-eng"]).map((c) => c.channelId)).toEqual(["c-eng"]);
     expect(mapColumns([agent("X", { channelIds: ["c-secret"] })], ["c-eng"]).map((c) => c.channelId)).toEqual([null]);
+  });
+
+  test("the map filter matches by setor, ungrouped agents, and diacritic-insensitive query across name, handle, role and channel", () => {
+    const names = (list: TeamAgent[]) => list.map((a) => a.name);
+    const sofia = agent("Sofía", { handle: "sofia_ops", role: "Operações", channelIds: ["c-ops"] });
+    const all = [ada, kai, milo, sofia];
+    const channelName = (id: string) => ({ "c-eng": "engenharia", "c-ops": "operações" })[id];
+
+    expect(names(filterMapAgents(all, { q: "", sectorId: null, groups: [eng], channelName }))).toEqual([
+      "Ada",
+      "Kai",
+      "Milo",
+      "Sofía",
+    ]);
+    expect(names(filterMapAgents(all, { q: "", sectorId: eng.id, groups: [eng], channelName }))).toEqual([
+      "Ada",
+      "Kai",
+    ]);
+    expect(names(filterMapAgents(all, { q: "", sectorId: NO_SECTOR_FILTER, groups: [eng], channelName }))).toEqual([
+      "Milo",
+      "Sofía",
+    ]);
+    expect(names(filterMapAgents(all, { q: "operacoes", sectorId: null, groups: [eng], channelName }))).toEqual([
+      "Kai",
+      "Sofía",
+    ]);
+    expect(names(filterMapAgents(all, { q: "sofia_ops", sectorId: null, groups: [eng], channelName }))).toEqual([
+      "Sofía",
+    ]);
+    expect(names(filterMapAgents(all, { q: "revisor", sectorId: eng.id, groups: [eng], channelName }))).toEqual([
+      "Kai",
+    ]);
   });
 
   test("a setor's people, channels and what it is missing", () => {
@@ -172,5 +214,34 @@ describe("Responde a (ADR 0148 addendum)", () => {
     // Bea's line (Bea, Cid) under Kai: Kai, Bea, Cid.
     expect(mayReportTo(team, "Bea", "Kai")).toBe(true);
     expect(mayReportTo([...team, agent("Eli")], "Nina", "Eli")).toBe(false);
+  });
+
+  test("org chart zoom steps round cleanly and clamp to 60%..130%", () => {
+    expect(stepChartZoom(CHART_ZOOM_DEFAULT, -CHART_ZOOM_STEP)).toBe(0.9);
+    expect(stepChartZoom(0.9, CHART_ZOOM_STEP)).toBe(1);
+    expect(stepChartZoom(CHART_ZOOM_MIN, -CHART_ZOOM_STEP)).toBe(CHART_ZOOM_MIN);
+    expect(stepChartZoom(CHART_ZOOM_MAX, CHART_ZOOM_STEP)).toBe(CHART_ZOOM_MAX);
+  });
+
+  test("org chart collapsible ids: supervisors alone for one owner, people and supervisors when several", () => {
+    // Single owner with flat agents: nothing for bulk collapse.
+    const flatOne = chartByPerson([ada, kai], [eng], members);
+    expect(flatOne).toHaveLength(1);
+    expect(chartCollapsibleIds(flatOne)).toEqual([]);
+
+    // Single owner with nested supervisors: folds supervisor lines only so the sole owner stays open.
+    const singleNested = chartByPerson([nina, bea, cid, dan], [], members);
+    expect(singleNested).toHaveLength(1);
+    expect(chartCollapsibleIds(singleNested)).toEqual([agentBranchId("Nina"), agentBranchId("Bea")]);
+
+    // Multiple columns (owner + no owner): folds person columns and nested supervisors.
+    const multiCols = chartByPerson(team, [], members);
+    expect(multiCols).toHaveLength(2);
+    expect(chartCollapsibleIds(multiCols)).toEqual([
+      personBranchId("u-amara"),
+      personBranchId(null),
+      agentBranchId("Nina"),
+      agentBranchId("Bea"),
+    ]);
   });
 });

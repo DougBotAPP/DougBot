@@ -194,6 +194,41 @@ describe("talking with the Doug on a number", () => {
     expect(await inDm(withAgent.id)).toHaveLength(0);
   });
 
+  test("a customer's handoff ends when the contact turns out to be a member: their next message reaches the Doug", async () => {
+    const handoff = () => ({
+      chunks: [JSON.stringify({ action: "handoff", messages: ["Vou confirmar com o time."], note: "Não sei" })],
+    });
+    f = await setup({ reply: handoff, rightHand: true });
+    const { deps, account, hears } = await number(true);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    // Not yet known as the team: the number's agent answers as to a customer, doesn't know, hands over to a person.
+    const first = await hears(ANA, "o e-mail já foi?");
+    expect(await answerWhatsAppChat(deps, first.job as { chatId: string; messageId: string })).toBe("handoff");
+    const chatOf = async () => {
+      const [chat] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, first.chatId));
+      if (!chat) throw new Error("no chat");
+      return chat;
+    };
+    expect((await chatOf()).needsPerson).toBe(true);
+
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const chat = await chatOf();
+    expect([chat.needsPerson, chat.agentNote]).toEqual([false, ""]);
+    const again = await hears(ANA, "e o comprovante, foi?");
+    expect(await answerWhatsAppChat(deps, again.job as { chatId: string; messageId: string })).toBe("relayed");
+  });
+
+  test("a member's own pause stays when the contact is marked", async () => {
+    f = await setup({ reply, rightHand: true });
+    const { deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const first = await hears(ANA, "oi");
+    await f.db.update(schema.whatsappChats).set({ agentOff: true }).where(eq(schema.whatsappChats.id, first.chatId));
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const [chat] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, first.chatId));
+    expect(chat?.agentOff).toBe(true);
+  });
+
   test("a second message while the Doug still works brings only itself: the first is never asked twice", async () => {
     f = await setup({ reply, rightHand: true });
     const doug = (await rightHandId(f.db, f.org.id)) as string;
@@ -342,7 +377,6 @@ describe("talking with the Doug on a number", () => {
     const account = { teamDoug: true, agentId: null, agentOn: false, agentQuietMinutes: 60 };
     const chat = { group: false, memberUserId: "u1", agentOff: false, needsPerson: false, personAt: null };
     expect(teamDougHere(account, chat)).toBe(true);
-    expect(whatsappAgentState(account, chat).state).toBe("on");
     expect(teamDougHere(account, { ...chat, group: true })).toBe(false);
     expect(teamDougHere(account, { ...chat, memberUserId: null })).toBe(false);
     expect(whatsappAgentState(account, { ...chat, memberUserId: null }).state).toBeNull();

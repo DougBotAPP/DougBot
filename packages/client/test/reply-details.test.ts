@@ -171,6 +171,16 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     expect(silentWorkAnchor(off, { meta: {}, longWork: { status: "done" } })).toBe(false);
     expect(silentWorkAnchor(off, { meta: moved, longWork: null })).toBe(false);
   });
+
+  test("a silent auto-move anchor is hidden in calm chat across every state, never in technical view", () => {
+    const silent = { bodyCode: "work_auto_moved", longWork: { id: "w1", auto: true, silent: true } };
+    for (const status of ["live", "queued", "done", "failed", "canceled"] as const) {
+      expect(silentWorkAnchor(off, { meta: silent, longWork: { status } })).toBe(true);
+      expect(silentWorkAnchor(on, { meta: silent, longWork: { status } })).toBe(false);
+    }
+    expect(silentWorkAnchor(off, { meta: silent, longWork: null })).toBe(true);
+    expect(silentWorkAnchor(on, { meta: silent, longWork: null })).toBe(false);
+  });
 });
 
 describe("a run at work (ADR doug-0046 addendum 2026-11-27)", () => {

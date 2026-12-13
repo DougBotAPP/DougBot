@@ -22,6 +22,7 @@ import * as menus from "./menus";
 import * as notch from "./notch";
 import { takeNoticeClick } from "./notify";
 import { inspectorBuild, isMac } from "./paths";
+import * as pointer from "./pointer";
 import { hardenSession, installProtocol } from "./protocol";
 import * as servers from "./servers";
 import * as sessions from "./sessions";
@@ -58,7 +59,7 @@ export function windowHooks(): Partial<AppHooks> {
     hideMain: main.hideMain,
     followMove: main.followMove,
     present: (name: WindowName) => {
-      if (name === "notch") throw `unknown window: ${name}`;
+      if (name === "notch" || name === "pointer") throw `unknown window: ${name}`;
       ui.present(name);
     },
     prepareToLeave: () => {
@@ -71,6 +72,8 @@ export function windowHooks(): Partial<AppHooks> {
       ui.setLeaving();
       for (const entry of shown) entry.window.hide();
       notch.window()?.hide();
+      pointer.uninstallShortcuts();
+      pointer.hide();
       ui.hideAll();
       localApps.closeAllLocalAppWindows();
     },
@@ -102,6 +105,7 @@ export function registerWindowCommands(exit: AppExit): void {
   cover.registerCommands(graphics.details);
   notch.registerCommands();
   island.registerCommands(main.open, main.openApp);
+  pointer.registerCommands(main.open);
   register("set_tray_state", (args) => tray.setState(args.state));
   register("tray_visible", (args) => tray.setVisible(args.show === true), ["popover", "prefs"]);
   register("app_menu_set", (args) => menus.setLabels(args.labels), ["popover"]);
@@ -206,4 +210,5 @@ export function openFirstWindows(started: BootResult): void {
   // The app icon picked on this computer (ADR 0179).
   appIcon.show();
   ui.prewarmPopover();
+  pointer.installShortcuts();
 }

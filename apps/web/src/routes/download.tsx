@@ -10,12 +10,13 @@ import { DownloadPage } from "@/pages/DownloadPage";
  * which one was picked).
  */
 export const Route = createFileRoute("/download")({
-  validateSearch: (search: Record<string, unknown>): { system?: InstallSystem; arch?: "arm64" } => {
+  validateSearch: (search: Record<string, unknown>): { system?: InstallSystem; arch?: "arm64" | "x64" } => {
     const system = systemOfParam(search.system);
-    return { ...(system ? { system } : {}), ...(search.arch === "arm64" ? { arch: "arm64" as const } : {}) };
+    const arch = search.arch === "arm64" || search.arch === "x64" ? search.arch : undefined;
+    return { ...(system ? { system } : {}), ...(arch ? { arch } : {}) };
   },
   component: function Download() {
     const { system, arch } = Route.useSearch();
-    return <DownloadPage initial={system} initialArm={arch === "arm64" ? true : undefined} />;
+    return <DownloadPage initial={system} initialArm={arch === "arm64" ? true : arch === "x64" ? false : undefined} />;
   },
 });

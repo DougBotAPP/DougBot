@@ -69,7 +69,16 @@ const RunUsage = z
     task: z
       .object({ id: z.uuid(), number: z.number().int(), title: z.string() })
       .nullable()
-      .openapi({ description: "The task it worked on, when the reader sees it." }),
+      .openapi({ description: "The task it worked on, directly or via a handoff chain, when the reader sees it." }),
+    handoff: z
+      .object({
+        fromRunId: z.uuid(),
+        fromAgentId: z.uuid(),
+        fromAgentName: z.string(),
+        kind: z.enum(["question", "note"]),
+      })
+      .nullable()
+      .openapi({ description: "Set when this run was spawned by an agent-to-agent consultation or handoff." }),
     hidden: z.boolean().openapi({ description: "The reader sees only its agent, its time and its numbers." }),
     toolCalls: z.number().int(),
     usage: UsageSummary,

@@ -134,8 +134,12 @@ const ALIAS: Record<string, string> = {
   scss: "css",
 };
 
-const IDENT = /^[A-Za-z_$][\w$]*/;
-const NUMBER = /^(?:0x[0-9a-fA-F]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)/;
+const IDENT_Y = /[A-Za-z_$][\w$]*/y;
+const NUMBER_Y = /(?:0x[0-9a-fA-F]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
+const KEY_COLON_Y = /\s*:/y;
+const CALL_PAREN_Y = /\s*\(/y;
+const SPACE_RE = /\s/;
+const WORD_CHAR_RE = /[\w$]/;
 
 /** The code's lines as tokens. Plain text (no language) comes back as one plain token per line. */
 export function highlightCode(text: string, lang: string): CodeToken[][] {
@@ -164,53 +168,68 @@ function tokenizeLine(line: string, syntax: Syntax, state: { inBlock: boolean })
     else out.push({ kind, text });
   };
   let i = 0;
-  while (i < line.length) {
-    const rest = line.slice(i);
+  const len = line.length;
+  while (i < len) {
     if (state.inBlock) {
-      const end = rest.indexOf("*/");
+      const end = line.indexOf("*/", i);
       if (end < 0) {
-        push("comment", rest);
+        push("comment", line.slice(i));
         break;
       }
-      push("comment", rest.slice(0, end + 2));
+      push("comment", line.slice(i, end + 2));
       state.inBlock = false;
-      i += end + 2;
+      i = end + 2;
       continue;
     }
-    if (syntax.block && rest.startsWith("/*")) {
+    if (syntax.block && line.startsWith("/*", i)) {
       state.inBlock = true;
       continue;
     }
-    const lineComment = syntax.line.find((m) => rest.startsWith(m));
-    if (lineComment && (!syntax.hashOnlyAfterSpace || i === 0 || /\s/.test(line[i - 1] ?? ""))) {
-      push("comment", rest);
+    let lineComment = false;
+    for (let k = 0; k < syntax.line.length; k++) {
+      if (line.startsWith(syntax.line[k] as string, i)) {
+        lineComment = true;
+        break;
+      }
+    }
+    if (lineComment && (!syntax.hashOnlyAfterSpace || i === 0 || SPACE_RE.test(line[i - 1] ?? ""))) {
+      push("comment", line.slice(i));
       break;
     }
-    const ch = line[i] ?? "";
+    const ch = line[i] as string;
     if (ch === '"' || ch === "'" || ch === "`") {
       let j = i + 1;
-      while (j < line.length && line[j] !== ch) j += line[j] === "\\" ? 2 : 1;
-      push(
-        syntax.keys && /^\s*:/.test(line.slice(j + 1)) ? "property" : "string",
-        line.slice(i, Math.min(line.length, j + 1)),
-      );
+      while (j < len && line[j] !== ch) j += line[j] === "\\" ? 2 : 1;
+      let isKey = false;
+      if (syntax.keys) {
+        KEY_COLON_Y.lastIndex = j + 1;
+        isKey = KEY_COLON_Y.test(line);
+      }
+      push(isKey ? "property" : "string", line.slice(i, Math.min(len, j + 1)));
       i = j + 1;
       continue;
     }
-    const prev = line[i - 1] ?? "";
-    const num = /[\w$]/.test(prev) ? null : NUMBER.exec(rest);
-    if (num) {
-      push("number", num[0]);
-      i += num[0].length;
-      continue;
+    if (i === 0 || !WORD_CHAR_RE.test(line[i - 1] ?? "")) {
+      NUMBER_Y.lastIndex = i;
+      const num = NUMBER_Y.exec(line);
+      if (num) {
+        push("number", num[0]);
+        i = NUMBER_Y.lastIndex;
+        continue;
+      }
     }
-    const id = IDENT.exec(rest);
+    IDENT_Y.lastIndex = i;
+    const id = IDENT_Y.exec(line);
     if (id) {
       const word = id[0];
       const keyword = syntax.keywords.has(syntax.caseless ? word.toLowerCase() : word);
-      const call = !keyword && /^\s*\(/.test(rest.slice(word.length));
+      let call = false;
+      if (!keyword) {
+        CALL_PAREN_Y.lastIndex = IDENT_Y.lastIndex;
+        call = CALL_PAREN_Y.test(line);
+      }
       push(keyword ? "keyword" : call ? "function" : "plain", word);
-      i += word.length;
+      i = IDENT_Y.lastIndex;
       continue;
     }
     push("plain", ch);

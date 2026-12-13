@@ -6,12 +6,15 @@
  */
 
 import { createHash } from "node:crypto";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
-import { modelInfo } from "@dougbot/providers";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { isAutoModel, modelInfo } from "@dougbot/providers";
 import { auditRowsShown } from "../agent-audit";
 import { ACCESS_COLUMNS, listsAgentTo } from "../audience";
+import { providerKeyOf } from "../credentials";
 import { NotFoundError } from "../errors";
 import type { Membership } from "../organizations";
+import { isRightHand, personalBrain, personalModel, servingPlanFor } from "../right-hand";
+import { orgModelProvider } from "../router";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "../tools/run-policy";
 import { requireGovernanceReader } from "./access";
 import {
@@ -31,6 +34,7 @@ const {
   auditLog,
   connectorConnections,
   dbConnections,
+  machineAccounts,
   mailAccounts,
   organizationSettings,
   providerCredentials,
@@ -232,6 +236,7 @@ function agentRowsOf(db: Executor, orgId: string, agentId?: string) {
   return db
     .select({
       id: agents.id,
+      builtin: agents.builtin,
       name: agents.name,
       handle: agents.handle,
       role: agents.role,
@@ -257,36 +262,146 @@ function agentRowsOf(db: Executor, orgId: string, agentId?: string) {
     .orderBy(agents.name);
 }
 
-async function summaries(db: Executor, orgId: string, rows: AgentRow[], now: Date): Promise<AiSystemSummary[]> {
+interface EffectiveRightHandPlan {
+  brain: string;
+  brainModel: string | null;
+  brainAccountId: string;
+}
+
+/**
+ * Resolves the active subscription plan for the workspace's right hand when its `agents` row is still on the default
+ * model/auto (with no explicit workspace credential) or has no account bound: checks the viewer's personal brain
+ * (`right_hand_brains`), then the right hand's owner's personal brain, then `servingPlanFor`.
+ */
+async function resolveRightHandPlan(
+  db: Executor,
+  orgId: string,
+  row: AgentRow,
+  actorId?: string,
+): Promise<EffectiveRightHandPlan | null> {
+  if (!isRightHand(row)) return null;
+  const needsFallback = (row.brain === "model" && !row.credentialId) || (row.brain !== "model" && !row.brainAccountId);
+  if (!needsFallback) return null;
+  const people = [...new Set([actorId, row.ownerUserId].filter((id): id is string => Boolean(id)))];
+  for (const personId of people) {
+    const own = await personalBrain(db, orgId, personId);
+    if (!own || own.brain === "model" || !own.brainAccountId) continue;
+    const [active] = await db
+      .select({ id: machineAccounts.id })
+      .from(machineAccounts)
+      .where(
+        and(
+          eq(machineAccounts.orgId, orgId),
+          eq(machineAccounts.id, own.brainAccountId),
+          eq(machineAccounts.status, "active"),
+        ),
+      );
+    if (active) {
+      return {
+        brain: own.brain,
+        brainModel: personalModel(own, row),
+        brainAccountId: own.brainAccountId,
+      };
+    }
+  }
+  const serving = await servingPlanFor(
+    db,
+    { orgId, brain: row.brain, credentialId: row.credentialId, brainAccountId: row.brainAccountId },
+    actorId ?? row.ownerUserId ?? null,
+  );
+  if (serving?.brainAccountId && serving.brain !== "model") {
+    return {
+      brain: serving.brain,
+      brainModel: serving.brainModel,
+      brainAccountId: serving.brainAccountId,
+    };
+  }
+  return null;
+}
+
+async function summaries(
+  db: Executor,
+  orgId: string,
+  rows: AgentRow[],
+  now: Date,
+  actorId?: string,
+): Promise<AiSystemSummary[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
+  const rightHandPlans = new Map<string, EffectiveRightHandPlan>();
+  for (const row of rows) {
+    if (!isRightHand(row)) continue;
+    const resolved = await resolveRightHandPlan(db, orgId, row, actorId);
+    if (resolved) rightHandPlans.set(row.id, resolved);
+  }
+  const rightHandNeedsWorkspaceKey = rows.some(
+    (r) => isRightHand(r) && !rightHandPlans.has(r.id) && r.brain === "model" && !r.credentialId,
+  );
   const credentialIds = [...new Set(rows.flatMap((r) => r.credentialId ?? []))];
+  const accountIds = [
+    ...new Set(rows.flatMap((r) => rightHandPlans.get(r.id)?.brainAccountId ?? r.brainAccountId ?? [])),
+  ];
   const ownerIds = [...new Set(rows.flatMap((r) => r.ownerUserId ?? []))];
-  const [settings, credentials, owners, reach, assessed, decided] = await Promise.all([
-    db
-      .select({ level: organizationSettings.approvalsLevel })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId)),
-    credentialIds.length
-      ? db
-          .select({
-            id: providerCredentials.id,
-            provider: providerCredentials.provider,
-            label: providerCredentials.label,
-          })
-          .from(providerCredentials)
-          .where(inArray(providerCredentials.id, credentialIds))
-      : [],
-    ownerIds.length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds)) : [],
-    loadAgentReach(db, orgId, ids),
-    latestAssessments(db, orgId, ids),
-    db
-      .select({ agentId: accessReviewItems.agentId, decidedAt: accessReviewItems.decidedAt })
-      .from(accessReviewItems)
-      .where(and(eq(accessReviewItems.orgId, orgId), inArray(accessReviewItems.agentId, ids))),
-  ]);
+  const [settings, credentials, orgCredentials, accounts, owners, reach, assessed, decided, orgAutoProvider] =
+    await Promise.all([
+      db
+        .select({
+          level: organizationSettings.approvalsLevel,
+          defaultCredentialId: organizationSettings.defaultCredentialId,
+          defaultCredentialIds: organizationSettings.defaultCredentialIds,
+        })
+        .from(organizationSettings)
+        .where(eq(organizationSettings.orgId, orgId)),
+      credentialIds.length
+        ? db
+            .select({
+              id: providerCredentials.id,
+              provider: providerCredentials.provider,
+              label: providerCredentials.label,
+            })
+            .from(providerCredentials)
+            .where(inArray(providerCredentials.id, credentialIds))
+        : [],
+      rightHandNeedsWorkspaceKey
+        ? db
+            .select({
+              id: providerCredentials.id,
+              provider: providerCredentials.provider,
+              label: providerCredentials.label,
+              revokedAt: providerCredentials.revokedAt,
+            })
+            .from(providerCredentials)
+            .where(eq(providerCredentials.orgId, orgId))
+            .orderBy(asc(providerCredentials.createdAt))
+        : [],
+      accountIds.length
+        ? db
+            .select({
+              id: machineAccounts.id,
+              label: machineAccounts.label,
+              provider: machineAccounts.provider,
+            })
+            .from(machineAccounts)
+            .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, accountIds)))
+        : [],
+      ownerIds.length
+        ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))
+        : [],
+      loadAgentReach(db, orgId, ids),
+      latestAssessments(db, orgId, ids),
+      db
+        .select({ agentId: accessReviewItems.agentId, decidedAt: accessReviewItems.decidedAt })
+        .from(accessReviewItems)
+        .where(and(eq(accessReviewItems.orgId, orgId), inArray(accessReviewItems.agentId, ids))),
+      rightHandNeedsWorkspaceKey ? orgModelProvider(db, orgId) : Promise.resolve<string | null>(null),
+    ]);
   const workspaceLevel = settings[0]?.level ?? DEFAULT_APPROVALS_LEVEL;
+  const keyDefaults = {
+    legacy: settings[0]?.defaultCredentialId ?? null,
+    perProvider: (settings[0]?.defaultCredentialIds ?? {}) as Partial<Record<string, string>>,
+  };
   const credential = new Map(credentials.map((c) => [c.id, c]));
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
   const ownerName = new Map(owners.map((o) => [o.id, o.name]));
   const lastDecision = new Map<string, Date>();
   for (const d of decided) {
@@ -295,9 +410,22 @@ async function summaries(db: Executor, orgId: string, rows: AgentRow[], now: Dat
     if (!was || was < d.decidedAt) lastDecision.set(d.agentId, d.decidedAt);
   }
   return rows.map((a) => {
-    const api = a.brain === "model";
-    const brain: AiBrain = api ? "api" : a.brainAccountId ? "plan" : "computer";
-    const key = a.credentialId ? credential.get(a.credentialId) : undefined;
+    const rhPlan = rightHandPlans.get(a.id);
+    const effBrainKind = rhPlan?.brain ?? a.brain;
+    const effAccountId = rhPlan?.brainAccountId ?? a.brainAccountId;
+    const effBrainModel = rhPlan ? rhPlan.brainModel : a.brainModel;
+    const api = effBrainKind === "model";
+    const brain: AiBrain = api ? "api" : effAccountId ? "plan" : "computer";
+    const pinnedKey = a.credentialId ? credential.get(a.credentialId) : undefined;
+    const inferredOrgKey =
+      api && !pinnedKey && isRightHand(a)
+        ? (() => {
+            const targetProvider = isAutoModel(a.model) ? orgAutoProvider : (modelInfo(a.model)?.provider ?? null);
+            return targetProvider ? providerKeyOf(orgCredentials, keyDefaults, targetProvider) : undefined;
+          })()
+        : undefined;
+    const key = pinnedKey ?? inferredOrgKey;
+    const planAccount = !api && effAccountId ? accountById.get(effAccountId) : undefined;
     const credentialSource: AiCredentialSource = api
       ? key
         ? "own_key"
@@ -305,10 +433,10 @@ async function summaries(db: Executor, orgId: string, rows: AgentRow[], now: Dat
       : brain === "plan"
         ? "plan"
         : "computer_sign_in";
-    const model = api ? a.model : (a.brainModel ?? null);
+    const model = api ? a.model : (effBrainModel ?? null);
     const provider = api
       ? (key?.provider ?? modelInfo(a.model)?.provider ?? null)
-      : (COMPUTER_PROVIDERS[a.brain] ?? a.brain);
+      : (planAccount?.provider ?? COMPUTER_PROVIDERS[effBrainKind] ?? effBrainKind);
     const r = reach.get(a.id) ?? {
       connections: [],
       builtinScopes: [],
@@ -338,9 +466,9 @@ async function summaries(db: Executor, orgId: string, rows: AgentRow[], now: Dat
       model,
       provider,
       brain,
-      brainKind: a.brain,
+      brainKind: effBrainKind,
       credentialSource,
-      credentialLabel: key?.label ?? null,
+      credentialLabel: api ? (key?.label ?? null) : (planAccount?.label ?? null),
       connections: r.connections,
       builtinScopes: r.builtinScopes,
       dataClasses: r.reach.classes,
@@ -366,7 +494,7 @@ export async function aiInventory(
 ): Promise<AiSystemSummary[]> {
   const membership = await requireGovernanceReader(db, actorId, orgId);
   const rows = (await agentRowsOf(db, orgId)).filter((a) => listsAgentTo(a, actorId, membership));
-  return summaries(db, orgId, rows, now);
+  return summaries(db, orgId, rows, now, actorId);
 }
 
 /** Every live agent's summary, for the system's own reads (the evidence pack, the sweeps): no person's view. */
@@ -385,7 +513,7 @@ export async function aiSystemCard(
   const membership = await requireGovernanceReader(db, actorId, orgId);
   const [row] = await agentRowsOf(db, orgId, agentId);
   if (!row || !listsAgentTo(row, actorId, membership)) throw new NotFoundError("Agent not found");
-  const [summary] = await summaries(db, orgId, [row], now);
+  const [summary] = await summaries(db, orgId, [row], now, actorId);
   if (!summary) throw new NotFoundError("Agent not found");
   return { ...summary, history: await agentHistory(db, { actorId, membership }, orgId, agentId) };
 }

@@ -34,7 +34,7 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AccountActions } from "@/components/ai/AiAccounts";
+import { AccountActions, ReconnectButton } from "@/components/ai/AiAccounts";
 import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -89,10 +89,94 @@ export function AccountHead({ account, extra }: { account: PlanAccountInfo; extr
           )}
         </span>
       </span>
+      {account.mine && account.accountId && account.signedOut && (
+        <ReconnectButton className="ac-mediarow__end" machineId={account.machineId} accountId={account.accountId} />
+      )}
       <span className="ac-mediarow__body plan-acct__sub">
         {[brandOf(account), whose, extra].filter(Boolean).join(" · ")}
       </span>
     </div>
+  );
+}
+
+/**
+ * 4-way visual cost separation for admins (`view_usage`): API-equivalent reference of subscriptions,
+ * subscription token/call consumption, actual paid spend (own API + credits/wallet), and zero-cost free models.
+ */
+export function CostBreakdownCard() {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const headingId = useId();
+  const data = usePlanUsage(org.id).data;
+  const breakdown = data?.money ? data.costBreakdown : undefined;
+  if (!breakdown) return null;
+
+  const lang = i18n.language;
+  const paidSub = [
+    t("usageViews.breakdown.paidSplit", {
+      api: formatUsd(lang, breakdown.paidApiUsd),
+      credits: formatUsd(lang, breakdown.paidCreditsUsd),
+    }),
+    breakdown.platformUsd && breakdown.platformUsd > 0
+      ? t("usageViews.breakdown.platform", { amount: formatUsd(lang, breakdown.platformUsd) })
+      : null,
+    breakdown.paidTokens > 0
+      ? t("usageViews.tokens", { tokens: formatTokensShort(t, lang, breakdown.paidTokens) })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <Card aria-labelledby={headingId}>
+      <CardHeader
+        id={headingId}
+        icon="chart"
+        title={t("usageViews.breakdown.title")}
+        subtitle={t("usageViews.breakdown.subtitle")}
+      />
+      <div className="plan-breakdown">
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label ac-hintline">
+            <span>{t("usageViews.breakdown.apiEquivalent")}</span>
+            <InfoHint name={t("common.about", { label: t("usageViews.breakdown.apiEquivalent") })}>
+              {t("usageViews.breakdown.apiEquivalentHint")}
+            </InfoHint>
+          </span>
+          <strong className="plan-breakdown__value">
+            {breakdown.apiEquivalentUsd !== null ? formatUsd(lang, breakdown.apiEquivalentUsd) : "—"}
+          </strong>
+          <span className="plan-breakdown__sub">{t("usageViews.breakdown.apiEquivalentSub")}</span>
+        </div>
+
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label">{t("usageViews.breakdown.subscriptions")}</span>
+          <strong className="plan-breakdown__value">
+            {t("usageViews.tokens", { tokens: formatTokensShort(t, lang, breakdown.subscriptionTokens) })}
+          </strong>
+          <span className="plan-breakdown__sub">
+            {t("settings.usageCalls", { count: breakdown.subscriptionCalls })}
+          </span>
+        </div>
+
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label">{t("usageViews.breakdown.paidActual")}</span>
+          <strong className="plan-breakdown__value">{formatUsd(lang, breakdown.paidActualUsd)}</strong>
+          <span className="plan-breakdown__sub">{paidSub}</span>
+        </div>
+
+        <div className="plan-breakdown__item">
+          <span className="plan-breakdown__label">{t("usageViews.breakdown.freeModels")}</span>
+          <strong className="plan-breakdown__value">
+            {t("usageViews.tokens", { tokens: formatTokensShort(t, lang, breakdown.freeModelsTokens) })}
+          </strong>
+          <span className="plan-breakdown__sub">
+            {t("settings.usageCalls", { count: breakdown.freeModelsCalls })} ·{" "}
+            {t("usageViews.breakdown.freeZeroCost", { amount: formatUsd(lang, 0) })}
+          </span>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -289,6 +373,10 @@ function AccountRow({
           </span>
         )}
       </button>
+      {/* Signed out: the way back in stands under the name, never only inside the fold (a click away from sight). */}
+      {account.mine && account.accountId && account.signedOut && (
+        <ReconnectButton className="plan-row__again" machineId={account.machineId} accountId={account.accountId} />
+      )}
       <div
         id={body}
         className="plan-row__fold"
@@ -340,7 +428,11 @@ function AccountRow({
                 <WhoUses accountId={account.accountId} account={account} />
               )}
               {account.mine && account.accountId && (
-                <AccountActions machineId={account.machineId} accountId={account.accountId} />
+                <AccountActions
+                  machineId={account.machineId}
+                  accountId={account.accountId}
+                  reconnectShown={Boolean(account.signedOut)}
+                />
               )}
             </>
           )}

@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { MyUsage, PeopleTab } from "@/components/PeopleUsage";
+import { CostBreakdownCard } from "@/components/PlanUsage";
 
 /**
  * Equipe › Governança e uso (ADR 0148): Settings' Uso › Pessoas (ADR 0141) where the team is, the same component and
@@ -36,7 +37,14 @@ export function TeamUsage() {
           </>
         )}
       </p>
-      {can(org, "view_usage") ? <PeopleTab /> : <MyUsage />}
+      {can(org, "view_usage") ? (
+        <>
+          <CostBreakdownCard />
+          <PeopleTab />
+        </>
+      ) : (
+        <MyUsage />
+      )}
     </section>
   );
 }

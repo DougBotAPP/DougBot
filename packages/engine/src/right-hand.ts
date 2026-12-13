@@ -1,14 +1,23 @@
-import { LOCKED_BRAIN_PROTOCOL } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
+import { LOCKED_BRAIN_PROTOCOL, type PlanUsage } from "@dougbot/adapters";
+import { and, type Database, type Executor, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { appLocale } from "@dougbot/i18n/locale";
-import { AUTO_MODEL } from "@dougbot/providers";
+import { AUTO_MODEL, isAutoModel, isCustomModel } from "@dougbot/providers";
+import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
+import { loadEndpointModels } from "./endpoints";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
+import {
+  aiSourceBlockedReason,
+  DEFAULT_GUARDRAILS,
+  getGuardrailsConfig,
+  isFreeApiModel,
+  isFreeComputerBrain,
+} from "./guardrails";
 import type { MachineStatus } from "./machine-hub";
 import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
@@ -420,7 +429,7 @@ export async function servingPlans(
   db: Executor,
   orgId: string,
   person: string | null,
-  options: { exclude?: string | null; room?: boolean; online?: boolean } = {},
+  options: { exclude?: string | null; room?: boolean; online?: boolean; queueOnly?: boolean } = {},
 ) {
   const { machines } = schema;
   const { workspaceHomeId } = await import("./agents");
@@ -435,6 +444,8 @@ export async function servingPlans(
         usage: machineAccounts.usage,
         ownerId: machineAccounts.createdBy,
         useOrder: machineAccounts.useOrder,
+        accountRole: machineAccounts.accountRole,
+        policy: machineAccounts.policy,
         machineId: machineAccounts.machineId,
         online: machines.online,
         lastSeenAt: machines.lastSeenAt,
@@ -460,6 +471,7 @@ export async function servingPlans(
         and(
           eq(machineAccounts.orgId, orgId),
           eq(machineAccounts.status, "active"),
+          options.queueOnly ? eq(machineAccounts.accountRole, "queue") : ne(machineAccounts.accountRole, "paused"),
           person
             ? sql`(${machineAccounts.serves} = 'everyone' or ${machineAccounts.createdBy} = ${person})`
             : eq(machineAccounts.serves, "everyone"),
@@ -521,12 +533,18 @@ export async function rightHandStandIn(
     /** The computers' live status; absent: what their rows last said. */
     machines?: { status(machineId: string): Promise<MachineStatus | null> } | null;
   },
-  agent: Pick<Agent, "orgId" | "brainAccountId"> & Partial<Pick<Agent, "brain" | "model" | "credentialId">>,
+  agent: Pick<Agent, "orgId" | "brainAccountId"> &
+    Partial<Pick<Agent, "id" | "brain" | "model" | "credentialId" | "brainChain">>,
   person: string | null,
   code: string,
   options: { keyOnly?: boolean; skipKey?: boolean; skipHouse?: boolean } = {},
 ): Promise<RightHandStandIn | null> {
   const { db } = deps;
+  const { aiSources } = await getGuardrailsConfig(db, agent.orgId).catch(() => DEFAULT_GUARDRAILS);
+  const chain = readAgentBrainChain(agent.brainChain);
+  // Explicit end-of-chain stop (`docs/adr/doug-0171-surgical-plan-control.md`): never silently spend paid API keys or house AI.
+  const stopBeforeApi = chain?.end === "stop";
+  if (chain?.mode === "custom" && stopBeforeApi) return null;
   const [failing] = agent.brainAccountId
     ? await db
         .select({ label: machineAccounts.label })
@@ -540,8 +558,23 @@ export async function rightHandStandIn(
       exclude: agent.brainAccountId,
       room: true,
       online: !deps.machines,
+      queueOnly: true,
     });
+    const nowMs = Date.now();
     for (const p of plans) {
+      const freePlan = isFreeComputerBrain(p.kind, { account: {} });
+      if (aiSourceBlockedReason(aiSources, freePlan ? "free_model" : "subscription") !== null) {
+        continue;
+      }
+      if (
+        policyViolation(
+          p,
+          { ...(agent.id ? { agentId: agent.id } : {}) },
+          usedPercentOf(p.usage as PlanUsage | null, nowMs, p.kind),
+        ) !== null
+      ) {
+        continue;
+      }
       const status = deps.machines ? await deps.machines.status(p.machineId).catch(() => null) : null;
       if (deps.machines && (!status?.online || status.paused)) continue;
       return {
@@ -555,20 +588,26 @@ export async function rightHandStandIn(
       };
     }
   }
-  if (!deps.gateway || (agent.brain ?? "model") === "model") return null;
+  if (stopBeforeApi || !deps.gateway || (agent.brain ?? "model") === "model") return null;
   if (!options.skipKey) {
-    const { modelReady } = await import("./ai-status");
-    const asKey = {
-      ...agent,
-      brain: "model",
-      model: agent.model ?? AUTO_MODEL,
-      credentialId: agent.credentialId ?? null,
-    };
-    if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
-      return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+    const targetModel = agent.model ?? AUTO_MODEL;
+    if (isCustomModel(targetModel)) await loadEndpointModels(db, agent.orgId).catch(() => {});
+    const freeKeyModel = !isAutoModel(targetModel) && isFreeApiModel(agent.orgId, targetModel);
+    const keyBlocked = aiSourceBlockedReason(aiSources, freeKeyModel ? "free_model" : "paid_api");
+    if (!keyBlocked) {
+      const { modelReady } = await import("./ai-status");
+      const asKey = {
+        ...agent,
+        brain: "model",
+        model: targetModel,
+        credentialId: agent.credentialId ?? null,
+      };
+      if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
+        return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+    }
   }
   // Last, the house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
-  if (!options.skipHouse) {
+  if (!options.skipHouse && !aiSources.blockPaidApis) {
     const { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL } = await import("./house-ai");
     const house = { orgId: agent.orgId, model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
     if (await deps.gateway.hasModelCredential(house).catch(() => false))

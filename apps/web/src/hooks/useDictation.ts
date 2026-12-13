@@ -2,6 +2,7 @@ import type { ComposerDictation } from "@dougbot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { inDesktopApp } from "@/lib/desktop-env";
 
 /** The longest a dictation records before it stops by itself (the server's voice messages take two minutes). */
 const DICTATE_MAX_MS = 120_000;
@@ -24,9 +25,12 @@ type Recognition = {
 };
 type RecognitionCtor = new () => Recognition;
 
-/** The browser's own speech recognition (Chrome, Edge, Safari), where it has one. */
-function browserRecognition(): RecognitionCtor | null {
-  if (typeof window === "undefined") return null;
+/**
+ * The browser's own speech recognition (Chrome, Edge, Safari), where it has one. The desktop app's Chromium has the
+ * name but not Google's speech service (every start ends in `not-allowed`): there only the workspace's voice dictates.
+ */
+export function browserRecognition(): RecognitionCtor | null {
+  if (typeof window === "undefined" || inDesktopApp()) return null;
   const w = window as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }

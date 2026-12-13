@@ -101,8 +101,25 @@ const BLOCKED_ROW = row({
   outcome: "refused",
 });
 const PLAIN_ROW = row({ id: "plain", at: at(8) });
-const ROWS = [DLP_ROW, INJECTION_ROW, BLOCKED_ROW, PLAIN_ROW];
+const CONFIG_ROW = row({
+  id: "cfg-1",
+  at: at(9),
+  actor: { type: "person", id: "u-walter", name: "Walter" },
+  action: "organization.approvals_level",
+  target: { type: "organization", id: ORG_ID },
+  details: {
+    before: { level: "ask_sensitive", webhookSecret: "***" },
+    after: { level: "always_ask", webhookSecret: "***" },
+  },
+  runId: null,
+  channelId: null,
+  channel: null,
+  onBehalfOf: null,
+  outcome: null,
+});
+const ROWS = [DLP_ROW, INJECTION_ROW, BLOCKED_ROW, PLAIN_ROW, CONFIG_ROW];
 const GUARDED = new Set(["g-dlp", "g-inj", "g-block"]);
+const CONFIG = new Set(["cfg-1"]);
 
 /** The fake API with the audit's newer filters read here, and every query it was asked kept. */
 const go = async () => {
@@ -119,6 +136,7 @@ const go = async () => {
       rows: page.rows.filter(
         (r) =>
           (!query.guardrailsOnly || GUARDED.has(r.id)) &&
+          (!query.configOnly || CONFIG.has(r.id)) &&
           (from === null || Date.parse(r.at) >= from) &&
           (!q || `${r.action} ${r.target.id ?? ""}`.toLowerCase().includes(q)),
       ),
@@ -179,11 +197,32 @@ describe("Auditoria's filters in words", () => {
 describe("Configurações → Auditoria: guardrails, search, period and export", () => {
   test("the guardrails shortcut asks for guardrail events only", async () => {
     const { asked } = await go();
-    expect(ids()).toBe(4);
+    expect(ids()).toBe(5);
     await click(within(section()).getByRole("radio", { name: "Guardrails e segurança" }));
     await settle(4);
     expect(lastAsked(asked).guardrailsOnly).toBe(true);
     expect(ids()).toBe(3);
+  });
+
+  test("the settings shortcut filters config changes and the detail panel renders before -> after diffs with masking", async () => {
+    const { asked } = await go();
+    await click(within(section()).getByRole("radio", { name: "Alterações de configuração" }));
+    await settle(4);
+    expect(lastAsked(asked).configOnly).toBe(true);
+    expect(ids()).toBe(1);
+    // Agent picker is hidden for config changes.
+    expect(within(section()).queryByRole("combobox", { name: "Agente" })).toBeNull();
+
+    const configRow = section().querySelector(".audit-row") as HTMLElement;
+    await click(configRow);
+    const panel = screen().getByRole("complementary", { name: "Detalhe do histórico" });
+    const diff = panel.querySelector(".audit-diff");
+    expect(diff).toBeTruthy();
+    expect(diff?.textContent).toContain("O que mudou");
+    expect(diff?.textContent).toContain("ask_sensitive");
+    expect(diff?.textContent).toContain("always_ask");
+    expect(diff?.textContent).toContain("escondido");
+    expect(diff?.textContent).not.toContain("***");
   });
 
   test("the search waits for typing to stop, then asks with its words", async () => {

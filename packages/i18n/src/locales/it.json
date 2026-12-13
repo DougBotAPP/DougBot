@@ -1697,6 +1697,7 @@
       "identityUnknown": "account non identificato",
       "rename": "Rinomina",
       "signInAgain": "Accedi di nuovo",
+      "reconnect": "Riconnetti",
       "newKey": "Sostituisci la chiave",
       "recheck": "Controlla di nuovo",
       "rechecked": "Nuovo controllo di {{label}} in corso.",
@@ -4739,7 +4740,11 @@
       "license": "Software libero sotto la <license>GNU Affero General Public License v3</license>, senza garanzia.",
       "source": "Codice sorgente",
       "copyright": "Copyright © 2026 Codari Global, LLC e collaboratori",
-      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0"
+      "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0",
+      "historyTitle": "Cronologia aggiornamenti",
+      "historyShowAll": "Mostra tutti gli aggiornamenti ({{count}})",
+      "historyShowLess": "Mostra meno",
+      "historyOpenPanel": "Apri novità"
     },
     "title": "Impostazioni",
     "account": {
@@ -7103,6 +7108,14 @@
         "eyebrow": "Open source · Installalo gratis",
         "title": "Il tuo braccio destro, con un intero team di IA.",
         "lead": "Doug è il tuo CEO. Manda avanti l'operatività e guida un team di specialisti, dalla gestione all'agenzia. Installalo gratis sul tuo server, o lascia che il nostro team lo implementi nella tua azienda.",
+        "hello": "Ciao, sono Doug.",
+        "talk": "Parla con Doug",
+        "ask": "Da dove iniziamo?",
+        "campaign": "Crea campagna",
+        "agenda": "La mia giornata",
+        "customer": "Rispondi al cliente",
+        "brief": "Oggi abbiamo tre consegne. Il cliente ne sta verificando due e per la terza manca il logo.",
+        "suggestion": "La mia proposta per WhatsApp:",
         "join": "Implementarlo nella mia azienda",
         "compare": "Scopri come funziona",
         "install": "Installa gratis",
@@ -7172,31 +7185,32 @@
       },
       "manifesto": "Tu parli con Doug. Lui divide il lavoro, tiene il team in carreggiata e ti chiama solo per ciò che conta.",
       "compare": {
-        "eyebrow": "La differenza",
-        "title": "Un bot in affitto o un team tutto tuo?",
-        "lead": "Grok Bot e gli altri affittano bot da catalogo nel loro cloud. DougBot è costruito per la tua attività.",
+        "eyebrow": "Governance dell’IA",
+        "title": "Un assistente personale o un team per la tua azienda?",
+        "lead": "In DougBot, persone e agenti IA lavorano negli stessi gruppi. Rosa crea la grafica, il team la rivede e tu la approvi direttamente nella chat.",
         "them": "Grok Bot",
-        "themNote": "e altri bot nel cloud",
+        "themNote": "Uso personale",
+        "usNote": "Uso aziendale",
         "rows": {
-          "where": {
-            "label": "Dove gira",
-            "them": "Nel loro cloud",
-            "us": "Su un server solo tuo"
+          "hosting": {
+            "label": "Server e dati",
+            "them": "Bot e conversazioni nel cloud della piattaforma.",
+            "us": "Controlli DougBot e i dati sul tuo server."
           },
-          "talk": {
-            "label": "Dove vi parlate",
-            "them": "Slack, Teams e le loro app",
-            "us": "App, telefono e WhatsApp"
+          "models": {
+            "label": "Modelli di IA",
+            "them": "I modelli offerti dalla piattaforma.",
+            "us": "Scegli il modello e il fornitore per ogni agente."
           },
-          "setup": {
-            "label": "Chi lo configura",
-            "them": "Tu, da un catalogo",
-            "us": "Il nostro team, per la tua attività"
+          "security": {
+            "label": "Sicurezza",
+            "them": "Autorizzi l’accesso ai tuoi account.",
+            "us": "Decidi a cosa può accedere ogni agente e quando serve l’approvazione di una persona."
           },
-          "price": {
-            "label": "Come paghi",
-            "them": "Un abbonamento mensile",
-            "us": "Un'installazione con supporto"
+          "audit": {
+            "label": "Audit",
+            "them": "Cronologia delle azioni del bot nella chat.",
+            "us": "Esporti prove firmate per gli audit ISO/IEC 42001 e 27001."
           }
         }
       },
@@ -8855,7 +8869,18 @@
       "responsible": "Responsabili: {{names}}",
       "lodi": "segue tutto con te",
       "supervisor": "Supervisore: {{name}}",
-      "dragSector": "Trascina su un agente perché gli agenti di questo settore rispondano a lui"
+      "dragSector": "Trascina su un agente perché gli agenti di questo settore rispondano a lui",
+      "layoutLabel": "Layout dell'organigramma",
+      "layoutGrid": "Griglia",
+      "layoutHorizontal": "Orizzontale",
+      "collapseAll": "Comprimi tutto",
+      "expandAll": "Espandi tutto",
+      "collapseBranch": "Comprimi il team di {{name}}",
+      "expandBranch": "Espandi il team di {{name}}",
+      "zoomLabel": "Zoom dell'organigramma",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "zoomReset": "Ripristina zoom al 100%"
     },
     "map": {
       "lead": "Chi si occupa degli agenti, i canali in cui sono, cosa fa ognuno da solo e cosa aspetta una persona. Le linee tratteggiate sono agenti che si sono chiesti aiuto nell'ultimo giorno.",
@@ -8878,7 +8903,21 @@
       "emptyViewer": "Chi gestisce gli agenti li aggiunge ai canali, e la mappa compare qui.",
       "others": "Altri canali",
       "band": "Supervisori",
-      "reportsTo": "Risponde a {{name}}"
+      "reportsTo": "Risponde a {{name}}",
+      "controlsLabel": "Filtri e collegamenti della mappa",
+      "search": "Cerca agente o gruppo",
+      "sectorLabel": "Filtra per reparto",
+      "allSectors": "Tutti i reparti",
+      "collapseAll": "Comprimi gruppi",
+      "expandAll": "Espandi gruppi",
+      "collapseGroup": "Comprimi {{name}}",
+      "expandGroup": "Espandi {{name}}",
+      "filteredEmpty": "Nessun agente corrisponde a questo filtro.",
+      "layer": {
+        "owner": "Responsabili",
+        "line": "Supervisori",
+        "ask": "Passaggi"
+      }
     },
     "sectors": {
       "lead": "Ogni reparto ha un responsabile, un sostituto, i suoi agenti e i loro canali e routine.",
@@ -9680,6 +9719,21 @@
       "asked": "In attesa che {{names}} lo colleghi",
       "expired": "Non aspetta più {{name}}",
       "connector": "Connettore"
+    },
+    "sign_document": {
+      "title": "Firma {{name}}",
+      "sign": "Firma",
+      "decline": "Non firmare",
+      "waitingFor": "In attesa che {{name}} firmi",
+      "signed": "Firmato",
+      "open": "Apri",
+      "declined": "Non firmato: {{name}}",
+      "expired": "Non aspetta più la firma di {{name}}",
+      "hint": "Disegna la tua firma nel riquadro bianco.",
+      "pad": "Riquadro della firma",
+      "placeholder": "Firma qui",
+      "clear": "Cancella",
+      "send": "Firma e invia"
     },
     "invite": {
       "title_one": "Invita {{count}} persona",
@@ -11170,7 +11224,79 @@
     "contextMax": "Finestra massima",
     "contextLimitValue": "Limite {{k}}k",
     "noComputerShort": "Nessun computer collegato",
-    "openCockpit": "Apri cockpit chirurgico"
+    "openCockpit": "Apri cockpit chirurgico",
+    "aiSources": {
+      "title": "Fonti IA consentite",
+      "subtitle": "Controlla quali fonti IA può usare questo spazio e blocca i costi delle API a pagamento.",
+      "blockPaidApis": "Blocca API a pagamento (solo abbonamenti e modelli gratuiti)",
+      "blockPaidApisText": "Blocca chiamate e fallback su chiavi API a pagamento e IA di riserva a crediti. Abbonamenti collegati e modelli gratuiti o locali senza costo restano consentiti.",
+      "allowSubscriptions": "Consenti abbonamenti collegati",
+      "allowSubscriptionsText": "Account di piani collegati sui computer (Claude, Codex, Gemini, OpenCode, ecc.).",
+      "allowFreeModels": "Consenti modelli gratuiti",
+      "allowFreeModelsText": "Modelli gratuiti (OpenCode Free, modelli :free ed endpoint locali senza costo).",
+      "saved": "Policy delle fonti IA salvata"
+    },
+    "simulator": {
+      "title": "Simula coda di riserva",
+      "subtitle": "Verifica quale account, modello e fallback verrebbe usato ora — senza consumare token.",
+      "agentLabel": "Agente",
+      "contextLabel": "Contesto",
+      "contextChat": "Chat diretta",
+      "contextRoutine": "Routine / pianificata",
+      "contextHandoff": "Passaggio Bot→Bot",
+      "run": "Simula (0 token)",
+      "running": "Simulazione…",
+      "outcomeReady": "Pronto sul principale",
+      "outcomeStandIn": "Subentrerebbe una riserva",
+      "outcomeWaiting": "In attesa",
+      "outcomeBlocked": "Bloccato",
+      "sourceSubscription": "Abbonamento",
+      "sourceFreeModel": "Modello gratuito",
+      "sourcePaidApi": "API a pagamento",
+      "sourceHouseAi": "IA di riserva",
+      "sourceNone": "Nessuna IA",
+      "resultAccount": "Account / chiave",
+      "resultProvider": "Fornitore",
+      "resultModel": "Modello",
+      "resultEffort": "Impegno",
+      "resultComputer": "Dispositivo",
+      "stepsTitle": "Ordine valutato",
+      "stepsEmpty": "Nessuno slot valutato.",
+      "usageCeiling": "{{used}}% usato · tetto {{ceiling}}%",
+      "usageOnly": "{{used}}% usato",
+      "status": {
+        "selected": "Selezionato",
+        "skipped_ceiling": "Saltato (tetto)",
+        "skipped_limited": "Saltato (limite)",
+        "skipped_paused": "Saltato (in pausa)",
+        "skipped_offline": "Saltato (offline)",
+        "skipped_blocked_paid_api": "Bloccato (API a pagamento)",
+        "skipped_policy": "Saltato (regola)",
+        "available_backup": "Riserva pronta"
+      },
+      "reasons": {
+        "primary_ready": "L'account principale è pronto e risponderebbe subito.",
+        "primary_free_model": "Il modello gratuito configurato è pronto e risponderebbe subito.",
+        "primary_paid_api": "La chiave API a pagamento configurata è pronta e risponderebbe subito.",
+        "stand_in_account": "L'account principale non può rispondere, subentrerebbe il prossimo account in coda.",
+        "stand_in_api": "Nessun abbonamento disponibile, subentrerebbe il fallback API.",
+        "stand_in_house_ai": "Nessun account o chiave disponibile, subentrerebbe l'IA di riserva.",
+        "paid_api_blocked": "Bloccato dai guardrail dello spazio: le API a pagamento sono bloccate.",
+        "subscriptions_disabled": "Bloccato dai guardrail dello spazio: gli abbonamenti sono disattivati.",
+        "free_models_disabled": "Bloccato dai guardrail dello spazio: i modelli gratuiti sono disattivati.",
+        "guardrail_paused": "Bloccato da una pausa attiva dello spazio di lavoro o dell'agente.",
+        "guardrail_autonomy_paused": "Bloccato: il lavoro autonomo è in pausa nei guardrail dello spazio.",
+        "no_api_key": "Nessuna chiave API valida trovata per il modello configurato.",
+        "plan_limit": "Tutti gli account idonei hanno raggiunto il limite del piano.",
+        "ceiling_reached": "L'account ha raggiunto il tetto d'uso impostato nell'app.",
+        "machine_offline": "Il computer dell'account è attualmente offline.",
+        "machine_paused": "Il computer dell'account è attualmente in pausa.",
+        "account_paused": "L'account è in pausa nella coda.",
+        "no_computer": "L'agente non ha un computer collegato.",
+        "not_logged_in": "L'account non ha effettuato l'accesso sul computer.",
+        "no_ai_available": "Nessuna fonte IA disponibile per questo agente in questo momento."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -14720,10 +14846,17 @@
     "statusLabel": "Mostra",
     "status": {
       "all": "Tutte",
+      "attention": "Richiedono attenzione",
       "active": "Attive",
       "paused": "In pausa",
       "event": "Su eventi"
     },
+    "moreRows": "Mostra altri {{count}}",
+    "openHistory": "Vedi le esecuzioni di {{name}}",
+    "attentionShort": "Da verificare",
+    "lastReport": "Vedi l’ultima risposta",
+    "backToLatest": "Torna all’ultima esecuzione",
+    "replayHint": "Trascina o usa le frecce per rivedere le esecuzioni precedenti.",
     "kindLabel": "Tipo",
     "kind": {
       "all": "Tutte",
@@ -15545,6 +15678,7 @@
       "hourly_one": "Ogni ora",
       "hourly_many": "Ogni {{count}} ore",
       "hourly_other": "Ogni {{count}} ore",
+      "hourStep": "{{interval}}, a partire dalle {{time}}",
       "daily_one": "Ogni giorno",
       "daily_many": "Ogni {{count}} giorni",
       "daily_other": "Ogni {{count}} giorni",
@@ -20064,6 +20198,11 @@
       "badTimeline": "Questa timeline del montaggio non è valida.",
       "noConversation": "La conversazione da cui è nato questo lavoro è stata archiviata."
     },
+    "signature": {
+      "badDrawing": "Non è stato possibile leggere questa firma. Disegnala di nuovo.",
+      "fileGone": "Questo file non c'è più.",
+      "fileUnreadable": "Non è stato possibile inserire la firma in questo file."
+    },
     "role": {
       "nameRequired": "Un ruolo ha bisogno di un nome.",
       "nameLong": "Al massimo {{max}} caratteri.",
@@ -21704,12 +21843,14 @@
       }
     },
     "via": "tramite {{name}}",
-    "viaTip": "Inviato da {{person}} tramite {{name}}, un'app collegata"
+    "viaTip": "Inviato da {{person}} tramite {{name}}, un'app collegata",
+    "whatsappTip": "Inviato da {{person}} da WhatsApp"
   },
   "audit": {
     "filters": "Mostra",
     "filter": {
       "all": "Tutto",
+      "settings": "Modifiche alle impostazioni",
       "problems": "Rifiutate e non riuscite",
       "waiting": "In attesa",
       "people": "Modifiche delle persone",
@@ -21904,6 +22045,10 @@
       "someone": "qualcuno",
       "when": "Quando",
       "sent": "Cosa è stato inviato",
+      "changes": "Cosa è cambiato",
+      "before": "Prima",
+      "after": "Dopo",
+      "emptyValue": "Vuoto",
       "details": "Dettagli",
       "hidden": "nascosto",
       "sentHint": "Password e chiavi non vengono mai conservate qui. I testi lunghi sono tagliati.",
@@ -22216,6 +22361,19 @@
   "usageViews": {
     "signedOut": "Disconnesso",
     "whose": "di {{name}}",
+    "breakdown": {
+      "title": "Ripartizione dei costi",
+      "subtitle": "Consumo mensile suddiviso tra abbonamenti, spesa effettiva e modelli gratuiti",
+      "apiEquivalent": "Costo equivalente API",
+      "apiEquivalentSub": "Riferimento stimato degli abbonamenti",
+      "apiEquivalentHint": "Valore di riferimento di quanto costerebbe l'uso degli abbonamenti alle tariffe API. Non addebitato separatamente.",
+      "subscriptions": "Consumo abbonamenti",
+      "paidActual": "Spesa effettiva pagata",
+      "paidSplit": "API propria {{api}} · Crediti/Portafoglio {{credits}}",
+      "platform": "Piattaforma {{amount}}",
+      "freeModels": "Modelli gratuiti",
+      "freeZeroCost": "Costo {{amount}}"
+    },
     "cache": {
       "title": "Cache dei prompt",
       "about": "La parte di ciò che gli agenti inviano alla loro IA che il fornitore ha conservato dai messaggi precedenti. Costa meno e risponde più in fretta, quindi più è alta, meglio è.",
@@ -26024,7 +26182,12 @@
     "periodMonthlyTokens": "Token mensili",
     "resetsAt": "Si azzera {{when}}",
     "nearLimit": "80% raggiunto",
+    "thresholdReached": "{{percent}}% raggiunto",
     "atLimit": "Limite raggiunto",
+    "alertsLabel": "Avvisi di consumo (%)",
+    "alertsHelp": "Avvisa gli amministratori quando il consumo supera queste percentuali prima del limite (fino a 5 valori tra 1 e 99)",
+    "alertsPlaceholder": "Es. 50, 75, 80, 90",
+    "alertsInvalid": "Inserisci fino a 5 percentuali intere tra 1 e 99 (es. 50, 75, 90).",
     "workspaceBlockedNote": "Un limite dello spazio di lavoro è raggiunto, bloccando il lavoro autonomo fino a {{when}}",
     "agentsConfigured": "Agenti con limiti",
     "saved": "Limiti di utilizzo salvati.",
@@ -26032,6 +26195,8 @@
     "notice": {
       "workspace": "Limite di utilizzo dello spazio di lavoro raggiunto",
       "agent": "{{name}} ha raggiunto il limite di utilizzo",
+      "workspaceThreshold": "Il workspace ha raggiunto il {{percent}}% del limite di utilizzo",
+      "agentThreshold": "{{name}} ha raggiunto il {{percent}}% del limite di utilizzo",
       "resets": "Si azzera {{when}}"
     }
   },
@@ -26106,7 +26271,7 @@
         "quality": {
           "name": "Qualità dei dati",
           "how": "Ogni consegna viene verificata rispetto al suo obiettivo e alla sua prova. La qualità propria di una fonte si misura alla fonte.",
-          "facts": "{{incidents}} incidenti registrati"
+          "facts": "{{incidents}} incidenti operativi registrati"
         },
         "versioning": {
           "name": "Versionamento dei dati",
@@ -26125,8 +26290,8 @@
         },
         "observability": {
           "name": "Osservabilità",
-          "how": "Il lavoro fallito, bloccato o mai partito apre un incidente con la persona responsabile.",
-          "facts": "{{incidents}} incidenti, {{open}} aperti"
+          "how": "Il lavoro fallito, bloccato o non avviato apre un incidente operativo con la persona responsabile.",
+          "facts": "{{incidents}} incidenti operativi, {{open}} aperti"
         },
         "cybersecurity": {
           "name": "Cybersicurezza",
@@ -26392,6 +26557,15 @@
         "code_exec": "Comandi e script su un computer.",
         "browser_act": "Clic e digitazione sui siti web.",
         "financial": "Tutto ciò che spende denaro."
+      },
+      "codeExecScope": "Cosa richiede approvazione",
+      "codeExecScopes": {
+        "all": "Qualsiasi esecuzione di codice",
+        "host_and_risky": "Solo comandi di sistema, produzione o distruttivi (consenti script sicuri nella sandbox)"
+      },
+      "codeExecScopeText": {
+        "all": "Ogni comando, script o scrittura di file su un computer apre una scheda di approvazione.",
+        "host_and_risky": "Gli script locali nella cartella dell’agente girano senza scheda. I comandi di amministrazione, remoti, esterni, di sistema e distruttivi chiedono comunque approvazione."
       },
       "tools": "Strumenti specifici",
       "toolsText": "Nomi di strumenti che chiedono sempre. Uno per riga, fino a {{max}}.",
@@ -27745,6 +27919,7 @@
         "creatingChannel": "Ha creato un canale",
         "offeringConnectAi": "Ha proposto di collegare un'IA",
         "offeringConnectApp": "Ha proposto di collegare un'app",
+        "askingSignature": "Ha chiesto una firma",
         "offeringSkill": "Ha proposto di installare una skill",
         "updatingSkills": "Ha aggiornato le skill",
         "creatingSkill": "Ha creato una skill",
@@ -27890,6 +28065,7 @@
       "creatingChannel": "creando un canale",
       "offeringConnectAi": "preparando il collegamento di un'IA",
       "offeringConnectApp": "preparando il collegamento di un'app",
+      "askingSignature": "chiede una firma",
       "offeringSkill": "preparando l'installazione di una skill",
       "updatingSkills": "aggiornando le skill",
       "creatingSkill": "creando una skill",
@@ -28138,6 +28314,7 @@
       "redacted": "[rimosso: sembrava un accesso o una chiave]",
       "action_connect_ai": "Collega un'IA",
       "action_connect_app": "Collega {{name}}",
+      "action_sign_document": "Firma {{name}}",
       "action_add_mcp": "Aggiungi un server MCP",
       "action_invite_people": "Invita persone",
       "action_install_skill": "Installa una skill",
@@ -28825,6 +29002,47 @@
       "numberedList": "Elenco numerato",
       "quote": "Citazione",
       "linkText": "testo"
+    },
+    "slash": {
+      "skillsList": "Competenze dell'agente",
+      "new": "Apri una nuova sessione vuota",
+      "compact": "Compatta ora il contesto della conversazione",
+      "autocompact": "Attiva o imposta la compattazione automatica",
+      "context": "Controlla l'uso della finestra di contesto",
+      "skill": "Richiama una competenza attiva dell'agente",
+      "reload-skills": "Aggiorna competenze da workspace e computer",
+      "fast": "Attiva o disattiva la modalità veloce",
+      "model": "Cambia o scegli il modello dell'agente",
+      "effort": "Regola il livello di ragionamento",
+      "mcp": "Elenca MCP e integrazioni connesse",
+      "watch": "Gestisci controlli, ronda e routine attive",
+      "clear": "Avvia una nuova sessione di conversazione",
+      "side": "Fai una domanda a parte in un thread",
+      "usage": "Vedi finestre del piano e consumo quote",
+      "cost": "Controlla token e costi della conversazione",
+      "goal": "Crea o gestisci l'obiettivo attuale",
+      "bug": "Apri il centro segnalazioni e feedback",
+      "toast": {
+        "compact": {
+          "scheduled": "Compattazione pianificata per il prossimo turno.",
+          "summarized": "Conversazione compattata in un riepilogo.",
+          "nothing_to_compact": "Non ci sono ancora abbastanza messaggi da compattare.",
+          "unavailable": "La compattazione non è ancora disponibile qui."
+        },
+        "autoCompactOn": "Compattazione automatica attivata.",
+        "autoCompactOff": "Compattazione automatica disattivata.",
+        "skillsReloaded": "Competenze aggiornate.",
+        "fastOn": "Modalità veloce attivata.",
+        "fastOff": "Modalità veloce disattivata.",
+        "fastSavedNotApplied": "Modalità veloce salvata. Non ancora supportata da questo modello.",
+        "watchRonda": "Ronda aggiornata a {{schedule}}.",
+        "modelUpdated": "Modello impostato su {{model}}.",
+        "effortUpdated": "Ragionamento impostato su {{effort}}.",
+        "cleared": "Nuova sessione avviata.",
+        "sideNeedText": "Scrivi la tua domanda dopo /side.",
+        "contextPercent": "Occupazione contesto: {{percent}}%",
+        "bugWebOnly": "Apri DougBot sul web per inviare una segnalazione."
+      }
     }
   },
   "houseAi": {
@@ -29188,6 +29406,7 @@
       "reviewClosed": "Questa revisione è già chiusa.",
       "reviewUndecided": "Tieni o togli ogni accesso prima di chiudere la revisione.",
       "cutElsewhere": "Questo accesso si cambia nella pagina dell’agente.",
+      "denyNotCuttable": "Le restrizioni non possono essere rimosse in una revisione. Sincronizza la revisione per ripulirle.",
       "unanswered": "Rispondi a tutte le domande per salvare la valutazione."
     },
     "neverAsk": {
@@ -29314,29 +29533,81 @@
       "progress": "{{decided}} su {{items}} decisi, {{cut}} tolti",
       "status": {
         "open": "Aperta",
-        "done": "Chiusa"
+        "done": "Chiusa",
+        "cancelled": "Annullata"
       },
       "see": "Vedi",
       "openNow": "Apri una revisione ora",
       "reviewTitle": "Revisione {{period}}",
       "reviewLead": "Tieni ciò che serve ancora all’agente. Togliere rimuove l’accesso subito.",
       "noItems": "Nessun agente ha accessi.",
+      "noFilteredItems": "Nessun accesso corrisponde a questo filtro.",
       "items": "Accessi da rivedere",
       "builtin": "Integrato: {{scope}}",
+      "toolScope": "Strumento: {{tool}}",
       "cutElsewhere": "Si cambia nella pagina dell’agente",
+      "alreadyRevoked": "Già revocato",
       "decision": {
         "keep": "Tenuto",
         "cut": "Tolto"
       },
+      "level": {
+        "read": "Lettura",
+        "write": "Scrittura",
+        "admin": "Amministrazione",
+        "tool": "Strumento"
+      },
+      "scopes": {
+        "all": "Tutti gli strumenti dello spazio di lavoro",
+        "connector_all": "Accesso completo a questa connessione",
+        "context_read": "Leggere messaggi, riassunti e contesto dei canali",
+        "memory_write": "Salvare e aggiornare le proprie note di memoria",
+        "drive_read": "Leggere file e cartelle in Drive",
+        "drive_write": "Creare, modificare e organizzare file in Drive",
+        "issues_read": "Visualizzare attività e segnalazioni",
+        "issues_write": "Creare e aggiornare attività e segnalazioni",
+        "calendar_read": "Visualizzare eventi e disponibilità in calendario",
+        "calendar_write": "Proporre nuovi eventi in calendario",
+        "skills_read": "Caricare e usare le skill abilitate",
+        "wiki_read": "Cercare e leggere pagine della wiki",
+        "wiki_write": "Creare e modificare pagine della wiki",
+        "schedule_write": "Creare promemoria e routine ricorrenti",
+        "sandbox_run": "Eseguire codice e script sul computer dell'agente",
+        "browser_use": "Navigare siti web nel browser dell'agente",
+        "desktop_use": "Controllare applicazioni sul desktop dell'agente",
+        "setup_write": "Configurare canali, agenti e inviti dello spazio",
+        "vault_read": "Vedere e usare credenziali e chiavi condivise nel Caveau",
+        "vault_write": "Salvare, modificare e rimuovere contatti ed elementi nel Caveau",
+        "mail_read": "Leggere e-mail in questa casella",
+        "mail_write": "Inviare e-mail da questa casella",
+        "database_read": "Eseguire query di sola lettura su questo database",
+        "database_write": "Scrivere e modificare dati in questo database"
+      },
       "keep": "Tieni",
       "cut": "Togli",
+      "keepAll": "Mantieni tutti ({{count}})",
+      "cutAll": "Rimuovi tutti ({{count}})",
+      "batchDone": "Aggiornati {{count}} accessi.",
+      "filterAll": "Tutti ({{count}})",
+      "filterPending": "In attesa ({{count}})",
+      "filterRevoked": "Già revocati ({{count}})",
+      "filterAgentAll": "Tutti gli agenti",
+      "refresh": "Sincronizza accessi",
+      "refreshed": "Sincronizzato: {{added}} aggiunti, {{removed}} rimossi.",
+      "upToDate": "Già aggiornato.",
+      "cancel": "Annulla revisione",
+      "cancelConfirm": "Conferma annullamento",
+      "cancelled": "Revisione annullata.",
       "close": "Chiudi revisione",
       "closed": "Revisione chiusa."
     },
     "incidents": {
-      "title": "Registro degli incidenti",
-      "lead": "Cosa è andato storto con l’IA, perché, cosa l’ha risolto e cosa evita che si ripeta.",
-      "empty": "Nessun incidente registrato.",
+      "title": "Registro formale degli incidenti IA",
+      "lead": "Incidenti registrati per governance e audit: cosa è andato storto con l'IA, perché, cosa lo ha risolto e cosa impedisce che accada di nuovo.",
+      "empty": "Nessun incidente formale registrato.",
+      "emptyWithOperational": "Nessun incidente formale registrato. Gli incidenti operativi automatici sono elencati qui sotto.",
+      "formalSummary": "{{formal}} incidenti formali IA",
+      "formalSummaryOpen": "{{formal}} incidenti formali IA, {{openFormal}} aperti",
       "system": "Registrato dal server",
       "links": "{{links}} voci collegate",
       "severity": {
@@ -29364,7 +29635,28 @@
         "fix": "Correzione",
         "prevention": "Prevenzione"
       },
-      "save": "Salva"
+      "save": "Salva",
+      "operational": {
+        "title": "Incidenti operativi automatici",
+        "lead": "Errori o blocchi rilevati automaticamente in esecuzioni e routine. Sono gli incidenti operativi contati in Dati.",
+        "empty": "Nessun incidente operativo rilevato.",
+        "recentLabel": "Ultimi {{days}} giorni",
+        "openLabel": "Aperti ora",
+        "resolvedAt": "Risolto il {{date}}",
+        "retries": "{{count}} tentativi",
+        "promote": "Registra in governance",
+        "kind": {
+          "failed": "Esecuzione fallita",
+          "stalled": "Esecuzione bloccata",
+          "could_not_start": "Impossibile avviare",
+          "routine_failed": "Routine fallita"
+        },
+        "status": {
+          "open": "Aperto",
+          "resolved": "Risolto",
+          "muted": "Silenziato"
+        }
+      }
     }
   },
   "evidence": {
@@ -29405,6 +29697,87 @@
     "linksFailed": "Non è stato possibile cambiarlo. Riprova.",
     "sameWorkspace": "Questo computer è già in questo spazio di lavoro."
   },
+  "slashCard": {
+    "common": {
+      "noAgent": "Seleziona o menziona prima un agente.",
+      "on": "attiva",
+      "off": "disattiva"
+    },
+    "context": {
+      "title": "Contesto della sessione",
+      "empty": "Nessun dettaglio di contesto disponibile.",
+      "occupancy": "{{used}} su {{window}} token ({{percent}}%)",
+      "activeSession": "Sessione attiva ({{provider}})",
+      "pausedBrake": "Compattazione automatica in pausa dopo controlli ripetuti.",
+      "messageCount": "Messaggi nella sessione: {{count}}",
+      "autoCompactState": "Compattazione automatica {{state}}",
+      "pending": "Compattazione in coda",
+      "compactNow": "Compatta ora",
+      "turnOffAuto": "Sospendi automatica",
+      "turnOnAuto": "Riprendi automatica",
+      "windowAuto": "Automatico"
+    },
+    "mcp": {
+      "title": "MCP e strumenti connessi",
+      "empty": "Nessun connettore o server MCP trovato.",
+      "reconnect": "Accesso richiesto",
+      "active": "Connesso",
+      "refresh": "Controlla server",
+      "manage": "Gestisci in Impostazioni"
+    },
+    "watch": {
+      "title": "Controlli e routine",
+      "ronda": "Frequenza ronda:",
+      "schedule": {
+        "off": "Spenta",
+        "daily": "Giornaliera",
+        "three_daily": "3 volte al giorno",
+        "hourly": "Ogni ora"
+      },
+      "emptyRoutines": "Nessuna routine configurata per questo agente.",
+      "active": "Attiva",
+      "paused": "In pausa",
+      "pause": "Pausa",
+      "resume": "Riprendi",
+      "openRoutines": "Apri routine"
+    },
+    "usage": {
+      "title": "Utilizzo e limiti del piano",
+      "monthTotal": "Totale mensile dell'agente: {{tokens}}",
+      "conversationTotal": "Questa conversazione: {{tokens}}",
+      "empty": "Nessun utilizzo registrato finora."
+    },
+    "cost": {
+      "title": "Costo e token della conversazione",
+      "empty": "Nessuna chiamata al modello registrata."
+    },
+    "effort": {
+      "title": "Livello di ragionamento",
+      "levels": {
+        "auto": "Automatico",
+        "low": "Basso",
+        "medium": "Medio",
+        "high": "Alto",
+        "max": "Massimo"
+      },
+      "fastOn": "Modalità veloce attiva",
+      "fastOff": "Attiva modalità veloce"
+    },
+    "skills": {
+      "title": "Competenze disponibili",
+      "empty": "Nessuna competenza attiva corrispondente per questo agente.",
+      "use": "Usa",
+      "reload": "Aggiorna competenze"
+    },
+    "goal": {
+      "title": "Obiettivi e missioni",
+      "pause": "Pausa",
+      "resume": "Riprendi",
+      "stop": "Interrompi",
+      "empty": "Nessuna missione attiva in questa conversazione.",
+      "open": "Apri"
+    }
+  },
   "runUsage": {
     "tab": "Per esecuzione",
     "title": "Utilizzo per esecuzione",
@@ -29442,6 +29815,10 @@
       "noTask": "Senza attività"
     },
     "agents": "Agenti: {{n}}",
+    "handoffs_one": "{{count}} passaggio",
+    "handoffs_many": "{{count}} passaggi",
+    "handoffs_other": "{{count}} passaggi",
+    "handoffFrom": "Passaggio da {{agent}}",
     "truncated": "Sono mostrate le {{n}} esecuzioni più recenti. Scegli un periodo più breve o un agente per vedere il resto.",
     "emptyTitle": "Nessuna esecuzione in questo periodo",
     "empty": "Quando un agente lavora, ogni esecuzione appare qui con i suoi token.",

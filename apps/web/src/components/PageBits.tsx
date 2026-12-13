@@ -1,4 +1,5 @@
 import { type PageAnnotation, type PageRef, pageHost } from "@dougbot/client/lib/page-ref";
+import { type ScreenRef, screenSnippet } from "@dougbot/client/lib/screen-ref";
 import { Button, Icon } from "@dougbot/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -225,6 +226,34 @@ export function PageBar({ onDrop }: { onDrop?: () => void }) {
           <span>{t("channel.page.annotate")}</span>
         </span>
       </button>
+    </div>
+  );
+}
+
+/**
+ * The line over a message sent by pointing at an element on screen from the desktop floating overlay:
+ * shows the source app name and the pointed snippet.
+ */
+export function ScreenRefLine({ screen }: { screen: ScreenRef }) {
+  const excerpt = screenSnippet(screen, 72);
+  const pinCount = screen.items && screen.items.length > 1 ? screen.items.length : 0;
+  return (
+    <div className="msg-page-wrap">
+      <div className="msg-page-head">
+        <div className="msg-quote msg-page" title={excerpt ? `${screen.app}: ${excerpt}` : screen.app}>
+          <span className="msg-page__lead ac-iconline">
+            <Icon name="pin" size={14} />
+            <span className="msg-quote__who" aria-hidden="true">
+              {pinCount > 0 ? `${screen.app} (+${pinCount - 1})` : screen.app}
+            </span>
+          </span>
+          {excerpt && (
+            <span className="msg-quote__excerpt" aria-hidden="true">
+              {excerpt}
+            </span>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

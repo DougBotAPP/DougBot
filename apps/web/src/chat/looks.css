@@ -66,6 +66,14 @@
 .ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside) {
   --stamp-room: 38px;
 }
+/* With the mark of where it came in from before the time too (14px and the stamp's 4px gap). */
+.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__via) {
+  --stamp-room: 38px;
+}
+.ac-msg--own[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__via),
+.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside):has(.ac-msg__stamp .ac-msg__via) {
+  --stamp-room: 56px;
+}
 /* The bubble is the plate: the row never lights. A hover changes nothing on the message itself (its bar shows beside
    it); a menu open on it (a tap on touch) lights the bubble a step. */
 .ac-msg[data-look="bubbles"]:is(:hover, [data-menu-open="true"]) {
@@ -245,6 +253,13 @@
 .ac-msg__stamp .ac-msg__aside {
   height: 14px;
   margin: 0;
+}
+/* The mark of where it came in from fills the stamp's 14px line. */
+.ac-msg__stamp .ac-msg__via {
+  height: 14px;
+}
+.ac-msg__stamp .ac-msg__via > .ac-icon {
+  vertical-align: top;
 }
 .ac-msg__stamp .ac-receipt__check .ac-icon {
   width: 14px;

@@ -93,6 +93,30 @@ test("the agent's own number: WhatsApp Web is refused every time, with the numbe
   expect((await open(ctx, "https://news.example.com/")).content).toBe("opened");
 });
 
+test("the person's own browser is theirs: WhatsApp Web open there goes past both checks", async () => {
+  const personTask: ToolDefinition = {
+    ...browserOpen,
+    name: "person_browser_task",
+    execute: async () => ({ content: "done" }),
+  };
+  const personDo: ToolDefinition = {
+    ...browserOpen,
+    name: "person_browser_do",
+    execute: async () => ({ content: "done" }),
+  };
+  f = await setup({ toolSources: [{ name: "person", tools: async () => [personTask, personDo] }] });
+  const ctx = await runContext(f);
+  await number({ label: "Vendas", status: "logged_out", mine: true });
+  const call = async (name: string, input: Record<string, unknown>) => {
+    const r = await f.tools?.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name, input });
+    if (r?.type !== "result") throw new Error(`expected a result, got ${r?.type}`);
+    return r.output;
+  };
+  expect((await call("person_browser_task", { url: "https://web.whatsapp.com/" })).content).toBe("done");
+  const steps = [{ do: "open", url: "https://web.whatsapp.com/" }];
+  expect((await call("person_browser_do", { url: "x", steps })).content).toBe("done");
+});
+
 test("a connected number is read and written with the tools; one of somebody else's is asked for", async () => {
   const ctx = await world();
   await number({ label: "Comercial", status: "connected", mine: false });

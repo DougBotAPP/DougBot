@@ -280,9 +280,9 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
     let lastMove = Number.NEGATIVE_INFINITY;
     let pointer: { x: number; y: number } | null = null;
     let last = 0;
-    let box: { left: number; top: number; width: number } | null = null;
+    let cachedBox: DOMRect | null = null;
     const forgetBox = () => {
-      box = null;
+      cachedBox = null;
     };
     const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(forgetBox) : null;
     sizes?.observe(svg);
@@ -294,7 +294,7 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
     window.addEventListener("pointermove", move, { passive: true });
     // A file dragged over the page moves no pointer: its drag says where it is.
     window.addEventListener("dragover", move, { passive: true });
-    window.addEventListener("resize", forgetBox);
+    window.addEventListener("resize", forgetBox, { passive: true });
     document.addEventListener("scroll", forgetBox, { capture: true, passive: true });
     const paint: Painter = (ms, reduced) => {
       const now = performance.now();
@@ -308,10 +308,8 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
       const p = peekPose(rise);
       let look = { lookX: 0, lookY: 0 };
       if (awake && pointer) {
-        if (!box) {
-          const rect = svg.getBoundingClientRect();
-          box = { left: rect.left, top: rect.top, width: rect.width };
-        }
+        if (!cachedBox) cachedBox = svg.getBoundingClientRect();
+        const box = cachedBox;
         const scale = box.width / W.width;
         look = lookAt(pointer.x - (box.left + p.x * scale), pointer.y - (box.top + p.y * scale));
       }

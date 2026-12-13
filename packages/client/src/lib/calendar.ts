@@ -580,15 +580,15 @@ export function yToMinutes(y: number, hourPx = HOUR_PX, snap = SNAP_MIN) {
 
 /**
  * A drag in a day column (from y0 to y1, px) → the new event's time range.
- * A click without a drag gives 30 minutes from where it was clicked.
+ * A click gives 30 minutes, shifted earlier if needed to fit in the day.
  */
 export function dragRange(day: Date, y0: number, y1: number, hourPx = HOUR_PX) {
   const a = yToMinutes(Math.min(y0, y1), hourPx);
   const b = yToMinutes(Math.max(y0, y1), hourPx);
-  const startMin = Math.min(a, 24 * 60 - SNAP_MIN * 2);
-  const endMin = b - a < SNAP_MIN ? startMin + 30 : b;
   const base = startOfDay(day);
-  return { start: addMinutes(base, startMin), end: addMinutes(base, Math.min(endMin, 24 * 60)) };
+  if (a !== b) return { start: addMinutes(base, a), end: addMinutes(base, b) };
+  const startMin = Math.min(a, 24 * 60 - 30);
+  return { start: addMinutes(base, startMin), end: addMinutes(base, startMin + 30) };
 }
 
 /** Where the week opens: around 07:00, or a little before the first timed item. */

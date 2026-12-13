@@ -101,7 +101,9 @@ export function useHistoryArrows(history: RouterHistory) {
       }),
     [history],
   );
-  return { canBack: state.index > 0, canForward: state.index < state.top };
+  const canBack = state.index > 0;
+  const canForward = state.index < state.top;
+  return { canBack, canForward };
 }
 
 export function DesktopTitleBar({ focused = false }: { focused?: boolean } = {}) {

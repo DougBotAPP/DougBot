@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lt, lte, ne, or, schema, sql } from "@dougbot/db";
 import { isPlaybook } from "../audience";
+import { checkGuardrailPause } from "../guardrails";
 import { enqueue } from "../outbox";
 import {
   accessSql,
@@ -458,7 +459,8 @@ export async function enqueueIdleReflections(deps: ContextDeps, now = new Date()
     if (!t.threadId) continue;
     if (!ready.has(t.orgId)) {
       const review = await memoryReviewSettingsOf(deps.db, t.orgId);
-      ready.set(t.orgId, review.interval === 0 && (await summaryModelReady(deps, t.orgId)));
+      const paused = await checkGuardrailPause(deps.db, t.orgId, { personWaiting: false });
+      ready.set(t.orgId, !paused && review.interval === 0 && (await summaryModelReady(deps, t.orgId)));
     }
     if (!ready.get(t.orgId)) continue;
     const state = states.get(t.threadId);

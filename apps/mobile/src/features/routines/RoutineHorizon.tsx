@@ -1,6 +1,6 @@
 import { type Routine, useCalendar } from "@dougbot/client";
 import { clockHour, whenAt } from "@dougbot/client/lib/format";
-import { runPixels } from "@dougbot/client/lib/routine-view";
+import { futureRunsByRoutine, runPixels } from "@dougbot/client/lib/routine-view";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -13,7 +13,6 @@ import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { useSurface } from "../shared/parts";
 import {
-  futureRuns,
   HORIZON_AHEAD,
   HORIZON_BACK,
   horizonLanes,
@@ -53,15 +52,15 @@ export function RoutineHorizon({ routines, now }: { routines: readonly Routine[]
   // The window moves with the minute; the coming runs are asked once an hour (the calendar caches by start).
   const hour = Math.floor(now / 3_600_000);
   const range = useMemo(() => horizonRange(new Date(hour * 3_600_000)), [hour]);
-  const slots = useCalendar(orgId, range.from, range.to);
   const lanes = horizonLanes(routines);
+  const slots = useCalendar(orgId, range.from, range.to, lanes.length > 0);
   if (lanes.length === 0) return null;
   const at = new Date(now);
   const from = new Date(now - HORIZON_BACK);
   const to = new Date(now + HORIZON_AHEAD);
   const track = Math.max(0, width - LABEL);
   const nowX = track * horizonPos(at, from, to);
-  const futureOf = (r: Routine) => futureRuns(r, slots.data?.routines ?? [], at, to);
+  const futureOf = futureRunsByRoutine(slots.data?.routines ?? [], at, to);
   const later = lanes.filter((r) => futureOf(r).length === 0).length;
   const time = (iso: string | Date) =>
     new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(new Date(iso));

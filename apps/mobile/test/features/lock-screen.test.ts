@@ -165,4 +165,17 @@ describe("the Live Activity", () => {
     expect(read("targets/notification-service/NotificationService.swift")).toContain('"doug.block."');
     expect(read("../../packages/engine/src/push-actions.ts")).toContain('"doug.block."');
   });
+
+  test("live activities offer a watchOS Smart Stack card when running on watchOS 11+ / iOS 18+", () => {
+    const look = read("targets/live-activity/DougLook.swift");
+    expect(look).toContain("supplementalActivityFamilies([.small])");
+    const live = read("targets/live-activity/DougLiveActivity.swift");
+    expect(live).toContain(".watchSmartStack()");
+    expect(live).toContain("@Environment(\\.activityFamily)");
+    expect(live).toContain("WatchLiveCard");
+    const call = read("targets/live-activity/DougCallActivity.swift");
+    expect(call).toContain(".watchSmartStack()");
+    expect(call).toContain("@Environment(\\.activityFamily)");
+    expect(call).toContain("WatchCallCard");
+  });
 });

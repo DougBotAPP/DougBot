@@ -49,10 +49,10 @@ export function useMyZone(fallback = "UTC"): string {
 }
 
 /** "Quando" in words, in the routine's zone (the zone shows only when it isn't mine). */
-export function useWhenText() {
+export function useWhenText(hasEmail = true) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
-  const mailboxes = useMailAccounts(orgId);
+  const mailboxes = useMailAccounts(orgId, hasEmail);
   const myZone = useMyZone();
   return useCallback(
     (r: Routine) => {

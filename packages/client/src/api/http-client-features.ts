@@ -1,6 +1,8 @@
 import { createCalibrationApi } from "../calibration/api";
 import { createCliMcpsApi } from "../cli-mcps/api";
 import type {
+  CompactConversationResult,
+  ConversationContextStatus,
   ConversationSession,
   PhoneCall,
   PhoneCallerIdProfile,
@@ -12,14 +14,18 @@ import type {
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
+import type { SignatureRequest } from "../lib/action-cards";
 import type {
+  AccessReviewBatchResult,
   AccessReviewDetail,
   AccessReviewItem,
+  AccessReviewRefreshResult,
   AccessReviewSummary,
   AiHumanOversight,
   AiImpactAssessment,
   AiImpactQuestionnaire,
   AiIncident,
+  AiIncidentsResponse,
   AiProviderDataFlows,
   AiSystemCard,
   AiSystemSummary,
@@ -110,6 +116,7 @@ import type {
   AiAccounts,
   AiCockpit,
   AiCockpitBatchResult,
+  AiCockpitSimulateResult,
   AiLimit,
   AppConsent,
   Approval,
@@ -678,6 +685,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             from: query.from,
             to: query.to,
             guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
+            configOnly: query.configOnly ? "true" : undefined,
             operation: query.operation,
             before: query.before,
             limit: query.limit,
@@ -888,6 +896,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       aiCockpit: (orgId) => request<AiCockpit>(`${org(orgId)}/ai-cockpit`),
       batchAiCockpit: (orgId, input) =>
         request<AiCockpitBatchResult>(`${org(orgId)}/ai-cockpit/batch`, { json: input }),
+      simulateAiCockpit: (orgId, input) =>
+        request<AiCockpitSimulateResult>(`${org(orgId)}/ai-cockpit/simulate`, { json: input }),
       brainMachines: async (orgId) =>
         (await request<{ machines: BrainMachine[] }>(`${org(orgId)}/brain-machines`)).machines,
       applySetup: async (orgId, input) => {
@@ -1317,6 +1327,19 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/title`,
           { method: "PUT", json: { title } },
         ),
+      contextStatus: (orgId, channelId, opts) => {
+        const qs = new URLSearchParams();
+        if (opts?.threadId) qs.set("threadId", opts.threadId);
+        if (opts?.agentId) qs.set("agentId", opts.agentId);
+        const tail = qs.toString();
+        return request<ConversationContextStatus>(
+          `${org(orgId)}/channels/${enc(channelId)}/context-status${tail ? `?${tail}` : ""}`,
+        );
+      },
+      compact: (orgId, channelId, input) =>
+        request<CompactConversationResult>(`${org(orgId)}/channels/${enc(channelId)}/compact`, {
+          json: input ?? {},
+        }),
     },
     phoneCalls: {
       ready: (orgId) => request<PhoneCallReadiness>(`${org(orgId)}/phone-calls/ready`),
@@ -2526,6 +2549,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       openReview: (orgId) => request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews`, { json: {} }),
       review: (orgId, reviewId) =>
         request<AccessReviewDetail>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}`),
+      refreshReview: (orgId, reviewId) =>
+        request<AccessReviewRefreshResult>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/refresh`, {
+          json: {},
+        }),
+      cancelReview: (orgId, reviewId) =>
+        request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/cancel`, {
+          json: {},
+        }),
       closeReview: (orgId, reviewId) =>
         request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/close`, {
           json: {},
@@ -2535,12 +2566,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: { decision },
         }),
+      decideBatch: (orgId, reviewId, input) =>
+        request<AccessReviewBatchResult>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/decide-batch`, {
+          json: input,
+        }),
       setCadence: (orgId, everyMonths) =>
         request<{ everyMonths: number }>(`${org(orgId)}/ai-governance/access-review-cadence`, {
           method: "PUT",
           json: { everyMonths },
         }),
-      incidents: (orgId) => request<{ incidents: AiIncident[] }>(`${org(orgId)}/ai-governance/incidents`),
+      incidents: (orgId) => request<AiIncidentsResponse>(`${org(orgId)}/ai-governance/incidents`),
       fileIncident: (orgId, input) => request<AiIncident>(`${org(orgId)}/ai-governance/incidents`, { json: input }),
       updateIncident: (orgId, incidentId, input) =>
         request<AiIncident>(`${org(orgId)}/ai-governance/incidents/${enc(incidentId)}`, {
@@ -2679,6 +2714,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             json: { text },
           })
         ).card,
+      cardThread: async (orgId, cardId) =>
+        (
+          await request<{ thread: { channelId: string; rootId: string; created: boolean } | null }>(
+            `${org(orgId)}/portal/cards/${enc(cardId)}/thread`,
+            { method: "POST" },
+          )
+        ).thread,
       deleteComment: async (orgId, cardId, commentId) =>
         (
           await request<{ card: PortalCard }>(`${org(orgId)}/portal/cards/${enc(cardId)}/comments/${enc(commentId)}`, {
@@ -2992,6 +3034,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/answer`, { json: input }),
       dismiss: (orgId, questionId) =>
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/dismiss`, { json: {} }),
+    },
+    signatures: {
+      sign: (orgId, requestId, input) =>
+        request<SignatureRequest>(`${org(orgId)}/signature-requests/${enc(requestId)}/sign`, { json: input }),
+      decline: (orgId, requestId) =>
+        request<SignatureRequest>(`${org(orgId)}/signature-requests/${enc(requestId)}/decline`, { json: {} }),
     },
     secrets: {
       get: (orgId, requestId) => request<SecretRequest>(`${org(orgId)}/secret-requests/${enc(requestId)}`),

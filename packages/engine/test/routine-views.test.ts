@@ -81,6 +81,32 @@ async function usage(runId: string, tokens: number, billedTo: string, costNanoUs
 const daily = (phrase = "todo dia às 9h") => ({ type: "schedule" as const, phrase });
 
 describe("routine views", () => {
+  test("the latest 14 visible runs are selected independently per routine, before counting held emails", async () => {
+    f = await setup();
+    const expected = new Map<string, string[]>();
+    for (const prompt of ["Receita", "Despesas"]) {
+      const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+        agentId: f.agent.id,
+        prompt,
+        target: { type: "channel", channelId: f.general.id },
+        trigger: daily(),
+      });
+      const visible: string[] = [];
+      for (let hour = 1; hour <= 17; hour++) {
+        const run = await routineRun(routine.id, hour, { status: "silent" });
+        visible.push(run.id);
+      }
+      await routineRun(routine.id, 0, { status: "queued", event: { held: true } });
+      expected.set(routine.id, visible.slice(0, 14));
+    }
+    const list = await listRoutines(f.db, f.owner.id, f.org.id);
+    expect(list).toHaveLength(2);
+    for (const routine of list) {
+      expect(routine.recentRuns.map((run) => run.id)).toEqual(expected.get(routine.id) ?? []);
+      expect(routine.lastRun?.id).toBe(expected.get(routine.id)?.[0]);
+    }
+  });
+
   test("readers see prompt, records and links; outsiders see outcomes only, and no prompt for a private routine", async () => {
     f = await setup();
     const finance = await createChannel(f.db, f.owner.id, f.org.id, { name: "financeiro", visibility: "private" });

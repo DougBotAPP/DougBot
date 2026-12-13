@@ -58,17 +58,25 @@ test("usage caps REST API: permissions, validation, money hiding, and per-agent 
   });
   expect(invalid.status).toBe(400);
 
-  // Owner configures both workspace and agent caps
+  // Owner configures both workspace and agent caps with custom alert thresholds
+  const invalidAlerts = await w.owner("/usage/caps", {
+    method: "PUT",
+    json: { alertPercents: [100] },
+  });
+  expect(invalidAlerts.status).toBe(400);
+
   const saved = await w.owner("/usage/caps", {
     method: "PUT",
     json: {
       stops: "everything",
       workspace: { dailyUsd: 15, monthlyTokens: 50_000 },
+      alertPercents: [90, 50, 75],
     },
   });
   expect(saved.status).toBe(200);
   expect(await saved.json()).toMatchObject({
     stops: "everything",
+    alertPercents: [50, 75, 90],
     workspace: { dailyUsd: 15, monthlyTokens: 50_000 },
   });
 
@@ -79,6 +87,7 @@ test("usage caps REST API: permissions, validation, money hiding, and per-agent 
   expect(savedAgent.status).toBe(200);
   expect(await savedAgent.json()).toMatchObject({
     agentId: w.agentId,
+    alertPercents: [50, 75, 90],
     limits: { dailyTokens: 2000, monthlyUsd: 30 },
   });
 

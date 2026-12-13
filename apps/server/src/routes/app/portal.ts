@@ -34,6 +34,7 @@ import {
   portalAuthorOf,
   portalBelongsTo,
   portalBoard,
+  portalCardThread,
   portalClientLogoFile,
   portalClientNaming,
   portalClientSettingsOf,
@@ -1827,6 +1828,39 @@ export function portalRoutes(deps: AppDeps) {
       await requireChangePermission(db, user.id, orgId, "post");
       const out = await guarded(c, (portal) => portal.comment(cardId, c.req.valid("json").text, user.id));
       return out.ok ? c.json({ card: out.value }, 200) : out.response;
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/portal/cards/{cardId}/thread",
+      tags,
+      security,
+      summary: "The card's conversation in its client's group, made on first use (members who may post)",
+      description:
+        "Where a request about the card is said: one thread per card in the client's group channel, so the group keeps every request and what was done. `thread` is null when the client has no group the person reads.",
+      request: { params: OrgParams.extend({ cardId: CardId }) },
+      responses: {
+        200: json(
+          z.object({
+            thread: z.object({ channelId: z.string(), rootId: z.string(), created: z.boolean() }).nullable(),
+          }),
+        ),
+        502: unavailable,
+        ...errors,
+        404: off,
+      },
+    }),
+    async (c) => {
+      const { orgId, cardId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "post");
+      const out = await guarded(c, async (portal) => (await portal.cards()).find((card) => card.id === cardId) ?? null);
+      if (!out.ok) return out.response;
+      if (!out.value) return apiError(c, 404, "not_found", "No such card");
+      const thread = await portalCardThread({ db, pubsub: adapters.pubsub, log: deps.log }, user.id, orgId, out.value);
+      return c.json({ thread }, 200);
     },
   );
 

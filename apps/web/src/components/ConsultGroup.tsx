@@ -30,7 +30,16 @@ import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { cx, Icon, Tip } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar, withAgentFace } from "@/components/AgentAvatar";
@@ -77,10 +86,57 @@ const EMPTY: ConsultGroups = {
   relayed: new Set(),
   standIns: new Map(),
 };
-const ConsultGroupsContext = createContext<ConsultGroups>(EMPTY);
-export const ConsultGroupsProvider = ConsultGroupsContext.Provider;
+type ConsultGroupsStore = {
+  get: () => ConsultGroups;
+  subscribe: (listener: () => void) => () => void;
+};
+
+const EMPTY_GROUPS_STORE: ConsultGroupsStore = {
+  get: () => EMPTY,
+  subscribe: () => () => {},
+};
+
+const ConsultGroupsContext = createContext<ConsultGroupsStore>(EMPTY_GROUPS_STORE);
+
+export function ConsultGroupsProvider({ value, children }: { value: ConsultGroups; children: ReactNode }) {
+  const storeRef = useRef<{ current: ConsultGroups; store: ConsultGroupsStore; listeners: Set<() => void> } | null>(
+    null,
+  );
+  if (!storeRef.current) {
+    const listeners = new Set<() => void>();
+    const container: { current: ConsultGroups; store: ConsultGroupsStore; listeners: Set<() => void> } = {
+      current: value,
+      listeners,
+      store: {
+        get: () => container.current,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+    storeRef.current = container;
+  } else {
+    storeRef.current.current = value;
+  }
+  useLayoutEffect(() => {
+    const entry = storeRef.current;
+    if (!entry) return;
+    entry.current = value;
+    for (const listener of entry.listeners) listener();
+  }, [value]);
+  return <ConsultGroupsContext.Provider value={storeRef.current.store}>{children}</ConsultGroupsContext.Provider>;
+}
+
 /** The question open in its dialog over the conversation, if any (a card or a line that opens it shows pressed). */
-export const useOpenConsultation = () => useContext(ConsultGroupsContext).open;
+export const useOpenConsultation = () => {
+  const store = useContext(ConsultGroupsContext);
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.get().open,
+    () => store.get().open,
+  );
+};
 
 const RELOAD_ON = new Set(["agent.consulting", "agent.consulted", "agent.consultation"]);
 
@@ -150,20 +206,38 @@ const NO_ITEMS: ConsultPairItem[] = [];
  * for the run's reply (the working line says them meanwhile).
  * `reached`: hand-offs the message's reach lines show (`reachHandoffs`), left out here.
  */
+function computeReplyConsults(
+  groups: ConsultGroups,
+  runId: string | null | undefined,
+  consulted: readonly MessageConsultation[],
+  saved: boolean,
+  reached: ReadonlySet<string>,
+): ConsultPairItem[] {
+  if (saved && runId && groups.live.has(runId)) return NO_ITEMS;
+  const all = (runId && groups.byRun.get(runId)) || NO_ITEMS;
+  const run = reached.size === 0 ? all : all.filter((c) => !reached.has(c.id));
+  const extra = consulted.filter((c) => !groups.listed.has(c.consultationId)).map(pairItemOf);
+  return extra.length === 0 ? run : [...run, ...extra];
+}
+
 export function useReplyConsults(
   runId: string | null | undefined,
   consulted: readonly MessageConsultation[],
   saved: boolean,
   reached: ReadonlySet<string>,
 ): ConsultPairItem[] {
-  const groups = useContext(ConsultGroupsContext);
-  return useMemo(() => {
-    if (saved && runId && groups.live.has(runId)) return NO_ITEMS;
-    const all = (runId && groups.byRun.get(runId)) || NO_ITEMS;
-    const run = reached.size === 0 ? all : all.filter((c) => !reached.has(c.id));
-    const extra = consulted.filter((c) => !groups.listed.has(c.consultationId)).map(pairItemOf);
-    return extra.length === 0 ? run : [...run, ...extra];
-  }, [groups.byRun, groups.listed, groups.live, runId, consulted, saved, reached]);
+  const store = useContext(ConsultGroupsContext);
+  const prevRef = useRef<ConsultPairItem[]>(NO_ITEMS);
+  const getSnapshot = () => {
+    const next = computeReplyConsults(store.get(), runId, consulted, saved, reached);
+    const prev = prevRef.current;
+    if (prev.length === next.length && prev.every((item, idx) => item === next[idx])) {
+      return prev;
+    }
+    prevRef.current = next;
+    return next;
+  };
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
 /**
