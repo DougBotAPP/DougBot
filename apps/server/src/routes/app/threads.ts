@@ -7,6 +7,7 @@ import {
   deleteThread,
   getThread,
   listThreads,
+  markChannelThreadsRead,
   markThreadRead,
   moveContextIntoThread,
   reopenThread,
@@ -188,13 +189,34 @@ export function threadRoutes(deps: AppDeps) {
       tags,
       security,
       summary: 'A channel\'s threads (its "Threads (N)")',
-      request: { params: ChannelParams, query: ListQuery },
-      responses: { 200: json(ThreadList), ...errors },
+      request: { params: ChannelParams, query: ListQuery.extend({ unreadOnly: z.stringbool().optional() }) },
+      responses: { 200: json(ThreadList.extend({ readThrough: z.iso.datetime() })), ...errors },
     }),
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
+      const readThrough = new Date().toISOString();
       const list = await listThreads(db, c.get("user").id, { orgId, channelId, ...c.req.valid("query") });
-      return c.json(list, 200);
+      return c.json({ ...list, readThrough }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/channels/{channelId}/threads/read",
+      tags,
+      security,
+      summary: "Mark the listed unread threads in this channel read through the time of the list",
+      request: {
+        params: ChannelParams,
+        body: body(z.object({ ids: z.array(z.uuid()).min(1).max(100), through: z.iso.datetime() })),
+      },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      await markChannelThreadsRead(threads(), c.get("user").id, orgId, channelId, c.req.valid("json"));
+      return c.body(null, 204);
     },
   );
 

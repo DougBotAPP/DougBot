@@ -58,6 +58,7 @@ import { playSound } from "../lib/sounds";
 import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { upsertMessage, withLocalCopies } from "../lib/timeline";
+import { unreadReplies } from "../lib/unread-threads";
 import { listedText } from "../lib/voice";
 import { type FileComment, liveRefOf } from "../live/types";
 import type { RealtimeConnection } from "../realtime/connection";
@@ -5077,6 +5078,80 @@ export function useChannelThreads(orgId: string, channelId: string, tab: "all" |
   return useQuery({ ...channelThreadsQuery(api, orgId, channelId, tab), enabled });
 }
 
+export function olderUnreadTopicsQuery(
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  userId: string | null,
+  first?: ThreadPage,
+) {
+  const cursor = first?.nextCursor ?? null;
+  const filtered = Boolean(first?.readThrough);
+  return queryOptions({
+    queryKey: [...keys.channelThreads(orgId, channelId, "all"), "unread", userId, cursor, filtered],
+    queryFn: async ({ signal }): Promise<ThreadPage> => {
+      const seen = new Set<string>();
+      const threads: ThreadInfo[] = [];
+      let next = cursor;
+      while (next) {
+        if (signal.aborted || seen.has(next)) throw new Error("Incomplete thread list");
+        seen.add(next);
+        const page = await api.threads.inChannel(orgId, channelId, {
+          tab: "all",
+          limit: 100,
+          cursor: next,
+          unreadOnly: filtered || undefined,
+        });
+        threads.push(...page.threads.filter((thread) => thread.channelId === channelId && unreadReplies(thread) > 0));
+        next = page.nextCursor;
+      }
+      return { threads, nextCursor: null };
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function channelTopics(channelId: string, first: ThreadPage, older?: ThreadPage) {
+  const byId = new Map<string, ThreadInfo>();
+  for (const thread of [...first.threads, ...(older?.threads ?? [])]) {
+    if (thread.channelId === channelId && !byId.has(thread.id)) byId.set(thread.id, thread);
+  }
+  const threads = Array.from(byId.values());
+  const complete = !first.nextCursor || older?.nextCursor === null;
+  return {
+    threads,
+    unread: complete ? threads.filter((thread) => unreadReplies(thread) > 0) : [],
+    readThrough: complete ? first.readThrough : undefined,
+  };
+}
+
+export function useChannelTopics(orgId: string, channelId: string, enabled = true) {
+  const api = useApi();
+  const userId = useMe().data?.user.id ?? null;
+  const active = enabled && Boolean(userId);
+  const first = useChannelThreads(orgId, channelId, "all", active);
+  const cursor = first.data?.nextCursor ?? null;
+  const older = useQuery({
+    ...olderUnreadTopicsQuery(api, orgId, channelId, userId, first.data),
+    enabled: active && Boolean(cursor),
+  });
+  const isError = first.isError || (Boolean(cursor) && older.isError);
+  const data = useMemo(
+    () =>
+      active && !first.isError && first.data
+        ? channelTopics(channelId, first.data, older.isError ? undefined : older.data)
+        : undefined,
+    [active, first.isError, channelId, first.data, older.isError, older.data],
+  );
+  return {
+    data,
+    isError,
+    isFetching: first.isFetching || older.isFetching,
+    isSuccess: first.isSuccess && (!cursor || older.isSuccess),
+    refetch: () => Promise.all([first.refetch(), cursor && older.refetch()]),
+  };
+}
+
 /** A top-level message some channel's cache already holds (its first page or the older ones). */
 function cachedTopLevel(qc: QueryClient, orgId: string, id: string, channelId?: string): Message | undefined {
   const lists = qc.getQueriesData<Message[] | { pages: Message[] }>({
@@ -5995,6 +6070,26 @@ export function useMarkThreadRead(orgId: string) {
   });
 }
 
+export function markChannelTopicsReadOptions(api: ApiClient, qc: QueryClient, orgId: string, channelId: string) {
+  return mutationOptions({
+    meta: { silent: true },
+    retry: false,
+    mutationFn: async ({ ids, through, userId }: { ids: string[]; through: string; userId: string }) => {
+      const mark = api.reads?.markChannelThreadsRead;
+      if (!mark) throw new Error("Channel thread reads unavailable");
+      for (let start = 0; start < ids.length; start += 100) {
+        if (qc.getQueryData<Me | null>(keys.me)?.user.id !== userId) throw new Error("Account changed");
+        await mark(orgId, channelId, { ids: ids.slice(start, start + 100), through });
+      }
+    },
+    onSettled: (_data, _error, { ids }) => refreshThreadUnread(qc, orgId, ids),
+  });
+}
+
+export function useMarkChannelTopicsRead(orgId: string, channelId: string) {
+  return useMutation(markChannelTopicsReadOptions(useApi(), useQueryClient(), orgId, channelId));
+}
+
 function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
   qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
 }
@@ -6003,8 +6098,12 @@ function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
  * The thread lists, the Threads mark, the channels and DMs (a thread's replies count there too) and the tasks read
  * again.
  */
-function refreshThreadUnread(qc: QueryClient, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+function refreshThreadUnread(qc: QueryClient, orgId: string, ids?: string[]) {
+  const touched = new Set(ids);
+  void qc.invalidateQueries({
+    queryKey: keys.threads(orgId),
+    predicate: (q) => q.queryKey[3] !== "one" || touched.has(String(q.queryKey[4])),
+  });
   void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
   void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
   void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
@@ -6219,8 +6318,8 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     }
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "thread.read") {
-    clearThreadUnread(qc, orgId, e.threadId);
-    refreshThreadUnread(qc, orgId);
+    if (!e.threadIds) clearThreadUnread(qc, orgId, e.threadId);
+    refreshThreadUnread(qc, orgId, e.threadIds);
   }
 }
 
