@@ -1,163 +1,219 @@
 /*
- * The person's AI usage on the lab's rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): one button, above
- * Configurações (the owner, 27 November 2026: a ring per AI crowded the rail). A chart icon with a dot of the tightest
- * AI's colour when one runs low (amber under 30% left, red under 10% left or at the limit, `ringLevel`); resting the
- * pointer on it opens the lab's card with every AI the person and their workspace connected (each window's bar of what
- * is left, its pace and when it renews; an AI that tells no windows says so) and Doug Wallet's credits where the
- * server has the wallet (the Mídia credits on a server from before it); a click opens Configurações › Uso. Nothing shows while nothing is connected.
+ * The connected AIs' usage on the lab's rail: one concentric gauge per account (collapsed by maker, then +N past the
+ * rail's free room, and a single summary button while only API keys, API spend or credits exist). Hovering opens the
+ * card with every account, window, model quota, API spend and credits, plus a shortcut to Configurações › IA e uso;
+ * clicking navigates directly there. Nothing shows while nothing is connected.
  */
-import type { Credential, PlanUsage } from "@dougbot/client";
-import { useAiAccounts, useCredentials, useMediaOverview, useWallet } from "@dougbot/client";
+import { useAiAccounts, useCredentials, useMediaOverview, usePlanUsage, useWallet } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
-import { providerLabel } from "@dougbot/client/lib/providers";
-import { Icon, type PlanLevel, Popover, planState, planWindows, useHoverCard } from "@dougbot/ui";
+import { Icon, type PlanLevel, Popover, useHoverCard, useNow } from "@dougbot/ui";
+import { planWindows } from "@dougbot/ui/plan-state";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { connectedPlanLines, planMeterText } from "@/lib/plan-usage";
+import { planMeterText } from "@/lib/plan-usage";
 import { useOrg } from "../org-context";
 import { useMediaOn } from "../sidebar-setup-hooks";
 import { useWalletOn } from "../wallet/wallet-links";
+import {
+  apiBudgetLevel,
+  apiSpendSummary,
+  buildRailUsageRows,
+  hasModelLimits,
+  INLINE_RING_PLACES,
+  leftOf,
+  paceOf,
+  paceTick,
+  RAIL_MIN_FREE,
+  type RailAiRow,
+  type RailWindow,
+  RING_GEOM,
+  resetIn,
+  ringButtonLevel,
+  ringLayout,
+  ringLevel,
+  ringPrimaryRow,
+  ringWindows,
+  START_RING_PLACES,
+  worstRowLevel,
+} from "./rail-usage-model";
 
+const LazyProviderLogo = lazy(() => import("@dougbot/ui").then((m) => ({ default: m.ProviderLogo })));
 const LazyRailUsageCard = lazy(() => import("./RailUsageCard").then((m) => ({ default: m.RailUsageCard })));
 
 /** As long as the lab's hover cards wait before opening. */
 const OPEN_MS = 250;
+const CLOCK_MS = 30_000;
 
-const MAKER_ALIAS: Record<string, string> = {
-  anthropic: "claude",
-  claude_code: "claude",
-  codex: "openai",
-  antigravity: "gemini",
-  moonshot: "kimi",
-  zen: "opencode",
-  enterprise: "gemini",
+const LEVEL_ORDER: Record<PlanLevel, number> = {
+  ok: 0,
+  almost: 1,
+  critical: 2,
+  limited: 3,
 };
 
-type Window = ReturnType<typeof planWindows<PlanUsage["windows"][number]>>[number];
+const worseLevel = (a: PlanLevel, b: PlanLevel): PlanLevel => (LEVEL_ORDER[b] > LEVEL_ORDER[a] ? b : a);
 
-/** One connected AI: a plan (with its windows once known) or a workspace's API key (none). */
-export interface AiRow {
-  key: string;
-  logo: string;
-  name: string;
-  /** A plan's usage; null for a plan nobody read yet. */
-  usage: PlanUsage | null;
-  /** An API key: its maker says no limits here. */
-  apiKey: boolean;
+function useRingSlots(rail: RefObject<HTMLElement | null> | undefined, inline: boolean, ringCount: number): number {
+  const [slots, setSlots] = useState(START_RING_PLACES);
+
+  useEffect(() => {
+    if (inline) return;
+    const nav = rail?.current;
+    if (!nav || ringCount === 0) return;
+
+    const measure = () => {
+      if (nav.clientHeight <= 0) return;
+      const navStyle = getComputedStyle(nav);
+      const avail =
+        nav.clientHeight -
+        (Number.parseFloat(navStyle.paddingTop || "0") || 0) -
+        (Number.parseFloat(navStyle.paddingBottom || "0") || 0);
+      const main = nav.querySelector<HTMLElement>(".lab-rail__group:not(.lab-rail__end)");
+      const wallet = nav.querySelector<HTMLElement>(".lab-rail-wallet");
+      const end = nav.querySelector<HTMLElement>(".lab-rail__end");
+      const mainMargin = main ? Number.parseFloat(getComputedStyle(main).marginBottom || "0") || 0 : 0;
+      const walletStyle = wallet ? getComputedStyle(wallet) : null;
+      const walletHeight = wallet
+        ? wallet.offsetHeight +
+          (Number.parseFloat(walletStyle?.marginTop || "0") || 0) +
+          (Number.parseFloat(walletStyle?.marginBottom || "0") || 0)
+        : 0;
+      const endStyle = end ? getComputedStyle(end) : null;
+      const gap = Number.parseFloat(endStyle?.rowGap || endStyle?.gap || "4") || 4;
+      const sample =
+        end?.querySelector<HTMLElement>(".lab-rail__button:not(.lab-rail-usage)") ??
+        end?.querySelector<HTMLElement>(".lab-rail__button");
+      const btnSize = sample?.offsetHeight || RING_GEOM.size;
+      const usageButtons = end ? [...end.querySelectorAll<HTMLElement>(".lab-rail-usage")] : [];
+      const usageHeight = usageButtons.reduce((sum, el) => sum + (el.offsetHeight || btnSize) + gap, 0);
+      const fixedEndHeight = Math.max(0, (end?.offsetHeight ?? 0) - usageHeight);
+      const free = avail - (main?.offsetHeight ?? 0) - mainMargin - walletHeight - fixedEndHeight - RAIL_MIN_FREE;
+      const next = Math.max(1, Math.min(START_RING_PLACES, Math.floor(free / (btnSize + gap))));
+      setSlots((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    for (const el of [
+      nav,
+      nav.querySelector<HTMLElement>(".lab-rail__group:not(.lab-rail__end)"),
+      nav.querySelector<HTMLElement>(".lab-rail-wallet"),
+      nav.querySelector<HTMLElement>(".lab-rail__end"),
+    ]) {
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [rail, inline, ringCount]);
+
+  return inline ? INLINE_RING_PLACES : slots;
 }
 
-/** What is left of a window, as the lab rounds it. */
-const leftOf = (used: number) => Math.max(0, Math.round(100 - used));
+function UsageRingSvg({ windows, level, now }: { windows: readonly RailWindow[]; level: PlanLevel; now: number }) {
+  const center = RING_GEOM.size / 2;
+  const outerR = (RING_GEOM.size - RING_GEOM.stroke) / 2;
 
-/**
- * As the lab draws it (dougbot-079 `usageTone`): the arc is what is left of a window, so a fresh plan is a full green
- * ring; amber under 30% left, red under 10% left or at the limit.
- */
-function ringLevel(used: number, limited = false): PlanLevel {
-  const left = 100 - used;
-  if (limited || left <= 0) return "limited";
-  if (left < 10) return "critical";
-  return left < 30 ? "almost" : "ok";
+  return (
+    <svg viewBox={`0 0 ${RING_GEOM.size} ${RING_GEOM.size}`} className="lab-rail-usage__ring" aria-hidden="true">
+      <g transform={`rotate(-90 ${center} ${center})`}>
+        {windows.length === 0 ? (
+          <circle
+            className="lab-rail-usage__track"
+            cx={center}
+            cy={center}
+            r={outerR}
+            strokeWidth={RING_GEOM.stroke}
+            data-level={level}
+          />
+        ) : (
+          windows.map((w, i) => {
+            const radius = outerR - i * RING_GEOM.spacing;
+            const left = Math.min(100, leftOf(w.used));
+            const wLevel = ringLevel(w.used);
+            const pace = paceOf(w, now);
+            const tick = pace !== null ? paceTick(radius, pace) : null;
+            return (
+              <g key={`${w.kind}:${w.label ?? i}`}>
+                <circle
+                  className="lab-rail-usage__track"
+                  cx={center}
+                  cy={center}
+                  r={radius}
+                  strokeWidth={RING_GEOM.stroke}
+                  data-level={left <= 0 ? "limited" : undefined}
+                />
+                {left > 0 && (
+                  <circle
+                    className="lab-rail-usage__arc"
+                    data-level={wLevel}
+                    cx={center}
+                    cy={center}
+                    r={radius}
+                    strokeWidth={RING_GEOM.stroke}
+                    pathLength={100}
+                    strokeDasharray={100}
+                    strokeDashoffset={100 - left}
+                    strokeLinecap="round"
+                  />
+                )}
+                {tick && (
+                  <line
+                    className="lab-rail-usage__pace"
+                    x1={tick.x1}
+                    y1={tick.y1}
+                    x2={tick.x2}
+                    y2={tick.y2}
+                    strokeWidth={1.25}
+                    strokeLinecap="round"
+                  />
+                )}
+              </g>
+            );
+          })
+        )}
+      </g>
+    </svg>
+  );
 }
 
-const windowsOf = (row: AiRow): Window[] => (row.usage ? planWindows(row.usage) : []);
-
-/** What is left of a row's tightest window; 100 for one that tells none. */
-function rowLeft(row: AiRow): number {
-  if (!row.usage) return 100;
-  const { state, used } = planState(row.usage);
-  return state === "limited" ? 0 : leftOf(used);
-}
-
-/** One maker's AIs (the lab's ring): its tightest row that tells windows sets its level. */
-interface Ring {
-  rows: AiRow[];
-}
-const ringRow = (ring: Ring): AiRow => {
-  const read = ring.rows.filter((r) => windowsOf(r).length > 0);
-  return (read.length > 0 ? read : ring.rows).reduce((a, b) => (rowLeft(b) < rowLeft(a) ? b : a));
-};
-const ringButtonLevel = (ring: Ring): PlanLevel => {
-  const row = ringRow(ring);
-  if (!row.usage) return "ok";
-  const { state, used } = planState(row.usage);
-  return ringLevel(used, state === "limited");
-};
-/** A maker's rows on one ring (the lab's `providerRings`), in the order they came. */
-function byMaker(rows: readonly AiRow[]): Ring[] {
-  const groups = new Map<string, AiRow[]>();
-  for (const r of rows) {
-    const maker = MAKER_ALIAS[r.logo.toLowerCase()] ?? r.logo;
-    groups.set(maker, [...(groups.get(maker) ?? []), r]);
-  }
-  return [...groups.values()].map((group) => ({ rows: group }));
-}
-
-/** The workspace's API keys as AIs: one per key, its maker's name (and its own where the maker has two). */
-function keyRows(keys: readonly Credential[]): AiRow[] {
-  const live = keys.filter((k) => !k.revokedAt && !k.copyOf);
-  return live.map((k) => {
-    const maker = providerLabel(k.provider);
-    const twins = live.filter((o) => o.provider === k.provider).length > 1;
-    const name = k.provider === "custom" ? k.label : twins && k.label !== maker ? `${maker} · ${k.label}` : maker;
-    return { key: `key:${k.id}`, logo: k.provider, name, usage: null, apiKey: true };
-  });
-}
-
-/** A ring's name: its AIs, each with what is left of its windows. */
-function useRingLabel() {
-  const { t, i18n } = useTranslation();
-  const text = planMeterText(t, i18n.language);
-  return (rows: readonly AiRow[]) =>
-    t("lab.aiUsageOf", {
-      plans: rows
-        .map((r) => {
-          const left = windowsOf(r).map(
-            (w) => `${text.window(w)} ${t("lab.aiUsageLeft", { percent: leftOf(w.used) })}`,
-          );
-          return [
-            r.name,
-            ...(left.length ? left : [r.apiKey ? t("lab.aiUsageNoReading") : t("lab.aiUsageNoLimit")]),
-          ].join(", ");
-        })
-        .join("; "),
-    });
-}
-
-/** One button on the rail with the lab's card beside it. */
+/** A ring or summary button on the rail with the breakdown hover card beside it. */
 function RailCardButton({
   label,
   className,
   level,
+  ring,
+  inline,
   renderCard,
   onOpen,
-  ring,
   children,
 }: {
   label: string;
   className: string;
   level?: PlanLevel;
-  renderCard: () => React.ReactNode;
-  onOpen: () => void;
   ring?: boolean;
+  inline?: boolean;
+  renderCard: (close: () => void) => React.ReactNode;
+  onOpen: () => void;
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const hover = useHoverCard(OPEN_MS);
-  // Looking at a ring's card: the plans' usage is read again (it comes back as `machine.updated`).
+
+  // Looking at a ring's card: refresh live account usage (delivered via `machine.updated`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: once each time it opens
   useEffect(() => {
     if (hover.open && ring) void api.machines.refreshAccountUsage(org.id).catch(() => undefined);
   }, [hover.open]);
+
   return (
     <Popover
       hover={hover}
-      side="left"
+      side={inline ? "top" : "left"}
       align="end"
       sideOffset={12}
       label={t("lab.aiUsage")}
@@ -165,11 +221,10 @@ function RailCardButton({
       trigger={
         <button
           type="button"
-          className={`lab-rail__button ${className}`}
+          className={`lab-rail__button lab-rail-usage ${className}`}
           data-level={level}
           data-ring={ring ? "" : undefined}
           aria-label={label}
-          // A click opens the page, as the lab's ring does; the card is the pointer's.
           onClick={(e) => {
             e.preventDefault();
             hover.close();
@@ -180,43 +235,42 @@ function RailCardButton({
         </button>
       }
     >
-      {hover.open ? renderCard() : null}
+      {hover.open ? renderCard(hover.close) : null}
     </Popover>
   );
 }
 
-/** The worst of the AIs' states, for the one button's dot: what is tightest (ok when all have room). */
-const RANK: PlanLevel[] = ["ok", "almost", "critical", "limited"];
-function worstLevel(rows: readonly AiRow[]): PlanLevel {
-  return byMaker(rows)
-    .map(ringButtonLevel)
-    .reduce<PlanLevel>((a, b) => (RANK.indexOf(b) > RANK.indexOf(a) ? b : a), "ok");
-}
-
 /**
- * The person's usage as one button on the rail, above Configurações (the owner, 27 November 2026: the rings one per AI
- * crowded the rail): a chart icon, a dot of the tightest AI's colour when one runs low, and, on the pointer or a click,
- * the card with every AI connected and the Mídia credits. A click also opens Configurações › Uso. Nothing shows while
- * nothing is connected.
+ * Connected AIs' usage on the lab's rail above Configurações: concentric remaining-capacity rings for accounts with
+ * quota telemetry, collapsing by maker and into +N when vertical space tightens, or a summary button when only API
+ * keys, API spend, or credits exist.
  */
-export function RailUsage() {
-  const { t } = useTranslation();
+export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLElement | null>; inline?: boolean }) {
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const dir = useDirectory(org.id);
-  const label = useRingLabel();
+  const now = useNow(CLOCK_MS);
+  const text = planMeterText(t, i18n.language, new Date(now));
+
+  const planUsage = usePlanUsage(org.id);
   const ai = useAiAccounts(org.id);
   const keys = useCredentials(org.id, can(org, "manage_credentials")).data;
-  // The credits are Doug Wallet's where the server has it (the same view as the rail's balance, so the two never
-  // disagree); the Mídia page's on a server from before the wallet.
   const walletOn = useWalletOn();
   const wallet = useWallet(org.id, walletOn).data;
   const mediaOn = useMediaOn() && !walletOn;
   const media = useMediaOverview(org.id, mediaOn).data;
-  const rows: AiRow[] = [
-    ...connectedPlanLines(t, ai.data, dir.agents, me.user.id).map((p) => ({ ...p, apiKey: false })),
-    ...keyRows(keys ?? []),
-  ];
+
+  const { rows, ringRows, otherRows } = buildRailUsageRows({
+    t,
+    planUsage: planUsage.data,
+    mine: ai.data,
+    agents: dir.agents,
+    meUserId: me.user.id,
+    credentials: keys ?? [],
+    now,
+  });
+  const apiSummary = apiSpendSummary(planUsage.data);
   const credits = walletOn
     ? wallet?.available && wallet.balance !== null
       ? wallet.balance
@@ -225,23 +279,124 @@ export function RailUsage() {
       ? media.balance
       : null;
   const creditsName = walletOn ? t("wallet.title") : t("shell.media");
-  if (rows.length === 0 && credits === null) return null;
-  const level = rows.length > 0 ? worstLevel(rows) : "ok";
+
+  const slots = useRingSlots(rail, inline, ringRows.length);
+
+  if (rows.length === 0 && apiSummary === null && credits === null) return null;
+
+  const ringLabel = (items: readonly RailAiRow[]) =>
+    t("lab.aiUsageOf", {
+      plans: items
+        .map((r) => {
+          const left = r.usage
+            ? planWindows(r.usage, now).map((w) => {
+                const reset = resetIn(t, w.resetsAt, now);
+                const pct = t("lab.aiUsageLeft", { percent: leftOf(w.used) });
+                return reset ? `${text.window(w)} ${pct} (${reset})` : `${text.window(w)} ${pct}`;
+              })
+            : [];
+          return [
+            r.name,
+            ...(left.length
+              ? left
+              : [
+                  r.apiKey
+                    ? t("lab.aiUsageNoReading")
+                    : r.usage?.limited || hasModelLimits(r.usage, r.provider, now)
+                      ? text.limited(null)
+                      : t("lab.aiUsageNoLimit"),
+                ]),
+          ].join(", ");
+        })
+        .join(", "),
+    });
+
+  const openDetails = () =>
+    void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } });
+
+  const renderCard = (close: () => void) => (
+    <Suspense fallback={null}>
+      <LazyRailUsageCard
+        rows={rows}
+        apiSummary={apiSummary}
+        credits={credits}
+        creditsName={creditsName}
+        walletOn={walletOn}
+        onOpenDetails={() => {
+          close();
+          openDetails();
+        }}
+      />
+    </Suspense>
+  );
+
+  if (ringRows.length > 0) {
+    const { shown, more } = ringLayout(ringRows, slots, now);
+    const moreLevel = more.length > 0 ? worstRowLevel(more, now) : "ok";
+    return (
+      <>
+        {shown.map((ring) => {
+          const primary = ringPrimaryRow(ring, now);
+          const windows = ringWindows(primary, now);
+          const level = ringButtonLevel(ring, now);
+          return (
+            <RailCardButton
+              key={ring.rows.map((r) => r.key).join("|")}
+              ring
+              inline={inline}
+              className="lab-rail-usage--ring"
+              level={level}
+              label={`${t("lab.usage")} · ${ringLabel(ring.rows)}`}
+              renderCard={renderCard}
+              onOpen={openDetails}
+            >
+              <UsageRingSvg windows={windows} level={level} now={now} />
+              <span className="lab-rail-usage__logo" aria-hidden="true">
+                <Suspense fallback={null}>
+                  <LazyProviderLogo id={primary.logo} size="xs" />
+                </Suspense>
+              </span>
+            </RailCardButton>
+          );
+        })}
+        {more.length > 0 && (
+          <RailCardButton
+            key="__more__"
+            ring
+            inline={inline}
+            className="lab-rail-usage--more"
+            level={moreLevel}
+            label={`${t("lab.usage")} · ${ringLabel(more)}`}
+            renderCard={renderCard}
+            onOpen={openDetails}
+          >
+            <span className="lab-rail-usage__count">{`+${more.length}`}</span>
+          </RailCardButton>
+        )}
+      </>
+    );
+  }
+
+  const summaryLevel = worseLevel(worstRowLevel(otherRows, now), apiBudgetLevel(apiSummary));
+  const summaryLabel =
+    rows.length > 0
+      ? `${t("lab.usage")} · ${ringLabel(rows)}`
+      : apiSummary !== null
+        ? `${t("lab.usage")} · ${t("usageViews.api.title")}`
+        : t("lab.usage");
+
   return (
     <RailCardButton
-      ring={rows.length > 0}
-      label={rows.length > 0 ? `${t("lab.usage")} · ${label(rows)}` : t("lab.usage")}
-      className="lab-usage-one"
-      level={level}
-      renderCard={() => (
-        <Suspense fallback={null}>
-          <LazyRailUsageCard rows={rows} credits={credits} creditsName={creditsName} walletOn={walletOn} />
-        </Suspense>
-      )}
-      onOpen={() => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } })}
+      ring={otherRows.length > 0}
+      inline={inline}
+      className="lab-rail-usage--summary"
+      level={summaryLevel}
+      label={summaryLabel}
+      renderCard={renderCard}
+      onOpen={openDetails}
     >
       <Icon name="chart" />
-      {level !== "ok" && <span className="lab-usage-one__dot" data-level={level} aria-hidden="true" />}
+      {summaryLevel !== "ok" && <span className="lab-rail-usage__dot" data-level={summaryLevel} aria-hidden="true" />}
     </RailCardButton>
   );
 }

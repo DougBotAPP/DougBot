@@ -109,5 +109,8 @@ describe("the usage ring's sheet", () => {
     for (const file of ["features/usage/UsageScreen.tsx", "features/usage/UsageSheet.tsx", "features/ai/AiPanel.tsx"])
       expect(src(file)).not.toContain("PLAN_TONE[");
     expect(src("features/shell/HeaderUsageRing.tsx")).toContain('router.push("/usage-sheet")');
+    const sheet = src("features/usage/UsageSheet.tsx");
+    expect(sheet).toContain("planWindowSections");
+    expect(sheet).toContain("<PlanModels");
   });
 });
