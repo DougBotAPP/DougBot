@@ -585,6 +585,8 @@ export interface AgentBrainView {
   speed: BrainSpeed;
   /** The most context it reads, in tokens (`CONTEXT_LIMITS`, any brain); null = its model's window. */
   contextTokens: ContextLimit | null;
+  /** Whether pre-turn automatic compaction runs (`agents.auto_compact`; docs/adr/doug-0172-composer-slash-commands.md). */
+  autoCompact: boolean;
   /**
    * The accounts on its computer it may think with, both kinds ([] without a computer): its owner's, every one that
    * serves the whole workspace (ADR 0059 §3), and the one it thinks with; emails only of the caller's own.
@@ -772,6 +774,7 @@ function view(
     effort: isBrainEffortSetting(agent.brainEffort) ? agent.brainEffort : null,
     speed: isBrainSpeed(agent.brainSpeed) ? agent.brainSpeed : "standard",
     contextTokens: isContextLimit(agent.contextTokens) ? agent.contextTokens : null,
+    autoCompact: agent.autoCompact !== false,
     ...accounts,
     // The right hand keeps its audience: the switch says whether other people's DMs think with the plan.
     onlyOwner: isRightHand(agent) ? !agent.planForOthers : !answersOthers(audienceOf(agent), agent.ownerUserId),
@@ -1491,6 +1494,8 @@ export interface AgentBrainInput {
   speed?: unknown;
   /** One of `CONTEXT_LIMITS`, or null for the model's window; kept through brain switches. Omitted = keep it. */
   contextTokens?: unknown;
+  /** Automatic context compaction on/off. Omitted = keep it. */
+  autoCompact?: unknown;
   /** Per-agent default AI for routine runs (`null` clears; omitted keeps). */
   routineBrain?: unknown;
   /** Per-agent AI when answering bot-to-bot consultations (`null` clears; omitted keeps). */
@@ -1829,6 +1834,10 @@ export async function setAgentBrain(
   }
   const contextTokens =
     input.contextTokens === undefined ? agent.contextTokens : (input.contextTokens as number | null);
+  if (input.autoCompact !== undefined && typeof input.autoCompact !== "boolean") {
+    throw new ValidationError("autoCompact is on or off", "brain.invalid");
+  }
+  const autoCompact = input.autoCompact === undefined ? agent.autoCompact !== false : input.autoCompact;
   // The right hand keeps its audience: "Atende outras pessoas" is its own switch, off when it moves onto a plan.
   // Onto someone else's plan it starts on its owner alone, as onto a plan (ADR 0059 §5).
   // Already on a plan, another kind of plan (Claude to ChatGPT) is not a move onto one: whoever its owner let in
@@ -1885,6 +1894,7 @@ export async function setAgentBrain(
     effort !== agent.brainEffort ||
     speed !== agent.brainSpeed ||
     contextTokens !== agent.contextTokens ||
+    autoCompact !== (agent.autoCompact !== false) ||
     planForOthers !== agent.planForOthers ||
     pinned !== agent.brainAccountPinned ||
     fallbackModeChanged ||
@@ -1901,6 +1911,7 @@ export async function setAgentBrain(
     changed ||
     account !== agent.brainAccountId ||
     contextTokens !== agent.contextTokens ||
+    autoCompact !== (agent.autoCompact !== false) ||
     planForOthers !== agent.planForOthers ||
     pinned !== agent.brainAccountPinned ||
     routineChanged ||
@@ -1952,6 +1963,7 @@ export async function setAgentBrain(
         brainEffort: effort,
         brainSpeed: speed,
         contextTokens,
+        autoCompact,
         planForOthers,
         routineBrain,
         handoffBrain,
@@ -2019,6 +2031,23 @@ export async function setAgentBrain(
         );
       }
     }
+    if ((!(agent.autoCompact !== false) && autoCompact) || contextTokens !== agent.contextTokens) {
+      await tx
+        .update(schema.brainSessions)
+        .set({
+          compactionStoppedReason: null,
+          ineffectiveCompactions: 0,
+          failedCompactions: 0,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(schema.brainSessions.orgId, orgId),
+            eq(schema.brainSessions.agentId, agentId),
+            isNotNull(schema.brainSessions.compactionStoppedReason),
+          ),
+        );
+    }
     return { row, released };
   });
   caches.agents.delete(`${orgId}:${agentId}`);
@@ -2046,6 +2075,7 @@ export async function setAgentBrain(
           effort: agent.brainEffort,
           speed: agent.brainSpeed,
           contextTokens: agent.contextTokens,
+          autoCompact: agent.autoCompact !== false,
           accountPinned: agent.brainAccountPinned,
           ...(fallbackModeChanged || fallbacksChanged
             ? { fallbackMode: currentFallbackMode, fallbacksCount: existingFallbacks?.length }
@@ -2058,6 +2088,7 @@ export async function setAgentBrain(
           effort,
           speed,
           contextTokens,
+          autoCompact,
           accountPinned: pinned,
           ...(fallbackModeChanged || fallbacksChanged
             ? { fallbackMode: nextFallbackMode, fallbacksCount: normalizedFallbacks?.length }
@@ -2097,6 +2128,7 @@ export async function setAgentBrain(
     brainEffort: effort,
     brainSpeed: speed,
     contextTokens,
+    autoCompact,
     planForOthers,
     routineBrain,
     handoffBrain,
