@@ -244,7 +244,10 @@ export const MATH: Record<string, FnSpec> = {
     const n = x as number;
     const div = d as number;
     if (div === 0) return ERR["#DIV/0!"];
-    const r = n - div * Math.floor(clean(n / div));
+    const quotient = Math.floor(clean(n / div));
+    // With no multiple to subtract, the dividend is exact even when tiny relative to the divisor.
+    if (quotient === 0) return n;
+    const r = n - div * quotient;
     return Math.abs(r) < Math.abs(div) * 1e-15 ? 0 : r;
   }),
   QUOTIENT: mathN(["numerator", "denominator"], 2, [], ([x, d]) => {
