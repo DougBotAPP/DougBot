@@ -6367,7 +6367,9 @@ html[data-theme] .ac-menu .ac-mo__item,
   padding: 10px;
   overflow: hidden;
   border-radius: 20px;
-  background-image: none;
+  /* No `background-image` here: the glass above is all image layers (its tint, its 94% plate, its rim), so clearing
+     them left the toast with no face at all, and where the blur is off (the desktop app, `desktop.css`) the page
+     under it read through its words. The kit's tone glow (components.css) is already beaten by the glass above. */
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
