@@ -60,6 +60,7 @@ export {
   type TileTint,
 } from "./Grouped";
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
+export { SlideButton, type SlideButtonProps, type SlideTone } from "./SlideButton";
 export { haptics } from "./haptics";
 export {
   BarPressable,
