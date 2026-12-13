@@ -854,8 +854,36 @@ describe("a lone quick read that only fed the answer shows no card", () => {
     // Ours onto a canvas (ADR 0197): while its call runs, on any brain; its end (`tool` null) ends it.
     expect(makingImage({ tool: "generate_image" })).toBe(true);
     expect(makingImage({ tool: "mcp__agentes__generate_image" })).toBe(true);
-    expect(makingImage({ tool: "mcp__higgsfield__generate_image" })).toBe(false);
+    // A connected app's image tool too (Zim Studio, another app's `…_generate_image`).
+    expect(makingImage({ tool: "mcp__higgsfield__generate_image" })).toBe(true);
+    expect(makingImage({ tool: "zim_studio_gerar_imagem" })).toBe(true);
+    expect(makingImage({ tool: "zim_studio_editar_imagem" })).toBe(true);
+    expect(makingImage({ tool: "zim_studio_consultar_imagens" })).toBe(false);
+    expect(makingImage({ tool: "read_artifact" })).toBe(false);
     expect(makingImage({ tool: null })).toBe(false);
+  });
+
+  test("a request for a picture shows its wait from the run's start, until the agent writes words of its own", () => {
+    // Asked for a picture (`agent.thinking`'s `image`): from the start, while it reads its reference first.
+    expect(makingImage({ imageAsked: true })).toBe(true);
+    expect(makingImage({ imageAsked: true, tool: "read_artifact" })).toBe(true);
+    // It wrote a question back, or its reply: the wait goes.
+    expect(makingImage({ imageAsked: true, draft: { key: "a", text: "Qual estilo você prefere?" } })).toBe(false);
+    // Its image tool running keeps it under its words.
+    expect(makingImage({ tool: "generate_image", draft: { key: "a", text: "Já vai." } })).toBe(true);
+    // An image tool called before, while it checks on the picture with another tool.
+    const called = [
+      {
+        kind: "call",
+        id: "c1",
+        tool: "zim_studio_gerar_imagem",
+        connector: null,
+        detail: null,
+        code: null,
+        output: [],
+      },
+    ] as unknown as NonNullable<Parameters<typeof makingImage>[0]["work"]>;
+    expect(makingImage({ tool: "zim_studio_consultar_geracao", work: called })).toBe(true);
   });
 
   test("saved: the run's lone call is quiet by meta.work; calls another card shows are left out of the count", () => {

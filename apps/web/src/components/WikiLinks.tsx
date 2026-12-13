@@ -8,6 +8,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useAfterBoot } from "@/lib/after-boot";
 import { headingId, Markdown, type WikiLinkRenderer } from "@/lib/markdown";
 
 /** The first lines of a page, for the hover card. */
@@ -42,7 +43,8 @@ export function WikiLinkChip({ title, label, pages }: { title: string; label: st
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
-  const tree = useWikiTree(org.id, pages === undefined);
+  const booted = useAfterBoot();
+  const tree = useWikiTree(org.id, pages === undefined && booted);
   const page = resolveWikiLink(pages ?? tree.data ?? [], title);
   const { section } = splitSection(title);
   // Under a mouse it opens at once. Focus on the link holds it open like a press, until the link's blur.

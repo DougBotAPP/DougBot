@@ -6,6 +6,7 @@ import type {
   BlockState,
   BudgetEvent,
   ChannelEvent,
+  DirectMessage,
   IssueColumn,
   MachineTask,
   Message,
@@ -95,14 +96,17 @@ import {
   useIssueLive,
   useSendWaiting,
 } from "@dougbot/client";
-import { type AgentUnavailableEvent, isAgentUnavailable } from "@dougbot/client/lib/audience";
+import { type AgentUnavailableEvent, canTalk, isAgentUnavailable } from "@dougbot/client/lib/audience";
 import { newerBlockState } from "@dougbot/client/lib/blocks";
 import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { formatPercent } from "@dougbot/client/lib/format";
+import { settledBy } from "@dougbot/client/lib/island";
 import { isReturnLine } from "@dougbot/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@dougbot/client/lib/plan-usage";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useSeat } from "@dougbot/client/lib/seat-context";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
 import { playAgentReaction } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -111,7 +115,7 @@ import { type ReactNode, startTransition, useCallback, useContext, useEffect, us
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
-import { desktopNotice, inDesktopApp, thisMac } from "@/lib/desktop";
+import { desktopNotice, desktopPlatform, inDesktopApp, thisMac } from "@/lib/desktop";
 import { inExtension, ticketedSocket } from "@/lib/extension";
 import { feedIsland, island } from "@/lib/island";
 import { notificationAudience } from "@/lib/sounds";
@@ -465,6 +469,10 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       if (isNotificationEvent(event)) applyNotificationEvent(qc, orgId, event);
       // The island at the top (ADR 0071 §9): what reaches me while I'm here, and what I settled elsewhere leaves.
       if (isNotificationEvent(event)) feedIsland(event);
+      if (isNotificationEvent(event) && inDesktopApp() && desktopPlatform() === "mac") {
+        const settled = settledBy(event);
+        if (settled) void thisMac.islandRead(orgId, settled).catch(() => {});
+      }
       // Its sound (ADR 0070): in one tab only, and in the background only what matters.
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
         const { mine, background } = notificationAudience();
@@ -590,14 +598,221 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
     };
   }, [orgId, createSocket, qc]);
 
-  // Resync what the server never confirmed instead of spinning forever.
+  // Report active agent runs in this workspace to the Mac notch (debounced so live tool updates stay quiet).
   useEffect(() => {
-    const timer = setInterval(() => {
-      for (const channelId of streams.sweep()) {
-        void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
+    if (!inDesktopApp() || desktopPlatform() !== "mac") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastSig = "";
+    let lastEmpty = true;
+
+    const buildPayload = () => {
+      const state = streams.get().streams;
+      const agents = qc.getQueryData<Agent[]>(keys.agents(orgId)) ?? [];
+      const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId)) ?? [];
+      const activeRuns = Object.values(state.runs)
+        .filter(
+          (run) =>
+            (run.status === "queued" || run.status === "running" || run.status === "thinking") &&
+            !run.stopping &&
+            !state.background?.[run.runId],
+        )
+        .sort((a, b) => (b.startedAt ?? b.since ?? 0) - (a.startedAt ?? a.since ?? 0));
+
+      const out: Array<{
+        runId: string;
+        agentId: string;
+        name: string;
+        task: string;
+        link: string;
+        appearance?: unknown;
+      }> = [];
+      const seenAgents = new Set<string>();
+      for (const run of activeRuns) {
+        if (seenAgents.has(run.agentId)) continue;
+        const agent = agents.find((a) => a.id === run.agentId);
+        if (!agent) continue;
+        seenAgents.add(run.agentId);
+        const dm = dms.find((d) => d.channelId === run.channelId);
+        const link =
+          dm && dm.with.type === "agent"
+            ? `/org/${encodeURIComponent(orgId)}/dm/agent/${encodeURIComponent(dm.with.id)}`
+            : `/org/${encodeURIComponent(orgId)}/c/${encodeURIComponent(run.channelId)}`;
+        const rawTask = (run.step?.said || run.toolDetail || run.tool || "").replace(/\s+/g, " ").trim();
+        const task = Array.from(rawTask).slice(0, 160).join("");
+        out.push({
+          runId: run.runId,
+          agentId: run.agentId,
+          name: agent.name,
+          task,
+          link,
+          ...(agent.appearance ? { appearance: agent.appearance } : {}),
+        });
+        if (out.length >= 3) break;
       }
-    }, 5000);
-    return () => clearInterval(timer);
+      return out;
+    };
+
+    const hasActiveNotchRuns = (state: StreamsState) => {
+      for (const run of Object.values(state.runs)) {
+        if (
+          (run.status === "queued" || run.status === "running" || run.status === "thinking") &&
+          !run.stopping &&
+          !state.background?.[run.runId]
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const send = (payload: ReturnType<typeof buildPayload>, sig: string) => {
+      if (sig === lastSig) return;
+      lastSig = sig;
+      lastEmpty = payload.length === 0;
+      void thisMac.islandWorking(orgId, payload).catch(() => {});
+    };
+
+    const flush = () => {
+      timer = null;
+      const payload = buildPayload();
+      send(payload, JSON.stringify(payload));
+    };
+
+    const sync = () => {
+      if (lastEmpty && !hasActiveNotchRuns(streams.get().streams)) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return;
+      }
+      const payload = buildPayload();
+      const sig = JSON.stringify(payload);
+      if (sig === lastSig) return;
+      const nextEmpty = payload.length === 0;
+      if (lastEmpty !== nextEmpty) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        send(payload, sig);
+        return;
+      }
+      if (timer !== null) return;
+      timer = setTimeout(flush, 120);
+    };
+
+    const off = streams.subscribe(sync);
+    sync();
+    return () => {
+      off();
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (!lastEmpty) {
+        lastEmpty = true;
+        lastSig = "[]";
+        void thisMac.islandWorking(orgId, []).catch(() => {});
+      }
+    };
+  }, [orgId, qc, streams]);
+
+  // Report active talkable agents (Doug first, then by recent DM activity) for the Mac notch rollover launcher.
+  useEffect(() => {
+    if (!inDesktopApp() || desktopPlatform() !== "mac") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastSig = "";
+
+    const buildPayload = () => {
+      const agents = qc.getQueryData<Agent[]>(keys.agents(orgId)) ?? [];
+      const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId)) ?? [];
+      const dmTimeByAgent = new Map<string, string>();
+      for (const dm of dms) {
+        if (dm.with.type !== "agent") continue;
+        dmTimeByAgent.set(dm.with.id, dm.lastMessage?.createdAt ?? dm.openedAt ?? "");
+      }
+      const talkable = agents.filter((a) => !a.former && a.listed !== false && canTalk(a));
+      talkable.sort((a, b) => {
+        const aDoug = isRightHand(a) ? 0 : 1;
+        const bDoug = isRightHand(b) ? 0 : 1;
+        if (aDoug !== bDoug) return aDoug - bDoug;
+        const aTime = dmTimeByAgent.get(a.id) ?? "";
+        const bTime = dmTimeByAgent.get(b.id) ?? "";
+        if (aTime !== bTime) return bTime.localeCompare(aTime);
+        return shownName(a.name).localeCompare(shownName(b.name));
+      });
+      return talkable.slice(0, 24).map((a) => ({
+        agentId: a.id,
+        name: shownName(a.name),
+        link: `/org/${encodeURIComponent(orgId)}/dm/agent/${encodeURIComponent(a.id)}`,
+        ...(a.appearance ? { appearance: a.appearance } : {}),
+      }));
+    };
+
+    const flush = () => {
+      timer = null;
+      const payload = buildPayload();
+      const sig = JSON.stringify(payload);
+      if (sig === lastSig) return;
+      lastSig = sig;
+      void thisMac.islandAgents(orgId, payload).catch(() => {});
+    };
+
+    const schedule = () => {
+      if (timer !== null) return;
+      timer = setTimeout(flush, 200);
+    };
+
+    const agentsKey = keys.agents(orgId);
+    const dmsKey = keys.dms(orgId);
+    const matchesKey = (queryKey: readonly unknown[]) =>
+      (queryKey.length === agentsKey.length && agentsKey.every((part, i) => queryKey[i] === part)) ||
+      (queryKey.length === dmsKey.length && dmsKey.every((part, i) => queryKey[i] === part));
+
+    const off = qc.getQueryCache().subscribe((event) => {
+      if (event?.query && matchesKey(event.query.queryKey)) schedule();
+    });
+    flush();
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [orgId, qc]);
+
+  // Resync what the server never confirmed instead of spinning forever; run only while provisional runs exist.
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const hasProvisional = () => {
+      const runs = streams.get().streams.runs;
+      for (const id in runs) {
+        if (runs[id]?.provisional) return true;
+      }
+      return false;
+    };
+    const syncSweep = () => {
+      const need = hasProvisional();
+      if (need && timer === null) {
+        timer = setInterval(() => {
+          for (const channelId of streams.sweep()) {
+            void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
+          }
+          if (!hasProvisional() && timer !== null) {
+            clearInterval(timer);
+            timer = null;
+          }
+        }, 5000);
+      } else if (!need && timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const off = streams.subscribe(syncSweep);
+    syncSweep();
+    return () => {
+      off();
+      if (timer !== null) clearInterval(timer);
+    };
   }, [streams, qc, orgId]);
 
   // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page

@@ -13,11 +13,11 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  HoldButton,
   IconButton,
   LineIcon,
   Locked,
   SheetScreen,
+  SlideButton,
   Text,
   useToast,
 } from "@/ui";
@@ -246,8 +246,15 @@ export function ApprovalSheet({
         </GroupedList>
         {pending ? (
           a.canDecide ? (
-            <View style={styles.pair}>
-              <View style={styles.half}>
+            // Side by side, each half the row; for a high risk the slide takes a row of its own, over Recusar.
+            high ? (
+              <View style={styles.stacked}>
+                <SlideButton
+                  label={draft.edited ? draft.slideLabel : t("approvals.slide")}
+                  pending={decide.isPending}
+                  disabled={draft.blocked}
+                  onConfirm={() => done("approve", always)}
+                />
                 <Button
                   variant="secondary"
                   wide
@@ -256,14 +263,18 @@ export function ApprovalSheet({
                   onPress={() => setRefusing(true)}
                 />
               </View>
-              <View style={styles.half}>
-                {high ? (
-                  <HoldButton
-                    label={draft.edited ? draft.holdLabel : t("mobile.approval.hold")}
-                    disabled={decide.isPending || draft.blocked}
-                    onConfirm={() => done("approve", always)}
+            ) : (
+              <View style={styles.pair}>
+                <View style={styles.half}>
+                  <Button
+                    variant="secondary"
+                    wide
+                    label={t("mobile.approval.refuse")}
+                    disabled={decide.isPending}
+                    onPress={() => setRefusing(true)}
                   />
-                ) : (
+                </View>
+                <View style={styles.half}>
                   <Button
                     variant="primary"
                     wide
@@ -278,9 +289,9 @@ export function ApprovalSheet({
                     loading={decide.isPending}
                     onPress={() => done("approve", always)}
                   />
-                )}
+                </View>
               </View>
-            </View>
+            )
           ) : (
             <Text variant="small" tone="muted" style={styles.note}>
               {owner ? t("mobile.approval.onlyOwner", { name: owner }) : t("mobile.approval.onlyAdmins")}
@@ -437,6 +448,7 @@ const styles = StyleSheet.create({
   textFade: { position: "absolute", left: 0, right: 0, bottom: 14, height: 48 },
   shrink: { flexShrink: 1 },
   pair: { flexDirection: "row", gap: 8 },
+  stacked: { gap: 8 },
   half: { flex: 1 },
   note: { textAlign: "center" },
 });

@@ -3,6 +3,9 @@ import type { PlanModel } from "@dougbot/providers/plans";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
+  CompactConversationInput,
+  CompactConversationResult,
+  ConversationContextStatus,
   ConversationSession,
   PhoneCall,
   PhoneCallerIdProfile,
@@ -15,6 +18,7 @@ import type {
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
+import type { SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -146,6 +150,8 @@ import type {
   AiCockpit,
   AiCockpitBatchInput,
   AiCockpitBatchResult,
+  AiCockpitSimulateInput,
+  AiCockpitSimulateResult,
   AiLimit,
   AiStatus,
   ApiRule,
@@ -1715,6 +1721,7 @@ export interface ApiClient {
     setBrain(orgId: string, agentId: string, input: AgentBrainInput): Promise<AgentBrain>;
     aiCockpit(orgId: string): Promise<AiCockpit>;
     batchAiCockpit(orgId: string, input: AiCockpitBatchInput): Promise<AiCockpitBatchResult>;
+    simulateAiCockpit(orgId: string, input: AiCockpitSimulateInput): Promise<AiCockpitSimulateResult>;
     /** "Quem pensa" for an agent still being created: the workspace's computers and what each offers (admins). */
     brainMachines(orgId: string): Promise<BrainMachine[]>;
     /**
@@ -2408,6 +2415,15 @@ export interface ApiClient {
      */
     saveToVault?(orgId: string, requestId: string, input: SecretToVaultInput): Promise<VaultItem>;
   };
+  /**
+   * Signatures agents ask for (docs/adr/doug-0171-draw-to-sign.md): only the person asked signs, with the drawing as a
+   * PNG; the server saves the signed PDF in the conversation and the card says `signed`. 409 `signature.closed` once
+   * answered or ended, 400 `signature.bad_drawing`, 422 `signature.file_gone` / `signature.file_unreadable`.
+   */
+  signatures: {
+    sign(orgId: string, requestId: string, input: { png: string; timeZone?: string }): Promise<SignatureRequest>;
+    decline(orgId: string, requestId: string): Promise<SignatureRequest>;
+  };
   issues: {
     /**
      * What each person and agent has to do from `from` (the asker's today) through `days`, and what is late. Owners
@@ -2601,6 +2617,11 @@ export interface ApiClient {
     ): Promise<void>;
     /** Anyone who may post comments; answers the card with it. */
     addComment(orgId: string, cardId: string, text: string): Promise<PortalCard>;
+    /**
+     * The card's conversation in its client's group, made on first use (ADR 9001, addendum 2026-12-10); null when
+     * the client has no group this person reads.
+     */
+    cardThread(orgId: string, cardId: string): Promise<{ channelId: string; rootId: string; created: boolean } | null>;
     /** One's own, or any for who may give agents work. */
     deleteComment(orgId: string, cardId: string, commentId: string): Promise<PortalCard>;
     /**
@@ -3425,6 +3446,12 @@ export interface ApiClient {
       sessionId: string,
       title: string,
     ): Promise<{ session: ConversationSession | null }>;
+    contextStatus?(
+      orgId: string,
+      channelId: string,
+      opts?: { threadId?: string | null; agentId?: string | null },
+    ): Promise<ConversationContextStatus>;
+    compact?(orgId: string, channelId: string, input?: CompactConversationInput): Promise<CompactConversationResult>;
   };
   /**
    * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)

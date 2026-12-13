@@ -143,7 +143,7 @@ export function appInfo(readSystem: () => string | null = prepare.systemVersion)
 export function registerCommands(): void {
   // The runners.
   register("runners_list", () => runners.list());
-  register("runner_send", (args) => runners.send(text(args, "homeId"), text(args, "line")));
+  register("runner_send", (args, context) => runners.send(text(args, "homeId"), text(args, "line"), context.label));
   register("runner_add", () => runners.add());
   register("runner_remove", (args) => runners.remove(text(args, "homeId")));
 

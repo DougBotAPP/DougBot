@@ -14,6 +14,7 @@ import {
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
+import { forgetCustomerHandoff } from "./contacts";
 import { storeWhatsAppMessage } from "./inbound";
 import { accountAllowedOrgIds, setSharedMemberOrg } from "./shared";
 
@@ -107,6 +108,7 @@ export async function claimWhatsAppLinkCode(
     .update(schema.whatsappChats)
     .set({ memberUserId: taken.userId, portalClient: null })
     .where(eq(schema.whatsappChats.id, chat.id));
+  await forgetCustomerHandoff(deps, account, { ...chat, memberUserId: taken.userId });
   let sharedOrgName: string | undefined;
   if (allowedOrgIds.length > 1) {
     await setSharedMemberOrg(deps.db, account.id, taken.userId, targetOrgId);

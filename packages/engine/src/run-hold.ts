@@ -3,6 +3,7 @@ import { isConnectionWaitId } from "./connection-check";
 import { isDeviceWaitId } from "./device-waits";
 import type { StoredTranscript } from "./run-resume";
 import type { AgentRun } from "./runs";
+import { isSignatureWaitId } from "./signatures/wait";
 
 const { agentConsultations, agentQuestions, agentRuns, browserHandoffs } = schema;
 
@@ -64,11 +65,12 @@ export async function holdsMessages(
       );
     if (open.length > 0) return true;
   }
-  // A call's `waitId` (not a question's): a device, a connection, a browser handoff, an `ask_agent` consultation, else
+  // A call's `waitId` (not a question's): a device, a connection, a signature, a browser handoff, an `ask_agent` consultation, else
   // a mission's own wait.
   const waits = calls.flatMap((c) => (!c.questionId && c.waitId ? [c.waitId] : []));
-  if (elsewhere && waits.some((id) => isDeviceWaitId(id) || isConnectionWaitId(id))) return true;
-  const waitIds = waits.filter((id) => !isDeviceWaitId(id) && !isConnectionWaitId(id));
+  const outside = (id: string) => isDeviceWaitId(id) || isConnectionWaitId(id) || isSignatureWaitId(id);
+  if (elsewhere && waits.some(outside)) return true;
+  const waitIds = waits.filter((id) => !outside(id));
   if (waitIds.length === 0) return false;
   const handoffIds = waitIds.filter((id) => UUID.test(id));
   const [consulted, handoffs] = await Promise.all([

@@ -1,107 +1,112 @@
-import type { PlanUsage } from "@dougbot/client";
-import { Icon, type PlanLevel, ProviderLogo, planWindows } from "@dougbot/ui";
-import type { TFunction } from "i18next";
+import { formatPercent, formatTokensShort, formatUsd } from "@dougbot/client/lib/format";
+import { planModelUsage } from "@dougbot/client/lib/plan-usage";
+import { planName } from "@dougbot/client/lib/plans";
+import { Icon, modelQuota, ProviderLogo, planWindowSections, planWindows, useNow } from "@dougbot/ui";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { planMeterText } from "@/lib/plan-usage";
-import type { AiRow } from "./RailUsage";
+import {
+  type ApiSpendSummary,
+  apiBudgetLevel,
+  leftOf,
+  paceOf,
+  type RailAiRow,
+  resetIn,
+  ringLevel,
+} from "./rail-usage-model";
 
-/** A window's length in minutes, for the card's pace mark (where an even use would stand now). */
-const MINUTES: Record<string, number> = {
-  five_hour: 300,
-  seven_day: 10_080,
-  seven_day_opus: 10_080,
-  seven_day_sonnet: 10_080,
-  monthly: 43_200,
-};
-
-type Window = ReturnType<typeof planWindows<PlanUsage["windows"][number]>>[number];
-
-const leftOf = (used: number) => Math.max(0, Math.round(100 - used));
-
-function ringLevel(used: number, limited = false): PlanLevel {
-  const left = 100 - used;
-  if (limited || left <= 0) return "limited";
-  if (left < 10) return "critical";
-  return left < 30 ? "almost" : "ok";
-}
-
-function resetIn(t: TFunction, iso: string | undefined, now: number) {
-  if (!iso) return "";
-  const ms = Date.parse(iso) - now;
-  if (!Number.isFinite(ms) || ms <= 0) return "";
-  const total = Math.ceil(ms / 60_000);
-  const days = Math.floor(total / 1_440);
-  const hours = Math.floor((total % 1_440) / 60);
-  const minutes = total % 60;
-  if (days > 0) return t("lab.aiUsageResetDays", { days, hours });
-  if (hours > 0) return t("lab.aiUsageResetHours", { hours, minutes });
-  return t("lab.aiUsageResetMinutes", { minutes });
-}
-
-function paceOf(w: Window, now: number): number | null {
-  const length = MINUTES[w.kind];
-  if (!length || !w.resetsAt) return null;
-  const left = (Date.parse(w.resetsAt) - now) / 60_000;
-  if (!(left > 0) || left > length * 1.05) return null;
-  return Math.min(100, (left / length) * 100);
-}
+const CLOCK_MS = 30_000;
 
 /** Hover card body for `RailUsage`, lazy-loaded so `ProviderLogo` marks stay off the boot path. */
 export function RailUsageCard({
   rows,
+  apiSummary,
   credits,
   creditsName,
   walletOn,
+  onOpenDetails,
 }: {
-  rows: readonly AiRow[];
+  rows: readonly RailAiRow[];
+  apiSummary: ApiSpendSummary | null;
   credits: number | null;
   creditsName: string;
   walletOn: boolean;
+  onOpenDetails: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const text = planMeterText(t, i18n.language);
-  const now = Date.now();
+  const now = useNow(CLOCK_MS);
+  const text = planMeterText(t, i18n.language, new Date(now));
   const number = new Intl.NumberFormat(i18n.language);
+
   return (
     <>
-      {rows.length > 0 && (
-        <>
-          <header className="lab-usage__head">
-            <Icon name="chart" size={16} />
-            <h2 className="lab-usage__title">{t("lab.aiUsage")}</h2>
-          </header>
+      <header className="lab-usage__head">
+        <span className="lab-usage__heading">
+          <Icon name="chart" size={16} />
+          <h2 className="lab-usage__title">{t("lab.aiUsage")}</h2>
+        </span>
+        <button type="button" className="lab-usage__open" onClick={onOpenDetails}>
+          <span>{t("channel.routineCard.details")}</span>
+          <Icon name="chevronRight" size={14} />
+        </button>
+      </header>
+      <div className="lab-usage__body">
+        {rows.length > 0 && (
           <ul className="lab-usage__plans">
             {rows.map((row) => {
-              const windows = row.usage ? planWindows(row.usage) : [];
+              const windows = row.usage ? planWindows(row.usage, now) : [];
+              const modelLimits = planModelUsage(t, i18n.language, row.usage, row.provider, new Date(now));
+              const planLabel = row.plan ? planName(row.plan) : null;
+              const planBadge =
+                planLabel && !row.name.toLowerCase().includes(planLabel.toLowerCase()) ? planLabel : null;
+              const sections = windows.length > 0 ? planWindowSections(windows) : null;
+              const windowItems = sections ?? windows.map((w) => ({ w, group: null as string | null, first: false }));
+              const hasDetail = windows.length > 0 || modelLimits.length > 0;
               return (
                 <li key={row.key} className="lab-usage__plan">
                   <ProviderLogo id={row.logo} size="xs" className="lab-usage__mark" />
-                  {windows.length > 0 ? (
+                  {hasDetail ? (
                     <>
-                      <strong className="lab-usage__name">{row.name}</strong>
-                      <span className="lab-usage__windows">
-                        {windows.map((w, i) => {
-                          const left = leftOf(w.used);
-                          const pace = paceOf(w, now);
-                          return (
-                            <span
-                              key={`${w.kind}:${w.label ?? i}`}
-                              className="lab-usage__window"
-                              data-level={ringLevel(w.used)}
-                            >
-                              <span className="lab-usage__label">{text.window(w)}</span>
-                              <span className="lab-usage__bar" aria-hidden="true">
-                                <span className="lab-usage__fill" style={{ inlineSize: `${left}%` }} />
-                                {pace !== null && (
-                                  <span className="lab-usage__pace" style={{ insetInlineStart: `${pace}%` }} />
-                                )}
-                              </span>
-                              <strong className="lab-usage__pct">{t("lab.aiUsageLeft", { percent: left })}</strong>
-                              <span className="lab-usage__reset">{resetIn(t, w.resetsAt ?? undefined, now)}</span>
-                            </span>
-                          );
-                        })}
+                      <span className="lab-usage__name-row">
+                        <strong className="lab-usage__name">{row.name}</strong>
+                        {planBadge && <span className="lab-usage__chip">{planBadge}</span>}
                       </span>
+                      {windows.length > 0 && (
+                        <span className="lab-usage__windows">
+                          {windowItems.map(({ w, group, first }, i) => {
+                            const left = leftOf(w.used);
+                            const pace = paceOf(w, now);
+                            const quota = modelQuota(w);
+                            const label = sections && quota ? text.window({ kind: quota.kind }) : text.window(w);
+                            return (
+                              <Fragment key={`${w.kind}:${w.label ?? i}`}>
+                                {sections && first && <span className="lab-usage__group">{text.group(group)}</span>}
+                                <span className="lab-usage__window" data-level={ringLevel(w.used)}>
+                                  <span className="lab-usage__label">{label}</span>
+                                  <span className="lab-usage__bar" aria-hidden="true">
+                                    <span className="lab-usage__fill" style={{ inlineSize: `${left}%` }} />
+                                    {pace !== null && (
+                                      <span className="lab-usage__pace" style={{ insetInlineStart: `${pace}%` }} />
+                                    )}
+                                  </span>
+                                  <strong className="lab-usage__pct">{t("lab.aiUsageLeft", { percent: left })}</strong>
+                                  <span className="lab-usage__reset">{resetIn(t, w.resetsAt, now)}</span>
+                                </span>
+                              </Fragment>
+                            );
+                          })}
+                        </span>
+                      )}
+                      {modelLimits.length > 0 && (
+                        <span className="lab-usage__models">
+                          {modelLimits.map((m) => (
+                            <span key={m.id} className="lab-usage__model">
+                              <span className="lab-usage__model-name">{m.label}</span>
+                              <small className="lab-usage__model-text">{m.text}</small>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </>
                   ) : (
                     <>
@@ -111,8 +116,12 @@ export function RailUsageCard({
                           {row.apiKey ? t("lab.aiUsageNoReading") : t("lab.aiUsageNoLimit")}
                         </span>
                       </span>
-                      <strong className="lab-usage__value">
-                        {row.apiKey ? t("lab.aiUsageNotReported") : t("lab.aiUsageUnavailable")}
+                      <strong className="lab-usage__value" data-level={row.usage?.limited ? "limited" : undefined}>
+                        {row.apiKey
+                          ? t("lab.aiUsageNotReported")
+                          : row.usage?.limited
+                            ? text.limited(null)
+                            : t("lab.aiUsageUnavailable")}
                       </strong>
                     </>
                   )}
@@ -120,20 +129,41 @@ export function RailUsageCard({
               );
             })}
           </ul>
-        </>
-      )}
-      {credits !== null && (
-        <ul className="lab-usage__plans lab-usage__credits" aria-label={creditsName}>
-          <li className="lab-usage__plan">
-            <Icon name={walletOn ? "wallet" : "image"} size={16} />
-            <span className="lab-usage__copy">
-              <strong className="lab-usage__name">{creditsName}</strong>
-              <span className="lab-usage__meta">{t("lab.aiUsageCredits")}</span>
-            </span>
-            <strong className="lab-usage__value">{number.format(credits)}</strong>
-          </li>
-        </ul>
-      )}
+        )}
+        {apiSummary !== null && (
+          <ul className="lab-usage__plans lab-usage__api" aria-label={t("usageViews.api.title")}>
+            <li className="lab-usage__plan">
+              <Icon name="key" size={16} />
+              <span className="lab-usage__copy">
+                <strong className="lab-usage__name">{t("usageViews.api.title")}</strong>
+                <span className="lab-usage__meta">
+                  {[
+                    t("usageViews.tokens", { tokens: formatTokensShort(t, i18n.language, apiSummary.tokens) }),
+                    apiSummary.costUsd !== undefined ? formatUsd(i18n.language, apiSummary.costUsd) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
+              <strong className="lab-usage__value" data-level={apiBudgetLevel(apiSummary)}>
+                {formatPercent(i18n.language, apiSummary.maxBudgetPercent)}
+              </strong>
+            </li>
+          </ul>
+        )}
+        {credits !== null && (
+          <ul className="lab-usage__plans lab-usage__credits" aria-label={creditsName}>
+            <li className="lab-usage__plan">
+              <Icon name={walletOn ? "wallet" : "image"} size={16} />
+              <span className="lab-usage__copy">
+                <strong className="lab-usage__name">{creditsName}</strong>
+                <span className="lab-usage__meta">{t("lab.aiUsageCredits")}</span>
+              </span>
+              <strong className="lab-usage__value">{number.format(credits)}</strong>
+            </li>
+          </ul>
+        )}
+      </div>
     </>
   );
 }

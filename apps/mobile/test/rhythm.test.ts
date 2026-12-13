@@ -43,8 +43,11 @@ test("a small button and a card's footer button are the web's 32, their targets 
   expect(button).toContain("return grow > 0 ? { top: grow, bottom: grow } : undefined;");
   expect(button).toContain("hitSlop={slopOf(s.height)}");
   expect(source("HoldButton.tsx")).toContain("hitSlop={slopOf(s.height)}");
+  expect(source("SlideButton.tsx")).toContain("hitSlop: slopOf(s.height)");
   // Nothing sizes a button of its own past the kit's sizes.
-  const sized = files(SRC).filter((f) => /<(Button|HoldButton)\b[^>]*\bminHeight/.test(readFileSync(f, "utf8")));
+  const sized = files(SRC).filter((f) =>
+    /<(Button|HoldButton|SlideButton)\b[^>]*\bminHeight/.test(readFileSync(f, "utf8")),
+  );
   expect(sized.map((f) => relative(SRC, f))).toEqual([]);
 });
 

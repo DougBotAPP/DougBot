@@ -103,11 +103,11 @@ describe("Mac desktop web performance regressions", () => {
     expect(MAC_GLASS_ALIVE).toBeLessThanOrEqual(GLASS_ALIVE / 4);
   });
 
-  test("desktop.css disables heavy macOS blur with -webkit prefix first and preserves auto content-visibility", () => {
+  test("desktop.css disables heavy blur on all desktop platforms with -webkit prefix first and preserves auto content-visibility", () => {
     const css = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
-    expect(css).toContain('html[data-desktop="mac"][data-theme] .ac-composer');
+    expect(css).toContain("html[data-desktop][data-theme] .ac-composer");
     expect(css).not.toMatch(
-      /html\[data-desktop="mac"\]\s*\.channel__messages\s*\.ac-msg\s*\{\s*content-visibility:\s*visible;/,
+      /html\[data-desktop(?:="mac")?\]\s*\.channel__messages\s*\.ac-msg\s*\{\s*content-visibility:\s*visible;/,
     );
     expect(css).toMatch(/-webkit-backdrop-filter:\s*none;\s*backdrop-filter:\s*none;/);
   });
@@ -229,5 +229,64 @@ describe("Mac desktop web performance regressions", () => {
     expect(sw).toContain('self.addEventListener("fetch"');
     expect(sw).toContain("dougbot-assets-v1");
     expect(sw).toContain("IMMUTABLE_ASSET");
+  });
+
+  test("Desktop platforms (Mac/Windows/Linux) disable ::before GPU backdrop-filter layers, uncovered chrome blurs, and pointer-tracking rAF", () => {
+    const desktopCss = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
+    expect(desktopCss).toContain("html[data-desktop][data-theme] .ac-composer::before");
+    expect(desktopCss).toContain('html[data-desktop][data-shape="lab"] .ac-composer::before');
+    expect(desktopCss).toContain("html[data-desktop] .vd-glass::before");
+    expect(desktopCss).toContain("html[data-desktop][data-theme] .thread-panel--docked");
+    expect(desktopCss).toContain("html[data-desktop][data-theme] .dm-side:not(.dm-side--float)");
+    expect(desktopCss).toContain("html[data-desktop] .portal-pipeline .portal-card[data-client-color]");
+
+    const labMotion = readFileSync(path.join(ROOT, "apps/web/src/components/lab/lab-motion.ts"), "utf8");
+    expect(labMotion).toContain("document.documentElement.dataset.desktop");
+  });
+
+  test("Phase 3 idle timers, boot prefetch gates, scoped title observer, and streaming markdown split hold", async () => {
+    const sidebar = readFileSync(path.join(ROOT, "apps/web/src/components/Sidebar.tsx"), "utf8");
+    const labShell = readFileSync(path.join(ROOT, "apps/web/src/components/lab/LabShell.tsx"), "utf8");
+    expect(sidebar).toContain("{ enabled: booted }");
+    expect(labShell).toContain("{ enabled: booted }");
+    expect(sidebar).not.toContain("booted || inDesktopApp()");
+    expect(labShell).not.toContain("booted || inDesktopApp()");
+
+    const noticeIsland = readFileSync(path.join(ROOT, "apps/web/src/components/NoticeIsland.tsx"), "utf8");
+    expect(noticeIsland).toContain("if (!hasItems) return;");
+
+    const unreadTitle = readFileSync(path.join(ROOT, "apps/web/src/hooks/useUnreadTitle.ts"), "utf8");
+    const i18nIdx = readFileSync(path.join(ROOT, "apps/web/src/i18n/index.ts"), "utf8");
+    expect(unreadTitle).toContain("observeDocumentTitle");
+    expect(i18nIdx).toContain("observeDocumentTitle");
+    expect(i18nIdx).not.toContain(".observe(document.head, { subtree: true");
+
+    const wikiLinks = readFileSync(path.join(ROOT, "apps/web/src/components/WikiLinks.tsx"), "utf8");
+    expect(wikiLinks).toContain("pages === undefined && booted");
+
+    const { parseMarkdown, splitStreamingMarkdown } = await import("../src/lib/markdown");
+    // Splits at completed top-level blank-line boundary.
+    expect(splitStreamingMarkdown("Para 1\n\nPara 2\n\nTyping...")).toEqual(["Para 1\n\nPara 2", "Typing..."]);
+    // Never splits across open code fence blank lines.
+    expect(splitStreamingMarkdown("Intro\n\n```ts\nconst a = 1;\n\nconst b = 2;")).toEqual([
+      "Intro",
+      "```ts\nconst a = 1;\n\nconst b = 2;",
+    ]);
+    // Never splits inside an unclosed <details> block.
+    expect(splitStreamingMarkdown("Done\n\n<details><summary>Hi</summary>\n\nInside")).toEqual([
+      "Done",
+      "<details><summary>Hi</summary>\n\nInside",
+    ]);
+    // Split blocks reconstruct identical AST to full parseMarkdown across closed fences & details.
+    const sample =
+      "# H1\n\n```js\nlet x = 1;\n\nlet y = 2;\n```\n\n<details><summary>S</summary>\n\nBody\n\n</details>\n\nTail";
+    const [prefix, tail] = splitStreamingMarkdown(sample);
+    expect(prefix).toBe(
+      "# H1\n\n```js\nlet x = 1;\n\nlet y = 2;\n```\n\n<details><summary>S</summary>\n\nBody\n\n</details>",
+    );
+    expect(tail).toBe("Tail");
+    expect([...parseMarkdown(prefix, { details: true }), ...parseMarkdown(tail, { details: true })]).toEqual(
+      parseMarkdown(sample, { details: true }),
+    );
   });
 });

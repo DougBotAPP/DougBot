@@ -100,10 +100,12 @@ export type AiImpactAssessment = {
   assessedAt: string;
 };
 
+export type AccessReviewStatus = "open" | "done" | "cancelled";
+
 export type AccessReviewSummary = {
   id: string;
   period: string;
-  status: "open" | "done";
+  status: AccessReviewStatus;
   openedAt: string;
   /** Null: opened by the system on its cadence. */
   openedBy: string | null;
@@ -129,11 +131,15 @@ export type AccessReviewItem = {
   decidedBy: string | null;
   decidedAt: string | null;
   canDecide: boolean;
-  /** False: changed on the agent's page (the right hand, mailboxes, databases). */
+  /** False: changed on the agent's page (the right hand, mailboxes, databases) or a restriction row. */
   cuttable: boolean;
+  /** Live comparison against current effective grants: false when the permission was already revoked. */
+  currentlyGranted: boolean;
 };
 
 export type AccessReviewDetail = { review: AccessReviewSummary; items: AccessReviewItem[] };
+export type AccessReviewRefreshResult = AccessReviewDetail & { added: number; removed: number };
+export type AccessReviewBatchResult = AccessReviewDetail & { decided: number };
 
 export type AiHumanOversight = {
   months: string[];
@@ -150,6 +156,35 @@ export type AiProviderDataFlows = {
 export type AiIncidentSeverity = "low" | "medium" | "high" | "critical";
 export type AiIncidentStatus = "open" | "mitigated" | "closed";
 export type AiIncidentLink = { auditId: string | null; operationId: string | null };
+
+export type OperationalIncidentKind = "failed" | "stalled" | "could_not_start" | "routine_failed";
+export type OperationalIncidentStatus = "reported" | "retried" | "escalated" | "muted" | "resolved";
+
+export type OperationalIncident = {
+  id: string;
+  agentId: string;
+  agentName: string | null;
+  kind: OperationalIncidentKind;
+  errorCode: string | null;
+  summary: string;
+  status: OperationalIncidentStatus;
+  retryCount: number;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type OperationalIncidentsSummary = {
+  recentTotal: number;
+  openCount: number;
+  windowDays: number;
+};
+
+export type AiIncidentsResponse = {
+  incidents: AiIncident[];
+  /** Optional for compatibility with older servers that only return formal AI incidents. */
+  operationalIncidents?: OperationalIncident[];
+  operationalSummary?: OperationalIncidentsSummary;
+};
 
 export type AiIncident = {
   id: string;
@@ -196,10 +231,17 @@ export interface AiGovernanceApi {
   reviews(orgId: string): Promise<{ reviews: AccessReviewSummary[]; everyMonths: number }>;
   openReview(orgId: string): Promise<AccessReviewSummary>;
   review(orgId: string, reviewId: string): Promise<AccessReviewDetail>;
+  refreshReview(orgId: string, reviewId: string): Promise<AccessReviewRefreshResult>;
+  cancelReview(orgId: string, reviewId: string): Promise<AccessReviewSummary>;
   closeReview(orgId: string, reviewId: string): Promise<AccessReviewSummary>;
   decide(orgId: string, itemId: string, decision: AccessReviewDecision): Promise<AccessReviewItem>;
+  decideBatch(
+    orgId: string,
+    reviewId: string,
+    input: { itemIds: string[]; decision: AccessReviewDecision },
+  ): Promise<AccessReviewBatchResult>;
   setCadence(orgId: string, everyMonths: number): Promise<{ everyMonths: number }>;
-  incidents(orgId: string): Promise<{ incidents: AiIncident[] }>;
+  incidents(orgId: string): Promise<AiIncidentsResponse>;
   fileIncident(
     orgId: string,
     input: AiIncidentInput & { title: string; severity: AiIncidentSeverity },

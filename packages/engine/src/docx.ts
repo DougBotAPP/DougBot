@@ -195,6 +195,9 @@ function blockXml(block: MarkdownBlock, links: string[], nextList: () => number)
       return (block.lines.length > 0 ? block.lines : [""]).map((line) =>
         paragraph(run({ text: line.replace(/\t/g, "  "), code: true }), { style: "Code" }),
       );
+    // A picture of a live document goes through that document's own Word writer; here its address is no text.
+    case "image":
+      return [];
     case "rule":
       return [
         paragraph("", {

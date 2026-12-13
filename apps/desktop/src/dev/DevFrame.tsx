@@ -14,6 +14,7 @@ const SIZES: Record<WindowName, { width: number; height: number | "auto" }> = {
   welcome: { width: 720, height: 600 },
   prefs: { width: 860, height: 600 },
   notch: { width: 720, height: 630 },
+  pointer: { width: 820, height: 560 },
 };
 
 export function DevFrame({ host }: { host: FakeHost }) {
@@ -28,7 +29,7 @@ export function DevFrame({ host }: { host: FakeHost }) {
     <div className="dk-dev" data-bare={bare || undefined}>
       {!bare && (
         <div className="dk-dev__bar">
-          {(["popover", "welcome", "prefs", "notch"] as const).map((w) => (
+          {(["popover", "welcome", "prefs", "notch", "pointer"] as const).map((w) => (
             <button key={w} type="button" aria-pressed={w === name} onClick={() => void host.showWindow(w)}>
               {w}
             </button>

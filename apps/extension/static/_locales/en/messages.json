@@ -781,6 +781,12 @@
   "sessionNoAgent": {
     "message": "Agent removed"
   },
+  "sessionDraftNote": {
+    "message": "When you send, the request opens in a new tab of this page."
+  },
+  "sessionDraftBack": {
+    "message": "Back to the session under way"
+  },
   "sessionTabFailed": {
     "message": "Chrome didn't open the new tab. Try again."
   },

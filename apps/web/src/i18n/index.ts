@@ -15,6 +15,7 @@ import i18n, { type i18n as I18n, type InitOptions } from "i18next";
 import { useEffect, useState } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { observeDocumentTitle } from "@/lib/title-observer";
 
 export type LocaleCode = AppLocale;
 export { DEFAULT_LOCALE };
@@ -318,9 +319,9 @@ export function translateTabTitle(instance: I18n, { title = true }: { title?: bo
     writing = true;
     swap();
   });
-  new MutationObserver(() => {
+  observeDocumentTitle(() => {
     if (writing) swap();
-  }).observe(document.head, { subtree: true, childList: true, characterData: true });
+  });
 }
 
 /** An instance with every language loaded at once (tests). */

@@ -117,6 +117,64 @@ export function parseCapForm(form: UsageCapFormValues, includeMoney: boolean, sa
 export const capPeriodLabel = (t: TFunction, period: UsageCapState["period"], unit: UsageCapState["unit"]): string =>
   t(PERIOD_LABELS[period][unit]);
 
+export const DEFAULT_ALERT_PERCENTS: readonly number[] = [80];
+export const ALERT_PERCENT_PRESETS: readonly number[] = [50, 75, 80, 90];
+export const MAX_ALERT_PERCENTS = 5;
+
+/** Effective alert threshold marks for a progress bar, falling back to `[80]`. */
+export function effectiveAlertMarks(alertPercents?: readonly number[] | null): number[] {
+  if (!alertPercents || alertPercents.length === 0) return [...DEFAULT_ALERT_PERCENTS];
+  return [...new Set(alertPercents.filter((n) => Number.isInteger(n) && n >= 1 && n <= 99))]
+    .sort((a, b) => a - b)
+    .slice(0, MAX_ALERT_PERCENTS);
+}
+
+/** Formats alert percentages for the comma-separated input (`"50, 75, 90"`). */
+export function formatAlertPercentsInput(alertPercents?: readonly number[] | null): string {
+  return effectiveAlertMarks(alertPercents).join(", ");
+}
+
+/** Parses comma/space-separated integer percentages in `1..99` (max 5). Empty resets to default `[80]`. */
+export function parseAlertPercentsInput(raw: string): { valid: boolean; percents: number[]; isDefaultReset: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true, percents: [...DEFAULT_ALERT_PERCENTS], isDefaultReset: true };
+  const parts = trimmed.split(/[,;\s]+/).filter(Boolean);
+  const unique = new Set<number>();
+  for (const part of parts) {
+    const clean = part.endsWith("%") ? part.slice(0, -1).trim() : part;
+    if (!/^\d+$/.test(clean)) return { valid: false, percents: [], isDefaultReset: false };
+    const n = Number(clean);
+    if (!Number.isInteger(n) || n < 1 || n > 99) return { valid: false, percents: [], isDefaultReset: false };
+    unique.add(n);
+  }
+  if (unique.size === 0 || unique.size > MAX_ALERT_PERCENTS) {
+    return { valid: false, percents: [], isDefaultReset: false };
+  }
+  return { valid: true, percents: [...unique].sort((a, b) => a - b), isDefaultReset: false };
+}
+
+/** Toggles a preset threshold inside the current list (respecting the max of 5). */
+export function toggleAlertPercent(current: readonly number[], preset: number): number[] {
+  if (current.includes(preset)) {
+    return current.filter((n) => n !== preset);
+  }
+  if (current.length >= MAX_ALERT_PERCENTS) return [...current];
+  return [...current, preset].sort((a, b) => a - b);
+}
+
+export function sameAlertPercents(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** Highest configured alert threshold crossed by `percent` (`< 100`), or null if none. */
+export function crossedAlertPercent(percent: number, marks?: readonly number[] | null): number | null {
+  let highest: number | null = null;
+  for (const m of effectiveAlertMarks(marks)) {
+    if (percent >= m) highest = m;
+  }
+  return highest;
+}
+
 export const capLevelOf = (state: Pick<UsageCapState, "warn" | "reached">): "limited" | "almost" | "ok" =>
   state.reached ? "limited" : state.warn ? "almost" : "ok";
 

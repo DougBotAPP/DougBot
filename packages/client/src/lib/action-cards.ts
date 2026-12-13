@@ -162,6 +162,65 @@ export function connectAppState(card: ConnectAppCard, connectedNow: boolean) {
   return connectedNow ? ("continuing" as const) : ("open" as const);
 }
 
+/**
+ * "Assinar" (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): a white box where the person it was asked of draws
+ * their signature; the server places it on the file and saves a signed PDF in the conversation, and the agent goes on.
+ */
+export interface SignDocumentCard {
+  kind: "sign_document";
+  forUserId: string | null;
+  why: string;
+  request: SignatureRequest;
+}
+
+/** A Sign card's request: `waiting`, then `signed` (with the signed copy), `declined` or `expired`. */
+export interface SignatureRequest {
+  id: string;
+  agentId: string;
+  state: "waiting" | "signed" | "declined" | "expired";
+  file: { id: string; kind: "pdf" | "document"; title: string };
+  signedFile?: { id: string; title: string };
+  resumed: boolean;
+  until: string;
+}
+
+const SIGNATURE_STATES = new Set(["waiting", "signed", "declined", "expired"]);
+
+function signatureRequestOf(raw: unknown): SignatureRequest | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const file = (r.file ?? {}) as Record<string, unknown>;
+  if (typeof r.id !== "string" || typeof file.id !== "string") return null;
+  const signed = (r.signedFile ?? null) as Record<string, unknown> | null;
+  return {
+    id: r.id,
+    agentId: typeof r.agentId === "string" ? r.agentId : "",
+    state:
+      typeof r.state === "string" && SIGNATURE_STATES.has(r.state) ? (r.state as SignatureRequest["state"]) : "waiting",
+    file: {
+      id: file.id,
+      kind: file.kind === "document" ? "document" : "pdf",
+      title: typeof file.title === "string" ? file.title : "",
+    },
+    ...(signed && typeof signed.id === "string"
+      ? { signedFile: { id: signed.id, title: typeof signed.title === "string" ? signed.title : "" } }
+      : {}),
+    resumed: r.resumed === true,
+    until: typeof r.until === "string" ? r.until : "",
+  };
+}
+
+/**
+ * What a Sign card shows: `open` (draw it, for the person asked), `waiting` (someone else's to sign), `signed`,
+ * `declined` or `expired` (also once its time passed before the server said so).
+ */
+export function signDocumentState(card: SignDocumentCard, meId: string | null, now = Date.now()) {
+  const r = card.request;
+  if (r.state !== "waiting") return r.state;
+  if (r.until && Date.parse(r.until) <= now) return "expired" as const;
+  return card.forUserId !== null && card.forUserId === meId ? ("open" as const) : ("waiting" as const);
+}
+
 /** "Convidar pessoas" (`offer_invites`): the invite dialog with these addresses filled in, as members. */
 export interface InviteCard {
   kind: "invite_people";
@@ -303,6 +362,7 @@ export type ActionCard =
   | OpenPageCard
   | ConnectAiCard
   | ConnectAppCard
+  | SignDocumentCard
   | InviteCard
   | InstallSkillCard
   | UpdateSkillsCard
@@ -580,6 +640,10 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
       why,
       ...(p.request ? { request: connectionRequestOf(p.request) } : {}),
     };
+  }
+  if (card.kind === "sign_document") {
+    const request = signatureRequestOf(p.request);
+    return request ? { kind: "sign_document", forUserId, why, request } : null;
   }
   if (card.kind === "install_skill") {
     if (typeof p.artifactId === "string" && typeof p.name === "string") {

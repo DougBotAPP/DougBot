@@ -7,7 +7,7 @@ import { toolActivity } from "../src/lib/activity";
 const ENGINE = join(import.meta.dir, "../../engine/src");
 
 /** Not tools a person reads about: the choice to stay silent, and an approval rule's own name. */
-const NO_LINE = new Set(["pass", "command"]);
+const NO_LINE = new Set(["pass", "command", "decide_approvals"]);
 
 /** Every tool the engine defines: `name: "…"` in its tool files, the `*_TOOL` names, and `BUILTIN_TOOL_INFO`. */
 function engineTools() {

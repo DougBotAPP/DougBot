@@ -320,6 +320,15 @@ describe("calendar layout", () => {
     expect([click.start.getHours(), click.end.getHours(), click.end.getMinutes()]).toEqual([14, 14, 30]);
   });
 
+  test("dragging the last quarter hour in either direction ends at midnight", () => {
+    const lastSlot = 23.75 * HOUR_PX;
+    const bottom = 24 * HOUR_PX;
+    const range = { start: at(23, 45), end: at(24) };
+    expect(dragRange(day, lastSlot, bottom)).toEqual(range);
+    expect(dragRange(day, bottom, lastSlot)).toEqual(range);
+    expect(dragRange(day, lastSlot, lastSlot)).toEqual({ start: at(23, 30), end: at(24) });
+  });
+
   test("the grid opens around 07:00, or a little before an earlier event", () => {
     expect(initialScrollMinutes([], [day])).toBe(7 * 60);
     expect(initialScrollMinutes([item("early", at(6), at(7))], [day])).toBe(5 * 60 + 30);

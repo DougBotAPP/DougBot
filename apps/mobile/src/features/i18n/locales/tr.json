@@ -3960,6 +3960,44 @@
     "seeAll": "Tümünü gör",
     "monthWorth": "Bu ay API üzerinden {{amount}} tutardı"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "Bu iPhone saatle eşlenemiyor",
+      "unpaired": "Eşlenmiş saat yok",
+      "noApp": "DougBot henüz saatte değil",
+      "away": "Eşlendi, uygulama kapalı",
+      "connected": "Bağlı"
+    },
+    "stateSub": {
+      "unsupported": "Saatle eşlenebilen bir iPhone kullanın.",
+      "unpaired": "Bu iPhone'daki Watch uygulamasından eşleyin.",
+      "noApp": "Bu iPhone'da Watch uygulamasını açın, DougBot'u bulun ve Yükle'ye dokunun.",
+      "away": "Uygulamayı bilekte açtığınız anda ajanlarınızı alır.",
+      "connected": "Ajanlarınız ve onlarla konuşmalarınız bileğinizde."
+    },
+    "syncNow": "Şimdi eşzamanla",
+    "synced": "Saate gönderildi",
+    "notSynced": "Saat bunu almadı. DougBot'u bilekte açıp yeniden deneyin.",
+    "onWatch": "Bilekte",
+    "agent": "Varsayılan ajan",
+    "agentDefault": "Sağ kol",
+    "agentDefaultSub": "Açık çalışma alanını yöneten ajan",
+    "approvals": "{{watch}} üzerinde onaylar",
+    "approvalsSub": "Bir ajanın onaylamanızı istediği şey bilekte görünür ve tek dokunuşla karara bağlanır.",
+    "approvalsFooter": "Para, gönderimler ve silmeler, ajan söylediğinde hâlâ iPhone'da bir bakış ister.",
+    "tipsTitle": "Saatte ayarlayın",
+    "tips": {
+      "complication": "Saat kadranında",
+      "complicationSteps": "Saat kadranına dokunup basılı tutun, Düzenle'ye dokunun ve bir yer için DougBot'u seçin. Bir dokunuş ajanınızı açar.",
+      "smartStack": "Akıllı Yığın'da",
+      "smartStackSteps": "Saat kadranında Digital Crown'u çevirin ve kimin çalıştığını görmek için DougBot'u sabitleyin.",
+      "actionButton": "Eylem düğmesiyle",
+      "actionButtonSteps": "Bu düğmesi olan bir saatte bilekte Ayarlar'ı açın, sonra Eylem düğmesi'ni, ve DougBot'u seçin.",
+      "standalone": "iPhone yakında değilken",
+      "standaloneSteps": "iPhone oturumu açtıktan sonra saat Wi-Fi veya hücresel ağ üzerinden ajanlarınızla kendi başına konuşur."
+    }
+  },
   "vidro": {
     "place": {
       "chats": "Sohbetler",

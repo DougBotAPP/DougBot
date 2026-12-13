@@ -131,9 +131,18 @@ const IDEAS = spec([
 const DRAFT = spec([
   {
     type: "channel_draft",
+    channel: "linkedin",
+    text: "Dezembro chegou com café novo na torra.",
+  },
+]);
+
+const EMAIL_REPLY = spec([
+  {
+    type: "channel_draft",
     channel: "email",
-    subject: "Novidades de dezembro",
-    text: "Olá, segue a programação de dezembro.",
+    to: "contato@imobiliaria.example",
+    subject: "Re: Gracias por contactar con nosotros",
+    text: "Buenas tardes: ¿sigue disponible el piso?",
   },
 ]);
 
@@ -152,6 +161,12 @@ describe("what a block holds (classifyContentBlock)", () => {
     expect(read(SCHEDULE)).toEqual([true, "schedule", "image", "ideation"]);
     expect(read(IDEAS)).toEqual([true, "ideas", "image", "ideation"]);
     expect(read(DRAFT)).toEqual([true, "channel_draft", "image", "copy"]);
+    // A reply by e-mail, WhatsApp or Slack is a message, never a piece with Produção and Gestão behind it.
+    expect(read(EMAIL_REPLY)[0]).toBe(false);
+    for (const channel of ["whatsapp", "slack"] as const)
+      expect(classifyContentBlock(spec([{ type: "channel_draft", channel, text: "Oi, tudo certo?" }])).applicable).toBe(
+        false,
+      );
   });
 
   test("the account a part names and the block's tags come along", () => {
@@ -371,9 +386,9 @@ describe("what a card in Gestão carries (compileBlockForPortalCard)", () => {
     expect(ad.description).toContain("Chamada: Comprar");
     expect(ad.description).toContain("Arte: Vídeo vertical do balcão");
 
-    const draft = compileBlockForPortalCard(DRAFT, {}, "E-mail", "pt-BR");
-    expect(draft.caption).toBe("Olá, segue a programação de dezembro.");
-    expect(draft.title).toBe("E-mail");
+    const draft = compileBlockForPortalCard(DRAFT, {}, "Post no LinkedIn", "pt-BR");
+    expect(draft.caption).toBe("Dezembro chegou com café novo na torra.");
+    expect(draft.title).toBe("Post no LinkedIn");
 
     const art = compileBlockForPortalCard(
       ART_REVIEW,

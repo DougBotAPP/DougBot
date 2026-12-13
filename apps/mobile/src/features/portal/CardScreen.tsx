@@ -3,12 +3,14 @@ import {
   useDeletePortalCard,
   useMovePortalCardState,
   usePortalBoard,
+  usePortalCardThread,
   usePortalComments,
   usePortalJob,
   usePortalPlan,
   usePortalTasks,
   useSavePortalCard,
 } from "@dougbot/client";
+import { mayAsk } from "@dougbot/client/lib/audience";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import {
   PORTAL_SEND_FILES,
@@ -27,6 +29,7 @@ import {
   portalWhen,
   portalWriterName,
 } from "@dougbot/client/lib/portal";
+import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -46,6 +49,7 @@ import {
 import { DB_FONTES } from "@/brand/tokens";
 import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
+import { useOrg } from "@/providers/org";
 import {
   Button,
   Chip,
@@ -63,7 +67,10 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { LimeInput } from "@/ui/LimeInput";
 import { router, useClearBarTop } from "@/ui/navigation";
+import { requestComposerText } from "../chat/composer-request";
 import { LinkPillText } from "../chat/LinkPillText";
+import { chatHref } from "../links/logic";
+import { useOpenDm } from "../new/useOpenDm";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
@@ -181,6 +188,7 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
           ) : (
             <Actions w={w} card={card} />
           )}
+          <AskAboutCard card={card} />
           <Words w={w} card={card} />
           <Files w={w} card={card} />
           <Facts w={w} card={card} plan={plan.data} />
@@ -613,6 +621,49 @@ function Actions({ w, card }: { w: PortalWords; card: PlanCard }) {
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * "Pedir ao Doug" on a card, as on the web (ADR 9001, addendum 2026-12-10): the request goes to the card's thread in
+ * its client's group, made on first use, with the agent already named in its field, so the group keeps every request
+ * and what was done. A client with no group the person reads asks in the agent's DM, as before.
+ */
+function AskAboutCard({ card }: { card: PlanCard }) {
+  const { t } = useTranslation();
+  const org = useOrg();
+  const orgId = useOrgId();
+  const agent = rightHandOf(useDirectory().agents);
+  const open = usePortalCardThread(orgId);
+  const openDm = useOpenDm();
+  const failed = usePortalFailed();
+  if (!agent || !mayAsk(org.org, agent)) return null;
+  const toDm = () =>
+    openDm(
+      { agentId: agent.id },
+      {
+        compose: true,
+        join: true,
+        text: t("portal.detail.askDraft", { title: card.title, client: portalClientName(card.client), id: card.id }),
+      },
+    );
+  return (
+    <Button
+      variant="secondary"
+      wide
+      label={t("portal.detail.ask", { name: agent.name })}
+      loading={open.isPending}
+      onPress={() =>
+        open.mutate(card.id, {
+          onSuccess: (thread) => {
+            if (!thread) return void toDm();
+            requestComposerText(thread.channelId, `@${agent.handle} `, { join: true });
+            router.push(chatHref(thread.channelId, thread.rootId));
+          },
+          onError: failed,
+        })
+      }
+    />
   );
 }
 

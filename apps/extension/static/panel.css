@@ -1741,3 +1741,24 @@ button.icon-btn:hover {
   line-height: 16px;
   color: var(--vd-ink-2);
 }
+
+/* A new session's draft while this tab's agent works: where sending takes it, and the way back (doug-0079). The
+   session under way stays drawn underneath, hidden. */
+.chat[hidden] {
+  display: none;
+}
+.draft__note {
+  margin-top: 16px;
+}
+.draft__back {
+  align-self: center;
+  height: auto;
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  color: var(--vd-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--vd-ink-3);
+  text-underline-offset: 3px;
+}

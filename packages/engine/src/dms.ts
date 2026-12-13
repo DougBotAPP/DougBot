@@ -16,7 +16,7 @@ import {
   previewMeta,
   readableBody,
 } from "./message-preview";
-import { quietNoticeSql } from "./notices";
+import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { readWholeConversation } from "./notifications";
 import { getMembership, requirePermission } from "./organizations";
 import { accountInUse, closedRefusal } from "./standing";
@@ -375,6 +375,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
           sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
           // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: the reply is the preview.
           sql`${messages.meta}->>'mediaAfter' is null`,
+          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
         ),
       )
       .orderBy(messages.channelId, desc(messages.createdAt)),
@@ -399,6 +400,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
             and ${landedAfterSql(messages, threadReadAtSql(actorId, sql`${messages.threadId}`))}))`,
           // Nor one more unread (ADR 0091): it is silent.
           sql`${messages.meta}->>'mediaAfter' is null`,
+          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
         ),
       )
       .groupBy(messages.channelId),

@@ -128,10 +128,12 @@ export function onServersChanged(callback: (() => void) | null): void {
 }
 
 /** The list on disk; null before the first start wrote it, or when it can't be read. */
-function read(): ServerFile | null {
+function read(): { file: ServerFile; raw: string } | null {
+  let raw: string;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path(), "utf8"));
+    raw = readFileSync(path(), "utf8");
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
@@ -148,7 +150,7 @@ function read(): ServerFile | null {
   // The windows open at the last quit: servers of the list only.
   if (Array.isArray(open))
     file.open = [...new Set(open.filter((s): s is string => typeof s === "string" && kept.includes(s)))];
-  return file;
+  return { file, raw };
 }
 
 function write(file: ServerFile): void {
@@ -165,8 +167,9 @@ function write(file: ServerFile): void {
 
 /** At start: the list as it was, or none yet (no `servers.json`: the first run). */
 export function load(): void {
-  state = read() ?? emptyFile();
-  write(state);
+  const existing = read();
+  state = existing ? existing.file : emptyFile();
+  if (!existing || existing.raw !== JSON.stringify(state, null, 2)) write(state);
 }
 
 export const get = (): ServerFile => ({

@@ -156,6 +156,15 @@ const UNLISTED_TOOLS: Record<string, string[]> = {
 };
 
 /**
+ * Whether every listed tool of a built-in scope is explicitly denied (`deny:<tool>`).
+ * Scopes with no listed tools (or unknown/legacy scopes) are never treated as fully denied.
+ */
+export function isFullyDeniedBuiltinScope(scope: string, deniedBuiltins: ReadonlySet<string>): boolean {
+  const tools = BUILTIN_TOOLS[scope];
+  return !!tools && tools.length > 0 && tools.every((name) => deniedBuiltins.has(name));
+}
+
+/**
  * Whether any tool of a computer (commands, the browser, the desktop) is on with these grants: through its scope, or
  * turned on by name with the rest of its scope off.
  */
@@ -721,6 +730,27 @@ export async function setAgentAccess(
   };
   for (const ref of input.tools?.allow ?? []) rows.push(toolRow(ref, false));
   for (const ref of input.tools?.deny ?? []) rows.push(toolRow(ref, true));
+  // Drop redundant built-in scope grants whose tools are all explicitly denied (for example, saving an unrelated cell
+  // on the right hand must not persist phantom `vault:read`/`vault:write` rows alongside `deny:vault_*`). Keep a write
+  // scope when a regular agent still relies on it to imply its read scope.
+  const deniedBuiltins = new Set(
+    rows.filter((r) => r.connectionId === null && r.scope.startsWith("deny:")).map((r) => r.scope.slice(5)),
+  );
+  if (deniedBuiltins.size > 0) {
+    const rowKeys = new Set(rows.map((r) => grantKey(r.connectionId, r.scope)));
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (!r || r.connectionId !== null || !isBuiltinScope(r.scope)) continue;
+      if (!isFullyDeniedBuiltinScope(r.scope, deniedBuiltins)) continue;
+      const impliedRead = Object.keys(BUILTIN_TOOLS).find((s) => impliedByWrite(s) === r.scope);
+      const keepsImpliedRead =
+        !!impliedRead &&
+        !isRightHand(agent) &&
+        !rowKeys.has(grantKey(null, impliedRead)) &&
+        !isFullyDeniedBuiltinScope(impliedRead, deniedBuiltins);
+      if (!keepsImpliedRead) rows.splice(i, 1);
+    }
+  }
   // The right hand holds its built-in scopes whatever its rows say (`RIGHT_HAND_GRANTS`): one this save leaves out is
   // turned off tool by tool, and a later save that names the scope again lifts it.
   if (isRightHand(agent)) {

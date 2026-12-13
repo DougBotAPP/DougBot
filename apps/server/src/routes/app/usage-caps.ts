@@ -3,6 +3,7 @@ import {
   getUsageCapsView,
   MAX_CAP_TOKENS,
   MAX_CAP_USD,
+  MAX_USAGE_CAP_ALERT_PERCENTS,
   setAgentUsageCaps,
   setUsageCaps,
 } from "@dougbot/engine";
@@ -50,11 +51,17 @@ const BucketSchema = z.object({
   month: z.object({ usd: z.number().optional(), tokens: z.number() }),
 });
 
+const AlertPercentsSchema = z
+  .array(z.number().int().min(1).max(99))
+  .max(MAX_USAGE_CAP_ALERT_PERCENTS)
+  .openapi({ description: "Sorted unique alert percentage thresholds in 1..99 (max 5)." });
+
 const UsageCapsViewSchema = z
   .object({
     stops: z.enum(["unattended", "everything"]),
     money: z.boolean(),
     canEdit: z.boolean(),
+    alertPercents: z.array(z.number().int().min(1).max(99)),
     workspace: CapLimitsOutput,
     agents: z.record(z.string(), CapLimitsOutput),
     totals: BucketSchema,
@@ -71,6 +78,7 @@ const AgentUsageCapsViewSchema = z
     stops: z.enum(["unattended", "everything"]),
     money: z.boolean(),
     canEdit: z.boolean(),
+    alertPercents: z.array(z.number().int().min(1).max(99)),
     limits: CapLimitsOutput,
     totals: BucketSchema,
     states: z.array(CapStateSchema),
@@ -85,6 +93,7 @@ const SetUsageCapsBody = z
     stops: z.enum(["unattended", "everything"]).optional(),
     workspace: CapLimitsSchema.optional(),
     agents: z.record(z.string(), CapLimitsSchema).optional(),
+    alertPercents: AlertPercentsSchema.nullish(),
   })
   .strict();
 

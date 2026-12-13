@@ -154,7 +154,7 @@ describe("IA e uso: budget only where the workspace uses the API", () => {
       within(screen().getByRole("tablist", { name: "IA e uso" }))
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Resumo", "Pessoas"]);
+    ).toEqual(["Resumo", "Pessoas", "Por execução"]);
   });
 
   test("on plans alone with no key: only the accounts, and the first key is added from Conectar uma IA", async () => {

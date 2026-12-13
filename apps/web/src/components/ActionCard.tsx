@@ -76,6 +76,7 @@ import {
   WorkspaceActionCardView,
 } from "@/components/RightHandCards";
 import { DelegateNote, DelegateUndo, useDelegateLine } from "@/components/RightHandDelegate";
+import { SignDocumentCardView } from "@/components/SignDocumentCard";
 import { InstallSkillDialog, SkillSheet } from "@/components/Skills";
 import { StretchCardView } from "@/components/StretchCard";
 import { TeamPlanCardView } from "@/components/TeamPlan";
@@ -130,6 +131,7 @@ export function ActionCard({ message }: { message: Message }) {
   if (card.kind === "usage_paused") return <UsagePauseCardView message={message} card={card} />;
   if (card.kind === "person_limit") return <PersonLimitCardView message={message} card={card} />;
   if (card.kind === "connect_app") return <ConnectAppCardView card={card} />;
+  if (card.kind === "sign_document") return <SignDocumentCardView message={message} card={card} />;
   if (card.kind === "invite_people") return <InviteCardView card={card} />;
   if (card.kind === "install_skill") {
     return <InstallSkillCardView card={card} agentId={message.author.id} postedAt={message.createdAt} />;

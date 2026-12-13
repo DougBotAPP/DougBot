@@ -62,7 +62,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".onb__steps": "strip",
   ".newag .onb__steps": "strip",
   ".newag__tips": "strip",
-  ".notch-tabs": "strip",
+  ".notch-launcher__rail": "strip",
   ".threads-tabs": "strip",
   ".nt-segwrap": "strip",
   ".mi-files__tabs": "strip",
@@ -87,6 +87,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".code-card__preview": "content",
   ".level-matrix": "content",
   ".pu-table-card": "content",
+  ".ru-scroll": "content",
   ".spec-block__table": "content",
   ".machine-command__code": "content",
   ".md__table-scroll": "content",
@@ -116,6 +117,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   // The lab's sidebar tabs (Todas, Não lidas and the person's categories), a board's table, the client portal's
   // filter chips and a post's picture strip.
   ".lab-side__tablist": "strip",
+  ".lab-sessions__strip": "strip",
   ".kb-table-wrap": "content",
   ".cp-chips": "strip",
   ".ig-strip": "strip",

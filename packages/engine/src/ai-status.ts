@@ -11,6 +11,7 @@ import {
   chainStandIn,
   computerBrainUnavailable,
   customFallbackHealth,
+  locksForRightHand,
   NO_AI_CODES,
   policyUnavailability,
   primaryQueueAccount,
@@ -238,7 +239,6 @@ export async function agentAiState(
   if (
     !mission &&
     !contextOverridden &&
-    !isRightHand(agent) &&
     machineId &&
     !pinned &&
     chain?.mode === "queue" &&
@@ -248,7 +248,12 @@ export async function agentAiState(
     const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, machineId).catch(
       () => undefined,
     );
-    if (primary) {
+    const rightHandAllowed =
+      !isRightHand(agent) ||
+      (primary !== undefined &&
+        (primary.serves === "everyone" || primary.ownerId === person) &&
+        locksForRightHand(machineId, primary.kind));
+    if (primary && rightHandAllowed) {
       if (primary.kind !== effKind) {
         initialModel =
           primary.standInModel ??
@@ -309,7 +314,6 @@ export async function agentAiState(
   if (
     unavailable.code === "plan_limit" &&
     !mission &&
-    !isRightHand(agent) &&
     chain?.end === "api" &&
     chain.apiFallback?.model &&
     (await modelReady(deps, {
@@ -427,6 +431,9 @@ const agentFields = {
   brainAccountId: schema.agents.brainAccountId,
   brainAccountPinned: schema.agents.brainAccountPinned,
   fallbackMode: schema.agents.fallbackMode,
+  routineBrain: schema.agents.routineBrain,
+  handoffBrain: schema.agents.handoffBrain,
+  brainChain: schema.agents.brainChain,
   machineId: schema.agents.machineId,
   builtin: schema.agents.builtin,
   planForOthers: schema.agents.planForOthers,

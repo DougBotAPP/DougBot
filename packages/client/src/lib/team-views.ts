@@ -110,6 +110,43 @@ function nodeOf(top: TeamAgent, shown: readonly TeamAgent[], seen: Set<string>):
 /** How many agents report to a node, all the way down ("4 agentes"). */
 export const lineSize = (node: ChartNode): number => node.reports.reduce((n, r) => n + 1 + lineSize(r), 0);
 
+export type ChartLayout = "grid" | "horizontal";
+
+export const CHART_ZOOM_MIN = 0.6;
+export const CHART_ZOOM_MAX = 1.3;
+export const CHART_ZOOM_STEP = 0.1;
+export const CHART_ZOOM_DEFAULT = 1;
+
+/** Steps the org chart's zoom and clamps it inside the readable 60%..130% band. */
+export function stepChartZoom(current: number, delta: number): number {
+  const next = Math.round((current + delta) * 10) / 10;
+  return Math.min(CHART_ZOOM_MAX, Math.max(CHART_ZOOM_MIN, next));
+}
+
+export const personBranchId = (personId: string | null) => `person:${personId ?? "none"}`;
+export const agentBranchId = (agentId: string) => `agent:${agentId}`;
+
+/**
+ * Branch ids folded by "Collapse all" on the org chart: every supervisor line, plus each person branch when more than
+ * one person owns agents (in a single-owner workspace, keeping the sole person open leaves top-level agents visible).
+ */
+export function chartCollapsibleIds(
+  columns: readonly { personId: string | null; agents: readonly TeamAgent[]; nodes: readonly ChartNode[] }[],
+): string[] {
+  const ids: string[] = [];
+  const walk = (node: ChartNode) => {
+    if (node.reports.length > 0) {
+      ids.push(agentBranchId(node.agent.id));
+      for (const r of node.reports) walk(r);
+    }
+  };
+  if (columns.length > 1) {
+    for (const c of columns) if (c.agents.length > 0) ids.push(personBranchId(c.personId));
+  }
+  for (const c of columns) for (const n of c.nodes) walk(n);
+  return ids;
+}
+
 /**
  * The org chart by person: one column per person someone reports to, in the order their first agent was made, and
  * the agents with nobody last (`personId` null). A supervisor sits in its person's column with its reports under it
@@ -238,6 +275,43 @@ export function mapColumns(
     .filter((c) => c.agents.length > 0);
   const nowhere = shown.filter((a) => !(a.channelIds ?? []).some((id) => known.has(id)));
   return nowhere.length > 0 ? [...columns, { channelId: null, agents: nowhere }] : columns;
+}
+
+const foldSearch = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** Sentinel value for filtering agents that do not belong to any setor on the team map. */
+export const NO_SECTOR_FILTER = "none";
+
+/**
+ * Filters agents for the team map by optional setor (`sectorId`: null = all, `"none"` = agents outside any setor,
+ * or a group's id) and a case/diacritic-insensitive search across name, handle, role and channel names.
+ */
+export function filterMapAgents(
+  agents: readonly TeamAgent[],
+  opts: {
+    q: string;
+    sectorId: string | null;
+    groups: readonly AgentGroup[];
+    channelName?: (id: string) => string | undefined;
+  },
+): TeamAgent[] {
+  const q = foldSearch(opts.q.trim());
+  const sectorAgents =
+    opts.sectorId && opts.sectorId !== NO_SECTOR_FILTER
+      ? new Set(opts.groups.find((g) => g.id === opts.sectorId)?.agentIds ?? [])
+      : null;
+  const groupedAgents = opts.sectorId === NO_SECTOR_FILTER ? new Set(opts.groups.flatMap((g) => g.agentIds)) : null;
+  return agents.filter((a) => {
+    if (sectorAgents && !sectorAgents.has(a.id)) return false;
+    if (groupedAgents?.has(a.id)) return false;
+    if (!q) return true;
+    const words = [a.name, a.handle, a.role, ...(a.channelIds ?? []).map((id) => opts.channelName?.(id) ?? "")];
+    return words.some((w) => foldSearch(w).includes(q));
+  });
 }
 
 /**

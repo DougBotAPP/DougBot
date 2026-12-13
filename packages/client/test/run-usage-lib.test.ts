@@ -18,6 +18,7 @@ const run = (
     finishedAt: null,
     place: null,
     task: over.task ?? null,
+    handoff: over.handoff ?? null,
     hidden: false,
     toolCalls: 0,
     usage: {
@@ -81,6 +82,27 @@ describe("usage by run", () => {
     expect(lines[1]?.totals.runs).toBe(2);
     expect(lines[1]?.agentIds).toEqual(["a1", "a2"]);
     expect(lines[1]?.run).toBeNull();
+    expect(lines[1]?.runs.map((r) => r.runId)).toEqual(["r1", "r4"]);
+    expect(lines[1]?.handoffCount).toBe(0);
+  });
+
+  test("by task: tracks constituent runs in chronological order and counts handoffs", () => {
+    const t1 = { id: "t1", number: 7, title: "Campanha" };
+    const lines = groupRuns(
+      [
+        run("r-hop", {
+          task: t1,
+          agentId: "a2",
+          createdAt: "2026-12-10T10:15:00.000Z",
+          handoff: { fromRunId: "r-root", fromAgentId: "a1", fromAgentName: "Ana", kind: "note" },
+        }),
+        run("r-root", { task: t1, agentId: "a1", createdAt: "2026-12-10T10:00:00.000Z" }),
+      ],
+      "task",
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.runs.map((r) => r.runId)).toEqual(["r-root", "r-hop"]);
+    expect(lines[0]?.handoffCount).toBe(1);
   });
 
   test("a run without a price leaves the sum without one", () => {

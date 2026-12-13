@@ -1,33 +1,46 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { ACCOUNTS_PROTOCOL } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   aiGovernanceTick,
   aiInventory,
+  aiInventoryOf,
   aiSystemCard,
   CONNECTOR_ALL,
+  cancelAccessReview,
   closeAccessReview,
   createAiIncident,
   decideAccessReviewItem,
+  decideAccessReviewItems,
+  ensureRightHand,
   ForbiddenError,
   fileTwinLoopIncident,
   getAccessReview,
+  getAgentAccess,
   grantScopes,
   humanOversight,
   IMPACT_QUESTION_IDS,
   listAccessReviews,
   listAgentScopes,
   listAiIncidents,
+  listOperationalIncidents,
   openAccessReview,
+  operationalIncidentsOf,
   providerDataFlows,
+  RIGHT_HAND,
+  refreshAccessReview,
   saveImpactAssessment,
   scoreImpactAssessment,
   setAccessReviewCadence,
+  setAgentAccess,
+  setAgentBrain,
   setWorkspaceApprovalsLevel,
   updateAgent,
   updateAiIncident,
   ValidationError,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -105,6 +118,119 @@ describe("AI inventory", () => {
     f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
     await expect(aiInventory(f.db, member.id, f.org.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("right hand (Doug) reflects active subscription from right_hand_brains, servingPlanFor, or workspace plan instead of platform key", async () => {
+    f = await setup({ rightHand: true });
+    const [doug] = await f.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+    if (!doug) throw new Error("missing right hand");
+
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Mac",
+      protocol: ACCOUNTS_PROTOCOL,
+      exec: true,
+    });
+    await f.db
+      .update(schema.machines)
+      .set({
+        online: true,
+        executors: { claude: { version: "2.1.318", loggedIn: true }, detectedAt: new Date().toISOString() },
+      })
+      .where(eq(schema.machines.id, machineId));
+    const planId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: planId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Claude Max",
+      status: "active",
+      createdBy: f.owner.id,
+      serves: "everyone",
+      shared: true,
+    });
+
+    // 1. Default model/auto with an active workspace key and no personal brain: reports own_key, not platform.
+    const withWorkspaceKey = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(withWorkspaceKey).toMatchObject({
+      brain: "api",
+      provider: "anthropic",
+      credentialSource: "own_key",
+      credentialLabel: "main",
+    });
+
+    // 2. Personal brain configured in `right_hand_brains` while workspace row stays default model/auto: reports plan.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, {
+      scope: "mine",
+      brain: "claude_code",
+      account: planId,
+      model: "sonnet",
+    });
+    const fromPersonal = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(fromPersonal).toMatchObject({
+      brain: "plan",
+      brainKind: "claude_code",
+      provider: "anthropic",
+      model: "sonnet",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+    const cardFromPersonal = await aiSystemCard(f.db, f.owner.id, f.org.id, doug.id);
+    expect(cardFromPersonal).toMatchObject({
+      brain: "plan",
+      provider: "anthropic",
+      model: "sonnet",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+    const systemFromPersonal = (await aiInventoryOf(f.db, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(systemFromPersonal).toMatchObject({
+      brain: "plan",
+      provider: "anthropic",
+      credentialSource: "plan",
+    });
+
+    // 3. Clear personal brain and revoke API keys: `servingPlanFor` resolves the active serving plan.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, { scope: "mine", brain: "model" });
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const fromServing = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(fromServing).toMatchObject({
+      brain: "plan",
+      brainKind: "claude_code",
+      provider: "anthropic",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+
+    // 4. Explicit workspace plan (`scope: "workspace"`): reports plan cleanly.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, {
+      scope: "workspace",
+      brain: "claude_code",
+      account: planId,
+      model: "opus",
+    });
+    const fromWorkspace = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(fromWorkspace).toMatchObject({
+      brain: "plan",
+      brainKind: "claude_code",
+      provider: "anthropic",
+      model: "opus",
+      credentialSource: "plan",
+      credentialLabel: "Claude Max",
+    });
+
+    // 5. Back to model/auto with no plans and no API keys: falls back to platform.
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, doug.id, { scope: "workspace", brain: "model" });
+    await f.db.delete(schema.machineAccounts).where(eq(schema.machineAccounts.id, planId));
+    const onPlatform = (await aiInventory(f.db, f.owner.id, f.org.id)).find((s) => s.agentId === doug.id);
+    expect(onPlatform).toMatchObject({
+      brain: "api",
+      credentialSource: "platform",
+      credentialLabel: null,
+    });
   });
 });
 
@@ -272,6 +398,218 @@ describe("access reviews", () => {
     expect(await listAccessReviews(f.db, f.owner.id, f.org.id)).toHaveLength(1);
     await expect(setAccessReviewCadence(f.db, f.owner.id, f.org.id, 5)).rejects.toBeInstanceOf(ValidationError);
   });
+
+  test("excludes deny:* rows and denied tool:* allows, and guards legacy deny:* items from cut", async () => {
+    f = await setup();
+    await grantScopes(
+      f.db,
+      f.org.id,
+      f.agent.id,
+      [
+        { connectionId: null, scope: "deny:vault_list" },
+        { connectionId: null, scope: "deny:run_code" },
+        { connectionId: null, scope: "tool:run_code" },
+        { connectionId: null, scope: "tool:read_artifact" },
+      ],
+      f.owner.id,
+    );
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    const detail = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const scopes = detail.items.filter((i) => i.agentId === f.agent.id).map((i) => i.scope);
+    expect(scopes.some((s) => s.startsWith("deny:"))).toBe(false);
+    expect(scopes).not.toContain("tool:run_code");
+    expect(scopes).toContain("tool:read_artifact");
+    // vault:read has only vault_list, which is denied: must not appear as active.
+    expect(scopes).not.toContain("vault:read");
+
+    // Simulate a legacy open review containing a raw `deny:vault_list` row: cut must NEVER delete the restriction.
+    const [legacyDeny] = await f.db
+      .insert(schema.accessReviewItems)
+      .values({
+        reviewId: review.id,
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        connectionId: null,
+        scope: "deny:vault_list",
+      })
+      .returning();
+    if (!legacyDeny) throw new Error("legacy insert failed");
+    const withLegacy = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const legacyView = withLegacy.items.find((i) => i.id === legacyDeny.id);
+    expect(legacyView).toMatchObject({ cuttable: false, currentlyGranted: false });
+    await expect(decideAccessReviewItem(f.db, f.owner.id, f.org.id, legacyDeny.id, "cut")).rejects.toMatchObject({
+      code: "aiGov.denyNotCuttable",
+    });
+    await expect(
+      decideAccessReviewItems(f.db, f.owner.id, f.org.id, review.id, { itemIds: [legacyDeny.id], decision: "cut" }),
+    ).rejects.toMatchObject({ code: "aiGov.denyNotCuttable" });
+    // The restriction row is still intact in agent_scopes.
+    expect((await listAgentScopes(f.db, f.org.id, f.agent.id)).some((g) => g.scope === "deny:vault_list")).toBe(true);
+  });
+
+  test("right-hand fully denied vault scopes never persist phantom rows and stay out of reviews", async () => {
+    f = await setup();
+    const dougId =
+      (await ensureRightHand(f.db, f.org.id)) ??
+      (
+        await f.db
+          .select({ id: schema.agents.id })
+          .from(schema.agents)
+          .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, "right_hand")))
+      )[0]?.id ??
+      "";
+    expect(dougId).toBeTruthy();
+
+    // Save with vault:read + vault:write alongside denials of all their tools (as an unrelated cell save might send).
+    const tree = await getAgentAccess(f.db, f.owner.id, f.org.id, dougId);
+    await setAgentAccess(f.db, f.owner.id, f.org.id, dougId, {
+      all: tree.all,
+      connectors: {},
+      scopes: tree.builtins
+        .filter((b) => b.scope !== "" && b.state === "granted")
+        .map((b) => ({ connectionId: null, scope: b.scope })),
+      tools: {
+        allow: [],
+        deny: [
+          { connectionId: null, name: "vault_list" },
+          { connectionId: null, name: "vault_save" },
+          { connectionId: null, name: "vault_delete" },
+        ],
+      },
+    });
+    const persisted = (await listAgentScopes(f.db, f.org.id, dougId)).map((g) => g.scope);
+    expect(persisted).not.toContain("vault:read");
+    expect(persisted).not.toContain("vault:write");
+    expect(persisted).toEqual(expect.arrayContaining(["deny:vault_list", "deny:vault_save", "deny:vault_delete"]));
+
+    // Even if legacy phantom vault:read / vault:write rows exist alongside denials, openAccessReview excludes them.
+    await grantScopes(
+      f.db,
+      f.org.id,
+      dougId,
+      [
+        { connectionId: null, scope: "vault:read" },
+        { connectionId: null, scope: "vault:write" },
+      ],
+      f.owner.id,
+    );
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    const detail = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const dougItems = detail.items.filter((i) => i.agentId === dougId);
+    expect(dougItems.map((i) => i.scope)).not.toContain("vault:read");
+    expect(dougItems.map((i) => i.scope)).not.toContain("vault:write");
+    expect(dougItems.some((i) => i.scope === "sandbox:run" && i.currentlyGranted && !i.cuttable)).toBe(true);
+
+    // Legacy review item for Doug's phantom vault:read can be cleanly acknowledged as cut without touching deny:vault_list.
+    const [phantomItem] = await f.db
+      .insert(schema.accessReviewItems)
+      .values({ reviewId: review.id, orgId: f.org.id, agentId: dougId, connectionId: null, scope: "vault:read" })
+      .returning();
+    if (!phantomItem) throw new Error("phantom insert failed");
+    const withPhantom = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(withPhantom.items.find((i) => i.id === phantomItem.id)).toMatchObject({
+      currentlyGranted: false,
+      cuttable: true,
+    });
+    const cutRes = await decideAccessReviewItem(f.db, f.owner.id, f.org.id, phantomItem.id, "cut");
+    expect(cutRes).toMatchObject({ decision: "cut", currentlyGranted: false });
+    const afterScopes = (await listAgentScopes(f.db, f.org.id, dougId)).map((g) => g.scope);
+    expect(afterScopes).not.toContain("vault:read");
+    expect(afterScopes).toContain("deny:vault_list");
+  });
+
+  test("live currentlyGranted diff, refresh/sync, batch decide, and cancel + reopen lifecycle", async () => {
+    f = await setup();
+    const stripe = await connect("stripe");
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    const before = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    const stripeItem = before.items.find((i) => i.connectionId === stripe.id);
+    const driveRead = before.items.find((i) => i.agentId === f.agent.id && i.scope === "drive:read");
+    expect(stripeItem?.currentlyGranted).toBe(true);
+    expect(driveRead?.currentlyGranted).toBe(true);
+
+    // Decide drive:read as keep, then revoke BOTH drive:read and stripe outside the review, add github, and inject a legacy deny item.
+    await decideAccessReviewItem(f.db, f.owner.id, f.org.id, driveRead?.id ?? "", "keep");
+    await f.db
+      .delete(schema.agentScopes)
+      .where(and(eq(schema.agentScopes.orgId, f.org.id), eq(schema.agentScopes.connectionId, stripe.id)));
+    await f.db
+      .delete(schema.agentScopes)
+      .where(
+        and(
+          eq(schema.agentScopes.orgId, f.org.id),
+          eq(schema.agentScopes.agentId, f.agent.id),
+          eq(schema.agentScopes.scope, "drive:read"),
+        ),
+      );
+    const github = await connect("github");
+    await f.db.insert(schema.accessReviewItems).values({
+      reviewId: review.id,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      connectionId: null,
+      scope: "deny:run_code",
+    });
+
+    // Live diff reports currentlyGranted: false for revoked scopes before refresh.
+    const live = await getAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(live.items.find((i) => i.id === stripeItem?.id)?.currentlyGranted).toBe(false);
+    expect(live.items.find((i) => i.id === driveRead?.id)?.currentlyGranted).toBe(false);
+
+    // Refresh removes undecided revoked stripe + legacy deny item, keeps decided drive:read, adds new github grant.
+    const refreshed = await refreshAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(refreshed.added).toBe(1);
+    expect(refreshed.removed).toBe(2);
+    expect(refreshed.items.some((i) => i.id === stripeItem?.id)).toBe(false);
+    expect(refreshed.items.some((i) => i.scope === "deny:run_code")).toBe(false);
+    expect(refreshed.items.find((i) => i.id === driveRead?.id)).toMatchObject({
+      decision: "keep",
+      currentlyGranted: false,
+    });
+    const githubItem = refreshed.items.find((i) => i.connectionId === github.id);
+    expect(githubItem).toMatchObject({ decision: null, currentlyGranted: true });
+
+    // Batch decide cuts multiple items atomically under one audit operation.
+    const batchTargetIds = refreshed.items
+      .filter((i) => i.agentId === f.agent.id && i.decision === null && i.cuttable)
+      .slice(0, 3)
+      .map((i) => i.id);
+    expect(batchTargetIds.length).toBeGreaterThanOrEqual(2);
+    const batch = await decideAccessReviewItems(f.db, f.owner.id, f.org.id, review.id, {
+      itemIds: batchTargetIds,
+      decision: "cut",
+    });
+    expect(batch.decided).toBe(batchTargetIds.length);
+    for (const id of batchTargetIds) {
+      expect(batch.items.find((i) => i.id === id)).toMatchObject({ decision: "cut", currentlyGranted: false });
+    }
+    const batchAudits = await f.db
+      .select({ operationId: schema.auditLog.operationId, action: schema.auditLog.action })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "access_review.decided"));
+    const opIds = new Set(batchAudits.filter((a) => a.operationId !== null).map((a) => a.operationId));
+    expect(opIds.size).toBe(1);
+
+    // Cancel discards the open review, audits cancellation, and allows opening a fresh review right away.
+    const cancelled = await cancelAccessReview(f.db, f.owner.id, f.org.id, review.id);
+    expect(cancelled.status).toBe("cancelled");
+    expect(cancelled.closedBy).toBe(f.owner.id);
+    await expect(refreshAccessReview(f.db, f.owner.id, f.org.id, review.id)).rejects.toMatchObject({
+      code: "aiGov.reviewClosed",
+    });
+    await expect(cancelAccessReview(f.db, f.owner.id, f.org.id, review.id)).rejects.toMatchObject({
+      code: "aiGov.reviewClosed",
+    });
+    const [cancelAudit] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "access_review.cancelled"));
+    expect(cancelAudit?.targetId).toBe(review.id);
+
+    const reopened = await openAccessReview(deps(), f.owner.id, f.org.id);
+    expect(reopened.status).toBe("open");
+    expect(reopened.id).not.toBe(review.id);
+  });
 });
 
 describe("human oversight and never ask", () => {
@@ -408,5 +746,85 @@ describe("incident register", () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ system: true, status: "closed", openedBy: null });
     expect(list[0]?.links).toEqual([{ auditId: null, operationId: incident.operation }]);
+  });
+
+  test("operational incidents match Data Foundation counts, list open first and enforce governance access", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member");
+    await expect(listOperationalIncidents(f.db, member.id, f.org.id)).rejects.toBeInstanceOf(ForbiddenError);
+
+    const now = new Date("2026-12-12T12:00:00Z");
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+    await f.db.insert(schema.teamIncidents).values([
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "failed",
+        errorCode: "run.timeout",
+        detail: "Timed out waiting for tool",
+        status: "reported",
+        retryCount: 1,
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(2),
+      },
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "routine_failed",
+        errorCode: "run.no_ai",
+        detail: "Routine could not reach model",
+        status: "escalated",
+        retryCount: 2,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "stalled",
+        errorCode: null,
+        detail: "Recovered after retry",
+        status: "resolved",
+        retryCount: 1,
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(0.5),
+      },
+      {
+        orgId: f.org.id,
+        targetAgentId: f.agent.id,
+        channelId: f.general.id,
+        kind: "could_not_start",
+        errorCode: "run.budget_exceeded",
+        detail: "Muted burst",
+        status: "muted",
+        retryCount: 0,
+        createdAt: daysAgo(3),
+        updatedAt: daysAgo(3),
+      },
+    ]);
+
+    const res = await listOperationalIncidents(f.db, f.owner.id, f.org.id, now);
+    // 3 operational incidents in the last 30 days (40-day-old one excluded from recentTotal, included in openCount).
+    expect(res.operationalSummary).toEqual({ recentTotal: 3, openCount: 2, windowDays: 30 });
+    expect(res.operationalIncidents).toHaveLength(4);
+    // Open incidents come first (newest open first), then resolved/muted (newest first).
+    expect(res.operationalIncidents.map((i) => i.status)).toEqual(["reported", "escalated", "resolved", "muted"]);
+    expect(res.operationalIncidents[0]).toMatchObject({
+      agentId: f.agent.id,
+      agentName: f.agent.name,
+      kind: "failed",
+      errorCode: "run.timeout",
+      summary: "Timed out waiting for tool",
+      retryCount: 1,
+      resolvedAt: null,
+    });
+    expect(res.operationalIncidents[2]?.resolvedAt).toBe(daysAgo(0.5).toISOString());
+    expect(res.operationalIncidents[3]?.resolvedAt).toBeNull();
+
+    const direct = await operationalIncidentsOf(f.db, f.org.id, now);
+    expect(direct.operationalSummary).toEqual(res.operationalSummary);
   });
 });

@@ -127,7 +127,7 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
             value={show}
             onChange={(key) => setShow(key as AuditShow)}
           />
-          {show !== "people" ? (
+          {show !== "people" && show !== "settings" ? (
             <>
               <Gap />
               <GroupedList>

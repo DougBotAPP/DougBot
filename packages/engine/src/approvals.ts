@@ -342,7 +342,11 @@ export function approvalEmail(
   const verb = MAIL_VERBS.find((v) => row.tool.startsWith("mail_") && row.tool.endsWith(`_${v}`));
   if (!verb) return null;
   const preview = parseMailDetail(row.detail) ?? previewFromParams(row.params, mailbox.address, verb);
-  return preview ? { ...preview, verb, mailbox: mailbox.address, provider: mailProviderName(mailbox) } : null;
+  if (!preview) return null;
+  // The detail keeps only the text's start (`detailBody`); the call's own `body` is the whole text that goes out (an
+  // approver's edit rewrites both), so the person reads all of what they approve.
+  const body = typeof row.params.body === "string" && row.params.body ? row.params.body : preview.body;
+  return { ...preview, body, verb, mailbox: mailbox.address, provider: mailProviderName(mailbox) };
 }
 
 function previewFromParams(params: Record<string, unknown>, address: string, verb: ApprovalEmail["verb"]) {

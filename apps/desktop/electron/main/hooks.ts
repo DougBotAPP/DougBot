@@ -5,7 +5,7 @@
  */
 import type { Org, ServerWorkspaces } from "../shared/types";
 
-export type WindowName = "popover" | "welcome" | "prefs" | "notch";
+export type WindowName = "popover" | "welcome" | "prefs" | "notch" | "pointer";
 
 /** What the computer's side learned at start, for the window layer to decide what to open first. */
 export interface BootResult {

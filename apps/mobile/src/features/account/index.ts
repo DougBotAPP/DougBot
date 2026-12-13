@@ -14,6 +14,7 @@ import {
 import { serverAfter } from "@/lib/server-choice";
 import { snapshotStoreFor } from "@/lib/snapshot";
 import { clearStoredValues, writeValue } from "@/lib/storage";
+import { clearWatchSession } from "../watch/store";
 import { type DeleteAccountResult, readDeleteResponse } from "./result";
 
 export type { DeleteAccountResult };
@@ -49,7 +50,11 @@ async function forgetServer(server: string, last: boolean) {
   await writeValue(orgValueName(server), null);
   await snapshotStoreFor(server).remove();
   outboxStoreFor(server).write("[]");
-  if (last) await clearStoredValues();
+  if (last) {
+    // The Apple Watch forgets the session and every name with the phone's last account.
+    clearWatchSession();
+    await clearStoredValues();
+  }
 }
 
 /**
