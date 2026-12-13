@@ -97,18 +97,31 @@ export type Picked = { icon: AppIconId } | { agent: AgentAbout; dock: Buffer; wi
 
 const own = (): string => join(resourcesDir(), "icons", "app");
 
+let cachedPicked: { dir: string; picked: Picked } | null = null;
+let cachedWinImage: { key: string; image: import("electron").NativeImage } | null = null;
+let lastMacIconKey: string | null = null;
+
+function pickedKey(picked: Picked): string {
+  return "agent" in picked
+    ? `agent:${picked.agent.id ?? picked.agent.name}:${picked.dock.length}:${picked.window.length}`
+    : `icon:${picked.icon}`;
+}
+
 /** The icon picked on this computer (the bundle's own until someone picks, or when an agent's pictures are gone). */
-export function current(dir: string = appConfigDir()): Picked {
+export function current(dir?: string): Picked {
+  const resolvedDir = dir ?? appConfigDir();
+  if (dir === undefined && cachedPicked && cachedPicked.dir === resolvedDir) return cachedPicked.picked;
   let saved: Saved | null = null;
   try {
-    saved = parse(readFileSync(join(dir, CHOICE), "utf8"));
+    saved = parse(readFileSync(join(resolvedDir, CHOICE), "utf8"));
   } catch {
     saved = null;
   }
+  let result: Picked;
   if (saved && "agent" in saved) {
     const read = (name: string): Buffer | null => {
       try {
-        const bytes = readFileSync(join(dir, name));
+        const bytes = readFileSync(join(resolvedDir, name));
         return bytes.subarray(0, 4).equals(PNG.subarray(0, 4)) ? bytes : null;
       } catch {
         return null;
@@ -116,9 +129,12 @@ export function current(dir: string = appConfigDir()): Picked {
     };
     const dock = read(AGENT_DOCK);
     const window = read(AGENT_WINDOW);
-    return dock && window ? { agent: saved.agent, dock, window } : { icon: DEFAULT_ICON };
+    result = dock && window ? { agent: saved.agent, dock, window } : { icon: DEFAULT_ICON };
+  } else {
+    result = { icon: saved?.icon ?? DEFAULT_ICON };
   }
-  return { icon: saved?.icon ?? DEFAULT_ICON };
+  if (dir === undefined) cachedPicked = { dir: resolvedDir, picked: result };
+  return result;
 }
 
 /** What the site is told this computer keeps: `{ icon }` or `{ agent }`. */
@@ -128,6 +144,9 @@ export function kept(dir?: string): { icon: AppIconId } | { agent: AgentAbout } 
 }
 
 function keep(files: ReadonlyArray<readonly [string, Buffer | string]>, dir: string = appConfigDir()): void {
+  cachedPicked = null;
+  cachedWinImage = null;
+  lastMacIconKey = null;
   mkdirSync(dir, { recursive: true });
   for (const [name, bytes] of files) writeFileSync(join(dir, name), bytes);
 }
@@ -171,10 +190,13 @@ function bundleIcon(): string | null {
  */
 export function show(): void {
   const picked = current();
+  const key = pickedKey(picked);
   const { app, BrowserWindow, nativeImage } = api();
   if (isMac()) {
     if ("agent" in picked) {
+      if (lastMacIconKey === key) return;
       app.dock?.setIcon(nativeImage.createFromBuffer(picked.dock));
+      lastMacIconKey = key;
       dockChanged = true;
     } else if (picked.icon === DEFAULT_ICON) {
       // The bundle's own, which is showing unless a pick changed it.
@@ -183,16 +205,23 @@ export function show(): void {
         if (path) app.dock?.setIcon(nativeImage.createFromPath(path));
         dockChanged = false;
       }
+      lastMacIconKey = key;
     } else {
+      if (lastMacIconKey === key) return;
       app.dock?.setIcon(nativeImage.createFromPath(join(own(), `${picked.icon}.png`)));
+      lastMacIconKey = key;
       dockChanged = true;
     }
     return;
   }
-  const image =
-    "agent" in picked
-      ? nativeImage.createFromBuffer(picked.window)
-      : nativeImage.createFromPath(join(own(), `${picked.icon}-tile.png`));
-  if (image.isEmpty()) return;
+  let image = cachedWinImage?.key === key ? cachedWinImage.image : null;
+  if (!image) {
+    image =
+      "agent" in picked
+        ? nativeImage.createFromBuffer(picked.window)
+        : nativeImage.createFromPath(join(own(), `${picked.icon}-tile.png`));
+    if (image.isEmpty()) return;
+    cachedWinImage = { key, image };
+  }
   for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.setIcon(image);
 }

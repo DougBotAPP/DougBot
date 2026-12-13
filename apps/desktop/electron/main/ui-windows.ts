@@ -147,6 +147,8 @@ function create(name: UiWindow): BrowserWindow {
     webSecurity: true,
     spellcheck: false,
     devTools: inspectorBuild(),
+    v8CacheOptions: "bypassHeatCheck" as const,
+    paintWhenInitiallyHidden: false,
     // The popover owns the computers' bridge: its page keeps answering while it is hidden.
     backgroundThrottling: name !== "popover",
   };
@@ -167,7 +169,7 @@ function create(name: UiWindow): BrowserWindow {
       alwaysOnTop: true,
       skipTaskbar: true,
       acceptFirstMouse: true,
-      ...(isMac() ? { vibrancy: "popover" as const, visualEffectState: "active" as const } : {}),
+      ...(isMac() ? { vibrancy: "popover" as const, visualEffectState: "followWindow" as const } : {}),
     });
     if (isMac()) win.setAlwaysOnTop(true, "pop-up-menu");
   } else if (name === "welcome") {

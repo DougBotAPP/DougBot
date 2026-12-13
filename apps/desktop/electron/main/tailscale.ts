@@ -59,9 +59,16 @@ export function cliPlaces(windows: boolean, mac: boolean, env: NodeJS.ProcessEnv
   return all.filter((place, i) => all.indexOf(place) === i);
 }
 
-/** The tool at the places it installs itself, else on this computer's PATH. */
+const CLI_CACHE_TTL_MS = 60_000;
+let cachedCli: { path: string | null; at: number } | null = null;
+
+/** The tool at the places it installs itself, else on this computer's PATH (cached 60 s). */
 export function cli(): string | null {
-  return cliPlaces(isWindows(), isMac(), process.env).find(isFile) ?? null;
+  const now = Date.now();
+  if (cachedCli && now - cachedCli.at < CLI_CACHE_TTL_MS) return cachedCli.path;
+  const found = cliPlaces(isWindows(), isMac(), process.env).find(isFile) ?? null;
+  cachedCli = { path: found, at: now };
+  return found;
 }
 
 /**
@@ -90,7 +97,8 @@ async function run(args: readonly string[], waitMs: number): Promise<{ ok: boole
   try {
     const ran = await runProgram(tool, args, waitMs, () => false, { env: envFor() });
     return { ok: ran.code === 0, out: ran.out + ran.err };
-  } catch {
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === "ENOENT") cachedCli = null;
     return null;
   }
 }

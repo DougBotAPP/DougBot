@@ -3,6 +3,7 @@
  * ones in view (a picker full of them, or a long conversation, costs what is visible). With reduced motion the loop
  * stands still: each sticker is drawn once, at its still frame, and again when what it shows changes.
  */
+import { onSight, sight } from "../sight";
 import { drawSticker, STICKER_STILL_T, type StickerLook, type StickerMood } from "./stickers";
 
 export interface LiveSticker {
@@ -15,12 +16,17 @@ export interface LiveSticker {
 }
 
 const stickers = new Set<LiveSticker>();
-const visible = new WeakSet<HTMLCanvasElement>();
+const visible = new Set<HTMLCanvasElement>();
 let raf = 0;
 let last = 0;
 let observer: IntersectionObserver | null = null;
+let sightWatched = false;
 /** The gap between frames (ms). */
 const FRAME_MS = 40;
+const sightPaused = () => {
+  const s = sight();
+  return s === "away" || s === "hidden";
+};
 
 let motionQuery: MediaQueryList | null | undefined;
 const reduced = () => {
@@ -67,22 +73,44 @@ export function drawLiveSticker(sticker: LiveSticker, t: number) {
 
 function tick(time: number) {
   raf = 0;
+  if (visible.size === 0 || sightPaused()) return;
   if (time - last >= FRAME_MS) {
     last = time;
     const t = time / 1000;
     for (const s of stickers) if (visible.has(s.canvas)) drawLiveSticker(s, t);
   }
-  if (stickers.size && !reduced()) raf = requestAnimationFrame(tick);
+  if (stickers.size && visible.size && !reduced() && !sightPaused()) raf = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (raf && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
 }
 
 function start() {
-  if (!raf && stickers.size && !reduced() && typeof requestAnimationFrame === "function")
+  if (
+    !raf &&
+    stickers.size &&
+    visible.size &&
+    !reduced() &&
+    !sightPaused() &&
+    typeof requestAnimationFrame === "function"
+  )
     raf = requestAnimationFrame(tick);
 }
 
 /** Starts drawing a sticker (in view only); returns the cleanup. */
 export function addLiveSticker(sticker: LiveSticker): () => void {
   stickers.add(sticker);
+  if (!sightWatched) {
+    sightWatched = true;
+    onSight((next) => {
+      if (next === "away" || next === "hidden") stopLoop();
+      else start();
+    });
+  }
   if (typeof IntersectionObserver === "function") {
     observer ??= new IntersectionObserver((entries) => {
       for (const e of entries) {
@@ -95,6 +123,8 @@ export function addLiveSticker(sticker: LiveSticker): () => void {
         // Standing still: drawn once as it comes into view (it may have changed while away).
         if (reduced()) for (const s of stickers) if (s.canvas === canvas) drawLiveSticker(s, STICKER_STILL_T);
       }
+      if (visible.size > 0) start();
+      else stopLoop();
     });
     observer.observe(sticker.canvas);
   } else visible.add(sticker.canvas);
@@ -104,9 +134,6 @@ export function addLiveSticker(sticker: LiveSticker): () => void {
     stickers.delete(sticker);
     observer?.unobserve(sticker.canvas);
     visible.delete(sticker.canvas);
-    if (stickers.size === 0 && raf && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    }
+    if (stickers.size === 0 || visible.size === 0) stopLoop();
   };
 }

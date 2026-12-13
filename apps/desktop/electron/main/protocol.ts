@@ -55,7 +55,7 @@ export const MIME: Readonly<Record<string, string>> = {
 /** The scheme's privileges, told to Electron before the app is ready. */
 export const privilegedScheme = {
   scheme: SCHEME,
-  privileges: { standard: true, secure: true, supportFetchAPI: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
 } as const;
 
 /** Where the built pages are: `out/renderer` of the app (in its archive when packed). */
@@ -123,9 +123,10 @@ export function assetPath(root: string, url: string): string | null {
 
 /** The headers every answer carries. */
 export function headersFor(file: string, csp: string = LOCAL_CSP): Record<string, string> {
+  const normalized = file.replace(/\\/g, "/");
   return {
     "Content-Type": MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
-    "Cache-Control": "no-store",
+    "Cache-Control": normalized.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-store",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": csp,
   };

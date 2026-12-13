@@ -1653,7 +1653,8 @@ body.lab-side-dragging :is(.lab-side__row, .lab-side__pin):active {
   background: transparent;
   box-shadow: none;
 }
-html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions__btn):focus-visible {
+html:not([data-pointer])
+  :is(.lab-rail__button, .lab-side__filter, .lab-sessions__btn, .lab-sessions__select):focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -2370,6 +2371,9 @@ html:not([data-pointer]) .lab-sessions__select:focus-visible {
   border-radius: 999px;
   background: var(--agent);
 }
+.lab-sessions__tab--idle .lab-sessions__title {
+  color: inherit;
+}
 .lab-sessions__close {
   position: relative;
   flex: none;
@@ -2435,6 +2439,7 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   font-weight: 600;
 }
 .lab-head__end {
+  flex: none;
   min-width: 0;
   margin-left: auto;
   display: flex;

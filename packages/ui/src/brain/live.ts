@@ -5,6 +5,7 @@
  * again when what it shows changes).
  */
 
+import { onSight, sight } from "../sight";
 import { onThemeChange } from "../theme";
 import { type BrainAgentLook, type BrainPortraitKind, type BrainPortraitState, drawBrain } from "./portrait.js";
 
@@ -18,10 +19,15 @@ export interface LiveBrain {
 export const STILL_T = 1.2;
 
 const brains = new Set<LiveBrain>();
-const visible = new WeakSet<Element>();
+const visible = new Set<Element>();
 let timer: ReturnType<typeof setTimeout> | 0 = 0;
 let observer: IntersectionObserver | null = null;
 let themeWatched = false;
+let sightWatched = false;
+const sightPaused = () => {
+  const s = sight();
+  return s === "away" || s === "hidden";
+};
 
 const reduced = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
@@ -48,14 +54,22 @@ export function drawLiveBrain(b: LiveBrain, t = now()) {
 
 function tick() {
   timer = 0;
+  if (visible.size === 0 || sightPaused()) return;
   const t = now();
   if (typeof document === "undefined" || !document.hidden)
     for (const b of brains) if (visible.has(b.canvas)) drawLiveBrain(b, t);
   schedule();
 }
 
+function stopLoop() {
+  if (timer) {
+    clearTimeout(timer);
+    timer = 0;
+  }
+}
+
 function schedule() {
-  if (timer || !brains.size || reduced()) return;
+  if (timer || !brains.size || !visible.size || reduced() || sightPaused()) return;
   timer = setTimeout(() => {
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
     else tick();
@@ -65,12 +79,21 @@ function schedule() {
 /** Starts drawing a portrait; returns the cleanup. */
 export function addLiveBrain(b: LiveBrain): () => void {
   brains.add(b);
+  if (!sightWatched) {
+    sightWatched = true;
+    onSight((next) => {
+      if (next === "away" || next === "hidden") stopLoop();
+      else schedule();
+    });
+  }
   if (typeof IntersectionObserver === "function") {
     observer ??= new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (e.isIntersecting) visible.add(e.target);
         else visible.delete(e.target);
       }
+      if (visible.size > 0) schedule();
+      else stopLoop();
     });
     observer.observe(b.canvas);
   } else visible.add(b.canvas);
@@ -87,5 +110,6 @@ export function addLiveBrain(b: LiveBrain): () => void {
     brains.delete(b);
     observer?.unobserve(b.canvas);
     visible.delete(b.canvas);
+    if (!brains.size || !visible.size) stopLoop();
   };
 }

@@ -19,7 +19,7 @@
     "smoke:boot": "bun scripts/smoke-boot.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json",
     "icons": "bun scripts/icons.ts",
-    "package:mac": "bun scripts/install-electron.ts && electron-vite build && bun scripts/verify-preload.ts && electron-builder --mac --universal --publish never",
+    "package:mac": "bun scripts/install-electron.ts && electron-vite build && bun scripts/verify-preload.ts && electron-builder --mac --arm64 --x64 --publish never",
     "package:win": "bun scripts/install-electron.ts && electron-vite build && bun scripts/verify-preload.ts && electron-builder --win --x64 --arm64 --publish never",
     "package:linux": "bun scripts/install-electron.ts && electron-vite build && bun scripts/verify-preload.ts && electron-builder --linux --x64 --arm64 --publish never"
   },

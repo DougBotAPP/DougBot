@@ -63,6 +63,8 @@ export interface StoreOptions {
   onAccessRequested?: (home: Home, request: ControlAccessRequest) => void;
   /** Its owner turned a tool on from the apps (the popover window raises the macOS notification). */
   onToolAllowed?: (home: Home, allowed: { tool: keyof RunnerTools; byName: string }) => void;
+  /** On the notch helper window, skip base64 org logo downloads and access-request polling. */
+  notchLite?: boolean;
   idPrefix?: string;
 }
 
@@ -180,12 +182,17 @@ export class DesktopStore {
       const reply = await this.client.request(homeId, { type: "status" });
       if (this.acceptStatus(homeId, reply)) {
         this.patch(homeId, { status: reply, access: reply.access ?? this.home(homeId)?.access ?? null });
-        void this.syncLogo(homeId, reply);
+        if (!this.options.notchLite) void this.syncLogo(homeId, reply);
       }
       // A newer status may have arrived meanwhile: go on with whichever is current.
       const status = this.home(homeId)?.status ?? reply;
       if (!status.paired) {
         this.patch(homeId, { jobs: [], requests: [] });
+        return;
+      }
+      if (this.options.notchLite) {
+        const jobs = await this.client.request(homeId, { type: "jobs" }).catch(() => null);
+        if (jobs) this.patch(homeId, { jobs: jobs.jobs });
         return;
       }
       const [jobs, pending] = await Promise.allSettled([
@@ -260,7 +267,7 @@ export class DesktopStore {
       case "status":
         if (!this.acceptStatus(homeId, event.status)) return; // older than what is on screen
         this.patch(homeId, { status: event.status, ...(event.status.access ? { access: event.status.access } : {}) });
-        void this.syncLogo(homeId, event.status);
+        if (!this.options.notchLite) void this.syncLogo(homeId, event.status);
         if (!event.status.paired) this.patch(homeId, { jobs: [], requests: [] });
         break;
       case "job.started":
@@ -270,6 +277,7 @@ export class DesktopStore {
         if (home) this.patch(homeId, { jobs: home.jobs.filter((j) => j.id !== event.jobId) });
         break;
       case "access.requested":
+        if (this.options.notchLite) break;
         if (home && !home.requests.some((r) => r.requestId === event.request.requestId)) {
           this.patch(homeId, { requests: [...home.requests, event.request] });
           const fresh = this.home(homeId);
@@ -277,12 +285,15 @@ export class DesktopStore {
         }
         break;
       case "access.resolved":
+        if (this.options.notchLite) break;
         if (home) this.patch(homeId, { requests: home.requests.filter((r) => r.requestId !== event.requestId) });
         break;
       case "access.changed":
+        if (this.options.notchLite) break;
         this.patch(homeId, { access: event.access });
         break;
       case "access.allowed": {
+        if (this.options.notchLite) break;
         const allowed = { tool: event.tool, byName: event.byName };
         this.patch(homeId, { allowed });
         const fresh = this.home(homeId);

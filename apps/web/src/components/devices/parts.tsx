@@ -1,7 +1,7 @@
 import type { ComputerDevice, DeviceStatus, PhoneDevice } from "@dougbot/client";
 import { useDesktopLatest } from "@dougbot/client";
 import { type AudienceIcon, audienceWords, portraitOf, statusLook, statusPill } from "@dougbot/client/lib/devices";
-import { latestDownloadHref } from "@dougbot/client/lib/machines";
+import { desktopBuildDisplayName, latestDownloadHref } from "@dougbot/client/lib/machines";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, Button, Chip, ComputerPortrait, Icon, Menu, MenuItem, PixelSpinner, ProviderLogo } from "@dougbot/ui";
 import type { ReactNode } from "react";
@@ -137,25 +137,27 @@ export function Facts({ facts }: { facts: { label: string; value: ReactNode; wid
   );
 }
 
-/** Every build the app comes in, as `/api/desktop/latest` names them: one for both Mac chips; x64 and ARM64 elsewhere. */
+/** Every build the app comes in, as `/api/desktop/latest` names them: Apple Silicon and Intel on Mac; x64 and ARM64 elsewhere. */
 export const DESKTOP_BUILDS = [
-  { id: "darwin", target: "darwin", arch: "aarch64", platform: "mac", arm: false },
-  { id: "windows", target: "windows", arch: "x86_64", platform: "windows", arm: false },
-  { id: "windows-arm64", target: "windows", arch: "aarch64", platform: "windows", arm: true },
-  { id: "linux", target: "linux", arch: "x86_64", platform: "linux", arm: false },
-  { id: "linux-arm64", target: "linux", arch: "aarch64", platform: "linux", arm: true },
+  { id: "darwin", target: "darwin", arch: "aarch64", platform: "mac", arm: true, secondary: false },
+  { id: "darwin-x64", target: "darwin", arch: "x86_64", platform: "mac", arm: false, secondary: true },
+  { id: "windows", target: "windows", arch: "x86_64", platform: "windows", arm: false, secondary: false },
+  { id: "windows-arm64", target: "windows", arch: "aarch64", platform: "windows", arm: true, secondary: true },
+  { id: "linux", target: "linux", arch: "x86_64", platform: "linux", arm: false, secondary: false },
+  { id: "linux-arm64", target: "linux", arch: "aarch64", platform: "linux", arm: true, secondary: true },
 ] as const;
 export type DesktopDownload = (typeof DESKTOP_BUILDS)[number];
 
 /**
  * Each build's newest release (`data` null: none yet), and this computer's build. A Windows on ARM takes the x64 one
- * while ARM64 has no release: Windows runs it there, emulated. A failed ask leaves that build out, and an ARM build is
- * listed among the others only once it has a release (its own computer still sees it, marked Em breve).
+ * while ARM64 has no release: Windows runs it there, emulated. A failed ask leaves that build out, and secondary builds
+ * (Intel Mac, Windows/Linux ARM64) are listed among the others once they have a release (their own computer still sees them, marked Em breve).
  */
 export function useDesktopDownloads() {
   const here = useDesktopHere();
   const latest: Record<DesktopDownload["id"], ReturnType<typeof useDesktopLatest>> = {
     darwin: useDesktopLatest("darwin", "aarch64"),
+    "darwin-x64": useDesktopLatest("darwin", "x86_64"),
     windows: useDesktopLatest("windows", "x86_64"),
     "windows-arm64": useDesktopLatest("windows", "aarch64"),
     linux: useDesktopLatest("linux", "x86_64"),
@@ -170,20 +172,20 @@ export function useDesktopDownloads() {
   const soon = (b: DesktopDownload) => latest[b.id].data === null;
   const offered = (b: DesktopDownload) => !latest[b.id].isError;
   let found = here ? DESKTOP_BUILDS.find((b) => b.target === here.target && b.arch === here.arch) : undefined;
-  if (found?.id === "windows-arm64" && soon(found)) found = DESKTOP_BUILDS[1];
+  if (found?.id === "windows-arm64" && soon(found)) found = DESKTOP_BUILDS.find((b) => b.id === "windows");
   const mine = found && offered(found) ? found : undefined;
   const others = DESKTOP_BUILDS.filter(
-    (b) => b.id !== mine?.id && offered(b) && (!b.arm || Boolean(latest[b.id].data)),
+    (b) => b.id !== mine?.id && offered(b) && (!b.secondary || Boolean(latest[b.id].data)),
   );
   return { latest, href, soon, mine, others };
 }
 
-/** A build's name: its system's, and "(ARM)" after the ARM64 ones. */
+/** A build's name: its system's, followed by Apple Silicon / Intel on Mac or "(ARM)" on Windows and Linux. */
 export function useBuildName() {
   const { t } = useTranslation();
   return (b: { target: DesktopDownload["target"]; arm: boolean }) => {
     const system = t(`machines.os.${b.target}`);
-    return b.arm ? t("devices.armBuild", { system }) : system;
+    return desktopBuildDisplayName(b.target, b.arm, system, t("devices.armBuild", { system }));
   };
 }
 

@@ -169,10 +169,14 @@ export function route(url: URL, site: URL): Route {
 
 /**
  * A new window asked for one of the server's own files (`/api/…`, e.g. a portal card's attachment opened with no viewer):
- * the window downloads it instead of moving its page's router to an address that is no page.
+ * the window downloads it instead of moving its page's router to an address that is no page. Routes that must open in
+ * the browser (`GITHUB_APP_MANIFEST`) stay `"outside"` and are not turned into downloads.
  */
 export const opensAsDownload = (url: URL, site: URL): boolean =>
-  (url.protocol === "http:" || url.protocol === "https:") && sameSite(url, site) && url.pathname.startsWith("/api/");
+  (url.protocol === "http:" || url.protocol === "https:") &&
+  sameSite(url, site) &&
+  route(url, site) === "stay" &&
+  url.pathname.startsWith("/api/");
 
 /** The server last chosen (`servers.json`): the one a new window opens when nothing names one; null before the first run chose one. */
 export const site = (): URL | null => servers.current();
@@ -481,6 +485,45 @@ export function checked(raw: unknown): Request {
       }
       return out;
     }
+    // A notification settled elsewhere (read, done, dismissed, removed): dropped from the notch right away.
+    case "islandRead": {
+      const id = text("id") ?? "";
+      if (!goodId(id)) throw "bad notification";
+      return { kind: "islandRead", orgId: org(), id };
+    }
+    // Live active cloud/remote runs (`max 3`) and workspace bots for the rollover launcher (`max 24`).
+    case "islandWorking":
+    case "islandAgents": {
+      const kind = text("kind") as "islandWorking" | "islandAgents";
+      const working = kind === "islandWorking";
+      const err = working ? "bad working" : "bad agents";
+      const orgId = org();
+      if (!Array.isArray(raw.agents)) throw err;
+      const agents = raw.agents.slice(0, working ? 3 : 24).map((entry: unknown) => {
+        if (!isRecord(entry)) throw err;
+        const agentId = typeof entry.agentId === "string" ? entry.agentId : "";
+        const name = displayName(entry.name);
+        const link = typeof entry.link === "string" ? entry.link : "";
+        const validLink =
+          link.startsWith(`/org/${orgId}/`) && !link.includes("//") && !link.includes("\\") && link.length <= 400;
+        if (!goodId(agentId) || !name || !validLink) throw err;
+        const out: Record<string, unknown> = { agentId, name, link };
+        if (working) {
+          const runId = typeof entry.runId === "string" ? entry.runId : "";
+          const rawTask = typeof entry.task === "string" ? entry.task.trim() : "";
+          const task = Array.from(rawTask).slice(0, 160).join("");
+          if (!goodId(runId) || hasControlChar(task)) throw err;
+          out.runId = runId;
+          out.task = task;
+        }
+        if (entry.appearance !== undefined && entry.appearance !== null) {
+          if (!isRecord(entry.appearance) || JSON.stringify(entry.appearance).length > 1024) throw err;
+          out.appearance = entry.appearance;
+        }
+        return out;
+      });
+      return { kind, orgId, agents };
+    }
     case "localAppOpenWindow": {
       const orgId = org();
       const appId = text("appId") ?? "";
@@ -719,9 +762,10 @@ export function fitPage(force = false, win: BrowserWindow | null = mainWindow())
   void win.webContents.executeJavaScript(fitPageScript(next.zoom, next.full, next.maximized)).catch(() => {});
 }
 
-/** Tells the renderer whether its window is hidden (tray/minimized) so infinite animations pause cleanly. */
+/** Tells the renderer whether its window is hidden (tray/minimized) and toggles Chromium throttling cleanly. */
 export function syncWindowHidden(win: BrowserWindow | null, hidden: boolean): void {
   if (!win || win.isDestroyed()) return;
+  (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(hidden);
   void win.webContents
     .executeJavaScript(
       `document.documentElement.toggleAttribute('data-window-hidden',${hidden});window.dispatchEvent(new Event('agentes:window-visibility'));`,
@@ -899,9 +943,7 @@ export function windowOptions(
       ...common,
       titleBarStyle: "hidden",
       trafficLightPosition: { x: 16, y: 16 },
-      vibrancy: "sidebar",
-      visualEffectState: "followWindow",
-      backgroundColor: "#00000000",
+      backgroundColor: backdrop(dark),
     };
   }
   // Windows: no frame, the page's glass title bar draws the minimize, maximize and close buttons
@@ -1188,6 +1230,8 @@ function wireWindow(win: BrowserWindow, state: Held): void {
     unregisterPage(state.entry.label as ServerWindowLabel);
     held.delete(id);
     removeServerWindow(id);
+    island.clearWorking(state.entry.serverOrigin);
+    island.clearAgents(state.entry.serverOrigin);
     menus.windowClosed(id);
     // Its page's counts leave the badge: the other windows' stay.
     if (forgetWindow(id)) {
@@ -1199,7 +1243,7 @@ function wireWindow(win: BrowserWindow, state: Held): void {
   });
   // The system's light or dark, for a person who follows it: a theme of their own keeps its ground.
   const followTheme = () => {
-    if (win.isDestroyed() || cover.savedTheme() !== null || isMac()) return;
+    if (win.isDestroyed() || cover.savedTheme() !== null) return;
     win.setBackgroundColor(backdrop(nativeTheme.shouldUseDarkColors));
   };
   nativeTheme.on("updated", followTheme);
@@ -1347,6 +1391,9 @@ export interface BridgeActions {
   signIn(origin: string): Promise<void>;
   notify(request: Request, site: URL): void;
   island(origin: string, request: Request): void;
+  islandRead?(origin: string, request: Request): void;
+  islandWorking?(origin: string, request: Request): void;
+  islandAgents?(origin: string, request: Request): void;
   servers(): void;
   workspaces(origin: string): Promise<unknown>;
   coverNote(title: string, name: string, source: number): void;
@@ -1406,6 +1453,15 @@ const realActions: BridgeActions = {
     const unread = typeof request.unread === "number" ? request.unread : 0;
     const message = island.fromPage(origin, menus.orgName(orgId) ?? "", unread, request);
     if (message) island.tellFromPage(message);
+  },
+  islandRead: (_origin, request) => {
+    if (typeof request.id === "string") island.markRead(request.id);
+  },
+  islandWorking: (origin, request) => {
+    island.setWorkingFromPage(origin, island.workingFromPage(origin, request));
+  },
+  islandAgents: (origin, request) => {
+    island.setAgentsFromPage(origin, island.agentsFromPage(origin, request));
   },
   // Only a window of the app's own: the person picks and confirms the server there.
   servers: () => ui.present("welcome"),
@@ -1570,6 +1626,15 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     // The notch's island, at once (the minute's reading of the other servers is `workspaces.ts`'s).
     case "island":
       env.actions.island(origin, request);
+      return {};
+    case "islandRead":
+      env.actions.islandRead?.(origin, request);
+      return {};
+    case "islandWorking":
+      env.actions.islandWorking?.(origin, request);
+      return {};
+    case "islandAgents":
+      env.actions.islandAgents?.(origin, request);
       return {};
     case "servers":
       env.actions.servers();

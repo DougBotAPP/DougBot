@@ -108,4 +108,66 @@ describe("a face at rest keeps its material (BotPortrait)", () => {
     const o = { estado: "ok" as const, px: 36, fundo: "escuro" as const, dpr: 2 };
     expect(portraitKey(bot, { ...o, material: "vidro" })).not.toBe(portraitKey(bot, { ...o, material: "pelucia" }));
   });
+
+  test("staticSvg skips still portrait caching and always draws the light SVG face", () => {
+    const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
+    const key = portraitKey(bot, { estado: "ok", px: 36, fundo: "escuro", material: "vidro", dpr: 1 });
+    seedBotPortrait(key, { src: "data:image/png;base64,AAAA", left: -4, top: -4, width: 44, height: 44 });
+    const view = render(
+      createElement(Avatar, { kind: "agent", name: "Rosa", who: { name: "Rosa", handle: "rosa" }, staticSvg: true }),
+    );
+    expect(view.container.querySelector(".ac-bot__retrato")).toBeNull();
+    expect(view.container.querySelectorAll("canvas").length).toBe(0);
+    const img = view.container.querySelector(".ac-bot .ac-bot__img");
+    expect(img).toBeTruthy();
+    expect(img?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  });
+
+  test("resetBotPortraits revokes any blob: object URLs held in the portrait cache", () => {
+    const revoked: string[] = [];
+    const origRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (url: string) => {
+      revoked.push(url);
+    };
+    try {
+      const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
+      const key = portraitKey(bot, { estado: "ok", px: 36, fundo: "escuro", material: "vidro", dpr: 1 });
+      seedBotPortrait(key, { src: "blob:https://app.example/123", left: 0, top: 0, width: 36, height: 36 });
+      resetBotPortraits();
+      expect(revoked).toEqual(["blob:https://app.example/123"]);
+    } finally {
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  test("seedBotPortrait evicts oldest LRU entry at cap instead of clearing the entire cache", () => {
+    resetBotPortraits();
+    const revoked: string[] = [];
+    const origRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (url: string) => {
+      revoked.push(url);
+    };
+    try {
+      const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
+      for (let i = 0; i < 301; i++) {
+        const key = `${portraitKey(bot, { estado: "ok", px: 36 + i, fundo: "escuro", material: "vidro", dpr: 1 })}`;
+        seedBotPortrait(key, { src: `blob:https://app.example/${i}`, left: 0, top: 0, width: 36, height: 36 });
+      }
+      expect(revoked).toHaveLength(32);
+      expect(revoked[0]).toBe("blob:https://app.example/0");
+      expect(revoked[31]).toBe("blob:https://app.example/31");
+    } finally {
+      resetBotPortraits();
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  test("Avatar and BotVivo enforce desktop stillOnly, Windows WARP detection, and tierSettled guards", async () => {
+    const avatarSrc = await Bun.file(new URL("../src/components/Avatar.tsx", import.meta.url).pathname).text();
+    const botVivoSrc = await Bun.file(new URL("../src/components/BotVivo.tsx", import.meta.url).pathname).text();
+    expect(avatarSrc).toContain('vivo === "pedindo"');
+    expect(avatarSrc).toMatch(/microsoft basic\|warp/i);
+    expect(botVivoSrc).toContain("tierSettled");
+    expect(botVivoSrc).toContain("seguir");
+  });
 });

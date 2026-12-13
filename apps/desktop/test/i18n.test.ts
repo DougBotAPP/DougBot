@@ -146,7 +146,8 @@ describe("desktop strings", () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder's own macro, written as it is
     expect(config.win.extraResources).toEqual([{ from: "resources/binaries/${arch}", to: "bin" }]);
     expect(config.linux.extraResources).toEqual([{ from: "resources/binaries", to: "bin" }]);
-    expect(config.mac.extraResources).toContainEqual({ from: "resources/binaries", to: "bin" });
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder's own macro, written as it is
+    expect(config.mac.extraResources).toContainEqual({ from: "resources/binaries/${arch}", to: "bin" });
   });
 
   test("the Windows installer has our words in each language it lists", async () => {
