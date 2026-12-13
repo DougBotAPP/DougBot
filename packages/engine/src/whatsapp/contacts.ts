@@ -7,6 +7,7 @@ import { actingFor } from "../audit-chain";
 import { openPersonAgentDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { hiddenInstructionsText } from "../message-preview";
+import { resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
@@ -56,6 +57,25 @@ export async function whatsappPortalClients(deps: Pick<WhatsAppDeps, "db">, orgI
 }
 
 /**
+ * A contact just marked as a member, on a number where the team talks with the Doug (`teamDougHere`): what the
+ * number's own agent did while it read them as a customer (handing the conversation to a person, a suggested reply)
+ * no longer holds the Doug back, or their next message waits for a person nobody will send. What a person chose here
+ * (turned it off, paused it, wrote from the phone) stays.
+ */
+export async function forgetCustomerHandoff(
+  deps: Pick<WhatsAppDeps, "db" | "pubsub">,
+  account: Pick<WhatsAppAccountRow, "orgId" | "teamDoug">,
+  chat: Pick<typeof schema.whatsappChats.$inferSelect, "id" | "group" | "memberUserId" | "needsPerson">,
+) {
+  if (!chat.needsPerson || !teamDougHere(account, chat)) return;
+  await deps.db
+    .update(schema.whatsappChats)
+    .set({ needsPerson: false, agentNote: "", suggestion: null })
+    .where(eq(schema.whatsappChats.id, chat.id));
+  await resolveWhatsAppNeedsPerson(deps, account.orgId, chat.id).catch(() => {});
+}
+
+/**
  * `PUT …/chats/{chatId}/contact`: who the contact is. A member is set only by that member or by someone who manages
  * the workspace's members (it lets that phone speak as them); a client by any of the number's people. One or the
  * other. Audited.
@@ -94,6 +114,7 @@ export async function setWhatsAppContact(
     }
   }
   await deps.db.update(chats).set({ memberUserId: member, portalClient: client }).where(eq(chats.id, chat.id));
+  if (member !== null) await forgetCustomerHandoff(deps, account, { ...chat, memberUserId: member });
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
