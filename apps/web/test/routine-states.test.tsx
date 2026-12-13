@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, Routine, RoutineRun } from "@dougbot/client";
-import { ApiError } from "@dougbot/client";
+import { ApiError, keys } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockAt } from "@dougbot/client/lib/format";
 import { RUN_CODES, runOutcome } from "@dougbot/client/lib/routine-view";
@@ -13,7 +13,7 @@ import type { TFunction } from "i18next";
 import { createI18n } from "@/i18n";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { routineRun } from "./fakes/planning";
-import { renderApp, screen, settle } from "./render";
+import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -128,6 +128,273 @@ const runsTab = async (panel: HTMLElement) => {
   await act(async () => fireEvent.mouseDown(within(panel).getByRole("tab", { name: /^Execuções/ }), { button: 0 }));
   await settle(2);
 };
+
+describe("Rotinas: long lists and delivery shortcuts", () => {
+  test("preload and filters share the list, with fresh data on invalidation and raw schedule search", async () => {
+    const { api } = withRoutines([
+      routine({ id: "daily", name: "Diário" }),
+      routine({ id: "hourly", name: "Saldo", trigger: { ...daily, rule: null, cron: "0 */4 * * *" } }),
+    ]);
+    let reads = 0;
+    const read = api.routines.list;
+    api.routines.list = (...args) => {
+      reads++;
+      return read(...args);
+    };
+    const { services } = await renderApp(`/org/${ORG_ID}/routines`, { api });
+    await settle(8);
+    expect(card("Saldo").textContent).toContain("A cada 4 horas");
+    const input = screen().getByLabelText("Buscar tarefas que se repetem");
+    for (const value of ["0 */4 * * *", "a cada 4 horas"]) {
+      await act(async () => fireEvent.change(input, { target: { value } }));
+      await settle(5);
+      expect(card("Saldo")).toBeTruthy();
+      expect(screen().queryByRole("article", { name: "Diário" })).toBeNull();
+    }
+    expect(reads).toBe(1);
+    await act(async () => services.queryClient.invalidateQueries({ queryKey: keys.routines(ORG_ID) }));
+    expect(reads).toBe(2);
+  });
+
+  test("a bounded first page, shared queries and searchable offscreen cards", async () => {
+    const list = Array.from({ length: 240 }, (_, index) =>
+      routine({
+        id: `scheduled-${index}`,
+        name: index === 239 ? "Conciliação de pagamentos" : `Relatório ${index}`,
+        recentRuns: Array.from({ length: 14 }, (_, day) => routineRun({ at: ago(1440 * day), status: "silent" })),
+      }),
+    );
+    const { api } = withRoutines(list);
+    const { services, router } = await renderApp(`/org/${ORG_ID}/routines`, { api });
+    await settle(8);
+    const rows = () => document.querySelectorAll(".routine-row");
+    const observers = () =>
+      [keys.channels(ORG_ID), keys.dms(ORG_ID), keys.models, keys.mailAccounts(ORG_ID), keys.routines(ORG_ID)].map(
+        (queryKey) =>
+          services.queryClient
+            .getQueryCache()
+            .findAll({ queryKey })
+            .reduce((total, entry) => total + entry.getObserversCount(), 0),
+      );
+    const before = observers();
+    expect(rows().length).toBeGreaterThan(0);
+    expect(rows().length).toBeLessThanOrEqual(10);
+    expect(card("Relatório 0")).toBeTruthy();
+    expect(screen().queryByRole("article", { name: "Conciliação de pagamentos" })).toBeNull();
+    await click(screen().getByRole("button", { name: /Mostrar mais/ }));
+    expect(rows().length).toBeGreaterThan(10);
+    expect(observers()).toEqual(before);
+    const input = screen().getByLabelText("Buscar tarefas que se repetem");
+    await act(async () => fireEvent.change(input, { target: { value: "conciliacao" } }));
+    await settle(5);
+    expect(rows()).toHaveLength(1);
+    expect(card("Conciliação de pagamentos")).toBeTruthy();
+    expect(router.state.location.searchStr).toContain("q=conciliacao");
+    await act(async () => fireEvent.change(input, { target: { value: "#eng" } }));
+    await settle(5);
+    expect(card("Relatório 0")).toBeTruthy();
+    expect(rows().length).toBeLessThanOrEqual(10);
+  });
+
+  test("scrolling reaches the last card without duplicating earlier rows", async () => {
+    const restore = onScreen(".routines-list__more");
+    try {
+      await open(Array.from({ length: 27 }, (_, index) => routine({ id: `job-${index}`, name: `Tarefa ${index}` })));
+      expect(document.querySelectorAll(".routine-row")).toHaveLength(27);
+      expect(card("Tarefa 26")).toBeTruthy();
+      expect(screen().queryByRole("button", { name: /Mostrar mais/ })).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  test("a direct link reaches a routine outside the first page without asking for an idle calendar", async () => {
+    const list = Array.from({ length: 35 }, (_, index) =>
+      routine({ id: `off-${index}`, name: `Pausada ${index}`, active: false, state: "paused", nextRunAt: null }),
+    );
+    const { api } = withRoutines(list);
+    let calendarCalls = 0;
+    const original = api.calendar.range;
+    api.calendar.range = (...args) => {
+      calendarCalls++;
+      return original(...args);
+    };
+    await renderApp(`/org/${ORG_ID}/routines?open=off-34`, { api });
+    await settle(8);
+    expect(screen().getByRole("dialog", { name: "Pausada 34" })).toBeTruthy();
+    expect(calendarCalls).toBe(0);
+  });
+
+  test("the attention filter covers waiting, failed and automatically paused routines", async () => {
+    await open([
+      routine({ id: "normal", name: "Rotina normal" }),
+      routine({ id: "manual", name: "Só pausada", active: false, state: "paused" }),
+      routine({ id: "wait", name: "Aguarda aprovação", state: "waiting_person" }),
+      routine({ id: "fail", name: "Falhas seguidas", state: "failing", failuresInRow: 3 }),
+      routine({ id: "gone", name: "Sem responsável", active: false, state: "paused", pausedReason: "creator_left" }),
+    ]);
+    await click(screen().getByRole("button", { name: "Mostrar" }));
+    await click(screen().getByRole("option", { name: /Precisam de atenção/ }));
+    await settle(4);
+    expect(
+      screen()
+        .getAllByRole("article")
+        .map((row) => row.getAttribute("aria-label")),
+    ).toEqual(["Aguarda aprovação", "Falhas seguidas", "Sem responsável"]);
+  });
+
+  test("a matching completed one-off is not an empty search result", async () => {
+    const task = routine({
+      id: "one-off",
+      name: "Buscar notas",
+      active: false,
+      trigger: { type: "once", at: ago(60), timezone: "UTC", description: "" },
+    });
+    const { api } = withRoutines([task]);
+    await renderApp(`/org/${ORG_ID}/routines?q=notas`, { api });
+    await settle(8);
+    expect(screen().queryByText(/com esses filtros/)).toBeNull();
+    await click(screen().getByRole("button", { name: /Concluídos/ }));
+    await settle(3);
+    expect(card("Buscar notas")).toBeTruthy();
+  });
+
+  test("the strip opens history and a threaded delivery targets the message, never a private record", async () => {
+    const delivered = routineRun({
+      at: ago(8),
+      status: "reported",
+      summary: "Resumo entregue",
+      link: { channelId: ENG_ID, threadId: "thread-88", messageId: "reply-42" },
+    });
+    const common = { lastRun: delivered, recentRuns: [delivered] };
+    await open(
+      [
+        routine({ ...common, id: "mine", name: "Meu resumo" }),
+        routine({ ...common, id: "private", name: "Resumo reservado", canSeeDetails: false, canManage: false }),
+      ],
+      { mine: [delivered] },
+    );
+    const mine = within(card("Meu resumo"));
+    expect(mine.getByRole("link", { name: "Abrir na conversa" }).getAttribute("href")).toContain(
+      "/threads/thread-88?m=reply-42",
+    );
+    expect(within(card("Resumo reservado")).queryByRole("link")).toBeNull();
+    expect(card("Resumo reservado").textContent).not.toContain("Resumo entregue");
+    expect(mine.getByText("Resumo entregue")).toBeTruthy();
+    await click(mine.getByRole("button", { name: /Ver execuções de Meu resumo/ }));
+    await settle(5);
+    const panel = within(screen().getByRole("dialog", { name: "Meu resumo" }));
+    expect(panel.getByRole("tab", { name: /^Execuções/ }).getAttribute("aria-selected")).toBe("true");
+    expect(panel.getByText("Resumo entregue")).toBeTruthy();
+  });
+
+  test("the next clock follows a chosen appointment and opens the right routine without running it", async () => {
+    const near = ago(-5);
+    const later = ago(-90);
+    const { calls } = await open([
+      routine({ id: "late", name: "Revisar despesas", nextRunAt: later }),
+      routine({ id: "early", name: "Fechar caixa", nextRunAt: near }),
+      routine({ id: "ignored", name: "Suspensa", nextRunAt: ago(-1), active: false, state: "paused" }),
+    ]);
+    const agenda = within(screen().getByRole("region", { name: "Próximas horas" }));
+    expect(agenda.getByRole("button", { name: /^Detalhes: Fechar caixa/ }).querySelector("time")?.dateTime).toBe(near);
+    expect(agenda.queryByText("Suspensa")).toBeNull();
+    const appointment = agenda.getByRole("button", { name: /· Revisar despesas ·/ });
+    await click(appointment);
+    expect(appointment.getAttribute("aria-pressed")).toBe("true");
+    const selected = agenda.getByRole("button", { name: /^Detalhes: Revisar despesas/ });
+    expect(selected.querySelector("time")?.dateTime).toBe(later);
+    await click(selected);
+    await settle(5);
+    expect(screen().getByRole("dialog", { name: "Revisar despesas" })).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+
+  test("an appointment beyond the calendar window survives a recent run in the past", async () => {
+    const at = ago(-60 * 72);
+    await open([
+      routine({
+        id: "future",
+        name: "Inventário",
+        nextRunAt: at,
+        recentRuns: [routineRun({ at: ago(5), status: "silent" })],
+      }),
+    ]);
+    expect(document.querySelector<HTMLTimeElement>(".routine-spotlight time")?.dateTime).toBe(at);
+  });
+
+  test("replaying a run swaps its result and message, then opens that exact record", async () => {
+    const latest = routineRun({ at: ago(2), status: "failed", code: "computer_timeout", summary: "internal log" });
+    const previous = routineRun({
+      at: ago(50),
+      status: "reported",
+      summary: "**13** vendas confirmadas",
+      link: { channelId: ENG_ID, threadId: "thread-91", messageId: "msg-57" },
+    });
+    const recentRuns = [latest, previous];
+    const { calls } = await open(
+      [routine({ id: "sales", name: "Vendas", state: "failing", failuresInRow: 1, lastRun: latest, recentRuns })],
+      { sales: recentRuns },
+    );
+    const activity = within(card("Vendas"));
+    expect(activity.getByText("O computador demorou demais para responder")).toBeTruthy();
+    expect(card("Vendas").textContent).not.toContain("internal log");
+    expect(activity.queryByRole("link")).toBeNull();
+    await click(activity.getByRole("button", { name: "Ver última resposta" }));
+    expect(activity.getByText("13 vendas confirmadas")).toBeTruthy();
+    await click(activity.getByRole("button", { name: "Voltar à execução mais recente" }));
+    expect(activity.queryByRole("link")).toBeNull();
+    const slider = activity.getByRole("slider", { name: "Execuções · Vendas" });
+    await act(async () => fireEvent.change(slider, { target: { value: "1" } }));
+    expect(slider.getAttribute("aria-valuetext")).toContain("13 vendas confirmadas");
+    expect(activity.getByRole("link").getAttribute("href")).toContain("/threads/thread-91?m=msg-57");
+    expect(screen().queryByRole("dialog")).toBeNull();
+    await click(activity.getByRole("button", { name: /Ver execuções de Vendas/ }));
+    await settle(6);
+    const dialog = screen().getByRole("dialog", { name: "Vendas" });
+    expect(dialog.querySelector("li[aria-current=true]")?.textContent).toContain("vendas confirmadas");
+    expect(calls).toEqual([]);
+  });
+
+  test("the attention shortcut and compact layout preserve a typed search", async () => {
+    await open([
+      routine({ id: "normal", name: "Fechar caixa" }),
+      routine({ id: "attention", name: "Revisar caixa", state: "waiting_person" }),
+      routine({ id: "outside", name: "Faturamento", state: "failing", failuresInRow: 3 }),
+    ]);
+    const search = screen().getByLabelText("Buscar tarefas que se repetem");
+    await act(async () => fireEvent.change(search, { target: { value: "caixa" } }));
+    await settle(6);
+    const shortcut = screen().getByRole("button", { name: /Atenção 1/ });
+    await click(shortcut);
+    await settle(6);
+    expect(screen().getAllByRole("article")).toEqual([card("Revisar caixa")]);
+    await click(screen().getByRole("radio", { name: "Lista" }));
+    expect(document.querySelector(".routines__main")?.getAttribute("data-layout")).toBe("list");
+    expect(shortcut.getAttribute("aria-pressed")).toBe("true");
+    await click(shortcut);
+    await settle(6);
+    await click(screen().getByRole("radio", { name: "Grade" }));
+    expect(screen().getAllByRole("article")).toHaveLength(2);
+    expect(screen().queryByRole("article", { name: "Faturamento" })).toBeNull();
+  });
+
+  test("a failed history refresh leaves the available records and a retry", async () => {
+    const recent = routineRun({ at: ago(5), status: "silent", summary: "Sem lançamentos novos" });
+    const { api } = withRoutines([routine({ id: "cache", name: "Financeiro", lastRun: recent, recentRuns: [recent] })]);
+    api.routines.runs = async () => {
+      throw new Error("offline");
+    };
+    const { services } = await renderApp(`/org/${ORG_ID}/routines`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: /Ver execuções de Financeiro/ }));
+    await settle(8);
+    const panel = within(screen().getByRole("dialog", { name: "Financeiro" }));
+    expect(services.queryClient.getQueryState(keys.routineRuns(ORG_ID, "cache"))?.status).toBe("error");
+    expect(panel.getByText("Sem lançamentos novos")).toBeTruthy();
+    expect(panel.getByRole("button", { name: /Tentar/ })).toBeTruthy();
+  });
+});
 
 describe("Rotinas: each routine's state, with its one-tap fix", () => {
   test("paused because the agent left the channel: the reason and 'Adicionar agente ao grupo'", async () => {

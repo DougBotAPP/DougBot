@@ -1023,11 +1023,12 @@ export function useSetAgentMail(orgId: string) {
 
 // ── Calendar ─────────────────────────────────────────────────────────────────
 
-export const useCalendar = (orgId: string, from: string, to: string) => {
+export const useCalendar = (orgId: string, from: string, to: string, enabled = true) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.calendarRange(orgId, from),
     queryFn: () => api.calendar.range(orgId, from, to),
+    enabled,
     placeholderData: (prev) => prev,
   });
 };

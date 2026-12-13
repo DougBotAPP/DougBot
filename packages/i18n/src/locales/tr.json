@@ -14122,10 +14122,17 @@
     "statusLabel": "Göster",
     "status": {
       "all": "Tümü",
+      "attention": "İlgi gerektirenler",
       "active": "Etkin",
       "paused": "Duraklatılmış",
       "event": "Olaylarda"
     },
+    "moreRows": "{{count}} tane daha göster",
+    "openHistory": "{{name}} çalıştırmalarını görüntüle",
+    "attentionShort": "İlgilenmeniz gerekiyor",
+    "lastReport": "Son yanıtı gör",
+    "backToLatest": "Son çalıştırmaya dön",
+    "replayHint": "Önceki çalıştırmaları incelemek için sürükleyin veya ok tuşlarını kullanın.",
     "kindLabel": "Tür",
     "kind": {
       "all": "Tümü",
@@ -14931,6 +14938,7 @@
       "minutely_other": "{{count}} dakikada bir",
       "hourly_one": "Her saat",
       "hourly_other": "{{count}} saatte bir",
+      "hourStep": "{{time}} itibarıyla {{interval}}",
       "daily_one": "Her gün",
       "daily_other": "{{count}} günde bir",
       "businessDays": "Pazartesiden cumaya",

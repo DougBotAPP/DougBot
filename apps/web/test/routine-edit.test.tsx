@@ -48,6 +48,14 @@ const menu = async (name: string, item: string) => {
 };
 
 describe("Rotinas: editar, duplicar, apagar", () => {
+  test("Ver execuções opens the history tab directly", async () => {
+    await open();
+    await menu("Resumo da semana", "Ver execuções");
+    const panel = within(screen().getByRole("dialog", { name: "Resumo da semana" }));
+    expect(panel.getByRole("tab", { name: /^Execuções/ }).getAttribute("aria-selected")).toBe("true");
+    expect(panel.getAllByText("Resumo postado no grupo").length).toBeGreaterThan(0);
+  });
+
   test("Faz sozinha: taking an action away from the routine's page undoes Sempre nesta rotina", async () => {
     const { state } = await open();
     await menu("Resumo da semana", "Editar");

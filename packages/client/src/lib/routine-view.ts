@@ -11,6 +11,7 @@ import type {
 } from "../api/types";
 import type { RunStatus } from "./calendar";
 import { clockAt, whenAt } from "./format";
+import { previewOf } from "./markdown";
 
 /**
  * How Rotinas says a routine (ADR 0053 §11), as pure rules: its state and the one-tap fix for a pause,
@@ -30,6 +31,35 @@ export interface Words {
 /** A run still at work: queued, running, or waiting for a person or the computer. */
 export const isRunAtWork = (status: RoutineRunStatus) =>
   status === "queued" || status === "running" || status === "waiting";
+
+export const foldRoutineSearch = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export const routineMailTrouble = ({ trigger }: Pick<Routine, "trigger">) =>
+  (trigger.type === "email" || trigger.type === "connector") && trigger.status && trigger.status !== "active"
+    ? trigger.status
+    : null;
+
+export const routineNeedsAttention = (routine: Routine) =>
+  routineStateWords(routine).tone === "waiting" || Boolean(routineMailTrouble(routine));
+
+export function futureRunsByRoutine(slots: readonly { routineId: string; at: string }[], now: Date, to: Date) {
+  const start = now.getTime();
+  const end = to.getTime();
+  const upcoming = (iso: string) => {
+    const time = Date.parse(iso);
+    return time > start && time <= end;
+  };
+  const byId = new Map<string, string[]>();
+  for (const slot of slots) {
+    if (!upcoming(slot.at)) continue;
+    const times = byId.get(slot.routineId);
+    if (times) times.push(slot.at);
+    else byId.set(slot.routineId, [slot.at]);
+  }
+  for (const times of byId.values()) times.sort((left, right) => Date.parse(left) - Date.parse(right));
+  return ({ id, nextRunAt }: Pick<Routine, "id" | "nextRunAt">) =>
+    byId.get(id) ?? (nextRunAt && upcoming(nextRunAt) ? [nextRunAt] : []);
+}
 
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */
 export const isStoppable = (r: Pick<Routine, "state">) => r.state === "running" || r.state === "usage_paused";
@@ -172,6 +202,21 @@ export function runMessageLink(run: Pick<RoutineRun, "link">) {
   return l.threadId && l.threadId !== l.messageId
     ? { channelId: l.channelId, threadId: l.threadId, messageId: l.messageId }
     : { channelId: l.channelId, threadId: null, messageId: l.messageId };
+}
+
+export function routineRunPreview(
+  routine: Pick<Routine, "canSeeDetails" | "state" | "lastRun">,
+  say: (words: Words) => string,
+  run = routine.lastRun,
+): string {
+  if (!routine.canSeeDetails || !run) return "";
+  if (run.status === "failed") {
+    const outcome = runOutcome(run);
+    return outcome.fallback && outcome.key !== outcome.fallback ? say(outcome) : "";
+  }
+  if (run.status !== "reported" && run.status !== "silent") return "";
+  if (run.id === routine.lastRun?.id && routine.state !== "active" && routine.state !== "paused") return "";
+  return previewOf(run.summary);
 }
 
 /**

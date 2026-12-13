@@ -13643,10 +13643,17 @@
     "statusLabel": "表示",
     "status": {
       "all": "すべて",
+      "attention": "要確認",
       "active": "有効",
       "paused": "一時停止中",
       "event": "イベント時"
     },
+    "moreRows": "さらに{{count}}件表示",
+    "openHistory": "{{name}}の実行履歴を表示",
+    "attentionShort": "要確認",
+    "lastReport": "前回の返信を見る",
+    "backToLatest": "最新の実行に戻る",
+    "replayHint": "ドラッグするか矢印キーを使って、過去の実行を確認できます。",
     "kindLabel": "種類",
     "kind": {
       "all": "すべて",
@@ -14438,6 +14445,7 @@
       "once": "1回のみ、{{date}}",
       "minutely_other": "{{count}}分ごと",
       "hourly_other": "{{count}}時間ごと",
+      "hourStep": "{{time}}から{{interval}}",
       "daily_other": "{{count}}日ごと",
       "businessDays": "月曜日から金曜日",
       "weekly_other": "{{count}}週間ごと",

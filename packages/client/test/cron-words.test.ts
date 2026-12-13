@@ -27,6 +27,16 @@ describe("a cron said in the person's words", () => {
     expect(cronSentence(en, "0 9 */2 * *")).toBe("On odd days of the month, at 09:00");
   });
 
+  test("hour steps keep their minute offset and never imply a uniform interval across a daily reset", async () => {
+    const pt = await words("pt-BR");
+    expect(cronSentence(pt, "0 * * * *")).toBe("A cada hora");
+    expect(cronSentence(pt, "0 */4 * * *")).toBe("A cada 4 horas");
+    expect(cronSentence(pt, "15 */4 * * *")).toBe("A cada 4 horas, a partir de 00:15");
+    expect(cronSentence(await words("en"), "5 */2 * * *")).toBe("Every 2 hours, starting at 00:05");
+    for (const cron of ["0 */5 * * *", "0 */0 * * *", "60 */4 * * *", "0 */4 * * 1-5"])
+      expect(cronSentence(pt, cron)).toBe(`Horário personalizado (${cron})`);
+  });
+
   test("every few minutes as before; any other cron as itself, in words around it", async () => {
     const pt = await words("pt-BR");
     expect(cronSentence(pt, "*/30 * * * *")).toBe("A cada 30 minutos");

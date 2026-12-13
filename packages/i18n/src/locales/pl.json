@@ -15182,10 +15182,17 @@
     "statusLabel": "Pokaż",
     "status": {
       "all": "Wszystkie",
+      "attention": "Wymagają uwagi",
       "active": "Aktywne",
       "paused": "Wstrzymane",
       "event": "Na zdarzenia"
     },
+    "moreRows": "Pokaż jeszcze {{count}}",
+    "openHistory": "Pokaż uruchomienia: {{name}}",
+    "attentionShort": "Do sprawdzenia",
+    "lastReport": "Zobacz ostatnią odpowiedź",
+    "backToLatest": "Wróć do ostatniego uruchomienia",
+    "replayHint": "Przeciągnij suwak lub użyj strzałek, aby przejrzeć wcześniejsze uruchomienia.",
     "kindLabel": "Rodzaj",
     "kind": {
       "all": "Wszystkie",
@@ -16023,6 +16030,7 @@
       "hourly_few": "Co {{count}} godziny",
       "hourly_many": "Co {{count}} godzin",
       "hourly_other": "Co {{count}} godziny",
+      "hourStep": "{{interval}}, od {{time}}",
       "daily_one": "Codziennie",
       "daily_few": "Co {{count}} dni",
       "daily_many": "Co {{count}} dni",

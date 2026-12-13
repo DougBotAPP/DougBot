@@ -14720,10 +14720,17 @@
     "statusLabel": "Mostra",
     "status": {
       "all": "Tutte",
+      "attention": "Richiedono attenzione",
       "active": "Attive",
       "paused": "In pausa",
       "event": "Su eventi"
     },
+    "moreRows": "Mostra altri {{count}}",
+    "openHistory": "Vedi le esecuzioni di {{name}}",
+    "attentionShort": "Da verificare",
+    "lastReport": "Vedi l’ultima risposta",
+    "backToLatest": "Torna all’ultima esecuzione",
+    "replayHint": "Trascina o usa le frecce per rivedere le esecuzioni precedenti.",
     "kindLabel": "Tipo",
     "kind": {
       "all": "Tutte",
@@ -15545,6 +15552,7 @@
       "hourly_one": "Ogni ora",
       "hourly_many": "Ogni {{count}} ore",
       "hourly_other": "Ogni {{count}} ore",
+      "hourStep": "{{interval}}, a partire dalle {{time}}",
       "daily_one": "Ogni giorno",
       "daily_many": "Ogni {{count}} giorni",
       "daily_other": "Ogni {{count}} giorni",

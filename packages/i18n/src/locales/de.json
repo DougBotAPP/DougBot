@@ -14178,10 +14178,17 @@
     "statusLabel": "Anzeigen",
     "status": {
       "all": "Alle",
+      "attention": "Handlungsbedarf",
       "active": "Aktiv",
       "paused": "Pausiert",
       "event": "Bei Ereignissen"
     },
+    "moreRows": "{{count}} weitere anzeigen",
+    "openHistory": "Ausführungen von {{name}} anzeigen",
+    "attentionShort": "Prüfen",
+    "lastReport": "Letzte Antwort ansehen",
+    "backToLatest": "Zurück zur letzten Ausführung",
+    "replayHint": "Ziehe den Regler oder verwende die Pfeiltasten, um frühere Ausführungen anzusehen.",
     "kindLabel": "Art",
     "kind": {
       "all": "Alle",
@@ -14989,6 +14996,7 @@
       "minutely_other": "Alle {{count}} Minuten",
       "hourly_one": "Jede Stunde",
       "hourly_other": "Alle {{count}} Stunden",
+      "hourStep": "{{interval}}, ab {{time}} Uhr",
       "daily_one": "Jeden Tag",
       "daily_other": "Alle {{count}} Tage",
       "businessDays": "Montag bis Freitag",

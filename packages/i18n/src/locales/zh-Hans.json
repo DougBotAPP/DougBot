@@ -13742,10 +13742,17 @@
     "statusLabel": "显示",
     "status": {
       "all": "全部",
+      "attention": "需要关注",
       "active": "运行中",
       "paused": "已暂停",
       "event": "事件触发"
     },
+    "moreRows": "再显示 {{count}} 条",
+    "openHistory": "查看{{name}}的运行记录",
+    "attentionShort": "需要关注",
+    "lastReport": "查看上次回复",
+    "backToLatest": "返回最近一次运行",
+    "replayHint": "拖动滑块或使用方向键查看之前的运行记录。",
     "kindLabel": "类型",
     "kind": {
       "all": "全部",
@@ -14535,6 +14542,7 @@
       "once": "一次，在 {{date}}",
       "minutely_other": "每 {{count}} 分钟",
       "hourly_other": "每 {{count}} 小时",
+      "hourStep": "从 {{time}} 开始，{{interval}}",
       "daily_other": "每 {{count}} 天",
       "businessDays": "周一至周五",
       "weekly_other": "每 {{count}} 周",

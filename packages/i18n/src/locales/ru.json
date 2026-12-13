@@ -15185,10 +15185,17 @@
     "statusLabel": "Показать",
     "status": {
       "all": "Все",
+      "attention": "Требуют внимания",
       "active": "Активные",
       "paused": "На паузе",
       "event": "По событию"
     },
+    "moreRows": "Показать ещё {{count}}",
+    "openHistory": "Посмотреть запуски задачи «{{name}}»",
+    "attentionShort": "Требует внимания",
+    "lastReport": "Последний ответ",
+    "backToLatest": "Вернуться к последнему запуску",
+    "replayHint": "Перетаскивайте ползунок или используйте стрелки, чтобы просмотреть предыдущие запуски.",
     "kindLabel": "Тип",
     "kind": {
       "all": "Все",
@@ -16026,6 +16033,7 @@
       "hourly_few": "Каждые {{count}} часа",
       "hourly_many": "Каждые {{count}} часов",
       "hourly_other": "Каждые {{count}} часа",
+      "hourStep": "{{interval}}, начиная с {{time}}",
       "daily_one": "Каждый {{count}} день",
       "daily_few": "Каждые {{count}} дня",
       "daily_many": "Каждые {{count}} дней",

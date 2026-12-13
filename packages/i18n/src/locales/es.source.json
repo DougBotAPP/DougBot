@@ -34416,6 +34416,9 @@
   "routines.status.all": {
     "value": "All"
   },
+  "routines.status.attention": {
+    "value": "Needs attention"
+  },
   "routines.status.active": {
     "value": "Active"
   },
@@ -34424,6 +34427,24 @@
   },
   "routines.status.event": {
     "value": "On events"
+  },
+  "routines.moreRows": {
+    "value": "Show {{count}} more"
+  },
+  "routines.openHistory": {
+    "value": "View runs of {{name}}"
+  },
+  "routines.attentionShort": {
+    "value": "Needs attention"
+  },
+  "routines.lastReport": {
+    "value": "View last reply"
+  },
+  "routines.backToLatest": {
+    "value": "Back to latest run"
+  },
+  "routines.replayHint": {
+    "value": "Drag or use the arrow keys to review earlier runs."
   },
   "routines.kindLabel": {
     "value": "Kind"
@@ -36240,6 +36261,9 @@
       "one": "Every hour",
       "other": "Every {{count}} hours"
     }
+  },
+  "recurrence.s.hourStep": {
+    "value": "{{interval}}, starting at {{time}}"
   },
   "recurrence.s.daily": {
     "value": {

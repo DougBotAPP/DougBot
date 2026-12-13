@@ -13,7 +13,13 @@ import type {
 } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import type { RunStatus } from "@dougbot/client/lib/calendar";
-import { pausedFix, type RoutineFix, runPixels } from "@dougbot/client/lib/routine-view";
+import {
+  foldRoutineSearch,
+  pausedFix,
+  type RoutineFix,
+  routineNeedsAttention,
+  runPixels,
+} from "@dougbot/client/lib/routine-view";
 import { matchesRoutineKind } from "@dougbot/client/lib/routines";
 import type { IconName } from "@/ui";
 import { defaultRule, fromApiRule, onceAt, onceRule, type RecurrenceRule, toApiRule } from "./rule";
@@ -54,10 +60,7 @@ export const ROUTINE_EVENTS: RoutineEvent[] = [
 export const isEventDriven = (r: Pick<Routine, "trigger">) =>
   r.trigger.type !== "schedule" && r.trigger.type !== "once";
 /** An email routine whose mailbox needs reconnecting (or whose watch fails, or that MillionSend refused). */
-export const mailTrouble = (r: Pick<Routine, "trigger">) =>
-  (r.trigger.type === "email" || r.trigger.type === "connector") && r.trigger.status && r.trigger.status !== "active"
-    ? r.trigger.status
-    : null;
+export { routineMailTrouble as mailTrouble } from "@dougbot/client/lib/routine-view";
 /** A run of it is working now (Parar stops it). */
 export const isRunning = (r: Pick<Routine, "state">) => r.state === "running";
 /** A run of it is at work: working, waiting for a person or its computer, or paused near its plan's limit. */
@@ -92,7 +95,7 @@ export { everyMinutes } from "@dougbot/client/lib/cron-words";
 
 // ── The list ────────────────────────────────────────────────────────────────
 
-export const STATUS_FILTERS = ["all", "active", "paused", "event"] as const;
+export const STATUS_FILTERS = ["all", "attention", "active", "paused", "event"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 /** Todas, Rotinas, Tarefas únicas, Concluídas (docs/adr/doug-0153-one-off-scheduled-tasks.md). */
 export const KIND_FILTERS = ["all", "recurring", "once", "done"] as const;
@@ -119,16 +122,20 @@ export function routineSections<T extends Routine>(
   whenOf: (r: T) => string,
 ): RoutineSections<T> {
   const kind = filter.kind ?? "all";
-  const query = filter.query.trim().toLowerCase();
+  const query = foldRoutineSearch(filter.query.trim());
   const shown = list.filter(
     (r) =>
       (!filter.agentId || r.agentId === filter.agentId) &&
-      (!query || `${r.name} ${r.prompt ?? ""} ${whenOf(r)}`.toLowerCase().includes(query)),
+      (!query ||
+        foldRoutineSearch(`${r.name} ${r.prompt ?? ""} ${r.widget?.title ?? ""}`).includes(query) ||
+        (r.trigger.type === "schedule" && r.trigger.cron.includes(query)) ||
+        foldRoutineSearch(whenOf(r)).includes(query)),
   );
   const current =
     kind === "done" ? [] : shown.filter((r) => !isDoneOnce(r) && matchesRoutineKind(r, kind === "all" ? "all" : kind));
   const byStatus = (r: T) =>
     filter.status === "all" ||
+    (filter.status === "attention" && routineNeedsAttention(r)) ||
     (filter.status === "active" && r.active) ||
     (filter.status === "paused" && isPaused(r)) ||
     (filter.status === "event" && isEventDriven(r));
@@ -138,6 +145,7 @@ export function routineSections<T extends Routine>(
     done: kind === "all" || kind === "once" || kind === "done" ? shown.filter(isDoneOnce) : [],
     counts: {
       all: current.length,
+      attention: current.filter(routineNeedsAttention).length,
       active: current.filter((r) => r.active).length,
       paused: current.filter(isPaused).length,
       event: current.filter(isEventDriven).length,
@@ -281,18 +289,6 @@ export const horizonLanes = <T extends Routine>(list: readonly T[]) =>
 export function horizonRange(now: Date): { from: string; to: string } {
   const start = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
   return { from: new Date(start).toISOString(), to: new Date(start + HORIZON_AHEAD + 3_600_000).toISOString() };
-}
-
-/** A routine's coming runs on the horizon, from the calendar; before it answers, its next run alone. */
-export function futureRuns(
-  r: Pick<Routine, "id" | "nextRunAt">,
-  slots: readonly { routineId: string; at: string }[],
-  now: Date,
-  to: Date,
-): string[] {
-  const at = slots.filter((s) => s.routineId === r.id && new Date(s.at) > now && new Date(s.at) <= to).map((s) => s.at);
-  if (at.length === 0 && r.nextRunAt && new Date(r.nextRunAt) <= to) return [r.nextRunAt];
-  return at.sort();
 }
 
 /** Where an instant falls across the horizon, 0 to 1. */

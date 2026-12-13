@@ -13637,10 +13637,17 @@
     "statusLabel": "표시",
     "status": {
       "all": "전체",
+      "attention": "확인 필요",
       "active": "활성",
       "paused": "일시 중지됨",
       "event": "이벤트 기반"
     },
+    "moreRows": "{{count}}개 더 보기",
+    "openHistory": "{{name}} 실행 기록 보기",
+    "attentionShort": "확인 필요",
+    "lastReport": "마지막 답변 보기",
+    "backToLatest": "최근 실행으로 돌아가기",
+    "replayHint": "드래그하거나 방향키를 사용해 이전 실행을 확인하세요.",
     "kindLabel": "종류",
     "kind": {
       "all": "전체",
@@ -14432,6 +14439,7 @@
       "once": "한 번, {{date}}",
       "minutely_other": "{{count}}분마다",
       "hourly_other": "{{count}}시간마다",
+      "hourStep": "{{time}}부터 {{interval}}",
       "daily_other": "{{count}}일마다",
       "businessDays": "월요일부터 금요일까지",
       "weekly_other": "{{count}}주마다",

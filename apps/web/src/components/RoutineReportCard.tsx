@@ -1,7 +1,7 @@
-import { type Routine, useRoutines } from "@dougbot/client";
+import { type Routine, useRoutineById } from "@dougbot/client";
 import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
-import { Button, Icon, type IconName } from "@dougbot/ui";
-import { useState } from "react";
+import { Button, Chip, Icon, type IconName } from "@dougbot/ui";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
@@ -37,12 +37,24 @@ export function RoutineReportCard({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const routines = useRoutines(org.id);
-  const routine = routines.data?.find((r) => r.id === routineId) ?? null;
+  const routine = useRoutineById(org.id, routineId).data ?? null;
   const [open, setOpen] = useState(false);
+  const reportId = useId();
   const title = routine?.name.trim() || name;
+  const details = routine && (
+    <DetailsLink item={{ kind: "routine", id: routineId }} className="rrc__link">
+      {t("channel.routineCard.open")}
+      <Icon name="chevronRight" size={14} />
+    </DetailsLink>
+  );
   const full = text.trim() ? (
-    <button type="button" className="rrc__toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <button
+      type="button"
+      className="rrc__toggle"
+      aria-controls={open ? reportId : undefined}
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
       {open
         ? t("channel.routineCard.hideFull")
         : parts.nothingNew
@@ -51,54 +63,66 @@ export function RoutineReportCard({
       <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
     </button>
   ) : null;
+  const report = open && (
+    <div id={reportId} className="rrc__report">
+      <RoutineReport text={text} />
+    </div>
+  );
 
   if (parts.nothingNew)
     return (
       <div className="rrc rrc--quiet">
         <Head title={title} routine={routine} />
         <p className="rrc__headline">{parts.headline}</p>
-        {full}
-        {open && <RoutineReport text={text} />}
+        {(full || details) && (
+          <div className="rrc__acts">
+            {full}
+            {details}
+          </div>
+        )}
+        {report}
       </div>
     );
 
+  const sections = ROUTINE_REPORT_SECTIONS.filter((key) => parts[key].length > 0);
   return (
     <div className="rrc">
       <Head title={title} routine={routine} />
-      {routine && <Why routine={routine} />}
       {parts.metrics.length > 0 && <Metrics metrics={parts.metrics} />}
       {parts.headline && <p className="rrc__headline">{parts.headline}</p>}
-      <dl className="rrc__parts">
-        {ROUTINE_REPORT_SECTIONS.filter((k) => parts[k].length > 0).map((k) => (
-          <div key={k} className="rrc__part" data-part={k}>
-            <dt>
-              <Icon name={SECTION_MARK[k]} size={14} />
-              {t(`channel.routineCard.${k}`)}
-            </dt>
-            <dd>
-              <ul>
-                {parts[k].map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {sections.length > 0 && (
+        <dl className="rrc__parts">
+          {sections.map((key) => (
+            <div key={key} className="rrc__part" data-part={key}>
+              <dt>
+                <Icon name={SECTION_MARK[key]} size={14} />
+                {t(`channel.routineCard.${key}`)}
+              </dt>
+              <dd>
+                <ul>
+                  {parts[key].map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {parts.blocked && (
         <div className="rrc__blocked ac-iconline" role="note">
           <Icon name="alert" size={16} />
           <span>{parts.blocked}</span>
         </div>
       )}
-      <div className="rrc__acts">
-        {full}
-        <DetailsLink item={{ kind: "routine", id: routineId }} className="rrc__link">
-          {t("channel.routineCard.open")}
-        </DetailsLink>
-        {routine?.canManage && routine.active && <PauseButton routine={routine} />}
-      </div>
-      {open && <RoutineReport text={text} />}
+      {(full || details) && (
+        <div className="rrc__acts">
+          {full}
+          {details}
+          {routine?.canManage && routine.active && <PauseButton routine={routine} />}
+        </div>
+      )}
+      {report}
     </div>
   );
 }
@@ -122,14 +146,19 @@ function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
 
 /** The routine's mark, what it is about and when it runs. */
 function Head({ title, routine }: { title: string; routine: Routine | null }) {
-  const when = useWhen();
+  const { t } = useTranslation();
+  const when = useWhen(routine?.trigger.type === "email");
   return (
     <div className="rrc__head">
-      <Icon name="routines" size={16} className="rrc__mark" />
-      <span className="rrc__title">
+      <span className="rrc__mark">
+        <Icon name="routines" size={18} />
+      </span>
+      <div className="rrc__title">
         <b>{title}</b>
         {routine && <span className="rrc__when">{when(routine)}</span>}
-      </span>
+        {routine?.createdByUserId && <Why routine={routine} />}
+      </div>
+      {routine?.state === "paused" && <Chip icon="pause">{t("routines.paused")}</Chip>}
     </div>
   );
 }
@@ -153,7 +182,13 @@ function PauseButton({ routine }: { routine: Routine }) {
   const { t } = useTranslation();
   const controls = useRoutineControls(routine);
   return (
-    <Button size="sm" variant="ghost" loading={controls.action.isPending} onClick={() => controls.setActive(false)}>
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="pause"
+      loading={controls.action.isPending}
+      onClick={() => controls.setActive(false)}
+    >
       {t("channel.routineCard.pause")}
     </Button>
   );

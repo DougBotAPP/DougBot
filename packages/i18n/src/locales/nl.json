@@ -14277,10 +14277,17 @@
     "statusLabel": "Tonen",
     "status": {
       "all": "Alle",
+      "attention": "Aandacht nodig",
       "active": "Actief",
       "paused": "Gepauzeerd",
       "event": "Bij gebeurtenissen"
     },
+    "moreRows": "Nog {{count}} tonen",
+    "openHistory": "Uitvoeringen van {{name}} bekijken",
+    "attentionShort": "Aandacht nodig",
+    "lastReport": "Laatste antwoord bekijken",
+    "backToLatest": "Terug naar de laatste uitvoering",
+    "replayHint": "Sleep of gebruik de pijltjestoetsen om eerdere uitvoeringen te bekijken.",
     "kindLabel": "Soort",
     "kind": {
       "all": "Alle",
@@ -15086,6 +15093,7 @@
       "minutely_other": "Elke {{count}} minuten",
       "hourly_one": "Elk uur",
       "hourly_other": "Elke {{count}} uur",
+      "hourStep": "{{interval}}, vanaf {{time}}",
       "daily_one": "Elke dag",
       "daily_other": "Elke {{count}} dagen",
       "businessDays": "Maandag tot en met vrijdag",
