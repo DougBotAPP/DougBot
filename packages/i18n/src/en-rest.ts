@@ -5155,6 +5155,22 @@ export const enRest = {
       /** Under the app's name on its connect card in calm chat (docs/adr/doug-0046, addendum 2026-12-04). */
       connector: "Connector",
     },
+    /** The Sign card (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): a white box to draw a signature in. */
+    sign_document: {
+      title: "Sign {{name}}",
+      sign: "Sign",
+      decline: "Don't sign",
+      waitingFor: "Waiting for {{name}} to sign",
+      signed: "Signed",
+      open: "Open",
+      declined: "Not signed: {{name}}",
+      expired: "No longer waiting for a signature on {{name}}",
+      hint: "Draw your signature in the white box.",
+      pad: "Signature box",
+      placeholder: "Sign here",
+      clear: "Clear",
+      send: "Sign and send",
+    },
     invite: {
       title_one: "Invite {{count}} person",
       title_other: "Invite {{count}} people",
@@ -17246,6 +17262,11 @@ export const enRest = {
       badTimeline: "That edit timeline isn't valid.",
       noConversation: "The conversation this work came from was archived.",
     },
+    signature: {
+      badDrawing: "That signature couldn't be read. Draw it again.",
+      fileGone: "That file isn't here anymore.",
+      fileUnreadable: "The signature couldn't be placed on that file.",
+    },
     role: {
       nameRequired: "A role needs a name.",
       nameLong: "At most {{max}} characters.",
@@ -26375,6 +26396,7 @@ export const enRest = {
         creatingChannel: "Created a group",
         offeringConnectAi: "Offered to connect an AI",
         offeringConnectApp: "Offered to connect an app",
+        askingSignature: "Asked for a signature",
         offeringSkill: "Offered to install a skill",
         updatingSkills: "Updated skills",
         creatingSkill: "Created a skill",
@@ -26521,6 +26543,7 @@ export const enRest = {
       creatingChannel: "creating a group",
       offeringConnectAi: "getting an AI ready to connect",
       offeringConnectApp: "getting an app ready to connect",
+      askingSignature: "asking for a signature",
       offeringSkill: "getting a skill ready to install",
       updatingSkills: "updating skills",
       creatingSkill: "creating a skill",
@@ -26827,6 +26850,7 @@ export const enRest = {
       redacted: "[removed: it looked like a sign-in or a key]",
       action_connect_ai: "Connect an AI",
       action_connect_app: "Connect {{name}}",
+      action_sign_document: "Sign {{name}}",
       action_add_mcp: "Add an MCP server",
       action_invite_people: "Invite people",
       action_install_skill: "Install a skill",
