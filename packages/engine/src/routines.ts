@@ -955,21 +955,26 @@ async function views(
   const closed = closedRefusal(await orgStanding(db, orgId)) !== null;
   const ids = rows.map((r) => r.id);
   const since = new Date(now.getTime() - ROUTINE_WEEK_MS);
-  // The last RECENT_RUNS of each routine (one query, ranked per routine).
-  const recentIds = await db.execute(sql`
-    select id from (
-      select ${routineRuns.id} as id,
-        row_number() over (partition by ${routineRuns.routineId} order by ${routineRuns.createdAt} desc) as n
-      from ${routineRuns}
-      where ${inArray(routineRuns.routineId, ids)} and ${NOT_HELD}
-    ) ranked
-    where n <= ${RECENT_RUNS}`);
-  const recentRunIds = rowsOf<{ id: string }>(recentIds).map((r) => r.id);
-  const recentRows = await lookup(recentRunIds, () =>
-    db.select().from(routineRuns).where(inArray(routineRuns.id, recentRunIds)).orderBy(desc(routineRuns.createdAt)),
-  );
+  const selected = db
+    .select({ id: routines.id })
+    .from(routines)
+    .where(and(eq(routines.orgId, orgId), inArray(routines.id, ids)))
+    .as("selected");
+  const latest = db
+    .select()
+    .from(routineRuns)
+    .where(and(eq(routineRuns.orgId, orgId), eq(routineRuns.routineId, selected.id), NOT_HELD))
+    .orderBy(desc(routineRuns.createdAt))
+    .limit(RECENT_RUNS)
+    .as("latest");
+  const result = await db.select().from(selected).innerJoinLateral(latest, sql`true`).orderBy(desc(latest.createdAt));
+  const recentRows = result.map((row) => row.latest);
   const recent = new Map<string, RunRow[]>();
-  for (const r of recentRows) recent.set(r.routineId, [...(recent.get(r.routineId) ?? []), r]);
+  for (const run of recentRows) {
+    const group = recent.get(run.routineId);
+    if (group) group.push(run);
+    else recent.set(run.routineId, [run]);
+  }
   const inWeek = and(eq(routineRuns.orgId, orgId), inArray(routineRuns.routineId, ids), gte(routineRuns.at, since));
   const webhookOf = (r: RoutineRow) => (r.triggerType === "event" ? EVENT_WEBHOOK[r.event as RoutineEvent] : undefined);
   const wantedHooks = [...new Set(rows.flatMap((r) => webhookOf(r) ?? []))];

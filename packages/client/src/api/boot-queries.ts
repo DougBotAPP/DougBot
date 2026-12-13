@@ -348,7 +348,7 @@ export function onQueryEvent(cache: QueryCache, hash: string, types: readonly Qu
 
 // ── Routines query key/options shared with agent cache refresh ───────────────
 export const routinesQuery = (api: ApiClient, orgId: string) =>
-  queryOptions({ queryKey: keys.routines(orgId), queryFn: () => api.routines.list(orgId) });
+  queryOptions({ queryKey: keys.routines(orgId), queryFn: () => api.routines.list(orgId), staleTime: 10_000 });
 
 /** The optional parts of the client (`ApiClient.pins`…): throws when this client lacks one. */
 export function part<

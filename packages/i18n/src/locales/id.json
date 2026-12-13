@@ -13867,10 +13867,17 @@
     "statusLabel": "Tampilkan",
     "status": {
       "all": "Semua",
+      "attention": "Perlu perhatian",
       "active": "Aktif",
       "paused": "Dijeda",
       "event": "Saat ada peristiwa"
     },
+    "moreRows": "Tampilkan {{count}} lagi",
+    "openHistory": "Lihat riwayat eksekusi {{name}}",
+    "attentionShort": "Perlu perhatian",
+    "lastReport": "Lihat balasan terakhir",
+    "backToLatest": "Kembali ke eksekusi terbaru",
+    "replayHint": "Geser atau gunakan tombol panah untuk melihat eksekusi sebelumnya.",
     "kindLabel": "Jenis",
     "kind": {
       "all": "Semua",
@@ -14662,6 +14669,7 @@
       "once": "Sekali, pada {{date}}",
       "minutely_other": "Setiap {{count}} menit",
       "hourly_other": "Setiap {{count}} jam",
+      "hourStep": "{{interval}}, mulai pukul {{time}}",
       "daily_other": "Setiap {{count}} hari",
       "businessDays": "Senin sampai Jumat",
       "weekly_other": "Setiap {{count}} minggu",

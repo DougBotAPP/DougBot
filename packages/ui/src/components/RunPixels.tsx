@@ -118,6 +118,8 @@ export function RunLane({
   const span = to.getTime() - from.getTime() || 1;
   const at = (d: string | Date) => ((new Date(d).getTime() - from.getTime()) / span) * 100;
   const next = running ? undefined : future[0];
+  const dots = [...new Set(future.map(at))];
+  if (!running) dots.shift();
   // Where the bot stands: on its run, never nearer to "now" than its own half and a breath (12 px).
   const left =
     running || next === undefined ? `calc(${at(now)}% + 12px)` : `max(${at(next)}%, calc(${at(now)}% + 12px))`;
@@ -128,11 +130,18 @@ export function RunLane({
           // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
           <RunBar key={i} run={run} style={{ left: `${at(run.at)}%` }} />
         ))}
-        {future.map((d, i) =>
-          d === next ? null : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
-            <i key={`f${i}`} className="ac-run-lane__dot" style={{ left: `${at(d)}%` }} />
-          ),
+        {dots.length > 2 ? (
+          <svg aria-hidden="true" className="ac-run-lane__dots" viewBox="0 0 100 3" preserveAspectRatio="none">
+            <path
+              d={dots.map((position) => `M${position} 1.5h0`).join("")}
+              vectorEffect="non-scaling-stroke"
+              strokeLinecap="round"
+              strokeWidth="3"
+              fill="none"
+            />
+          </svg>
+        ) : (
+          dots.map((position) => <i key={position} className="ac-run-lane__dot" style={{ left: `${position}%` }} />)
         )}
       </span>
       {(running || next !== undefined) && (
