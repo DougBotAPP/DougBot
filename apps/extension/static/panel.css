@@ -74,6 +74,15 @@
     radial-gradient(500px 400px at 100% 55%, rgba(200, 206, 214, 0.1), transparent 70%),
     radial-gradient(500px 300px at 40% 110%, rgba(170, 176, 184, 0.08), transparent 70%);
   --control-h: 40px;
+  --control-sm: 32px;
+  --radius-sm: 10px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --gutter: var(--space-4);
+  --reading-width: 760px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* The app's light glass (vidro.css's `[data-theme="light"]`): ice ground, white glass, the deep lime for small words. */
@@ -126,11 +135,6 @@
   background: rgba(156, 250, 5, 0.16);
   box-shadow: inset 0 0 0 1px rgba(54, 115, 0, 0.25);
 }
-[data-theme="light"] .tool[data-on="1"],
-[data-theme="light"] .tool[data-on="1"]:hover {
-  background: rgba(156, 250, 5, 0.18);
-  box-shadow: inset 0 0 0 1px rgba(54, 115, 0, 0.35);
-}
 [data-theme="light"] .bar[data-tone] .bar__dot {
   box-shadow: 0 0 0 3px rgba(54, 115, 0, 0.16);
 }
@@ -153,6 +157,10 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+.panel #root:has(.conversation) {
+  max-width: var(--reading-width);
+  margin-inline: auto;
 }
 .options #root {
   height: auto;
@@ -249,8 +257,11 @@ button {
     filter 0.15s var(--ease),
     transform 0.15s var(--ease);
 }
-button:active {
+button:enabled:active {
   transform: scale(0.97);
+}
+button:disabled {
+  cursor: default;
 }
 .view > button {
   margin-top: 16px;
@@ -296,6 +307,8 @@ button.small {
 button:focus-visible,
 input:focus-visible,
 a:focus-visible,
+.msg pre:focus-visible,
+.msg .md-table:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
@@ -303,16 +316,15 @@ select:focus-visible {
 
 /* ── The head: the agent as the app's header pill, the app beside it ── */
 .head {
-  container-type: inline-size;
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 12px 0 16px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--gutter);
   flex: none;
+  border-bottom: 1px solid var(--vd-hair);
 }
-/* The app's conversation head: the face, then the name (Manrope 800) over the AI it thinks with, no pills. */
 .head__face {
   position: relative;
   display: inline-flex;
@@ -324,8 +336,8 @@ select:focus-visible {
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 10px;
-  height: 10px;
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: 50%;
   background: var(--vd-accent);
   box-shadow: 0 0 0 2px var(--vd-ground);
@@ -335,34 +347,40 @@ select:focus-visible {
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
+  flex: 1;
 }
 .who-pick {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-3);
   min-width: 0;
   max-width: 100%;
-  height: 20px;
+  height: auto;
+  flex: 1 1 auto;
   padding: 0;
   border: 0;
   background: none;
   color: var(--vd-ink);
-  font: 800 15px / 20px var(--db-f-titulo);
-  letter-spacing: -0.02em;
+  text-align: left;
   cursor: pointer;
 }
-.who-pick__name {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.who-pick__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  font: 800 16px / 20px var(--db-f-titulo);
+  letter-spacing: -0.02em;
 }
-.who-pick > .icon {
+.who-pick__name {
+  overflow-wrap: anywhere;
+}
+.who-pick .icon {
   flex: none;
   color: var(--vd-ink-3);
 }
-.who-pick:hover > .icon,
-.who-pick[aria-expanded="true"] > .icon {
+.who-pick:hover .icon,
+.who-pick[aria-expanded="true"] .icon {
   color: var(--vd-ink);
 }
 .who-pick:focus-visible,
@@ -414,25 +432,21 @@ select:focus-visible {
   font-size: 24px;
 }
 .head__ws {
-  max-width: 100%;
   font: 500 12px / 16px var(--db-f-texto);
   color: var(--vd-ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 /* The agent's AI as a pill in the head: the maker's mark, the model, its effort quieter; the picker on a click. */
 .model-pick {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   flex: 0 1 auto;
-  height: 32px;
-  margin-left: auto;
-  padding: 0 10px;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
@@ -464,36 +478,6 @@ select:focus-visible {
   flex: none;
   color: var(--vd-ink-3);
 }
-.model-pick + .head__acts {
-  margin-left: 0;
-}
-.head__who {
-  flex: 0 4 auto;
-  min-width: 64px;
-}
-/* The name keeps its room first: the AI pill gives way before it (its model's words, then its effort). */
-.model-pick {
-  flex: 0 1 auto;
-  min-width: 52px;
-}
-.head__acts {
-  flex: none;
-}
-/* A narrow panel: the pill's chevron goes first, then its second word (the title keeps it), never the model. */
-@container (max-width: 440px) {
-  .head {
-    gap: 8px;
-    padding-left: 12px;
-  }
-  .model-pick > .icon--down {
-    display: none;
-  }
-}
-@container (max-width: 420px) {
-  .model-pick__effort {
-    display: none;
-  }
-}
 .logo {
   flex: none;
   width: 14px;
@@ -501,12 +485,35 @@ select:focus-visible {
 }
 /* The head's actions, right: Nova sessão, Sessões anteriores, the app. Glyph boxes 8 apart (ui-polish rule 8). */
 .head__acts {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  flex: none;
+  gap: var(--space-2);
+  max-width: 65%;
   margin-left: auto;
+}
+@media (max-width: 500px) {
+  .head .model-pick,
+  .head .model-pick:not(:disabled):hover,
+  .head .model-pick[aria-expanded="true"] {
+    justify-content: center;
+    width: var(--control-sm);
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .model-pick > .icon--down,
+  .model-pick__model,
+  .model-pick__effort {
+    display: none;
+  }
+  .model-pick > .logo {
+    width: 18px;
+    height: 18px;
+  }
+  .model-pick:hover > .logo,
+  .model-pick[aria-expanded="true"] > .logo {
+    color: var(--vd-ink);
+  }
 }
 .head__btn,
 .head__open {
@@ -517,9 +524,9 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--vd-ink-2);
   text-decoration: none;
@@ -548,19 +555,55 @@ select:focus-visible {
 }
 
 /* ── The conversation ── */
-.chat {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.conversation {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 8px 16px 16px;
+  flex: 1;
+  min-height: 0;
+}
+.chat {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) var(--gutter);
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
+.chat > * {
+  flex: none;
+  min-width: 0;
+}
+.chat:has(+ .latest[hidden]) {
+  overflow-anchor: none;
+}
+.chat > * + * {
+  margin-top: var(--space-4);
+}
 .chat:hover {
   scrollbar-color: var(--vd-hair-2) transparent;
+}
+.latest {
+  flex: none;
+  align-self: center;
+  margin-block: var(--space-2);
+  padding: 0 var(--space-3);
+  background: var(--vd-pill);
+  color: var(--vd-ink-2);
+  border-radius: var(--radius-sm);
+  height: var(--control-sm);
+  font: 500 12px / 16px var(--db-f-texto);
+}
+.latest:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.latest:hover {
+  background: var(--vd-pill-hover);
+  color: var(--vd-ink);
 }
 /* The first look, as a chat app's: the agent, one question, the usual work as chips. */
 .empty {
@@ -575,30 +618,32 @@ select:focus-visible {
   box-shadow: 0 14px 36px -12px rgba(156, 250, 5, 0.55);
 }
 .empty__title {
-  margin: 20px 0 8px;
+  margin: var(--space-4) 0 var(--space-2);
   font: 800 22px / 28px var(--db-f-titulo);
   letter-spacing: -0.02em;
 }
 .empty__lead {
   max-width: 280px;
-  margin: 0 0 24px;
-  color: var(--vd-ink-3);
+  margin: 0 0 var(--space-6);
+  color: var(--vd-ink-2);
   font-size: 13px;
   line-height: 19px;
 }
 .suggests {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+  display: grid;
+  width: min(100%, 480px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+  gap: var(--space-2);
 }
 .suggest {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 14px 0 12px;
-  border-radius: 10px;
+  gap: var(--space-2);
+  height: auto;
+  min-height: var(--control-h);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--space-3);
+  text-align: left;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
@@ -612,73 +657,54 @@ select:focus-visible {
   color: var(--vd-ink-2);
 }
 .msg {
-  max-width: 85%;
   font-size: 14px;
-  line-height: 21px;
+  line-height: 22px;
   overflow-wrap: anywhere;
   animation: db-rise 0.24s var(--ease);
 }
 /* The person's own words: the app's graphite bubble on the right. */
 .msg--me {
   align-self: flex-end;
-  padding: 10px 14px;
-  border-radius: 14px 14px 4px 14px;
+  max-width: 85%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--space-4) var(--space-4) var(--space-1) var(--space-4);
   background: var(--vd-mine);
-  box-shadow: var(--vd-pill-shadow);
   color: var(--vd-on-mine);
+}
+.msg--me + .msg--me {
+  margin-top: var(--space-1);
+}
+.msg__text {
+  display: block;
   white-space: pre-wrap;
 }
-/* The agent's, as the app draws it: the face in its own column with its presence dot, the words in a bordered card. */
-.msg--agent {
-  align-self: stretch;
-  max-width: 100%;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: start;
-}
-.msg--more {
-  margin-top: -8px;
-}
-.msg__face {
-  position: relative;
-  width: 32px;
-  height: 32px;
-}
-.msg__dot {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--vd-accent);
-  box-shadow: 0 0 0 2px var(--vd-ground);
-}
-.msg__card {
-  justify-self: start;
-  max-width: 100%;
-  min-width: 0;
-  padding: 10px 14px 12px;
-  border-radius: 16px;
-  background: var(--vd-bubble);
-  box-shadow: var(--vd-bubble-edge);
+.chat > .msg--more,
+.trail + .msg--agent,
+.msg--agent + .trail {
+  margin-top: var(--space-3);
 }
 .msg__head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 8px;
-  margin-bottom: 2px;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.msg__head .face {
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: 30%;
+  font-size: 12px;
 }
 .msg__name {
-  font: 800 14px / 20px var(--db-f-titulo);
+  font: 700 14px / 20px var(--db-f-titulo);
   color: var(--vd-ink);
 }
-.msg__meta {
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--vd-ink-2);
+.msg__time {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vd-ink-3);
+  font-variant-numeric: tabular-nums;
 }
 .msg__body > :last-child {
   margin-bottom: 0;
@@ -688,13 +714,12 @@ select:focus-visible {
 }
 .msg--failed {
   box-shadow: inset 0 0 0 1px var(--db-erro);
-  cursor: pointer;
 }
 .msg p,
 .msg ul,
 .msg ol,
 .msg pre {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-3);
 }
 .msg > :last-child {
   margin-bottom: 0;
@@ -720,7 +745,7 @@ select:focus-visible {
   padding: 1px 5px;
 }
 .msg pre {
-  padding: 10px 14px;
+  padding: var(--space-3);
   border-radius: 12px;
   box-shadow: var(--vd-pill-shadow);
   overflow-x: auto;
@@ -731,7 +756,7 @@ select:focus-visible {
   background: none;
 }
 .msg .md-table {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-3);
   overflow-x: auto;
   border-radius: 12px;
   box-shadow: var(--vd-pill-shadow);
@@ -756,18 +781,95 @@ select:focus-visible {
   font-weight: 600;
   background: var(--vd-pill);
 }
-.msg a {
+.msg a:not(.file-link) {
   color: var(--vd-ink);
   font-weight: 600;
   text-decoration: underline;
   text-decoration-color: var(--vd-ink-3);
   text-underline-offset: 3px;
 }
+.files,
+.picked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.msg__text + .files {
+  margin-top: var(--space-2);
+}
+.file-link,
+.picked-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  font: 500 13px / 18px var(--db-f-texto);
+  text-decoration: none;
+}
+.msg--agent .files {
+  width: fit-content;
+  max-width: 100%;
+}
+.file-link:hover {
+  background: var(--vd-pill-hover);
+}
+.file-thumb {
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: calc(var(--radius-sm) - var(--space-1));
+  object-fit: cover;
+}
+.file-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+.file-link .icon,
+.picked-file .icon--file,
+.file-size {
+  flex: none;
+  color: var(--vd-ink-2);
+}
+.file-link:hover .icon--download {
+  color: var(--vd-accent);
+}
+.file-tray:not(:has(.picked-file, .picked-note:not(:empty))),
+.picked-note:empty {
+  display: none;
+}
+.picked {
+  overflow-y: auto;
+  max-height: min(24vh, 160px);
+  scrollbar-width: thin;
+}
+.picked-file {
+  flex: none;
+  padding-right: var(--space-1);
+}
+.picked-remove:focus-visible {
+  outline-offset: -2px;
+}
+.file-size,
+.picked-note {
+  font-size: 12px;
+  line-height: 16px;
+}
+.picked-note {
+  padding: var(--space-1) var(--space-2) 0;
+  color: var(--vd-ink-2);
+  overflow-wrap: anywhere;
+  max-height: 4lh;
+  overflow-y: auto;
+}
 /* The run's steps: a glass bubble while it works, one quiet line when it ends ("✓ Feito · 2 passos ›"). */
 .trail {
   align-self: stretch;
-  margin-left: 40px;
-  padding: 4px;
+  padding: var(--space-1);
   border-radius: 16px;
   background: var(--vd-bubble);
   box-shadow: var(--vd-bubble-edge);
@@ -781,8 +883,9 @@ select:focus-visible {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 32px;
-  padding: 6px 8px;
+  height: auto;
+  min-height: var(--control-sm);
+  padding: var(--space-2);
   border-radius: 12px;
   background: transparent;
   color: var(--vd-ink);
@@ -918,9 +1021,9 @@ select:focus-visible {
 .composer {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   flex: none;
-  padding: 0 12px 12px;
+  padding: 0 var(--space-3) var(--space-3);
 }
 /* What an agent does or asks in this browser: a glass card over the composer, the dot on the words' first line and the
  * buttons under the words, from their edge. */
@@ -963,6 +1066,7 @@ select:focus-visible {
 }
 .bar__text {
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--vd-ink);
   font-weight: 500;
 }
@@ -1056,25 +1160,27 @@ button.icon-btn:hover {
 .box {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border: 1.5px solid transparent;
-  border-radius: 16px;
-  background:
-    var(--vd-glass) padding-box,
-    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
-    var(--vd-rim) border-box;
-  box-shadow: var(--vd-shadow);
-}
-.box:focus-within {
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: calc(var(--radius-sm) + var(--space-2));
+  background: var(--vd-glass), var(--db-palco-2);
   box-shadow:
-    var(--vd-shadow),
-    0 0 0 3px rgba(197, 255, 82, 0.14);
+    inset 0 0 0 1px var(--vd-hair-2),
+    var(--db-sombra);
+}
+.box:has(.input:focus) {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--vd-accent) 50%, transparent),
+    var(--db-sombra);
+}
+.composer--drop .box {
+  outline: 2px dashed var(--vd-accent);
+  outline-offset: var(--space-1);
 }
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .row__gap {
   flex: 1;
@@ -1083,15 +1189,18 @@ button.icon-btn:hover {
 .input-wrap {
   position: relative;
 }
+.input,
+.input-mirror {
+  padding: var(--space-1) var(--space-2);
+  font: 15px / 24px var(--db-f-texto);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
 .input-mirror {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  padding: 6px 6px 0;
-  font: 15px / 22px var(--db-f-texto);
   color: transparent;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
   pointer-events: none;
 }
 .input-mention {
@@ -1101,66 +1210,74 @@ button.icon-btn:hover {
   color: transparent;
 }
 .input {
+  display: block;
   position: relative;
   scrollbar-width: none;
   width: 100%;
-  min-height: 40px;
-  max-height: 160px;
-  padding: 6px 6px 0;
+  min-height: var(--control-sm);
+  max-height: min(25vh, 160px);
   border: 0;
   background: transparent;
   color: var(--vd-ink);
-  font: 15px / 22px var(--db-f-texto);
   resize: none;
   outline: none;
 }
 .input::placeholder {
-  color: var(--vd-ink-3);
+  color: var(--vd-ink-2);
 }
 .input:focus-visible {
   outline: none;
 }
-/* Marcar: a small tool, 28 high, its words at 12. */
-.tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px 0 8px;
-  flex: none;
-  border-radius: 8px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
-  color: var(--vd-ink-2);
-  font: 500 12px / 16px var(--db-f-texto);
-}
-.tool:hover {
-  background: var(--vd-pill-hover);
-  color: var(--vd-ink);
-}
-.tool[data-on="1"],
-.tool[data-on="1"]:hover {
-  background: rgba(197, 255, 82, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(197, 255, 82, 0.35);
-  color: var(--vd-accent);
-}
-/* Send: the app's round green button. */
-.send {
+.row button,
+.picked-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   padding: 0;
   flex: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--vd-ink-2);
+}
+.row .tool {
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  width: auto;
+  font: 500 13px / 18px var(--db-f-texto);
+}
+@media (max-width: 360px) {
+  .row .tool {
+    padding: 0 var(--space-1);
+    font-size: 12px;
+  }
+}
+.row button:not(.send):enabled:hover,
+.picked-remove:hover {
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+}
+.row .tool[aria-pressed="true"],
+.row .tool[aria-pressed="true"]:enabled:hover {
+  background: color-mix(in srgb, var(--vd-accent) 12%, transparent);
+  color: var(--vd-accent);
+}
+.row .send:enabled {
   background: var(--vd-green);
   color: var(--vd-on-green);
   box-shadow: var(--vd-green-shadow);
 }
-.send:hover {
+.send:enabled:hover {
   filter: brightness(1.06);
 }
-.send[data-stop="1"] {
+.row button:disabled {
+  color: var(--vd-ink-3);
+}
+.row .send:disabled {
+  background: var(--vd-hair);
+}
+.row .send[data-stop="1"] {
   background: var(--vd-ink);
   color: var(--vd-ground);
   box-shadow: none;
@@ -1172,24 +1289,7 @@ button.icon-btn:hover {
   max-width: 420px;
   margin: auto;
 }
-/* The microphone beside send, a quiet round button. */
-.mic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  flex: none;
-  background: transparent;
-  color: var(--vd-ink-2);
-}
-.mic:hover {
-  background: var(--vd-pill);
-  color: var(--vd-ink);
-}
-.mic[hidden],
-.tool[hidden],
+.row button[hidden],
 .input[hidden],
 .rec[hidden] {
   display: none;
@@ -1198,26 +1298,10 @@ button.icon-btn:hover {
 .rec {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   flex: 1;
   min-width: 0;
-  height: 36px;
-}
-.rec__cancel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  flex: none;
-  border-radius: 8px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
-  color: var(--vd-ink-2);
-}
-.rec__cancel:hover {
-  color: var(--vd-ink);
+  height: var(--control-sm);
 }
 .rec__dot {
   width: 8px;
@@ -1250,31 +1334,38 @@ button.icon-btn:hover {
   font: 500 12px / 16px var(--db-f-codigo);
   font-variant-numeric: tabular-nums;
 }
-.box--rec .row__gap {
+.box--rec .row__gap,
+.box--rec .input-wrap,
+.box--rec .file-tray {
   display: none;
 }
-.box--rec .row {
-  min-height: 36px;
-}
 /* A voice message: the microphone before its words (or its length while its words are on the way). */
-.msg--voice {
+.msg--voice .msg__text {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  white-space: normal;
+  gap: var(--space-2);
 }
-.msg--voice > .icon {
+.msg--voice .icon--mic {
   margin-top: calc(0.5lh - 7px);
   color: var(--vd-ink-3);
 }
-.msg--voice.msg--failed {
-  flex-wrap: wrap;
-}
 .msg__why {
-  flex-basis: 100%;
-  color: var(--db-erro);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-1);
+  color: color-mix(in srgb, var(--db-erro) 72%, var(--vd-ink));
   font-size: 12px;
   line-height: 16px;
+}
+.msg__retry {
+  padding: 0;
+  height: var(--control-sm);
+  color: var(--vd-ink);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @keyframes db-spin {
@@ -1294,6 +1385,11 @@ button.icon-btn:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  button,
+  .trail__chev,
+  .rec__wave > i {
+    transition: none;
+  }
   .empty,
   .msg,
   .trail,
@@ -1310,7 +1406,7 @@ button.icon-btn:hover {
 /* The head's menus (agents, AI, sessions): glass, 4 around the rows and 2 between (ui-polish rules 12 and 39). */
 .menu {
   position: absolute;
-  top: 48px;
+  top: calc(100% - var(--space-1));
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -1333,7 +1429,10 @@ button.icon-btn:hover {
   scrollbar-width: thin;
 }
 .menu--right {
-  right: 12px;
+  right: var(--space-3);
+}
+.menu--left {
+  left: var(--space-3);
 }
 @keyframes menu-in {
   from {
@@ -1344,10 +1443,11 @@ button.icon-btn:hover {
 .menu__row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   flex: none;
-  min-height: 32px;
-  padding: 4px 8px;
+  height: auto;
+  min-height: var(--control-sm);
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: 12px;
   background: none;
@@ -1610,9 +1710,8 @@ button.icon-btn:hover {
   margin-left: auto;
   color: var(--vd-ink-3);
 }
-/* The Doug's mark beside "Doug Automático": its app icon, square in the logo's box. */
 .logo--doug {
-  border-radius: 4px;
+  color: var(--vd-accent);
 }
 /* The "@" list: over the composer, in its flow, as wide as it. */
 /* The @ list: every agent, one line each, about five in sight and the rest a scroll away. */
@@ -1744,16 +1843,14 @@ button.icon-btn:hover {
 
 /* A new session's draft while this tab's agent works: where sending takes it, and the way back (doug-0079). The
    session under way stays drawn underneath, hidden. */
-.chat[hidden] {
+.chat[hidden],
+.chat[hidden] ~ .latest {
   display: none;
-}
-.draft__note {
-  margin-top: 16px;
 }
 .draft__back {
   align-self: center;
-  height: auto;
-  margin-top: 8px;
+  height: var(--control-sm);
+  margin-top: var(--space-4);
   padding: 0;
   background: none;
   color: var(--vd-ink);

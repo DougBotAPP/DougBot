@@ -90,6 +90,7 @@ export function renderMarkdown(source: string): DocumentFragment {
       const code: string[] = [];
       for (i++; i < lines.length && !(lines[i] ?? "").trim().startsWith("```"); i++) code.push(lines[i] ?? "");
       const pre = document.createElement("pre");
+      pre.tabIndex = 0;
       pre.textContent = code.join("\n");
       out.append(pre);
       continue;
@@ -117,6 +118,7 @@ export function renderMarkdown(source: string): DocumentFragment {
       i--;
       const wrap = document.createElement("div");
       wrap.className = "md-table";
+      wrap.tabIndex = 0;
       wrap.append(table);
       out.append(wrap);
       continue;
