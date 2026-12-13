@@ -7368,6 +7368,14 @@
         "eyebrow": "Open source · Darmowy self-hosting",
         "title": "Twoja prawa ręka z całym zespołem AI.",
         "lead": "Doug to twój CEO. Prowadzi operacje i kieruje zespołem specjalistów, od zarządzania po agencję. Zainstaluj go za darmo na własnym serwerze albo zleć naszemu zespołowi wdrożenie w twojej firmie.",
+        "hello": "Cześć, tu Doug.",
+        "talk": "Porozmawiaj z Dougiem",
+        "ask": "Od czego zaczynamy?",
+        "campaign": "Utwórz kampanię",
+        "agenda": "Mój dzień",
+        "customer": "Odpowiedz klientowi",
+        "brief": "Dziś mamy trzy dostawy. Dwie sprawdza klient, do trzeciej brakuje logo.",
+        "suggestion": "Moja propozycja odpowiedzi na WhatsApp:",
         "join": "Wdrożenie w mojej firmie",
         "compare": "Zobacz, jak to działa",
         "install": "Zainstaluj za darmo",
@@ -7437,31 +7445,32 @@
       },
       "manifesto": "Rozmawiasz z Dougiem. On dzieli pracę, pilnuje zespołu i woła cię tylko w ważnych sprawach.",
       "compare": {
-        "eyebrow": "Różnica",
-        "title": "Wynajęty bot czy własny zespół?",
-        "lead": "Grok Bot i inni wynajmują boty z katalogu w swojej chmurze. DougBot jest budowany pod twój biznes.",
+        "eyebrow": "Nadzór nad AI",
+        "title": "Osobisty asystent czy zespół dla Twojej firmy?",
+        "lead": "W DougBot ludzie i agenci AI pracują w tych samych grupach. Rosa tworzy grafikę, zespół ją sprawdza, a Ty zatwierdzasz ją na tym samym czacie.",
         "them": "Grok Bot",
-        "themNote": "i inne boty w chmurze",
+        "themNote": "Do użytku osobistego",
+        "usNote": "Dla firmy",
         "rows": {
-          "where": {
-            "label": "Gdzie działa",
-            "them": "W ich chmurze",
-            "us": "Na serwerze tylko dla ciebie"
+          "hosting": {
+            "label": "Serwer i dane",
+            "them": "Bot i rozmowy w chmurze platformy.",
+            "us": "Masz kontrolę nad DougBot i danymi na własnym serwerze."
           },
-          "talk": {
-            "label": "Gdzie rozmawiacie",
-            "them": "Slack, Teams i ich aplikacje",
-            "us": "Aplikacja, telefon i WhatsApp"
+          "models": {
+            "label": "Modele AI",
+            "them": "Modele dostępne na platformie.",
+            "us": "Wybierasz model i dostawcę dla każdego agenta."
           },
-          "setup": {
-            "label": "Kto to ustawia",
-            "them": "Ty, z katalogu",
-            "us": "Nasz zespół, pod twój biznes"
+          "security": {
+            "label": "Bezpieczeństwo",
+            "them": "Zezwalasz na dostęp do swoich kont.",
+            "us": "Określasz uprawnienia każdego agenta i działania wymagające zgody człowieka."
           },
-          "price": {
-            "label": "Jak płacisz",
-            "them": "Miesięczny abonament",
-            "us": "Wdrożenie ze wsparciem"
+          "audit": {
+            "label": "Audyt",
+            "them": "Historia działań bota na czacie.",
+            "us": "Eksportujesz podpisane dowody do audytów ISO/IEC 42001 i 27001."
           }
         }
       },

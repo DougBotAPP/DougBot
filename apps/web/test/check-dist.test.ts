@@ -140,6 +140,7 @@ describe("build and runtime boot integrity contracts", () => {
     const hcLine = /HEALTHCHECK[^\n]*\n\s*CMD\s+([^\n]+)/.exec(dockerfile)?.[1] ?? "";
     expect(hcLine).toContain("/api/health");
     expect(hcLine).toContain("fetch(b+'/')");
+    expect(hcLine).toContain("fetch(b+'/index.html')");
     expect(hcLine).toContain("module");
     expect(hcLine).toContain("stylesheet");
     expect(hcLine).toContain("fetch(b+sm[1])");

@@ -7089,6 +7089,14 @@
         "eyebrow": "Open source · Auto-hébergement gratuit",
         "title": "Votre bras droit, avec toute une équipe d'IA.",
         "lead": "Doug est votre CEO. Il pilote l'opérationnel et dirige une équipe de spécialistes, de la gestion à l'agence. Installez-le gratuitement sur votre propre serveur, ou confiez son déploiement dans votre entreprise à notre équipe.",
+        "hello": "Bonjour, moi c’est Doug.",
+        "talk": "Parler à Doug",
+        "ask": "Par quoi commence-t-on ?",
+        "campaign": "Créer une campagne",
+        "agenda": "Voir ma journée",
+        "customer": "Répondre à un client",
+        "brief": "Trois livraisons aujourd’hui. Le client en vérifie deux et il manque le logo pour la troisième.",
+        "suggestion": "Ma suggestion pour WhatsApp :",
         "join": "Le déployer dans mon entreprise",
         "compare": "Voir comment ça marche",
         "install": "Installer gratuitement",
@@ -7158,31 +7166,32 @@
       },
       "manifesto": "Vous parlez à Doug. Il répartit le travail, fait avancer l'équipe et ne vous appelle que pour l'essentiel.",
       "compare": {
-        "eyebrow": "La différence",
-        "title": "Un bot en location ou une équipe à vous ?",
-        "lead": "Grok Bot et les autres louent des bots de catalogue dans leur cloud. DougBot est monté pour votre entreprise.",
+        "eyebrow": "Gouvernance de l’IA",
+        "title": "Un assistant personnel ou une équipe pour votre entreprise ?",
+        "lead": "Dans DougBot, les membres de votre équipe et les agents IA travaillent dans les mêmes groupes. Rosa crée le visuel, votre équipe le vérifie et vous le validez sur place.",
         "them": "Grok Bot",
-        "themNote": "et autres bots dans le cloud",
+        "themNote": "Usage personnel",
+        "usNote": "En entreprise",
         "rows": {
-          "where": {
-            "label": "Où il tourne",
-            "them": "Dans leur cloud",
-            "us": "Sur un serveur rien qu'à vous"
+          "hosting": {
+            "label": "Serveur et données",
+            "them": "Le bot et vos échanges sont hébergés dans le cloud de la plateforme.",
+            "us": "Vous gardez le contrôle de DougBot et de vos données sur votre propre serveur."
           },
-          "talk": {
-            "label": "Où vous échangez",
-            "them": "Slack, Teams et leurs apps",
-            "us": "App, mobile et WhatsApp"
+          "models": {
+            "label": "Modèles d’IA",
+            "them": "Les modèles proposés par la plateforme.",
+            "us": "Vous choisissez le modèle et le fournisseur de chaque agent."
           },
-          "setup": {
-            "label": "Qui le met en place",
-            "them": "Vous, depuis un catalogue",
-            "us": "Notre équipe, pour votre entreprise"
+          "security": {
+            "label": "Sécurité",
+            "them": "Vous autorisez l’accès à vos comptes.",
+            "us": "Vous fixez les accès de chaque agent et les actions à faire valider par une personne."
           },
-          "price": {
-            "label": "Comment vous payez",
-            "them": "Un abonnement mensuel",
-            "us": "Une mise en place avec support"
+          "audit": {
+            "label": "Audit",
+            "them": "L’historique des actions du bot dans la conversation.",
+            "us": "Vous exportez des preuves signées pour les audits ISO/IEC 42001 et 27001."
           }
         }
       },

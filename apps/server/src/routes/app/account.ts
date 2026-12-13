@@ -92,6 +92,7 @@ import {
   confirmsOnThisMac,
   deletionProof,
   deviceAccountsOf,
+  firstRun,
   mintPhoneSignIn,
   replacePassword,
   sessionOf,
@@ -573,8 +574,6 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const users = await countUsers(db);
-      // The first account of an installation that waits for its owner's link or key is made there, not here.
-      const ownerWaits = users === 0 && signupPolicy(config).ownerByLink;
       const reportsTo = (dsn: string | undefined) =>
         dsn ? { dsn, environment: config.SENTRY_ENVIRONMENT, release: releaseOf(config) } : null;
       return c.json(
@@ -588,7 +587,7 @@ export function accountRoutes(deps: AppDeps) {
           // The installation's code is for the people who use it, not for whoever opens the sign-in page.
           clientCode: null,
           signupOpen: await signupOpen(db, config, users),
-          firstRun: users === 0 && !ownerWaits,
+          firstRun: await firstRun(db, config, users),
           ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
           passwordReset: deps.adapters.email.delivers === true,
           composeService: config.DOUG_COMPOSE_SERVICE ?? null,

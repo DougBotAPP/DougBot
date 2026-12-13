@@ -16810,6 +16810,30 @@
   "companies.landing.hero.lead": {
     "value": "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. Install it free on your own server, or have our team implement it in your company."
   },
+  "companies.landing.hero.hello": {
+    "value": "Hi, I’m Doug."
+  },
+  "companies.landing.hero.talk": {
+    "value": "Talk to Doug"
+  },
+  "companies.landing.hero.ask": {
+    "value": "What should we do first?"
+  },
+  "companies.landing.hero.campaign": {
+    "value": "Plan a campaign"
+  },
+  "companies.landing.hero.agenda": {
+    "value": "Check my day"
+  },
+  "companies.landing.hero.customer": {
+    "value": "Reply to a customer"
+  },
+  "companies.landing.hero.brief": {
+    "value": "Here’s your day: three deliveries, two client reviews and one project waiting for a logo."
+  },
+  "companies.landing.hero.suggestion": {
+    "value": "Here’s a reply for WhatsApp:"
+  },
   "companies.landing.hero.join": {
     "value": "Implement it in my company"
   },
@@ -16946,55 +16970,58 @@
     "value": "You talk to Doug. He splits the work, keeps the team on track and only calls you for what matters."
   },
   "companies.landing.compare.eyebrow": {
-    "value": "The difference"
+    "value": "AI governance"
   },
   "companies.landing.compare.title": {
-    "value": "A rented bot, or a team of your own?"
+    "value": "A personal assistant or a team for your business?"
   },
   "companies.landing.compare.lead": {
-    "value": "Grok Bot and others rent catalog bots in their cloud. DougBot is set up for your business."
+    "value": "In DougBot, people and AI agents work in the same groups. Rosa creates the artwork, your team reviews it and you approve it right there."
   },
   "companies.landing.compare.them": {
     "value": "Grok Bot"
   },
   "companies.landing.compare.themNote": {
-    "value": "and other cloud bots"
+    "value": "Personal use"
   },
-  "companies.landing.compare.rows.where.label": {
-    "value": "Where it runs"
+  "companies.landing.compare.usNote": {
+    "value": "Business use"
   },
-  "companies.landing.compare.rows.where.them": {
-    "value": "In their cloud"
+  "companies.landing.compare.rows.hosting.label": {
+    "value": "Hosting and data"
   },
-  "companies.landing.compare.rows.where.us": {
-    "value": "On a server that is yours alone"
+  "companies.landing.compare.rows.hosting.them": {
+    "value": "Your bot and chats live in the platform’s cloud."
   },
-  "companies.landing.compare.rows.talk.label": {
-    "value": "Where you talk"
+  "companies.landing.compare.rows.hosting.us": {
+    "value": "You control DougBot and your data on your own server."
   },
-  "companies.landing.compare.rows.talk.them": {
-    "value": "Slack, Teams and their apps"
+  "companies.landing.compare.rows.models.label": {
+    "value": "AI models"
   },
-  "companies.landing.compare.rows.talk.us": {
-    "value": "App, phone and WhatsApp"
+  "companies.landing.compare.rows.models.them": {
+    "value": "Models offered by the platform."
   },
-  "companies.landing.compare.rows.setup.label": {
-    "value": "Who sets it up"
+  "companies.landing.compare.rows.models.us": {
+    "value": "You choose the model and provider for each agent."
   },
-  "companies.landing.compare.rows.setup.them": {
-    "value": "You, from a catalog"
+  "companies.landing.compare.rows.security.label": {
+    "value": "Security"
   },
-  "companies.landing.compare.rows.setup.us": {
-    "value": "Our team, for your business"
+  "companies.landing.compare.rows.security.them": {
+    "value": "You authorize access to your accounts."
   },
-  "companies.landing.compare.rows.price.label": {
-    "value": "How you pay"
+  "companies.landing.compare.rows.security.us": {
+    "value": "You decide what each agent can access and which actions need human approval."
   },
-  "companies.landing.compare.rows.price.them": {
-    "value": "A monthly plan"
+  "companies.landing.compare.rows.audit.label": {
+    "value": "Auditing"
   },
-  "companies.landing.compare.rows.price.us": {
-    "value": "A setup with support"
+  "companies.landing.compare.rows.audit.them": {
+    "value": "A history of the bot’s actions in the chat."
+  },
+  "companies.landing.compare.rows.audit.us": {
+    "value": "You export signed evidence for ISO/IEC 42001 and 27001 audits."
   },
   "companies.landing.pillars.ops.title": {
     "value": "Doug runs the operation"

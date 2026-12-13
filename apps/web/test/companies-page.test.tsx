@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -6,6 +6,7 @@ setupDom();
 import { isStrictEmail } from "@dougbot/client/lib/text";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createFakeApi, seedState } from "./fake-api";
+import { installTurnstile, removeTurnstile } from "./fake-turnstile";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -44,6 +45,142 @@ async function typeEmail(email: string): Promise<void> {
 const join = () => screen().getByRole("button", { name: "Quero a implementação" }) as HTMLButtonElement;
 
 describe("the landing and its waiting list", () => {
+  test("a slow connection selects the compact cast without disabling the conversation", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "connection");
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { effectiveType: "3g" } });
+    try {
+      await renderApp("/empresas", {
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+      });
+      const page = document.querySelector<HTMLElement>(".lp");
+      expect(page?.style.getPropertyValue("--lp-sheet")).toBe("var(--lp-compact)");
+      expect(page?.classList.contains("lp-motion")).toBe(false);
+      fireEvent.click(screen().getByRole("button", { name: /Falar com o Doug/ }));
+      fireEvent.click(screen().getByRole("button", { name: "Ver meu dia" }));
+      expect(document.querySelector(".lp-stage.lp-happy")).not.toBeNull();
+    } finally {
+      if (original) Object.defineProperty(navigator, "connection", original);
+      else Reflect.deleteProperty(navigator, "connection");
+    }
+  });
+
+  test("the original headline leads to a crew with one selected specialist and biography", async () => {
+    await renderApp("/empresas", {
+      api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+    });
+    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe(
+      "Seu braço direito, com um time de IA inteiro.",
+    );
+    const orbit = document.querySelectorAll<HTMLAnchorElement>("[data-pick]");
+    expect(orbit).toHaveLength(6);
+    for (const link of orbit) {
+      expect(link.getAttribute("href")).toBe("#time");
+      fireEvent.click(link);
+      expect(document.querySelector('[data-member][aria-pressed="true"]')?.getAttribute("data-member")).toBe(
+        link.dataset.pick,
+      );
+      expect(document.querySelector("[data-bio]:not([hidden])")?.getAttribute("data-bio")).toBe(link.dataset.pick);
+    }
+    for (const name of ["Rosa", "Mark", "Doug"]) {
+      const button = screen().getByRole("button", { name });
+      fireEvent.click(button);
+      expect(document.querySelectorAll('[data-member][aria-pressed="true"]')).toHaveLength(1);
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      const visible = document.querySelectorAll("[data-bio]:not([hidden])");
+      expect(visible).toHaveLength(1);
+      expect(visible[0]?.getAttribute("data-bio")).toBe(name.toLowerCase());
+    }
+  });
+
+  test("Doug answers by keyboard, selects the requested demo and returns focus on Escape", async () => {
+    await renderApp("/empresas", {
+      api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+    });
+    const meet = screen().getByRole("button", { name: /Falar com o Doug/ });
+    fireEvent.click(meet);
+    expect(document.activeElement).toBe(screen().getByRole("button", { name: "Criar campanha" }));
+    const choice = screen().getByRole("button", { name: "Atender cliente" });
+    fireEvent.click(choice);
+    expect(choice.getAttribute("aria-pressed")).toBe("true");
+    expect(screen().getByText(/Minha sugestão para o WhatsApp/)).toBeDefined();
+    const preview = document.querySelector("#lp-dialog a");
+    if (!preview) throw new Error("Missing screen preview");
+    fireEvent.click(preview);
+    const tab = screen().getByRole("tab", { name: "WhatsApp" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tab, { key: "ArrowRight" });
+    expect(screen().getByRole("tab", { name: "Grupos" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(choice, { key: "Escape" });
+    expect(document.activeElement).toBe(meet);
+    expect(meet.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("Doug calls in the right specialists and respects a change of motion preference", async () => {
+    let reduce = false;
+    const match = window.matchMedia.bind(window);
+    const media = spyOn(window, "matchMedia").mockImplementation((query) => {
+      const result = match(query);
+      if (query.includes("prefers-reduced-motion")) {
+        Object.defineProperty(result, "matches", {
+          configurable: true,
+          get: () => query.includes(": reduce") === reduce,
+        });
+      }
+      return result;
+    });
+    try {
+      await renderApp("/empresas", {
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+      });
+      const gestures: string[] = [];
+      for (const face of document.querySelectorAll(".lp-stage .lp-face")) {
+        Object.defineProperty(face, "animate", { value: () => gestures.push(face.classList[1] ?? "") });
+      }
+      const ask = (name: string) => {
+        fireEvent.click(screen().getByRole("button", { name }));
+        return gestures.splice(0).sort();
+      };
+      fireEvent.click(screen().getByRole("button", { name: /Falar com o Doug/ }));
+      expect(ask("Criar campanha")).toEqual(["lp-doug", "lp-mark", "lp-rosa", "lp-sony"]);
+      expect(ask("Ver meu dia")).toEqual(["lp-doug"]);
+      expect(ask("Atender cliente")).toEqual(["lp-doug", "lp-junin"]);
+      reduce = true;
+      expect(ask("Criar campanha")).toEqual([]);
+      expect(document.querySelector("#lp-dialog p")?.textContent).toContain("A Rosa faz as artes");
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  test("the bot check waits for the email field and sends its token only with the address", async () => {
+    const widget = installTurnstile();
+    stubFetch();
+    try {
+      await renderApp("/empresas", {
+        api: createFakeApi(
+          seedState({
+            me: null,
+            instance: { cloud: false },
+            authConfig: { landingPage: true, turnstileSiteKey: "test" },
+          }),
+        ),
+      });
+      expect(widget.scripts()).toHaveLength(0);
+      screen().getByLabelText("Seu e-mail").focus();
+      await typeEmail("test@example.org");
+      await settle(4);
+      expect(widget.widgets[0]?.options.action).toBe("waitlist");
+      await act(async () => fireEvent.click(join()));
+      await settle(4);
+      expect(posted).toHaveLength(1);
+      expect(posted[0]?.headers.get("x-captcha-response")).toBe("w1-1");
+      expect(widget.widgets[0]?.removed).toBe(true);
+    } finally {
+      removeTurnstile();
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test("a comma or a query in the address never counts as one, as on the server", () => {
     expect(isStrictEmail("ana@company.com")).toBe(true);
     expect(isStrictEmail("a,victim@x.com")).toBe(false);
@@ -97,10 +234,28 @@ describe("the landing and its waiting list", () => {
         api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
       });
       expect(screen().getByRole("heading", { level: 1, name: /Seu braço direito/ })).toBeDefined();
-      // The comparison names the other service as its own column, and every row says both sides.
-      expect(screen().getAllByText("Grok Bot").length).toBeGreaterThan(0);
-      expect(screen().getAllByText("Onde roda").length).toBe(2);
-      expect(screen().getAllByText("Num servidor só seu").length).toBeGreaterThan(0);
+      const comparison = document.querySelector("#diferenca") as HTMLElement;
+      expect(comparison.textContent).toContain("pessoas e agentes de IA trabalham nos mesmos grupos");
+      expect(comparison.textContent).not.toMatch(/como paga|assinatura|preço|certificad[oa]/i);
+      const columns = [...comparison.querySelectorAll("article")];
+      expect(columns).toHaveLength(2);
+      expect(columns[0]?.textContent).toContain("Grok Bot");
+      expect(columns[0]?.textContent).toContain("Uso pessoal");
+      expect(columns[1]?.textContent).toContain("Uso empresarial");
+      for (const column of columns) {
+        expect([...column.querySelectorAll("dt")].map((term) => term.textContent)).toEqual([
+          "Servidor e dados",
+          "Modelos de IA",
+          "Segurança",
+          "Auditoria",
+        ]);
+      }
+      expect([...comparison.querySelectorAll("article:last-child dd")].map((entry) => entry.textContent)).toEqual([
+        expect.stringContaining("próprio servidor"),
+        expect.stringContaining("modelo e o provedor de cada agente"),
+        expect.stringContaining("aprovação humana"),
+        expect.stringContaining("evidências assinadas para auditorias ISO/IEC 42001 e 27001"),
+      ]);
       for (const name of ["Doug", "Rosa", "Sony", "Mark", "Chess", "Kiara", "Junin"])
         expect(screen().getAllByText(name).length).toBeGreaterThan(0);
       // Whoever runs a server of their own finds the one-line install, the code on GitHub, the docs and the team.
@@ -153,9 +308,16 @@ describe("the landing and its waiting list", () => {
       expect(screen().getByRole("tab", { name: "Servidor" }).getAttribute("aria-selected")).toBe("true");
       await act(async () => fireEvent.click(screen().getByRole("tab", { name: "macOS" })));
       await settle(2);
-      expect(screen().getByRole("link", { name: "Baixar para macOS" })).toBeDefined();
+      expect(screen().getByRole("link", { name: "Baixar para macOS (Apple Silicon)" })).toBeDefined();
       expect(screen().getByRole("link", { name: "Passo a passo completo" }).getAttribute("href")).toBe(
         "/download?system=mac",
+      );
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Baixar a versão x64" })));
+      expect(screen().getByRole("link", { name: "Baixar para macOS (Intel)" }).getAttribute("href")).toBe(
+        "/download?system=mac&arch=x64",
+      );
+      expect(screen().getByRole("link", { name: "Passo a passo completo" }).getAttribute("href")).toBe(
+        "/download?system=mac&arch=x64",
       );
     } finally {
       globalThis.fetch = realFetch;
