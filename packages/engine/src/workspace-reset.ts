@@ -333,6 +333,9 @@ export const RESET_ERASES = [
   "video_review_versions",
   "video_reviews",
   // A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md), before the chats they belong to.
+  "whatsapp_shared_group_routes",
+  "whatsapp_shared_member_routes",
+  "whatsapp_account_shares",
   "whatsapp_group_configs",
   "whatsapp_messages",
   "whatsapp_chats",

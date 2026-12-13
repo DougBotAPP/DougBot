@@ -131,8 +131,9 @@ export async function runGroupAutopilot(
   if (!found) return "gone";
   const { chat, account, config } = found;
   if (!speaks(deps, account, chat, config, now)) return "not_on";
+  const targetOrgId = config.orgId;
   const agentId = groupAnswerer(config, account);
-  const agent = agentId ? await getAgent(deps.db, account.orgId, agentId) : null;
+  const agent = agentId ? await getAgent(deps.db, targetOrgId, agentId) : null;
   if (!agent || agent.archivedAt) return "no_agent";
 
   const messages = schema.whatsappMessages;
@@ -143,15 +144,15 @@ export async function runGroupAutopilot(
   if (!trigger || trigger.fromMe) return "stale";
   if (config.relayedUntil && trigger.at <= config.relayedUntil) return "stale";
 
-  if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
+  if (await checkGuardrailPause(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false })) {
     return "guardrail_paused";
   }
-  const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now });
+  const cap = await checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now });
   if (cap.blocked) return "usage_cap";
   if (await atGroupCeiling(deps, chat.id, account.id, now)) return "limit";
 
   // Who asked, checked by code: a member only through an address a member linked to themselves.
-  const requesterMember = await resolveGroupSenderMember(deps.db, account.orgId, { jid: trigger.senderJid });
+  const requesterMember = await resolveGroupSenderMember(deps.db, targetOrgId, { jid: trigger.senderJid }, account.id);
   if (config.senderPolicy === "team_only" && !requesterMember) return "stale";
   if (!groupSenderAllowed(config, { member: requesterMember, jid: trigger.senderJid })) return "stale";
   if (config.senderPolicy === "team_only" && !deps.relay) return "no_relay";
@@ -194,7 +195,10 @@ export async function runGroupAutopilot(
     if (row.kind === "reaction" || row.kind === "poll_vote") continue;
     if (!row.fromMe) {
       if (!members.has(row.senderJid)) {
-        members.set(row.senderJid, await resolveGroupSenderMember(deps.db, account.orgId, { jid: row.senderJid }));
+        members.set(
+          row.senderJid,
+          await resolveGroupSenderMember(deps.db, targetOrgId, { jid: row.senderJid }, account.id),
+        );
       }
       const member = members.get(row.senderJid) ?? null;
       if (!groupSenderAllowed(config, { member, jid: row.senderJid })) continue;
@@ -252,8 +256,8 @@ export async function runGroupAutopilot(
   }
 
   if (!mixed && requesterMember && deps.relay) {
-    await placeInGroupChannel(deps.db, account.orgId, channelId, { userId: requesterMember });
-    await deps.relay(requesterMember, account.orgId, channelId, {
+    await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
+    await deps.relay(requesterMember, targetOrgId, channelId, {
       body,
       origin: "whatsapp",
       meta: { readOutside: true, whatsappGroup: turn },
@@ -262,7 +266,7 @@ export async function runGroupAutopilot(
     const { message, runs, steered } = await insertMessageWithRuns(
       deps.db,
       {
-        orgId: account.orgId,
+        orgId: targetOrgId,
         channelId,
         threadId: null,
         author: { type: "app", appId: config.id },
@@ -381,7 +385,9 @@ export async function mirrorGroupAgentReply(
     .filter(Boolean)
     .join("\n\n");
   const screened = words
-    ? await screenGroupOutbound(deps.db, account, chat.id, words, { agentId: message.authorAgentId })
+    ? await screenGroupOutbound(deps.db, { ...account, orgId: config.orgId }, chat.id, words, {
+        agentId: message.authorAgentId,
+      })
     : { text: "" };
   if (screened.text === null) {
     await deps.db
@@ -412,7 +418,7 @@ export async function mirrorGroupAgentReply(
       deps,
       account,
       chat,
-      { artifactId: files[0] as string, actor, caption },
+      { artifactId: files[0] as string, actor, caption, orgId: config.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;
@@ -459,7 +465,7 @@ export async function mirrorGroupAgentReply(
       deps,
       account,
       chat,
-      { artifactId, actor },
+      { artifactId, actor, orgId: config.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;

@@ -150,6 +150,11 @@ export interface WhatsAppAccount {
   mine: boolean;
   /** The person may change or remove it. */
   manage: boolean;
+  /** True when this number belongs to another workspace and is shared here for the Doug (`doug-0172`). */
+  shared?: boolean;
+  sharedFromOrgId?: string | null;
+  sharedFromOrgName?: string | null;
+  sharedOrgIds?: string[];
   createdAt: string;
 }
 
@@ -233,6 +238,9 @@ export interface WhatsAppChat {
   needsPerson?: boolean;
   /** Reply prepared by an agent inside the conversation for a person to review and click to send. Absent on older servers. */
   suggestion?: WhatsAppChatSuggestion | null;
+  /** For a group on a shared Doug number: which workspace currently owns this group (`doug-0172`). */
+  workspaceOrgId?: string | null;
+  workspaceName?: string | null;
 }
 
 export type WhatsAppChatAgent = "on" | "quiet" | "off" | "person";
@@ -495,4 +503,11 @@ export interface WhatsAppGroupInfo {
     member: { userId: string; name: string } | null;
   }[];
   config: WhatsAppGroupConfig;
+}
+
+/** Workspaces a WhatsApp number is shared with and other workspaces the caller manages (`doug-0172`). */
+export interface WhatsAppAccountShares {
+  accountId: string;
+  sharedWith: { orgId: string; name: string; sharedAt: string }[];
+  availableOrgs: { orgId: string; name: string }[];
 }

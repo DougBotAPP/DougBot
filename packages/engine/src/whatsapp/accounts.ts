@@ -21,6 +21,7 @@ import { normalizeAutoReplyConfig } from "./auto-reply";
 import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
 import { buildPixPayload } from "./pix";
 import { enqueueWhatsAppSend } from "./send-queue";
+import { isAccountAvailableToOrg, listSharedWhatsAppAccountsForOrg, sharedOrgIdsByAccount } from "./shared";
 
 /**
  * WhatsApp numbers of a workspace. Who may do what:
@@ -142,6 +143,13 @@ export interface WhatsAppAccountView {
   mine: boolean;
   /** Whether the asker may change or remove it. */
   manage: boolean;
+  /** True when this number belongs to another workspace and is shared here for the Doug (`doug-0172`). */
+  shared?: boolean;
+  /** Owning workspace id and name when `shared` is true. */
+  sharedFromOrgId?: string | null;
+  sharedFromOrgName?: string | null;
+  /** Workspace ids this owned number is currently shared with (`manage` only). */
+  sharedOrgIds?: string[];
   createdAt: string;
 }
 
@@ -250,9 +258,11 @@ function view(
   manage: boolean,
   waiting?: Waiting,
   now = Date.now(),
+  sharing?: { shared: boolean; sharedFromOrgId?: string; sharedFromOrgName?: string; sharedOrgIds?: string[] },
 ): WhatsAppAccountView {
-  const mine = row.people.includes(userId);
-  const fresh = row.status === "qr" && row.qrAt && now - row.qrAt.getTime() < WHATSAPP_QR_FRESH_MS;
+  const isShared = sharing?.shared === true;
+  const mine = isShared ? true : row.people.includes(userId);
+  const fresh = !isShared && row.status === "qr" && row.qrAt && now - row.qrAt.getTime() < WHATSAPP_QR_FRESH_MS;
   return {
     id: row.id,
     label: row.label,
@@ -260,11 +270,11 @@ function view(
     phone: row.phone,
     pushName: row.pushName,
     // Only someone who may connect it reads its code: reading it is taking the number.
-    qr: manage && fresh ? row.qrImage : null,
-    people: row.people,
-    agentId: row.agentId,
-    instructions: manage ? row.instructions : null,
-    agentOn: row.agentId !== null && row.agentOn,
+    qr: !isShared && manage && fresh ? row.qrImage : null,
+    people: isShared ? [] : row.people,
+    agentId: isShared ? null : row.agentId,
+    instructions: !isShared && manage ? row.instructions : null,
+    agentOn: !isShared && row.agentId !== null && row.agentOn,
     agentMode: row.agentMode === "suggest" ? "suggest" : "auto",
     agentStyle: {
       waitSeconds: row.agentWaitSeconds,
@@ -274,17 +284,27 @@ function view(
       voiceNotes: row.agentVoiceNotes,
       voice: row.agentVoice,
     },
-    ownAi: row.agentId !== null && row.brain !== null,
-    teamDoug: row.teamDoug,
+    ownAi: !isShared && row.agentId !== null && row.brain !== null,
+    teamDoug: isShared ? true : row.teamDoug,
     provider: row.provider,
-    autoReply: row.autoReply ?? null,
-    pixConfig: row.pixConfig ?? null,
-    kanbanBoardId: row.kanbanBoardId ?? null,
-    unreadCount: mine ? (waiting?.unread ?? 0) : 0,
-    needsPersonCount: mine ? (waiting?.needsPerson ?? 0) : 0,
-    suggestionsCount: mine ? (waiting?.suggestions ?? 0) : 0,
+    autoReply: isShared ? null : (row.autoReply ?? null),
+    pixConfig: isShared ? null : (row.pixConfig ?? null),
+    kanbanBoardId: isShared ? null : (row.kanbanBoardId ?? null),
+    unreadCount: !isShared && mine ? (waiting?.unread ?? 0) : 0,
+    needsPersonCount: !isShared && mine ? (waiting?.needsPerson ?? 0) : 0,
+    suggestionsCount: !isShared && mine ? (waiting?.suggestions ?? 0) : 0,
     mine,
-    manage,
+    manage: isShared ? false : manage,
+    ...(isShared
+      ? {
+          shared: true,
+          sharedFromOrgId: sharing?.sharedFromOrgId ?? row.orgId,
+          sharedFromOrgName: sharing?.sharedFromOrgName ?? null,
+        }
+      : {
+          shared: false,
+          ...(manage && sharing?.sharedOrgIds ? { sharedOrgIds: sharing.sharedOrgIds } : {}),
+        }),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -301,7 +321,7 @@ export async function publishWhatsAppChanged(
   }
 }
 
-/** The numbers the asker may use, and every number for someone who manages connectors. */
+/** The numbers the asker may use, and every number for someone who manages connectors, plus shared Doug numbers. */
 export async function listWhatsAppAccounts(deps: WhatsAppDeps, userId: string, orgId: string) {
   const membership = await requireActiveMembership(deps.db, userId, orgId);
   const manage = can(membership, "manage_connectors");
@@ -311,9 +331,31 @@ export async function listWhatsAppAccounts(deps: WhatsAppDeps, userId: string, o
     .where(eq(schema.whatsappAccounts.orgId, orgId))
     .orderBy(asc(schema.whatsappAccounts.createdAt));
   const shown = rows.filter((row) => manage || row.people.includes(userId));
-  const waiting = await waitingOf(
-    deps.db,
-    shown.map((row) => row.id),
+  const [waiting, shareMap, sharedRows] = await Promise.all([
+    waitingOf(
+      deps.db,
+      shown.map((row) => row.id),
+    ),
+    manage
+      ? sharedOrgIdsByAccount(
+          deps.db,
+          shown.map((row) => row.id),
+        )
+      : Promise.resolve(new Map<string, string[]>()),
+    listSharedWhatsAppAccountsForOrg(deps.db, orgId),
+  ]);
+  const ownedViews = shown.map((row) =>
+    view(row, userId, manage, waiting.get(row.id), Date.now(), {
+      shared: false,
+      sharedOrgIds: shareMap.get(row.id) ?? [],
+    }),
+  );
+  const sharedViews = sharedRows.map(({ account, homeOrgName }) =>
+    view(account, userId, false, undefined, Date.now(), {
+      shared: true,
+      sharedFromOrgId: account.orgId,
+      sharedFromOrgName: homeOrgName,
+    }),
   );
   return {
     // Always: a number of Meta's Cloud API needs no gateway, so a manager may connect the first one on any server.
@@ -321,8 +363,21 @@ export async function listWhatsAppAccounts(deps: WhatsAppDeps, userId: string, o
     // Numbers by QR code (WhatsApp Web) need the gateway; without one, Meta's Cloud API is the only way in.
     qr: deps.gateway !== null,
     manage,
-    accounts: shown.map((row) => view(row, userId, manage, waiting.get(row.id))),
+    accounts: [...ownedViews, ...sharedViews],
   };
+}
+
+/** Resolve an owned or shared WhatsApp account for `orgId` (`doug-0172`). */
+export async function requireWhatsAppAccountForOrg(db: Database, userId: string, orgId: string, accountId: string) {
+  await requireActiveMembership(db, userId, orgId);
+  const [row] = await db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, accountId));
+  if (!row) throw new NotFoundError("WhatsApp number not found");
+  if (row.orgId === orgId) {
+    if (!row.people.includes(userId)) throw new NotFoundError("WhatsApp number not found");
+    return { account: row, shared: false as const };
+  }
+  if (!(await isAccountAvailableToOrg(db, row, orgId))) throw new NotFoundError("WhatsApp number not found");
+  return { account: row, shared: true as const };
 }
 
 async function accountRow(db: Database, orgId: string, accountId: string) {

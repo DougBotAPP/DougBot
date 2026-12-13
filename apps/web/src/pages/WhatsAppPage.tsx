@@ -6,10 +6,12 @@ import {
   useSendWhatsAppFile,
   useSendWhatsAppSticker,
   useTranscribeWhatsAppMessage,
+  useUnshareWhatsAppAccount,
   useUpdateWhatsApp,
   useWhatsApp,
   useWhatsAppChatAgent,
   useWhatsAppChats,
+  useWhatsAppLinkCode,
   useWhatsAppMessages,
   useWhatsAppOlderHistory,
   useWhatsAppQuickReplies,
@@ -99,6 +101,73 @@ const KIND_ICONS = {
 
 function StatusDot({ status }: { status: WhatsAppAccount["status"] }) {
   return <span className="wa-dot" data-status={status} aria-hidden="true" />;
+}
+
+/** Info bar for a shared Doug WhatsApp number adopted from another workspace (`doug-0172`). */
+function SharedNumberBar({ orgId, account, manage }: { orgId: string; account: WhatsAppAccount; manage: boolean }) {
+  const linkCode = useWhatsAppLinkCode(orgId);
+  const unshare = useUnshareWhatsAppAccount(orgId, account.id);
+  const toast = useToast();
+  const say = useWhatsAppError();
+  const [code, setCode] = useState<string | null>(null);
+  return (
+    <div
+      className="wa-shared-bar"
+      style={{
+        padding: "8px 12px",
+        borderBottom: "1px solid var(--ac-border-subtle)",
+        fontSize: "12px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ color: "var(--ac-text-muted)" }}>
+          Número do Doug compartilhado{account.sharedFromOrgName ? ` de ${account.sharedFromOrgName}` : ""}
+        </span>
+        {manage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={unshare.isPending}
+            onClick={() =>
+              unshare.mutate(orgId, {
+                onSuccess: () => toast.show("Número desvinculado deste workspace"),
+                onError: (e) => toast.show(say(e), "error"),
+              })
+            }
+          >
+            Desvincular
+          </Button>
+        )}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <Button
+          variant="default"
+          size="sm"
+          loading={linkCode.isPending}
+          onClick={() =>
+            linkCode.mutate(undefined, {
+              onSuccess: (res) => {
+                setCode(res.code);
+                void navigator.clipboard?.writeText(res.code);
+                toast.show(
+                  `Código ${res.code} copiado — envie no WhatsApp para ${showPhone(account.phone) || account.label}`,
+                );
+              },
+              onError: (e) => toast.show(say(e), "error"),
+            })
+          }
+        >
+          {code ? `Código: ${code}` : "Vincular meu WhatsApp"}
+        </Button>
+        <span style={{ color: "var(--ac-text-muted)" }}>
+          Use <strong>/ws</strong> no 1:1 ou em grupos para trocar de workspace.
+        </span>
+      </div>
+    </div>
+  );
 }
 
 const kindIconOf = (kind: string) => (kind in KIND_ICONS ? KIND_ICONS[kind as keyof typeof KIND_ICONS] : null);
@@ -1642,7 +1711,7 @@ export function WhatsAppPage({
       : !needle && (chatFilter === "suggestions" || chatFilter === "needs_person")
         ? filterCount(chatFilter)
         : undefined;
-  const canNew = account.mine && account.status === "connected";
+  const canNew = !account.shared && account.mine && account.status === "connected";
   const canSwitchAgent = account.manage && Boolean(account.agentId);
   const canAutoReply = account.manage && account.autoReply !== undefined;
   // One number and nothing to do with it: its name is a title, not a button that opens one line.
@@ -1709,7 +1778,13 @@ export function WhatsAppPage({
                   <MenuItem
                     key={a.id}
                     leading={<StatusDot status={a.status} />}
-                    description={a.status === "connected" ? showPhone(a.phone) : w.status[a.status]}
+                    description={
+                      a.shared && a.sharedFromOrgName
+                        ? `Compartilhado de ${a.sharedFromOrgName}`
+                        : a.status === "connected"
+                          ? showPhone(a.phone)
+                          : w.status[a.status]
+                    }
                     current={a.id === account.id}
                     onSelect={() => {
                       if (a.id !== account.id) onPick({ account: a.id });
@@ -1761,6 +1836,7 @@ export function WhatsAppPage({
             )}
           </h1>
         </header>
+        {account.shared && <SharedNumberBar orgId={org.id} account={account} manage={manage} />}
         <div className="wa-side__tools">
           <SearchInput
             value={filter}

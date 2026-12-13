@@ -54,6 +54,7 @@ import type {
 import type { WalletHistory, WalletView } from "../wallet/types";
 import type {
   WhatsAppAccount,
+  WhatsAppAccountShares,
   WhatsAppBrain,
   WhatsAppChat,
   WhatsAppChatDetails,
@@ -1570,6 +1571,23 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       groupInfo: (orgId, chatId) =>
         request<WhatsAppGroupInfo>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-info`),
+      shares: (orgId, accountId) =>
+        request<WhatsAppAccountShares>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/shares`),
+      shareAccount: (orgId, accountId, targetOrgId) =>
+        request<WhatsAppAccountShares>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/shares`, {
+          json: { targetOrgId },
+        }),
+      unshareAccount: (orgId, accountId, targetOrgId) =>
+        request<{ ok: boolean }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/shares/${enc(targetOrgId)}`, {
+          method: "DELETE",
+        }),
+      setGroupWorkspace: (orgId, accountId, chatId, targetOrgId) =>
+        request<{ chatId: string; orgId: string; orgName: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/workspace`,
+          { method: "PUT", json: { targetOrgId } },
+        ),
+      linkCode: (orgId) =>
+        request<{ code: string; expiresAt: string }>(`${org(orgId)}/whatsapp/link-code`, { json: {} }),
       clients: (orgId) => request<{ clients: string[] }>(`${org(orgId)}/whatsapp/clients`),
       voices: (orgId) => request<WhatsAppVoices>(`${org(orgId)}/whatsapp/voices`),
       brain: (orgId, accountId) => request<WhatsAppBrain>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`),

@@ -703,6 +703,7 @@ export * from "./whatsapp/pix";
 export * from "./whatsapp/portal-notice";
 export * from "./whatsapp/quick-replies";
 export * from "./whatsapp/send-queue";
+export * from "./whatsapp/shared";
 export * from "./whatsapp/tools";
 export * from "./whatsapp/transcribe";
 export * from "./wiki";

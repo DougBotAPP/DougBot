@@ -351,7 +351,7 @@ export async function keepWhatsAppFile(
   deps: WhatsAppHearDeps & { artifacts?: ArtifactDeps },
   account: WhatsAppAccountRow,
   row: MessageRow,
-  place: { userId: string; channelId: string },
+  place: { userId: string; channelId: string; orgId?: string },
 ): Promise<string | null> {
   if (row.artifactId) return row.artifactId;
   if (!deps.artifacts || !gatewayOrNull(deps, account)) return null;
@@ -359,14 +359,19 @@ export async function keepWhatsAppFile(
     const file = await fetchWhatsAppFile(deps, account, row);
     if (!file || file.bytes.byteLength === 0) return null;
     const name = whatsappFileName(row);
-    const made = await createFileArtifact(deps.artifacts, { type: "person", userId: place.userId }, account.orgId, {
-      title: name,
-      name,
-      contentType: file.mimeType.split(";")[0]?.trim() || null,
-      channelId: place.channelId,
-      note: "Sent on WhatsApp",
-      bytes: file.bytes,
-    });
+    const made = await createFileArtifact(
+      deps.artifacts,
+      { type: "person", userId: place.userId },
+      place.orgId ?? account.orgId,
+      {
+        title: name,
+        name,
+        contentType: file.mimeType.split(";")[0]?.trim() || null,
+        channelId: place.channelId,
+        note: "Sent on WhatsApp",
+        bytes: file.bytes,
+      },
+    );
     await deps.db
       .update(schema.whatsappMessages)
       .set({ artifactId: made.id })
@@ -499,7 +504,7 @@ export async function sendWhatsAppArtifact(
   deps: WhatsAppHearDeps & { artifacts?: ArtifactDeps },
   account: WhatsAppAccountRow,
   chat: ChatRef & Partial<Pick<typeof schema.whatsappChats.$inferSelect, "group" | "name" | "personAt">>,
-  input: { artifactId: string; actor: ArtifactActor; caption?: string; voice?: boolean },
+  input: { artifactId: string; actor: ArtifactActor; caption?: string; voice?: boolean; orgId?: string },
   by: { agentId?: string; userId?: string },
 ) {
   if (!deps.artifacts) throw new ValidationError("files can't be sent from this server");
@@ -507,7 +512,7 @@ export async function sendWhatsAppArtifact(
     artifactFileAs(
       deps.artifacts as ArtifactDeps,
       input.actor,
-      account.orgId,
+      input.orgId ?? account.orgId,
       input.artifactId,
       format ? { format } : {},
     );

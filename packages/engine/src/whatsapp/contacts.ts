@@ -21,6 +21,7 @@ import {
 } from "./accounts";
 import { keepWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX, WHATSAPP_FILE_KINDS } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
+import { isAccountAvailableToOrg } from "./shared";
 import { sendVoiceNote, speaksNow } from "./voice-notes";
 
 /**
@@ -161,7 +162,13 @@ export async function clientWorkFor(deps: Pick<WhatsAppDeps, "db">, orgId: strin
  * brings only itself, so the first is never asked twice (with parallel work, docs/adr/doug-0038-parallel-work.md, a
  * repeated request would start a second run of the same work).
  */
-async function unanswered(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccountRow, chat: ChatRow, dmId: string) {
+async function unanswered(
+  deps: Pick<WhatsAppDeps, "db">,
+  account: WhatsAppAccountRow,
+  chat: ChatRow,
+  dmId: string,
+  targetOrgId = account.orgId,
+) {
   const messages = schema.whatsappMessages;
   const [lastOut] = await deps.db
     .select({ at: messages.at })
@@ -175,7 +182,7 @@ async function unanswered(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccou
     .from(posted)
     .where(
       and(
-        eq(posted.orgId, account.orgId),
+        eq(posted.orgId, targetOrgId),
         eq(posted.channelId, dmId),
         eq(posted.authorType, "person"),
         sql`${posted.meta}->'whatsapp'->>'chatId' = ${chat.id}`,
@@ -254,17 +261,23 @@ export async function relayToMember(
   ) => Promise<unknown>,
   /** Who answers them: the number's agent, or the Doug when it is on for the team (`teamDougHere`). */
   agentId: string | null = account.agentId,
+  /** The workspace receiving this relay (differs from `account.orgId` on a shared Doug number). */
+  targetOrgId: string = account.orgId,
 ) {
   if (!chat.memberUserId || !agentId) return null;
-  const dm = await openPersonAgentDm(deps.db, account.orgId, chat.memberUserId, agentId);
-  const rows = await unanswered(deps, account, chat, dm.id);
+  const dm = await openPersonAgentDm(deps.db, targetOrgId, chat.memberUserId, agentId);
+  const rows = await unanswered(deps, account, chat, dm.id, targetOrgId);
   if (rows.length === 0) return null;
   const attachments: string[] = [];
   const said: string[] = [];
   for (const row of rows) {
     const kept =
       hasFile(row.kind) && attachments.length < MAX_RELAY_FILES
-        ? await keepWhatsAppFile(deps, account, row, { userId: chat.memberUserId, channelId: dm.id })
+        ? await keepWhatsAppFile(deps, account, row, {
+            userId: chat.memberUserId,
+            channelId: dm.id,
+            orgId: targetOrgId,
+          })
         : null;
     if (kept && !attachments.includes(kept)) attachments.push(kept);
     const line = relayLine(row, kept !== null);
@@ -275,12 +288,18 @@ export async function relayToMember(
   const spoke = rows.some((m) => m.kind === "audio");
   const last = rows[rows.length - 1] as (typeof rows)[number];
   const relayed = { upTo: last.at.toISOString(), ids: rows.filter((m) => m.at >= last.at).map((m) => m.waId) };
-  await post(chat.memberUserId, account.orgId, dm.id, {
+  await post(chat.memberUserId, targetOrgId, dm.id, {
     body: said.join("\n"),
     origin: "whatsapp",
     meta: {
       readOutside: true,
-      whatsapp: { accountId: account.id, chatId: chat.id, relayed, ...(spoke ? { voice: true } : {}) },
+      whatsapp: {
+        accountId: account.id,
+        chatId: chat.id,
+        orgId: targetOrgId,
+        relayed,
+        ...(spoke ? { voice: true } : {}),
+      },
     },
     ...(attachments.length > 0 ? { attachments } : {}),
   });
@@ -358,21 +377,20 @@ export async function mirrorAgentReply(
   const [account] = await deps.db
     .select()
     .from(schema.whatsappAccounts)
-    .where(and(eq(schema.whatsappAccounts.orgId, message.orgId), eq(schema.whatsappAccounts.id, from.accountId)));
+    .where(eq(schema.whatsappAccounts.id, from.accountId));
+  if (!account || !(await isAccountAvailableToOrg(deps.db, account, message.orgId))) return 0;
   const [chat] = await deps.db
     .select()
     .from(schema.whatsappChats)
     .where(and(eq(schema.whatsappChats.accountId, from.accountId), eq(schema.whatsappChats.id, from.chatId)));
   // Only while the contact is still that person and the one who answers them there is still this agent: the
-  // number's agent, or the Doug while it is on for the team (docs/adr/doug-0043-doug-on-whatsapp.md).
-  if (
-    !account ||
-    !chat ||
-    account.status !== "connected" ||
-    !asked.userId ||
-    chat.memberUserId !== asked.userId ||
-    message.authorAgentId !== (await answererOf(deps, account, chat))
-  ) {
+  // number's agent, or the Doug while it is on for the team (docs/adr/doug-0043-doug-on-whatsapp.md, doug-0172).
+  if (!chat || account.status !== "connected" || !asked.userId || chat.memberUserId !== asked.userId) {
+    return 0;
+  }
+  const expectedAgentId =
+    message.orgId !== account.orgId ? await rightHandId(deps.db, message.orgId) : await answererOf(deps, account, chat);
+  if (message.authorAgentId !== expectedAgentId) {
     return 0;
   }
   // They asked by voice: a short, sayable answer goes back as a voice note; a voice that fails is written.
@@ -403,7 +421,12 @@ export async function mirrorAgentReply(
       deps,
       account,
       chat,
-      { artifactId: files[0] as string, actor: { type: "person", userId: asked.userId }, caption },
+      {
+        artifactId: files[0] as string,
+        actor: { type: "person", userId: asked.userId },
+        caption,
+        orgId: message.orgId,
+      },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) {
@@ -455,7 +478,7 @@ export async function mirrorAgentReply(
       deps,
       account,
       chat,
-      { artifactId, actor: { type: "person", userId: asked.userId } },
+      { artifactId, actor: { type: "person", userId: asked.userId }, orgId: message.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;
