@@ -310,3 +310,24 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   status script puts the site's icons aside and shows the DougBot logo, with a green dot while it waits on the person,
   and puts them back as they were when the agent lets go (`showDougIcon`, `restoreSiteIcons` in
   `content/page-status.ts`). While a page loads Chrome shows its own spinner there instead.
+
+## Addendum 2026-12-13: a request starts from the page it was asked on
+
+A person asked the panel on WhatsApp Web "me ajuda a responder isso aqui". The run took 2 min 15 s for a reply it had
+all it needed for at the first turn: its first two reads asked for `find` beside `full` and got a dozen lines of the
+chat list back, without the open conversation; it then scrolled, clicked a dialog open, was refused WhatsApp Web in
+the person's own browser by `person_browser_task`, and was offered the WhatsApp connector before reopening the tab.
+
+- **The page's words go with the request.** The panel's composer asks about its tab ("Ask for something on this
+  page…"), so each message carries the tab's selection and readable text (`readPage` run in the tab by `readTab` in
+  `panel.ts`, at most 800 ms, else the address alone), checked by `cleanRead` and the engine's `cleanPageRef` as any
+  page. It reaches no one the agent couldn't already read from: the panel's link lets the agent read that tab.
+  `pageRefLine` tells an agent of a `fromBrowser` message to start from those words and read the tab again
+  (`person_browser_read`) only to act on it or for what isn't there. This replaces, in the per-tab panel, the
+  framed app's "the page goes only when the person says so" (doug-0078): asking in a tab's own panel says so.
+- **`full` is the whole page.** `person_browser_read` with `full` returns all of it even beside a `find`; `find` alone
+  still narrows it through the judge.
+- **The person's own browser is theirs.** `browserOpens` (`tools/connector-first.ts`) reads only the agent's browser
+  tools, so neither WhatsApp Web's refusal (doug-0001) nor the connector suggested first (doug-0074) stands in the way
+  of `person_browser_task` or `person_browser_do`: the person is signed in there and watches every step, and both
+  guards are about a browser nobody watches.

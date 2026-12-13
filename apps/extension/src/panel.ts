@@ -28,7 +28,16 @@ import { icon } from "./icons";
 import { LANG_KEY, languageOf, loadLanguage, reloadOnLanguageChange } from "./lang";
 import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
-import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
+import {
+  cleanAnnotations,
+  cleanRead,
+  cleanViewport,
+  originPattern,
+  PAGE_MAX,
+  type PageAnnotation,
+  tabInfo,
+} from "./protocol";
+import { readPage } from "./read-page";
 import { el, followTheme, SERVER_KEY, savedServer, setupForm, THEME_KEY, t } from "./setup";
 import { taskTitle } from "./task-title";
 import { clock, type Recorder, startRecording, VOICE_MAX_MS } from "./voice";
@@ -2322,11 +2331,31 @@ async function pageOfTab(): Promise<Record<string, unknown> | null> {
   const info = tabInfo(tab);
   if (!info) return null;
   const page: Record<string, unknown> = { url: info.url, title: info.title.slice(0, PAGE_MAX.title) };
+  // What the person asks here is about this page: its words go with the request, so the agent starts from them
+  // instead of spending its first turns reading the tab (docs/adr/doug-0079-person-browser.md).
+  const read = cleanRead(await readTab(tabId));
+  if (read?.url === info.url) {
+    if (read.text) page.text = read.text;
+    if (read.selection) page.selection = read.selection;
+  }
   if (marking.annotations.length > 0 && marking.url === info.url) {
     page.annotations = marking.annotations;
     if (marking.viewport) page.viewport = marking.viewport;
   }
   return page;
+}
+
+/** How long a request waits for the tab's words before it goes with the address alone. */
+const READ_TAB_MS = 800;
+
+/** The tab's address, title, selection and readable text, or null where Chrome lets no script in or it's slow. */
+async function readTab(id: number): Promise<unknown> {
+  const read = chrome.scripting
+    .executeScript({ target: { tabId: id }, world: "ISOLATED", func: readPage, args: [PAGE_MAX.text] })
+    .then((results) => results[0]?.result ?? null)
+    .catch(() => null);
+  const late = new Promise<null>((done) => setTimeout(() => done(null), READ_TAB_MS));
+  return Promise.race([read, late]);
 }
 
 /** QA mode, on until the request is sent: the composer asks what to test, the message carries `qa`. */
