@@ -116,6 +116,12 @@ export interface AddAccountProps {
   onEnd?: (why: string | null) => void;
   /** With `quiet` and `actionsAt`: what goes beside "Try again" once a sign-in didn't end (skip that agent). */
   endActions?: ReactNode;
+  /**
+   * The click that opened this block already opened the provider's window ("Reconectar" on a signed-out account):
+   * the sign-in starts at once in it, with no step to press first. `popup` is null where the browser refused one (or
+   * in the desktop app), and the sign-in then offers its link.
+   */
+  startNow?: { popup: Window | null };
 }
 
 export function AddAccount(props: AddAccountProps) {
@@ -187,6 +193,8 @@ export function AddAccount(props: AddAccountProps) {
       <AddAccountFlow
         key={`${attempt}:${chosen}`}
         {...props}
+        // Only the first sign-in starts by itself: "Tentar de novo" waits for its own click.
+        startNow={attempt === 0 ? props.startNow : undefined}
         {...again}
         {...(fanOut ? { fanOut: fanOut.filter((x) => !signedIn.includes(x.id)) } : {})}
         onAdded={(account, target) => {
@@ -297,6 +305,7 @@ function AddAccountFlow({
   quiet = false,
   onEnd,
   endActions,
+  startNow,
   onRetry,
 }: AddAccountProps & { onRetry: () => void }) {
   const { t } = useTranslation();
@@ -703,8 +712,16 @@ function AddAccountFlow({
       : null;
 
   // Opened on the click itself, then sent to the provider's page once the computer has it.
-  const start = () => {
-    const popup = openWaitingPopup(kind);
+  // "Reconectar": the window is already open, so the sign-in starts in it as this block shows (once, also under
+  // React's double effects). A key's account has no window to start in: its step stays.
+  const startedNow = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it can start
+  useEffect(() => {
+    if (!startNow || startedNow.current || plan || !ready) return;
+    startedNow.current = true;
+    start(startNow.popup);
+  }, [startNow, plan, ready]);
+  const start = (popup = openWaitingPopup(kind)) => {
     setOpened(true);
     // The desktop app has no popup: its page goes to the browser (main-window.ts).
     void begin(popup).then((l) => {
@@ -730,7 +747,7 @@ function AddAccountFlow({
         icon="external"
         loading={(starting && !copyingLink) || loading}
         disabled={!ready || starting}
-        onClick={start}
+        onClick={() => start()}
       >
         {label}
       </Button>

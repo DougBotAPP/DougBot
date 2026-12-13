@@ -156,7 +156,7 @@ describe("IA e uso: the viewer's own accounts", () => {
     expect(within(row).getByRole("button", { name: "Entrar de novo" })).toBeTruthy();
   });
 
-  test("Sign in again: the account's own email goes to Claude's sign-in unseen; another account coming back is said, with Try again only", async () => {
+  test("Reconectar beside a signed-out account opens Claude's sign-in in one click, its own email sent unseen; another account coming back is said, with Try again only", async () => {
     const out = { ...WORK, status: "signed_out" as const };
     const free = { ...WORK, id: "acct_pessoal", label: "Pessoal", email: "walt@gmail.com", usedBy: [], usage: null };
     const { state, api } = await page([out, free]);
@@ -165,16 +165,22 @@ describe("IA e uso: the viewer's own accounts", () => {
       signedInAs: "walt@gmail.com",
       duplicate: { label: "Pessoal", account: free },
     });
-    await click(within(await opened(rows()[0])).getByRole("button", { name: "Entrar de novo" }));
-    const dialog = screen().getByRole("dialog", { name: "Trabalho" });
     const realOpen = window.open;
-    window.open = (() => ({ closed: false, opener: {}, location: { href: "" }, close: () => {} })) as never;
+    const windows: string[] = [];
+    window.open = ((url: string) => {
+      windows.push(url);
+      return { closed: false, opener: {}, location: { href: "", replace: () => {} }, close: () => {} };
+    }) as never;
     try {
-      await click(within(dialog).getByRole("button", { name: "Entrar com Claude" }));
+      // On the row itself, closed: no fold to open, no step to press in the dialog.
+      await click(within(rows()[0] as HTMLElement).getByRole("button", { name: "Reconectar" }));
       await settle(8);
     } finally {
       window.open = realOpen;
     }
+    // The window opened from the click itself, so no browser blocks it.
+    expect(windows).toEqual(["/conectando?kind=claude_code"]);
+    const dialog = screen().getByRole("dialog", { name: "Trabalho" });
     expect(state.calls.filter((c) => c.method === "machines.beginAccountLogin").map((c) => c.args[3])).toEqual([
       { accountId: "acct_work", email: "walt@acme.com" },
     ]);
@@ -192,16 +198,19 @@ describe("IA e uso: the viewer's own accounts", () => {
     api.machines.beginAccountLogin = async () => {
       throw new ApiError(409, "account.method_unsupported", "This computer can't connect Claude this way yet.");
     };
-    await click(within(await opened(rows()[0])).getByRole("button", { name: "Entrar de novo" }));
-    const dialog = screen().getByRole("dialog", { name: "Trabalho" });
     const realOpen = window.open;
     window.open = (() => ({ closed: false, opener: {}, location: { href: "" }, close: () => {} })) as never;
+    // The fold says the way back in once: "Reconectar" stands on the row, so no "Entrar de novo" under it.
+    // "Tentar de novo" waits for its own click.
+    expect(within(await opened(rows()[0])).queryByRole("button", { name: "Entrar de novo" })).toBeNull();
+    await click(within(rows()[0] as HTMLElement).getByRole("button", { name: "Reconectar" }));
+    await settle(8);
+    const dialog = screen().getByRole("dialog", { name: "Trabalho" });
     const signIn = async () => {
       await click(within(dialog).getByRole("button", { name: "Entrar com Claude" }));
       await settle(8);
     };
     try {
-      await signIn();
       expect(shownText(dialog)).toContain(
         "Este computador ainda não conecta o Claude desse jeito. Atualize o programa do DougBot nele, ou use uma chave de API.",
       );

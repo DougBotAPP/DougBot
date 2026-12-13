@@ -4132,6 +4132,9 @@
   "aiAccounts.page.signInAgain": {
     "value": "Sign in again"
   },
+  "aiAccounts.page.reconnect": {
+    "value": "Reconnect"
+  },
   "aiAccounts.page.newKey": {
     "value": "Replace the key"
   },
