@@ -170,6 +170,8 @@ export type ChannelEvent =
       runId: string | null;
       /** Background work (a routine's run): not the conversation's "working" indicator. */
       background?: true;
+      /** Its message asks for a picture (`asksForImage`): the picture's wait shows from now, not from the tool call. */
+      image?: true;
     }
   /**
    * An agent asked another agent (`ask_agent`, ADR 0034), or handed it work (`kind` `note`, `tell_agent`, ADR 0095);
@@ -854,7 +856,7 @@ export async function publishMessageCreated(
 /** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where it answers. */
 export async function publishRouted(
   pubsub: PubSub | undefined,
-  message: { id: string; channelId: string; threadId: string | null },
+  message: { id: string; channelId: string; threadId: string | null; body?: string },
   routed: {
     strategy: "mention" | "dm" | "router" | "none";
     seenBy: string[];
@@ -880,6 +882,8 @@ export async function publishRouted(
   });
   // Loaded on call: imported at the top, runs.ts closes a cycle back to this module that breaks the engine's start-up.
   const { replyThreadOf } = await import("./runs");
+  const { asksForImage } = await import("./quick-ack");
+  const image = message.body ? asksForImage(message.body) : false;
   for (const run of runs) {
     await publishChannelEvent(pubsub, {
       type: "agent.thinking",
@@ -887,6 +891,7 @@ export async function publishRouted(
       threadId: replyThreadOf(run),
       agentId: run.agentId,
       runId: run.id,
+      ...(image ? { image: true as const } : {}),
     });
   }
 }
