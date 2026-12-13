@@ -191,13 +191,12 @@ export async function usageForRuns(
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
     })
     .from(usageRecords)
-    .innerJoin(agentRuns, eq(agentRuns.id, usageRecords.runId))
     .where(
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.kind, "agent"),
         ne(usageRecords.provider, WEB_USAGE_PROVIDER),
-        inArray(agentRuns.id, [...runIds]),
+        inArray(usageRecords.runId, [...runIds]),
       ),
     )
     .groupBy(usageRecords.runId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);

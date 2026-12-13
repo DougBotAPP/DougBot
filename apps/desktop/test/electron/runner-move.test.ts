@@ -165,4 +165,17 @@ describe("moving the homes", () => {
     expect(moveDougBotHomes(null)).toEqual({ moved: 1, waiting: 0 });
     expect(existsSync(join(orgsRoot(), "a1b2c3d4", "config.json"))).toBe(true);
   });
+
+  test("a local host home still moves once ownServer comes up even if the initial plan ran with null", () => {
+    mkdirSync(agentesConfig(), { recursive: true });
+    homeIn(sharedOrgsRoot(), "0e7c1d2a-0000-4000-8000-000000000011", {
+      server: "http://127.0.0.1:4310",
+      managedBy: "host",
+      token: "agm_h",
+    });
+    expect(moveDougBotHomes(null)).toEqual({ moved: 0, waiting: 0 });
+    expect(existsSync(join(sharedOrgsRoot(), "0e7c1d2a-0000-4000-8000-000000000011"))).toBe(true);
+    expect(moveDougBotHomes("http://127.0.0.1:4310")).toEqual({ moved: 1, waiting: 0 });
+    expect(existsSync(join(orgsRoot(), "0e7c1d2a-0000-4000-8000-000000000011", "config.json"))).toBe(true);
+  });
 });

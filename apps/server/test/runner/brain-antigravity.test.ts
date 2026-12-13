@@ -245,6 +245,16 @@ test("a turn that went wrong: AGY_ERROR's quota is a plan limit with its reset, 
   expect(parseAgyError('AGY_ERROR: {"status":"UNAUTHENTICATED","code":401}')).toMatchObject({ auth: true });
   expect(antigravityProblem("Error: authentication required")[0]).toMatchObject({ code: "not_logged_in" });
   expect(antigravityProblem("boom")[0]).toMatchObject({ code: "antigravity_failed" });
+  expect(antigravityProblem("dial tcp: connection reset by peer")[0]).toMatchObject({
+    code: "antigravity_failed",
+    cause: "network",
+    retryable: true,
+  });
+  expect(antigravityProblem("Token validation failed due to network error", { network: true })[0]).toMatchObject({
+    code: "antigravity_failed",
+    cause: "network",
+    retryable: true,
+  });
   expect(parseAgyError("plain failure")).toBeNull();
 });
 

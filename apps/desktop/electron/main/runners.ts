@@ -15,9 +15,9 @@ import { join } from "node:path";
 import type { RunnerInfo } from "../shared/types";
 import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./computer-use";
 import { validHomeId } from "./ids";
-import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary } from "./paths";
+import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary, sharedOrgsRoot } from "./paths";
 import { sleep } from "./process";
-import { moveDougBotHomes } from "./runner-move";
+import { heldNow, moveDougBotHomes } from "./runner-move";
 import { emit } from "./windows";
 
 /** Largest line either side accepts (`CONTROL_MAX_LINE`). */
@@ -213,6 +213,13 @@ export function setOwnServer(provider: () => string | null): void {
   ownServer = provider;
 }
 
+/** Optional Electron `powerSaveBlocker` hook: keeps macOS App Nap from suspending active paired runners. */
+let keepAliveHook: (active: boolean) => void = () => {};
+
+export function setKeepAliveHook(hook: (active: boolean) => void): void {
+  keepAliveHook = hook;
+}
+
 function emitState(homeId: string, running: boolean, removed: boolean): void {
   emit(STATE_EVENT, { homeId, running, removed });
 }
@@ -242,6 +249,20 @@ export class Runners {
     return [...this.map.values()].some((r) => pairedHome(r.dir));
   }
 
+  /** Whether any paired runner child is live right now (drives the app's App Nap suspension guard). */
+  private anyRunningPaired(): boolean {
+    if (this.quitting) return false;
+    return [...this.map.values()].some((r) => r.running && r.child !== null && pairedHome(r.dir));
+  }
+
+  private syncKeepAlive(): void {
+    try {
+      keepAliveHook(this.anyRunningPaired());
+    } catch {
+      // Never let a power-blocker hook interrupt runner lifecycle.
+    }
+  }
+
   list(): RunnerInfo[] {
     return [...this.map.entries()]
       .sort((a, b) => (a[0] < b[0] ? -1 : 1))
@@ -253,7 +274,8 @@ export class Runners {
    * finished signing in go). On macOS, unloads any background LaunchAgents first so the app takes over.
    */
   async startAll(): Promise<void> {
-    unloadBackgroundLaunchAgents();
+    const unloaded = unloadBackgroundLaunchAgents();
+    if (unloaded.length > 0) await waitForReleasedLocks(unloaded);
     this.moveOwnHomes();
     // Login starts only the app's own homes again, even after an app that never quit cleanly (`handoffToBackground`).
     if (backgroundServiceEnabled()) syncBackgroundPlists();
@@ -265,13 +287,13 @@ export class Runners {
    * DougBot's homes out of the folder it shared with the agentes.chat app (`runner-move.ts`); those whose runner another
    * process runs now are tried again in a while. Once they moved, background LaunchAgents point at their new folder.
    */
-  moveOwnHomes(): void {
+  moveOwnHomes(): { moved: number; waiting: number } {
     let moves: { moved: number; waiting: number };
     try {
       moves = moveDougBotHomes(ownServer());
     } catch (error) {
       log(`could not move the runners' homes: ${String(error)}`);
-      return;
+      return { moved: 0, waiting: 0 };
     }
     const { moved, waiting } = moves;
     if (moved > 0) log(`moved ${moved} runner home(s) to ${orgsRoot()}`);
@@ -283,6 +305,7 @@ export class Runners {
       }, MOVE_AGAIN_MS);
       this.moveAgain.unref?.();
     }
+    return moves;
   }
 
   /**
@@ -386,6 +409,7 @@ export class Runners {
       end(null);
     });
     child.once("close", end);
+    this.syncKeepAlive();
     emitState(homeId, true, false);
   }
 
@@ -400,7 +424,11 @@ export class Runners {
         const value: unknown = JSON.parse(line);
         if (value && typeof value === "object" && (value as { type?: unknown }).type === "hello") {
           const runner = this.map.get(homeId);
-          if (runner && runner.generation === generation) runner.hello = value;
+          if (runner && runner.generation === generation) {
+            runner.hello = value;
+            // A freshly paired home writes config.json before hello arrives: turn on App Nap guard now.
+            this.syncKeepAlive();
+          }
         }
       } catch {
         // Not a hello after all.
@@ -417,6 +445,7 @@ export class Runners {
     runner.asks?.forget();
     const restart = !(runner.stopping || this.quitting);
     if (restart) log(`the runner for ${homeId} exited (${code}); restarting`);
+    this.syncKeepAlive();
     emitState(homeId, false, false);
     if (restart) this.scheduleRestart(homeId);
   }
@@ -522,6 +551,7 @@ export class Runners {
       runner.child?.stdin?.write(SHUTDOWN_LINE);
     }
     await this.waitOrKill([...this.map.keys()]);
+    this.syncKeepAlive();
     this.shutDown = true;
   }
 }
@@ -647,18 +677,39 @@ function syncBackgroundPlists(): Array<[string, string]> {
 
 const uid = (): number => (typeof process.getuid === "function" ? process.getuid() : 0);
 
-function unloadBackgroundLaunchAgents(): void {
-  if (!isMac()) return;
+function unloadBackgroundLaunchAgents(): string[] {
+  if (!isMac()) return [];
   let entries: string[];
   try {
     entries = readdirSync(launchAgentsDir());
   } catch {
-    return;
+    return [];
   }
+  const unloaded: string[] = [];
   for (const name of entries) {
     const label = name.endsWith(".plist") ? name.slice(0, -".plist".length) : null;
-    if (label?.startsWith(DESKTOP_LAUNCHD_PREFIX))
+    if (label?.startsWith(DESKTOP_LAUNCHD_PREFIX)) {
       spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
+      unloaded.push(label.slice(DESKTOP_LAUNCHD_PREFIX.length));
+    }
+  }
+  return unloaded;
+}
+
+/**
+ * `launchctl bootout` asks background runners to exit asynchronously: give them up to `STOP_GRACE_MS` to release
+ * `runner.lock` so `moveOwnHomes()` and `rescan()` do not race them into `EXIT_LOCKED` or a 30s deferred move.
+ */
+async function waitForReleasedLocks(homeIds: readonly string[], graceMs = STOP_GRACE_MS): Promise<void> {
+  const dirs = homeIds
+    .filter(validHomeId)
+    .flatMap((id) => [join(orgsRoot(), id), join(sharedOrgsRoot(), id)])
+    .filter((dir) => existsSync(dir));
+  if (dirs.length === 0) return;
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline) {
+    if (!dirs.some((dir) => heldNow(dir))) return;
+    await sleep(100);
   }
 }
 

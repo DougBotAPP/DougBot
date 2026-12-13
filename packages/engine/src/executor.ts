@@ -1471,6 +1471,8 @@ const OUTAGE_CAUSES: ReadonlySet<string> = new Set(["rate_limit", "down", "timeo
  */
 const computersOwn = (error: unknown, account?: { provider?: string }) => {
   if (!(error instanceof BrainFailure)) return false;
+  // Network drops and timeouts reaching the model are provider/link outages, never the computer going offline.
+  if (error.code === "timeout" || error.provider.cause === "network") return false;
   const cli = cliFailureOf(error, account);
   return cli ? "brain" in cli : !error.provider.cause;
 };
@@ -9096,9 +9098,16 @@ async function executeRunInner(
         // (ADR 0121 addendum 2026-11-30). For background work on a computer brain, pause and wait for the computer
         // to recover cleanly; otherwise fail explicitly.
         const recoveryMachineId = plan.kind !== "model" ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
+        // Only blame the computer when the computer actually dropped; an LLM/provider error leaving an empty turn
+        // must never post "My computer went offline in the middle of the work."
+        const computerDropped =
+          t.lastBrainError?.code === "machine_offline" ||
+          t.lastBrainError?.reason === "brain_dropped" ||
+          Boolean(t.workRecovery);
         if (
           run.workId &&
           recoveryMachineId &&
+          computerDropped &&
           (await pauseWorkForComputerDrop(
             plan.kind,
             recoveryMachineId,

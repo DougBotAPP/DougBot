@@ -1164,9 +1164,19 @@ function useComputerUse(homes: Home[]) {
       setLists((prev) => (prev.size === 0 ? prev : new Map()));
       return;
     }
-    void refresh();
-    const timer = setInterval(() => void refresh(), COMPUTER_USE_POLL_MS);
-    return () => clearInterval(timer);
+    const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
+    if (visible()) void refresh();
+    const timer = setInterval(() => {
+      if (visible()) void refresh();
+    }, COMPUTER_USE_POLL_MS);
+    const onVisibility = () => {
+      if (visible()) void refresh();
+    };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [key, refresh]);
   useOnShown("popover", () => void refresh());
   return { lists, refresh };

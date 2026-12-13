@@ -575,12 +575,21 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
 }
 
 /* Native macOS vibrancy and Windows/Linux desktop parity drop costly continuous CSS blurs on fixed/chrome surfaces
-   while preserving `content-visibility: auto` on messages and pausing idle breathing. */
+   while preserving `content-visibility: auto` on messages and pausing idle breathing. The `::before` pseudo-elements
+   carry the actual blur in `vidro.css` and `lab.css`, so the desktop selectors keep higher specificity (0,3,2) to
+   beat both sheets regardless of import order. */
 html[data-desktop][data-shape] .shell .sidebar.lab-side,
 html[data-desktop][data-shape] .shell .sidebar.lab-side::before,
 html[data-desktop][data-shape] .shell .channel__header.lab-head,
+html[data-desktop][data-shape] .ac-composer::before,
 html[data-desktop][data-theme] .ac-composer,
 html[data-desktop="mac"][data-theme] .ac-composer,
+html[data-desktop][data-theme] .ac-composer::before,
+html[data-desktop="mac"][data-theme] .ac-composer::before,
+html[data-desktop][data-theme] :is(.sidebar, .shell__pages, .vd-glass)::before,
+html[data-desktop][data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
+html[data-desktop][data-theme] .shell__main--chat::before,
+html[data-desktop][data-theme] :is(.ap-bar--float, .ap-review__head),
 html[data-desktop][data-theme] .ac-composer__plus,
 html[data-desktop][data-theme] .channel__head-text,
 html[data-desktop][data-theme] .channel__acts,
@@ -588,6 +597,19 @@ html[data-desktop][data-theme] .dm-who,
 html[data-desktop] .shell__main .ac-composer {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* Without backdrop-filter on desktop, give the lab composer the crisp denser surface already used for reduced transparency. */
+html[data-desktop][data-shape="lab"],
+html[data-desktop][data-shape="lab"][data-theme="dark"],
+html[data-desktop][data-shape="lab"] [data-theme="dark"] {
+  --lab-composer-bg: linear-gradient(160deg, rgba(32, 35, 39, 0.94), rgba(18, 20, 23, 0.96));
+}
+html[data-desktop][data-shape="lab"][data-theme="light"],
+html[data-desktop][data-shape="lab"] [data-theme="light"] {
+  --lab-composer-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(245, 249, 253, 0.96));
+}
+html[data-desktop][data-theme] :is(body, .shell, .auth) {
+  background-attachment: scroll;
 }
 html[data-desktop] .channel__messages .ac-msg {
   contain: style;

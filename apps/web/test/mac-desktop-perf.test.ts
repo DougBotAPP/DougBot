@@ -230,4 +230,23 @@ describe("Mac desktop web performance regressions", () => {
     expect(sw).toContain("dougbot-assets-v1");
     expect(sw).toContain("IMMUTABLE_ASSET");
   });
+
+  test("desktop overrides disable ::before glass blurs, drop root/composer :has(), and gate specular pointer & closed-sessions usage", () => {
+    const desktopCss = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
+    expect(desktopCss).toContain("html[data-desktop][data-shape] .ac-composer::before");
+    expect(desktopCss).toContain('html[data-desktop="mac"][data-theme] .ac-composer::before');
+    expect(desktopCss).toContain("html[data-desktop][data-theme] :is(.sidebar, .shell__pages, .vd-glass)::before");
+    expect(desktopCss).toContain("background-attachment: scroll;");
+
+    const labCss = readFileSync(path.join(ROOT, "apps/web/src/lab.css"), "utf8");
+    expect(labCss).not.toContain('html[data-desktop][data-shape="lab"]:has(');
+    expect(labCss).not.toContain(".ac-composer:has(.ac-composer__send[data-ready])");
+    expect(labCss).toContain('html[data-shape="lab"] .ac-composer[data-sendable]');
+
+    const labShell = readFileSync(path.join(ROOT, "apps/web/src/components/lab/LabShell.tsx"), "utf8");
+    expect(labShell).toContain("useSpecularPointer(!compact && !inDesktopApp())");
+
+    const sessionTabs = readFileSync(path.join(ROOT, "apps/web/src/components/lab/SessionTabs.tsx"), "utf8");
+    expect(sessionTabs).toContain("enabled: closedMenuOpen && closed.length > 0");
+  });
 });

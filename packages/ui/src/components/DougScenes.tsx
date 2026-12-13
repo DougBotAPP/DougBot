@@ -13,6 +13,7 @@ import {
   lookAt,
   lostFrame,
   napFrame,
+  nextBlinkIn,
   PEEK_BOX,
   PLUG,
   peekPose,
@@ -57,7 +58,35 @@ export function sceneNext(said: boolean | number, reduced: boolean): "stop" | "f
   return "frame";
 }
 
-const pageHidden = () => typeof document !== "undefined" && document.hidden === true;
+const pageHidden = () =>
+  typeof document !== "undefined" &&
+  (document.hidden === true || document.documentElement?.hasAttribute("data-window-hidden") === true);
+
+const windowHiddenListeners = new Set<() => void>();
+let windowHiddenObserver: MutationObserver | null = null;
+
+function subscribeWindowHidden(cb: () => void): () => void {
+  if (typeof document === "undefined" || typeof MutationObserver !== "function" || !document.documentElement) {
+    return () => {};
+  }
+  windowHiddenListeners.add(cb);
+  if (!windowHiddenObserver) {
+    windowHiddenObserver = new MutationObserver(() => {
+      for (const listener of windowHiddenListeners) listener();
+    });
+    windowHiddenObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-window-hidden"],
+    });
+  }
+  return () => {
+    windowHiddenListeners.delete(cb);
+    if (windowHiddenListeners.size === 0 && windowHiddenObserver) {
+      windowHiddenObserver.disconnect();
+      windowHiddenObserver = null;
+    }
+  };
+}
 
 /**
  * Builds the scene in the SVG once (`build` returns its painter, and what to undo when it goes), then paints until the
@@ -119,10 +148,12 @@ function useScene(
       else if (seen) wake();
     };
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    const stopHiddenWatch = subscribeWindowHidden(onVisibility);
     tick();
     return () => {
       stop();
       watch?.disconnect();
+      stopHiddenWatch();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
       wakers.delete(svg);
       if (typeof built !== "function") built.dispose();
@@ -220,7 +251,7 @@ export function DougNap({
           z.setAttribute("font-size", String(p.size));
         }
       });
-      return false;
+      return f.still || false;
     };
   });
   useEffect(() => {
@@ -236,6 +267,8 @@ export function DougNap({
  * and his eyes follow it, until it rests for a few seconds.
  */
 export function DougPeek({ alert = false, className }: { alert?: boolean; className?: string }) {
+  const alertRef = useRef(alert);
+  alertRef.current = alert;
   const ref = useScene((svg, id) => {
     const W = PEEK_BOX;
     svg.setAttribute("viewBox", `0 0 ${W.width} ${W.height}`);
@@ -247,36 +280,61 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
     let lastMove = Number.NEGATIVE_INFINITY;
     let pointer: { x: number; y: number } | null = null;
     let last = 0;
+    let box: { left: number; top: number; width: number } | null = null;
+    const forgetBox = () => {
+      box = null;
+    };
+    const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(forgetBox) : null;
+    sizes?.observe(svg);
     const move = (e: MouseEvent) => {
       pointer = { x: e.clientX, y: e.clientY };
       lastMove = performance.now();
+      wakeScene(svg);
     };
     window.addEventListener("pointermove", move, { passive: true });
     // A file dragged over the page moves no pointer: its drag says where it is.
     window.addEventListener("dragover", move, { passive: true });
+    window.addEventListener("resize", forgetBox);
+    document.addEventListener("scroll", forgetBox, { capture: true, passive: true });
     const paint: Painter = (ms, reduced) => {
-      const awake = alert || (!reduced && performance.now() - lastMove < 4000);
-      const dt = Math.min(64, ms - last);
+      const now = performance.now();
+      const awake = alertRef.current || (!reduced && now - lastMove < 4000);
+      const dt = Math.min(64, Math.max(0, ms - last));
       last = ms;
-      rise += ((awake ? 1 : 0) - rise) * (1 - Math.exp(-dt / 140));
+      const target = awake ? 1 : 0;
+      rise += (target - rise) * (1 - Math.exp(-dt / 140));
+      const settled = Math.abs(target - rise) < 0.005;
+      if (settled) rise = target;
       const p = peekPose(rise);
       let look = { lookX: 0, lookY: 0 };
       if (awake && pointer) {
-        const box = svg.getBoundingClientRect();
+        if (!box) {
+          const rect = svg.getBoundingClientRect();
+          box = { left: rect.left, top: rect.top, width: rect.width };
+        }
         const scale = box.width / W.width;
         look = lookAt(pointer.x - (box.left + p.x * scale), pointer.y - (box.top + p.y * scale));
       }
-      head.draw(p, { face: alert ? "surprised" : rise > 0.4 ? "idle" : "sleeping", ...look, blink: 0 });
-      return false;
+      head.draw(p, { face: alertRef.current ? "surprised" : rise > 0.4 ? "idle" : "sleeping", ...look, blink: 0 });
+      if (!settled) return false;
+      if (!awake || alertRef.current) return true;
+      return Math.max(SLEEP_FROM_MS, 4000 - (now - lastMove));
     };
     return {
       paint,
       dispose: () => {
+        sizes?.disconnect();
         window.removeEventListener("pointermove", move);
         window.removeEventListener("dragover", move);
+        window.removeEventListener("resize", forgetBox);
+        document.removeEventListener("scroll", forgetBox, { capture: true });
       },
     };
   });
+  useEffect(() => {
+    void alert;
+    wakeScene(ref.current);
+  }, [alert, ref]);
   return <Svg innerRef={ref} width={PEEK_BOX.width} height={PEEK_BOX.height} className={cx("db-peek", className)} />;
 }
 
@@ -463,7 +521,7 @@ export function DougSide({ className }: { className?: string }) {
     return (ms, reduced) => {
       const f = sideFrame(ms, reduced);
       head.draw(f.doug, f.eyes);
-      return false;
+      return f.still || false;
     };
   });
   return <Svg innerRef={ref} width={SIDE.width} height={SIDE.height} className={className} />;
@@ -648,7 +706,7 @@ export function DougSearch({ className }: { className?: string }) {
       head.draw(f.doug, f.eyes);
       lens.setAttribute("transform", `translate(${f.lens.x} ${f.lens.y})`);
       handle.setAttribute("transform", `scale(${f.lens.side} 1)`);
-      return reduced;
+      return reduced ? true : f.still || false;
     };
   });
   return <Svg innerRef={ref} width={SEEK.width} height={SEEK.height} className={className} />;
@@ -680,16 +738,21 @@ export function DougSeek({
       const { typing: ty, choosing: ch } = want.current;
       const tx = ch !== null ? 0.4 : ty !== null ? Math.min(1, 0.2 + ty) : 0;
       const ty2 = ch !== null ? 0.3 + 0.7 * ch : 0;
-      const dt = Math.min(64, ms - last);
+      const dt = Math.min(64, Math.max(0, ms - last));
       last = ms;
       const k = reduced ? 1 : 1 - Math.exp(-dt / 90);
       lx += (tx - lx) * k;
       ly += (ty2 - ly) * k;
+      const settled = reduced || (Math.abs(tx - lx) < 0.005 && Math.abs(ty2 - ly) < 0.005);
+      if (settled) {
+        lx = tx;
+        ly = ty2;
+      }
       head.draw(
         { x: 20, y: 20, size: 40, turn: 0, squashX: 1, squashY: 1 },
         { face: "idle", lookX: lx, lookY: ly, blink: reduced ? 0 : idleBlink(ms, 8) },
       );
-      return reduced;
+      return reduced ? true : settled ? nextBlinkIn(ms, 8) : false;
     };
   });
   // With less motion asked for nothing runs: a change paints his eyes again.

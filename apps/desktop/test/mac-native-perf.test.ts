@@ -298,4 +298,14 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(first).toContain("void main.openAtStart(page)");
     expect(first).not.toMatch(/\bawait\b/);
   });
+
+  test("macOS disables App Nap, guards active runners with powerSaveBlocker, waits on bootout locks, and pauses hidden popover polling", () => {
+    expect(readSrc("electron-builder.yml")).toContain("NSAppSleepDisabled: true");
+    expect(readSrc("electron/main/index.ts")).toContain('powerSaveBlocker.start("prevent-app-suspension")');
+    expect(readSrc("electron/main/runners.ts")).toContain("waitForReleasedLocks(");
+    expect(readSrc("electron/main/host-sync.ts")).toContain("runners.moveOwnHomes().waiting > 0");
+    const popover = readSrc("src/windows/Popover.tsx");
+    const computerUse = popover.slice(popover.indexOf("function useComputerUse"), popover.indexOf("function NowList"));
+    expect(computerUse).toContain('document.visibilityState === "visible"');
+  });
 });
