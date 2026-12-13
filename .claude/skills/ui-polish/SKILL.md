@@ -57,6 +57,7 @@ Text
 Components
 23. On phones, a card's lone primary button is full width (at least 90% of the card).
 24. Bulk actions (Aprovar tudo, Agora não para todos) are compact and aligned, never tall floating buttons.
+24a. A button always shows its plate: an event pill's action ("Trocar" under "Respondi com…") is the secondary button's glass, never bare bold words. `apps/web/test/vidro-rules.test.ts` holds it.
 25. Cards inside a message share one width and stand apart from the row's hover in both themes. A group of one shows the item itself, not "Used 1 tool".
 26. A link that only shows one dialog opens it in place. It never navigates away.
 27. Calendar events follow Google Calendar's look, with no curved accent border.
