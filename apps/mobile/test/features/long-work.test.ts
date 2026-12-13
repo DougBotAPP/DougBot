@@ -294,7 +294,7 @@ describe("a finished work's anchor (ADR 0121, owner decisions)", () => {
 
   test("calm chat shows clean anchor words for a mute auto-moved work while active, never when silent or over", async () => {
     const t = await translator("pt-BR");
-    const over = "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.";
+    const over = "Segui nisso em segundo plano.";
     const auto = { bodyCode: "work_auto_moved", bodyParams: { minutes: "10" } };
     const silent = { ...auto, longWork: { id: "w1", auto: true, silent: true } };
     expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work(), { calm: true })).toBe(over);

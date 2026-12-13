@@ -298,8 +298,8 @@ span.team-now[data-waiting] {
   background: var(--plate-soft);
   color: var(--ink);
 }
-.team-tree__toggle:focus-visible,
-.team-line__toggle:focus-visible {
+html:not([data-pointer]) .team-tree__toggle:focus-visible,
+html:not([data-pointer]) .team-line__toggle:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

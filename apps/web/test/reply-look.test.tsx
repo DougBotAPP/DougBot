@@ -244,12 +244,10 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     return (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement | null;
   }
 
-  test("live auto-moved work when mute shows clean bubble with dots", async () => {
+  // Calm chat draws no auto-moved anchor at all, mute or not (ADR 0121 addendum 2026-12-11): the dots say it works.
+  test("live auto-moved work when mute hides row while keeping dots", async () => {
     const row = await openAutoMoved(false, false);
-    expect(row("auto-live")).not.toBeNull();
-    expect(row("auto-live")?.querySelector(".ac-msg__text .md")?.textContent?.trim()).toBe(
-      "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.",
-    );
+    expect(row("auto-live")).toBeNull();
     expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
   });
 

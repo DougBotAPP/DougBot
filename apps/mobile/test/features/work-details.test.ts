@@ -62,7 +62,7 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(row).toContain("workAnchorBody(t, said, meta, m.longWork, { calm })");
     const screen = source("ChatScreen.tsx");
     expect(screen).toContain("silentWorkAnchor(org, m)");
-    expect(screen).toContain("const busyWork = workScopeMessages.find(");
+    expect(screen).toContain("const busyWork = worksHere.find(");
     const work = source("WorkLine.tsx");
     expect(work).toContain("calm: calmChat(org),");
     expect(work).toContain("if (!view) return null;");

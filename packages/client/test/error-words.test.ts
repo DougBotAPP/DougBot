@@ -390,6 +390,14 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // The workspace's guardrails on paid APIs and free models: refused inside a run by the Model Gateway, never an
+  // answer to a person's request.
+  "guardrails.free_models_disabled",
+  "guardrails.paid_api_blocked",
+  // What the form already prevents: a screen selection always names its app, and the AI cockpit's simulator sends
+  // one of its three contexts.
+  "message.screen",
+  "simulation.invalid_context",
   // DougBot's mail relay answering another installation's server (docs/adr/doug-0134-agent-mailbox.md): read by that
   // server, which turns each into its own `agent_mail.*` code (`relayRefusal`), never by a person.
   "address_limit",

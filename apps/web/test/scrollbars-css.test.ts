@@ -62,7 +62,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".onb__steps": "strip",
   ".newag .onb__steps": "strip",
   ".newag__tips": "strip",
-  ".notch-tabs": "strip",
+  ".notch-launcher__rail": "strip",
   ".threads-tabs": "strip",
   ".nt-segwrap": "strip",
   ".mi-files__tabs": "strip",

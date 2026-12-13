@@ -385,7 +385,7 @@ describe("the usage rings and summary above Configurações", () => {
     ]);
     expect(card.querySelector(".lab-usage__chip")?.textContent).toBe("Pro");
     expect([...card.querySelectorAll(".lab-usage__group")].map((g) => g.textContent)).toEqual([
-      "Todos os modelos",
+      "Só Gemini",
       "Só Claude and GPT",
     ]);
     expect(card.querySelector(".lab-usage__api .lab-usage__value")?.textContent).toBe("23%");

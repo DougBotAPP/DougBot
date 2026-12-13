@@ -26477,7 +26477,7 @@
     "value": "No valid API key found for the configured model."
   },
   "aiCockpit.simulator.reasons.no_computer": {
-    "value": "The agent has no connected computer."
+    "value": "The agent has no computer."
   },
   "aiCockpit.simulator.reasons.not_logged_in": {
     "value": "The account is not signed in on the computer."
@@ -26498,13 +26498,13 @@
     "value": "The primary account is healthy and would answer immediately."
   },
   "aiCockpit.simulator.reasons.stand_in_account": {
-    "value": "The primary account could not run; the next account in the queue would take over."
+    "value": "The primary account could not run, so the next account in the queue would take over."
   },
   "aiCockpit.simulator.reasons.stand_in_api": {
-    "value": "No subscription could run; the API fallback would take over."
+    "value": "No subscription could run, so the API fallback would take over."
   },
   "aiCockpit.simulator.reasons.stand_in_house_ai": {
-    "value": "No account or key available; the reserve AI would take over."
+    "value": "No account or key is available, so the reserve AI would take over."
   },
   "aiCockpit.simulator.reasons.subscriptions_disabled": {
     "value": "Blocked by workspace guardrail: subscriptions are disabled."
@@ -26576,7 +26576,7 @@
     "value": "Evaluated order"
   },
   "aiCockpit.simulator.subtitle": {
-    "value": "Preview which account, model, and fallback would run right now for any agent — 0 tokens spent."
+    "value": "Preview which account, model, and fallback would run right now for any agent, without spending tokens."
   },
   "aiCockpit.simulator.title": {
     "value": "Simulate reserve queue"

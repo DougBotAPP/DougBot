@@ -2403,7 +2403,7 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
     longWork: { id: dmWork?.id, auto: true, silent: true },
     bodyCode: "work_auto_moved",
   });
-  expect(dmAnchor?.body).toBe("Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.");
+  expect(dmAnchor?.body).toBe("Segui nisso em segundo plano.");
   // Zero notifications for the anchor itself (only work_end when it completes).
   const dmNotes = await f.db.select().from(schema.notifications);
   expect(dmNotes.every((n) => n.groupKey === `work_end:${dmWork?.id}`)).toBe(true);
@@ -2469,10 +2469,10 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
   const muteRun = await working("@dev tarefa silenciosa", undefined, dm.id);
   const muteMove = await moveToBackground(deps(), muteRun.id, { how: "auto", title: "" });
   expect(muteMove?.anchor.meta.longWork).toEqual({ id: muteMove?.work.id, auto: true });
-  expect(muteMove?.anchor.body).toBe("Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.");
+  expect(muteMove?.anchor.body).toBe("Segui nisso em segundo plano.");
   const [dmRow] = (await listDms(f.db, f.owner.id, f.org.id)).filter((d) => d.channelId === dm.id);
   expect(dmRow?.lastMessage?.meta?.bodyCode).toBe("work_auto_moved");
-  expect(dmRow?.lastMessage?.body).toBe("Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.");
+  expect(dmRow?.lastMessage?.body).toBe("Segui nisso em segundo plano.");
   await drainOutbox(f.db, f.handlers);
   const allNotes = await f.db.select().from(schema.notifications);
   const anchorIds = new Set(
