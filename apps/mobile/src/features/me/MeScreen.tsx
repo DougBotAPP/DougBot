@@ -47,6 +47,8 @@ import { talkEntry } from "../shortcuts/native";
 import { useMyPerson, usePresenceOf } from "../status/hooks";
 import { personLine } from "../status/logic";
 import { openStatus } from "../status/StatusScreen";
+import { WATCH_NAME } from "../watch/logic";
+import { watchBridge } from "../watch/native";
 import { AppIconPicture, useAppIconName } from "./AppIconPage";
 import { useAppIcon } from "./app-icon";
 import { openIssuesWithMe, workspacesBeyond } from "./logic";
@@ -427,6 +429,17 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
                 label={t("mobile.shortcuts.title")}
                 chevron
                 onPress={() => open("/me/shortcuts")}
+              />
+            ) : null}
+            {/* The Apple Watch: only an iPhone whose build carries it. */}
+            {watchBridge.available() ? (
+              <GroupedRow
+                key="watch"
+                icon="clock"
+                tint="ciano"
+                label={t("mobile.watch.title", { watch: WATCH_NAME })}
+                chevron
+                onPress={() => open("/me/watch")}
               />
             ) : null}
             {/* Who approves for me, and whom I approve for (ADR 0139); a personal workspace lists it in Settings ›
