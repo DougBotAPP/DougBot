@@ -54,7 +54,7 @@ export interface ImpactAssessments {
 /** An access review open during the period and each of its decisions (part 2). */
 export interface AccessReview {
   review: AccessReviewSummary;
-  items: Omit<AccessReviewItemView, "canDecide" | "cuttable">[];
+  items: Omit<AccessReviewItemView, "canDecide" | "cuttable" | "currentlyGranted">[];
 }
 export interface AccessReviews {
   available: true;

@@ -1,5 +1,5 @@
 import { Button, Chip, Icon } from "@dougbot/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import {
@@ -46,10 +46,20 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
   const toast = useToast();
   const [grants, setGrants] = useState<Grants | null>(null);
   const [pending, run] = usePending<MacPermission>();
+  // The window may close before this Mac answers: a late setState would still be dispatched and read `window`.
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   const refresh = useCallback(
     () =>
       macGrants(host)
-        .then(setGrants)
+        .then((next) => {
+          if (alive.current) setGrants(next);
+        })
         .catch(() => {}),
     [host],
   );

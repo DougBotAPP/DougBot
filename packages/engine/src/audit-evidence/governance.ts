@@ -132,7 +132,10 @@ export function governanceEvidenceSources(
       const reviews = [];
       for (const s of summaries.reverse()) {
         const detail = await getAccessReview(db, actorId, orgId, s.id);
-        reviews.push({ review: detail.review, items: detail.items.map(({ canDecide, cuttable, ...item }) => item) });
+        reviews.push({
+          review: detail.review,
+          items: detail.items.map(({ canDecide, cuttable, currentlyGranted, ...item }) => item),
+        });
       }
       return { available: true, reviews };
     },

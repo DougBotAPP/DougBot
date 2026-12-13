@@ -35,7 +35,7 @@ import {
 } from "./message-preview";
 import { type Message, messageView, replyExcerpt } from "./messages";
 import { pendingCommandsSql } from "./mission-command-rules";
-import { quietNoticeSql } from "./notices";
+import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { readConversationNotifications, resolveNotifications } from "./notifications";
 import { can, type Membership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
@@ -1188,6 +1188,7 @@ async function queryThreads(
           -- (ADR 0121 addendum 2026-11-29) aren't thread replies.
           and m.meta->>'mediaAfter' is null
           and m.meta->>'workUpdate' is null
+          and not ${silentAutoWorkSql(sql`m.meta`)}
           ${input.rootId ? sql`and m.thread_id = ${input.rootId}::uuid` : sql``}
         group by m.thread_id
       ), candidates as (
@@ -1308,7 +1309,14 @@ async function threadExtras(db: Database, orgId: string, userId: string, rows: T
       .selectDistinctOn([messages.threadId])
       .from(messages)
       // The reply, not the agent's sticker or GIF after it (ADR 0091) nor legacy background-work updates.
-      .where(and(scope, sql`${messages.meta}->>'mediaAfter' is null`, sql`${messages.meta}->>'workUpdate' is null`))
+      .where(
+        and(
+          scope,
+          sql`${messages.meta}->>'mediaAfter' is null`,
+          sql`${messages.meta}->>'workUpdate' is null`,
+          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
+        ),
+      )
       .orderBy(messages.threadId, desc(messages.createdAt), desc(messages.id)),
     pendingReturns(db, userId, orgId, channelIds.size === 1 ? { channelId: [...channelIds][0] } : {}),
   ]);
@@ -1549,6 +1557,7 @@ function unreadReplySql(orgId: string, userId: string, root: SQL, joinedAt: SQL)
   return sql`ur.org_id = ${orgId}::uuid and ur.thread_id = ${root} and ur.deleted_at is null
     and (ur.author_user_id is null or ur.author_user_id <> ${userId})
     and not ${quietNoticeSql(sql`ur.meta`)} and ur.meta->>'mediaAfter' is null and ur.meta->>'workUpdate' is null
+    and not ${silentAutoWorkSql(sql`ur.meta`)}
     and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, sql`greatest(${joinedAt}, ${threadReadAtSql(userId, root)})`)}
     and not exists (select 1 from ${threads} mt where mt.org_id = ${orgId}::uuid and mt.root_message_id = ${root}
       and ur.id = any(mt.context_moved_message_ids))`;

@@ -211,7 +211,8 @@ describe("Configurações → Importar e exportar", () => {
         ["OpenClaw", "/brands/openclaw.svg"],
         ["Paperclip", "/brands/paperclip.svg"],
         ["DougBot", "/favicon.svg"],
-        // It names many apps: no one maker's logo fits.
+        // The upstream name is one more source; then the catch-all.
+        ["agentes.chat", "/brands/agenteschat.svg"],
         ["Outro app", null],
       ]);
       cleanup();
@@ -227,6 +228,7 @@ describe("Configurações → Importar e exportar", () => {
         ["OpenClaw", "/brands/openclaw.svg"],
         ["Paperclip", "/brands/paperclip-dark.svg"],
         ["DougBot", "/favicon.svg"],
+        ["agentes.chat", "/brands/agenteschat.svg"],
         ["Outro app", null],
       ]);
     } finally {

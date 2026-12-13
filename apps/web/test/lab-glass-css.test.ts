@@ -225,6 +225,10 @@ describe("lab glassmorphic surface, clearance and motion", () => {
           r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
       ),
     ).toBe(true);
+    expect(last(top, 'html[data-shape="lab"] .ac-dialog__scrim', "backdrop-filter")).toBe("none");
+    expect(last(top, 'html[data-shape="lab"] .ac-dialog__scrim', "-webkit-backdrop-filter")).toBe("none");
+    expect(last(top, "[data-theme] .ac-dialog__scrim", "backdrop-filter")).toBeUndefined();
+    expect(last(top, "[data-theme] .ac-dialog__scrim", "-webkit-backdrop-filter")).toBeUndefined();
     expect(css).toContain(":not([data-shape=lab])");
   });
 });

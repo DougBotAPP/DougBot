@@ -27,9 +27,10 @@ export interface Portrait {
 type Kit = typeof import("../brand/dougbot-avatares.js");
 
 const MAX_PORTRAITS = 300;
+const LRU_EVICT_COUNT = 32;
 const portraits = new Map<string, Portrait | "failed">();
 const waiting = new Map<string, Set<() => void>>();
-const queue: { key: string; run: () => Portrait | null }[] = [];
+const queue: { key: string; run: () => "async" | Portrait | null }[] = [];
 let kitLoading: Promise<Kit | null> | null = null;
 let frame = 0;
 /** At most this long of drawing per frame: a page of new faces fills in over a few frames, never in one long task. */
@@ -63,20 +64,44 @@ export function portraitKey(
   ]);
 }
 
+let sharedStage: HTMLDivElement | null = null;
+let sharedScratch: HTMLCanvasElement | null = null;
+let encodingAsync = false;
+let drawEpoch = 0;
+
+function ensureStage(px: number): HTMLDivElement {
+  if (!sharedStage?.isConnected) {
+    sharedStage = document.createElement("div");
+    sharedStage.setAttribute("aria-hidden", "true");
+    document.body.append(sharedStage);
+  }
+  sharedStage.replaceChildren();
+  sharedStage.style.cssText = `position:fixed;left:-10000px;top:0;width:${px}px;height:${px}px;pointer-events:none;contain:strict`;
+  return sharedStage;
+}
+
+function revokePortrait(entry: Portrait | "failed" | undefined): void {
+  if (!entry || entry === "failed" || !entry.src.startsWith("blob:")) return;
+  try {
+    URL.revokeObjectURL(entry.src);
+  } catch {
+    // Ignore revoke failures in environments without URL.revokeObjectURL.
+  }
+}
+
 /**
- * Draws one still face with the kit in a box of `px` off the page and keeps its pixels. Null when the kit drew
- * nothing (no canvas, a size of 0): the face stays the SVG.
+ * Draws one still face with the kit in a reused offscreen box of `px` and keeps its encoded image.
+ * Prefers async `toBlob` + object URL so large avatar bursts don't stall the main thread with sync base64 encoding,
+ * falling back to `toDataURL` where `toBlob` / `URL.createObjectURL` are unavailable.
  */
 function drawPortrait(
   k: Kit,
+  key: string,
   bot: DougBotOpcoes,
   o: { estado: EstadoDoKit; px: number; fundo: FundoDoKit; material: MaterialDoKit },
-): Portrait | null {
+): "async" | Portrait | null {
   if (typeof document === "undefined" || !document.body) return null;
-  const host = document.createElement("div");
-  host.setAttribute("aria-hidden", "true");
-  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${o.px}px;height:${o.px}px;pointer-events:none;contain:strict`;
-  document.body.append(host);
+  const host = ensureStage(o.px);
   const avatar = k.montarAvatar(host, {
     ...opcoesDoBot(bot),
     estado: o.estado,
@@ -93,15 +118,49 @@ function drawPortrait(
     const top = Number.parseFloat(canvas.style.top) || 0;
     const width = Number.parseFloat(canvas.style.width) || canvas.width;
     const height = Number.parseFloat(canvas.style.height) || canvas.height;
+
+    if (!sharedScratch) sharedScratch = document.createElement("canvas");
+    const scratchCtx = sharedScratch.getContext?.("2d") as CanvasRenderingContext2D | null;
+    if (scratchCtx && typeof sharedScratch.toBlob === "function" && typeof URL.createObjectURL === "function") {
+      sharedScratch.width = canvas.width;
+      sharedScratch.height = canvas.height;
+      scratchCtx.clearRect(0, 0, canvas.width, canvas.height);
+      scratchCtx.drawImage(canvas, 0, 0);
+      const epoch = drawEpoch;
+      encodingAsync = true;
+      sharedScratch.toBlob((blob) => {
+        encodingAsync = false;
+        if (epoch !== drawEpoch) return;
+        if (blob) {
+          settle(key, { src: URL.createObjectURL(blob), left, top, width, height });
+        } else {
+          settle(key, "failed");
+        }
+        if (queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
+      }, "image/png");
+      return "async";
+    }
+
     return { src: canvas.toDataURL("image/png"), left, top, width, height };
   } finally {
     avatar.destruir();
-    host.remove();
+    host.replaceChildren();
   }
 }
 
 function settle(key: string, result: Portrait | "failed"): void {
-  if (portraits.size >= MAX_PORTRAITS) portraits.clear();
+  if (portraits.size >= MAX_PORTRAITS && !portraits.has(key)) {
+    let evicted = 0;
+    for (const [oldKey, oldEntry] of portraits) {
+      portraits.delete(oldKey);
+      revokePortrait(oldEntry);
+      evicted += 1;
+      if (evicted >= LRU_EVICT_COUNT) break;
+    }
+  }
+  const previous = portraits.get(key);
+  if (previous !== result) revokePortrait(previous);
+  if (previous !== undefined) portraits.delete(key);
   portraits.set(key, result);
   const told = waiting.get(key);
   waiting.delete(key);
@@ -110,19 +169,21 @@ function settle(key: string, result: Portrait | "failed"): void {
 
 function drain(): void {
   frame = 0;
+  if (encodingAsync) return;
   const start = performance.now();
   while (queue.length > 0 && performance.now() - start < FRAME_BUDGET_MS) {
     const next = queue.shift();
     if (!next || portraits.has(next.key)) continue;
-    let made: Portrait | null = null;
+    let made: "async" | Portrait | null = null;
     try {
       made = next.run();
     } catch {
       made = null;
     }
+    if (made === "async") break;
     settle(next.key, made ?? "failed");
   }
-  if (queue.length > 0) frame = requestAnimationFrame(drain);
+  if (!encodingAsync && queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
 }
 
 /**
@@ -136,25 +197,37 @@ function portraitFor(
   onReady: () => void,
 ): { portrait: Portrait | null; stop: () => void } {
   const have = portraits.get(key);
-  if (have) return { portrait: have === "failed" ? null : have, stop: () => {} };
+  if (have) {
+    // Keep recently read entries warm in the LRU map.
+    portraits.delete(key);
+    portraits.set(key, have);
+    return { portrait: have === "failed" ? null : have, stop: () => {} };
+  }
   const first = !waiting.has(key);
   const told = waiting.get(key) ?? new Set<() => void>();
   waiting.set(key, told);
   told.add(onReady);
   if (first && typeof requestAnimationFrame !== "undefined") {
     void loadKit().then((k) => {
+      if (!waiting.has(key)) return;
       if (!k) {
         settle(key, "failed");
         return;
       }
-      queue.push({ key, run: () => drawPortrait(k, bot, o) });
-      if (!frame) frame = requestAnimationFrame(drain);
+      queue.push({ key, run: () => drawPortrait(k, key, bot, o) });
+      if (!frame && !encodingAsync) frame = requestAnimationFrame(drain);
     });
   }
   return {
     portrait: null,
     stop: () => {
-      told?.delete(onReady);
+      told.delete(onReady);
+      if (told.size === 0) {
+        waiting.delete(key);
+        for (let i = queue.length - 1; i >= 0; i -= 1) {
+          if (queue[i]?.key === key) queue.splice(i, 1);
+        }
+      }
     },
   };
 }
@@ -186,15 +259,15 @@ export function BotPortrait({
   const key = portraitKey(bot, { estado, px, fundo, material, dpr });
   const have = portraits.get(key);
   const ready = have && have !== "failed" ? have : null;
-  // Read once as it mounts: a face's box is its class's size, and a picture per resize would draw for nothing.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured once
-  useLayoutEffect(() => {
-    const w = Math.round(box.current?.clientWidth ?? 0);
-    if (w > 0 && w !== px) setPx(w);
-  }, []);
+  // Measure before queueing an uncached draw so resized boxes (44px/52px sidebar faces) never double-bake at `guess`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useLayoutEffect(() => {
     if (portraits.has(key)) return;
+    const w = Math.round(box.current?.clientWidth ?? 0);
+    if (w > 0 && w !== px) {
+      setPx(w);
+      return;
+    }
     const asked = portraitFor(key, bot, { estado, px, fundo, material }, () => redraw((n) => n + 1));
     return asked.stop;
   }, [key]);
@@ -219,14 +292,20 @@ export function BotPortrait({
 
 /** Forgets every portrait: for the tests. */
 export function resetBotPortraits(): void {
+  drawEpoch += 1;
+  encodingAsync = false;
+  for (const entry of portraits.values()) revokePortrait(entry);
   portraits.clear();
   waiting.clear();
   queue.length = 0;
   if (frame && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(frame);
   frame = 0;
+  sharedStage?.remove();
+  sharedStage = null;
+  sharedScratch = null;
 }
 
 /** Puts a portrait in place as if the kit drew it: for the tests. */
 export function seedBotPortrait(key: string, portrait: Portrait): void {
-  portraits.set(key, portrait);
+  settle(key, portrait);
 }

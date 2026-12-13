@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
+import type { ModelRequest } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
   checkOutboundPolicy,
@@ -41,13 +42,33 @@ const BRUNO = "5511988887777@s.whatsapp.net";
 const GROUP = "120363041234567890@g.us";
 /** A CPF with valid check digits (a documentation example, nobody's). */
 const CPF = "529.982.247-25";
+/** A 1×1 PNG: a picture any model that sees takes. */
+const PNG = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
+  (c) => c.charCodeAt(0),
+);
+const looks = (request: ModelRequest) => request.tools?.some((t) => t.name === "open_file") ?? false;
+/** The look says what the picture shows; any other call answers briefly. */
+const seeing = (request: ModelRequest) =>
+  looks(request) ? { chunks: ["Arte de concorrente: post azul com o texto Promoção de verão."] } : { chunks: ["Ok."] };
+const art = { imageMessage: { mimetype: "image/jpeg", caption: "", mediaKey: "a2V5" } };
+const brief = {
+  documentMessage: { mimetype: "text/plain", fileName: "planejamento-consert.txt", caption: "", mediaKey: "a2V5" },
+};
 const answerOf = (messages: string[]) => () => ({
   chunks: [JSON.stringify({ action: "reply", messages, note: "" })],
 });
 
 /** A connected number with the workspace's agent, Ana's own conversation linked to the owner, and a group. */
-async function number() {
+async function number(extra: Partial<WhatsAppAgentDeps> = {}) {
   const gateway = createFakeWhatsAppGateway();
+  // What WhatsApp hands back for a file: a picture, or a document's text.
+  gateway.downloadMedia = async (_token, { message }) => {
+    const [field, part] = Object.entries(message)[0] as [string, { mimetype?: string }];
+    const mimeType = part.mimetype ?? "application/octet-stream";
+    if (field === "imageMessage") return { mimeType, bytes: PNG };
+    return { mimeType, bytes: new TextEncoder().encode("Planejamento Consert\nSegunda: carrossel de verão") };
+  };
   const deps: WhatsAppAgentDeps = {
     db: f.db,
     gateway,
@@ -59,6 +80,7 @@ async function number() {
     sleep: async () => {},
     relay: (userId, orgId, channelId, input) =>
       postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, orgId, channelId, input),
+    ...extra,
   };
   const account = await createWhatsAppAccount(deps, f.owner.id, f.org.id, { label: "Comercial" });
   const secret = gateway.last("connect")?.webhookUrl.split("/").at(-1) as string;
@@ -71,7 +93,10 @@ async function number() {
   await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentId: f.agent.id, agentOn: true });
   let seq = 0;
   /** A message into `chat` from `sender`; returns the stored row and the jobs it queued. */
-  const hears = async (text: string, over: { chat?: string; sender?: string; name?: string } = {}) => {
+  const hears = async (
+    text: string,
+    over: { chat?: string; sender?: string; name?: string; message?: Record<string, unknown> } = {},
+  ) => {
     const id = `IN${++seq}`;
     await post({
       event: "Message",
@@ -84,7 +109,7 @@ async function number() {
           PushName: over.name ?? "Ana",
           Timestamp: new Date(Date.now() + seq * 1000).toISOString(),
         },
-        Message: { conversation: text },
+        Message: over.message ?? { conversation: text },
       },
       instanceId: "instance-1",
     });
@@ -425,5 +450,73 @@ describe("in a configured group", () => {
       [ANA]: ["Terça"],
       [BRUNO]: ["Quinta"],
     });
+  });
+
+  test("autopilot with the team: a picture and a document are read for the turn and go with the message as files", async () => {
+    f = await setup({ reply: seeing });
+    const { deps, hears, groupId } = await number({ artifacts: f.artifactDeps });
+    const config = await setWhatsAppGroupConfig(deps, f.owner.id, f.org.id, groupId, {
+      autopilotMode: "autopilot",
+      quietMinutes: 0,
+    });
+    const channelId = config.linkedChannelId as string;
+    // Bruno isn't let in: his picture is never looked at nor kept.
+    await hears("", { sender: BRUNO, name: "Bruno", message: art });
+    await hears("", { message: brief });
+    await hears("", { message: art });
+    const called = await hears(`${f.agent.name}, esse é o planejamento da consert`);
+    expect(await runGroupAutopilot(deps, { ...called, called: true })).toBe("posted");
+
+    const [asked] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.channelId, channelId), eq(schema.messages.authorType, "person")));
+    const turn = asked?.meta.whatsappGroup as { transcript: string };
+    expect(turn.transcript).toContain(
+      "Ana: [document] (the document, read for you: Its text: Planejamento Consert\nSegunda: carrossel de verão)",
+    );
+    expect(turn.transcript).toContain(
+      "Ana: [image] (what it shows, looked at for you: Arte de concorrente: post azul com o texto Promoção de verão.)",
+    );
+    expect(turn.transcript).not.toContain("Bruno");
+    // The files themselves, the one who asked's, in the group's channel: the run opens them whole.
+    const files = (asked?.meta.artifacts ?? []) as { id: string; title: string }[];
+    expect(files.map((a) => a.title)).toEqual([
+      "planejamento-consert.txt",
+      expect.stringMatching(/^whatsapp-foto-.+\.jpg$/),
+    ]);
+    const kept = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.channelId, channelId));
+    expect(kept.map((a) => [a.createdById, a.channelId])).toEqual([
+      [f.owner.id, channelId],
+      [f.owner.id, channelId],
+    ]);
+    const [bruno] = await f.db
+      .select()
+      .from(schema.whatsappMessages)
+      .where(and(eq(schema.whatsappMessages.senderJid, BRUNO), eq(schema.whatsappMessages.kind, "image")));
+    expect([bruno?.seen ?? null, bruno?.artifactId ?? null]).toEqual([null, null]);
+  });
+
+  test("autopilot with anyone: a picture is read for the turn, but no file goes into the workspace", async () => {
+    f = await setup({ reply: seeing });
+    const { deps, hears, groupId } = await number({ artifacts: f.artifactDeps });
+    const config = await setWhatsAppGroupConfig(deps, f.owner.id, f.org.id, groupId, {
+      autopilotMode: "autopilot",
+      senderPolicy: "anyone",
+      triggerMode: "always",
+      quietMinutes: 0,
+    });
+    const said = await hears("", { sender: BRUNO, name: "Bruno", message: art });
+    expect(await runGroupAutopilot(deps, { ...said, called: false })).toBe("posted");
+    const [asked] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(eq(schema.messages.channelId, config.linkedChannelId as string));
+    expect(asked?.authorType).toBe("app");
+    expect((asked?.meta.whatsappGroup as { transcript?: string } | undefined)?.transcript).toContain(
+      "Bruno: [image] (what it shows, looked at for you: Arte de concorrente",
+    );
+    expect(asked?.meta.artifacts).toBeUndefined();
+    expect(await f.db.select().from(schema.artifacts)).toHaveLength(0);
   });
 });

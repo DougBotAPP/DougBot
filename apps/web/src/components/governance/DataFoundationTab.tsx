@@ -99,6 +99,20 @@ export function DataFoundationTab({ overview }: { overview: GovernanceOverview }
                 <span className="gov-list__meta">{t(`governance.data.protocols.${item.protocol}.how`)}</span>
                 <span className="gov-list__meta">
                   {t(`governance.data.protocols.${item.protocol}.facts`, item.facts)}
+                  {item.protocol === "quality" && Number(item.facts.formalIncidents ?? 0) > 0 && (
+                    <> · {t("aiGov.incidents.formalSummary", { formal: Number(item.facts.formalIncidents) })}</>
+                  )}
+                  {item.protocol === "observability" &&
+                    (Number(item.facts.formalIncidents ?? 0) > 0 || Number(item.facts.openFormal ?? 0) > 0) && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        {t("aiGov.incidents.formalSummaryOpen", {
+                          formal: Number(item.facts.formalIncidents ?? 0),
+                          openFormal: Number(item.facts.openFormal ?? 0),
+                        })}
+                      </>
+                    )}
                 </span>
               </div>
               <Chip tone={STATUS_TONE[item.status]}>{t(`governance.data.status.${item.status}`)}</Chip>

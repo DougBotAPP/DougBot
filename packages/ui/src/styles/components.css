@@ -1583,6 +1583,25 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   box-shadow: var(--focus-ring);
 }
 /*
+ * Where a message came in from (WhatsApp, `Message`'s `via`): its mark right before the time, in the time's colour,
+ * its middle on the line's capitals' middle (`ac-icon--inline`); its words in a tip, as the time's details.
+ */
+.ac-msg__via {
+  display: inline-block;
+  cursor: default;
+  border-radius: var(--radius-cut);
+}
+.ac-msg__via > .ac-icon {
+  --glyph: 14px;
+  width: 14px;
+  height: 14px;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - var(--glyph) / 2);
+}
+html:not([data-pointer]) .ac-msg__via:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/*
  * A tip (`Tip`): on the floating layer, in <body> and fixed to the window where `placeTip` puts it, so nothing that
  * clips or scrolls cuts it and no row's bar covers it. As wide as its words, wrapping only where the window is
  * narrower, with the floating layers' room on both sides; a word longer than that (a mailbox) breaks inside it.
@@ -5929,8 +5948,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
     .ac-seg,
     .ac-toolbar__filters,
     .ac-toolbar__filters > .ac-filterbar,
-    .ac-tabs,
-    .level-matrix {
+    .ac-tabs {
       --ac-fade: linear-gradient(
         to right,
         transparent,
@@ -6068,6 +6086,12 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-seg--sm .ac-seg__item {
   padding: 0 10px;
   font-size: 12.5px;
+}
+/* A block's choices share the track evenly, so their own padding is only the least a choice keeps when the track is
+   tight: a full one (12, 10 small) made five short choices in a 300 pane (Agora · Tela · Arquivos · E-mail · Ajustes)
+   run 21 past the track and scroll, cutting the first and the last. With room, the even share centres them as before. */
+.ac-seg--block > .ac-seg__item {
+  padding-inline: 6px;
 }
 .ac-seg__item[data-on] {
   color: var(--ink);

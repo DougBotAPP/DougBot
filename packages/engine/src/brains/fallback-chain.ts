@@ -19,6 +19,14 @@ import { autoLine, autoModelFor, orgAutoModels } from "../auto-model";
 import { modelInfoFor, usableCredentialRow } from "../credentials";
 import { loadEndpointModels } from "../endpoints";
 import type { ModelGateway } from "../gateway";
+import {
+  type AiSourcesPolicyConfig,
+  aiSourceBlockedReason,
+  DEFAULT_GUARDRAILS,
+  getGuardrailsConfig,
+  isFreeApiModel,
+  isFreeComputerBrain,
+} from "../guardrails";
 import type { MachineStatus } from "../machine-hub";
 import { modelSpent } from "../model-quota";
 import type { BrainUnavailability } from "./select";
@@ -584,9 +592,12 @@ export async function pickCustomSlot(
     actingUserId?: string | null;
     apiOnly?: boolean;
     promptChars?: number;
+    aiSources?: AiSourcesPolicyConfig;
   } = {},
 ): Promise<ResolvedFallbackSlot | null> {
   const now = options.now ?? Date.now();
+  const aiSources =
+    options.aiSources ?? (await getGuardrailsConfig(deps.db, agent.orgId).catch(() => DEFAULT_GUARDRAILS)).aiSources;
   const primary = primarySlotKey(agent);
   for (const slot of slots) {
     const key = slotKey(slot);
@@ -595,6 +606,10 @@ export async function pickCustomSlot(
     if (slot.kind === "api") {
       const api = await resolveApiSlotTarget(deps.db, agent.orgId, slot, options.tier ?? "medium");
       if (!api) continue;
+      const free = isFreeApiModel(agent.orgId, api.model);
+      if (aiSourceBlockedReason(aiSources, free ? "free_model" : "paid_api") !== null) {
+        continue;
+      }
       if (deps.health.providerFailureHeld(deps.health.apiFailureKey(agent.orgId, api.credentialId, api.model), now)) {
         continue;
       }
@@ -622,7 +637,11 @@ export async function pickCustomSlot(
       now,
       actingUserId: options.actingUserId,
     });
-    if (plan) return plan;
+    if (plan) {
+      const free = isFreeComputerBrain(plan.kind, { account: plan.account, model: plan.model });
+      if (aiSourceBlockedReason(aiSources, free ? "free_model" : "subscription") !== null) continue;
+      return plan;
+    }
   }
   return null;
 }

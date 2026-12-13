@@ -5,16 +5,20 @@
  * is filed by a boot step through `fileTwinLoopIncident`.
  */
 
-import { and, type Database, desc, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { DATA_FOUNDATION_WINDOW_DAYS } from "../data-foundation";
 import { NotFoundError, ValidationError } from "../errors";
 import { requireGovernanceAdmin, requireGovernanceReader } from "./access";
 
-const { aiIncidentAuditLinks, aiIncidents } = schema;
+const { agents, aiIncidentAuditLinks, aiIncidents, teamIncidents } = schema;
 
 export const INCIDENT_SEVERITIES = ["low", "medium", "high", "critical"] as const;
 export const INCIDENT_STATUSES = ["open", "mitigated", "closed"] as const;
 export const INCIDENT_LIMITS = { title: 200, text: 4000, links: 200 } as const;
+export const OPERATIONAL_INCIDENT_KINDS = ["failed", "stalled", "could_not_start", "routine_failed"] as const;
+export const OPERATIONAL_INCIDENT_STATUSES = ["reported", "retried", "escalated", "muted", "resolved"] as const;
+export const OPERATIONAL_INCIDENTS_LIMIT = 50;
 
 export interface AiIncidentLink {
   auditId: string | null;
@@ -48,6 +52,32 @@ export interface AiIncidentInput {
   prevention?: string;
   /** Added to the incident's links (never removed: the register only grows). */
   links?: AiIncidentLink[];
+}
+
+export interface OperationalIncidentView {
+  id: string;
+  agentId: string;
+  agentName: string | null;
+  kind: schema.TeamIncidentKind;
+  errorCode: string | null;
+  summary: string;
+  status: schema.TeamIncidentStatus;
+  retryCount: number;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface OperationalIncidentsSummary {
+  /** Operational incidents recorded in the last `windowDays` days (matches Data Foundation). */
+  recentTotal: number;
+  /** Operational incidents currently open (status not resolved or muted; matches Data Foundation). */
+  openCount: number;
+  windowDays: number;
+}
+
+export interface OperationalIncidentsResult {
+  operationalIncidents: OperationalIncidentView[];
+  operationalSummary: OperationalIncidentsSummary;
 }
 
 /** What part 1's `twinLoopIncident(orgId)` hands the boot step: the incident and the rows or operation it touched. */
@@ -149,6 +179,80 @@ export async function aiIncidentsOf(db: Executor, orgId: string): Promise<AiInci
     rows.map((r) => r.id),
   );
   return rows.map((r) => viewOf(r, links.get(r.id) ?? []));
+}
+
+/**
+ * Automatic operational incidents (`team_incidents`) with the same window and open counts as Data Foundation,
+ * open ones first so active failures are never hidden behind older resolved rows.
+ */
+export async function listOperationalIncidents(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  now = new Date(),
+): Promise<OperationalIncidentsResult> {
+  await requireGovernanceReader(db, actorId, orgId);
+  return operationalIncidentsOf(db, orgId, now);
+}
+
+/** Operational incidents with no person's check, sharing Data Foundation's 30-day window and open predicate. */
+export async function operationalIncidentsOf(
+  db: Executor,
+  orgId: string,
+  now = new Date(),
+): Promise<OperationalIncidentsResult> {
+  const since = new Date(now.getTime() - DATA_FOUNDATION_WINDOW_DAYS * 86_400_000);
+  const [countsResult, rows] = await Promise.all([
+    db.execute(sql`
+      select
+        (select count(*) from ${teamIncidents} where ${teamIncidents.orgId} = ${orgId}
+          and ${teamIncidents.createdAt} >= ${since})::int as "recentTotal",
+        (select count(*) from ${teamIncidents} where ${teamIncidents.orgId} = ${orgId}
+          and ${teamIncidents.status} not in ('resolved', 'muted'))::int as "openCount"
+    `),
+    db
+      .select({
+        id: teamIncidents.id,
+        agentId: teamIncidents.targetAgentId,
+        agentName: agents.name,
+        kind: teamIncidents.kind,
+        errorCode: teamIncidents.errorCode,
+        detail: teamIncidents.detail,
+        status: teamIncidents.status,
+        retryCount: teamIncidents.retryCount,
+        createdAt: teamIncidents.createdAt,
+        updatedAt: teamIncidents.updatedAt,
+      })
+      .from(teamIncidents)
+      .leftJoin(agents, and(eq(agents.orgId, teamIncidents.orgId), eq(agents.id, teamIncidents.targetAgentId)))
+      .where(eq(teamIncidents.orgId, orgId))
+      .orderBy(
+        sql`case when ${teamIncidents.status} not in ('resolved', 'muted') then 0 else 1 end`,
+        desc(teamIncidents.createdAt),
+        desc(teamIncidents.id),
+      )
+      .limit(OPERATIONAL_INCIDENTS_LIMIT),
+  ]);
+  const [counts] = rowsOf<{ recentTotal?: number; openCount?: number }>(countsResult);
+  return {
+    operationalIncidents: rows.map((r) => ({
+      id: r.id,
+      agentId: r.agentId,
+      agentName: r.agentName ?? null,
+      kind: r.kind,
+      errorCode: r.errorCode,
+      summary: r.detail,
+      status: r.status,
+      retryCount: r.retryCount,
+      createdAt: r.createdAt.toISOString(),
+      resolvedAt: r.status === "resolved" ? r.updatedAt.toISOString() : null,
+    })),
+    operationalSummary: {
+      recentTotal: counts?.recentTotal ?? 0,
+      openCount: counts?.openCount ?? 0,
+      windowDays: DATA_FOUNDATION_WINDOW_DAYS,
+    },
+  };
 }
 
 /** Files an incident (owners and administrators). */

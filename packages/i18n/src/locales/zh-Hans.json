@@ -4328,7 +4328,11 @@
       "license": "依据 <license>GNU Affero General Public License v3</license> 发布的自由软件，不提供任何担保。",
       "source": "源代码",
       "copyright": "Copyright © 2026 Codari Global, LLC 及贡献者",
-      "firecrawlLocal": "原生网页提取由 <repo>Firecrawl Local</repo> 驱动 · AGPL-3.0"
+      "firecrawlLocal": "原生网页提取由 <repo>Firecrawl Local</repo> 驱动 · AGPL-3.0",
+      "historyTitle": "更新历史",
+      "historyShowAll": "查看全部更新 ({{count}})",
+      "historyShowLess": "收起",
+      "historyOpenPanel": "打开更新动态"
     },
     "title": "设置",
     "account": {
@@ -6533,6 +6537,14 @@
         "eyebrow": "开源 · 免费自托管",
         "title": "你的得力助手，带着一整支 AI 团队。",
         "lead": "Doug 是你的 CEO。他打理运营，带领一支专家团队，从管理到营销机构。你可以免费安装在自己的服务器上，也可以让我们的团队为你的公司实施部署。",
+        "hello": "你好，我是 Doug。",
+        "talk": "与 Doug 交流",
+        "ask": "我们从哪里开始？",
+        "campaign": "策划活动",
+        "agenda": "查看日程",
+        "customer": "回复客户",
+        "brief": "今天有三项交付。客户正在审核其中两项，第三项还缺标志。",
+        "suggestion": "这是我建议的 WhatsApp 回复：",
         "join": "为我的公司实施",
         "compare": "看看如何运作",
         "install": "免费安装",
@@ -6602,31 +6614,32 @@
       },
       "manifesto": "你只需和 Doug 沟通。他分派工作、盯紧团队，只在要紧的事上找你。",
       "compare": {
-        "eyebrow": "区别",
-        "title": "租来的机器人，还是自家的团队？",
-        "lead": "Grok Bot 等服务在自家云上出租目录里的机器人。DougBot 则为你的生意量身搭建。",
+        "eyebrow": "AI 治理",
+        "title": "你需要个人助手，还是一支为企业工作的团队？",
+        "lead": "在 DougBot，员工和 AI 智能体在同一个群里协作。Rosa 做设计，团队审核，你直接在群里批准。",
         "them": "Grok Bot",
-        "themNote": "以及其他云端机器人",
+        "themNote": "个人使用",
+        "usNote": "企业使用",
         "rows": {
-          "where": {
-            "label": "在哪里运行",
-            "them": "在他们的云上",
-            "us": "在只属于你的服务器上"
+          "hosting": {
+            "label": "服务器和数据",
+            "them": "机器人和聊天记录托管在平台的云端。",
+            "us": "企业在自己的服务器上管理 DougBot 和数据。"
           },
-          "talk": {
-            "label": "在哪里沟通",
-            "them": "Slack、Teams 和他们的应用",
-            "us": "应用、手机和 WhatsApp"
+          "models": {
+            "label": "AI 模型",
+            "them": "使用平台提供的模型。",
+            "us": "为每个智能体选择模型和服务商。"
           },
-          "setup": {
-            "label": "由谁搭建",
-            "them": "你自己，从目录里挑",
-            "us": "我们的团队，为你的生意定制"
+          "security": {
+            "label": "安全",
+            "them": "你授权机器人访问自己的账号。",
+            "us": "你决定每个智能体的访问权限，以及哪些操作需要人工审批。"
           },
-          "price": {
-            "label": "怎么付费",
-            "them": "按月订阅",
-            "us": "部署加支持"
+          "audit": {
+            "label": "审计",
+            "them": "在对话中查看机器人的操作记录。",
+            "us": "可导出带数字签名的证据，用于 ISO/IEC 42001 和 27001 审计。"
           }
         }
       },
@@ -8187,7 +8200,18 @@
       "responsible": "负责人：{{names}}",
       "lodi": "和你一起关注一切",
       "supervisor": "主管：{{name}}",
-      "dragSector": "拖到一个智能体上，让这个部门的智能体向它汇报"
+      "dragSector": "拖到一个智能体上，让这个部门的智能体向它汇报",
+      "layoutLabel": "组织架构图布局",
+      "layoutGrid": "网格",
+      "layoutHorizontal": "横向",
+      "collapseAll": "全部收起",
+      "expandAll": "全部展开",
+      "collapseBranch": "收起{{name}}的团队",
+      "expandBranch": "展开{{name}}的团队",
+      "zoomLabel": "组织架构图缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomReset": "将缩放重置为 100%"
     },
     "map": {
       "lead": "谁负责这些智能体、它们在哪些频道、各自独立做什么、哪些在等人处理。虚线表示过去一天里互相求助过的智能体。",
@@ -8206,7 +8230,21 @@
       "emptyViewer": "管理智能体的成员把它们加入频道后，地图会显示在这里。",
       "others": "其他频道",
       "band": "主管",
-      "reportsTo": "向 {{name}} 汇报"
+      "reportsTo": "向 {{name}} 汇报",
+      "controlsLabel": "地图筛选与连接",
+      "search": "搜索智能体或群组",
+      "sectorLabel": "按部门筛选",
+      "allSectors": "全部部门",
+      "collapseAll": "折叠群组",
+      "expandAll": "展开群组",
+      "collapseGroup": "折叠 {{name}}",
+      "expandGroup": "展开 {{name}}",
+      "filteredEmpty": "没有符合此筛选条件的智能体。",
+      "layer": {
+        "owner": "负责人",
+        "line": "主管",
+        "ask": "协作转交"
+      }
     },
     "sectors": {
       "lead": "每个部门都有负责人、替补、智能体，以及它们的频道和例行工作。",
@@ -8957,6 +8995,21 @@
       "asked": "正在等待 {{names}} 连接",
       "expired": "已不再等待 {{name}}",
       "connector": "连接器"
+    },
+    "sign_document": {
+      "title": "签署 {{name}}",
+      "sign": "签署",
+      "decline": "不签署",
+      "waitingFor": "正在等待 {{name}} 签署",
+      "signed": "已签署",
+      "open": "打开",
+      "declined": "未签署：{{name}}",
+      "expired": "已不再等待 {{name}} 的签名",
+      "hint": "在白色框中画出你的签名。",
+      "pad": "签名框",
+      "placeholder": "在此签名",
+      "clear": "清除",
+      "send": "签署并发送"
     },
     "invite": {
       "title_other": "邀请 {{count}} 人",
@@ -10390,7 +10443,79 @@
     "contextMax": "最大窗口",
     "contextLimitValue": "上限 {{k}}k",
     "noComputerShort": "未连接电脑",
-    "openCockpit": "打开精细控制面板"
+    "openCockpit": "打开精细控制面板",
+    "aiSources": {
+      "title": "允许的 AI 来源",
+      "subtitle": "控制工作区可使用的 AI 来源并阻止付费 API 计费。",
+      "blockPaidApis": "阻止付费 API（仅允许订阅和免费模型）",
+      "blockPaidApisText": "阻止调用或回退到付费 API 密钥和按额度计费的备用 AI。已连接的订阅以及免费或零成本本地模型仍可使用。",
+      "allowSubscriptions": "允许已连接的订阅",
+      "allowSubscriptionsText": "在电脑上登录的套餐账号（Claude、Codex、Gemini、OpenCode 等）。",
+      "allowFreeModels": "允许免费模型",
+      "allowFreeModelsText": "免费模型（OpenCode Free、:free 模型及零计费本地端点）。",
+      "saved": "已保存 AI 来源策略"
+    },
+    "simulator": {
+      "title": "模拟备用队列",
+      "subtitle": "零令牌预览任意智能体此刻会使用的账号、模型和回退步骤。",
+      "agentLabel": "智能体",
+      "contextLabel": "上下文",
+      "contextChat": "直接对话",
+      "contextRoutine": "定时任务 / cron",
+      "contextHandoff": "机器人交接",
+      "run": "模拟（0 令牌）",
+      "running": "模拟中…",
+      "outcomeReady": "主账号就绪",
+      "outcomeStandIn": "将由备用接管",
+      "outcomeWaiting": "等待中",
+      "outcomeBlocked": "已阻止",
+      "sourceSubscription": "订阅",
+      "sourceFreeModel": "免费模型",
+      "sourcePaidApi": "付费 API",
+      "sourceHouseAi": "备用 AI",
+      "sourceNone": "无可用 AI",
+      "resultAccount": "账号 / 密钥",
+      "resultProvider": "提供商",
+      "resultModel": "模型",
+      "resultEffort": "推理强度",
+      "resultComputer": "电脑",
+      "stepsTitle": "评估顺序",
+      "stepsEmpty": "未评估任何槽位。",
+      "usageCeiling": "已用 {{used}}% · 上限 {{ceiling}}%",
+      "usageOnly": "已用 {{used}}%",
+      "status": {
+        "selected": "已选中",
+        "skipped_ceiling": "已跳过（上限）",
+        "skipped_limited": "已跳过（限额）",
+        "skipped_paused": "已跳过（已暂停）",
+        "skipped_offline": "已跳过（离线）",
+        "skipped_blocked_paid_api": "已阻止（付费 API）",
+        "skipped_policy": "已跳过（规则）",
+        "available_backup": "备用就绪"
+      },
+      "reasons": {
+        "primary_ready": "主账号状态正常，可立即响应。",
+        "primary_free_model": "配置的免费模型已就绪，可立即响应。",
+        "primary_paid_api": "配置的付费 API 密钥已就绪，可立即响应。",
+        "stand_in_account": "主账号无法运行，队列中的下一个账号将自动接管。",
+        "stand_in_api": "没有可用订阅，将由 API 回退接管。",
+        "stand_in_house_ai": "没有可用账号或密钥，将由备用 AI 接管。",
+        "paid_api_blocked": "已被工作区护栏阻止：已禁止付费 API。",
+        "subscriptions_disabled": "已被工作区护栏阻止：已禁用订阅。",
+        "free_models_disabled": "已被工作区护栏阻止：已禁用免费模型。",
+        "guardrail_paused": "已被工作区或智能体的暂停开关阻止。",
+        "guardrail_autonomy_paused": "已被阻止：工作区护栏已暂停自主任务。",
+        "no_api_key": "未找到所配置模型的有效 API 密钥。",
+        "plan_limit": "所有符合条件的账号均已达到套餐限额。",
+        "ceiling_reached": "该账号已达到应用内使用上限。",
+        "machine_offline": "该账号所在的电脑当前离线。",
+        "machine_paused": "该账号所在的电脑当前已暂停。",
+        "account_paused": "该账号在队列中已暂停。",
+        "no_computer": "该智能体尚未连接电脑。",
+        "not_logged_in": "该账号尚未在电脑上登录。",
+        "no_ai_available": "此智能体当前没有可用的 AI 来源。"
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -18898,6 +19023,11 @@
       "badTimeline": "该剪辑时间线无效。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
+    "signature": {
+      "badDrawing": "无法识别这个签名。请重新画一次。",
+      "fileGone": "这个文件已不在这里。",
+      "fileUnreadable": "无法把签名放到这个文件上。"
+    },
     "role": {
       "nameRequired": "角色需要一个名称。",
       "nameLong": "最多 {{max}} 个字符。",
@@ -20516,12 +20646,14 @@
       }
     },
     "via": "通过 {{name}}",
-    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送"
+    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送",
+    "whatsappTip": "由 {{person}} 通过 WhatsApp 发送"
   },
   "audit": {
     "filters": "显示",
     "filter": {
       "all": "全部",
+      "settings": "配置变更",
       "problems": "已拒绝和失败",
       "waiting": "等待中",
       "people": "成员所做的更改",
@@ -20716,6 +20848,10 @@
       "someone": "某人",
       "when": "时间",
       "sent": "发送的内容",
+      "changes": "变更内容",
+      "before": "变更前",
+      "after": "变更后",
+      "emptyValue": "空",
       "details": "详情",
       "hidden": "已隐藏",
       "sentHint": "这里从不保存密码和密钥。长文本会被截断。",
@@ -21020,6 +21156,19 @@
   "usageViews": {
     "signedOut": "已退出登录",
     "whose": "{{name}} 的",
+    "breakdown": {
+      "title": "费用拆分",
+      "subtitle": "按订阅、实际付费支出和免费模型拆分的本月用量",
+      "apiEquivalent": "API 等效费用",
+      "apiEquivalentSub": "订阅用量的估算参考值",
+      "apiEquivalentHint": "按 API 定价估算的订阅用量参考价值，不会另行扣费。",
+      "subscriptions": "订阅用量",
+      "paidActual": "实际付费支出",
+      "paidSplit": "自有 API {{api}} · 额度/钱包 {{credits}}",
+      "platform": "平台 {{amount}}",
+      "freeModels": "免费模型",
+      "freeZeroCost": "费用 {{amount}}"
+    },
     "cache": {
       "title": "提示缓存",
       "about": "智能体发给 AI 的内容中，服务商从之前消息里保留下来的部分。它更便宜、回答更快，所以越高越好。",
@@ -24706,7 +24855,12 @@
     "periodMonthlyTokens": "每月 Token",
     "resetsAt": "于 {{when}} 重置",
     "nearLimit": "已达 80%",
+    "thresholdReached": "已达 {{percent}}%",
     "atLimit": "已达上限",
+    "alertsLabel": "用量提醒 (%)",
+    "alertsHelp": "在达到上限前超过这些百分比时通知管理员（1 至 99 之间，最多 5 个值）",
+    "alertsPlaceholder": "例如：50, 75, 80, 90",
+    "alertsInvalid": "请输入最多 5 个 1 至 99 之间的整数百分比（例如：50, 75, 90）。",
     "workspaceBlockedNote": "当前已达到工作区上限，后台任务将暂停至 {{when}}",
     "agentsConfigured": "已设上限的智能体",
     "saved": "已保存使用上限。",
@@ -24714,6 +24868,8 @@
     "notice": {
       "workspace": "已达到工作区使用上限",
       "agent": "{{name}} 已达到使用上限",
+      "workspaceThreshold": "工作区已达到使用上限的 {{percent}}%",
+      "agentThreshold": "{{name}} 已达到使用上限的 {{percent}}%",
       "resets": "于 {{when}} 重置"
     }
   },
@@ -24788,7 +24944,7 @@
         "quality": {
           "name": "数据质量",
           "how": "每次交付都会对照目标和证明进行检查。数据源自身的质量在数据源处衡量。",
-          "facts": "已记录 {{incidents}} 个事件"
+          "facts": "已记录 {{incidents}} 起运维事件"
         },
         "versioning": {
           "name": "数据版本管理",
@@ -24807,8 +24963,8 @@
         },
         "observability": {
           "name": "可观测性",
-          "how": "失败、卡住或无法启动的工作,会创建事件并指派负责人。",
-          "facts": "{{incidents}} 个事件,{{open}} 个未关闭"
+          "how": "失败、卡住或无法启动的工作会向负责人开启一起运维事件。",
+          "facts": "{{incidents}} 起运维事件，{{open}} 起未解决"
         },
         "cybersecurity": {
           "name": "网络安全",
@@ -25074,6 +25230,15 @@
         "code_exec": "电脑上的命令和脚本。",
         "browser_act": "在网站上点击和输入。",
         "financial": "任何花钱的操作。"
+      },
+      "codeExecScope": "需要审批的范围",
+      "codeExecScopes": {
+        "all": "任何代码执行",
+        "host_and_risky": "仅系统、生产或破坏性命令（允许安全的沙盒脚本）"
+      },
+      "codeExecScopeText": {
+        "all": "电脑上的每条命令、脚本或文件写入都会打开审批卡片。",
+        "host_and_risky": "智能体文件夹内的本地脚本无需卡片即可运行。管理员、远程、外部、系统和破坏性命令仍会请求审批。"
       },
       "tools": "特定工具",
       "toolsText": "总是要询问的工具名。每行一个，最多 {{max}} 个。",
@@ -26348,6 +26513,7 @@
         "creatingChannel": "创建了频道",
         "offeringConnectAi": "提议连接 AI",
         "offeringConnectApp": "提议连接一个应用",
+        "askingSignature": "请求了签名",
         "offeringSkill": "提议安装一个技能",
         "updatingSkills": "更新了技能",
         "creatingSkill": "创建了技能",
@@ -26493,6 +26659,7 @@
       "creatingChannel": "创建频道",
       "offeringConnectAi": "准备连接 AI",
       "offeringConnectApp": "准备连接应用",
+      "askingSignature": "正在请求签名",
       "offeringSkill": "准备安装技能",
       "updatingSkills": "正在更新技能",
       "creatingSkill": "正在创建技能",
@@ -26739,6 +26906,7 @@
       "redacted": "[已删除：看起来像登录信息或密钥]",
       "action_connect_ai": "连接 AI",
       "action_connect_app": "连接 {{name}}",
+      "action_sign_document": "签署 {{name}}",
       "action_add_mcp": "添加 MCP 服务器",
       "action_invite_people": "邀请成员",
       "action_install_skill": "安装技能",
@@ -27410,6 +27578,47 @@
       "numberedList": "编号列表",
       "quote": "引用",
       "linkText": "文本"
+    },
+    "slash": {
+      "skillsList": "智能体技能",
+      "new": "打开一个全新的空白会话",
+      "compact": "立即压缩对话上下文",
+      "autocompact": "切换自动压缩或上下文上限",
+      "context": "查看当前上下文窗口占用情况",
+      "skill": "调用已启用的智能体技能",
+      "reload-skills": "从工作区和电脑刷新技能列表",
+      "fast": "在支持的模型上切换快速模式",
+      "model": "切换或选择智能体模型",
+      "effort": "调整推理深度等级",
+      "mcp": "列出已连接的 MCP 与集成",
+      "watch": "管理巡检、监控与定时任务",
+      "clear": "开启新的对话会话",
+      "side": "在子线程中提出旁路问题",
+      "usage": "查看套餐窗口与配额使用情况",
+      "cost": "查看当前对话的 Token 与费用统计",
+      "goal": "创建或管理当前目标",
+      "bug": "打开问题反馈与缺陷报告页面",
+      "toast": {
+        "compact": {
+          "scheduled": "已安排在下一轮自动执行上下文压缩。",
+          "summarized": "对话已压缩为摘要。",
+          "nothing_to_compact": "当前消息数量较少，暂无需压缩。",
+          "unavailable": "此处暂不支持压缩功能。"
+        },
+        "autoCompactOn": "已开启自动压缩。",
+        "autoCompactOff": "已关闭自动压缩。",
+        "skillsReloaded": "技能列表已刷新。",
+        "fastOn": "已开启快速模式。",
+        "fastOff": "已关闭快速模式。",
+        "fastSavedNotApplied": "快速模式已保存，但当前模型暂不支持。",
+        "watchRonda": "巡检计划已更新为{{schedule}}。",
+        "modelUpdated": "模型已设为 {{model}}。",
+        "effortUpdated": "推理深度已设为 {{effort}}。",
+        "cleared": "已开启新会话。",
+        "sideNeedText": "请在 /side 后输入你的问题。",
+        "contextPercent": "上下文占用率：{{percent}}%",
+        "bugWebOnly": "请在网页端打开 DougBot 以使用问题反馈面板。"
+      }
     }
   },
   "houseAi": {
@@ -27763,6 +27972,7 @@
       "reviewClosed": "这次审查已经结束。",
       "reviewUndecided": "结束审查前，请保留或收回每一项访问。",
       "cutElsewhere": "这项访问在智能体的页面上修改。",
+      "denyNotCuttable": "无法在访问审查中移除限制项。请同步审查以清理它们。",
       "unanswered": "回答所有问题后才能保存评估。"
     },
     "neverAsk": {
@@ -27889,29 +28099,81 @@
       "progress": "{{items}} 项中已决定 {{decided}} 项，收回 {{cut}} 项",
       "status": {
         "open": "进行中",
-        "done": "已结束"
+        "done": "已结束",
+        "cancelled": "已取消"
       },
       "see": "查看",
       "openNow": "立即开始审查",
       "reviewTitle": "审查 {{period}}",
       "reviewLead": "保留智能体仍需要的访问。收回会立即取消访问。",
       "noItems": "没有智能体拥有访问。",
+      "noFilteredItems": "没有符合此筛选条件的访问权限。",
       "items": "待审查的访问",
       "builtin": "内置: {{scope}}",
+      "toolScope": "工具：{{tool}}",
       "cutElsewhere": "在智能体页面修改",
+      "alreadyRevoked": "已撤销",
       "decision": {
         "keep": "已保留",
         "cut": "已收回"
       },
+      "level": {
+        "read": "读取",
+        "write": "写入",
+        "admin": "管理",
+        "tool": "工具"
+      },
+      "scopes": {
+        "all": "工作区中的所有工具",
+        "connector_all": "此连接的完整访问权限",
+        "context_read": "读取频道消息、摘要和上下文",
+        "memory_write": "保存和更新自身的记忆笔记",
+        "drive_read": "读取 Drive 中的文件和文件夹",
+        "drive_write": "在 Drive 中创建、编辑和整理文件",
+        "issues_read": "查看任务和事项",
+        "issues_write": "创建和更新任务及事项",
+        "calendar_read": "查看日历日程和空闲时段",
+        "calendar_write": "提议新的日历日程",
+        "skills_read": "加载并使用已启用的技能",
+        "wiki_read": "搜索并阅读工作区百科页面",
+        "wiki_write": "创建和编辑工作区百科页面",
+        "schedule_write": "创建提醒和定期例程",
+        "sandbox_run": "在智能体的电脑上运行代码和脚本",
+        "browser_use": "在智能体的浏览器中浏览网站",
+        "desktop_use": "控制智能体桌面上的应用",
+        "setup_write": "配置工作区频道、智能体和邀请",
+        "vault_read": "查看并使用保险库中共享的登录信息和密钥",
+        "vault_write": "在保险库中保存、更新和删除联系人及项目",
+        "mail_read": "读取此邮箱中的邮件",
+        "mail_write": "通过此邮箱发送邮件",
+        "database_read": "在此数据库上运行只读查询",
+        "database_write": "在此数据库中写入和修改数据"
+      },
       "keep": "保留",
       "cut": "收回",
+      "keepAll": "全部保留（{{count}}）",
+      "cutAll": "全部撤回（{{count}}）",
+      "batchDone": "已更新 {{count}} 项访问权限。",
+      "filterAll": "全部（{{count}}）",
+      "filterPending": "待决定（{{count}}）",
+      "filterRevoked": "已撤销（{{count}}）",
+      "filterAgentAll": "所有智能体",
+      "refresh": "与当前权限同步",
+      "refreshed": "已同步：新增 {{added}} 项，移除 {{removed}} 项。",
+      "upToDate": "已是最新状态。",
+      "cancel": "取消审查",
+      "cancelConfirm": "确认取消",
+      "cancelled": "审查已取消。",
       "close": "结束审查",
       "closed": "审查已结束。"
     },
     "incidents": {
-      "title": "事件登记",
-      "lead": "AI 出了什么问题、原因、如何解决以及如何防止再次发生。",
-      "empty": "没有记录的事件。",
+      "title": "正式 AI 事件登记册",
+      "lead": "为治理和审计记录的事件：AI 出了什么问题、原因、修复方式以及防止再次发生的措施。",
+      "empty": "暂无正式事件记录。",
+      "emptyWithOperational": "暂无正式事件记录。自动检测到的运维事件列在下方。",
+      "formalSummary": "{{formal}} 起正式 AI 事件",
+      "formalSummaryOpen": "{{formal}} 起正式 AI 事件，{{openFormal}} 起未解决",
       "system": "由服务器记录",
       "links": "关联了 {{links}} 条记录",
       "severity": {
@@ -27939,7 +28201,28 @@
         "fix": "修复",
         "prevention": "预防"
       },
-      "save": "保存"
+      "save": "保存",
+      "operational": {
+        "title": "自动运维事件",
+        "lead": "在智能体运行和例行任务中自动检测到的失败或卡顿。这些就是数据页中统计的运维事件。",
+        "empty": "未检测到运维事件。",
+        "recentLabel": "最近 {{days}} 天",
+        "openLabel": "当前未解决",
+        "resolvedAt": "已于 {{date}} 解决",
+        "retries": "重试 {{count}} 次",
+        "promote": "登记到治理",
+        "kind": {
+          "failed": "运行失败",
+          "stalled": "运行卡住",
+          "could_not_start": "无法启动",
+          "routine_failed": "例行任务失败"
+        },
+        "status": {
+          "open": "未解决",
+          "resolved": "已解决",
+          "muted": "已静音"
+        }
+      }
     }
   },
   "evidence": {
@@ -27980,6 +28263,87 @@
     "linksFailed": "无法更改。请再试一次。",
     "sameWorkspace": "这台电脑已经在这个工作区里了。"
   },
+  "slashCard": {
+    "common": {
+      "noAgent": "请先选择或 @ 提及一个智能体。",
+      "on": "已开启",
+      "off": "已关闭"
+    },
+    "context": {
+      "title": "会话上下文",
+      "empty": "暂无可用的上下文详情。",
+      "occupancy": "已使用 {{used}} / {{window}} Tokens（{{percent}}%）",
+      "activeSession": "活跃会话（{{provider}}）",
+      "pausedBrake": "连续检查后已暂停自动压缩。",
+      "messageCount": "当前会话消息数：{{count}}",
+      "autoCompactState": "自动压缩状态：{{state}}",
+      "pending": "压缩已加入队列",
+      "compactNow": "立即压缩",
+      "turnOffAuto": "暂停自动压缩",
+      "turnOnAuto": "恢复自动压缩",
+      "windowAuto": "自动"
+    },
+    "mcp": {
+      "title": "已连接的 MCP 与工具",
+      "empty": "未找到连接器或 MCP 服务器。",
+      "reconnect": "需要重新登录",
+      "active": "已连接",
+      "refresh": "检查服务器",
+      "manage": "在设置中管理"
+    },
+    "watch": {
+      "title": "监控与定时任务",
+      "ronda": "巡检计划：",
+      "schedule": {
+        "off": "关闭",
+        "daily": "每天",
+        "three_daily": "每天 3 次",
+        "hourly": "每小时"
+      },
+      "emptyRoutines": "该智能体暂未配置定时任务。",
+      "active": "运行中",
+      "paused": "已暂停",
+      "pause": "暂停",
+      "resume": "继续",
+      "openRoutines": "打开定时任务"
+    },
+    "usage": {
+      "title": "用量与套餐限额",
+      "monthTotal": "智能体本月总用量：{{tokens}}",
+      "conversationTotal": "本次对话：{{tokens}}",
+      "empty": "暂无用量记录。"
+    },
+    "cost": {
+      "title": "对话费用与 Token",
+      "empty": "暂无模型调用记录。"
+    },
+    "effort": {
+      "title": "推理深度",
+      "levels": {
+        "auto": "自动",
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "max": "最高"
+      },
+      "fastOn": "快速模式已开启",
+      "fastOff": "开启快速模式"
+    },
+    "skills": {
+      "title": "可用技能",
+      "empty": "该智能体没有匹配的已启用技能。",
+      "use": "使用",
+      "reload": "刷新技能"
+    },
+    "goal": {
+      "title": "目标与任务",
+      "pause": "暂停",
+      "resume": "继续",
+      "stop": "停止",
+      "empty": "当前对话没有进行中的任务。",
+      "open": "打开"
+    }
+  },
   "runUsage": {
     "tab": "按运行",
     "title": "按运行查看用量",
@@ -28017,6 +28381,8 @@
       "noTask": "无任务"
     },
     "agents": "智能体: {{n}}",
+    "handoffs_other": "{{count}} 次转交",
+    "handoffFrom": "由 {{agent}} 转交",
     "truncated": "显示最近的 {{n}} 次运行。选择更短的时间段或一个智能体以查看其余部分。",
     "emptyTitle": "此时间段内没有运行",
     "empty": "智能体工作时，每次运行都会连同其 token 显示在这里。",

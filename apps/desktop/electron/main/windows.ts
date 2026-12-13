@@ -24,6 +24,9 @@ export function unregisterPage(label: PageLabel, contents?: PageContents): void 
   if (!contents || pages.get(label) === contents) pages.delete(label);
 }
 
+/** Tests: the registry outlives a test file; forget every page between cases. */
+export const resetPages = () => pages.clear();
+
 export function pageOf(label: PageLabel): PageContents | null {
   const contents = pages.get(label);
   return contents && !contents.isDestroyed() ? contents : null;

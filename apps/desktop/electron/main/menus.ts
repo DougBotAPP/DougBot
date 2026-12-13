@@ -358,21 +358,43 @@ export function appMenuTemplate(
 }
 
 /** The menu bar again, with the labels, servers and organizations it has now. The Mac's only. */
+let lastMenuSignature: string | null = null;
+
 export function rebuild(): void {
   // Windows and Linux would show it inside every window, the popover too: the menu bar is the Mac's.
   if (!isMac()) return;
   if (Object.keys(labelsNow).length === 0) return; // the popover hasn't sent them yet
   const { Menu, app } = api();
+  const orgs = orgsOf();
+  const agentsWork = runners.anyPaired();
+  const appName = app.getName();
+  const appVer = app.getVersion();
+  const file = servers.get();
+  const open = [...openServerOrigins()].sort().join(",");
+  const srvSig = file.servers.map((s) => `${s}:${isHere(s) ? "1" : "0"}`).join(",");
+  const orgSig = orgs.map(([id, name]) => `${id}:${name}`).join("\u0001");
+  const signature = [
+    appName,
+    appVer,
+    file.current ?? "",
+    srvSig,
+    open,
+    orgSig,
+    agentsWork ? "1" : "0",
+    JSON.stringify(hereState(phase())),
+    JSON.stringify(labelsNow),
+  ].join("\u0002");
+  if (lastMenuSignature === signature) return;
+  lastMenuSignature = signature;
+
   app.setAboutPanelOptions({
-    applicationName: app.getName(),
-    applicationVersion: app.getVersion(),
+    applicationName: appName,
+    applicationVersion: appVer,
     // The license's required attribution (NOTICE, AGPL-3.0 section 7(b)); never removed.
     copyright:
       "Based on agentes.chat by Codari Global, LLC\nCopyright © 2026 Codari Global, LLC and contributors\nAGPL-3.0-only, with no warranty",
   });
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate(appMenuTemplate(labelsNow, orgsOf(), runners.anyPaired(), app.getName())),
-  );
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(labelsNow, orgs, agentsWork, appName)));
 }
 
 /** The server here changed phase: the Mac's menu bar says so (rebuilt only when what it shows changed). */
@@ -463,6 +485,7 @@ export function resetMenus(): void {
   orgsByWindow.clear();
   labelsNow = {};
   shown = null;
+  lastMenuSignature = null;
   choose = () => {};
   onChanged = () => {};
 }

@@ -20,10 +20,17 @@ import {
   type CompatMode,
   type Host,
   type IslandMessage,
+  type IslandRosterAgent,
+  type IslandWorkingAgent,
   type MenuAction,
   type NotchInfo,
+  type PointerAskResult,
+  type PointerOpenPayload,
+  type PointerPollResult,
+  type PointerTargets,
   type RunnerInfo,
   type RunnerStateChange,
+  type ScreenHitTarget,
   type SiteAnswer,
   WINDOW_NAMES,
   type WindowName,
@@ -111,6 +118,7 @@ export function createElectronHost(): Host {
     setNotch: (on) => invoke<void>("notch_set", { on }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
     onNotchScreen: (cb) => subscribe<void>("notch://screen", () => cb()),
+    onNotchHoverReset: (cb) => subscribe<void>("notch://hover-reset", () => cb()),
     notchPlace: (width, height) => invoke<NotchInfo | null>("notch_place", { width, height }),
     notchHaptic: () => invoke<void>("notch_haptic"),
     notchInteractive: (interactive, keyboard = false, expanded = false) =>
@@ -118,6 +126,8 @@ export function createElectronHost(): Host {
     notchOpenApp: () => invoke<void>("notch_open_app"),
     onIslandMessage: (cb) => subscribe<IslandMessage>("notch-message", cb),
     onIslandRead: (cb) => subscribe<string>("notch-message-read", cb),
+    onIslandWorking: (cb) => subscribe<IslandWorkingAgent[]>("notch-working", cb),
+    onIslandAgents: (cb) => subscribe<IslandRosterAgent[]>("notch-agents", cb),
     islandReply: (m, text) =>
       invoke<void>("notch_reply", {
         server: m.server,
@@ -129,6 +139,9 @@ export function createElectronHost(): Host {
     islandDecide: (m, approvalId, approve) =>
       invoke<"decided" | "skipped">("notch_decide", { server: m.server, orgId: m.orgId, approvalId, approve }),
     islandOpen: (m) => invoke<void>("notch_open", { server: m.server, link: m.link }),
+    islandAnswer: (m, questionId, text, choice) =>
+      invoke<void>("notch_answer", { server: m.server, orgId: m.orgId, questionId, text, choice: choice === true }),
+    islandStopRun: (m) => invoke<void>("notch_stop_run", { server: m.server, orgId: m.orgId, runId: m.runId }),
     resize: (width, height) => Promise.resolve(shell.resize(width, height)),
     onThisMac: (cb) =>
       subscribe<{ id: number; request: ThisMacRequest }>("this-mac://request", (p) => cb(p.id, p.request)),
@@ -170,5 +183,22 @@ export function createElectronHost(): Host {
     openPrivacy: (pane) => invoke<void>("privacy_open", { pane }),
     setupState: () => invoke<SetupState | null>("setup_state_get"),
     setSetupState: (state) => invoke<void>("setup_state_set", { state }),
+    pointerHit: (x, y) => invoke<ScreenHitTarget | null>("pointer_hit", { x, y }),
+    pointerHide: () => invoke<void>("pointer_hide"),
+    pointerLocked: (locked) => invoke<void>("pointer_locked", { locked }),
+    pointerTargets: () => invoke<PointerTargets>("pointer_targets"),
+    pointerAsk: (input) => invoke<PointerAskResult>("pointer_ask", { ...input }),
+    pointerTranscribe: (input) => invoke<{ text: string; channelId: string }>("pointer_transcribe", { ...input }),
+    pointerHandoffNotch: (input) => invoke<{ handedOff: boolean }>("pointer_handoff_notch", { ...input }),
+    pointerPasteReply: (text) => invoke<{ copied: boolean; pasted: boolean }>("pointer_paste_reply", { text }),
+    pointerCreateTask: (input) => invoke("pointer_create_task", { ...input }),
+    pointerPoll: (server, orgId, channelId, agentId, since) =>
+      invoke<PointerPollResult>("pointer_poll", { server, orgId, channelId, agentId, since }),
+    pointerOpenChat: (server, orgId, agentId, channelId, path) =>
+      invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId, path: path ?? null }),
+    pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
+    setPointerShortcuts: (on) => invoke<void>("pointer_shortcuts_set", { on }),
+    pointerShortcuts: () => invoke<boolean>("pointer_shortcuts_get"),
+    onPointerOpen: (cb) => subscribe<PointerOpenPayload>("pointer://open", cb),
   };
 }

@@ -4523,7 +4523,11 @@
       "license": "<license>GNU Affero General Public License v3</license> kapsamında özgür yazılım, garantisi yoktur.",
       "source": "Kaynak kodu",
       "copyright": "Copyright © 2026 Codari Global, LLC ve katkıda bulunanlar",
-      "firecrawlLocal": "<repo>Firecrawl Local</repo> destekli yerleşik web çıkarma · AGPL-3.0"
+      "firecrawlLocal": "<repo>Firecrawl Local</repo> destekli yerleşik web çıkarma · AGPL-3.0",
+      "historyTitle": "Güncelleme geçmişi",
+      "historyShowAll": "Tüm güncellemeleri göster ({{count}})",
+      "historyShowLess": "Daha az göster",
+      "historyOpenPanel": "Yenilikleri aç"
     },
     "title": "Ayarlar",
     "account": {
@@ -6762,6 +6766,14 @@
         "eyebrow": "Açık kaynak · Kendi sunucunda ücretsiz",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
         "lead": "Doug senin CEO'n. Operasyonu yürütür ve yönetimden ajansa bir uzman ekibini yönetir. Kendi sunucuna ücretsiz kur ya da ekibimiz şirketinde devreye alsın.",
+        "hello": "Merhaba, ben Doug.",
+        "talk": "Doug ile konuş",
+        "ask": "Nereden başlayalım?",
+        "campaign": "Kampanya oluştur",
+        "agenda": "Günümü göster",
+        "customer": "Müşteriye yanıt ver",
+        "brief": "Bugün üç teslimat var. Müşteri ikisini inceliyor, üçüncüsü için logo bekliyoruz.",
+        "suggestion": "WhatsApp için önerim:",
         "join": "Şirketimde kurulum istiyorum",
         "compare": "Nasıl çalıştığını gör",
         "install": "Ücretsiz kur",
@@ -6831,31 +6843,32 @@
       },
       "manifesto": "Sen Doug’la konuşursun. O işi dağıtır, ekibi takipte tutar ve seni yalnızca önemli şeyler için çağırır.",
       "compare": {
-        "eyebrow": "Fark",
-        "title": "Kiralık bir bot mu, kendi ekibin mi?",
-        "lead": "Grok Bot ve diğerleri kendi bulutlarında katalog botları kiralar. DougBot senin işine göre kurulur.",
+        "eyebrow": "Yapay zekâ yönetişimi",
+        "title": "Kişisel asistan mı, şirketin için bir ekip mi?",
+        "lead": "DougBot’ta insanlar ve yapay zekâ ajanları aynı gruplarda çalışır. Rosa tasarımı hazırlar, ekibin inceler, sen de aynı sohbette onaylarsın.",
         "them": "Grok Bot",
-        "themNote": "ve diğer bulut botları",
+        "themNote": "Kişisel kullanım",
+        "usNote": "Kurumsal kullanım",
         "rows": {
-          "where": {
-            "label": "Nerede çalışır",
-            "them": "Onların bulutunda",
-            "us": "Yalnızca sana ait bir sunucuda"
+          "hosting": {
+            "label": "Sunucu ve veriler",
+            "them": "Bot ve sohbetler platformun bulutunda tutulur.",
+            "us": "Kendi sunucunda DougBot ve verilerin senin kontrolünde."
           },
-          "talk": {
-            "label": "Nerede konuşursunuz",
-            "them": "Slack, Teams ve kendi uygulamaları",
-            "us": "Uygulama, telefon ve WhatsApp"
+          "models": {
+            "label": "Yapay zekâ modelleri",
+            "them": "Platformun sunduğu modeller.",
+            "us": "Her ajan için modeli ve sağlayıcıyı sen seçersin."
           },
-          "setup": {
-            "label": "Kim kurar",
-            "them": "Sen, bir katalogdan",
-            "us": "Ekibimiz, senin işine göre"
+          "security": {
+            "label": "Güvenlik",
+            "them": "Hesaplarına erişim izni verirsin.",
+            "us": "Her ajanın nelere erişebileceğini ve hangi işlemlerin insan onayı gerektirdiğini belirlersin."
           },
-          "price": {
-            "label": "Nasıl ödersin",
-            "them": "Aylık bir plan",
-            "us": "Destekli kurulum"
+          "audit": {
+            "label": "Denetim",
+            "them": "Sohbette botun işlem geçmişi.",
+            "us": "ISO/IEC 42001 ve 27001 denetimleri için imzalı kanıtları dışa aktarabilirsin."
           }
         }
       },
@@ -8464,7 +8477,18 @@
       "responsible": "Sorumlular: {{names}}",
       "lodi": "her şeyi seninle takip eder",
       "supervisor": "Yönetici: {{name}}",
-      "dragSector": "Bu sektörün ajanları ona rapor versin diye bir ajanın üstüne sürükle"
+      "dragSector": "Bu sektörün ajanları ona rapor versin diye bir ajanın üstüne sürükle",
+      "layoutLabel": "Organizasyon şeması düzeni",
+      "layoutGrid": "Izgara",
+      "layoutHorizontal": "Yatay",
+      "collapseAll": "Tümünü daralt",
+      "expandAll": "Tümünü genişlet",
+      "collapseBranch": "{{name}} ekibini daralt",
+      "expandBranch": "{{name}} ekibini genişlet",
+      "zoomLabel": "Organizasyon şeması yakınlaştırması",
+      "zoomIn": "Yakınlaştır",
+      "zoomOut": "Uzaklaştır",
+      "zoomReset": "Yakınlaştırmayı %100 yap"
     },
     "map": {
       "lead": "Ajanlarla kim ilgileniyor, hangi kanallarda bulunuyorlar, her biri kendi başına ne yapıyor ve ne bir kişiyi bekliyor. Kesikli çizgiler son bir günde birbirinden yardım isteyen ajanlardır.",
@@ -8485,7 +8509,21 @@
       "emptyViewer": "Ajanları yöneten kişi onları kanallara ekler ve harita burada görünür.",
       "others": "Diğer kanallar",
       "band": "Yöneticiler",
-      "reportsTo": "{{name}} adlı ajana rapor verir"
+      "reportsTo": "{{name}} adlı ajana rapor verir",
+      "controlsLabel": "Harita filtreleri ve bağlantılar",
+      "search": "Ajan veya grup ara",
+      "sectorLabel": "Departmana göre filtrele",
+      "allSectors": "Tüm departmanlar",
+      "collapseAll": "Grupları daralt",
+      "expandAll": "Grupları genişlet",
+      "collapseGroup": "{{name}} grubunu daralt",
+      "expandGroup": "{{name}} grubunu genişlet",
+      "filteredEmpty": "Bu filtreyle eşleşen ajan yok.",
+      "layer": {
+        "owner": "Sorumlular",
+        "line": "Yöneticiler",
+        "ask": "Aktarımlar"
+      }
     },
     "sectors": {
       "lead": "Her departmanın bir sorumlusu, bir yedeği, ajanları ve onların kanalları ile rutinleri vardır.",
@@ -9257,6 +9295,21 @@
       "asked": "{{names}} bağlamasını bekliyor",
       "expired": "Artık {{name}} beklenmiyor",
       "connector": "Bağlayıcı"
+    },
+    "sign_document": {
+      "title": "{{name}} imzala",
+      "sign": "İmzala",
+      "decline": "İmzalama",
+      "waitingFor": "{{name}} imzalaması bekleniyor",
+      "signed": "İmzalandı",
+      "open": "Aç",
+      "declined": "İmzalanmadı: {{name}}",
+      "expired": "Artık {{name}} için imza beklenmiyor",
+      "hint": "İmzanı beyaz kutuya çiz.",
+      "pad": "İmza kutusu",
+      "placeholder": "Buraya imzala",
+      "clear": "Temizle",
+      "send": "İmzala ve gönder"
     },
     "invite": {
       "title_one": "{{count}} kişiyi davet et",
@@ -10722,7 +10775,79 @@
     "contextMax": "Maksimum pencere",
     "contextLimitValue": "{{k}}k sınır",
     "noComputerShort": "Bağlı bilgisayar yok",
-    "openCockpit": "Kontrol kokpitini aç"
+    "openCockpit": "Kontrol kokpitini aç",
+    "aiSources": {
+      "title": "İzin verilen YZ kaynakları",
+      "subtitle": "Bu çalışma alanının hangi YZ kaynaklarını kullanabileceğini kontrol edin ve ücretli API harcamalarını engelleyin.",
+      "blockPaidApis": "Ücretli API'leri engelle (yalnızca abonelikler ve ücretsiz modeller)",
+      "blockPaidApisText": "Ücretli API anahtarlarına ve krediyle ücretlendirilen yedek YZ'ye çağrı ve yedeklemeleri engeller. Bağlı abonelikler ve ücretsiz veya yerel modeller açık kalır.",
+      "allowSubscriptions": "Bağlı aboneliklere izin ver",
+      "allowSubscriptionsText": "Bilgisayarlarda oturum açılmış plan hesapları (Claude, Codex, Gemini, OpenCode vb.).",
+      "allowFreeModels": "Ücretsiz modellere izin ver",
+      "allowFreeModelsText": "Ücretsiz modeller (OpenCode Free, :free modelleri ve ücretsiz yerel uç noktalar).",
+      "saved": "YZ kaynak politikası kaydedildi"
+    },
+    "simulator": {
+      "title": "Yedek kuyruğunu simüle et",
+      "subtitle": "Herhangi bir ajan için şimdi hangi hesap, model ve yedeğin çalışacağını görün — 0 jeton.",
+      "agentLabel": "Ajan",
+      "contextLabel": "Bağlam",
+      "contextChat": "Doğrudan sohbet",
+      "contextRoutine": "Rutin / cron",
+      "contextHandoff": "Bot→Bot devri",
+      "run": "Simüle et (0 jeton)",
+      "running": "Simüle ediliyor…",
+      "outcomeReady": "Ana hesapta hazır",
+      "outcomeStandIn": "Yedek devralacak",
+      "outcomeWaiting": "Bekliyor",
+      "outcomeBlocked": "Engellendi",
+      "sourceSubscription": "Abonelik",
+      "sourceFreeModel": "Ücretsiz model",
+      "sourcePaidApi": "Ücretli API",
+      "sourceHouseAi": "Yedek YZ",
+      "sourceNone": "YZ yok",
+      "resultAccount": "Hesap / anahtar",
+      "resultProvider": "Sağlayıcı",
+      "resultModel": "YZ modeli",
+      "resultEffort": "Çaba düzeyi",
+      "resultComputer": "Bilgisayar",
+      "stepsTitle": "Değerlendirilen sıra",
+      "stepsEmpty": "Değerlendirilen yuva yok.",
+      "usageCeiling": "%{{used}} kullanıldı · tavan %{{ceiling}}",
+      "usageOnly": "%{{used}} kullanıldı",
+      "status": {
+        "selected": "Seçildi",
+        "skipped_ceiling": "Atlandı (tavan)",
+        "skipped_limited": "Atlandı (limit)",
+        "skipped_paused": "Atlandı (duraklatıldı)",
+        "skipped_offline": "Atlandı (çevrimdışı)",
+        "skipped_blocked_paid_api": "Engellendi (ücretli API)",
+        "skipped_policy": "Atlandı (kural)",
+        "available_backup": "Yedek hazır"
+      },
+      "reasons": {
+        "primary_ready": "Ana hesap uygun ve hemen yanıt verecektir.",
+        "primary_free_model": "Yapılandırılan ücretsiz model hazır ve hemen yanıt verecektir.",
+        "primary_paid_api": "Yapılandırılan ücretli API anahtarı hazır ve hemen yanıt verecektir.",
+        "stand_in_account": "Ana hesap çalışamadı, kuyruktaki sonraki hesap devralacaktır.",
+        "stand_in_api": "Hiçbir abonelik çalışamadı, API yedeği devralacaktır.",
+        "stand_in_house_ai": "Uygun hesap veya anahtar yok, yedek YZ devralacaktır.",
+        "paid_api_blocked": "Çalışma alanı kuralıyla engellendi: ücretli API'ler engelli.",
+        "subscriptions_disabled": "Çalışma alanı kuralıyla engellendi: abonelikler kapalı.",
+        "free_models_disabled": "Çalışma alanı kuralıyla engellendi: ücretsiz modeller kapalı.",
+        "guardrail_paused": "Etkin bir çalışma alanı veya ajan duraklatmasıyla engellendi.",
+        "guardrail_autonomy_paused": "Engellendi: otonom çalışma çalışma alanı kurallarında duraklatıldı.",
+        "no_api_key": "Yapılandırılan model için geçerli API anahtarı bulunamadı.",
+        "plan_limit": "Uygun tüm hesaplar plan limitine ulaştı.",
+        "ceiling_reached": "Hesap uygulama kullanım tavanına ulaştı.",
+        "machine_offline": "Hesabın bilgisayarı şu anda çevrimdışı.",
+        "machine_paused": "Hesabın bilgisayarı şu anda duraklatılmış.",
+        "account_paused": "Hesap kuyrukta duraklatılmış.",
+        "no_computer": "Ajanın bağlı bir bilgisayarı yok.",
+        "not_logged_in": "Hesap bilgisayarda oturum açmamış.",
+        "no_ai_available": "Bu ajan için şu anda kullanılabilir YZ kaynağı yok."
+      }
+    }
   },
   "agentPage": {
     "work": {
@@ -19360,6 +19485,11 @@
       "badTimeline": "Bu kurgu zaman çizelgesi geçerli değil.",
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
+    "signature": {
+      "badDrawing": "Bu imza okunamadı. Yeniden çiz.",
+      "fileGone": "Bu dosya artık burada değil.",
+      "fileUnreadable": "İmza bu dosyaya yerleştirilemedi."
+    },
     "role": {
       "nameRequired": "Bir rolün adı olmalı.",
       "nameLong": "En fazla {{max}} karakter.",
@@ -20989,12 +21119,14 @@
       }
     },
     "via": "{{name}} aracılığıyla",
-    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi"
+    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi",
+    "whatsappTip": "{{person}} tarafından WhatsApp'tan gönderildi"
   },
   "audit": {
     "filters": "Göster",
     "filter": {
       "all": "Tümü",
+      "settings": "Ayar değişiklikleri",
       "problems": "Reddedilen ve başarısız olanlar",
       "waiting": "Bekleyenler",
       "people": "Kişilerin yaptığı değişiklikler",
@@ -21189,6 +21321,10 @@
       "someone": "biri",
       "when": "Ne zaman",
       "sent": "Ne gönderildi",
+      "changes": "Ne değişti",
+      "before": "Önce",
+      "after": "Sonra",
+      "emptyValue": "Boş",
       "details": "Ayrıntılar",
       "hidden": "gizli",
       "sentHint": "Şifreler ve anahtarlar burada asla saklanmaz. Uzun metinler kısaltılır.",
@@ -21497,6 +21633,19 @@
   "usageViews": {
     "signedOut": "Oturum kapatıldı",
     "whose": "{{name}} hesabı",
+    "breakdown": {
+      "title": "Maliyet dağılımı",
+      "subtitle": "Abonelikler, gerçek harcamalar ve ücretsiz modellere göre aylık kullanım",
+      "apiEquivalent": "API eşdeğeri maliyet",
+      "apiEquivalentSub": "Tahmini abonelik referansı",
+      "apiEquivalentHint": "Abonelik kullanımının API tarifeleriyle ne kadara mal olacağının referans değeri. Ayrı faturalandırılmaz.",
+      "subscriptions": "Abonelik kullanımı",
+      "paidActual": "Gerçek ödenen harcama",
+      "paidSplit": "Kendi API {{api}} · Kredi/Cüzdan {{credits}}",
+      "platform": "Platform maliyeti {{amount}}",
+      "freeModels": "Ücretsiz modeller",
+      "freeZeroCost": "Maliyet {{amount}}"
+    },
     "cache": {
       "title": "İstem önbelleği",
       "about": "Ajanların yapay zekâlarına gönderdiklerinin, sağlayıcının önceki mesajlardan sakladığı kısmı. Daha ucuzdur ve daha hızlı yanıt verir, yani ne kadar yüksekse o kadar iyi.",
@@ -25182,7 +25331,12 @@
     "periodMonthlyTokens": "Aylık token",
     "resetsAt": "{{when}} sıfırlanır",
     "nearLimit": "%80 ulaşıldı",
+    "thresholdReached": "%{{percent}} ulaşıldı",
     "atLimit": "Sınıra ulaşıldı",
+    "alertsLabel": "Tüketim uyarıları (%)",
+    "alertsHelp": "Sınıra ulaşmadan önce bu yüzdeler geçildiğinde yöneticilere bildirim gönderir (1-99 arası en fazla 5 değer)",
+    "alertsPlaceholder": "Örn. 50, 75, 80, 90",
+    "alertsInvalid": "1 ile 99 arasında en fazla 5 tam yüzde girin (örn. 50, 75, 90).",
     "workspaceBlockedNote": "Bir çalışma alanı sınırına ulaşıldı, otonom görevler {{when}} tarihine kadar engellendi",
     "agentsConfigured": "Sınırlı ajanlar",
     "saved": "Kullanım sınırları kaydedildi.",
@@ -25190,6 +25344,8 @@
     "notice": {
       "workspace": "Çalışma alanı kullanım sınırına ulaşıldı",
       "agent": "{{name}} kullanım sınırına ulaştı",
+      "workspaceThreshold": "Çalışma alanı kullanım sınırının %{{percent}} değerine ulaştı",
+      "agentThreshold": "{{name}} kullanım sınırının %{{percent}} değerine ulaştı",
       "resets": "{{when}} sıfırlanır"
     }
   },
@@ -25264,7 +25420,7 @@
         "quality": {
           "name": "Veri kalitesi",
           "how": "Her teslimat hedefine ve kanıtına göre kontrol edilir. Bir kaynağın kendi kalitesi kaynakta ölçülür.",
-          "facts": "{{incidents}} olay kaydedildi"
+          "facts": "{{incidents}} operasyonel olay kaydedildi"
         },
         "versioning": {
           "name": "Veri sürümleme",
@@ -25283,8 +25439,8 @@
         },
         "observability": {
           "name": "Gözlemlenebilirlik",
-          "how": "Başarısız olan, takılan veya başlayamayan iş, sorumlu kişiyle bir olay açar.",
-          "facts": "{{incidents}} olay, {{open}} açık"
+          "how": "Başarısız olan, takılan veya başlayamayan işler sorumlu kişi için bir operasyonel olay açar.",
+          "facts": "{{incidents}} operasyonel olay, {{open}} açık"
         },
         "cybersecurity": {
           "name": "Siber güvenlik",
@@ -25550,6 +25706,15 @@
         "code_exec": "Bir bilgisayardaki komutlar ve betikler.",
         "browser_act": "Web sitelerinde tıklama ve yazma.",
         "financial": "Para harcayan her şey."
+      },
+      "codeExecScope": "Neyin onay isteyeceği",
+      "codeExecScopes": {
+        "all": "Herhangi bir kod çalıştırma",
+        "host_and_risky": "Yalnızca sistem, üretim veya yıkıcı komutlar (güvenli korumalı alan betiklerine izin ver)"
+      },
+      "codeExecScopeText": {
+        "all": "Bilgisayardaki her komut, betik veya dosya yazma işlemi bir onay kartı açar.",
+        "host_and_risky": "Ajanın klasöründeki yerel betikler kart olmadan çalışır. Yönetici, uzak, dış, sistem ve yıkıcı komutlar hâlâ onay ister."
       },
       "tools": "Belirli araçlar",
       "toolsText": "Her zaman soran araçların adları. Her satıra bir tane, en fazla {{max}}.",
@@ -26853,6 +27018,7 @@
         "creatingChannel": "Bir kanal oluşturdu",
         "offeringConnectAi": "Bir yapay zeka bağlamayı önerdi",
         "offeringConnectApp": "Bir uygulama bağlamayı önerdi",
+        "askingSignature": "İmza istedi",
         "offeringSkill": "Bir beceri yüklemeyi önerdi",
         "updatingSkills": "Becerileri güncelledi",
         "creatingSkill": "Beceri oluşturdu",
@@ -26998,6 +27164,7 @@
       "creatingChannel": "kanal oluşturuyor",
       "offeringConnectAi": "yapay zeka bağlantısını hazırlıyor",
       "offeringConnectApp": "uygulama bağlantısını hazırlıyor",
+      "askingSignature": "imza istiyor",
       "offeringSkill": "bir beceriyi yüklemeye hazırlıyor",
       "updatingSkills": "becerileri güncelliyor",
       "creatingSkill": "beceri oluşturuyor",
@@ -27244,6 +27411,7 @@
       "redacted": "[kaldırıldı: bir oturum açma bilgisi ya da anahtar gibi görünüyordu]",
       "action_connect_ai": "Yapay zeka bağla",
       "action_connect_app": "{{name}} bağla",
+      "action_sign_document": "{{name}} imzala",
       "action_add_mcp": "Bir MCP sunucusu ekle",
       "action_invite_people": "Kişileri davet et",
       "action_install_skill": "Beceri yükle",
@@ -27917,6 +28085,47 @@
       "numberedList": "Numaralı liste",
       "quote": "Alıntı",
       "linkText": "metin"
+    },
+    "slash": {
+      "skillsList": "Ajan becerileri",
+      "new": "Yeni, boş bir oturum aç",
+      "compact": "Sohbet bağlamını şimdi sıkıştır",
+      "autocompact": "Otomatik sıkıştırmayı veya sınırı değiştir",
+      "context": "Canlı bağlam penceresi kullanımını incele",
+      "skill": "Etkin bir ajan becerisini çağır",
+      "reload-skills": "Çalışma alanı ve bilgisayardan becerileri yenile",
+      "fast": "Desteklendiğinde hızlı modu değiştir",
+      "model": "Ajan modelini değiştir veya seç",
+      "effort": "Akıl yürütme düzeyini ayarla",
+      "mcp": "Bağlı MCP ve entegrasyonları listele",
+      "watch": "İzlemeleri, ronda ve rutinleri yönet",
+      "clear": "Yeni bir sohbet oturumu başlat",
+      "side": "Konu içinde yan soru sor",
+      "usage": "Plan pencerelerini ve kota kullanımını gör",
+      "cost": "Sohbet token ve maliyet toplamlarını gör",
+      "goal": "Mevcut hedefi oluştur veya yönet",
+      "bug": "Hata bildirim ve geri bildirim alanını aç",
+      "toast": {
+        "compact": {
+          "scheduled": "Sıkıştırma bir sonraki tur için planlandı.",
+          "summarized": "Sohbet özetlenerek sıkıştırıldı.",
+          "nothing_to_compact": "Sıkıştırmak için henüz yeterli mesaj yok.",
+          "unavailable": "Sıkıştırma henüz burada kullanılamıyor."
+        },
+        "autoCompactOn": "Otomatik sıkıştırma etkinleştirildi.",
+        "autoCompactOff": "Otomatik sıkıştırma devre dışı bırakıldı.",
+        "skillsReloaded": "Beceriler yenilendi.",
+        "fastOn": "Hızlı mod etkinleştirildi.",
+        "fastOff": "Hızlı mod devre dışı bırakıldı.",
+        "fastSavedNotApplied": "Hızlı mod kaydedildi. Etkin model henüz desteklemiyor.",
+        "watchRonda": "Ronda {{schedule}} olarak güncellendi.",
+        "modelUpdated": "Model {{model}} olarak ayarlandı.",
+        "effortUpdated": "Akıl yürütme düzeyi {{effort}} olarak ayarlandı.",
+        "cleared": "Yeni oturum başlatıldı.",
+        "sideNeedText": "/side yazdıktan sonra sorunuzu yazın.",
+        "contextPercent": "Bağlam doluluğu: %{{percent}}",
+        "bugWebOnly": "Hata bildirimi için DougBot web uygulamasını açın."
+      }
     }
   },
   "houseAi": {
@@ -28275,6 +28484,7 @@
       "reviewClosed": "Bu inceleme zaten kapandı.",
       "reviewUndecided": "İncelemeyi kapatmadan önce her erişimi tut ya da kaldır.",
       "cutElsewhere": "Bu erişim ajanın sayfasında değiştirilir.",
+      "denyNotCuttable": "Kısıtlamalar erişim incelemesinde kesilemez. Temizlemek için incelemeyi eşitleyin.",
       "unanswered": "Değerlendirmeyi kaydetmek için tüm soruları yanıtla."
     },
     "neverAsk": {
@@ -28401,29 +28611,81 @@
       "progress": "{{items}} erişimden {{decided}} karar verildi, {{cut}} kaldırıldı",
       "status": {
         "open": "Açık",
-        "done": "Kapandı"
+        "done": "Kapandı",
+        "cancelled": "İptal edildi"
       },
       "see": "Gör",
       "openNow": "Şimdi bir inceleme aç",
       "reviewTitle": "İnceleme {{period}}",
       "reviewLead": "Ajanın hâlâ ihtiyaç duyduğunu tut. Kaldırmak erişimi hemen alır.",
       "noItems": "Hiçbir ajanın erişimi yok.",
+      "noFilteredItems": "Bu filtreyle eşleşen erişim yok.",
       "items": "İncelenecek erişimler",
       "builtin": "Yerleşik: {{scope}}",
+      "toolScope": "Araç: {{tool}}",
       "cutElsewhere": "Ajanın sayfasında değiştirilir",
+      "alreadyRevoked": "Zaten kaldırıldı",
       "decision": {
         "keep": "Tutuldu",
         "cut": "Kaldırıldı"
       },
+      "level": {
+        "read": "Okuma",
+        "write": "Yazma",
+        "admin": "Yönetici",
+        "tool": "Araç"
+      },
+      "scopes": {
+        "all": "Çalışma alanındaki tüm araçlar",
+        "connector_all": "Bu bağlantıya tam erişim",
+        "context_read": "Kanal mesajlarını, özetleri ve bağlamı oku",
+        "memory_write": "Kendi hafıza notlarını kaydet ve güncelle",
+        "drive_read": "Drive'daki dosya ve klasörleri oku",
+        "drive_write": "Drive'da dosya oluştur, düzenle ve düzenle",
+        "issues_read": "Görevleri ve konuları görüntüle",
+        "issues_write": "Görev ve konu oluştur, güncelle",
+        "calendar_read": "Takvim etkinliklerini ve uygun saatleri görüntüle",
+        "calendar_write": "Yeni takvim etkinlikleri öner",
+        "skills_read": "Etkin yetenekleri yükle ve kullan",
+        "wiki_read": "Çalışma alanı wiki sayfalarını ara ve oku",
+        "wiki_write": "Çalışma alanı wiki sayfaları oluştur ve düzenle",
+        "schedule_write": "Hatırlatıcılar ve yinelenen rutinler oluştur",
+        "sandbox_run": "Ajanın bilgisayarında kod ve betik çalıştır",
+        "browser_use": "Ajanın tarayıcısında web sitelerinde gezin",
+        "desktop_use": "Ajanın masaüstündeki uygulamaları kontrol et",
+        "setup_write": "Çalışma alanı kanallarını, ajanları ve davetleri yapılandır",
+        "vault_read": "Kasada paylaşılan giriş bilgilerini ve anahtarları gör ve kullan",
+        "vault_write": "Kasadaki kişileri ve öğeleri kaydet, güncelle ve sil",
+        "mail_read": "Bu posta kutusundaki e-postaları oku",
+        "mail_write": "Bu posta kutusundan e-posta gönder",
+        "database_read": "Bu veritabanında salt okunur sorgular çalıştır",
+        "database_write": "Bu veritabanına veri yaz ve değiştir"
+      },
       "keep": "Tut",
       "cut": "Kaldır",
+      "keepAll": "Tümünü koru ({{count}})",
+      "cutAll": "Tümünü kes ({{count}})",
+      "batchDone": "{{count}} erişim güncellendi.",
+      "filterAll": "Tümü ({{count}})",
+      "filterPending": "Bekleyen ({{count}})",
+      "filterRevoked": "Zaten kaldırıldı ({{count}})",
+      "filterAgentAll": "Tüm ajanlar",
+      "refresh": "Mevcut erişimle eşitle",
+      "refreshed": "Eşitlendi: {{added}} eklendi, {{removed}} kaldırıldı.",
+      "upToDate": "Zaten güncel.",
+      "cancel": "İncelemeyi iptal et",
+      "cancelConfirm": "İptali onayla",
+      "cancelled": "İnceleme iptal edildi.",
       "close": "İncelemeyi kapat",
       "closed": "İnceleme kapandı."
     },
     "incidents": {
-      "title": "Olay kaydı",
-      "lead": "Yapay zekâda neyin ters gittiği, nedeni, neyin düzelttiği ve tekrarını neyin önlediği.",
-      "empty": "Kayıtlı olay yok.",
+      "title": "Resmî yapay zekâ olay kaydı",
+      "lead": "Yönetişim ve denetim için kaydedilen olaylar: yapay zekâda ne ters gitti, neden, ne çözdü ve tekrarını ne önlüyor.",
+      "empty": "Kaydedilmiş resmî olay yok.",
+      "emptyWithOperational": "Kaydedilmiş resmî olay yok. Otomatik operasyonel olaylar aşağıda listelenir.",
+      "formalSummary": "{{formal}} resmî yapay zekâ olayı",
+      "formalSummaryOpen": "{{formal}} resmî yapay zekâ olayı, {{openFormal}} açık",
       "system": "Sunucu tarafından kaydedildi",
       "links": "{{links}} bağlı kayıt",
       "severity": {
@@ -28451,7 +28713,28 @@
         "fix": "Düzeltme",
         "prevention": "Önleme"
       },
-      "save": "Kaydet"
+      "save": "Kaydet",
+      "operational": {
+        "title": "Otomatik operasyonel olaylar",
+        "lead": "Ajan çalıştırmalarında ve rutinlerde otomatik algılanan hatalar veya takılmalar. Veriler sekmesinde sayılan operasyonel olaylar bunlardır.",
+        "empty": "Algılanan operasyonel olay yok.",
+        "recentLabel": "Son {{days}} gün",
+        "openLabel": "Şu an açık",
+        "resolvedAt": "{{date}} tarihinde çözüldü",
+        "retries": "{{count}} yeniden deneme",
+        "promote": "Yönetişime kaydet",
+        "kind": {
+          "failed": "Çalıştırma başarısız",
+          "stalled": "Çalıştırma takıldı",
+          "could_not_start": "Başlatılamadı",
+          "routine_failed": "Rutin başarısız"
+        },
+        "status": {
+          "open": "Açık",
+          "resolved": "Çözüldü",
+          "muted": "Sessize alındı"
+        }
+      }
     }
   },
   "evidence": {
@@ -28492,6 +28775,87 @@
     "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
     "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
   },
+  "slashCard": {
+    "common": {
+      "noAgent": "Önce bir ajan seçin veya etiketleyin.",
+      "on": "açık",
+      "off": "kapalı"
+    },
+    "context": {
+      "title": "Oturum bağlamı",
+      "empty": "Henüz bağlam bilgisi yok.",
+      "occupancy": "{{window}} içinde {{used}} token (%{{percent}})",
+      "activeSession": "Etkin oturum ({{provider}})",
+      "pausedBrake": "Tekrarlanan kontrollerden sonra otomatik sıkıştırma duraklatıldı.",
+      "messageCount": "Oturumdaki mesaj: {{count}}",
+      "autoCompactState": "Otomatik sıkıştırma {{state}}",
+      "pending": "Sıkıştırma sırada",
+      "compactNow": "Şimdi sıkıştır",
+      "turnOffAuto": "Otomatiği duraklat",
+      "turnOnAuto": "Otomatiği sürdür",
+      "windowAuto": "Otomatik"
+    },
+    "mcp": {
+      "title": "Bağlı MCP ve araçlar",
+      "empty": "Bağlayıcı veya MCP sunucusu bulunamadı.",
+      "reconnect": "Giriş gerekli",
+      "active": "Bağlı",
+      "refresh": "Sunucuları kontrol et",
+      "manage": "Ayarlarda yönet"
+    },
+    "watch": {
+      "title": "İzlemeler ve rutinler",
+      "ronda": "Ronda sıklığı:",
+      "schedule": {
+        "off": "Kapalı",
+        "daily": "Günlük",
+        "three_daily": "Günde 3 kez",
+        "hourly": "Saatlik"
+      },
+      "emptyRoutines": "Bu ajan için ayarlanmış rutin yok.",
+      "active": "Etkin",
+      "paused": "Duraklatıldı",
+      "pause": "Duraklat",
+      "resume": "Sürdür",
+      "openRoutines": "Rutinleri aç"
+    },
+    "usage": {
+      "title": "Kullanım ve plan sınırları",
+      "monthTotal": "Ajan aylık toplamı: {{tokens}}",
+      "conversationTotal": "Bu sohbet: {{tokens}}",
+      "empty": "Henüz kullanım verisi kaydedilmedi."
+    },
+    "cost": {
+      "title": "Sohbet maliyeti ve tokenler",
+      "empty": "Henüz model çağrısı kaydedilmedi."
+    },
+    "effort": {
+      "title": "Akıl yürütme düzeyi",
+      "levels": {
+        "auto": "Otomatik",
+        "low": "Düşük",
+        "medium": "Orta",
+        "high": "Yüksek",
+        "max": "Maksimum"
+      },
+      "fastOn": "Hızlı mod açık",
+      "fastOff": "Hızlı modu aç"
+    },
+    "skills": {
+      "title": "Kullanılabilir beceriler",
+      "empty": "Bu ajan için eşleşen etkin beceri yok.",
+      "use": "Kullan",
+      "reload": "Becerileri yenile"
+    },
+    "goal": {
+      "title": "Hedefler ve görevler",
+      "pause": "Duraklat",
+      "resume": "Sürdür",
+      "stop": "Durdur",
+      "empty": "Bu sohbette etkin bir görev yok.",
+      "open": "Aç"
+    }
+  },
   "runUsage": {
     "tab": "Çalıştırmaya göre",
     "title": "Çalıştırmaya göre kullanım",
@@ -28529,6 +28893,9 @@
       "noTask": "Görev yok"
     },
     "agents": "Ajanlar: {{n}}",
+    "handoffs_one": "{{count}} aktarım",
+    "handoffs_other": "{{count}} aktarım",
+    "handoffFrom": "{{agent}} aktarımı",
     "truncated": "En yeni {{n}} çalıştırma gösteriliyor. Gerisini görmek için daha kısa bir dönem ya da bir ajan seçin.",
     "emptyTitle": "Bu dönemde çalıştırma yok",
     "empty": "Bir ajan çalıştığında her çalıştırma tokenlarıyla birlikte burada görünür.",

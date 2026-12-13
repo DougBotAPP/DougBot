@@ -45,6 +45,8 @@ export interface FakePortal {
   history: Record<string, PortalPostHistory>;
   /** Each card's task: its id and number. */
   tasks: PortalTaskRef[];
+  /** The cards' conversation in their client's group (ADR 9001, addendum 2026-12-10); none: no group. */
+  thread?: { channelId: string; rootId: string };
   /** What the team decided in Review of a card not sent yet, by card id (ADR 9001, addendum 2026-11-18). */
   reviews: Record<string, PortalCardReview>;
   /** The schedule's lists, each a client's, in the team's order. */
@@ -646,6 +648,13 @@ export function createFakePortal(
         const card = cardOf(cardId);
         card.comments.push({ id: `m-${hex()}`, by: me() ?? "", text: text.trim(), at: Date.now() });
         return clone(card);
+      },
+      // With no `thread` the client has no group: the app asks in the agent's DM.
+      cardThread: async (orgId, cardId) => {
+        log("portal.cardThread", orgId, cardId);
+        guard();
+        cardOf(cardId);
+        return fake.thread ? { ...fake.thread, created: true } : null;
       },
       deleteComment: async (orgId, cardId, commentId) => {
         log("portal.deleteComment", orgId, cardId, commentId);

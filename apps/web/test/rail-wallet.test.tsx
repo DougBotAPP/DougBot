@@ -96,13 +96,14 @@ describe("the balance on the rail", () => {
     withWallet(api, walletView({ balance: 24_380 }));
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(8);
-    const usage = document.querySelector<HTMLElement>(".lab-usage-one");
+    const usage = document.querySelector<HTMLElement>(".lab-rail-usage");
     await act(async () => {
       fireEvent.pointerEnter(usage as HTMLElement, { pointerType: "mouse" });
       await new Promise((r) => setTimeout(r, 300));
     });
     await settle(4);
     const card = screen().getByRole("dialog", { name: "Uso das IAs" });
+    expect(card.querySelector(".lab-usage__open")?.textContent).toContain("Ver detalhes");
     const credits = card.querySelector(".lab-usage__credits");
     expect(credits?.getAttribute("aria-label")).toBe("Doug Wallet");
     expect(credits?.querySelector(".lab-usage__name")?.textContent).toBe("Doug Wallet");

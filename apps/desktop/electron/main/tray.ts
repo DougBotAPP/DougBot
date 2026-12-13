@@ -35,6 +35,7 @@ export function setActions(actions: { choose: (id: string) => void; clicked: () 
 const ICON_CACHE = new Map<string, NativeImage>();
 /** The last state set: a state set again does nothing (`LAST_STATE`). */
 let LAST_STATE: TrayState | null = null;
+let lastNonMacState: TrayState | null = null;
 
 let tray: Tray | null = null;
 let lastBounds: Rectangle | null = null;
@@ -209,7 +210,10 @@ export function setState(state: unknown): void {
   }
   // Windows and Linux keep the logo in color (template images are a Mac's); the menu follows whether agents work here,
   // which changes along with the state.
-  if (builtWithAgents !== builtWithAgentsNow()) refresh();
+  const agentsNow = builtWithAgentsNow();
+  if (lastNonMacState === next && builtWithAgents === agentsNow) return;
+  lastNonMacState = next;
+  if (builtWithAgents !== agentsNow) refresh();
   // The work changed: who uses the screen or a browser may have too.
   void refreshComputerUse();
 }
@@ -232,6 +236,7 @@ export const visible = (): boolean => tray !== null && !tray.isDestroyed();
 export function resetTray(): void {
   ICON_CACHE.clear();
   LAST_STATE = null;
+  lastNonMacState = null;
   tray = null;
   lastBounds = null;
   builtWithAgents = 2;

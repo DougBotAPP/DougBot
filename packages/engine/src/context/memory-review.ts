@@ -5,8 +5,9 @@ import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { requireChannelAccess } from "../channels";
-import { BudgetExceededError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { BudgetExceededError, ForbiddenError, NotFoundError, UsageCapExceededError, ValidationError } from "../errors";
 import { publishListChanged, publishMessageCreated } from "../events";
+import { checkGuardrailPause, formatGuardrailPauseMessage, GUARDRAIL_PAUSED_ERROR } from "../guardrails";
 import { isMemoryReviewLine } from "../learned-words";
 import { insertMessage, messageView } from "../messages";
 import { can, getMembership, requirePermission } from "../organizations";
@@ -367,6 +368,9 @@ async function enqueueMemoryReview(
     reason: "turns" | "idle" | "clear" | "thread_closed" | "pending";
   },
 ): Promise<boolean> {
+  if (await checkGuardrailPause(db, input.orgId, { agentId: input.agentId, personWaiting: false })) {
+    return false;
+  }
   return enqueue(db, {
     orgId: input.orgId,
     kind: MEMORY_REVIEW_JOB,
@@ -529,6 +533,9 @@ export async function enqueueIdleMemoryReviews(
 
   let queued = 0;
   for (const { state } of rows) {
+    if (await checkGuardrailPause(deps.db, state.orgId, { agentId: state.agentId, personWaiting: false })) {
+      continue;
+    }
     if (await hasActiveRunInConversation(deps.db, state.orgId, state.agentId, state.channelId, state.threadId)) {
       continue;
     }
@@ -711,6 +718,7 @@ async function runSkillWriter(
   chat: readonly ReviewChatMessage[],
   workSteps: readonly WorkStep[],
   ownerUserId?: string | null,
+  personWaiting = false,
 ): Promise<{ action: "created" | "updated"; skillId: string; slug: string; name: string; revision: number } | null> {
   const { db, gateway } = deps;
   let current: { description: string; instructions: string; revision: number } | undefined;
@@ -791,6 +799,7 @@ async function runSkillWriter(
     model: resolved.model,
     credentialId: resolved.credentialId,
     kind: "summary",
+    personWaiting,
     system: "You write concise, general agent skills in JSON. Never use tools.",
     messages: [{ role: "user", content: prompt }],
     maxTokens: 4096,
@@ -854,6 +863,9 @@ export async function runMemoryReviewJob(
   payload: MemoryReviewJobPayload,
 ): Promise<MemoryReviewJobResult> {
   const { db, gateway } = deps;
+  if (await checkGuardrailPause(db, payload.orgId, { agentId: payload.agentId, personWaiting: false })) {
+    return { status: "skipped", changes: 0 };
+  }
   const now = new Date();
   const staleBefore = new Date(now.getTime() - MEMORY_REVIEW_STALE_LOCK_MS);
 
@@ -1151,6 +1163,7 @@ export async function runMemoryReviewJob(
 
     return { status: "done", changes: committedChanges.length, skillAction };
   } catch (error) {
+    if (error instanceof UsageCapExceededError) return { status: "skipped", changes: 0 };
     // Silent failure: log/report without surfacing chat errors or causing infinite retries on budget/filter refusals.
     if (!(error instanceof BudgetExceededError)) {
       deps.errors?.capture(error, {
@@ -1272,6 +1285,9 @@ export async function saveSkillSuggestion(
   }
   if (sug.status === "dismissed") throw new ValidationError("This skill suggestion was already dismissed");
 
+  const paused = await checkGuardrailPause(db, orgId, { agentId, personWaiting: true });
+  if (paused) throw new ForbiddenError(formatGuardrailPauseMessage(paused), GUARDRAIL_PAUSED_ERROR);
+
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt || agent.deletedAt) throw new NotFoundError("Agent not found");
 
@@ -1290,6 +1306,7 @@ export async function saveSkillSuggestion(
     excerpt.messages,
     workSteps,
     dm?.personId ?? actorId,
+    true,
   );
   if (!saved) throw new ValidationError("Could not write a valid skill revision from this conversation");
 

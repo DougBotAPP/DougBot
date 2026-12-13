@@ -365,3 +365,17 @@ work waiting for approval.
 - **The apps show them first among the attachments, tagged** ("Em aprovação" while the team looks, "Ajustes pedidos"
   when sent back), to look at and open only: they are not the card's files and are never sent from it. Once approved,
   `approvedOnCard` adds the version to the card's files as before, and a file already among them is not repeated.
+
+## Addendum 2026-12-10: a request from a card is said in the client's group
+
+Asking the right hand about a card (a cover, a caption) used to open its DM, so the request and what was done were
+lost among everything else said there. The team wants each client's group to keep them.
+
+- **One thread per card in the client's group** (`portalCardThread` in `approval-portal-tasks.ts`, route
+  `POST …/portal/cards/{cardId}/thread`): the group is the one the stage notices already use (`clientChannel`, the
+  open channel whose name carries the client's id). Made on first use, its root written by code in the asker's name
+  ("Tarefa #12 · "Reel""), starting no run, marked `meta.portalCardThread`; asked again, the same thread.
+- **The thread is the task's conversation when the task has none yet** (`linkTaskThread`, ADR doug-0018), so the
+  agent's work on the task is said there too; a task that already has its room keeps it.
+- **The app opens the thread with the agent named in its box** (`thread:<root>` handed draft, `ChannelPage`), for the
+  person to write what they want. A client with no group the person reads asks in the DM, as before.

@@ -76,9 +76,13 @@ export function useNoticeTitle(n: AppNotification) {
               ? // An AI account at its limit (ADR doug-0003, addendum 2026-11-27): the account's name in bold, as the alert says it.
                 t("aiLimit.titleShared", { account: NAMES })
               : n.kind === "usage_cap"
-                ? n.source.agentId
-                  ? t("usageCaps.notice.agent", { name: NAMES })
-                  : t("usageCaps.notice.workspace")
+                ? typeof n.latest.percent === "number" && n.latest.percent < 100
+                  ? n.source.agentId
+                    ? t("usageCaps.notice.agentThreshold", { name: NAMES, percent: n.latest.percent })
+                    : t("usageCaps.notice.workspaceThreshold", { percent: n.latest.percent })
+                  : n.source.agentId
+                    ? t("usageCaps.notice.agent", { name: NAMES })
+                    : t("usageCaps.notice.workspace")
                 : n.kind === "app_created"
                   ? appCreatedLine(t, n)
                   : isDashboardNotice(n.kind)

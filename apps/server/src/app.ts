@@ -17,6 +17,7 @@ import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
+import { publicLanding } from "./http/landing";
 import { createLocalizedPage } from "./http/page-lang";
 import { createReadCache } from "./http/read-cache";
 import type { RouteTimings } from "./http/route-timings";
@@ -52,7 +53,7 @@ import { channelLeadRoutes } from "./routes/app/channel-lead";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
 import { commonInstructionsRoutes } from "./routes/app/common-instructions";
-import { companyRequestRoutes, registerCompanyRequests } from "./routes/app/companies";
+import { companyRequestRoutes, landingPageOn, registerCompanyRequests } from "./routes/app/companies";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import { type AppDeps, agentDetailsGate, readOnlyWhileDeleting } from "./routes/app/context";
@@ -104,6 +105,7 @@ import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
 import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
+import { signatureRoutes } from "./routes/app/signatures";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
 import { tabLinkRoutes } from "./routes/app/tab-link";
@@ -343,6 +345,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", sandboxRoutes(deps));
     api.route("/app", machineAppRoutes(deps));
     api.route("/app", deviceWaitRoutes(deps));
+    api.route("/app", signatureRoutes(deps));
     api.route("/app", deviceAppRoutes(deps));
     api.route("/app", machineAccountRoutes(deps));
     api.route("/app", planUsageRoutes(deps));
@@ -758,6 +761,9 @@ export function createApp(options: AppOptions) {
     });
     // The app's page says the reader's language (`http/page-lang.ts`): its own address is asked before `assets`, which
     // would send the file as built.
+    if (services && !options.client && landingPageOn(services.config)) {
+      app.on("GET", ["/", "/empresas", "/empresas/"], publicLanding(options.webDir, services));
+    }
     const page = createLocalizedPage(join(options.webDir, "index.html"));
     app.on("GET", ["/", "/index.html"], async (c, next) => (await page(c)) ?? next());
     app.use("/*", (c, next) => (isApi(c.req.path) || isSourceMap(c.req.path) ? next() : assets(c, next)));

@@ -104,7 +104,20 @@ describe("normalizing", () => {
     expect(c.domains).toEqual({ mode: "allowlist", list: ["acme.com", "*.example.org"] });
     expect(c.outbound.emailDomains).toEqual(["acme.com.br"]);
     expect(c.outbound.whatsappNumbers).toEqual(["5511988887777"]);
-    expect(c.requireApproval).toEqual({ categories: ["deploy"], tools: ["gh_merge"], overrideNeverAsk: false });
+    expect(c.requireApproval).toEqual({
+      categories: ["deploy"],
+      tools: ["gh_merge"],
+      overrideNeverAsk: false,
+      codeExecScope: "all",
+    });
+    expect(
+      normalizeGuardrails({ requireApproval: { categories: ["code_exec"], codeExecScope: "host_and_risky" } })
+        .requireApproval.codeExecScope,
+    ).toBe("host_and_risky");
+    expect(
+      normalizeGuardrails({ requireApproval: { categories: ["code_exec"], codeExecScope: "unknown" } }).requireApproval
+        .codeExecScope,
+    ).toBe("all");
     expect(c.dlp).toMatchObject({ mode: "redact", customTerms: ["Projeto X"], scope: "outbound" });
     expect(c.dlp.detectors).toEqual({ ...DEFAULT_GUARDRAILS.dlp.detectors, email: true });
   });
@@ -133,6 +146,10 @@ describe("normalizing", () => {
     expect(guardrailsPolicyPatchSchema.safeParse({ dlp: { customTerms: many(51, (i) => `t${i}`) } }).success).toBe(
       false,
     );
+    expect(
+      guardrailsPolicyPatchSchema.safeParse({ requireApproval: { codeExecScope: "host_and_risky" } }).success,
+    ).toBe(true);
+    expect(guardrailsPolicyPatchSchema.safeParse({ requireApproval: { codeExecScope: "bogus" } }).success).toBe(false);
     expect(guardrailsPolicyPatchSchema.safeParse({ pause: { allAgents: true } }).success).toBe(false);
     expect(workspacePauseSchema.safeParse({ reason: "x".repeat(301) }).success).toBe(false);
     expect(agentPauseSchema.safeParse({ paused: true, reason: "ok" }).success).toBe(true);

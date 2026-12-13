@@ -11500,6 +11500,18 @@
   "settings.about.copyright": {
     "value": "Copyright © 2026 Codari Global, LLC and contributors"
   },
+  "settings.about.historyOpenPanel": {
+    "value": "Open what's new"
+  },
+  "settings.about.historyShowAll": {
+    "value": "Show all updates ({{count}})"
+  },
+  "settings.about.historyShowLess": {
+    "value": "Show less"
+  },
+  "settings.about.historyTitle": {
+    "value": "Update history"
+  },
   "settings.title": {
     "value": "Settings"
   },
@@ -16798,6 +16810,30 @@
   "companies.landing.hero.lead": {
     "value": "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. Install it free on your own server, or have our team implement it in your company."
   },
+  "companies.landing.hero.hello": {
+    "value": "Hi, I’m Doug."
+  },
+  "companies.landing.hero.talk": {
+    "value": "Talk to Doug"
+  },
+  "companies.landing.hero.ask": {
+    "value": "What should we do first?"
+  },
+  "companies.landing.hero.campaign": {
+    "value": "Plan a campaign"
+  },
+  "companies.landing.hero.agenda": {
+    "value": "Check my day"
+  },
+  "companies.landing.hero.customer": {
+    "value": "Reply to a customer"
+  },
+  "companies.landing.hero.brief": {
+    "value": "Here’s your day: three deliveries, two client reviews and one project waiting for a logo."
+  },
+  "companies.landing.hero.suggestion": {
+    "value": "Here’s a reply for WhatsApp:"
+  },
   "companies.landing.hero.join": {
     "value": "Implement it in my company"
   },
@@ -16934,55 +16970,58 @@
     "value": "You talk to Doug. He splits the work, keeps the team on track and only calls you for what matters."
   },
   "companies.landing.compare.eyebrow": {
-    "value": "The difference"
+    "value": "AI governance"
   },
   "companies.landing.compare.title": {
-    "value": "A rented bot, or a team of your own?"
+    "value": "A personal assistant or a team for your business?"
   },
   "companies.landing.compare.lead": {
-    "value": "Grok Bot and others rent catalog bots in their cloud. DougBot is set up for your business."
+    "value": "In DougBot, people and AI agents work in the same groups. Rosa creates the artwork, your team reviews it and you approve it right there."
   },
   "companies.landing.compare.them": {
     "value": "Grok Bot"
   },
   "companies.landing.compare.themNote": {
-    "value": "and other cloud bots"
+    "value": "Personal use"
   },
-  "companies.landing.compare.rows.where.label": {
-    "value": "Where it runs"
+  "companies.landing.compare.usNote": {
+    "value": "Business use"
   },
-  "companies.landing.compare.rows.where.them": {
-    "value": "In their cloud"
+  "companies.landing.compare.rows.hosting.label": {
+    "value": "Hosting and data"
   },
-  "companies.landing.compare.rows.where.us": {
-    "value": "On a server that is yours alone"
+  "companies.landing.compare.rows.hosting.them": {
+    "value": "Your bot and chats live in the platform’s cloud."
   },
-  "companies.landing.compare.rows.talk.label": {
-    "value": "Where you talk"
+  "companies.landing.compare.rows.hosting.us": {
+    "value": "You control DougBot and your data on your own server."
   },
-  "companies.landing.compare.rows.talk.them": {
-    "value": "Slack, Teams and their apps"
+  "companies.landing.compare.rows.models.label": {
+    "value": "AI models"
   },
-  "companies.landing.compare.rows.talk.us": {
-    "value": "App, phone and WhatsApp"
+  "companies.landing.compare.rows.models.them": {
+    "value": "Models offered by the platform."
   },
-  "companies.landing.compare.rows.setup.label": {
-    "value": "Who sets it up"
+  "companies.landing.compare.rows.models.us": {
+    "value": "You choose the model and provider for each agent."
   },
-  "companies.landing.compare.rows.setup.them": {
-    "value": "You, from a catalog"
+  "companies.landing.compare.rows.security.label": {
+    "value": "Security"
   },
-  "companies.landing.compare.rows.setup.us": {
-    "value": "Our team, for your business"
+  "companies.landing.compare.rows.security.them": {
+    "value": "You authorize access to your accounts."
   },
-  "companies.landing.compare.rows.price.label": {
-    "value": "How you pay"
+  "companies.landing.compare.rows.security.us": {
+    "value": "You decide what each agent can access and which actions need human approval."
   },
-  "companies.landing.compare.rows.price.them": {
-    "value": "A monthly plan"
+  "companies.landing.compare.rows.audit.label": {
+    "value": "Auditing"
   },
-  "companies.landing.compare.rows.price.us": {
-    "value": "A setup with support"
+  "companies.landing.compare.rows.audit.them": {
+    "value": "A history of the bot’s actions in the chat."
+  },
+  "companies.landing.compare.rows.audit.us": {
+    "value": "You export signed evidence for ISO/IEC 42001 and 27001 audits."
   },
   "companies.landing.pillars.ops.title": {
     "value": "Doug runs the operation"
@@ -20833,6 +20872,9 @@
   "team.list.search": {
     "value": "Search the team"
   },
+  "team.map.allSectors": {
+    "value": "All departments"
+  },
   "team.list.filterLabel": {
     "value": "Show agents"
   },
@@ -20902,6 +20944,12 @@
   "team.chart.bySector": {
     "value": "By department"
   },
+  "team.chart.collapseAll": {
+    "value": "Collapse all"
+  },
+  "team.chart.collapseBranch": {
+    "value": "Collapse {{name}}'s team"
+  },
   "team.chart.subPerson": {
     "value": "Each agent under the person responsible for it, or under its department's lead when it has none."
   },
@@ -20910,6 +20958,18 @@
   },
   "team.chart.workspace": {
     "value": "Workspace"
+  },
+  "team.chart.zoomIn": {
+    "value": "Zoom in"
+  },
+  "team.chart.zoomLabel": {
+    "value": "Org chart zoom"
+  },
+  "team.chart.zoomOut": {
+    "value": "Zoom out"
+  },
+  "team.chart.zoomReset": {
+    "value": "Reset zoom to 100%"
   },
   "team.chart.responsible": {
     "value": "Responsible: {{names}}"
@@ -20923,6 +20983,21 @@
   "team.chart.dragSector": {
     "value": "Drag onto an agent to make this sector's agents report to it"
   },
+  "team.chart.expandAll": {
+    "value": "Expand all"
+  },
+  "team.chart.expandBranch": {
+    "value": "Expand {{name}}'s team"
+  },
+  "team.chart.layoutGrid": {
+    "value": "Grid"
+  },
+  "team.chart.layoutHorizontal": {
+    "value": "Horizontal"
+  },
+  "team.chart.layoutLabel": {
+    "value": "Org chart layout"
+  },
   "team.map.lead": {
     "value": "Who looks after the agents, the channels they are in, what each one does on its own and what waits for a person. Dashed lines are agents that asked each other in the last day."
   },
@@ -20934,6 +21009,15 @@
   },
   "team.map.hint": {
     "value": "Drag an agent to another channel and {{name}} prepares the change for you to apply"
+  },
+  "team.map.layer.ask": {
+    "value": "Handoffs"
+  },
+  "team.map.layer.line": {
+    "value": "Supervisors"
+  },
+  "team.map.layer.owner": {
+    "value": "Owners"
   },
   "team.map.proposed": {
     "value": "{{name}} prepared the change in your conversation. Apply it there."
@@ -20971,14 +21055,38 @@
   "team.map.emptyViewer": {
     "value": "Whoever manages the agents adds them to channels, and the map shows up here."
   },
+  "team.map.expandAll": {
+    "value": "Expand groups"
+  },
+  "team.map.expandGroup": {
+    "value": "Expand {{name}}"
+  },
+  "team.map.filteredEmpty": {
+    "value": "No agent matches this filter."
+  },
   "team.map.others": {
     "value": "Other channels"
   },
   "team.map.band": {
     "value": "Supervisors"
   },
+  "team.map.collapseAll": {
+    "value": "Collapse groups"
+  },
+  "team.map.collapseGroup": {
+    "value": "Collapse {{name}}"
+  },
+  "team.map.controlsLabel": {
+    "value": "Map filters and connections"
+  },
   "team.map.reportsTo": {
     "value": "Reports to {{name}}"
+  },
+  "team.map.search": {
+    "value": "Search agent or group"
+  },
+  "team.map.sectorLabel": {
+    "value": "Filter by department"
   },
   "team.sectors.lead": {
     "value": "Each department has a lead, a substitute, its agents and their channels and routines."
@@ -22731,6 +22839,45 @@
   },
   "actionCard.connect_app.connector": {
     "value": "Connector"
+  },
+  "actionCard.sign_document.title": {
+    "value": "Sign {{name}}"
+  },
+  "actionCard.sign_document.sign": {
+    "value": "Sign"
+  },
+  "actionCard.sign_document.decline": {
+    "value": "Don't sign"
+  },
+  "actionCard.sign_document.waitingFor": {
+    "value": "Waiting for {{name}} to sign"
+  },
+  "actionCard.sign_document.signed": {
+    "value": "Signed"
+  },
+  "actionCard.sign_document.open": {
+    "value": "Open"
+  },
+  "actionCard.sign_document.declined": {
+    "value": "Not signed: {{name}}"
+  },
+  "actionCard.sign_document.expired": {
+    "value": "No longer waiting for a signature on {{name}}"
+  },
+  "actionCard.sign_document.hint": {
+    "value": "Draw your signature in the white box."
+  },
+  "actionCard.sign_document.pad": {
+    "value": "Signature box"
+  },
+  "actionCard.sign_document.placeholder": {
+    "value": "Sign here"
+  },
+  "actionCard.sign_document.clear": {
+    "value": "Clear"
+  },
+  "actionCard.sign_document.send": {
+    "value": "Sign and send"
   },
   "actionCard.invite.title": {
     "value": {
@@ -26164,6 +26311,33 @@
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
   },
+  "aiCockpit.aiSources.allowFreeModels": {
+    "value": "Allow free models"
+  },
+  "aiCockpit.aiSources.allowFreeModelsText": {
+    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
+  },
+  "aiCockpit.aiSources.allowSubscriptions": {
+    "value": "Allow connected subscriptions"
+  },
+  "aiCockpit.aiSources.allowSubscriptionsText": {
+    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
+  },
+  "aiCockpit.aiSources.blockPaidApis": {
+    "value": "Block paid APIs (subscriptions and free models only)"
+  },
+  "aiCockpit.aiSources.blockPaidApisText": {
+    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
+  },
+  "aiCockpit.aiSources.saved": {
+    "value": "AI source policy saved"
+  },
+  "aiCockpit.aiSources.subtitle": {
+    "value": "Control which AI sources this workspace may use and block paid API charges."
+  },
+  "aiCockpit.aiSources.title": {
+    "value": "Allowed AI sources"
+  },
   "aiCockpit.slotsTitle": {
     "value": "Your accounts and reserve queue"
   },
@@ -26274,6 +26448,171 @@
   },
   "aiCockpit.selectedCount": {
     "value": "{{count}} selected"
+  },
+  "aiCockpit.simulator.agentLabel": {
+    "value": "Agent"
+  },
+  "aiCockpit.simulator.contextChat": {
+    "value": "Direct chat"
+  },
+  "aiCockpit.simulator.contextHandoff": {
+    "value": "Bot→Bot handoff"
+  },
+  "aiCockpit.simulator.contextLabel": {
+    "value": "Context"
+  },
+  "aiCockpit.simulator.contextRoutine": {
+    "value": "Routine / cron"
+  },
+  "aiCockpit.simulator.outcomeBlocked": {
+    "value": "Blocked"
+  },
+  "aiCockpit.simulator.outcomeReady": {
+    "value": "Ready on primary"
+  },
+  "aiCockpit.simulator.outcomeStandIn": {
+    "value": "Stand-in would take over"
+  },
+  "aiCockpit.simulator.outcomeWaiting": {
+    "value": "Waiting"
+  },
+  "aiCockpit.simulator.reasons.account_paused": {
+    "value": "The account is paused in the queue."
+  },
+  "aiCockpit.simulator.reasons.ceiling_reached": {
+    "value": "The account reached its app usage ceiling."
+  },
+  "aiCockpit.simulator.reasons.free_models_disabled": {
+    "value": "Blocked by workspace guardrail: free models are disabled."
+  },
+  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
+    "value": "Blocked: autonomous work is paused in workspace guardrails."
+  },
+  "aiCockpit.simulator.reasons.guardrail_paused": {
+    "value": "Blocked by an active workspace or agent pause."
+  },
+  "aiCockpit.simulator.reasons.machine_offline": {
+    "value": "The account's computer is currently offline."
+  },
+  "aiCockpit.simulator.reasons.machine_paused": {
+    "value": "The account's computer is currently paused."
+  },
+  "aiCockpit.simulator.reasons.no_ai_available": {
+    "value": "No AI source is available for this agent right now."
+  },
+  "aiCockpit.simulator.reasons.no_api_key": {
+    "value": "No valid API key found for the configured model."
+  },
+  "aiCockpit.simulator.reasons.no_computer": {
+    "value": "The agent has no computer."
+  },
+  "aiCockpit.simulator.reasons.not_logged_in": {
+    "value": "The account is not signed in on the computer."
+  },
+  "aiCockpit.simulator.reasons.paid_api_blocked": {
+    "value": "Blocked by workspace guardrail: paid APIs are blocked."
+  },
+  "aiCockpit.simulator.reasons.plan_limit": {
+    "value": "All eligible accounts have reached their plan limit."
+  },
+  "aiCockpit.simulator.reasons.primary_free_model": {
+    "value": "The configured free model is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_paid_api": {
+    "value": "The configured paid API key is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_ready": {
+    "value": "The primary account is healthy and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.stand_in_account": {
+    "value": "The primary account could not run, so the next account in the queue would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_api": {
+    "value": "No subscription could run, so the API fallback would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_house_ai": {
+    "value": "No account or key is available, so the reserve AI would take over."
+  },
+  "aiCockpit.simulator.reasons.subscriptions_disabled": {
+    "value": "Blocked by workspace guardrail: subscriptions are disabled."
+  },
+  "aiCockpit.simulator.resultAccount": {
+    "value": "Account / key"
+  },
+  "aiCockpit.simulator.resultComputer": {
+    "value": "Computer"
+  },
+  "aiCockpit.simulator.resultEffort": {
+    "value": "Effort"
+  },
+  "aiCockpit.simulator.resultModel": {
+    "value": "Model"
+  },
+  "aiCockpit.simulator.resultProvider": {
+    "value": "Provider"
+  },
+  "aiCockpit.simulator.run": {
+    "value": "Simulate (0 tokens)"
+  },
+  "aiCockpit.simulator.running": {
+    "value": "Simulating…"
+  },
+  "aiCockpit.simulator.sourceFreeModel": {
+    "value": "Free model"
+  },
+  "aiCockpit.simulator.sourceHouseAi": {
+    "value": "Reserve AI"
+  },
+  "aiCockpit.simulator.sourceNone": {
+    "value": "No AI"
+  },
+  "aiCockpit.simulator.sourcePaidApi": {
+    "value": "Paid API"
+  },
+  "aiCockpit.simulator.sourceSubscription": {
+    "value": "Subscription"
+  },
+  "aiCockpit.simulator.status.available_backup": {
+    "value": "Backup ready"
+  },
+  "aiCockpit.simulator.status.selected": {
+    "value": "Selected"
+  },
+  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
+    "value": "Blocked (paid API)"
+  },
+  "aiCockpit.simulator.status.skipped_ceiling": {
+    "value": "Skipped (ceiling)"
+  },
+  "aiCockpit.simulator.status.skipped_limited": {
+    "value": "Skipped (limit)"
+  },
+  "aiCockpit.simulator.status.skipped_offline": {
+    "value": "Skipped (offline)"
+  },
+  "aiCockpit.simulator.status.skipped_paused": {
+    "value": "Skipped (paused)"
+  },
+  "aiCockpit.simulator.status.skipped_policy": {
+    "value": "Skipped (policy)"
+  },
+  "aiCockpit.simulator.stepsEmpty": {
+    "value": "No slots evaluated."
+  },
+  "aiCockpit.simulator.stepsTitle": {
+    "value": "Evaluated order"
+  },
+  "aiCockpit.simulator.subtitle": {
+    "value": "Preview which account, model, and fallback would run right now for any agent, without spending tokens."
+  },
+  "aiCockpit.simulator.title": {
+    "value": "Simulate reserve queue"
+  },
+  "aiCockpit.simulator.usageCeiling": {
+    "value": "{{used}}% used · {{ceiling}}% ceiling"
+  },
+  "aiCockpit.simulator.usageOnly": {
+    "value": "{{used}}% used"
   },
   "aiCockpit.batchApply": {
     "value": "Apply to {{count}}"
@@ -47126,6 +47465,15 @@
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
+  "errors.signature.badDrawing": {
+    "value": "That signature couldn't be read. Draw it again."
+  },
+  "errors.signature.fileGone": {
+    "value": "That file isn't here anymore."
+  },
+  "errors.signature.fileUnreadable": {
+    "value": "The signature couldn't be placed on that file."
+  },
   "errors.role.nameRequired": {
     "value": "A role needs a name."
   },
@@ -51229,6 +51577,9 @@
   "apps.viaTip": {
     "value": "Sent by {{person}} through {{name}}, a connected app"
   },
+  "apps.whatsappTip": {
+    "value": "Sent by {{person}} from WhatsApp"
+  },
   "audit.filters": {
     "value": "Show"
   },
@@ -51237,6 +51588,9 @@
   },
   "audit.filter.problems": {
     "value": "Refused and failed"
+  },
+  "audit.filter.settings": {
+    "value": "Settings changes"
   },
   "audit.filter.waiting": {
     "value": "Waiting"
@@ -51291,6 +51645,9 @@
   },
   "audit.outcome.refusedByPerson": {
     "value": "Refused"
+  },
+  "audit.panel.after": {
+    "value": "After"
   },
   "audit.outcome.expired": {
     "value": "Expired"
@@ -51664,6 +52021,12 @@
   "audit.panel.asked": {
     "value": "Asked by"
   },
+  "audit.panel.before": {
+    "value": "Before"
+  },
+  "audit.panel.changes": {
+    "value": "What changed"
+  },
   "audit.panel.nobody": {
     "value": "Nobody: the agent did it on its own"
   },
@@ -51717,6 +52080,9 @@
   },
   "audit.panel.details": {
     "value": "Details"
+  },
+  "audit.panel.emptyValue": {
+    "value": "Empty"
   },
   "audit.panel.hidden": {
     "value": "hidden"
@@ -52557,6 +52923,39 @@
   },
   "usageViews.apiPriceHint": {
     "value": "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API."
+  },
+  "usageViews.breakdown.apiEquivalent": {
+    "value": "API-equivalent cost"
+  },
+  "usageViews.breakdown.apiEquivalentHint": {
+    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
+  },
+  "usageViews.breakdown.apiEquivalentSub": {
+    "value": "Estimated subscription reference"
+  },
+  "usageViews.breakdown.freeModels": {
+    "value": "Free models"
+  },
+  "usageViews.breakdown.freeZeroCost": {
+    "value": "Cost {{amount}}"
+  },
+  "usageViews.breakdown.paidActual": {
+    "value": "Actual paid spend"
+  },
+  "usageViews.breakdown.paidSplit": {
+    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
+  },
+  "usageViews.breakdown.platform": {
+    "value": "Platform {{amount}}"
+  },
+  "usageViews.breakdown.subscriptions": {
+    "value": "Subscription usage"
+  },
+  "usageViews.breakdown.subtitle": {
+    "value": "Monthly usage split across subscriptions, actual spend, and free models"
+  },
+  "usageViews.breakdown.title": {
+    "value": "Cost breakdown"
   },
   "usageViews.moreAgents": {
     "value": {
@@ -61115,6 +61514,9 @@
   "usageCaps.subtitle": {
     "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
   },
+  "usageCaps.thresholdReached": {
+    "value": "{{percent}}% reached"
+  },
   "usageCaps.agentTitle": {
     "value": "Agent usage caps"
   },
@@ -61193,6 +61595,18 @@
   "usageCaps.agentsConfigured": {
     "value": "Agents with caps"
   },
+  "usageCaps.alertsHelp": {
+    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
+  },
+  "usageCaps.alertsInvalid": {
+    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
+  },
+  "usageCaps.alertsLabel": {
+    "value": "Consumption alerts (%)"
+  },
+  "usageCaps.alertsPlaceholder": {
+    "value": "e.g. 50, 75, 80, 90"
+  },
   "usageCaps.saved": {
     "value": "Usage caps saved."
   },
@@ -61202,8 +61616,14 @@
   "usageCaps.notice.workspace": {
     "value": "Workspace usage cap reached"
   },
+  "usageCaps.notice.workspaceThreshold": {
+    "value": "Workspace reached {{percent}}% of its usage cap"
+  },
   "usageCaps.notice.agent": {
     "value": "{{name}} reached its usage cap"
+  },
+  "usageCaps.notice.agentThreshold": {
+    "value": "{{name}} reached {{percent}}% of its usage cap"
   },
   "usageCaps.notice.resets": {
     "value": "Resets {{when}}"
@@ -61344,7 +61764,7 @@
     "value": "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source."
   },
   "governance.data.protocols.quality.facts": {
-    "value": "{{incidents}} incidents recorded"
+    "value": "{{incidents}} operational incidents recorded"
   },
   "governance.data.protocols.versioning.name": {
     "value": "Data versioning"
@@ -61377,10 +61797,10 @@
     "value": "Observability"
   },
   "governance.data.protocols.observability.how": {
-    "value": "Work that failed, stalled or couldn't start opens an incident with the person responsible."
+    "value": "Work that failed, stalled or couldn't start opens an operational incident with the person responsible."
   },
   "governance.data.protocols.observability.facts": {
-    "value": "{{incidents}} incidents, {{open}} open"
+    "value": "{{incidents}} operational incidents, {{open}} open"
   },
   "governance.data.protocols.cybersecurity.name": {
     "value": "Cybersecurity"
@@ -65305,6 +65725,9 @@
   "chat.work.step.offeringConnectApp": {
     "value": "Offered to connect an app"
   },
+  "chat.work.step.askingSignature": {
+    "value": "Asked for a signature"
+  },
   "chat.work.step.offeringSkill": {
     "value": "Offered to install a skill"
   },
@@ -65730,6 +66153,9 @@
   },
   "chat.activity.offeringConnectApp": {
     "value": "getting an app ready to connect"
+  },
+  "chat.activity.askingSignature": {
+    "value": "asking for a signature"
   },
   "chat.activity.offeringSkill": {
     "value": "getting a skill ready to install"
@@ -66432,6 +66858,9 @@
   },
   "chat.body.action_connect_app": {
     "value": "Connect {{name}}"
+  },
+  "chat.body.action_sign_document": {
+    "value": "Sign {{name}}"
   },
   "chat.body.action_add_mcp": {
     "value": "Add an MCP server"
@@ -68916,6 +69345,9 @@
   "aiGov.errors.cutElsewhere": {
     "value": "This access is changed on the agent's page."
   },
+  "aiGov.errors.denyNotCuttable": {
+    "value": "Restrictions cannot be cut in an access review. Sync the review to clear them."
+  },
   "aiGov.errors.unanswered": {
     "value": "Answer every question to save the assessment."
   },
@@ -69120,6 +69552,12 @@
   "aiGov.questions.sensitive_data": {
     "value": "It handles sensitive data, such as health, documents or bank details"
   },
+  "aiGov.reviews.alreadyRevoked": {
+    "value": "Already revoked"
+  },
+  "aiGov.reviews.batchDone": {
+    "value": "Updated {{count}} grants."
+  },
   "aiGov.questions.moves_money": {
     "value": "It can move money or buy things"
   },
@@ -69177,11 +69615,41 @@
   "aiGov.reviews.title": {
     "value": "Access reviews"
   },
+  "aiGov.reviews.toolScope": {
+    "value": "Tool: {{tool}}"
+  },
+  "aiGov.reviews.upToDate": {
+    "value": "Already up to date."
+  },
   "aiGov.reviews.lead": {
     "value": "Every access an agent holds, kept or cut by who manages it."
   },
+  "aiGov.reviews.level.admin": {
+    "value": "Admin"
+  },
+  "aiGov.reviews.level.read": {
+    "value": "Read"
+  },
+  "aiGov.reviews.level.tool": {
+    "value": "Tool"
+  },
+  "aiGov.reviews.level.write": {
+    "value": "Write"
+  },
+  "aiGov.reviews.noFilteredItems": {
+    "value": "No grants match this filter."
+  },
   "aiGov.reviews.cadence": {
     "value": "Open a review"
+  },
+  "aiGov.reviews.cancel": {
+    "value": "Cancel review"
+  },
+  "aiGov.reviews.cancelConfirm": {
+    "value": "Confirm cancel"
+  },
+  "aiGov.reviews.cancelled": {
+    "value": "Review cancelled."
   },
   "aiGov.reviews.every.manual": {
     "value": "Only by hand"
@@ -69198,11 +69666,29 @@
   "aiGov.reviews.every.yearly": {
     "value": "Every year"
   },
+  "aiGov.reviews.filterAgentAll": {
+    "value": "All agents"
+  },
+  "aiGov.reviews.filterAll": {
+    "value": "All ({{count}})"
+  },
+  "aiGov.reviews.filterPending": {
+    "value": "Pending ({{count}})"
+  },
+  "aiGov.reviews.filterRevoked": {
+    "value": "Already revoked ({{count}})"
+  },
   "aiGov.reviews.empty": {
     "value": "No reviews yet."
   },
   "aiGov.reviews.progress": {
     "value": "{{decided}} of {{items}} decided, {{cut}} cut"
+  },
+  "aiGov.reviews.refresh": {
+    "value": "Sync with current access"
+  },
+  "aiGov.reviews.refreshed": {
+    "value": "Synced: {{added}} added, {{removed}} removed."
   },
   "aiGov.reviews.status.open": {
     "value": "Open"
@@ -69213,11 +69699,86 @@
   "aiGov.reviews.see": {
     "value": "See"
   },
+  "aiGov.reviews.status.cancelled": {
+    "value": "Cancelled"
+  },
   "aiGov.reviews.openNow": {
     "value": "Open a review now"
   },
   "aiGov.reviews.reviewTitle": {
     "value": "Review {{period}}"
+  },
+  "aiGov.reviews.scopes.all": {
+    "value": "All workspace tools"
+  },
+  "aiGov.reviews.scopes.browser_use": {
+    "value": "Browse websites in the agent's browser"
+  },
+  "aiGov.reviews.scopes.calendar_read": {
+    "value": "View calendar events and availability"
+  },
+  "aiGov.reviews.scopes.calendar_write": {
+    "value": "Propose new calendar events"
+  },
+  "aiGov.reviews.scopes.connector_all": {
+    "value": "Full access to this connection"
+  },
+  "aiGov.reviews.scopes.context_read": {
+    "value": "Read channel messages, summaries and context"
+  },
+  "aiGov.reviews.scopes.database_read": {
+    "value": "Run read-only queries on this database"
+  },
+  "aiGov.reviews.scopes.database_write": {
+    "value": "Write and modify data in this database"
+  },
+  "aiGov.reviews.scopes.desktop_use": {
+    "value": "Control apps on the agent's desktop"
+  },
+  "aiGov.reviews.scopes.drive_read": {
+    "value": "Read files and folders in Drive"
+  },
+  "aiGov.reviews.scopes.drive_write": {
+    "value": "Create, edit and organize files in Drive"
+  },
+  "aiGov.reviews.scopes.issues_read": {
+    "value": "View tasks and issues"
+  },
+  "aiGov.reviews.scopes.issues_write": {
+    "value": "Create and update tasks and issues"
+  },
+  "aiGov.reviews.scopes.mail_read": {
+    "value": "Read emails in this mailbox"
+  },
+  "aiGov.reviews.scopes.mail_write": {
+    "value": "Send emails from this mailbox"
+  },
+  "aiGov.reviews.scopes.memory_write": {
+    "value": "Save and update its own memory notes"
+  },
+  "aiGov.reviews.scopes.sandbox_run": {
+    "value": "Run code and scripts on the agent's computer"
+  },
+  "aiGov.reviews.scopes.schedule_write": {
+    "value": "Create reminders and recurring routines"
+  },
+  "aiGov.reviews.scopes.setup_write": {
+    "value": "Configure workspace channels, agents and invites"
+  },
+  "aiGov.reviews.scopes.skills_read": {
+    "value": "Load and use enabled skills"
+  },
+  "aiGov.reviews.scopes.vault_read": {
+    "value": "View and use logins and keys shared in the Vault"
+  },
+  "aiGov.reviews.scopes.vault_write": {
+    "value": "Save, update and remove contacts and items in the Vault"
+  },
+  "aiGov.reviews.scopes.wiki_read": {
+    "value": "Search and read workspace wiki pages"
+  },
+  "aiGov.reviews.scopes.wiki_write": {
+    "value": "Create and edit workspace wiki pages"
   },
   "aiGov.reviews.reviewLead": {
     "value": "Keep what the agent still needs. Cut takes the access away at once."
@@ -69243,8 +69804,14 @@
   "aiGov.reviews.keep": {
     "value": "Keep"
   },
+  "aiGov.reviews.keepAll": {
+    "value": "Keep all ({{count}})"
+  },
   "aiGov.reviews.cut": {
     "value": "Cut"
+  },
+  "aiGov.reviews.cutAll": {
+    "value": "Cut all ({{count}})"
   },
   "aiGov.reviews.close": {
     "value": "Close review"
@@ -69253,19 +69820,67 @@
     "value": "Review closed."
   },
   "aiGov.incidents.title": {
-    "value": "Incident register"
+    "value": "Formal AI incident register"
   },
   "aiGov.incidents.lead": {
-    "value": "What went wrong with the AI, why, what fixed it and what keeps it from happening again."
+    "value": "Incidents recorded for governance and audit: what went wrong with the AI, why, what fixed it and what keeps it from happening again."
   },
   "aiGov.incidents.empty": {
-    "value": "No incidents recorded."
+    "value": "No formal incidents recorded."
+  },
+  "aiGov.incidents.emptyWithOperational": {
+    "value": "No formal incidents recorded. Automatic operational incidents are listed below."
   },
   "aiGov.incidents.system": {
     "value": "Recorded by the server"
   },
   "aiGov.incidents.links": {
     "value": "{{links}} records linked"
+  },
+  "aiGov.incidents.operational.empty": {
+    "value": "No operational incidents detected."
+  },
+  "aiGov.incidents.operational.kind.could_not_start": {
+    "value": "Could not start"
+  },
+  "aiGov.incidents.operational.kind.failed": {
+    "value": "Run failed"
+  },
+  "aiGov.incidents.operational.kind.routine_failed": {
+    "value": "Routine failed"
+  },
+  "aiGov.incidents.operational.kind.stalled": {
+    "value": "Run stalled"
+  },
+  "aiGov.incidents.operational.lead": {
+    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
+  },
+  "aiGov.incidents.operational.openLabel": {
+    "value": "Open now"
+  },
+  "aiGov.incidents.operational.promote": {
+    "value": "Record in governance"
+  },
+  "aiGov.incidents.operational.recentLabel": {
+    "value": "Last {{days}} days"
+  },
+  "aiGov.incidents.operational.resolvedAt": {
+    "value": "Resolved {{date}}"
+  },
+  "aiGov.incidents.operational.retries": {
+    "value": "{{count}} retries"
+  },
+  "aiGov.incidents.operational.status.muted": {
+    "value": "Muted"
+  },
+  "aiGov.incidents.operational.status.open": {
+    "value": "Open"
+  },
+  "aiGov.incidents.operational.status.resolved": {
+    "value": "Resolved"
+  },
+  "aiGov.incidents.operational.title": {
+    "value": "Automatic operational incidents"
   },
   "aiGov.incidents.severity.low": {
     "value": "Low"
@@ -69299,6 +69914,12 @@
   },
   "aiGov.incidents.filed": {
     "value": "Incident recorded."
+  },
+  "aiGov.incidents.formalSummary": {
+    "value": "{{formal}} formal AI incidents"
+  },
+  "aiGov.incidents.formalSummaryOpen": {
+    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
   },
   "aiGov.incidents.editTitle": {
     "value": "Edit incident"
@@ -69411,6 +70032,282 @@
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
   },
+  "composer.slash.skillsList": {
+    "value": "Agent skills"
+  },
+  "composer.slash.new": {
+    "value": "Open a fresh, empty session"
+  },
+  "composer.slash.compact": {
+    "value": "Compact conversation context now"
+  },
+  "composer.slash.autocompact": {
+    "value": "Toggle auto-compaction or window cap"
+  },
+  "composer.slash.context": {
+    "value": "Inspect live context window usage"
+  },
+  "composer.slash.skill": {
+    "value": "Invoke an enabled agent skill"
+  },
+  "composer.slash.reload-skills": {
+    "value": "Refresh skills from workspace and computer"
+  },
+  "composer.slash.fast": {
+    "value": "Toggle fast mode when supported"
+  },
+  "composer.slash.model": {
+    "value": "Switch or choose the agent model"
+  },
+  "composer.slash.effort": {
+    "value": "Adjust reasoning effort level"
+  },
+  "composer.slash.mcp": {
+    "value": "List connected MCPs and integrations"
+  },
+  "composer.slash.watch": {
+    "value": "Manage watches, ronda and active routines"
+  },
+  "composer.slash.clear": {
+    "value": "Start a fresh conversation session"
+  },
+  "composer.slash.side": {
+    "value": "Ask a side question in a thread"
+  },
+  "composer.slash.usage": {
+    "value": "View plan windows and quota usage"
+  },
+  "composer.slash.cost": {
+    "value": "Inspect conversation token and cost totals"
+  },
+  "composer.slash.goal": {
+    "value": "Create or manage the current goal"
+  },
+  "composer.slash.bug": {
+    "value": "Open bug report and feedback desk"
+  },
+  "composer.slash.toast.compact.scheduled": {
+    "value": "Compaction scheduled for the next turn."
+  },
+  "composer.slash.toast.compact.summarized": {
+    "value": "Conversation compacted into summary."
+  },
+  "composer.slash.toast.compact.nothing_to_compact": {
+    "value": "Not enough messages to compact yet."
+  },
+  "composer.slash.toast.compact.unavailable": {
+    "value": "Compaction is not available here yet."
+  },
+  "composer.slash.toast.autoCompactOn": {
+    "value": "Automatic compaction enabled."
+  },
+  "composer.slash.toast.autoCompactOff": {
+    "value": "Automatic compaction disabled."
+  },
+  "composer.slash.toast.skillsReloaded": {
+    "value": "Skills refreshed."
+  },
+  "composer.slash.toast.fastOn": {
+    "value": "Fast mode enabled."
+  },
+  "composer.slash.toast.fastOff": {
+    "value": "Fast mode disabled."
+  },
+  "composer.slash.toast.fastSavedNotApplied": {
+    "value": "Fast mode saved. Not supported by the active model yet."
+  },
+  "composer.slash.toast.watchRonda": {
+    "value": "Ronda updated to {{schedule}}."
+  },
+  "composer.slash.toast.modelUpdated": {
+    "value": "Model set to {{model}}."
+  },
+  "composer.slash.toast.effortUpdated": {
+    "value": "Effort set to {{effort}}."
+  },
+  "composer.slash.toast.cleared": {
+    "value": "New session started."
+  },
+  "composer.slash.toast.sideNeedText": {
+    "value": "Type your question after /side."
+  },
+  "composer.slash.toast.contextPercent": {
+    "value": "Context occupancy: {{percent}}%"
+  },
+  "composer.slash.toast.bugWebOnly": {
+    "value": "Open DougBot on the web to use the bug report desk."
+  },
+  "slashCard.common.noAgent": {
+    "value": "Select or mention an agent first."
+  },
+  "slashCard.common.on": {
+    "value": "enabled"
+  },
+  "slashCard.common.off": {
+    "value": "disabled"
+  },
+  "slashCard.context.title": {
+    "value": "Session context"
+  },
+  "slashCard.context.empty": {
+    "value": "No context details available yet."
+  },
+  "slashCard.context.occupancy": {
+    "value": "{{used}} of {{window}} tokens ({{percent}}%)"
+  },
+  "slashCard.context.activeSession": {
+    "value": "Active session ({{provider}})"
+  },
+  "slashCard.context.pausedBrake": {
+    "value": "Auto-compaction paused after repeated checks."
+  },
+  "slashCard.context.messageCount": {
+    "value": "Messages in session: {{count}}"
+  },
+  "slashCard.context.autoCompactState": {
+    "value": "Auto-compaction is {{state}}"
+  },
+  "slashCard.context.pending": {
+    "value": "Compaction queued"
+  },
+  "slashCard.context.compactNow": {
+    "value": "Compact now"
+  },
+  "slashCard.context.turnOffAuto": {
+    "value": "Pause auto-compact"
+  },
+  "slashCard.context.turnOnAuto": {
+    "value": "Resume auto-compact"
+  },
+  "slashCard.context.windowAuto": {
+    "value": "Automatic"
+  },
+  "slashCard.mcp.title": {
+    "value": "Connected MCPs and tools"
+  },
+  "slashCard.mcp.empty": {
+    "value": "No connectors or MCP servers found."
+  },
+  "slashCard.mcp.reconnect": {
+    "value": "Needs sign-in"
+  },
+  "slashCard.mcp.active": {
+    "value": "Connected"
+  },
+  "slashCard.mcp.refresh": {
+    "value": "Check servers"
+  },
+  "slashCard.mcp.manage": {
+    "value": "Manage in Settings"
+  },
+  "slashCard.watch.title": {
+    "value": "Watches and routines"
+  },
+  "slashCard.watch.ronda": {
+    "value": "Proactive check-in:"
+  },
+  "slashCard.watch.schedule.off": {
+    "value": "Off"
+  },
+  "slashCard.watch.schedule.daily": {
+    "value": "Daily"
+  },
+  "slashCard.watch.schedule.three_daily": {
+    "value": "3x daily"
+  },
+  "slashCard.watch.schedule.hourly": {
+    "value": "Hourly"
+  },
+  "slashCard.watch.emptyRoutines": {
+    "value": "No routines configured for this agent."
+  },
+  "slashCard.watch.active": {
+    "value": "Active"
+  },
+  "slashCard.watch.paused": {
+    "value": "Paused"
+  },
+  "slashCard.watch.pause": {
+    "value": "Pause"
+  },
+  "slashCard.watch.resume": {
+    "value": "Resume"
+  },
+  "slashCard.watch.openRoutines": {
+    "value": "Open routines"
+  },
+  "slashCard.usage.title": {
+    "value": "Usage and plan limits"
+  },
+  "slashCard.usage.monthTotal": {
+    "value": "Monthly agent total: {{tokens}}"
+  },
+  "slashCard.usage.conversationTotal": {
+    "value": "This conversation: {{tokens}}"
+  },
+  "slashCard.usage.empty": {
+    "value": "No usage data recorded yet."
+  },
+  "slashCard.cost.title": {
+    "value": "Conversation cost and tokens"
+  },
+  "slashCard.cost.empty": {
+    "value": "No model calls recorded yet."
+  },
+  "slashCard.effort.title": {
+    "value": "Reasoning effort"
+  },
+  "slashCard.effort.levels.auto": {
+    "value": "Automatic"
+  },
+  "slashCard.effort.levels.low": {
+    "value": "Low"
+  },
+  "slashCard.effort.levels.medium": {
+    "value": "Medium"
+  },
+  "slashCard.effort.levels.high": {
+    "value": "High"
+  },
+  "slashCard.effort.levels.max": {
+    "value": "Maximum"
+  },
+  "slashCard.effort.fastOn": {
+    "value": "Fast mode enabled"
+  },
+  "slashCard.effort.fastOff": {
+    "value": "Turn on fast mode"
+  },
+  "slashCard.skills.title": {
+    "value": "Available skills"
+  },
+  "slashCard.skills.empty": {
+    "value": "No matching skills enabled for this agent."
+  },
+  "slashCard.skills.use": {
+    "value": "Use"
+  },
+  "slashCard.skills.reload": {
+    "value": "Refresh skills"
+  },
+  "slashCard.goal.title": {
+    "value": "Goals and missions"
+  },
+  "slashCard.goal.pause": {
+    "value": "Pause"
+  },
+  "slashCard.goal.resume": {
+    "value": "Resume"
+  },
+  "slashCard.goal.stop": {
+    "value": "Stop"
+  },
+  "slashCard.goal.empty": {
+    "value": "No active missions in this conversation."
+  },
+  "slashCard.goal.open": {
+    "value": "Open"
+  },
   "runUsage.tab": {
     "value": "By run"
   },
@@ -69449,6 +70346,15 @@
   },
   "runUsage.groupLabel": {
     "value": "Group by"
+  },
+  "runUsage.handoffFrom": {
+    "value": "Handoff from {{agent}}"
+  },
+  "runUsage.handoffs": {
+    "value": {
+      "one": "{{count}} handoff",
+      "other": "{{count}} handoffs"
+    }
   },
   "runUsage.group.run": {
     "value": "Run"

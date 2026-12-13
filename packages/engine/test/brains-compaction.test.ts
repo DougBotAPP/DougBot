@@ -491,4 +491,132 @@ describe("executor integration with PGlite", () => {
       .where(eq(schema.agentCliSessions.agentId, f.agent.id));
     expect(bindings.some((b) => b.sessionId === secondId)).toBe(true);
   });
+
+  test("autoCompact=false suppresses automatic threshold compaction while manual compactionPending + instructions run and clear", async () => {
+    f = await setup();
+    await setupComputerAgent(f, "codex");
+    await f.db.update(schema.agents).set({ autoCompact: false }).where(eq(schema.agents.id, f.agent.id));
+
+    const { brain, seen } = scriptedBrain("codex", (_turn, n) => {
+      if (n === 2) {
+        return [
+          { type: "compaction", status: "completed", trigger: "requested" },
+          { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 30_000, contextWindow: 200_000 },
+          { type: "done", text: "ok 3" },
+        ];
+      }
+      return [
+        { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 180_000, contextWindow: 200_000 },
+        { type: "done", text: `ok ${n + 1}` },
+      ];
+    });
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { codex: () => brain },
+      machines: { status: async (id) => statusOf(id) },
+    });
+
+    const q = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev primeiro",
+    });
+    await drainOutbox(f.db, handlers);
+
+    // 90% usage on Turn 1, but autoCompact is off → Turn 2 must NOT auto-compact.
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev segundo",
+      threadId: q.id,
+    });
+    await drainOutbox(f.db, handlers);
+    expect(seen[1]?.compactFirst).toBeUndefined();
+    expect(seen[1]?.autoCompact).toBe(false);
+
+    // Manual /compact overrides both autoCompact=false and active brakes, and forwards instructions.
+    const [bs] = await f.db.select().from(schema.brainSessions).where(eq(schema.brainSessions.agentId, f.agent.id));
+    if (!bs) throw new Error("expected brain session");
+    await f.db
+      .update(schema.brainSessions)
+      .set({
+        compactionPending: true,
+        compactionInstructions: "keep migration order",
+        compactionStoppedReason: "failed",
+      })
+      .where(eq(schema.brainSessions.id, bs.id));
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev terceiro",
+      threadId: q.id,
+    });
+    await drainOutbox(f.db, handlers);
+    expect(seen[2]?.compactFirst).toBe(true);
+    expect(seen[2]?.compactInstructions).toBe("keep migration order");
+    expect(seen[2]?.autoCompact).toBe(false);
+
+    const [cleared] = await f.db.select().from(schema.brainSessions).where(eq(schema.brainSessions.id, bs.id));
+    expect(cleared?.compactionPending).toBe(false);
+    expect(cleared?.compactionInstructions).toBeNull();
+  });
+
+  test("native Claude Code session still honors manual compactionPending + instructions when autoCompact=false", async () => {
+    f = await setup();
+    await setupComputerAgent(f, "claude_code");
+    await f.db.update(schema.agents).set({ autoCompact: false }).where(eq(schema.agents.id, f.agent.id));
+
+    const { brain, seen } = scriptedBrain("claude_code", (_turn, n) =>
+      n === 1
+        ? [
+            { type: "compaction", status: "completed", trigger: "requested" },
+            {
+              type: "usage",
+              input: 400,
+              output: 80,
+              source: "plan",
+              lastContextTokens: 25_000,
+              contextWindow: 200_000,
+            },
+            { type: "done", text: "compacted" },
+          ]
+        : [
+            {
+              type: "usage",
+              input: 400,
+              output: 80,
+              source: "plan",
+              lastContextTokens: 40_000,
+              contextWindow: 200_000,
+            },
+            { type: "done", text: "ok" },
+          ],
+    );
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id) },
+    });
+
+    const q = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev iniciar",
+    });
+    await drainOutbox(f.db, handlers);
+
+    const [bs] = await f.db.select().from(schema.brainSessions).where(eq(schema.brainSessions.agentId, f.agent.id));
+    if (!bs) throw new Error("expected brain session");
+    await f.db
+      .update(schema.brainSessions)
+      .set({ compactionPending: true, compactionInstructions: "focus on failing tests" })
+      .where(eq(schema.brainSessions.id, bs.id));
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev continuar",
+      threadId: q.id,
+    });
+    await drainOutbox(f.db, handlers);
+
+    expect(seen[1]?.compactFirst).toBe(true);
+    expect(seen[1]?.compactInstructions).toBe("focus on failing tests");
+    expect(seen[1]?.autoCompact).toBe(false);
+
+    const [cleared] = await f.db.select().from(schema.brainSessions).where(eq(schema.brainSessions.id, bs.id));
+    expect(cleared?.compactionPending).toBe(false);
+    expect(cleared?.compactionInstructions).toBeNull();
+  });
 });

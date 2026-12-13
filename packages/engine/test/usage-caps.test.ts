@@ -16,6 +16,7 @@ import {
   dayKeyUtc,
   dayStartUtc,
   drainOutbox,
+  effectiveAlertPercents,
   ForbiddenError,
   getAgentUsageCapsView,
   getRoutineView,
@@ -23,12 +24,14 @@ import {
   handleWhatsAppEvent,
   measureCap,
   monthKeyUtc,
+  normalizeAlertPercents,
   normalizeUsageCapLimits,
   normalizeUsageCapsConfig,
   orgUsageCapTotals,
   postPersonMessage,
   receiveRoutineHook,
   recordCapMarks,
+  recordUsageCapActivity,
   retryAfterSeconds,
   runErrorDetail,
   setAgentUsageCaps,
@@ -37,6 +40,7 @@ import {
   UsageCapExceededError,
   type UsageCapLog,
   updateWhatsAppAccount,
+  ValidationError,
   WEB_USAGE_PROVIDER,
   WHATSAPP_AGENT_JOB,
   type WhatsAppAgentDeps,
@@ -596,5 +600,104 @@ describe("80% silent amber warn, 100% single notification dedupe, visibility & U
       .from(schema.notifications)
       .where(and(eq(schema.notifications.orgId, f.org.id), eq(schema.notifications.kind, "usage_cap")));
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("configurable consumption alert thresholds beyond 80%", () => {
+  test("validates, sorts, deduplicates, and caps alertPercents while keeping default [80] backward compatible", async () => {
+    expect(normalizeAlertPercents(undefined)).toBeUndefined();
+    expect(normalizeAlertPercents([])).toBeUndefined();
+    expect(normalizeAlertPercents([90, 50, 75, 50, 0, 100, -1, 12.5])).toEqual([50, 75, 90]);
+    expect(normalizeAlertPercents([10, 20, 30, 40, 50, 60, 70])).toEqual([10, 20, 30, 40, 50]);
+    expect(effectiveAlertPercents(normalizeUsageCapsConfig({}))).toEqual([80]);
+    expect(effectiveAlertPercents(normalizeUsageCapsConfig({ alertPercents: [90, 50] }))).toEqual([50, 90]);
+
+    f = await setup();
+    await expect(setUsageCaps(f.db, f.owner.id, f.org.id, { alertPercents: [0] })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(setUsageCaps(f.db, f.owner.id, f.org.id, { alertPercents: [100] })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(setUsageCaps(f.db, f.owner.id, f.org.id, { alertPercents: [75.5] })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(
+      setUsageCaps(f.db, f.owner.id, f.org.id, { alertPercents: [10, 20, 30, 40, 50, 60] }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const saved = await setUsageCaps(f.db, f.owner.id, f.org.id, {
+      workspace: { dailyUsd: 10 },
+      alertPercents: [90, 50, 80, 50],
+    });
+    expect(saved.alertPercents).toEqual([50, 80, 90]);
+
+    // Updating an agent's caps preserves workspace alertPercents
+    const agentView = await setAgentUsageCaps(f.db, f.owner.id, f.org.id, f.agent.id, { dailyTokens: 1000 });
+    expect(agentView.alertPercents).toEqual([50, 80, 90]);
+
+    // Passing null resets back to default [80]
+    const reset = await setUsageCaps(f.db, f.owner.id, f.org.id, { alertPercents: null });
+    expect(reset.alertPercents).toEqual([80]);
+  });
+
+  test("evaluates and fires deduplicated notices across multiple configured thresholds (50%, 80%, 90%, 100%)", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member", "Caio");
+    const warnLogs: string[] = [];
+    const log: UsageCapLog = { warn: (msg) => warnLogs.push(msg) };
+    const day1 = new Date("2026-10-10T10:00:00.000Z");
+
+    await setUsageCaps(f.db, f.owner.id, f.org.id, {
+      stops: "unattended",
+      workspace: { dailyUsd: 10 },
+      alertPercents: [50, 80, 90],
+    });
+
+    // At 45%: no warn, no notice
+    await seedUsage(f, { costUsd: 4.5, inputTokens: 100, outputTokens: 50, createdAt: day1 });
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await drainOutbox(f.db, f.handlers);
+    expect(await notificationsOf(f, "usage_cap")).toHaveLength(0);
+
+    // Cross 50% (55%): warn=true, 1 notice with percent=50; repeated calls dedupe!
+    await seedUsage(f, { costUsd: 1.0, inputTokens: 100, outputTokens: 50, createdAt: day1 });
+    const view55 = await getUsageCapsView(f.db, f.owner.id, f.org.id, day1);
+    expect(view55.states[0]).toMatchObject({ warn: true, reached: false, percent: 55 });
+
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await drainOutbox(f.db, f.handlers);
+    let notices = await notificationsOf(f, "usage_cap");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.userId).toBe(f.owner.id);
+    expect(notices.some((n) => n.userId === member.id)).toBe(false);
+    expect(notices[0]?.latest).toMatchObject({ reason: "workspace_day_usd", percent: 50, limitUsd: 10 });
+
+    // Cross 80% (82%): fires exactly 1 new notice for 80% (total 2)
+    await seedUsage(f, { costUsd: 2.7, inputTokens: 100, outputTokens: 50, createdAt: day1 });
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await drainOutbox(f.db, f.handlers);
+    notices = await notificationsOf(f, "usage_cap");
+    expect(notices).toHaveLength(2);
+    expect(notices.map((n) => Number(n.latest.percent)).sort((a, b) => a - b)).toEqual([50, 80]);
+
+    // Cross 90% (92%): fires exactly 1 new notice for 90% (total 3)
+    await seedUsage(f, { costUsd: 1.0, inputTokens: 100, outputTokens: 50, createdAt: day1 });
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await drainOutbox(f.db, f.handlers);
+    notices = await notificationsOf(f, "usage_cap");
+    expect(notices).toHaveLength(3);
+    expect(notices.map((n) => Number(n.latest.percent)).sort((a, b) => a - b)).toEqual([50, 80, 90]);
+
+    // Cross 100% (105%): fires reached notice (total 4)
+    await seedUsage(f, { costUsd: 1.3, inputTokens: 100, outputTokens: 50, createdAt: day1 });
+    await recordUsageCapActivity(f.db, f.org.id, f.agent.id, { now: day1, log });
+    await drainOutbox(f.db, f.handlers);
+    notices = await notificationsOf(f, "usage_cap");
+    expect(notices).toHaveLength(4);
+    expect(notices.map((n) => Number(n.latest.percent)).sort((a, b) => a - b)).toEqual([50, 80, 90, 105]);
+    expect(warnLogs).toHaveLength(4);
   });
 });

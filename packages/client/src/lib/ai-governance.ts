@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
+import { keys } from "../api/keys";
 import type { AuditRow } from "../api/types";
 import type {
   AccessReviewDecision,
@@ -12,6 +13,7 @@ import type {
   AiIncidentSeverity,
   AiRiskTierShown,
   AiSystemSummary,
+  OperationalIncidentStatus,
 } from "./ai-governance-types";
 
 export type * from "./ai-governance-types";
@@ -65,9 +67,70 @@ export const needsAssessment = (s: Pick<AiSystemSummary, "assessment">): boolean
 /** A share 0..1 as a whole percent, or null when there was nothing to decide. */
 export const sharePercent = (share: number | null): number | null => (share === null ? null : Math.round(share * 100));
 
+/** Groups an operational incident's status into the three states shown in Governance › Incidents and counted in Data Foundation. */
+export function operationalStatusGroup(status: OperationalIncidentStatus): "open" | "resolved" | "muted" {
+  if (status === "resolved") return "resolved";
+  if (status === "muted") return "muted";
+  return "open";
+}
+
 /** What is left to decide in a review. */
 export const reviewLeft = (r: Pick<AccessReviewSummary, "items" | "decided">): number =>
   Math.max(0, r.items - r.decided);
+
+export type AccessScopeLevel = "read" | "write" | "admin" | "tool";
+
+export interface ScopePresentation {
+  /** Key under `aiGov.reviews.scopes` when this is a known built-in or standard scope; null for connector-specific scopes. */
+  scopeKey: string | null;
+  /** Tool name when `scope` is `tool:<name>`. */
+  toolName: string | null;
+  /** Access level badge: read | write | admin | tool. */
+  level: AccessScopeLevel;
+}
+
+const KNOWN_SCOPES: Readonly<Record<string, { scopeKey: string; level: AccessScopeLevel }>> = {
+  "*": { scopeKey: "all", level: "admin" },
+  "connector:*": { scopeKey: "connector_all", level: "write" },
+  "context:read": { scopeKey: "context_read", level: "read" },
+  "memory:write": { scopeKey: "memory_write", level: "write" },
+  "drive:read": { scopeKey: "drive_read", level: "read" },
+  "drive:write": { scopeKey: "drive_write", level: "write" },
+  "issues:read": { scopeKey: "issues_read", level: "read" },
+  "issues:write": { scopeKey: "issues_write", level: "write" },
+  "tasks:read": { scopeKey: "issues_read", level: "read" },
+  "tasks:write": { scopeKey: "issues_write", level: "write" },
+  "calendar:read": { scopeKey: "calendar_read", level: "read" },
+  "calendar:write": { scopeKey: "calendar_write", level: "write" },
+  "skills:read": { scopeKey: "skills_read", level: "read" },
+  "wiki:read": { scopeKey: "wiki_read", level: "read" },
+  "wiki:write": { scopeKey: "wiki_write", level: "write" },
+  "schedule:write": { scopeKey: "schedule_write", level: "write" },
+  "sandbox:run": { scopeKey: "sandbox_run", level: "admin" },
+  "browser:use": { scopeKey: "browser_use", level: "tool" },
+  "desktop:use": { scopeKey: "desktop_use", level: "admin" },
+  "setup:write": { scopeKey: "setup_write", level: "admin" },
+  "vault:read": { scopeKey: "vault_read", level: "read" },
+  "vault:write": { scopeKey: "vault_write", level: "write" },
+  "mail:read": { scopeKey: "mail_read", level: "read" },
+  "mail:send": { scopeKey: "mail_write", level: "write" },
+  "mail:write": { scopeKey: "mail_write", level: "write" },
+  "database:read": { scopeKey: "database_read", level: "read" },
+  "database:write": { scopeKey: "database_write", level: "write" },
+};
+
+/** Maps a raw scope string to its human-readable i18n key (if known) and access-level badge. */
+export function describeReviewScope(scope: string): ScopePresentation {
+  const known = KNOWN_SCOPES[scope];
+  if (known) return { scopeKey: known.scopeKey, toolName: null, level: known.level };
+  if (scope.startsWith("tool:")) return { scopeKey: null, toolName: scope.slice(5), level: "tool" };
+  if (/[.:](admin|manage|delete)$/.test(scope)) return { scopeKey: null, toolName: null, level: "admin" };
+  if (/[.:]read$/.test(scope)) return { scopeKey: null, toolName: null, level: "read" };
+  if (/[.:](write|send|create|update|edit|post|publish)$/.test(scope)) {
+    return { scopeKey: null, toolName: null, level: "write" };
+  }
+  return { scopeKey: null, toolName: null, level: "tool" };
+}
 
 const gov = (api: ApiClient) => {
   if (!api.aiGovernance) throw new ApiError(404, "aiGov.off", "This server has no AI governance");
@@ -154,7 +217,37 @@ export const useCloseAccessReview = (orgId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => gov(api).closeReview(orgId, reviewId),
+    onSettled: (_data, _error, reviewId) => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      if (reviewId) void qc.invalidateQueries({ queryKey: aiGovKeys.review(orgId, reviewId) });
+    },
+  });
+};
+
+export const useRefreshAccessReview = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reviewId: string) => gov(api).refreshReview(orgId, reviewId),
+    onSuccess: (result, reviewId) => {
+      qc.setQueryData<AccessReviewDetail>(aiGovKeys.review(orgId, reviewId), {
+        review: result.review,
+        items: result.items,
+      });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
+  });
+};
+
+export const useCancelAccessReview = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reviewId: string) => gov(api).cancelReview(orgId, reviewId),
+    onSettled: (_data, _error, reviewId) => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      if (reviewId) void qc.invalidateQueries({ queryKey: aiGovKeys.review(orgId, reviewId) });
+    },
   });
 };
 
@@ -166,10 +259,44 @@ export const useDecideAccessReviewItem = (orgId: string, reviewId: string) => {
     mutationFn: ({ itemId, decision }: { itemId: string; decision: AccessReviewDecision }) =>
       gov(api).decide(orgId, itemId, decision),
     onSuccess: (item) =>
-      qc.setQueryData<AccessReviewDetail>(aiGovKeys.review(orgId, reviewId), (prev) =>
-        prev ? { ...prev, items: prev.items.map((i) => (i.id === item.id ? item : i)) } : prev,
-      ),
+      qc.setQueryData<AccessReviewDetail>(aiGovKeys.review(orgId, reviewId), (prev) => {
+        if (!prev) return prev;
+        const items = prev.items.map((i) =>
+          i.id === item.id
+            ? {
+                ...i,
+                ...item,
+                connectionLabel: item.connectionLabel ?? i.connectionLabel,
+                connectionKind: item.connectionKind ?? i.connectionKind,
+                connector: item.connector ?? i.connector,
+              }
+            : i,
+        );
+        const decided = items.filter((i) => i.decision !== null).length;
+        const cut = items.filter((i) => i.decision === "cut").length;
+        return { review: { ...prev.review, decided, cut }, items };
+      }),
     onSettled: (_item, _error, input) => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
+      if (input?.decision === "cut") void qc.invalidateQueries({ queryKey: aiGovKeys.inventory(orgId) });
+    },
+  });
+};
+
+/** Keep or cut several grants of an open review in one atomic batch. */
+export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { itemIds: string[]; decision: AccessReviewDecision }) =>
+      gov(api).decideBatch(orgId, reviewId, input),
+    onSuccess: (result) => {
+      qc.setQueryData<AccessReviewDetail>(aiGovKeys.review(orgId, reviewId), {
+        review: result.review,
+        items: result.items,
+      });
+    },
+    onSettled: (_result, _error, input) => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
       if (input?.decision === "cut") void qc.invalidateQueries({ queryKey: aiGovKeys.inventory(orgId) });
     },
@@ -196,7 +323,10 @@ export const useFileAiIncident = (orgId: string) => {
   return useMutation({
     mutationFn: (input: AiIncidentInput & { title: string; severity: AiIncidentSeverity }) =>
       gov(api).fileIncident(orgId, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
+    },
   });
 };
 
@@ -205,7 +335,10 @@ export const useUpdateAiIncident = (orgId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...input }: AiIncidentInput & { id: string }) => gov(api).updateIncident(orgId, id, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
+    },
   });
 };
 

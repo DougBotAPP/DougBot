@@ -1,5 +1,4 @@
 import type { Agent, Message } from "@dougbot/client";
-import { keys } from "@dougbot/client";
 import { APP_BRANDS } from "@dougbot/client/lib/apps";
 import { seesDetails } from "@dougbot/client/lib/audience";
 import { pairItemOf } from "@dougbot/client/lib/consult-group";
@@ -19,8 +18,17 @@ import { calmChat } from "@dougbot/client/lib/simple-mode";
 import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
 import { cx, EventPill, EventPillAction, EventPillMore, Icon, type IconName, PixelStop } from "@dougbot/ui";
-import { useQueryClient } from "@tanstack/react-query";
-import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from "react";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { MessageBody } from "@/chat/MessageBody";
@@ -36,7 +44,6 @@ const LazyConsultPairRow = lazy(() => import("@/components/ConsultGroup").then((
 const LazyRoutineReportCard = lazy(() =>
   import("@/components/RoutineReportCard").then((m) => ({ default: m.RoutineReportCard })),
 );
-const LazySayWhy = lazy(() => import("@/components/tasks/TaskBits").then((m) => ({ default: m.SayWhy })));
 
 const NOTICE_ICON: Record<string, IconName> = {
   routine_handoff: "routines",
@@ -240,66 +247,32 @@ export function StopPill({
   who,
   fallback,
   cont,
-  channelId,
   className,
 }: {
   agent: string;
   who: StopWho;
   fallback?: string | null;
   cont?: ReactNode;
-  channelId: string;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const qc = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  // Shown at once; the notice's own copy follows when the conversation hears of it.
-  const [sent, setSent] = useState<string | null>(null);
   const notice = who.notice ?? null;
   const byUserId = notice?.byUserId || who.byUserId || null;
   const stopper = stopperOf({ byUserId, byAgentId: notice?.byAgentId || who.byAgentId }, me.user.id);
-  const reason = notice?.reason ?? sent;
+  const reason = notice?.reason;
   const sentence =
     stopLine(t, agent, stopper, {
       agent: (id) => notice?.byAgentName || dir.anyAgent(id)?.name,
       person: (id) => notice?.byName || dir.memberById.get(id)?.name,
     }) ?? (byUserId || !fallback ? t("run.stopped") : fallback);
-  // The person it was stopped for says why, also when the right hand did it at their word.
-  const sayWhy = Boolean(notice) && byUserId === me.user.id && !reason && !asking;
   return (
     <EventPill
       className={cx("cn-pill", className)}
       mark={<PixelStop size={12} dim />}
       time={who.at ? formatTime(i18n.language, who.at) : undefined}
-      actions={
-        cont || sayWhy ? (
-          <>
-            {cont}
-            {sayWhy && (
-              <EventPillAction onClick={() => setAsking(true)}>{t("taskManager.stopped.sayWhy")}</EventPillAction>
-            )}
-          </>
-        ) : undefined
-      }
-      below={
-        notice && asking && !reason ? (
-          <Suspense fallback={null}>
-            <LazySayWhy
-              runId={notice.runId}
-              className="cn-stopped__why"
-              autoFocus
-              onCancel={() => setAsking(false)}
-              onSent={(why) => {
-                setSent(why);
-                setAsking(false);
-                void qc.invalidateQueries({ queryKey: keys.messages(org.id, channelId) });
-              }}
-            />
-          </Suspense>
-        ) : undefined
-      }
+      actions={cont}
     >
       {sentence}
       {reason && ` · ${t("taskManager.stopped.reason", { reason })}`}
@@ -317,8 +290,45 @@ export interface StopsHere {
   movedOn: ReadonlySet<string>;
 }
 
-const StopsContext = createContext<StopsHere>({ notices: new Map(), replied: new Set(), movedOn: new Set() });
-export const StopsProvider = StopsContext.Provider;
+type StopsStore = {
+  get: () => StopsHere;
+  subscribe: (listener: () => void) => () => void;
+};
+
+const EMPTY_STOPS: StopsHere = { notices: new Map(), replied: new Set(), movedOn: new Set() };
+const EMPTY_STOPS_STORE: StopsStore = {
+  get: () => EMPTY_STOPS,
+  subscribe: () => () => {},
+};
+const StopsContext = createContext<StopsStore>(EMPTY_STOPS_STORE);
+
+export function StopsProvider({ value, children }: { value: StopsHere; children: ReactNode }) {
+  const storeRef = useRef<{ current: StopsHere; store: StopsStore; listeners: Set<() => void> } | null>(null);
+  if (!storeRef.current) {
+    const listeners = new Set<() => void>();
+    const container: { current: StopsHere; store: StopsStore; listeners: Set<() => void> } = {
+      current: value,
+      listeners,
+      store: {
+        get: () => container.current,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+    storeRef.current = container;
+  } else {
+    storeRef.current.current = value;
+  }
+  useLayoutEffect(() => {
+    const entry = storeRef.current;
+    if (!entry) return;
+    entry.current = value;
+    for (const listener of entry.listeners) listener();
+  }, [value]);
+  return <StopsContext.Provider value={storeRef.current.store}>{children}</StopsContext.Provider>;
+}
 
 /**
  * One stop, one pill: a notice whose stopped reply is here (a saved reply that says it was canceled, or the run's live
@@ -348,15 +358,33 @@ export function stopsOf(
 
 /** The notice of the run a stopped reply belongs to, when the conversation has it. */
 export const useStopNotice = (runId: string | null | undefined) => {
-  const stops = useContext(StopsContext);
-  return runId ? stops.notices.get(runId) : undefined;
+  const store = useContext(StopsContext);
+  const prevRef = useRef<{ notice: StoppedNotice; at: string } | undefined>(undefined);
+  const getSnapshot = () => {
+    const next = runId ? store.get().notices.get(runId) : undefined;
+    const prev = prevRef.current;
+    if (prev === next || (prev && next && prev.at === next.at && prev.notice === next.notice)) {
+      return prev;
+    }
+    prevRef.current = next;
+    return next;
+  };
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 };
 
 /** Whether a stopped run's agent went on here (it works now, or wrote again): nothing left for "Continuar". */
-export const useStopMovedOn = (runId: string | null | undefined) => useContext(StopsContext).movedOn.has(runId ?? "");
+export const useStopMovedOn = (runId: string | null | undefined) => {
+  const store = useContext(StopsContext);
+  const getSnapshot = () => store.get().movedOn.has(runId ?? "");
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+};
 
 /** Whether a stopped task's notice has its reply's pill here, so draws nothing. */
-export const useStopShownInReply = (runId: string) => useContext(StopsContext).replied.has(runId);
+export const useStopShownInReply = (runId: string) => {
+  const store = useContext(StopsContext);
+  const getSnapshot = () => store.get().replied.has(runId);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+};
 
 /** A stopped task's notice where its reply isn't in the conversation (stopped before it wrote): its pill alone. */
 function StoppedLine({ message, notice }: { message: Message; notice: StoppedNotice }) {
@@ -368,12 +396,7 @@ function StoppedLine({ message, notice }: { message: Message; notice: StoppedNot
     message.author.type === "agent" ? dir.authorName(message.author, message.meta) : t("channel.unknownAgent");
   return (
     <div data-message-id={message.id}>
-      <StopPill
-        agent={agent}
-        who={{ notice, at: message.createdAt }}
-        channelId={message.channelId}
-        className="cn-stopped"
-      />
+      <StopPill agent={agent} who={{ notice, at: message.createdAt }} className="cn-stopped" />
     </div>
   );
 }

@@ -40,7 +40,7 @@ import { registerPage, unregisterPage } from "./windows";
 export const LABEL = COVER_LABEL;
 
 /** The splash when the app opens stays at least this long, even when the site is ready sooner: the intro's length (the tile's pop and the start of the Doug's walk, packages/ui motion/doug-walk.ts) and a beat; a page ready sooner sends him flying into his place (`FADE_LONG_MS`). */
-export const OPENING_MS = 600;
+export const OPENING_MS = 120;
 /** The cover fades out (`WALK.exit`, 260 ms in packages/ui motion/doug-walk.ts) before it is closed. */
 export const FADE_MS = 260;
 /** Its way out when the Doug may still be walking (the opening, a workspace switch): he flies into his place first (`WALK.fly` + `WALK.exit`, rounded up). */
@@ -75,19 +75,27 @@ interface Shown {
 
 export type Theme = "light" | "dark";
 
+let cachedSavedTheme: { dir: string; theme: Theme | null } | null = null;
+
 /** The person's own light or dark (`THEME_FILE`); null when they follow the system's, or the site never said. */
-export function savedTheme(dir: string = appConfigDir()): Theme | null {
+export function savedTheme(dir?: string): Theme | null {
+  const resolvedDir = dir ?? appConfigDir();
+  if (dir === undefined && cachedSavedTheme && cachedSavedTheme.dir === resolvedDir) return cachedSavedTheme.theme;
+  let result: Theme | null = null;
   try {
-    const text = readFileSync(join(dir, THEME_FILE), "utf8").trim();
-    return text === "light" || text === "dark" ? text : null;
+    const text = readFileSync(join(resolvedDir, THEME_FILE), "utf8").trim();
+    result = text === "light" || text === "dark" ? text : null;
   } catch {
-    return null;
+    result = null;
   }
+  if (dir === undefined) cachedSavedTheme = { dir: resolvedDir, theme: result };
+  return result;
 }
 
 /** Keeps the theme the site painted with ("light", "dark" or "system"; anything else is ignored), written only when it changed. */
 export function rememberTheme(theme: unknown, dir: string = appConfigDir()): void {
   if (theme !== "light" && theme !== "dark" && theme !== "system") return;
+  cachedSavedTheme = { dir, theme: theme === "system" ? null : theme };
   const path = join(dir, THEME_FILE);
   try {
     if (readFileSync(path, "utf8").trim() === theme) return;
@@ -205,6 +213,7 @@ export interface CoverOwner {
 }
 
 const covers = new Map<number, CoverView>();
+const liveCovers = new Set<CoverView>();
 
 /** The cover over one server window: its view, made on each whole load and closed once it faded. */
 export class CoverView {
@@ -225,6 +234,7 @@ export class CoverView {
   constructor(owner: CoverOwner) {
     this.owner = owner;
     this.label = coverLabelFor(owner.id);
+    liveCovers.add(this);
   }
 
   private window(): CoverWindow | null {
@@ -292,6 +302,7 @@ export class CoverView {
         nodeIntegration: false,
         webSecurity: true,
         devTools: inspectorBuild(),
+        v8CacheOptions: "bypassHeatCheck",
         backgroundThrottling: false,
       },
     });
@@ -376,6 +387,7 @@ export class CoverView {
 
   /** Tears down the live view when its window closes or the app quits. */
   dispose(): void {
+    liveCovers.delete(this);
     this.shown.since = null;
     this.shown.generation += 1;
     this.closeView();
@@ -387,7 +399,7 @@ export class CoverView {
     const shown = this.shown;
     shown.since = { at: Date.now(), min: OPENING_MS };
     shown.generation += 1;
-    shown.longExit = true;
+    shown.longExit = false;
     shown.fading = false;
     const generation = shown.generation;
     if (!current || current.webContents.isDestroyed() || !current.webContents.isLoading()) return Promise.resolve();
@@ -408,7 +420,7 @@ export class CoverView {
         }
         done();
       };
-      const timer = setTimeout(done, 250);
+      const timer = setTimeout(done, 120);
       timer.unref?.();
       current.webContents.once("did-finish-load", onLoaded);
       current.webContents.once("did-fail-load", done);
@@ -773,6 +785,8 @@ export function registerCommands(details: () => string): void {
 
 /** For tests. */
 export function resetCover(): void {
+  for (const cover of [...liveCovers]) cover.dispose();
+  liveCovers.clear();
   for (const cover of covers.values()) cover.dispose();
   covers.clear();
 }

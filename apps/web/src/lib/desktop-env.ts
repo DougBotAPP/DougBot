@@ -327,6 +327,16 @@ export const thisMac = {
     agent: { name: string; appearance?: unknown } | undefined,
     unread: number,
   ) => invoke<unknown>({ kind: "island", orgId, notification, unread, ...(agent ? { agent } : {}) }),
+  /** Dismisses a settled notification from the Mac's notch immediately (read, done, dismissed elsewhere). */
+  islandRead: (orgId: string, id: string) => invoke<unknown>({ kind: "islandRead", orgId, id }),
+  /** Reports currently active agent runs in this org to the Mac's notch (cloud & remote workspaces). */
+  islandWorking: (
+    orgId: string,
+    agents: Array<{ runId: string; agentId: string; name: string; task: string; link: string; appearance?: unknown }>,
+  ) => invoke<unknown>({ kind: "islandWorking", orgId, agents }),
+  /** Reports active talkable agents in this org to the Mac's notch rollover launcher. */
+  islandAgents: (orgId: string, agents: Array<{ agentId: string; name: string; link: string; appearance?: unknown }>) =>
+    invoke<unknown>({ kind: "islandAgents", orgId, agents }),
   /**
    * On the server the app runs here: the app signs its owner in (its owner key buys a one-time sign-in, which
    * this window trades at `/desktop/handover`; the key never reaches the page). The window moves there.

@@ -305,9 +305,8 @@ describe("the right hand's AI is the workspace's, changed by whoever the server 
       if (id === LODI_ID) asked.push(scope);
       return brain(org, id, scope);
     };
-    await renderApp(`/org/${ORG_ID}/ai`, { api });
+    await renderApp(`/org/${ORG_ID}/ai?agent=${LODI_ID}`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Trocar a IA do Doug" }));
     const dialog = screen().getByRole("dialog", { name: "Trocar a IA do Doug" });
     expect(asked).toContain("workspace");
     expect(plain(dialog.textContent)).toContain("Quem não tem plano próprio conversa com o Doug por esta IA.");

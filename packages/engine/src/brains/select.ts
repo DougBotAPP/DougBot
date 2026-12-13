@@ -26,7 +26,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
-import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
+import { AUTO_MODEL, isAutoModel, isCustomModel } from "@dougbot/providers";
 import {
   autoPlanModel,
   claudeCodeModel,
@@ -52,7 +52,18 @@ import {
 import type { Agent } from "../agents";
 import { bindSession, boundSession } from "../cli-session/bindings";
 import { pieceOf } from "../cli-session/pieces";
+import { loadEndpointModels } from "../endpoints";
 import type { ModelGateway } from "../gateway";
+import {
+  type AiSourceBlockReason,
+  type AiSourcesPolicyConfig,
+  aiSourceBlockedReason,
+  DEFAULT_GUARDRAILS,
+  getGuardrailsConfig,
+  isFreeApiModel,
+  isFreeComputerBrain,
+} from "../guardrails";
+import { onHouseAi } from "../house-ai";
 import type { MachineStatus } from "../machine-hub";
 import { pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
@@ -1119,7 +1130,10 @@ export async function primaryQueueAccount(
   orgId: string,
   ownerId: string,
   machineId: string,
-): Promise<{ kind: BrainKind; account: BrainAccount; standInModel: string | null } | undefined> {
+): Promise<
+  | { kind: BrainKind; account: BrainAccount; standInModel: string | null; serves: string; ownerId: string | null }
+  | undefined
+> {
   const { machineAccounts } = schema;
   const [row] = await db
     .select({
@@ -1128,6 +1142,8 @@ export async function primaryQueueAccount(
       kind: machineAccounts.kind,
       provider: machineAccounts.provider,
       standInModel: machineAccounts.standInModel,
+      serves: machineAccounts.serves,
+      createdBy: machineAccounts.createdBy,
     })
     .from(machineAccounts)
     .where(
@@ -1145,6 +1161,8 @@ export async function primaryQueueAccount(
   return {
     kind: kindOf(row.kind),
     standInModel: row.standInModel ?? null,
+    serves: row.serves,
+    ownerId: row.createdBy,
     account: {
       id: row.id,
       label: row.label,
@@ -1706,6 +1724,41 @@ export const customFallbackHealth: CustomFallbackHealth = {
   planIsOwners,
 };
 
+export function aiSourceUnavailability(reason: AiSourceBlockReason, resetsAt?: string): BrainUnavailability {
+  if (reason === "paid_api_blocked") {
+    return {
+      code: "paid_api_blocked",
+      message: "Paid API models are blocked by the workspace's AI source guardrails.",
+      ...(resetsAt ? { resetsAt } : {}),
+    };
+  }
+  if (reason === "subscriptions_disabled") {
+    return {
+      code: "ai_source_blocked",
+      message: "AI subscriptions are disabled by the workspace's AI source guardrails.",
+      ...(resetsAt ? { resetsAt } : {}),
+    };
+  }
+  return {
+    code: "ai_source_blocked",
+    message: "Free AI models are disabled by the workspace's AI source guardrails.",
+    ...(resetsAt ? { resetsAt } : {}),
+  };
+}
+
+async function apiModelBlockedReason(
+  db: Executor,
+  orgId: string,
+  model: string | null | undefined,
+  aiSources: AiSourcesPolicyConfig,
+  isHouse = false,
+): Promise<AiSourceBlockReason | null> {
+  if (isHouse) return aiSources.blockPaidApis ? "paid_api_blocked" : null;
+  if (model && isCustomModel(model)) await loadEndpointModels(db, orgId).catch(() => {});
+  const free = isFreeApiModel(orgId, model);
+  return aiSourceBlockedReason(aiSources, free ? "free_model" : "paid_api");
+}
+
 export async function resolveBrain(
   deps: {
     db: Executor;
@@ -1736,25 +1789,35 @@ export async function resolveBrain(
   const fallbackMode = effectiveFallbackMode(agent);
   const nowMs = (options.now ?? new Date()).getTime();
   const base = mission ? { missionId: mission.missionId } : {};
+  const { aiSources } = await getGuardrailsConfig(deps.db, agent.orgId).catch(() => DEFAULT_GUARDRAILS);
   let customSlotKey: string | undefined;
 
   if (kind === "model") {
     const effort = brainEffortFor(agent, kind);
-    if (fallbackMode === "custom" && !mission && !options.thinker && !isAutoModel(agent.model)) {
-      const held = providerFailureHeld(apiFailureKey(agent.orgId, agent.credentialId, agent.model), nowMs) !== null;
-      const missingCred = deps.gateway
-        ? !(await deps.gateway
-            .hasModelCredential({ orgId: agent.orgId, model: agent.model, credentialId: agent.credentialId })
-            .catch(() => false))
+    const primaryBlocked = await apiModelBlockedReason(deps.db, agent.orgId, agent.model, aiSources, onHouseAi(agent));
+    if (
+      fallbackMode === "custom" &&
+      !mission &&
+      !options.thinker &&
+      (primaryBlocked !== null || !isAutoModel(agent.model))
+    ) {
+      const held = !isAutoModel(agent.model)
+        ? providerFailureHeld(apiFailureKey(agent.orgId, agent.credentialId, agent.model), nowMs) !== null
         : false;
-      if (held || missingCred) {
+      const missingCred =
+        !isAutoModel(agent.model) && deps.gateway
+          ? !(await deps.gateway
+              .hasModelCredential({ orgId: agent.orgId, model: agent.model, credentialId: agent.credentialId })
+              .catch(() => false))
+          : false;
+      if (primaryBlocked !== null || held || missingCred) {
         const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id);
         const chosen = slots.length
           ? await pickCustomSlot(
               { db: deps.db, gateway: deps.gateway, machines: deps.machines, health: customFallbackHealth },
               agent,
               slots,
-              { now: nowMs, actingUserId: person ?? agent.ownerUserId },
+              { now: nowMs, actingUserId: person ?? agent.ownerUserId, aiSources },
             )
           : null;
         if (chosen?.kind === "api") {
@@ -1803,11 +1866,22 @@ export async function resolveBrain(
         }
       }
     }
+    if (primaryBlocked) {
+      return {
+        kind,
+        ...base,
+        ...(effort ? { effort } : {}),
+        unavailable: aiSourceUnavailability(primaryBlocked),
+      };
+    }
     return { kind, ...base, ...(effort ? { effort } : {}) };
   }
   // A lab-path run that fell back to its API model stays there when it resumes (an approval, an answer): its
   // transcript is the API's (docs/adr/doug-0109-cheap-models-lab-path.md).
-  if (agent.labFrom && kind === "opencode" && run.brain === "model" && !mission) return { kind: "model", ...base };
+  if (agent.labFrom && kind === "opencode" && run.brain === "model" && !mission) {
+    const labApiBlocked = await apiModelBlockedReason(deps.db, agent.orgId, agent.model, aiSources, onHouseAi(agent));
+    if (!labApiBlocked) return { kind: "model", ...base };
+  }
   let model = brainModelFor(kind, agent, mission);
   let targetMachineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const status =
@@ -1816,7 +1890,6 @@ export async function resolveBrain(
   if (
     !mission &&
     !contextOverridden &&
-    !isRightHand(agent) &&
     targetMachineId &&
     !pinned &&
     chain?.mode === "queue" &&
@@ -1826,7 +1899,12 @@ export async function resolveBrain(
     const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId).catch(
       () => undefined,
     );
-    if (primary) {
+    const rightHandAllowed =
+      !isRightHand(agent) ||
+      (primary !== undefined &&
+        (primary.serves === "everyone" || primary.ownerId === person) &&
+        locksForRightHand(targetMachineId, primary.kind, nowMs));
+    if (primary && rightHandAllowed) {
       if (primary.kind !== kind)
         model = primary.standInModel ?? STAND_IN_MODELS[primary.kind] ?? brainModelFor(primary.kind, agent, null);
       kind = primary.kind;
@@ -1881,7 +1959,11 @@ export async function resolveBrain(
     violation && account
       ? policyUnavailability(violation, account, accountState.usage, nowMs, kind, checkedModel)
       : null;
+  const labFree = Boolean(agent.labFrom) && kind === "opencode" && !account;
+  const freeComputer = isFreeComputerBrain(kind, { account, model: checkedModel, labFree });
+  const computerSourceBlocked = aiSourceBlockedReason(aiSources, freeComputer ? "free_model" : "subscription");
   let unavailable: BrainUnavailability | null =
+    (computerSourceBlocked ? aiSourceUnavailability(computerSourceBlocked) : null) ??
     (isRightHand(agent) && agent.brainAccountId ? await rightHandPlanRefusal(deps.db, agent, run, status) : null) ??
     policyBlock ??
     (targetMachineId && !deps.machines
@@ -1897,8 +1979,9 @@ export async function resolveBrain(
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           checkedModel,
           // The lab path's free tier thinks for the agent whoever connected its computer.
-          Boolean(agent.labFrom) && kind === "opencode" && !account,
+          labFree,
         ));
+  let paidApiFallbackBlocked = false;
   if (fallbackMode === "custom" && !mission && !options.thinker) {
     const nearLimit = targetMachineId
       ? handsOver(limitKey(targetMachineId, kind, account?.id), usage, nowMs, kind, runs)
@@ -1915,9 +1998,12 @@ export async function resolveBrain(
             { db: deps.db, gateway: deps.gateway, machines: deps.machines, health: customFallbackHealth },
             agent,
             slots,
-            { now: nowMs, actingUserId: person ?? agent.ownerUserId },
+            { now: nowMs, actingUserId: person ?? agent.ownerUserId, aiSources },
           )
         : null;
+      if (!chosen && aiSources.blockPaidApis && slots.some((s) => s.kind === "api")) {
+        paidApiFallbackBlocked = true;
+      }
       if (chosen?.kind === "api") {
         return {
           kind: "model",
@@ -1987,29 +2073,34 @@ export async function resolveBrain(
   if (
     unavailable?.code === "plan_limit" &&
     !mission &&
-    !isRightHand(agent) &&
+    !movesOn &&
     !options.thinker &&
     !backSoon &&
     chain?.end === "api" &&
     chain.apiFallback?.model
   ) {
     const fb = chain.apiFallback;
-    const ready = deps.gateway
-      ? await deps.gateway
-          .hasModelCredential({
-            orgId: agent.orgId,
-            model: fb.model,
-            credentialId: fb.credentialId ?? agent.credentialId ?? null,
-          })
-          .catch(() => false)
-      : true;
-    if (ready) {
-      return {
-        kind: "model",
-        model: fb.model,
-        ...(fb.credentialId !== undefined ? { credentialId: fb.credentialId } : {}),
-        ...base,
-      };
+    const fbBlocked = await apiModelBlockedReason(deps.db, agent.orgId, fb.model, aiSources);
+    if (fbBlocked === "paid_api_blocked") {
+      paidApiFallbackBlocked = true;
+    } else if (!fbBlocked) {
+      const ready = deps.gateway
+        ? await deps.gateway
+            .hasModelCredential({
+              orgId: agent.orgId,
+              model: fb.model,
+              credentialId: fb.credentialId ?? agent.credentialId ?? null,
+            })
+            .catch(() => false)
+        : true;
+      if (ready) {
+        return {
+          kind: "model",
+          model: fb.model,
+          ...(fb.credentialId !== undefined ? { credentialId: fb.credentialId } : {}),
+          ...base,
+        };
+      }
     }
   }
   if (
@@ -2047,6 +2138,9 @@ export async function resolveBrain(
     }
     // The workspace's key, through the Model Gateway like any API turn (budget first, usage recorded).
     if (standIn?.brain === "model") return { kind: "model", ...base, standIn };
+  }
+  if (unavailable && paidApiFallbackBlocked) {
+    unavailable = aiSourceUnavailability("paid_api_blocked", unavailable.resetsAt);
   }
   // A mission's main session stays (its decisions, inbox and items point at it): `settingsChanged` brings the edit.
   const settingsChanged =

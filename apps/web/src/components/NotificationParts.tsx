@@ -436,6 +436,10 @@ export function Headline({
     }
     case "usage_cap": {
       const agentName = n.source.agentId ? (dir.anyAgent(n.source.agentId)?.name ?? n.source.label ?? "") : "";
+      if (typeof n.latest.percent === "number" && n.latest.percent < 100) {
+        if (!agentName) return <>{t("usageCaps.notice.workspaceThreshold", { percent: n.latest.percent })}</>;
+        return <>{t("usageCaps.notice.agentThreshold", { name: agentName, percent: n.latest.percent })}</>;
+      }
       if (!agentName) return <>{t("usageCaps.notice.workspace")}</>;
       return <>{t("usageCaps.notice.agent", { name: agentName })}</>;
     }

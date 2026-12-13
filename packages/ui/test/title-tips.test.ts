@@ -393,10 +393,10 @@ describe("where it goes", () => {
     expect(css).toMatch(/\.ac-tip--now \{\s*animation: none;/);
   });
 
-  test("every window installs it: the web app and the desktop windows", async () => {
+  test("every window installs it: the web app and the desktop helper windows (except Notch panel)", async () => {
     for (const main of ["../../../apps/web/src/main.tsx", "../../../apps/desktop/src/main.tsx"]) {
       const source = await Bun.file(new URL(main, import.meta.url).pathname).text();
-      expect(source).toMatch(/^installTitleTips\(\);$/m);
+      expect(source).toMatch(/^(?:\s*if\s*\([^)]+\)\s*)?installTitleTips\(\);$/m);
     }
   });
 });

@@ -27,7 +27,8 @@ export interface WhatsAppGroupTurnMeta {
   upTo: string;
 }
 
-export const GROUP_TRANSCRIPT_MAX = 4000;
+/** A document's text or what a picture shows takes room (`whatsapp/files.ts`): the latest lines still fit beside it. */
+export const GROUP_TRANSCRIPT_MAX = 8000;
 
 export function whatsappGroupMetaOf(meta: Record<string, unknown> | null | undefined): WhatsAppGroupTurnMeta | null {
   const g = meta?.whatsappGroup as Partial<WhatsAppGroupTurnMeta> | undefined;

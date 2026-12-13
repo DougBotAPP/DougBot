@@ -32,7 +32,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
   const [armPicked, setArmPicked] = useState<boolean | undefined>(initialArm);
   const hereSystem: InstallSystem = here?.target === "darwin" ? "mac" : (here?.target ?? "mac");
   const system = picked ?? hereSystem;
-  const arm = system !== "mac" && (armPicked ?? (system === hereSystem && here?.arch === "aarch64"));
+  const arm = armPicked ?? (system === hereSystem && here ? here.arch === "aarch64" : system === "mac");
   const target = buildTarget({ system, arm });
   const build = useDesktopLatest(target.target, target.arch);
   const release = build.data ?? null;
@@ -90,11 +90,9 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
                 {build.isError ? t("install.page.unavailable") : t("install.page.soon", { system: name })}
               </p>
             )}
-            {system !== "mac" && (
-              <button type="button" className="ac-link dlp__arch" onClick={() => setArmPicked(!arm)}>
-                {arm ? t("install.page.useX64") : t("install.page.useArm")}
-              </button>
-            )}
+            <button type="button" className="ac-link dlp__arch" onClick={() => setArmPicked(!arm)}>
+              {arm ? t("install.page.useX64") : t("install.page.useArm")}
+            </button>
             {androidApk && (
               <a className="ac-link dlp__arch" href={androidApk} download>
                 {t("appsDownload.apkLink")}

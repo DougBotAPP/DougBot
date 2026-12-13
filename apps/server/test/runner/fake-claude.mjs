@@ -60,11 +60,15 @@ if (log) {
   const oauthEnv = process.env.CLAUDE_CODE_OAUTH_TOKEN ?? null;
   const baseUrl = process.env.ANTHROPIC_BASE_URL ?? null;
   const compactWindow = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? null;
+  const disableAutoCompact = process.env.DISABLE_AUTO_COMPACT ?? null;
   const autoMemoryOff = process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null;
   const at = args.indexOf("--settings");
   let settingsEnv = null;
+  let settingsFastMode = null;
   try {
-    settingsEnv = at >= 0 ? (JSON.parse(readFileSync(args[at + 1], "utf8")).env ?? null) : null;
+    const parsedSettings = at >= 0 ? JSON.parse(readFileSync(args[at + 1], "utf8")) : null;
+    settingsEnv = parsedSettings?.env ?? null;
+    settingsFastMode = parsedSettings?.fastMode ?? null;
   } catch {}
   const sysAt = args.indexOf("--append-system-prompt-file");
   let system = null;
@@ -73,7 +77,7 @@ if (log) {
   } catch {}
   appendFileSync(
     log,
-    `${JSON.stringify({ pid: process.pid, args, configDir, cwd: process.cwd(), apiKey, authToken, oauthToken, oauthEnv, oauthFd, baseUrl, settingsEnv, compactWindow, autoMemoryOff, system })}\n`,
+    `${JSON.stringify({ pid: process.pid, args, configDir, cwd: process.cwd(), apiKey, authToken, oauthToken, oauthEnv, oauthFd, baseUrl, settingsEnv, settingsFastMode, compactWindow, disableAutoCompact, autoMemoryOff, system })}\n`,
   );
 }
 const flag = (name) => {
@@ -217,6 +221,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let turns = 0;
 let currentModel = flag("--model") ?? "claude-sonnet";
 let currentEffort = flag("--effort") ?? null;
+let currentFastMode = (() => {
+  const at = args.indexOf("--settings");
+  try {
+    return at >= 0 ? Boolean(JSON.parse(readFileSync(args[at + 1], "utf8")).fastMode) : false;
+  } catch {
+    return false;
+  }
+})();
 const controlLog = process.env.FAKE_CLAUDE_CONTROL_LOG;
 // Lines wait here: a turn may read the ones sent while it runs ("STEER"), the rest start the next turns.
 const queue = [];
@@ -574,7 +586,9 @@ async function answer(line) {
       return;
     }
   }
-  if (prompt.includes("COMPACT")) out({ type: "system", subtype: "compact_boundary", parent_tool_use_id: null });
+  if (prompt.includes("COMPACT") || prompt.startsWith("/compact")) {
+    out({ type: "system", subtype: "compact_boundary", parent_tool_use_id: null });
+  }
   if (prompt.includes("RATE")) {
     out({
       type: "rate_limit_event",
@@ -726,9 +740,11 @@ async function answer(line) {
         ? said.join("")
         : prompt.includes("ASKCONTROL")
           ? `control ${controlAnswer?.subtype}: ${controlAnswer?.error}`
-          : prompt.includes("STATE")
-            ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"}`
-            : `echo ${turns}: ${prompt}${steered}`,
+          : prompt.includes("FASTSTATE")
+            ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"} fast=${currentFastMode}`
+            : prompt.includes("STATE")
+              ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"}`
+              : `echo ${turns}: ${prompt}${steered}`,
     usage: { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 1, output_tokens: 7 },
     modelUsage: {
       [currentModel]: {
@@ -774,7 +790,8 @@ function answerControl(req) {
   if (req.request?.subtype === "apply_flag_settings") {
     if (liveMode === "hang") return;
     if (liveMode === "error") return reply("error", { error: "apply_flag_settings unsupported" });
-    currentEffort = req.request.settings?.effortLevel ?? null;
+    if ("effortLevel" in (req.request.settings ?? {})) currentEffort = req.request.settings?.effortLevel ?? null;
+    if ("fastMode" in (req.request.settings ?? {})) currentFastMode = req.request.settings?.fastMode ?? false;
     return reply("success", {});
   }
   // The interrupt (docs/adr/doug-0068-agent-as-cli-session.md §5): an "INTERRUPTIBLE" turn ends with its result.
