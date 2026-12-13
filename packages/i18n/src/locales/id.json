@@ -20615,7 +20615,8 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung"
+    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung",
+    "whatsappTip": "Dikirim oleh {{person}} lewat WhatsApp"
   },
   "audit": {
     "filters": "Tampilkan",

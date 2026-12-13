@@ -18944,6 +18944,7 @@ export const ptBRRest = {
     },
     via: "via {{name}}",
     viaTip: "Enviada por {{person}} pelo {{name}}, um app conectado",
+    whatsappTip: "Enviada por {{person}} pelo WhatsApp",
   },
   audit: {
     filters: "Mostrar",

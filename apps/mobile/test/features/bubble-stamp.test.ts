@@ -15,6 +15,10 @@ describe("the room a bubble leaves for its time", () => {
 
   test("a mark takes more, a 24-hour time less", () => {
     expect(stampRoom("18:12", true).length).toBeGreaterThan(stampRoom("18:12", false).length);
+    // The mark of where it came in from (WhatsApp) before the time takes its room too, alone in a DM's bubble.
+    expect(stampRoom("18:12", true, true).length).toBeGreaterThan(stampRoom("18:12", true).length);
+    expect(stampRoom("", false, true).trim()).toBe("");
+    expect(stampRoom("", false, true).length).toBeGreaterThan(stampRoom("", false).length);
     expect(stampRoom("18:12", false).length).toBeLessThan(stampRoom("5:16 PM", false).length);
   });
 });
@@ -61,7 +65,7 @@ describe("a bubble's time over the corner of its last line", () => {
 
   test("every bubble that wears a time gives its words the room for it", () => {
     expect(row).toContain("room={theirRoom}");
-    expect(row).toContain("stampRoom(when.time(m.createdAt), true)");
+    expect(row).toContain('stampRoom(myStamp ? when.time(m.createdAt) : "", myStamp, myMark)');
     expect(row).toContain("const stampBeside = Boolean(body) && endsInText(body);");
     expect(src("features/me/ChatLookPage.tsx")).toContain("stampRoom(line.time, false)");
   });

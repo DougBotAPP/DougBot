@@ -69,7 +69,7 @@ import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
-import { appAuthor, appVia } from "@dougbot/client/lib/via";
+import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
@@ -87,6 +87,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
+import { WhatsAppMark } from "@/features/whatsapp/look";
 import { STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import {
@@ -361,6 +362,10 @@ function RowBody({
   // A person's message sent through a connected AI app (ADR 0119): "via Claude".
   const via = m.author.type === "person" ? appVia(meta) : null;
   const viaMark = via?.brand ? APP_BRANDS[via.brand] : undefined;
+  // What a member wrote to the workspace's WhatsApp number, relayed here as theirs: the number's mark in the bubble's
+  // corner, before its time, saying so to a screen reader (the web's rollover, `Message`'s `via`).
+  const whatsapp = m.author.type === "person" && fromWhatsApp(meta);
+  const whatsappMark = whatsapp ? <WhatsAppVia label={t("apps.whatsappTip", { person: name })} /> : null;
   // What the server wrote itself is said in the person's language; a stopped reply drops the server's note. Where a
   // task ran is said only where the workspace has more than one computer.
   const names = useNamesComputers();
@@ -713,12 +718,19 @@ function RowBody({
     // The time and marks inside my bubble: the green's own ink on Tom forte, else the glass's (`bubbleGlass` stamp).
     const stampInk = solidInk ?? (strongMine ? undefined : (myGlass.stamp ?? undefined));
     const stampBeside = Boolean(body) && endsInText(body);
-    const stamp = (
+    // Every bubble of mine that came from WhatsApp keeps the mark, also where it shows no time (a DM, a run's first
+    // row under "Você · 09:12"): the stamp is then the mark alone.
+    const stamp = (timed: boolean) => (
       <View style={stampBeside ? styles.stampCorner : styles.stamp}>
-        <Text variant="caption" tone="muted" style={stampInk ? { color: stampInk } : undefined}>
-          {when.time(m.createdAt)}
-        </Text>
-        <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} {...(stampInk ? { ink: stampInk } : {})} />
+        {whatsappMark}
+        {timed ? (
+          <>
+            <Text variant="caption" tone="muted" style={stampInk ? { color: stampInk } : undefined}>
+              {when.time(m.createdAt)}
+            </Text>
+            <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} {...(stampInk ? { ink: stampInk } : {})} />
+          </>
+        ) : null}
       </View>
     );
     // A voice message and a choice's answer lead with their own player or line, so their time stays under them.
@@ -726,6 +738,7 @@ function RowBody({
     // A one-to-one conversation shows no times in its bubbles (the redesign's DM); a group says "Você · 09:12" over the
     // first of a run and the time at the end of the others.
     const myStamp = myBubble && !m.local && !meLine && look.names;
+    const myMark = myBubble && !m.local && whatsapp;
     const player = voiceOf(meta) ? (
       <View style={styles.meFiles}>
         <VoiceMessage message={m} mine />
@@ -762,7 +775,11 @@ function RowBody({
               <MessageText
                 mine
                 body={body}
-                room={myStamp && stampBeside ? stampRoom(when.time(m.createdAt), true) : undefined}
+                room={
+                  (myStamp || myMark) && stampBeside
+                    ? stampRoom(myStamp ? when.time(m.createdAt) : "", myStamp, myMark)
+                    : undefined
+                }
                 muted={m.local === "pending"}
                 selectable={false}
                 accent={accent}
@@ -772,7 +789,7 @@ function RowBody({
               />
             </ClippedMessage>
           </View>
-          {myStamp ? stamp : null}
+          {myStamp || myMark ? stamp(myStamp) : null}
         </View>
       </View>
     ) : player ? (
@@ -1011,7 +1028,7 @@ function RowBody({
   // A text that ends in a card or a table has no last line to share: its time goes under it, in the flow.
   const stampBeside = Boolean(body) && endsInText(body);
   const theirRoom =
-    theirStamp && stampBeside ? stampRoom(when.time(m.createdAt), Boolean(receipt || seenBy)) : undefined;
+    theirStamp && stampBeside ? stampRoom(when.time(m.createdAt), Boolean(receipt || seenBy), whatsapp) : undefined;
   const saying = (text: string) => (
     <MessageText
       body={text}
@@ -1140,6 +1157,7 @@ function RowBody({
                         {stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}
                         {theirStamp ? (
                           <View style={stampBeside ? styles.stampCorner : styles.stamp}>
+                            {whatsappMark}
                             <Text variant="caption" tone="muted">
                               {when.time(m.createdAt)}
                             </Text>
@@ -1526,6 +1544,15 @@ function ChoiceReply({ text }: { text: string }) {
  * A small neutral chip next to the name ("Lembrete", "Rotina «Bom dia»"): icon, no colored dot. With
  * `onPress` it opens what it stands for (the routine a message answers).
  */
+/** WhatsApp's mark in a bubble's stamp: where the message came in from, said in words to a screen reader. */
+function WhatsAppVia({ label }: { label: string }) {
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label}>
+      <WhatsAppMark size={14} />
+    </View>
+  );
+}
+
 function Tag({
   icon,
   lead,

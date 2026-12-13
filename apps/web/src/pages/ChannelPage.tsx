@@ -223,7 +223,7 @@ import {
 } from "@dougbot/client/lib/threads";
 import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
 import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
-import { appAuthor, appVia } from "@dougbot/client/lib/via";
+import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import {
@@ -470,6 +470,7 @@ import {
   TypingMark,
   WorkingStack,
 } from "@/components/WorkingLine";
+import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
@@ -6606,6 +6607,8 @@ const TimelineRow = memo(function TimelineRow({
   // A plain reminder: the agent's own message, with a small "Reminder" label.
   const reminder = isReminderMessage(m.meta);
   const via = m.author.type === "person" ? appVia(m.meta) : null;
+  // What a member wrote to the workspace's WhatsApp number, relayed here as theirs: the number's mark by its time.
+  const whatsapp = m.author.type === "person" && fromWhatsApp(m.meta);
   const myHandle = dir.memberById.get(me.user.id)?.handle?.toLowerCase();
   const mentionsMe =
     !(m.author.type === "person" && m.author.id === me.user.id) && mentionsReader({ body, meta: m.meta }, myHandle);
@@ -7066,6 +7069,7 @@ const TimelineRow = memo(function TimelineRow({
           )
         }
         author={authorNode}
+        via={whatsapp ? { mark: <WhatsAppMark size={14} />, tip: t("apps.whatsappTip", { person: name }) } : undefined}
         time={
           live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
         }
