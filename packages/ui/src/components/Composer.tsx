@@ -65,6 +65,7 @@ import { modKey } from "./Kbd";
 import { Menu, MenuItem, MenuSeparator } from "./Menu";
 import { PixelStop } from "./PixelMarks";
 import { Spinner } from "./Spinner";
+import { VoicePlayer, type VoicePlayerLabels } from "./VoicePlayer";
 import { useVoiceRecorder, type VoiceNotice, type VoiceTake, voiceRecordingSupported } from "./voice-recorder";
 
 /** Names of the formatting buttons (also their tooltips, with the shortcut). */
@@ -157,9 +158,7 @@ export interface ComposerWorking {
 }
 
 /**
- * Voice messages in the box: what it says, and what the app does with a recording (ADR 0100). A take is a row above
- * the text, which stays usable: sending it sends what was typed and attached too, in one message (`onTake` reads them
- * from the app's own draft and files).
+ * Voice messages (ADR 0100). Finishing a recording attaches it; only Send calls `onTake` with the app's current draft.
  */
 export interface ComposerVoice {
   /** Where this recording would go: when it changes, one under way is dropped. */
@@ -173,17 +172,15 @@ export interface ComposerVoice {
   labels: {
     record: string;
     recording: string;
+    finish: string;
+    attachment: string;
+    player: VoicePlayerLabels;
     pause: string;
     resume: string;
     discard: string;
     send: string;
     listen: string;
     stopListening: string;
-    /** "Enter envia · Esc apaga". */
-    keys: string;
-    /** While holding the microphone. */
-    keysHold: string;
-    keysPaused: string;
     /** The last seconds, counting down: "faltam 13 s". */
     left: (seconds: number) => string;
     /** Esc with text in the box asks first, in the take's row: "Apagar o áudio? O texto fica." */
@@ -197,10 +194,39 @@ export interface ComposerVoice {
 const VOICE_LIMIT_S = 300;
 const VOICE_COUNTDOWN_S = 15;
 
-/** The take's own buttons, which take its keys as they did when the take stood alone in the box. */
-const TAKE_CONTROLS = ".ac-composer__voice-trash, .ac-composer__mic, .ac-composer__send, .ac-composer__listen";
 /** Where a key is someone else's while there is a take: another field, a menu, a picker. */
 const OTHER_KEYS = "input, textarea, select, [contenteditable], [role='dialog'], [role='menu'], [role='listbox']";
+
+function VoiceAttachment({
+  take,
+  labels,
+  onRemove,
+}: {
+  take: VoiceTake;
+  labels: ComposerVoice["labels"];
+  onRemove: () => void;
+}) {
+  const [src, setSrc] = useState("");
+  useLayoutEffect(() => {
+    const url = URL.createObjectURL(take.blob);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [take]);
+  return (
+    <fieldset className="ac-composer__audio" aria-label={labels.attachment}>
+      {src && <VoicePlayer src={src} peaks={take.peaks} durationMs={take.durationMs} labels={labels.player} />}
+      <Button
+        variant="ghost"
+        iconOnly
+        size="sm"
+        icon="close"
+        aria-label={labels.discard}
+        title={labels.discard}
+        onClick={onRemove}
+      />
+    </fieldset>
+  );
+}
 
 /** What takes its own click in the card; a click anywhere else in it belongs to the text box. */
 const COMPOSER_CONTROLS = "button, a, input, select, textarea, label, canvas, [role='button'], [role='menuitem']";
@@ -698,22 +724,33 @@ export function Composer({
   const ref = useRef<HTMLTextAreaElement>(null);
   const shownPlaceholder = useOneLinePlaceholder(ref, placeholder);
   const wave = useRef<HTMLCanvasElement>(null);
-  // The take's keys (Space, Enter, Esc) are the box's while the focus is in it with text there.
-  const [inField, setInField] = useState(false);
+  const [audio, setAudio] = useState<VoiceTake | null>(null);
   // Esc with text in the box: the take's row asks before deleting the audio.
   const [asking, setAsking] = useState(false);
   const keyOwner = useRef<(e: globalThis.KeyboardEvent) => boolean>(() => false);
-  const rec = useVoiceRecorder(voice && { ...voice, onKey: (e) => keyOwner.current(e) }, wave);
+  const rec = useVoiceRecorder(
+    voice && { ...voice, onTake: setAudio, onKey: (event) => keyOwner.current(event) },
+    wave,
+  );
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiLoaded, setEmojiLoaded] = useState(false);
   if (emojiOpen && !emojiLoaded) setEmojiLoaded(true);
   const recording = rec.active;
-  if (asking && !recording) setAsking(false);
+  if (asking && !recording && !audio) setAsking(false);
   const { discard } = rec;
   const scope = voice?.scope;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `scope` is why it runs
-  useEffect(() => () => discard(false), [scope, discard]);
+  useLayoutEffect(() => {
+    setAudio(null);
+    setAsking(false);
+    return () => discard(false);
+  }, [scope, discard]);
   const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!audio || onScreenKeyboard()) return;
+    if (document.activeElement === document.body || box.current?.contains(document.activeElement))
+      ref.current?.focus({ preventScroll: true });
+  }, [audio]);
   const fileInput = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   // The text selected in the box, while the box (or the formatting bar over it) has the focus.
@@ -834,7 +871,7 @@ export function Composer({
   const isSkill = !isSlash && skillItems.length > 0;
   const isLink = !isSlash && !isSkill && linkItems.length > 0;
   const isChannel = !isSlash && !isSkill && !isLink && channelItems.length > 0;
-  const open = items.length > 0;
+  const open = !recording && items.length > 0;
   const current = Math.min(active, Math.max(0, items.length - 1));
 
   const track = (text: string, caret: number) => {
@@ -950,13 +987,13 @@ export function Composer({
     mentions?.onPick?.(item);
   };
 
-  const ready = Boolean(value.trim() || canSendEmpty) && !disabled && !sendBlocked;
-  const takeReady = recording && !sendBlocked;
+  const typed = Boolean(value.trim());
+  const hasDraft = typed || canSendEmpty || Boolean(audio);
+  const ready = hasDraft && !disabled && !sendBlocked && !recording;
   // An agent at work and nothing to send: the send button is the stop button.
-  const stopMode =
-    Boolean(working) && !working?.stopInPane && !disabled && !value.trim() && !canSendEmpty && !recording;
+  const stopMode = Boolean(working) && !working?.stopInPane && !disabled && !hasDraft && !recording;
   // Esc in an empty box stops it whichever button the box shows.
-  const escStops = Boolean(working) && !disabled && !value.trim() && !canSendEmpty && !recording;
+  const escStops = Boolean(working) && !disabled && !hasDraft && !recording;
   const [pressed, setPressed] = useState(false);
   // Each send pops the button where it is with a soft lime glow (docs/adr/doug-0060-animations.md): the count's parity
   // names the animation, so a send right after another plays it again.
@@ -975,12 +1012,11 @@ export function Composer({
     working.onStop();
   };
   const send = (alt = false) => {
-    if (recording) {
-      if (!sendBlocked) void rec.send();
-      return;
-    }
     if (!ready) return;
-    if (working || agentBusy) onSend(value.trim(), { interrupt: Boolean(agentBusy) && alt });
+    if (audio && voice) {
+      setAudio(null);
+      voice.onTake(audio);
+    } else if (working || agentBusy) onSend(value.trim(), { interrupt: Boolean(agentBusy) && alt });
     else onSend(value.trim());
     setSent((n) => n + 1);
     // Keep typing: focus stays in the box (also after clicking the send button).
@@ -1041,11 +1077,17 @@ export function Composer({
         return;
       }
     }
-    // Esc with a take and text here: the take's row asks first (an empty box's Esc is the recorder's: it deletes).
-    if (e.key === "Escape" && recording) {
+    if (audio && asking && (e.key === "Escape" || e.key === "Enter")) {
       e.preventDefault();
       e.stopPropagation();
-      setAsking(true);
+      keepTake();
+      return;
+    }
+    if (e.key === "Escape" && audio) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typed) setAsking(true);
+      else removeTake();
       return;
     }
     // Esc in an empty box while an agent works: stop it right away.
@@ -1058,14 +1100,20 @@ export function Composer({
     // On-screen keyboards: Enter is a new line; the send button sends.
     if (e.key === "Enter" && !e.shiftKey && !onScreenKeyboard()) {
       e.preventDefault();
-      send(e.metaKey || e.ctrlKey);
+      if (!audio || !e.repeat) send(e.metaKey || e.ctrlKey);
     }
   };
 
-  const typed = Boolean(value.trim());
+  const removeTake = () => {
+    if (audio) {
+      setAudio(null);
+      voice?.onNotice("deleted");
+    } else discard(true);
+    if (!onScreenKeyboard()) ref.current?.focus();
+  };
   const keepTake = () => {
     setAsking(false);
-    ref.current?.focus();
+    if (!recording) ref.current?.focus();
   };
   keyOwner.current = (e) => {
     const target = e.target instanceof Element ? e.target : null;
@@ -1077,34 +1125,23 @@ export function Composer({
       }
       return true;
     }
-    // Voice take controls handle their own Enter/Space; otherwise Enter would send the unfinished take.
-    if (target?.closest(".ac-composer__voice-trash, .ac-composer__mic, .ac-composer__listen") && e.key !== "Escape")
-      return true;
-    if (target === ref.current) {
-      // The box's own Esc asks first; its Enter sends everything; its Space types.
-      if (typed) return true;
-    } else if (target && box.current?.contains(target) && target.closest("button, a") && !target.closest(TAKE_CONTROLS))
-      return true;
-    else {
-      const layer = target?.closest(OTHER_KEYS);
-      if (layer && !layer.contains(box.current)) return true;
-    }
+    if (target?.closest("button, a") && e.key !== "Escape") return true;
+    const layer = target?.closest(OTHER_KEYS);
+    if (layer && layer !== ref.current && !layer.contains(box.current)) return true;
     if (e.key === "Escape" && typed) {
       e.preventDefault();
       e.stopPropagation();
+      if (rec.phase === "rec" && !rec.hold) rec.togglePause();
       setAsking(true);
-      return true;
-    }
-    if (e.key === "Enter" && sendBlocked) {
-      e.preventDefault();
-      e.stopPropagation();
       return true;
     }
     return false;
   };
-  const hasMic = Boolean(voice) && !disabled && voiceRecordingSupported();
+  const hasMic = Boolean(voice) && !disabled && !audio && voiceRecordingSupported();
+  const showRecordButton = hasMic && !dictation;
+  const showDictation = dictation && !disabled && !recording;
   // With dictation on the microphone, a voice message starts from the "+" menu.
-  const recordInMenu = hasMic && Boolean(dictation);
+  const recordInMenu = hasMic && Boolean(dictation) && !recording;
   const emojiOn = Boolean(emoji) && !disabled;
   const morePlus = Boolean(plusItems) && !disabled;
   const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu || morePlus);
@@ -1118,39 +1155,17 @@ export function Composer({
     : "";
   const countdown = VOICE_LIMIT_S - rec.seconds;
   const counting = recording && countdown <= VOICE_COUNTDOWN_S;
-  const voiceHint = !voice
-    ? ""
-    : counting
-      ? voice.labels.left(countdown)
-      : rec.phase === "paused"
-        ? voice.labels.keysPaused
-        : rec.hold
-          ? voice.labels.keysHold
-          : voice.labels.keys;
-  const micLabel = !voice
-    ? ""
-    : rec.phase === "paused"
-      ? voice.labels.resume
-      : rec.phase === "rec" && !rec.hold
-        ? voice.labels.pause
-        : voice.labels.record;
+  const paused = rec.phase === "paused";
+  const pauseLabel = paused ? voice?.labels.resume : voice?.labels.pause;
+  const listenLabel = rec.listening ? voice?.labels.stopListening : voice?.labels.listen;
 
-  /** The take, as a row above the text: play or the red dot, the time, the wave, the keys, delete. */
   const take = (voice: ComposerVoice) =>
     asking ? (
       // biome-ignore lint/a11y/useSemanticElements: a question and its two answers, named as one
-      <div className="ac-composer__voice-ask ac-actline" role="group" aria-label={voice.labels.recording}>
+      <div className="ac-composer__voice-ask ac-actline" role="group" aria-label={voice.labels.attachment}>
         <span aria-live="polite">{voice.labels.askDiscard}</span>
         <span className="ac-acts">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ac-composer__voice-trash"
-            onClick={() => {
-              rec.discard(true);
-              ref.current?.focus();
-            }}
-          >
+          <Button variant="ghost" size="sm" className="ac-composer__voice-trash" onClick={removeTake}>
             {voice.labels.askDelete}
           </Button>
           <Button size="sm" onClick={keepTake}>
@@ -1158,30 +1173,42 @@ export function Composer({
           </Button>
         </span>
       </div>
+    ) : audio ? (
+      <VoiceAttachment take={audio} labels={voice.labels} onRemove={removeTake} />
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: a recording's controls, named as one
-      <div className="ac-composer__voice" role="group" aria-label={voice.labels.recording}>
-        {rec.phase === "paused" ? (
-          <button
-            type="button"
-            className="ac-voice__play ac-composer__listen"
-            aria-label={rec.listening ? voice.labels.stopListening : voice.labels.listen}
+      <div
+        className="ac-composer__row ac-composer__voice"
+        role="group"
+        aria-label={paused ? voice.labels.listen : voice.labels.recording}
+      >
+        {paused ? (
+          <Button
+            size="sm"
+            iconOnly
+            icon={rec.listening ? "pause" : "play"}
+            className="ac-composer__listen"
+            aria-label={listenLabel}
+            title={listenLabel}
+            aria-keyshortcuts="Space"
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => void rec.toggleListening()}
-          >
-            <Icon name={rec.listening ? "pause" : "play"} size={14} />
-          </button>
+          />
         ) : (
           <span className="ac-composer__voice-dot" aria-hidden="true" />
         )}
-        <span ref={rec.timer} className="ac-composer__voice-time">
-          0:00
+        <span className="ac-composer__voice-clock">
+          <span ref={rec.timer} className="ac-composer__voice-time">
+            0:00
+          </span>
+          {counting && (
+            <span className="ac-composer__voice-left" role="timer" aria-label={voice.labels.left(countdown)}>
+              <span>{voice.labels.left(countdown)}</span>
+              <span aria-hidden="true">−0:{String(countdown).padStart(2, "0")}</span>
+            </span>
+          )}
         </span>
         <canvas ref={wave} className="ac-composer__wave" onPointerDown={rec.onWavePointerDown} />
-        {(counting || !(inField && typed)) && (
-          <span className="ac-composer__voice-hint" data-left={counting || undefined} aria-live="off">
-            {voiceHint}
-          </span>
-        )}
         <Button
           variant="ghost"
           iconOnly
@@ -1189,8 +1216,33 @@ export function Composer({
           icon="trash"
           className="ac-composer__voice-trash"
           aria-label={voice.labels.discard}
+          aria-keyshortcuts="Escape"
+          title={voice.labels.discard}
           onClick={() => rec.discard(true)}
         />
+        {!rec.hold && (
+          <>
+            <Button
+              size="sm"
+              iconOnly
+              icon={paused ? "mic" : "pause"}
+              aria-label={pauseLabel}
+              title={pauseLabel}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={rec.togglePause}
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              iconOnly
+              icon="check"
+              aria-label={voice.labels.finish}
+              aria-keyshortcuts="Enter"
+              title={voice.labels.finish}
+              onClick={() => void rec.send()}
+            />
+          </>
+        )}
       </div>
     );
 
@@ -1236,12 +1288,10 @@ export function Composer({
         notePicked(e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0);
       }}
       onFocus={(e) => {
-        setInField(true);
         notePicked(e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0);
       }}
       // To the formatting bar (the Tab key): the selection is still what it formats.
       onBlur={(e) => {
-        setInField(false);
         if (!(e.relatedTarget instanceof Node && bar.current?.contains(e.relatedTarget))) setSelected(null);
       }}
       onKeyDown={onKeyDown}
@@ -1267,14 +1317,16 @@ export function Composer({
     ? typeof working?.stopText === "string"
       ? working.stopText
       : working?.stopLabel
-    : sendText
-      ? `${sendText} ↵`
-      : undefined;
+    : audio && voice
+      ? voice.labels.send
+      : sendText
+        ? `${sendText} ↵`
+        : undefined;
 
   // What its buttons show, said on the box itself: the sheets read these attributes instead of a `:has()` over the
   // buttons, which the engine checks again on every change inside the box.
-  const sendable = working !== undefined ? ready || stopMode || takeReady : ready || takeReady;
-  const micShown = Boolean((dictation && !disabled && !recording) || (hasMic && (!dictation || recording)));
+  const sendable = ready || stopMode;
+  const micShown = showRecordButton || showDictation;
   return (
     // biome-ignore lint/complexity/noUselessFragments: the popover and its conditional content return as one tree.
     <>
@@ -1296,9 +1348,9 @@ export function Composer({
             data-disabled={disabled || undefined}
             data-dragging={dragging || undefined}
             data-voice={recording ? rec.phase : undefined}
-            data-esc-layer={recording || attachments ? "" : undefined}
+            data-esc-layer={recording || audio || attachments ? "" : undefined}
             onMouseDown={(e) => {
-              if ((e.target as HTMLElement).closest(COMPOSER_CONTROLS)) return;
+              if (recording || (e.target as HTMLElement).closest(COMPOSER_CONTROLS)) return;
               // Keeps the caret where it was.
               e.preventDefault();
               ref.current?.focus();
@@ -1332,20 +1384,21 @@ export function Composer({
                 : undefined
             }
           >
-            {header && <div className="ac-composer__header">{header}</div>}
-            {pills && <div className="ac-composer__pills">{pills}</div>}
-            {(attachments || (voice && recording)) && (
+            {voice && recording && take(voice)}
+            {!recording && header && <div className="ac-composer__header">{header}</div>}
+            {!recording && pills && <div className="ac-composer__pills">{pills}</div>}
+            {!recording && (attachments || (voice && audio)) && (
               <div className="ac-composer__attachments">
-                {voice && recording && take(voice)}
+                {voice && audio && take(voice)}
                 {attachments}
               </div>
             )}
-            {notice && (
+            {!recording && notice && (
               <div className="ac-composer__notice" role="alert">
                 {notice}
               </div>
             )}
-            <div className="ac-composer__row">
+            <div className="ac-composer__row" hidden={recording}>
               <div className="ac-composer__tools">
                 {attachLabel && !plusMenu && (
                   <Button
@@ -1462,7 +1515,7 @@ export function Composer({
                   <FormatBar
                     labels={format}
                     onFormat={applyKind}
-                    range={open ? null : selected}
+                    range={open || recording ? null : selected}
                     value={value}
                     field={ref}
                     card={box}
@@ -1477,7 +1530,7 @@ export function Composer({
               </div>
               <div className="ac-composer__tools">
                 {tool && !disabled && !recording && <span className="ac-composer__tool">{tool}</span>}
-                {dictation && !disabled && !recording && (
+                {showDictation && (
                   <Button
                     variant="ghost"
                     iconOnly
@@ -1492,16 +1545,15 @@ export function Composer({
                     onClick={dictation.onToggle}
                   />
                 )}
-                {hasMic && (!dictation || recording) && (
+                {showRecordButton && voice && (
                   <Button
                     variant="ghost"
                     iconOnly
                     size="sm"
-                    icon={rec.phase === "rec" && !rec.hold ? "pause" : "mic"}
+                    icon="mic"
                     className="ac-composer__mic"
-                    data-on={rec.phase === "rec" || rec.phase === "paused" || undefined}
-                    aria-label={micLabel}
-                    title={micLabel}
+                    aria-label={voice.labels.record}
+                    title={voice.labels.record}
                     {...rec.micProps}
                   />
                 )}
@@ -1512,11 +1564,11 @@ export function Composer({
                     variant="primary"
                     size="sm"
                     className="ac-composer__send ac-btn--icon"
-                    data-ready={ready || stopMode || takeReady ? "" : undefined}
+                    data-ready={sendable ? "" : undefined}
                     data-mode={stopMode ? "stop" : "send"}
                     data-press={pressed || undefined}
                     data-sent={sent ? (sent % 2 ? "a" : "b") : undefined}
-                    aria-label={recording && voice ? voice.labels.send : stopMode ? working?.stopLabel : sendLabel}
+                    aria-label={audio && voice ? voice.labels.send : stopMode ? working?.stopLabel : sendLabel}
                     title={sendTitle}
                     onClick={() => {
                       if (stopMode) stop();
@@ -1525,7 +1577,7 @@ export function Composer({
                         send();
                       }
                     }}
-                    disabled={!ready && !stopMode && !takeReady}
+                    disabled={!sendable}
                   >
                     <span className="ac-composer__glyph ac-composer__glyph--send" aria-hidden="true">
                       <Icon name="send" />
@@ -1541,12 +1593,12 @@ export function Composer({
                     iconOnly
                     icon="send"
                     className="ac-composer__send"
-                    data-ready={ready || takeReady ? "" : undefined}
+                    data-ready={ready ? "" : undefined}
                     data-sent={sent ? (sent % 2 ? "a" : "b") : undefined}
-                    aria-label={recording && voice ? voice.labels.send : sendLabel}
+                    aria-label={audio && voice ? voice.labels.send : sendLabel}
                     title={sendTitle}
                     onClick={() => send()}
-                    disabled={!ready && !takeReady}
+                    disabled={!ready}
                   />
                 )}
                 {trailing && <span className="ac-composer__trailing">{trailing}</span>}

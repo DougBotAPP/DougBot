@@ -5,6 +5,7 @@ import { Icon, VoicePlayer } from "@dougbot/ui";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { voicePlayerLabels } from "@/lib/voice-labels";
 import { setVoiceSpeed, useVoiceSpeed } from "@/lib/voice-speed";
 
 /**
@@ -36,17 +37,7 @@ export function ChatVoice({ message, voice }: { message: Message; voice: Message
           </>
         ) : undefined
       }
-      labels={{
-        play: t("voice.play"),
-        pause: t("voice.pausePlay"),
-        seek: t("voice.seek"),
-        speed: (speed) => t("voice.speedAt", { speed }),
-        expired: t("voice.expired"),
-        showText: t("voice.showText"),
-        hideText: t("voice.hideText"),
-        cantPlay: t("voice.cantPlay"),
-        retry: t("common.retry"),
-      }}
+      labels={voicePlayerLabels(t)}
     />
   );
 }

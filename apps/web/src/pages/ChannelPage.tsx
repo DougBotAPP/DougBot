@@ -498,6 +498,7 @@ import { lookOf } from "@/lib/look";
 import { type AgentPanelPlace, agentPanelSearch, threadSearch, useAgentPanel, useThreadPanel } from "@/lib/open-param";
 import { reportPainted } from "@/lib/perf";
 import { useToast } from "@/lib/toast";
+import { voiceLabels } from "@/lib/voice-labels";
 import { CallButton } from "@/live-voice/LiveVoice";
 import {
   reconcileChannelRuns,
@@ -3387,23 +3388,7 @@ function ChannelView({
               toast.show(t(`voice.${notice}`), notice === "deleted" ? undefined : "error");
             }
           },
-          labels: {
-            record: t("voice.record"),
-            recording: t("voice.recording"),
-            pause: t("voice.pause"),
-            resume: t("voice.resume"),
-            discard: t("voice.discard"),
-            send: t("voice.send"),
-            listen: t("voice.listen"),
-            stopListening: t("voice.stopListening"),
-            keys: t("voice.keys"),
-            keysHold: t("voice.keysHold"),
-            keysPaused: t("voice.keysPaused"),
-            left: (seconds) => t("voice.left", { seconds }),
-            askDiscard: t("voice.askDiscard"),
-            askDelete: t("voice.askDelete"),
-            askKeep: t("voice.askKeep"),
-          },
+          labels: voiceLabels(t),
         }
       : undefined;
   // While an agent works here: the send button turns into stop (box empty); a message sent with ↵ joins what it does,
@@ -4313,7 +4298,11 @@ function ChannelView({
                                     {chrome.locked} {chrome.lockedAction}
                                   </p>
                                 )}
-                                <ComposerUsage channelId={channel.id} threadId={thread?.id} />
+                                <ComposerUsage
+                                  channelId={channel.id}
+                                  threadId={thread?.id}
+                                  agentId={commandAgent?.id}
+                                />
                               </>
                             )}
                           </div>
