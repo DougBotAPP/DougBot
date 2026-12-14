@@ -40,7 +40,9 @@ Alignment and spacing
 11. A picture taller than 1.25 lines beside 2 or more lines: the first line's capitals start at its top (`.ac-captop`). A step badge beside a name and a subtitle centres on the whole two-line block.
 12. Menu rows are their kind's height, 2 apart, the menu's padding 4: a line 32, a name with its description 50, a row with a face 36 (40, 58 and 44 on touch). Every option in one select is the same height, a description line never makes one taller. A select never shows empty. A people select shows a small face.
 13. List times end on one right edge. A list heading (GroupHeading) sits on its list's outer edge, 8 above it, 16 under the toolbar.
-14. Text and placeholders sit vertically centred in their inputs.
+14. Text and placeholders sit vertically centred in their inputs. A native `<select>` drawn as a field takes
+    `appearance: none` and the kit Select's chevron, 12 from its end: the system's arrow hugs a pill's round end.
+    `apps/web/test/native-select-css.test.ts` holds it.
 15. Borders and shadows survive rounded corners. Hover backgrounds stay inside their row. A scrolling parent never cuts a control's ring.
 16. One class keeps one height, padding and gap on every screen.
 16a. Every corner of a tile, card or button alike (no cut bottom-left corner, agentes.chat's shape). Only a pointer keeps one: a comment pin, a cursor's name tag, a chat bubble's tail. A "+" that adds someone is a glass circle, never a dashed tile. A panel with a glass `::before` is positioned itself: Safari and the Mac app stretch it over its parent otherwise. What an agent is doing over the composer is a glass pill on the composer's edge: "Ver" opens the run's task in a card over it (a sheet on a phone), only the name and the face open the profile. An agent's name in capitals reads through `shownName` everywhere.

@@ -386,15 +386,30 @@
   .lp-lang::after {
     display: none;
   }
+  /* The system's own arrow hugs the pill's round end (a Mac draws it inside the padding): it is drawn here instead,
+     the kit Select's chevron, 12 from the end as the words are from the start, and as tall as the bar's button. */
   .lp-lang select {
     position: static;
     width: auto;
+    height: 36px;
     opacity: 1;
-    padding: 6px 12px;
-    border-radius: 24px;
+    -webkit-appearance: none;
+    appearance: none;
+    padding: 0 36px 0 12px;
+    border-radius: 999px;
     border: 1px solid #fff3;
-    background: #131315;
+    background:
+      #131315
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m6 8 4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat right 12px center / 16px 16px;
+    color: inherit;
+    font: inherit;
     font-size: 14px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .lp-lang select:hover {
+    border-color: #fff5;
   }
 }
 @media (max-width: 970px) {
