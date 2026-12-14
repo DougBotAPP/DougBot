@@ -276,7 +276,6 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
       webSecurity: true,
       spellcheck: false,
       devTools: inspectorBuild(),
-      backgroundThrottling: false,
     },
   });
   win = made;
@@ -322,6 +321,8 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
   const display = screen.getDisplayNearestPoint(cursor);
   currentDisplay = { ...display.bounds };
   currentScaleFactor = display.scaleFactor || 1;
+  lastHitAt = 0;
+  lastHitResult = null;
   openedByHold = fromHold;
   selectionLocked = mode === "quick";
   const target = await ensureWindow(currentDisplay);
@@ -420,8 +421,6 @@ function stopHoldWatcher(): void {
 
 /**
  * Hit-tests the element under `(clientX, clientY)` relative to the overlay window.
- * On macOS, briefly marks the overlay click-through during the ~2ms AX hit-test so
- * `AXUIElementCopyElementAtPosition` reaches the app behind the overlay without passing real clicks.
  */
 export async function hitAt(clientX: number, clientY: number): Promise<ScreenHitTarget | null> {
   const now = Date.now();
@@ -432,7 +431,7 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
   const screenY = Math.round(currentDisplay.y + clientY);
   const found = window();
   try {
-    if (found) found.setIgnoreMouseEvents(true);
+    if (found && process.platform === "win32") found.setIgnoreMouseEvents(true, { forward: true });
     const hit = await hitTestScreen(screenX, screenY, process.pid, currentScaleFactor);
     if (!hit) {
       lastHitResult = null;
@@ -450,7 +449,7 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
     };
     return lastHitResult;
   } finally {
-    if (found && !found.isDestroyed()) found.setIgnoreMouseEvents(false);
+    if (found && process.platform === "win32" && !found.isDestroyed()) found.setIgnoreMouseEvents(false);
     hitInFlight = false;
   }
 }
@@ -681,8 +680,8 @@ export function handoffToNotch(input: PointerHandoffInput): { handedOff: boolean
       unread: 1,
     };
     emitTo("notch", NOTCH_MESSAGE_EVENT, msg);
+    hide();
   }
-  hide();
   return { handedOff: canNotch };
 }
 
