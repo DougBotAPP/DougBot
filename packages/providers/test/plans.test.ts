@@ -148,7 +148,7 @@ describe("coding plans' models", () => {
 
   test("a stored value: one of the plan's models by id, an alias's model, else sonnet's", () => {
     const go = CODING_PLANS.opencode;
-    expect(planModel(go, "deepseek-v4.1-flash").label).toBe("DeepSeek V4.1 Flash");
+    expect(planModel(go, "deepseek-v4.1-flash").label).toBe("DeepSeek V4.1 Flash 1214");
     expect(planModel(go, "haiku").id).toBe("claude-haiku-5-5");
     for (const other of [null, undefined, "auto", "opus", "k3.1-pro", "glm-5.3[1m]"])
       expect(planModel(go, other).id).toBe("minimax-m3");
@@ -156,7 +156,7 @@ describe("coding plans' models", () => {
     expect(go.claudeCode.models.slice(0, 3).map(planModelValue)).toEqual(["sonnet", "minimax-m3.1-flash", "haiku"]);
     // Whichever plan has it, by its id.
     expect(planModelById("k3-256k")?.label).toBe("K3 256K");
-    expect(planModelById("deepseek-v4.1-flash")?.label).toBe("DeepSeek V4.1 Flash");
+    expect(planModelById("deepseek-v4.1-flash")?.label).toBe("DeepSeek V4.1 Flash 1214");
     expect(planModelById("sonnet")).toBeUndefined();
   });
 
@@ -395,8 +395,8 @@ describe("a model OpenCode refused for the key, and what Automático runs instea
 
   test("DeepSeek reads text only, from the table and from the live list", () => {
     const go = models("opencode");
-    expect(go.find((m) => m.id === "deepseek-v4.1-flash")?.images).toBe(false);
-    expect(go.find((m) => m.id === "glm-5.3")?.images).toBeUndefined();
+    expect(go.find((m) => m.id === "deepseek-v4-pro")?.images).toBe(false);
+    expect(go.find((m) => m.id === "glm-5.3-flash")?.images).toBeUndefined();
     const read = readPlanModels(CODING_PLANS.opencode, {
       data: [
         { id: "deepseek-v5", name: "DeepSeek V5", type: "chat", canonical_id: "deepseek/deepseek-v5" },
@@ -405,6 +405,50 @@ describe("a model OpenCode refused for the key, and what Automático runs instea
     });
     expect(read.find((m) => m.id === "deepseek-v5")?.images).toBe(false);
     expect(read.find((m) => m.id === "glm-6")?.images).toBeUndefined();
+  });
+
+  test("the list's modalities say who reads pictures, over the table and the maker", () => {
+    const go = models("opencode");
+    // DeepSeek V4.1 Flash reads pictures since its 1214 build; GLM-5.3 doesn't.
+    expect(go.find((m) => m.id === "deepseek-v4.1-flash")).toMatchObject({ label: "DeepSeek V4.1 Flash 1214" });
+    expect(go.find((m) => m.id === "deepseek-v4.1-flash")?.images).toBeUndefined();
+    expect(go.find((m) => m.id === "glm-5.3")?.images).toBe(false);
+    const chat = { type: "chat", capabilities: { tools: { supported: true } } };
+    const read = readPlanModels(CODING_PLANS.opencode, {
+      data: [
+        {
+          ...chat,
+          id: "deepseek-v4.1-flash",
+          name: "DeepSeek V4.1 Flash 1214",
+          canonical_id: "deepseek/deepseek-v4.1-flash-1214",
+          modalities: { input: ["text", "image/jpeg", "image/png"] },
+        },
+        {
+          ...chat,
+          id: "deepseek-v4-pro",
+          name: "DeepSeek V4 Pro",
+          canonical_id: "deepseek/deepseek-v4-pro",
+          modalities: { input: ["text"] },
+        },
+        { ...chat, id: "glm-5.3", name: "GLM-5.3", canonical_id: "zhipuai/glm-5.3", modalities: { input: ["text"] } },
+        {
+          ...chat,
+          id: "glm-7",
+          name: "GLM-7",
+          canonical_id: "zhipuai/glm-7",
+          modalities: { input: ["text", "image"] },
+        },
+        { ...chat, id: "glm-5.3-flash", name: "GLM-5.3 Flash", canonical_id: "zhipuai/glm-5.3-flash", modalities: {} },
+      ],
+    });
+    const of = (id: string) => read.find((m) => m.id === id);
+    expect(of("deepseek-v4.1-flash")).toMatchObject({ label: "DeepSeek V4.1 Flash 1214", needs: "globalRegion" });
+    expect(of("deepseek-v4.1-flash")?.images).toBeUndefined();
+    expect(of("deepseek-v4-pro")?.images).toBe(false);
+    expect(of("glm-5.3")?.images).toBe(false);
+    expect(of("glm-7")?.images).toBeUndefined();
+    // No list of what it takes: the table's word.
+    expect(of("glm-5.3-flash")?.images).toBeUndefined();
   });
 });
 

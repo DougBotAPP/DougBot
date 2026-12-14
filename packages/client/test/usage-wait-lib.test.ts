@@ -108,11 +108,11 @@ test("a model's own limit: the note names the model and the way out, the brain c
   expect(modelLimitText(t, "en", usage, "opencode", "deepseek-v4.1-flash", new Date(until))).toBeNull();
   const region = { models: { "deepseek-v4.1-flash": { at, region: true as const } } };
   expect(modelLimitText(t, "en", region, "opencode", "deepseek-v4.1-flash", now)).toBe(
-    'brain.modelRegion {"model":"DeepSeek V4.1 Flash"}',
+    'brain.modelRegion {"model":"DeepSeek V4.1 Flash 1214"}',
   );
   // The region holds until something changes: the key, the model chosen again, a turn on it going through.
   expect(modelLimitText(t, "en", region, "opencode", "deepseek-v4.1-flash", new Date(now.getTime() + 86_400_000))).toBe(
-    'brain.modelRegion {"model":"DeepSeek V4.1 Flash"}',
+    'brain.modelRegion {"model":"DeepSeek V4.1 Flash 1214"}',
   );
   // Refused for the key: the model or the account switched off in OpenCode.
   const off = { models: { "minimax-m3": { at, off: true as const } } };

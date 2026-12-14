@@ -187,7 +187,7 @@ describe("Quem pensa: a coding plan's models", () => {
       },
     );
     const d = await brainDialog();
-    expect(d.textContent).toContain("O DeepSeek V4.1 Flash chegou ao limite dele neste plano e renova ");
+    expect(d.textContent).toContain("O DeepSeek V4.1 Flash 1214 chegou ao limite dele neste plano e renova ");
     expect(d.textContent).toContain("Os outros modelos do plano seguem funcionando.");
   });
 
@@ -285,7 +285,7 @@ describe("Quem pensa: a coding plan's models", () => {
         .map((r) => [r.title, ...r.lines]),
     ).toEqual([
       ["DeepSeek V4 Pro", "Precisa da região Global no OpenCode."],
-      ["DeepSeek V4.1 Flash", "Econômico", "Precisa da região Global no OpenCode."],
+      ["DeepSeek V4.1 Flash 1214", "Econômico", "Precisa da região Global no OpenCode."],
     ]);
     // A model that trains on what it's sent: its provider does, never DougBot.
     expect(
@@ -295,7 +295,7 @@ describe("Quem pensa: a coding plan's models", () => {
     ).toBe("Grátis. O provedor pode usar os pedidos para treinar o modelo. Ligue a permissão no OpenCode.");
     // Nothing to say before a model that needs something is picked.
     expect(within(d).queryByRole("link", { name: "Abrir opencode.ai" })).toBeNull();
-    await pickRow(d, "DeepSeek V4.1 Flash");
+    await pickRow(d, "DeepSeek V4.1 Flash 1214");
     // Picked, what it needs is said under the list: how to give it, with the plan's page.
     expect(d.textContent).toContain(
       "Ligue a região Global no OpenCode, em Settings › Privacy. Sem ela, este modelo não responde.",
@@ -303,13 +303,13 @@ describe("Quem pensa: a coding plan's models", () => {
     expect(within(d).getByRole("link", { name: "Abrir opencode.ai" }).getAttribute("href")).toBe(
       "https://opencode.ai/console",
     );
-    expect(mainButton(d)?.textContent).toBe("Usar DeepSeek V4.1 Flash");
+    expect(mainButton(d)?.textContent).toBe("Usar DeepSeek V4.1 Flash 1214");
     await confirmScreen(d);
     await settle(6);
     expect(brainCalls(state)).toEqual([{ brain: "claude_code", model: "deepseek-v4.1-flash" }]);
     // Saved, back on the first screen with the model it now thinks with.
     expect(brainScreen(d)).toBe("Quem pensa pela Ada");
-    expect(lineOf(d, "Modelo")).toBe("DeepSeek V4.1 Flash");
+    expect(lineOf(d, "Modelo")).toBe("DeepSeek V4.1 Flash 1214");
   });
 
   test("an OpenCode key on OpenCode's CLI: after the computer's free models, OpenCode Go's, DeepSeek V4.1 Flash too", async () => {
@@ -333,9 +333,9 @@ describe("Quem pensa: a coding plan's models", () => {
         .map((r) => [r.title, r.lines[0]]),
     ).toEqual([
       ["DeepSeek V4 Pro", "Precisa da região Global no OpenCode."],
-      ["DeepSeek V4.1 Flash", "Econômico"],
+      ["DeepSeek V4.1 Flash 1214", "Econômico"],
     ]);
-    await pickRow(d, "DeepSeek V4.1 Flash");
+    await pickRow(d, "DeepSeek V4.1 Flash 1214");
     await confirmScreen(d);
     await settle(6);
     expect(brainCalls(state).at(-1)).toMatchObject({ brain: "opencode", model: "opencode-go/deepseek-v4.1-flash" });
