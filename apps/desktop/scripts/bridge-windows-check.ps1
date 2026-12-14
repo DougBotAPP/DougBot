@@ -6,6 +6,7 @@
 # the new app, and the person's data is where it was.
 param(
   [Parameter(Mandatory)][string]$NewSetup,
+  [string]$ElectronSetup = "",
   [string]$OldVersion = "0.8.19",
   # The released installer's digest (`/api/desktop/latest`, the release's own `.sha256`): the server has no file for it.
   [string]$OldSha256 = "8e94f001e5e47cef00612be320b3d64ea79f1698a2e209fe8cec0f342cf559c3",
@@ -110,3 +111,16 @@ while (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { 
 if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "a dougbot:// link did not open the app" }
 Write-Host "ok: a dougbot:// link opens $newExe"
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+if ($ElectronSetup) {
+  Start-Sleep 3
+  $upgrade = Start-Process $ElectronSetup -ArgumentList "/S --updated" -PassThru
+  if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
+  if ((Get-Item $newExe).VersionInfo.ProductVersion -ne $env:VERSION) { Fail "the Electron version did not advance" }
+  foreach ($folder in @($data, $agentes)) {
+    if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
+  }
+  Start-Process $newExe
+  Start-Sleep 20
+  if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not stay open" }
+  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact"
+}
