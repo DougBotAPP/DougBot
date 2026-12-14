@@ -19,6 +19,7 @@ import {
   markAllNotificationsDone,
   markAllNotificationsRead,
   markChannelRead,
+  markChannelThreadsRead,
   markNotificationDone,
   markNotificationRead,
   markThreadRead,
@@ -287,6 +288,48 @@ test("reading a thread reads its replies, the mentions in it and an agent's answ
 
   await post(caio.id, "Tagged", root.id);
   expect((await unread()).map(([kind]) => kind).sort()).toEqual(["mention", "thread_reply"]);
+});
+
+test("a batch signals only its reader and leaves unrelated and newer notifications unread", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const first = await post(f.owner.id, "First topic");
+  const second = await post(f.owner.id, "Second topic");
+  const third = await post(f.owner.id, "Not in this set");
+  await post(bia.id, "First answer", first.id);
+  await post(bia.id, "Earlier answer", second.id);
+  await post(bia.id, "Other topic", third.id);
+  await post(bia.id, "@ana in the channel");
+  const agentReply = (threadId: string) =>
+    notify(deps(), {
+      orgId: f.org.id,
+      userIds: [f.owner.id],
+      kind: "agent_reply",
+      groupKey: `work_end:${threadId}`,
+      actor: { type: "agent", id: f.agent.id },
+      source: { channelId: f.general.id, threadId },
+      latest: { text: "Complete" },
+    });
+  await agentReply(first.id);
+  await Bun.sleep(2);
+  const through = new Date().toISOString();
+  await Bun.sleep(2);
+  await post(bia.id, "Later answer", second.id);
+  await agentReply(second.id);
+  const mine = hear(f.owner.id);
+  const theirs = hear(bia.id);
+  const ids = [first.id, second.id];
+  await markChannelThreadsRead(deps(), f.owner.id, f.org.id, f.general.id, { ids, through });
+  expect(mine.filter((event) => event.type === "thread.read")).toMatchObject([
+    { channelId: f.general.id, threadIds: ids.sort(), lastReadAt: through },
+  ]);
+  expect(theirs).toEqual([]);
+  const unread = (await inbox(f.owner.id)).items.filter((item) => item.readAt === null);
+  expect(unread.map((item) => item.kind).sort()).toEqual(["agent_reply", "mention", "thread_reply", "thread_reply"]);
+  expect(unread.some((item) => item.source.threadId === first.id)).toBe(false);
+  expect(unread.find((item) => item.kind === "agent_reply")?.source.threadId).toBe(second.id);
+  expect((await getThread(f.db, f.owner.id, f.org.id, second.id)).unread).toBe(1);
+  expect((await getThread(f.db, f.owner.id, f.org.id, third.id)).unread).toBe(1);
 });
 
 test("the realtime event says whether it reaches the person's devices, by their choices", async () => {

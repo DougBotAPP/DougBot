@@ -36,6 +36,7 @@
     },
     "apk": {
       "extends": "base",
+      "environment": "production",
       "autoIncrement": true,
       "env": {
         "APP_VARIANT": "production",
@@ -43,11 +44,14 @@
         "GRADLE_OPTS": "-Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false -Dkotlin.compiler.execution.strategy=in-process"
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleReleaseWithFirebase",
+        "applicationArchivePath": "android/app/build/outputs/apk/release/app-release.apk"
       }
     },
     "production": {
       "extends": "base",
+      "environment": "production",
       "autoIncrement": true,
       "env": {
         "APP_VARIANT": "production"
@@ -58,6 +62,8 @@
         }
       },
       "android": {
+        "gradleCommand": ":app:bundleReleaseWithFirebase",
+        "applicationArchivePath": "android/app/build/outputs/bundle/release/app-release.aab",
         "resourceClass": "large",
         "env": {
           "EXPO_PUBLIC_STORE": "play",

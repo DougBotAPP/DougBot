@@ -617,6 +617,12 @@ html[data-desktop] .shell__main .ac-composer {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* With their blur gone, a menu's and a toast's glass (`vidro.css`, a 94% plate) let what is under them read through
+   their words: an approval bar's buttons through the app's update card. The solid ground under the glass's layers
+   makes them opaque here, the rim and tint still drawn on top. */
+html[data-desktop][data-theme] :is(.ac-menu, .ac-toast) {
+  background-color: var(--glass-solid);
+}
 html[data-desktop][data-theme] :is(body, .shell, .auth) {
   background-attachment: scroll;
 }

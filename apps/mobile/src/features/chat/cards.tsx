@@ -46,6 +46,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
+import { unreadReplies } from "@dougbot/client/lib/unread-threads";
 import { importantApproval } from "@dougbot/ui/motion/micro";
 import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -1056,6 +1057,8 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
   const when = useWhen();
   const now = useNow(WORK_TICK_MS);
   const faces = threadFaces(thread.participants, 2);
+  const unread = unreadReplies(thread);
+  const replies = t("mobile.chat.replies", { count: thread.replyCount });
   // How its work stands, as the web's chip says it (ADR 0084 addendum): one state, and how long in place of the time.
   const state = thread.state === "open" ? threadWorkState(thread) : null;
   const tone = state ? threadWorkTone(state) : null;
@@ -1065,7 +1068,8 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
     <Pressable
       onPress={() => router.push(chatHref(thread.channelId, thread.id))}
       accessibilityRole="button"
-      accessibilityLabel={t("mobile.chat.replies", { count: thread.replyCount })}
+      accessibilityLabel={unread ? `${replies}. ${t("mobile.chats.unreadLabel", { count: unread })}` : replies}
+      accessibilityHint={t("mobile.chat.openThread")}
       // A 36-point link under the message: the slop gives it the 44 a finger needs.
       hitSlop={{ top: 4, bottom: 4 }}
       style={({ pressed }) => [styles.tlink, surface, pressed && styles.pressed]}
@@ -1080,9 +1084,10 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       {thread.replyCount > 0 ? (
         <>
           <Count value={thread.replyCount} size={15} />
-          <Text variant="small" tone="ink2" style={styles.bold}>
+          <Text variant="small" tone="ink2" numberOfLines={1} style={[styles.bold, styles.shrink]}>
             {t("mobile.chat.repliesWord", { count: thread.replyCount })}
           </Text>
+          {unread ? <Count value={unread} inverted size={13} max={99} /> : null}
         </>
       ) : (
         <Text variant="small" tone="ink2" style={styles.bold}>

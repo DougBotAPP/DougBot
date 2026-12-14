@@ -67,8 +67,9 @@ const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
 
 export const HEALTH_PATH = "/api/health";
 
-const threadQuery = (f: Partial<ThreadFilters>) => ({
+const threadQuery = (f: ThreadFilters & { unreadOnly?: boolean }) => ({
   tab: f.tab,
+  unreadOnly: f.unreadOnly ? "true" : undefined,
   channelId: f.channelId,
   agentId: f.agentId,
   needsYou: f.needsYou ? "true" : undefined,

@@ -56,6 +56,7 @@ import { type AppleTokenRevoker, createAuth } from "../src/auth";
 import { buildEngine } from "../src/engine";
 import { createHumanCheck } from "../src/http/human-check";
 import { createLogger } from "../src/logger";
+import { createServerPushSenders } from "../src/push-senders";
 import { createLiveSockets } from "../src/realtime/live";
 import { createMachineSockets } from "../src/realtime/machines";
 import { createStreamSockets } from "../src/realtime/streams";
@@ -121,6 +122,7 @@ export async function createTestServer(
     humanCheck?: HumanCheck | null;
     /** The server's own file store's kind (`disk`, `postgres`, `s3`); it keeps files in memory either way. */
     platformKind?: string;
+    pushFetch?: typeof fetch;
     /** Browser push (ADR 0071); absent = a fake that records, null = off. */
     webPush?: WebPushSender | null;
     /** Live Activities (docs/adr/doug-0021-lock-screen.md); absent or null = none, as through the push relay. */
@@ -199,6 +201,14 @@ export async function createTestServer(
   const webPush = options.webPush === undefined ? createFakeWebPushSender() : options.webPush;
   const platformBlobs = createMemoryBlobStore({ kind: options.platformKind, sign: options.signedBlobs });
   const keyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const phones = options.pushFetch
+    ? createServerPushSenders(config, {
+        db,
+        keyWrappers: () => [keyWrapper],
+        version: "test",
+        fetch: options.pushFetch,
+      })
+    : null;
   const { giphyFetch } = options;
   // The installation's GIPHY key, as `start.ts` makes it off DougBot (ADR 0091, amended 2026-10-31).
   const gifKey = createGifKey({
@@ -220,7 +230,7 @@ export async function createTestServer(
     platformCredentials: noPlatformCredentials,
     email,
     platformBlobs,
-    push,
+    push: phones?.push ?? push,
     webPush,
     liveActivities: options.liveActivities ?? null,
     ...(options.mail ? { mail: options.mail } : {}),
@@ -304,6 +314,7 @@ export async function createTestServer(
       personalComputer: options.personalComputer ?? false,
       ...(options.workers ? { wakeWorkers: () => void drainOutbox(db, handlers) } : {}),
       extras: {
+        pushRelaySender: phones?.pushRelaySender,
         http: options.http,
         mcpConnect: options.mcpConnect,
         resolveHost: options.resolveHost,
