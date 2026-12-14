@@ -163,26 +163,21 @@ describe("the technical view: work under a reply (showActivity on)", () => {
 });
 
 describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12-04)", () => {
-  test("long work at it: the dots say the task it is on, its #N and Parar; no bar over the composer", async () => {
+  test("long work owns its elapsed time and stop, with its plan and issue a click away", async () => {
     await open();
-    // Under its anchor: nothing; the bar over the composer stays away.
     expect(document.querySelector(".work-chat-line--working")).toBeNull();
-    expect(document.querySelector(".active-work-strip")).toBeNull();
-    const dots = document.querySelectorAll<HTMLElement>(".calm-typing");
-    expect(dots).toHaveLength(1);
-    const pill = dots[0] as HTMLElement;
-    expect(pill.querySelector(".ac-visually-hidden")?.getAttribute("role")).toBe("status");
-    expect(pill.querySelectorAll(".calm-typing__dots > span")).toHaveLength(3);
-    expect(pill.querySelector('[role="status"]')?.textContent).toBe("Filmes de referência");
-    // What it is on (ADR 0121 addendum 2026-12-11): the task, its clock, #97 and Parar.
-    expect(pill.querySelector(".calm-work__text")?.textContent).toBe(
-      "Trabalhando em Filmes de referência · faltam ~8 min",
+    expect(document.querySelector(".calm-typing")).toBeNull();
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip.querySelector(".calm-work__clock")?.textContent).toBe("1 min");
+    expect(strip.textContent).not.toContain("faltam");
+    expect(within(strip).getByRole("button", { name: "Parar trabalho: Filmes de referência" })).toBeTruthy();
+    expect(document.querySelector(".reply-card__plan")).toBeNull();
+    await act(async () =>
+      fireEvent.click(within(strip).getByRole("button", { name: /Ver passos: Filmes de referência/ })),
     );
-    expect(within(pill).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
-    expect(within(pill).getByRole("button", { name: "Parar" })).toBeTruthy();
-    // Steps stay out of calm chat; nobody wrote since, so no new-ask line.
-    expect(pill.textContent).not.toContain("Passos");
-    expect(document.querySelector(".calm-work--ask")).toBeNull();
+    const details = within(document.body).getByRole("dialog");
+    expect(details.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
+    expect(within(details).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
   });
 
   test("switched on, the technical view keeps the line under the anchor and the bar over the composer", async () => {
@@ -213,8 +208,7 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
   test("a moved work's own anchor, the work still at it, draws no row either: never a face alone in a gap", async () => {
     const { row } = await open(false, true);
     expect(row("moved")).toBeNull();
-    // The work still says it is at work, in calm chat's dots at the end.
-    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+    expect(document.querySelectorAll(".calm-work")).toHaveLength(1);
   });
 
   test("switched on, the technical view keeps the anchor with its line, still with no empty bubble", async () => {
@@ -244,17 +238,16 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     return (id: string) => document.querySelector(`[data-message-id="${id}"]`) as HTMLElement | null;
   }
 
-  // Calm chat draws no auto-moved anchor at all, mute or not (ADR 0121 addendum 2026-12-11): the dots say it works.
-  test("live auto-moved work when mute hides row while keeping dots", async () => {
+  test("live auto-moved work when mute hides row while keeping the strip", async () => {
     const row = await openAutoMoved(false, false);
     expect(row("auto-live")).toBeNull();
-    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+    expect(document.querySelectorAll(".calm-work")).toHaveLength(1);
   });
 
-  test("live auto-moved work when silent hides row while keeping dots", async () => {
+  test("live auto-moved work when silent hides row while keeping the strip", async () => {
     const row = await openAutoMoved(false, true);
     expect(row("auto-live")).toBeNull();
-    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+    expect(document.querySelectorAll(".calm-work")).toHaveLength(1);
   });
 
   test("technical view keeps status line for both mute and silent live auto-moved work", async () => {

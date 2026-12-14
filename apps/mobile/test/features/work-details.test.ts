@@ -46,10 +46,9 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(row).toContain("{!calm && isAgent && m.actions?.length ? <Receipts");
     expect(row).toContain("delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,");
     expect(source("ProofLine.tsx")).toContain("const items = (calm ? calmProofOf : proofOf)(message.meta);");
-    // At work (a run, or a long work at work or in line): three small dots, never the step, its clock, "ver" or Parar.
     const live = source("LiveRows.tsx");
     const calm = live.slice(
-      live.indexOf("if (org && calmChat(org) && (agents.length > 0 || busy))"),
+      live.indexOf("if (org && calmChat(org) && agents.length > 0)"),
       live.indexOf("if (entries.length === 0) return rest;"),
     );
     expect(calm).toContain("<TypingDots color={c.greenText} calm />");
@@ -57,16 +56,17 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(calm).not.toContain("took");
     expect(live).toContain("calmBubble: {");
     expect(live).toContain("dotCalm: { width: 6, height: 6, borderRadius: 3 },");
-    expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
-    // Background work: nothing in the conversation but a failure, and no bar over the composer.
+    expect(calm).not.toContain("busyWork");
     expect(row).toContain("workAnchorBody(t, said, meta, m.longWork, { calm })");
     const screen = source("ChatScreen.tsx");
     expect(screen).toContain("silentWorkAnchor(org, m)");
-    expect(screen).toContain("const busyWork = worksHere.find(");
+    expect(screen).toContain("!backgroundIds.has(run.runId)");
+    expect(screen).toContain("works={activeLongWorks}");
     const work = source("WorkLine.tsx");
     expect(work).toContain("calm: calmChat(org),");
     expect(work).toContain("if (!view) return null;");
-    expect(work).toContain("if (calmChat(org)) return null;");
+    expect(work).toContain("compactWork(t, work, ctx)");
+    expect(work).toContain(`router.push(\`/task-manager/\${work.runId}\`)`);
     // The connector card and the question card.
     expect(source("../ai/OfferCard.tsx")).toContain('{t("actionCard.connect_app.connector")}');
     const cards = source("cards.tsx");

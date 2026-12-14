@@ -18,7 +18,6 @@ import type {
   ScreenKind,
   SecretRequest,
   ThreadInfo,
-  WorkView,
 } from "@dougbot/client";
 import {
   ApiError,
@@ -156,11 +155,11 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
 import {
+  conversationWorks,
   workAnchorBody,
   workContinuable,
   workDuration,
   workIsOver,
-  workKeepsBusy,
 } from "@dougbot/client/lib/long-work";
 import { messageToolOff, supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { hasWideBlock } from "@dougbot/client/lib/markdown";
@@ -210,7 +209,7 @@ import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { FIRST_SESSION_KEY, sessionRootKey } from "@dougbot/client/lib/session-tabs";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
-import { calmChat, labShape, simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { COMPOSER_SLASH_COMMANDS, parseChatCommand, type SlashCommandId } from "@dougbot/client/lib/slash-commands";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import { teamChecksOf } from "@dougbot/client/lib/team-checks";
@@ -232,6 +231,7 @@ import {
   STEP_WORDS_AFTER_MS,
   showsActivity,
   splitCanceled,
+  statusReplyTime,
   toolCalls,
   toolItemsLive,
   waitStep,
@@ -658,8 +658,6 @@ const LazyActiveWorkStrip = lazy(() =>
 const LazyMessageWorkLine = lazy(() =>
   import("@/components/BackgroundWork").then((m) => ({ default: m.MessageWorkLine })),
 );
-const LazyCalmWorkTask = lazy(() => import("@/components/BackgroundWork").then((m) => ({ default: m.CalmWorkTask })));
-const LazyCalmWorkAsk = lazy(() => import("@/components/BackgroundWork").then((m) => ({ default: m.CalmWorkAsk })));
 const LazyQueueWaitTurns = lazy(() =>
   import("@/components/ComputerQueue").then((m) => ({ default: m.QueueWaitTurns })),
 );
@@ -1091,9 +1089,15 @@ function ChannelView({
   const runVisible = useRef<(r: { runId?: string; threadId: string | null; provisional?: boolean }) => boolean>(
     () => true,
   );
-  runVisible.current = thread
-    ? (r) => r.threadId === thread.id
-    : (r) => inMainTimeline(r, topLevelIds) && !(r.runId && heldRuns.current.has(r.runId));
+  const background = useMemo(
+    () => conversationWorks(messages.data ?? [], thread?.id ?? null),
+    [messages.data, thread?.id],
+  );
+  runVisible.current = (run) =>
+    !(run.runId && background.runIds.has(run.runId)) &&
+    (thread
+      ? run.threadId === thread.id
+      : inMainTimeline(run, topLevelIds) && !(run.runId && heldRuns.current.has(run.runId)));
   const scopedRuns = (s: StreamsState) => runsInChannel(s, channel.id).filter((r) => runVisible.current(r));
   const live = useLiveStore();
   const join = useJoinChannel(org.id, channel.id);
@@ -2373,41 +2377,11 @@ function ChannelView({
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
   );
-  // The works at work here, from the rows and from their anchors that draw no row (`silentWorkAnchor`): calm chat's
-  // dots still say it works.
-  const activeLongWorks = useMemo(() => {
-    const seen = new Set<string>();
-    const out: WorkView[] = [];
-    const silent = thread ? [] : (channelList?.visible ?? []).filter((m) => silentWorkAnchor(org, m));
-    for (const m of [...timeline.flatMap((i) => (i.kind === "message" ? [i.message] : [])), ...silent]) {
-      if (m.author.type !== "agent" || m.local || !m.longWork || workIsOver(m.longWork)) continue;
-      if (seen.has(m.longWork.id)) continue;
-      seen.add(m.longWork.id);
-      out.push(m.longWork);
-    }
-    return out;
-  }, [timeline, thread, channelList?.visible, org]);
-  // Calm chat's working line names this work's task (ADR 0121 addendum 2026-12-11), and once I wrote while it works,
-  // offers a tab of its own for a new ask where the conversation has tabs (a DM with an agent, doug-0056).
-  const busyWork = activeLongWorks.find(workKeepsBusy) ?? null;
-  const askedSince = Boolean(
-    busyWork &&
-      timeline.some(
-        (i) =>
-          i.kind === "message" &&
-          i.message.author.type === "person" &&
-          i.message.author.id === me.user.id &&
-          i.message.createdAt > busyWork.startedAt,
-      ),
+  const activeLongWorks = useMemo(
+    () => (thread ? background.active : conversationWorks(channelList?.visible ?? [], null).active),
+    [thread, background, channelList?.visible],
   );
   const startSession = useStartSession(org.id, channel.id);
-  const tabbed = Boolean(chrome?.dmAgentId) && !thread && labShape(org) && Boolean(api.sessions);
-  const newTab = tabbed
-    ? () =>
-        startSession.mutate(undefined, {
-          onSuccess: () => document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus(),
-        })
-    : undefined;
   const waitingHere = useMemo(
     () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
     [isMember, waitingOnMe, channel.id, thread?.id, loadedIds, sessionFloor],
@@ -4046,10 +4020,6 @@ function ChannelView({
                               consultBlocks={consultGroups.nearEnd}
                               member={isMember}
                               inlineSlot={inlineSlot}
-                              longWorking={Boolean(busyWork)}
-                              longWorkingAgentId={busyWork?.agentId ?? null}
-                              longWork={busyWork}
-                              {...(askedSince && newTab ? { onNewTab: newTab } : {})}
                               named={!side}
                               onSeePane={(agentId) => {
                                 if (side) {
@@ -5819,10 +5789,6 @@ function ActivityBar({
   consultBlocks,
   member,
   inlineSlot,
-  longWorking = false,
-  longWorkingAgentId = null,
-  longWork = null,
-  onNewTab,
   named = true,
   onSeePane,
 }: {
@@ -5853,13 +5819,6 @@ function ActivityBar({
   member: boolean;
   /** Under the last message: where the agents' quiet working line goes (null until the timeline drew). */
   inlineSlot?: HTMLElement | null;
-  /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
-  longWorking?: boolean;
-  longWorkingAgentId?: string | null;
-  /** That long work: calm chat's line says its task (`CalmWorkTask`). */
-  longWork?: WorkView | null;
-  /** I wrote while it works: a new ask may go to a tab of its own (`CalmWorkAsk`). */
-  onNewTab?: () => void;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
   /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
@@ -5913,8 +5872,6 @@ function ActivityBar({
     ),
   }));
   asking.current = consults.length > 0;
-  // Calm chat: an agent waiting on the one it asked, or a long work at work or in line, is still at work for the person
-  // reading (the dots, and nothing else in the conversation).
   const helped = calm && heard.some((c) => c.status === "asking");
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now, me.user.id, threadId);
   // At work, its row shows only what it has to show meanwhile (its browser card): the bar says what it does, for how
@@ -6212,40 +6169,20 @@ function ActivityBar({
         )}
       {inlineSlot &&
         quietWork &&
-        (working.length > 0 || (calm && (helped || longWorking))) &&
+        (working.length > 0 || (calm && helped)) &&
         createPortal(
           <div className="vd-inl-list">
             {calm ? (
-              (() => {
-                const agentId =
-                  working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId;
-                // The task it is on, when the agent the dots stand for is that work's.
-                const task = longWork && longWork.agentId === agentId ? longWork : null;
-                return (
-                  <>
-                    <CalmTyping
-                      agentId={agentId}
-                      label={task?.title.trim() || t("channel.writing")}
-                      liveRun={working[0]}
-                      now={now}
-                      {...(working[0] && isStoppable(working[0]) && canStop(working[0])
-                        ? { run: working[0], onStop: stopRun }
-                        : {})}
-                    >
-                      {task && (
-                        <Suspense fallback={null}>
-                          <LazyCalmWorkTask work={task} />
-                        </Suspense>
-                      )}
-                    </CalmTyping>
-                    {task && onNewTab && (
-                      <Suspense fallback={null}>
-                        <LazyCalmWorkAsk onNewTab={onNewTab} />
-                      </Suspense>
-                    )}
-                  </>
-                );
-              })()
+              <CalmTyping
+                key={working[0]?.runId}
+                agentId={working[0]?.agentId ?? heard.find((consult) => consult.status === "asking")?.agentId}
+                label={t("channel.writing")}
+                liveRun={working[0]}
+                now={now}
+                {...(working[0] && isStoppable(working[0]) && canStop(working[0])
+                  ? { run: working[0], onStop: stopRun }
+                  : {})}
+              />
             ) : working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
                 run={working[0] as LiveRun}
@@ -6904,6 +6841,7 @@ const TimelineRow = memo(function TimelineRow({
   // People see name, time and text; the date, model and tokens wait behind the time. An agent's sticker after its
   // reply carries the reply's run: its model and tokens are the reply's, never said twice.
   const usage = m.author.type === "agent" && !mediaAfter ? messageUsage(m) : null;
+  const responseTime = statusReplyTime(t, m);
   const details = [
     formatFullDate(i18n.language, m.createdAt),
     // The model and its tokens are for whoever chose the technical screens.
@@ -7258,6 +7196,12 @@ const TimelineRow = memo(function TimelineRow({
               )}
               {bodyShown && (
                 <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
+                  {responseTime && (
+                    <span className="work-reply-time">
+                      <Icon name="bolt" size={14} />
+                      {responseTime}
+                    </span>
+                  )}
                   {decided && (
                     <Suspense fallback={null}>
                       <LazyReviewDecisionHead decision={decided} mention={renderMention} />
