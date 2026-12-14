@@ -463,7 +463,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       {...(href || web ? { onPress: open } : {})}
       accessibilityLabel={[name, kind.label, title].filter(Boolean).join(", ")}
     >
-      {card.kind === "limit" ? (
+      {n.kind === "change_request" ? (
+        <ChangeRequestCard n={n} />
+      ) : card.kind === "limit" ? (
         <>
           <Text variant="footnote" tone="muted">
             {usageLimitLine(t, n)}

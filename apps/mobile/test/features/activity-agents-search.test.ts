@@ -71,6 +71,13 @@ describe("Atividade", () => {
     expect(screen).not.toContain('t("mobile.activityNow.needsYou")');
   });
 
+  test("a pending admin change can be decided in the waiting row without opening the sender's DM", () => {
+    const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
+    const row = screen.slice(screen.indexOf("function DecisionView("), screen.indexOf("</DecisionRow>"));
+    expect(row).toContain('n.kind === "change_request"');
+    expect(row).toContain("<ChangeRequestCard n={n} />");
+  });
+
   test("the waiting filter shows only what waits", () => {
     const s = activitySections(items, "waiting", NOW);
     expect(s.waiting).toHaveLength(2);
