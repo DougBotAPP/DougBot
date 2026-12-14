@@ -1917,7 +1917,11 @@ test("a model's own limit on OpenCode Go waits for that model only, says so, and
   expect(run?.status).toBe("waiting_input");
   expect(waitOf(run)).toMatchObject({ scope: "model", model: "deepseek-v4.1-flash", resetsAt: week });
   const [note] = await notes(f, "plan_model_limit_wait");
-  expect(note?.meta.bodyParams).toEqual({ plan: "OpenCode Go", model: "DeepSeek V4.1 Flash", agent: f.agent.name });
+  expect(note?.meta.bodyParams).toEqual({
+    plan: "OpenCode Go",
+    model: "DeepSeek V4.1 Flash 1214",
+    agent: f.agent.name,
+  });
   expect(note?.meta.usageWait).toMatchObject({ resetsAt: week });
   // The model's limit is kept on its account, the account itself isn't at its limit.
   const usage = await accountUsage(f, accountId);
@@ -1960,7 +1964,7 @@ test("a model that needs the Global region waits with no reset time and says wha
   expect(waitOf(run)).toMatchObject({ scope: "region", model: "deepseek-v4.1-flash" });
   expect(waitOf(run)?.resetsAt).toBeUndefined();
   const [note] = await notes(f, "plan_model_region_wait");
-  expect(note?.meta.bodyParams).toMatchObject({ model: "DeepSeek V4.1 Flash" });
+  expect(note?.meta.bodyParams).toMatchObject({ model: "DeepSeek V4.1 Flash 1214" });
   expect((note?.meta.usageWait as { resetsAt?: string } | undefined)?.resetsAt).toBeUndefined();
   expect(note?.meta.usageWait).toBeDefined();
   expect((await accountUsage(f, accountId))?.models?.["deepseek-v4.1-flash"]).toMatchObject({ region: true });
