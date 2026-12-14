@@ -136,6 +136,16 @@ describe("Android release artifacts", () => {
     const workflow = readFileSync(join(app, "../../.github/workflows/android.yml"), "utf8");
     expect(workflow).toContain("run: node apps/mobile/scripts/android-firebase.js");
     expect(workflow).toContain(`task=${build.production.android.gradleCommand}`);
+    expect(workflow).toContain(`task=${build.apk.android.gradleCommand}`);
     expect(workflow).toContain(`releaseFiles: apps/mobile/${build.production.android.applicationArchivePath}`);
+    const easWorkflow = readFileSync(join(app, "../../.github/workflows/mobile.yml"), "utf8");
+    expect(easWorkflow).toContain("options: [preview, development, apk, production]");
+  });
+
+  test("with-android-firebase plugin appends release verification tasks idempotently", () => {
+    const plugin = readFileSync(join(app, "plugins/with-android-firebase.js"), "utf8");
+    expect(plugin).toContain("assembleRelease: 'apk/release/app-release.apk'");
+    expect(plugin).toContain("bundleRelease: 'bundle/release/app-release.aab'");
+    expect(plugin).toContain("if (!cfg.modResults.contents.includes(TASKS))");
   });
 });

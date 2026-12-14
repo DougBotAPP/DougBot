@@ -24755,7 +24755,19 @@
       "connect": "连接",
       "see": "查看",
       "fold": "关闭",
-      "portal": "发送到门户"
+      "portal": "发送到门户",
+      "reviewSpend": "审核支出",
+      "reviewRequests": "审核请求",
+      "reviewChange": "审核变更",
+      "reviewLimit": "审核额度",
+      "reviewAction": "审核操作",
+      "sign": "签署",
+      "requestChanges": "要求修改",
+      "openConversation": "打开对话",
+      "openTask": "打开任务 #{{number}}",
+      "openMission": "打开使命",
+      "refuse": "拒绝",
+      "details": "详情"
     },
     "changes": {
       "title": "客户的修改请求",
@@ -24774,7 +24786,40 @@
       "accepted": "已接受。",
       "makeRoutine": "创建例行任务",
       "routineMade": "例行任务已创建。",
-      "openTip": "查看完整提议"
+      "openTip": "查看完整提议",
+      "refuse": "拒绝",
+      "refused": "已拒绝。"
+    },
+    "need": {
+      "approve": "需要审批",
+      "spend": "审核支出",
+      "portal": "发送到门户",
+      "answer": "需要回复",
+      "sign": "需要签署",
+      "connect": "需要连接",
+      "secret": "需要密钥",
+      "browser": "接管屏幕",
+      "change": "审核变更",
+      "limit": "审核额度",
+      "join": "审批加入",
+      "publish": "发布看板",
+      "review": "需要审核"
+    },
+    "requestChanges": {
+      "title": "重试前希望智能体调整什么内容？",
+      "placeholder": "描述需要修改的内容…",
+      "submit": "发送修改要求",
+      "sent": "已请求修改。",
+      "prefix": "要求修改"
+    },
+    "detail": {
+      "title": "决策",
+      "context": "上下文",
+      "requestedBy": "发起方",
+      "relatedTask": "关联任务",
+      "conversation": "关联对话",
+      "actionRequired": "所需操作",
+      "noDestination": "请使用上方操作处理此决策。"
     }
   },
   "calibration": {
@@ -26948,6 +26993,25 @@
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
       "stuck": "我卡住了，在完成前停了下来。"
+    },
+    "consultTree": {
+      "title": "委派链路",
+      "handoffs_other": "{{count}} 次委派",
+      "expand": "展开委派链路",
+      "collapse": "收起委派链路",
+      "purpose": "目的",
+      "result": "返回结果",
+      "progress": "进行中（{{count}} 条）",
+      "openConversation": "查看完整对话",
+      "tokens": "{{count}} 词元",
+      "statusRunning": "运行中",
+      "statusWaiting": "等待中",
+      "statusDone": "已完成",
+      "statusFailed": "失败",
+      "statusExpired": "无回复",
+      "nestedCount_other": "+{{count}} 嵌套",
+      "taskTitle": "智能体委派记录",
+      "emptyTask": "此任务暂无智能体委派。"
     }
   },
   "contextMenu": {

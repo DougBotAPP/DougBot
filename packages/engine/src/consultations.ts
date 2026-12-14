@@ -54,6 +54,7 @@ import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tool
 import { untrustedBlock } from "./untrusted";
 import { checkUsageCap, formatUsageCapMessage } from "./usage-caps";
 import { USAGE_WAIT_CODES } from "./usage-pause";
+import { usageForRuns } from "./usage-summary";
 import { personCardPlace, workHomeById } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
 
@@ -65,6 +66,7 @@ const {
   artifacts,
   browserHandoffs,
   channels,
+  issues,
   machines,
   messages,
   outbox,
@@ -334,13 +336,14 @@ export function createAskAgentToolSource(
       });
       if (!created) return refuse(`Could not reach @${handle}. Go on without it.`);
       markOrgResource(ctx.orgId, "consultations");
-      await publishChannelEvent(deps.pubsub, {
+      await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
         type: "agent.consulting",
         channelId: ctx.channelId,
         threadId: replyThreadOf(ctx),
         runId: ctx.runId,
         agentId: ctx.agentId,
         consultedAgentId: target.id,
+        consultationId: created.id,
       });
       const computer = await targetComputer(ctx, target.id, handle);
       return {
@@ -626,13 +629,14 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
           };
         }
       }
-      await publishChannelEvent(deps.pubsub, {
+      await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
         type: "agent.consulting",
         channelId: ctx.channelId,
         threadId: replyThreadOf(ctx),
         runId: ctx.runId,
         agentId: ctx.agentId,
         consultedAgentId: target.id,
+        consultationId: sent.consultationId,
         kind: "note",
       });
       const handed = ctx.background
@@ -1398,13 +1402,14 @@ async function closeConsultation(
     // `reportHandOffs`. Even when this close was `told: true`, running `reportHandOffs` releases any waiting siblings.
     await reportHandOffs(deps, asker);
   }
-  await publishChannelEvent(deps.pubsub, {
+  await publishConsultEvent(deps.db, deps.pubsub, closed.orgId, closed.askerRunId, {
     type: "agent.consulted",
     channelId: asker.channelId,
     threadId: replyThreadOf(asker),
     runId: closed.askerRunId,
     agentId: closed.askerAgentId,
     consultedAgentId: closed.targetAgentId,
+    consultationId: closed.id,
     status,
     ...(closed.kind === "note" ? { kind: "note" as const } : {}),
   });
@@ -2079,12 +2084,24 @@ const handedOnSql = sql<boolean>`exists (select 1 from ${agentConsultations} s
  * a 3 colegas"): who, the question, where it is and, once closed, the answer. The same words the `consult_reply`
  * notice already shows in that conversation; nothing of the agents' private DM beyond them.
  */
+export interface RunConsultationUsage {
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  calls: number;
+  costUsd: number | null;
+}
+
 export interface RunConsultation {
   id: string;
   /** A question (`ask_agent`) or work handed off (`tell_agent`). */
   kind: "question" | "note";
   /** The asking run: the reply that asked carries it (`messages.agent_run_id`). */
   runId: string;
+  /** Parent consultation when this hop was delegated inside another consultation (`A → B → C`). */
+  parentConsultationId: string | null;
+  /** Nesting depth (0 = direct from this conversation, 1+ = nested sub-delegation). */
+  depth: number;
   agentId: string;
   consultedAgentId: string;
   /** The consulted agent's run: its cards where the person asked say whom it helps ("ajudando o Theo"). */
@@ -2102,6 +2119,10 @@ export interface RunConsultation {
    * it moving: how many messages, the start of the latest, and when. Null when it posted nothing yet.
    */
   progress: { posts: number; latest: string; at: Date } | null;
+  /** Execution duration of the consulted run in milliseconds, when known. */
+  durationMs: number | null;
+  /** Token consumption (and cost when caller may view costs) of the consulted run, when available. */
+  usage: RunConsultationUsage | null;
   createdAt: Date;
   answeredAt: Date | null;
   expiresAt: Date;
@@ -2113,11 +2134,155 @@ export interface RunConsultation {
  */
 const LIST_LIMIT = 50;
 
+type RawConsultationRow = {
+  id: string;
+  kind: "question" | "note";
+  runId: string;
+  agentId: string;
+  consultedAgentId: string;
+  targetRunId: string | null;
+  status: ConsultationRow["status"];
+  question: string;
+  answer: string | null;
+  createdAt: Date;
+  answeredAt: Date | null;
+  expiresAt: Date;
+  dmId: string;
+};
+
 /**
- * The questions agents asked from this conversation, latest first, at most `LIST_LIMIT`: the app draws them inside
- * the reply of the run that asked, each with its state, and folds the `consult_reply` notices of the ones it shows.
+ * Expands root consultations into their full nested delegation tree (up to `MAX_CONSULTATION_CHAIN` levels),
+ * hydrating waiting state, live DM progress, execution duration, and per-agent token consumption in batched queries.
  */
-export async function consultationsIn(db: Executor, orgId: string, channelId: string): Promise<RunConsultation[]> {
+async function hydrateConsultations(
+  db: Executor,
+  orgId: string,
+  rootRows: RawConsultationRow[],
+  showCost = false,
+): Promise<RunConsultation[]> {
+  if (rootRows.length === 0) return [];
+  const allRows: Array<RawConsultationRow & { parentConsultationId: string | null; depth: number }> = rootRows.map(
+    (r) => ({ ...r, parentConsultationId: null, depth: 0 }),
+  );
+  const seen = new Set(rootRows.map((r) => r.id));
+  let frontier = allRows.filter((r) => r.targetRunId);
+  for (let depth = 1; depth <= MAX_CONSULTATION_CHAIN && frontier.length > 0; depth++) {
+    const parentByRun = new Map<string, string>();
+    const runIds: string[] = [];
+    for (const parent of frontier) {
+      if (!parent.targetRunId || parentByRun.has(parent.targetRunId)) continue;
+      parentByRun.set(parent.targetRunId, parent.id);
+      runIds.push(parent.targetRunId);
+    }
+    if (runIds.length === 0) break;
+    const children = await db
+      .select({
+        id: agentConsultations.id,
+        kind: agentConsultations.kind,
+        runId: agentConsultations.askerRunId,
+        agentId: agentConsultations.askerAgentId,
+        consultedAgentId: agentConsultations.targetAgentId,
+        targetRunId: agentConsultations.targetRunId,
+        status: agentConsultations.status,
+        question: agentConsultations.question,
+        answer: agentConsultations.answer,
+        createdAt: agentConsultations.createdAt,
+        answeredAt: agentConsultations.answeredAt,
+        expiresAt: agentConsultations.expiresAt,
+        dmId: agentConsultations.channelId,
+      })
+      .from(agentConsultations)
+      .where(and(eq(agentConsultations.orgId, orgId), inArray(agentConsultations.askerRunId, runIds)))
+      .orderBy(desc(agentConsultations.createdAt))
+      .limit(LIST_LIMIT * 2);
+    const nextFrontier: typeof allRows = [];
+    for (const child of children) {
+      if (seen.has(child.id)) continue;
+      seen.add(child.id);
+      const node = { ...child, parentConsultationId: parentByRun.get(child.runId) ?? null, depth };
+      allRows.push(node);
+      if (node.targetRunId) nextFrontier.push(node);
+    }
+    frontier = nextFrontier;
+  }
+
+  const allTargetRunIds = [...new Set(allRows.flatMap((r) => (r.targetRunId ? [r.targetRunId] : [])))];
+  const [targets, usageMap, progressOf, hiddenIds] = await Promise.all([
+    allTargetRunIds.length
+      ? db
+          .select({
+            id: agentRuns.id,
+            status: agentRuns.status,
+            waitingMachineId: agentRuns.waitingMachineId,
+            handedOn: handedOnSql,
+            outage: outageParkedSql,
+            since: waitSinceSql(),
+            startedAt: agentRuns.startedAt,
+            finishedAt: agentRuns.finishedAt,
+          })
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, allTargetRunIds)))
+      : Promise.resolve([]),
+    allTargetRunIds.length
+      ? usageForRuns(db as Database, orgId, allTargetRunIds, showCost).catch(() => new Map())
+      : Promise.resolve(new Map()),
+    progressIn(
+      db,
+      orgId,
+      allRows.flatMap((r) =>
+        r.status === "open" && r.targetRunId ? [{ runId: r.targetRunId, dmId: r.dmId, since: r.createdAt }] : [],
+      ),
+    ),
+    Promise.all(allTargetRunIds.map(async (id) => ((await answersAgentsOnly(db, orgId, id)) ? [id] : []))),
+  ]);
+  const waitOf = new Map<string, ReturnType<typeof heldOn>>();
+  const durationOf = new Map<string, number>();
+  for (const t of targets) {
+    waitOf.set(t.id, heldOn(t));
+    if (t.startedAt && t.finishedAt) {
+      const ms = t.finishedAt.getTime() - t.startedAt.getTime();
+      if (ms >= 0) durationOf.set(t.id, ms);
+    }
+  }
+  const hidden = new Set(hiddenIds.flat());
+  return allRows.map((r) => {
+    const kept = !!r.targetRunId && hidden.has(r.targetRunId);
+    const rawUsage = r.targetRunId ? usageMap.get(r.targetRunId) : undefined;
+    const usage: RunConsultationUsage | null =
+      rawUsage && (rawUsage.tokens > 0 || rawUsage.calls > 0)
+        ? {
+            tokens: rawUsage.tokens,
+            inputTokens: rawUsage.inputTokens,
+            outputTokens: rawUsage.outputTokens,
+            calls: rawUsage.calls,
+            costUsd: showCost ? rawUsage.costUsd : null,
+          }
+        : null;
+    const fallbackDuration =
+      r.answeredAt && r.createdAt ? Math.max(0, r.answeredAt.getTime() - r.createdAt.getTime()) : null;
+    const durationMs = (r.targetRunId ? durationOf.get(r.targetRunId) : undefined) ?? fallbackDuration;
+    return {
+      ...consultationView(r, waitOf, kept, {
+        parentConsultationId: r.parentConsultationId,
+        depth: r.depth,
+        durationMs,
+        usage,
+      }),
+      progress: r.status === "open" && r.targetRunId && !kept ? (progressOf.get(r.targetRunId) ?? null) : null,
+    };
+  });
+}
+
+/**
+ * The questions agents asked from this conversation (plus nested sub-delegations), latest first:
+ * the app draws them as an expandable handoff tree inside the reply that asked.
+ */
+export async function consultationsIn(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  options?: { canViewCost?: boolean },
+): Promise<RunConsultation[]> {
   const rows = await db
     .select({
       id: agentConsultations.id,
@@ -2139,45 +2304,52 @@ export async function consultationsIn(db: Executor, orgId: string, channelId: st
     .where(and(eq(agentConsultations.orgId, orgId), eq(agentRuns.orgId, orgId), eq(agentRuns.channelId, channelId)))
     .orderBy(desc(agentConsultations.createdAt))
     .limit(LIST_LIMIT);
-  // Where the consulted runs of the open ones are: held on a person, on their computer, on what they handed on.
-  const held = rows.flatMap((r) => (r.status === "open" && r.targetRunId ? [r.targetRunId] : []));
-  const targets = held.length
-    ? await db
-        .select({
-          id: agentRuns.id,
-          status: agentRuns.status,
-          waitingMachineId: agentRuns.waitingMachineId,
-          handedOn: handedOnSql,
-          outage: outageParkedSql,
-          since: waitSinceSql(),
-        })
-        .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, held)))
-    : [];
-  const waitOf = new Map(targets.map((t) => [t.id, heldOn(t)]));
-  const progressOf = await progressIn(
-    db,
-    orgId,
-    rows.flatMap((r) =>
-      r.status === "open" && r.targetRunId ? [{ runId: r.targetRunId, dmId: r.dmId, since: r.createdAt }] : [],
-    ),
-  );
-  const hidden = new Set(
-    (
-      await Promise.all(
-        [...new Set(rows.flatMap((r) => (r.targetRunId ? [r.targetRunId] : [])))].map(async (id) =>
-          (await answersAgentsOnly(db, orgId, id)) ? [id] : [],
-        ),
-      )
-    ).flat(),
-  );
-  return rows.map((r) => {
-    const kept = !!r.targetRunId && hidden.has(r.targetRunId);
-    return {
-      ...consultationView(r, waitOf, kept),
-      progress: r.status === "open" && r.targetRunId && !kept ? (progressOf.get(r.targetRunId) ?? null) : null,
-    };
-  });
+  return hydrateConsultations(db, orgId, rows, Boolean(options?.canViewCost));
+}
+
+/**
+ * Agent-to-agent handoffs triggered while working on an issue (directly on runs linked to the issue
+ * or in its task conversation channel), including nested sub-delegations, timing, and token usage.
+ */
+export async function consultationsForIssue(
+  db: Executor,
+  orgId: string,
+  issueId: string,
+  options?: { canViewCost?: boolean },
+): Promise<RunConsultation[]> {
+  const [issue] = await db
+    .select({ channelId: issues.channelId, threadChannelId: issues.threadChannelId })
+    .from(issues)
+    .where(and(eq(issues.orgId, orgId), eq(issues.id, issueId)))
+    .limit(1);
+  if (!issue) return [];
+  const channelIds = [issue.channelId, issue.threadChannelId].filter((id): id is string => Boolean(id));
+  const runFilter =
+    channelIds.length > 0
+      ? or(eq(agentRuns.issueId, issueId), inArray(agentRuns.channelId, channelIds))
+      : eq(agentRuns.issueId, issueId);
+  const rows = await db
+    .select({
+      id: agentConsultations.id,
+      kind: agentConsultations.kind,
+      runId: agentConsultations.askerRunId,
+      agentId: agentConsultations.askerAgentId,
+      consultedAgentId: agentConsultations.targetAgentId,
+      targetRunId: agentConsultations.targetRunId,
+      status: agentConsultations.status,
+      question: agentConsultations.question,
+      answer: agentConsultations.answer,
+      createdAt: agentConsultations.createdAt,
+      answeredAt: agentConsultations.answeredAt,
+      expiresAt: agentConsultations.expiresAt,
+      dmId: agentConsultations.channelId,
+    })
+    .from(agentConsultations)
+    .innerJoin(agentRuns, eq(agentRuns.id, agentConsultations.askerRunId))
+    .where(and(eq(agentConsultations.orgId, orgId), eq(agentRuns.orgId, orgId), runFilter))
+    .orderBy(desc(agentConsultations.createdAt))
+    .limit(LIST_LIMIT);
+  return hydrateConsultations(db, orgId, rows, Boolean(options?.canViewCost));
 }
 
 /**
@@ -2225,6 +2397,12 @@ function consultationView(
   r: ConsultationRow,
   waitOf: Map<string, ReturnType<typeof heldOn>>,
   hidden = false,
+  extra?: {
+    parentConsultationId?: string | null;
+    depth?: number;
+    durationMs?: number | null;
+    usage?: RunConsultationUsage | null;
+  },
 ): RunConsultation {
   const status = r.status as RunConsultation["status"];
   const open = status === "open";
@@ -2233,6 +2411,8 @@ function consultationView(
     id: r.id,
     kind: r.kind,
     runId: r.runId,
+    parentConsultationId: extra?.parentConsultationId ?? null,
+    depth: extra?.depth ?? 0,
     agentId: r.agentId,
     consultedAgentId: r.consultedAgentId,
     consultedRunId: r.targetRunId,
@@ -2246,6 +2426,8 @@ function consultationView(
         ? null
         : cutText(answerForPeople(r.answer), NOTICE_ANSWER_MAX) || null,
     progress: null,
+    durationMs: extra?.durationMs ?? null,
+    usage: extra?.usage ?? null,
     createdAt: r.createdAt,
     answeredAt: r.answeredAt,
     expiresAt: r.expiresAt,
@@ -2274,12 +2456,14 @@ export async function consultationConversation(
   channelId: string,
   consultationId: string,
   viewerId?: string,
+  options?: { canViewCost?: boolean },
 ): Promise<ConsultationConversation | null> {
   const [row] = await db
     .select({
       id: agentConsultations.id,
       kind: agentConsultations.kind,
       runId: agentConsultations.askerRunId,
+      askerChannelId: agentRuns.channelId,
       agentId: agentConsultations.askerAgentId,
       consultedAgentId: agentConsultations.targetAgentId,
       targetRunId: agentConsultations.targetRunId,
@@ -2295,36 +2479,95 @@ export async function consultationConversation(
     .from(agentConsultations)
     .innerJoin(agentRuns, eq(agentRuns.id, agentConsultations.askerRunId))
     .where(
-      and(
-        eq(agentConsultations.orgId, orgId),
-        eq(agentConsultations.id, consultationId),
-        eq(agentRuns.orgId, orgId),
-        eq(agentRuns.channelId, channelId),
-      ),
+      and(eq(agentConsultations.orgId, orgId), eq(agentConsultations.id, consultationId), eq(agentRuns.orgId, orgId)),
     );
   if (!row) return null;
-  const target = row.targetRunId;
-  const [run] = target
-    ? await db
+  // Direct consultations belong to `channelId`. Nested sub-delegations (`A → B → C`) also belong when their
+  // ancestor chain traces back to `channelId`.
+  let parentConsultationId: string | null = null;
+  let depth = 0;
+  if (row.askerChannelId !== channelId) {
+    let curRun = row.runId;
+    let reached = false;
+    for (let step = 0; step < MAX_CONSULTATION_CHAIN; step++) {
+      const [parent] = await db
         .select({
-          status: agentRuns.status,
-          waitingMachineId: agentRuns.waitingMachineId,
-          handedOn: handedOnSql,
-          outage: outageParkedSql,
-          since: waitSinceSql(),
-          createdAt: agentRuns.createdAt,
+          id: agentConsultations.id,
+          askerRunId: agentConsultations.askerRunId,
+          askerChannelId: agentRuns.channelId,
         })
-        .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, target)))
-    : [];
+        .from(agentConsultations)
+        .innerJoin(agentRuns, eq(agentRuns.id, agentConsultations.askerRunId))
+        .where(
+          and(
+            eq(agentConsultations.orgId, orgId),
+            eq(agentConsultations.targetRunId, curRun),
+            eq(agentRuns.orgId, orgId),
+          ),
+        )
+        .orderBy(desc(agentConsultations.createdAt))
+        .limit(1);
+      if (!parent) break;
+      if (step === 0) parentConsultationId = parent.id;
+      depth = step + 1;
+      if (parent.askerChannelId === channelId) {
+        reached = true;
+        break;
+      }
+      curRun = parent.askerRunId;
+    }
+    if (!reached) return null;
+  }
+  const target = row.targetRunId;
+  const [[run], usageMap] = await Promise.all([
+    target
+      ? db
+          .select({
+            status: agentRuns.status,
+            waitingMachineId: agentRuns.waitingMachineId,
+            handedOn: handedOnSql,
+            outage: outageParkedSql,
+            since: waitSinceSql(),
+            createdAt: agentRuns.createdAt,
+            startedAt: agentRuns.startedAt,
+            finishedAt: agentRuns.finishedAt,
+          })
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, target)))
+      : Promise.resolve([]),
+    target
+      ? usageForRuns(db, orgId, [target], Boolean(options?.canViewCost)).catch(() => new Map())
+      : Promise.resolve(new Map()),
+  ]);
+  const showCost = Boolean(options?.canViewCost);
+  const rawUsage = target ? usageMap.get(target) : undefined;
+  const usage: RunConsultationUsage | null =
+    rawUsage && (rawUsage.tokens > 0 || rawUsage.calls > 0)
+      ? {
+          tokens: rawUsage.tokens,
+          inputTokens: rawUsage.inputTokens,
+          outputTokens: rawUsage.outputTokens,
+          calls: rawUsage.calls,
+          costUsd: showCost ? rawUsage.costUsd : null,
+        }
+      : null;
+  const durationMs =
+    run?.startedAt && run?.finishedAt
+      ? Math.max(0, run.finishedAt.getTime() - run.startedAt.getTime())
+      : row.answeredAt
+        ? Math.max(0, row.answeredAt.getTime() - row.createdAt.getTime())
+        : null;
   // Still out: what the consulted run waits on now, as the list says it.
   const waitOf = new Map<string, ReturnType<typeof heldOn>>();
   if (target && run && row.status === "open") waitOf.set(target, heldOn(run));
   // It answers the agent that asked, never the people here: they see where it stands, not its words.
   if (target && (await answersAgentsOnly(db, orgId, target))) {
-    return { consultation: consultationView(row, waitOf, true), messages: [] };
+    return {
+      consultation: consultationView(row, waitOf, true, { parentConsultationId, depth, durationMs, usage }),
+      messages: [],
+    };
   }
-  const consultation = consultationView(row, waitOf);
+  const consultation = consultationView(row, waitOf, false, { parentConsultationId, depth, durationMs, usage });
   // Its words in the DM belong to this conversation only while every question the run answers was asked here.
   const ownRun =
     target && run && !(await answersElsewhere(db, orgId, row, target, run.createdAt, channelId)) ? target : null;
@@ -2442,6 +2685,33 @@ async function answersElsewhere(
  * that question or hand-off as waiting, or working again. Callers keep it to runs in an agents' DM (only those
  * answer them).
  */
+/**
+ * Publishes a consultation lifecycle event to the asking run's channel AND, for nested hops inside an agents' DM
+ * (`A → B → C`), mirrors the event to the root conversation (`consultationOrigin`) so users follow the entire
+ * execution tree in real time without opening private agent DMs.
+ */
+async function publishConsultEvent(
+  db: Executor,
+  pubsub: PubSub | undefined,
+  orgId: string,
+  askerRunId: string,
+  event:
+    | Extract<Parameters<typeof publishChannelEvent>[1], { type: "agent.consulting" }>
+    | Extract<Parameters<typeof publishChannelEvent>[1], { type: "agent.consulted" }>
+    | Extract<Parameters<typeof publishChannelEvent>[1], { type: "agent.consultation" }>,
+) {
+  if (!pubsub) return;
+  await publishChannelEvent(pubsub, event).catch(() => {});
+  const origin = await consultationOrigin(db, orgId, askerRunId).catch(() => null);
+  if (origin && origin.channelId !== event.channelId) {
+    await publishChannelEvent(pubsub, {
+      ...event,
+      channelId: origin.channelId,
+      threadId: origin.threadId,
+    }).catch(() => {});
+  }
+}
+
 export async function announceConsultationChange(
   deps: { db: Database; pubsub?: PubSub },
   run: { id: string; orgId: string },
@@ -2466,13 +2736,13 @@ export async function announceConsultationChange(
       ),
     );
   for (const r of rows) {
-    await publishChannelEvent(deps.pubsub, {
+    await publishConsultEvent(deps.db, deps.pubsub, run.orgId, r.runId, {
       type: "agent.consultation",
       channelId: r.channelId,
       threadId: replyThreadOf(r),
       runId: r.runId,
       consultationId: r.id,
-    }).catch(() => {});
+    });
   }
 }
 

@@ -1,0 +1,238 @@
+/*
+ * Visual execution tree for agent-to-agent handoffs (nested and parallel delegations,
+ * timing, token usage, purpose, and returned results) across conversations, dialogs, and tasks.
+ */
+
+.consult-pair__tree-btn {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
+  margin-left: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.14s var(--out),
+    border-color 0.14s var(--out),
+    background 0.14s var(--out);
+}
+.consult-pair__tree-btn:hover {
+  color: var(--ink);
+  border-color: var(--border-strong, var(--border));
+  background: var(--hover, var(--surface));
+}
+.consult-pair__tree-btn[aria-expanded="true"] {
+  color: var(--ink);
+  border-color: var(--accent, var(--border));
+}
+
+.consult-pair__tree-wrap {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+}
+
+.ctree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.ctree--compact {
+  padding: 8px 10px;
+  gap: 6px;
+}
+.ctree__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ctree__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ctree__totals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ctree__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ctree__children {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0 12px;
+  padding: 0 0 0 14px;
+  list-style: none;
+  border-left: 1.5px solid var(--border);
+}
+
+.ctree__node {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.ctree__node--active {
+  border-color: var(--accent, var(--border));
+}
+.ctree__node--selected {
+  border-color: var(--ink);
+}
+
+.ctree__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.ctree__agents {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ctree__agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ctree__arrow {
+  color: var(--muted);
+  flex: none;
+}
+
+.ctree__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ctree__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--sunken, var(--surface));
+  color: var(--ink2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ctree__pill--live {
+  color: var(--accent, var(--ink));
+}
+.ctree__pill--wait {
+  color: var(--warn, var(--ink));
+}
+.ctree__pill--bad {
+  color: var(--danger, var(--ink));
+}
+.ctree__pill--done {
+  color: var(--ok, var(--ink2));
+}
+.ctree__stat {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ctree__block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.ctree__label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.ctree__excerpt {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.ctree__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+.ctree__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ctree__btn:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ctree-live {
+  margin: 6px 16px;
+}
+.ctree-issue {
+  margin: 12px 0;
+}

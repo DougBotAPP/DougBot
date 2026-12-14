@@ -9,15 +9,21 @@ import {
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import {
   asExchanges,
+  buildConsultationTree,
+  type ConsultationTreeNode,
   type ConsultLineState,
   type ConsultPairItem,
   consultLineKey,
+  consultLineState,
   consultPair,
   firstOfRun,
+  formatDurationMs,
+  formatTokenCount,
   groupsByRun,
   openableConsultation,
   pairItemOf,
   type RelayedAnswer,
+  subtreeConsultations,
 } from "@dougbot/client/lib/consult-group";
 import { consultSubject, consultTimeText, previewOf, withoutRelayLine } from "@dougbot/client/lib/consultations";
 import { joinNames, namesText } from "@dougbot/client/lib/format";
@@ -26,7 +32,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { consultationHref } from "../links/logic";
@@ -143,15 +149,24 @@ export function ConsultPairRow({
   gap?: number;
 }) {
   const { t, i18n } = useTranslation();
+  const orgId = useOrgId();
   const look = useRowLook();
   const inset = rowBodyInset(look);
   const cardTop = useCardTop();
   const dir = useDirectory();
   const c = useColors();
-  // As the web's line (`.consult-pair`, its container under 420): on a phone's width the subject would be a letter and
-  // its "…", so the pill keeps the names, the word and the time.
-  const roomy = useWindowDimensions().width >= SUBJECT_ROOM;
-  const live = items.some((x) => x.status === "open");
+  const [expanded, setExpanded] = useState(false);
+  const allList = useConsultations(orgId, channelId, Boolean(channelId));
+  const subtree = useMemo(() => {
+    const raw = items.filter((x): x is RunConsultation => "createdAt" in x && Boolean(openableConsultation(x.id)));
+    if (raw.length === 0) return [];
+    const all = allList.data ?? [];
+    return all.length > 0 ? subtreeConsultations(raw, all) : raw;
+  }, [items, allList.data]);
+  const treeNodes = useMemo(() => buildConsultationTree(subtree), [subtree]);
+  const nestedCount = Math.max(0, subtree.length - items.length);
+  const totalTokens = useMemo(() => treeNodes.reduce((sum, n) => sum + n.totalTokens, 0), [treeNodes]);
+  const live = items.some((x) => x.status === "open") || treeNodes.some((n) => n.anyOpen);
   const now = useTick(live);
   // The hand-off's run waits on me (from local ask cards or agent presence, ADR 0084 / 0095 addendum): the pill
   // says so in amber and tapping jumps straight to the card here when present, as the web's row does.
@@ -172,15 +187,12 @@ export function ConsultPairRow({
   const from = nameOf(askerId);
   const names = pair.faces.map((f) => nameOf(f.agentId));
   const to = names.length === 1 ? (names[0] ?? "") : namesText(t, names, 1);
-  // What the question a tap opens is about, between the names and how it went, where there is room for it.
+  // Always display the purpose/subject on phones (never drop it on screens narrower than 420 px).
   const opened = items.find((x) => x.id === pair.opens) ?? items[0];
-  const subject = roomy ? consultSubject(opened?.question) : null;
-  // The whole question, which the pill leaves out: for screen readers here, on the screen a tap opens.
+  const subject = consultSubject(opened?.question);
   const question = withoutRelayLine(opened?.question ?? "").trim();
-  // An old reply's question with no id of its own has no conversation to open.
   const opens = openableConsultation(pair.opens);
-  // A pill of several opens on all of them: the screen offers each agent's exchange.
-  const ids = items.map((x) => x.id);
+  const ids = (subtree.length > 0 ? subtree : items).map((x) => x.id);
   const how = [
     pair.word ? t(pair.word.key, pair.word.values) : null,
     pair.seconds !== null ? consultTimeText(t, i18n.language, live, pair.seconds) : null,
@@ -195,6 +207,7 @@ export function ConsultPairRow({
   ]
     .filter(Boolean)
     .join(", ");
+  const canExpand = treeNodes.length > 0;
   return (
     <View
       style={[
@@ -209,13 +222,17 @@ export function ConsultPairRow({
       <Pressable
         onPress={() => {
           if (localAsk && jumpToMessage?.(localAsk.ask.messageId)) return;
+          if (canExpand) {
+            setExpanded((v) => !v);
+            return;
+          }
           if (opens) router.push(consultationHref(opens, channelId, ids));
         }}
-        disabled={!localAsk && !opens}
+        disabled={!localAsk && !canExpand && !opens}
         accessibilityRole="button"
+        accessibilityState={canExpand ? { expanded } : undefined}
         accessibilityLabel={label}
         accessibilityHint={question || undefined}
-        // A 30-point pill: 7 above and below gives it the 44-point target.
         hitSlop={{ top: 7, bottom: 7 }}
         style={({ pressed }) => [
           styles.pill,
@@ -226,60 +243,310 @@ export function ConsultPairRow({
           pressed && styles.pressed,
         ]}
       >
-        <AgentFace agentId={askerId} size={FACE} live={false} />
-        <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.from}>
-          {from}
-        </Text>
-        {pair.tone === "you" ? (
-          <View style={styles.mark}>
-            <WaitMark size={8} />
-          </View>
-        ) : (
-          // In a view that keeps its size: the names give way, never the arrows.
-          <View style={styles.keep}>
-            <Icon name="swap" size={13} color={pair.tone === "live" ? c.agent : c.muted} />
-          </View>
-        )}
-        <View style={styles.faces}>
-          {pair.faces.slice(0, 3).map((f, i) => (
-            <View
-              key={f.agentId}
-              style={[i > 0 && [styles.stacked, { borderColor: c.bubbleTheirs }], f.off && styles.off]}
-            >
-              <AgentFace
-                agentId={f.agentId}
-                size={FACE}
-                live={false}
-                mode={pair.tone === "live" && !f.off ? "think" : "idle"}
-              />
+        <View style={styles.pillTop}>
+          <AgentFace agentId={askerId} size={FACE} live={false} />
+          <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.from}>
+            {from}
+          </Text>
+          {pair.tone === "you" ? (
+            <View style={styles.mark}>
+              <WaitMark size={8} />
             </View>
-          ))}
+          ) : (
+            <View style={styles.keep}>
+              <Icon name="swap" size={13} color={pair.tone === "live" ? c.agent : c.muted} />
+            </View>
+          )}
+          <View style={styles.faces}>
+            {pair.faces.slice(0, 3).map((f, i) => (
+              <View
+                key={f.agentId}
+                style={[i > 0 && [styles.stacked, { borderColor: c.bubbleTheirs }], f.off && styles.off]}
+              >
+                <AgentFace
+                  agentId={f.agentId}
+                  size={FACE}
+                  live={false}
+                  mode={pair.tone === "live" && !f.off ? "think" : "idle"}
+                />
+              </View>
+            ))}
+          </View>
+          <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.name}>
+            {to}
+          </Text>
+          {pair.word || pair.seconds !== null ? (
+            <Text variant="footnote" tone="muted" style={styles.keep}>
+              ·
+            </Text>
+          ) : null}
+          {pair.word ? (
+            <Text variant="footnote" numberOfLines={1} style={[styles.word, { color: tone }]}>
+              {t(pair.word.key, pair.word.values)}
+            </Text>
+          ) : null}
+          {pair.seconds !== null ? (
+            <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.time}>
+              {consultTimeText(t, i18n.language, live, pair.seconds)}
+            </Text>
+          ) : null}
+          {canExpand ? (
+            <View style={[styles.keep, expanded && { transform: [{ rotate: "180deg" }] }]}>
+              <Icon name="chev" size={13} color={c.muted} />
+            </View>
+          ) : null}
         </View>
-        <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.name}>
-          {to}
-        </Text>
-        {/* The subject carries its own ·: when it has no room left, the dot goes with it. */}
-        {subject ? (
-          <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.subject}>
-            {`· ${subject}`}
-          </Text>
-        ) : null}
-        {pair.word || pair.seconds !== null ? (
-          <Text variant="footnote" tone="muted" style={styles.keep}>
-            ·
-          </Text>
-        ) : null}
-        {pair.word ? (
-          <Text variant="footnote" numberOfLines={1} style={[styles.word, { color: tone }]}>
-            {t(pair.word.key, pair.word.values)}
-          </Text>
-        ) : null}
-        {pair.seconds !== null ? (
-          <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.time}>
-            {consultTimeText(t, i18n.language, live, pair.seconds)}
-          </Text>
+        {subject || nestedCount > 0 || totalTokens > 0 ? (
+          <View style={styles.pillMeta}>
+            {subject ? (
+              <Text variant="caption" tone="muted" numberOfLines={2} style={styles.subjectLine}>
+                {subject}
+              </Text>
+            ) : null}
+            {nestedCount > 0 ? (
+              <Text variant="caption" tone="ink2" style={styles.metaChip}>
+                {t("chat.consultTree.nestedCount", { count: nestedCount })}
+              </Text>
+            ) : null}
+            {totalTokens > 0 ? (
+              <Text variant="caption" tone="muted" style={styles.time}>
+                {t("chat.consultTree.tokens", { count: formatTokenCount(totalTokens) })}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </Pressable>
+      {expanded && canExpand ? (
+        <View style={styles.treeWrap}>
+          <MobileConsultTree
+            items={subtree}
+            channelId={channelId}
+            onOpen={(id) => router.push(consultationHref(id, channelId, ids))}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Expandable visual execution tree for agent-to-agent handoffs on Android/iOS:
+ * supports parallel siblings and nested sub-delegations (`A → B → C`), showing
+ * initiating → receiving agents, status, duration, token count, purpose, and returned result.
+ */
+export function MobileConsultTree({
+  items,
+  channelId,
+  selectedId,
+  onSelect,
+  onOpen,
+}: {
+  items: readonly RunConsultation[];
+  channelId?: string | null;
+  selectedId?: string | null;
+  onSelect?: (consultationId: string) => void;
+  onOpen?: (consultationId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const nodes = useMemo(() => buildConsultationTree(items), [items]);
+  const anyOpen = nodes.some((n) => n.anyOpen);
+  const now = useTick(anyOpen);
+  if (nodes.length === 0) return null;
+  const totalCount = nodes.reduce((sum, n) => sum + n.totalCount, 0);
+  const totalTokens = nodes.reduce((sum, n) => sum + n.totalTokens, 0);
+  return (
+    <View style={[styles.treeBox, { backgroundColor: c.raised, borderColor: c.line }]}>
+      <View style={styles.treeHead}>
+        <Text variant="caption" tone="ink" style={styles.treeTitle}>
+          {t("chat.consultTree.title")}
+        </Text>
+        <Text variant="caption" tone="muted" style={styles.time}>
+          {[
+            t("chat.consultTree.handoffs", { count: totalCount }),
+            totalTokens > 0 ? t("chat.consultTree.tokens", { count: formatTokenCount(totalTokens) }) : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      </View>
+      {nodes.map((node) => (
+        <MobileTreeBranch
+          key={node.item.id}
+          node={node}
+          now={now}
+          depth={0}
+          channelId={channelId}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onOpen={onOpen}
+        />
+      ))}
+    </View>
+  );
+}
+
+function MobileTreeBranch({
+  node,
+  now,
+  depth,
+  channelId,
+  selectedId,
+  onSelect,
+  onOpen,
+}: {
+  node: ConsultationTreeNode;
+  now: number;
+  depth: number;
+  channelId?: string | null;
+  selectedId?: string | null;
+  onSelect?: (consultationId: string) => void;
+  onOpen?: (consultationId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const dir = useDirectory();
+  const [showFull, setShowFull] = useState(node.item.status === "open");
+  const item = node.item;
+  const fromName = dir.agentById.get(item.agentId)?.name ?? t("mobile.chat.someone");
+  const toName = dir.agentById.get(item.consultedAgentId)?.name ?? t("mobile.chat.someone");
+  const state = consultLineState(item, now);
+  const statusLabel =
+    state === "answered"
+      ? t("chat.consultTree.statusDone")
+      : state === "failed"
+        ? t("chat.consultTree.statusFailed")
+        : state === "expired"
+          ? t("chat.consultTree.statusExpired")
+          : state === "working"
+            ? t("chat.consultTree.statusRunning")
+            : t("chat.consultTree.statusWaiting");
+  const statusColor =
+    state === "answered"
+      ? c.ok
+      : state === "failed" || state === "expired"
+        ? c.warn
+        : state === "working"
+          ? c.agent
+          : c.amberInk;
+  const durationMs =
+    item.durationMs ??
+    (item.status === "open"
+      ? Math.max(0, now - Date.parse(item.createdAt))
+      : item.answeredAt
+        ? Math.max(0, Date.parse(item.answeredAt) - Date.parse(item.createdAt))
+        : null);
+  const purpose = withoutRelayLine(item.question).trim();
+  const result = item.answer?.trim() || null;
+  const progress = item.status === "open" ? item.progress : null;
+  const selected = selectedId === item.id;
+  const openAction = onSelect ?? onOpen;
+  return (
+    <View style={[depth > 0 ? [styles.treeChild, { borderLeftColor: c.line }] : undefined]}>
+      <View
+        style={[
+          styles.treeNode,
+          {
+            backgroundColor: c.bg,
+            borderColor: selected ? c.ink : item.status === "open" ? c.agent : c.line,
+          },
+        ]}
+      >
+        <View style={styles.treeNodeTop}>
+          <View style={styles.treeAgents}>
+            <AgentFace agentId={item.agentId} size={16} live={false} />
+            <Text variant="footnote" tone="ink" numberOfLines={1} style={styles.from}>
+              {fromName}
+            </Text>
+            <Icon name="right" size={11} color={c.muted} />
+            <AgentFace agentId={item.consultedAgentId} size={16} live={false} />
+            <Text variant="footnote" tone="ink" numberOfLines={1} style={styles.from}>
+              {toName}
+            </Text>
+          </View>
+          <View style={styles.treeStats}>
+            <Text variant="caption" style={[styles.treeStatus, { color: statusColor }]}>
+              {statusLabel}
+            </Text>
+            {durationMs !== null ? (
+              <Text variant="caption" tone="muted" style={styles.time}>
+                {formatDurationMs(durationMs)}
+              </Text>
+            ) : null}
+            {item.usage && item.usage.tokens > 0 ? (
+              <Text variant="caption" tone="muted" style={styles.time}>
+                {t("chat.consultTree.tokens", { count: formatTokenCount(item.usage.tokens) })}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        {purpose ? (
+          <View style={styles.treeSection}>
+            <Text variant="caption" tone="faint" style={styles.treeLabel}>
+              {t("chat.consultTree.purpose")}
+            </Text>
+            <Text variant="footnote" tone="ink2" numberOfLines={showFull ? undefined : 3}>
+              {purpose}
+            </Text>
+          </View>
+        ) : null}
+        {result ? (
+          <View style={styles.treeSection}>
+            <Text variant="caption" tone="faint" style={styles.treeLabel}>
+              {t("chat.consultTree.result")}
+            </Text>
+            <Text variant="footnote" tone="ink2" numberOfLines={showFull ? undefined : 3}>
+              {result}
+            </Text>
+          </View>
+        ) : null}
+        {!result && progress ? (
+          <View style={styles.treeSection}>
+            <Text variant="caption" tone="faint" style={styles.treeLabel}>
+              {t("chat.consultTree.progress", { count: progress.posts })}
+            </Text>
+            <Text variant="footnote" tone="muted" numberOfLines={2}>
+              {progress.latest}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.treeActions}>
+          {purpose.length > 120 || (result && result.length > 120) ? (
+            <Pressable
+              onPress={() => setShowFull((v) => !v)}
+              accessibilityRole="button"
+              style={({ pressed }) => [pressed && styles.pressed]}
+            >
+              <Text variant="caption" tone="ink2" style={styles.treeLink}>
+                {showFull ? t("decisionsPage.act.fold") : t("decisionsPage.act.details")}
+              </Text>
+            </Pressable>
+          ) : null}
+          {openAction && !selected && channelId && openableConsultation(item.id) ? (
+            <Pressable
+              onPress={() => openAction(item.id)}
+              accessibilityRole="button"
+              style={({ pressed }) => [pressed && styles.pressed]}
+            >
+              <Text variant="caption" style={[styles.treeLink, { color: c.agent }]}>
+                {t("chat.consultTree.openConversation")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      {node.children.map((child) => (
+        <MobileTreeBranch
+          key={child.item.id}
+          node={child}
+          now={now}
+          depth={depth + 1}
+          channelId={channelId}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onOpen={onOpen}
+        />
+      ))}
     </View>
   );
 }
@@ -315,46 +582,76 @@ export function RelayQuote({ relay, channelId }: { relay: RelayedAnswer<Message>
   );
 }
 
-/** The width from which the question's subject shows between the names and how it went (the web's 420). */
-const SUBJECT_ROOM = 420;
 /** The pair's faces. */
 const FACE = 18;
 
 const styles = StyleSheet.create({
-  // A round pill as wide as what it says, on the bubble's left edge: 6 above and below, 10 at its ends, a hairline
-  // rim (a border, never a shadow: one on every row is an offscreen layer per frame on iOS).
   pill: {
     alignSelf: "flex-start",
     maxWidth: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    columnGap: 6,
-    minHeight: 30,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 999,
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
-    // Nothing spills past the rim on a narrow phone: what gives way is cut inside it, the time always whole.
     minWidth: 0,
     overflow: "hidden",
   },
+  pillTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 6,
+    minWidth: 0,
+  },
+  pillMeta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 8,
+    rowGap: 2,
+  },
+  subjectLine: { flexShrink: 1 },
+  metaChip: { fontWeight: "600" },
+  treeWrap: { marginTop: 6 },
+  treeBox: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 10,
+    gap: 8,
+  },
+  treeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  treeTitle: { fontWeight: "600" },
+  treeChild: { marginLeft: 10, paddingLeft: 10, borderLeftWidth: 1.5, marginTop: 6, gap: 6 },
+  treeNode: {
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 9,
+    gap: 6,
+  },
+  treeNodeTop: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  treeAgents: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1, minWidth: 0 },
+  treeStats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  treeStatus: { fontWeight: "600" },
+  treeSection: { gap: 2 },
+  treeLabel: { fontWeight: "600", textTransform: "uppercase" },
+  treeActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2 },
+  treeLink: { fontWeight: "600" },
   pressed: { opacity: 0.7 },
-  // The whole width it is in, so the pill's `maxWidth` holds there (a reach line's column hugs its content).
   room: { alignSelf: "stretch" },
-  // Always one line: the subject gives way first ("…"), then the asker's name and how it went, then the other's; the
-  // time never. The other's share of a shrink is next to nothing while the asker's name has room to give: a short name
-  // ("SONY") stays whole, not cut by a fraction of a point.
   from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },
   name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },
-  subject: { flexShrink: 100000 },
   faces: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   stacked: { marginLeft: -6, borderLeftWidth: 1.5, borderRadius: 6 },
   off: { opacity: 0.45 },
   keep: { flexShrink: 0 },
-  // How it went gives way with the names when even they can't fit ("esperando uma resp…"), so its time stays inside.
   word: { fontWeight: "600", flexShrink: 0.5, minWidth: 0 },
-  // The wait mark in the arrows' 13-point place, so the names don't move.
   mark: { width: 13, height: 13, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   time: { fontVariant: ["tabular-nums"], flexShrink: 0 },
   plate: { alignSelf: "stretch", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, marginBottom: 4 },

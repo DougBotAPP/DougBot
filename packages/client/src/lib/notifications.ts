@@ -32,12 +32,18 @@ const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_question"];
  * approval, someone asking to join (nobody's work waits on it), then what the right hand found to fix.
  */
 const WAITING_ORDER: NotificationKind[] = [
+  "browser_handoff",
   "secret_request",
   "agent_question",
   "approval",
   "join_request",
   "team_watch",
 ];
+const APPROVAL_WAIT_RANK = WAITING_ORDER.indexOf("approval");
+const waitingRank = (kind: NotificationKind) => {
+  const i = WAITING_ORDER.indexOf(kind);
+  return i === -1 ? APPROVAL_WAIT_RANK : i;
+};
 
 export const isSnoozed = (n: Pick<AppNotification, "snoozedUntil">, now = Date.now()) =>
   !!n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now;
@@ -99,11 +105,9 @@ export function compareNotifications(a: AppNotification, b: AppNotification) {
 /** "Concluídas": the latest marked done first. */
 const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
 
-/** The waiting section's order (question, approval), the newest first within a kind. */
+/** The waiting section's order (expiring requests first, unlisted kinds with approvals), newest first within a rank. */
 export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
 }
 
 /** How the counts move when one item changes from `before` to `after` (either may be missing). */

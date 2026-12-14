@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Image, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { svgDoBot } from "@/brand/bots";
-import { pushPermission } from "@/lib/push";
+import { pushPermission, pushSupported } from "@/lib/push";
+import { pushRefusal } from "@/lib/push-support";
 import { usePush } from "@/providers/push";
 import { Button, SheetScreen, Text, useToast } from "@/ui";
 import { AppIconPicture } from "../me/AppIconPage";
@@ -43,12 +44,14 @@ export function PushAskSheet({ onClose }: { onClose: () => void }) {
     if (asking) return;
     setAsking(true);
     const ok = await ask().catch(() => false);
-    // Allowed but not registered (the server didn't take this phone): say so; a "no" to the system says nothing.
-    const allowed = ok || (await pushPermission()) === "granted";
+    const [perm, canPush] = ok ? ["granted" as const, true] : await Promise.all([pushPermission(), pushSupported()]);
+    const refusal = ok ? null : pushRefusal(canPush, perm);
     onClose();
     if (ok) toast({ title: t("mobile.push.ask.done"), icon: "bell" });
-    // Its way out right there: asking again registers this phone again.
-    else if (allowed)
+    else if (refusal === "unsupported")
+      toast({ title: t("mobile.me.pushNone"), subtitle: t("mobile.me.pushNoneHow"), icon: "x" });
+    // Allowed but not registered (the server didn't take this phone): say so; a "no" to the system says nothing.
+    else if (refusal === "failed")
       toast({
         title: t("mobile.push.ask.failed"),
         icon: "x",

@@ -2445,6 +2445,8 @@ export interface ApiClient {
     /** Who sees it (ADR 0151): anyone who can edit it changes it. */
     setAudience(orgId: string, id: string, audience: AudienceChoice): Promise<Issue>;
     activity(orgId: string, id: string): Promise<IssueActivity[]>;
+    /** Agent-to-agent handoffs executed for this task, including nested delegations, timing and tokens. */
+    consultations?(orgId: string, id: string): Promise<RunConsultation[]>;
     comment(orgId: string, id: string, text: string, attachmentIds?: string[]): Promise<IssueActivity>;
     /** "Pedir à Ada para implementar": assigns the agent and starts its work in the task's conversation. */
     askAgent(orgId: string, id: string, agentId: string): Promise<Issue>;

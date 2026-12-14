@@ -79,6 +79,58 @@ export const inDecisionFilter = (
   approval?: Pick<Approval, "tool" | "scope">,
 ) => filter === "all" || decisionKindOf(n, approval) === filter;
 
+/** A waiting `agent_question` without a `questionId` is a document signature or conversation card, not a quick reply. */
+export const isConversationOnlyQuestion = (n: Pick<AppNotification, "kind" | "source">) =>
+  n.kind === "agent_question" && !n.source.questionId;
+
+export type DecisionNeed =
+  | "approve"
+  | "spend"
+  | "portal"
+  | "answer"
+  | "sign"
+  | "connect"
+  | "secret"
+  | "browser"
+  | "change"
+  | "limit"
+  | "join"
+  | "publish"
+  | "review";
+
+/** What action a waiting decision requires, in one clear label key (`decisionsPage.need.<need>`). */
+export function decisionNeedOf(
+  n: Pick<AppNotification, "kind" | "source" | "latest">,
+  approval?: Pick<Approval, "tool" | "scope">,
+): DecisionNeed {
+  if (n.kind === "approval") {
+    if (approval) {
+      const asks = approvalAsks(approval);
+      if (asks === "spend") return "spend";
+      if (asks === "portal") return "portal";
+    }
+    return "approve";
+  }
+  if (n.kind === "agent_question") return n.source.questionId ? "answer" : "sign";
+  if (n.kind === "secret_request") return "secret";
+  if (n.kind === "browser_handoff" || n.kind === "browser_profile_request") return "browser";
+  if (n.kind === "change_request") return "change";
+  if (n.kind === "join_request") return "join";
+  if (n.kind === "dashboard_proposal") return "publish";
+  if (n.kind === "usage_limit" || n.kind === "usage_cap" || n.kind === "composio_limit" || n.kind === "wallet_credits")
+    return "limit";
+  if (n.kind === "admin_ask") return ASK_CONNECT.has(n.latest.reason ?? "") ? "connect" : "approve";
+  if (decisionKindOf(n, approval) === "connect") return "connect";
+  if (decisionKindOf(n, approval) === "spend") return "limit";
+  return "review";
+}
+
+/** Formats a "Request changes" note sent with a refusal so the agent knows what to adjust before trying again. */
+export function formatChangeRequestReason(prefix: string, note: string): string {
+  const clean = note.trim();
+  return clean ? `${prefix}: ${clean}` : prefix;
+}
+
 /** Lower case without accents: "Decisão" is found by "decisao". */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

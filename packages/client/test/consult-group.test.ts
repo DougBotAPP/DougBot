@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type { RunConsultation } from "../src/api/types";
 import {
   asExchanges,
+  buildConsultationTree,
   consultAskedKey,
   consultBlocksNearEnd,
   consultChoiceKey,
@@ -21,11 +22,14 @@ import {
   exchangeIds,
   firstOfRun,
   foldsNotice,
+  formatDurationMs,
+  formatTokenCount,
   groupsByRun,
   pairItemOf,
   type RelayRow,
   relayedAnswers,
   shownConsultations,
+  subtreeConsultations,
 } from "../src/lib/consult-group";
 import { consultTimeText } from "../src/lib/consultations";
 
@@ -555,5 +559,66 @@ describe("a consulted agent's words its asker passes on (relayedAnswers)", () =>
       relays: [["t", "a2", "q1"]],
       standIns: [],
     });
+  });
+});
+
+describe("buildConsultationTree (nested & parallel delegations, timing and tokens)", () => {
+  test("builds nested and parallel branches, aggregates tokens and open state, and filters subtrees", () => {
+    const aToB = q({
+      id: "c1",
+      runId: "r-root",
+      agentId: "ada",
+      consultedAgentId: "atlas",
+      consultedRunId: "r-atlas",
+      status: "answered",
+      answer: "Atlas done",
+      durationMs: 12_400,
+      usage: { tokens: 1200, inputTokens: 800, outputTokens: 400, calls: 2, costUsd: 0.01 },
+      createdAt: iso(0),
+      answeredAt: iso(12),
+    });
+    const bToC = q({
+      id: "c2",
+      runId: "r-atlas",
+      parentConsultationId: "c1",
+      depth: 1,
+      agentId: "atlas",
+      consultedAgentId: "iris",
+      consultedRunId: "r-iris",
+      status: "answered",
+      answer: "Iris metrics",
+      durationMs: 4_200,
+      usage: { tokens: 650, inputTokens: 450, outputTokens: 200, calls: 1, costUsd: 0.004 },
+      createdAt: iso(2),
+      answeredAt: iso(6),
+    });
+    const aToD = q({
+      id: "c3",
+      runId: "r-root",
+      agentId: "ada",
+      consultedAgentId: "nova",
+      consultedRunId: "r-nova",
+      status: "open",
+      answer: null,
+      createdAt: iso(1),
+    });
+    const tree = buildConsultationTree([bToC, aToD, aToB]);
+    expect(tree).toHaveLength(2);
+    expect(tree[0]?.item.id).toBe("c1");
+    expect(tree[0]?.children.map((n) => n.item.id)).toEqual(["c2"]);
+    expect(tree[0]?.totalCount).toBe(2);
+    expect(tree[0]?.totalTokens).toBe(1850);
+    expect(tree[0]?.anyOpen).toBe(false);
+    expect(tree[1]?.item.id).toBe("c3");
+    expect(tree[1]?.anyOpen).toBe(true);
+    // `asExchanges` keeps nested hops out of top-level rows while `subtreeConsultations` recovers them.
+    expect(asExchanges([aToB, bToC, aToD]).map((x) => x.id)).toEqual(["c1", "c3"]);
+    expect(subtreeConsultations([aToB], [aToB, bToC, aToD]).map((x) => x.id)).toEqual(["c1", "c2"]);
+    expect(formatTokenCount(850)).toBe("850");
+    expect(formatTokenCount(4200)).toBe("4.2k");
+    expect(formatTokenCount(1_500_000)).toBe("1.5M");
+    expect(formatDurationMs(420)).toBe("420 ms");
+    expect(formatDurationMs(12_400)).toBe("12 s");
+    expect(formatDurationMs(135_000)).toBe("2 min 15 s");
   });
 });

@@ -372,6 +372,7 @@ import {
   ConsultGroupsProvider,
   ConsultHelpingTag,
   ConsultPairRow,
+  LiveConsultTree,
   RelayQuote,
   useConsultGroups,
   useReplyConsults,
@@ -6226,6 +6227,7 @@ function ActivityBar({
                 const task = longWork && longWork.agentId === agentId ? longWork : null;
                 return (
                   <>
+                    <LiveConsultTree />
                     <CalmTyping
                       agentId={agentId}
                       label={task?.title.trim() || t("channel.writing")}
@@ -6725,7 +6727,7 @@ const TimelineRow = memo(function TimelineRow({
   );
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    !calm && m.author.type === "agent" && m.author.id && paired.length > 0 ? (
+    m.author.type === "agent" && m.author.id && paired.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} items={paired} />
     ) : null;
   // Nobody called it: it joined the conversation on its own (`meta.joined`).

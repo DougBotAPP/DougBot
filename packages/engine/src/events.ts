@@ -185,6 +185,8 @@ export type ChannelEvent =
       runId: string;
       agentId: string;
       consultedAgentId: string;
+      consultationId?: string;
+      parentConsultationId?: string | null;
       kind?: "note";
     }
   /**
@@ -198,6 +200,8 @@ export type ChannelEvent =
       runId: string;
       agentId: string;
       consultedAgentId: string;
+      consultationId?: string;
+      parentConsultationId?: string | null;
       status: "answered" | "expired" | "failed";
       kind?: "note";
     }

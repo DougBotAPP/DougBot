@@ -7,7 +7,10 @@ import {
   consultChoices,
   consultLineState,
   consultOriginKey,
+  formatDurationMs,
+  formatTokenCount,
   openableConsultation,
+  subtreeConsultations,
 } from "@dougbot/client/lib/consult-group";
 import { consultSubject } from "@dougbot/client/lib/consultations";
 import { dayLabel, formatTime, joinNames, namesText } from "@dougbot/client/lib/format";
@@ -18,7 +21,7 @@ import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { consultLineLabel } from "@/components/ConsultGroup";
+import { ConsultExecutionTree, consultLineLabel } from "@/components/ConsultGroup";
 import { type ChannelActions, ChannelActionsContext } from "@/components/channel-actions";
 import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { useNow } from "@/components/missions/MissionBits";
@@ -63,11 +66,18 @@ export function ConsultationDialog({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   // The row's questions as the conversation's list has them now: an answer arriving shows on its choice.
-  const listed = useConsultations(org.id, channelId, Boolean(group && group.length > 1));
+  const listed = useConsultations(org.id, channelId, Boolean(channelId));
   const items = useMemo(
     () => (group ?? []).map((g) => listed.data?.find((c) => c.id === g.id) ?? g),
     [group, listed.data],
   );
+  const treeItems = useMemo(() => {
+    const all = listed.data ?? [];
+    if (all.length === 0) return [];
+    const seeds = group && group.length > 0 ? group : [{ id: opened }];
+    const sub = subtreeConsultations(seeds, all);
+    return sub.some((x) => x.parentConsultationId) ? sub : [];
+  }, [group, opened, listed.data]);
   // On the opened agent's own exchange as its asker asked it, so the title and "Falar com" stay on the asker.
   const [pick, setPick] = useState(() =>
     group && group.length > 1
@@ -164,6 +174,18 @@ export function ConsultationDialog({
                   <span>{t("chat.consultPanel.messages", { count: list.length })}</span>
                 </>
               )}
+              {c?.durationMs != null && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatDurationMs(c.durationMs)}</span>
+                </>
+              )}
+              {c?.usage && c.usage.tokens > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("chat.consultTree.tokens", { count: formatTokenCount(c.usage.tokens) })}</span>
+                </>
+              )}
             </span>
           </>
         }
@@ -193,6 +215,9 @@ export function ConsultationDialog({
         width={620}
         className="consult-dialog"
       >
+        {treeItems.length > 1 && (
+          <ConsultExecutionTree items={treeItems} selectedId={consultationId} onSelect={(id) => setPick(id)} compact />
+        )}
         {several && picked && (
           <Segmented
             size="sm"

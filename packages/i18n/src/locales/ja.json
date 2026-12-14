@@ -24585,7 +24585,19 @@
       "connect": "接続",
       "see": "見る",
       "fold": "閉じる",
-      "portal": "ポータルに送る"
+      "portal": "ポータルに送る",
+      "reviewSpend": "支出を確認",
+      "reviewRequests": "リクエストを確認",
+      "reviewChange": "変更を確認",
+      "reviewLimit": "上限を確認",
+      "reviewAction": "操作を確認",
+      "sign": "署名する",
+      "requestChanges": "修正を依頼",
+      "openConversation": "会話を開く",
+      "openTask": "タスク #{{number}} を開く",
+      "openMission": "ミッションを開く",
+      "refuse": "却下",
+      "details": "詳細"
     },
     "changes": {
       "title": "クライアントからの修正依頼",
@@ -24604,7 +24616,40 @@
       "accepted": "受け入れました。",
       "makeRoutine": "ルーティンを作成",
       "routineMade": "ルーティンを作成しました。",
-      "openTip": "提案の全文を見る"
+      "openTip": "提案の全文を見る",
+      "refuse": "却下",
+      "refused": "却下しました。"
+    },
+    "need": {
+      "approve": "承認が必要",
+      "spend": "支出の確認",
+      "portal": "ポータルへ送信",
+      "answer": "返信が必要",
+      "sign": "署名が必要",
+      "connect": "連携が必要",
+      "secret": "シークレットが必要",
+      "browser": "画面操作が必要",
+      "change": "変更の確認",
+      "limit": "上限の確認",
+      "join": "参加の承認",
+      "publish": "ダッシュボード公開",
+      "review": "確認が必要"
+    },
+    "requestChanges": {
+      "title": "再試行前にエージェントに調整してほしい内容は？",
+      "placeholder": "希望する変更内容を入力…",
+      "submit": "修正を送信",
+      "sent": "修正を依頼しました。",
+      "prefix": "修正依頼"
+    },
+    "detail": {
+      "title": "決定事項",
+      "context": "コンテキスト",
+      "requestedBy": "依頼元",
+      "relatedTask": "関連タスク",
+      "conversation": "関連する会話",
+      "actionRequired": "必要な対応",
+      "noDestination": "上の操作からこの決定を完了してください。"
     }
   },
   "calibration": {
@@ -26768,6 +26813,25 @@
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
       "stuck": "行き詰まったため、完了前に停止しました。"
+    },
+    "consultTree": {
+      "title": "引き継ぎチェーン",
+      "handoffs_other": "{{count}}件の引き継ぎ",
+      "expand": "引き継ぎチェーンを表示",
+      "collapse": "引き継ぎチェーンを閉じる",
+      "purpose": "目的",
+      "result": "結果",
+      "progress": "進行中（{{count}}件）",
+      "openConversation": "会話全体を開く",
+      "tokens": "{{count}} トークン",
+      "statusRunning": "実行中",
+      "statusWaiting": "待機中",
+      "statusDone": "完了",
+      "statusFailed": "失敗",
+      "statusExpired": "応答なし",
+      "nestedCount_other": "+{{count}}件の入れ子",
+      "taskTitle": "エージェント間の引き継ぎ",
+      "emptyTask": "このタスクにはエージェント間の引き継ぎがありません。"
     }
   },
   "contextMenu": {

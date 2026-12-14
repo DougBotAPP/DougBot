@@ -1,4 +1,4 @@
-import { type Issue, type IssueActivity, useIssueActivity, useIssueLive } from "@dougbot/client";
+import { type Issue, type IssueActivity, useIssueActivity, useIssueConsultations, useIssueLive } from "@dougbot/client";
 import { whenAt } from "@dougbot/client/lib/format";
 import { issueEventText } from "@dougbot/client/lib/issues";
 import { memo, useMemo } from "react";
@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { Chip, Icon, type IconName, SCREEN_X, SectionHeader, Text, useReducedMotion } from "@/ui";
+import { MobileConsultTree } from "../chat/ConsultGroup";
 import { MessageText } from "../chat/MessageText";
 import { MessageFiles } from "../files/MessageFiles";
 import { Face } from "../shared/Face";
@@ -20,15 +21,25 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
   const dir = useDirectory();
   const orgId = useOrgId();
   const activity = useIssueActivity(orgId, issue.id);
+  const handoffs = useIssueConsultations(orgId, issue.id);
   // A comment or a change from someone else (a person, an agent) shows up while the task is open.
   useIssueLive(orgId, useConnection(), issue);
   const list = activity.data ?? [];
+  const handoffList = handoffs.data ?? [];
   const when = (iso: string) => whenAt(t, i18n.language, iso);
   // A comment or a change that arrives while the task is open fades in; what was there when it loaded doesn't.
   const reduced = useReducedMotion();
   const fade = reduced ? {} : { entering: FadeIn.duration(160), layout: LinearTransition.duration(220) };
   return (
     <>
+      {handoffList.length > 0 ? (
+        <View style={styles.handoffs}>
+          <SectionHeader title={t("chat.consultTree.taskTitle")} count={handoffList.length} />
+          <View style={styles.handoffPad}>
+            <MobileConsultTree items={handoffList} channelId={issue.conversation?.channelId ?? null} />
+          </View>
+        </View>
+      ) : null}
       <SectionHeader title={t("issues.activity")} count={list.length} />
       {activity.isSuccess && list.length === 0 ? (
         <Text variant="subhead" tone="faint" style={styles.none}>
@@ -86,6 +97,8 @@ const CommentFiles = memo(function CommentFiles({ attachments }: { attachments: 
 });
 
 const styles = StyleSheet.create({
+  handoffs: { marginBottom: 8 },
+  handoffPad: { paddingHorizontal: SCREEN_X },
   files: { marginTop: 8 },
   grow: { flex: 1, minWidth: 0 },
   bold: { fontWeight: "600" },

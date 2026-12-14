@@ -24577,7 +24577,19 @@
       "connect": "연결",
       "see": "보기",
       "fold": "닫기",
-      "portal": "포털로 보내기"
+      "portal": "포털로 보내기",
+      "reviewSpend": "지출 검토",
+      "reviewRequests": "요청 검토",
+      "reviewChange": "변경 검토",
+      "reviewLimit": "한도 검토",
+      "reviewAction": "작업 검토",
+      "sign": "서명",
+      "requestChanges": "수정 요청",
+      "openConversation": "대화 열기",
+      "openTask": "작업 #{{number}} 열기",
+      "openMission": "미션 열기",
+      "refuse": "거절",
+      "details": "세부 정보"
     },
     "changes": {
       "title": "클라이언트 수정 요청",
@@ -24596,7 +24608,40 @@
       "accepted": "수락했어요.",
       "makeRoutine": "루틴 만들기",
       "routineMade": "루틴을 만들었습니다.",
-      "openTip": "제안 전체 보기"
+      "openTip": "제안 전체 보기",
+      "refuse": "거절",
+      "refused": "거절됨."
+    },
+    "need": {
+      "approve": "승인 필요",
+      "spend": "지출 검토",
+      "portal": "포털로 전송",
+      "answer": "답변 필요",
+      "sign": "서명 필요",
+      "connect": "연결 필요",
+      "secret": "시크릿 필요",
+      "browser": "화면 제어 필요",
+      "change": "변경 검토",
+      "limit": "한도 검토",
+      "join": "참여 승인",
+      "publish": "대시보드 게시",
+      "review": "검토 필요"
+    },
+    "requestChanges": {
+      "title": "다시 시도하기 전에 에이전트가 무엇을 조정해야 하나요?",
+      "placeholder": "원하는 수정 사항을 입력하세요…",
+      "submit": "수정 요청 보내기",
+      "sent": "수정을 요청했습니다.",
+      "prefix": "수정 요청"
+    },
+    "detail": {
+      "title": "결정",
+      "context": "맥락",
+      "requestedBy": "요청자",
+      "relatedTask": "관련 작업",
+      "conversation": "관련 대화",
+      "actionRequired": "필요한 조치",
+      "noDestination": "위 작업으로 이 결정을 처리하세요."
     }
   },
   "calibration": {
@@ -26760,6 +26805,25 @@
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
       "stuck": "막혀서 끝내기 전에 멈췄어요."
+    },
+    "consultTree": {
+      "title": "위임 체인",
+      "handoffs_other": "위임 {{count}}건",
+      "expand": "위임 체인 보기",
+      "collapse": "위임 체인 접기",
+      "purpose": "목적",
+      "result": "결과",
+      "progress": "진행 중 ({{count}}개)",
+      "openConversation": "전체 대화 보기",
+      "tokens": "{{count}} 토큰",
+      "statusRunning": "실행 중",
+      "statusWaiting": "대기 중",
+      "statusDone": "완료",
+      "statusFailed": "실패",
+      "statusExpired": "응답 없음",
+      "nestedCount_other": "+{{count}} 중첩",
+      "taskTitle": "에이전트 간 위임",
+      "emptyTask": "이 작업에는 에이전트 간 위임이 없습니다."
     }
   },
   "contextMenu": {

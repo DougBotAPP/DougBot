@@ -13,7 +13,10 @@ import {
   consultChoices,
   consultLineState,
   consultOriginKey,
+  formatDurationMs,
+  formatTokenCount,
   openableConsultation,
+  subtreeConsultations,
 } from "@dougbot/client/lib/consult-group";
 import { consultSubject } from "@dougbot/client/lib/consultations";
 import { namesText } from "@dougbot/client/lib/format";
@@ -33,7 +36,7 @@ import { SheetTitle } from "../shared/PromptForm";
 import { FocusLive, goBack } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { usePresenceOf } from "../status/hooks";
-import { consultLineLabel } from "./ConsultGroup";
+import { consultLineLabel, MobileConsultTree } from "./ConsultGroup";
 import { requestComposerText } from "./composer-request";
 import { questionOf } from "./logic";
 import { RowLookContext, useConversationLook } from "./look";
@@ -90,11 +93,18 @@ function Consultation({
   const look = useConversationLook(false);
   const insets = useSafeAreaInsets();
   const several = Boolean(group && group.length > 1);
-  const listed = useConsultations(orgId, channelId, several && Boolean(channelId));
+  const listed = useConsultations(orgId, channelId, Boolean(channelId));
   const items = useMemo(
     () => (several ? (listed.data ?? []).filter((x) => group?.includes(x.id)) : []),
     [several, group, listed.data],
   );
+  const treeItems = useMemo(() => {
+    const all = listed.data ?? [];
+    if (all.length === 0) return [];
+    const seeds = group && group.length > 0 ? group.map((id) => ({ id })) : [{ id: opened }];
+    const sub = subtreeConsultations(seeds, all);
+    return sub.some((x) => x.parentConsultationId) ? sub : [];
+  }, [group, opened, listed.data]);
   const choices = consultChoices(items, Date.now(), items[0]?.agentId).filter((ch) => openableConsultation(ch.opens));
   const [pick, setPick] = useState(opened);
   const picked = consultChoiceOf(choices, items, pick) ?? choices[0];
@@ -188,11 +198,25 @@ function Consultation({
               consultSubject(q?.question),
               channelName ? t("chat.consultPanel.where", { channel: channelName }) : t("chat.consultPanel.whereDm"),
               ...(list.length > 0 ? [t("chat.consultPanel.messages", { count: list.length })] : []),
+              ...(q?.durationMs != null ? [formatDurationMs(q.durationMs)] : []),
+              ...(q?.usage && q.usage.tokens > 0
+                ? [t("chat.consultTree.tokens", { count: formatTokenCount(q.usage.tokens) })]
+                : []),
             ]
               .filter(Boolean)
               .join(" · ")}
           />
         </View>
+        {treeItems.length > 1 ? (
+          <View style={styles.pad}>
+            <MobileConsultTree
+              items={treeItems}
+              channelId={channelId}
+              selectedId={consultationId}
+              onSelect={(id) => setPick(id)}
+            />
+          </View>
+        ) : null}
         {choices.length > 1 && picked ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pad}>
             <Segmented

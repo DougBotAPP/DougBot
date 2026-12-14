@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "dev": "bun --env-file=../../.env --watch src/main.ts",
     "start": "bun --env-file=../../.env src/main.ts",
+    "check:push-relay": "bun scripts/check-push-relay.ts",
     "build": "bun build src/main.ts --target=bun --outdir=dist --sourcemap=linked"
   },
   "dependencies": {
