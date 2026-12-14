@@ -1112,6 +1112,22 @@ organization can also keep its files in a bucket of its own (**Settings → Stor
 app you register with the vendor, their variables set as `docs/social-apps-checklist.md` says, step by step; without
 them the service doesn't show as connectable.
 
+**Android notifications.** For the official app, leave `PUSH_SENDER=auto` and `FIREBASE_SERVICE_ACCOUNT` unset.
+The phone registers its FCM token with your server. On its first push your server registers with DougBot's relay
+at `https://dougbot.app/api/push-relay/v1`. Each push's text and device token pass through the relay.
+A 404 for `POST /api/push-relay/v1/send` **on your server** is normal: it uses the relay, it doesn't serve it.
+`direct` needs the Firebase project of your own app build; `off` disables phone pushes.
+
+**Relay operator only (dougbot.app).** In the API service's runtime `.env` (`SERVER_ROLE=all`,
+`PUBLIC_URL=https://dougbot.app`), set `PUSH_RELAY_SERVE=on` and
+`FIREBASE_SERVICE_ACCOUNT` to the service account JSON for the Android build's Firebase project (or its one-line
+base64), never the app's `google-services.json`. Recreate the service with `docker compose up -d --wait --no-deps dougbot`.
+After deployment run `docker compose exec -T dougbot bun apps/server/scripts/check-push-relay.ts`. It checks the
+Android key locally and expects `401 unauthorized` from an unauthenticated, empty `POST /api/push-relay/v1/send`
+both inside the container and through `PUBLIC_URL`. A public-only failure points to the address or proxy: forward
+both `/instances` and `/send` under that prefix unchanged. A 401 alone also occurs with only APNs configured.
+The check never registers an installation or contacts Firebase; it cannot confirm project access or phone delivery.
+
 **Apps through Composio: on out of the box, through DougBot.** Google Drive, Google Calendar, Sheets
 and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Instagram, Facebook Pages,
 LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business have no server that connects to us directly;
