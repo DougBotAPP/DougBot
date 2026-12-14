@@ -11,6 +11,11 @@ Write the section before starting the workflow with `release = current`, in the 
 one short line per change, starting with `- `. A `min-version: x.y.z` line makes older versions update first
 (`apps/server/src/routes/desktop.ts`).
 
+## 0.8.43
+
+- Windows: holding right Alt keeps the green pointer visible while DougBot reads the app underneath. Mark an area before letting go, then use Tab to change agents.
+- Shift-drag to mark a first area and drag again to ask about both. The selection stays in DougBot instead of clicking the app behind it.
+
 ## 0.8.42
 
 - With DougBot running in the background, hold right Option on Mac or right Alt on Windows to point at another app. You can also press Alt+Shift+Space.

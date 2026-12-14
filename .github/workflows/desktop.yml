@@ -814,7 +814,7 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cpu="*"
 
       - name: Compile the runners
         run: |
@@ -938,6 +938,9 @@ jobs:
         run: |
           for dir in win-unpacked win-arm64-unpacked; do
             R="apps/desktop/release/$dir/resources"
+            arch=x64
+            if [ "$dir" = win-arm64-unpacked ]; then arch=arm64; fi
+            test -s "$R/app.asar.unpacked/node_modules/@koromix/koffi-win32-${arch}/win32_${arch}/koffi.node"
             test -s "$R/bin/agentes-runner.exe"
             test -s "$R/bin/agent-browser.exe"
             test -s "$R/server/native.js"
@@ -958,11 +961,11 @@ jobs:
       # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships INSIDE the
       # packaged app runs here (the x64 runner as Bun, without Bun global cache), the unpacked x64 app opens on it,
       # signs in through the real page, quits and opens again still signed in.
-      - name: Sign in through the app, quit, open again
+      - name: Sign in, reopen, hold Right Alt and select two regions in Notepad
         run: |
           RES="apps/desktop/release/win-unpacked/resources"
           bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner.exe" "$RES" \
-            apps/desktop/release/win-unpacked/DougBot.exe
+            apps/desktop/release/win-unpacked/DougBot.exe --pointer
 
       - name: Name the build files and the checksums
         id: package

@@ -38,7 +38,7 @@ async function startDesktop() {
             `
         open -a TextEdit Agenda.txt
         sleep 2
-        screencapture -x -v -V 17 desktop.mov &
+        screencapture -x -v -V 21 desktop.mov &
         recorder=$!
         sleep 1
         touch ready
@@ -89,7 +89,12 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
   );
   if (!readyWorkspace) throw new Error("The desktop session did not discover the workspace");
   const recorder = await startDesktop();
-  let pointer = recorder && (await until(() => find("pointer"), 3000));
+  let pointer = recorder && (await until(() => find("pointer"), process.platform === "win32" ? 6000 : 3000));
+  if (process.platform === "win32" && !pointer) {
+    writeFileSync(join(output, "release"), "");
+    writeFileSync(join(output, "stop"), "");
+    throw new Error("Right Alt did not open Pointer on Windows");
+  }
   const trigger = pointer ? (process.platform === "win32" ? "Right Alt" : "Option+Shift+Space") : "menu IPC";
   console.log("Pointer trigger:", trigger);
   if (!pointer) {
@@ -126,17 +131,18 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
     writeFileSync(join(output, `${stage}.png`), Buffer.from(data, "base64"));
   };
   async function mark(top: number, more: boolean) {
+    const left = process.platform === "darwin" ? 107 : 32;
     const mouse = (type: string, offset: number) =>
       command("Input.dispatchMouseEvent", {
         type,
-        x: Math.round(32 + offset * 374),
-        y: Math.round(top + offset * 48),
+        x: Math.round(left + offset * 334),
+        y: Math.round(top + offset * 40),
         button: "left",
         buttons: type === "mouseReleased" ? 0 : 1,
         modifiers: more ? 8 : 0,
         clickCount: 1,
       });
-    await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 32, y: top });
+    await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: left, y: top });
     await sleep(550);
     await mouse("mousePressed", 0);
     for (let step = 1; step <= 24; step++) {
@@ -150,6 +156,11 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
   try {
     await sleep(900);
     await frame("targeting");
+    await mark(process.platform === "win32" ? 68 : 90, true);
+    writeFileSync(join(output, "release"), "");
+    await sleep(350);
+    if (!(await visible(".pt-targeting .pt-hint strong"))) throw new Error("First pin did not survive key release");
+    await frame("pinned");
     const identity = "document.querySelector('.pt-cursor .pt-identity b')?.textContent";
     const first = await evaluate(overlay, identity);
     await command("Input.dispatchKeyEvent", {
@@ -161,13 +172,11 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
     });
     await sleep(650);
     const next = await evaluate(overlay, identity);
-    if (!first || !next || next === first) throw new Error("Shift+Tab did not switch agents");
+    if (first !== "Doug" || next !== "Lia") throw new Error(`Shift+Tab: expected Doug to Lia, got ${first} to ${next}`);
     console.log("ok: Shift+Tab switched agents:", first, "to", next);
-    await mark(90, true);
-    await frame("pinned");
-    await mark(152, false);
-    writeFileSync(join(output, "release"), "");
+    await mark(process.platform === "win32" ? 140 : 144, false);
     if (!(await until(() => visible(".pt-pins[data-multi]")))) throw new Error("No multi-selection");
+    if (!(await visible('.pt-panel[aria-label="Lia"]'))) throw new Error("The composer lost the selected agent");
     const question = "Quais são os horários das duas reuniões?";
     for (const text of question) {
       await command("Input.insertText", { text });
