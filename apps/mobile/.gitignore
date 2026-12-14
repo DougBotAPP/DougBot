@@ -11,6 +11,7 @@
 *.keystore
 *.jks
 credentials.json
+google-services.json
 # The screen harness copies Skia's CanvasKit here when it starts (harness/up.sh).
 /public/canvaskit.wasm
 # What Gradle writes inside the local modules.
