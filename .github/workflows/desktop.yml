@@ -977,8 +977,16 @@ jobs:
         with:
           name: desktop-windows
           path: bridge-in
+      - name: Fetch the released Windows installer
+        id: bridge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/desktop/bridge-fixture.sh
       - name: Update the released Tauri app to this build
         shell: pwsh
+        env:
+          BRIDGE_INSTALLER: ${{ steps.bridge.outputs.installer }}
         run: |
           $old = if ("${{ matrix.variant }}" -eq "unicode-folder") { Join-Path $env:LOCALAPPDATA "Programas Antigos ção\DougBot" } else { "" }
           ./apps/desktop/scripts/bridge-windows-check.ps1 -NewSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe" -OldDir $old
@@ -1137,10 +1145,18 @@ jobs:
       # The Tauri app's update of an AppImage, as `install_appimage` does it, on the released 0.8.19 (apps/desktop/scripts/
       # bridge-linux-check.sh): the new build's signature checked, the file written over the old at its path, started
       # again from there, up for 20 s, the person's data kept. One architecture is enough (the same code).
+      - name: Fetch the released Linux AppImage
+        if: ${{ matrix.arch == 'x64' }}
+        id: bridge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/desktop/bridge-fixture.sh
       - name: Update the released Tauri AppImage to this build
         if: ${{ matrix.arch == 'x64' }}
         shell: bash
         env:
+          BRIDGE_INSTALLER: ${{ steps.bridge.outputs.installer }}
           REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
         run: bash apps/desktop/scripts/bridge-linux-check.sh "out/DougBot_${VERSION}_amd64.AppImage"
 

@@ -22,7 +22,11 @@ function Entries { Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersio
 # The released app, as a person has it.
 $base = "https://dougbot.app/api/desktop/download/$OldVersion/DougBot_${OldVersion}_x64-setup.exe"
 $old = Join-Path $work "old-setup.exe"
-Invoke-WebRequest $base -OutFile $old
+if ($env:BRIDGE_INSTALLER) {
+  Copy-Item -LiteralPath $env:BRIDGE_INSTALLER -Destination $old -Force
+} else {
+  Invoke-WebRequest $base -OutFile $old
+}
 if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLower() -ne $OldSha256) { Fail "the released installer's checksum differs" }
 $flags = @("/S"); if ($OldDir) { $flags += "/D=$OldDir" }
 Start-Process $old -ArgumentList $flags -Wait
