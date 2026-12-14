@@ -115,7 +115,8 @@ if ($ElectronSetup) {
   Start-Sleep 3
   $upgrade = Start-Process $ElectronSetup -ArgumentList "/S --updated" -PassThru
   if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
-  if ((Get-Item $newExe).VersionInfo.ProductVersion -ne $env:VERSION) { Fail "the Electron version did not advance" }
+  $installed = (Get-Item $newExe).VersionInfo.ProductVersion
+  if ($installed -notin @($env:VERSION, "${env:VERSION}.0")) { Fail "installed Electron $installed, expected $env:VERSION" }
   foreach ($folder in @($data, $agentes)) {
     if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
   }
