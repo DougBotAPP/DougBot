@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -96,6 +97,53 @@ esac`,
       expect(run(env)).not.toContain("workflow run");
     }
   });
+});
+
+test("Windows signing accepts only the installers and feed checked by the Windows build", () => {
+  type Job = { steps: { id?: string; run?: string; env?: { MANIFEST?: string } }[]; needs: string[] };
+  const { jobs } = Bun.YAML.parse(readFileSync(join(root, ".github/workflows/desktop.yml"), "utf8")) as {
+    jobs: Record<string, Job>;
+  };
+  const pack = jobs.windows.steps.find((step) => step.id === "package")?.run;
+  const verify = jobs["windows-sign"].steps.find((step) => step.env?.MANIFEST)?.run;
+  if (!pack || !verify) throw new Error("missing Windows packaging or verification step");
+  for (const job of ["windows-bridge", "publish"]) expect(jobs[job].needs).toContain("windows-sign");
+
+  const cwd = mkdtempSync(join(dir, "windows-sign-"));
+  const version = "9.9.9";
+  const release = join(cwd, "apps/desktop/release");
+  const checker = "apps/desktop/scripts/check-feed.ts";
+  mkdirSync(release, { recursive: true });
+  mkdirSync(join(cwd, "apps/desktop/scripts"), { recursive: true });
+  copyFileSync(join(root, checker), join(cwd, checker));
+  const files = ["x64", "arm64"].map((arch) => {
+    const url = `DougBot_${version}_${arch}-setup.exe`;
+    writeFileSync(join(release, url), arch);
+    writeFileSync(join(release, `${url}.blockmap`), "map");
+    return { url, sha512: createHash("sha512").update(arch).digest("base64"), size: arch.length };
+  });
+  const feed = JSON.stringify({ version, files });
+  writeFileSync(join(release, "latest.yml"), feed);
+  const output = join(cwd, "output");
+  const run = (script: string, manifest = "") =>
+    Bun.spawnSync(["bash", "-eo", "pipefail", "-c", script], {
+      cwd,
+      env: { PATH: process.env.PATH, VERSION: version, GITHUB_OUTPUT: output, MANIFEST: manifest },
+    }).exitCode;
+  expect(run(pack)).toBe(0);
+  const manifest = readFileSync(output, "utf8")
+    .trim()
+    .replace(/^manifest=/, "");
+  expect(run(verify, manifest)).toBe(0);
+  writeFileSync(join(cwd, "out/latest.yml"), `${feed}\n`);
+  expect(run(verify, manifest)).not.toBe(0);
+  writeFileSync(join(cwd, "out/latest.yml"), feed);
+  for (const { url } of files) {
+    const installer = join(cwd, "out", url);
+    writeFileSync(installer, "changed");
+    expect(run(verify, manifest)).not.toBe(0);
+    copyFileSync(join(release, url), installer);
+  }
 });
 
 describe("desktop bridge fixtures", () => {
