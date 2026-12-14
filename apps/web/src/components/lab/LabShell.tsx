@@ -212,7 +212,7 @@ export function LabSidebar() {
   const drawer = useNavDrawer();
   const compact = useMediaQuery(COMPACT_QUERY);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  useSpecularPointer(!compact);
+  useSpecularPointer(!compact && !inDesktopApp());
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   // The search is a glyph at the tabs' end until asked for, then a field in the tabs' place (the owner, 8 December

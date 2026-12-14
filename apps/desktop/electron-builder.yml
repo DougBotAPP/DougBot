@@ -89,6 +89,8 @@ mac:
   # The Mac's own words for the system's dialogs and menus follow the Mac's language (`build/Info.plist` names them;
   # each language's usage descriptions are in `build/locales/<lang>.lproj/InfoPlist.strings`).
   extendInfo:
+    # Keep macOS App Nap from throttling the tray app and its runner child processes past the server's heartbeat timeout.
+    NSAppSleepDisabled: true
     CFBundleAllowMixedLocalizations: true
     CFBundleLocalizations:
       - en

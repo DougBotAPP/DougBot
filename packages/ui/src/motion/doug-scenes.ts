@@ -93,6 +93,8 @@ export interface NapFrame {
   eyes: SceneEyes;
   /** The "z"s over his tile: where (tile units), how big, how seen. */
   zz: { x: number; y: number; size: number; opacity: number }[];
+  /** How long the settled awake frame stays still between blinks (ms); 0 while moving. */
+  still: number;
 }
 
 /** `ms` since it showed; `wokeAt` when the connection came back (null while it hasn't). */
@@ -111,18 +113,21 @@ export function napFrame(ms: number, wokeAt: number | null, reduced = false): Na
             opacity: Math.sin(k * Math.PI) * 0.85,
           };
         });
-    return { tileOpacity: 0.55, glow: 0, doug: { ...PEEK, y: PEEK.y + breath }, eyes: eyes("sleeping"), zz };
+    return { tileOpacity: 0.55, glow: 0, doug: { ...PEEK, y: PEEK.y + breath }, eyes: eyes("sleeping"), zz, still: 0 };
   }
   const t = ms - wokeAt;
-  if (reduced) return { tileOpacity: 1, glow: 0, doug: PEEK, eyes: eyes("happy"), zz: [] };
+  if (reduced) return { tileOpacity: 1, glow: 0, doug: PEEK, eyes: eyes("happy"), zz: [], still: 0 };
   const hop = -Math.sin(seg(t, 0, NAP.surprised) * Math.PI) * 0.03;
   const face: DougFaceName = t < NAP.surprised ? "surprised" : t < NAP.happyTo ? "happy" : "idle";
+  const settled = t > NAP.happyTo;
+  const blinkMs = Number.isFinite(t) ? t : ms;
   return {
     tileOpacity: lerp(0.55, 1, seg(t, 0, 200)),
     glow: t < NAP.glowMs ? Math.sin(seg(t, 0, NAP.glowMs) * Math.PI) * 0.6 : 0,
     doug: { ...PEEK, y: PEEK.y + hop },
-    eyes: eyes(face, 0, t < NAP.surprised ? -0.5 : 0, t > NAP.happyTo ? idleBlink(t, 2) : 0),
+    eyes: eyes(face, 0, t < NAP.surprised ? -0.5 : 0, settled ? idleBlink(blinkMs, 2) : 0),
     zz: [],
+    still: settled ? nextBlinkIn(blinkMs, 2) : 0,
   };
 }
 
@@ -364,14 +369,15 @@ export function byeFrame(ms: number, reduced = false): ByeFrame {
 
 export const SIDE = { width: 60, height: 44, size: 52, rise: 400, surprised: 1000 } as const;
 
-export function sideFrame(ms: number, reduced = false): { doug: DougPose; eyes: SceneEyes } {
+export function sideFrame(ms: number, reduced = false): { doug: DougPose; eyes: SceneEyes; still: number } {
   "worklet";
   const S = SIDE;
   const up = S.height - 10;
   const low = S.height + S.size * 0.62;
-  if (reduced) return { doug: pose(S.width / 2, up, S.size, -10), eyes: eyes("idle", -1, 0.6) };
+  if (reduced) return { doug: pose(S.width / 2, up, S.size, -10), eyes: eyes("idle", -1, 0.6), still: 0 };
   const y = lerp(low, up, easeOut(seg(ms, 0, S.rise)));
   const surprised = ms > S.rise && ms < S.surprised;
+  const settled = ms >= S.surprised;
   return {
     doug: pose(S.width / 2, y, S.size, -10),
     eyes: eyes(
@@ -380,6 +386,7 @@ export function sideFrame(ms: number, reduced = false): { doug: DougPose; eyes: 
       surprised ? -0.2 : 0.6,
       surprised ? 0 : idleBlink(ms, 7),
     ),
+    still: settled ? nextBlinkIn(ms, 7) : 0,
   };
 }
 
@@ -592,19 +599,28 @@ export const SEEK = { width: 140, height: 80, size: 56, loop: 3800 } as const;
 export function searchFrame(
   ms: number,
   reduced = false,
-): { doug: DougPose; eyes: SceneEyes; lens: { x: number; y: number; side: number } } {
+): { doug: DougPose; eyes: SceneEyes; lens: { x: number; y: number; side: number }; still: number } {
   "worklet";
   const S = SEEK;
   const x = S.width / 2;
   const y = S.height / 2 + 4;
-  if (reduced) return { doug: pose(x, y, S.size), eyes: eyes("idle", 1, 0.2), lens: { x: x + 30, y: y + 2, side: 1 } };
+  if (reduced)
+    return { doug: pose(x, y, S.size), eyes: eyes("idle", 1, 0.2), lens: { x: x + 30, y: y + 2, side: 1 }, still: 0 };
   const t = ms % S.loop;
   const lookX = t < 500 ? 0 : t < 1100 ? -1 : t < 1700 ? 1 : 0;
   const shrug = t > 2100 && t < 2500 ? Math.sin(seg(t, 2100, 2500) * Math.PI) : 0;
   const side = lookX || 1;
+  // Smooth motion only happens during the shrug (2100..2500 ms); everywhere else sleep until the next look change or blink.
+  let still = 0;
+  if (shrug === 0) {
+    const nextEdge = t < 500 ? 500 : t < 1100 ? 1100 : t < 1700 ? 1700 : t <= 2100 ? 2100 : S.loop;
+    const blinkIn = nextBlinkIn(t, 6);
+    still = blinkIn === 0 ? 0 : Math.min(nextEdge - t, blinkIn);
+  }
   return {
     doug: pose(x, y, S.size, 0, 1 + 0.1 * shrug, 1 - 0.1 * shrug),
     eyes: eyes(shrug > 0 ? "surprised" : "idle", lookX, 0.2, idleBlink(t, 6)),
     lens: { x: x + 30 * side, y: y + 2, side },
+    still,
   };
 }

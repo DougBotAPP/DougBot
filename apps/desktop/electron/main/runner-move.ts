@@ -160,6 +160,31 @@ function writePlan(file: string, pending: readonly string[]): void {
   }
 }
 
+/** Host-managed homes in `shared` belonging to DougBot's own local server (`ownServer`), even after initial planning. */
+function ownHostHomes(shared: string, ownServer: string | null): string[] {
+  const ownOrigin = ownServer ? originOf(ownServer) : null;
+  if (!ownOrigin) return [];
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = readdirSync(shared, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((e) => e.isDirectory() && validHomeId(e.name))
+    .filter((e) => {
+      const config = readJson(join(shared, e.name, "config.json"));
+      return (
+        isRecord(config) &&
+        config.managedBy === "host" &&
+        typeof config.server === "string" &&
+        originOf(config.server) === ownOrigin
+      );
+    })
+    .map((e) => e.name)
+    .sort();
+}
+
 /**
  * Moves DougBot's homes out of the shared folder (deciding which on the first call ever, `ownServer` the server here's
  * loopback address when it runs): how many moved now, and how many still wait for their runner to stop.
@@ -175,6 +200,14 @@ export function moveDougBotHomes(ownServer: string | null): { moved: number; wai
     };
     pending = dougbotHomes(sharedOrgsRoot(), owners);
     writePlan(file, pending);
+  } else if (ownServer) {
+    // If `startAll()` planned before the local server finished booting (`ownServer === null`), still pick up this
+    // server's own `managedBy: "host"` homes once its loopback address is known.
+    const extra = ownHostHomes(sharedOrgsRoot(), ownServer).filter((id) => !pending?.includes(id));
+    if (extra.length > 0) {
+      pending = [...pending, ...extra].sort();
+      writePlan(file, pending);
+    }
   }
   if (pending.length === 0) return { moved: 0, waiting: 0 };
   const waiting = moveHomes(sharedOrgsRoot(), orgsRoot(), pending);

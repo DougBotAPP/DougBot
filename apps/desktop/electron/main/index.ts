@@ -6,7 +6,7 @@
  * order is the window's first: `bootEarly` (the server list and the server here, in memory), the session's policy, the
  * main window and its cover, and only then `bootLate` (the runners, the host sync, the workspaces, the login item).
  */
-import { app, ipcMain } from "electron";
+import { app, ipcMain, powerSaveBlocker } from "electron";
 import { migrateLoginItem, refreshLoginItem, startedAtLogin } from "./autostart";
 import { bootInfo } from "./boot-info";
 import { registerCommands } from "./commands";
@@ -23,7 +23,7 @@ import { offerMove } from "./move-to-applications";
 import { isLinux } from "./paths";
 import * as prepare from "./prepare";
 import { registerLinkHandler } from "./protocol-client";
-import { runners, setOwnServer } from "./runners";
+import { runners, setKeepAliveHook, setOwnServer } from "./runners";
 import * as servers from "./servers";
 import { sessionFor, setIsHereForSessions } from "./sessions";
 import { installShell, prepareSession } from "./shell";
@@ -35,10 +35,26 @@ import * as workspaces from "./workspaces";
  * state is read and its start begun; its child starts on its own) and whether to show windows at all. Synchronous and
  * small: the main window is made right after it, and everything slower is `bootLate`.
  */
+let suspendBlockerId: number | null = null;
+
+function setAppSuspensionGuard(active: boolean): void {
+  if (active) {
+    if (suspendBlockerId === null || !powerSaveBlocker.isStarted(suspendBlockerId)) {
+      suspendBlockerId = powerSaveBlocker.start("prevent-app-suspension");
+    }
+    return;
+  }
+  if (suspendBlockerId !== null) {
+    if (powerSaveBlocker.isStarted(suspendBlockerId)) powerSaveBlocker.stop(suspendBlockerId);
+    suspendBlockerId = null;
+  }
+}
+
 export function bootEarly(): BootResult {
   const reopened = takeReopened();
   servers.load();
   setOwnServer(local.answeringLoopback);
+  setKeepAliveHook(setAppSuspensionGuard);
   workspaces.setIsHere(local.isHere);
   // The server here keeps the default session at any of its addresses (sessions.ts).
   setIsHereForSessions(local.isHere);

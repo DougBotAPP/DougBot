@@ -1194,27 +1194,27 @@ export function createMachineHub(deps: MachineHubDeps) {
   }
 
   /**
-   * A `pong`: `last_seen_at` at most every 40 s, and the day's load (protocol 22) or its agents' browsers'
-   * traffic (protocol 23) whenever the runner has a new one.
+   * A `pong` or active frame: `last_seen_at` at most every heartbeat (<= 25 s), and the day's load (protocol 22) or
+   * its agents' browsers' traffic (protocol 23) whenever the runner has a new one.
    */
-  async function touch(
-    conn: MachineConnection,
-    { load, browserTraffic, egress, networkTransition }: Extract<RunnerFrame, { type: "pong" }>,
-  ) {
+  async function touch(conn: MachineConnection, frame?: Partial<Extract<RunnerFrame, { type: "pong" }>>) {
+    let { load, browserTraffic, egress, networkTransition } = frame ?? {};
     if (!conn.machineId) return;
     // The authenticated database kind is authoritative, including for an older or modified personal runner.
     if (conn.kind !== "managed") {
       egress = undefined;
       networkTransition = undefined;
     }
+    const minWriteGapMs = Math.min(25_000, heartbeatMs);
     if (
       !load &&
       !browserTraffic &&
       !egress &&
       networkTransition === undefined &&
-      Date.now() - conn.lastSeenWrite < Math.min(40_000, heartbeatMs * 1.6)
+      Date.now() - conn.lastSeenWrite < minWriteGapMs
     )
       return;
+    const prevWrite = conn.lastSeenWrite;
     conn.lastSeenWrite = Date.now();
     const now = new Date();
     const at = now.toISOString();
@@ -1254,6 +1254,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       .where(and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId)))
       .returning({ id: machines.id })
       .catch(() => []);
+    if (!changed.length) conn.lastSeenWrite = prevWrite;
     if (networkTransition !== undefined && changed.length && conn.orgId) {
       await publishMachineUpdated(pubsub, conn.orgId, machineId, { networkTransition });
     }
@@ -1674,7 +1675,10 @@ export function createMachineHub(deps: MachineHubDeps) {
         return;
       }
       if (frame.type === "output") conn.pending.get(frame.id)?.onOutput?.(frame.stream, frame.chunk);
-      else if (frame.type === "result") conn.pending.get(frame.id)?.settle(frame);
+      else if (frame.type === "result") {
+        conn.pending.get(frame.id)?.settle(frame);
+        if (Date.now() - conn.lastSeenWrite >= Math.min(25_000, heartbeatMs)) void touch(conn);
+      }
       // The agent browser's live view (ADR 0040): straight to the viewers in memory.
       else if (frame.type === "browser.frame") browserHooks.frame?.(conn.machineId, frame);
       else if (frame.type === "browser.stream.ended") browserHooks.streamEnded?.(conn.machineId, frame);
@@ -1685,12 +1689,14 @@ export function createMachineHub(deps: MachineHubDeps) {
         await applyTaskEvent({ db, pubsub }, conn.machineId, frame).catch(() => undefined);
       } else if (frame.type === "mcp.call") {
         if (frame.token) touchBrain(conn, (b) => b.token === frame.token);
+        if (Date.now() - conn.lastSeenWrite >= Math.min(25_000, heartbeatMs)) void touch(conn);
         mcpCall(conn, frame);
       } else if (frame.type === "mcp.list") {
         touchBrain(conn, (b) => b.token === frame.token);
         mcpList(conn, frame);
       } else if (frame.type === "brain.event" || frame.type === "brain.done") {
         touchBrain(conn, (b) => b.runId === frame.runId);
+        if (Date.now() - conn.lastSeenWrite >= Math.min(25_000, heartbeatMs)) void touch(conn);
         // Brain turns (protocol 8, ADR 0032): to whichever replica runs the turn; it checks the machine.
         await pubsub
           .publish(brainTopic(frame.runId), {

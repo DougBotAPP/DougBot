@@ -4,9 +4,18 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { act, cleanup, render } from "@testing-library/react";
-import { DougApprove, sceneNext } from "../src/components/DougScenes";
+import { DougApprove, DougNap, DougPeek, DougSearch, DougSide, sceneNext } from "../src/components/DougScenes";
 import { BLINK_MS, idleBlink } from "../src/motion/doug-face";
-import { APPROVE, approveFrame, nextBlinkIn } from "../src/motion/doug-scenes";
+import {
+  APPROVE,
+  approveFrame,
+  NAP,
+  napFrame,
+  nextBlinkIn,
+  SIDE,
+  searchFrame,
+  sideFrame,
+} from "../src/motion/doug-scenes";
 
 /*
  * A pending approval card stands a Doug on its edge (`DougApprove decided="waiting"`). Twelve of them at once froze a
@@ -193,5 +202,67 @@ describe("DougApprove's clock (a pending card at rest)", () => {
     expect(frames.length).toBe(1);
     runTo(APPROVE.rise + 1000 + APPROVE.stay + APPROVE.sink + 400);
     expect(frames.length + timers.length).toBe(0);
+  });
+
+  test("DougSide and awake DougNap sleep between blinks once settled instead of spinning at 60 fps", () => {
+    expect(sideFrame(100).still).toBe(0);
+    const sideStills = Array.from({ length: 120 }, (_, i) => sideFrame(SIDE.surprised + 50 + i * 40).still);
+    expect(sideStills.filter((s) => s > 500).length).toBeGreaterThan(70);
+
+    expect(napFrame(100, null).still).toBe(0);
+    expect(napFrame(NAP.happyTo + 500, Number.NEGATIVE_INFINITY).still).toBeGreaterThanOrEqual(0);
+    const napStills = Array.from({ length: 120 }, (_, i) => napFrame(NAP.happyTo + 100 + i * 40, 0).still);
+    expect(napStills.filter((s) => s > 500).length).toBeGreaterThan(70);
+
+    render(
+      <>
+        <DougSide />
+        <DougNap awake />
+      </>,
+    );
+    runTo(SIDE.surprised + 200);
+    const before = asked;
+    runTo(SIDE.surprised + 10_200);
+    // Two scenes over 10 s would be ~1200 frames at 60 fps; sleeping between blinks asks for < 120.
+    expect(asked - before).toBeLessThan(120);
+  });
+
+  test("DougPeek stops its clock while asleep and caches getBoundingClientRect across mouse-tracking frames", () => {
+    const { container } = render(<DougPeek />);
+    const svg = container.querySelector("svg") as SVGSVGElement;
+    let rectReads = 0;
+    svg.getBoundingClientRect = () => {
+      rectReads++;
+      return { left: 10, top: 20, width: 120, height: 66, right: 130, bottom: 86, x: 10, y: 20, toJSON: () => ({}) };
+    };
+    // Initial mount settles asleep and stops asking for frames.
+    runTo(200);
+    expect(frames.length + timers.length).toBe(0);
+
+    // Moving the pointer wakes it; tracking across many frames only reads the rect once.
+    act(() => {
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 60, clientY: 40 }));
+    });
+    expect(frames.length).toBe(1);
+    runTo(1500);
+    expect(rectReads).toBe(1);
+  });
+
+  test("DougSearch sleeps between discrete look steps and scenes pause when data-window-hidden is set", () => {
+    expect(searchFrame(100).still).toBeGreaterThan(0);
+    expect(searchFrame(2250).still).toBe(0);
+    render(<DougSearch />);
+    runTo(10_000);
+    // 10 s would be ~625 frames at 60 fps; sleeping outside the shrug uses far fewer.
+    expect(asked).toBeLessThan(200);
+
+    document.documentElement.setAttribute("data-window-hidden", "");
+    try {
+      cleanup();
+      render(<DougApprove decided="waiting" />);
+      expect(frames.length + timers.length).toBe(0);
+    } finally {
+      document.documentElement.removeAttribute("data-window-hidden");
+    }
   });
 });

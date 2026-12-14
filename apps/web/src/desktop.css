@@ -575,19 +575,23 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
 }
 
 /* Native macOS vibrancy and Windows/Linux desktop parity drop costly continuous CSS blurs on fixed/chrome surfaces
-   while preserving `content-visibility: auto` on messages and pausing idle breathing. */
+   while preserving `content-visibility: auto` on messages and pausing idle breathing. The `::before` pseudo-elements
+   carry the actual blur in `vidro.css` and `lab.css`, so the desktop selectors keep higher specificity (0,3,2) to
+   beat both sheets regardless of import order. */
 html[data-desktop][data-shape] .shell .sidebar.lab-side,
 html[data-desktop][data-shape] .shell .sidebar.lab-side::before,
 html[data-desktop][data-shape] .shell .channel__header.lab-head,
+html[data-desktop][data-shape] .ac-composer::before,
 html[data-desktop][data-theme] .ac-composer,
+html[data-desktop="mac"][data-theme] .ac-composer,
 html[data-desktop][data-theme] .ac-composer::before,
+html[data-desktop="mac"][data-theme] .ac-composer::before,
 html[data-desktop][data-shape="lab"] .ac-composer::before,
-html[data-desktop][data-theme] :is(.sidebar, .shell__pages, .ac-composer)::before,
+html[data-desktop][data-theme] :is(.sidebar, .shell__pages, .vd-glass)::before,
 html[data-desktop] .vd-glass::before,
 html[data-desktop][data-theme] .thread-panel--docked,
-html[data-desktop][data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before,
+html[data-desktop][data-theme] .shell__main--chat::before,
 html[data-desktop][data-theme] .dm-side:not(.dm-side--float),
-html[data-desktop][data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before,
 html[data-desktop][data-theme] :is(.dg-glass, .ac-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast),
 html[data-desktop][data-shape="lab"] .ac-dialog__scrim,
 html[data-desktop][data-theme] :is(.ac-dialog__scrim, .ac-mo__scrim),
@@ -618,6 +622,9 @@ html[data-desktop] .shell__main .ac-composer {
    makes them opaque here, the rim and tint still drawn on top. */
 html[data-desktop][data-theme] :is(.ac-menu, .ac-toast) {
   background-color: var(--glass-solid);
+}
+html[data-desktop][data-theme] :is(body, .shell, .auth) {
+  background-attachment: scroll;
 }
 html[data-desktop][data-menu-overlay] .shell {
   filter: none;

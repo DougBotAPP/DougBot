@@ -106,7 +106,7 @@ export function useHistoryArrows(history: RouterHistory) {
   return { canBack, canForward };
 }
 
-export function DesktopTitleBar() {
+export function DesktopTitleBar({ focused = false }: { focused?: boolean } = {}) {
   const { t } = useTranslation();
   const router = useRouter();
   const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
@@ -143,8 +143,10 @@ export function DesktopTitleBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [router, mac]);
 
+  const labSideOpen = !focused && (inDrawer || !collapsed);
+
   return (
-    <header className="titlebar" data-tauri-drag-region="deep">
+    <header className="titlebar" data-lab-side-open={labSideOpen ? "" : undefined} data-tauri-drag-region="deep">
       <div className="titlebar__start" data-tauri-drag-region="deep">
         <div className="titlebar__nav">
           <Button

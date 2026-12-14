@@ -453,7 +453,7 @@ html[data-shape="lab"] .ac-composer::after {
 html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
   opacity: 1;
 }
-html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready]) {
+html[data-shape="lab"] .ac-composer[data-sendable] {
   box-shadow: var(--lab-composer-ready-shadow);
 }
 html[data-shape="lab"] .shell__main--chat .ac-composer__row {
@@ -2708,7 +2708,7 @@ html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
 /* With the conversations open they hold the workspace's name (its switcher) and the search: the bar drew both again,
    a row above. The bar keeps them only while the conversations are collapsed (to their rail of faces, which has
    neither); ⌘K opens the search either way. */
-html[data-desktop][data-shape="lab"]:has(.lab-side:not(.lab-side--rail)) :is(.titlebar__workspace, .titlebar__search) {
+html[data-desktop][data-shape="lab"] .titlebar[data-lab-side-open] :is(.titlebar__workspace, .titlebar__search) {
   display: none;
 }
 /* The bar's own toggle opens the rail again: the rail's would be the same button twice. */

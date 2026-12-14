@@ -73,7 +73,8 @@ async function sync(rotate: readonly string[]): Promise<void> {
   const server = loopback();
   if (!runner || !server) return;
   // A home this sync wrote in the folder shared with the agentes.chat app goes on in DougBot's own, never made anew.
-  runners.moveOwnHomes();
+  // If any home is still waiting for an exiting runner to release its lock, skip this tick rather than rotating tokens.
+  if (runners.moveOwnHomes().waiting > 0) return;
   const args = ["host", "--once", "--server", server, "--token-file", folder().hostToken(), "--state", runnerRoot()];
   const name = await computerName();
   if (name) args.push("--name", name);
