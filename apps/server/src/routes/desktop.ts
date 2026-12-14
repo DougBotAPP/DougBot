@@ -17,6 +17,8 @@ const tags = ["Desktop app"];
 // DougBot: a prefix of this fork's own. The upstream's `desktop-v*` tags arrive with every sync and name commits
 // that are not this fork's builds, so its releases are tagged apart from them.
 export const DESKTOP_TAG_PREFIX = "dougbot-desktop-v";
+const TAURI_ARCHIVE = `${DESKTOP_TAG_PREFIX}0.8.19`;
+const TAURI_HANDOFF = `${DESKTOP_TAG_PREFIX}0.8.40`;
 const LATEST_TTL_MS = 5 * 60_000;
 const GITHUB_API = "https://api.github.com";
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -297,10 +299,16 @@ export function createDesktopSource({
     const response = await http(`${api}?per_page=30`, { signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const releases = (await response.json()) as GitHubRelease[];
-    const legacy = `${DESKTOP_TAG_PREFIX}0.8.19`;
-    if (releases.length === 30 && !releases.some((release) => release.tag_name === legacy)) {
-      const archived = await http(`${api}/tags/${legacy}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-      if (archived?.ok) releases.push((await archived.json()) as GitHubRelease);
+    if (releases.length === 30) {
+      await Promise.all(
+        [TAURI_ARCHIVE, TAURI_HANDOFF].map(async (tag) => {
+          if (releases.some((release) => release.tag_name === tag)) return;
+          const archived = await http(`${api}/tags/${tag}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+          if (!archived?.ok) return;
+          const release = (await archived.json().catch(() => null)) as GitHubRelease | null;
+          if (release?.tag_name === tag) releases.push(release);
+        }),
+      );
     }
     const version = (release: GitHubRelease) => release.tag_name.slice(DESKTOP_TAG_PREFIX.length);
     return releases
@@ -470,7 +478,7 @@ function releaseReader<T, K extends string>(
  * The newest `desktop-v*` release with a platform's download and checksum (and the updater bundle, when
  * signed): a release may lack a platform, which then keeps the newest one that has it.
  */
-export function createDesktopReleases(options: ReleaseSource) {
+function desktopReader(options: ReleaseSource) {
   return releaseReader<DesktopRelease, DesktopTarget>({
     ...options,
     prefix: DESKTOP_TAG_PREFIX,
@@ -507,6 +515,19 @@ export function createDesktopReleases(options: ReleaseSource) {
       };
     },
   });
+}
+
+export function createDesktopReleases(options: ReleaseSource) {
+  const releases = desktopReader(options);
+  const catalog = options.publicCatalog;
+  const tauri = catalog
+    ? desktopReader({
+        ...options,
+        publicCatalog: async () =>
+          (await catalog()).filter((entry) => entry.tag_name === TAURI_ARCHIVE || entry.tag_name === TAURI_HANDOFF),
+      })
+    : releases;
+  return { ...releases, tauriLatest: tauri.latest };
 }
 
 /**
@@ -733,11 +754,15 @@ export function registerDesktopRoutes(
       // An installed Tauri app asks from its web view (`tauriApp`), and its "Update" installs what `/desktop/update`
       // offers it: until the bridge is on for it, that is the newest Tauri release, so that is the newest version it
       // is told about too. Told about the Electron build, it would promise a version its updater never brings.
-      const tauri = platform && tauriApp(c.req.header("origin")) && !bridged(platform, c.req.raw.headers);
+      const tauri = platform && tauriApp(c.req.header("origin"));
       // The answer then depends on who asks: no cache may hand it to another.
       if (tauri) c.header("cache-control", "no-store");
-      const tauriRelease = tauri ? await releases.latest(`${platform}-tauri` as DesktopTarget).catch(() => null) : null;
-      const release = tauriRelease ?? (platform ? await releases.latest(platform).catch(() => null) : null);
+      const legacy = platform && tauri && !bridged(platform, c.req.raw.headers);
+      const tauriRelease = legacy
+        ? await releases.tauriLatest(`${platform}-tauri` as DesktopTarget).catch(() => null)
+        : null;
+      const latestForClient = tauri ? releases.tauriLatest : releases.latest;
+      const release = tauriRelease ?? (platform ? await latestForClient(platform).catch(() => null) : null);
       if (!release) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
       const { updater: _, appImage, ...latest } = release;
       // A Mac below macOS 13 can't run the newest build: the last one that it can, when it is another release.
@@ -746,7 +771,7 @@ export function registerDesktopRoutes(
           ? await releases.latest("darwin-tauri").catch(() => null)
           : null;
       // The link a person's button takes: resolved when it is opened (an installed Tauri app keeps its own release).
-      const always = tauriRelease ? null : latestDownloadPath(target, arch);
+      const always = tauri ? null : latestDownloadPath(target, arch);
       return c.json(
         {
           ...latest,
@@ -788,7 +813,7 @@ export function registerDesktopRoutes(
     // Windows and Linux the same, each with its own switch. A request from an address of `DESKTOP_BRIDGE_TEST_IPS` gets the
     // bridge on all three, whatever the switches say: the first real updates are made from there (the ADR's protocol).
     const key = platform && !bridged(platform, c.req.raw.headers) ? (`${platform}-tauri` as DesktopTarget) : platform;
-    const release = key ? await releases.latest(key).catch(() => null) : null;
+    const release = key ? await releases.tauriLatest(key).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
     // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.
     const current = c.req.query("current");

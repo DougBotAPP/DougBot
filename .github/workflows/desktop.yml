@@ -102,7 +102,7 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Prove the updater signing key before cutting a release
+      - name: Prove the Electron signing key before cutting a release
         if: ${{ inputs.release != 'none' || inputs.platforms == 'signing-check' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -110,7 +110,11 @@ jobs:
           REQUIRE_SIGNING: "1"
         run: |
           git rev-parse HEAD > "$RUNNER_TEMP/desktop-signing-check.txt"
-          bash apps/desktop/scripts/bridge-sign.sh "$RUNNER_TEMP/desktop-signing-check.txt"
+          bash apps/desktop/scripts/bridge-sign.sh --electron "$RUNNER_TEMP/desktop-signing-check.txt"
+
+      - name: Verify the original signed handoff for every Tauri architecture
+        if: ${{ inputs.release != 'none' || inputs.platforms == 'signing-check' }}
+        run: bash deploy/desktop/check-handoff.sh arm64.app.tar.gz x64.app.tar.gz x64-setup.exe arm64-setup.exe amd64.AppImage arm64.AppImage
 
       # Before any build, so a failed bump costs no build minutes.
       - name: Bump the version, commit and tag
@@ -700,19 +704,10 @@ jobs:
           RES="$APP/Contents/Resources"
           bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner" "$RES" "$APP/Contents/MacOS/DougBot"
 
-      # The bridge for the Tauri app (docs/adr/doug-0104-desktop-electron.md, "Self-update"): an installed Tauri app
-      # takes `DougBot_<v>_{arm64,x64}.app.tar.gz`, signed with the updater key, and swaps its own .app for the one inside
-      # it (one root folder, which it renames to its own; symlinks and modes kept; no AppleDouble files). It is the
-      # app as built, signed, notarized and stapled above. Before it is signed, the check unpacks it the way the
-      # Tauri updater does (the root dropped) and holds the result to what a person's Mac would: the same files, a valid
-      # signature, the ticket, and an app that opens.
-      - name: The update bundle of the Tauri app (.app.tar.gz), checked as the updater unpacks it
+      - name: Verify the unpacked Mac archive, signature, ticket and launch
         shell: bash
         env:
           APPLE: ${{ steps.signing.outputs.apple }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
         run: |
           for spec in arm64:mac-arm64 x64:mac; do
             arch=${spec%%:*}
@@ -738,7 +733,6 @@ jobs:
               bun apps/desktop/scripts/smoke-boot.ts "$X/DougBot.app/Contents/MacOS/DougBot"
             fi
             rm -rf "$X"
-            bash apps/desktop/scripts/bridge-sign.sh "out/$NAME"
           done
 
       - name: Name the build files and the checksums
@@ -762,6 +756,14 @@ jobs:
           done
           bun apps/desktop/scripts/check-feed.ts out/latest-mac.yml out "$VERSION"
           ls -l out
+
+      - name: Sign and verify Mac installers and update archives
+        if: ${{ inputs.release != 'none' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          REQUIRE_SIGNING: "1"
+        run: bash apps/desktop/scripts/bridge-sign.sh --electron out/*.dmg out/*.zip out/*.app.tar.gz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -979,14 +981,13 @@ jobs:
           bun apps/desktop/scripts/check-feed.ts out/latest.yml out "$VERSION"
           ls -l out
 
-      # The Tauri app's updater installs this very file: it checks the signature over its bytes (no zip around it) with
-      # the key built into the installed app, then runs it as `/P /UPDATE /R /ARGS` (installer.nsh).
-      - name: Sign the installers for the Tauri app's updater
+      - name: Sign and verify Windows installers
+        if: ${{ inputs.release != 'none' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
-        run: bash apps/desktop/scripts/bridge-sign.sh "out/DougBot_${VERSION}_x64-setup.exe" "out/DougBot_${VERSION}_arm64-setup.exe"
+          REQUIRE_SIGNING: "1"
+        run: bash apps/desktop/scripts/bridge-sign.sh --electron "out/DougBot_${VERSION}_x64-setup.exe" "out/DougBot_${VERSION}_arm64-setup.exe"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1016,6 +1017,18 @@ jobs:
         with:
           name: desktop-windows
           path: bridge-in
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Verify both Windows update steps
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          bash deploy/desktop/check-handoff.sh x64-setup.exe
+          if [[ "$RELEASE" != none ]]; then
+            bun apps/desktop/scripts/bridge-sig.ts verify-electron "bridge-in/DougBot_${VERSION}_x64-setup.exe"
+          fi
       - name: Fetch the released Windows installer
         id: bridge
         shell: bash
@@ -1028,7 +1041,7 @@ jobs:
           BRIDGE_INSTALLER: ${{ steps.bridge.outputs.installer }}
         run: |
           $old = if ("${{ matrix.variant }}" -eq "unicode-folder") { Join-Path $env:LOCALAPPDATA "Programas Antigos ção\DougBot" } else { "" }
-          ./apps/desktop/scripts/bridge-windows-check.ps1 -NewSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe" -OldDir $old
+          ./apps/desktop/scripts/bridge-windows-check.ps1 -NewSetup "$env:RUNNER_TEMP\dougbot-handoff\DougBot_0.8.40_x64-setup.exe" -OldDir $old -ElectronSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe"
 
   linux:
     needs: [version, server]
@@ -1172,14 +1185,13 @@ jobs:
           bun apps/desktop/scripts/check-feed.ts "out/$MANIFEST" out "$VERSION"
           ls -l out
 
-      # The Tauri app's updater writes this AppImage over the one that runs (an ELF, as it is), after checking the
-      # signature with the key built into the installed app.
-      - name: Sign the AppImage for the Tauri app's updater
+      - name: Sign and verify Linux packages
+        if: ${{ inputs.release != 'none' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
-        run: bash apps/desktop/scripts/bridge-sign.sh "out/DougBot_${VERSION}_${{ matrix.pkg }}.AppImage"
+          REQUIRE_SIGNING: "1"
+        run: bash apps/desktop/scripts/bridge-sign.sh --electron out/*.AppImage out/*.deb
 
       # The Tauri app's update of an AppImage, as `install_appimage` does it, on the released 0.8.19 (apps/desktop/scripts/
       # bridge-linux-check.sh): the new build's signature checked, the file written over the old at its path, started
@@ -1197,7 +1209,9 @@ jobs:
         env:
           BRIDGE_INSTALLER: ${{ steps.bridge.outputs.installer }}
           REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
-        run: bash apps/desktop/scripts/bridge-linux-check.sh "out/DougBot_${VERSION}_amd64.AppImage"
+        run: |
+          bash deploy/desktop/check-handoff.sh amd64.AppImage
+          bash apps/desktop/scripts/bridge-linux-check.sh "$RUNNER_TEMP/dougbot-handoff/DougBot_0.8.40_amd64.AppImage" "out/DougBot_${VERSION}_amd64.AppImage"
 
       # The deb as a person installs it: dpkg and the packages it needs, then the app opens from where it went.
       - name: Install the deb and open the app
@@ -1323,6 +1337,26 @@ jobs:
           path: out
           pattern: desktop-{macos-arm64,macos-x64,windows,linux-x64,linux-arm64}
           merge-multiple: true
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Check signatures and manifests after artifact transfer
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          shopt -s nullglob
+          if [[ "$PLATFORMS" == all || "$PLATFORMS" == *macos* ]]; then test -s out/latest-mac.yml; fi
+          if [[ "$PLATFORMS" == all || "$PLATFORMS" == windows ]]; then test -s out/latest.yml; fi
+          if [[ "$PLATFORMS" == all || "$PLATFORMS" == *linux* ]]; then
+            test -s out/latest-linux.yml
+            test -s out/latest-linux-arm64.yml
+          fi
+          for manifest in out/latest*.yml; do bun apps/desktop/scripts/check-feed.ts "$manifest" out "$VERSION"; done
+          bun apps/desktop/scripts/bridge-sig.ts verify-electron out/*.dmg out/*.zip out/*.app.tar.gz out/*.exe out/*.AppImage out/*.deb
 
       - name: Publish the release
         shell: bash

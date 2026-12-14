@@ -165,6 +165,40 @@ test("public desktop reads one anonymous catalog for downloads and updates, newe
   expect(calls).toHaveLength(5);
 });
 
+test("the public Tauri updater stops at the original signed bridge while Electron receives the current release", async () => {
+  const windows = (version: string, suffix: string) => {
+    const name = `DougBot_${version}_x64-setup.exe`;
+    const assets = [name, `${name}.sha256`, `${name}.${suffix}`, "latest.yml"].map(asset);
+    return release(version, { assets });
+  };
+  const catalog = [windows("0.8.41", "electron.sig"), windows("0.8.40", "sig"), release("0.8.19")];
+  const desktopFetch = (async (input) => {
+    const url = String(input);
+    if (url.endsWith("/releases?per_page=30")) return Response.json(catalog);
+    if (url.endsWith(".sha256")) return new Response(SUM);
+    if (url.endsWith(".exe.sig")) return new Response("LEGACY-SIGNATURE");
+    if (url.endsWith("/latest.yml")) return new Response(`version: ${url.includes("0.8.41/") ? "0.8.41" : "0.8.40"}`);
+    throw new Error(`unexpected URL ${url}`);
+  }) as typeof fetch;
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_PUBLIC: "true", DESKTOP_BRIDGE_WINDOWS: "true" },
+    desktopFetch,
+  });
+  const api = server().app;
+  const latest = "/api/desktop/latest?target=windows&arch=x64";
+  const update = "/api/desktop/update?target=windows&arch=x64&current=";
+  const tauri = await api.request(latest, { headers: { origin: "https://tauri.localhost" } });
+  expect(await tauri.json()).toMatchObject({ version: "0.8.40" });
+  expect((await api.request(`${update}0.8.40`)).status).toBe(204);
+  expect(await (await api.request(`${update}0.8.19`)).json()).toMatchObject({
+    version: "0.8.40",
+    signature: "LEGACY-SIGNATURE",
+    url: "http://localhost:3000/api/desktop/download/0.8.40/DougBot_0.8.40_x64-setup.exe",
+  });
+  expect(await (await api.request(latest)).json()).toMatchObject({ version: "0.8.41" });
+  expect(await (await api.request("/api/desktop/electron-update/latest.yml")).text()).toBe("version: 0.8.41");
+});
+
 test("public desktop ignores the native token, retries transient failures and keeps the old Mac after pagination", async () => {
   let time = 0;
   let attempts = 0;
@@ -182,6 +216,9 @@ test("public desktop ignores the native token, retries transient failures and ke
         return attempts === 1 ? new Response(null, { status: 403 }) : Response.json(catalog);
       }
       if (url.endsWith(`/tags/${DESKTOP_TAG_PREFIX}0.8.19`)) return Response.json(release("0.8.19"));
+      if (url.endsWith(`/tags/${DESKTOP_TAG_PREFIX}0.8.40`)) {
+        return Response.json(release("0.8.40", { assets: [...release("0.8.40").assets, asset("latest-mac.yml")] }));
+      }
       if (url.endsWith(".sha256")) return new Response(SUM);
       return new Response("not a manifest", { status: 404 });
     }) as typeof fetch,
@@ -193,6 +230,7 @@ test("public desktop ignores the native token, retries transient failures and ke
   expect(attempts).toBe(1);
   time += 60_001;
   expect((await desktop.latest("darwin-tauri"))?.version).toBe("0.8.19");
+  expect((await desktop.tauriLatest("darwin"))?.version).toBe("0.8.40");
   await expect(feed.latest("latest.yml")).rejects.toThrow("404");
   expect(attempts).toBe(2);
 });
