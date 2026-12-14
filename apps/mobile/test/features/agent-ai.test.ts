@@ -329,7 +329,7 @@ describe("the agent's AI", () => {
     expect(flow).toContain("onChangeText={take}");
     expect(flow).toContain("onPasted={take}");
     expect(flow).toMatch(
-      /key && !isSignInCode\(key, login\.url\) \? \(\s*<Note icon="x">\{t\("agentPage\.work\.brain\.add\.notCode"\)\}<\/Note>/,
+      /key && !looksLikeSignInCode\(key, login\.url\) \? \(\s*<Note icon="x">\{t\("agentPage\.work\.brain\.add\.notCode"\)\}<\/Note>/,
     );
     // Colar only while the field is empty, the text's edge then the same on both sides.
     expect(parts).toMatch(/const empty = !value\.trim\(\);/);
