@@ -28,10 +28,11 @@ export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "re
 const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_question"];
 
 /**
- * Waiting ones in this order: an agent's secret request (it expires in minutes), an agent's question, an
+ * Waiting ones in this order: browser and secret requests (they expire in minutes), an agent's question, an
  * approval, someone asking to join (nobody's work waits on it), then what the right hand found to fix.
  */
 const WAITING_ORDER: NotificationKind[] = [
+  "browser_handoff",
   "secret_request",
   "agent_question",
   "approval",
@@ -99,11 +100,15 @@ export function compareNotifications(a: AppNotification, b: AppNotification) {
 /** "Concluídas": the latest marked done first. */
 const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
 
-/** The waiting section's order (question, approval), the newest first within a kind. */
+// Other decisions share the approval rank, as in the mobile inbox.
+function waitingRank(kind: NotificationKind) {
+  const rank = WAITING_ORDER.indexOf(kind);
+  return rank < 0 ? WAITING_ORDER.indexOf("approval") : rank;
+}
+
+/** The waiting section's order, newest first within each rank. */
 export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
 }
 
 /** How the counts move when one item changes from `before` to `after` (either may be missing). */
