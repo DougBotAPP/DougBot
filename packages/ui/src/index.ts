@@ -416,6 +416,7 @@ export {
 export { SavedNote } from "./components/SavedNote";
 export { AgentSearching } from "./components/SearchPixels";
 export { SearchSelect, type SearchSelectLabels, type SearchSelectProps } from "./components/SearchSelect";
+export { SectorMark } from "./components/SectorMark";
 export { Segmented, type SegmentedOption, SplitButton } from "./components/Segmented";
 export { ChosenValue, Select, type SelectOption, type SelectProps } from "./components/Select";
 export { SettingNote, SettingRow, SettingsMore, SettingsSection } from "./components/Settings";

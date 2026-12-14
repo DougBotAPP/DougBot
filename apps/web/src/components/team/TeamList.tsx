@@ -12,6 +12,7 @@ import {
   Icon,
   RoleMark,
   SearchField,
+  SectorMark,
   Select,
   TabPanel,
   Tabs,
@@ -24,7 +25,7 @@ import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { AgentGroupMenu, type GroupDialogFor, GroupNameDialog } from "@/components/AgentGroups";
 import { useOrg } from "@/components/org-context";
 import { ReportsToMenu } from "./ReportsTo";
-import { AgentNow, ChannelName, SectorMark, useTeamLookups } from "./shared";
+import { AgentNow, ChannelName, useTeamLookups } from "./shared";
 import "@/components/people-usage.css";
 
 const FILTERS: Exclude<TeamFilter, "all">[] = ["mine", "working", "waiting", "noOwner"];

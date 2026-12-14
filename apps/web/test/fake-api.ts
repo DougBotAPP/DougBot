@@ -3179,7 +3179,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const ids = input.agentIds ?? [];
         state.agentGroups = [
           ...(state.agentGroups ?? []).map((g) => ({ ...g, agentIds: g.agentIds.filter((id) => !ids.includes(id)) })),
-          { id: crypto.randomUUID(), name: input.name, agentIds: ids },
+          { id: crypto.randomUUID(), ...input, agentIds: ids },
         ];
         return structuredClone(state.agentGroups);
       },
