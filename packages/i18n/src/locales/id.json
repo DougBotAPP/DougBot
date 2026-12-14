@@ -24686,7 +24686,19 @@
       "connect": "Hubungkan",
       "see": "Lihat",
       "fold": "Tutup",
-      "portal": "Kirim ke portal"
+      "portal": "Kirim ke portal",
+      "reviewSpend": "Tinjau biaya",
+      "reviewRequests": "Tinjau permintaan",
+      "reviewChange": "Tinjau perubahan",
+      "reviewLimit": "Tinjau batas",
+      "reviewAction": "Tinjau tindakan",
+      "sign": "Tanda tangani",
+      "requestChanges": "Minta perubahan",
+      "openConversation": "Buka percakapan",
+      "openTask": "Buka tugas #{{number}}",
+      "openMission": "Buka misi",
+      "refuse": "Tolak",
+      "details": "Rincian"
     },
     "changes": {
       "title": "Permintaan revisi dari klien",
@@ -24705,7 +24717,40 @@
       "accepted": "Diterima.",
       "makeRoutine": "Buat rutinitas",
       "routineMade": "Rutinitas dibuat.",
-      "openTip": "Lihat usulan lengkapnya"
+      "openTip": "Lihat usulan lengkapnya",
+      "refuse": "Tolak",
+      "refused": "Ditolak."
+    },
+    "need": {
+      "approve": "Perlu persetujuan",
+      "spend": "Tinjau biaya",
+      "portal": "Kirim ke portal",
+      "answer": "Perlu jawaban",
+      "sign": "Perlu tanda tangan",
+      "connect": "Perlu koneksi",
+      "secret": "Perlu rahasia",
+      "browser": "Ambil alih layar",
+      "change": "Tinjau perubahan",
+      "limit": "Tinjau batas",
+      "join": "Setujui akses",
+      "publish": "Terbitkan dasbor",
+      "review": "Perlu ditinjau"
+    },
+    "requestChanges": {
+      "title": "Apa yang harus disesuaikan agen sebelum mencoba lagi?",
+      "placeholder": "Jelaskan perubahan yang diminta…",
+      "submit": "Kirim perubahan",
+      "sent": "Perubahan diminta.",
+      "prefix": "Perubahan diminta"
+    },
+    "detail": {
+      "title": "Keputusan",
+      "context": "Konteks",
+      "requestedBy": "Diminta oleh",
+      "relatedTask": "Tugas terkait",
+      "conversation": "Percakapan terkait",
+      "actionRequired": "Tindakan diperlukan",
+      "noDestination": "Selesaikan keputusan ini dengan tindakan di atas."
     }
   },
   "calibration": {
@@ -26869,6 +26914,25 @@
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
       "stuck": "Aku macet dan berhenti sebelum selesai."
+    },
+    "consultTree": {
+      "title": "Rantai delegasi",
+      "handoffs_other": "{{count}} delegasi",
+      "expand": "Tampilkan rantai delegasi",
+      "collapse": "Sembunyikan rantai delegasi",
+      "purpose": "Tujuan",
+      "result": "Hasil",
+      "progress": "Berjalan ({{count}} pesan)",
+      "openConversation": "Buka percakapan lengkap",
+      "tokens": "{{count}} token",
+      "statusRunning": "Berjalan",
+      "statusWaiting": "Menunggu",
+      "statusDone": "Selesai",
+      "statusFailed": "Gagal",
+      "statusExpired": "Tanpa balasan",
+      "nestedCount_other": "+{{count}} bersarang",
+      "taskTitle": "Delegasi antar agen",
+      "emptyTask": "Belum ada delegasi antar agen pada tugas ini."
     }
   },
   "contextMenu": {

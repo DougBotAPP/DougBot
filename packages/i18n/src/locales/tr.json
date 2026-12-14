@@ -25231,7 +25231,19 @@
       "connect": "Bağla",
       "see": "Gör",
       "fold": "Kapat",
-      "portal": "Portala gönder"
+      "portal": "Portala gönder",
+      "reviewSpend": "Harcamayı incele",
+      "reviewRequests": "İstekleri incele",
+      "reviewChange": "Değişikliği incele",
+      "reviewLimit": "Limiti incele",
+      "reviewAction": "İşlemi incele",
+      "sign": "İmzala",
+      "requestChanges": "Değişiklik iste",
+      "openConversation": "Sohbeti aç",
+      "openTask": "#{{number}} görevini aç",
+      "openMission": "Görevi aç",
+      "refuse": "Reddet",
+      "details": "Ayrıntılar"
     },
     "changes": {
       "title": "Müşterilerin değişiklik istekleri",
@@ -25250,7 +25262,40 @@
       "accepted": "Kabul edildi.",
       "makeRoutine": "Rutin oluştur",
       "routineMade": "Rutin oluşturuldu.",
-      "openTip": "Önerinin tamamını gör"
+      "openTip": "Önerinin tamamını gör",
+      "refuse": "Reddet",
+      "refused": "Reddedildi."
+    },
+    "need": {
+      "approve": "Onay gerekiyor",
+      "spend": "Harcamayı incele",
+      "portal": "Portala gönder",
+      "answer": "Yanıt gerekiyor",
+      "sign": "İmza gerekiyor",
+      "connect": "Bağlantı gerekiyor",
+      "secret": "Gizli bilgi gerekiyor",
+      "browser": "Ekranı devral",
+      "change": "Değişikliği incele",
+      "limit": "Limiti incele",
+      "join": "Erişimi onayla",
+      "publish": "Panoyu yayınla",
+      "review": "İnceleme gerekiyor"
+    },
+    "requestChanges": {
+      "title": "Ajan tekrar denemeden önce neyi düzeltmeli?",
+      "placeholder": "İstediğiniz değişiklikleri yazın…",
+      "submit": "Değişiklikleri gönder",
+      "sent": "Değişiklik istendi.",
+      "prefix": "İstenen değişiklikler"
+    },
+    "detail": {
+      "title": "Karar",
+      "context": "Bağlam",
+      "requestedBy": "İsteyen",
+      "relatedTask": "İlgili görev",
+      "conversation": "İlgili sohbet",
+      "actionRequired": "Gerekli işlem",
+      "noDestination": "Bu kararı yukarıdaki işlemlerle tamamlayın."
     }
   },
   "calibration": {
@@ -27456,6 +27501,27 @@
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
       "stuck": "Takıldım ve bitirmeden durdum."
+    },
+    "consultTree": {
+      "title": "Devir zinciri",
+      "handoffs_one": "{{count}} devir",
+      "handoffs_other": "{{count}} devir",
+      "expand": "Devir zincirini göster",
+      "collapse": "Devir zincirini gizle",
+      "purpose": "Amaç",
+      "result": "Sonuç",
+      "progress": "Sürüyor ({{count}} ileti)",
+      "openConversation": "Tam sohbeti aç",
+      "tokens": "{{count}} belirteç",
+      "statusRunning": "Çalışıyor",
+      "statusWaiting": "Bekliyor",
+      "statusDone": "Tamamlandı",
+      "statusFailed": "Başarısız",
+      "statusExpired": "Yanıt yok",
+      "nestedCount_one": "+{{count}} alt devir",
+      "nestedCount_other": "+{{count}} alt devir",
+      "taskTitle": "Ajan devirleri",
+      "emptyTask": "Bu görevde ajan devri yok."
     }
   },
   "contextMenu": {

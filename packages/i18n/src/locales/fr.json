@@ -26070,7 +26070,19 @@
       "connect": "Connecter",
       "see": "Voir",
       "fold": "Fermer",
-      "portal": "Envoyer au portail"
+      "portal": "Envoyer au portail",
+      "reviewSpend": "Vérifier la dépense",
+      "reviewRequests": "Vérifier les demandes",
+      "reviewChange": "Vérifier le changement",
+      "reviewLimit": "Vérifier la limite",
+      "reviewAction": "Vérifier l'action",
+      "sign": "Signer",
+      "requestChanges": "Demander des modifications",
+      "openConversation": "Ouvrir la conversation",
+      "openTask": "Ouvrir la tâche #{{number}}",
+      "openMission": "Ouvrir la mission",
+      "refuse": "Refuser",
+      "details": "Détails"
     },
     "changes": {
       "title": "Demandes de retouches des clients",
@@ -26089,7 +26101,40 @@
       "accepted": "Acceptée.",
       "makeRoutine": "Créer la routine",
       "routineMade": "Routine créée.",
-      "openTip": "Voir toute la proposition"
+      "openTip": "Voir toute la proposition",
+      "refuse": "Refuser",
+      "refused": "Refusé."
+    },
+    "need": {
+      "approve": "Approbation requise",
+      "spend": "Vérifier la dépense",
+      "portal": "Envoyer au portail",
+      "answer": "Réponse requise",
+      "sign": "Signature requise",
+      "connect": "Connexion requise",
+      "secret": "Secret requis",
+      "browser": "Prendre la main",
+      "change": "Vérifier le changement",
+      "limit": "Vérifier la limite",
+      "join": "Approuver l'accès",
+      "publish": "Publier le tableau",
+      "review": "Vérification requise"
+    },
+    "requestChanges": {
+      "title": "Que doit ajuster l'agent avant de réessayer ?",
+      "placeholder": "Décrivez les modifications souhaitées…",
+      "submit": "Envoyer les modifications",
+      "sent": "Modifications demandées.",
+      "prefix": "Modifications demandées"
+    },
+    "detail": {
+      "title": "Décision",
+      "context": "Contexte",
+      "requestedBy": "Demandé par",
+      "relatedTask": "Tâche associée",
+      "conversation": "Conversation associée",
+      "actionRequired": "Action requise",
+      "noDestination": "Résolvez cette décision avec les actions ci-dessus."
     }
   },
   "calibration": {
@@ -28352,6 +28397,27 @@
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
       "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer."
+    },
+    "consultTree": {
+      "title": "Chaîne de délégation",
+      "handoffs_one": "{{count}} délégation",
+      "handoffs_other": "{{count}} délégations",
+      "expand": "Afficher la chaîne de délégation",
+      "collapse": "Masquer la chaîne de délégation",
+      "purpose": "Objectif",
+      "result": "Résultat",
+      "progress": "En cours ({{count}} msg)",
+      "openConversation": "Voir la conversation complète",
+      "tokens": "{{count}} jetons",
+      "statusRunning": "En cours",
+      "statusWaiting": "En attente",
+      "statusDone": "Terminé",
+      "statusFailed": "Échec",
+      "statusExpired": "Sans réponse",
+      "nestedCount_one": "+{{count}} sous-délégation",
+      "nestedCount_other": "+{{count}} sous-délégations",
+      "taskTitle": "Délégations entre agents",
+      "emptyTask": "Aucune délégation entre agents sur cette tâche."
     }
   },
   "contextMenu": {
