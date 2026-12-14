@@ -8926,6 +8926,8 @@
       "email": "Wir schreiben dir, sobald der Computer bereit ist. Du kannst diese Seite schließen.",
       "ready": "Der Computer ist bereit.",
       "useKey": "Jetzt einen API-Schlüssel nutzen",
+      "useComputer": "Zu {{computer}} wechseln",
+      "switchComputer": "Computer wechseln",
       "connecting": "Der Computer dieses Servers verbindet sich innerhalb einer Minute. Sobald er so weit ist, meldest du dich hier an.",
       "computerLater": "Konten brauchen einen Computer, und dieser Workspace hat noch keinen. Du kannst einen hinzufügen, sobald der Workspace offen ist.",
       "computerNow": "Die KI läuft auf einem Computer von dir, und dieser Workspace hat noch keinen. Verbinde jetzt einen: Sobald er da ist, geht dieser Schritt von selbst weiter."
@@ -11181,6 +11183,7 @@
         "sub": "Wo er Programme ausführt und seine Dateien ablegt.",
         "sub_female": "Wo sie Programme ausführt und ihre Dateien ablegt.",
         "online": "An",
+        "paused": "Gerade pausiert",
         "offline": "Gerade offline",
         "browser": "Browser",
         "browserPending": "Browser (muss eingeschaltet werden)",
@@ -16094,6 +16097,7 @@
     },
     "notAvailableNow": "Ausgewählt, aber gerade nicht verfügbar.",
     "offline": "{{computer}} ist gerade offline.",
+    "paused": "{{computer}} ist gerade pausiert.",
     "modelLabel": "Modell",
     "modelTag": {
       "cheap": "Günstig",
@@ -19831,6 +19835,7 @@
       "accountMethodUnsupported": "Dieser Computer kann Claude noch nicht auf diese Weise verbinden. Aktualisiere das DougBot-Programm darauf oder verwende einen API-Schlüssel.",
       "offline": "{{name}} ist gerade offline. Versuch es noch einmal, sobald er wieder da ist.",
       "paused": "{{name}} ist pausiert: Darauf startet nichts Neues, bis er fortgesetzt wird.",
+      "thisComputer": "Dieser Computer",
       "timeout": "Der Computer hat nicht rechtzeitig geantwortet. Versuch es noch einmal.",
       "mcpInvalid": "Dieser Server lässt sich so nicht eintragen. Prüf seine Felder."
     },

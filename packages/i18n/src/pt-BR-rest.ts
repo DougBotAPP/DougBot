@@ -4641,6 +4641,8 @@ export const ptBRRest = {
       email: "Avisamos você por e-mail quando o computador ficar pronto. Pode fechar esta página.",
       ready: "O computador está pronto.",
       useKey: "Usar uma chave de API agora",
+      useComputer: "Mover para {{computer}}",
+      switchComputer: "Trocar computador",
       connecting: "O computador deste servidor conecta em até um minuto. Você entra aqui assim que ele conectar.",
       /** On the onboarding with no computer, for whoever may not pair one: it is connected once the workspace opens. */
       computerLater:
@@ -7400,6 +7402,7 @@ export const ptBRRest = {
         title_female: "Onde a {{name}} trabalha?",
         sub: "É onde roda programas e guarda os arquivos.",
         online: "Ligado",
+        paused: "Pausado agora",
         offline: "Offline agora",
         browser: "Navegador",
         browserPending: "Navegador (falta ligar)",
@@ -13938,6 +13941,7 @@ export const ptBRRest = {
     },
     notAvailableNow: "Escolhido, mas indisponível agora.",
     offline: "O {{computer}} está offline agora.",
+    paused: "O {{computer}} está pausado agora.",
     modelLabel: "Modelo",
     /** What a coding plan's model is sold as, beside its name. */
     modelTag: { cheap: "Econômico", fast: "Rápido", smart: "Topo de linha" },
@@ -17584,6 +17588,7 @@ export const ptBRRest = {
         "Este computador ainda não conecta o Claude desse jeito. Atualize o programa do DougBot nele, ou use uma chave de API.",
       offline: "{{name}} está fora do ar agora. Tente de novo quando ele voltar.",
       paused: "{{name}} está pausado: nada novo começa nele até ele ser retomado.",
+      thisComputer: "Este computador",
       timeout: "O computador não respondeu a tempo. Tente de novo.",
       mcpInvalid: "Esse servidor não entra assim. Confira os campos.",
     },

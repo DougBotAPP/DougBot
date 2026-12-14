@@ -1683,6 +1683,11 @@ export function useMachinePause(orgId: string) {
         list?.map((m) => (m.id === machineId ? { ...m, paused: paused ?? { paused: false } } : m)),
       );
       void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+      void qc.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[2] === "agent" && q.queryKey[4] === "brain",
+      });
     },
   });
 }

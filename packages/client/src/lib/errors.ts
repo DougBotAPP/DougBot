@@ -1074,6 +1074,14 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
   }
   // Own keys only: a code from an address (`/login?error=toString`) names no line of Object's.
   const key = Object.hasOwn(KNOWN, error.code) ? KNOWN[error.code as keyof typeof KNOWN] : undefined;
+  // Never leak raw `{{name}}` when a computer error arrives without its name (e.g. an older server or runner refusal).
+  if ((error.code === "machine.paused" || error.code === "machine.offline") && key) {
+    const name =
+      typeof error.params?.name === "string" && error.params.name.trim()
+        ? error.params.name
+        : t("errors.machine.thisComputer");
+    return t(key, { ...error.params, name });
+  }
   // The limit the server said (`maxMb`: an import's file keeps 50 MB), else a conversation's file's.
   if (key)
     return t(key, {

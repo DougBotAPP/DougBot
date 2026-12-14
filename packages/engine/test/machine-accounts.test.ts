@@ -45,6 +45,7 @@ import {
   listMachineAccounts,
   type MachineHub,
   MachineOfflineError,
+  MachinePausedError,
   type MachineStatus,
   NotFoundError,
   noteModelLimit,
@@ -620,6 +621,7 @@ test("a coding plan's key: no sign-in page but the plan's key page, the key seal
       machineId,
       name: "mac",
       online: expect.any(Boolean),
+      paused: false,
       mine: true,
       canAdd: true,
       keys: true,
@@ -2671,4 +2673,114 @@ test("the AI accounts page says which of the person's accounts their computer's 
   expect(await ownOf()).toEqual({ account: CLAUDE_ID });
   await reported("outra@example.com");
   expect(await ownOf()).toEqual({});
+});
+
+test("beginAccountLogin on a paused computer throws MachinePausedError with its name and leaves no signing_in row", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  await f.db
+    .update(schema.machines)
+    .set({ name: "MacBook Pro", paused: true, pausedUntil: null })
+    .where(eq(schema.machines.id, machineId));
+  const { deps, calls } = fakeHub(machineId, () => ({ url: "https://claude.ai/oauth" }));
+  let caught: unknown;
+  try {
+    await beginAccountLogin(deps, f.owner.id, f.org.id, machineId, "claude_code");
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(MachinePausedError);
+  expect((caught as MachinePausedError).machineName).toBe("MacBook Pro");
+  expect(calls).toEqual([]);
+  expect(await accountRows(machineId)).toEqual([]);
+});
+
+test("a runner returning error code paused on account.begin becomes MachinePausedError with the computer's name", async () => {
+  f = await setup();
+  const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
+  hubs.push(hub);
+  const { machineId, token } = await ownedMachine();
+  await f.db.update(schema.machines).set({ name: "MacBook do Fábio" }).where(eq(schema.machines.id, machineId));
+  const sent: ServerFrame[] = [];
+  const socket = {
+    send: (raw: string) => {
+      const frame = JSON.parse(raw) as ServerFrame;
+      sent.push(frame);
+      if (frame.type === "request" && frame.op === "account") {
+        queueMicrotask(() => {
+          void hub.message(
+            conn,
+            JSON.stringify(
+              frame.action === "begin"
+                ? { type: "result", id: frame.id, ok: false, error: { code: "paused", message: "Paused" } }
+                : { type: "result", id: frame.id, ok: true, data: {} },
+            ),
+          );
+        });
+      }
+    },
+    close: () => {},
+  };
+  const conn = hub.open(socket);
+  await hub.message(
+    conn,
+    JSON.stringify({
+      type: "hello",
+      token,
+      hostname: "macbook",
+      os: "darwin",
+      arch: "arm64",
+      version: "0.2.0",
+      protocol: ACCOUNTS_PROTOCOL,
+      exec: true,
+    }),
+  );
+  // Race: DB doesn't know it's paused yet, so beginAccountLogin sends `account.begin` and the runner refuses with `paused`.
+  let caught: unknown;
+  try {
+    await beginAccountLogin({ db: f.db, pubsub: f.pubsub, hub }, f.owner.id, f.org.id, machineId, "claude_code");
+  } catch (error) {
+    caught = error;
+  }
+  expect(sent.some((frame) => frame.type === "request" && frame.op === "account" && frame.action === "begin")).toBe(
+    true,
+  );
+  expect(caught).toBeInstanceOf(MachinePausedError);
+  expect((caught as MachinePausedError).machineName).toBe("MacBook do Fábio");
+  expect(await accountRows(machineId)).toEqual([]);
+});
+
+test("getAgentBrain and listAiAccounts expose paused, and the right hand prefers an online unpaused computer over an older paused one", async () => {
+  f = await setup();
+  const mac = await ownedMachine();
+  const srv = await ownedMachine();
+  await f.db
+    .update(schema.machines)
+    .set({ name: "MacBook", paused: true, pausedUntil: null, online: true, lastSeenAt: new Date() })
+    .where(eq(schema.machines.id, mac.machineId));
+  await f.db
+    .update(schema.machines)
+    .set({ name: "Servidor", paused: false, pausedUntil: null, online: true, lastSeenAt: new Date() })
+    .where(eq(schema.machines.id, srv.machineId));
+  await setAgentComputerTarget({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.agent.id, mac.machineId);
+
+  const brain = await getAgentBrain({ db: f.db }, f.owner.id, f.org.id, f.agent.id);
+  expect(brain.computer).toMatchObject({ machineId: mac.machineId, name: "MacBook", online: true, paused: true });
+  expect(brain.machines.find((m) => m.machineId === mac.machineId)?.paused).toBe(true);
+  expect(brain.machines.find((m) => m.machineId === srv.machineId)?.paused).toBe(false);
+
+  const ai = await listAiAccounts({ db: f.db }, f.owner.id, f.org.id);
+  expect(ai.computers.find((c) => c.machineId === mac.machineId)?.paused).toBe(true);
+  expect(ai.computers.find((c) => c.machineId === srv.machineId)?.paused).toBe(false);
+
+  // Right hand without an account picks the online, unpaused server instead of the older paused MacBook.
+  const [rightHand] = await f.db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, "right_hand")));
+  if (rightHand) {
+    const rhBrain = await getAgentBrain({ db: f.db }, f.owner.id, f.org.id, rightHand.id, "mine");
+    expect(rhBrain.computer?.machineId).toBe(srv.machineId);
+    expect(rhBrain.computer?.paused).toBe(false);
+  }
 });
