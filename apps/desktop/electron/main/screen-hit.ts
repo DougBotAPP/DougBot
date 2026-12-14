@@ -91,7 +91,7 @@ export function screenRefFromHit(hit: ScreenHitTarget): {
   };
 }
 
-const LINUX_HIT_SCRIPT = `
+export const LINUX_HIT_SCRIPT = `
 import json, sys
 x, y, own_pid = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
 try:
@@ -139,9 +139,20 @@ def walk(node, app_name, win_title, depth):
                             "text": (text.strip() or name) or None,
                             "rect": {"x": ext.x, "y": ext.y, "width": ext.width, "height": ext.height},
                         }
-        count = min(node.get_child_count(), 80)
-        for i in range(count):
-            walk(node.get_child_at_index(i), app_name, win_title, depth + 1)
+        count = node.get_child_count()
+        limit = 80
+        if comp and count > limit:
+            try:
+                target = comp.get_accessible_at_point(x, y, Atspi.CoordType.SCREEN)
+            except Exception:
+                target = None
+            if target and target != node:
+                previous = best_area
+                walk(target, app_name, win_title, depth + 1)
+                if best_area < previous:
+                    return
+        for index in range(min(count, limit)):
+            walk(node.get_child_at_index(index), app_name, win_title, depth + 1)
     except Exception:
         return
 
