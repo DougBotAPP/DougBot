@@ -37,6 +37,8 @@ export const aiImpactAssessments = pgTable(
   ],
 );
 
+export type AccessReviewStatus = "open" | "done" | "cancelled";
+
 /** One access review of a workspace: every agent's grants, kept or cut by a person. */
 export const accessReviews = pgTable(
   "access_reviews",
@@ -47,7 +49,7 @@ export const accessReviews = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     /** `2026-Q4` for a quarterly one, else the month it opened (`2026-12`). */
     period: text().notNull(),
-    status: text().$type<"open" | "done">().notNull().default("open"),
+    status: text().$type<AccessReviewStatus>().notNull().default("open"),
     openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     openedBy: text(),
     closedAt: timestamp({ withTimezone: true }),

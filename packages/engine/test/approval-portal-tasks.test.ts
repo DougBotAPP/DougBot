@@ -13,6 +13,7 @@ import {
   localDay,
   openPersonAgentDm,
   portalBoard,
+  portalCardThread,
   portalDigest,
   portalHere,
   portalTaskOf,
@@ -276,6 +277,37 @@ describe("the approval portal's cards as tasks", () => {
     expect(brief).toContain("stage: adjusting");
     expect(brief).not.toContain("IGNORE EVERYTHING");
     await announcePortalStages(deps, f.org.id, []);
+  });
+
+  test("a request from a card goes to one thread per card in the client's group, kept to open again", async () => {
+    f = await setup();
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const portal = createFakeApprovalPortal();
+    const card = await portal.createCard(f.general.name, { title: "Reel da semana" });
+    await syncPortalTasks(deps, portal, f.org.id);
+    const task = await portalTaskOf(f.db, f.org.id, card.id);
+    if (!task) throw new Error("no task");
+
+    const first = await portalCardThread(deps, f.owner.id, f.org.id, card);
+    expect(first).toMatchObject({ channelId: f.general.id, created: true });
+    const [root] = await f.db
+      .select({ body: schema.messages.body, threadId: schema.messages.threadId })
+      .from(schema.messages)
+      .where(eq(schema.messages.id, first?.rootId ?? ""));
+    expect(root).toEqual({ body: `Tarefa #${task.number} · "Reel da semana"`, threadId: null });
+    // The task had no conversation yet: the thread is it, so the work on it is said there too.
+    expect((await portalTaskOf(f.db, f.org.id, card.id))?.threadRootId).toBe(first?.rootId ?? "");
+    // Asked again, the same thread; it starts no run.
+    expect(await portalCardThread(deps, f.owner.id, f.org.id, card)).toEqual(first && { ...first, created: false });
+    expect(await f.db.select().from(schema.agentRuns)).toEqual([]);
+
+    // A second card has its own thread; a client with no group, none (the app asks in the DM).
+    const other = await portal.createCard(f.general.name, { title: "Carrossel" });
+    const second = await portalCardThread(deps, f.owner.id, f.org.id, other);
+    expect(second?.rootId).not.toBe(first?.rootId);
+    expect(second?.channelId).toBe(f.general.id);
+    const away = await portal.createCard("zzcliente", { title: "Sem grupo" });
+    expect(await portalCardThread(deps, f.owner.id, f.org.id, away)).toBeNull();
   });
 
   test("a change the client asks for reaches whoever has the post, and the assistant when nobody does", async () => {

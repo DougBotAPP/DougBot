@@ -190,4 +190,30 @@ describe("the glass's rules in every stylesheet", () => {
     );
     expect(found).toEqual([]);
   });
+  test("an event pill's action keeps a plate: without one, 'Trocar' under 'Respondi com…' read as loose bold words", () => {
+    // The Doug's pill dropped the action's border and fill for a 999 corner and nothing under it (13 December 2026).
+    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
+    const plated = rulesOf(vidro).filter(
+      ({ selector, body }) =>
+        selector.startsWith("[data-theme] .ac-eventpill__action") &&
+        !selector.includes(":hover") &&
+        /(^|[;\s])background\s*:\s*var\(--vd-pill\)/.test(body),
+    );
+    expect(plated).toHaveLength(1);
+    // No skin takes it away again outside the compact look, whose actions are words in the line (the kit's own
+    // segments after a hairline are the frame without a skin).
+    const bare = sheets.flatMap(({ path, css }) =>
+      path.endsWith("packages/ui/src/styles/components.css")
+        ? []
+        : rulesOf(css)
+            .filter(
+              ({ selector, body }) =>
+                /\.ac-eventpill__action(?![\w-])/.test(selector) &&
+                !/compact|:hover/.test(selector) &&
+                /(^|[;\s])background\s*:\s*(none|transparent)/.test(body),
+            )
+            .map(({ selector }) => `${path}: ${selector}`),
+    );
+    expect(bare).toEqual([]);
+  });
 });

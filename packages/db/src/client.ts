@@ -199,6 +199,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_optout" boolean NOT NULL DEFAULT false`,
   // docs/adr/doug-0162-agent-goal.md: what the agent is for and how its work is known done, inferred by the Doug.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "goal" jsonb`,
+  // docs/adr/doug-0172-composer-slash-commands.md: per-agent automatic context compaction switch.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "auto_compact" boolean NOT NULL DEFAULT true`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "lab_path" text`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
@@ -363,6 +365,36 @@ export const EXTRA_COLUMNS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_group_configs_chat" ON "whatsapp_group_configs" ("chat_id")`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_org" ON "whatsapp_group_configs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_channel" ON "whatsapp_group_configs" ("linked_channel_id")`,
+  // Shared Doug WhatsApp number across workspaces (docs/adr/doug-0172-shared-doug-whatsapp.md).
+  `CREATE TABLE IF NOT EXISTS "whatsapp_account_shares" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "shared_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_account_shares_account_org" ON "whatsapp_account_shares" ("account_id", "org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_account_shares_org" ON "whatsapp_account_shares" ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "whatsapp_shared_member_routes" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_shared_member_routes_account_user" ON "whatsapp_shared_member_routes" ("account_id", "user_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_shared_member_routes_org" ON "whatsapp_shared_member_routes" ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "whatsapp_shared_group_routes" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "chat_id" uuid NOT NULL REFERENCES "whatsapp_chats"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "linked_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_shared_group_routes_chat" ON "whatsapp_shared_group_routes" ("chat_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_shared_group_routes_org" ON "whatsapp_shared_group_routes" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_shared_group_routes_account_org" ON "whatsapp_shared_group_routes" ("account_id", "org_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (
@@ -1043,6 +1075,7 @@ export const EXTRA_COLUMNS = [
     "last_used_tokens" integer,
     "context_window" integer,
     "compaction_pending" boolean NOT NULL DEFAULT false,
+    "compaction_instructions" text,
     "compaction_stopped_reason" text,
     "ineffective_compactions" integer NOT NULL DEFAULT 0,
     "failed_compactions" integer NOT NULL DEFAULT 0,
@@ -1050,6 +1083,7 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "brain_sessions_org_id_agent_id_channel_id_thread_root_id_index" ON "brain_sessions" ("org_id", "agent_id", "channel_id", "thread_root_id")`,
+  `ALTER TABLE "brain_sessions" ADD COLUMN IF NOT EXISTS "compaction_instructions" text`,
   // A CLI session's work as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9).
   `CREATE TABLE IF NOT EXISTS "agent_work_events" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -1264,6 +1298,32 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "connection_requests_org_id_state_index" ON "connection_requests" ("org_id", "state")`,
   `CREATE INDEX IF NOT EXISTS "connection_requests_run_id_index" ON "connection_requests" ("run_id")`,
+  // An agent's request that a person draw their signature on a file, and the run that goes on once it is signed
+  // (docs/adr/doug-0171-draw-to-sign.md).
+  `CREATE TABLE IF NOT EXISTS "signature_requests" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "run_id" uuid NOT NULL,
+    "channel_id" uuid NOT NULL,
+    "thread_id" uuid,
+    "message_id" uuid,
+    "requested_for_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "file_id" uuid NOT NULL,
+    "file_kind" text NOT NULL,
+    "file_title" text NOT NULL,
+    "spot" jsonb,
+    "at" text,
+    "why" text NOT NULL,
+    "next_step" text NOT NULL,
+    "state" text NOT NULL DEFAULT 'waiting',
+    "signed_file_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "expires_at" timestamp with time zone NOT NULL,
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_org_id_state_index" ON "signature_requests" ("org_id", "state")`,
+  `CREATE INDEX IF NOT EXISTS "signature_requests_run_id_index" ON "signature_requests" ("run_id")`,
   // When an agent said "Aprendi a fazer isso" about a skill (ADR 0120, addendum 2026-11-20): once per skill.
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "learned_said_at" timestamp with time zone`,
   // Boards (Quadros, docs/adr/doug-0050-boards.md): a workspace's lists of cards (`schema/kanban.ts`).
@@ -2551,8 +2611,11 @@ export const EXTRA_COLUMNS = [
     "opened_by" text,
     "closed_at" timestamp with time zone,
     "closed_by" text,
-    CONSTRAINT "access_reviews_status" CHECK ("status" in ('open', 'done'))
+    CONSTRAINT "access_reviews_status" CHECK ("status" in ('open', 'done', 'cancelled'))
   )`,
+  `ALTER TABLE "access_reviews" DROP CONSTRAINT IF EXISTS "access_reviews_status"`,
+  `ALTER TABLE "access_reviews" ADD CONSTRAINT "access_reviews_status"
+    CHECK ("status" in ('open', 'done', 'cancelled'))`,
   `CREATE INDEX IF NOT EXISTS "access_reviews_org_id_opened_at_index" ON "access_reviews" ("org_id", "opened_at")`,
   // One open review per workspace at a time.
   `CREATE UNIQUE INDEX IF NOT EXISTS "access_reviews_one_open" ON "access_reviews" ("org_id") WHERE "status" = 'open'`,
@@ -2718,6 +2781,10 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "relay_event_seq" integer`,
   `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_id" uuid`,
   `ALTER TABLE "person_phones" ADD COLUMN IF NOT EXISTS "verify_relay_org" uuid`,
+  // Partial/composite indexes for high-frequency relay polling and per-conversation usage queries (avoids full scans on PGlite).
+  `CREATE INDEX IF NOT EXISTS "phone_calls_relay_active_index" ON "phone_calls" ("created_at") WHERE "relay_event_seq" IS NOT NULL AND "ended_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "person_phones_verify_relay_index" ON "person_phones" ("user_id") WHERE "verify_relay_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_created_index" ON "agent_runs" ("org_id", "channel_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -15,6 +15,7 @@ import {
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
+import { isAccountAvailableToOrg, resolveSharedGroupOrg } from "./shared";
 
 /**
  * A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md), opted into one group at a time. A
@@ -104,11 +105,15 @@ export async function groupConfigOfChannel(db: Database, orgId: string, channelI
   return row ?? null;
 }
 
-/** Who answers in this group: its own agent, else the number's. */
+/** Who answers in this group: its own agent, else the number's (only when the group belongs to the number's own workspace). */
 export const groupAnswerer = (
-  config: Pick<WhatsAppGroupConfigRow, "agentId"> | null,
-  account: Pick<WhatsAppAccountRow, "agentId">,
-) => config?.agentId ?? account.agentId;
+  config: (Pick<WhatsAppGroupConfigRow, "agentId"> & Partial<Pick<WhatsAppGroupConfigRow, "orgId">>) | null,
+  account: Pick<WhatsAppAccountRow, "agentId"> & Partial<Pick<WhatsAppAccountRow, "orgId">>,
+) => {
+  if (config?.agentId) return config.agentId;
+  if (config?.orgId && account.orgId && config.orgId !== account.orgId) return null;
+  return account.agentId;
+};
 
 /**
  * A sender's address as the allowlist keeps it: a phone number (`+55 11 9…`, digits, or `…@s.whatsapp.net`) as its
@@ -135,18 +140,20 @@ export async function resolveGroupSenderMember(
   db: Database,
   orgId: string,
   sender: { jid: string; lid?: string | null },
+  accountId?: string,
 ): Promise<string | null> {
   const addresses = [...new Set([sender.jid, sender.lid].filter((a): a is string => !!a).map(bareJid))].filter(
     (a) => !isGroupJid(a),
   );
   if (addresses.length === 0) return null;
   const chats = schema.whatsappChats;
+  const scope = accountId ? or(eq(chats.orgId, orgId), eq(chats.accountId, accountId)) : eq(chats.orgId, orgId);
   const rows = await db
     .selectDistinct({ userId: chats.memberUserId })
     .from(chats)
     .where(
       and(
-        eq(chats.orgId, orgId),
+        scope,
         eq(chats.group, false),
         isNotNull(chats.memberUserId),
         or(inArray(chats.jid, addresses), inArray(chats.lid, addresses)),
@@ -254,17 +261,20 @@ export async function screenGroupOutbound(
 }
 
 async function groupChat(db: Database, orgId: string, chatId: string) {
-  const [chat] = await db
-    .select()
-    .from(schema.whatsappChats)
-    .where(and(eq(schema.whatsappChats.orgId, orgId), eq(schema.whatsappChats.id, chatId)));
+  const [chat] = await db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
   if (!chat) throw new NotFoundError("Conversation not found");
   const [account] = await db
     .select()
     .from(schema.whatsappAccounts)
-    .where(and(eq(schema.whatsappAccounts.orgId, orgId), eq(schema.whatsappAccounts.id, chat.accountId)));
+    .where(eq(schema.whatsappAccounts.id, chat.accountId));
   if (!account) throw new NotFoundError("Conversation not found");
-  return { chat, account };
+  if (account.orgId === orgId) return { chat, account, shared: false };
+  if (!chat.group || !(await isAccountAvailableToOrg(db, account, orgId))) {
+    throw new NotFoundError("Conversation not found");
+  }
+  const boundOrgId = await resolveSharedGroupOrg(db, account, chat.id);
+  if (boundOrgId !== orgId) throw new NotFoundError("Conversation not found");
+  return { chat, account, shared: true };
 }
 
 /** The group, for one of its number's people or someone who manages connectors; anyone else reads "not found". */
@@ -272,7 +282,9 @@ async function requireGroupReader(db: Database, userId: string, orgId: string, c
   const membership = await requireActiveMembership(db, userId, orgId);
   const found = await groupChat(db, orgId, chatId);
   const manage = can(membership, "manage_connectors");
-  if (!manage && !found.account.people.includes(userId)) throw new NotFoundError("Conversation not found");
+  if (!found.shared && !manage && !found.account.people.includes(userId)) {
+    throw new NotFoundError("Conversation not found");
+  }
   if (!found.chat.group) throw new ValidationError("Only a group has an autopilot", "whatsapp.not_group");
   return { ...found, manage };
 }
@@ -424,7 +436,7 @@ export async function ensureGroupChannel(
   agentId: string,
 ): Promise<string> {
   const { db } = deps;
-  const orgId = account.orgId;
+  const orgId = config.orgId;
   if (config.linkedChannelId) {
     const [alive] = await db
       .select({ id: schema.channels.id })
@@ -441,7 +453,11 @@ export async function ensureGroupChannel(
       return alive.id;
     }
   }
-  const people = [...new Set([config.updatedByUserId, ...account.people].filter((u): u is string => !!u))];
+  const people = [
+    ...new Set(
+      [config.updatedByUserId, ...(orgId === account.orgId ? account.people : [])].filter((u): u is string => !!u),
+    ),
+  ];
   let channelId: string | null = null;
   for (let attempt = 0; attempt < 3 && !channelId; attempt++) {
     const name = groupChannelName(chat.name, attempt === 0 ? config.id : Bun.randomUUIDv7());

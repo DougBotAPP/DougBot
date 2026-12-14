@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && bun scripts/check-dist.ts dist",
+    "build": "vite build && bun scripts/build-landing.tsx && bun scripts/check-dist.ts dist",
     "preview": "vite preview",
     "bench:chat-switch": "bun scripts/bench-chat-switch.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
@@ -22,6 +22,7 @@
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "babel-plugin-react-compiler": "^1.0.0",
+    "lightningcss": "^1.33.0",
     "vite": "^8.3.0"
   },
   "dependencies": {

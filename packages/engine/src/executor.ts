@@ -280,7 +280,7 @@ import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
-import { defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
+import { DEFAULT_KNOWLEDGE, defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
@@ -322,7 +322,7 @@ import {
 import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
-import { checkGuardrailPause } from "./guardrails";
+import { checkGuardrailPause, getGuardrailsConfig, isFreeApiModel } from "./guardrails";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
@@ -500,6 +500,7 @@ import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
 import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
 import { secretResult } from "./secrets";
 import { foldLateReply } from "./session-compaction";
+import { extractSkillMentions } from "./skill-mentions";
 import { enabledSkills } from "./skills";
 import {
   type AccountMove,
@@ -522,7 +523,14 @@ import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, ty
 import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
-import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
+import {
+  carriesCredential,
+  cliErrorWords,
+  maskCredentials,
+  maskCredentialsExcept,
+  redactCredentials,
+  scrubSignIns,
+} from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
 import {
@@ -666,6 +674,11 @@ export interface EngineDeps {
   tools?: ToolGateway;
   /** Model calls one run may make (tool loops). */
   maxToolTurns?: number;
+  /**
+   * Which runs read their clock and step limit (`runClockLine`, doug-0167): only the unattended ones by default; `all`
+   * adds conversation runs, measured first by `eval/run-clock.ts` before it is anyone's default.
+   */
+  runClock?: "unattended" | "all";
   /**
    * How many times a person's request may go on by itself at its step limit (`auto-continue.ts`, ADR 0097 addendum
    * 2026-11-20): `AUTO_CONTINUE_MAX` by default, 0 turns it off.
@@ -1403,6 +1416,18 @@ export function interruptedTurnPrompt(
 /** How many model calls before the cap a run is told to wrap up (ADR 0053 §10). */
 export const WRAP_UP_TURNS = 2;
 
+/**
+ * The clock an unattended run reads before each model call: active time since it started (waits left out) and the
+ * steps it has used of its limit. A model can't plan around a limit it can't see; without it, a routine met its cap
+ * only at `WRAP_UP_NOTE` and failed there with `too_many_tool_calls` (docs/adr/doug-0167-run-clock.md).
+ */
+export function runClockLine(activeMs: number, turns: number, maxTurns: number): string {
+  const seconds = Math.max(0, Math.round(activeMs / 1000));
+  const elapsed =
+    seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
+  return `[Run clock: ${elapsed} working · step ${turns + 1} of ${maxTurns}]`;
+}
+
 /** What a background run near its tool-call cap reads once: hand off what it has instead of failing. */
 export const WRAP_UP_NOTE =
   "You are close to this run's limit of steps: only a couple of calls are left. Stop starting new work. If the people need to know what you found, call hand_off now with what you have; then end with your record (a short summary of what you checked). Your tools stay available for these last calls.";
@@ -1471,6 +1496,8 @@ const OUTAGE_CAUSES: ReadonlySet<string> = new Set(["rate_limit", "down", "timeo
  */
 const computersOwn = (error: unknown, account?: { provider?: string }) => {
   if (!(error instanceof BrainFailure)) return false;
+  // Network drops and timeouts reaching the model are provider/link outages, never the computer going offline.
+  if (error.code === "timeout" || error.provider.cause === "network") return false;
   const cli = cliFailureOf(error, account);
   return cli ? "brain" in cli : !error.provider.cause;
 };
@@ -5179,7 +5206,7 @@ async function executeRunInner(
     look?: "first" | "again",
   ): Promise<"fallback" | "waited" | "failed" | "no" | "back" | "canceled" | "moved"> => {
     const from = plan.kind;
-    if (from === "model") return "no";
+    if (from === "model" || u.code === "paid_api_blocked" || u.code === "ai_source_blocked") return "no";
     const t = transcript as Transcript;
     if (
       fallbackMode === "custom" &&
@@ -5264,7 +5291,10 @@ async function executeRunInner(
               : false,
         },
       ) &&
-      (await deps.gateway.hasModelCredential(thinker).catch(() => false))
+      (await deps.gateway.hasModelCredential(thinker).catch(() => false)) &&
+      !(await getGuardrailsConfig(db, run.orgId)
+        .then((g) => g.aiSources.blockPaidApis && !isFreeApiModel(run.orgId, thinker.model))
+        .catch(() => false))
     ) {
       await leaveLine();
       t.labFallback = true;
@@ -5331,8 +5361,22 @@ async function executeRunInner(
     // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
     // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
     // The right hand waits too when nothing stands in for it: a limit with a reset is not "no AI", and the note says
-    // when it answers again (ADR 0137 §7 stands in first, above).
+    // when it answers again (ADR 0137 §7 stands in first, above). A model switched off, the region it needs or no
+    // subscription has no reset: the right hand says why at once, never waits with a spinner (doug-0122).
     if (u.code === "plan_limit") {
+      const ownModel = u.scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
+      if (isRightHand(agent) && ownModel && (u.scope === "region" || u.scope === "off" || u.scope === "inactive")) {
+        const picked = autoBrain && ownModel !== null;
+        await failNoAi(
+          rightHandNoAiReason(u.code, u.scope),
+          undefined,
+          picked ? AUTOMATIC_PICK : ownModel.label,
+          undefined,
+          undefined,
+          picked,
+        );
+        return "failed";
+      }
       await waitForLimit(u, next, onlyThisComputer);
       return "waited";
     }
@@ -6907,6 +6951,11 @@ async function executeRunInner(
         await saveTranscript(db, transcript);
         later(() => addRunStep(db, run, "context", { wrapUp: true }));
       }
+      // A run nobody watches sees its clock and its step limit on every call, so it can pace its work instead of
+      // meeting the cap two calls before it (`runClockLine`). Appended after the newest message, never in `system`.
+      if (plan.kind === "model" && (run.background || unattended || deps.runClock === "all")) {
+        appendUserText(transcript, runClockLine(activeMs(), run.turns, maxTurns));
+      }
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;
       const toolScope: RunToolScope | null = deps.tools
@@ -7021,6 +7070,10 @@ async function executeRunInner(
           const found = await runAnswerCards(db, run.orgId, run.id);
           return ids.map((id) => found.get(id)).filter((c): c is AnswerCard => Boolean(c));
         },
+      });
+      const reasoning = createReasoningStream(deps.pubsub, where, {
+        quiet: run.background,
+        scrub: isRightHand(agent),
       });
       // "Stop and send" (`steer: "now"`) aborts only this model call: the loop goes on and reads the
       // message at once. Computer brains run tools inside their turn, so they read it at the next step.
@@ -7158,6 +7211,7 @@ async function executeRunInner(
         let compactionMode: CompactionMode = "unsupported";
         let sessionCompaction: CompactionState = { ...EMPTY_COMPACTION_STATE };
         let compactFirst = false;
+        let compactInstructions: string | undefined;
         let compactionTimeoutMs: number | undefined;
         let awaitingPostCompactionUsage = false;
         let retryNoticed = false;
@@ -7194,7 +7248,9 @@ async function executeRunInner(
             standingKey: standing,
           });
           sessionCompaction = compactionStateOf(sessionRow);
-          const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens);
+          const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens, {
+            autoCompact: agent.autoCompact !== false,
+          });
           if (compactionPlan.action === "rotate_handoff") {
             const oldSessionId = turnPlan.session.id;
             const conversation = replyThreadId ?? run.channelId;
@@ -7251,6 +7307,7 @@ async function executeRunInner(
             sessionCompaction = compactionStateOf(freshRow);
           } else if (compactionPlan.action === "compact_first") {
             compactFirst = true;
+            compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
             compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
           }
         }
@@ -7295,7 +7352,13 @@ async function executeRunInner(
             personId,
             personWaiting,
             ...(builtHandoff ? { handoff: builtHandoff.text } : {}),
-            ...(compactFirst ? { compactFirst: true, compactionTimeoutMs } : {}),
+            ...(compactFirst
+              ? {
+                  compactFirst: true,
+                  compactionTimeoutMs,
+                  ...(compactInstructions ? { compactInstructions } : {}),
+                }
+              : {}),
             ...(idleTier ? { idleTier } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
             // (what came in meanwhile may name another repository).
@@ -7314,15 +7377,23 @@ async function executeRunInner(
         if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
           const dbSkills = await jobSkills(db, run.orgId, agent.id);
+          const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
+          const explicitMentionSlugs = new Set(extractSkillMentions(prompt));
           // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
+          const autoKnowledge = turnTools.some((t) => t.name === "load_skill")
+            ? defaultKnowledgeCliSkills(
+                dbSlugs,
+                [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
+              )
+            : [];
+          const autoSlugs = new Set(autoKnowledge.map((k) => k.slug));
+          const explicitKnowledge = turnTools.some((t) => t.name === "load_skill")
+            ? DEFAULT_KNOWLEDGE.filter(
+                (k) => explicitMentionSlugs.has(k.slug) && !dbSlugs.has(k.slug) && !autoSlugs.has(k.slug),
+              ).map((k) => ({ slug: k.slug, description: k.description, body: k.body }))
+            : [];
           const skills = turnTools.some((t) => t.name === "load_skill")
-            ? [
-                ...dbSkills,
-                ...defaultKnowledgeCliSkills(
-                  new Set(dbSkills.map((s) => s.slug)),
-                  [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
-                ),
-              ]
+            ? [...dbSkills, ...autoKnowledge, ...explicitKnowledge]
             : dbSkills;
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };
         }
@@ -7543,7 +7614,9 @@ async function executeRunInner(
               if (!stepTold.delete(call.id)) ownStep(call);
               // The text it streams next is another model call's: never one reply with what it wrote before.
               deltas.toolEnded();
+              reasoning.breakTurn();
             },
+            onReasoning: (text) => reasoning.push(text),
             // Its plan (Claude Code's TodoWrite, Codex's plan): kept on the run and told to the conversation, so the
             // agent's pane shows the steps still to come and the working line how far it is ("3 de 4").
             onPlan: (items) => {
@@ -7598,7 +7671,10 @@ async function executeRunInner(
           },
           // Before anything reads the inbox again (the next step, a failure's redispatch): what the turn
           // was handed and never confirmed reading goes back there.
-        ).finally(() => live.endTurn());
+        ).finally(() => {
+          reasoning.end();
+          live.endTurn();
+        });
         const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ownExecutedNow();
         // Its line on the way (`say_now`) is talk: never counted as progress (a nudged run must do the work).
         const worked = result.toolCalls.filter((c) => !isSayNow(c.name)).length;
@@ -9096,9 +9172,16 @@ async function executeRunInner(
         // (ADR 0121 addendum 2026-11-30). For background work on a computer brain, pause and wait for the computer
         // to recover cleanly; otherwise fail explicitly.
         const recoveryMachineId = plan.kind !== "model" ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
+        // Only blame the computer when the computer actually dropped; an LLM/provider error leaving an empty turn
+        // must never post "My computer went offline in the middle of the work."
+        const computerDropped =
+          t.lastBrainError?.code === "machine_offline" ||
+          t.lastBrainError?.reason === "brain_dropped" ||
+          Boolean(t.workRecovery);
         if (
           run.workId &&
           recoveryMachineId &&
+          computerDropped &&
           (await pauseWorkForComputerDrop(
             plan.kind,
             recoveryMachineId,
@@ -9371,6 +9454,7 @@ function brainTurnOf(
     unattended?: boolean;
     handoff?: string;
     compactFirst?: boolean;
+    compactInstructions?: string;
     compactionTimeoutMs?: number;
   } = {},
 ): ComputerTurn {
@@ -9433,12 +9517,14 @@ function brainTurnOf(
     ...(level.effort ? { effort: level.effort } : {}),
     ...(speed ? { speed } : {}),
     ...(agent.contextTokens ? { contextTokens: agent.contextTokens } : {}),
+    ...(agent.autoCompact === false ? { autoCompact: false } : {}),
     trigger,
     ...(options.handoff ? { handoff: options.handoff } : {}),
     ...(options.code ? { code: options.code } : {}),
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),
     ...(options.compactFirst ? { compactFirst: true } : {}),
+    ...(options.compactInstructions ? { compactInstructions: options.compactInstructions } : {}),
     ...(options.compactionTimeoutMs ? { compactionTimeoutMs: options.compactionTimeoutMs } : {}),
     ...(options.idleTier ? { idleTier: options.idleTier } : {}),
   };
@@ -9549,6 +9635,8 @@ async function thinkOnce(
     onStalled?(stall: Extract<BrainEvent, { type: "stalled" }>): void;
     /** A computer brain's plan changed (`plan`): its steps, whole. */
     onPlan?(items: Extract<BrainEvent, { type: "plan" }>["items"]): void;
+    /** Reasoning/thinking fragment streamed by the model or computer brain. */
+    onReasoning?(text: string): void;
     /** A failed turn that is the plan's refusal, though the CLI didn't call it a limit. */
     refusedByPlan?(message: string): boolean;
   } = {},
@@ -9592,6 +9680,7 @@ async function thinkOnce(
       await hooks.onTaken?.();
     }
     if (event.type === "text_delta") onDelta(event.text);
+    else if (event.type === "reasoning_delta") hooks.onReasoning?.(event.text);
     else if (event.type === "tool_started") hooks.onStarted?.(event);
     else if (event.type === "stalled") hooks.onStalled?.(event);
     else if (event.type === "plan") hooks.onPlan?.(event.items);
@@ -10010,6 +10099,69 @@ const DRAFT_CHUNK = 2500;
 /** Up to this long, a draft now and then carries the whole stretch, so an app that opened the conversation mid-way catches up. */
 const DRAFT_WHOLE_MAX = 3000;
 const DRAFT_WHOLE_EVERY = 12;
+
+const REASONING_FLUSH_MS = 180;
+const REASONING_CHUNK_MAX = 1200;
+const REASONING_TURN_MAX = 16_000;
+
+/**
+ * Throttles and redacts live reasoning/thinking chunks into `agent.reasoning` channel events (never stored).
+ * Background runs stay quiet.
+ */
+function createReasoningStream(
+  pubsub: PubSub,
+  where: { channelId: string; threadId: string | null; agentId: string; runId: string },
+  opts: { quiet?: boolean; scrub?: boolean },
+) {
+  let buf = "";
+  let sent = 0;
+  let needsBreak = false;
+  let firstSent = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!buf || opts.quiet || sent >= REASONING_TURN_MAX) {
+      buf = "";
+      return;
+    }
+    const raw = buf.slice(0, Math.min(REASONING_CHUNK_MAX, REASONING_TURN_MAX - sent));
+    buf = buf.slice(raw.length);
+    const cleaned = opts.scrub ? scrubSignIns(redactCredentials(raw), "••••").text : redactCredentials(raw);
+    if (cleaned) {
+      sent += cleaned.length;
+      firstSent = true;
+      void publishChannelEvent(pubsub, { type: "agent.reasoning", ...where, text: cleaned }).catch(() => {});
+    }
+    if (buf && sent < REASONING_TURN_MAX) {
+      timer = setTimeout(flush, REASONING_FLUSH_MS);
+    }
+  };
+  return {
+    push(text: string) {
+      if (!text || opts.quiet || sent >= REASONING_TURN_MAX) return;
+      if (needsBreak && (firstSent || buf.length > 0)) {
+        buf += "\n\n";
+        needsBreak = false;
+      }
+      buf += text;
+      if (!firstSent && buf.trim().length > 0) {
+        flush();
+        return;
+      }
+      if (!timer) timer = setTimeout(flush, REASONING_FLUSH_MS);
+    },
+    breakTurn() {
+      needsBreak = true;
+    },
+    end() {
+      flush();
+      buf = "";
+    },
+  };
+}
 
 /**
  * A model call's text as it comes. The apps hear that it writes (`agent.typing`, at the call's first text) and the

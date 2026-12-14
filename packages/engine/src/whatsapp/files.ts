@@ -295,9 +295,11 @@ export async function seeWhatsAppFiles(
   account: WhatsAppAccountRow,
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id">,
   agent: Agent,
-  input: { conversation?: string; terms?: string[] } = {},
+  /** `senders`: only files from these addresses (a group's, those it lets in); absent: anyone's. */
+  input: { conversation?: string; terms?: string[]; senders?: string[] } = {},
 ): Promise<number> {
   if (!gatewayOrNull(deps, account) || account.status !== "connected") return 0;
+  if (input.senders && input.senders.length === 0) return 0;
   try {
     const messages = schema.whatsappMessages;
     const [lastOut] = await deps.db
@@ -316,6 +318,7 @@ export async function seeWhatsAppFiles(
           inArray(messages.kind, ["image", "sticker", "video", "document"]),
           isNull(messages.seen),
           lastOut ? gt(messages.at, lastOut.at) : undefined,
+          input.senders ? inArray(messages.senderJid, input.senders) : undefined,
         ),
       )
       .orderBy(desc(messages.at))
@@ -351,7 +354,7 @@ export async function keepWhatsAppFile(
   deps: WhatsAppHearDeps & { artifacts?: ArtifactDeps },
   account: WhatsAppAccountRow,
   row: MessageRow,
-  place: { userId: string; channelId: string },
+  place: { userId: string; channelId: string; orgId?: string },
 ): Promise<string | null> {
   if (row.artifactId) return row.artifactId;
   if (!deps.artifacts || !gatewayOrNull(deps, account)) return null;
@@ -359,14 +362,19 @@ export async function keepWhatsAppFile(
     const file = await fetchWhatsAppFile(deps, account, row);
     if (!file || file.bytes.byteLength === 0) return null;
     const name = whatsappFileName(row);
-    const made = await createFileArtifact(deps.artifacts, { type: "person", userId: place.userId }, account.orgId, {
-      title: name,
-      name,
-      contentType: file.mimeType.split(";")[0]?.trim() || null,
-      channelId: place.channelId,
-      note: "Sent on WhatsApp",
-      bytes: file.bytes,
-    });
+    const made = await createFileArtifact(
+      deps.artifacts,
+      { type: "person", userId: place.userId },
+      place.orgId ?? account.orgId,
+      {
+        title: name,
+        name,
+        contentType: file.mimeType.split(";")[0]?.trim() || null,
+        channelId: place.channelId,
+        note: "Sent on WhatsApp",
+        bytes: file.bytes,
+      },
+    );
     await deps.db
       .update(schema.whatsappMessages)
       .set({ artifactId: made.id })
@@ -499,7 +507,7 @@ export async function sendWhatsAppArtifact(
   deps: WhatsAppHearDeps & { artifacts?: ArtifactDeps },
   account: WhatsAppAccountRow,
   chat: ChatRef & Partial<Pick<typeof schema.whatsappChats.$inferSelect, "group" | "name" | "personAt">>,
-  input: { artifactId: string; actor: ArtifactActor; caption?: string; voice?: boolean },
+  input: { artifactId: string; actor: ArtifactActor; caption?: string; voice?: boolean; orgId?: string },
   by: { agentId?: string; userId?: string },
 ) {
   if (!deps.artifacts) throw new ValidationError("files can't be sent from this server");
@@ -507,7 +515,7 @@ export async function sendWhatsAppArtifact(
     artifactFileAs(
       deps.artifacts as ArtifactDeps,
       input.actor,
-      account.orgId,
+      input.orgId ?? account.orgId,
       input.artifactId,
       format ? { format } : {},
     );

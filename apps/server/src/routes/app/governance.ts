@@ -29,6 +29,7 @@ const DlpMode = z.enum(["off", "audit", "approve", "block", "redact"]).openapi("
     "`audit` records what was found, `approve` asks a person first, `block` refuses the call, `redact` sends it with each match replaced.",
 });
 const DlpScope = z.enum(["outbound", "all_tools"]).openapi("DlpScope");
+const CodeExecApprovalScope = z.enum(["all", "host_and_risky"]).openapi("CodeExecApprovalScope");
 const MandatoryApprovalCategory = z
   .enum(["external_send", "delete", "deploy", "code_exec", "browser_act", "financial"])
   .openapi("MandatoryApprovalCategory");
@@ -42,6 +43,14 @@ const DlpDetectors = z.object({
   phoneBr: z.boolean(),
   pixKey: z.boolean(),
 });
+
+const AiSourcesPolicySchema = z
+  .object({
+    allowSubscriptions: z.boolean(),
+    allowFreeModels: z.boolean(),
+    blockPaidApis: z.boolean(),
+  })
+  .openapi("AiSourcesPolicy");
 
 const WorkspaceGuardrailsConfigSchema = z
   .object({
@@ -64,8 +73,10 @@ const WorkspaceGuardrailsConfigSchema = z
       categories: z.array(MandatoryApprovalCategory),
       tools: z.array(z.string()),
       overrideNeverAsk: z.boolean(),
+      codeExecScope: CodeExecApprovalScope,
     }),
     dlp: z.object({ mode: DlpMode, detectors: DlpDetectors, customTerms: z.array(z.string()), scope: DlpScope }),
+    aiSources: AiSourcesPolicySchema,
   })
   .openapi("WorkspaceGuardrailsConfig");
 
@@ -234,10 +245,12 @@ const GuardrailsPolicyPatchSchema = z
         categories: z.array(MandatoryApprovalCategory).max(12).optional(),
         tools: entries(GUARDRAIL_LIMITS.tools * 2, GUARDRAIL_LIMITS.toolLength).optional(),
         overrideNeverAsk: z.boolean().optional(),
+        codeExecScope: CodeExecApprovalScope.optional(),
       })
       .strict()
       .optional(),
     dlp: DlpConfigPatchSchema.optional(),
+    aiSources: AiSourcesPolicySchema.partial().strict().optional(),
   })
   .strict()
   .openapi("GuardrailsPolicyPatch");

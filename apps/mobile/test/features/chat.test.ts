@@ -792,6 +792,33 @@ describe("composer", () => {
   test("slash commands stay English identifiers", () => {
     expect(parseSlash("/mission Página de preços nova")).toEqual({ command: "mission", arg: "Página de preços nova" });
     expect(parseSlash("  /summary ")).toEqual({ command: "summary", arg: "" });
+    for (const cmd of [
+      "compact",
+      "autocompact",
+      "context",
+      "skill",
+      "reload-skills",
+      "reload-plugins",
+      "fast",
+      "model",
+      "effort",
+      "mcp",
+      "watch",
+      "clear",
+      "new",
+      "nova",
+      "side",
+      "btw",
+      "usage",
+      "usage-limits",
+      "cost",
+      "goal",
+      "bug",
+      "feedback",
+    ]) {
+      expect(parseSlash(`/${cmd} arg`)).toEqual({ command: cmd, arg: "arg" });
+      expect(parseSlash(`/${cmd}`)).toEqual({ command: cmd, arg: "" });
+    }
     expect(parseSlash("/missão x")).toBeNull();
     expect(parseSlash("/unknown")).toBeNull();
     expect(parseSlash("oi /mission")).toBeNull();

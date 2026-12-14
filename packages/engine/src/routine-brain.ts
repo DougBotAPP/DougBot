@@ -320,6 +320,7 @@ async function restrictedBaseView(db: Database, userId: string, orgId: string, a
     fallbacks: [],
     effort: isBrainEffortSetting(agent.brainEffort) ? agent.brainEffort : null,
     speed: "standard",
+    autoCompact: agent.autoCompact !== false,
     contextTokens: null,
     accounts,
     canManageAccounts: false,

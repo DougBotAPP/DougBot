@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { androidFirebase } from "./scripts/android-firebase";
 
 /**
  * DougBot's Expo config (the fork of agentes.chat by Codari Global, LLC, AGPL-3.0; identity in
@@ -30,6 +31,13 @@ const appleTargets = process.env.DOUGBOT_APPLE_TARGETS === "1";
 // The app in CarPlay (docs/adr/doug-0130-carplay-voice.md). Off until Apple gives the team the entitlement: with it on, a
 // device build asks for a provisioning profile that has it.
 const carPlay = process.env.DOUGBOT_CARPLAY === "1";
+// The app on Apple Watch and its complications (docs/adr/doug-0170-apple-watch.md): targets/watch and
+// targets/watch-widget. Off until app.dougbot.watchkitapp and app.dougbot.watchkitapp.widgets exist on the Apple team.
+const watchApp = process.env.DOUGBOT_WATCH === "1";
+const enabledTargets = [
+  ...(appleTargets ? ["live-activity", "notification-service"] : []),
+  ...(watchApp ? ["watch", "watch-widget"] : []),
+];
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://dougbot.app";
 // Links to this host open the app (universal links / App Links); the server publishes the matching /.well-known
 // files (apps/server/src/app-links.ts).
@@ -261,7 +269,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: BUNDLE_ID,
     // Firebase's config comes from the build's environment, so the public repo carries none and a self-built app
     // brings its own Firebase project.
-    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
+    ...androidFirebase(BUNDLE_ID),
     ...(process.env.ANDROID_VERSION_CODE ? { versionCode: Number(process.env.ANDROID_VERSION_CODE) } : {}),
     // Two layers (the green glass, the Doug's head on it), so the launcher's mask and motion cut them like the iOS
     // icon, and the one-colour layer a themed home screen tints. All drawn from his code (scripts/brand-assets.ts).
@@ -357,6 +365,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Android release builds signed with the upload key from the environment (the Android build workflow).
     "./plugins/with-android-release-signing",
+    "./plugins/with-android-firebase",
     // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
     ["./plugins/with-local-network", { variant }],
     // Android's shortcuts to talk to an agent (modules/talk-entry). Before the icons: their entries point at it.
@@ -426,7 +435,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // `DOUGBOT_APPLE_TARGETS=1`, which also declares `NSSupportsLiveActivities`.
     // CarPlay: the car's scene, its entitlement and its Swift, all of it only with `DOUGBOT_CARPLAY=1`.
     ...(carPlay ? ["./plugins/with-carplay"] : []),
-    ...(appleTargets ? ["@bacons/apple-targets" as const] : []),
+    // A single `./plugins/with-apple-targets` call wraps `@bacons/apple-targets` once (multiple runs throw
+    // `INVALID_MOD_ORDER` on its base-mod provider) and executes `watch` strictly before `watch-widget` so the
+    // watchOS extension embeds inside `DougWatch` instead of the iPhone app (docs/adr/doug-0170-apple-watch.md).
+    ...(enabledTargets.length > 0
+      ? [["./plugins/with-apple-targets", { targets: enabledTargets }] as [string, { targets: string[] }]]
+      : []),
     [
       // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:
       // saveToPhotos asks write-only, which needs none from Android 13 on.

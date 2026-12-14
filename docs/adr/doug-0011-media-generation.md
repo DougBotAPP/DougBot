@@ -117,3 +117,25 @@ price shown before anything runs, and brakes on what an agent spends alone.
    opens shows at once. With reduced motion it fades in.
 5. **The phone keeps light motion** (docs/adr/doug-0147): the same frame, Doug and passes, drawn as still Skia
    pictures moved by transforms on the UI thread (`useLoop`), with no frame clock or shader.
+
+## Addendum (2026-12-10): the wait shows as the run starts
+
+The picture's wait used to show only once the agent called its image tool. On production's runs that was 5 to 14
+seconds after the person's message (a CLI session starting, the model thinking, reading a reference, writing a
+prompt of some 900 characters before the call goes out), and minutes when the picture came after other work.
+
+1. **The message says it.** `asksForImage` (`packages/engine/src/quick-ack.ts`) reads, in code and in no time, whether
+   a message asks for a picture to be made or changed: a make or change verb with a picture among the next two words
+   that say something ("gera uma imagem", "cria um logo", "troca o fundo dessa foto"), or a verb that is a picture
+   itself ("desenha"). A question, a request to read, fetch or send one never counts. No model is asked.
+2. **The run's first event carries it.** `agent.thinking` gets `image: true` (posted by `postPersonMessage` and
+   `publishRouted`), and the apps hold it as `LiveRun.imageAsked`: the card shows the moment the run starts.
+3. **It holds until the agent writes.** `makingImage` (`packages/client/src/lib/work.ts`) shows the wait while the
+   request stands and the agent has written no words of its own (a question back, its reply), and always while an
+   image tool runs, its words beside it or not. Every image tool counts: ours, Codex's, a connected app's (Zim
+   Studio's `gerar_imagem`/`editar_imagem`, another's `…_generate_image`), and the wait stays while it checks on a
+   picture it asked for.
+4. **The card is loaded ahead** on the web, at the first quiet moment after the page opens, so it never waits on its
+   own code.
+5. **Its size.** The card keeps its own width in a message (never stretched over the row as a live block is), is never
+   taller than half the window, and its Doug and words shrink with it (`genSceneScale`, 70% at the least).

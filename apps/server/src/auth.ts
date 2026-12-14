@@ -822,6 +822,8 @@ function sessionCacheKey(headers: Headers): string | null {
   return tokens.length > 0 ? tokens.sort().join("; ") : null;
 }
 
+export const mayHaveSession = (headers: Headers) => headers.has("authorization") || sessionCacheKey(headers) !== null;
+
 /**
  * Forgets the sessions kept across requests (`sessionOf`): `userId`'s, or every one. Called on anything that can end
  * or change a session: a request to `/api/auth/*` that changes something, a change to the account, a membership
@@ -1204,6 +1206,13 @@ export function signupPolicy(config: Config): SignupPolicy {
     hostComputer: Boolean(config.HOST_COMPUTER_TOKEN),
     bugDesk: Boolean(config.BUG_REPORTS_ORG_ID && config.BUG_REPORTS_AGENT_ID),
   };
+}
+
+export async function firstRun(db: Database, config: Config, users?: number) {
+  if (signupPolicy(config).ownerByLink) return false;
+  if (users !== undefined) return users === 0;
+  const [account] = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
+  return !account;
 }
 
 /**

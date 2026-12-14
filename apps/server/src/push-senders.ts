@@ -3,10 +3,14 @@ import {
   createApnsPushSender,
   createFcmPushSender,
   createPhonePushSender,
+  createRelayPushSender,
+  type KeyWrapper,
   type LiveActivitySender,
   type PushSender,
 } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
+import type { Database } from "@dougbot/db";
+import { relayCredentials } from "@dougbot/engine";
 
 /** The config a server's own phone credentials come from. */
 type PushConfig = Pick<
@@ -38,7 +42,10 @@ export function apnsKeyGaps(config: PushConfig): string[] {
  * The senders this server has credentials for: Firebase (Android, ADR 0152) and APNs (iPhone, ADR 0178), and with
  * APNs the Live Activities' (docs/adr/doug-0021-lock-screen.md), on the same connection and provider token.
  */
-export function directPushSenders(config: PushConfig): {
+export function directPushSenders(
+  config: PushConfig,
+  http?: typeof fetch,
+): {
   android: PushSender | null;
   ios: PushSender | null;
   liveActivities: LiveActivitySender | null;
@@ -47,7 +54,7 @@ export function directPushSenders(config: PushConfig): {
   const key = apnsKeyOf(config);
   const ios = key ? createApnsPushSender({ key, appIds: config.APNS_APP_IDS }) : null;
   return {
-    android: account ? createFcmPushSender({ serviceAccount: account }) : null,
+    android: account ? createFcmPushSender({ serviceAccount: account, fetch: http }) : null,
     ios,
     liveActivities: ios?.liveActivities ?? null,
   };
@@ -87,4 +94,28 @@ export function phonePushMode(config: PushConfig, own: PushSender | null): "dire
   if (config.PUSH_SENDER !== "auto") return config.PUSH_SENDER;
   if (own) return "direct";
   return relayIsThisServer(config) ? "off" : "relay";
+}
+
+export function createServerPushSenders(
+  config: PushConfig,
+  options: { db: Database; keyWrappers: () => KeyWrapper[]; version: string; fetch?: typeof fetch },
+) {
+  const direct = directPushSenders(config, options.fetch);
+  const pushModes = {
+    android: phonePushMode(config, direct.android),
+    ios: phonePushMode(config, direct.ios),
+  };
+  const relayed =
+    pushModes.android === "relay" || pushModes.ios === "relay"
+      ? createRelayPushSender({
+          url: config.PUSH_RELAY_URL,
+          credentials: relayCredentials(options.db, options.keyWrappers, config.PUSH_RELAY_URL),
+          version: options.version,
+          fetch: options.fetch,
+        })
+      : null;
+  const phoneSender = (platform: "android" | "ios") =>
+    pushModes[platform] === "direct" ? direct[platform] : pushModes[platform] === "relay" ? relayed : null;
+  const push = createPhonePushSender({ android: phoneSender("android"), ios: phoneSender("ios") });
+  return { direct, pushModes, relayed, push, pushRelaySender: relayServeSender(direct) };
 }

@@ -795,6 +795,15 @@ describe("live agent runs: their words show whole, once posted", () => {
     expect(Object.keys(runsInChannel(s, "c1")[0] ?? {})).not.toContain("text");
   });
 
+  test("a run started by a request for a picture holds it (`imageAsked`) through its later events", () => {
+    let s = applyChannelEvent(emptyStreams, { type: "agent.thinking", ...base, image: true } as Ev);
+    expect(runsInChannel(s, "c1")[0]).toMatchObject({ status: "thinking", imageAsked: true });
+    s = play([tool("read_artifact", "t1"), { type: "agent.run", ...base, status: "running" } as Ev], s);
+    expect(runsInChannel(s, "c1")[0]?.imageAsked).toBe(true);
+    const other = applyChannelEvent(emptyStreams, { type: "agent.thinking", ...base } as Ev);
+    expect(runsInChannel(other, "c1")[0]?.imageAsked).toBeUndefined();
+  });
+
   test("the face in the kit's words: thinking, at a call, thinking again, writing, asking; nothing once it ends", () => {
     let s = applyChannelEvent(emptyStreams, { type: "agent.run", ...base, status: "running" });
     expect(botStateIn(s, "atlas")).toBe("pensando");

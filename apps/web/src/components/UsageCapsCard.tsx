@@ -15,6 +15,7 @@ import { upcomingAt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import {
+  ALERT_PERCENT_PRESETS,
   CAP_FIELDS,
   capFormFromLimits,
   capLevelOf,
@@ -23,8 +24,15 @@ import {
   capResetLine,
   capsShowMoney,
   capTotalsSummary,
+  crossedAlertPercent,
+  effectiveAlertMarks,
+  formatAlertPercentsInput,
+  MAX_ALERT_PERCENTS,
+  parseAlertPercentsInput,
   parseCapForm,
+  sameAlertPercents,
   sameCapForm,
+  toggleAlertPercent,
   type UsageCapFormValues,
 } from "@dougbot/client/lib/usage-caps";
 import { Alert, Button, Card, CardFooter, CardHeader, Field, Input, Locked, Meter, Segmented } from "@dougbot/ui";
@@ -42,6 +50,7 @@ interface SharedCapsCardProps {
   money: boolean;
   canEdit: boolean;
   stops: UsageCapStops;
+  savedAlertPercents?: number[];
   savedLimits: UsageCapLimits;
   states: UsageCapState[];
   totals: UsageCapBucketTotals;
@@ -50,7 +59,7 @@ interface SharedCapsCardProps {
   configuredAgents?: { id: string; name: string }[];
   orgId: string;
   saving: boolean;
-  onSave: (next: { stops: UsageCapStops; limits: UsageCapLimits }) => Promise<unknown>;
+  onSave: (next: { stops: UsageCapStops; limits: UsageCapLimits; alertPercents?: number[] | null }) => Promise<unknown>;
 }
 
 function UsageCapsCardBody({
@@ -59,6 +68,7 @@ function UsageCapsCardBody({
   money,
   canEdit,
   stops: savedStops,
+  savedAlertPercents,
   savedLimits,
   states,
   totals,
@@ -72,8 +82,11 @@ function UsageCapsCardBody({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const headingId = useId();
+  const savedMarks = effectiveAlertMarks(savedAlertPercents);
+  const savedMarksKey = savedMarks.join(",");
   const [stops, setStops] = useState<UsageCapStops>(savedStops);
   const [form, setForm] = useState<UsageCapFormValues>(() => capFormFromLimits(savedLimits));
+  const [alertInput, setAlertInput] = useState<string>(() => formatAlertPercentsInput(savedAlertPercents));
 
   useEffect(() => {
     setStops(savedStops);
@@ -83,9 +96,17 @@ function UsageCapsCardBody({
     setForm(capFormFromLimits(savedLimits));
   }, [savedLimits]);
 
+  useEffect(() => {
+    setAlertInput(savedMarksKey ? savedMarksKey.split(",").join(", ") : formatAlertPercentsInput());
+  }, [savedMarksKey]);
+
   const savedForm = capFormFromLimits(savedLimits);
   const parsed = parseCapForm(form, money, savedLimits);
-  const dirty = !sameCapForm(form, savedForm) || (showStops && stops !== savedStops);
+  const parsedAlerts = parseAlertPercentsInput(alertInput);
+  const alertsChanged = showStops && parsedAlerts.valid && !sameAlertPercents(parsedAlerts.percents, savedMarks);
+  const formValid = parsed.valid && (!showStops || parsedAlerts.valid);
+  const dirty = !sameCapForm(form, savedForm) || (showStops && stops !== savedStops) || alertsChanged;
+  const meterMarks = showStops && parsedAlerts.valid ? parsedAlerts.percents : savedMarks;
   const fields = CAP_FIELDS.filter((f) => money || !f.money);
   const summary = capTotalsSummary(t, i18n.language, totals, money);
 
@@ -118,13 +139,20 @@ function UsageCapsCardBody({
                       <span>{label}</span>
                       {level !== "ok" && (
                         <span className="usage-caps__status">
-                          {level === "limited" ? t("usageCaps.atLimit") : t("usageCaps.nearLimit")}
+                          {level === "limited"
+                            ? t("usageCaps.atLimit")
+                            : (() => {
+                                const crossed = crossedAlertPercent(s.percent, savedMarks);
+                                return crossed !== null
+                                  ? t("usageCaps.thresholdReached", { percent: crossed })
+                                  : t("usageCaps.nearLimit");
+                              })()}
                         </span>
                       )}
                     </span>
                     <span className="usage-caps__numbers">{capProgressLine(t, i18n.language, s, money)}</span>
                   </div>
-                  <Meter value={Math.min(100, s.percent)} max={100} label={label} marks={[80]} />
+                  <Meter value={Math.min(100, s.percent)} max={100} label={label} marks={meterMarks} />
                   <p className="usage-caps__reset">{capResetLine(t, i18n.language, s.resetsAt)}</p>
                 </div>
               );
@@ -137,8 +165,17 @@ function UsageCapsCardBody({
             className="usage-caps__form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!dirty || !parsed.valid || saving) return;
-              void onSave({ stops, limits: parsed.limits })
+              if (!dirty || !formValid || saving) return;
+              const alertPayload = alertsChanged
+                ? parsedAlerts.isDefaultReset
+                  ? null
+                  : parsedAlerts.percents
+                : undefined;
+              void onSave({
+                stops,
+                limits: parsed.limits,
+                ...(alertPayload !== undefined ? { alertPercents: alertPayload } : {}),
+              })
                 .then(() => toast.show(t("usageCaps.saved")))
                 .catch((err: unknown) => toast.show(errorText(t, err)));
             }}
@@ -182,10 +219,50 @@ function UsageCapsCardBody({
                   </Field>
                 ))}
               </div>
+
+              {showStops && (
+                <Field
+                  label={t("usageCaps.alertsLabel")}
+                  example={t("usageCaps.alertsHelp")}
+                  error={!parsedAlerts.valid ? t("usageCaps.alertsInvalid") : undefined}
+                >
+                  <div className="usage-caps__alerts">
+                    <div className="usage-caps__presets">
+                      {ALERT_PERCENT_PRESETS.map((preset) => {
+                        const activeList =
+                          parsedAlerts.valid && !parsedAlerts.isDefaultReset ? parsedAlerts.percents : [];
+                        const active = activeList.includes(preset);
+                        const full = !active && activeList.length >= MAX_ALERT_PERCENTS;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            className="usage-caps__preset"
+                            aria-pressed={active}
+                            disabled={saving || full}
+                            onClick={() => {
+                              const next = toggleAlertPercent(activeList, preset);
+                              setAlertInput(next.join(", "));
+                            }}
+                          >
+                            {preset}%
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <Input
+                      value={alertInput}
+                      onChange={(e) => setAlertInput(e.target.value)}
+                      placeholder={t("usageCaps.alertsPlaceholder")}
+                      disabled={saving}
+                    />
+                  </div>
+                </Field>
+              )}
             </Locked>
 
             <div className="usage-caps__actions">
-              <Button type="submit" variant="primary" disabled={!dirty || !parsed.valid || saving} loading={saving}>
+              <Button type="submit" variant="primary" disabled={!dirty || !formValid || saving} loading={saving}>
                 {t("common.save")}
               </Button>
             </div>
@@ -259,6 +336,7 @@ export function WorkspaceUsageCapsCard() {
       money={money}
       canEdit={caps.data.canEdit}
       stops={caps.data.stops}
+      savedAlertPercents={caps.data.alertPercents}
       savedLimits={caps.data.workspace}
       states={wsStates}
       totals={caps.data.totals}
@@ -266,7 +344,13 @@ export function WorkspaceUsageCapsCard() {
       configuredAgents={configuredAgents}
       orgId={org.id}
       saving={save.isPending}
-      onSave={({ stops, limits }) => save.mutateAsync({ stops, workspace: limits })}
+      onSave={({ stops, limits, alertPercents }) =>
+        save.mutateAsync({
+          stops,
+          workspace: limits,
+          ...(alertPercents !== undefined ? { alertPercents } : {}),
+        })
+      }
     />
   );
 }
@@ -306,6 +390,7 @@ export function AgentUsageCapsCard({ agentId }: { agentId: string }) {
       money={money}
       canEdit={caps.data.canEdit}
       stops={caps.data.stops}
+      savedAlertPercents={caps.data.alertPercents}
       savedLimits={caps.data.limits}
       states={caps.data.states}
       totals={caps.data.totals}

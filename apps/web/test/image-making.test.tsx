@@ -73,6 +73,23 @@ describe("a picture an agent makes", () => {
     expect(tile()?.style.getPropertyValue("--ratio")).toBe(String(1024 / 1536));
   });
 
+  test("a request for a picture shows its wait as the run starts, before any tool, until the agent writes back", async () => {
+    const { ev } = await dmWithAda();
+    const run = { threadId: null, runId: "r-ask", agentId: ADA_ID };
+    // The server read the message as a request for a picture (`asksForImage`): no tool call yet.
+    await ev({ type: "agent.thinking", ...run, image: true });
+    await settle(3);
+    expect(making()?.textContent).toBe("Gerando sua imagem");
+    // It reads its reference first: the wait stays.
+    await ev({ type: "agent.tool", ...run, tool: "read_artifact", toolUseId: "t1" });
+    await settle(2);
+    expect(making()).not.toBeNull();
+    // It asks a question back instead: the wait goes.
+    await ev({ type: "agent.draft", ...run, key: "k", at: 0, text: "Qual estilo você prefere?" });
+    await settle(3);
+    expect(making()).toBeNull();
+  });
+
   test("a picture whose size the server didn't read keeps the box it had", async () => {
     await dmWithAda(async (api, dm, state) => {
       const a = await upload(api, dm, "tela.png");

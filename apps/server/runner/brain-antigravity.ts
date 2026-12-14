@@ -299,6 +299,9 @@ export function antigravityProblem(
   if ((o.auth || AGY_AUTH.test(problem)) && !o.network && !AGY_NETWORK.test(problem)) {
     return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
   }
+  if (o.network || AGY_NETWORK.test(problem)) {
+    return [{ type: "error", code: "antigravity_failed", message: problem, retryable: true, cause: "network" }];
+  }
   return [{ type: "error", code: "antigravity_failed", message: problem, retryable: true }];
 }
 

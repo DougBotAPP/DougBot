@@ -1,15 +1,19 @@
 /* A generated picture or video in its frame (`GenCard`, docs/adr/doug-0011-media-generation.md, addendum 2026-12-08):
    the picture on a dark ground in both themes (the wait and the arrival are drawn on it), its foot in the theme's
-   card. As wide as a lone picture's tile, never taller than 440 for a tall one. */
+   card. As wide as a lone picture's tile, never taller than 440 for a tall one nor than half a short window. */
 .gen-card {
   --gen-ground: rgb(22 25 28);
-  width: max(288px, min(416px, calc(440px * var(--gen-ratio))));
+  width: max(264px, min(416px, calc(min(440px, 50dvh) * var(--gen-ratio))));
   max-width: 100%;
   margin: 0;
   overflow: hidden;
   background: var(--raised);
   border-radius: 16px;
   box-shadow: 0 0 0 1px var(--line2);
+}
+/* Its own width in a message, never stretched over the row as a live block is (`.artifact-cards > *`). */
+.artifact-cards > .gen-card {
+  flex: none;
 }
 .gen-card__view {
   position: relative;
@@ -81,7 +85,7 @@ html:not([data-pointer]) .gen-card__open:focus-visible {
 .gen-card__words {
   position: absolute;
   inset-inline: var(--space-4);
-  top: calc(42% + 46px);
+  top: calc(42% + 46px * var(--gen-scene, 1));
   color: rgb(223 229 234 / 0.92);
   font-size: var(--text-sm);
   text-align: center;

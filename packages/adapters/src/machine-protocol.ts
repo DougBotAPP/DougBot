@@ -2825,6 +2825,7 @@ export interface BrainTurnTimings {
  */
 export type WireBrainEvent =
   | { type: "text_delta"; text: string }
+  | { type: "reasoning_delta"; text: string }
   | {
       type: "tool_call";
       id: string;
@@ -3082,11 +3083,15 @@ export interface BrainTurnRequest {
   personWaiting?: boolean;
   /**
    * Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the CLI session before starting the turn's prompt
-   * (Codex app-server `thread/compact/start`). Only sent to runners at `SESSION_COMPACTION_PROTOCOL` or newer.
+   * (Codex app-server `thread/compact/start`, or Claude `/compact`). Only sent to runners at `SESSION_COMPACTION_PROTOCOL` or newer.
    */
   compactFirst?: boolean;
+  /** Optional focus instructions for a manual pre-turn compaction (`/compact <instructions>`). */
+  compactInstructions?: string;
   /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
   compactionTimeoutMs?: number;
+  /** When false, disables provider automatic context compaction (`DISABLE_AUTO_COMPACT=1` on Claude Code). */
+  autoCompact?: boolean;
   /**
    * Idle retention profile (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3): `"coding"` (`junin` and
    * repository-backed coding agents) stays warm longer (`45 min` Claude Code / `30 min` Codex) and is evicted after
@@ -4743,6 +4748,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
   switch (v.type) {
     case "text_delta":
       return isString(v.text) ? { type: "text_delta", text: v.text.slice(0, BRAIN_LIMITS.delta) } : null;
+    case "reasoning_delta":
+      return isString(v.text) ? { type: "reasoning_delta", text: v.text.slice(0, BRAIN_LIMITS.delta) } : null;
     case "tool_call": {
       if (!isString(v.id) || !isString(v.name)) return null;
       const ex = isObject(v.executed) && isString(v.executed.content) ? v.executed : null;

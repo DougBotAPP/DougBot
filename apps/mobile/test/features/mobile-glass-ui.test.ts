@@ -66,6 +66,7 @@ describe("mobile UI components eliminate per-surface boxShadow & enforce reduced
       "ui/OptionTile.tsx",
       "ui/SearchField.tsx",
       "ui/HoldButton.tsx",
+      "ui/SlideButton.tsx",
       "ui/Composer.tsx",
       "ui/Toggle.tsx",
       "ui/FloatingMenu.tsx",

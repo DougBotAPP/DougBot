@@ -137,6 +137,10 @@ const AuditFilterQuery = z.object({
     .enum(["true", "false"])
     .optional()
     .openapi({ description: "`true`: only what guardrails stopped or changed." }),
+  configOnly: z
+    .enum(["true", "false"])
+    .optional()
+    .openapi({ description: "`true`: only workspace, agent, access, connector and governance configuration changes." }),
 });
 
 /** The org's audit log: what people changed and what agents did. Admins only (`configure`). */
@@ -252,11 +256,12 @@ export function auditRoutes(deps: AppDeps) {
 
 /** The query's words as `listAudit`'s filter. */
 function filterOf<Q extends z.infer<typeof AuditFilterQuery>>(query: Q) {
-  const { outcome, waiting, guardrailsOnly, ...rest } = query;
+  const { outcome, waiting, guardrailsOnly, configOnly, ...rest } = query;
   return {
     ...rest,
     outcome: outcome?.split(",") as AuditOutcome[] | undefined,
     waiting: waiting === "true",
     guardrailsOnly: guardrailsOnly === "true",
+    configOnly: configOnly === "true",
   };
 }

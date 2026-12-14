@@ -5250,3 +5250,40 @@ test("a refusal of the computer's own waits for that computer: never the provide
   expect(after?.status).toBe("done");
   expect(after?.waitingMachineId).toBeNull();
 });
+
+test("a CLI network drop or timeout parks as a provider outage, never as waiting for the computer", async () => {
+  const failures: BrainEvent[] = [
+    {
+      type: "error",
+      code: "claude_failed",
+      message: "Claude Code exited with code 1: ECONNRESET",
+      retryable: true,
+      cause: "network",
+    },
+    {
+      type: "error",
+      code: "timeout",
+      message: "Claude Code timed out waiting for a response.",
+      retryable: true,
+    },
+  ];
+  for (const failure of failures) {
+    f = await setup();
+    await computerAgent(f);
+    const { brain } = scriptedComputerBrain(() => [failure]);
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id) },
+    });
+    await post(f, "@dev oi");
+    await lastAttempt(f);
+    await drainOutbox(f.db, handlers);
+    const reads = await readsOf(f);
+    expect(reads.run.status).toBe("waiting_input");
+    expect(reads.run.waitingMachineId).toBeNull();
+    expect(reads.handled).toEqual([{ status: "waiting_input", outage: true }]);
+    expect(reads.line).not.toBe("waiting_computer");
+    await f.close();
+  }
+});

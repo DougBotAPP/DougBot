@@ -206,13 +206,13 @@ export function LabSidebar() {
   const listArrived = useAfterSkeleton(listLoading);
   const prefetch = usePrefetchMessages(orgId);
   const booted = useAfterBoot();
-  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { enabled: booted || inDesktopApp() });
+  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { enabled: booted });
   const hidden = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
   useUnreadTitle(orgId, hidden);
   const drawer = useNavDrawer();
   const compact = useMediaQuery(COMPACT_QUERY);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  useSpecularPointer(!compact);
+  useSpecularPointer(!compact && !inDesktopApp());
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   // The search is a glyph at the tabs' end until asked for, then a field in the tabs' place (the owner, 8 December
@@ -1896,7 +1896,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         {!inline && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected, Configurações, the notifications, the face (the owner, 27
             November 2026). */}
-        <RailUsage />
+        <RailUsage rail={railRef} inline={inline} />
         {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
         <Link
           to="/org/$orgId/settings"

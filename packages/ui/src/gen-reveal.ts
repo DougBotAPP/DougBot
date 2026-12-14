@@ -234,7 +234,7 @@ export function wordsAt(words: readonly PixelChar[], t: number): PixelChar[] {
   return shown;
 }
 
-/** The Doug's size and the words' type, in screen points: as large on a phone as on a computer. */
+/** The Doug's size and the words' type, in screen points, on a card of `GEN_SCENE_FULL` points or more. */
 export const GEN_SCENE = {
   /** One cell of the Doug. */
   cell: 2.6,
@@ -245,6 +245,21 @@ export const GEN_SCENE = {
   /** The Doug's middle, as a share of the picture's height. */
   middle: 0.42,
 } as const;
+
+/** The card's shorter side, in screen points, from which the scene shows at its full size. */
+export const GEN_SCENE_FULL = 400;
+/** The smallest the scene gets on a small card: the words still read as letters. */
+export const GEN_SCENE_MIN = 0.7;
+
+/**
+ * How large the scene is drawn on a card `width` by `height` screen points: whole on a large card, smaller with a
+ * smaller one (a phone, a short window), so the Doug and the words keep their share of the picture.
+ */
+export function genSceneScale(width: number, height: number): number {
+  const side = Math.min(width, height);
+  if (!(side > 0)) return 1;
+  return Math.max(GEN_SCENE_MIN, Math.min(1, side / GEN_SCENE_FULL));
+}
 
 /** Where the Doug stands in a picture `width` by `height` canvas pixels, `unit` canvas pixels to a screen point. */
 export function dougPlace(width: number, height: number, unit: number) {

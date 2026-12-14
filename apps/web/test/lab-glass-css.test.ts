@@ -132,7 +132,7 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     ).toBe("smooth");
 
     expect(last(labTop, 'html[data-shape="lab"] .ac-composer::after', "pointer-events")).toBe("none");
-    expect(last(labTop, 'html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready])', "box-shadow")).toBe(
+    expect(last(labTop, 'html[data-shape="lab"] .ac-composer[data-sendable]', "box-shadow")).toBe(
       "var(--lab-composer-ready-shadow)",
     );
     expect(last(topLevel(homeSource), 'html[data-shape="lab"] .lab-mural__tile::after', "pointer-events")).toBe("none");
@@ -225,6 +225,10 @@ describe("lab glassmorphic surface, clearance and motion", () => {
           r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
       ),
     ).toBe(true);
+    expect(last(top, 'html[data-shape="lab"] .ac-dialog__scrim', "backdrop-filter")).toBe("none");
+    expect(last(top, 'html[data-shape="lab"] .ac-dialog__scrim', "-webkit-backdrop-filter")).toBe("none");
+    expect(last(top, "[data-theme] .ac-dialog__scrim", "backdrop-filter")).toBeUndefined();
+    expect(last(top, "[data-theme] .ac-dialog__scrim", "-webkit-backdrop-filter")).toBeUndefined();
     expect(css).toContain(":not([data-shape=lab])");
   });
 });

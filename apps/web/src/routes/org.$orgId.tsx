@@ -290,7 +290,7 @@ function OrgLayout() {
             <NavDrawerProvider>
               {inDesktopApp() && (
                 <Suspense fallback={null}>
-                  <LazyDesktopTitleBar />
+                  <LazyDesktopTitleBar focused={focused} />
                   <LazyMenuBarActions orgId={membership.id} />
                 </Suspense>
               )}

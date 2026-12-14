@@ -358,7 +358,13 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       flush(piece, false);
       return;
     }
-    if (kind === "agent_thought_chunk") return woke();
+    if (kind === "agent_thought_chunk") {
+      woke();
+      const content = isRecord(u.content) ? u.content : {};
+      const thought = content.type === "text" ? clean(str(content.text)) : "";
+      if (thought) emit({ type: "reasoning_delta", text: thought });
+      return;
+    }
     if (kind === "usage_update") {
       if (wake?.active) wake.settledAt = Date.now();
       return;

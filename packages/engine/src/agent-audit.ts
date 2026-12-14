@@ -10,6 +10,7 @@ import {
   lt,
   lte,
   ne,
+  notInArray,
   or,
   type SQL,
   schema,
@@ -259,6 +260,8 @@ export interface AuditFilter {
   to?: string;
   /** Only what guardrails stopped or changed: refusals, guardrail rules, denied approvals and the workspace's brakes. */
   guardrailsOnly?: boolean;
+  /** Only workspace, agent, access, connector and governance configuration changes (excludes tool calls and chatter). */
+  configOnly?: boolean;
   /**
    * A bulk operation's id (docs/adr/doug-0152-auditable-ai-governance.md): its rows, unfolded. Without it, an operation
    * reads as its one `audit.operation` line.
@@ -363,6 +366,91 @@ const guardrailSql = () =>
     like(auditLog.action, "guardrails.%"),
     inArray(auditLog.action, GUARDRAIL_ACTIONS),
     sql`(${auditLog.details}->>'refusal') is not null`,
+  );
+
+/** Action prefixes for workspace, agent, access, connector, computer and governance configuration changes. */
+const CONFIG_ACTION_PREFIXES = [
+  "org.%",
+  "organization.%",
+  "guardrail.%",
+  "guardrails.%",
+  "usage.%",
+  "agent.%",
+  "role.%",
+  "access_review.%",
+  "memory_review%",
+  "account.%",
+  "ai_account.%",
+  "credential.%",
+  "connector.%",
+  "database.%",
+  "mail_account.%",
+  "machine.%",
+  "sandbox.%",
+  "storage.%",
+  "fixed_ip.%",
+  "house_ai.%",
+  "wallet.%",
+  "live_voice.%",
+  "right_hand_approvals.%",
+  "approval_cover.%",
+  "github_app.%",
+  "webhook.%",
+  "browser_profile.%",
+  "sector.%",
+  "group.%",
+  "invitation.%",
+  "invite_link.%",
+] as const;
+
+/** Individual config-change actions under areas that also record regular operational activity. */
+const CONFIG_EXTRA_ACTIONS = [
+  "member.role_changed",
+  "member.roles_changed",
+  "channel.permissions_changed",
+  "channel.policies_updated",
+  "meeting.settings_updated",
+  "meeting.rules_updated",
+  "meeting.auto_join_set",
+  "phone.engine_changed",
+  "phone.line_saved",
+  "phone.line_removed",
+  "whatsapp.brain_changed",
+  "whatsapp.group_config_set",
+  "whatsapp.group_dlp",
+  "apps.connected",
+  "apps.disconnected",
+  "apps.scopes_changed",
+  "apps.created",
+  "apps.updated",
+  "apps.token_created",
+  "apps.token_revoked",
+  "device.updated",
+  "device.phone_updated",
+  "device.phone_forgotten",
+] as const;
+
+/** Runtime detections and execution events under config prefixes that are not configuration changes. */
+const CONFIG_EXCLUDED_ACTIONS = [
+  "guardrails.dlp_detected",
+  "guardrail.prompt_injection",
+  "usage.continued",
+  "machine.exec",
+  "machine.task_started",
+  "machine.task_canceled",
+  "agent.merged_without_asking",
+  "agent.mission_command_approval",
+  "browser_profile.control",
+] as const;
+
+const configChangesSql = () =>
+  and(
+    ne(auditLog.action, TOOL_CALL),
+    notInArray(auditLog.action, [...CONFIG_EXCLUDED_ACTIONS]),
+    or(
+      ...CONFIG_ACTION_PREFIXES.map((prefix) => like(auditLog.action, prefix)),
+      inArray(auditLog.action, [...CONFIG_EXTRA_ACTIONS]),
+    ),
   );
 
 /** Tools whose input names a task or a wiki page. */
@@ -513,6 +601,7 @@ export async function listAudit(
         from ? gte(auditLog.createdAt, from.at) : undefined,
         to ? (to.before ? lt(auditLog.createdAt, to.at) : lte(auditLog.createdAt, to.at)) : undefined,
         filter.guardrailsOnly ? guardrailSql() : undefined,
+        filter.configOnly ? configChangesSql() : undefined,
         q ? searchSql(q, actorId) : undefined,
       ),
     )

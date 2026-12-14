@@ -7,7 +7,7 @@ name: Android build
 #
 # Secrets (repository settings, never in the repo):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD: the upload key
-#   GOOGLE_SERVICES_JSON_BASE64: optional, Firebase's google-services.json (push on Android)
+#   GOOGLE_SERVICES_JSON_BASE64: Firebase's google-services.json (required for production)
 #   PLAY_SERVICE_ACCOUNT_JSON: optional, a Google Play service account allowed to release
 # Variable: ANDROID_VERSION_CODE_BASE, added to the run number (the last version code on Play); production needs it.
 # A secret still set to PLACEHOLDER (made so the names exist) counts as not set.
@@ -102,21 +102,19 @@ jobs:
         run: |
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
-          package=app.dougbot
-          if [ "$APP_VARIANT" != production ]; then package="$package.$APP_VARIANT"; fi
           if [ -z "$GOOGLE_SERVICES_BASE64" ] || [ "$GOOGLE_SERVICES_BASE64" = PLACEHOLDER ]; then
+            if [ "$APP_VARIANT" = production ]; then
+              echo "::error::GOOGLE_SERVICES_JSON_BASE64 is required for production."
+              exit 1
+            fi
             echo "::warning::GOOGLE_SERVICES_JSON_BASE64 is not set: this build gets no push on Android."
             exit 0
           fi
           printf '%s' "$GOOGLE_SERVICES_BASE64" | base64 -d > "$RUNNER_TEMP/google-services.json"
-          # Gradle refuses a google-services.json without the app's package, so a file made for another
-          # variant is left out instead of failing the build.
-          if jq -e --arg p "$package" 'any(.client[]?; .client_info.android_client_info.package_name == $p)' \
-            "$RUNNER_TEMP/google-services.json" > /dev/null; then
-            echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
-          else
-            echo "::warning::google-services.json has no app $package in Firebase: this build gets no push on Android."
-          fi
+          echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+      - name: Validate Firebase Android client
+        if: inputs.variant == 'production'
+        run: node apps/mobile/scripts/android-firebase.js
       - name: Native project
         working-directory: apps/mobile
         run: bunx expo prebuild --platform android --clean --no-install
@@ -132,7 +130,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ "$APP_VARIANT" = production ]; then
-            task=bundleRelease
+            task=:app:bundleReleaseWithFirebase
             architectures=arm64-v8a,armeabi-v7a
           else
             task=assembleRelease
@@ -143,9 +141,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-${{ inputs.variant }}-${{ env.ANDROID_VERSION_CODE }}
-          path: |
-            apps/mobile/android/app/build/outputs/bundle/release/*.aab
-            apps/mobile/android/app/build/outputs/apk/release/*.apk
+          path: apps/mobile/android/app/build/outputs/${{ inputs.variant == 'production' && 'bundle/release/app-release.aab' || 'apk/release/*.apk' }}
           if-no-files-found: error
           retention-days: 14
           # APKs and bundles are already compressed.
@@ -166,7 +162,7 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: app.dougbot
-          releaseFiles: apps/mobile/android/app/build/outputs/bundle/release/*.aab
+          releaseFiles: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
           track: internal
           status: draft
       - name: Remove the key and Firebase's file

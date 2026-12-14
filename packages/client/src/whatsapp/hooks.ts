@@ -691,3 +691,66 @@ export function useDeleteWhatsAppQuickReply(orgId: string) {
     onSuccess: () => void refresh(),
   });
 }
+
+/** Workspaces a WhatsApp number is shared with and other workspaces the caller manages (`doug-0172`). */
+export function useWhatsAppShares(orgId: string, accountId: string | null | undefined, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappShares(orgId, accountId ?? ""),
+    queryFn: () => whatsappMethod(api, "shares")(orgId, accountId ?? ""),
+    enabled: enabled && Boolean(orgId) && Boolean(accountId) && Boolean(api.whatsapp?.shares),
+  });
+}
+
+/** Shares an owned WhatsApp number with another workspace managed by the caller. */
+export function useShareWhatsAppAccount(orgId: string, accountId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (targetOrgId: string) => whatsappMethod(api, "shareAccount")(orgId, accountId, targetOrgId),
+    meta: { silent: true },
+    onSuccess: (_, targetOrgId) => {
+      void qc.invalidateQueries({ queryKey: keys.whatsappShares(orgId, accountId) });
+      void qc.invalidateQueries({ queryKey: keys.whatsappOverview(targetOrgId) });
+      void refresh();
+    },
+  });
+}
+
+/** Removes a workspace from a shared WhatsApp number. */
+export function useUnshareWhatsAppAccount(orgId: string, accountId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (targetOrgId: string) => whatsappMethod(api, "unshareAccount")(orgId, accountId, targetOrgId),
+    meta: { silent: true },
+    onSuccess: (_, targetOrgId) => {
+      void qc.invalidateQueries({ queryKey: keys.whatsappShares(orgId, accountId) });
+      void qc.invalidateQueries({ queryKey: keys.whatsappOverview(targetOrgId) });
+      void refresh();
+    },
+  });
+}
+
+/** Binds a WhatsApp group on a shared number to a specific workspace. */
+export function useSetWhatsAppGroupWorkspace(orgId: string, accountId: string, chatId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (targetOrgId: string) =>
+      whatsappMethod(api, "setGroupWorkspace")(orgId, accountId, chatId, targetOrgId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Generates a one-use code (`DOUG-XXXXXX`) to link the caller's WhatsApp phone to this workspace. */
+export function useWhatsAppLinkCode(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: () => whatsappMethod(api, "linkCode")(orgId),
+    meta: { silent: true },
+  });
+}

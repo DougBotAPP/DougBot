@@ -60,6 +60,21 @@ describe("an agent's work at a glance, without pixels", () => {
     expect(container.querySelector(".ac-run-lane__bot .ac-bot, .ac-run-lane__bot svg")).toBeTruthy();
   });
 
+  test("a dense lane keeps every future timestamp in a single scalable track, except the bot's own slot", () => {
+    const from = new Date("2026-11-27T00:00:00Z");
+    const to = new Date(from.getTime() + 100 * 60_000);
+    const future = Array.from({ length: 100 }, (_, index) => new Date(from.getTime() + (index + 1) * 60_000));
+    const lane = <RunLane from={from} to={to} now={from} past={[]} future={future} />;
+    const { container, rerender } = render(lane);
+    const path = () => container.querySelector(".ac-run-lane__dots path")?.getAttribute("d");
+    expect(container.querySelectorAll(".ac-run-lane__line > *")).toHaveLength(1);
+    expect(path()?.match(/M/g)).toHaveLength(99);
+    expect(path()?.startsWith("M2 1.5h0")).toBe(true);
+    expect(path()?.endsWith("M100 1.5h0")).toBe(true);
+    rerender(<RunLane from={from} to={to} now={from} past={[]} future={future} running />);
+    expect(path()?.match(/M/g)).toHaveLength(100);
+  });
+
   test("RunMark, RunKey, MonthRuns, browser marks, and the page: elements with their state", () => {
     const { container } = render(
       <div>

@@ -412,9 +412,12 @@ export class OpencodeTurnReader {
         this.answer += said;
         return [{ type: "text_delta", text: lead + said }];
       }
-      case "agent_thought_chunk":
+      case "agent_thought_chunk": {
         this.step(str(update.messageId) || undefined);
-        return [];
+        const content = isRecord(update.content) ? update.content : {};
+        const thought = content.type === "text" ? this.clean(str(content.text)) : "";
+        return thought ? [{ type: "reasoning_delta", text: thought }] : [];
+      }
       case "tool_call": {
         const id = str(update.toolCallId);
         if (!id) return [];

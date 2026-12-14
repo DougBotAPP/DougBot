@@ -16,11 +16,11 @@ import { stepLabel, toolWhy } from "./work";
 export const TOOL_CALL = "tool.call";
 
 /**
- * The shortcuts over the list: one view at a time. `guardrails`: only guardrail and security events
- * (docs/adr/doug-0136-guardrails-and-governance.md).
+ * The shortcuts over the list: one view at a time. `settings`: workspace, agent, access and governance configuration
+ * changes; `guardrails`: only guardrail and security events (docs/adr/doug-0136-guardrails-and-governance.md).
  */
-export type AuditShow = "all" | "guardrails" | "problems" | "waiting" | "people";
-export const AUDIT_SHOWS: readonly AuditShow[] = ["all", "guardrails", "problems", "waiting", "people"];
+export type AuditShow = "all" | "settings" | "guardrails" | "problems" | "waiting" | "people";
+export const AUDIT_SHOWS: readonly AuditShow[] = ["all", "settings", "guardrails", "problems", "waiting", "people"];
 
 /** The period the list covers, counted back from now (ADR doug-0136). */
 export type AuditRange = "7d" | "30d" | "90d" | "all";
@@ -49,6 +49,7 @@ export function auditQueryOf(
   if (show === "problems") return { ...agent, outcome: ["refused", "failed"], ...more };
   if (show === "waiting") return { ...agent, waiting: true, ...more };
   if (show === "guardrails") return { ...agent, guardrailsOnly: true, ...more };
+  if (show === "settings") return { configOnly: true, ...more };
   if (show === "people") return { actorType: "person", kind: "change", ...more };
   return { ...agent, ...more };
 }
@@ -512,6 +513,103 @@ export function auditDetailEntries(details: Record<string, unknown>): [string, u
 
 /** A kept value as text (a nested one as JSON). */
 export const auditValueText = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
+
+/** One changed field in an audit row's details: its name when known, and its values before and after. */
+export interface AuditDiffEntry {
+  field: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+const DIFF_PAIRS: readonly [string, string][] = [
+  ["before", "after"],
+  ["from", "to"],
+  ["previous", "next"],
+];
+
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const diffPairOf = (obj: Record<string, unknown>): [string, string] | null => {
+  for (const pair of DIFF_PAIRS) {
+    if (pair[0] in obj && pair[1] in obj) return pair;
+  }
+  return null;
+};
+
+const sameDiffValue = (a: unknown, b: unknown) => {
+  if (a === b) return true;
+  if (typeof a !== typeof b) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Extracts scannable before → after changes from a row's details (`before`/`after`, `from`/`to`, `previous`/`next`
+ * pairs, per-field diff objects, or arrays of `{ name, before, after }`), preserving `AUDIT_HIDDEN` secret masking,
+ * and returns the remaining non-diff detail entries so nothing is duplicated.
+ */
+export function auditDiffEntries(details: Record<string, unknown>): {
+  diffs: AuditDiffEntry[];
+  remaining: [string, unknown][];
+} {
+  const diffs: AuditDiffEntry[] = [];
+  const consumed = new Set<string>();
+
+  const topPair = diffPairOf(details);
+  if (topPair) {
+    const [beforeKey, afterKey] = topPair;
+    const beforeVal = details[beforeKey];
+    const afterVal = details[afterKey];
+    consumed.add(beforeKey);
+    consumed.add(afterKey);
+    if (isPlainRecord(beforeVal) && isPlainRecord(afterVal)) {
+      const keys = new Set([...Object.keys(beforeVal), ...Object.keys(afterVal)]);
+      let added = 0;
+      for (const key of keys) {
+        if (AN_ID.test(key)) continue;
+        const b = beforeVal[key];
+        const a = afterVal[key];
+        if (b === AUDIT_HIDDEN || a === AUDIT_HIDDEN || !sameDiffValue(b, a)) {
+          diffs.push({ field: key, before: b, after: a });
+          added++;
+        }
+      }
+      if (added === 0 && !sameDiffValue(beforeVal, afterVal)) {
+        diffs.push({ field: null, before: beforeVal, after: afterVal });
+      }
+    } else {
+      diffs.push({ field: null, before: beforeVal, after: afterVal });
+    }
+  }
+
+  const remaining: [string, unknown][] = [];
+  for (const [k, v] of auditDetailEntries(details)) {
+    if (consumed.has(k)) continue;
+    if (isPlainRecord(v)) {
+      const pair = diffPairOf(v);
+      if (pair && Object.keys(v).length === 2) {
+        diffs.push({ field: k, before: v[pair[0]], after: v[pair[1]] });
+        continue;
+      }
+    }
+    if (Array.isArray(v) && v.length > 0 && v.every((item) => isPlainRecord(item) && diffPairOf(item) !== null)) {
+      for (const item of v as Record<string, unknown>[]) {
+        const pair = diffPairOf(item);
+        if (!pair) continue;
+        const field = auditStr(item.name) ?? auditStr(item.field) ?? auditStr(item.key) ?? k;
+        diffs.push({ field, before: item[pair[0]], after: item[pair[1]] });
+      }
+      continue;
+    }
+    remaining.push([k, v]);
+  }
+
+  return { diffs, remaining };
+}
 
 /** One detector's findings in a DLP detection: its name in words, how many and samples already masked. */
 export interface AuditDlpFinding {

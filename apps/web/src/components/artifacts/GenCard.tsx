@@ -8,6 +8,7 @@ import {
   GEN_GROUND,
   GEN_SWEEP_LINE,
   GEN_TONES,
+  genSceneScale,
   type PixelChar,
   paintWaiting,
   passRows,
@@ -376,9 +377,12 @@ function Waiting({ kind, since, active }: { kind: "image" | "video"; since: numb
       const { w, h, k } = fit(canvas);
       ctx.fillStyle = GEN_GROUND;
       ctx.fillRect(0, 0, w, h);
+      // The scene shrinks with a small card; the plain-type words under it follow (`--gen-scene`).
+      const scene = genSceneScale(canvas.clientWidth, canvas.clientHeight);
+      canvas.parentElement?.style.setProperty("--gen-scene", String(scene));
       // Still: the words in place, the lime halfway.
       const tt = still ? 2 : Math.max(0, (Date.now() - since) / 1000);
-      paintWaiting(painter(ctx), { t: tt, width: w, height: h, unit: k, words: words.current });
+      paintWaiting(painter(ctx), { t: tt, width: w, height: h, unit: k * scene, words: words.current });
       last = now;
     };
     const loop = (now: number) => {

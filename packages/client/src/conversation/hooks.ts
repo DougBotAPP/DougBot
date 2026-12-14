@@ -4,7 +4,12 @@ import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import { latestOfTab, reopenedLocally, sessionRootKey } from "../lib/session-tabs";
-import { type ConversationSession, isPhoneCallActive, type PhoneCallRequest } from "./types";
+import {
+  type CompactConversationInput,
+  type ConversationSession,
+  isPhoneCallActive,
+  type PhoneCallRequest,
+} from "./types";
 
 /*
  * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md) and "Me ligue" / "Ligar para alguém"
@@ -18,6 +23,8 @@ export const sessionKeys = {
     ["org", orgId, "channel", channelId, "sessions", sessionId, "messages"] as const,
   /** The session a switch of tab shows before the server answered: outside `list`, so reading it again keeps it. */
   shown: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "session-shown"] as const,
+  contextStatus: (orgId: string, channelId: string, threadId?: string | null, agentId?: string | null) =>
+    ["org", orgId, "channel", channelId, "context-status", threadId ?? null, agentId ?? null] as const,
 };
 export const callKeys = {
   ready: (orgId: string) => ["org", orgId, "phone-calls", "ready"] as const,
@@ -157,6 +164,7 @@ export function useStartSession(orgId: string, channelId: string) {
         async () => (await sessionsOf(api).start(orgId, channelId)).session ?? null,
       ),
     }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] }),
   });
 }
 
@@ -224,6 +232,40 @@ export function useRenameSession(orgId: string, channelId: string) {
       if (context?.before) qc.setQueryData(key, context.before);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  });
+}
+
+/** Live context window occupancy, compaction settings and durable summary metadata (`/context`). */
+export function useContextStatus(
+  orgId: string,
+  channelId: string | null | undefined,
+  opts: { threadId?: string | null; agentId?: string | null } = {},
+  enabled = true,
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: sessionKeys.contextStatus(orgId, channelId ?? "", opts.threadId, opts.agentId),
+    queryFn: async () => {
+      const fn = sessionsOf(api).contextStatus;
+      if (!fn) throw new Error("This server does not expose context status");
+      return fn(orgId, channelId ?? "", opts);
+    },
+    enabled: Boolean(enabled && orgId && channelId && api.sessions?.contextStatus),
+    staleTime: 10_000,
+  });
+}
+
+/** Triggers manual context compaction (`/compact [instructions]`) and refreshes `/context`. */
+export function useCompactConversation(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input?: CompactConversationInput) => {
+      const fn = sessionsOf(api).compact;
+      if (!fn) throw new Error("This server does not support /compact");
+      return fn(orgId, channelId, input);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] }),
   });
 }
 

@@ -56,7 +56,7 @@ test("any other agent's card in a channel reads its one screen", async () => {
   expect(asked.every((seat) => seat === undefined)).toBe(true);
 });
 
-test("on a channel's page: taking over from the built-in agent's live card takes its shared place, another agent's its one screen", async () => {
+test("on a channel's page: the built-in agent's browser draws no card (no live view, no screen), another agent's takes its one screen", async () => {
   const state = withRightHand(seedState());
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(5);
@@ -76,16 +76,17 @@ test("on a channel's page: taking over from the built-in agent's live card takes
   };
   await works(LODI_ID, "r-lodi");
   await works(ADA_ID, "r-ada");
+  // The built-in agent's browser is each person's own (ADR 0175): never a page saying it has no computer. Its steps are
+  // on the run's work line.
   const cards = [...document.querySelectorAll<HTMLElement>(".brw-ac")];
-  expect(cards).toHaveLength(2);
-  for (const card of cards) {
-    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Assumir" })));
-    await settle(3);
-  }
+  expect(cards).toHaveLength(1);
+  expect(document.body.textContent).not.toContain("não tem um computador");
+  const [card] = cards as [HTMLElement];
+  await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Assumir" })));
+  await settle(3);
   const taken = state.calls.filter((c) => c.method === "browser.takeover").map((c) => c.args);
-  expect(taken).toContainEqual([ORG_ID, LODI_ID, "r-lodi", SHARED_SEAT]);
-  expect(taken).toContainEqual([ORG_ID, ADA_ID, "r-ada"]);
-  // Every read of the built-in agent's screen from this page asked for that place too.
+  expect(taken).toEqual([[ORG_ID, ADA_ID, "r-ada"]]);
+  // Every read of the built-in agent's screen from this page still asked for its shared place.
   const asked = state.calls.filter((c) => c.method === "browser.agentHandoff" && c.args[1] === LODI_ID);
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.every((c) => c.args[2] === SHARED_SEAT)).toBe(true);

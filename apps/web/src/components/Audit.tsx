@@ -4,6 +4,7 @@ import {
   AUDIT_HIDDEN,
   AUDIT_RANGES,
   AUDIT_SHOWS,
+  type AuditDiffEntry,
   type AuditMark,
   type AuditRange,
   type AuditShow,
@@ -11,7 +12,7 @@ import {
   auditAnnotationText,
   auditApprovalText,
   auditCut,
-  auditDetailEntries,
+  auditDiffEntries,
   auditDlp,
   auditHiddenHosts,
   auditHint,
@@ -145,7 +146,8 @@ export function AuditSection({ agent }: { agent?: string }) {
       <Toolbar
         label={t("audit.filters")}
         actions={
-          show !== "people" && (
+          show !== "people" &&
+          show !== "settings" && (
             <Select
               size="sm"
               value={agentId}
@@ -474,7 +476,9 @@ function AuditPanel({
   if (systemReason) facts.push([t("audit.actor.why"), auditStr(row.details.reason) ?? systemReason]);
 
   const input = isCall ? (row.details.input as Record<string, unknown> | undefined) : undefined;
-  const changeDetails = isCall ? undefined : auditDetailEntries(row.details);
+  const parsedChange = isCall ? null : auditDiffEntries(row.details);
+  const changeDiffs = parsedChange?.diffs;
+  const changeDetails = parsedChange?.remaining;
   const dlp = auditDlp(t, row);
   const hiddenHosts = auditHiddenHosts(row);
   const reasonKey = auditReasonKey(row);
@@ -608,6 +612,12 @@ function AuditPanel({
             </div>
           </div>
         )}
+        {changeDiffs && changeDiffs.length > 0 && (
+          <div className="audit-panel__sent audit-diff">
+            <h4>{t("audit.panel.changes")}</h4>
+            <DiffList entries={changeDiffs} />
+          </div>
+        )}
         {changeDetails && changeDetails.length > 0 && (
           <div className="audit-panel__sent">
             <h4>{t("audit.panel.details")}</h4>
@@ -686,22 +696,59 @@ function AuditPanel({
   );
 }
 
-function KeyValues({ entries }: { entries: [string, unknown][] }) {
+function AuditCellValue({ value }: { value: unknown }) {
   const { t } = useTranslation();
+  if (value === AUDIT_HIDDEN) {
+    return (
+      <span className="audit-kv__hidden">
+        <Icon name="lock" size={14} />
+        {t("audit.panel.hidden")}
+      </span>
+    );
+  }
+  if (value === null || value === undefined || value === "") {
+    return <span className="audit-diff__empty">{t("audit.panel.emptyValue")}</span>;
+  }
+  return <>{auditValueText(value)}</>;
+}
+
+function DiffList({ entries }: { entries: AuditDiffEntry[] }) {
+  const { t } = useTranslation();
+  return (
+    <ul className="audit-diff__list">
+      {entries.map((entry) => (
+        <li
+          key={`${entry.field ?? "value"}:${auditValueText(entry.before)}:${auditValueText(entry.after)}`}
+          className="audit-diff__row"
+        >
+          {entry.field && <span className="audit-diff__field">{humanize(entry.field)}</span>}
+          <div className="audit-diff__pair">
+            <span className="audit-diff__before">
+              <span className="ac-visually-hidden">{`${t("audit.panel.before")}: `}</span>
+              <AuditCellValue value={entry.before} />
+            </span>
+            <span className="audit-diff__arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="audit-diff__after">
+              <span className="ac-visually-hidden">{`${t("audit.panel.after")}: `}</span>
+              <AuditCellValue value={entry.after} />
+            </span>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function KeyValues({ entries }: { entries: [string, unknown][] }) {
   return (
     <dl className="audit-kv">
       {entries.map(([k, v]) => (
         <div key={k}>
           <dt>{humanize(k)}</dt>
           <dd>
-            {v === AUDIT_HIDDEN ? (
-              <span className="audit-kv__hidden">
-                <Icon name="lock" size={14} />
-                {t("audit.panel.hidden")}
-              </span>
-            ) : (
-              auditValueText(v)
-            )}
+            <AuditCellValue value={v} />
           </dd>
         </div>
       ))}

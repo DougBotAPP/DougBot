@@ -27,7 +27,7 @@ import {
   MenuItem,
   Select,
 } from "@dougbot/ui";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useStore } from "../../app";
 import {
@@ -78,6 +78,15 @@ function useDevices(homes: readonly Home[]) {
   const key = JSON.stringify(targets);
   const phones = JSON.stringify(homes.map((h) => h.status?.phones ?? []));
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  // A read in flight when the card goes must not write into a tree that no longer exists: React reads `window.event`
+  // on a state update, and the desktop test process has already dropped it.
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   const load = useCallback(async () => {
     const asked = JSON.parse(key) as Target[];
     const got = await Promise.all(
@@ -90,6 +99,7 @@ function useDevices(homes: readonly Home[]) {
         }
       }),
     );
+    if (!alive.current) return;
     setAnswers(Object.fromEntries(got));
   }, [host, key]);
   useEffect(() => {

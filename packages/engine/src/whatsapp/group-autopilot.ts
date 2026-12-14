@@ -1,5 +1,5 @@
 import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, gt, isNotNull, lte, ne, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, schema, sql } from "@dougbot/db";
 import { type AnswerCard, answerCardsAsText } from "@dougbot/ui/answer/cards";
 import { getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
@@ -7,10 +7,12 @@ import { publishChannelEvent, publishMessageCreated } from "../events";
 import { checkGuardrailPause } from "../guardrails";
 import { hiddenInstructionsText } from "../message-preview";
 import { insertMessageWithRuns, messageView } from "../messages";
+import { isAutoMovedWork } from "../notices";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
 import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
 import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
+import { whatsappMind } from "./brain";
 
 /**
  * A group in autopilot has no daily ceiling of its own (Zim, 10/12/2026): a busy group keeps its agent all day.
@@ -19,7 +21,7 @@ import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from 
 export const WHATSAPP_GROUP_LOOP_PER_HOUR = 60;
 
 import { cardLine, whatsappPieces, whatsappText } from "./contacts";
-import { sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX } from "./files";
+import { keepWhatsAppFile, seeWhatsAppFiles, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX } from "./files";
 import { GROUP_TRANSCRIPT_MAX, type WhatsAppGroupTurnMeta, whatsappGroupMetaOf } from "./group-line";
 import {
   ensureGroupChannel,
@@ -58,6 +60,10 @@ type ChatRow = typeof schema.whatsappChats.$inferSelect;
 export const GROUP_TRANSCRIPT_LINES = 30;
 /** The words the posted message shows in the channel (the group's own words are in its meta, for the agent). */
 const POSTED_WORDS = 1500;
+/** Kinds of file a turn looks at and, for a member, attaches: what the team sends as a reference or a brief. */
+const GROUP_FILE_KINDS: readonly string[] = ["image", "video", "document"];
+/** The most files one turn's message carries (a message takes ten). */
+const GROUP_FILES_MAX = 10;
 /** WhatsApp's own green, for the app message's mark. */
 const WHATSAPP_GREEN = "#25D366";
 
@@ -131,8 +137,9 @@ export async function runGroupAutopilot(
   if (!found) return "gone";
   const { chat, account, config } = found;
   if (!speaks(deps, account, chat, config, now)) return "not_on";
+  const targetOrgId = config.orgId;
   const agentId = groupAnswerer(config, account);
-  const agent = agentId ? await getAgent(deps.db, account.orgId, agentId) : null;
+  const agent = agentId ? await getAgent(deps.db, targetOrgId, agentId) : null;
   if (!agent || agent.archivedAt) return "no_agent";
 
   const messages = schema.whatsappMessages;
@@ -143,21 +150,28 @@ export async function runGroupAutopilot(
   if (!trigger || trigger.fromMe) return "stale";
   if (config.relayedUntil && trigger.at <= config.relayedUntil) return "stale";
 
-  if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
+  if (await checkGuardrailPause(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false })) {
     return "guardrail_paused";
   }
-  const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now });
+  const cap = await checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now });
   if (cap.blocked) return "usage_cap";
   if (await atGroupCeiling(deps, chat.id, account.id, now)) return "limit";
 
   // Who asked, checked by code: a member only through an address a member linked to themselves.
-  const requesterMember = await resolveGroupSenderMember(deps.db, account.orgId, { jid: trigger.senderJid });
+  const requesterMember = await resolveGroupSenderMember(deps.db, targetOrgId, { jid: trigger.senderJid }, account.id);
   if (config.senderPolicy === "team_only" && !requesterMember) return "stale";
   if (!groupSenderAllowed(config, { member: requesterMember, jid: trigger.senderJid })) return "stale";
   if (config.senderPolicy === "team_only" && !deps.relay) return "no_relay";
 
   // Voice messages as words first, so the turn reads what was said.
   await hearWhatsAppAudio(deps, account, chat, [agent.name]);
+  // Pictures, videos and documents looked at once, as in a one-to-one conversation (`whatsapp/files.ts`): the turn
+  // reads "[image] … (what it shows …)" and a document's text. Only files of senders the group lets in get a look.
+  await seeWhatsAppFiles(deps, account, chat, await whatsappMind(deps.db, agent, account), {
+    conversation: trigger.body,
+    terms: [agent.name],
+    senders: await fileSendersLetIn(deps, account.orgId, chat.id, config),
+  });
 
   // The newest message now is where this turn ends; the claim keeps a second job from taking the same lines.
   const [newest] = await deps.db
@@ -194,7 +208,10 @@ export async function runGroupAutopilot(
     if (row.kind === "reaction" || row.kind === "poll_vote") continue;
     if (!row.fromMe) {
       if (!members.has(row.senderJid)) {
-        members.set(row.senderJid, await resolveGroupSenderMember(deps.db, account.orgId, { jid: row.senderJid }));
+        members.set(
+          row.senderJid,
+          await resolveGroupSenderMember(deps.db, targetOrgId, { jid: row.senderJid }, account.id),
+        );
       }
       const member = members.get(row.senderJid) ?? null;
       if (!groupSenderAllowed(config, { member, jid: row.senderJid })) continue;
@@ -252,17 +269,33 @@ export async function runGroupAutopilot(
   }
 
   if (!mixed && requesterMember && deps.relay) {
-    await placeInGroupChannel(deps.db, account.orgId, channelId, { userId: requesterMember });
-    await deps.relay(requesterMember, account.orgId, channelId, {
-      body,
-      origin: "whatsapp",
-      meta: { readOutside: true, whatsappGroup: turn },
-    });
+    await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
+    // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
+    // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
+    const attachments: string[] = [];
+    for (const row of allowedRows) {
+      if (attachments.length >= GROUP_FILES_MAX) break;
+      if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
+      if (config.relayedUntil && row.at <= config.relayedUntil) continue;
+      const kept = await keepWhatsAppFile(deps, account, row, {
+        userId: requesterMember,
+        channelId,
+        orgId: targetOrgId,
+      });
+      if (kept && !attachments.includes(kept)) attachments.push(kept);
+    }
+    const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
+    // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
+    await (attachments.length > 0
+      ? deps
+          .relay(requesterMember, targetOrgId, channelId, { ...input, attachments })
+          .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, targetOrgId, channelId, input))
+      : deps.relay(requesterMember, targetOrgId, channelId, input));
   } else {
     const { message, runs, steered } = await insertMessageWithRuns(
       deps.db,
       {
-        orgId: account.orgId,
+        orgId: targetOrgId,
         channelId,
         threadId: null,
         author: { type: "app", appId: config.id },
@@ -311,6 +344,34 @@ export async function runGroupAutopilot(
   return "posted";
 }
 
+/** The senders of files not looked at yet whom the group lets in: a look costs, and nobody else's file is read. */
+async function fileSendersLetIn(
+  deps: Pick<WhatsAppAgentDeps, "db">,
+  orgId: string,
+  chatId: string,
+  config: WhatsAppGroupConfigRow,
+): Promise<string[]> {
+  const messages = schema.whatsappMessages;
+  const rows = await deps.db
+    .selectDistinct({ jid: messages.senderJid })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.chatId, chatId),
+        eq(messages.fromMe, false),
+        inArray(messages.kind, ["image", "sticker", "video", "document"]),
+        isNull(messages.seen),
+      ),
+    )
+    .limit(50);
+  const out: string[] = [];
+  for (const { jid } of rows) {
+    const member = await resolveGroupSenderMember(deps.db, orgId, { jid });
+    if (groupSenderAllowed(config, { member, jid })) out.push(jid);
+  }
+  return out;
+}
+
 /** What a card says in a group: it waits in the app, and nobody gives an approval or a secret by WhatsApp. */
 function groupCardLine(meta: unknown): string | null | undefined {
   const m = (meta ?? {}) as Record<string, unknown>;
@@ -349,7 +410,7 @@ export async function mirrorGroupAgentReply(
 ): Promise<number> {
   if (message.authorType !== "agent" || !message.authorAgentId || message.threadId || !message.agentRunId) return 0;
   const meta = (message.meta ?? {}) as Record<string, unknown>;
-  if (meta.sayNow || meta.ack || meta.mediaAfter || meta.silent) return 0;
+  if (meta.sayNow || meta.ack || meta.mediaAfter || meta.silent || isAutoMovedWork(meta)) return 0;
   const config = await groupConfigOfChannel(deps.db, message.orgId, message.channelId);
   if (!config) return 0;
   const [run] = await deps.db
@@ -381,7 +442,9 @@ export async function mirrorGroupAgentReply(
     .filter(Boolean)
     .join("\n\n");
   const screened = words
-    ? await screenGroupOutbound(deps.db, account, chat.id, words, { agentId: message.authorAgentId })
+    ? await screenGroupOutbound(deps.db, { ...account, orgId: config.orgId }, chat.id, words, {
+        agentId: message.authorAgentId,
+      })
     : { text: "" };
   if (screened.text === null) {
     await deps.db
@@ -412,7 +475,7 @@ export async function mirrorGroupAgentReply(
       deps,
       account,
       chat,
-      { artifactId: files[0] as string, actor, caption },
+      { artifactId: files[0] as string, actor, caption, orgId: config.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;
@@ -459,7 +522,7 @@ export async function mirrorGroupAgentReply(
       deps,
       account,
       chat,
-      { artifactId, actor },
+      { artifactId, actor, orgId: config.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;

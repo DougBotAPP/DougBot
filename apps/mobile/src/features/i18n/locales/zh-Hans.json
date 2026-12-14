@@ -3798,6 +3798,44 @@
     "seeAll": "查看全部",
     "monthWorth": "本月若通过 API 将花费 {{amount}}"
   },
+  "watch": {
+    "title": "{{watch}}",
+    "state": {
+      "unsupported": "这台 iPhone 无法配对手表",
+      "unpaired": "没有已配对的手表",
+      "noApp": "DougBot 还没装到手表上",
+      "away": "已配对，App 已关闭",
+      "connected": "已连接"
+    },
+    "stateSub": {
+      "unsupported": "请使用能与手表配对的 iPhone。",
+      "unpaired": "在这台 iPhone 的 Watch App 中配对。",
+      "noApp": "打开这台 iPhone 上的 Watch App，找到 DougBot 并轻点安装。",
+      "away": "在手腕上打开 App 后，它会立即收到你的智能体。",
+      "connected": "你的智能体和对话都在手腕上。"
+    },
+    "syncNow": "立即同步",
+    "synced": "已发送到手表",
+    "notSynced": "手表没有收到。请在手腕上打开 DougBot 后再试一次。",
+    "onWatch": "在手腕上",
+    "agent": "默认智能体",
+    "agentDefault": "得力助手",
+    "agentDefaultSub": "负责当前工作区的智能体",
+    "approvals": "在 {{watch}} 上审批",
+    "approvalsSub": "智能体请你审批的事项会显示在手腕上，轻点一下即可决定。",
+    "approvalsFooter": "当智能体提示时，涉及金钱、发送和删除的事项仍需在 iPhone 上查看。",
+    "tipsTitle": "在手表上设置",
+    "tips": {
+      "complication": "在表盘上",
+      "complicationSteps": "按住表盘，轻点编辑，为一个位置选择 DougBot。轻点即可打开你的智能体。",
+      "smartStack": "在智能叠放中",
+      "smartStackSteps": "在表盘上转动数码表冠，固定 DougBot 即可看到谁在工作。",
+      "actionButton": "使用操作按钮",
+      "actionButtonSteps": "在有此按钮的手表上，打开手腕上的设置，然后选择操作按钮，再选 DougBot。",
+      "standalone": "iPhone 不在身边时",
+      "standaloneSteps": "iPhone 为它登录后，手表可通过 Wi-Fi 或蜂窝网络独自与你的智能体交谈。"
+    }
+  },
   "vidro": {
     "place": {
       "chats": "聊天",

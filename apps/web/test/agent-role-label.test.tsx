@@ -38,7 +38,7 @@ test("Editar: a 40-character role saves whole", async () => {
   await typeIn(role, LONG_ROLE);
   await press(role, "Enter");
   expect(screen().getByRole("button", { name: /^Editar função/ }).textContent).toBe(LONG_ROLE);
-  await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Salvar/ })));
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Salvar" })));
   await settle(6);
   const saved = state.calls.find((c) => c.method === "agents.update")?.args[2] as Record<string, unknown> | undefined;
   expect(saved?.role).toBe(LONG_ROLE);

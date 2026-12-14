@@ -457,6 +457,14 @@ describe("Velocidade (ADR 0149)", () => {
   test("a conversation's turn of an agent set to it, with a model and sign-in that have it", () => {
     expect(brainSpeedFor(fastAgent, onPlan, conversation, false)).toBe("fast");
     expect(brainSpeedFor(fastAgent, { kind: "codex" }, conversation, false)).toBe("fast");
+    expect(
+      brainSpeedFor(
+        { ...fastAgent, brain: "claude_code" },
+        { kind: "claude_code", model: "opus" },
+        conversation,
+        false,
+      ),
+    ).toBe("fast");
     expect(brainSpeedFor({ ...fastAgent, brainSpeed: "standard" }, onPlan, conversation, false)).toBeUndefined();
   });
 
@@ -472,7 +480,10 @@ describe("Velocidade (ADR 0149)", () => {
     const keyAccount = { id: "a", label: "Key", status: "active" as const, provider: "zai" };
     expect(brainSpeedFor(fastAgent, { ...onPlan, account: keyAccount }, conversation, false)).toBeUndefined();
     const onClaude = { ...fastAgent, brain: "claude_code" };
-    expect(brainSpeedFor(onClaude, { kind: "claude_code", model: "opus" }, conversation, false)).toBeUndefined();
+    expect(brainSpeedFor(onClaude, { kind: "claude_code", model: "sonnet" }, conversation, false)).toBeUndefined();
+    expect(
+      brainSpeedFor({ ...fastAgent, brain: "opencode" }, { kind: "opencode" }, conversation, false),
+    ).toBeUndefined();
     expect(brainSpeedFor(onClaude, onPlan, conversation, false)).toBeUndefined();
     expect(brainSpeedFor({ ...fastAgent, builtin: "right_hand" }, onPlan, conversation, false)).toBeUndefined();
   });

@@ -20,6 +20,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { cp, rename, rm } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { basename, join } from "node:path";
 import type { Installed } from "../shared/types";
@@ -315,6 +316,11 @@ function copyDir(from: string, to: string): void {
   cpSync(from, to, { recursive: true, dereference: false });
 }
 
+/** Non-blocking directory copy so Windows Defender real-time scanning never stalls the Electron UI thread. */
+async function copyDirAsync(from: string, to: string): Promise<void> {
+  await cp(from, to, { recursive: true, dereference: false });
+}
+
 /** The server that holds this folder's lock now (see `liveServer`), never stopped by the app: its database is never copied or moved while it runs. */
 export type NotHeld = (folder: Folder) => void;
 let notHeldCheck: NotHeld = () => {};
@@ -349,6 +355,35 @@ export function installVersion(folder: Folder, bundle: string, version: string):
       const aside = join(folder.backups(), `db-${before}`);
       rmSync(aside, { recursive: true, force: true });
       copyDir(folder.db(), aside);
+      prune(folder.backups(), "db-", KEEP_COPIES, []);
+    }
+    copied = { kind: "update", from: before };
+  }
+  setCurrent(folder, version);
+  prune(folder.apps(), "", 0, copied.kind === "update" ? [copied.from, version] : [version]);
+  return copied;
+}
+
+/** Async counterpart to `installVersion` for runtime server boot and version updates off the main thread. */
+export async function installVersionAsync(folder: Folder, bundle: string, version: string): Promise<Copied> {
+  const before = currentVersion(folder);
+  if (before === version && isFile(folder.entry(version))) return { kind: "same" };
+  makePrivateDir(folder.apps());
+  if (!isFile(folder.entry(version))) {
+    const tmp = join(folder.apps(), `${version}.tmp`);
+    await rm(tmp, { recursive: true, force: true });
+    for (const part of ["server", "web"]) await copyDirAsync(join(bundle, part), join(tmp, part));
+    await rm(folder.copy(version), { recursive: true, force: true });
+    await rename(tmp, folder.copy(version));
+  }
+  let copied: Copied = { kind: "first" };
+  if (before !== null && before !== version && isFile(folder.entry(before))) {
+    if (isDir(folder.db())) {
+      notHeld(folder);
+      makePrivateDir(folder.backups());
+      const aside = join(folder.backups(), `db-${before}`);
+      await rm(aside, { recursive: true, force: true });
+      await copyDirAsync(folder.db(), aside);
       prune(folder.backups(), "db-", KEEP_COPIES, []);
     }
     copied = { kind: "update", from: before };

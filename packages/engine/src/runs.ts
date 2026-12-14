@@ -180,16 +180,24 @@ const CLI_CODES: Readonly<Record<string, ComputerBrainKind>> = {
   antigravity_failed: "antigravity",
   devin_failed: "devin",
 };
-/** The runner's causes that are the provider's answer (runner protocol 50), never the CLI's or the computer's. */
+/** The runner's causes that are the provider's answer or link (runner protocol 50), never the CLI's or the computer's. */
 const PROVIDER_CAUSES: ReadonlySet<string> = new Set([
   "quota",
   "billing",
   "provider_transient",
   "auth_rejected",
   "account_disabled",
+  "network",
+  "timeout",
 ]);
 /** The status a provider's cause stands for when the CLI gave none, so it reads as a key's would. */
-const CAUSE_STATUS: Readonly<Record<string, number>> = { quota: 429, billing: 402, provider_transient: 503 };
+const CAUSE_STATUS: Readonly<Record<string, number>> = {
+  quota: 429,
+  billing: 402,
+  provider_transient: 503,
+  network: 503,
+  timeout: 504,
+};
 /** "API Error: 529 {…}": a provider's answer, as Claude Code words it. */
 const API_ERROR = /\bAPI Error:? (\d{3})\b/;
 /**

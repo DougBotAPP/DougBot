@@ -57,7 +57,12 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
  */
 export function AgentAvatar(props: AgentAvatarProps) {
   const id = props.agentId ?? props.agent?.id;
-  if (id) return <LiveAgentAvatar {...props} agentId={id} />;
+  if (id) {
+    if (props.state !== undefined && props.presence !== true) {
+      return <StaticAgentAvatar {...props} agentId={id} />;
+    }
+    return <SubscribedAgentAvatar {...props} agentId={id} />;
+  }
   const { agent, appearance, state, running, asleep: _s, channelId: _c, agentId: _a, presence: _p, ...rest } = props;
   const given = typeof props.presence === "string" ? props.presence : null;
   const draft = agent as
@@ -168,7 +173,42 @@ export function withAgentFaces(text: string, who: { name: string; agentId?: stri
   );
 }
 
-function LiveAgentAvatar({
+function StaticAgentAvatar({
+  agentId,
+  agent,
+  appearance,
+  channelId: _c,
+  state,
+  running: _r,
+  presence,
+  asleep: _a,
+  presenceLabel,
+  ...rest
+}: AgentAvatarProps & { agentId: string }) {
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const known = dir.anyAgent(agentId);
+  const resolvedPresence = typeof presence === "string" ? presence : null;
+  return (
+    <Avatar
+      kind="agent"
+      state={state}
+      appearance={appearance ?? lookOf(known ?? agent)}
+      who={
+        known
+          ? { name: known.name, handle: known.handle, role: known.role, builtin: known.builtin }
+          : { name: rest.name }
+      }
+      imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
+      initials={dir.agentInitials(agentId)}
+      presence={resolvedPresence}
+      presenceLabel={presenceLabel}
+      {...rest}
+    />
+  );
+}
+
+function SubscribedAgentAvatar({
   agentId,
   agent,
   appearance,
@@ -181,9 +221,14 @@ function LiveAgentAvatar({
   ...rest
 }: AgentAvatarProps & { agentId: string }) {
   const { t } = useTranslation();
-  const live = useStreams((s) => agentStateIn(s, agentId, channelId));
-  // What its run does now, in the kit's words: thinking, at work, or asking a person (docs/adr/doug-0083-bot-alive.md).
-  const doing = useStreams((s) => botStateIn(s, agentId, channelId));
+  // One combined stream subscription per dynamic avatar: both agent state and bot state derive from the same store update.
+  const streamKey = useStreams(
+    (s) => `${agentStateIn(s, agentId, channelId)}|${botStateIn(s, agentId, channelId) ?? ""}`,
+  );
+  const sep = streamKey.indexOf("|");
+  const live = streamKey.slice(0, sep) as AgentState;
+  const doingRaw = streamKey.slice(sep + 1);
+  const doing = (doingRaw ? doingRaw : null) as RunBotState | null;
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);

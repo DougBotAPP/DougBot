@@ -111,6 +111,7 @@ export class ModelBrain implements Brain {
         ...this.request(turn),
         maxTokens: maxOutputTokens,
         onDelta: (text) => deltas.push({ type: "text_delta", text }),
+        onReasoning: (text) => deltas.push({ type: "reasoning_delta", text }),
         signal: io.signal,
         ...(io.firstOutputMs ? { firstOutputMs: io.firstOutputMs } : {}),
       })

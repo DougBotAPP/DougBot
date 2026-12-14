@@ -53,13 +53,13 @@ import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveR
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
 import { readableBody, voiceOf } from "./message-preview";
-import { quietNoticeSql } from "./notices";
+import { isAutoMovedWork, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can } from "./organizations";
 import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
 import { takeOpenedSession } from "./person-browser/sessions";
 import { afterReplyAnswered } from "./questions";
-import { isQuickAck } from "./quick-ack";
+import { asksForImage, isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
 import {
   type Arrival,
@@ -771,7 +771,8 @@ export async function insertMessageWithRuns(
     isMediaAfterReply(input.meta) ||
     isQuickAck(input.meta) ||
     isLearnedLine(input.meta) ||
-    isMemoryReviewLine(input.meta);
+    isMemoryReviewLine(input.meta) ||
+    isAutoMovedWork(input.meta);
   if (body.length > MAX_MESSAGE_LENGTH)
     throw new ValidationError(`Message is longer than ${MAX_MESSAGE_LENGTH} characters`, "message.too_long", {
       length: body.length,
@@ -1798,7 +1799,9 @@ export async function postPersonMessage(
       strategy: channel.kind === "dm" && message.mentionedAgentIds.length === 0 ? "dm" : "mention",
     });
   }
-  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214).
+  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214). A message that
+  // asks for a picture says so now: its wait shows as the run starts (`asksForImage`).
+  const image = runs.length > 0 && asksForImage(message.body);
   for (const run of runs) {
     await publishChannelEvent(deps.pubsub, {
       type: "agent.thinking",
@@ -1806,6 +1809,7 @@ export async function postPersonMessage(
       threadId: run.replyInThread ? message.id : message.threadId,
       agentId: run.agentId,
       runId: run.id,
+      ...(image ? { image: true as const } : {}),
     });
   }
   return view;
@@ -2252,6 +2256,7 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
         isNull(messages.deletedAt),
         // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
         sql`${messages.meta}->>'mediaAfter' is null`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
       ),
     )
@@ -2265,6 +2270,7 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
         inArray(messages.threadId, ids),
         isNull(messages.deletedAt),
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))

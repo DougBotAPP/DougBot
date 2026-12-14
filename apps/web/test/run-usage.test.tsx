@@ -35,6 +35,7 @@ const run = (
     finishedAt: null,
     place: over.place === undefined ? { channelId: "ch-1", kind: "public", name: "financeiro" } : over.place,
     task: over.task ?? null,
+    handoff: over.handoff ?? null,
     hidden: over.hidden ?? false,
     toolCalls: 3,
     usage: {
@@ -147,6 +148,63 @@ describe("Uso › Por execução", () => {
     expect(lines[0]?.querySelectorAll("td")[1]?.textContent).toBe("2");
     expect(lines[0]?.querySelector("td:last-child")?.textContent).toBe("—");
     expect(lines[1]?.textContent).toContain("Sem tarefa");
+  });
+
+  test("grouped by task: clicking a task expands its constituent runs and handoffs, and clicking a run opens its steps", async () => {
+    const state = worst();
+    const [ada, fin] = state.agents as [Agent, Agent];
+    const task = { id: "task-1", number: 128, title: LONG_TASK };
+    const now = Date.now();
+    const at = (min: number) => new Date(now - min * 60_000).toISOString();
+    // Mark run-2 as a handoff from fin -> ada on the same task.
+    const handoffRun = run("run-2", ada, {
+      tokens: [300, 120, 1_200_000, 0],
+      task,
+      createdAt: at(3),
+      cost: 0.15,
+      place: null,
+      handoff: { fromRunId: "run-1", fromAgentId: fin.id, fromAgentName: fin.name, kind: "note" },
+    });
+    if (state.runsUsage) state.runsUsage.runs[1] = handoffRun;
+    if (state.runUsage) {
+      state.runUsage["run-2"] = {
+        run: handoffRun,
+        calls: [
+          {
+            at: at(3),
+            turn: 1,
+            model: "claude-sonnet-5-5",
+            inputTokens: 300,
+            outputTokens: 120,
+            cacheReadTokens: 1_200_000,
+            cacheWriteTokens: 0,
+          },
+        ],
+        tools: [{ name: "create_artifact", calls: 1, errors: 0, images: 0, resultChars: 200 }],
+      };
+    }
+
+    await open(state);
+    await act(async () => fireEvent.click(screen().getByRole("radio", { name: "Tarefa" })));
+    await settle(3);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]?.textContent).toContain("1 repasse");
+
+    // Expand task row to reveal the 2 constituent runs (root + handoff).
+    await act(async () => fireEvent.click(rows()[0]?.querySelector("button") as HTMLButtonElement));
+    await settle(2);
+    const expandedRows = rows();
+    expect(expandedRows).toHaveLength(4);
+    const childRows = [...document.querySelectorAll<HTMLTableRowElement>(".ru-table tbody tr.ru-child")];
+    expect(childRows).toHaveLength(2);
+    expect(childRows[1]?.textContent).toContain(`Repasse de ${LONG_AGENT}`);
+
+    // Click the handoff child run to open its full steps dialog.
+    await act(async () => fireEvent.click(childRows[1]?.querySelector("button") as HTMLButtonElement));
+    await settle(4);
+    const dialog = screen().getByRole("dialog");
+    expect(within(dialog).getByText("Chamadas ao modelo: 1")).toBeTruthy();
+    expect(within(dialog).getByText("create_artifact")).toBeTruthy();
   });
 
   test("a run opens its steps: each model call and each tool, failures said", async () => {

@@ -373,3 +373,84 @@ export const whatsappGroupConfigs = pgTable(
     index("whatsapp_group_configs_channel").on(t.linkedChannelId),
   ],
 );
+
+/**
+ * Another workspace allowed to use a connected WhatsApp number for its Doug (1:1 DMs and explicitly bound groups;
+ * docs/adr/doug-0172-shared-doug-whatsapp.md). Never exposes the owning workspace's client chats.
+ */
+export const whatsappAccountShares = pgTable(
+  "whatsapp_account_shares",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    accountId: uuid()
+      .notNull()
+      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    sharedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_account_shares_account_org").on(t.accountId, t.orgId),
+    index("whatsapp_account_shares_org").on(t.orgId),
+  ],
+);
+
+/**
+ * Which workspace a linked member is currently talking to in 1:1 DM on a shared WhatsApp number
+ * (docs/adr/doug-0172-shared-doug-whatsapp.md). Switched by linking a code or sending `/ws <name>` on WhatsApp.
+ */
+export const whatsappSharedMemberRoutes = pgTable(
+  "whatsapp_shared_member_routes",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    accountId: uuid()
+      .notNull()
+      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_shared_member_routes_account_user").on(t.accountId, t.userId),
+    index("whatsapp_shared_member_routes_org").on(t.orgId),
+  ],
+);
+
+/**
+ * Explicit group-to-workspace binding on a shared WhatsApp number (docs/adr/doug-0172-shared-doug-whatsapp.md).
+ * A group with no row belongs to the number's own workspace (`account.orgId`).
+ */
+export const whatsappSharedGroupRoutes = pgTable(
+  "whatsapp_shared_group_routes",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    accountId: uuid()
+      .notNull()
+      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
+    chatId: uuid()
+      .notNull()
+      .references(() => whatsappChats.id, { onDelete: "cascade" }),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    linkedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_shared_group_routes_chat").on(t.chatId),
+    index("whatsapp_shared_group_routes_org").on(t.orgId),
+    index("whatsapp_shared_group_routes_account_org").on(t.accountId, t.orgId),
+  ],
+);

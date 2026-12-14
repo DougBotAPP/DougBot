@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { schema } from "@dougbot/db";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -105,4 +106,72 @@ test("unread-threads returns both followed unread replies count and waiting coun
     json: { body: `@${ownerHandle} please approve`, threadId: root.id },
   });
   expect(await unread()).toEqual({ count: 1, waiting: 1 });
+});
+
+test("channel unread threads span pages and a confirmed batch reads only that person's snapshot", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const userId = async (client: typeof owner) =>
+    ((await (await client("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  const authorUserId = await userId(owner);
+  const otherId = await userId(bia);
+  const base = `/api/app/organizations/${orgId}`;
+  const other = (await (
+    await owner(`${base}/channels`, { json: { name: "other", visibility: "private" } })
+  ).json()) as { id: string };
+  const path = `${base}/channels/${channelId}/threads`;
+  const otherPath = `${base}/channels/${other.id}/threads`;
+  const list = async (client = owner, url = `${path}?unreadOnly=true`) => {
+    const response = await client(url);
+    expect(response.status).toBe(200);
+    return (await response.json()) as {
+      threads: { id: string; unread: number }[];
+      nextCursor: string | null;
+      readThrough: string;
+    };
+  };
+  const ids = Array.from({ length: 101 }, () => Bun.randomUUIDv7()).sort();
+  const oldest = ids[0];
+  const newest = ids[100];
+  if (!oldest || !newest) throw new Error("Missing test topics");
+  const message = { orgId, channelId, authorType: "person" as const, authorUserId, body: "Topic" };
+  await t.db.insert(schema.messages).values(ids.map((id) => ({ ...message, id })));
+  await t.db.insert(schema.messages).values(
+    ids.map((threadId) => ({
+      ...message,
+      threadId,
+      authorUserId: threadId === newest || threadId === oldest ? otherId : authorUserId,
+    })),
+  );
+  const first = await list(owner, `${path}?limit=100`);
+  expect(first.threads).toHaveLength(100);
+  if (!first.nextCursor) throw new Error("Missing next page");
+  const tail = await list(owner, `${path}?unreadOnly=true&cursor=${encodeURIComponent(first.nextCursor)}`);
+  expect(tail.threads.map((item) => item.id)).toEqual([oldest]);
+  expect((await list()).threads.map((item) => item.id)).toEqual([newest, oldest]);
+  expect((await owner(`${base}/threads/${newest}/read`, { json: {} })).status).toBe(204);
+  expect((await list()).threads.map((item) => item.id)).toEqual([oldest]);
+
+  const outside = Bun.randomUUIDv7();
+  await t.db.insert(schema.messages).values({ ...message, id: outside, channelId: other.id });
+  await t.db.insert(schema.messages).values([
+    { ...message, threadId: oldest },
+    { ...message, channelId: other.id, threadId: outside, authorType: "agent", authorUserId: null },
+    { ...message, threadId: newest, authorUserId: otherId },
+  ]);
+  const snapshot = await list();
+  expect(snapshot.threads).toHaveLength(2);
+  const json = { ids: [newest, oldest, outside], through: snapshot.readThrough };
+  expect((await bia(`${otherPath}/read`, { json })).status).toBe(403);
+  expect((await owner(`${path}/read`, { json, origin: "https://evil.example" })).status).toBe(403);
+  expect((await owner(`${path}/read`, { json: { ...json, ids } })).status).toBe(400);
+  await t.db.insert(schema.messages).values({ ...message, threadId: oldest, authorUserId: otherId });
+  expect((await owner(`${path}/read`, { json })).status).toBe(204);
+  expect((await list()).threads).toMatchObject([{ id: oldest, unread: 1 }]);
+  expect((await list(bia)).threads).toMatchObject([{ id: oldest, unread: 1 }]);
+  expect((await list(owner, `${otherPath}?unreadOnly=true`)).threads).toMatchObject([{ id: outside, unread: 1 }]);
+  expect((await owner(`${path}/read`, { json: { ...json, through: (await list()).readThrough } })).status).toBe(204);
+  expect((await list()).threads).toEqual([]);
 });

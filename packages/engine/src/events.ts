@@ -170,6 +170,8 @@ export type ChannelEvent =
       runId: string | null;
       /** Background work (a routine's run): not the conversation's "working" indicator. */
       background?: true;
+      /** Its message asks for a picture (`asksForImage`): the picture's wait shows from now, not from the tool call. */
+      image?: true;
     }
   /**
    * An agent asked another agent (`ask_agent`, ADR 0034), or handed it work (`kind` `note`, `tell_agent`, ADR 0095);
@@ -332,6 +334,19 @@ export type ChannelEvent =
     }
   /** It writes (a model call's first text): the apps say so; its words wait for the message that posts them whole. */
   | { type: "agent.typing"; channelId: string; threadId: string | null; agentId: string; runId: string }
+  /**
+   * The model's live reasoning/thinking as it works (throttled, credential-redacted, never stored): `reset` starts a
+   * fresh stretch, otherwise `text` appends to the run's live reasoning.
+   */
+  | {
+      type: "agent.reasoning";
+      channelId: string;
+      threadId: string | null;
+      agentId: string;
+      runId: string;
+      text: string;
+      reset?: true;
+    }
   /**
    * The reply as it is written (docs/adr/doug-0054-rich-answers.md, ADR 0010 addendum 2026-11-21): once a stretch of
    * its text reads as the answer, its words from `at` on (what the app holds is cut at `at`, then `text` follows), and
@@ -854,7 +869,7 @@ export async function publishMessageCreated(
 /** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where it answers. */
 export async function publishRouted(
   pubsub: PubSub | undefined,
-  message: { id: string; channelId: string; threadId: string | null },
+  message: { id: string; channelId: string; threadId: string | null; body?: string },
   routed: {
     strategy: "mention" | "dm" | "router" | "none";
     seenBy: string[];
@@ -880,6 +895,8 @@ export async function publishRouted(
   });
   // Loaded on call: imported at the top, runs.ts closes a cycle back to this module that breaks the engine's start-up.
   const { replyThreadOf } = await import("./runs");
+  const { asksForImage } = await import("./quick-ack");
+  const image = message.body ? asksForImage(message.body) : false;
   for (const run of runs) {
     await publishChannelEvent(pubsub, {
       type: "agent.thinking",
@@ -887,6 +904,7 @@ export async function publishRouted(
       threadId: replyThreadOf(run),
       agentId: run.agentId,
       runId: run.id,
+      ...(image ? { image: true as const } : {}),
     });
   }
 }

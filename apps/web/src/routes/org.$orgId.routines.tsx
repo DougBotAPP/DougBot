@@ -1,4 +1,6 @@
+import { routinesQuery } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { Main } from "@/components/Main";
 import { openSearch } from "@/lib/open-param";
 import { RoutinesPage } from "@/pages/RoutinesPage";
@@ -17,6 +19,9 @@ const isKind = (v: unknown): v is RoutineKindTab =>
 
 /** Rotinas. `?open=<id>` opens a routine's details. */
 export const Route = createFileRoute("/org/$orgId/routines")({
+  loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
+    if (cause !== "stay") void queryClient.prefetchQuery(routinesQuery(api, orgId));
+  },
   validateSearch: (
     search: Record<string, unknown>,
   ): {
@@ -37,24 +42,24 @@ export const Route = createFileRoute("/org/$orgId/routines")({
   component: function Page() {
     const { status, kind, q, agent, done } = Route.useSearch();
     const navigate = Route.useNavigate();
+    const changeSearch = useCallback(
+      (next: Partial<RoutinesSearchState>) =>
+        void navigate({
+          replace: true,
+          search: (s) => ({
+            ...s,
+            ...("status" in next ? { status: next.status && next.status !== "all" ? next.status : undefined } : {}),
+            ...("kind" in next ? { kind: next.kind && next.kind !== "all" ? next.kind : undefined } : {}),
+            ...("q" in next ? { q: next.q || undefined } : {}),
+            ...("agent" in next ? { agent: next.agent || undefined } : {}),
+            ...("done" in next ? { done: next.done ? true : undefined } : {}),
+          }),
+        }),
+      [navigate],
+    );
     return (
       <Main>
-        <RoutinesPage
-          urlSearch={{ status, kind, q, agent, done }}
-          onSearchChange={(next: Partial<RoutinesSearchState>) =>
-            void navigate({
-              replace: true,
-              search: (s) => ({
-                ...s,
-                ...("status" in next ? { status: next.status && next.status !== "all" ? next.status : undefined } : {}),
-                ...("kind" in next ? { kind: next.kind && next.kind !== "all" ? next.kind : undefined } : {}),
-                ...("q" in next ? { q: next.q || undefined } : {}),
-                ...("agent" in next ? { agent: next.agent || undefined } : {}),
-                ...("done" in next ? { done: next.done ? true : undefined } : {}),
-              }),
-            })
-          }
-        />
+        <RoutinesPage urlSearch={{ status, kind, q, agent, done }} onSearchChange={changeSearch} />
       </Main>
     );
   },

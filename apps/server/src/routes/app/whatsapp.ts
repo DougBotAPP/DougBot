@@ -14,12 +14,14 @@ import {
   getWhatsAppBrain,
   getWhatsAppChatDetails,
   getWhatsAppGroupConfig,
+  listWhatsAppAccountShares,
   listWhatsAppAccounts,
   listWhatsAppChatMedia,
   listWhatsAppChats,
   listWhatsAppMessages,
   listWhatsAppQuickReplies,
   listWhatsAppStickers,
+  makeWhatsAppLinkCode,
   pauseWhatsAppChatAgent,
   reactToWhatsAppMessage,
   readWhatsAppChat,
@@ -36,13 +38,16 @@ import {
   sendWhatsAppSuggestion,
   sendWhatsAppText,
   sendWhatsAppVoiceText,
+  setSharedGroupWorkspace,
   setWhatsAppBrain,
   setWhatsAppContact,
   setWhatsAppGroupConfig,
+  shareWhatsAppAccount,
   simulateWhatsAppReply,
   suggestWhatsAppReply,
   transcribeWhatsAppMessage,
   typingInWhatsAppChat,
+  unshareWhatsAppAccount,
   updateWhatsAppAccount,
   updateWhatsAppChatMeta,
   updateWhatsAppQuickReply,
@@ -292,6 +297,10 @@ const Account = z
     suggestionsCount: z.number().int().openapi({ description: "Conversations with a pending reply suggestion." }),
     mine: z.boolean().openapi({ description: "The asker is on its list." }),
     manage: z.boolean().openapi({ description: "The asker may change or remove it." }),
+    shared: z.boolean().optional().openapi({ description: "True when shared from another workspace (doug-0172)." }),
+    sharedFromOrgId: z.string().nullable().optional(),
+    sharedFromOrgName: z.string().nullable().optional(),
+    sharedOrgIds: z.array(z.string()).optional(),
     createdAt: z.string(),
   })
   .openapi("WhatsAppAccount");
@@ -344,6 +353,8 @@ const Chat = z
       description: "It waits for a person (`filter=needs_person`), even where the agent has since been turned off.",
     }),
     suggestion: Suggestion.nullable(),
+    workspaceOrgId: z.string().nullable().optional(),
+    workspaceName: z.string().nullable().optional(),
   })
   .openapi("WhatsAppChat");
 
@@ -2061,6 +2072,102 @@ export function whatsappRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, replyId } = c.req.valid("param");
       return c.json(await deleteWhatsAppQuickReply(wa, c.get("user").id, orgId, replyId), 200);
+    },
+  );
+
+  // Shared Doug WhatsApp number across workspaces (docs/adr/doug-0172-shared-doug-whatsapp.md).
+  const SharedOrgOption = z.object({ orgId: z.string(), name: z.string() });
+  const SharesResponse = z
+    .object({
+      accountId: z.string(),
+      sharedWith: z.array(SharedOrgOption.extend({ sharedAt: z.string() })),
+      availableOrgs: z.array(SharedOrgOption),
+    })
+    .openapi("WhatsAppAccountShares");
+  const ShareTargetParams = AccountParams.extend({
+    targetOrgId: z.uuid().openapi({ param: { name: "targetOrgId", in: "path" } }),
+  });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares",
+      tags,
+      security,
+      summary: "Workspaces this number is shared with and other workspaces you manage",
+      request: { params: AccountParams },
+      responses: { 200: json(SharesResponse), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      return c.json(await listWhatsAppAccountShares(deps.db, c.get("user").id, orgId, accountId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares",
+      tags,
+      security,
+      summary: "Share this Doug WhatsApp number with another workspace you manage",
+      request: { params: AccountParams, body: body(z.object({ targetOrgId: z.uuid() })) },
+      responses: { 200: json(SharesResponse), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const { targetOrgId } = c.req.valid("json");
+      return c.json(await shareWhatsAppAccount(wa, c.get("user").id, orgId, accountId, targetOrgId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/shares/{targetOrgId}",
+      tags,
+      security,
+      summary: "Stop sharing this WhatsApp number with a workspace",
+      request: { params: ShareTargetParams },
+      responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId, targetOrgId } = c.req.valid("param");
+      return c.json(await unshareWhatsAppAccount(wa, c.get("user").id, orgId, accountId, targetOrgId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/workspace",
+      tags,
+      security,
+      summary: "Bind a WhatsApp group on a shared number to a specific workspace",
+      request: { params: ChatParams, body: body(z.object({ targetOrgId: z.uuid() })) },
+      responses: { 200: json(z.object({ chatId: z.string(), orgId: z.string(), orgName: z.string() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      const { targetOrgId } = c.req.valid("json");
+      return c.json(await setSharedGroupWorkspace(wa, c.get("user").id, orgId, accountId, chatId, targetOrgId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/link-code",
+      tags,
+      security,
+      summary: "Generate a one-use code to link your WhatsApp phone to your member account in this workspace",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ code: z.string(), expiresAt: z.string() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const made = await makeWhatsAppLinkCode(deps.db, orgId, c.get("user").id);
+      return c.json({ code: made.code, expiresAt: made.expiresAt.toISOString() }, 200);
     },
   );
 

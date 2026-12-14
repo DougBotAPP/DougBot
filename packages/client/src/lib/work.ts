@@ -856,14 +856,28 @@ export const IMAGE_TOOL = "image_generation";
 
 /** Ours (ADR 0197): images made onto a canvas, as `agent.tool` names its call (a computer brain's through the bridge). */
 export const GENERATE_IMAGE_TOOL = "generate_image";
-const GENERATE_IMAGE_NAMES = new Set([GENERATE_IMAGE_TOOL, `mcp__agentes__${GENERATE_IMAGE_TOOL}`]);
 
 /**
- * It is making a picture now (its own image tool's step, `agent.step`, or our `generate_image` while it runs,
- * `agent.tool`): the conversation shows where the picture will be until its reply, with the picture, takes its place.
+ * A tool that makes or changes a picture: ours (`generate_image`, `mcp__agentes__generate_image` through the bridge)
+ * and a connected app's (Zim Studio's `zim_studio_gerar_imagem`, `editar_imagem`, another's `…_generate_image`).
  */
-export const makingImage = (run: Pick<LiveRun, "step"> & Partial<Pick<LiveRun, "tool">>) =>
-  run.step?.tool === IMAGE_TOOL || GENERATE_IMAGE_NAMES.has(run.tool ?? "");
+export const isImageTool = (tool: string | null | undefined) =>
+  Boolean(tool) && /(?:^|_)(?:generate|edit|create)_image$|(?:^|_)(?:gerar|editar)_imagem$/.test(tool ?? "");
+
+/**
+ * It is making a picture (docs/adr/doug-0011-media-generation.md, addendum 2026-12-10): the conversation shows where
+ * the picture will be until its reply, with the picture, takes its place. Now: its own image tool's step
+ * (`agent.step`) or an image tool while it runs (`agent.tool`), whatever it writes beside it. From its start: the
+ * message asked for a picture (`imageAsked`), or it called an image tool already and checks on it, until it writes
+ * words of its own (a question back, its reply).
+ */
+export const makingImage = (
+  run: Pick<LiveRun, "step"> & Partial<Pick<LiveRun, "tool" | "imageAsked" | "work" | "draft">>,
+) => {
+  if (run.step?.tool === IMAGE_TOOL || isImageTool(run.tool)) return true;
+  if (run.draft?.text.trim()) return false;
+  return Boolean(run.imageAsked) || Boolean(run.work?.some((w) => w.kind === "call" && isImageTool(w.tool)));
+};
 
 /** A step running this long is no quick read: its card stays. */
 const LONG_STEP_MS = 4000;
@@ -921,5 +935,91 @@ export function savedOneLine(
     why: null,
     input: null,
     result: null,
+  };
+}
+
+/** One step shown inside the live reasoning/activity disclosure while an agent works. */
+export interface LiveCalmStep {
+  key: string;
+  label: string;
+  state: ToolLine["state"];
+}
+
+/** What the collapsible live indicator shows while an agent works (reasoning + steps). */
+export interface LiveCalmSummary {
+  headline: string;
+  reasoning: string | null;
+  steps: LiveCalmStep[];
+  hasDetails: boolean;
+}
+
+/**
+ * Extracts the latest clean, single-line heading or thought from streamed model reasoning so the collapsed indicator
+ * shows live movement instead of static dots.
+ */
+export function reasoningHeadline(reasoning?: string | null, maxLen = 84): string | null {
+  if (!reasoning) return null;
+  const lines = reasoning.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const raw = lines[i]?.trim();
+    if (!raw) continue;
+    const clean = raw
+      .replace(/^#+\s*/, "")
+      .replace(/^[-*•>]\s+/, "")
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (clean.length < 3) continue;
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+  }
+  return null;
+}
+
+/**
+ * Builds the live reasoning + steps summary for a working run (shared by web and mobile).
+ */
+export function liveCalmSummary(
+  t: TFunction,
+  run: Pick<LiveRun, "status" | "work" | "step" | "reasoning" | "plan" | "retry"> | null | undefined,
+  locale?: string,
+  simple = true,
+  now = Date.now(),
+): LiveCalmSummary {
+  if (!run) {
+    return { headline: t("chat.wait.thinking"), reasoning: null, steps: [], hasDetails: false };
+  }
+  const lines = linesOf(toolItemsLive(run.work ?? []));
+  const steps: LiveCalmStep[] = lines.map((line) => {
+    const label = toolPhrase(t, line, locale, simple);
+    return {
+      key: line.key,
+      label: simple || !line.hint ? label : `${label} · ${shortTarget(line.hint)}`,
+      state: line.state,
+    };
+  });
+  const reasoning = run.reasoning?.trim() || null;
+  const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
+  let headline: string;
+  if (run.retry) {
+    headline = retryWords(t, run.retry, now);
+  } else if (calling) {
+    headline = waitStep(t, run.work, run.step, simple);
+  } else {
+    const thought = reasoningHeadline(reasoning);
+    if (thought) {
+      headline = thought;
+    } else if (run.status === "running") {
+      headline = `${capitalize(activityVerb(t, { kind: "writing" }))}…`;
+    } else {
+      headline = waitStep(t, run.work, run.step, simple);
+    }
+  }
+  return {
+    headline,
+    reasoning,
+    steps,
+    hasDetails: Boolean(reasoning || steps.length > 0 || (run.plan?.length ?? 0) > 0),
   };
 }

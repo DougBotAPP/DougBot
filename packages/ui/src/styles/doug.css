@@ -183,10 +183,10 @@ pre,
 :where([data-theme] .ac-dialog) {
   border-radius: 20px;
 }
+/* Full-viewport backdrop-filter on the dialog scrim triggers GPU compositor tile/layer flicker in Chromium on macOS
+   when animated canvases (e.g. PixelSpinner) repaint over contained panes; a solid translucent scrim avoids it. */
 [data-theme] .ac-dialog__scrim {
   background: rgba(0, 0, 0, 0.55);
-  -webkit-backdrop-filter: blur(8px) saturate(120%);
-  backdrop-filter: blur(8px) saturate(120%);
 }
 /* Menu rows: a glass pill under the pointer, the checked one's mark in lime. */
 [data-theme] .ac-menu__item {

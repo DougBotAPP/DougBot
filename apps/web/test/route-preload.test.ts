@@ -12,6 +12,29 @@ const INDEX = readFileSync(join(import.meta.dir, "../index.html"), "utf8");
 const matches = (file: string, path: string) => new RegExp(routePattern(file) ?? "$^").test(path);
 
 describe("a route's page loads beside the app (vite-route-preload.ts)", () => {
+  test("only a direct routines link starts the list with boot, never before an account switch", () => {
+    const requests = (pathname: string, search = "") => {
+      const doc = new DOMParser().parseFromString(INDEX, "text/html");
+      const calls: string[] = [];
+      const script = [...doc.querySelectorAll("script:not([src])")].find((item) =>
+        item.textContent?.includes("__agentesEarlyFetch"),
+      );
+      const globals = {
+        window: { fetch: (url: string) => calls.push(url) },
+        document: doc,
+        location: { pathname, search },
+        localStorage: { getItem: () => null },
+      };
+      new Function(...Object.keys(globals), script?.textContent ?? "")(...Object.values(globals));
+      return calls.filter((path) => path.endsWith("/routines"));
+    };
+    expect(requests("/org/a1/routines", "?open=job")).toEqual(["/api/app/organizations/a1/routines"]);
+    expect(requests("/org/b2/routines/")).toEqual(["/api/app/organizations/b2/routines"]);
+    expect(requests("/org/a1/routines", "?as=other")).toEqual([]);
+    expect(requests("/org/a1/routines-other")).toEqual([]);
+    expect(requests("/org/a1/c/b2")).toEqual([]);
+  });
+
   test("each route file answers its addresses", () => {
     expect(matches("org.$orgId.tsx", "/org/a1/c/b2")).toBe(true);
     expect(matches("org.$orgId.tsx", "/org")).toBe(false);

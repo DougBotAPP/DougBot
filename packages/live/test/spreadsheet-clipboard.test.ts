@@ -194,6 +194,13 @@ function ids(doc: Y.Doc, sheet: string, row: number, col: number): [string, stri
 }
 
 describe("text", () => {
+  test("a single-column selection keeps its final empty cells when pasted as text", () => {
+    expect(parseTsv(toTsv([[""]]))).toEqual([[""]]);
+    const rows = [["a"], [""], [""]];
+    expect(parseTsv(toTsv(rows))).toEqual(rows);
+    expect(parseTsv("a\n")).toEqual([["a"]]);
+  });
+
   test("tab-separated text both ways", () => {
     expect(parseTsv("a\tb\nc\td")).toEqual([
       ["a", "b"],

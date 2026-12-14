@@ -28,7 +28,7 @@ import {
   servesText,
   splitUsage,
 } from "@dougbot/client/lib/plan-usage";
-import { planName } from "@dougbot/client/lib/plans";
+import { planName, planOf } from "@dougbot/client/lib/plans";
 import { parseAmount } from "@dougbot/client/lib/text";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { gradientOf } from "@dougbot/ui/agent/engine";
@@ -329,6 +329,18 @@ function AccountRow({
           </Text>
         ) : null}
       </Pressable>
+      {/* Signed out: the way back in stands under the name, never only behind the row's sheet. */}
+      {account.mine && account.accountId && account.signedOut ? (
+        <View style={styles.again}>
+          <Button
+            variant="primary"
+            size="sm"
+            {...(planOf(account.provider) ? {} : { icon: "out" as const })}
+            label={t(planOf(account.provider) ? "aiAccounts.page.newKey" : "aiAccounts.page.reconnect")}
+            onPress={() => router.push(`/ai-accounts?again=${encodeURIComponent(account.accountId ?? "")}` as never)}
+          />
+        </View>
+      ) : null}
       {open ? (
         <Loaded>
           <View style={styles.rowBody}>
@@ -702,5 +714,7 @@ const styles = StyleSheet.create({
   budget: { gap: 6 },
   input: { minHeight: 46, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 10, ...fieldText("body") },
   start: { alignSelf: "flex-start", marginTop: 4 },
+  // "Reconectar" on the row's edge, as the limit's line and what the row opens are, the row's 12 under it.
+  again: { alignSelf: "flex-start", paddingBottom: 12 },
   serves: { gap: 8 },
 });

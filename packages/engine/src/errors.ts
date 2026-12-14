@@ -135,6 +135,19 @@ export class UsageCapExceededError extends Error {
   }
 }
 
+/** A model call was blocked by the workspace's AI source guardrails (e.g. paid APIs blocked). */
+export class PaidApiBlockedError extends ForbiddenError {
+  readonly retryable = false;
+
+  constructor(
+    message = "Paid API models are blocked by the workspace's AI source guardrails",
+    code: "guardrails.paid_api_blocked" | "guardrails.free_models_disabled" = "guardrails.paid_api_blocked",
+  ) {
+    super(message, code);
+    this.name = "PaidApiBlockedError";
+  }
+}
+
 /** No usable provider credential (none configured, revoked, or no platform key in this edition). */
 export class MissingCredentialError extends Error {
   /** A job that hits it fails at once: retrying can't add a key (the outbox reads this flag). */
@@ -195,6 +208,7 @@ const DOMAIN_ERRORS = new Set([
   "BudgetExceededError",
   "PersonLimitError",
   "UsageCapExceededError",
+  "PaidApiBlockedError",
   "MissingCredentialError",
   "ToolOffError",
 ]);

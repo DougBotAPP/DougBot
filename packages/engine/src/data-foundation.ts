@@ -15,7 +15,7 @@ import { ForbiddenError } from "./errors";
 import { canAccessGovernance, getGuardrailsConfig } from "./guardrails";
 import { requirePermission } from "./organizations";
 
-const { agents, approvals, auditLog, orgRoles, skillRevisions, teamIncidents } = schema;
+const { agents, aiIncidents, approvals, auditLog, orgRoles, skillRevisions, teamIncidents } = schema;
 
 export const DATA_FOUNDATION_PROTOCOLS = [
   "catalog",
@@ -80,6 +80,9 @@ async function counts(db: Executor, orgId: string, since: Date) {
         (select count(*) from ${teamIncidents} where ${teamIncidents.orgId} = ${orgId} and ${teamIncidents.createdAt} >= ${since})::int as incidents,
         (select count(*) from ${teamIncidents} where ${teamIncidents.orgId} = ${orgId}
            and ${teamIncidents.status} not in ('resolved', 'muted'))::int as "openIncidents",
+        (select count(*) from ${aiIncidents} where ${aiIncidents.orgId} = ${orgId} and ${aiIncidents.openedAt} >= ${since})::int as "formalIncidents",
+        (select count(*) from ${aiIncidents} where ${aiIncidents.orgId} = ${orgId}
+           and ${aiIncidents.status} <> 'closed')::int as "openFormalIncidents",
         (select count(*) from ${skillRevisions} where ${skillRevisions.orgId} = ${orgId})::int as "skillRevisions",
         (select count(*) from ${orgRoles} where ${orgRoles.orgId} = ${orgId})::int as roles,
         (select count(*) from ${agents} where ${agents.orgId} = ${orgId} and ${agents.deletedAt} is null
@@ -133,12 +136,20 @@ export function dataFoundationItems(input: {
     auditTrail: ["active", { audit: num("audit") }],
     // The delivery is checked against the goal and its proof on every run; the source's own data quality is the
     // source's to measure (ADR §Quality).
-    quality: ["partial", { incidents: num("incidents") }],
+    quality: ["partial", { incidents: num("incidents"), formalIncidents: num("formalIncidents") }],
     // Skills, documents and files keep versions; a source's own records version at the source.
     versioning: ["partial", { skillRevisions: num("skillRevisions") }],
     retention: [share(retained, total), { retained, sources: total }],
     accessApproval: ["active", { approvals: num("approvals"), sensitive, mandatory: input.mandatoryApprovals }],
-    observability: ["active", { incidents: num("incidents"), open: num("openIncidents") }],
+    observability: [
+      "active",
+      {
+        incidents: num("incidents"),
+        open: num("openIncidents"),
+        formalIncidents: num("formalIncidents"),
+        openFormal: num("openFormalIncidents"),
+      },
+    ],
     cybersecurity: [
       "active",
       {

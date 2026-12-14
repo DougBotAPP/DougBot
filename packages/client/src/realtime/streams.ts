@@ -185,6 +185,10 @@ export interface LiveRun {
   draft?: LiveDraft;
   /** The search cards its reply names (`::card[p1]`), by id, for the draft's lines. */
   cards?: Record<string, AnswerCard>;
+  /** Live reasoning/thinking streamed while the agent works (`agent.reasoning`, never stored). */
+  reasoning?: string;
+  /** The message that started it asks for a picture (`agent.thinking`'s `image`): its wait shows from the start. */
+  imageAsked?: boolean;
 }
 
 export interface LiveDraft {
@@ -369,6 +373,17 @@ export interface AgentStepEvent {
   said?: string | null;
 }
 
+/** The model's live reasoning/thinking fragment (`agent.reasoning`, never stored). */
+export interface AgentReasoningEvent {
+  type: "agent.reasoning";
+  channelId: string;
+  threadId: string;
+  runId: string;
+  agentId: string;
+  text: string;
+  reset?: true;
+}
+
 export interface StreamsState {
   runs: Record<string, LiveRun>;
   /** Runs heard to stop, and when: late deltas for them are ignored. */
@@ -493,11 +508,14 @@ type StreamEvent =
   | AgentToolEvent
   | AgentStepEvent
   | AgentPlanEvent
+  | AgentReasoningEvent
   | AgentToolOutputEvent
   | RunCanceledEvent
   | RunSteeredEvent
   | RunReadEvent
   | RunContinuedEvent;
+
+const MAX_LIVE_REASONING = 8000;
 
 /**
  * A routine's background run holds no conversation: the events that say so (`background: true`)
@@ -738,7 +756,11 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       // Announced at post time, before the run exists.
       if (event.runId === null) return expectReply(state, event);
       const s = reopen(state, event.runId);
-      return upsert(s, { ...event, runId: event.runId }, { status: "thinking" });
+      return upsert(
+        s,
+        { ...event, runId: event.runId },
+        { status: "thinking", ...(event.image ? { imageAsked: true } : {}) },
+      );
     }
     case "agent.browser.waiting": {
       if (!state.runs[event.runId]) return state;
@@ -754,6 +776,18 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       // keep it "at work" with nothing left to end it. A run that goes on says so first (`agent.run`, `agent.thinking`).
       if (state.finished[event.runId]) return state;
       return upsert(state, event, { status: "running", retry: undefined });
+    }
+    case "agent.reasoning": {
+      if (state.finished[event.runId]) return state;
+      const r = state.runs[event.runId];
+      const prev = event.reset ? "" : (r?.reasoning ?? "");
+      const combined = prev + event.text;
+      const reasoning = combined.length > MAX_LIVE_REASONING ? combined.slice(-MAX_LIVE_REASONING) : combined;
+      return upsert(state, event, {
+        status: r?.status ?? "thinking",
+        retry: undefined,
+        reasoning,
+      });
     }
     case "agent.draft": {
       // Never reopens a run: its words come before its message, and one late after it would draw the reply twice.

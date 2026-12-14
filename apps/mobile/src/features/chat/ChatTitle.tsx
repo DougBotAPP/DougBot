@@ -24,7 +24,6 @@ export const ChatTitle = memo(function ChatTitle({
   lead,
   title,
   subtitle,
-  subtitleDot = false,
   working: _working = false,
   onPress,
   onHold,
@@ -36,7 +35,6 @@ export const ChatTitle = memo(function ChatTitle({
   lead?: ReactNode;
   title: string;
   subtitle?: string | undefined;
-  subtitleDot?: boolean;
   working?: boolean;
   onPress?: () => void;
   onHold?: () => void;
@@ -88,7 +86,6 @@ export const ChatTitle = memo(function ChatTitle({
         </View>
         {subtitle ? (
           <View style={styles.lineRow}>
-            {subtitleDot ? <View style={[styles.subDot, { backgroundColor: ink.green }]} /> : null}
             <Text
               variant="caption"
               numberOfLines={1}
@@ -130,7 +127,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   lineRow: { flexDirection: "row", alignItems: "center", minWidth: 0 },
-  subDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5, flexShrink: 0 },
   line: { flexShrink: 1, lineHeight: STATUS_LINE },
   dots: { flexDirection: "row", gap: 3, width: 18, marginRight: 6, alignItems: "center" },
   dot: { width: 4, height: 4, borderRadius: 2 },

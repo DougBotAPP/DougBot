@@ -33,6 +33,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { openWaitingPopup } from "@/lib/popup";
 import { useToast } from "@/lib/toast";
 import { AddAccount } from "./AddAccountFlow";
 import { PlanHold, usePlanHold } from "./plan-hold";
@@ -45,10 +46,85 @@ import { UseKeyForAll } from "./UseKeyForAll";
  */
 
 type Row = AiAccountsView["accounts"][number];
-type Open = { type: "rename" | "again" | "remove" | "all"; account: PlanAccount<Row> };
+type Open = { type: "rename" | "again" | "remove" | "all"; account: PlanAccount<Row>; popup?: Window | null };
+
+/**
+ * Signing in again to a signed-out account in one click: its provider's window opens from the click itself and the
+ * sign-in starts in it (`startNow`). A coding plan's account takes a new key instead, which has no window to open.
+ */
+const openAgain = (account: PlanAccount<Row>): Open => {
+  const a = account.signedOut[0] ?? account.unknown[0] ?? account.logins[0];
+  return a && !isPlanId(a.provider)
+    ? { type: "again", account, popup: openWaitingPopup(a.kind) }
+    : { type: "again", account };
+};
+
+/**
+ * "Reconectar" beside an account that signed out (Configurações › Uso): the viewer's own, by one of its logins.
+ * Nothing for an account that isn't theirs or that is signed in.
+ */
+export function ReconnectButton({
+  machineId,
+  accountId,
+  className,
+}: {
+  machineId: string;
+  accountId: string;
+  /** Its line's box, drawn only while there is a button to hold. */
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const qc = useQueryClient();
+  const ai = useAiAccounts(org.id);
+  const [open, setOpen] = useState<Open | null>(null);
+  const account = groupPlans(ai.data?.accounts ?? []).find((g) =>
+    g.logins.some((l) => l.id === accountId && l.machineId === machineId),
+  );
+  const a = account?.logins[0];
+  if (!account || !a || account.signedOut.length === 0) return null;
+  const plan = planOf(a.provider);
+  return (
+    <div className={className}>
+      <Button
+        size="sm"
+        variant="primary"
+        icon={plan ? undefined : "external"}
+        onClick={() => setOpen(openAgain(account))}
+      >
+        {plan ? t("aiAccounts.page.newKey") : t("aiAccounts.page.reconnect")}
+      </Button>
+      {open && (
+        <AgainDialog
+          account={open.account}
+          local={ai.data?.computers.find((c) => c.machineId === a.machineId)?.mine}
+          {...(open.popup !== undefined ? { startNow: { popup: open.popup } } : {})}
+          onClose={() => {
+            open.popup?.close();
+            setOpen(null);
+          }}
+          onDone={() => {
+            setOpen(null);
+            for (const key of [keys.aiAccounts(org.id), keys.planUsage(org.id)])
+              void qc.invalidateQueries({ queryKey: key });
+          }}
+        />
+      )}
+    </div>
+  );
+}
 
 /** The viewer's own account's notes and actions, by one of its logins; nothing for an account that isn't theirs. */
-export function AccountActions({ machineId, accountId }: { machineId: string; accountId: string }) {
+export function AccountActions({
+  machineId,
+  accountId,
+  reconnectShown = false,
+}: {
+  machineId: string;
+  accountId: string;
+  /** "Reconectar" already stands on the account's row (`ReconnectButton`): the way back in is said once. */
+  reconnectShown?: boolean;
+}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
@@ -194,8 +270,8 @@ export function AccountActions({ machineId, accountId }: { machineId: string; ac
             {t("aiAccounts.page.recheck")}
           </Button>
         )}
-        {(logins.some(offersSignInAgain) || plan) && (
-          <Button variant="link" disabled={busy} onClick={() => setOpen({ type: "again", account })}>
+        {(logins.some(offersSignInAgain) || plan) && !(reconnectShown && signedOut.length > 0) && (
+          <Button variant="link" disabled={busy} onClick={() => setOpen(openAgain(account))}>
             {plan ? t("aiAccounts.page.newKey") : t("aiAccounts.page.signInAgain")}
           </Button>
         )}
@@ -234,7 +310,11 @@ export function AccountActions({ machineId, accountId }: { machineId: string; ac
         <AgainDialog
           account={open.account}
           local={ai.data?.computers.find((c) => c.machineId === a.machineId)?.mine}
-          onClose={() => setOpen(null)}
+          {...(open.popup !== undefined ? { startNow: { popup: open.popup } } : {})}
+          onClose={() => {
+            open.popup?.close();
+            setOpen(null);
+          }}
           onDone={() => {
             setOpen(null);
             refetch();
@@ -292,11 +372,14 @@ export function AccountActions({ machineId, accountId }: { machineId: string; ac
 function AgainDialog({
   account,
   local,
+  startNow,
   onClose,
   onDone,
 }: {
   account: PlanAccount<Row>;
   local: boolean | undefined;
+  /** Opened by "Reconectar": the sign-in starts at once in the window its click opened. */
+  startNow?: { popup: Window | null };
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -322,6 +405,7 @@ function AgainDialog({
             local={local}
             {...(signInProviderOf(a.provider) ? { provider: signInProviderOf(a.provider) } : {})}
             {...(fanOut ? { fanOut } : {})}
+            {...(startNow ? { startNow } : {})}
             onBack={onClose}
             onAdded={(_, login) => {
               added.current.add(login ?? a.id);

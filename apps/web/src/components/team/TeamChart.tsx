@@ -5,18 +5,27 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import {
+  agentBranchId,
+  CHART_ZOOM_DEFAULT,
+  CHART_ZOOM_MAX,
+  CHART_ZOOM_MIN,
+  CHART_ZOOM_STEP,
+  type ChartLayout,
   type ChartNode,
   chartByPerson,
+  chartCollapsibleIds,
   lineSize,
   mayReportTo,
+  personBranchId,
   reportsTo,
   sectorLineChanges,
   sectorSupervisor,
+  stepChartZoom,
 } from "@dougbot/client/lib/team-views";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { CountChip, RoleMark, Segmented } from "@dougbot/ui";
+import { Button, CountChip, Icon, RoleMark, Segmented } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type DragEvent, Fragment, type HTMLAttributes, useState } from "react";
+import { type CSSProperties, type DragEvent, Fragment, type HTMLAttributes, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { GroupNameDialog, useAgentDrag } from "@/components/AgentGroups";
@@ -40,26 +49,105 @@ const LINE_SECTOR = "application/x-agentes-line-sector";
 export function TeamChart({ team, groups }: { team: Team; groups: AgentGroup[] }) {
   const { t } = useTranslation();
   const [by, setBy] = useState<"person" | "sector">("person");
+  const [layout, setLayout] = useState<ChartLayout>("grid");
+  const [zoom, setZoom] = useState(CHART_ZOOM_DEFAULT);
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
   const look = useTeamLookups(groups);
   const lodi = look.lodi;
+  const columns = chartByPerson(team.agents, groups, look.members, look.isLodi);
+  const collapsibleIds = chartCollapsibleIds(columns);
+  const allCollapsed =
+    collapsibleIds.length > 0 ? collapsibleIds.every((id) => collapsedIds.has(id)) : collapsedIds.size > 0;
+  const showCollapseAll = collapsibleIds.length > 0 || collapsedIds.size > 0;
+  const toggleBranch = (id: string) =>
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleAll = () => setCollapsedIds(allCollapsed ? new Set() : new Set(collapsibleIds));
   return (
     <section className="team-chart" aria-label={t("team.view.chart")}>
-      <div className="team-chart__bar">
-        <Segmented
-          size="sm"
-          value={by}
-          onValueChange={setBy}
-          label={t("team.chart.byLabel")}
-          options={[
-            { value: "person", label: t("team.chart.byPerson") },
-            { value: "sector", label: t("team.chart.bySector") },
-          ]}
-        />
-        <span className="muted">
+      <div className="team-chart__head">
+        <div className="team-chart__bar">
+          <Segmented
+            size="sm"
+            value={by}
+            onValueChange={setBy}
+            label={t("team.chart.byLabel")}
+            options={[
+              { value: "person", label: t("team.chart.byPerson") },
+              { value: "sector", label: t("team.chart.bySector") },
+            ]}
+          />
+          {by === "person" && (
+            <div className="team-chart__controls">
+              <Segmented
+                size="sm"
+                value={layout}
+                onValueChange={setLayout}
+                label={t("team.chart.layoutLabel")}
+                options={[
+                  { value: "grid", label: t("team.chart.layoutGrid") },
+                  { value: "horizontal", label: t("team.chart.layoutHorizontal") },
+                ]}
+              />
+              {showCollapseAll && (
+                <Button size="sm" variant="ghost" icon={allCollapsed ? "expand" : "shrink"} onClick={toggleAll}>
+                  {t(allCollapsed ? "team.chart.expandAll" : "team.chart.collapseAll")}
+                </Button>
+              )}
+              {/* biome-ignore lint/a11y/useSemanticElements: toolbar control group for zoom buttons */}
+              <div className="team-chart__zoom" role="group" aria-label={t("team.chart.zoomLabel")}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="zoomOut"
+                  iconOnly
+                  aria-label={t("team.chart.zoomOut")}
+                  disabled={zoom <= CHART_ZOOM_MIN}
+                  onClick={() => setZoom((z) => stepChartZoom(z, -CHART_ZOOM_STEP))}
+                />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="team-chart__zoom-reset ac-num"
+                  aria-label={t("team.chart.zoomReset")}
+                  onClick={() => setZoom(CHART_ZOOM_DEFAULT)}
+                >
+                  {`${Math.round(zoom * 100)}%`}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="zoomIn"
+                  iconOnly
+                  aria-label={t("team.chart.zoomIn")}
+                  disabled={zoom >= CHART_ZOOM_MAX}
+                  onClick={() => setZoom((z) => stepChartZoom(z, CHART_ZOOM_STEP))}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+        <p className="team-chart__sub muted">
           {by === "person" ? t("team.chart.subPerson") : t("team.chart.subSector", { name: lodi?.name ?? "" })}
-        </span>
+        </p>
       </div>
-      {by === "person" ? <ByPerson team={team} groups={groups} /> : <BySector team={team} groups={groups} />}
+      {by === "person" ? (
+        <ByPerson
+          team={team}
+          groups={groups}
+          columns={columns}
+          layout={layout}
+          zoom={zoom}
+          collapsedIds={collapsedIds}
+          onToggle={toggleBranch}
+        />
+      ) : (
+        <BySector team={team} groups={groups} />
+      )}
     </section>
   );
 }
@@ -196,20 +284,54 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
 }
 
 /** A supervisor and its reports under it, joined by a line, with how many report to it; agents with none alone. */
-function ChartLine({ node, line }: { node: ChartNode; line?: ReturnType<typeof useLineDrag> }) {
+function ChartLine({
+  node,
+  line,
+  collapsedIds,
+  onToggle,
+  wide,
+}: {
+  node: ChartNode;
+  line?: ReturnType<typeof useLineDrag>;
+  collapsedIds: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  /** In a single-person grid, a supervisor with several reports fans them out across the row. */
+  wide?: boolean;
+}) {
   const { t } = useTranslation();
   const size = lineSize(node);
+  const branchId = agentBranchId(node.agent.id);
+  const collapsed = collapsedIds.has(branchId);
+  const name = shownName(node.agent.name);
   return (
-    <div className="team-line">
+    <div
+      className="team-line"
+      data-has-reports={size > 0 ? "" : undefined}
+      data-wide={wide && !collapsed && size > 1 ? "" : undefined}
+      data-collapsed={collapsed ? "" : undefined}
+    >
       <AgentNode agent={node.agent} line={line?.agent(node.agent.id)} />
       {size > 0 && (
-        <div className="team-line__reports">
-          <CountChip size="sm" className="team-line__count">
-            {t("team.agents", { count: size })}
-          </CountChip>
-          {node.reports.map((r) => (
-            <ChartLine key={r.agent.id} node={r} line={line} />
-          ))}
+        <div className="team-line__reports" data-collapsed={collapsed ? "" : undefined}>
+          <button
+            type="button"
+            className="team-line__toggle"
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? "team.chart.expandBranch" : "team.chart.collapseBranch", { name })}
+            onClick={() => onToggle(branchId)}
+          >
+            <Icon name="chevronRight" size={14} className="team-tree__chevron" />
+            <CountChip size="sm" className="team-line__count">
+              {t("team.agents", { count: size })}
+            </CountChip>
+          </button>
+          {!collapsed && (
+            <div className="team-line__children">
+              {node.reports.map((r) => (
+                <ChartLine key={r.agent.id} node={r} line={line} collapsedIds={collapsedIds} onToggle={onToggle} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -229,74 +351,127 @@ function LodiChip({ lodi }: { lodi: NonNullable<ReturnType<typeof useTeamLookups
   );
 }
 
-function ByPerson({ team, groups }: { team: Team; groups: AgentGroup[] }) {
+function ByPerson({
+  team,
+  groups,
+  columns,
+  layout,
+  zoom,
+  collapsedIds,
+  onToggle,
+}: {
+  team: Team;
+  groups: AgentGroup[];
+  columns: ReturnType<typeof chartByPerson>;
+  layout: ChartLayout;
+  zoom: number;
+  collapsedIds: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const look = useTeamLookups(groups);
   const roles = useRoles(org.id).data?.roles ?? [];
-  const columns = chartByPerson(team.agents, groups, look.members, look.isLodi);
   const lodi = look.lodi;
   const line = useLineDrag(team.agents, groups, lodi?.id);
   const arranges = can(org, "manage_agents");
+  const singlePerson = columns.length === 1;
+  const showTop = !isPersonal(org) || !!lodi;
   return (
-    <div className="team-tree">
-      <div className="team-tree__top">
-        <span className="team-tree__org">
-          {/* The workspace on top; a personal workspace names none (ADR 0159), its right hand alone there. */}
-          {!isPersonal(org) && (
-            <span className="team-node team-node--org">
-              <OrgMark logo={org.logo} name={org.name} size={32} />
-              <span className="team-node__text">
-                <b className="ac-captop">{org.name}</b>
-                <span className="muted">{t("team.chart.workspace")}</span>
-              </span>
-            </span>
-          )}
-          {lodi && <LodiChip lodi={lodi} />}
-        </span>
-      </div>
-      <div className="team-tree__row">
-        {columns.map((c) => {
-          const m = c.personId ? look.dir.memberById.get(c.personId) : undefined;
-          const role = roles.find((r) => m?.roleIds?.includes(r.id));
-          return (
-            <div key={c.personId ?? "none"} className="team-tree__col">
-              <div
-                className="team-node team-node--person"
-                data-none={c.personId ? undefined : ""}
-                {...(arranges ? line.target(null, `person:${c.personId ?? "none"}`) : {})}
-              >
-                {c.personId && m ? (
-                  <>
-                    <PersonAvatar id={c.personId} name={m.name} size="sm" presence />
-                    <span className="team-node__text">
-                      <b className="ac-captop">{m.name}</b>
-                      <span className="muted team-sector">
-                        {role ? (
-                          <>
-                            <RoleMark color={role.color} icon={role.icon} size={14} />
-                            {role.name}
-                          </>
-                        ) : (
-                          t(`roles.${m.role}`)
-                        )}
-                      </span>
-                    </span>
-                  </>
-                ) : (
+    <div className="team-tree" data-layout={layout} data-zoom={Math.round(zoom * 100)}>
+      <div className="team-tree__stage" style={{ "--chart-zoom": zoom } as CSSProperties}>
+        {showTop && (
+          <div className="team-tree__top">
+            <span className="team-tree__org">
+              {/* The workspace on top; a personal workspace names none (ADR 0159), its right hand alone there. */}
+              {!isPersonal(org) && (
+                <span className="team-node team-node--org">
+                  <OrgMark logo={org.logo} name={org.name} size={32} />
                   <span className="team-node__text">
-                    <b>{t("team.noOwner")}</b>
+                    <b className="ac-captop">{org.name}</b>
+                    <span className="muted">{t("team.chart.workspace")}</span>
                   </span>
+                </span>
+              )}
+              {lodi && <LodiChip lodi={lodi} />}
+            </span>
+          </div>
+        )}
+        <div className="team-tree__row" data-no-top={!showTop ? "" : undefined}>
+          {columns.map((c) => {
+            const m = c.personId ? look.dir.memberById.get(c.personId) : undefined;
+            const role = roles.find((r) => m?.roleIds?.includes(r.id));
+            const branchId = personBranchId(c.personId);
+            const collapsed = collapsedIds.has(branchId);
+            const personLabel = c.personId && m ? m.name : t("team.noOwner");
+            const multiNodes = c.nodes.length > 1;
+            return (
+              <div
+                key={c.personId ?? "none"}
+                className="team-tree__col"
+                data-multi={multiNodes && !collapsed ? "" : undefined}
+                data-collapsed={collapsed ? "" : undefined}
+              >
+                <div
+                  className="team-node team-node--person"
+                  data-none={c.personId ? undefined : ""}
+                  {...(arranges ? line.target(null, branchId) : {})}
+                >
+                  {c.personId && m ? (
+                    <>
+                      <PersonAvatar id={c.personId} name={m.name} size="sm" presence />
+                      <span className="team-node__text">
+                        <b className="ac-captop">{m.name}</b>
+                        <span className="muted team-sector">
+                          {role ? (
+                            <>
+                              <RoleMark color={role.color} icon={role.icon} size={14} />
+                              {role.name}
+                            </>
+                          ) : (
+                            t(`roles.${m.role}`)
+                          )}
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    <span className="team-node__text">
+                      <b>{t("team.noOwner")}</b>
+                    </span>
+                  )}
+                  {c.agents.length > 0 && (
+                    <button
+                      type="button"
+                      className="team-tree__toggle"
+                      aria-expanded={!collapsed}
+                      aria-label={t(collapsed ? "team.chart.expandBranch" : "team.chart.collapseBranch", {
+                        name: personLabel,
+                      })}
+                      onClick={() => onToggle(branchId)}
+                    >
+                      <CountChip size="sm">{c.agents.length}</CountChip>
+                      <Icon name="chevronRight" size={14} className="team-tree__chevron" />
+                    </button>
+                  )}
+                </div>
+                {!collapsed && c.nodes.length > 0 && (
+                  <div className="team-tree__agents" data-multi={multiNodes ? "" : undefined}>
+                    {c.nodes.map((n) => (
+                      <ChartLine
+                        key={n.agent.id}
+                        node={n}
+                        line={arranges ? line : undefined}
+                        collapsedIds={collapsedIds}
+                        onToggle={onToggle}
+                        wide={singlePerson}
+                      />
+                    ))}
+                  </div>
                 )}
               </div>
-              <div className="team-tree__agents">
-                {c.nodes.map((n) => (
-                  <ChartLine key={n.agent.id} node={n} line={arranges ? line : undefined} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

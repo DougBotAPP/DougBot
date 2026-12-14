@@ -355,6 +355,7 @@ export const keys = {
   whatsappClients: (orgId: string) => ["org", orgId, "whatsapp", "clients"] as const,
   whatsappGroupConfig: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-config", chatId] as const,
   whatsappGroupInfo: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-info", chatId] as const,
+  whatsappShares: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "shares"] as const,
   whatsappBrain: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "brain"] as const,
   whatsappMessages: (orgId: string, accountId: string, chatId: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId] as const,

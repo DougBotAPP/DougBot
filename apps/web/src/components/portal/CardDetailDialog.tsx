@@ -1,5 +1,14 @@
 import type { PlanCard, PortalCardInput, PortalComment, PortalPlan, PortalType } from "@dougbot/client";
-import { usePortalComments, usePortalPlan, usePortalTasks, useSavePortalCard } from "@dougbot/client";
+import {
+  type Agent,
+  usePortalCardThread,
+  usePortalComments,
+  usePortalPlan,
+  usePortalTasks,
+  useSavePortalCard,
+} from "@dougbot/client";
+import { mayAsk } from "@dougbot/client/lib/audience";
+import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { daysBetween, formatFullDate, formatShortDate, relativeTime } from "@dougbot/client/lib/format";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { can } from "@dougbot/client/lib/permissions";
@@ -44,12 +53,11 @@ import {
   TimeSelect,
   useAutoGrow,
 } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LinkPill } from "@/chat/LinkPill";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
-import { AskAgentButton } from "@/components/AskAgentButton";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
@@ -554,17 +562,7 @@ function Detail({
       </DialogBody>
       <DialogFooter>
         <span className="portal-detail__grow" />
-        {rightHand && (
-          <AskAgentButton
-            agent={rightHand}
-            label={t("portal.detail.ask", { name: rightHand.name })}
-            draft={t("portal.detail.askDraft", {
-              title: card.title,
-              client: portalClientName(card.client),
-              id: card.id,
-            })}
-          />
-        )}
+        {rightHand && <AskAboutCard card={card} agent={rightHand} />}
         {card.item ? (
           <>
             {inApproval && <InPortalApproval size="md" />}
@@ -590,6 +588,49 @@ function Detail({
         )}
       </DialogFooter>
     </>
+  );
+}
+
+/**
+ * "Pedir ao Doug" on a card (ADR 9001, addendum 2026-12-10): the request goes to the card's thread in its client's
+ * group, made on first use, with the agent already named in its box, so the group keeps every request and what was
+ * done, to open again. A client with no group the person reads asks in the agent's DM, as before.
+ */
+function AskAboutCard({ card, agent }: { card: PlanCard; agent: Pick<Agent, "id" | "name" | "handle" | "canTalk"> }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const open = usePortalCardThread(org.id);
+  if (!mayAsk(org, agent)) return null;
+  const toDm = () => {
+    setDraftFor(
+      `agent:${agent.id}`,
+      t("portal.detail.askDraft", { title: card.title, client: portalClientName(card.client), id: card.id }),
+    );
+    void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
+  };
+  return (
+    <Button
+      icon="message"
+      loading={open.isPending}
+      onClick={() =>
+        open.mutate(card.id, {
+          onSuccess: (thread) => {
+            if (!thread) return toDm();
+            setDraftFor(`thread:${thread.rootId}`, `@${agent.handle} `);
+            void navigate({
+              to: "/org/$orgId/c/$channelId",
+              params: { orgId: org.id, channelId: thread.channelId },
+              search: { thread: thread.rootId },
+            });
+          },
+          onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
+        })
+      }
+    >
+      {t("portal.detail.ask", { name: agent.name })}
+    </Button>
   );
 }
 

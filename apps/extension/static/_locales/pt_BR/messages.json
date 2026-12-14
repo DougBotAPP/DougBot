@@ -377,6 +377,33 @@
   "panelAsk": {
     "message": "Peça algo nesta página…"
   },
+  "panelLatest": {
+    "message": "Ir para a última mensagem"
+  },
+  "panelTest": {
+    "message": "Testar"
+  },
+  "filesAttach": {
+    "message": "Anexar arquivos"
+  },
+  "filesLimit": {
+    "message": "Até 10 arquivos por mensagem, com até 2 GB cada."
+  },
+  "filesRemove": {
+    "message": "Remover"
+  },
+  "filesFailed": {
+    "message": "Um anexo não foi enviado. Clique em Enviar para tentar de novo."
+  },
+  "filesDownload": {
+    "message": "Baixar"
+  },
+  "filesUntitled": {
+    "message": "Arquivo"
+  },
+  "filesSending": {
+    "message": "Enviando arquivos…"
+  },
   "panelSend": {
     "message": "Enviar"
   },
@@ -409,7 +436,7 @@
     "message": "Reconectando…"
   },
   "panelSendFailed": {
-    "message": "Não foi. Tente de novo."
+    "message": "Mensagem não enviada."
   },
   "panelOpenApp": {
     "message": "Abrir no DougBot"
@@ -732,7 +759,7 @@
     "message": "está usando suas abas."
   },
   "panelQaHint": {
-    "message": "Modo QA: o agente testa o site no seu navegador e entrega um relatório"
+    "message": "O agente testa o site no seu navegador e entrega um relatório"
   },
   "panelQaAsk": {
     "message": "O que você quer que eu teste?"
@@ -781,6 +808,12 @@
   "sessionNoAgent": {
     "message": "Agente removido"
   },
+  "sessionDraftNote": {
+    "message": "O pedido abre em uma nova aba desta página. Você pode anexar arquivos por lá."
+  },
+  "sessionDraftBack": {
+    "message": "Voltar à sessão desta aba"
+  },
   "sessionTabFailed": {
     "message": "O Chrome não abriu a nova aba. Tente de novo."
   },
@@ -822,5 +855,63 @@
   },
   "openNotNow": {
     "message": "Agora não"
+  },
+  "standInNeedsComputer": {
+    "message": "Respondi com $VIA$: $PLAN$ precisa de um computador.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInAway": {
+    "message": "Respondi com $VIA$: o computador do $PLAN$ está ausente.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInNotShared": {
+    "message": "Respondi com $VIA$: $PLAN$ atende só quem o conectou.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInLimit": {
+    "message": "Respondi com $VIA$: $PLAN$ chegou ao limite.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInCant": {
+    "message": "Respondi com $VIA$: $PLAN$ não consegue pensar agora.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInHouse": {
+    "message": "a IA reserva do DougBot"
   }
 }

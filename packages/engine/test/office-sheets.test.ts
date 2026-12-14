@@ -29,6 +29,15 @@ function indexOfBytes(data: Uint8Array, pattern: number[]): number {
 }
 
 describe("CSV and TSV", () => {
+  test("leading blank lines stay in the sheet without hiding the separator", () => {
+    const sheet = readCsv("\r\n\r\nItem;Preço\r\nCafé;12,50\r\n").sheets[0];
+    expect(sheet?.rows).toBe(4);
+    expect(cellAt(sheet, 2, 1)?.v).toBe("Preço");
+    expect(cellAt(sheet, 3, 0)?.v).toBe("Café");
+    expect(cellAt(sheet, 3, 1)?.v).toBe(12.5);
+    expect(cellAt(readCsv("\na\tb").sheets[0], 1, 1)?.v).toBe("b");
+  });
+
   test("semicolons with decimal commas, quoted fields with separators and line breaks, codes kept as text", () => {
     const book = readCsv(
       bytes(

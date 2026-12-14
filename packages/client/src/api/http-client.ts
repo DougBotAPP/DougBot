@@ -67,8 +67,9 @@ const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
 
 export const HEALTH_PATH = "/api/health";
 
-const threadQuery = (f: Partial<ThreadFilters>) => ({
+const threadQuery = (f: ThreadFilters & { unreadOnly?: boolean }) => ({
   tab: f.tab,
+  unreadOnly: f.unreadOnly ? "true" : undefined,
   channelId: f.channelId,
   agentId: f.agentId,
   needsYou: f.needsYou ? "true" : undefined,
@@ -242,6 +243,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         put("from", query.from);
         put("to", query.to);
         put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
+        put("configOnly", query.configOnly ? "true" : undefined);
         return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
       },
       auditEvidencePackUrl: (orgId, { from, to, locale }) => {
@@ -442,6 +444,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     customConnectors: lazyNamespace(loadFeatures, "customConnectors"),
     questions: lazyNamespace(loadFeatures, "questions"),
     secrets: lazyNamespace(loadFeatures, "secrets"),
+    signatures: lazyNamespace(loadFeatures, "signatures"),
     proposals: lazyNamespace(loadFeatures, "proposals"),
     repositories: lazyNamespace(loadFeatures, "repositories"),
     scopes: lazyNamespace(loadFeatures, "scopes"),

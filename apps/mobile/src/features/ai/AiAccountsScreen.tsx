@@ -35,6 +35,7 @@ import { keyCopiesLine, keyName, keyNamedAfterProvider, keySource, shownKeys } f
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
@@ -90,6 +91,18 @@ export function AiAccountsScreen() {
   const status = useAiStatus(orgId);
   const models = useModels();
   const [again, setAgain] = useState<Account | null>(null);
+  // "Reconectar" on Uso (`?again=<login>`): that login's sign-in opens here and starts at once (`startNow`).
+  const asked = useLocalSearchParams<{ again?: string }>().again;
+  const [startNow, setStartNow] = useState(false);
+  useEffect(() => {
+    if (!asked || !ai.data) return;
+    const login = ai.data.accounts.find((a) => a.id === asked);
+    if (login) {
+      setAgain(login);
+      setStartNow(true);
+    }
+    router.setParams({ again: undefined } as never);
+  }, [asked, ai.data]);
   const hold = usePlanHold(orgId, org);
   // Looking at the plans: their usage is looked up again (it comes back as `machine.updated`).
   useEffect(() => {
@@ -203,7 +216,10 @@ export function AiAccountsScreen() {
           ? [
               {
                 label: plan ? t("aiAccounts.page.newKey") : t("aiAccounts.page.signInAgain"),
-                onPress: () => setAgain(a),
+                onPress: () => {
+                  setStartNow(false);
+                  setAgain(a);
+                },
               },
             ]
           : []),
@@ -299,6 +315,7 @@ export function AiAccountsScreen() {
                 email={again.email}
                 local={ai.data?.computers.find((x) => x.machineId === again.machineId)?.mine}
                 {...(signInProviderOf(again.provider) ? { provider: signInProviderOf(again.provider) } : {})}
+                startNow={startNow}
                 onAdded={() => {
                   setAgain(null);
                   refetch();

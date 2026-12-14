@@ -40,7 +40,9 @@ Alignment and spacing
 11. A picture taller than 1.25 lines beside 2 or more lines: the first line's capitals start at its top (`.ac-captop`). A step badge beside a name and a subtitle centres on the whole two-line block.
 12. Menu rows are their kind's height, 2 apart, the menu's padding 4: a line 32, a name with its description 50, a row with a face 36 (40, 58 and 44 on touch). Every option in one select is the same height, a description line never makes one taller. A select never shows empty. A people select shows a small face.
 13. List times end on one right edge. A list heading (GroupHeading) sits on its list's outer edge, 8 above it, 16 under the toolbar.
-14. Text and placeholders sit vertically centred in their inputs.
+14. Text and placeholders sit vertically centred in their inputs. A native `<select>` drawn as a field takes
+    `appearance: none` and the kit Select's chevron, 12 from its end: the system's arrow hugs a pill's round end.
+    `apps/web/test/native-select-css.test.ts` holds it.
 15. Borders and shadows survive rounded corners. Hover backgrounds stay inside their row. A scrolling parent never cuts a control's ring.
 16. One class keeps one height, padding and gap on every screen.
 16a. Every corner of a tile, card or button alike (no cut bottom-left corner, agentes.chat's shape). Only a pointer keeps one: a comment pin, a cursor's name tag, a chat bubble's tail. A "+" that adds someone is a glass circle, never a dashed tile. A panel with a glass `::before` is positioned itself: Safari and the Mac app stretch it over its parent otherwise. What an agent is doing over the composer is a glass pill on the composer's edge: "Ver" opens the run's task in a card over it (a sheet on a phone), only the name and the face open the profile. An agent's name in capitals reads through `shownName` everywhere.
@@ -57,10 +59,12 @@ Text
 Components
 23. On phones, a card's lone primary button is full width (at least 90% of the card).
 24. Bulk actions (Aprovar tudo, Agora não para todos) are compact and aligned, never tall floating buttons.
+24a. A button always shows its plate: an event pill's action ("Trocar" under "Respondi com…") is the secondary button's glass, never bare bold words. `apps/web/test/vidro-rules.test.ts` holds it.
 25. Cards inside a message share one width and stand apart from the row's hover in both themes. A group of one shows the item itself, not "Used 1 tool".
 26. A link that only shows one dialog opens it in place. It never navigates away.
 27. Calendar events follow Google Calendar's look, with no curved accent border.
 28. A long-running screen always has a way out (stop or back). A failure says what happened and offers a retry.
+28a. A state that stops the agents (an account that signed out) carries its fix where it shows, in one click: "Reconectar" on the account's row opens the provider's sign-in from the click itself, never a fold, a menu and a step first. `apps/web/test/ai-accounts.test.tsx` holds it.
 29. Motion is smooth. Nothing pops in, not a new card, not an opened thread.
 29b. A list never removes a row above what the person reads while it glides. A conversation's mounted window only grows
     as rows arrive at its end (the reply, the agent's quick line, a notice) and gives the extra rows back at rest, 350 ms
@@ -199,7 +203,9 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
 73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
 74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
-    under it, one card for a message's generations. `apps/web/test/media-studio.test.tsx` and
+    under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
+    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
+    `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
     `apps/mobile/test/features/gen-card.test.ts` hold it.
 75. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
     match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow

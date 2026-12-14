@@ -75,7 +75,8 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     () => resolveSessionTabs({ sessions: list, storedKeys: kept, closing }),
     [list, kept, closing],
   );
-  const bots = useBotsUsage(org.id, channelId, { enabled: closed.length > 0 });
+  const [closedMenuOpen, setClosedMenuOpen] = useState(false);
+  const bots = useBotsUsage(org.id, channelId, { enabled: closedMenuOpen && closed.length > 0 });
 
   const keep = (keys: string[]) => {
     setKept(keys);
@@ -348,6 +349,7 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
         <Menu
           align="start"
           label={t("lab.sessions")}
+          onOpenChange={setClosedMenuOpen}
           trigger={
             <button
               type="button"

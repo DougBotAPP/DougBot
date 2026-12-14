@@ -460,6 +460,7 @@ describe("the agents frame (protocol 9)", () => {
           id: f.agent.id,
           handle: "dev",
           name: "Dev",
+          role: "Developer",
           locale: "pt-BR",
           look: { color: "rose", eyes: "happy", accessory: "crown" },
           // On a model, its shell has no sandbox of its own: its containers service may run (ADR 0169).

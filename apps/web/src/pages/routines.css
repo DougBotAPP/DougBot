@@ -17,12 +17,36 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+.routines-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-h-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: color-mix(in srgb, var(--danger) 80%, var(--ink));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.routines-attention:is(:hover, [aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.routines-attention b {
+  padding-inline-start: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
 
 /* ── Horizon ────────────────────────────────────────────────────────────── */
 .routines-horizon {
   --lab: 168px;
+  --horizon-pad: var(--space-4);
+  container-type: inline-size;
   position: relative;
-  padding: 14px 16px 0;
+  padding: 14px var(--horizon-pad) 0;
   border-radius: var(--radius-section);
   background: var(--raised);
   box-shadow: var(--e1), var(--top);
@@ -35,6 +59,9 @@
   gap: 4px 10px;
   margin-bottom: 8px;
 }
+.routines-horizon__head:only-child {
+  margin-bottom: var(--space-3);
+}
 .routines-horizon__head h2 {
   margin: 0;
   font-size: 13px;
@@ -42,8 +69,9 @@
   color: var(--ink2);
 }
 .routines-horizon__sub {
+  overflow-wrap: anywhere;
   font-size: 12.5px;
-  color: var(--faint);
+  color: var(--muted);
 }
 .routines-horizon__legend {
   display: flex;
@@ -81,6 +109,14 @@
   font-weight: 650;
   color: var(--ink2);
 }
+@container (max-width: 424px) {
+  .routines-horizon__scale span:nth-child(even) {
+    display: none;
+  }
+  .routines-horizon__next i {
+    display: none;
+  }
+}
 .routines-horizon__lane {
   display: contents;
 }
@@ -88,7 +124,7 @@
 .routines-horizon__label {
   display: grid;
   /* The agent's face, its name and how many routines it has. */
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   align-content: center;
   gap: 8px;
@@ -113,10 +149,9 @@
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
-.routines-horizon__label small {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--faint);
+.routines-horizon__count {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
 }
 .routines-horizon__label[aria-pressed="true"] b {
   color: var(--ink);
@@ -151,7 +186,8 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   transform: translateY(-50%);
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 650;
   color: var(--ink2);
   white-space: nowrap;
@@ -174,21 +210,6 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   margin-right: 0;
   max-width: max(0px, calc(var(--next-x, 60%) - 14px));
   transform: translate(calc(-100% - 14px), -50%);
-}
-/* Under the lanes: the agents that have none here, and the way to all of them. */
-.routines-horizon__rest {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  margin: 0 -16px;
-  padding: 4px 10px 4px 16px;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.routines-horizon__rest .ac-btn {
-  margin-left: auto;
 }
 /* In "Mostrar todos" the dialog is the surface: no card of its own. */
 .routines-horizon--plain {
@@ -216,7 +237,8 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   transform: translateX(-50%);
   padding: 1px 7px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 700;
   color: var(--on-ink, var(--bg));
   background: var(--ink);
@@ -242,60 +264,293 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   pointer-events: none;
 }
 
-/* ── Toolbar ────────────────────────────────────────────────────────────── */
+.routines-horizon.routines-horizon--agenda {
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--vd-glass), var(--raised);
+}
+.routines-agenda {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  background: radial-gradient(
+    ellipse 32% 150% at 0% 50%,
+    color-mix(in srgb, var(--agent) 12%, transparent),
+    transparent
+  );
+}
+.routines-agenda > :only-child {
+  grid-column: 1 / -1;
+}
+.routine-spotlight {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.routine-clock {
+  position: relative;
+  flex: none;
+  width: clamp(100px, 13cqi, 136px);
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--vd-rim), var(--raised);
+  box-shadow: var(--vd-relief-out), var(--top);
+}
+.routine-clock > svg {
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--vd-card);
+  box-shadow: var(--vd-relief-press);
+}
+.routine-clock__hands {
+  filter: drop-shadow(0 2px 1px color-mix(in srgb, var(--ink) 18%, transparent));
+}
+.routine-clock__face {
+  position: absolute;
+  bottom: -3%;
+  inset-inline-end: -3%;
+  display: grid;
+  place-items: center;
+  padding: var(--space-1);
+  border-radius: 50%;
+  background: var(--vd-card);
+  box-shadow: var(--e1), var(--top);
+}
+.routine-spotlight__words {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.routine-spotlight__day,
+.routine-spotlight__by {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.routine-spotlight time {
+  font-size: clamp(35px, 5cqi, 56px);
+  line-height: 1.05;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.routine-spotlight__name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 16px;
+}
+.routine-spotlight__name b,
+.routine-spotlight__by {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.routine-spotlight__name svg {
+  flex: none;
+  color: var(--muted);
+}
+.routine-spotlight:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.routines-agenda__list {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-6);
+  border-inline-start: 1px solid var(--line);
+}
+.routines-agenda__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.routines-agenda__head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.routines-agenda__lane {
+  display: grid;
+  grid-template-columns: minmax(68px, 1.25fr) minmax(0, 4fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.routines-agenda .routines-horizon__label {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-1);
+  min-height: var(--control-h-sm);
+}
+.routines-agenda .routines-horizon__label b {
+  display: block;
+}
+.routines-agenda .routines-horizon__label:is(:hover, [aria-pressed="true"]) {
+  background: var(--sunken);
+}
+.routines-agenda .routines-horizon__label[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--ink2);
+}
+.routines-agenda__times {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.routines-agenda__times button {
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--top);
+  color: var(--ink2);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  font-size: 13px;
+  cursor: pointer;
+}
+.routines-agenda__times button:hover {
+  border-color: var(--line2);
+  box-shadow: var(--e1);
+}
+.routines-agenda__times button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+  font-weight: 700;
+}
+@container (max-width: 775px) {
+  .routines-agenda {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+  .routines-agenda__list {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: var(--space-2) 0 0;
+  }
+  .routine-spotlight {
+    gap: var(--space-4);
+  }
+}
+@container (max-width: 395px) {
+  .routines-agenda__lane:nth-child(n + 4) {
+    display: none;
+  }
+  .routines-agenda__times {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .routines-agenda__times button:nth-child(n + 4) {
+    display: none;
+  }
+  .routine-clock {
+    width: 84px;
+  }
+  .routine-spotlight__day {
+    font-size: 12px;
+  }
+}
+@container (max-width: 285px) {
+  .routines-agenda__times {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .routines-agenda__times button:nth-child(n + 3) {
+    display: none;
+  }
+}
 
-/* ── Groups and rows ────────────────────────────────────────────────────── */
 .routines-group {
   display: flex;
   flex-direction: column;
 }
 .routines-list {
-  border-radius: var(--radius-section);
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
-  overflow: hidden;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.routines-list__more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding-block: var(--space-2);
 }
 .routine-row {
   position: relative;
   display: grid;
-  /* Fixed columns: every row lines up (placeholders stand in for missing buttons). */
-  grid-template-columns: 36px minmax(0, 1fr) minmax(0, 220px) 136px 124px;
+  grid-template-columns: 36px minmax(0, 1fr) minmax(186px, 26%) 144px 124px;
+  grid-template-areas: "face main schedule history actions";
   align-items: center;
-  gap: 16px;
-  padding: var(--row-py) 12px var(--row-py) 16px;
-  border-top: 1px solid var(--line);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--top);
   cursor: pointer;
-  transition: background 0.12s;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
 }
-.routine-row:first-child {
-  border-top: 0;
+.routine-row[data-attention] {
+  border-color: color-mix(in srgb, var(--attention) 40%, var(--line));
 }
-.routine-row:hover {
-  background: color-mix(in srgb, var(--sunken) 45%, transparent);
+.routine-row[data-state="failing"],
+.routine-state--failing {
+  --attention: var(--danger);
+  --attention-soft: color-mix(in srgb, var(--danger) 10%, transparent);
 }
+:is(.routine-row, .routine-details) .ac-chip--waiting {
+  color: color-mix(in srgb, var(--attention) 80%, var(--ink));
+}
+.routine-row[data-running] .routine-row__when-icon {
+  background: var(--agent);
+  color: var(--on-agent);
+}
+.routine-row:hover,
+.routine-row:focus-within,
 .routine-row--on {
-  background: color-mix(in srgb, var(--sunken) 80%, transparent);
-}
-.routine-row--on::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--ink);
+  border-color: var(--line2);
+  box-shadow: var(--e1), var(--top);
 }
 .routine-row__who {
+  grid-area: face;
   display: flex;
   justify-content: center;
 }
 .routine-row__main {
+  grid-area: main;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--space-1);
 }
 .routine-row__title {
   max-width: 100%;
@@ -304,8 +559,9 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   background: none;
   color: var(--ink);
   font: inherit;
-  font-weight: 600;
-  font-size: 14.5px;
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 20px;
   letter-spacing: -0.01em;
   text-align: left;
   /* One line: a long name ends in "…" and its tooltip says it whole. */
@@ -315,11 +571,11 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   cursor: pointer;
   border-radius: 4px;
 }
-html:not([data-pointer]) .routine-row__title:focus-visible {
+html:not([data-pointer]) .routine-row__title:focus-visible,
+html:not([data-pointer]) .routine-row__history:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-/* Its chips and its fix go under the words when they don't fit beside them, never squeeze them a word a line. */
 .routine-row__sub {
   display: flex;
   flex-wrap: wrap;
@@ -329,6 +585,28 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   min-width: 0;
   font-size: 12.5px;
   color: var(--muted);
+}
+.routine-row__repair {
+  grid-column: 2 / -1;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.routine-row__repair > .ac-btn {
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  height: auto;
+  padding-block: var(--space-1);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 /* Who and where it delivers, whole: the words wrap with the icon on their first line (`.ac-iconline`), never "…". */
 .routine-row__to {
@@ -343,11 +621,14 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   color: var(--faint);
 }
 .routine-row__chip {
-  flex: none;
+  max-width: 100%;
+  line-height: 16px;
+  overflow-wrap: anywhere;
 }
 /* When it runs, a MediaRow (the kit's `.ac-mediarow`): the trigger's tile and when on one line, the next run under
    them at the cell's width, never a column of words beside the tile. */
 .routine-row__when {
+  grid-area: schedule;
   min-width: 0;
   row-gap: 2px;
 }
@@ -369,7 +650,7 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
 }
 .routine-row__when-text small {
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .routine-row__when-text small.is-live {
@@ -377,17 +658,57 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   font-weight: 600;
 }
 .routine-row__runs {
+  grid-area: history;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.routine-row__history {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.routine-row__history > span,
+.routine-row__history .ac-run-strip {
+  max-width: 100%;
+}
+.routine-row .ac-run-strip {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  align-items: end;
+}
+.routine-row .ac-run-bar[data-status="empty"] {
+  width: 3px;
 }
 .routine-row__runs small {
+  display: flex;
+  align-items: center;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
+.routine-row__history:hover small {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.routine-row__runs[data-outcome="failed"] small,
+.routine-runs__item[data-status="failed"] b {
+  color: color-mix(in srgb, var(--danger) 84%, var(--ink));
+}
 .routine-row__actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -668,6 +989,7 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   color: var(--ink);
 }
 .routine-runs {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -678,16 +1000,22 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   position: relative;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: var(--space-1) var(--space-3);
   align-items: start;
-  padding: 6px 2px 10px;
+  padding: var(--space-2) 2px var(--space-3);
+}
+.routine-runs__item[aria-current] {
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+  box-shadow: 0 0 0 var(--space-1) var(--sunken);
+  scroll-margin-block: var(--space-6);
 }
 .routine-runs__item::before {
   content: "";
   position: absolute;
   left: 11px;
-  top: 26px;
-  bottom: -6px;
+  top: 28px;
+  bottom: -8px;
   width: 1.5px;
   background: var(--line2);
 }
@@ -701,10 +1029,11 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   overflow-wrap: anywhere;
 }
 .routine-runs__words {
-  margin-top: 1px;
+  margin-top: var(--space-1);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--ink2);
+  overflow-wrap: anywhere;
 }
 .routine-runs__item time {
   /* On the outcome's first line: the same 22px line, so its words sit on that line's baseline. */
@@ -743,6 +1072,23 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   background: var(--agent);
   color: var(--on-agent);
 }
+.routine-runs__item[data-status="waiting"] .routine-runs__node {
+  color: var(--on-warn);
+  background: var(--warn);
+}
+@container (max-width: 420px) {
+  .routine-runs__item {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .routine-runs__item time {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .routine-runs__item > div {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
 /* "Esperando sua aprovação" opens the request; "Abrir na conversa", the agent's message. */
 .routine-runs__link {
   display: block;
@@ -754,9 +1100,12 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
 }
 .routine-runs__open {
   display: inline-block;
-  margin-top: 2px;
+  margin-top: var(--space-1);
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--ink2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .routine-runs__open:hover,
 .routine-runs__link:hover {
@@ -802,49 +1151,323 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
 }
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
-@media (max-width: 980px) {
+@container (max-width: 799px) {
   .routine-row {
-    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 200px) auto;
+    grid-template-columns: 36px minmax(0, 1fr) 150px 124px;
+    grid-template-areas:
+      "face main main actions"
+      ". schedule history history";
   }
   .routine-row__runs {
-    display: none;
+    justify-self: end;
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-3);
   }
+}
+@media (max-width: 980px) {
   .routines-horizon {
     --lab: 40px;
   }
   .routines-horizon__label b,
-  .routines-horizon__label small,
+  .routines-horizon__count,
   .routines-horizon__legend {
     display: none;
   }
 }
-@media (max-width: 720px) {
+@container (max-width: 575px) {
   .routine-row {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
-    gap: 10px 12px;
-    padding: 12px;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "face main main"
+      "schedule schedule schedule"
+      "history history actions";
+    gap: var(--space-3) var(--space-2);
+    padding: var(--space-3);
   }
-  .routine-row__when {
-    grid-column: 2 / 4;
-    grid-row: 2;
+  .routine-row__who {
+    align-self: start;
   }
-  .routine-row__actions .ac-btn:not([aria-haspopup]),
+  [data-layout="list"] .routine-row__title {
+    line-height: 24px;
+  }
+  .routine-row__repair {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+  .routine-row__runs {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+  .routine-row__when.ac-mediarow {
+    --mediarow-face: 32px;
+    padding-block: var(--space-2);
+    border-block: 1px solid var(--line);
+  }
   .routine-row__ph {
     display: none;
   }
-  .routines-horizon {
-    padding: 12px 12px 0;
+  .routine-row__actions {
+    padding-inline-end: var(--space-1);
+  }
+  .routine-row__actions .ac-switch {
+    margin-right: 0;
   }
 }
-/* On a narrow phone the title, its line and when it runs keep the row's width: the switch and the ⋯ go under them. */
-@media (max-width: 480px) {
-  .routine-row__main {
-    grid-column: 2 / 4;
+@media (max-width: 720px) {
+  .routines-horizon {
+    --horizon-pad: var(--space-3);
+    padding-top: var(--space-3);
   }
-  .routine-row__actions {
-    grid-column: 2 / 4;
-    grid-row: 3;
-    justify-content: flex-start;
+}
+
+[data-layout="grid"] .routines-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
+  gap: var(--space-4);
+}
+[data-layout="grid"] .routine-row {
+  container-type: inline-size;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "face main main"
+    "history history history"
+    "schedule schedule actions";
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-section);
+  background: var(--vd-card);
+  box-shadow: var(--top), var(--e1);
+}
+[data-layout="grid"] .routine-row[data-attention] {
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--attention) 7%, transparent), transparent 68%), var(--vd-card);
+}
+[data-layout="grid"] .routine-row:is(:hover, :focus-within, .routine-row--on) {
+  border-color: var(--line2);
+  box-shadow: var(--vd-relief-out), var(--top);
+}
+[data-layout="grid"] .routine-row__title {
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+[data-layout="grid"] .routine-row__repair {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+.routine-row__main:has(+ .routine-row__toggle) {
+  padding-inline-end: 54px;
+}
+.routine-row__toggle {
+  grid-area: main;
+  justify-self: end;
+  display: flex;
+  position: relative;
+}
+[data-layout="grid"] .routine-row__actions {
+  padding-inline-end: var(--space-1);
+  max-width: min(50cqi, 220px);
+}
+[data-layout="grid"] .routine-row__actions .ac-btn:not(:last-child) {
+  min-width: 0;
+}
+[data-layout="grid"] .routine-row__actions .routine-row__ph {
+  display: none;
+}
+[data-layout="grid"] .routine-row__sub {
+  font-size: 13px;
+}
+[data-layout="grid"] .routine-row__when.ac-mediarow {
+  --mediarow-face: 24px;
+  padding: 0;
+  border: 0;
+}
+[data-layout="grid"] .routine-row__runs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-self: stretch;
+  align-items: center;
+  align-content: start;
+  justify-content: stretch;
+  gap: var(--space-2);
+  padding-block: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+[data-layout="grid"] .routine-row__history {
+  min-height: var(--control-h-sm);
+  justify-content: center;
+  color: var(--ink);
+}
+[data-layout="grid"] .routine-row__history:has([role="img"]) {
+  grid-column: 1 / -1;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+[data-layout="grid"] .routine-row__history > span {
+  min-width: 0;
+  max-width: 44%;
+}
+[data-layout="grid"] .routine-row__history small {
+  font-size: 13px;
+  font-weight: 550;
+}
+.routine-row__history small svg {
+  flex: none;
+}
+.routine-replay {
+  --slot: min(12px, 3.3cqi);
+  position: relative;
+  display: grid;
+  align-items: center;
+  width: calc(var(--slots) * var(--slot));
+  height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+}
+.routine-replay .ac-run-strip {
+  min-width: 100%;
+  max-width: 100%;
+  gap: 0;
+  height: 22px;
+}
+.routine-replay .ac-run-bar {
+  width: 65%;
+  justify-self: center;
+}
+.routine-replay::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: calc(var(--index) * var(--slot));
+  width: var(--slot);
+  height: 2px;
+  background: var(--ink);
+  border-radius: var(--radius-full);
+  pointer-events: none;
+}
+.routine-row__runs[data-replay] .routine-row__history small {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .routine-clock__hands path {
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .routine-replay::after {
+    transition: right 0.1s;
+  }
+}
+html:not([data-pointer]) .routine-replay:has(:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+.routine-replay input {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: calc(var(--filled) * var(--slot));
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  direction: ltr;
+  appearance: none;
+}
+.routine-replay input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--slot);
+  height: var(--control-h-sm);
+}
+.routine-replay input::-moz-range-thumb {
+  width: var(--slot);
+  border: 0;
+}
+.routine-row__excerpt {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.routine-row__links {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.routine-row__jump {
+  background: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.routine-row__jump,
+.routine-row__links .routine-runs__open {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--control-h-sm);
+  margin: 0;
+  gap: var(--space-1);
+  font-size: 13px;
+  text-decoration: none;
+}
+.routine-row__jump:hover,
+.routine-row__links .routine-runs__open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .routine-replay,
+  .routines-agenda__times button,
+  .routines-agenda .routines-horizon__label {
+    min-height: var(--control-h-md);
+  }
+}
+@container (max-width: 365px) {
+  .routine-spotlight__name b,
+  [data-layout="grid"] .routine-row__title {
+    font-size: 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  [data-layout="grid"] .routine-row__actions .ac-btn:has(> span) {
+    padding-inline: var(--space-2);
+  }
+  [data-layout="grid"] .routine-row__when.ac-mediarow {
+    grid-template-columns: minmax(0, 1fr);
+    grid-column: 1 / -1;
+  }
+  [data-layout="grid"] .routine-row__when-icon {
+    display: none;
+  }
+  [data-layout="grid"] .routine-row__when-text {
+    grid-column: 1;
+  }
+  [data-layout="grid"] .routine-row__actions {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    justify-content: start;
+    max-width: 100%;
   }
 }
 

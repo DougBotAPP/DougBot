@@ -219,7 +219,17 @@ export function inputFromAccess(access: AgentAccess, raw: ScopeGrant[] = []): Ac
   const input: AccessInput = { all: access.all, connectors: {}, scopes: [], tools: { allow: [], deny: [] } };
   const take = (connectionId: string | null, scopes: AccessScope[]) => {
     for (const s of scopes) {
-      const scopeGranted = s.scope !== "" && s.state === "granted";
+      const allToolsDenied = s.tools.length > 0 && s.tools.every((t) => t.state === "denied");
+      const keepsImpliedRead =
+        connectionId === null &&
+        s.scope.endsWith(":write") &&
+        scopes.some(
+          (other) =>
+            other.scope === `${s.scope.slice(0, -6)}:read` &&
+            other.state === "inherited" &&
+            other.tools.some((t) => t.state === "inherited" || t.state === "granted"),
+        );
+      const scopeGranted = s.scope !== "" && s.state === "granted" && (!allToolsDenied || keepsImpliedRead);
       if (scopeGranted) input.scopes.push({ connectionId, scope: s.scope });
       for (const t of s.tools) {
         const ref: ToolRef = { connectionId, name: t.name };

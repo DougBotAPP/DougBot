@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { grantScopes, insertMessage, type ToolContext, type ToolDefinition, type ToolSource } from "../src";
+import { createAiIncident, operationalIncidentsOf } from "../src/ai-governance/incidents";
 import {
   CATALOG_MASKED_AUDIT,
   catalogToolNote,
@@ -246,7 +247,7 @@ describe("the 15 protocols", () => {
       domainsMode: "off",
       mandatoryApprovals: 0,
       paused: false,
-      n: { audit: 10 },
+      n: { audit: 10, incidents: 4, openIncidents: 3, formalIncidents: 2, openFormalIncidents: 1 },
     });
     expect(items).toHaveLength(15);
     expect(items.map((i) => i.number)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
@@ -259,6 +260,13 @@ describe("the 15 protocols", () => {
       lgpd: "active",
       auditTrail: "active",
       quality: "partial",
+    });
+    expect(items.find((i) => i.protocol === "quality")?.facts).toEqual({ incidents: 4, formalIncidents: 2 });
+    expect(items.find((i) => i.protocol === "observability")?.facts).toEqual({
+      incidents: 4,
+      open: 3,
+      formalIncidents: 2,
+      openFormal: 1,
     });
     const none = dataFoundationItems({
       sources: [{ ...source(null), entry: null }],
@@ -285,5 +293,58 @@ describe("the 15 protocols", () => {
     expect(lineage?.facts).toMatchObject({ traced: 1 });
     const masking = report.items.find((i) => i.protocol === "masking");
     expect(masking).toMatchObject({ status: "active", facts: { maskedAnswers: 1 } });
+  });
+
+  test("operational and formal incident counts reconcile between Data Foundation and Incidents", async () => {
+    await world();
+    const { db, org, owner, agent, general } = fx();
+    await db.insert(schema.teamIncidents).values([
+      {
+        orgId: org.id,
+        targetAgentId: agent.id,
+        channelId: general.id,
+        kind: "failed",
+        detail: "First operational failure",
+        status: "reported",
+      },
+      {
+        orgId: org.id,
+        targetAgentId: agent.id,
+        channelId: general.id,
+        kind: "stalled",
+        detail: "Second operational stall",
+        status: "retried",
+      },
+      {
+        orgId: org.id,
+        targetAgentId: agent.id,
+        channelId: general.id,
+        kind: "routine_failed",
+        detail: "Resolved operational failure",
+        status: "resolved",
+      },
+    ]);
+    await createAiIncident(db, owner.id, org.id, {
+      title: "Formal open incident",
+      severity: "high",
+      status: "open",
+    });
+    await createAiIncident(db, owner.id, org.id, {
+      title: "Formal closed incident",
+      severity: "low",
+      status: "closed",
+    });
+
+    const report = await getDataFoundation(db, owner.id, org.id);
+    const operational = await operationalIncidentsOf(db, org.id);
+    const quality = report.items.find((i) => i.protocol === "quality");
+    const observability = report.items.find((i) => i.protocol === "observability");
+    expect(quality?.facts).toEqual({ incidents: 3, formalIncidents: 2 });
+    expect(observability?.facts).toEqual({ incidents: 3, open: 2, formalIncidents: 2, openFormal: 1 });
+    expect(operational.operationalSummary).toEqual({
+      recentTotal: Number(observability?.facts.incidents),
+      openCount: Number(observability?.facts.open),
+      windowDays: report.windowDays,
+    });
   });
 });

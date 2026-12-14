@@ -271,12 +271,14 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   one. A voice message keeps the same (`voice_clips.browser`: `tabLink`, `panelSession`), and the panel takes a session
   it started that way as its own when the transcript lands.
 - **"Nova sessão" and the list of sessions.** "Nova sessão" empties the panel and the next message starts a new
-  session; while the agent works, it opens a new tab with the panel open beside it instead, so the work under way keeps
-  its tab (Chrome opens a side panel only on a click, which the click on "Nova sessão" is: checked in a real Chrome). The
+  session; while the agent works, the new session goes to a new tab with the panel open beside it, so the work under
+  way keeps its tab (Chrome opens a side panel only on a click: checked in a real Chrome; when that tab opens is
+  changed below, "A new session waits for its task"). The
   list (`GET …/panel-sessions`, `panelSessions` in `person-browser/sessions.ts`) shows the person's sessions with every
   agent, newest activity first, a ring while one works and a still dot while one waits on them, and the colour of the
   tab that holds it (the service worker keeps which session each tab's panel shows: `setTabSession`). A click goes to
-  that tab, else opens the session here, or in a new tab while this one works. A panel reloaded keeps its session
+  that tab, else opens the session here when this tab holds none, or in a new tab when it holds one (one session per
+  tab, as below). A panel reloaded keeps its session
   (`chrome.storage.session`).
 - **An agent opens sessions in new tabs.** `person_browser_open_sessions` (up to 4: a task each, an optional site, the
   agent that does it) shows a card over the panel's composer with each session; Abrir opens a tab and its panel per
@@ -295,3 +297,37 @@ the first tab's run, and "Nova sessão" did nothing while the agent worked. Revi
   session's run (`notPanelSession` in `run-scope.ts`), a session waiting on an approval shows its dot, an agent offers
   only agents the person may talk to, two messages sent before the first comes back make one session, and an Aprovar
   on screen stays until it is answered (the agent's 15 s quiet no longer hides it).
+- **A new session waits for its task (after the first person's use).** "Nova sessão" no longer opens a blank tab at
+  once: the panel shows a draft over this tab's session, which keeps running underneath if it works, so the person
+  writes the next test on the page they are on. Sending it opens a tab of that same page right beside this one, whose
+  panel starts the session with the message (QA mode kept) and gets its own colour; "Voltar à sessão desta aba" drops
+  the draft. This holds with the agent idle too: a session keeps its tab, and a new one started in it acted in the
+  older one's page, which read as the agent mixing two sessions up. Picking another agent at the top does the same
+  (its draft, sent in a new tab). Only a tab with no session yet starts it here (`holdsSession`, `startSession`,
+  `openDraft`, `sendDraft` in `panel.ts`).
+- **The Doug on the tab (after the first person's use).** Chrome draws nothing of an extension's in the tab strip (a
+  group has only a name and one of nine colours), so the page's own icon says it: while an agent has a tab, the page
+  status script puts the site's icons aside and shows the DougBot logo, with a green dot while it waits on the person,
+  and puts them back as they were when the agent lets go (`showDougIcon`, `restoreSiteIcons` in
+  `content/page-status.ts`). While a page loads Chrome shows its own spinner there instead.
+
+## Addendum 2026-12-13: a request starts from the page it was asked on
+
+A person asked the panel on WhatsApp Web "me ajuda a responder isso aqui". The run took 2 min 15 s for a reply it had
+all it needed for at the first turn: its first two reads asked for `find` beside `full` and got a dozen lines of the
+chat list back, without the open conversation; it then scrolled, clicked a dialog open, was refused WhatsApp Web in
+the person's own browser by `person_browser_task`, and was offered the WhatsApp connector before reopening the tab.
+
+- **The page's words go with the request.** The panel's composer asks about its tab ("Ask for something on this
+  page…"), so each message carries the tab's selection and readable text (`readPage` run in the tab by `readTab` in
+  `panel.ts`, at most 800 ms, else the address alone), checked by `cleanRead` and the engine's `cleanPageRef` as any
+  page. It reaches no one the agent couldn't already read from: the panel's link lets the agent read that tab.
+  `pageRefLine` tells an agent of a `fromBrowser` message to start from those words and read the tab again
+  (`person_browser_read`) only to act on it or for what isn't there. This replaces, in the per-tab panel, the
+  framed app's "the page goes only when the person says so" (doug-0078): asking in a tab's own panel says so.
+- **`full` is the whole page.** `person_browser_read` with `full` returns all of it even beside a `find`; `find` alone
+  still narrows it through the judge.
+- **The person's own browser is theirs.** `browserOpens` (`tools/connector-first.ts`) reads only the agent's browser
+  tools, so neither WhatsApp Web's refusal (doug-0001) nor the connector suggested first (doug-0074) stands in the way
+  of `person_browser_task` or `person_browser_do`: the person is signed in there and watches every step, and both
+  guards are about a browser nobody watches.

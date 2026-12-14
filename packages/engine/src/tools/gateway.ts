@@ -1797,12 +1797,13 @@ export function createToolGateway(deps: {
       }
       // WhatsApp Web: never in the agent's browser where the workspace has its own WhatsApp page, every time
       // (docs/adr/doug-0001-whatsapp-numbers.md). The person's own browser, in front of them, stays theirs.
-      const agentBrowser = !tool.connectionId && tool.name !== "person_browser_do";
+      const agentBrowser = !tool.connectionId;
       if (agentBrowser && browserOpens(tool.name, call.input).some(isWhatsAppWeb)) {
         const way = await whatsappPageWay(ctx, Boolean(deps.whatsappPage)).catch(() => null);
         if (way) return finish({ content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } }, "refused");
       }
-      // A page of a service we connect natively: the connector is suggested first, once per conversation.
+      // A page of a service we connect natively: the connector is suggested first, once per conversation. Not in the
+      // person's own browser (`browserOpens` leaves it out), where they are signed in and watching (doug-0079).
       const opens = tool.connectionId || !deps.catalog ? [] : browserOpens(tool.name, call.input);
       if (deps.catalog && opens.length > 0) {
         const tools = { usable: await grantedFor(ctx, authority, all), all: [...all.values()] };

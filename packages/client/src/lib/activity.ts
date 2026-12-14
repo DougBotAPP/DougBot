@@ -72,6 +72,7 @@ export type ActivityKind =
   | "creatingChannel"
   | "offeringConnectAi"
   | "offeringConnectApp"
+  | "askingSignature"
   | "offeringSkill"
   | "updatingSkills"
   | "creatingSkill"
@@ -232,6 +233,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   person_browser_do: "browsing",
   person_browser_task: "browsing",
   person_browser_hand_over: "browsing",
+  person_browser_open_sessions: "browsing",
   // Finding which apps can be connected, and a command as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
   apps_catalog: "findingTools",
   run_as_admin: "runningCommandAny",
@@ -239,6 +241,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   portal_clients: "usingPortal",
   // A card that asks for an app to be connected, and continues once it is (docs/adr/doug-0039-connect-and-continue.md).
   request_connection: "offeringConnectApp",
+  // A card where the person draws their signature on a file (docs/adr/doug-0171-draw-to-sign.md).
+  request_signature: "askingSignature",
   // The brand, saved in the Doug's conversation (docs/adr/doug-0042-onboarding-curto.md).
   save_brand: "workingOnWorkspace",
   // A piece sent to the team's review and its brief (docs/adr/doug-0015-team-work-review.md).
@@ -360,6 +364,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   follow_up: "followingUp",
   get_my_usage: "checkingUsage",
   team_usage: "checkingUsage",
+  inspect_ai: "checkingUsage",
   ignore_usage_limit: "updatingWork",
   find_agent: "findingAgent",
   // The right hand's look at the team: its tasks, open and stuck, and what waits.

@@ -182,6 +182,15 @@ test("a CLI's failure says who failed it: the provider as a key's failure reads,
   expect(
     runErrorDetail(cliFailureText(cli("Overloaded", { cause: "provider_transient" }), {}, "gave_up")),
   ).toMatchObject({ errorCode: "run.provider_down", errorParams: { provider: "Claude" } });
+  // Network drops and timeouts from a CLI are provider/link outages, never the computer going offline.
+  expect(runErrorDetail(cliFailureText(cli("Connection reset", { cause: "network" }), {}, "gave_up"))).toMatchObject({
+    errorCode: "run.provider_down",
+    errorParams: { provider: "Claude" },
+  });
+  expect(runErrorDetail(cliFailureText(cli("Request timed out", { cause: "timeout" }), {}, "gave_up"))).toMatchObject({
+    errorCode: "run.provider_timeout",
+    errorParams: { provider: "Claude" },
+  });
   // The other CLIs read as Claude Code does: what they said on their way out, else how they ended, else that they
   // stopped. Never the runner's own sentence about them.
   const other = (message: string, code: string) => cliFailureText(cli(message, undefined, code));

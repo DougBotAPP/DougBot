@@ -140,3 +140,31 @@ test("deep-link ?agent= opens ChangeAiDialog setup wizard directly", async () =>
   );
   expect(screen().getByRole("dialog")).toBeTruthy();
 });
+
+test("cockpit lets admins toggle blockPaidApis and run the 0-token queue simulator", async () => {
+  const state = await openCockpit([accountRow("c1", { label: "Claude Principal", useOrder: 1 })]);
+
+  const blockSwitch = screen().getByRole("switch", {
+    name: "Bloquear APIs pagas (somente assinaturas e modelos gratuitos)",
+  });
+  await act(async () => {
+    fireEvent.click(blockSwitch);
+  });
+  await settle(6);
+
+  const policyCalls = state.calls.filter((c) => c.method === "orgs.updateGuardrailPolicies");
+  expect(policyCalls).toHaveLength(1);
+  expect(policyCalls[0]?.args[1]).toMatchObject({
+    aiSources: { allowSubscriptions: true, allowFreeModels: true, blockPaidApis: true },
+  });
+
+  const simBtn = screen().getByRole("button", { name: "Simular (0 tokens)" });
+  await act(async () => {
+    fireEvent.click(simBtn);
+  });
+  await settle(6);
+
+  const simCalls = state.calls.filter((c) => c.method === "agents.simulateAiCockpit");
+  expect(simCalls).toHaveLength(1);
+  expect(screen().getByText("Ordem avaliada")).toBeTruthy();
+});

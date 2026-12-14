@@ -162,6 +162,40 @@ describe("searching the audit log", () => {
       ].sort(),
     );
   });
+
+  test("configOnly matches workspace, agent, access and governance settings changes and excludes tool calls and chatter", async () => {
+    f = await fresh();
+    const expected = [
+      "organization.updated",
+      "org.memory_review_changed",
+      "guardrails.policies_updated",
+      "usage.caps_changed",
+      "agent.brain",
+      "agent.access_changed",
+      "agent.reports_to_changed",
+      "role.permission_set",
+      "access_review.cadence",
+      "account.stand_in_order",
+      "machine.renamed",
+      "sector.created",
+      "group.updated",
+      "member.roles_changed",
+    ];
+    for (const action of expected) await change(f, action);
+    // Excluded: tool calls, runtime detections, chatter, content edits, audit reads.
+    await call(f, "send_email", {});
+    await change(f, "message.reported");
+    await change(f, "issue.deleted");
+    await change(f, "wiki.page_updated");
+    await change(f, "guardrails.dlp_detected");
+    await change(f, "guardrail.prompt_injection");
+    await change(f, "machine.exec");
+    await change(f, "agent.merged_without_asking");
+    await change(f, "audit.read");
+
+    const kept = await listAudit(f.db, f.owner.id, f.org.id, { configOnly: true });
+    expect(kept.rows.map((r) => r.action).sort()).toEqual([...expected].sort());
+  });
 });
 
 describe("exporting the audit log", () => {

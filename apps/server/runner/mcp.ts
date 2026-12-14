@@ -298,6 +298,7 @@ export const PERSON_CARD_TOOLS = new Set<string>([
   "request_approval",
   "request_secret",
   "request_connection",
+  "request_signature",
   "browser_ask_person",
   "desktop_ask_person",
   "ask_decision",

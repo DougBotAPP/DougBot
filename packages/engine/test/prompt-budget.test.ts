@@ -22,7 +22,7 @@ afterEach(async () => {
 
 /**
  * Every agent reads the conduct and reply rules before anything about itself (docs/adr/doug-0098-agent-communication-policy.md).
- * A new rule makes room by cutting or merging another: these ceilings do not go up.
+ * A new rule makes room by cutting or merging another. A deliberate product rule (approvals in words, 5273cf3b0f) raises its ceiling in the same change, with the reason.
  */
 test("the rules every agent reads stay within their budget", async () => {
   expect(AGENT_CONDUCT_POLICY.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);

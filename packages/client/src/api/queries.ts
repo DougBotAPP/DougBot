@@ -25,6 +25,7 @@ import { forPeople } from "../lib/consultations";
 import { answerWithin, isGone, sendFailureOf, sendWaits, sessionEnded } from "../lib/error-checks";
 import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
+import { isSilentAutoWork } from "../lib/long-work";
 import { isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
   allItems,
@@ -57,6 +58,7 @@ import { playSound } from "../lib/sounds";
 import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { upsertMessage, withLocalCopies } from "../lib/timeline";
+import { unreadReplies } from "../lib/unread-threads";
 import { listedText } from "../lib/voice";
 import { type FileComment, liveRefOf } from "../live/types";
 import type { RealtimeConnection } from "../realtime/connection";
@@ -81,6 +83,7 @@ import {
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError } from "./http";
+import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
@@ -2107,7 +2110,9 @@ export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: strin
  */
 export function repliedThread(event: Extract<ChannelEvent, { type: "message.created" }>) {
   const threadId = event.message ? event.message.threadId : event.threadId;
-  return threadId && !isMediaAfterReply(event.message?.meta) ? threadId : null;
+  return threadId && !isMediaAfterReply(event.message?.meta) && !isSilentAutoWork(event.message?.meta)
+    ? threadId
+    : null;
 }
 
 /** A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). */
@@ -5073,6 +5078,80 @@ export function useChannelThreads(orgId: string, channelId: string, tab: "all" |
   return useQuery({ ...channelThreadsQuery(api, orgId, channelId, tab), enabled });
 }
 
+export function olderUnreadTopicsQuery(
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  userId: string | null,
+  first?: ThreadPage,
+) {
+  const cursor = first?.nextCursor ?? null;
+  const filtered = Boolean(first?.readThrough);
+  return queryOptions({
+    queryKey: [...keys.channelThreads(orgId, channelId, "all"), "unread", userId, cursor, filtered],
+    queryFn: async ({ signal }): Promise<ThreadPage> => {
+      const seen = new Set<string>();
+      const threads: ThreadInfo[] = [];
+      let next = cursor;
+      while (next) {
+        if (signal.aborted || seen.has(next)) throw new Error("Incomplete thread list");
+        seen.add(next);
+        const page = await api.threads.inChannel(orgId, channelId, {
+          tab: "all",
+          limit: 100,
+          cursor: next,
+          unreadOnly: filtered || undefined,
+        });
+        threads.push(...page.threads.filter((thread) => thread.channelId === channelId && unreadReplies(thread) > 0));
+        next = page.nextCursor;
+      }
+      return { threads, nextCursor: null };
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function channelTopics(channelId: string, first: ThreadPage, older?: ThreadPage) {
+  const byId = new Map<string, ThreadInfo>();
+  for (const thread of [...first.threads, ...(older?.threads ?? [])]) {
+    if (thread.channelId === channelId && !byId.has(thread.id)) byId.set(thread.id, thread);
+  }
+  const threads = Array.from(byId.values());
+  const complete = !first.nextCursor || older?.nextCursor === null;
+  return {
+    threads,
+    unread: complete ? threads.filter((thread) => unreadReplies(thread) > 0) : [],
+    readThrough: complete ? first.readThrough : undefined,
+  };
+}
+
+export function useChannelTopics(orgId: string, channelId: string, enabled = true) {
+  const api = useApi();
+  const userId = useMe().data?.user.id ?? null;
+  const active = enabled && Boolean(userId);
+  const first = useChannelThreads(orgId, channelId, "all", active);
+  const cursor = first.data?.nextCursor ?? null;
+  const older = useQuery({
+    ...olderUnreadTopicsQuery(api, orgId, channelId, userId, first.data),
+    enabled: active && Boolean(cursor),
+  });
+  const isError = first.isError || (Boolean(cursor) && older.isError);
+  const data = useMemo(
+    () =>
+      active && !first.isError && first.data
+        ? channelTopics(channelId, first.data, older.isError ? undefined : older.data)
+        : undefined,
+    [active, first.isError, channelId, first.data, older.isError, older.data],
+  );
+  return {
+    data,
+    isError,
+    isFetching: first.isFetching || older.isFetching,
+    isSuccess: first.isSuccess && (!cursor || older.isSuccess),
+    refetch: () => Promise.all([first.refetch(), cursor && older.refetch()]),
+  };
+}
+
 /** A top-level message some channel's cache already holds (its first page or the older ones). */
 function cachedTopLevel(qc: QueryClient, orgId: string, id: string, channelId?: string): Message | undefined {
   const lists = qc.getQueriesData<Message[] | { pages: Message[] }>({
@@ -5991,6 +6070,26 @@ export function useMarkThreadRead(orgId: string) {
   });
 }
 
+export function markChannelTopicsReadOptions(api: ApiClient, qc: QueryClient, orgId: string, channelId: string) {
+  return mutationOptions({
+    meta: { silent: true },
+    retry: false,
+    mutationFn: async ({ ids, through, userId }: { ids: string[]; through: string; userId: string }) => {
+      const mark = api.reads?.markChannelThreadsRead;
+      if (!mark) throw new Error("Channel thread reads unavailable");
+      for (let start = 0; start < ids.length; start += 100) {
+        if (qc.getQueryData<Me | null>(keys.me)?.user.id !== userId) throw new Error("Account changed");
+        await mark(orgId, channelId, { ids: ids.slice(start, start + 100), through });
+      }
+    },
+    onSettled: (_data, _error, { ids }) => refreshThreadUnread(qc, orgId, ids),
+  });
+}
+
+export function useMarkChannelTopicsRead(orgId: string, channelId: string) {
+  return useMutation(markChannelTopicsReadOptions(useApi(), useQueryClient(), orgId, channelId));
+}
+
 function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
   qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
 }
@@ -5999,8 +6098,12 @@ function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
  * The thread lists, the Threads mark, the channels and DMs (a thread's replies count there too) and the tasks read
  * again.
  */
-function refreshThreadUnread(qc: QueryClient, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+function refreshThreadUnread(qc: QueryClient, orgId: string, ids?: string[]) {
+  const touched = new Set(ids);
+  void qc.invalidateQueries({
+    queryKey: keys.threads(orgId),
+    predicate: (q) => q.queryKey[3] !== "one" || touched.has(String(q.queryKey[4])),
+  });
   void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
   void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
   void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
@@ -6116,21 +6219,51 @@ function readOncePerBurst(key: string, read: () => void) {
 }
 
 /**
- * A task changed, a reply in its conversation too (ADR 0145): the boards on screen read again, once per burst. A
- * notice about a live file's conversation (ADR 0199) refreshes the file's unread marks and its page's conversation.
+ * What else a board reads beside its tasks (their unread marks, the projects' counts, the agenda): read again, while the
+ * lists themselves only go stale, to be read when shown next. One change doesn't read every task of the workspace.
+ * `now`: a change of mine also reads its own task and its history at once (the page or dialog that asked for it).
  */
-export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: string }) {
-  if (
-    event.type === "issue.created" ||
-    event.type === "issue.updated" ||
-    event.type === "issue.deleted" ||
-    event.type === "issue.audience" ||
-    // Someone moved a task in a queue (ADR doug-0022): the agenda reads again.
-    event.type === "issue.queue"
-  )
+export function refreshBoardReads(qc: QueryClient, orgId: string, now = false) {
+  // The lists go stale at once and are not read: what an answer or an event wrote is what they show.
+  void qc.invalidateQueries({ ...issueListsOf(orgId), refetchType: "none" });
+  const own = (q: Query) => q.queryKey[3] === "one" || q.queryKey[3] === "activity";
+  if (now) void qc.invalidateQueries({ queryKey: keys.issues(orgId), predicate: own });
+  // What else a board reads reads again once per burst, however many changes came with it.
+  readOncePerBurst(
+    `${orgId}:issues-rest`,
+    () =>
+      void qc.invalidateQueries({
+        queryKey: keys.issues(orgId),
+        predicate: (q) => q.queryKey[3] !== "list" && !(now && own(q)),
+      }),
+  );
+}
+
+/**
+ * A task changed, a reply in its conversation too (ADR 0145): it goes into the board's lists at once, as the event
+ * carries it; what else a board reads reads again, once per burst. A notice about a live file's conversation (ADR 0199)
+ * refreshes the file's unread marks and its page's conversation.
+ */
+export function applyIssueEvent(
+  qc: QueryClient,
+  orgId: string,
+  event: { type: string; issue?: unknown; issueId?: unknown },
+) {
+  if (event.type === "issue.created" || event.type === "issue.updated") {
+    // The whole task comes with the event; a server that names none still has the board read.
+    if (isIssue(event.issue)) {
+      writeIssueIntoLists(qc, orgId, event.issue);
+      writeIssueToOne(qc, orgId, event.issue);
+    } else readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
+    refreshBoardReads(qc, orgId);
+  } else if (event.type === "issue.deleted" && typeof event.issueId === "string") {
+    dropIssueFromLists(qc, orgId, event.issueId);
+    refreshBoardReads(qc, orgId);
+  } else if (event.type === "issue.audience" || event.type === "issue.queue")
+    // Who sees it changed, or it moved in someone's queue (ADR doug-0022): the board reads, its lists included.
     readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
-  // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
   else if (event.type === "notification.upserted" && taskNoticeOf(event))
+    // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
     readOncePerBurst(`${orgId}:unread-tasks`, () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }));
   // So has a live file's (ADR 0199): a notice about the file refreshes its unread marks and its conversation's line.
   else if (event.type === "notification.upserted") {
@@ -6185,8 +6318,8 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     }
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "thread.read") {
-    clearThreadUnread(qc, orgId, e.threadId);
-    refreshThreadUnread(qc, orgId);
+    if (!e.threadIds) clearThreadUnread(qc, orgId, e.threadId);
+    refreshThreadUnread(qc, orgId, e.threadIds);
   }
 }
 

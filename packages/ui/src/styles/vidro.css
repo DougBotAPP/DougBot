@@ -1652,12 +1652,20 @@ button.vd-fold {
   /* Full width as the mock's, never grown down the pane's column. */
   flex: none;
 }
-/* The tabs and the pane's own close beside them, on one line. */
+/* The tabs and the pane's own close beside them, on one line, 8 apart (rule 8). Its width is its container's: at the
+   pane's narrowest (320) the five tabs keep every word in sight with a step smaller type and less room around it. */
 .vd-runpane__tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: none;
+  container: vd-runtabs / inline-size;
+}
+@container vd-runtabs (max-width: 300px) {
+  .vd-runpane__tabs > .ac-seg > .ac-seg__item {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
 }
 .vd-runpane__tabs > .ac-seg {
   flex: 1;
@@ -6006,7 +6014,7 @@ html[data-theme]
     }
   }
   .ac-dialog__scrim[data-state="open"] {
-    animation: ac-fade-in 220ms var(--vd-in) both;
+    animation: ac-fade-in 220ms var(--vd-in) backwards;
   }
 
   /* A menu's rows follow it in, one after the other. */
@@ -6216,6 +6224,18 @@ html[data-theme] .ac-menu .ac-mo__item,
 [data-theme] .setup-cl {
   border-radius: 16px;
 }
+/* An event pill's action is a button the eye can find: the secondary button's glass plate under its words, never bare
+   bold words floating under the sentence ("Trocar" under "Respondi com…"). A primary action keeps its tint, and the
+   compact look's actions stay words in the line (looks.css, stronger). */
+[data-theme] .ac-eventpill__action:where(:not(.ac-eventpill__action--primary)) {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .ac-eventpill__action:where(:not(.ac-eventpill__action--primary)):hover:not(:disabled) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 6%, transparent), color-mix(in srgb, var(--ink) 6%, transparent)),
+    var(--vd-pill);
+}
 [data-theme] .noai-banner {
   padding: 12px;
   border-radius: 28px;
@@ -6359,7 +6379,9 @@ html[data-theme] .ac-menu .ac-mo__item,
   padding: 10px;
   overflow: hidden;
   border-radius: 20px;
-  background-image: none;
+  /* No `background-image` here: the glass above is all image layers (its tint, its 94% plate, its rim), so clearing
+     them left the toast with no face at all, and where the blur is off (the desktop app, `desktop.css`) the page
+     under it read through its words. The kit's tone glow (components.css) is already beaten by the glass above. */
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
@@ -6588,6 +6610,15 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
 [data-theme="light"] .ac-dialog.table-viewer {
   --table-card-bg: #fbfcfa;
   background: var(--table-card-bg);
+}
+
+/* Permissions matrix (AccessLevels): sticky header and agent column need an opaque ground inside glass panels
+   where --surface-raised is translucent. */
+[data-theme="dark"] .level-matrix {
+  --level-matrix-bg: color-mix(in srgb, var(--vd-ink) 4%, var(--vd-base));
+}
+[data-theme="light"] .level-matrix {
+  --level-matrix-bg: var(--vd-base);
 }
 
 /* ── SlideToApprove: Vidro Lima frosted capsule & specular lens thumb ── */

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Routine, RoutineRun } from "@dougbot/client";
+import { futureRunsByRoutine } from "@dougbot/client/lib/routine-view";
 import {
   cleanFilter,
   draftChanges,
@@ -9,7 +10,6 @@ import {
   draftOf,
   draftTrigger,
   everyMinutes,
-  futureRuns,
   hasFired,
   horizonLanes,
   horizonPos,
@@ -158,7 +158,7 @@ describe("the list", () => {
   test("everything: live, paused and the one-offs that ran apart, with the counts", () => {
     const s = routineSections(list, { status: "all", agentId: null, query: "" }, whenOf);
     expect([ids(s.live), ids(s.paused), ids(s.done)]).toEqual([["a", "c", "e"], ["b"], ["d"]]);
-    expect(s.counts).toEqual({ all: 4, active: 3, paused: 1, event: 2 });
+    expect(s.counts).toEqual({ all: 4, active: 3, paused: 1, event: 2, attention: 0 });
     expect(s.filtered).toBe(false);
   });
 
@@ -173,7 +173,7 @@ describe("the list", () => {
   test("an agent and a search narrow everything, the counts too", () => {
     const s = routineSections(list, { status: "all", agentId: "infra", query: "" }, whenOf);
     expect([ids(s.live), ids(s.paused), ids(s.done)]).toEqual([["e"], ["b"], ["d"]]);
-    expect(s.counts).toEqual({ all: 2, active: 1, paused: 1, event: 1 });
+    expect(s.counts).toEqual({ all: 2, active: 1, paused: 1, event: 1, attention: 0 });
     expect(ids(routineSections(list, { status: "all", agentId: null, query: " BACKUP " }, whenOf).paused)).toEqual([
       "b",
     ]);
@@ -183,6 +183,17 @@ describe("the list", () => {
 
   test("the agents with routines, once each, in order", () => {
     expect(routineAgents(list)).toEqual(["dev", "infra"]);
+  });
+
+  test("an accent-free search finds mailbox issues and failures without including a manual pause", () => {
+    const jobs = [
+      routine({ id: "mail", name: "Conciliação", trigger: { ...email, status: "needs_reconnect" } }),
+      routine({ id: "error", name: "Conciliação", state: "failing", failuresInRow: 3 }),
+      routine({ id: "pause", name: "Conciliação", active: false, state: "paused" }),
+    ];
+    const filtered = routineSections(jobs, { status: "attention", agentId: null, query: "conciliacao" }, whenOf);
+    expect(ids(filtered.live)).toEqual(["mail", "error"]);
+    expect(filtered.paused).toHaveLength(0);
   });
 });
 
@@ -435,9 +446,13 @@ describe("the horizon", () => {
       { routineId: "r", at: later(25 * HOUR) },
       { routineId: "other", at: later(2 * HOUR) },
     ];
-    expect(futureRuns({ id: "r", nextRunAt: null }, slots, NOW, to)).toEqual([later(HOUR), later(3 * HOUR)]);
-    expect(futureRuns({ id: "s", nextRunAt: later(5 * HOUR) }, [], NOW, to)).toEqual([later(5 * HOUR)]);
-    expect(futureRuns({ id: "s", nextRunAt: later(30 * HOUR) }, [], NOW, to)).toEqual([]);
+    const future = futureRunsByRoutine(slots, NOW, to);
+    expect(future({ id: "r", nextRunAt: later(2 * HOUR) })).toEqual([later(HOUR), later(3 * HOUR)]);
+    expect(future({ id: "s", nextRunAt: later(5 * HOUR) })).toEqual([later(5 * HOUR)]);
+    expect(future({ id: "s", nextRunAt: later(20 * HOUR) })).toEqual([later(20 * HOUR)]);
+    expect(future({ id: "s", nextRunAt: later(30 * HOUR) })).toEqual([]);
+    expect(future({ id: "s", nextRunAt: later(-HOUR) })).toEqual([]);
+    expect(future({ id: "s", nextRunAt: later(0) })).toEqual([]);
   });
 
   test("the scale: every three hours, off the edges and away from now", () => {

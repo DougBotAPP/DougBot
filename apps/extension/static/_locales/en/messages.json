@@ -375,7 +375,34 @@
     }
   },
   "panelAsk": {
-    "message": "Ask for something on this page…"
+    "message": "Ask about this page…"
+  },
+  "panelLatest": {
+    "message": "Jump to the latest message"
+  },
+  "panelTest": {
+    "message": "Test"
+  },
+  "filesAttach": {
+    "message": "Attach files"
+  },
+  "filesLimit": {
+    "message": "Up to 10 files per message, 2 GB each."
+  },
+  "filesRemove": {
+    "message": "Remove"
+  },
+  "filesFailed": {
+    "message": "An attachment failed to upload. Click Send to try again."
+  },
+  "filesDownload": {
+    "message": "Download"
+  },
+  "filesUntitled": {
+    "message": "File"
+  },
+  "filesSending": {
+    "message": "Uploading files…"
   },
   "panelSend": {
     "message": "Send"
@@ -409,7 +436,7 @@
     "message": "Reconnecting…"
   },
   "panelSendFailed": {
-    "message": "It didn't go. Try again."
+    "message": "Message not sent."
   },
   "panelOpenApp": {
     "message": "Open in DougBot"
@@ -732,7 +759,7 @@
     "message": "is using your tabs."
   },
   "panelQaHint": {
-    "message": "QA mode: the agent tests the site in your browser and hands you a report"
+    "message": "The agent tests the site in your browser and sends you a report"
   },
   "panelQaAsk": {
     "message": "What do you want me to test?"
@@ -781,6 +808,12 @@
   "sessionNoAgent": {
     "message": "Agent removed"
   },
+  "sessionDraftNote": {
+    "message": "Your request opens in a new tab on this page. You can attach files there."
+  },
+  "sessionDraftBack": {
+    "message": "Back to this tab's session"
+  },
   "sessionTabFailed": {
     "message": "Chrome didn't open the new tab. Try again."
   },
@@ -822,5 +855,63 @@
   },
   "openNotNow": {
     "message": "Not now"
+  },
+  "standInNeedsComputer": {
+    "message": "Answered with $VIA$: $PLAN$ needs a computer.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInAway": {
+    "message": "Answered with $VIA$: the computer $PLAN$ is on is away.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInNotShared": {
+    "message": "Answered with $VIA$: $PLAN$ serves only whoever connected it.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInLimit": {
+    "message": "Answered with $VIA$: $PLAN$ reached its limit.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInCant": {
+    "message": "Answered with $VIA$: $PLAN$ can't think right now.",
+    "placeholders": {
+      "via": {
+        "content": "$1"
+      },
+      "plan": {
+        "content": "$2"
+      }
+    }
+  },
+  "standInHouse": {
+    "message": "DougBot's backup AI"
   }
 }

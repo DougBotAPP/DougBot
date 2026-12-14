@@ -38,7 +38,7 @@ const FORBIDDEN: [RegExp, string][] = [
   // `@dougbot/ui/markdown`, `/agent-talk`, a rich answer's cards, `/clip`, `/plan-state`, `/mcp-apps` and
   // `/message-file` are plain TypeScript the engine or both apps read too (held below).
   [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|clip|plan-state|mcp-apps|message-file)["'])(\/[^"']*)?["']/,
+    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|blocks\/pipeline|clip|plan-state|mcp-apps|message-file)["'])(\/[^"']*)?["']/,
     "@dougbot/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],

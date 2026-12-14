@@ -1,6 +1,8 @@
 import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { currentHandles } from "../agents";
+import { UsageCapExceededError } from "../errors";
 import { cutText, cutTextEnd } from "../format";
+import { checkGuardrailPause } from "../guardrails";
 import { announceMessageMemories } from "../message-memories";
 import { isRightHand } from "../right-hand";
 import { neutralizeUntrusted } from "../untrusted";
@@ -129,7 +131,7 @@ export function parseReflectOutput(text: string): ReflectOutput {
 }
 
 export interface ReflectResult {
-  skipped?: "missing" | "cap_reached" | "nothing_new" | "right_hand";
+  skipped?: "missing" | "cap_reached" | "nothing_new" | "right_hand" | "paused" | "budget";
   results: ConsolidateResult[];
   rejected: { content: string; reason: "secret" | "permissions" | "no_sources" }[];
   proposals: string[];
@@ -190,6 +192,17 @@ export async function reflectThread(
   // What people tell the right hand stays with them (ADR 0137): reflection, which writes for the team, never reads
   // its conversations. What it keeps is what it saves itself, for that person alone (`rightHandKeeps`).
   if (orgAgents.some((a) => isRightHand(a) && agentIds.includes(a.id))) return { ...out, skipped: "right_hand" };
+  if (
+    (await checkGuardrailPause(db, input.orgId, { personWaiting: false })) ||
+    (agentIds.length > 0 &&
+      (
+        await Promise.all(
+          agentIds.map((agentId) => checkGuardrailPause(db, input.orgId, { agentId, personWaiting: false })),
+        )
+      ).every(Boolean))
+  ) {
+    return { ...out, skipped: "paused" };
+  }
   const agentByHandle = new Map(orgAgents.map((a) => [a.handle, a.id]));
   const handleOf = new Map(orgAgents.map((a) => [a.id, a.handle]));
 
@@ -209,16 +222,23 @@ export async function reflectThread(
     );
   });
 
-  const result = await deps.gateway.complete({
-    orgId: input.orgId,
-    kind: "summary",
-    model: await resolveSummaryModel(deps, input.orgId),
-    system: (await isPersonalWorkspace(deps.db, input.orgId)) ? REFLECT_SYSTEM_PERSONAL : REFLECT_SYSTEM,
-    messages: [{ role: "user", content: `<thread>\n${cutTextEnd(lines.join("\n"), 60_000)}\n</thread>` }],
-    maxTokens: 8000,
-    effort: "low",
-    outputSchema: OUTPUT_SCHEMA,
-  });
+  let result: Awaited<ReturnType<typeof deps.gateway.complete>>;
+  try {
+    result = await deps.gateway.complete({
+      orgId: input.orgId,
+      kind: "summary",
+      personWaiting: false,
+      model: await resolveSummaryModel(deps, input.orgId),
+      system: (await isPersonalWorkspace(deps.db, input.orgId)) ? REFLECT_SYSTEM_PERSONAL : REFLECT_SYSTEM,
+      messages: [{ role: "user", content: `<thread>\n${cutTextEnd(lines.join("\n"), 60_000)}\n</thread>` }],
+      maxTokens: 8000,
+      effort: "low",
+      outputSchema: OUTPUT_SCHEMA,
+    });
+  } catch (error) {
+    if (error instanceof UsageCapExceededError) return { ...out, skipped: "budget" };
+    throw error;
+  }
   const parsed = parseReflectOutput(result.text);
   const channelIds = [thread.root.channelId];
   const now = new Date().toISOString();

@@ -35,7 +35,7 @@ import {
 } from "./message-preview";
 import { type Message, messageView, replyExcerpt } from "./messages";
 import { pendingCommandsSql } from "./mission-command-rules";
-import { quietNoticeSql } from "./notices";
+import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { readConversationNotifications, resolveNotifications } from "./notifications";
 import { can, type Membership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
@@ -963,6 +963,7 @@ export interface ListThreadsInput {
   agentId?: string;
   /** "Precisa de você": an open question where the actor took part, or an approval waiting for them. */
   needsYou?: boolean;
+  unreadOnly?: boolean;
   /** The actor created the thread, wrote its root or replied in it. */
   mine?: boolean;
   /** Words in the title or the root's text. */
@@ -1173,6 +1174,7 @@ async function queryThreads(
     ? sql`c.id = ${input.channelId}::uuid and (cm.id is not null
         or (c.kind = 'channel' and ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}))`
     : sql`cm.id is not null`;
+  const unreadReply = unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`);
   const rows = rowsOf<ThreadSqlRow>(
     await db.execute(sql`with visible as (
         select c.id, c.name, c.kind, cm.created_at as joined_at from ${channels} c
@@ -1188,6 +1190,7 @@ async function queryThreads(
           -- (ADR 0121 addendum 2026-11-29) aren't thread replies.
           and m.meta->>'mediaAfter' is null
           and m.meta->>'workUpdate' is null
+          and not ${silentAutoWorkSql(sql`m.meta`)}
           ${input.rootId ? sql`and m.thread_id = ${input.rootId}::uuid` : sql``}
         group by m.thread_id
       ), candidates as (
@@ -1257,10 +1260,11 @@ async function queryThreads(
       select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
         case when l.following then (select count(*)::int from (select 1 from ${messages} ur
-          where ${unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`)} limit ${MAX_THREAD_UNREAD}) x) else 0 end
+          where ${unreadReply} limit ${MAX_THREAD_UNREAD}) x) else 0 end
           as unread
       from listed l
       where ${stateFilter}
+        ${input.unreadOnly ? sql`and l.following and exists (select 1 from ${messages} ur where ${unreadReply})` : sql``}
         ${agentFilter}
         ${input.needsYou ? sql`and l.needs_you_since is not null` : sql``}
         ${input.mine ? sql`and (l.created_by = ${userId} or l.participated)` : sql``}
@@ -1308,7 +1312,14 @@ async function threadExtras(db: Database, orgId: string, userId: string, rows: T
       .selectDistinctOn([messages.threadId])
       .from(messages)
       // The reply, not the agent's sticker or GIF after it (ADR 0091) nor legacy background-work updates.
-      .where(and(scope, sql`${messages.meta}->>'mediaAfter' is null`, sql`${messages.meta}->>'workUpdate' is null`))
+      .where(
+        and(
+          scope,
+          sql`${messages.meta}->>'mediaAfter' is null`,
+          sql`${messages.meta}->>'workUpdate' is null`,
+          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
+        ),
+      )
       .orderBy(messages.threadId, desc(messages.createdAt), desc(messages.id)),
     pendingReturns(db, userId, orgId, channelIds.size === 1 ? { channelId: [...channelIds][0] } : {}),
   ]);
@@ -1549,6 +1560,7 @@ function unreadReplySql(orgId: string, userId: string, root: SQL, joinedAt: SQL)
   return sql`ur.org_id = ${orgId}::uuid and ur.thread_id = ${root} and ur.deleted_at is null
     and (ur.author_user_id is null or ur.author_user_id <> ${userId})
     and not ${quietNoticeSql(sql`ur.meta`)} and ur.meta->>'mediaAfter' is null and ur.meta->>'workUpdate' is null
+    and not ${silentAutoWorkSql(sql`ur.meta`)}
     and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, sql`greatest(${joinedAt}, ${threadReadAtSql(userId, root)})`)}
     and not exists (select 1 from ${threads} mt where mt.org_id = ${orgId}::uuid and mt.root_message_id = ${root}
       and ur.id = any(mt.context_moved_message_ids))`;
@@ -1572,7 +1584,7 @@ export async function markThreadRead(
     .values({ orgId, channelId: root.channelId, rootMessageId: root.id, userId: actorId, lastReadAt: at })
     .onConflictDoUpdate({
       target: [schema.threadReads.rootMessageId, schema.threadReads.userId],
-      set: { lastReadAt: at },
+      set: { lastReadAt: sql`greatest(${schema.threadReads.lastReadAt}, excluded.last_read_at)` },
     });
   const place = { channelId: root.channelId, threadId: root.id };
   await resolveNotifications(deps, orgId, { place, userIds: [actorId], kind: "agent_reply" });
@@ -1581,6 +1593,52 @@ export async function markThreadRead(
     type: "thread.read",
     threadId: root.id,
     channelId: root.channelId,
+    lastReadAt: at.toISOString(),
+  });
+}
+
+export async function markChannelThreadsRead(
+  deps: ThreadDeps,
+  actorId: string,
+  orgId: string,
+  channelId: string,
+  input: { ids: string[]; through: string },
+): Promise<void> {
+  await requirePermission(deps.db, actorId, orgId, "read");
+  await requireChannelAccess(deps.db, actorId, orgId, channelId);
+  const at = new Date(Math.min(Date.now(), Date.parse(input.through)));
+  const rows = rowsOf<{ root_message_id: string }>(
+    await deps.db.execute(sql`insert into ${schema.threadReads} as tr
+        (org_id, channel_id, root_message_id, user_id, last_read_at)
+      select c.org_id, c.id, root.id, ${actorId}, ${at.toISOString()}::timestamptz
+      from ${channels} c
+      join ${messages} root on root.org_id = c.org_id and root.channel_id = c.id
+      left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${actorId}
+      where c.org_id = ${orgId}::uuid and c.id = ${channelId}::uuid and c.archived_at is null
+        and c.kind in ('channel', 'dm') and root.thread_id is null and root.deleted_at is null
+        and (cm.id is not null or (c.kind = 'channel' and ${maySql(sql`${orgId}::uuid`, sql`${actorId}::text`, "administrator")}))
+        and ${inArray(sql`root.id`, input.ids)}
+        and not exists (select 1 from ${threads} t where t.org_id = c.org_id and t.root_message_id = root.id
+          and t.state = 'archived')
+        and ${followsThreadSql(orgId, actorId, sql`root.id`)}
+        and exists (select 1 from ${messages} ur where ${unreadReplySql(orgId, actorId, sql`root.id`, sql`cm.created_at`)}
+          and not ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, at)})
+      order by root.id
+      on conflict (root_message_id, user_id) do update set last_read_at = excluded.last_read_at
+        where tr.last_read_at < excluded.last_read_at
+      returning root_message_id`),
+  );
+  const first = rows[0];
+  if (!first) return;
+  const threadIds = rows.map((row) => row.root_message_id);
+  const place = { channelId, threadIds };
+  await resolveNotifications(deps, orgId, { place, userIds: [actorId], kind: "agent_reply", through: at });
+  await readConversationNotifications(deps, orgId, actorId, place, at);
+  await publishUserEvent(deps.pubsub, orgId, actorId, {
+    type: "thread.read",
+    threadId: first.root_message_id,
+    threadIds,
+    channelId,
     lastReadAt: at.toISOString(),
   });
 }
