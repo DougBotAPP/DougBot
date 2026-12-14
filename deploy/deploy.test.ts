@@ -23,6 +23,81 @@ function stub(bin: string, name: string, script: string) {
   chmodSync(join(bin, name), 0o755);
 }
 
+describe("desktop release from production", () => {
+  const bin = join(dir, "release-bin");
+  const commit = "1a2b3c4".padEnd(40, "f");
+  beforeAll(() => {
+    stub(bin, "curl", `#!/bin/bash\nprintf '{"status":"%s","version":"2026.12.14-%s"}' "$STATUS" "$SHORT"\n`);
+    stub(
+      bin,
+      "git",
+      `#!/bin/bash
+echo "git $*" >> "$CALLS"
+case "$*" in
+  *'rev-parse --verify refs/official/main') echo '${commit}' ;;
+  *'rev-list -n 1 refs/official/tags/dougbot-desktop-v0.8.40') echo 'old' ;;
+  *'merge-base --is-ancestor'*) exit 1 ;;
+  *'diff --quiet'*) exit "$CHANGED" ;;
+  *'rev-list --count'*) echo 1 ;;
+  *'init -q --bare'*|*'fetch -q --no-tags'*|*'grep -q expected_sha:'*|*'log -1'*) exit 0 ;;
+  *) exit 2 ;;
+esac`,
+    );
+    stub(
+      bin,
+      "gh",
+      `#!/bin/bash
+echo "gh $*" >> "$CALLS"
+case "$*" in
+  'release list '*) echo '[{"tagName":"dougbot-desktop-v0.8.19"},{"tagName":"dougbot-desktop-v0.8.99","isDraft":true},{"tagName":"dougbot-desktop-v0.8.98","isPrerelease":true},{"tagName":"dougbot-desktop-v0.8.40","publishedAt":"2026-01-01T00:00:00Z"}]' ;;
+  'run list '*) echo "$ACTIVE" ;;
+  'workflow run '*) exit 0 ;;
+  *) exit 2 ;;
+esac`,
+    );
+  });
+  function run(env: Record<string, string> = {}) {
+    const state = mkdtempSync(join(dir, "release-"));
+    const calls = join(state, "calls");
+    writeFileSync(calls, "");
+    const result = Bun.spawnSync(["bash", join(root, "deploy/desktop/auto-release.sh")], {
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        STATE_DIR: state,
+        CALLS: calls,
+        BUILD_REPO: "obsolete/builds",
+        STATUS: "ok",
+        SHORT: commit.slice(0, 7),
+        ACTIVE: "0",
+        CHANGED: "1",
+        MIN_HOURS: "0",
+        ...env,
+      },
+    });
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString() + result.stdout.toString());
+    const log = readFileSync(calls, "utf8");
+    expect(log).not.toContain("obsolete/builds");
+    expect(log).not.toContain(" push ");
+    return log;
+  }
+  test("pins the deployed commit in one official dispatch, ignoring archived, draft and preview builds", () => {
+    expect(run()).toContain(
+      `gh workflow run desktop.yml -R DougBotAPP/DougBot --ref main -f release=auto -f platforms=all -f expected_sha=${commit}`,
+    );
+  });
+  test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
+    for (const env of [
+      { STATUS: "waiting" },
+      { SHORT: "badcafe" },
+      { CHANGED: "0" },
+      { ACTIVE: "1" },
+      { DRY_RUN: "1" },
+    ]) {
+      expect(run(env)).not.toContain("workflow run");
+    }
+  });
+});
+
 describe("desktop bridge fixtures", () => {
   const bin = join(dir, "bridge-bin");
   beforeAll(() => {

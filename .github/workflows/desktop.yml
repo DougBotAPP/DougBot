@@ -38,8 +38,12 @@ on:
       platforms:
         description: "Which builds"
         type: choice
-        options: [all, macos+linux, macos, windows, linux]
+        options: [all, macos+linux, macos, windows, linux, signing-check]
         default: all
+      expected_sha:
+        description: "Deployed main commit required by the release timer"
+        type: string
+        required: false
       inspector:
         description: "A test build whose pages open Chromium's developer tools (F12, or ⌘⌥I / Ctrl+Shift+I); only with release = none"
         type: boolean
@@ -47,14 +51,14 @@ on:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   version:
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
@@ -62,13 +66,29 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       ref: ${{ steps.version.outputs.ref }}
-      base: ${{ steps.version.outputs.base }}
     steps:
+      - name: Check the release source before signing or tagging
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE: ${{ inputs.release }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::main changed after the production check; wait for its deployment"
+            exit 1
+          fi
+          if [[ "$RELEASE" != none && ( "$GITHUB_REF" != refs/heads/main || "$PLATFORMS" == signing-check ) ]]; then
+            echo "::error::Releases require main and a build platform"
+            exit 1
+          fi
+
       # main only takes pull requests; the release's deploy key is the one push the ruleset lets through.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.platforms == 'signing-check' && 'refs/heads/main' || github.sha }}
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          persist-credentials: ${{ inputs.release != 'none' }}
 
       # An inspector build is for measuring on one Mac: never a version anyone updates to.
       - name: Refuse an inspector build as a release
@@ -76,6 +96,21 @@ jobs:
         run: |
           echo "::error::The inspector build is a test build: run it with release = none"
           exit 1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: ${{ inputs.release != 'none' || inputs.platforms == 'signing-check' }}
+        with:
+          bun-version-file: package.json
+
+      - name: Prove the updater signing key before cutting a release
+        if: ${{ inputs.release != 'none' || inputs.platforms == 'signing-check' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          REQUIRE_SIGNING: "1"
+        run: |
+          git rev-parse HEAD > "$RUNNER_TEMP/desktop-signing-check.txt"
+          bash apps/desktop/scripts/bridge-sign.sh "$RUNNER_TEMP/desktop-signing-check.txt"
 
       # Before any build, so a failed bump costs no build minutes.
       - name: Bump the version, commit and tag
@@ -116,9 +151,8 @@ jobs:
               echo "::error::Releases are cut from main (this run is on $GITHUB_REF)"
               exit 1
             fi
-            echo "BASE_REF=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
             ON_MAIN=$(jq -r .version apps/desktop/package.json)
-            LAST_TAG=$(git tag -l 'dougbot-desktop-v*' --sort=-v:refname | head -n 1)
+            LAST_TAG=$(git tag -l 'dougbot-desktop-v*' --sort=-v:refname | awk '/^dougbot-desktop-v[0-9]+\.[0-9]+\.[0-9]+$/ && !seen++')
             LAST=${LAST_TAG#dougbot-desktop-v}
             if [ -z "$LAST_TAG" ] || [ "$(printf '%s\n%s\n' "$LAST" "$ON_MAIN" | sort -V | tail -n 1)" != "$LAST" ]; then
               NEXT=$ON_MAIN
@@ -157,8 +191,8 @@ jobs:
               perl -0pi -e "s/\"version\": \"\Q$ON_MAIN\E\"/\"version\": \"$NEXT\"/" apps/desktop/package.json
               git commit -qam "chore(desktop): automatic $NEXT"
             fi
-            git tag -f -a "$TAG" -m "$NOTES"
-            git push --force origin "refs/tags/$TAG"
+            git tag -a "$TAG" -m "$NOTES"
+            git push origin "refs/tags/$TAG"
             echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
             exit 0
           fi
@@ -246,15 +280,14 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=${RELEASE_TAG:-}" >> "$GITHUB_OUTPUT"
           echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # The commit on main the release was cut from (an automatic version's commit sits on top of it).
-          echo "base=${BASE_REF:-$(git rev-parse HEAD)}" >> "$GITHUB_OUTPUT"
 
   # "Run agentes.chat on this computer" (ADR 0066): the server's server/ and web/ folders, from this commit, built
   # once on Linux (the same files on every system; on Windows the build's own paths would lose the bundled
   # packages' licenses) and shipped among each app's resources (electron-builder.yml), signed with the app.
   server:
     needs: version
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: ${{ inputs.platforms != 'signing-check' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -298,6 +331,7 @@ jobs:
 
   macos:
     needs: [version, server]
+    environment: ${{ inputs.release == 'none' && 'desktop-test' || 'desktop-release' }}
     if: ${{ contains(fromJSON('["all", "macos+linux", "macos"]'), inputs.platforms || 'all') }}
     # GitHub's own macOS runner: the .dmg's window (its background, the icons' places) is laid out through Finder,
     # which needs a desktop session. On a runner without one Finder's AppleEvents time out (-1712) and the .dmg
@@ -339,6 +373,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          RELEASE: ${{ inputs.release }}
           MACOS_SELF_SIGNED_P12: ${{ secrets.MACOS_SELF_SIGNED_P12 }}
           MACOS_SELF_SIGNED_PASSWORD: ${{ secrets.MACOS_SELF_SIGNED_PASSWORD }}
         run: |
@@ -347,6 +382,10 @@ jobs:
           for name in "${APPLE[@]}"; do
             if [ -z "${!name}" ]; then MISSING+=("$name"); fi
           done
+          if [[ "$RELEASE" != none && "${#MISSING[@]}" -gt 0 ]]; then
+            echo "::error::Developer ID and notarization are required to release a Mac build"
+            exit 1
+          fi
           if [ "${#MISSING[@]}" -eq "${#APPLE[@]}" ]; then
             echo "apple=false" >> "$GITHUB_OUTPUT"
             if [ -n "$MACOS_SELF_SIGNED_P12" ] && [ -n "$MACOS_SELF_SIGNED_PASSWORD" ]; then
@@ -754,7 +793,7 @@ jobs:
     # the uninstaller it embeds. Nothing built here runs here but the app's own checks. The runner and agent-browser
     # are one pair per architecture (`resources/binaries/<arch>`: electron-builder.yml `win.extraResources`);
     # agent-browser has no Windows ARM build: Windows on ARM runs the x64 one, emulated.
-    runs-on: ${{ vars.CI_RUNNER_WINDOWS || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 60
     defaults:
       run:
@@ -961,7 +1000,7 @@ jobs:
   windows-bridge:
     needs: [version, windows]
     if: ${{ !cancelled() && needs.windows.result == 'success' }}
-    runs-on: ${{ vars.CI_RUNNER_WINDOWS || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -1012,7 +1051,7 @@ jobs:
             bun: bun-linux-arm64
             browser: linux-arm64
             pkg: arm64
-    runs-on: ${{ matrix.arch == 'arm64' && (vars.CI_RUNNER_UBUNTU_22_ARM || 'ubuntu-22.04-arm') || (vars.CI_RUNNER_UBUNTU_22 || 'ubuntu-22.04') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
     timeout-minutes: 60
     env:
       BIN_DIR: apps/desktop/resources/binaries
@@ -1269,7 +1308,7 @@ jobs:
     # A job stopped by its time limit reads as cancelled, not failed: without the last condition the release went out
     # without that system's build (0.8.21's Mac). A system left out on purpose is skipped, not cancelled.
     if: ${{ !cancelled() && !failure() && needs.version.outputs.tag != '' && !contains(needs.*.result, 'cancelled') }}
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
@@ -1299,28 +1338,9 @@ jobs:
           # <!-- install -->, where the server cuts the notes the app shows on an update.
           { echo; sed -e "s|{{repo}}|$GITHUB_REPOSITORY|g" -e "s|{{version}}|$VERSION|g" .github/desktop-install.md; } >> notes.txt
           ls -l out
-          gh release create "$TAG" out/* --title "DougBot $VERSION" --notes-file notes.txt
-
-      # DougBot: the builds are cut in a private repository (its Apple secrets and minutes), but people look for them
-      # in the public one's Releases. The same files and notes go there too, on the same commit, when the
-      # PUBLIC_RELEASES_TOKEN secret is set (fine-grained, Contents: read and write on that repository only). Its
-      # failure fails this job after the private release is out: run this step again, never the builds.
-      - name: Publish the same release in the public repository
-        shell: bash
-        env:
-          PUBLIC_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN }}
-          PUBLIC_REPO: ${{ vars.PUBLIC_RELEASES_REPO || 'DougBotAPP/dougbot' }}
-          TAG: ${{ needs.version.outputs.tag }}
-          VERSION: ${{ needs.version.outputs.version }}
-          # The public repository has main's commits, never an automatic version's own.
-          REF: ${{ needs.version.outputs.base }}
-        run: |
-          if [ -z "$PUBLIC_TOKEN" ]; then echo "::notice::No PUBLIC_RELEASES_TOKEN: the release stays in $GITHUB_REPOSITORY only"; exit 0; fi
-          if [ "$PUBLIC_REPO" = "$GITHUB_REPOSITORY" ]; then exit 0; fi
-          export GH_TOKEN="$PUBLIC_TOKEN"
-          if gh release view "$TAG" --repo "$PUBLIC_REPO" > /dev/null 2>&1; then
-            gh release upload "$TAG" out/* --repo "$PUBLIC_REPO" --clobber
-          else
-            gh release create "$TAG" out/* --repo "$PUBLIC_REPO" --target "$REF" --latest \
-              --title "DougBot $VERSION" --notes-file notes.txt
-          fi
+          test "$(git rev-list -n 1 "$TAG")" = "$(git rev-parse HEAD)"
+          gh release create "$TAG" out/* --verify-tag --draft --title "DougBot $VERSION" --notes-file notes.txt
+          (cd out && sha256sum -- *) | sort > expected.txt
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.digest[7:])  \(.name)"' | sort > uploaded.txt
+          diff -u expected.txt uploaded.txt
+          gh release edit "$TAG" --draft=false --latest
