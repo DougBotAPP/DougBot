@@ -15,8 +15,8 @@ fi
 export TAURI_PRIVATE_KEY="$TAURI_SIGNING_PRIVATE_KEY"
 export TAURI_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
 for file in "$@"; do
-  bunx --bun @tauri-apps/cli@2.5.0 signer sign "$file" > /dev/null
-  test -s "$file.sig"
+  bunx --bun @tauri-apps/cli@2.5.0 signer sign "$file" > /dev/null || { echo "::error::Signer failed for $file"; exit 1; }
+  test -s "$file.sig" || { echo "::error::Signer did not write $file.sig"; exit 1; }
   if [[ "$mode" == verify-electron ]]; then mv "$file.sig" "$file.electron.sig"; fi
 done
 bun "$here/bridge-sig.ts" "$mode" "$@"
