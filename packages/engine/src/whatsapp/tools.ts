@@ -27,6 +27,7 @@ import { storeWhatsAppMessage } from "./inbound";
 import { mergeWhatsAppDirection } from "./instructions";
 import { makeWhatsAppLinkCode, WHATSAPP_LINK_CODE_MINUTES } from "./link-me";
 import { whatsappSendCard } from "./send-card";
+import { listSharedWhatsAppAccountsForOrg } from "./shared";
 
 /**
  * The tools' deps: the Drive too, for files both ways (docs/adr/doug-0034-whatsapp-files.md), and the count of
@@ -974,12 +975,16 @@ function linkMeTool(): ToolDefinition {
       try {
         const person = await personOf(ctx);
         if (!person) return { content: NO_PERSON, isError: true };
-        const numbers = (
+        const ownNumbers = (
           await ctx.db
             .select({ label: schema.whatsappAccounts.label, phone: schema.whatsappAccounts.phone })
             .from(schema.whatsappAccounts)
             .where(and(eq(schema.whatsappAccounts.orgId, ctx.orgId), eq(schema.whatsappAccounts.status, "connected")))
         ).filter((n) => n.phone);
+        const sharedNumbers = (await listSharedWhatsAppAccountsForOrg(ctx.db, ctx.orgId))
+          .filter(({ account }) => account.status === "connected" && account.phone)
+          .map(({ account }) => ({ label: account.label, phone: account.phone }));
+        const numbers = [...ownNumbers, ...sharedNumbers];
         if (numbers.length === 0) return { content: "The workspace has no connected WhatsApp number.", isError: true };
         const { code } = await makeWhatsAppLinkCode(ctx.db, ctx.orgId, person);
         const where = numbers.map((n) => `+${n.phone} (${n.label})`).join(", ");

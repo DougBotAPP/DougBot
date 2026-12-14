@@ -69,6 +69,7 @@ import type { WalletApi } from "../wallet/types";
 import type {
   WhatsAppAccount,
   WhatsAppAccountPatch,
+  WhatsAppAccountShares,
   WhatsAppBrain,
   WhatsAppBrainInput,
   WhatsAppChat,
@@ -3665,6 +3666,17 @@ export interface ApiClient {
     setGroupConfig?(orgId: string, chatId: string, input: WhatsAppGroupConfigInput): Promise<WhatsAppGroupConfig>;
     /** A group's subject and members, each with the workspace member it is linked to. */
     groupInfo?(orgId: string, chatId: string): Promise<WhatsAppGroupInfo>;
+    /** Shared Doug WhatsApp number across workspaces (`doug-0172`). */
+    shares?(orgId: string, accountId: string): Promise<WhatsAppAccountShares>;
+    shareAccount?(orgId: string, accountId: string, targetOrgId: string): Promise<WhatsAppAccountShares>;
+    unshareAccount?(orgId: string, accountId: string, targetOrgId: string): Promise<{ ok: boolean }>;
+    setGroupWorkspace?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      targetOrgId: string,
+    ): Promise<{ chatId: string; orgId: string; orgName: string }>;
+    linkCode?(orgId: string): Promise<{ code: string; expiresAt: string }>;
     /** The approval portal's clients a contact may be. */
     clients(orgId: string): Promise<{ clients: string[] }>;
     /** The voices a number's agent may speak in. */

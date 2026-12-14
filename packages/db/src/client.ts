@@ -365,6 +365,36 @@ export const EXTRA_COLUMNS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_group_configs_chat" ON "whatsapp_group_configs" ("chat_id")`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_org" ON "whatsapp_group_configs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_channel" ON "whatsapp_group_configs" ("linked_channel_id")`,
+  // Shared Doug WhatsApp number across workspaces (docs/adr/doug-0172-shared-doug-whatsapp.md).
+  `CREATE TABLE IF NOT EXISTS "whatsapp_account_shares" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "shared_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_account_shares_account_org" ON "whatsapp_account_shares" ("account_id", "org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_account_shares_org" ON "whatsapp_account_shares" ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "whatsapp_shared_member_routes" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_shared_member_routes_account_user" ON "whatsapp_shared_member_routes" ("account_id", "user_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_shared_member_routes_org" ON "whatsapp_shared_member_routes" ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "whatsapp_shared_group_routes" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "chat_id" uuid NOT NULL REFERENCES "whatsapp_chats"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "linked_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_shared_group_routes_chat" ON "whatsapp_shared_group_routes" ("chat_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_shared_group_routes_org" ON "whatsapp_shared_group_routes" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_shared_group_routes_account_org" ON "whatsapp_shared_group_routes" ("account_id", "org_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (

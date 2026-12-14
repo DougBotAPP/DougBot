@@ -12,9 +12,12 @@ import {
   useRemoveWhatsApp,
   useSendWhatsApp,
   useSetWhatsAppBrain,
+  useShareWhatsAppAccount,
+  useUnshareWhatsAppAccount,
   useUpdateWhatsApp,
   useWhatsApp,
   useWhatsAppBrain,
+  useWhatsAppShares,
   useWhatsAppVoices,
   type WhatsAppAccount,
   type WhatsAppAgentMode,
@@ -29,6 +32,7 @@ import {
   type AccessSubject,
   Avatar,
   Button,
+  Chip,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -631,6 +635,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               <Switch id="wa-team-doug" checked={teamDoug} onCheckedChange={setTeamDoug} />
             </SettingRow>
           )}
+          {!account.shared && <SharedWorkspacesField orgId={org.id} accountId={account.id} />}
           <Field label={w.settings.agent} hint={{ name: w.settings.agent, text: w.settings.agentHint }}>
             <Select
               value={agentId}
@@ -1267,5 +1272,67 @@ function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }
         <ModelPickerButton agent={agent} size="row" />
       )}
     </div>
+  );
+}
+
+/** Share an owned WhatsApp number with other workspaces the caller manages (`doug-0172`). */
+function SharedWorkspacesField({ orgId, accountId }: { orgId: string; accountId: string }) {
+  const api = useApi();
+  const toast = useToast();
+  const say = useWhatsAppError();
+  const shares = useWhatsAppShares(orgId, accountId, Boolean(api.whatsapp?.shares));
+  const add = useShareWhatsAppAccount(orgId, accountId);
+  const remove = useUnshareWhatsAppAccount(orgId, accountId);
+  const sharedWith = shares.data?.sharedWith ?? [];
+  const available = shares.data?.availableOrgs ?? [];
+  if (!api.whatsapp?.shares || (sharedWith.length === 0 && available.length === 0)) return null;
+  return (
+    <Field
+      label="Compartilhar número do Doug com outros workspaces"
+      hint={{
+        name: "Número compartilhado do Doug",
+        text: "Outros workspaces que você gerencia podem usar este mesmo número para falar 1:1 com o Doug (troca via /ws) e conectar grupos (via /ws no grupo). Conversas de clientes deste workspace nunca ficam visíveis lá.",
+      }}
+    >
+      <div className="wa-shared-orgs" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {sharedWith.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {sharedWith.map((item) => (
+              <Chip key={item.orgId}>
+                <span>{item.name}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="close"
+                  aria-label={`Remover ${item.name}`}
+                  onClick={() =>
+                    remove.mutate(item.orgId, {
+                      onSuccess: () => toast.show(`Compartilhamento removido de ${item.name}`),
+                      onError: (e) => toast.show(say(e), "error"),
+                    })
+                  }
+                />
+              </Chip>
+            ))}
+          </div>
+        )}
+        {available.length > 0 && (
+          <Select
+            value=""
+            placeholder="Adicionar workspace…"
+            disabled={add.isPending}
+            onValueChange={(targetOrgId) => {
+              if (!targetOrgId) return;
+              add.mutate(targetOrgId, {
+                onSuccess: () => toast.show("Número compartilhado com o workspace"),
+                onError: (e) => toast.show(say(e), "error"),
+              });
+            }}
+            options={available.map((o) => ({ value: o.orgId, label: o.name }))}
+          />
+        )}
+      </div>
+    </Field>
   );
 }

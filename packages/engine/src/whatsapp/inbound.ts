@@ -43,6 +43,12 @@ import {
 } from "./groups";
 import { claimWhatsAppLinkCode } from "./link-me";
 import { probeAudioFacts, withAudioMetadata } from "./media";
+import {
+  handleSharedWorkspaceCommand,
+  hasAccountShares,
+  resolveSharedGroupOrg,
+  resolveSharedMemberOrg,
+} from "./shared";
 import { hearWhatsAppAudio, type WhatsAppHearDeps } from "./transcribe";
 
 /** What answers by rule and hears voice messages is optional: without it an event is only stored. */
@@ -124,16 +130,20 @@ export const WHATSAPP_AGENT_JOB = "whatsapp.agent_reply";
  */
 async function someoneAnswers(
   db: Database,
-  account: Pick<WhatsAppAccountRow, "agentId" | "agentOn" | "teamDoug">,
+  account: Pick<WhatsAppAccountRow, "id" | "orgId" | "agentId" | "agentOn" | "teamDoug">,
   chatId: string,
 ) {
   if (account.agentId && account.agentOn) return true;
-  if (!account.teamDoug) return false;
   const [chat] = await db
     .select({ group: schema.whatsappChats.group, memberUserId: schema.whatsappChats.memberUserId })
     .from(schema.whatsappChats)
     .where(eq(schema.whatsappChats.id, chatId));
-  return !!chat && teamDougHere(account, chat);
+  if (!chat || chat.group || !chat.memberUserId) return false;
+  if (teamDougHere(account, chat)) return true;
+  if (await hasAccountShares(db, account.id)) {
+    return (await resolveSharedMemberOrg(db, account, chat.memberUserId)) !== null;
+  }
+  return false;
 }
 /**
  * The agent waits the number's own time after a message before it reads the conversation (`agent_wait_seconds`):
@@ -663,10 +673,39 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         ).catch(() => 0);
       }
       const fresh = Date.now() - event.message.at.getTime() < WHATSAPP_AGENT_FRESH_MS;
+      if (event.message.fromMe) {
+        // Written on the phone itself (what the app or the agent sends is stored before its event arrives, or
+        // put right after): a person took the conversation, so the agent stays quiet there for a while.
+        await db
+          .update(schema.whatsappChats)
+          .set({ personAt: event.message.at, needsPerson: false, agentNote: "", suggestion: null })
+          .where(eq(schema.whatsappChats.id, stored.chatId));
+        return { chatId: stored.chatId };
+      }
+      // A person's code from the app says this WhatsApp is theirs (`whatsapp/link-me.ts`): linked and answered, it
+      // goes to nobody else.
+      if (
+        !event.message.group &&
+        fresh &&
+        event.message.text &&
+        (await claimWhatsAppLinkCode(deps, account, stored.chatId, event.message.text))
+      ) {
+        return { chatId: stored.chatId };
+      }
+      // On a shared Doug number (`doug-0172`), `/ws` switches the active workspace in 1:1 DM or binds a group.
+      if (
+        fresh &&
+        event.message.text &&
+        (await handleSharedWorkspaceCommand(deps, account, stored.chatId, event.message.sender, event.message.text))
+      ) {
+        return { chatId: stored.chatId };
+      }
       let answers = !event.message.group;
-      // A group with its own settings decides by them (docs/adr/doug-0161-whatsapp-group-autopilot.md); one without
-      // keeps doug-0007's way below, untouched.
-      const groupConfig = event.message.group ? await groupConfigOf(db, stored.chatId) : null;
+      // A group with its own settings decides by them (docs/adr/doug-0161-whatsapp-group-autopilot.md); on a shared
+      // number, a group bound to another workspace runs under that workspace (`doug-0172`).
+      const groupOrgId = event.message.group ? await resolveSharedGroupOrg(db, account, stored.chatId) : account.orgId;
+      const rawGroupConfig = event.message.group ? await groupConfigOf(db, stored.chatId) : null;
+      const groupConfig = rawGroupConfig && rawGroupConfig.orgId === groupOrgId ? rawGroupConfig : null;
       let groupJob: { kind: string; payload: Record<string, unknown> } | null = null;
       if (groupConfig) {
         answers = false;
@@ -688,7 +727,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         }
         if (live && groupTriggered(groupConfig.triggerMode, { called, sessionOpen: open })) {
           // Who wrote is checked by code, never by the name their phone gives (`resolveGroupSenderMember`).
-          const member = await resolveGroupSenderMember(db, account.orgId, { jid: event.message.sender });
+          const member = await resolveGroupSenderMember(db, groupOrgId, { jid: event.message.sender }, account.id);
           if (groupSenderAllowed(groupConfig, { member, jid: event.message.sender })) {
             answers = true;
             groupJob =
@@ -717,25 +756,6 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
             .where(eq(schema.whatsappChats.id, stored.chatId));
         }
         answers = open || called;
-      }
-      if (event.message.fromMe) {
-        // Written on the phone itself (what the app or the agent sends is stored before its event arrives, or
-        // put right after): a person took the conversation, so the agent stays quiet there for a while.
-        await db
-          .update(schema.whatsappChats)
-          .set({ personAt: event.message.at, needsPerson: false, agentNote: "", suggestion: null })
-          .where(eq(schema.whatsappChats.id, stored.chatId));
-        return { chatId: stored.chatId };
-      }
-      // A person's code from the app says this WhatsApp is theirs (`whatsapp/link-me.ts`): linked and answered, it
-      // goes to nobody else.
-      if (
-        !event.message.group &&
-        fresh &&
-        event.message.text &&
-        (await claimWhatsAppLinkCode(deps, account, stored.chatId, event.message.text))
-      ) {
-        return { chatId: stored.chatId };
       }
       // A contact nobody marked, writing for the first time: is it one of the number's people? (`ask-member.ts`)
       if (!event.message.group && fresh) await queueWhoThisIs(db, account, stored.chatId);
@@ -769,7 +789,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       const agentMay = rule === null || (rule === "welcome" && account.autoReply?.aiFallback !== false);
       if (stored.messageId && groupJob) {
         await enqueue(db, {
-          orgId: account.orgId,
+          orgId: groupOrgId,
           kind: groupJob.kind,
           payload: { chatId: stored.chatId, messageId: stored.messageId, ...groupJob.payload },
           dedupeKey: `${groupJob.kind}:${stored.messageId}`,
@@ -788,8 +808,18 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         agentMay &&
         (await someoneAnswers(db, account, stored.chatId))
       ) {
+        let jobOrgId = account.orgId;
+        if (!event.message.group) {
+          const [chatRow] = await db
+            .select({ memberUserId: schema.whatsappChats.memberUserId })
+            .from(schema.whatsappChats)
+            .where(eq(schema.whatsappChats.id, stored.chatId));
+          if (chatRow?.memberUserId) {
+            jobOrgId = (await resolveSharedMemberOrg(db, account, chatRow.memberUserId)) ?? account.orgId;
+          }
+        }
         await enqueue(db, {
-          orgId: account.orgId,
+          orgId: jobOrgId,
           kind: WHATSAPP_AGENT_JOB,
           payload: { chatId: stored.chatId, messageId: stored.messageId },
           dedupeKey: `whatsapp.agent:${stored.messageId}`,

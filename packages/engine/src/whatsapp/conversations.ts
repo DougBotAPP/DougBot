@@ -25,6 +25,7 @@ import {
   gatewayOrNull,
   inSendTurn,
   publishWhatsAppChanged,
+  requireWhatsAppAccountForOrg,
   requireWhatsAppUse,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
@@ -45,6 +46,7 @@ import {
   WHATSAPP_SEND_FILE_MAX_BYTES,
 } from "./media";
 import { buildPixPayload, formatPixWhatsAppMessage } from "./pix";
+import { resolveSharedGroupOrg } from "./shared";
 import { sendVoiceNote } from "./voice-notes";
 
 export const WHATSAPP_PAGE = 50;
@@ -98,6 +100,9 @@ export interface WhatsAppChatView {
   needsPerson: boolean;
   /** Reply prepared by an agent inside the conversation for a person to review and click to send. */
   suggestion: schema.WhatsAppChatSuggestion | null;
+  /** For a group on a shared Doug number: which workspace currently owns this group (`doug-0172`). */
+  workspaceOrgId?: string | null;
+  workspaceName?: string | null;
 }
 
 export interface WhatsAppPixView {
@@ -181,6 +186,7 @@ const chatView = (
   account: AgentOf,
   now = new Date(),
   lastStatus: MessageRow["status"] | null = null,
+  workspace?: { orgId: string; name: string } | null,
 ): WhatsAppChatView => {
   const agent = whatsappAgentState(account, row, now);
   return {
@@ -210,6 +216,7 @@ const chatView = (
     awaitingReply: !row.lastFromMe && row.lastAt !== null,
     needsPerson: row.needsPerson,
     suggestion: row.suggestion ?? null,
+    ...(workspace ? { workspaceOrgId: workspace.orgId, workspaceName: workspace.name } : {}),
   };
 };
 
@@ -248,8 +255,7 @@ export async function whatsappChatPhoto(
   accountId: string,
   chatId: string,
 ) {
-  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const chat = await chatOf(deps, accountId, chatId);
+  const { account, chat } = await requireReadableChat(deps, userId, orgId, accountId, chatId);
   const http = deps.fetch ?? fetch;
   const ask = async () => {
     if (account.status !== "connected") return null;
@@ -356,9 +362,21 @@ export async function listWhatsAppChats(
   accountId: string,
   page: { before?: string; limit?: number; q?: string; filter?: WhatsAppChatFilter } = {},
 ) {
-  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const { account, shared } = await requireWhatsAppAccountForOrg(deps.db, userId, orgId, accountId);
   const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
   const chats = schema.whatsappChats;
+  const routes = schema.whatsappSharedGroupRoutes;
+  // On a shared Doug number, an adopted workspace ONLY sees the caller's own linked 1:1 DM and groups explicitly
+  // bound to `orgId` — never the owning workspace's client chats or unshared groups (`doug-0172`).
+  const sharedScope = shared
+    ? or(
+        and(eq(chats.group, false), eq(chats.memberUserId, userId)),
+        and(
+          eq(chats.group, true),
+          sql`exists (select 1 from ${routes} where ${routes.chatId} = ${chats.id} and ${routes.orgId} = ${orgId})`,
+        ),
+      )
+    : undefined;
   const rows = await deps.db
     .select()
     .from(chats)
@@ -366,6 +384,7 @@ export async function listWhatsAppChats(
       and(
         eq(chats.accountId, accountId),
         sql`${chats.lastAt} is not null`,
+        sharedScope,
         page.before ? lt(chats.lastAt, new Date(page.before)) : undefined,
         filtered(page.filter),
         searched(page.q),
@@ -374,13 +393,28 @@ export async function listWhatsAppChats(
     .orderBy(desc(chats.lastAt), desc(chats.id))
     .limit(limit + 1);
   const shown = rows.slice(0, limit);
-  const statuses = await lastStatuses(
-    deps,
-    shown.filter((row) => row.lastFromMe).map((row) => row.id),
-  );
+  const groupIds = shown.filter((row) => row.group).map((row) => row.id);
+  const [statuses, groupRoutes] = await Promise.all([
+    lastStatuses(
+      deps,
+      shown.filter((row) => row.lastFromMe).map((row) => row.id),
+    ),
+    groupIds.length > 0
+      ? deps.db
+          .select({
+            chatId: routes.chatId,
+            orgId: routes.orgId,
+            name: schema.organizations.name,
+          })
+          .from(routes)
+          .innerJoin(schema.organizations, eq(schema.organizations.id, routes.orgId))
+          .where(inArray(routes.chatId, groupIds))
+      : Promise.resolve([]),
+  ]);
+  const routeByChat = new Map(groupRoutes.map((r) => [r.chatId, { orgId: r.orgId, name: r.name }]));
   const now = new Date();
   return {
-    chats: shown.map((row) => chatView(row, account, now, statuses.get(row.id) ?? null)),
+    chats: shown.map((row) => chatView(row, account, now, statuses.get(row.id) ?? null, routeByChat.get(row.id))),
     next: rows.length > limit ? (shown.at(-1)?.lastAt?.toISOString() ?? null) : null,
   };
 }
@@ -408,6 +442,24 @@ async function chatOf(deps: WhatsAppDeps, accountId: string, chatId: string) {
   return chat;
 }
 
+async function requireReadableChat(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+) {
+  const { account, shared } = await requireWhatsAppAccountForOrg(deps.db, userId, orgId, accountId);
+  const chat = await chatOf(deps, accountId, chatId);
+  if (shared) {
+    const allowed = chat.group
+      ? (await resolveSharedGroupOrg(deps.db, account, chat.id)) === orgId
+      : chat.memberUserId === userId;
+    if (!allowed) throw new NotFoundError("Conversation not found");
+  }
+  return { account, chat, shared };
+}
+
 /** A conversation's messages, the latest first. `before`: the `at` of the page before's last one. */
 export async function listWhatsAppMessages(
   deps: WhatsAppDeps,
@@ -417,8 +469,7 @@ export async function listWhatsAppMessages(
   chatId: string,
   page: { before?: string; limit?: number } = {},
 ) {
-  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
-  const chat = await chatOf(deps, accountId, chatId);
+  const { account, chat } = await requireReadableChat(deps, userId, orgId, accountId, chatId);
   const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
   const messages = schema.whatsappMessages;
   const rows = await deps.db

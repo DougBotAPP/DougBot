@@ -1,7 +1,9 @@
 import {
   useAllAgents,
   useSetWhatsAppGroupConfig,
+  useSetWhatsAppGroupWorkspace,
   useWhatsAppGroupConfig,
+  useWhatsAppShares,
   type WhatsAppGroupAutopilotMode,
   type WhatsAppGroupConfig,
   type WhatsAppGroupSenderPolicy,
@@ -63,8 +65,11 @@ function GroupAutopilotDialog({
   const { org } = useOrg();
   const agents = useAllAgents(org.id);
   const set = useSetWhatsAppGroupConfig(org.id);
+  const shares = useWhatsAppShares(org.id, config.accountId, config.canEdit);
+  const setWorkspace = useSetWhatsAppGroupWorkspace(org.id, config.accountId, config.chatId);
   const toast = useToast();
   const say = useWhatsAppError();
+  const sharedOrgs = shares.data?.sharedWith ?? [];
   const [mode, setMode] = useState(config.autopilotMode);
   const [trigger, setTrigger] = useState(config.triggerMode);
   const [policy, setPolicy] = useState(config.senderPolicy);
@@ -114,6 +119,34 @@ function GroupAutopilotDialog({
       <DialogBody>
         <FormStack>
           {!edit && <p className="wa-group__note">{w.readOnly}</p>}
+          {edit && sharedOrgs.length > 0 && (
+            <Field
+              label="Workspace deste grupo"
+              hint={{
+                name: "Workspace deste grupo",
+                text: "Este número é compartilhado entre workspaces. Escolha qual workspace atende este grupo (ou use /ws dentro do grupo).",
+              }}
+            >
+              <Select
+                value={org.id}
+                disabled={setWorkspace.isPending}
+                onValueChange={(nextOrgId) => {
+                  if (nextOrgId === org.id) return;
+                  setWorkspace.mutate(nextOrgId, {
+                    onSuccess: (res) => {
+                      toast.show(`Grupo conectado ao workspace ${res.orgName}`);
+                      onClose();
+                    },
+                    onError: (e) => toast.show(say(e), "error"),
+                  });
+                }}
+                options={[
+                  { value: org.id, label: org.name },
+                  ...sharedOrgs.map((s) => ({ value: s.orgId, label: s.name })),
+                ]}
+              />
+            </Field>
+          )}
           <Field label={w.mode} hint={{ name: w.mode, text: w.modeHint }}>
             <Select
               value={mode}

@@ -137,8 +137,9 @@ export async function runGroupAutopilot(
   if (!found) return "gone";
   const { chat, account, config } = found;
   if (!speaks(deps, account, chat, config, now)) return "not_on";
+  const targetOrgId = config.orgId;
   const agentId = groupAnswerer(config, account);
-  const agent = agentId ? await getAgent(deps.db, account.orgId, agentId) : null;
+  const agent = agentId ? await getAgent(deps.db, targetOrgId, agentId) : null;
   if (!agent || agent.archivedAt) return "no_agent";
 
   const messages = schema.whatsappMessages;
@@ -149,15 +150,15 @@ export async function runGroupAutopilot(
   if (!trigger || trigger.fromMe) return "stale";
   if (config.relayedUntil && trigger.at <= config.relayedUntil) return "stale";
 
-  if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
+  if (await checkGuardrailPause(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false })) {
     return "guardrail_paused";
   }
-  const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now });
+  const cap = await checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now });
   if (cap.blocked) return "usage_cap";
   if (await atGroupCeiling(deps, chat.id, account.id, now)) return "limit";
 
   // Who asked, checked by code: a member only through an address a member linked to themselves.
-  const requesterMember = await resolveGroupSenderMember(deps.db, account.orgId, { jid: trigger.senderJid });
+  const requesterMember = await resolveGroupSenderMember(deps.db, targetOrgId, { jid: trigger.senderJid }, account.id);
   if (config.senderPolicy === "team_only" && !requesterMember) return "stale";
   if (!groupSenderAllowed(config, { member: requesterMember, jid: trigger.senderJid })) return "stale";
   if (config.senderPolicy === "team_only" && !deps.relay) return "no_relay";
@@ -207,7 +208,10 @@ export async function runGroupAutopilot(
     if (row.kind === "reaction" || row.kind === "poll_vote") continue;
     if (!row.fromMe) {
       if (!members.has(row.senderJid)) {
-        members.set(row.senderJid, await resolveGroupSenderMember(deps.db, account.orgId, { jid: row.senderJid }));
+        members.set(
+          row.senderJid,
+          await resolveGroupSenderMember(deps.db, targetOrgId, { jid: row.senderJid }, account.id),
+        );
       }
       const member = members.get(row.senderJid) ?? null;
       if (!groupSenderAllowed(config, { member, jid: row.senderJid })) continue;
@@ -265,7 +269,7 @@ export async function runGroupAutopilot(
   }
 
   if (!mixed && requesterMember && deps.relay) {
-    await placeInGroupChannel(deps.db, account.orgId, channelId, { userId: requesterMember });
+    await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
     // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
     // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
     const attachments: string[] = [];
@@ -273,21 +277,25 @@ export async function runGroupAutopilot(
       if (attachments.length >= GROUP_FILES_MAX) break;
       if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
       if (config.relayedUntil && row.at <= config.relayedUntil) continue;
-      const kept = await keepWhatsAppFile(deps, account, row, { userId: requesterMember, channelId });
+      const kept = await keepWhatsAppFile(deps, account, row, {
+        userId: requesterMember,
+        channelId,
+        orgId: targetOrgId,
+      });
       if (kept && !attachments.includes(kept)) attachments.push(kept);
     }
     const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
     // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
     await (attachments.length > 0
       ? deps
-          .relay(requesterMember, account.orgId, channelId, { ...input, attachments })
-          .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, account.orgId, channelId, input))
-      : deps.relay(requesterMember, account.orgId, channelId, input));
+          .relay(requesterMember, targetOrgId, channelId, { ...input, attachments })
+          .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, targetOrgId, channelId, input))
+      : deps.relay(requesterMember, targetOrgId, channelId, input));
   } else {
     const { message, runs, steered } = await insertMessageWithRuns(
       deps.db,
       {
-        orgId: account.orgId,
+        orgId: targetOrgId,
         channelId,
         threadId: null,
         author: { type: "app", appId: config.id },
@@ -434,7 +442,9 @@ export async function mirrorGroupAgentReply(
     .filter(Boolean)
     .join("\n\n");
   const screened = words
-    ? await screenGroupOutbound(deps.db, account, chat.id, words, { agentId: message.authorAgentId })
+    ? await screenGroupOutbound(deps.db, { ...account, orgId: config.orgId }, chat.id, words, {
+        agentId: message.authorAgentId,
+      })
     : { text: "" };
   if (screened.text === null) {
     await deps.db
@@ -465,7 +475,7 @@ export async function mirrorGroupAgentReply(
       deps,
       account,
       chat,
-      { artifactId: files[0] as string, actor, caption },
+      { artifactId: files[0] as string, actor, caption, orgId: config.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;
@@ -512,7 +522,7 @@ export async function mirrorGroupAgentReply(
       deps,
       account,
       chat,
-      { artifactId, actor },
+      { artifactId, actor, orgId: config.orgId },
       { agentId: message.authorAgentId },
     ).catch(() => null);
     if (out) sent++;

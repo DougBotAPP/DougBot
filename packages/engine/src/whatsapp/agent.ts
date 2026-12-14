@@ -79,6 +79,7 @@ import {
   WHATSAPP_AGENT_JOB,
   WHATSAPP_GROUP_SESSION_MINUTES,
 } from "./inbound";
+import { hasAccountShares, resolveSharedMemberOrg } from "./shared";
 import { hearWhatsAppAudio } from "./transcribe";
 import { sendVoiceNote, speaksNow } from "./voice-notes";
 
@@ -1134,7 +1135,10 @@ export async function answerWhatsAppChat(
     }
     const latest = await latestMessage(deps, input.chatId);
     if (!latest || latest.id !== input.messageId || latest.fromMe) return "stale" as const;
-    if (whatsappAgentState(found.account, found.chat, now()).state !== "on") return "not_on" as const;
+    const sharedMember =
+      !found.chat.group && !!found.chat.memberUserId && (await hasAccountShares(deps.db, found.account.id));
+    const effectiveAccount = sharedMember ? { ...found.account, teamDoug: true } : found.account;
+    if (whatsappAgentState(effectiveAccount, found.chat, now()).state !== "on") return "not_on" as const;
     // A group answers only while the conversation it was called into goes on.
     if (found.chat.group && !(found.chat.agentSessionUntil && found.chat.agentSessionUntil > now())) {
       return "not_on" as const;
@@ -1145,21 +1149,26 @@ export async function answerWhatsAppChat(
   if (typeof found === "string") return found;
   const { account, config } = found;
   // Someone who left the workspace, or whose account is blocked, is no member here any more: the number's own rule
-  // answers them, never a conversation in the app (docs/adr/doug-0043-doug-on-whatsapp.md).
-  const chat =
-    found.chat.memberUserId && !(await getMembership(deps.db, found.chat.memberUserId, account.orgId))
-      ? { ...found.chat, memberUserId: null }
-      : found.chat;
+  // answers them, never a conversation in the app (docs/adr/doug-0043-doug-on-whatsapp.md). On a shared number
+  // (docs/adr/doug-0172-shared-doug-whatsapp.md), resolve the member's active workspace among the allowed ones.
+  const memberTargetOrgId =
+    !found.chat.group && found.chat.memberUserId
+      ? await resolveSharedMemberOrg(deps.db, account, found.chat.memberUserId)
+      : null;
+  const chat = found.chat.memberUserId && !memberTargetOrgId ? { ...found.chat, memberUserId: null } : found.chat;
+  const targetOrgId = config ? config.orgId : (memberTargetOrgId ?? account.orgId);
   const gateway = gatewayOrNull(deps, account);
-  // A member on a number with the Doug on for the team talks with the Doug (docs/adr/doug-0043-doug-on-whatsapp.md);
+  // A member on a number with the Doug on for the team (or on a shared workspace) talks with that workspace's Doug;
   // anyone else with the number's agent.
   const answererId = config
     ? groupAnswerer(config, account)
-    : teamDougHere(account, chat)
-      ? await rightHandId(deps.db, account.orgId)
-      : account.agentId;
+    : targetOrgId !== account.orgId
+      ? await rightHandId(deps.db, targetOrgId)
+      : teamDougHere(account, chat)
+        ? await rightHandId(deps.db, account.orgId)
+        : account.agentId;
   if (!gateway || !answererId) return "not_on";
-  const agent = await getAgent(deps.db, account.orgId, answererId);
+  const agent = await getAgent(deps.db, targetOrgId, answererId);
   if (!agent || agent.archivedAt) return "no_agent";
 
   const messages = schema.whatsappMessages;
@@ -1177,12 +1186,12 @@ export async function answerWhatsAppChat(
       .orderBy(desc(messages.at))
       .limit(Math.min(Math.max(chat.unread, 1), 50));
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
-    return (await relayToMember(deps, account, chat, deps.relay, agent.id)) ? "relayed" : "stale";
+    return (await relayToMember(deps, account, chat, deps.relay, agent.id, targetOrgId)) ? "relayed" : "stale";
   }
-  const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now: now() });
+  const cap = await checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now: now() });
   if (cap.blocked) return "usage_cap";
   // Nobody waits on the number's answer in the app: the workspace's kill switch for autonomous work holds it too.
-  if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
+  if (await checkGuardrailPause(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false })) {
     return "guardrail_paused";
   }
   const suggestMode = config
