@@ -684,6 +684,21 @@
     "online": "Çevrimiçi"
   },
   "prefs": {
+    "pointer": {
+      "title": "Ekranda işaretle",
+      "hint": "İşaretlemek için sağ {{key}} tuşunu da basılı tutabilirsiniz. {{quick}} hızlı soruyu açar.",
+      "hintLinux": "Başka bir uygulamada bir öğe veya alan seçmek için kısayolu kullanın.",
+      "edit": "Kısayolu değiştir: {{keys}}",
+      "test": "Dene",
+      "dialog": "Ekranda işaretleme kısayolu",
+      "record": "Yeni kısayola basın",
+      "help": "{{example}} gibi bir tuş birleşimi veya F8 gibi bir işlev tuşu kullanın.",
+      "verify": "Burada denemek için yukarıdaki kısayola basın.",
+      "success": "Kısayol çalışıyor!",
+      "unavailable": "Kısayol kullanılamıyor. Başka bir tuş birleşimi deneyin.",
+      "restore": "Varsayılana dön",
+      "space": "Boşluk"
+    },
     "nav": {
       "label": "Bölümler",
       "general": "Genel",

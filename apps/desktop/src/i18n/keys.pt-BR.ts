@@ -739,6 +739,21 @@ export const desktopPtBR = {
     online: "Online",
   },
   prefs: {
+    pointer: {
+      title: "Apontar na tela",
+      hint: "Você também pode segurar a tecla {{key}} direita para apontar. {{quick}} abre a pergunta rápida.",
+      hintLinux: "Use o atalho para selecionar um item ou uma área em outro aplicativo.",
+      edit: "Alterar atalho: {{keys}}",
+      test: "Testar",
+      dialog: "Atalho para apontar na tela",
+      record: "Pressione o novo atalho",
+      help: "Use uma combinação como {{example}} ou uma tecla de função como F8.",
+      verify: "Pressione o atalho acima para testar aqui.",
+      success: "Atalho funcionando!",
+      unavailable: "Atalho indisponível. Tente outra combinação.",
+      restore: "Restaurar padrão",
+      space: "Espaço",
+    },
     nav: {
       label: "Seções",
       general: "Geral",

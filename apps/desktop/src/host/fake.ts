@@ -24,6 +24,7 @@
  */
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import { CLOUD_SERVER, isLoopback, readInstance, type ServerCheck } from "@dougbot/client/lib/server";
+import { pointShortcutFromKey, SHORTCUT_POINT, validPointShortcut } from "../../electron/shared/pointer-shortcut";
 import type { Candidate } from "../control/first-run";
 import {
   type LocalPhase,
@@ -286,7 +287,8 @@ export function createFakeHost(
       screen?: { app: string; label?: string; text?: string } | null;
     }>
   >();
-  let fakePointerShortcuts = true;
+  let fakePointerShortcuts = { on: true, accelerator: SHORTCUT_POINT, registered: true };
+  let preview: string | null = null;
   const thisMacListeners = new Set<(id: number, request: ThisMacRequest) => void>();
   const thisMacReplies = new Map<number, (reply: { ok: boolean; data: unknown }) => void>();
   let thisMacAsked = 0;
@@ -1027,10 +1029,25 @@ export function createFakeHost(
       host.window = "pointer";
       for (const l of devListeners) l();
     },
-    setPointerShortcuts: async (on) => {
-      fakePointerShortcuts = on;
+    setPointerShortcuts: async (on, accelerator = fakePointerShortcuts.accelerator) => {
+      fakePointerShortcuts = { on, accelerator, registered: on };
+      return fakePointerShortcuts;
     },
     pointerShortcuts: async () => fakePointerShortcuts,
+    previewPointerShortcut: async (accelerator) => {
+      preview = accelerator;
+      return !accelerator || validPointShortcut(accelerator);
+    },
+    onPointerShortcut: (cb) => {
+      const onKey = (event: KeyboardEvent) => {
+        if (preview && !event.repeat && pointShortcutFromKey(event) === preview) {
+          event.preventDefault();
+          cb(preview);
+        }
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    },
     onPointerOpen: () => () => {},
     onDev: (cb) => {
       devListeners.add(cb);

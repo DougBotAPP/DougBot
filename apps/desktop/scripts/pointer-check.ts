@@ -207,4 +207,61 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
     writeFileSync(join(output, "stop"), "");
     if (recorder) await Promise.race([recorder.finished, sleep(16000)]);
   }
+
+  if (!recorder) return;
+  await evaluate(popover, `window.__dougbotElectron.invoke('show_window', {name: 'prefs'})`);
+  const prefs = await until(() => find("prefs"));
+  if (!prefs) throw new Error("No Preferences window");
+  const settings = `window.__dougbotElectron.invoke('pointer_shortcuts_get')`;
+  if (typeof (await evaluate(prefs, settings)) === "boolean") return;
+  const expectPrefs = async (condition: string, message: string) => {
+    if (!(await until(async () => (await evaluate(prefs, condition)) === true))) throw new Error(message);
+  };
+  const pressShortcut = async (overEditor = false) => {
+    const command =
+      process.platform === "darwin"
+        ? [
+            "osascript",
+            ...(overEditor ? ["-e", 'tell application "TextEdit" to activate', "-e", "delay 0.5"] : []),
+            "-e",
+            'tell application "System Events" to keystroke "r" using option down',
+          ]
+        : [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            [
+              "$ErrorActionPreference = 'Stop'",
+              "Add-Type -AssemblyName System.Windows.Forms",
+              ...(overEditor
+                ? [
+                    "$editor = Get-Process notepad | Where-Object MainWindowHandle | Select-Object -First 1",
+                    "if (!(New-Object -ComObject WScript.Shell).AppActivate([int]$editor.Id)) { throw 'No Notepad' }",
+                    "Start-Sleep -Milliseconds 500",
+                  ]
+                : []),
+              "[System.Windows.Forms.SendKeys]::SendWait('%r')",
+            ].join("; "),
+          ];
+    const input = Bun.spawn(command, { stderr: "inherit" });
+    if ((await input.exited) !== 0) throw new Error("Could not press Option/Alt + R");
+  };
+  const edit = `document.querySelector('.dk-shortcut-actions button:enabled')`;
+  const field = `document.querySelector('.dk-shortcut-recorder')`;
+  await expectPrefs(`document.hasFocus() && !!${edit}`, "Shortcut editor unavailable");
+  await evaluate(prefs, `${edit}.click()`);
+  await expectPrefs(`document.activeElement === ${field} && ${field}?.dataset.phase === 'ready'`, "No recorder focus");
+  await pressShortcut();
+  await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
+  await pressShortcut();
+  await expectPrefs(`${field}?.dataset.phase === 'tested'`, "No registered shortcut callback in Preferences");
+  await evaluate(prefs, `document.querySelector('[role=dialog] .ac-btn--primary').click()`);
+  await expectPrefs(
+    `!${field} && ${settings}.then(value => value.accelerator === 'Alt+R' && value.registered)`,
+    "Shortcut not saved",
+  );
+  await pressShortcut(true);
+  if (!(await until(() => visible(".pt-targeting")))) throw new Error("Saved shortcut did not reopen Pointer");
+  console.log("ok: recorded, tested and saved Option/Alt + R, then opened Pointer over the editor");
+  await evaluate(overlay, `window.__dougbotElectron.invoke('pointer_hide')`);
 }

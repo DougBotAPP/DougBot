@@ -689,6 +689,21 @@
     "online": "En línea"
   },
   "prefs": {
+    "pointer": {
+      "title": "Señalar en pantalla",
+      "hint": "También puedes mantener pulsada la tecla {{key}} derecha para señalar. {{quick}} abre la consulta rápida.",
+      "hintLinux": "Usa el atajo para seleccionar un elemento o un área en otra aplicación.",
+      "edit": "Cambiar atajo: {{keys}}",
+      "test": "Probar",
+      "dialog": "Atajo para señalar en pantalla",
+      "record": "Pulsa el nuevo atajo",
+      "help": "Usa una combinación como {{example}} o una tecla de función como F8.",
+      "verify": "Pulsa el atajo de arriba para probarlo aquí.",
+      "success": "¡El atajo funciona!",
+      "unavailable": "Atajo no disponible. Prueba otra combinación.",
+      "restore": "Restaurar original",
+      "space": "Espacio"
+    },
     "nav": {
       "label": "Secciones",
       "general": "General",

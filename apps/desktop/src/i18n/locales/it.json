@@ -689,6 +689,21 @@
     "online": "Connessi"
   },
   "prefs": {
+    "pointer": {
+      "title": "Indica sullo schermo",
+      "hint": "Per indicare puoi anche tenere premuto il tasto {{key}} destro. {{quick}} apre la domanda rapida.",
+      "hintLinux": "Usa la scorciatoia per selezionare un elemento o un’area in un’altra app.",
+      "edit": "Modifica scorciatoia: {{keys}}",
+      "test": "Prova",
+      "dialog": "Scorciatoia per indicare sullo schermo",
+      "record": "Premi i tasti della nuova scorciatoia",
+      "help": "Usa una combinazione come {{example}} o un tasto funzione come F8.",
+      "verify": "Premi i tasti mostrati sopra per provare la scorciatoia qui.",
+      "success": "La scorciatoia funziona!",
+      "unavailable": "Scorciatoia non disponibile. Prova un’altra combinazione.",
+      "restore": "Ripristina",
+      "space": "Spazio"
+    },
     "nav": {
       "label": "Sezioni",
       "general": "Generali",

@@ -679,6 +679,21 @@
     "online": "Terhubung"
   },
   "prefs": {
+    "pointer": {
+      "title": "Tunjuk di layar",
+      "hint": "Anda juga dapat menahan tombol {{key}} kanan untuk menunjuk. {{quick}} membuka pertanyaan cepat.",
+      "hintLinux": "Gunakan pintasan untuk memilih item atau area di aplikasi lain.",
+      "edit": "Ubah pintasan: {{keys}}",
+      "test": "Uji",
+      "dialog": "Pintasan untuk menunjuk di layar",
+      "record": "Tekan pintasan baru",
+      "help": "Gunakan kombinasi seperti {{example}} atau tombol fungsi seperti F8.",
+      "verify": "Tekan pintasan di atas untuk mengujinya di sini.",
+      "success": "Pintasan berfungsi!",
+      "unavailable": "Pintasan tidak tersedia. Coba kombinasi lain.",
+      "restore": "Pulihkan default",
+      "space": "Spasi"
+    },
     "nav": {
       "label": "Bagian",
       "general": "Umum",

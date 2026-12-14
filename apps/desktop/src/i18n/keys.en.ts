@@ -778,6 +778,21 @@ export const desktopEn = {
     online: "Online",
   },
   prefs: {
+    pointer: {
+      title: "Point at the screen",
+      hint: "You can also hold the right {{key}} key to point. {{quick}} opens quick ask.",
+      hintLinux: "Use the shortcut to select an item or area in another app.",
+      edit: "Change shortcut: {{keys}}",
+      test: "Test",
+      dialog: "Shortcut for pointing",
+      record: "Press the new shortcut",
+      help: "Use a combination like {{example}} or a function key like F8.",
+      verify: "Press the shortcut above to test it here.",
+      success: "Shortcut works!",
+      unavailable: "Shortcut unavailable. Try another combination.",
+      restore: "Restore default",
+      space: "Space",
+    },
     nav: {
       label: "Sections",
       general: "General",
