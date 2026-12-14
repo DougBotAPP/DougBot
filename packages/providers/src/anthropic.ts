@@ -99,7 +99,7 @@ export function createAnthropicProvider(
 
   return {
     id,
-    async stream(input, { apiKey, workspaceId, endpoint, onDelta, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, workspaceId, endpoint, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       // A key that names its own address (a workspace endpoint, or DougBot's wallet relay serving a house key,
       // docs/adr/doug-0135-doug-wallet.md §8.5) is sent there instead of the provider's.
@@ -223,6 +223,9 @@ export function createAnthropicProvider(
             partial.outputTokens = event.usage.output_tokens;
           } else if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
             partial.outputChars += event.delta.partial_json.length;
+          } else if (event.type === "content_block_delta" && event.delta.type === "thinking_delta") {
+            partial.outputChars += event.delta.thinking.length;
+            onReasoning?.(event.delta.thinking);
           }
         });
         stream.on("text", (delta) => {

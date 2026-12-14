@@ -110,7 +110,7 @@ export function createGeminiProvider(
   const http = options.fetch ?? fetch;
   return {
     id: "gemini",
-    async stream(input, { apiKey, onDelta, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -137,7 +137,7 @@ export function createGeminiProvider(
           res = await http("https://generativelanguage.googleapis.com/v1beta/interactions", {
             method: "POST",
             headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-            body: JSON.stringify(toBody(request)),
+            body: JSON.stringify(toBody(request, Boolean(onReasoning))),
             signal: request.signal,
           });
         } catch {
@@ -191,6 +191,8 @@ export function createGeminiProvider(
             } else if (d.type === "thought_summary" && d.content) {
               built.step.summary = [...((built.step.summary as unknown[] | undefined) ?? []), d.content];
               out(JSON.stringify(d.content));
+              const piece = thoughtSummaryText(d.content);
+              if (piece) onReasoning?.(piece);
             }
           } else if (event.event_type === "step.stop" && event.usage) {
             usage = event.usage;
@@ -245,7 +247,7 @@ export function createGeminiProvider(
   };
 }
 
-function toBody(request: ModelRequest) {
+function toBody(request: ModelRequest, includeThoughtSummaries = false) {
   const least = MODEL_CATALOG[request.model]?.leastThinking === "minimal" ? "minimal" : "low";
   const level = request.effort === "none" ? least : request.effort;
   const system = systemText(request.system);
@@ -266,7 +268,7 @@ function toBody(request: ModelRequest) {
       : {}),
     generation_config: {
       max_output_tokens: Math.min(request.maxTokens, MAX_OUTPUT_TOKENS),
-      thinking_summaries: "none",
+      thinking_summaries: includeThoughtSummaries ? "auto" : "none",
       ...(level ? { thinking_level: level } : {}),
     },
     ...(request.outputSchema
@@ -328,6 +330,15 @@ const stepText = (content: unknown) =>
   Array.isArray(content)
     ? content.map((c) => (c && typeof c === "object" && c.type === "text" ? String(c.text ?? "") : "")).join("")
     : "";
+
+/** Extracts plain text from a Gemini `thought_summary` delta payload. */
+function thoughtSummaryText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return stepText(content);
+  if (content && typeof content === "object" && "text" in content && typeof content.text === "string")
+    return content.text;
+  return "";
+}
 
 function blockOf({ step, text, args }: Built): ContentBlock {
   if (step.type === "model_output") return { type: "text", text };

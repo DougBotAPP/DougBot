@@ -18,13 +18,14 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
-import { barStep } from "@dougbot/client/lib/work";
+import { barStep, liveCalmSummary } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   Pressable,
   Text as RNText,
+  ScrollView,
   type StyleProp,
   StyleSheet,
   type TextLayoutEvent,
@@ -164,30 +165,119 @@ export function WorkingLine({
   const now = useNow(asking || solo ? 1000 : 60_000);
   // The run whose steps the sheet shows: by its id, so a later run never opens with it.
   const [stepsOf, setStepsOf] = useState<string | null>(null);
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, waiting on
-  // the one it asked or on a long work, is a tiny hopping bot beside three small dots in a quiet pill: no step, no
-  // clock. A long work's task follows the dots with its #N and Parar (ADR 0121 addendum 2026-12-11).
+  // Calm chat's collapsible live reasoning + steps disclosure (docs/adr/doug-0046, addendum 2026-12-13).
+  const [calmOpen, setCalmOpen] = useState(false);
   const botId = lead?.id ?? busyAgentId ?? null;
   const task = busyWork && busyWork.agentId === botId ? busyWork : null;
-  if (org && calmChat(org) && (agents.length > 0 || busy))
+  if (org && calmChat(org) && (agents.length > 0 || busy)) {
+    const liveRun = runs.find((r) => r.agentId === botId) ?? runs[0];
+    const summary = !task && liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now) : null;
+    const livePlan = liveRun?.plan ?? [];
     return (
       <View style={inline ? styles.inline : styles.dock}>
         <Animated.View
           entering={reduced ? undefined : LINE_IN}
           exiting={reduced ? undefined : LINE_OUT}
-          style={styles.calmBubble}
-          // With a task its words and buttons are read one by one; the dots alone read as one.
-          accessible={!task}
-          accessibilityRole={task ? undefined : "text"}
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={task ? undefined : t("channel.writing")}
+          style={styles.calmWrap}
         >
-          <HoppingBot agentId={botId} />
-          <TypingDots color={c.greenText} calm />
-          {task && <CalmWorkTask work={task} />}
+          <View
+            style={styles.calmBubble}
+            accessible={!task && !summary?.hasDetails}
+            accessibilityRole={!task && !summary?.hasDetails ? "text" : undefined}
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={!task && !summary?.hasDetails ? (summary?.headline ?? t("channel.writing")) : undefined}
+          >
+            <HoppingBot agentId={botId} />
+            <TypingDots color={c.greenText} calm />
+            {task ? (
+              <CalmWorkTask work={task} />
+            ) : summary ? (
+              summary.hasDetails ? (
+                <Pressable
+                  onPress={() => {
+                    haptics.light();
+                    setCalmOpen((was) => !was);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: calmOpen }}
+                  style={({ pressed }) => [styles.calmToggle, pressed && styles.pressed]}
+                >
+                  <Text
+                    variant="caption"
+                    tone="muted"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                    style={styles.calmPhrase}
+                  >
+                    {summary.headline}
+                  </Text>
+                  <View style={calmOpen ? styles.calmChevOpen : undefined}>
+                    <Icon name="right" size={12} color={c.faint} />
+                  </View>
+                </Pressable>
+              ) : (
+                <Text
+                  variant="caption"
+                  tone="muted"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={styles.calmPhrase}
+                >
+                  {summary.headline}
+                </Text>
+              )
+            ) : null}
+          </View>
+          {calmOpen && summary?.hasDetails ? (
+            <View style={[styles.calmPanel, { borderLeftColor: c.line, backgroundColor: c.surface }]}>
+              <ScrollView style={styles.calmScroll} nestedScrollEnabled>
+                {summary.steps.map((s) => (
+                  <View key={s.key} style={styles.calmStepRow}>
+                    <Text
+                      variant="caption"
+                      style={[
+                        styles.calmStepMark,
+                        { color: s.state === "run" ? c.greenText : s.state === "fail" ? c.danger : c.faint },
+                      ]}
+                    >
+                      {s.state === "done" ? "✓" : s.state === "fail" ? "!" : s.state === "run" ? "●" : "○"}
+                    </Text>
+                    <Text variant="caption" tone={s.state === "run" ? undefined : "muted"} style={styles.calmStepText}>
+                      {s.label}
+                    </Text>
+                  </View>
+                ))}
+                {livePlan.map((item, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: ordered plan steps
+                  <View key={`p:${i}`} style={styles.calmStepRow}>
+                    <Text
+                      variant="caption"
+                      style={[styles.calmStepMark, { color: item.state === "now" ? c.greenText : c.faint }]}
+                    >
+                      {item.state === "done" ? "✓" : item.state === "now" ? "●" : "○"}
+                    </Text>
+                    <Text
+                      variant="caption"
+                      tone={item.state === "now" ? undefined : "muted"}
+                      style={styles.calmStepText}
+                    >
+                      {item.text}
+                    </Text>
+                  </View>
+                ))}
+                {summary.reasoning ? (
+                  <Text variant="caption" tone="muted" style={styles.calmReasoningText}>
+                    {summary.reasoning}
+                  </Text>
+                ) : null}
+              </ScrollView>
+            </View>
+          ) : null}
         </Animated.View>
       </View>
     );
+  }
   if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
@@ -887,15 +977,42 @@ function TypingDot({
 }
 
 const styles = StyleSheet.create({
-  // Calm chat's agent at work: a compact borderless hopping Doug head and three small dots centered cleanly together.
+  // Calm chat's agent at work: hopping Doug head, pulsing dots, live reasoning/step headline and collapsible panel.
+  calmWrap: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    gap: 6,
+  },
   calmBubble: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 20,
+    minHeight: 20,
   },
+  calmToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  calmPhrase: { flexShrink: 1, minWidth: 0 },
+  calmChevOpen: { transform: [{ rotate: "90deg" }] },
+  calmPanel: {
+    maxWidth: "100%",
+    borderLeftWidth: 2,
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  calmScroll: { maxHeight: 180 },
+  calmStepRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginBottom: 4 },
+  calmStepMark: { width: 12, textAlign: "center", fontSize: 10, lineHeight: 16 },
+  calmStepText: { flex: 1, lineHeight: 16 },
+  calmReasoningText: { lineHeight: 17, marginTop: 4 },
   calmBot: { width: 12, height: 12, alignItems: "center", justifyContent: "center" },
   dotsCalm: { height: 14, alignItems: "center", gap: 5 },
   dotCalm: { width: 6, height: 6, borderRadius: 3 },

@@ -523,7 +523,14 @@ import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, ty
 import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
-import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
+import {
+  carriesCredential,
+  cliErrorWords,
+  maskCredentials,
+  maskCredentialsExcept,
+  redactCredentials,
+  scrubSignIns,
+} from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
 import {
@@ -7064,6 +7071,10 @@ async function executeRunInner(
           return ids.map((id) => found.get(id)).filter((c): c is AnswerCard => Boolean(c));
         },
       });
+      const reasoning = createReasoningStream(deps.pubsub, where, {
+        quiet: run.background,
+        scrub: isRightHand(agent),
+      });
       // "Stop and send" (`steer: "now"`) aborts only this model call: the loop goes on and reads the
       // message at once. Computer brains run tools inside their turn, so they read it at the next step.
       const turnAbort = plan.kind === "model" ? registerTurnAbort(run.id, (id) => readIds.has(id)) : null;
@@ -7603,7 +7614,9 @@ async function executeRunInner(
               if (!stepTold.delete(call.id)) ownStep(call);
               // The text it streams next is another model call's: never one reply with what it wrote before.
               deltas.toolEnded();
+              reasoning.breakTurn();
             },
+            onReasoning: (text) => reasoning.push(text),
             // Its plan (Claude Code's TodoWrite, Codex's plan): kept on the run and told to the conversation, so the
             // agent's pane shows the steps still to come and the working line how far it is ("3 de 4").
             onPlan: (items) => {
@@ -7658,7 +7671,10 @@ async function executeRunInner(
           },
           // Before anything reads the inbox again (the next step, a failure's redispatch): what the turn
           // was handed and never confirmed reading goes back there.
-        ).finally(() => live.endTurn());
+        ).finally(() => {
+          reasoning.end();
+          live.endTurn();
+        });
         const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ownExecutedNow();
         // Its line on the way (`say_now`) is talk: never counted as progress (a nudged run must do the work).
         const worked = result.toolCalls.filter((c) => !isSayNow(c.name)).length;
@@ -9619,6 +9635,8 @@ async function thinkOnce(
     onStalled?(stall: Extract<BrainEvent, { type: "stalled" }>): void;
     /** A computer brain's plan changed (`plan`): its steps, whole. */
     onPlan?(items: Extract<BrainEvent, { type: "plan" }>["items"]): void;
+    /** Reasoning/thinking fragment streamed by the model or computer brain. */
+    onReasoning?(text: string): void;
     /** A failed turn that is the plan's refusal, though the CLI didn't call it a limit. */
     refusedByPlan?(message: string): boolean;
   } = {},
@@ -9662,6 +9680,7 @@ async function thinkOnce(
       await hooks.onTaken?.();
     }
     if (event.type === "text_delta") onDelta(event.text);
+    else if (event.type === "reasoning_delta") hooks.onReasoning?.(event.text);
     else if (event.type === "tool_started") hooks.onStarted?.(event);
     else if (event.type === "stalled") hooks.onStalled?.(event);
     else if (event.type === "plan") hooks.onPlan?.(event.items);
@@ -10080,6 +10099,69 @@ const DRAFT_CHUNK = 2500;
 /** Up to this long, a draft now and then carries the whole stretch, so an app that opened the conversation mid-way catches up. */
 const DRAFT_WHOLE_MAX = 3000;
 const DRAFT_WHOLE_EVERY = 12;
+
+const REASONING_FLUSH_MS = 180;
+const REASONING_CHUNK_MAX = 1200;
+const REASONING_TURN_MAX = 16_000;
+
+/**
+ * Throttles and redacts live reasoning/thinking chunks into `agent.reasoning` channel events (never stored).
+ * Background runs stay quiet.
+ */
+function createReasoningStream(
+  pubsub: PubSub,
+  where: { channelId: string; threadId: string | null; agentId: string; runId: string },
+  opts: { quiet?: boolean; scrub?: boolean },
+) {
+  let buf = "";
+  let sent = 0;
+  let needsBreak = false;
+  let firstSent = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (!buf || opts.quiet || sent >= REASONING_TURN_MAX) {
+      buf = "";
+      return;
+    }
+    const raw = buf.slice(0, Math.min(REASONING_CHUNK_MAX, REASONING_TURN_MAX - sent));
+    buf = buf.slice(raw.length);
+    const cleaned = opts.scrub ? scrubSignIns(redactCredentials(raw), "••••").text : redactCredentials(raw);
+    if (cleaned) {
+      sent += cleaned.length;
+      firstSent = true;
+      void publishChannelEvent(pubsub, { type: "agent.reasoning", ...where, text: cleaned }).catch(() => {});
+    }
+    if (buf && sent < REASONING_TURN_MAX) {
+      timer = setTimeout(flush, REASONING_FLUSH_MS);
+    }
+  };
+  return {
+    push(text: string) {
+      if (!text || opts.quiet || sent >= REASONING_TURN_MAX) return;
+      if (needsBreak && (firstSent || buf.length > 0)) {
+        buf += "\n\n";
+        needsBreak = false;
+      }
+      buf += text;
+      if (!firstSent && buf.trim().length > 0) {
+        flush();
+        return;
+      }
+      if (!timer) timer = setTimeout(flush, REASONING_FLUSH_MS);
+    },
+    breakTurn() {
+      needsBreak = true;
+    },
+    end() {
+      flush();
+      buf = "";
+    },
+  };
+}
 
 /**
  * A model call's text as it comes. The apps hear that it writes (`agent.typing`, at the call's first text) and the

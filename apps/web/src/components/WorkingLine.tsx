@@ -12,6 +12,8 @@ import {
   peopleGroups,
 } from "@dougbot/client/lib/activity";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { liveCalmSummary } from "@dougbot/client/lib/work";
 import { Avatar, DougFace, Icon, Popover } from "@dougbot/ui";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -109,28 +111,35 @@ export function TypingMark() {
 }
 
 /**
- * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the tiny
- * borderless hopping Doug mascot beside three small pulsing dots under the last message, its words for a screen
- * reader alone. No border, no pill, no step, no clock, no name.
+ * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-13): the tiny
+ * borderless hopping Doug mascot beside three small pulsing dots, a quiet live phrase (current step or latest
+ * reasoning thought), and a collapsible disclosure revealing streamed reasoning and in-progress steps on tap.
  */
 export function CalmTyping({
   agentId,
   label,
+  liveRun,
+  now,
   run,
   onStop,
   children,
 }: {
   agentId?: string | null;
   label: string;
+  /** The active run behind the dots, for live reasoning and steps disclosure. */
+  liveRun?: LiveRun;
+  now?: number;
   /** What it is on, after the dots: a long work's task (`CalmWorkTask`). */
   children?: ReactNode;
   /** The run behind the dots, when it is one a person may stop (the calm line then carries "Parar"). */
   run?: LiveRun;
   onStop?: (r: LiveRun) => void;
 }) {
+  const { t, i18n } = useTranslation();
   const dark = useIsDarkTheme();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const [open, setOpen] = useState(false);
   const agent = agentId ? dir.anyAgent(agentId) : undefined;
   const isDoug =
     !agentId ||
@@ -138,25 +147,86 @@ export function CalmTyping({
     isRightHand(agent) ||
     agent.name.trim().toLowerCase() === "doug" ||
     agent.handle?.toLowerCase() === "doug";
+  const summary =
+    !children && liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now ?? Date.now()) : null;
+  const plan = liveRun?.plan ?? [];
   return (
-    <div className="calm-typing">
-      <span className="calm-typing__bot" aria-hidden="true">
-        {isDoug ? (
-          <DougFace size={11} art="head" face="thinking" alive dark={dark} />
+    <div className="calm-typing-wrap">
+      <div className="calm-typing">
+        <span className="calm-typing__bot" aria-hidden="true">
+          {isDoug ? (
+            <DougFace size={11} art="head" face="thinking" alive dark={dark} />
+          ) : (
+            <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
+          )}
+        </span>
+        <span className="calm-typing__dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+        {summary ? (
+          summary.hasDetails ? (
+            <button
+              type="button"
+              className="calm-typing__toggle"
+              aria-expanded={open}
+              onClick={() => setOpen((was) => !was)}
+            >
+              <span className="calm-typing__phrase" role="status">
+                {summary.headline}
+              </span>
+              <span className="calm-typing__chev" data-open={open || undefined} aria-hidden="true">
+                <Icon name="chevronRight" size={14} />
+              </span>
+            </button>
+          ) : (
+            <span className="calm-typing__phrase" role="status">
+              {summary.headline}
+            </span>
+          )
         ) : (
-          <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
+          <span className="ac-visually-hidden" role="status">
+            {label}
+          </span>
         )}
-      </span>
-      <span className="calm-typing__dots" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-      <span className="ac-visually-hidden" role="status">
-        {label}
-      </span>
-      {children}
-      {run && onStop && <StopButton run={run} onStop={onStop} place="calm" />}
+        {children}
+        {run && onStop && <StopButton run={run} onStop={onStop} place="calm" />}
+      </div>
+      {open && summary?.hasDetails && (
+        <div className="calm-reasoning">
+          {summary.steps.length > 0 && (
+            <ul className="calm-reasoning__steps">
+              {summary.steps.map((s) => (
+                <li key={s.key} className="calm-reasoning__step" data-state={s.state}>
+                  <span className="calm-reasoning__mark" aria-hidden="true">
+                    {s.state === "done" ? "✓" : s.state === "fail" ? "!" : s.state === "run" ? "●" : "○"}
+                  </span>
+                  <span>{s.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {plan.length > 0 && (
+            <ul className="calm-reasoning__steps">
+              {plan.map((item, i) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: ordered plan steps
+                  key={i}
+                  className="calm-reasoning__step"
+                  data-state={item.state === "done" ? "done" : item.state === "now" ? "run" : "held"}
+                >
+                  <span className="calm-reasoning__mark" aria-hidden="true">
+                    {item.state === "done" ? "✓" : item.state === "now" ? "●" : "○"}
+                  </span>
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {summary.reasoning && <div className="calm-reasoning__text">{summary.reasoning}</div>}
+        </div>
+      )}
     </div>
   );
 }

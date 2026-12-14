@@ -1204,7 +1204,6 @@ export class CodexAppServers implements CodexAppRunner {
               "item/commandExecution/outputDelta",
               "item/fileChange/outputDelta",
               "item/reasoning/textDelta",
-              "item/reasoning/summaryTextDelta",
               "item/reasoning/summaryPartAdded",
               "item/plan/delta",
               "turn/diff/updated",
@@ -1624,6 +1623,12 @@ export class CodexAppServers implements CodexAppRunner {
           case "item/agentMessage/delta":
             if (!compacting) addText(mapper.delta(params));
             return;
+          case "item/reasoning/summaryTextDelta": {
+            if (compacting) return;
+            const delta = str(params.delta);
+            if (delta) emit({ type: "reasoning_delta", text: delta });
+            return;
+          }
           case "item/started":
           case "item/completed": {
             const item = isObj(params.item) ? params.item : {};

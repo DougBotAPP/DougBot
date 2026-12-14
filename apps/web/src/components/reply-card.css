@@ -641,8 +641,17 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 
 /* Calm chat's agent at work (addendum 2026-12-04): tiny borderless floating Doug head hopping playfully beside
    three small pulsing dots, vertically centered together and aligned neatly under the agent bubbles column. */
-.vd-inl-list:has(> .calm-typing) {
+.vd-inl-list:has(> .calm-typing),
+.vd-inl-list:has(> .calm-typing-wrap) {
   padding-left: calc(var(--name-face, 24px) + 8px);
+}
+.calm-typing-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
 }
 .calm-typing {
   display: inline-flex;
@@ -769,4 +778,96 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
     opacity: 1;
     transform: translateY(-3.5px) scale(1.16);
   }
+}
+.calm-typing__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.14s ease;
+}
+.calm-typing__toggle:hover {
+  color: var(--ink2);
+}
+.calm-typing__phrase {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.calm-typing__toggle:hover .calm-typing__phrase {
+  color: var(--ink2);
+}
+.calm-typing__chev {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  opacity: 0.7;
+  transition: transform 0.16s ease;
+}
+.calm-typing__chev[data-open] {
+  transform: rotate(90deg);
+}
+.calm-reasoning {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-left: 2px solid var(--line2, var(--line));
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--surface2, var(--surface)) 65%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.calm-reasoning__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.calm-reasoning__step {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.calm-reasoning__step[data-state="run"] {
+  color: var(--ink2);
+}
+.calm-reasoning__step[data-state="fail"] {
+  color: var(--danger);
+}
+.calm-reasoning__mark {
+  flex: none;
+  width: 11px;
+  text-align: center;
+  font-size: 10px;
+  opacity: 0.8;
+}
+.calm-reasoning__step[data-state="run"] .calm-reasoning__mark {
+  color: var(--vd-accent, #c5ff52);
+  opacity: 1;
+}
+.calm-reasoning__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--muted);
 }
