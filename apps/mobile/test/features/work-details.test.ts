@@ -46,17 +46,17 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(row).toContain("{!calm && isAgent && m.actions?.length ? <Receipts");
     expect(row).toContain("delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,");
     expect(source("ProofLine.tsx")).toContain("const items = (calm ? calmProofOf : proofOf)(message.meta);");
-    // At work (a run, or a long work at work or in line): three small dots, never the step, its clock, "ver" or Parar.
     const live = source("LiveRows.tsx");
-    const calm = live.slice(
-      live.indexOf("if (org && calmChat(org) && (agents.length > 0 || busy))"),
-      live.indexOf("if (entries.length === 0) return rest;"),
-    );
+    const calm = live.slice(live.indexOf("if (calm) {"), live.indexOf("if (entries.length === 0) return rest;"));
     expect(calm).toContain("<TypingDots color={c.greenText} calm />");
+    expect(calm).toContain("{summary.clock}");
+    expect(calm).toContain("accessibilityState={{ expanded: calmOpen }}");
+    expect(calm).toContain("liveRun?.runId === calmRunId");
+    expect(calm).not.toMatch(/headline|HoppingBot|DougFace|AgentFace/);
     expect(calm).not.toContain("LineStop");
     expect(calm).not.toContain("took");
     expect(live).toContain("calmBubble: {");
-    expect(live).toContain("dotCalm: { width: 6, height: 6, borderRadius: 3 },");
+    expect(live).toContain("dotCalm: { width: 4, height: 4, borderRadius: 2 },");
     expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
     // Background work: nothing in the conversation but a failure, and no bar over the composer.
     expect(row).toContain("workAnchorBody(t, said, meta, m.longWork, { calm })");

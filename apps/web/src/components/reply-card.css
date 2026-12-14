@@ -639,33 +639,35 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   }
 }
 
-/* Calm chat's agent at work (addendum 2026-12-04): tiny borderless floating Doug head hopping playfully beside
-   three small pulsing dots, vertically centered together and aligned neatly under the agent bubbles column. */
-.vd-inl-list:has(> .calm-typing),
 .vd-inl-list:has(> .calm-typing-wrap) {
-  padding-left: calc(var(--name-face, 24px) + 8px);
+  padding-left: calc(var(--name-face, 24px) + var(--space-2));
 }
 .calm-typing-wrap {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--space-1);
   max-width: 100%;
   min-width: 0;
 }
-.calm-typing {
+.calm-typing,
+.calm-typing__toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-.calm-typing {
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
   max-width: 100%;
   min-width: 0;
+  color: var(--muted);
+}
+@media (pointer: coarse) {
+  .calm-typing,
+  .calm-typing__toggle {
+    min-height: var(--touch-target);
+  }
+}
+.calm-typing:has(.calm-work) {
+  min-height: 20px;
 }
 /* What it is on (ADR 0121 addendum 2026-12-11): the task's name, its clock, #N and Parar after the dots, on the same
    20px line; a long name gives way first. The new-ask line under it starts at the dots' edge. */
@@ -697,140 +699,86 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 .calm-work--ask .calm-work__text {
   white-space: normal;
 }
-/* A stuck run the reader may stop: the same pixel stop as the bar's, on the quiet line. */
-.calm-typing .stop-run-wrap {
-  margin-left: 2px;
-}
-.calm-typing .stop-run {
-  width: 20px;
-  height: 20px;
-}
-.calm-typing__bot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 11px;
-  height: 11px;
-  line-height: 0;
-}
-.calm-typing__bot .ac-avatar {
-  width: 11px;
-  height: 11px;
-}
 .calm-typing__dots {
   display: inline-flex;
   align-items: center;
-  height: 14px;
-  gap: 5px;
-  line-height: 0;
+  gap: var(--space-1);
+  flex: none;
 }
 .calm-typing__dots span {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
   border-radius: var(--radius-full);
-  background: var(--vd-accent, #c5ff52);
-  opacity: 0.35;
+  background: var(--vd-accent);
+}
+.calm-typing__clock {
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Each hop on a layer of its own: repainted in place, the composer's glass below never redraws the strip under it. */
-  .calm-typing__bot {
-    animation: calm-typing-hop 1.08s ease-in-out infinite;
-    will-change: transform;
-  }
   .calm-typing__dots span {
-    animation: calm-typing-dot 1.15s ease-in-out infinite;
-    will-change: transform, opacity;
+    animation: calm-typing-dot 1.2s ease-in-out infinite;
   }
   .calm-typing__dots span:nth-child(2) {
-    animation-delay: 0.16s;
+    animation-delay: 0.15s;
   }
   .calm-typing__dots span:nth-child(3) {
-    animation-delay: 0.32s;
+    animation-delay: 0.3s;
   }
-}
-@keyframes calm-typing-hop {
-  0%,
-  100% {
-    transform: translateY(0) scale(1) rotate(0deg);
-  }
-  18% {
-    transform: translateY(1px) scale(1.06, 0.92) rotate(0deg);
-  }
-  45% {
-    transform: translateY(-2px) scale(0.97, 1.05) rotate(-7deg);
-  }
-  70% {
-    transform: translateY(0.5px) scale(1.04, 0.95) rotate(4deg);
-  }
-  86% {
-    transform: translateY(-0.5px) scale(1) rotate(0deg);
+  .calm-typing__chev {
+    transition:
+      opacity 0.14s ease,
+      transform 0.16s ease;
   }
 }
 @keyframes calm-typing-dot {
   0%,
-  72%,
+  60%,
   100% {
-    opacity: 0.32;
-    transform: translateY(0) scale(0.84);
+    opacity: 0.45;
   }
-  36% {
+  30% {
     opacity: 1;
-    transform: translateY(-3.5px) scale(1.16);
   }
 }
 .calm-typing__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 0 2px;
+  min-width: var(--touch-target);
+  padding: 0;
   border: 0;
+  border-radius: var(--radius-sm);
   background: none;
-  color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
-  line-height: 1.3;
   cursor: pointer;
-  text-align: left;
-  transition: color 0.14s ease;
 }
-.calm-typing__toggle:hover {
+.calm-typing__toggle:is(:hover, :focus-visible) {
   color: var(--ink2);
 }
-.calm-typing__phrase {
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.calm-typing__toggle:hover .calm-typing__phrase {
-  color: var(--ink2);
+.calm-typing__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .calm-typing__chev {
   display: inline-flex;
-  align-items: center;
-  flex: none;
-  opacity: 0.7;
-  transition: transform 0.16s ease;
 }
-.calm-typing__chev[data-open] {
-  transform: rotate(90deg);
+.calm-typing__toggle[aria-expanded="true"] .calm-typing__chev {
+  transform: rotate(180deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .calm-typing__toggle[aria-expanded="false"]:not(:hover, :focus-visible) .calm-typing__chev {
+    opacity: 0;
+  }
 }
 .calm-reasoning {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   max-width: min(560px, 100%);
   max-height: 200px;
   overflow-y: auto;
-  padding: 8px 12px;
-  border-left: 2px solid var(--line2, var(--line));
-  border-radius: 0 8px 8px 0;
+  overflow-wrap: anywhere;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface2, var(--surface)) 65%, transparent);
   color: var(--muted);
   font-size: 12px;

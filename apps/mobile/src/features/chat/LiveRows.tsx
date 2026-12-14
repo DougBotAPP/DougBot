@@ -16,7 +16,6 @@ import {
   someoneTypes,
 } from "@dougbot/client/lib/activity";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { barStep, liveCalmSummary } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
@@ -45,7 +44,6 @@ import Animated, {
 import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
-import { DougFace } from "@/ui/motion/DougFace";
 import { useLightMotion } from "@/ui/motion/light";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
@@ -119,10 +117,6 @@ export function WorkingLine({
   typing: TypingWho[];
   /** An agent in its browser: tapping the line opens its card in the conversation. */
   onOpenBrowser?: (agentId: string) => void;
-  /**
-   * "Parar", the word, last in the line: the runs here the person may stop. The line is the one place that stops
-   * (the composer keeps only its send), so the state and its action read together.
-   */
   stop?: { runs: LiveRun[]; onStop: (run: LiveRun) => void; about?: RunAbout } | undefined;
   /** What the line holds while nobody works here: a return (`ReturnLine`). Work comes first. */
   rest?: ReactNode;
@@ -159,20 +153,33 @@ export function WorkingLine({
   const lead = agents[0];
   // The time is one agent's: with several at work the line can't say whose.
   const solo = agents.length === 1 ? lead : undefined;
+  const calm = org && calmChat(org) && (agents.length > 0 || busy);
+  const liveRun = calm
+    ? runs.find((run) => run.status === "thinking" || run.status === "queued" || run.status === "running")
+    : undefined;
   // One clock for the time and a question's clock, moving each second while one counts: a redraw in between (the
   // phrase turning, an event) reads the same second, so both step evenly; narrowing to one agent changes the pace, and a
   // new pace reads the clock afresh (`useNow`).
-  const now = useNow(asking || solo ? 1000 : 60_000);
+  const now = useNow(asking || solo || liveRun ? 1000 : 60_000);
   // The run whose steps the sheet shows: by its id, so a later run never opens with it.
   const [stepsOf, setStepsOf] = useState<string | null>(null);
-  // Calm chat's collapsible live reasoning + steps disclosure (docs/adr/doug-0046, addendum 2026-12-13).
-  const [calmOpen, setCalmOpen] = useState(false);
-  const botId = lead?.id ?? busyAgentId ?? null;
-  const task = busyWork && busyWork.agentId === botId ? busyWork : null;
-  if (org && calmChat(org) && (agents.length > 0 || busy)) {
-    const liveRun = runs.find((r) => r.agentId === botId) ?? runs[0];
+  const [calmRunId, setCalmRunId] = useState<string | null>(null);
+  if (calm) {
+    const calmOpen = liveRun?.runId === calmRunId;
+    const agentId = liveRun?.agentId ?? lead?.id ?? busyAgentId;
+    const task = busyWork && busyWork.agentId === agentId ? busyWork : null;
     const summary = !task && liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now) : null;
     const livePlan = liveRun?.plan ?? [];
+    const indicator = (
+      <>
+        <TypingDots color={c.greenText} calm />
+        {summary?.clock ? (
+          <Text variant="caption" tone="muted" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.calmClock}>
+            {summary.clock}
+          </Text>
+        ) : null}
+      </>
+    );
     return (
       <View style={inline ? styles.inline : styles.dock}>
         <Animated.View
@@ -180,58 +187,39 @@ export function WorkingLine({
           exiting={reduced ? undefined : LINE_OUT}
           style={styles.calmWrap}
         >
-          <View
-            style={styles.calmBubble}
-            accessible={!task && !summary?.hasDetails}
-            accessibilityRole={!task && !summary?.hasDetails ? "text" : undefined}
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={!task && !summary?.hasDetails ? (summary?.headline ?? t("channel.writing")) : undefined}
-          >
-            <HoppingBot agentId={botId} />
-            <TypingDots color={c.greenText} calm />
-            {task ? (
-              <CalmWorkTask work={task} />
-            ) : summary ? (
-              summary.hasDetails ? (
-                <Pressable
-                  onPress={() => {
-                    haptics.light();
-                    setCalmOpen((was) => !was);
-                  }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: calmOpen }}
-                  style={({ pressed }) => [styles.calmToggle, pressed && styles.pressed]}
-                >
-                  <Text
-                    variant="caption"
-                    tone="muted"
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                    style={styles.calmPhrase}
-                  >
-                    {summary.headline}
-                  </Text>
-                  <View style={calmOpen ? styles.calmChevOpen : undefined}>
-                    <Icon name="right" size={12} color={c.faint} />
-                  </View>
-                </Pressable>
-              ) : (
-                <Text
-                  variant="caption"
-                  tone="muted"
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                  style={styles.calmPhrase}
-                >
-                  {summary.headline}
-                </Text>
-              )
-            ) : null}
-          </View>
+          {liveRun && summary?.hasDetails ? (
+            <Pressable
+              onPress={() => {
+                haptics.light();
+                setCalmRunId(calmOpen ? null : liveRun.runId);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={calmOpen ? t("chat.work.hideDetails") : t("chat.work.details")}
+              accessibilityState={{ expanded: calmOpen }}
+              style={({ pressed }) => [styles.calmBubble, pressed && styles.pressed]}
+            >
+              {indicator}
+              <Icon name={calmOpen ? "up" : "down"} size={14} color={c.muted} />
+            </Pressable>
+          ) : (
+            <View
+              style={[styles.calmBubble, task && styles.calmTask]}
+              accessible={!task}
+              accessibilityRole={task ? undefined : "text"}
+              accessibilityLabel={task ? undefined : t("channel.writing")}
+            >
+              {indicator}
+              {task ? <CalmWorkTask work={task} /> : null}
+            </View>
+          )}
           {calmOpen && summary?.hasDetails ? (
-            <View style={[styles.calmPanel, { borderLeftColor: c.line, backgroundColor: c.surface }]}>
+            <View style={[styles.calmPanel, { backgroundColor: c.surface }]}>
               <ScrollView style={styles.calmScroll} nestedScrollEnabled>
+                {summary.retry ? (
+                  <Text variant="caption" tone="muted">
+                    {summary.retry}
+                  </Text>
+                ) : null}
                 {summary.steps.map((s) => (
                   <View key={s.key} style={styles.calmStepRow}>
                     <Text
@@ -896,41 +884,6 @@ function RecordingBar({
   return <Animated.View style={[styles.bar, { backgroundColor: color }, rise]} />;
 }
 
-/** Small Pull-to-Refresh-style hopping mascot vertically centered with the calm typing dots (still with Reduce Motion). */
-function HoppingBot({ agentId }: { agentId: string | null }) {
-  const dir = useDirectory();
-  const agent = agentId ? dir.anyAgent(agentId) : undefined;
-  const isDoug =
-    !agentId ||
-    !agent ||
-    isRightHand(agent) ||
-    agent.name.trim().toLowerCase() === "doug" ||
-    agent.handle?.toLowerCase() === "doug";
-  const reduced = !useLightMotion();
-  const phase = useLoop(1080, !reduced);
-  const hop = useAnimatedStyle(() => {
-    if (reduced) return { transform: [{ translateY: 0 }, { rotate: "0deg" }] };
-    const t = Math.min(1, phase.value / 0.56);
-    const wave = Math.sin(t * Math.PI);
-    return {
-      transform: [{ translateY: -3 * wave }, { rotate: `${(-7 * wave).toFixed(2)}deg` }],
-    };
-  });
-  return (
-    <Animated.View
-      style={[styles.calmBot, hop]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {isDoug ? (
-        <DougFace size={12} art="head" face="thinking" alive />
-      ) : (
-        <AgentFace agentId={agentId} size={12} mode="think" />
-      )}
-    </Animated.View>
-  );
-}
-
 /**
  * Three dots rising in turn while only people type (the web's `.ac-typing__dots`); still with Reduce Motion. On the
  * UI thread (`useLoop`).
@@ -939,11 +892,7 @@ function TypingDots({ color, calm = false }: { color: string; calm?: boolean }) 
   const reduced = !useLightMotion();
   const phase = useLoop(MARK_ROUND_MS, !reduced);
   return (
-    <View
-      style={[styles.dots, calm && styles.dotsCalm]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
+    <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {[0, 1, 2].map((i) => (
         <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} calm={calm} />
       ))}
@@ -962,7 +911,6 @@ function TypingDot({
   phase: SharedValue<number>;
   index: number;
   still: boolean;
-  /** Calm chat's floating dots: 6-point dots. */
   calm?: boolean;
 }) {
   const rise = useAnimatedStyle(() => {
@@ -970,52 +918,41 @@ function TypingDot({
     const at = (((phase.value * 1.2 - index * 0.15) % 1.2) + 1.2) % 1.2;
     const up = still ? 0 : Math.max(0, 1 - Math.abs(at / 1.2 - 0.3) / 0.3);
     return calm
-      ? { opacity: 0.35 + 0.65 * up, transform: [{ translateY: -3.5 * up }, { scale: 0.85 + 0.3 * up }] }
+      ? { opacity: still ? 1 : 0.45 + 0.55 * up }
       : { opacity: 0.4 + 0.6 * up, transform: [{ translateY: -2 * up }] };
   });
   return <Animated.View style={[styles.dot, calm && styles.dotCalm, { backgroundColor: color }, rise]} />;
 }
 
 const styles = StyleSheet.create({
-  // Calm chat's agent at work: hopping Doug head, pulsing dots, live reasoning/step headline and collapsible panel.
   calmWrap: {
     alignSelf: "flex-start",
     maxWidth: "100%",
-    gap: 6,
+    gap: 4,
   },
   calmBubble: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    minHeight: 20,
+    gap: 8,
+    minHeight: 44,
+    minWidth: 44,
   },
-  calmToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  calmPhrase: { flexShrink: 1, minWidth: 0 },
-  calmChevOpen: { transform: [{ rotate: "90deg" }] },
+  calmTask: { minHeight: 20 },
+  calmClock: { fontVariant: ["tabular-nums"] },
   calmPanel: {
     maxWidth: "100%",
-    borderLeftWidth: 2,
-    borderTopRightRadius: 8,
-    borderBottomRightRadius: 8,
+    borderRadius: 8,
     paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
   calmScroll: { maxHeight: 180 },
   calmStepRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginBottom: 4 },
   calmStepMark: { width: 12, textAlign: "center", fontSize: 10, lineHeight: 16 },
   calmStepText: { flex: 1, lineHeight: 16 },
   calmReasoningText: { lineHeight: 17, marginTop: 4 },
-  calmBot: { width: 12, height: 12, alignItems: "center", justifyContent: "center" },
-  dotsCalm: { height: 14, alignItems: "center", gap: 5 },
-  dotCalm: { width: 6, height: 6, borderRadius: 3 },
+  dotCalm: { width: 4, height: 4, borderRadius: 2 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).
   rowStop: {
     width: 24,

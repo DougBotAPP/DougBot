@@ -572,7 +572,7 @@ describe("working line", () => {
     // The line shows that clock, never a time read at each draw.
     const lines = await source("features/chat/LiveRows.tsx");
     const line = lines.slice(lines.indexOf("export function WorkingLine("), lines.indexOf("type LinePiece"));
-    expect(line).toContain("const now = useNow(asking || solo ? 1000 : 60_000);");
+    expect(line).toContain("const now = useNow(asking || solo || liveRun ? 1000 : 60_000);");
     expect(line).not.toContain("Date.now()");
   });
 
@@ -609,14 +609,15 @@ describe("working line", () => {
     expect(lines).toContain("awayName: { flexShrink: 1 },");
     const away = lines.slice(lines.indexOf("function AwayStep("), lines.indexOf("const TURN"));
     expect(away.slice(0, away.indexOf("{name}"))).not.toContain("numberOfLines");
-    // No "Ver": no row to go back to while it works. "Parar", the word, is the one stop: the composer keeps only its send.
     const line = lines.slice(lines.indexOf("export function WorkingLine("), lines.indexOf("type LinePiece"));
     expect(line).not.toContain("seeable");
     expect(line).toContain("const stopHere = stop?.runs ?? [];");
     expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />');
     const screen = await source("features/chat/ChatScreen.tsx");
     expect(screen).toContain("const busy = busyRuns.length > 0;");
-    expect(screen).toContain("const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);");
+    expect(screen).toContain("calm && !awayAsk ? stoppable.findLast((run) => !run.stopping) : undefined");
+    expect(screen).toContain("if (!stopId || !meId) return {};");
+    expect(screen).toContain("onStop: () => stop(stopId, meId)");
   });
 
   test("one agent on two things at once (doug-0038): the line says how many, and its stop asks which", async () => {

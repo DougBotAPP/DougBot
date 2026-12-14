@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
-import { liveCalmSummary, reasoningHeadline } from "../src/lib/work";
+import { liveCalmSummary } from "../src/lib/work";
 import { applyChannelEvent, emptyStreams } from "../src/realtime/streams";
 
 const t = ((key: string, opts?: Record<string, unknown>) => {
-  if (key === "chat.wait.thinking") return "Pensando…";
-  if (key === "chat.activity.writing") return "escrevendo";
+  if (key === "chat.retry.next") return `Nova tentativa em ${opts?.seconds} s`;
   if (key === "chat.activity.browsing") return "usando o navegador";
   if (key === "chat.work.step.browsing") return "Usou o navegador";
   if (key === "chat.work.used") return `Usou ${opts?.count ?? 1} ferramenta`;
@@ -33,40 +32,39 @@ describe("agent.reasoning live stream", () => {
   });
 });
 
-describe("reasoningHeadline", () => {
-  test("extracts latest non-empty line, strips markdown, and truncates long lines", () => {
-    expect(reasoningHeadline("")).toBeNull();
-    expect(reasoningHeadline("Primeira linha\n\n### **Verificando a extensão no Chrome**\n  ")).toBe(
-      "Verificando a extensão no Chrome",
-    );
-    const long = `**${"a".repeat(120)}**`;
-    const cut = reasoningHeadline(long, 30);
-    expect(cut?.length).toBe(30);
-    expect(cut?.endsWith("…")).toBe(true);
-  });
-});
-
 describe("liveCalmSummary", () => {
-  test("prefers running tool step over reasoning headline, falls back to reasoning then thinking", () => {
+  test("counts the current stretch of work, not time spent waiting for a person", () => {
+    const run = { startedAt: 0, workingSince: 60_000 };
+    const quiet = liveCalmSummary(t, run, "pt-BR", true, 78_900);
+    expect(quiet.clock).toBe("0:18");
+    expect(quiet.hasDetails).toBe(false);
+    expect(liveCalmSummary(t, run, "pt-BR", true, 79_000).clock).toBe("0:19");
+    expect(liveCalmSummary(t, { startedAt: 0 }, "pt-BR", true, 79_000).clock).toBe("1:19");
+    expect(liveCalmSummary(t, run, "pt-BR", true, 59_000).clock).toBe("0:00");
+    expect(liveCalmSummary(t, {}).clock).toBeNull();
+    expect(liveCalmSummary(t, { startedAt: Number.NaN }).clock).toBeNull();
+  });
+
+  test("keeps streamed text and tool steps available without replacing the clock", () => {
     const withReasoning = liveCalmSummary(
       t,
       {
-        status: "thinking",
+        startedAt: 1000,
         reasoning: "Analisando o pedido\n**Preparando a instalação**",
         work: [],
       },
       "pt-BR",
       true,
+      19_000,
     );
-    expect(withReasoning.headline).toBe("Preparando a instalação");
+    expect(withReasoning.clock).toBe("0:18");
     expect(withReasoning.hasDetails).toBe(true);
     expect(withReasoning.reasoning).toContain("Preparando a instalação");
 
     const withRunningTool = liveCalmSummary(
       t,
       {
-        status: "thinking",
-        reasoning: "Vou abrir o navegador",
+        startedAt: 1000,
         work: [
           {
             kind: "call",
@@ -82,14 +80,21 @@ describe("liveCalmSummary", () => {
       },
       "pt-BR",
       true,
+      19_000,
     );
-    expect(withRunningTool.headline).toBe("Usando o navegador…");
+    expect(withRunningTool.clock).toBe("0:18");
     expect(withRunningTool.steps).toHaveLength(1);
     expect(withRunningTool.steps[0]?.state).toBe("run");
     expect(withRunningTool.hasDetails).toBe(true);
+  });
 
-    const idle = liveCalmSummary(t, { status: "thinking", work: [] }, "pt-BR", true);
-    expect(idle.headline).toBe("Pensando…");
-    expect(idle.hasDetails).toBe(false);
+  test("a plan or retry can open the details on its own, blank text cannot", () => {
+    expect(liveCalmSummary(t, { plan: [{ text: "Revisar", state: "now" }] }).hasDetails).toBe(true);
+    expect(liveCalmSummary(t, { reasoning: "   \n" }).hasDetails).toBe(false);
+    const retry = { attempt: 2, at: 1000, since: 1000, delayMs: 5000 };
+    const summary = liveCalmSummary(t, { startedAt: 0, retry }, "pt-BR", true, 3000);
+    expect(summary.clock).toBe("0:03");
+    expect(summary.hasDetails).toBe(true);
+    expect(summary.retry).toBe("Nova tentativa em 3 s");
   });
 });

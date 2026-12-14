@@ -419,7 +419,7 @@ describe("an agent's presence badge", () => {
           <AgentAvatar agentId={ADA_ID} name="Ada" size="xs" />
         </p>
         <div data-k="calm">
-          <CalmTyping agentId={ADA_ID} label="Ada está trabalhando" />
+          <CalmTyping label="Ada está trabalhando" />
         </div>
       </>,
       { api: createFakeApi(seedState()), org: true },
@@ -428,7 +428,7 @@ describe("an agent's presence badge", () => {
     const badge = (k: string) => document.querySelector(`[data-k="${k}"] .ac-avatar__badge`);
     expect(badge("asked")).not.toBeNull();
     expect(badge("plain")).toBeNull();
-    expect(document.querySelector('[data-k="calm"] .ac-avatar')).not.toBeNull();
+    expect(document.querySelector('[data-k="calm"] .ac-avatar')).toBeNull();
     expect(badge("calm")).toBeNull();
   });
 });

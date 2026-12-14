@@ -815,6 +815,7 @@ const sameActivityRun = (a: LiveRun, b: LiveRun) =>
     a.work === b.work &&
     a.output === b.output &&
     a.plan === b.plan &&
+    a.reasoning === b.reasoning &&
     a.steerNow === b.steerNow &&
     Boolean(a.draft?.text.trim()) === Boolean(b.draft?.text.trim()));
 const sameActivityRuns = (a: LiveRun[], b: LiveRun[]) =>
@@ -4042,7 +4043,6 @@ function ChannelView({
                               onSeeAsk={seeAsk}
                               waiting={waitingHere}
                               onSeeWaiting={seeWaiting}
-                              stoppable={stopTarget?.runId}
                               consultBlocks={consultGroups.nearEnd}
                               member={isMember}
                               inlineSlot={inlineSlot}
@@ -5845,8 +5845,6 @@ function ActivityBar({
   waiting: WaitingItem[];
   /** "Ver" on that count: goes to the oldest one. */
   onSeeWaiting: (item: WaitingItem) => void;
-  /** The run Esc stops (the pill shows its stop). */
-  stoppable?: string;
   /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
   consultBlocks: ReadonlySet<string>;
   /** The reader is in this conversation (may answer here). */
@@ -5869,7 +5867,6 @@ function ActivityBar({
   const { org, me } = useOrg();
   const secondaryReady = useContext(SecondaryReadyContext);
   const dir = useDirectory(org.id);
-  const { canStop, stop: stopRun } = useStopRun();
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
   const returns = returnsHere(useFollowUps(org.id, channelId, secondaryReady).data, threadId);
   const all = useStreams(
@@ -6224,13 +6221,10 @@ function ActivityBar({
                 return (
                   <>
                     <CalmTyping
-                      agentId={agentId}
+                      key={working[0]?.runId}
                       label={task?.title.trim() || t("channel.writing")}
                       liveRun={working[0]}
                       now={now}
-                      {...(working[0] && isStoppable(working[0]) && canStop(working[0])
-                        ? { run: working[0], onStop: stopRun }
-                        : {})}
                     >
                       {task && (
                         <Suspense fallback={null}>

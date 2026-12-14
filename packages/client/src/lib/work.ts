@@ -1,6 +1,14 @@
 import type { TFunction } from "i18next";
 import type { ConnectorDef, Message, OrgSummary, Run, RunStep } from "../api/types";
-import type { LiveCode, LiveOutput, LiveRun, LiveStep, LiveWork } from "../realtime/streams";
+import { elapsedClock } from "../realtime/consults";
+import {
+  type LiveCode,
+  type LiveOutput,
+  type LiveRun,
+  type LiveStep,
+  type LiveWork,
+  workingSinceOf,
+} from "../realtime/streams";
 import { type Activity, type ActivityKind, activityVerb, appLabel, PERMISSION_TOOL, toolActivity } from "./activity";
 import { appConnector } from "./connected";
 import { POSTGRES_MARK } from "./databases";
@@ -947,34 +955,11 @@ export interface LiveCalmStep {
 
 /** What the collapsible live indicator shows while an agent works (reasoning + steps). */
 export interface LiveCalmSummary {
-  headline: string;
+  clock: string | null;
+  retry: string | null;
   reasoning: string | null;
   steps: LiveCalmStep[];
   hasDetails: boolean;
-}
-
-/**
- * Extracts the latest clean, single-line heading or thought from streamed model reasoning so the collapsed indicator
- * shows live movement instead of static dots.
- */
-export function reasoningHeadline(reasoning?: string | null, maxLen = 84): string | null {
-  if (!reasoning) return null;
-  const lines = reasoning.split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const raw = lines[i]?.trim();
-    if (!raw) continue;
-    const clean = raw
-      .replace(/^#+\s*/, "")
-      .replace(/^[-*•>]\s+/, "")
-      .replace(/\*\*(.+?)\*\*/g, "$1")
-      .replace(/`([^`]+)`/g, "$1")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (clean.length < 3) continue;
-    if (clean.length <= maxLen) return clean;
-    return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
-  }
-  return null;
 }
 
 /**
@@ -982,14 +967,12 @@ export function reasoningHeadline(reasoning?: string | null, maxLen = 84): strin
  */
 export function liveCalmSummary(
   t: TFunction,
-  run: Pick<LiveRun, "status" | "work" | "step" | "reasoning" | "plan" | "retry"> | null | undefined,
+  run: Pick<LiveRun, "startedAt" | "workingSince" | "work" | "reasoning" | "plan" | "retry">,
   locale?: string,
   simple = true,
   now = Date.now(),
 ): LiveCalmSummary {
-  if (!run) {
-    return { headline: t("chat.wait.thinking"), reasoning: null, steps: [], hasDetails: false };
-  }
+  const since = workingSinceOf(run);
   const lines = linesOf(toolItemsLive(run.work ?? []));
   const steps: LiveCalmStep[] = lines.map((line) => {
     const label = toolPhrase(t, line, locale, simple);
@@ -1000,26 +983,12 @@ export function liveCalmSummary(
     };
   });
   const reasoning = run.reasoning?.trim() || null;
-  const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
-  let headline: string;
-  if (run.retry) {
-    headline = retryWords(t, run.retry, now);
-  } else if (calling) {
-    headline = waitStep(t, run.work, run.step, simple);
-  } else {
-    const thought = reasoningHeadline(reasoning);
-    if (thought) {
-      headline = thought;
-    } else if (run.status === "running") {
-      headline = `${capitalize(activityVerb(t, { kind: "writing" }))}…`;
-    } else {
-      headline = waitStep(t, run.work, run.step, simple);
-    }
-  }
+  const retry = run.retry ? retryWords(t, run.retry, now) : null;
   return {
-    headline,
+    clock: since !== undefined && Number.isFinite(since) ? elapsedClock(now - since) : null,
+    retry,
     reasoning,
     steps,
-    hasDetails: Boolean(reasoning || steps.length > 0 || (run.plan?.length ?? 0) > 0),
+    hasDetails: Boolean(retry || reasoning || steps.length > 0 || run.plan?.length),
   };
 }

@@ -695,9 +695,8 @@ function Chat({
     [live.consults, isThread, threadId, topIds],
   );
 
-  // "Parar" in the working line (as on the web): who manages the agent (the server's `canManage`), its owner, or who
-  // started it.
   const { org } = useOrg();
+  const calm = calmChat(org);
   const canStop = useCallback(
     (r: LiveRun) =>
       mayStopRun(r, {
@@ -721,14 +720,9 @@ function Chat({
     [live.typing, channelId, meId, threadId],
   );
   const { sendTyping } = live;
-  // While an agent works here, a tap on send reaches it at its next pause and holding send stops it and sends (the
-  // server takes a steer). "Parar" itself is a word at the end of the line above the composer (and of the live row
-  // while it shows): the composer keeps only its send, the one ink circle.
   const busyRuns = useMemo(() => stoppableInLine(runs).filter((r) => !r.stopping), [runs]);
   const stoppable = useMemo(() => stoppableInLine(runs).filter((r) => canStop(r)), [runs, canStop]);
-  // The same object while someone works: the field isn't redrawn by each step of that work.
   const busy = busyRuns.length > 0;
-  const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);
   // What each run was asked: two runs of one agent here (doug-0038) are told apart by it when stopping one.
   const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);
   const lineStop = useMemo(
@@ -2160,6 +2154,19 @@ function Chat({
   // 2026-12-04).
   const busyWork = worksHere.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
   const longBusy = Boolean(busyWork);
+  const stopTarget = calm && !awayAsk ? stoppable.findLast((run) => !run.stopping) : undefined;
+  const stopId = stopTarget?.runId !== busyWork?.longWork?.runId ? stopTarget?.runId : undefined;
+  const stopName = stopTarget ? dir.agentById.get(stopTarget.agentId)?.name : undefined;
+  const working = useMemo<ComposerWorking | null>(() => {
+    if (!busy) return null;
+    if (!stopId || !meId) return {};
+    return {
+      stop: {
+        label: t("run.stopAgent", agentGrammar(stopName ?? t("channel.unknownAgent"))),
+        onStop: () => stop(stopId, meId),
+      },
+    };
+  }, [busy, stopId, meId, stopName, t, stop]);
   // The working line's words and what it does, for the timeline's last row (`WorkRow`). It stays beside a waiting
   // card's bar (`AskBar`, `WaitingHereBar`): a card holds only its own task, so the others' work still shows
   // (docs/adr/doug-0152-task-scoped-cards.md).
@@ -2802,7 +2809,6 @@ function Chat({
   // that never change: only what rows show is handed to the list (`rowData`).
   const resendRow = useLatest(onResend);
   const freshRow = useLatest(isFresh);
-  const calm = calmChat(org);
   const drawRow = useCallback(
     ({ item, index }: { item: Row; index: number }) => {
       switch (item.kind) {

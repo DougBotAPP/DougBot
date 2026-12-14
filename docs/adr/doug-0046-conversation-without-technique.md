@@ -206,3 +206,7 @@ When the safety net moves a long-running run to background work (`work_auto_move
 ## Adendo (2026-12-13): live reasoning and collapsible steps while working
 
 Showing only three silent dots while an agent runs multi-step work made users think the conversation had frozen. In calm chat (web `CalmTyping`, phone `WorkingLine`'s calm branch), the hopping Doug head and pulsing dots now carry a quiet single-line live headline (the current lay-language step when a tool is running, else the latest streamed reasoning thought, else "Pensando…") and expand on tap to reveal the streamed model reasoning (`agent.reasoning`, throttled and credential-redacted in `executor.ts`, never stored) together with in-progress steps and plan items (`liveCalmSummary` in `packages/client/src/lib/work.ts`). Finished replies stay clean as before.
+
+## Adendo (2026-12-14): quiet elapsed time
+
+Three softly pulsing dots and elapsed time replace the mascot and live headline. The clock shows progress without exposing unfinished text. Tap the indicator to see available steps, plan, retry status and reasoning. Stop stays in the empty composer rather than beside the dots. Background tasks keep their own controls.
