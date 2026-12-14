@@ -90,9 +90,12 @@ const EN = sheetLocale("en-US");
 
 /** Tab-separated text as Excel writes it: fields with tabs, line breaks or quotes are quoted, quotes doubled. */
 export function toTsv(rows: readonly (readonly string[])[]): string {
-  return rows
+  const text = rows
     .map((row) => row.map((text) => (/[\t\n\r"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text)).join("\t"))
     .join("\n");
+  // A final line break terminates the previous row. Give a lone empty field its own terminator.
+  const last = rows.at(-1);
+  return last?.length === 1 && last[0] === "" ? `${text}\n` : text;
 }
 
 /**
