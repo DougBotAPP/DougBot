@@ -113,7 +113,7 @@ import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
 import { useMarketplaceWords } from "../marketplace/words";
@@ -1108,7 +1108,7 @@ function FolderFace({ row: r }: { row: Row }) {
  * own). Joined as words, so a new read that says the same draws nothing again.
  */
 function useAtWork(orgId: string): ReadonlySet<string> {
-  const heard = useStreams((st) => [...runningAgents(st)].sort().join());
+  const heard = useStreamsStructural((st) => [...runningAgents(st)].sort().join());
   const listed = (useAgentStatuses(orgId, false).data ?? [])
     .flatMap((s) => (s.working || s.work?.state === "working" ? [s.agentId] : []))
     .sort()

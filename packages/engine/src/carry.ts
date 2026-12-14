@@ -597,7 +597,10 @@ export async function carrySkill(
     files: files.map((f) => ({ path: f.path, data: f.data })),
   });
   // A house skill stays one where it goes (docs/adr/doug-0063-protected-house-material.md): its text is never copied.
-  if (s.houseSkill) await deps.db.update(skills).set({ houseSkill: s.houseSkill }).where(eq(skills.id, saved.id));
+  if (s.houseSkill) {
+    await deps.db.update(skills).set({ houseSkill: s.houseSkill }).where(eq(skills.id, saved.id));
+    caches.orgResources.delete(`${targetOrgId}:houseSkills`);
+  }
   return { id: saved.id, copied: !existing };
 }
 

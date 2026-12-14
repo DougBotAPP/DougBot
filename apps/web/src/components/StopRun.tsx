@@ -12,7 +12,7 @@ import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { useLive, useLiveStore } from "@/realtime/context";
+import { useLiveSlice, useLiveStore } from "@/realtime/context";
 
 /** Still working (thinking, writing or running a tool), not stopped yet. */
 export const isStoppable = (r: LiveRun) =>
@@ -105,7 +105,7 @@ export function useContinueRun() {
 
 /** This stopped run was already continued (here, by someone else, or before a reload). */
 export function useWasContinued(runId: string | null | undefined, message?: Pick<Message, "id" | "meta">) {
-  const here = useLive((s) => (runId ? s.continued[runId] : undefined));
+  const here = useLiveSlice("continued", (c) => (runId ? c[runId] : undefined));
   const heard = useContinuedRun(message?.id ?? "");
   return here !== undefined || Boolean(heard) || Boolean(message && continuedRunIdOf(message));
 }

@@ -511,8 +511,14 @@ export async function updateOrganization(
 }
 
 export async function getOrganization(db: Database, orgId: string) {
-  const [row] = await db.select().from(organizations).where(eq(organizations.id, orgId));
-  return row ?? null;
+  if ("rollback" in db) {
+    const [row] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    return row ?? null;
+  }
+  return (await caches.orgs.getOrLoad(`${orgId}:`, async () => {
+    const [row] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    return row ?? null;
+  })) as typeof organizations.$inferSelect | null;
 }
 
 // ── Sign-up policy (ADR 0006) ────────────────────────────────────────────────
@@ -536,22 +542,26 @@ export async function installOwner(db: Database): Promise<string | null> {
  * is pinned.
  */
 export async function pinnedOwner(db: Database): Promise<string | null> {
-  const [row] = await db
-    .select({ owner: instanceTelemetry.ownerUserId })
-    .from(instanceTelemetry)
-    .where(eq(instanceTelemetry.id, 1));
-  if (row?.owner) return row.owner;
-  const first = await installOwner(db);
-  if (!first) return null;
-  const [pinned] = await db
-    .insert(instanceTelemetry)
-    .values({ ownerUserId: first })
-    .onConflictDoUpdate({
-      target: instanceTelemetry.id,
-      set: { ownerUserId: sql`coalesce(${instanceTelemetry.ownerUserId}, excluded.owner_user_id)` },
-    })
-    .returning({ owner: instanceTelemetry.ownerUserId });
-  return pinned?.owner ?? first;
+  const load = async () => {
+    const [row] = await db
+      .select({ owner: instanceTelemetry.ownerUserId })
+      .from(instanceTelemetry)
+      .where(eq(instanceTelemetry.id, 1));
+    if (row?.owner) return row.owner;
+    const first = await installOwner(db);
+    if (!first) return null;
+    const [pinned] = await db
+      .insert(instanceTelemetry)
+      .values({ ownerUserId: first })
+      .onConflictDoUpdate({
+        target: instanceTelemetry.id,
+        set: { ownerUserId: sql`coalesce(${instanceTelemetry.ownerUserId}, excluded.owner_user_id)` },
+      })
+      .returning({ owner: instanceTelemetry.ownerUserId });
+    return pinned?.owner ?? first;
+  };
+  if ("rollback" in db) return load();
+  return (await caches.pinnedOwner.getOrLoad("owner", load, (v) => v !== null)) as string | null;
 }
 
 /** Who may create an account (ADR 0006): see `isSignupAllowed`. */
@@ -953,6 +963,7 @@ export async function setMyLocale(db: Database, userId: string, locale: UserLoca
     await tx.update(users).set({ locale, localeAuto: auto }).where(eq(users.id, userId));
     await enqueueAccountContact(tx, userId);
   });
+  caches.userLocales.delete(userId);
   // Runners render each agent's browser start page and desktop wallpaper (doug-0163) in its responsible person's
   // language.
   if (pubsub) {
@@ -1436,6 +1447,9 @@ export async function removeMember(
     },
   );
   caches.membership.delete(`${orgId}:${targetUserId}`);
+  caches.orgResources.delete(`${orgId}:noticePrefs:${targetUserId}`);
+  caches.orgResources.delete(`${orgId}:agentStyle:${targetUserId}`);
+  caches.channelMembers.deletePrefix(`${orgId}:`);
   forgetConnectionCaches(orgId);
   if (tasks.length > 0) {
     const { unassignGone } = await import("./issues");
@@ -1629,7 +1643,15 @@ export async function deleteAccount(
   });
   if (!done) return false;
   const { plan, closed, released, removed, mailActions, ownerless } = done;
-  for (const org of [...plan.closes, ...plan.leaves]) caches.membership.delete(`${org.id}:${userId}`);
+  caches.pinnedOwner.clear();
+  caches.userNames.delete(userId);
+  caches.userLocales.delete(userId);
+  for (const org of [...plan.closes, ...plan.leaves]) {
+    caches.membership.delete(`${org.id}:${userId}`);
+    caches.orgResources.delete(`${org.id}:noticePrefs:${userId}`);
+    caches.orgResources.delete(`${org.id}:agentStyle:${userId}`);
+    caches.channelMembers.deletePrefix(`${org.id}:`);
+  }
   for (const org of [...plan.leaves, ...plan.closes]) forgetConnectionCaches(org.id);
   for (const row of mailActions) await publishApproval({ db, pubsub: options.pubsub }, row, "approval.decided");
   await announceReleasedAccounts({ db, pubsub: options.pubsub }, released);

@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -396,11 +397,17 @@ export function Message({
           </div>
         )}
         <BubbleContext.Provider
-          value={
-            inBubble || (quote && quoteInBubble)
-              ? { head: inBubble && !mine ? head : null, tail: inBubble ? stamp : null, quote: quoteInBubble && quote }
-              : null
-          }
+          value={useMemo(
+            () =>
+              inBubble || (quote && quoteInBubble)
+                ? {
+                    head: inBubble && !mine ? head : null,
+                    tail: inBubble ? stamp : null,
+                    quote: quoteInBubble && quote,
+                  }
+                : null,
+            [inBubble, quote, quoteInBubble, mine, head, stamp],
+          )}
         >
           {children}
         </BubbleContext.Provider>

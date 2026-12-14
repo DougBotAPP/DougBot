@@ -23,31 +23,70 @@ export const cachesEnabled = () => enabled;
 
 export class TtlCache<V> {
   private readonly entries = new Map<string, { value: V; expires: number }>();
+  /** Secondary index by leading `<orgId>:` prefix so `deletePrefix` is O(keys in org) instead of O(max). */
+  private readonly byPrefix = new Map<string, Set<string>>();
   /** Loads under way by key: a miss while one runs waits for it instead of reading the database again. */
-  private readonly loading = new Map<string, { generation: number; value: Promise<V> }>();
-  /** Bumped by every invalidation, so a load that began before one never stores what it read. */
-  private generation = 0;
+  private readonly loading = new Map<string, { cancelled: boolean; clearGeneration: number; value: Promise<V> }>();
+  /** Bumped only on `clear()`, so per-key/per-org invalidations never disrupt unrelated tenants' in-flight loads. */
+  private clearGeneration = 0;
   constructor(
     private readonly ttlMs: number,
     private readonly max = 5000,
   ) {}
+
+  private prefixOf(key: string): string | null {
+    const colon = key.indexOf(":");
+    return colon > 0 ? key.slice(0, colon + 1) : null;
+  }
+
+  private indexAdd(key: string) {
+    const prefix = this.prefixOf(key);
+    if (!prefix) return;
+    let bucket = this.byPrefix.get(prefix);
+    if (!bucket) {
+      bucket = new Set();
+      this.byPrefix.set(prefix, bucket);
+    }
+    bucket.add(key);
+  }
+
+  private indexRemove(key: string) {
+    const prefix = this.prefixOf(key);
+    if (!prefix) return;
+    const bucket = this.byPrefix.get(prefix);
+    if (!bucket) return;
+    bucket.delete(key);
+    if (bucket.size === 0) this.byPrefix.delete(prefix);
+  }
 
   get(key: string): V | undefined {
     const e = this.entries.get(key);
     if (!e) return undefined;
     if (e.expires < Date.now()) {
       this.entries.delete(key);
+      this.indexRemove(key);
       return undefined;
+    }
+    if (this.entries.size > this.max >> 1) {
+      this.entries.delete(key);
+      this.entries.set(key, e);
     }
     return e.value;
   }
 
   set(key: string, value: V) {
-    if (this.entries.size >= this.max) {
+    const existed = this.entries.has(key);
+    if (existed) {
+      this.entries.delete(key);
+    } else if (this.entries.size >= this.max) {
       const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) this.entries.delete(oldest);
+      if (oldest !== undefined) {
+        this.entries.delete(oldest);
+        this.indexRemove(oldest);
+      }
     }
     this.entries.set(key, { value, expires: Date.now() + this.ttlMs });
+    if (!existed) this.indexAdd(key);
   }
 
   /** Told of each invalidation made in this process (`shareCacheInvalidations`). */
@@ -55,6 +94,12 @@ export class TtlCache<V> {
 
   delete(key: string) {
     this.apply("delete", key);
+    this.onInvalidate?.("delete", key);
+  }
+
+  /** Updates this process's cached entry in place and notifies other processes to invalidate `key`. */
+  updateAndNotify(key: string, value: V) {
+    this.set(key, value);
     this.onInvalidate?.("delete", key);
   }
 
@@ -71,10 +116,55 @@ export class TtlCache<V> {
 
   /** An invalidation, here only: another process's, which it already told everyone. */
   apply(op: CacheOp, key: string) {
-    this.generation++;
-    if (op === "clear") this.entries.clear();
-    else if (op === "delete") this.entries.delete(key);
-    else for (const k of this.entries.keys()) if (k.startsWith(key)) this.entries.delete(k);
+    if (op === "clear") {
+      this.clearGeneration++;
+      this.entries.clear();
+      this.byPrefix.clear();
+      for (const load of this.loading.values()) load.cancelled = true;
+      this.loading.clear();
+      return;
+    }
+    if (op === "delete") {
+      if (this.entries.delete(key)) this.indexRemove(key);
+      const running = this.loading.get(key);
+      if (running) {
+        running.cancelled = true;
+        this.loading.delete(key);
+      }
+      return;
+    }
+    // `deletePrefix`: fast O(org keys) path when prefix starts with an indexed `<orgId>:` segment.
+    const rootPrefix = this.prefixOf(key);
+    if (rootPrefix && key.startsWith(rootPrefix)) {
+      const bucket = this.byPrefix.get(rootPrefix);
+      if (bucket) {
+        if (key === rootPrefix) {
+          for (const k of bucket) this.entries.delete(k);
+          this.byPrefix.delete(rootPrefix);
+        } else {
+          for (const k of bucket) {
+            if (k.startsWith(key)) {
+              this.entries.delete(k);
+              bucket.delete(k);
+            }
+          }
+          if (bucket.size === 0) this.byPrefix.delete(rootPrefix);
+        }
+      }
+    } else {
+      for (const k of this.entries.keys()) {
+        if (k.startsWith(key)) {
+          this.entries.delete(k);
+          this.indexRemove(k);
+        }
+      }
+    }
+    for (const [k, running] of this.loading) {
+      if (k.startsWith(key)) {
+        running.cancelled = true;
+        this.loading.delete(k);
+      }
+    }
   }
 
   /**
@@ -86,18 +176,28 @@ export class TtlCache<V> {
   async getOrLoad(key: string, load: () => Promise<V>, keep?: (value: V) => boolean): Promise<V> {
     if (!enabled) return load();
     const hit = this.entries.get(key);
-    if (hit && hit.expires >= Date.now()) return hit.value;
+    if (hit && hit.expires >= Date.now()) {
+      if (this.entries.size > this.max >> 1) {
+        this.entries.delete(key);
+        this.entries.set(key, hit);
+      }
+      return hit.value;
+    }
+    if (hit) {
+      this.entries.delete(key);
+      this.indexRemove(key);
+    }
     const running = this.loading.get(key);
-    if (running && running.generation === this.generation) {
+    if (running && !running.cancelled) {
       const value = await running.value;
       return (keep?.(value) ?? true) ? value : load();
     }
-    const started = this.generation;
-    const mine = { generation: started, value: load() };
+    const startedClear = this.clearGeneration;
+    const mine = { cancelled: false, clearGeneration: startedClear, value: load() };
     this.loading.set(key, mine);
     try {
       const value = await mine.value;
-      if (this.generation === started && (keep?.(value) ?? true)) this.set(key, value);
+      if (!mine.cancelled && this.clearGeneration === startedClear && (keep?.(value) ?? true)) this.set(key, value);
       return value;
     } finally {
       if (this.loading.get(key) === mine) this.loading.delete(key);
@@ -113,6 +213,28 @@ export const caches = {
   orgs: new TtlCache<unknown>(TTL_MS),
   channels: new TtlCache<unknown>(TTL_MS),
   channelMembers: new TtlCache<unknown>(TTL_MS),
+  /** Per-channel read receipts (`orgId:channelId` -> Map<userId, iso>), updated on `markChannelRead`. */
+  channelReads: new TtlCache<Map<string, string>>(120_000),
+  /** Per-channel latest top-level message page (`orgId:channelId`), write-through on plain posts. */
+  channelLatest: new TtlCache<unknown>(120_000, 500),
+  /** Recently inserted/read messages (`orgId:messageId`), invalidated on edits/deletes/meta updates. */
+  recentMessages: new TtlCache<unknown>(30_000, 4000),
+  /** User display names (`userId` -> name | null), invalidated on user profile updates. */
+  userNames: new TtlCache<string | null>(60_000, 4000),
+  /** User app locales (`userId` -> locale | null), invalidated on `setMyLocale`. */
+  userLocales: new TtlCache<string | null>(60_000, 4000),
+  /** Per-channel pinned message IDs (`orgId:channelId` -> Set<messageId>), invalidated on pin/unpin. */
+  channelPins: new TtlCache<Set<string>>(TTL_MS),
+  /** Per-channel permission overrides (`orgId:channelId` and `orgId:all`), invalidated on override/role/channel edits. */
+  channelOverrides: new TtlCache<unknown>(TTL_MS),
+  /** Per-org settings rows (`orgId:settings`), invalidated on settings writes. */
+  orgSettings: new TtlCache<unknown>(TTL_MS),
+  /** Per-org / per-agent resource presence & config (whatsapp accounts, sandbox, skills, profiles, etc.). */
+  orgResources: new TtlCache<unknown>(TTL_MS),
+  /** Immutable run header fields (`orgId:runId`: agentId, channelId, threadRootId, triggerMessageId, background). */
+  runHeaders: new TtlCache<unknown>(24 * 3600_000, 10_000),
+  /** Pinned installation owner userId (rarely changes; invalidated on signup/account deletion). */
+  pinnedOwner: new TtlCache<unknown>(60_000, 10),
   scopes: new TtlCache<unknown>(TTL_MS),
   connections: new TtlCache<unknown>(TTL_MS),
   credentials: new TtlCache<unknown>(TTL_MS),
@@ -164,12 +286,79 @@ export const caches = {
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */
 export const rulesPresenceKey = (orgId: string, agentId: string) => `${orgId}:rules:${agentId}`;
 
+/**
+ * Whether `orgId` has any row matching `probe` (for tables that are empty in most orgs).
+ * Cached in `caches.orgResources` under `${orgId}:${resource}` with single-flight coalescing.
+ * Call `markOrgResource(orgId, resource)` after inserting into that table.
+ */
+export function hasOrgResource(orgId: string, resource: string, probe: () => Promise<boolean>): Promise<boolean> {
+  return caches.orgResources.getOrLoad(`${orgId}:${resource}`, probe) as Promise<boolean>;
+}
+
+/** Clears an org-resource presence flag so the next check sees newly inserted rows. */
+export function markOrgResource(orgId: string, resource: string): void {
+  caches.orgResources.delete(`${orgId}:${resource}`);
+}
+
+const channelLatestOrg = new Map<string, string>();
+const MAX_CHANNEL_LATEST_ORG = 10_000;
+
+const startedRunMessages = new Set<string>();
+const MAX_STARTED_RUN_MESSAGES = 8_192;
+
+/** Notes that `messageId`'s runs were already started atomically by `insertMessageWithRuns`, avoiding redundant outbox work. */
+export function markRunsStarted(messageId: string): void {
+  if (!enabled) return;
+  if (startedRunMessages.size >= MAX_STARTED_RUN_MESSAGES && !startedRunMessages.has(messageId)) {
+    startedRunMessages.clear();
+  }
+  startedRunMessages.add(messageId);
+}
+
+/** Returns whether this process already started runs atomically for `messageId`, consuming the one-shot marker. */
+export function consumeRunsStarted(messageId: string): boolean {
+  return startedRunMessages.delete(messageId);
+}
+
+/** Records `orgId` for a channel cached in `caches.channelLatest` so channel-only events can evict it in O(1). */
+export function rememberChannelLatestOrg(orgId: string, channelId: string): void {
+  if (channelLatestOrg.size >= MAX_CHANNEL_LATEST_ORG && !channelLatestOrg.has(channelId)) channelLatestOrg.clear();
+  channelLatestOrg.set(channelId, orgId);
+}
+
+/** Evicts a channel's cached latest-message page. */
+export function invalidateChannelLatest(orgId: string, channelId: string): void {
+  caches.channelLatest.delete(`${orgId}:${channelId}`);
+}
+
+/** Evicts a channel's cached latest-message page when only `channelId` is known (e.g. from a channel pub/sub event). */
+export function invalidateChannelLatestByChannel(channelId: string): void {
+  const orgId = channelLatestOrg.get(channelId);
+  if (orgId) caches.channelLatest.delete(`${orgId}:${channelId}`);
+}
+
+/** Evicts a cached message row and (when known) its channel's latest-message page. */
+export function invalidateRecentMessage(orgId: string, messageId: string, channelId?: string): void {
+  caches.recentMessages.delete(`${orgId}:${messageId}`);
+  if (channelId) caches.channelLatest.delete(`${orgId}:${channelId}`);
+}
+
+/** Evicts a cached message row when only `channelId` + `messageId` are known (e.g. from a channel pub/sub event). */
+export function invalidateRecentMessageByChannel(channelId: string, messageId?: string): void {
+  const orgId = channelLatestOrg.get(channelId);
+  if (!orgId) return;
+  caches.channelLatest.delete(`${orgId}:${channelId}`);
+  if (messageId) caches.recentMessages.delete(`${orgId}:${messageId}`);
+}
+
 /** Forgets everything about an org (used after broad changes and in tests). */
 export function invalidateOrg(orgId: string) {
   for (const c of Object.values(caches)) c.deletePrefix(`${orgId}:`);
 }
 
 export function clearCaches() {
+  channelLatestOrg.clear();
+  startedRunMessages.clear();
   for (const c of Object.values(caches)) c.clear();
 }
 
@@ -186,21 +375,48 @@ export const CACHE_TOPIC = "system:cache-invalidate";
  */
 export function shareCacheInvalidations(pubsub: Pick<PubSub, "publish" | "subscribe">) {
   const named: Record<string, TtlCache<unknown>> = caches;
+  // Track self-published invalidation counts by signature so in-process pub/sub (which structuredClone's events) and
+  // Postgres LISTEN/NOTIFY echoes don't delete entries just updated locally via `updateAndNotify`, while preserving the
+  // exact wire event shape. Commutative with concurrent remote invalidations: if a remote delete consumes our count,
+  // our own echo arrives next and still evicts the local entry.
+  const selfSent = new Map<string, number>();
+  const sigOf = (cache: string, op: string, key: string) => `${cache}\0${op}\0${key}`;
   for (const [cache, c] of Object.entries(named))
-    c.onInvalidate = (op, key) =>
-      void pubsub.publish(CACHE_TOPIC, { type: "cache.invalidate", cache, op, key }).catch(() => {});
+    c.onInvalidate = (op, key) => {
+      const event = { type: "cache.invalidate", cache, op, key };
+      const sig = sigOf(cache, op, key);
+      if (selfSent.size >= 10_000 && !selfSent.has(sig)) selfSent.clear();
+      selfSent.set(sig, (selfSent.get(sig) ?? 0) + 1);
+      void pubsub.publish(CACHE_TOPIC, event).catch(() => {
+        const n = selfSent.get(sig);
+        if (n && n > 1) selfSent.set(sig, n - 1);
+        else selfSent.delete(sig);
+      });
+    };
   const off = pubsub.subscribe(CACHE_TOPIC, (event) => {
-    const target = typeof event.cache === "string" ? named[event.cache] : undefined;
-    const op = event.op;
-    if (target && typeof event.key === "string" && (op === "delete" || op === "deletePrefix" || op === "clear"))
-      target.apply(op, event.key);
+    const cache = typeof event.cache === "string" ? event.cache : "";
+    const op = typeof event.op === "string" ? event.op : "";
+    const key = typeof event.key === "string" ? event.key : "";
+    if (cache && op) {
+      const sig = sigOf(cache, op, key);
+      const n = selfSent.get(sig);
+      if (n && n > 0) {
+        if (n === 1) selfSent.delete(sig);
+        else selfSent.set(sig, n - 1);
+        return;
+      }
+    }
+    const target = named[cache];
+    if (target && (op === "delete" || op === "deletePrefix" || op === "clear")) target.apply(op, key);
   });
   const offResumed = pubsub.subscribe(listenResumedTopic, () => {
+    selfSent.clear();
     for (const c of Object.values(named)) c.apply("clear", "");
   });
   return () => {
     off();
     offResumed();
+    selfSent.clear();
     for (const c of Object.values(named)) c.onInvalidate = undefined;
   };
 }

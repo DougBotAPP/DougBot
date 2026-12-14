@@ -18,6 +18,7 @@ import { agentsOnlyIn } from "./agent-work";
 import { managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { runAuthority } from "./authority";
 import { askStillOpen, unrequested } from "./brakes";
+import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { handOffsFrom, sentOpen } from "./consultations";
 import { getChannelCached } from "./context";
@@ -149,11 +150,31 @@ const isFollowUpLine = (m: Pick<Message, "meta">) =>
  * thread that is the thread's; in the main timeline (a channel's, a DM's) it is the person's: `personId`, who is
  * behind the run (null: nobody), keeps other people's follow-ups there out.
  */
+async function orgHasFollowUps(db: Executor, orgId: string): Promise<boolean> {
+  if (!cachesEnabled() || "rollback" in db) return true;
+  return hasOrgResource(orgId, "followUps", async () => {
+    const [row] = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          isNull(messages.deletedAt),
+          sql`${messages.meta}->'notice'->>'kind' = 'follow_up'`,
+          sql`${messages.meta}->'notice'->'refs'->>'state' = 'pending'`,
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  });
+}
+
 async function pendingFollowUps(
   db: Executor,
   run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
   personId: string | null,
 ) {
+  if (!(await orgHasFollowUps(db, run.orgId))) return [];
   const threadId = replyThreadOf(run);
   return db
     .select({ id: messages.id, runId: sql<string>`${messages.meta}->'notice'->'refs'->>'runId'` })
@@ -178,8 +199,19 @@ async function pendingFollowUps(
 }
 
 /** Reminders of the agent that run it in this conversation at their time (`schedule_reminder` with `ask_agent`). */
-const wakingReminders = (db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId">, since?: Date) =>
-  db
+const wakingReminders = async (db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId">, since?: Date) => {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hasAny = await hasOrgResource(run.orgId, "onceRoutines", async () => {
+      const [row] = await db
+        .select({ id: routines.id })
+        .from(routines)
+        .where(and(eq(routines.orgId, run.orgId), eq(routines.triggerType, "once"), isNull(routines.deletedAt)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasAny) return [];
+  }
+  return db
     .select({ id: routines.id })
     .from(routines)
     .where(
@@ -196,6 +228,7 @@ const wakingReminders = (db: Executor, run: Pick<AgentRun, "orgId" | "agentId" |
       ),
     )
     .limit(1);
+};
 
 /**
  * Whatever run set it, the agent comes back to this conversation by itself: a follow-up still to come (the person's,
@@ -212,19 +245,32 @@ export async function comesBackHere(db: Executor, run: AgentRun) {
     wakingReminders(db, run),
     run.workId
       ? []
-      : db
-          .select({ id: agentWorks.id })
-          .from(agentWorks)
-          .where(
-            and(
-              eq(agentWorks.orgId, run.orgId),
-              eq(agentWorks.agentId, run.agentId),
-              eq(agentWorks.channelId, run.channelId),
-              sql`(case when ${agentWorks.ownThread} then ${agentWorks.anchorMessageId} else ${agentWorks.homeThreadId} end) is not distinct from ${threadId}::uuid`,
-              inArray(agentWorks.status, ["queued", "live"]),
-            ),
-          )
-          .limit(1),
+      : (async () => {
+          if (cachesEnabled() && !("rollback" in db)) {
+            const hasWorks = await hasOrgResource(run.orgId, "agentWorks", async () => {
+              const [row] = await db
+                .select({ id: agentWorks.id })
+                .from(agentWorks)
+                .where(eq(agentWorks.orgId, run.orgId))
+                .limit(1);
+              return Boolean(row);
+            });
+            if (!hasWorks) return [];
+          }
+          return db
+            .select({ id: agentWorks.id })
+            .from(agentWorks)
+            .where(
+              and(
+                eq(agentWorks.orgId, run.orgId),
+                eq(agentWorks.agentId, run.agentId),
+                eq(agentWorks.channelId, run.channelId),
+                sql`(case when ${agentWorks.ownThread} then ${agentWorks.anchorMessageId} else ${agentWorks.homeThreadId} end) is not distinct from ${threadId}::uuid`,
+                inArray(agentWorks.status, ["queued", "live"]),
+              ),
+            )
+            .limit(1);
+        })(),
   ]);
   return followUps.length > 0 || reminders.length > 0 || works.length > 0;
 }
@@ -246,22 +292,25 @@ export async function wakesLater(
 ) {
   const channel = await getChannelCached(db, run.orgId, run.channelId);
   const [followUp, handedOff, reminder] = await Promise.all([
-    db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, run.orgId),
-          eq(messages.channelId, run.channelId),
-          eq(messages.authorAgentId, run.agentId),
-          gte(messages.createdAt, run.createdAt),
-          isNull(messages.deletedAt),
-          sql`${messages.meta}->'notice'->>'kind' = 'follow_up'`,
-          sql`${messages.meta}->'notice'->'refs'->>'runId' = ${run.id}`,
-          sql`${messages.meta}->'notice'->'refs'->>'state' = 'pending'`,
-        ),
-      )
-      .limit(1),
+    (async () => {
+      if (!(await orgHasFollowUps(db, run.orgId))) return [];
+      return db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, run.orgId),
+            eq(messages.channelId, run.channelId),
+            eq(messages.authorAgentId, run.agentId),
+            gte(messages.createdAt, run.createdAt),
+            isNull(messages.deletedAt),
+            sql`${messages.meta}->'notice'->>'kind' = 'follow_up'`,
+            sql`${messages.meta}->'notice'->'refs'->>'runId' = ${run.id}`,
+            sql`${messages.meta}->'notice'->'refs'->>'state' = 'pending'`,
+          ),
+        )
+        .limit(1);
+    })(),
     channel && isAgentOnlyDm(channel)
       ? sentOpen(db, run)
       : handOffsFrom(db, run, { openOnly: true }).then((rows) => rows.length > 0),
@@ -405,6 +454,7 @@ export function createFollowUpToolSource(deps: { pubsub?: PubSub }): ToolSource 
           return refused(
             `${FOLLOW_UP_LIMITS.perConversation} follow-ups already wait in this conversation: cancel one first (cancel_follow_up) or do it now.`,
           );
+        markOrgResource(run.orgId, "followUps");
         await publishLine(deps.pubsub, line);
         // The lists say "retorno às …" for it now (`pendingReturns`).
         await announceAgentStatus(deps.pubsub, run.orgId, run.agentId);

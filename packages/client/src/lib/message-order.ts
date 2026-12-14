@@ -15,6 +15,48 @@ export const byTime = (a: Timed, b: Timed) =>
 
 /** Adds (or replaces) a message in a list, keeping it ordered and without duplicates. */
 export function upsertMessage(list: Message[] | undefined, message: Message): Message[] {
-  const rest = (list ?? []).filter((m) => m.id !== message.id);
-  return [...rest, message].sort(byTime);
+  if (!list || list.length === 0) return [message];
+  const len = list.length;
+  let existing = -1;
+  let sorted = true;
+  for (let i = 0; i < len; i++) {
+    const cur = list[i] as Message;
+    if (cur.id === message.id) existing = i;
+    if (i > 0 && byTime(list[i - 1] as Message, cur) > 0) sorted = false;
+  }
+  if (!sorted) {
+    const rest = existing === -1 ? list : list.filter((m) => m.id !== message.id);
+    return [...rest, message].sort(byTime);
+  }
+  if (existing !== -1) {
+    const prevOk = existing === 0 || byTime(list[existing - 1] as Message, message) <= 0;
+    const nextOk = existing === len - 1 || byTime(message, list[existing + 1] as Message) <= 0;
+    if (prevOk && nextOk) {
+      const next = list.slice();
+      next[existing] = message;
+      return next;
+    }
+    const next = list.slice(0, existing).concat(list.slice(existing + 1));
+    return insertSorted(next, message);
+  }
+  // Fast path: 99% of incoming live messages append at the end in O(1) comparison.
+  if (byTime(list[len - 1] as Message, message) <= 0) {
+    const next = list.slice();
+    next.push(message);
+    return next;
+  }
+  return insertSorted(list.slice(), message);
+}
+
+/** Inserts `message` into a mutable already-sorted list using binary search (O(log N) comparisons). */
+function insertSorted(sorted: Message[], message: Message): Message[] {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (byTime(sorted[mid] as Message, message) <= 0) lo = mid + 1;
+    else hi = mid;
+  }
+  sorted.splice(lo, 0, message);
+  return sorted;
 }

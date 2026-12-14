@@ -3,6 +3,7 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, gt, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
 import { type AuditEntry, recordAudit } from "./audit";
+import { caches, cachesEnabled } from "./cache";
 import { openSecret, sealSecret } from "./crypto";
 
 /**
@@ -83,6 +84,15 @@ export function byHand<T>(personId: string, fn: () => T): T {
 export async function asRunWork<T>(db: Executor, runId: string, fn: () => Promise<T>): Promise<T> {
   const work = automatic.getStore();
   if (!work) return fn();
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hit = caches.runHeaders.get(`actor:${runId}`) as { agentId: string; routineId: string | null } | undefined;
+    if (hit) {
+      const actor = hit.routineId
+        ? ({ type: "routine", id: hit.routineId } as const)
+        : ({ type: "agent", id: hit.agentId } as const);
+      return runAutomatically({ ...work, cause: { type: "run", id: runId }, actor }, fn);
+    }
+  }
   const [run] = await db
     .select({ agentId: schema.agentRuns.agentId, routineId: schema.routineRuns.routineId })
     .from(schema.agentRuns)
@@ -90,6 +100,9 @@ export async function asRunWork<T>(db: Executor, runId: string, fn: () => Promis
     .where(eq(schema.agentRuns.id, runId))
     .limit(1);
   if (!run) return fn();
+  if (cachesEnabled() && !("rollback" in db)) {
+    caches.runHeaders.set(`actor:${runId}`, { agentId: run.agentId, routineId: run.routineId ?? null });
+  }
   const actor = run.routineId
     ? ({ type: "routine", id: run.routineId } as const)
     : ({ type: "agent", id: run.agentId } as const);

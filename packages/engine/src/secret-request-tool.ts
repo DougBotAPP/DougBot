@@ -1,6 +1,7 @@
 import { isReservedSecretName, type PubSub } from "@dougbot/adapters";
 import { and, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { markOrgResource } from "./cache";
 import { isAbsoluteMachinePath, pathInOwnFolder } from "./machine-access";
 import { type ComputerHandle, requireComputerManager } from "./sandbox";
 import {
@@ -317,6 +318,7 @@ export function requestSecretTool(opts: {
             })
             .returning();
           if (!inserted) throw new Error("the request was not saved");
+          markOrgResource(ctx.orgId, "secretRequests");
           await recordAudit(ctx.db, {
             orgId: ctx.orgId,
             actor: { type: "agent", id: ctx.agentId },

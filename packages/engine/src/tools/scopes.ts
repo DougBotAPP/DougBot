@@ -13,10 +13,11 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { getAgentCached } from "../agents";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches } from "../cache";
+import { caches, cachesEnabled } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
@@ -358,15 +359,18 @@ export async function freshGrantedKeys(db: Executor, orgId: string, agentId: str
 }
 
 async function loadScopeKeys(db: Executor, orgId: string, agentId: string): Promise<Set<string>> {
-  const [rows, [agent]] = await Promise.all([
+  const [rows, agent] = await Promise.all([
     db
       .select({ connectionId: agentScopes.connectionId, scope: agentScopes.scope })
       .from(agentScopes)
       .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId))),
-    db
-      .select({ builtin: schema.agents.builtin })
-      .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId))),
+    cachesEnabled() && !("rollback" in db)
+      ? getAgentCached(db as Database, orgId, agentId)
+      : db
+          .select({ builtin: schema.agents.builtin })
+          .from(schema.agents)
+          .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)))
+          .then((r) => r[0] ?? null),
   ]);
   const keys = new Set(rows.map((r) => grantKey(r.connectionId, r.scope)));
   if (!isRightHand(agent)) return keys;

@@ -155,29 +155,47 @@ export type MdRangedBlock = MdBlock & { range: [number, number] };
  * one in its shape that draws nothing is left out.
  */
 type ParseOptions = { breaks?: boolean; details?: boolean; answers?: boolean };
+const FENCE_OPEN = /^\s*```\s*([\w+#.-]*)[^`]*$/;
+const FENCE_CLOSE = /^\s*```\s*$/;
+const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+const QUOTE = /^\s*>/;
+const QUOTE_STRIP = /^\s*>\s?/;
+const EMBED = /^\s*!\[\[([^[\]\n|]+)(?:\|[^\]\n]*)?\]\]\s*$/;
+const INDENT_CONT = /^\s{2,}\S/;
+const PARA_BREAK = /^(#{1,6})\s|^\s*```|^\s*>/;
+const DIGIT = /\d/;
+
+const isTableStart = (lines: readonly string[], i: number): boolean => {
+  const line = lines[i];
+  if (!line?.includes("|")) return false;
+  const rule = lines[i + 1];
+  return Boolean(rule && TABLE_RULE.test(rule));
+};
+
 export function parseMarkdown(source: string, options: ParseOptions & { ranges: true }): MdRangedBlock[];
 export function parseMarkdown(source: string, options?: ParseOptions & { ranges?: false }): MdBlock[];
 export function parseMarkdown(source: string, options: ParseOptions & { ranges?: boolean } = {}): MdBlock[] {
   const join = options.breaks ? "\n" : " ";
-  const text = source.replace(/\r\n?/g, "\n");
+  const text = source.includes("\r") ? source.replace(/\r\n?/g, "\n") : source;
   const lines = (options.answers ? withoutStrayDirectives(text) : text).split("\n");
   const out: MdBlock[] = [];
+  const wantRanges = options.ranges === true;
   let i = 0;
   let start = 0;
   // Each block is pushed once its lines are read (`i` is past them).
   const push = (b: MdBlock) => {
-    const ranged: MdRangedBlock = { ...b, range: [start, i] };
-    out.push(options.ranges ? ranged : b);
+    out.push(wantRanges ? ({ ...b, range: [start, i] } as MdRangedBlock) : b);
   };
   while (i < lines.length) {
     start = i;
     const line = lines[i] as string;
     // An info string may follow the language ("```ts title=a.ts", "```c#", "```ts:src/a.ts"), never a backtick.
-    const fence = line.match(/^\s*```\s*([\w+#.-]*)[^`]*$/);
+    const fence = line.includes("```") ? line.match(FENCE_OPEN) : null;
     if (fence) {
       const body: string[] = [];
       i++;
-      while (i < lines.length && !/^\s*```\s*$/.test(lines[i] as string)) body.push(lines[i++] as string);
+      while (i < lines.length && !FENCE_CLOSE.test(lines[i] as string)) body.push(lines[i++] as string);
       i = Math.min(i + 1, lines.length);
       push({ type: "code", lang: fence[1] ?? "", text: body.join("\n") });
       continue;
@@ -186,13 +204,13 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
       i++;
       continue;
     }
-    const heading = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    const heading = line.charCodeAt(0) === 35 ? line.match(HEADING) : null;
     if (heading) {
       i++;
       push({ type: "heading", level: (heading[1] as string).length, text: heading[2] ?? "" });
       continue;
     }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+    if (RULE.test(line)) {
       i++;
       push({ type: "rule" });
       continue;
@@ -203,27 +221,27 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
       push(table.table);
       continue;
     }
-    const details = options.details ? detailsAt(lines, i) : null;
+    const details = options.details && line.includes("<") ? detailsAt(lines, i) : null;
     if (details) {
       i = details.next;
       push(details.details);
       continue;
     }
-    if (/^\s*>/.test(line)) {
+    if (QUOTE.test(line)) {
       const body: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i] as string))
-        body.push((lines[i++] as string).replace(/^\s*>\s?/, ""));
+      while (i < lines.length && QUOTE.test(lines[i] as string))
+        body.push((lines[i++] as string).replace(QUOTE_STRIP, ""));
       push({ type: "quote", text: body.join(join), lines: body });
       continue;
     }
-    const answer = options.answers ? parseAnswerDirective(line) : null;
+    const answer = options.answers && line.includes("::") ? parseAnswerDirective(line) : null;
     if (answer) {
       i++;
       push({ type: "answer", kind: answer.kind, refs: answer.refs });
       continue;
     }
     // `![[foto.png]]` alone on its line: an Obsidian embed (an attachment or another note).
-    const embed = line.match(/^\s*!\[\[([^[\]\n|]+)(?:\|[^\]\n]*)?\]\]\s*$/);
+    const embed = line.includes("![[") ? line.match(EMBED) : null;
     if (embed) {
       i++;
       push({ type: "embed", target: (embed[1] ?? "").trim() });
@@ -231,15 +249,15 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
     }
     const item = line.match(LIST);
     if (item) {
-      const ordered = /\d/.test(item[1] as string);
+      const ordered = DIGIT.test(item[1] as string);
       const first = ordered ? Number.parseInt(item[1] as string, 10) : 1;
       const items: string[] = [];
       while (i < lines.length) {
         const m = (lines[i] as string).match(LIST);
-        if (m && /\d/.test(m[1] as string) === ordered) {
+        if (m && DIGIT.test(m[1] as string) === ordered) {
           items.push(m[2] ?? "");
           i++;
-        } else if (items.length && /^\s{2,}\S/.test(lines[i] as string)) {
+        } else if (items.length && INDENT_CONT.test(lines[i] as string)) {
           items[items.length - 1] += `${join}${(lines[i++] as string).trim()}`;
         } else break;
       }
@@ -261,11 +279,11 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
       if (
         para.length &&
         (!l.trim() ||
-          /^(#{1,6})\s|^\s*```|^\s*>/.test(l) ||
+          PARA_BREAK.test(l) ||
           LIST.test(l) ||
-          tableAt(lines, i) ||
-          (options.details && DETAILS_OPEN.test(l)) ||
-          (options.answers && parseAnswerDirective(l)))
+          isTableStart(lines, i) ||
+          (options.details && l.includes("<") && DETAILS_OPEN.test(l)) ||
+          (options.answers && l.includes("::") && parseAnswerDirective(l)))
       )
         break;
       para.push(l.trim());
@@ -354,6 +372,7 @@ export interface InternalId {
  * drops the marked ones (`plainInline`). Never one inside an address (`exemplo.com/x/0193…`, `?id=0193…`).
  */
 export function internalIds(text: string): InternalId[] {
+  if (text.length < 36 || !text.includes("-")) return [];
   const out: InternalId[] = [];
   for (const m of text.matchAll(INTERNAL_ID)) {
     const at = m.index ?? 0;
@@ -464,9 +483,22 @@ export function plainLine(source: string, shown = Number.POSITIVE_INFINITY): str
     .trim();
 }
 
+const WIDE_BLOCK_CACHE = new Map<string, boolean>();
+const WIDE_BLOCK_MAX = 512;
+
 /** A text with a code block or a table: it needs the conversation's whole width, never a bubble's. */
-export const hasWideBlock = (source: string) =>
-  /```|\|/.test(source) && parseMarkdown(source).some((b) => b.type === "code" || b.type === "table");
+export function hasWideBlock(source: string): boolean {
+  if (!source.includes("```") && !source.includes("|")) return false;
+  const cached = WIDE_BLOCK_CACHE.get(source);
+  if (cached !== undefined) return cached;
+  const result = parseMarkdown(source).some((b) => b.type === "code" || b.type === "table");
+  if (WIDE_BLOCK_CACHE.size >= WIDE_BLOCK_MAX) {
+    const oldest = WIDE_BLOCK_CACHE.keys().next().value;
+    if (oldest !== undefined) WIDE_BLOCK_CACHE.delete(oldest);
+  }
+  WIDE_BLOCK_CACHE.set(source, result);
+  return result;
+}
 
 /** Heading anchor ids for the outline: "Como pedimos acesso" → "como-pedimos-acesso". */
 export const headingId = (text: string) =>

@@ -156,6 +156,8 @@ export async function setChannelOverride(
   }
   caches.channels.delete(`${orgId}:${channelId}`);
   caches.channelMembers.delete(`${orgId}:${channelId}`);
+  caches.channelOverrides.delete(`${orgId}:${channelId}`);
+  caches.channelOverrides.delete(`${orgId}:all`);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),

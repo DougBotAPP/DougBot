@@ -21,6 +21,7 @@ import { getAgent } from "./agents";
 import { audienceError, canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
+import { hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -1043,6 +1044,7 @@ export async function createIssue(
         createdById: author.id,
       })
       .returning();
+    markOrgResource(orgId, "issues");
     if (!issue) throw new Error("issue insert returned nothing");
     await setAssignees(tx, issue, assignees);
     await addActivity(tx, issue, {
@@ -2094,6 +2096,7 @@ export async function askAgentToImplement(
       });
       // The right hand looks at it again a day later, for the person it handed it over for.
       await queueTaskCheck(tx, orgId, consultationId);
+      markOrgResource(orgId, "consultations");
     }
     return { start, runId: run?.id ?? null };
   });
@@ -2275,6 +2278,11 @@ export async function openTasksBrief(
   /** A personal workspace (ADR 0159): the person, not a team, sees the work. */
   personal = false,
 ) {
+  const any = await hasOrgResource(orgId, "issues", async () => {
+    const [row] = await db.select({ id: issues.id }).from(issues).where(eq(issues.orgId, orgId)).limit(1);
+    return Boolean(row);
+  });
+  if (!any) return null;
   const visible = await agentSearchChannels(db, orgId, agentId, channelId);
   const visibilityWhere = or(
     and(eq(issues.restricted, false), isNull(issues.channelId)),

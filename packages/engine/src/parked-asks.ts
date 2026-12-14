@@ -4,6 +4,7 @@ import { announceAgentStatus } from "./agent-status";
 import { getAgentCached } from "./agents";
 import { inMission } from "./auto-model";
 import { withdrawHandoff } from "./browser/handoff";
+import { caches, cachesEnabled } from "./cache";
 import {
   askCatchUp,
   askRequestTriage,
@@ -81,6 +82,24 @@ export async function scheduleParkedChecks(db: Executor, m: Message) {
   // A line before slow work (`say_now`, ADR 0207) answers nothing a waiting run asked.
   if (m.deletedAt || m.meta.notice || m.meta.usageWait || m.meta.talker || m.meta.sayNow) return;
   if (m.authorType !== "person" && m.authorType !== "agent") return;
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hasWaiting = await caches.orgResources.getOrLoad(`${m.orgId}:waitingInput`, async () => {
+      const [row] = await db
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .where(
+          and(
+            eq(agentRuns.orgId, m.orgId),
+            eq(agentRuns.status, "waiting_input"),
+            eq(agentRuns.background, false),
+            sql`${agentRuns.workId} is null`,
+          ),
+        )
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasWaiting) return;
+  }
   const card = m.authorType === "agent" && Boolean(m.meta.questionId || m.meta.secretRequest || m.meta.browserHandoff);
   // One check per run and window, a whole window after the first message in it: the replies it brings come in.
   const now = Date.now();

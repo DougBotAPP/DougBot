@@ -1,6 +1,6 @@
 import { and, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, transcriptKeys } from "./authority";
-import { caches, cachesEnabled } from "./cache";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { ownTypedSql } from "./message-origin";
 import { postedBySql } from "./message-place";
@@ -23,19 +23,55 @@ const CONVERSATION_WINDOW = 30;
  * outside content (a message with `meta.readOutside` that woke it, in its thread, or among the channel's newest
  * top-level messages, which a thread's run reads too).
  */
-async function conversationReadOutside(db: Executor, run: OutsideRun, authority?: RunAuthority): Promise<boolean> {
+async function conversationReadOutside(
+  db: Executor,
+  run: OutsideRun,
+  authority?: RunAuthority,
+  preloadedTrigger?: {
+    meta: Record<string, unknown>;
+    threadId: string | null;
+    channelId: string;
+    createdAt: Date;
+  } | null,
+): Promise<boolean> {
   if (fedByRoutine(authority ?? (await runAuthority(db, run)))) return true;
-  const [trigger] = await db
-    .select({
-      meta: messages.meta,
-      threadId: messages.threadId,
-      channelId: messages.channelId,
-      createdAt: messages.createdAt,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const trigger =
+    preloadedTrigger ??
+    (
+      await db
+        .select({
+          meta: messages.meta,
+          threadId: messages.threadId,
+          channelId: messages.channelId,
+          createdAt: messages.createdAt,
+        })
+        .from(messages)
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
+    )[0];
   if (!trigger) return false;
   if (trigger.meta.readOutside === true) return true;
+  if (cachesEnabled()) {
+    const key = `${run.orgId}:readOutsideMessages`;
+    const cached = caches.orgResources.get(key) as boolean | undefined;
+    if (cached === false) return false;
+    if (cached === undefined && !("rollback" in db)) {
+      const anyOutside = await hasOrgResource(run.orgId, "readOutsideMessages", async () => {
+        const [row] = await db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, run.orgId),
+              isNull(messages.deletedAt),
+              sql`${messages.meta}->>'readOutside' = 'true'`,
+            ),
+          )
+          .limit(1);
+        return Boolean(row);
+      });
+      if (!anyOutside) return false;
+    }
+  }
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): a run reads only the session current when its trigger
   // came (`buildRunContext`), so only what it reads counts here; an outside read before the boundary is out of its
   // context and can't steer it (ADR 0117 as amended 2026-11-30).
@@ -95,12 +131,16 @@ export async function runReadOutside(
   run: OutsideRun,
   authority?: RunAuthority,
   memo: OutsideMemo = {},
+  options: {
+    skipStepRead?: boolean;
+    trigger?: { meta: Record<string, unknown>; threadId: string | null; channelId: string; createdAt: Date } | null;
+  } = {},
 ): Promise<boolean> {
   const key = `${run.orgId}:${run.id}`;
   if (caches.readOutsideRuns.get(key)) return true;
-  let read = await readOutsideItself(db, run);
+  let read = options.skipStepRead ? false : await readOutsideItself(db, run);
   if (!read) {
-    memo.conversation ??= await conversationReadOutside(db, run, authority);
+    memo.conversation ??= await conversationReadOutside(db, run, authority, options.trigger);
     read = memo.conversation;
   }
   if (read && cachesEnabled()) caches.readOutsideRuns.set(key, true);

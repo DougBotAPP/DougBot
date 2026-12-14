@@ -5,6 +5,7 @@ import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
 import { runAuthorityById } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
+import { caches } from "./cache";
 import { toolGroupLabel } from "./capabilities";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
@@ -1321,6 +1322,7 @@ export async function suspendRunForTool(
       isError: true,
     };
   }
+  if (posted.status === "waiting_input") caches.orgResources.delete(`${run.orgId}:waitingInput`);
   await publishPauseCards(deps, run, posted.pause);
   if (posted.changed) {
     if (run.workId) await pauseWorkTimer(deps, run).catch(() => {});

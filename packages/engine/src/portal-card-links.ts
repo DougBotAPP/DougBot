@@ -1,5 +1,6 @@
 import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { untrustedBlock } from "./untrusted";
 
 const { agentRunSteps, issues, messages, portalCards, portalLists, videoReviews, videoReviewVersions } = schema;
@@ -64,6 +65,8 @@ export interface ConversationPlace {
   channelId: string;
   threadRootId?: string | null;
   triggerMessageId?: string | null;
+  /** Already-loaded trigger body when available, avoiding a redundant lookup on `messages`. */
+  triggerBody?: string | null;
 }
 
 /** The thread a run answers in (`replyThreadOf`): its root, unless the run's own message is the root. */
@@ -90,10 +93,26 @@ export async function findConversationPortalCards(
   ctx: ConversationPlace,
   options: { scope?: "strict" | "context" } = {},
 ): Promise<PortalCardRef[]> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hasLinks = await hasOrgResource(orgId, "portalCardLinks", async () => {
+      const [row] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), isNull(messages.deletedAt), linksSql))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasLinks) return [];
+  }
   const scope = options.scope ?? "context";
   const bodies: string[] = [];
   let fromTrigger = 0;
-  if (ctx.triggerMessageId && UUID.test(ctx.triggerMessageId)) {
+  if (typeof ctx.triggerBody === "string") {
+    if (ctx.triggerBody.includes("card=")) {
+      bodies.push(ctx.triggerBody);
+      fromTrigger = extractPortalCardRefs(ctx.triggerBody).length;
+    }
+  } else if (ctx.triggerMessageId && UUID.test(ctx.triggerMessageId)) {
     const [trigger] = await db
       .select({ body: messages.body })
       .from(messages)
