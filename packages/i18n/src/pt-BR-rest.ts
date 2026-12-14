@@ -2521,7 +2521,7 @@ export const ptBRRest = {
         rows: {
           hosting: {
             label: "Servidor e dados",
-            them: "Bot e conversas na nuvem da plataforma.",
+            them: "Bot e conversas nos servidores da plataforma.",
             us: "Você controla o DougBot e os dados no seu próprio servidor.",
           },
           models: {
