@@ -3,6 +3,7 @@ import { and, desc, type Executor, eq, inArray, schema, sql } from "@dougbot/db"
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches, cachesEnabled } from "./cache";
 import { ConflictError } from "./errors";
 import { publishUserEvent } from "./events";
 import { cutTextEnd } from "./format";
@@ -542,7 +543,19 @@ export async function startMissionItem(
  * session, the write items queued behind it may start now (ADR 0044: one
  * walk of the mission's machine queue). Called once per `agent_run.execute`.
  */
-export async function afterMissionRunEnded(deps: MissionDeps, runId: string) {
+export async function afterMissionRunEnded(deps: MissionDeps, runId: string, orgId?: string) {
+  if (!deps.hub) return 0;
+  if (orgId && cachesEnabled()) {
+    const hasMissions = await caches.orgResources.getOrLoad(`${orgId}:missions`, async () => {
+      const [row] = await deps.db
+        .select({ id: schema.missions.id })
+        .from(schema.missions)
+        .where(eq(schema.missions.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasMissions) return 0;
+  }
   const [run] = await deps.db
     .select({
       orgId: agentRuns.orgId,

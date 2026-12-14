@@ -414,8 +414,10 @@ export function startWorkers(deps: WorkerDeps) {
   const { db, log } = deps;
   const workerId = deps.workerId ?? `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
   const timers: Timer[] = [];
+  const startupTimeouts: Timer[] = [];
   const ticks = new Map<string, () => Promise<void>>();
   let stopped = false;
+  let staggerIndex = 0;
 
   /** Runs `job` every `ms`, never overlapping with itself, logging failures. */
   const every = (name: string, ms: number, job: () => Promise<void>) => {
@@ -443,7 +445,18 @@ export function startWorkers(deps: WorkerDeps) {
     };
     ticks.set(name, tick);
     timers.push(setInterval(tick, ms));
-    void tick();
+    // Stagger initial firing of low-urgency background sweeps (>= 60s) so boot doesn't fire 30+ DB scans at once.
+    const immediate = ms < 60_000 || name === "recovery" || name === "partitions";
+    if (immediate) {
+      void tick();
+    } else {
+      const delayMs = 250 + ((staggerIndex++ * 173) % 4_500);
+      const t = setTimeout(() => {
+        if (!stopped) void tick();
+      }, delayMs);
+      t.unref?.();
+      startupTimeouts.push(t);
+    }
   };
 
   // A pool, not batches: a slow job (a long agent run) doesn't hold back the ones claimed after it, and quick jobs
@@ -1028,6 +1041,7 @@ export function startWorkers(deps: WorkerDeps) {
       offWake();
       offCancel();
       for (const timer of timers) clearInterval(timer);
+      for (const t of startupTimeouts) clearTimeout(t);
       void mcpEvents?.stop().catch(() => {});
     },
     /** Long jobs (agents' runs, routines…) running here now. */

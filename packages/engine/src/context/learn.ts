@@ -215,7 +215,7 @@ type EndedRun = { id: string; orgId: string; agentId: string; channelId: string;
 export async function afterTurnDone(
   deps: Pick<ContextDeps, "learn" | "errors"> & { db: Database },
   run: EndedRun,
-  input: { judged: boolean; signal?: LearnSignal },
+  input: { judged: boolean; signal?: LearnSignal; executedCalls?: number; hasMemoryItems?: boolean },
 ) {
   try {
     const { db } = deps;
@@ -223,7 +223,12 @@ export async function afterTurnDone(
     // `recordReviewTurn` on run completion and legacy `context.learn` / `agents.learned` stay off.
     if ((await memoryReviewSettingsOf(db, run.orgId)).interval > 0) return false;
     const cfg = learnConfig(deps);
-    const [calls, { ids: usedHowTos, counted }] = await Promise.all([runCalls(db, run), injectedHowTos(db, run)]);
+    const [calls, { ids: usedHowTos, counted }] = await Promise.all([
+      input.executedCalls === 0 ? Promise.resolve([] as RunCall[]) : runCalls(db, run),
+      input.hasMemoryItems === false
+        ? Promise.resolve({ ids: [] as string[], counted: true })
+        : injectedHowTos(db, run),
+    ]);
     // Once per run, however many turns it ends: a run that took more messages is still one reuse.
     if (usedHowTos.length > 0 && !counted) {
       await db

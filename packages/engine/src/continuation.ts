@@ -6,6 +6,7 @@ import { answersOthers, audienceOf } from "./audience";
 import { accountablePerson, runAuthority } from "./authority";
 import { isComputerBrain } from "./brains/types";
 import { endsAsking } from "./brakes";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { canceledBy } from "./cancel";
 import { getChannelCached } from "./context";
 import { publishDelivery } from "./delivery";
@@ -1049,14 +1050,28 @@ export async function reportRunFailure(
   }
 }
 
-const handedOffRun = async (db: Database, run: AgentRun) =>
-  (
-    await db
-      .select({ id: schema.agentConsultations.id })
-      .from(schema.agentConsultations)
-      .where(and(eq(schema.agentConsultations.orgId, run.orgId), eq(schema.agentConsultations.targetRunId, run.id)))
-      .limit(1)
-  ).length > 0;
+const handedOffRun = async (db: Database, run: AgentRun) => {
+  if (cachesEnabled()) {
+    const hasAny = await hasOrgResource(run.orgId, "consultations", async () => {
+      const [row] = await db
+        .select({ id: schema.agentConsultations.id })
+        .from(schema.agentConsultations)
+        .where(eq(schema.agentConsultations.orgId, run.orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasAny) return false;
+  }
+  return (
+    (
+      await db
+        .select({ id: schema.agentConsultations.id })
+        .from(schema.agentConsultations)
+        .where(and(eq(schema.agentConsultations.orgId, run.orgId), eq(schema.agentConsultations.targetRunId, run.id)))
+        .limit(1)
+    ).length > 0
+  );
+};
 
 /** The `refs` of the `kind` notices `run`'s agent got in its stretch (ADR 0089), in its conversation. */
 async function stretchNoticeRefs(db: Database, run: AgentRun, kind: NoticeKind) {

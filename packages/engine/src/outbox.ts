@@ -194,17 +194,23 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const lanes = laneJobs(options.skipKinds);
   // A lane is claimed only when a job of its kinds may be due: most rounds of a pump (every job that ends starts one)
   // find nothing, and each lane's claim is a statement that ranks workspaces' turns.
-  const due = await dueKinds(db, now, options.skipKinds);
+  const due = await dueKindCounts(db, now, options.skipKinds);
   if (due.length === 0) return [];
-  const anyQuick = due.some((kind) => !LONG_KINDS.has(kind));
-  const anyLong = due.some((kind) => LONG_KINDS.has(kind));
-  const anyBackground = due.some((kind) => BACKGROUND_KINDS.has(kind));
+  const anyQuick = due.some((row) => !LONG_KINDS.has(row.kind));
+  const anyLong = due.some((row) => LONG_KINDS.has(row.kind));
+  let dueBgCandidates = 0;
+  for (const row of due) if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
   const long = longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom) : [];
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
-  const background = room > 0 && anyBackground ? await claimWhere(db, options, now, lanes.background, room) : [];
+  // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`) is either long or background.
+  // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
+  let claimedBgCandidates = 0;
+  for (const job of long) if (BACKGROUND_KINDS.has(job.kind)) claimedBgCandidates++;
+  const background =
+    room > 0 && dueBgCandidates > claimedBgCandidates ? await claimWhere(db, options, now, lanes.background, room) : [];
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -236,19 +242,24 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
 }
 
 /**
- * The kinds of the jobs that may be due at `now`, less `skipKinds`: every job a claim could take is of one of them
- * (pending and due, or leased past its lease). Read on the outbox's two partial indexes of open jobs.
+ * The kinds (and counts) of the jobs that may be due at `now`, less `skipKinds`: every job a claim could take is of
+ * one of them (pending and due, or leased past its lease). Read on the outbox's two partial indexes of open jobs.
  */
-async function dueKinds(db: Database, now: Date, skipKinds: string[] = []): Promise<string[]> {
+async function dueKindCounts(
+  db: Database,
+  now: Date,
+  skipKinds: string[] = [],
+): Promise<{ kind: string; n: number }[]> {
   const at = sql`${now.toISOString()}::timestamptz`;
   const rows = await db
-    .selectDistinct({ kind: outbox.kind })
+    .select({ kind: outbox.kind, n: sql<number>`count(*)::int` })
     .from(outbox)
     .where(
       sql`(${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
         or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})`,
-    );
-  return rows.map((row) => row.kind).filter((kind) => !skipKinds.includes(kind));
+    )
+    .groupBy(outbox.kind);
+  return skipKinds.length === 0 ? rows : rows.filter((row) => !skipKinds.includes(row.kind));
 }
 
 /**
@@ -444,7 +455,31 @@ export interface ProcessOptions extends ClaimOptions {
   onError?: (job: OutboxJob, error: unknown, outcome: "retry" | "failed") => void;
 }
 
-async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, options: ProcessOptions) {
+async function completeJobsBatch(db: Database, jobs: OutboxJob[], now = new Date()): Promise<void> {
+  if (jobs.length === 0) return;
+  if (jobs.length === 1) {
+    await completeJob(db, jobs[0] as OutboxJob, now);
+    return;
+  }
+  const lockedBy = jobs[0]?.lockedBy;
+  if (!lockedBy || jobs.some((j) => j.lockedBy !== lockedBy)) {
+    await Promise.all(jobs.map((j) => completeJob(db, j, now)));
+    return;
+  }
+  const ids = jobs.map((j) => j.id);
+  await db
+    .update(outbox)
+    .set({ status: "done", completedAt: now, lockedUntil: null, lastError: null, lastErrorStatus: null })
+    .where(and(inArray(outbox.id, ids), eq(outbox.status, "processing"), eq(outbox.lockedBy, lockedBy)));
+}
+
+async function runJob(
+  db: Database,
+  handlers: JobHandlers,
+  job: OutboxJob,
+  options: ProcessOptions,
+  deferComplete = false,
+): Promise<boolean> {
   const handler = handlers[job.kind];
   // A long handler (an agent run can outlast the lease) keeps its lease so no other worker re-claims it mid-run.
   const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
@@ -470,13 +505,15 @@ async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, optio
     await runAutomatically({ cause: { type: "job", id: job.id } }, () =>
       handler(job, { finalAttempt: job.attempts >= job.maxAttempts, owned, failed }),
     );
-    await completeJob(db, job, options.now);
+    if (!deferComplete) await completeJob(db, job, options.now);
+    return true;
   } catch (error) {
     // The database may be what failed: the failure can't be recorded then, and the lease brings the job back.
     const outcome = await failJob(db, job, error, { retryable: isRetryable(error), now: options.now }).catch(
       () => "retry" as const,
     );
     options.onError?.(job, error, outcome);
+    return false;
   } finally {
     clearInterval(renew);
     done();
@@ -486,7 +523,13 @@ async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, optio
 /** Claims one batch and runs it (jobs in parallel). Returns how many jobs were attempted. */
 export async function processOutbox(db: Database, handlers: JobHandlers, options: ProcessOptions): Promise<number> {
   const jobs = await claimJobs(db, options);
-  await Promise.all(jobs.map((job) => runJob(db, handlers, job, options)));
+  if (jobs.length <= 1) {
+    await Promise.all(jobs.map((job) => runJob(db, handlers, job, options)));
+    return jobs.length;
+  }
+  const outcomes = await Promise.all(jobs.map((job) => runJob(db, handlers, job, options, true)));
+  const succeeded = jobs.filter((_, i) => outcomes[i]);
+  if (succeeded.length > 0) await completeJobsBatch(db, succeeded, options.now);
   return jobs.length;
 }
 
@@ -746,12 +789,14 @@ export function createOutboxPump(
       for (const job of jobs) {
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
-        const p: Promise<void> = runJob(db, handlers, job, options).finally(() => {
-          running.delete(p);
-          if (job.long) longRunning--;
-          if (job.background) backgroundRunning--;
-          options.onSlotFree?.();
-        });
+        const p: Promise<void> = runJob(db, handlers, job, options)
+          .then(() => undefined)
+          .finally(() => {
+            running.delete(p);
+            if (job.long) longRunning--;
+            if (job.background) backgroundRunning--;
+            options.onSlotFree?.();
+          });
         running.add(p);
       }
       peak.quick = Math.max(peak.quick, running.size - longRunning);

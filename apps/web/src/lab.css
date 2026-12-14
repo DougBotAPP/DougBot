@@ -2961,8 +2961,19 @@ html[data-shape="lab"] .lab-head .dm-who:active .lab-head__pill,
 html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-btn):active:not(:disabled) {
   transform: scale(0.96);
 }
-:is(.lab-side__doug, .lab-side__row, .lab-side__rail-face, .lab-side__pin):active {
+:is(.lab-side__doug, .lab-side__row, .lab-side__rail-face, .lab-side__pin, .lab-mural__row, .lab-mural__task):active {
   transform: scale(0.985);
+}
+:is(.lab-side__tablist > button, .lab-sessions__tab):active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lab-side__part-chevron {
+  transition: transform 240ms var(--spring);
+}
+.lab-side__row-more {
+  transition:
+    opacity var(--dur-fast) var(--out),
+    transform var(--dur-fast) var(--spring);
 }
 .lab-side__doug:hover .lab-side__face {
   transform: scale(1.045);
@@ -2991,10 +3002,27 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
   html[data-shape="lab"] :is(.ac-popover, .ac-menu)[data-state="open"][data-side="right"] {
     animation-name: ac-pop-right;
   }
+  .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item {
+    transition:
+      opacity 180ms var(--out),
+      transform 220ms var(--spring);
+  }
   @starting-style {
     .lab-side__doug {
       opacity: 0;
       transform: scale(0.985);
+    }
+    .lab-side__search {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+    .lab-sessions__tab {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item {
+      opacity: 0;
+      transform: translateY(-3px);
     }
   }
 }
@@ -3005,12 +3033,15 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-side__doug,
     .lab-side__doug .lab-side__face,
     .lab-side__row,
+    .lab-side__row-more,
     .lab-side__rail-face,
     .lab-side__pin,
     .lab-side__search,
     .lab-side__new > .ac-icon,
     .lab-side__filter,
     .lab-side__tablist > button,
+    .lab-side__part-chevron,
+    .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item,
     .lab-rail__button,
     .lab-rail__button > .ac-icon,
     .lab-rail__lens,
@@ -3019,7 +3050,9 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-sessions__btn,
     .lab-sessions__close,
     .lab-sessions__strip,
-    .lab-usage__open
+    .lab-usage__open,
+    .lab-mural__row,
+    .lab-mural__task
   ),
   html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer),
   html[data-shape="lab"] .ac-composer::after,
@@ -3036,9 +3069,11 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-side__doug,
     .lab-side__row,
     .lab-side__rail-face,
-    .lab-side__pin
+    .lab-side__pin,
+    .lab-mural__row,
+    .lab-mural__task
   ):active,
-  :is(.lab-sessions__btn, .lab-sessions__close):active:not(:disabled),
+  :is(.lab-side__tablist > button, .lab-sessions__tab, .lab-sessions__btn, .lab-sessions__close):active:not(:disabled),
   .lab-side__doug:hover .lab-side__face,
   .lab-side__new:hover > .ac-icon,
   .lab-rail__button:hover > .ac-icon,

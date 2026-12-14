@@ -24,6 +24,7 @@ import { canTalkTo, speakerFor, viaAgent } from "./audience";
 import { runAuthorityById } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
+import { hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, startOrJoinRun } from "./dispatch";
@@ -332,6 +333,7 @@ export function createAskAgentToolSource(
         return row;
       });
       if (!created) return refuse(`Could not reach @${handle}. Go on without it.`);
+      markOrgResource(ctx.orgId, "consultations");
       await publishChannelEvent(deps.pubsub, {
         type: "agent.consulting",
         channelId: ctx.channelId,
@@ -784,6 +786,7 @@ export async function sendNote(
       laneKey,
       expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
     });
+    markOrgResource(input.orgId, "consultations");
     return { message, consultationId };
   });
 }
@@ -1173,6 +1176,7 @@ const headsUpSql = (row: SQL) => sql<boolean>`exists (select 1 from ${messages} 
 
 /** Whether a run (one in an agents' DM) still owes an answer to a question or a note. */
 export async function answersOpen(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
+  if (!(await hasConsultations(db, run.orgId))) return false;
   const [row] = await db
     .select({ id: agentConsultations.id })
     .from(agentConsultations)
@@ -1192,7 +1196,18 @@ export async function answersOpen(db: Executor, run: Pick<AgentRun, "id" | "orgI
  * may be a thread it holds in an ordinary channel (`conversationFor`, ADR doug-0018), where the run that worked it
  * answers the hand-off as one in the task's own room would.
  */
+const hasConsultations = (db: Executor, orgId: string) =>
+  hasOrgResource(orgId, "consultations", async () => {
+    const [row] = await db
+      .select({ id: agentConsultations.id })
+      .from(agentConsultations)
+      .where(eq(agentConsultations.orgId, orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+
 export async function owesTaskHandOff(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
+  if (!(await hasConsultations(db, run.orgId))) return false;
   const [row] = await db
     .select({ id: agentConsultations.id })
     .from(agentConsultations)
@@ -1247,6 +1262,7 @@ export async function handOffsFrom(
   run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
   options: { openOnly?: boolean } = {},
 ): Promise<HandOff[]> {
+  if (!(await hasConsultations(db, run.orgId))) return [];
   const conversation = replyThreadOf(run) ? sql`r.thread_root_id = ${run.threadRootId}::uuid` : inChannelRun(sql`r`);
   const rows = rowsOf<{
     id: string;
@@ -1673,6 +1689,7 @@ export async function flushReadyHandOffsForPersonTurn(
   db: Database,
   run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
 ): Promise<DrainedPersonHandOffs | null> {
+  if (!(await hasConsultations(db, run.orgId))) return null;
   const conversation = replyThreadOf(run) ? sql`r.thread_root_id = ${run.threadRootId}::uuid` : inChannelRun(sql`r`);
   const candidates = rowsOf<{ asker_run_id: string }>(
     await db.execute(sql`select distinct c.asker_run_id
@@ -2700,6 +2717,7 @@ export async function consultationOrigin(
   orgId: string,
   runId: string,
 ): Promise<{ channelId: string; threadRootId: string; threadId: string | null } | null> {
+  if (!(await hasConsultations(db, orgId))) return null;
   let current = runId;
   let origin: { channelId: string; threadRootId: string; threadId: string | null } | null = null;
   for (let depth = 0; depth < MAX_HANDOFF_LINKS; depth++) {

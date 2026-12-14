@@ -38,6 +38,7 @@ import {
   UUID,
 } from "../authority";
 import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "../brakes";
+import { markOrgResource } from "../cache";
 import { countToolCall } from "../connector-usage";
 import { actionLevel, nameWords, openEnded } from "../connectors/classify";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
@@ -1010,6 +1011,7 @@ export function createToolGateway(deps: {
       })
       .returning();
     if (!approval) throw new Error("approval insert returned nothing");
+    markOrgResource(ctx.orgId, "approvals");
     if (unasked) {
       const [routine] = await ctx.db
         .select({ timezone: routines.timezone })
@@ -1703,13 +1705,14 @@ export function createToolGateway(deps: {
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
       // connection's read, when the agent may read the connection. Everything below then sees a read.
+      let freshKeys: Set<string> | undefined;
       if (tool.actions && tool.readScope) {
         const bare = takeWhy(tool.inputSchema, call.input).input;
         const actions = tool.actions(bare);
         if (actions?.length && actions.every((a) => actionLevel(a) === "read")) {
           const read: ToolDefinition = { ...tool, scope: tool.readScope, sensitive: false };
-          const keys = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
-          if (isAllowed(accessWithNeeds(keys, read).state)) {
+          freshKeys = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
+          if (isAllowed(accessWithNeeds(freshKeys, read).state)) {
             tool = read;
             call = { ...call, input: bare };
           }
@@ -1747,7 +1750,7 @@ export function createToolGateway(deps: {
       const decision: PolicyDecision = oneOffAllowed ? { action: "approve" } : policyDecision;
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
-        const granted = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
+        const granted = freshKeys ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
         const access = accessWithNeeds(granted, tool);
         if (!isAllowed(access.state)) {
           const refusal = await refusalOf(ctx, tool, access, granted);
@@ -2182,6 +2185,7 @@ export function createToolGateway(deps: {
           })
           .onConflictDoNothing()
           .returning();
+        if (approval) markOrgResource(ctx.orgId, "approvals");
         // The same call asked again (a retried job) finds the first request: no second one to count.
         if (approval && tool.connector) {
           const { orgId, agentId } = ctx;

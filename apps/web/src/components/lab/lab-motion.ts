@@ -99,10 +99,23 @@ export function useSlidingIndicator(
 
     sync();
 
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+    let raf = 0;
+    const scheduleSync = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        sync();
+        return;
+      }
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
+    };
+
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleSync);
     resize?.observe(container);
 
-    const mutate = typeof MutationObserver === "undefined" ? null : new MutationObserver(sync);
+    const mutate = typeof MutationObserver === "undefined" ? null : new MutationObserver(scheduleSync);
     mutate?.observe(container, {
       attributes: true,
       attributeFilter: ["aria-selected", "aria-current", "aria-expanded", "data-status"],
@@ -111,6 +124,7 @@ export function useSlidingIndicator(
     });
 
     return () => {
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
       resize?.disconnect();
       mutate?.disconnect();
     };

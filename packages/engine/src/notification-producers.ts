@@ -6,6 +6,8 @@ import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals"
 import { agentManagerIds } from "./audience";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
+import { caches, cachesEnabled } from "./cache";
+import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 import { readableChannelIds } from "./channels";
 import { followThread, threadFollowChoices } from "./follows";
 import { type Assignee, assigneesOfIssue } from "./issue-assignees";
@@ -28,6 +30,7 @@ import {
   retargetNotifications,
   unaskedGroup,
 } from "./notifications";
+import { getMembership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
@@ -97,6 +100,24 @@ async function inChannel(
         .where(eq(channels.id, channelId))
     )[0];
   if (!where) return [];
+  if (cachesEnabled() && !("rollback" in deps.db) && (where.kind === "dm" || where.kind === "channel")) {
+    const members = await getChannelMembersCached(deps.db, where.orgId, channelId);
+    const memberSet = new Set<string>();
+    for (const m of members) if (m.userId) memberSet.add(m.userId);
+    const allowed: string[] = [];
+    const unchecked: string[] = [];
+    for (const id of ids) {
+      if (memberSet.has(id)) allowed.push(id);
+      else if (where.kind === "channel") unchecked.push(id);
+    }
+    if (unchecked.length > 0) {
+      const checks = await Promise.all(unchecked.map((id) => getMembership(deps.db, id, where.orgId)));
+      for (let i = 0; i < unchecked.length; i++) {
+        if (checks[i]?.permissions.has("administrator")) allowed.push(unchecked[i] as string);
+      }
+    }
+    return allowed;
+  }
   // Only its kind's rule is in the statement (a channel's kind never changes): the rules of every kind together made
   // one Postgres planned again on each call. Administrators read a channel (ADR 0151); a live file's conversation
   // (ADR 0199) has no people in it: whoever reads the file is there.
@@ -177,10 +198,17 @@ export const quietForPeople = (meta: Record<string, unknown>) =>
  */
 export async function notifyMessage(deps: NotificationDeps, orgId: string, messageId: string) {
   const { db } = deps;
-  const [message] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+  const cachedMessage = cachesEnabled()
+    ? (caches.recentMessages.get(`${orgId}:${messageId}`) as typeof messages.$inferSelect | undefined)
+    : undefined;
+  const message =
+    cachedMessage ??
+    (
+      await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
+    )[0];
   if (!message || message.deletedAt) return;
   const meta = message.meta;
   if (meta.questionId || meta.approvalId || meta.secretRequestId) return;
@@ -188,10 +216,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   if (isMediaAfterReply(meta)) return;
   // Only for its agent, or never news; a long work's progress line (ADR 0121); the line before slow work (ADR 0207).
   if (quietForPeople(meta)) return;
-  const [channel] = await db
-    .select({ kind: channels.kind, name: channels.name, visibility: channels.visibility })
-    .from(channels)
-    .where(and(eq(channels.id, message.channelId), eq(channels.orgId, orgId)));
+  const channel = await getChannelCached(db, orgId, message.channelId);
   if (!channel) return;
   const here = { kind: channel.kind, orgId };
   // A task's conversation (ADR 0145): whoever sees the task, as its comments did.

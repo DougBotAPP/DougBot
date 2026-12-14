@@ -24,6 +24,7 @@ import {
   normalizeBrainModel,
 } from "./brain-settings";
 import { BRAIN_KINDS, BRAIN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
@@ -134,16 +135,29 @@ export async function routineThinkerResolved<T extends RoutineThinkerFields>(
  * Classifies where a run started (`chat`, `routine`, or `handoff`) so per-account `allowedOrigins` guardrails can
  * filter mechanically without touching LLMs (docs/adr/doug-0171-surgical-plan-control.md).
  */
+const orgHasConsultations = (db: Executor, orgId: string) =>
+  hasOrgResource(orgId, "consultations", async () => {
+    const [row] = await db
+      .select({ id: schema.agentConsultations.id })
+      .from(schema.agentConsultations)
+      .where(eq(schema.agentConsultations.orgId, orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+
 export async function runOriginOf(
   db: Executor,
   run: { orgId: string; id: string; background?: boolean },
 ): Promise<AccountRunOrigin> {
-  const [consult] = await db
-    .select({ id: schema.agentConsultations.id })
-    .from(schema.agentConsultations)
-    .where(and(eq(schema.agentConsultations.orgId, run.orgId), eq(schema.agentConsultations.targetRunId, run.id)))
-    .limit(1);
-  if (consult) return "handoff";
+  const checkConsult = !cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId));
+  if (checkConsult) {
+    const [consult] = await db
+      .select({ id: schema.agentConsultations.id })
+      .from(schema.agentConsultations)
+      .where(and(eq(schema.agentConsultations.orgId, run.orgId), eq(schema.agentConsultations.targetRunId, run.id)))
+      .limit(1);
+    if (consult) return "handoff";
+  }
   if (run.background !== false) {
     const { runAuthorityById } = await import("./authority");
     const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
@@ -165,7 +179,7 @@ export async function withRoutineBrain<
   },
 >(db: Executor, agent: T, run: { orgId: string; id: string; background?: boolean }): Promise<T> {
   const handoff = routineBrainOf(agent.handoffBrain);
-  if (handoff) {
+  if (handoff && (!cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId)))) {
     const [consult] = await db
       .select({ id: schema.agentConsultations.id })
       .from(schema.agentConsultations)

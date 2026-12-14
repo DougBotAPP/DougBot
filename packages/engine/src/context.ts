@@ -1,19 +1,5 @@
 import { grantedTo, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
-import {
-  and,
-  asc,
-  type Database,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  ne,
-  notInArray,
-  or,
-  rowsOf,
-  schema,
-  sql,
-} from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNull, ne, notInArray, or, rowsOf, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import type { ModelMessage, SystemBlock } from "@dougbot/providers";
@@ -26,8 +12,9 @@ import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
 import { runAuthority, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
-import { caches } from "./cache";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { summarizeScopes } from "./capabilities";
+import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 import { channelLeadPrompt, resolveChannelLead } from "./channel-lead";
 import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
 import { peopleAllIn } from "./channels";
@@ -138,18 +125,7 @@ import { whatsappGroupLine } from "./whatsapp/group-line";
 import { workBrief } from "./works";
 import { workspaceMode } from "./workspace-mode";
 
-const {
-  messages,
-  users,
-  agents,
-  channels,
-  channelMembers,
-  organizations,
-  routines,
-  routineRuns,
-  agentRuns,
-  approvals,
-} = schema;
+const { messages, users, agents, channelMembers, organizations, routines, routineRuns, agentRuns, approvals } = schema;
 
 /**
  * The old "nothing to report" word of routine runs. Routines no longer use it (they run in the
@@ -871,6 +847,7 @@ export async function buildRunContext(
     channelId: run.channelId,
     threadRootId: run.threadRootId,
     triggerMessageId: run.triggerMessageId,
+    triggerBody: triggerRows[0]?.body ?? null,
   }).catch(() => "");
   // Its connected computer's folders (ADR 0036 §8): the absolute paths it may use there, when the machine reports them.
   const machineAccess = agent.machineId
@@ -1055,55 +1032,6 @@ export async function buildRunContext(
       : null;
   const speakerPerson = trigger.authorUserId ?? incidentAccountable;
 
-  const [names, members, zone, talks, personLines, origins] = await Promise.all([
-    authorNames(db, history),
-    caches.channelMembers.getOrLoad(`${run.orgId}:${run.channelId}`, () =>
-      db
-        .select({
-          userId: channelMembers.userId,
-          userName: users.name,
-          userHandle: schema.organizationMembers.handle,
-          agentId: agents.id,
-          agentName: agents.name,
-          agentHandle: agents.handle,
-          agentRole: agents.role,
-        })
-        .from(channelMembers)
-        .leftJoin(users, eq(users.id, channelMembers.userId))
-        .leftJoin(
-          schema.organizationMembers,
-          and(
-            eq(schema.organizationMembers.userId, channelMembers.userId),
-            eq(schema.organizationMembers.orgId, run.orgId),
-          ),
-        )
-        .leftJoin(agents, eq(agents.id, channelMembers.agentId))
-        // An archived agent keeps its memberships, but nothing reaches it: never named as here.
-        .where(
-          and(
-            eq(channelMembers.channelId, run.channelId),
-            or(isNull(channelMembers.agentId), isNull(agents.archivedAt)),
-          ),
-        )
-        .orderBy(asc(channelMembers.createdAt)),
-    ) as Promise<
-      {
-        userId: string | null;
-        userName: string | null;
-        userHandle: string | null;
-        agentId: string | null;
-        agentName: string | null;
-        agentHandle: string | null;
-        agentRole: string | null;
-      }[]
-    >,
-    zoneOf(db, run.orgId, trigger.authorUserId),
-    // Who "# Your team" lists (below) depends on it: read with the rest, not one more round trip before the model call.
-    options.team ? speakerFor(db, run.orgId, speakerPerson) : NO_PERSON,
-    // No person reads the agents' DM: the asking agent words the answer for its person.
-    personNotes(db, run, trigger.authorUserId, { language: !background, style: !agentsDm }),
-    originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
-  ]);
   // One statement, two parts: what agents already did in this thread (or DM),
   // and this agent's own work in other conversations the requester is in.
   const requester = trigger.authorUserId;
@@ -1114,8 +1042,41 @@ export async function buildRunContext(
   const quotedId = typeof quoted === "string" ? quoted : null;
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
   const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
-  const actionRows = rowsOf<ActionRow>(
-    await db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
+  const [
+    names,
+    members,
+    zone,
+    talks,
+    personLines,
+    origins,
+    actionRowsResult,
+    handedToYouRows,
+    activeMeetingLine,
+    taskOfRoot,
+    houseAway,
+    whatsappDirections,
+  ] = await Promise.all([
+    authorNames(db, history),
+    getChannelMembersCached(db, run.orgId, run.channelId),
+    zoneOf(db, run.orgId, trigger.authorUserId),
+    // Who "# Your team" lists (below) depends on it: read with the rest, not one more round trip before the model call.
+    options.team ? speakerFor(db, run.orgId, speakerPerson) : NO_PERSON,
+    // No person reads the agents' DM: the asking agent words the answer for its person.
+    personNotes(db, run, trigger.authorUserId, { language: !background, style: !agentsDm }),
+    originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
+    (async () => {
+      if (cachesEnabled()) {
+        const hasToolSteps = await hasOrgResource(run.orgId, "toolResultSteps", async () => {
+          const [row] = await db
+            .select({ id: schema.agentRunSteps.id })
+            .from(schema.agentRunSteps)
+            .where(and(eq(schema.agentRunSteps.orgId, run.orgId), eq(schema.agentRunSteps.kind, "tool_result")))
+            .limit(1);
+          return Boolean(row);
+        });
+        if (!hasToolSteps) return { rows: [] };
+      }
+      return db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
       (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
         from agent_run_steps s
         join agent_runs r on r.id = s.run_id
@@ -1159,8 +1120,21 @@ export async function buildRunContext(
           -- their two rules alone (memberConversationReaderSql), as here this conversation's kind's alone.
           and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
             select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))
-        order by s.created_at desc limit 30)`),
-  );
+        order by s.created_at desc limit 30)`);
+    })(),
+    workedFor && !options.routine && !background
+      ? handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(() => [])
+      : Promise.resolve(null),
+    activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null),
+    root && !taskConversationOf(root.meta)
+      ? taskOfThread(db, run.orgId, root.id).then((t) => (t ? { issueId: t.id } : null))
+      : Promise.resolve(null),
+    houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate }),
+    options.toolsAvailable && !options.routine && !run.background
+      ? whatsappDirectionLine(db, run.orgId, agent.id).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  const actionRows = rowsOf<ActionRow>(actionRowsResult);
   // A result read from outside never shows here (ADR 0117): only that the tool read it.
   const firstLine = (d: { content?: unknown; data?: { outside?: unknown } }) =>
     d.data?.outside === true
@@ -1194,14 +1168,7 @@ export async function buildRunContext(
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
   // What other agents handed this agent for this person, in their own conversation (ADR 0034 addendum 2026-12-09).
-  const handedToYouText =
-    workedFor && !options.routine && !background
-      ? handedToYouBlock(
-          await handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(
-            () => [],
-          ),
-        )
-      : null;
+  const handedToYouText = handedToYouRows ? handedToYouBlock(handedToYouRows) : null;
   const workElsewhere = collapseRepeats(
     actionRows
       .filter((r) => r.elsewhere)
@@ -1229,11 +1196,9 @@ export async function buildRunContext(
     ...(named.length > TEAM_IN_PROMPT ? [] : named.map((a) => ({ id: a.id, handle: a.handle }))),
   ];
   const machineIds = [...new Set([agent.id, ...here, ...named.map((a) => a.id)])];
-  // A meeting bot live in this conversation is read beside them: one statement, no round trip of its own.
-  const [otherScopes, teammatesNow, activeMeetingLine, machineOf] = await Promise.all([
+  const [otherScopes, teammatesNow, machineOf] = await Promise.all([
     rosterScopeNames(db, options.machines, run.orgId, [...here]),
     options.ai ? teammatesNowPrompt({ db, ...options.ai }, run.orgId, listed) : "",
-    activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null),
     // Which computer each works on (docs/adr/doug-0160-cross-machine-agent-channels.md); skipped when <2 agents exist.
     machineIds.length >= 2
       ? agentMachines(db, run.orgId, machineIds).catch(() => new Map<string, TeamMachine>())
@@ -1309,10 +1274,7 @@ export async function buildRunContext(
   // the issue now, never shown in the chat. In the conversation an assignee works on it; another agent was called in.
   const issueWork = root ? issueWorkOf(root.meta) : null;
   // A thread a task holds (ADR doug-0018) is its conversation too, though its root is an ordinary message.
-  const taskHere = root
-    ? (taskConversationOf(root.meta) ??
-      (await taskOfThread(db, run.orgId, root.id).then((t) => (t ? { issueId: t.id } : null))))
-    : null;
+  const taskHere = root ? (taskConversationOf(root.meta) ?? taskOfRoot) : null;
   const workIssueId = issueWork && issueWork.agentId === agent.id ? issueWork.issueId : null;
   const taskAsked = taskHere ? await assignedTo(db, run.orgId, taskHere.issueId, agent.id) : false;
   const issueBrief = workIssueId
@@ -1400,13 +1362,7 @@ export async function buildRunContext(
           resolveRequestedSkills(trigger.body, promptSkills, options.defaultKnowledge ? DEFAULT_KNOWLEDGE : []),
         )
       : "";
-  const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });
-  // An agent that answers a WhatsApp number takes directions for it in any chat (docs/adr/doug-0004, addendum
-  // 2026-12-09): saved into the number's instructions with its tool.
-  const whatsappDirections =
-    options.toolsAvailable && !options.routine && !run.background
-      ? await whatsappDirectionLine(db, run.orgId, agent.id).catch(() => null)
-      : null;
+  // `houseAway` and `whatsappDirections` were loaded in parallel above.
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
@@ -2276,6 +2232,34 @@ async function personNotes(
     return line ? [line] : [];
   }
   if (!want.language && !want.style) return [];
+  if (cachesEnabled()) {
+    const styleKey = `${run.orgId}:agentStyle:${authorUserId}`;
+    const cachedLocale = caches.userLocales.get(authorUserId);
+    const cachedStyle = caches.orgResources.get(styleKey) as string | null | undefined;
+    let locale: string | null | undefined = cachedLocale;
+    let rawStyle: unknown = cachedStyle;
+    if ((want.language && cachedLocale === undefined) || (want.style && cachedStyle === undefined)) {
+      const { organizationMembers } = schema;
+      const [row] = await db
+        .select({ locale: users.locale, style: organizationMembers.agentStyle })
+        .from(users)
+        .leftJoin(
+          organizationMembers,
+          and(eq(organizationMembers.orgId, run.orgId), eq(organizationMembers.userId, users.id)),
+        )
+        .where(eq(users.id, authorUserId));
+      locale = row?.locale ?? null;
+      rawStyle = isAgentStyle(row?.style) ? row.style : null;
+      caches.userLocales.set(authorUserId, locale);
+      caches.orgResources.set(styleKey, rawStyle);
+    }
+    const language =
+      want.language && isAppLocale(locale)
+        ? `The person's app language: ${locale}, ${localeInfo(locale).english}. Still reply in the language they write in.`
+        : null;
+    const style = want.style ? agentStyleLine(isAgentStyle(rawStyle) ? rawStyle : null) : null;
+    return [language, style].filter((l): l is string => l !== null);
+  }
   const { organizationMembers } = schema;
   const [row] = await db
     .select({ locale: users.locale, style: organizationMembers.agentStyle })
@@ -2390,8 +2374,23 @@ async function originNotes(
 }
 
 async function authorNames(db: Database, history: Message[]) {
-  const userIds = [...new Set(history.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
   const names = new Map<string, string>();
+  const userIds: string[] = [];
+  const seenUsers = new Set<string>();
+  const useCache = cachesEnabled();
+  for (const m of history) {
+    const uid = m.authorUserId;
+    if (!uid || seenUsers.has(uid)) continue;
+    seenUsers.add(uid);
+    if (useCache) {
+      const cached = caches.userNames.get(uid);
+      if (cached !== undefined) {
+        if (cached !== null) names.set(uid, cached);
+        continue;
+      }
+    }
+    userIds.push(uid);
+  }
   const nameAgent = (a: { id: string; name: string; handle: string }) => {
     names.set(a.id, `${a.name} (@${a.handle})`);
     names.set(stickerNameKey(a.id), a.name);
@@ -2419,7 +2418,10 @@ async function authorNames(db: Database, history: Message[]) {
           .where(inArray(agents.id, agentIds))
       : Promise.resolve([]),
   ]);
-  for (const u of userRows) names.set(u.id, u.name);
+  for (const u of userRows) {
+    names.set(u.id, u.name);
+    if (useCache) caches.userNames.set(u.id, u.name);
+  }
   for (const a of agentRows) nameAgent(a);
   return names;
 }
@@ -2433,15 +2435,7 @@ export function getOrgCached(db: Database, orgId: string) {
 }
 
 /** Channel row through the per-process cache. */
-export function getChannelCached(db: Database, orgId: string, channelId: string) {
-  return caches.channels.getOrLoad(`${orgId}:${channelId}`, async () => {
-    const [row] = await db
-      .select()
-      .from(channels)
-      .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
-    return row ?? null;
-  }) as Promise<typeof channels.$inferSelect | null>;
-}
+export { getChannelCached };
 
 /** `meta.replyTo` (a quote reply) as a line before the text: who and what it answers. */
 export function quotedLine(meta: Record<string, unknown> | null | undefined): string {
@@ -2564,6 +2558,15 @@ export async function heldSecretsOf(
   now = new Date(),
 ) {
   const { secretRequests } = schema;
+  const any = await hasOrgResource(orgId, "secretRequests", async () => {
+    const [row] = await db
+      .select({ id: secretRequests.id })
+      .from(secretRequests)
+      .where(eq(secretRequests.orgId, orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+  if (!any) return [];
   return db
     .selectDistinct({
       name: secretRequests.name,

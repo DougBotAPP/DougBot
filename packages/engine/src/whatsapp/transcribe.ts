@@ -1,5 +1,6 @@
 import { firstWords, type SpeechEngine, speechEnginesFor, whatsappFileMessage } from "@dougbot/adapters";
 import { and, desc, eq, gt, schema } from "@dougbot/db";
+import { markOrgResource } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import {
   accountToken,
@@ -152,6 +153,7 @@ export async function transcribeWhatsAppMessage(
   if (!heard) throw new ValidationError("Nothing could be heard in the recording", "whatsapp.unheard");
   const text = heard.slice(0, 20_000);
   await deps.db.update(messages).set({ body: text }).where(eq(messages.id, row.id));
+  if (text.includes("card=")) markOrgResource(orgId, "portalCardLinks");
   await deps.db
     .update(schema.whatsappChats)
     .set({ lastText: text.slice(0, 200) })

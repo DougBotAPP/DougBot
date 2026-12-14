@@ -103,6 +103,8 @@ export const GROUP_WINDOW_MS = 5 * 60_000;
  */
 export const messageKey = (m: Pick<Message, "id" | "clientId">) => (m.clientId ? `c:${m.clientId}` : m.id);
 
+const scratchDate = new Date(0);
+
 /** Same author (person or agent) writing again within 5 minutes: the row collapses under the previous one. */
 export function groupsWith(
   prev: { author: Message["author"]; createdAt: string } | null | undefined,
@@ -110,12 +112,13 @@ export function groupsWith(
   createdAt: string,
 ) {
   if (!prev) return false;
-  const gap = new Date(createdAt).getTime() - new Date(prev.createdAt).getTime();
-  return prev.author.type === author.type && prev.author.id === author.id && gap < GROUP_WINDOW_MS;
+  if (prev.author.type !== author.type || prev.author.id !== author.id) return false;
+  return Date.parse(createdAt) - Date.parse(prev.createdAt) < GROUP_WINDOW_MS;
 }
-const dayKey = (iso: string) => {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+const dayKeyOfMs = (ms: number) => {
+  scratchDate.setTime(ms);
+  return `${scratchDate.getFullYear()}-${scratchDate.getMonth()}-${scratchDate.getDate()}`;
 };
 
 /**
@@ -124,87 +127,127 @@ const dayKey = (iso: string) => {
  * were asked, and live agent runs at the end.
  */
 export function buildTimeline(messages: Message[], approvals: Approval[], runs: LiveRun[]): TimelineItem[] {
-  type Entry = { at: string; id: string; item: TimelineItem };
-  const entries: Entry[] = [
-    ...messages.map((m) => ({
-      at: m.createdAt,
-      id: m.id,
-      item: { kind: "message" as const, key: messageKey(m), message: m, grouped: false },
-    })),
-    ...approvals.map((a) => ({
-      at: a.createdAt,
-      id: a.id,
-      item: { kind: "approval" as const, key: a.id, approval: a },
-    })),
-  ].sort((a, b) =>
-    byTime(
-      { createdAt: a.at, id: a.id, local: a.item.kind === "message" ? a.item.message.local : undefined },
-      { createdAt: b.at, id: b.id, local: b.item.kind === "message" ? b.item.message.local : undefined },
-    ),
-  );
+  let orderedMessages: readonly Message[] = messages;
+  let orderedApprovals: readonly Approval[] = approvals;
+  let needSort = false;
+  for (let i = 1; i < messages.length; i++) {
+    if (byTime(messages[i - 1] as Message, messages[i] as Message) > 0) {
+      needSort = true;
+      break;
+    }
+  }
+  if (needSort) orderedMessages = messages.slice().sort(byTime);
+  if (approvals.length > 1) {
+    let appUnsorted = false;
+    for (let i = 1; i < approvals.length; i++) {
+      if (byTime(approvals[i - 1] as Approval, approvals[i] as Approval) > 0) {
+        appUnsorted = true;
+        break;
+      }
+    }
+    if (appUnsorted) orderedApprovals = approvals.slice().sort(byTime);
+  }
 
   const out: TimelineItem[] = [];
   let lastDay = "";
   let prev: Message | null = null;
-  const byId = new Map(messages.map((m) => [m.id, m]));
+  let prevMs = Number.NaN;
+  const byId = new Map<string, Message>();
+  for (const m of orderedMessages) byId.set(m.id, m);
   // Routine reports an agent's message already answers: they fold into it.
-  const answered = answeredNotices(messages);
+  const answered = answeredNotices(orderedMessages as Message[]);
   // A return's line, a mention its message's own line explains.
-  const settled = settledNotices(messages);
+  const settled = settledNotices(orderedMessages as Message[]);
   // The last message shown, across day dividers and cards (to tell a reply that lands far from its root).
   let lastShown: Message | null = null;
   // A routine's call written as its creator, a report the agent already told people about, a notice only its agent
   // reads, a return's line, a mention its message explains: not shown, nor the day they alone would open.
   const unshown = (m: Message) =>
     isRoutineCall(m) || isAnsweredNotice(m, answered) || isAgentOnlyNotice(m.meta) || settled.has(m.id);
-  for (const entry of entries) {
-    if (entry.item.kind === "message" && unshown(entry.item.message)) continue;
-    const day = dayKey(entry.at);
+
+  const pushMessage = (m: Message) => {
+    if (unshown(m)) return;
+    const ms = Date.parse(m.createdAt);
+    const day = dayKeyOfMs(ms);
     if (day !== lastDay) {
-      out.push({ kind: "day", key: `day-${day}`, iso: entry.at });
+      out.push({ kind: "day", key: `day-${day}`, iso: m.createdAt });
       lastDay = day;
       prev = null;
+      prevMs = Number.NaN;
     }
-    if (entry.item.kind === "message") {
-      const m = entry.item.message;
-      // A routine's answer (or an automatic line: a notice) always shows its own header, and nothing groups under it.
-      const routine = Boolean(routineReplyOf(m)) || isEventLine(m.meta);
-      const prevRoutine = Boolean(prev && (routineReplyOf(prev) || isEventLine(prev.meta)));
-      const root = m.threadId ? byId.get(m.threadId) : undefined;
-      const away =
-        root && lastShown && lastShown.id !== root.id && lastShown.threadId !== root.id && !replyQuotes(m, root.id);
-      // A root that is a GIF or a sticker with no text: its quote names it (ADR 0091).
-      const rootVoice = away && voiceOf(root.meta) !== null && !listedText(root.body, root.meta);
-      const rootMedia = rootVoice ? ("voice" as const) : away ? messageMediaOf(root.meta)?.kind : undefined;
-      const context: ReplyRef | undefined = away
-        ? {
-            messageId: root.id,
-            threadId: null,
-            author: root.author,
-            authorName: "",
-            excerpt: quoteExcerpt(listedText(root.body, root.meta)),
-            ...(rootMedia ? { media: rootMedia } : {}),
-          }
-        : undefined;
-      out.push({
-        ...entry.item,
-        // A reply that quotes a message starts its own block, its face under the quote; a fast reply while it works
-        // shows its header ("enquanto trabalha").
-        grouped:
-          !context &&
-          !replyOf(m.meta) &&
-          !routine &&
-          !prevRoutine &&
-          !isTalkerReply(m.meta) &&
-          groupsWith(prev, m.author, m.createdAt),
-        ...(context ? { context } : {}),
-      });
-      prev = m;
-      lastShown = m;
-    } else {
-      out.push(entry.item);
+    // A routine's answer (or an automatic line: a notice) always shows its own header, and nothing groups under it.
+    const routine = Boolean(routineReplyOf(m)) || isEventLine(m.meta);
+    const prevRoutine = Boolean(prev && (routineReplyOf(prev) || isEventLine(prev.meta)));
+    const root = m.threadId ? byId.get(m.threadId) : undefined;
+    const away =
+      root && lastShown && lastShown.id !== root.id && lastShown.threadId !== root.id && !replyQuotes(m, root.id);
+    // A root that is a GIF or a sticker with no text: its quote names it (ADR 0091).
+    const rootVoice = away && voiceOf(root.meta) !== null && !listedText(root.body, root.meta);
+    const rootMedia = rootVoice ? ("voice" as const) : away ? messageMediaOf(root.meta)?.kind : undefined;
+    const context: ReplyRef | undefined = away
+      ? {
+          messageId: root.id,
+          threadId: null,
+          author: root.author,
+          authorName: "",
+          excerpt: quoteExcerpt(listedText(root.body, root.meta)),
+          ...(rootMedia ? { media: rootMedia } : {}),
+        }
+      : undefined;
+    const grouped =
+      !context &&
+      !replyOf(m.meta) &&
+      !routine &&
+      !prevRoutine &&
+      !isTalkerReply(m.meta) &&
+      prev !== null &&
+      prev.author.type === m.author.type &&
+      prev.author.id === m.author.id &&
+      ms - prevMs < GROUP_WINDOW_MS;
+    out.push({
+      kind: "message",
+      key: messageKey(m),
+      message: m,
+      grouped,
+      ...(context ? { context } : {}),
+    });
+    prev = m;
+    prevMs = ms;
+    lastShown = m;
+  };
+
+  const pushApproval = (a: Approval) => {
+    const day = dayKeyOfMs(Date.parse(a.createdAt));
+    if (day !== lastDay) {
+      out.push({ kind: "day", key: `day-${day}`, iso: a.createdAt });
+      lastDay = day;
       prev = null;
+      prevMs = Number.NaN;
     }
+    out.push({ kind: "approval", key: a.id, approval: a });
+    prev = null;
+    prevMs = Number.NaN;
+  };
+
+  if (orderedApprovals.length === 0) {
+    for (let i = 0; i < orderedMessages.length; i++) pushMessage(orderedMessages[i] as Message);
+  } else {
+    // O(M + A) merge of two sorted arrays instead of allocating Entry wrappers and sorting M + A items.
+    let mi = 0;
+    let ai = 0;
+    while (mi < orderedMessages.length && ai < orderedApprovals.length) {
+      const m = orderedMessages[mi] as Message;
+      const a = orderedApprovals[ai] as Approval;
+      if (byTime(m, a) <= 0) {
+        pushMessage(m);
+        mi++;
+      } else {
+        pushApproval(a);
+        ai++;
+      }
+    }
+    while (mi < orderedMessages.length) pushMessage(orderedMessages[mi++] as Message);
+    while (ai < orderedApprovals.length) pushApproval(orderedApprovals[ai++] as Approval);
   }
   for (const run of runs) out.push({ kind: "run", key: `run-${run.runId}`, run });
   return out;

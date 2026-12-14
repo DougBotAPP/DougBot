@@ -18,6 +18,7 @@ import type { appLocale } from "@dougbot/i18n/locale";
 import { type Agent, currentHandles, getAgent, getAgentCached } from "./agents";
 import { canTalkTo, seesAgentDetails, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
+import { caches, cachesEnabled } from "./cache";
 import { canceledBy } from "./cancel";
 import { isChannelMember, personReach } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -633,6 +634,7 @@ export async function reportTeamIncident(
           createdAt: now,
           updatedAt: now,
         });
+        caches.orgResources.delete(`${input.orgId}:teamIncidents`);
         return { kind: "muted" as const, incidentId };
       }
 
@@ -661,6 +663,7 @@ export async function reportTeamIncident(
         createdAt: now,
         updatedAt: now,
       });
+      caches.orgResources.delete(`${input.orgId}:teamIncidents`);
 
       const link = canonical.threadRootId
         ? namedMessageLink(locale?.startsWith("pt") ? "Abrir a conversa" : "Open the conversation", input.orgId, {
@@ -773,6 +776,18 @@ export async function reportTeamIncident(
   }
 }
 
+async function orgHasOpenTeamIncidents(db: Executor, orgId: string): Promise<boolean> {
+  if (!cachesEnabled() || "rollback" in db) return true;
+  return caches.orgResources.getOrLoad(`${orgId}:teamIncidents`, async () => {
+    const [row] = await db
+      .select({ id: teamIncidents.id })
+      .from(teamIncidents)
+      .where(and(eq(teamIncidents.orgId, orgId), inArray(teamIncidents.status, ["reported", "retried", "muted"])))
+      .limit(1);
+    return Boolean(row);
+  }) as Promise<boolean>;
+}
+
 /** Marks open incidents on a thread as resolved when a subsequent run succeeds cleanly. */
 export async function resolveTeamIncidentsForThread(
   db: Executor,
@@ -782,6 +797,7 @@ export async function resolveTeamIncidentsForThread(
   threadRootId: string,
   runId?: string,
 ) {
+  if (!(await orgHasOpenTeamIncidents(db, orgId))) return;
   await db
     .update(teamIncidents)
     .set({ status: "resolved", updatedAt: new Date() })
@@ -800,6 +816,7 @@ export async function resolveTeamIncidentsForThread(
 
 /** Marks open incidents for a routine as resolved when the routine completes cleanly (`reported` or `silent`). */
 export async function resolveTeamIncidentsForRoutine(db: Executor, orgId: string, routineId: string) {
+  if (!(await orgHasOpenTeamIncidents(db, orgId))) return;
   await db
     .update(teamIncidents)
     .set({ status: "resolved", updatedAt: new Date() })
@@ -1414,6 +1431,7 @@ async function recordIncidentRetryRow(
     createdAt: now,
     updatedAt: now,
   });
+  caches.orgResources.delete(`${input.orgId}:teamIncidents`);
 }
 
 /**

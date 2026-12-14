@@ -411,31 +411,73 @@ export function createRealtime(deps: RealtimeDeps) {
   };
   // A new message reaches its members' sockets on this replica as `channel.activity` (no content): their lists
   // count it as unread without subscribing to every channel. The author's own sockets never hear it.
-  // ponytail: one audience query per message per replica with sockets; a per-channel member cache if that shows up.
+  // Indexed per org so fanout stays O(org sockets) and orgs with no open sockets skip the audience lookup entirely.
   const browsers = new Set<BrowserSocket>();
+  const browsersByOrg = new Map<string, Set<BrowserSocket>>();
+  const addBrowser = (ws: BrowserSocket) => {
+    browsers.add(ws);
+    let orgSet = browsersByOrg.get(ws.data.orgId);
+    if (!orgSet) {
+      orgSet = new Set();
+      browsersByOrg.set(ws.data.orgId, orgSet);
+    }
+    orgSet.add(ws);
+  };
+  const removeBrowser = (ws: BrowserSocket) => {
+    browsers.delete(ws);
+    const orgSet = browsersByOrg.get(ws.data.orgId);
+    if (orgSet) {
+      orgSet.delete(ws);
+      if (orgSet.size === 0) browsersByOrg.delete(ws.data.orgId);
+    }
+  };
+  /** Shared non-forced session validation across multiple tabs/devices of the same session token. */
+  const tokenValidatedAt = new Map<string, number>();
+  const tokenChecks = new Map<string, Promise<boolean>>();
+  const LAST_SEEN_THROTTLE_MS = 60_000;
+  const lastSeenAt = new Map<string, number>();
+  const touchLastSeenThrottled = (orgId: string, userId: string) => {
+    const key = `${orgId}:${userId}`;
+    const now = Date.now();
+    const prev = lastSeenAt.get(key);
+    if (prev !== undefined && now - prev < LAST_SEEN_THROTTLE_MS) return Promise.resolve();
+    if (lastSeenAt.size >= 5_000) {
+      const oldest = lastSeenAt.keys().next().value;
+      if (oldest !== undefined) lastSeenAt.delete(oldest);
+    }
+    lastSeenAt.set(key, now);
+    return touchLastSeen(deps.db, orgId, userId).catch(() => {});
+  };
   deps.pubsub.subscribe(chatActivityTopic, (raw) => {
     if (browsers.size === 0) return;
-    const { channelId, threadId, authorUserId, mentionedUserIds } = raw as {
+    const {
+      orgId: rawOrgId,
+      channelId,
+      threadId,
+      authorUserId,
+      mentionedUserIds,
+    } = raw as {
+      orgId?: unknown;
       channelId?: unknown;
       threadId?: unknown;
       authorUserId?: unknown;
       mentionedUserIds?: unknown;
     };
     if (typeof channelId !== "string" || !UUID.test(channelId)) return;
+    const hintOrgId = typeof rawOrgId === "string" && UUID.test(rawOrgId) ? rawOrgId : undefined;
+    if (hintOrgId && !browsersByOrg.has(hintOrgId)) return;
     const thread = typeof threadId === "string" && UUID.test(threadId) ? threadId : null;
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
       : [];
-    void activityAudience(deps.db, channelId, thread, mentioned)
+    void activityAudience(deps.db, channelId, thread, mentioned, hintOrgId)
       .then(({ orgId, dm, userIds }) => {
+        if (!orgId) return;
+        const orgBrowsers = browsersByOrg.get(orgId);
+        if (!orgBrowsers || orgBrowsers.size === 0) return;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
-        for (const ws of browsers)
-          if (
-            ws.readyState === 1 &&
-            ws.data.orgId === orgId &&
-            ws.data.user.id !== authorUserId &&
-            userIds.has(ws.data.user.id)
-          )
+        for (const ws of orgBrowsers)
+          if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id))
             sendEvent(ws, event, { scope: "user" });
       })
       .catch(() => {});
@@ -448,17 +490,40 @@ export function createRealtime(deps: RealtimeDeps) {
 
   async function liveSession(ws: BrowserSocket, force = false): Promise<boolean> {
     if (ws.readyState !== 1) return false;
-    if (!force && Date.now() - ws.data.sessionValidatedAt < SESSION_FRAME_RECHECK_MS) return true;
+    const now = Date.now();
+    const token = ws.data.sessionToken;
+    if (!force) {
+      const sharedAt = tokenValidatedAt.get(token) ?? 0;
+      const latestAt = Math.max(ws.data.sessionValidatedAt, sharedAt);
+      if (now - latestAt < SESSION_FRAME_RECHECK_MS) {
+        ws.data.sessionValidatedAt = latestAt;
+        return true;
+      }
+      const inFlight = tokenChecks.get(token);
+      if (inFlight) {
+        const ok = await inFlight;
+        if (!ok && ws.readyState === 1) ws.close(4401, "session revoked");
+        if (ok) ws.data.sessionValidatedAt = tokenValidatedAt.get(token) ?? Date.now();
+        return ok && ws.readyState === 1;
+      }
+    }
     if (ws.data.sessionCheckInFlight) return ws.data.sessionCheckInFlight;
     const check = (async () => {
       try {
         const { internalAdapter } = await deps.auth.$context;
-        const found = await internalAdapter.findSession(ws.data.sessionToken);
+        const found = await internalAdapter.findSession(token);
         if (!found || found.session.userId !== ws.data.user.id || found.session.expiresAt <= new Date()) {
+          tokenValidatedAt.delete(token);
           if (ws.readyState === 1) ws.close(4401, "session revoked");
           return false;
         }
-        ws.data.sessionValidatedAt = Date.now();
+        const validated = Date.now();
+        ws.data.sessionValidatedAt = validated;
+        if (!tokenValidatedAt.has(token) && tokenValidatedAt.size >= 4_000) {
+          const oldest = tokenValidatedAt.keys().next().value;
+          if (oldest !== undefined) tokenValidatedAt.delete(oldest);
+        }
+        tokenValidatedAt.set(token, validated);
         // Closed while the session was read: `close` already ran, so whatever the caller set up next would stay.
         return ws.readyState === 1;
       } catch {
@@ -468,10 +533,12 @@ export function createRealtime(deps: RealtimeDeps) {
       }
     })();
     ws.data.sessionCheckInFlight = check;
+    if (!force) tokenChecks.set(token, check);
     try {
       return await check;
     } finally {
       ws.data.sessionCheckInFlight = null;
+      if (tokenChecks.get(token) === check) tokenChecks.delete(token);
     }
   }
 
@@ -904,7 +971,8 @@ export function createRealtime(deps: RealtimeDeps) {
         connectionId: crypto.randomUUID(),
         user: person,
         sessionToken,
-        sessionValidatedAt: 0,
+        // `personUpgrade` just validated the session against the DB (`disableCookieCache: true`).
+        sessionValidatedAt: Date.now(),
         sessionCheckInFlight: null,
         sessionTimer: null,
         orgId,
@@ -933,8 +1001,8 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isLive(socket)) return deps.live?.open(socket);
         if (isWalletVoice(socket)) return deps.walletRelayVoice?.open(socket);
         const ws = socket as BrowserSocket;
-        if (!(await liveSession(ws, true))) return;
-        browsers.add(ws);
+        if (!(await liveSession(ws, false))) return;
+        addBrowser(ws);
         const { orgId, user } = ws.data;
         const drop = (channelId: string, reason: string) => {
           const pending = ws.data.pending.get(channelId);
@@ -1013,7 +1081,7 @@ export function createRealtime(deps: RealtimeDeps) {
         await deps.presence.connect(ws.data.orgId, ws.data.user.id, ws.data.connectionId);
         // Closed while it connected: `close` found nothing to disconnect, so nobody stays online for this socket.
         if (ws.readyState !== 1) return void (await deps.presence.disconnect(orgId, user.id, ws.data.connectionId));
-        await touchLastSeen(deps.db, orgId, user.id).catch(() => {});
+        await touchLastSeenThrottled(orgId, user.id);
         if (!wasConnected) await announcePresence(deps, orgId, user.id).catch(() => {});
         send(ws, { type: "ready", orgId: ws.data.orgId, userId: ws.data.user.id });
       },
@@ -1026,7 +1094,9 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isLive(socket)) return deps.live?.message(socket, raw);
         if (isWalletVoice(socket)) return deps.walletRelayVoice?.message(socket, raw);
         const ws = socket as BrowserSocket;
-        const browserFrame = deps.browserLive ? parseBrowserClientFrame(raw) : null;
+        const rawText = typeof raw === "string" ? raw : raw.toString("utf8");
+        const browserFrame =
+          deps.browserLive && rawText.includes('"browser.') ? parseBrowserClientFrame(rawText) : null;
         // Numbered as it came, before anything awaits: a rate sent after a watch must win over it (`browserRate`).
         const order = browserFrame ? ++ws.data.browserOrder : 0;
         if (browserFrame?.type === "browser.input") return browserInput(ws, browserFrame);
@@ -1047,7 +1117,7 @@ export function createRealtime(deps: RealtimeDeps) {
         }
         const limit = await deps.rateLimiter.consume(`ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
         if (!limit.allowed) return send(ws, { type: "error", code: "rate_limited" });
-        const frame = parseClientFrame(raw);
+        const frame = parseClientFrame(rawText);
         if (!frame) return send(ws, { type: "error", code: "bad_frame" });
         if (frame.type === "ping") return send(ws, { type: "pong" });
 
@@ -1118,7 +1188,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isLive(socket)) return deps.live?.close(socket);
         if (isWalletVoice(socket)) return deps.walletRelayVoice?.close(socket);
         const ws = socket as BrowserSocket;
-        browsers.delete(ws);
+        removeBrowser(ws);
         if (ws.data.sessionTimer) clearInterval(ws.data.sessionTimer);
         ws.data.sessionTimer = null;
         for (const off of ws.data.subscriptions.values()) off();
@@ -1130,7 +1200,7 @@ export function createRealtime(deps: RealtimeDeps) {
         for (const off of ws.data.system) off();
         ws.data.system = [];
         await deps.presence.disconnect(ws.data.orgId, ws.data.user.id, ws.data.connectionId);
-        await touchLastSeen(deps.db, ws.data.orgId, ws.data.user.id).catch(() => {});
+        await touchLastSeenThrottled(ws.data.orgId, ws.data.user.id);
         if (!(await isConnected(deps.presence, ws.data.orgId, ws.data.user.id))) {
           await announcePresence(deps, ws.data.orgId, ws.data.user.id).catch(() => {});
         }

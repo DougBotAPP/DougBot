@@ -24,6 +24,7 @@ import {
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
 import { apiError, errorResponse, validationHook } from "../../http/errors";
@@ -56,7 +57,7 @@ export interface AppDeps {
   log?: Logger;
 }
 
-export type AppEnv = { Variables: { user: SessionUser } };
+export type AppEnv = { Variables: { user: SessionUser; personRequest?: boolean } };
 
 /** Where webhook routines' addresses point and the secret their tokens derive from (ADR 0106). */
 export const hookConfig = (config: Config): RoutineHookConfig => ({
@@ -197,14 +198,27 @@ export const MULTIPART_PATHS = [
 /** Multipart overhead allowed on top of an uploaded file itself. */
 export const MULTIPART_SLACK_BYTES = 64 * 1024;
 
-export function createAppRouter(deps: AppDeps) {
-  const app = new OpenAPIHono<AppEnv>({ defaultHook: validationHook<AppEnv>() });
-  const origins = allowedOrigins(deps.config);
+const APP_MIDDLEWARE = Symbol("dougbot.appMiddleware");
+type AppMiddlewareKind = "csrf" | "session";
+type TaggedMiddleware = MiddlewareHandler<AppEnv> & { [APP_MIDDLEWARE]?: AppMiddlewareKind };
 
-  // CSRF: cookies ride along on cross-site requests, so every state-changing
-  // request must come from our own origin (or the phone app, see
-  // `requestOriginAllowed`) and be JSON (a plain HTML form can't send it).
-  app.use("*", async (c, next) => {
+function tagMiddleware(kind: AppMiddlewareKind, fn: MiddlewareHandler<AppEnv>): MiddlewareHandler<AppEnv> {
+  (fn as TaggedMiddleware)[APP_MIDDLEWARE] = kind;
+  return fn;
+}
+
+/** Whether `fn` is one of our shared app middlewares (`appCsrf` or `requireSession`), so `createApp` mounts it once. */
+export function isAppMiddleware(fn: unknown, kind: AppMiddlewareKind): boolean {
+  return typeof fn === "function" && (fn as TaggedMiddleware)[APP_MIDDLEWARE] === kind;
+}
+
+/**
+ * CSRF protection for `/api/app/*`: cookies ride along on cross-site requests, so every state-changing request must
+ * come from our own origin (or the phone app, see `requestOriginAllowed`) and be JSON (a plain HTML form can't send it).
+ */
+export function appCsrf(config: Config): MiddlewareHandler<AppEnv> {
+  const origins = allowedOrigins(config);
+  return tagMiddleware("csrf", async (c, next) => {
     if (c.req.method === "GET" || c.req.method === "HEAD") return next();
     if (!requestOriginAllowed(origins, c.req.raw.headers)) {
       return apiError(c, 403, "bad_origin", "Cross-origin request refused");
@@ -219,6 +233,11 @@ export function createAppRouter(deps: AppDeps) {
     }
     return next();
   });
+}
+
+export function createAppRouter(deps: AppDeps) {
+  const app = new OpenAPIHono<AppEnv>({ defaultHook: validationHook<AppEnv>() });
+  app.use("*", appCsrf(deps.config));
   return app;
 }
 
@@ -227,14 +246,22 @@ export function createAppRouter(deps: AppDeps) {
  * (`asPersonRequest`): only there may a decision or a stop be marked as made by hand (`byHand`, ADR doug-0152 §3).
  */
 export function requireSession(auth: Auth) {
-  return createMiddleware<AppEnv>(async (c, next) => {
-    const known = c.get("user");
-    if (known) return asPersonRequest(known.id, next);
-    const user = await sessionUser(auth, c.req.raw.headers);
-    if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
-    c.set("user", user);
-    await asPersonRequest(user.id, next);
-  });
+  return tagMiddleware(
+    "session",
+    createMiddleware<AppEnv>(async (c, next) => {
+      const known = c.get("user");
+      if (known) {
+        if (c.get("personRequest")) return next();
+        c.set("personRequest", true);
+        return asPersonRequest(known.id, next);
+      }
+      const user = await sessionUser(auth, c.req.raw.headers);
+      if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
+      c.set("user", user);
+      c.set("personRequest", true);
+      await asPersonRequest(user.id, next);
+    }),
+  );
 }
 
 /** What an agent's page reads about how it works, under `/organizations/{orgId}/agents/{agentId}/{part}`. */

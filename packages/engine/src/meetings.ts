@@ -23,6 +23,7 @@ import { type ArtifactDeps, createArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
+import { hasOrgResource, markOrgResource } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { type openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -679,6 +680,7 @@ export async function startMeetingSession(
       createdAt: now,
     });
   });
+  markOrgResource(input.orgId, "meetings");
 
   let started: Awaited<ReturnType<MeetingBridge["startSession"]>>;
   try {
@@ -1540,6 +1542,15 @@ export async function pollDueMeetingSessions(
  * Keeps external transcript out of prompts unless the agent explicitly calls `meeting_read_live`.
  */
 export async function activeMeetingContextLine(db: Database, orgId: string, channelId: string): Promise<string | null> {
+  const any = await hasOrgResource(orgId, "meetings", async () => {
+    const [row] = await db
+      .select({ id: schema.meetingSessions.id })
+      .from(schema.meetingSessions)
+      .where(eq(schema.meetingSessions.orgId, orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+  if (!any) return null;
   const [active] = await db
     .select({
       id: schema.meetingSessions.id,

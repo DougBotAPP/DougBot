@@ -11,7 +11,7 @@ import {
   PixelSpinner,
   type PixelSpinnerSize,
 } from "@dougbot/ui";
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { memo, type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
@@ -19,7 +19,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { opensItsBlock } from "@/lib/inline";
 import { lookOf } from "@/lib/look";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 
 type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appearance" | "presence"> & {
   /** A real agent: its look from the directory, its live state from the run store. */
@@ -55,7 +55,7 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
  * state (looks around while it thinks, dash eyes while words arrive).
  * `channelId` limits the state to one conversation; `state` overrides it.
  */
-export function AgentAvatar(props: AgentAvatarProps) {
+export const AgentAvatar = memo(function AgentAvatar(props: AgentAvatarProps) {
   const id = props.agentId ?? props.agent?.id;
   if (id) {
     if (props.state !== undefined && props.presence !== true) {
@@ -88,7 +88,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
       {...rest}
     />
   );
-}
+});
 
 /** An agent named in a line of text: its face at the text's size, then its name (`.ac-who`). */
 export function AgentWho({
@@ -221,8 +221,8 @@ function SubscribedAgentAvatar({
   ...rest
 }: AgentAvatarProps & { agentId: string }) {
   const { t } = useTranslation();
-  // One combined stream subscription per dynamic avatar: both agent state and bot state derive from the same store update.
-  const streamKey = useStreams(
+  // One combined structural stream subscription per dynamic avatar: silent during text streaming deltas.
+  const streamKey = useStreamsStructural(
     (s) => `${agentStateIn(s, agentId, channelId)}|${botStateIn(s, agentId, channelId) ?? ""}`,
   );
   const sep = streamKey.indexOf("|");

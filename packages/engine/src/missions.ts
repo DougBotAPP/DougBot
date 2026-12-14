@@ -24,6 +24,7 @@ import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, managesAgent, managesAgentSql } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { eligibleChannelAgents } from "./dispatch";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -1120,6 +1121,7 @@ export async function proposeMission(deps: MissionDeps, input: ProposeInput) {
       .onConflictDoNothing()
       .returning();
     if (!row) throw new ConflictError("This thread already has a mission", "mission.exists");
+    caches.orgResources.delete(`${input.orgId}:missions`);
     // Missions are threads with state: the row exists (lists, the run's context lookup).
     await tx
       .insert(threads)

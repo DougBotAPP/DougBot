@@ -9,6 +9,7 @@ import type { ArtifactView } from "./artifacts";
 import type { BlockStateView } from "./block-state";
 import type { ChoicesView, PollView } from "./blocks";
 import type { BrowserHandoffView } from "./browser/handoff";
+import { invalidateRecentMessageByChannel, markOrgResource } from "./cache";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
 import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
@@ -812,7 +813,44 @@ export type ChannelEvent =
 
 const INLINE_LIMIT = 6000;
 
+const EPHEMERAL_CHANNEL_EVENTS = new Set([
+  "agent.draft",
+  "agent.delta",
+  "agent.reasoning",
+  "agent.typing",
+  "agent.thinking",
+  "agent.idle",
+  "agent.plan",
+  "agent.step",
+  "agent.tool.start",
+  "agent.tool.output",
+  "agent.tool.end",
+  "agent.consult",
+  "agent.consulted",
+  "user.typing",
+  "channel.read",
+  "message.created",
+  "browser.frame",
+  "browser.pointer",
+]);
+
 export async function publishChannelEvent(pubsub: PubSub | undefined, event: ChannelEvent): Promise<void> {
+  if (!EPHEMERAL_CHANNEL_EVENTS.has(event.type)) {
+    const noopRouted =
+      event.type === "message.routed" &&
+      event.strategy === "none" &&
+      event.seenBy.length === 0 &&
+      event.pickedBy.length === 0 &&
+      !event.runs?.length &&
+      !event.blocked?.length &&
+      !event.referenced?.length &&
+      !event.decidedBy &&
+      !event.reason;
+    if (!noopRouted) {
+      const messageId = "messageId" in event && typeof event.messageId === "string" ? event.messageId : undefined;
+      invalidateRecentMessageByChannel(event.channelId, messageId);
+    }
+  }
   if (!pubsub) return;
   try {
     await pubsub.publish(channelTopic(event.channelId), event);
@@ -842,7 +880,7 @@ export async function publishTyping(
 export async function publishMessageCreated(
   pubsub: PubSub,
   message: MessageView,
-  options: { activity?: boolean } = {},
+  options: { activity?: boolean; orgId?: string } = {},
 ) {
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
@@ -856,6 +894,7 @@ export async function publishMessageCreated(
   try {
     await pubsub.publish(chatActivityTopic, {
       type: "channel.activity",
+      ...(options.orgId ? { orgId: options.orgId } : {}),
       channelId: message.channelId,
       threadId: message.threadId,
       authorUserId,
@@ -958,12 +997,14 @@ export const publishRoutineRuns = (pubsub: PubSub | undefined, orgId: string, ro
  */
 export type VaultChangedEvent = { type: "vault.changed"; orgId: string };
 
-export const publishVaultChanged = (pubsub: PubSub | undefined, orgId: string) =>
-  publishOrgEvent(pubsub, {
+export const publishVaultChanged = (pubsub: PubSub | undefined, orgId: string) => {
+  markOrgResource(orgId, "vaultItems");
+  return publishOrgEvent(pubsub, {
     type: "org.broadcast",
     orgId,
     event: { type: "vault.changed", orgId } satisfies VaultChangedEvent,
   });
+};
 
 /**
  * The team changed (an agent made, renamed, given a look, archived, back or deleted): the apps read their lists again.
