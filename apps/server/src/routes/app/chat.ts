@@ -4,6 +4,7 @@ import {
   addChannelMember,
   answerNow,
   cancelFollowUp,
+  canViewCost,
   channelCard,
   consultationConversation,
   consultationsIn,
@@ -24,6 +25,7 @@ import {
   PAGE_LIMITS,
   pendingReturns,
   postPersonMessage,
+  type RunConsultation,
   requireChannelAccess,
   SCREEN_LIMITS,
   STICKER_MOODS,
@@ -54,12 +56,17 @@ const tags = ["Chat"];
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
 
 /** A question an agent asked another from a conversation, or work it handed one (`consultationsIn`). */
-const Consultation = z.object({
+export const Consultation = z.object({
   id: z.uuid(),
   kind: z
     .enum(["question", "note"])
     .openapi({ description: "`question`: `ask_agent`. `note`: work or news handed off with `tell_agent`." }),
   runId: z.uuid().openapi({ description: "The asking run: its reply (`agentRunId`) shows the list." }),
+  parentConsultationId: z
+    .uuid()
+    .nullable()
+    .openapi({ description: "Parent consultation when this hop was delegated inside another consultation." }),
+  depth: z.number().int().min(0).openapi({ description: "Nesting depth (0 = direct, 1+ = nested sub-delegation)." }),
   agentId: z.uuid(),
   consultedAgentId: z.uuid(),
   consultedRunId: z
@@ -81,10 +88,37 @@ const Consultation = z.object({
     description:
       "Open: what the consulted agent posted in the agents' DM so far (how many messages, the start of the latest, when). Null when nothing yet.",
   }),
+  durationMs: z
+    .number()
+    .int()
+    .min(0)
+    .nullable()
+    .openapi({ description: "Execution duration of the consulted run in milliseconds, when available." }),
+  usage: z
+    .object({
+      tokens: z.number().int().min(0),
+      inputTokens: z.number().int().min(0),
+      outputTokens: z.number().int().min(0),
+      calls: z.number().int().min(0),
+      costUsd: z.number().nullable(),
+    })
+    .nullable()
+    .openapi({ description: "Token usage (and cost when viewer may see costs) of the consulted run, when available." }),
   createdAt: z.string(),
   answeredAt: z.string().nullable(),
   expiresAt: z.string(),
 });
+
+export function serializeConsultation(q: RunConsultation) {
+  return {
+    ...q,
+    progress: q.progress ? { ...q.progress, at: q.progress.at.toISOString() } : null,
+    waitingSince: q.waitingSince?.toISOString() ?? null,
+    createdAt: q.createdAt.toISOString(),
+    answeredAt: q.answeredAt?.toISOString() ?? null,
+    expiresAt: q.expiresAt.toISOString(),
+  };
+}
 
 /** Channels and messages. Real-time updates arrive over the WebSocket (`/api/ws`). */
 export function chatRoutes(deps: AppDeps) {
@@ -602,21 +636,11 @@ export function chatRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      await requireChannelAccess(db, c.get("user").id, orgId, channelId);
-      const list = await consultationsIn(db, orgId, channelId);
-      return c.json(
-        {
-          consultations: list.map((q) => ({
-            ...q,
-            progress: q.progress ? { ...q.progress, at: q.progress.at.toISOString() } : null,
-            waitingSince: q.waitingSince?.toISOString() ?? null,
-            createdAt: q.createdAt.toISOString(),
-            answeredAt: q.answeredAt?.toISOString() ?? null,
-            expiresAt: q.expiresAt.toISOString(),
-          })),
-        },
-        200,
-      );
+      const userId = c.get("user").id;
+      await requireChannelAccess(db, userId, orgId, channelId);
+      const seesCost = await canViewCost(db, userId, orgId);
+      const list = await consultationsIn(db, orgId, channelId, { canViewCost: seesCost });
+      return c.json({ consultations: list.map(serializeConsultation) }, 200);
     },
   );
 
@@ -636,19 +660,14 @@ export function chatRoutes(deps: AppDeps) {
       const { orgId, channelId, consultationId } = c.req.valid("param");
       const userId = c.get("user").id;
       await requireChannelAccess(db, userId, orgId, channelId);
-      const found = await consultationConversation(db, orgId, channelId, consultationId, userId);
+      const seesCost = await canViewCost(db, userId, orgId);
+      const found = await consultationConversation(db, orgId, channelId, consultationId, userId, {
+        canViewCost: seesCost,
+      });
       if (!found) return apiError(c, 404, "not_found", "Question not found");
-      const q = found.consultation;
       return c.json(
         {
-          consultation: {
-            ...q,
-            progress: q.progress ? { ...q.progress, at: q.progress.at.toISOString() } : null,
-            waitingSince: q.waitingSince?.toISOString() ?? null,
-            createdAt: q.createdAt.toISOString(),
-            answeredAt: q.answeredAt?.toISOString() ?? null,
-            expiresAt: q.expiresAt.toISOString(),
-          },
+          consultation: serializeConsultation(found.consultation),
           messages: found.messages,
         },
         200,

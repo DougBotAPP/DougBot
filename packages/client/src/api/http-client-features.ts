@@ -2471,6 +2471,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       activity: async (orgId, id) =>
         (await request<{ activity: IssueActivity[] }>(`${org(orgId)}/issues/${enc(id)}/activity`)).activity,
+      consultations: async (orgId, id) =>
+        (await request<{ consultations: RunConsultation[] }>(`${org(orgId)}/issues/${enc(id)}/consultations`))
+          .consultations,
       comment: (orgId, id, text, attachmentIds) =>
         request<IssueActivity>(`${org(orgId)}/issues/${enc(id)}/comments`, {
           json: { text, ...(attachmentIds?.length ? { attachmentIds } : {}) },

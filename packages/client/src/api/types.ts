@@ -2320,11 +2320,23 @@ export type ConsultationWait = "approval" | "input" | "computer" | "agents" | "o
  * …/channels/{id}/consultations`): drawn as one row before the reply of the run that asked ("Theo ⇄ Atlas · 2 min"),
  * with where each is and, once closed, the answer (shown only when opened).
  */
+export interface RunConsultationUsage {
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  calls: number;
+  costUsd: number | null;
+}
+
 export interface RunConsultation {
   id: string;
   kind?: ConsultationKind;
   /** The asking run: its reply (`agentRunId`) shows the list. */
   runId: string;
+  /** Parent consultation when this hop was delegated inside another consultation (`A → B → C`). */
+  parentConsultationId?: string | null;
+  /** Nesting depth (0 = direct from this conversation, 1+ = nested sub-delegation). */
+  depth?: number;
   agentId: string;
   consultedAgentId: string;
   /** The consulted agent's run: the cards it posts here carry it (`agentRunId`), "ajudando o Theo". */
@@ -2339,6 +2351,10 @@ export interface RunConsultation {
   answer: string | null;
   /** Open: what the consulted agent posted in the agents' DM so far (ADR 0097). Older servers send none. */
   progress?: { posts: number; latest: string; at: string } | null;
+  /** Execution duration of the consulted run in milliseconds, when available. */
+  durationMs?: number | null;
+  /** Token consumption (and cost when viewer may see costs) of the consulted run, when available. */
+  usage?: RunConsultationUsage | null;
   createdAt: string;
   answeredAt: string | null;
   expiresAt: string;
@@ -2608,6 +2624,8 @@ export type ChannelEvent =
       runId: string;
       agentId: string;
       consultedAgentId: string;
+      consultationId?: string;
+      parentConsultationId?: string | null;
       kind?: "note";
     }
   /** That question, or that work (`note`), came back (answered, expired or failed). */
@@ -2618,6 +2636,8 @@ export type ChannelEvent =
       runId: string;
       agentId: string;
       consultedAgentId: string;
+      consultationId?: string;
+      parentConsultationId?: string | null;
       status: ConsultationStatus;
       kind?: "note";
     }

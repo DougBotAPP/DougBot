@@ -1,6 +1,8 @@
 import {
   askAgentToImplement,
+  canViewCost,
   commentIssue,
+  consultationsForIssue,
   createIssue,
   createIssueColumn,
   createIssueProject,
@@ -27,6 +29,7 @@ import {
   updateIssueProject,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { Consultation, serializeConsultation } from "./chat";
 import {
   type AppDeps,
   body,
@@ -711,6 +714,26 @@ export function issueRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json({ activity: await listIssueActivity(db, person(c.get("user").id), orgId, issueId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/issues/{issueId}/consultations",
+      tags,
+      security,
+      summary: "Agent-to-agent handoffs executed for this task, including nested delegations, timing and token usage",
+      request: { params: IssueParams },
+      responses: { 200: json(z.object({ consultations: z.array(Consultation) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, issueId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      await getIssueDetail(db, person(userId), orgId, { id: issueId });
+      const seesCost = await canViewCost(db, userId, orgId);
+      const list = await consultationsForIssue(db, orgId, issueId, { canViewCost: seesCost });
+      return c.json({ consultations: list.map(serializeConsultation) }, 200);
     },
   );
 

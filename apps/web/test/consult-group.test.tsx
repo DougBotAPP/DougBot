@@ -729,3 +729,51 @@ describe("whose card waits on you (ADR 0095 addendum)", () => {
     expect(askOf([other], ATLAS_ID)?.ask.id).toBe("a-other");
   });
 });
+
+describe("inline expandable handoff execution tree (#640)", () => {
+  test("expands inline to show nested delegations, purpose, result, duration and tokens", async () => {
+    const parent = consultation({
+      id: "q-parent",
+      status: "answered",
+      answer: "p99 is 410ms",
+      answeredAt: ago(15),
+      durationMs: 12_000,
+      usage: { tokens: 1200, inputTokens: 800, outputTokens: 400, calls: 1, costUsd: 0.01 },
+    });
+    const child = consultation({
+      id: "q-child",
+      runId: "atlas-run",
+      parentConsultationId: "q-parent",
+      depth: 1,
+      agentId: ATLAS_ID,
+      consultedAgentId: "agent-iris",
+      consultedRunId: "iris-run",
+      question: "Read p99 metrics",
+      status: "answered",
+      answer: "410ms on orders",
+      answeredAt: ago(20),
+      durationMs: 4_000,
+      usage: { tokens: 500, inputTokens: 350, outputTokens: 150, calls: 1, costUsd: 0.004 },
+    });
+    const state = withAsk([parent, child]);
+    const atlas = state.agents.find((a) => a.id === ATLAS_ID);
+    if (atlas) state.agents.push({ ...atlas, id: "agent-iris", name: "Iris", handle: "iris" });
+    await open(state);
+    const r = row() as HTMLElement;
+    const toggle = r.querySelector(".consult-pair__tree-btn") as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.textContent).toContain("+1 subdelegação");
+    await act(async () => fireEvent.click(toggle));
+    await settle(2);
+    const tree = r.querySelector(".ctree") as HTMLElement;
+    expect(tree).not.toBeNull();
+    expect(tree.textContent).toContain("Ada");
+    expect(tree.textContent).toContain("Atlas");
+    expect(tree.textContent).toContain("Iris");
+    expect(tree.textContent).toContain("Read p99 metrics");
+    expect(tree.textContent).toContain("410ms on orders");
+    expect(tree.textContent).toContain("1.7k tokens");
+    expect(tree.textContent).toContain("12 s");
+    expect(tree.textContent).toContain("4 s");
+  });
+});

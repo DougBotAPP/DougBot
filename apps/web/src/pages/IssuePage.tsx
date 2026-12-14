@@ -7,6 +7,7 @@ import {
   useIssueAction,
   useIssueActivity,
   useIssueColumns,
+  useIssueConsultations,
 } from "@dougbot/client";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { relativeTime, whenAt } from "@dougbot/client/lib/format";
@@ -58,6 +59,7 @@ import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { IssueWorkBlock } from "@/components/BackgroundWork";
+import { ConsultExecutionTree } from "@/components/ConsultGroup";
 import { EditInPlace, useFocusAtEnd, useSavedFlash, useSent } from "@/components/EditInPlace";
 import { GitHubMark } from "@/components/GitHubMark";
 import { IssueFiles, useIssueFileEntries } from "@/components/IssueFiles";
@@ -375,6 +377,7 @@ export function IssueDetails({
           <IssueFiles issue={i} activity={list} />
         </TabPanel>
         <TabPanel value="history">
+          <IssueHandoffs issueId={i.id} />
           <History activity={list} loaded={activity.isSuccess} />
         </TabPanel>
       </Tabs>
@@ -837,6 +840,20 @@ function WorkBox({ issue: i }: { issue: Issue }) {
       )}
       {!stalled && <WorkSweep color={color(i) ?? "sky"} waiting={waiting} />}
     </section>
+  );
+}
+
+/** Agent-to-agent handoffs executed on this task, rendered as an expandable visual execution tree. */
+function IssueHandoffs({ issueId }: { issueId: string }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const handoffs = useIssueConsultations(org.id, issueId);
+  const items = handoffs.data ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="ctree-issue">
+      <ConsultExecutionTree items={items} title={t("chat.consultTree.taskTitle")} />
+    </div>
   );
 }
 
