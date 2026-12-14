@@ -147,6 +147,7 @@ function AppStack() {
     >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />
+      <Stack.Screen name="unread-topics/[channelId]" options={{ ...pushed, ...scrollUnder }} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
       <Stack.Screen name="consultation/[id]" options={formSheet} />
       <Stack.Screen name="block/[id]" options={pushed} />

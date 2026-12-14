@@ -815,7 +815,8 @@ export async function resolveNotifications(
     userIds?: string[];
     kind?: NotificationKind;
     /** Rows about this conversation (`source.channelId`, and `source.threadId` when given), whatever their group. */
-    place?: { channelId: string; threadId?: string };
+    place?: { channelId: string; threadId?: string; threadIds?: string[] };
+    through?: Date;
   },
 ): Promise<number> {
   if (!match.groupKey && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
@@ -832,8 +833,10 @@ export async function resolveNotifications(
         match.ids ? inArray(notifications.id, match.ids) : undefined,
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
         match.kind ? eq(notifications.kind, match.kind) : undefined,
+        match.through ? lte(notifications.updatedAt, match.through) : undefined,
         match.place ? sql`${notifications.source}->>'channelId' = ${match.place.channelId}` : undefined,
         match.place?.threadId ? sql`${notifications.source}->>'threadId' = ${match.place.threadId}` : undefined,
+        match.place?.threadIds ? inArray(sql`${notifications.source}->>'threadId'`, match.place.threadIds) : undefined,
       ),
     )
     .returning({ id: notifications.id, userId: notifications.userId });
@@ -859,10 +862,11 @@ export async function readConversationNotifications(
   deps: NotificationDeps,
   orgId: string,
   userId: string,
-  place: { channelId: string; threadId?: string },
+  place: { channelId: string; threadId?: string; threadIds?: string[] },
   at: Date,
 ): Promise<number> {
   const threadId = sql`${notifications.source}->>'threadId'`;
+  const ids = place.threadIds ?? (place.threadId ? [place.threadId] : null);
   const rows = await deps.db
     .update(notifications)
     .set({ readAt: at })
@@ -876,10 +880,16 @@ export async function readConversationNotifications(
         sql`${notifications.source}->>'channelId' = ${place.channelId}`,
         // A task's mention carries the task's home channel, not the conversation it was said in.
         sql`${notifications.source}->>'issueId' is null`,
-        place.threadId
+        ids
           ? or(
-              and(inArray(notifications.kind, SAID_HERE), sql`${threadId} = ${place.threadId}`),
-              and(eq(notifications.kind, "thread_reply"), eq(notifications.groupKey, `thread:${place.threadId}`)),
+              and(inArray(notifications.kind, SAID_HERE), inArray(threadId, ids)),
+              and(
+                eq(notifications.kind, "thread_reply"),
+                inArray(
+                  notifications.groupKey,
+                  ids.map((id) => `thread:${id}`),
+                ),
+              ),
             )
           : and(inArray(notifications.kind, SAID_HERE), sql`${threadId} is null`),
       ),

@@ -7368,6 +7368,7 @@ export interface ThreadMissionSummary {
 export interface ThreadPage {
   threads: ThreadInfo[];
   nextCursor: string | null;
+  readThrough?: string;
 }
 
 export interface ThreadFilters {
@@ -9624,7 +9625,7 @@ export type UnreadEvent =
   | { type: "channel.activity"; channelId: string; threadId: string | null; dm?: boolean }
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   | { type: "channel.muted"; channelId: string; muted: boolean }
-  | { type: "thread.read"; threadId: string; channelId: string; lastReadAt: string };
+  | { type: "thread.read"; threadId: string; threadIds?: string[]; channelId: string; lastReadAt: string };
 
 /** A pinned message (`GET …/channels/{id}/pins`, newest pin first). */
 export interface MessagePin {

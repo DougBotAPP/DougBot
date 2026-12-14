@@ -28,7 +28,6 @@ export function chatTitleWidthLeft(screen: number, buttons: number): number {
   return Math.max(TITLE_LEAD, Math.min(TITLE_MAX, screen - left - right));
 }
 
-/** Concise unread-topic indicator shown in the chat header subtitle when followed threads have unread replies. */
 export function unreadTopicsLine(lang: string | undefined, count: number): string | null {
   if (typeof count !== "number" || !Number.isFinite(count) || count <= 0) return null;
   const n = Math.floor(count);

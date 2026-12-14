@@ -1096,6 +1096,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           muted ? { method: "PUT", json: {} } : { method: "DELETE" },
         ),
       markThreadRead: (orgId, threadId) => request<void>(`${org(orgId)}/threads/${enc(threadId)}/read`, { json: {} }),
+      markChannelThreadsRead: (orgId, channelId, input) =>
+        request<void>(`${org(orgId)}/channels/${enc(channelId)}/threads/read`, { json: input }),
       unreadThreads: async (orgId) => unreadThreadsOf(await request<UnreadThreads>(`${org(orgId)}/unread-threads`)),
       unreadTasks: async (orgId) => (await request<{ tasks: UnreadTask[] }>(`${org(orgId)}/unread-tasks`)).tasks,
       unreadFiles: async (orgId) => (await request<{ files: UnreadFile[] }>(`${org(orgId)}/unread-files`)).files,

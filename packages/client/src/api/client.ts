@@ -2481,7 +2481,11 @@ export interface ApiClient {
     /** Threads you can see, most recent activity first (archived only with `tab: "archived"`). */
     list(orgId: string, filters?: ThreadFilters): Promise<ThreadPage>;
     /** A channel's threads (its "Threads (N)"). */
-    inChannel(orgId: string, channelId: string, filters?: Omit<ThreadFilters, "channelId">): Promise<ThreadPage>;
+    inChannel(
+      orgId: string,
+      channelId: string,
+      filters?: Omit<ThreadFilters, "channelId"> & { unreadOnly?: boolean },
+    ): Promise<ThreadPage>;
     get(orgId: string, threadId: string): Promise<ThreadInfo>;
     /** "Criar thread a partir daqui": the range is its context; nothing moves. */
     create(orgId: string, input: ThreadCreateInput): Promise<ThreadInfo>;
@@ -3252,6 +3256,7 @@ export interface ApiClient {
   reads?: {
     mute(orgId: string, channelId: string, muted: boolean): Promise<void>;
     markThreadRead(orgId: string, threadId: string): Promise<void>;
+    markChannelThreadsRead?(orgId: string, channelId: string, input: { ids: string[]; through: string }): Promise<void>;
     /** How many threads I follow have a reply I haven't read, and how many wait on me (at most 100 each). */
     unreadThreads(orgId: string): Promise<UnreadThreads>;
     /** The tasks whose conversation has a reply I haven't read, with the ones that mention me (ADR 0145). */

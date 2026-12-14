@@ -88,9 +88,8 @@ describe("the header's line under an agent's name (the mock's `.ctop`)", () => {
     expect(src("features/chat/ChatScreen.tsx")).toContain(
       "subtitle={dmAgentId ? undefined : (dmLine ?? dmDoing ?? subtitle)}",
     );
-    expect(src("features/chat/ChatScreen.tsx")).toContain(
-      "subtitleDot={Boolean(!dmAgentId && !dmDoing && !sessionWords && unreadTopics)}",
-    );
+    expect(src("features/chat/ChatScreen.tsx")).toContain("const dmLine = useDmStatusLine(");
+    expect(src("features/chat/ChatScreen.tsx")).not.toContain("subtitleDot=");
   });
 
   test("the right hand has one role word: the one its workspace gave it, else the label's first clause", () => {

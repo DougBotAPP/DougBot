@@ -28,7 +28,7 @@ import {
   useAiStatus,
   useApi,
   useChannels,
-  useChannelThreads,
+  useChannelTopics,
   useCompactConversation,
   useConsultations,
   useCreateMission,
@@ -317,8 +317,8 @@ import {
   ThreadOptions,
 } from "./sheets";
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
-import { unreadTopicsLine } from "./title-room";
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
+import { unreadTopicsHref, unreadTopicsLabel } from "./unread-topics";
 import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
 import { ActiveWorkStrip, JumpToMessageContext, SeenMessagesContext } from "./WorkLine";
@@ -606,7 +606,7 @@ function Chat({
   // Read from the server by this app, not a copy from the disk (redrawn with every change of `top`).
   const topServed = messagesServed(useQueryClient(), orgId, channelId);
   const threadMessages = useThreadMessages(orgId, isThread && readable ? channelId : undefined, threadId ?? "");
-  const channelThreads = useChannelThreads(orgId, channelId, "all", readable && !isThread);
+  const channelThreads = useChannelTopics(orgId, channelId, readable && !isThread);
   // Every thread with replies is a link under its root (as on the web): agents asked in the
   // channel answer in the channel, so a thread is always a conversation of its own.
   const linkThreads = useMemo(
@@ -2260,15 +2260,10 @@ function Chat({
       }),
     [roster.data, channel?.icon, dir.agentById],
   );
-  const unreadTopicsCount = useMemo(
-    () =>
-      (channelThreads.data?.threads ?? []).filter(
-        (th) => !th.context && th.state !== "archived" && (th.unread ?? 0) > 0,
-      ).length,
-    [channelThreads.data],
-  );
-  const unreadTopics = !isThread ? unreadTopicsLine(i18n.language, unreadTopicsCount) : null;
-  const rosterGroupLine = useMemo(() => {
+  const pendingTopics = !peeking && member && (channel || dm) ? (channelThreads.data?.unread ?? []) : [];
+  const topicsHref = unreadTopicsHref(channelId, pendingTopics);
+  const unreadTopics = unreadTopicsLabel(t, i18n.language, pendingTopics.length);
+  const groupLine = useMemo(() => {
     if (!roster.data) return undefined;
     if (roster.data.length > 4) return t("mobile.chat.here", { count: roster.data.length });
     const names = groupMembers.map((r) => dir.nameOf(r)).filter(Boolean);
@@ -2280,7 +2275,6 @@ function Chat({
       return all.join(", ");
     }
   }, [roster.data, groupMembers, dir, meId, t, i18n.language]);
-  const groupLine = unreadTopics ?? rosterGroupLine;
   const subtitle = isThread
     ? rootTask
       ? `#${rootTask.number} · ${rootTask.title}`
@@ -2329,18 +2323,16 @@ function Chat({
     return said || capitalize(activityVerb(t, entry.activity), i18n.language);
   }, [dmAgentId, isThread, runsHere, lineConsults, dir.agentById, t, i18n.language, plans]);
   // A DM's pill says how the other side is (ADR 0084): an agent's presence and what it does, a person's line.
-  const rawDmLine = useDmStatusLine(
+  const dmLine = useDmStatusLine(
     dm && !isThread ? { type: dm.with.type, id: dm.with.id } : null,
     dmDoing,
     dmAgentId ? subtitle : undefined,
   );
-  const dmLine = dmDoing ? rawDmLine : (unreadTopics ?? rawDmLine);
   // An agent's header line: what it does while it works, else its role, short (no presence word). At work, its own line
   // names the work ("Montando o relatório", its status, ADR 0084) when it has one: the row under its reply says the
   // step it is on, so the two never repeat each other.
   const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
-  const rawAgentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
-  const agentLine = dmDoing ? rawAgentLine : (unreadTopics ?? rawAgentLine);
+  const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
   // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
   // started with "+", nothing while there is only one or in a human-only conversation. What an agent does now goes first.
   const sessionNow = controls.sessions ? headerSession(session.view?.sessions ?? []) : null;
@@ -2617,7 +2609,6 @@ function Chat({
         }
         title={dm.with.name}
         subtitle={dmAgentId ? undefined : (dmLine ?? dmDoing ?? subtitle)}
-        subtitleDot={Boolean(!dmAgentId && !dmDoing && !sessionWords && unreadTopics)}
         working={Boolean(dmDoing)}
         chevron={Boolean(dmAgentId)}
         buttons={barButtons}
@@ -2635,11 +2626,10 @@ function Chat({
         lead={<GroupPhoto icon={channel.icon} size={34} faces={groupFaces} />}
         title={groupTitle(channel)}
         subtitle={sessionWords ?? groupLine}
-        subtitleDot={Boolean(!sessionWords && unreadTopics)}
         onPress={openMembers}
         buttons={barButtons}
         {...hold}
-        label={t("mobile.chat.headerChannel", { who: who(title, subtitle ?? "") })}
+        label={`${who(title, subtitle ?? "")}. ${t("shell.members")}`}
       />
     ) : null;
   const placeholder = isThread
@@ -3252,7 +3242,7 @@ function Chat({
   const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
-  const hasPin = pinned !== null;
+  const hasPin = pinned !== null || Boolean(topicsHref && unreadTopics);
   // The conversation's first message is loaded (a thread loads whole): what sits above it can show.
   const atStart =
     isThread ||
@@ -3453,7 +3443,7 @@ function Chat({
     }
     readPrevRef.current = rowKeys;
   }, [rowKeys, scrollRows]);
-  const readRoom = headerHeight + 8;
+  const readRoom = hasPin ? 8 : headerHeight + 8;
   const checkReading = useCallback(() => {
     const key = toReadRef.current;
     const state = listRef.current?.getState();
@@ -3645,6 +3635,16 @@ function Chat({
               },
             ]
           : []),
+        ...(unreadTopics || (channelThreads.isError && member && !isThread && (channel || dm))
+          ? [
+              {
+                key: "unread-topics",
+                icon: "reply" as const,
+                label: unreadTopics ?? `${t("mobile.threads.title")} · ${t("lab.unread")}`,
+                onPress: () => router.push(`/unread-topics/${channelId}`),
+              },
+            ]
+          : []),
         {
           key: "pins",
           icon: "pin",
@@ -3785,6 +3785,24 @@ function Chat({
                 // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
                 // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
                 <View style={{ backgroundColor: c.bg, paddingTop: headerHeight }}>
+                  {topicsHref && unreadTopics ? (
+                    <PressScale
+                      fill={false}
+                      accessibilityRole="button"
+                      accessibilityLabel={unreadTopics}
+                      accessibilityHint={t(
+                        pendingTopics.length === 1 ? "mobile.chat.openThread" : "mobile.categories.seeAll",
+                      )}
+                      contentStyle={[styles.topics, { borderBottomColor: c.line }]}
+                      onPress={() => router.push(topicsHref)}
+                    >
+                      <Icon name="reply" size={20} color={c.greenText} />
+                      <Text variant="subhead" style={styles.topicsLabel} numberOfLines={2}>
+                        {unreadTopics}
+                      </Text>
+                      <Icon name="right" size={16} color={c.muted} />
+                    </PressScale>
+                  ) : null}
                   {pinned ? (
                     <View style={styles.pin}>
                       <MissionCardView mission={pinned} pinned />
@@ -4379,6 +4397,16 @@ const styles = StyleSheet.create({
   // "Tentar de novo" under the centered words, centered with them.
   failedAct: { alignSelf: "center", marginTop: 4 },
   pin: { paddingHorizontal: 12, paddingBottom: 10 },
+  topics: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  topicsLabel: { flex: 1, fontWeight: "600" },
   day: { alignSelf: "center", textAlign: "center", fontWeight: "600" },
   dayNone: { height: 4 },
   listPad: { paddingTop: 8, paddingBottom: 8 },
