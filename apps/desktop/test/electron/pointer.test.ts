@@ -20,6 +20,7 @@ import {
   cropBoxFor,
   LINUX_HIT_SCRIPT,
   physicalRectToDip,
+  rightAltDown,
   screenRefFromHit,
   WINDOWS_WORKER_SCRIPT,
 } from "../../electron/main/screen-hit";
@@ -174,8 +175,20 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
       height: 200,
     });
     expect(WINDOWS_WORKER_SCRIPT).toContain("AutomationElement]::FromPoint");
-    expect(WINDOWS_WORKER_SCRIPT).toContain("IsRightAltDown");
     expect(WINDOWS_WORKER_SCRIPT).toContain("[Console]::In.ReadLine()");
+  });
+
+  test("Right Alt reads the held bit independently of the Windows UI Automation worker", () => {
+    expect(WINDOWS_WORKER_SCRIPT).not.toContain("GetAsyncKeyState");
+    expect(WINDOWS_WORKER_SCRIPT).not.toContain("-eq 'key'");
+    const visible = { downSince: 1000, visible: true, openedByHold: true, locked: false };
+    for (const state of [-32768, -32767, 0x8000]) {
+      const pressed = rightAltDown((key) => (key === 0xa5 ? state : 0));
+      expect(stepHoldState(pressed, 1500, visible)).toBeNull();
+    }
+    const released = rightAltDown(() => 1);
+    expect(stepHoldState(released, 1500, visible)).toBe("hide");
+    expect(rightAltDown((key) => (key === 0xa4 ? -32768 : 0))).toBe(false);
   });
 
   test("stepHoldState activates after HOLD_ACTIVATE_MS and closes on release unless locked", () => {

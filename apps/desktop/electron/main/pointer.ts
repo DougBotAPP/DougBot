@@ -25,6 +25,7 @@ import {
   disposeScreenHitWorkers,
   hitTestScreen,
   isHoldTriggerPressed,
+  prepareScreenHitWorker,
   type ScreenHitRect,
   type ScreenHitTarget,
   screenRefFromHit,
@@ -384,7 +385,7 @@ function startHoldWatcher(): void {
     if (!shortcutsOn || holdPollInFlight) return;
     holdPollInFlight = true;
     void isHoldTriggerPressed()
-      .then((pressed) => {
+      .then(async (pressed) => {
         const now = Date.now();
         if (pressed) {
           if (holdDownSince === null) holdDownSince = now;
@@ -397,7 +398,7 @@ function startHoldWatcher(): void {
           openedByHold,
           locked: selectionLocked,
         });
-        if (action === "open") void open("pointing", true).catch(() => {});
+        if (action === "open") await open("pointing", true);
         else if (action === "hide") hide();
       })
       .catch(() => {})
@@ -429,9 +430,7 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
   lastHitAt = now;
   const screenX = Math.round(currentDisplay.x + clientX);
   const screenY = Math.round(currentDisplay.y + clientY);
-  const found = window();
   try {
-    if (found && process.platform === "win32") found.setIgnoreMouseEvents(true, { forward: true });
     const hit = await hitTestScreen(screenX, screenY, process.pid, currentScaleFactor);
     if (!hit) {
       lastHitResult = null;
@@ -449,7 +448,6 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
     };
     return lastHitResult;
   } finally {
-    if (found && process.platform === "win32" && !found.isDestroyed()) found.setIgnoreMouseEvents(false);
     hitInFlight = false;
   }
 }
@@ -791,6 +789,7 @@ export function installShortcuts(): void {
       void toggle("pointing").catch(() => {});
     });
     shortcutsInstalled = true;
+    prepareScreenHitWorker();
     startHoldWatcher();
   } catch {
     // Non-fatal if another app owns the shortcut or outside Electron.

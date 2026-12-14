@@ -7,6 +7,11 @@ on:
         description: Published Electron version to exercise
         required: true
         type: string
+      platforms:
+        description: Systems included in this release
+        type: choice
+        options: [both, windows, macos]
+        default: both
 
 permissions:
   contents: read
@@ -18,14 +23,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-15
-            suffix: arm64.app.tar.gz
-          - os: windows-latest
-            suffix: x64-setup.exe
+        os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-latest"]' || inputs.platforms == 'macos' && '["macos-15"]' || '["windows-latest","macos-15"]') }}
     env:
       VERSION: ${{ inputs.version }}
-      SUFFIX: ${{ matrix.suffix }}
+      SUFFIX: ${{ matrix.os == 'windows-latest' && 'x64-setup.exe' || 'arm64.app.tar.gz' }}
       DOUGBOT_MOVE_OFFER: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
