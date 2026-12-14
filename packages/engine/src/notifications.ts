@@ -21,6 +21,7 @@ import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
 import { blockersOf } from "./block-checks";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
@@ -676,6 +677,7 @@ export interface NotifyInput {
  * action that caused it.
  */
 export async function notify(deps: NotificationDeps, input: NotifyInput): Promise<NotificationView[]> {
+  if (input.kind === "run_failed") caches.orgResources.delete(`${input.orgId}:runFailed`);
   const actorUser = input.actor?.type === "user" ? input.actor.id : null;
   const asked = [...new Set([...input.userIds].filter((u): u is string => !!u && u !== actorUser))];
   // Whoever blocked the person who did it hears nothing of them (docs/adr/doug-0120-report-and-block.md).
@@ -683,10 +685,23 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   const wanted = asked.filter((u) => !blockers.has(u));
   if (wanted.length === 0) return [];
   // People of this organization only (an agent's id never matches a member).
-  const members = await deps.db
-    .select({ userId: organizationMembers.userId, prefs: organizationMembers.noticePrefs })
-    .from(organizationMembers)
-    .where(and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted)));
+  let members: { userId: string; prefs: unknown }[];
+  if (cachesEnabled() && wanted.length === 1) {
+    const uid = wanted[0] as string;
+    const cached = (await caches.orgResources.getOrLoad(`${input.orgId}:noticePrefs:${uid}`, async () => {
+      const [row] = await deps.db
+        .select({ prefs: organizationMembers.noticePrefs })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.orgId, input.orgId), eq(organizationMembers.userId, uid)));
+      return row ? { ok: true as const, prefs: row.prefs } : { ok: false as const };
+    })) as { ok: true; prefs: unknown } | { ok: false };
+    members = cached.ok ? [{ userId: uid, prefs: cached.prefs }] : [];
+  } else {
+    members = await deps.db
+      .select({ userId: organizationMembers.userId, prefs: organizationMembers.noticePrefs })
+      .from(organizationMembers)
+      .where(and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted)));
+  }
   const out: NotificationView[] = [];
   for (const member of members) {
     const { userId } = member;
@@ -915,13 +930,11 @@ export async function readConversationNotifications(
  * `upserted` for the rows read. The badge is told once, after all of them, where each of those three steps told it
  * after its own rows.
  */
-export async function readWholeConversation(
-  deps: NotificationDeps,
-  orgId: string,
-  userId: string,
-  channelId: string,
-  at: Date,
-): Promise<number> {
+/**
+ * SQL predicates and update expressions for `readWholeConversation` (shared with `markChannelRead` so both run the
+ * exact same rule and `markChannelRead` can execute everything in one statement).
+ */
+export function readWholeConversationSql(orgId: string, userId: string, channelId: string, at: Date, now: Date) {
   const here = sql`${notifications.source}->>'channelId' = ${channelId}`;
   const answered = and(eq(notifications.kind, "agent_reply"), here);
   const seen = or(answered, like(notifications.groupKey, `${escapeLike(unaskedGroup(channelId))}%`));
@@ -934,23 +947,28 @@ export async function readWholeConversation(
     inArray(notifications.kind, SAID_HERE),
     sql`${notifications.source}->>'threadId' is null`,
   );
-  const rows = await deps.db
-    .update(notifications)
-    .set({
-      doneAt: sql`case when ${seen} then ${nowOf(deps).toISOString()}::timestamptz else ${notifications.doneAt} end`,
-      readAt: sql`case when ${seen} then ${notifications.readAt} else ${at.toISOString()}::timestamptz end`,
-    })
-    .where(
-      and(
-        eq(notifications.orgId, orgId),
-        eq(notifications.userId, userId),
-        isNull(notifications.doneAt),
-        or(seen, saidHere),
-      ),
-    )
-    .returning();
-  const placeOf = (r: Row) => (r.source as { channelId?: unknown } | null)?.channelId;
-  const isAnswer = (r: Row) => r.kind === "agent_reply" && placeOf(r) === channelId;
+  const where = and(
+    eq(notifications.orgId, orgId),
+    eq(notifications.userId, userId),
+    isNull(notifications.doneAt),
+    or(seen, saidHere),
+  ) as SQL;
+  const doneAtExpr = sql`case when ${seen} then ${now.toISOString()}::timestamptz else ${notifications.doneAt} end`;
+  const readAtExpr = sql`case when ${seen} then ${notifications.readAt} else ${at.toISOString()}::timestamptz end`;
+  return { where, doneAtExpr, readAtExpr, visibleSql: visible(orgId, userId, now) };
+}
+
+/** Publishes removal/upsert/count events for notifications updated by `readWholeConversation` / `markChannelRead`. */
+export async function emitReadWholeConversation(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  channelId: string,
+  rows: NotificationView[],
+  precomputedCounts?: { unread: number; waiting: number } | null,
+) {
+  const placeOf = (r: NotificationView) => (r.source as { channelId?: unknown } | null)?.channelId;
+  const isAnswer = (r: NotificationView) => r.kind === "agent_reply" && placeOf(r) === channelId;
   const done = rows.filter((r) => r.doneAt !== null);
   for (const r of [...done.filter(isAnswer), ...done.filter((r) => !isAnswer(r))])
     await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
@@ -958,11 +976,43 @@ export async function readWholeConversation(
     if (r.doneAt !== null) continue;
     await publishUserEvent(deps.pubsub, orgId, userId, {
       type: "notification.upserted",
-      notification: notificationView(r),
+      notification: r,
       alert: false,
     });
   }
-  if (rows.length) await publishCounts(deps, orgId, userId);
+  if (rows.length) {
+    if (precomputedCounts && deps.pubsub) {
+      await publishUserEvent(deps.pubsub, orgId, userId, {
+        type: "notification.counts",
+        unread: precomputedCounts.unread,
+        waiting: precomputedCounts.waiting,
+      });
+    } else {
+      await publishCounts(deps, orgId, userId);
+    }
+  }
+}
+
+export async function readWholeConversation(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  channelId: string,
+  at: Date,
+): Promise<number> {
+  const { where, doneAtExpr, readAtExpr } = readWholeConversationSql(orgId, userId, channelId, at, nowOf(deps));
+  const rows = await deps.db
+    .update(notifications)
+    .set({ doneAt: doneAtExpr, readAt: readAtExpr })
+    .where(where)
+    .returning();
+  await emitReadWholeConversation(
+    deps,
+    orgId,
+    userId,
+    channelId,
+    rows.map((r) => notificationView(r)),
+  );
   return rows.length;
 }
 
@@ -1017,6 +1067,7 @@ export async function joinRunFailure(
   failure: RunFailure,
   cause: { reason: string; plan?: string },
 ): Promise<boolean> {
+  caches.orgResources.delete(`${orgId}:runFailed`);
   const { db } = deps;
   const now = nowOf(deps);
   const mine = and(
@@ -1067,6 +1118,17 @@ export async function joinRunFailure(
  * row left with none is done. A row left with one reads as that one's again.
  */
 export async function dropRunFailure(deps: NotificationDeps, orgId: string, key: string): Promise<void> {
+  if (cachesEnabled() && !("rollback" in deps.db)) {
+    const hasOpen = await caches.orgResources.getOrLoad(`${orgId}:runFailed`, async () => {
+      const [row] = await deps.db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(and(eq(notifications.orgId, orgId), eq(notifications.kind, "run_failed"), isNull(notifications.doneAt)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasOpen) return;
+  }
   const open = and(eq(notifications.orgId, orgId), eq(notifications.kind, "run_failed"), isNull(notifications.doneAt));
   // A shared row keeps its creator's groupKey after the creator leaves it, so groupKey only names rows from before
   // `failures`.
@@ -1342,15 +1404,28 @@ function stillDecides(orgId: string, userId: string): SQL {
 /** Rows the inbox may show: a `connector_tool_changed` row asks for a review that no longer exists. */
 const listed = ne(notifications.kind, "connector_tool_changed");
 
+/** Whether this workspace has any approval rows (cached per org so inbox queries skip the approvals EXISTS check when empty). */
+async function orgHasApprovals(db: Executor, orgId: string): Promise<boolean> {
+  if (!cachesEnabled() || "rollback" in db) return true;
+  return hasOrgResource(orgId, "approvals", async () => {
+    const [row] = await db
+      .select({ id: schema.approvals.id })
+      .from(schema.approvals)
+      .where(eq(schema.approvals.orgId, orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+}
+
 /** Not done, not snoozed into the future, and still the person's to see. */
-function visible(orgId: string, userId: string, now: Date): SQL {
+function visible(orgId: string, userId: string, now: Date, withApprovals = true): SQL {
   return and(
     listed,
     eq(notifications.orgId, orgId),
     eq(notifications.userId, userId),
     isNull(notifications.doneAt),
     or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
-    stillDecides(orgId, userId),
+    withApprovals ? stillDecides(orgId, userId) : undefined,
   ) as SQL;
 }
 
@@ -1406,7 +1481,14 @@ function decodeCursor(cursor: string): [number, Date, string] {
   }
 }
 
-async function countsOf(db: Database, orgId: string, userId: string, now: Date): Promise<NotificationCounts> {
+async function countsOf(
+  db: Database,
+  orgId: string,
+  userId: string,
+  now: Date,
+  hasApprovals?: boolean,
+): Promise<NotificationCounts> {
+  const withApprovals = hasApprovals ?? (await orgHasApprovals(db, orgId));
   const [row] = await db
     .select({
       all: sql<number>`count(*)::int`,
@@ -1416,7 +1498,7 @@ async function countsOf(db: Database, orgId: string, userId: string, now: Date):
       reactions: sql<number>`(count(*) filter (where ${notifications.kind} = 'reaction'))::int`,
     })
     .from(notifications)
-    .where(visible(orgId, userId, now));
+    .where(visible(orgId, userId, now, withApprovals));
   return {
     all: Number(row?.all ?? 0),
     mentions: Number(row?.mentions ?? 0),
@@ -1441,6 +1523,7 @@ export async function listNotifications(
   const limit = Math.max(1, Math.min(options.limit ?? 50, MAX_PAGE));
   const after = options.cursor ? decodeCursor(options.cursor) : null;
   const done = filter === "done";
+  const withApprovals = await orgHasApprovals(db, orgId);
   const [rows, counts] = await Promise.all([
     done
       ? db
@@ -1461,7 +1544,7 @@ export async function listNotifications(
           .from(notifications)
           .where(
             and(
-              visible(orgId, userId, now),
+              visible(orgId, userId, now, withApprovals),
               filterSql(filter),
               after
                 ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
@@ -1470,7 +1553,7 @@ export async function listNotifications(
           )
           .orderBy(desc(notifications.waiting), desc(notifications.updatedAt), desc(notifications.id))
           .limit(limit + 1),
-    countsOf(db, orgId, userId, now),
+    countsOf(db, orgId, userId, now, withApprovals),
   ]);
   const page = rows.slice(0, limit);
   const last = page.at(-1);
@@ -1498,12 +1581,41 @@ export async function notificationCountsByOrg(
 ): Promise<{ orgId: string; unread: number; waiting: number }[]> {
   const now = nowOf(deps);
   const memberships = (await listMemberships(deps.db, userId)).filter((m) => m.permissions.has("read"));
-  return Promise.all(
-    memberships.map(async (m) => {
-      const c = await countsOf(deps.db, m.orgId, userId, now);
-      return { orgId: m.orgId, unread: c.unread, waiting: c.waiting };
-    }),
-  );
+  if (memberships.length === 0) return [];
+  if (memberships.length === 1) {
+    const m = memberships[0] as (typeof memberships)[number];
+    const c = await countsOf(deps.db, m.orgId, userId, now);
+    return [{ orgId: m.orgId, unread: c.unread, waiting: c.waiting }];
+  }
+  const orgIds = memberships.map((m) => m.orgId);
+  const idArray = `{${orgIds.join(",")}}`;
+  const rows = await deps.db
+    .select({
+      orgId: notifications.orgId,
+      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+    })
+    .from(notifications)
+    .where(
+      and(
+        listed,
+        sql`${notifications.orgId} = any(${idArray}::uuid[])`,
+        eq(notifications.userId, userId),
+        isNull(notifications.doneAt),
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+        or(
+          ne(notifications.kind, "approval"),
+          sql`exists (select 1 from ${schema.approvals} where ${schema.approvals.orgId} = ${notifications.orgId}
+            and ${schema.approvals.id} = (${notifications.source}->>'approvalId')::uuid and ${decidableBySql(userId)})`,
+        ),
+      ),
+    )
+    .groupBy(notifications.orgId);
+  const byOrg = new Map(rows.map((r) => [r.orgId, { unread: Number(r.unread ?? 0), waiting: Number(r.waiting ?? 0) }]));
+  return memberships.map((m) => {
+    const c = byOrg.get(m.orgId);
+    return { orgId: m.orgId, unread: c?.unread ?? 0, waiting: c?.waiting ?? 0 };
+  });
 }
 
 async function publishCounts(deps: NotificationDeps, orgId: string, userId: string) {

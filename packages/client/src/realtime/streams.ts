@@ -447,51 +447,71 @@ function settleAfterRun(
   event: { agentId: string; channelId: string; threadId: string | null },
 ): StreamsState {
   if (event.threadId) return settleProvisional(state, event.agentId, event.threadId);
-  const runs = Object.fromEntries(
-    Object.entries(state.runs).filter(
-      ([, r]) => !(r.provisional && r.agentId === event.agentId && r.channelId === event.channelId),
-    ),
-  );
-  return Object.keys(runs).length === Object.keys(state.runs).length ? state : { ...state, runs };
+  let hasMatch = false;
+  for (const id in state.runs) {
+    const r = state.runs[id];
+    if (r?.provisional && r.agentId === event.agentId && r.channelId === event.channelId) {
+      hasMatch = true;
+      break;
+    }
+  }
+  if (!hasMatch) return state;
+  const runs: Record<string, LiveRun> = {};
+  for (const id in state.runs) {
+    const r = state.runs[id] as LiveRun;
+    if (!(r.provisional && r.agentId === event.agentId && r.channelId === event.channelId)) runs[id] = r;
+  }
+  return { ...state, runs };
 }
 
 function upsert(
   state: StreamsState,
   event: { runId: string; agentId: string; channelId: string; threadId: string },
   patch: Partial<LiveRun>,
+  now?: number,
 ) {
   // A flat run (DMs: thread null) answers whatever message we guessed: any "pensando…" of the agent
   // there is its own. Kept, it held the first block and hid this run's (its browser card) all run long.
-  const provisional = event.threadId
-    ? state.runs[provisionalId(event.agentId, event.threadId)]
-    : Object.values(state.runs).find(
-        (r) => r.provisional && r.agentId === event.agentId && r.channelId === event.channelId,
-      );
-  let base = settleAfterRun(state, event);
+  let provisional: LiveRun | undefined;
+  if (event.threadId) {
+    provisional = state.runs[provisionalId(event.agentId, event.threadId)];
+  } else {
+    for (const id in state.runs) {
+      const r = state.runs[id];
+      if (r?.provisional && r.agentId === event.agentId && r.channelId === event.channelId) {
+        provisional = r;
+        break;
+      }
+    }
+  }
+  let base = provisional ? settleAfterRun(state, event) : state;
   // A new run of the same agent in the channel: its earlier failure is old news, not the latest word.
   if (!base.runs[event.runId] && patch.status !== "failed") {
-    for (const r of Object.values(base.runs)) {
-      if (r.status === "failed" && r.agentId === event.agentId && r.channelId === event.channelId) {
+    for (const id in base.runs) {
+      const r = base.runs[id];
+      if (r && r.status === "failed" && r.agentId === event.agentId && r.channelId === event.channelId) {
         base = finish(base, r.runId);
       }
     }
   }
   // Partial: under some tsconfigs the index type isn't `| undefined`, and the spread below must stay optional.
   const current: Partial<LiveRun> | undefined = base.runs[event.runId];
+  const ts = now ?? Date.now();
   const next: LiveRun = {
     runId: event.runId,
     agentId: event.agentId,
     channelId: event.channelId,
     threadId: event.threadId,
     status: "running",
-    startedAt: provisional?.startedAt ?? Date.now(),
+    startedAt: provisional?.startedAt ?? ts,
     // A row that opens now counts from now, or from the message I sent that it answers; one already open keeps its
     // count (`current`, below).
-    workingSince: provisional?.workingSince ?? provisional?.startedAt ?? Date.now(),
+    workingSince: provisional?.workingSince ?? provisional?.startedAt ?? ts,
     // A "pensando…" row hangs off the message I sent: that message started the run.
     ...(provisional ? { triggerMessageId: guessedFrom(provisional) } : {}),
     ...current,
     ...patch,
+    ...(now !== undefined ? { lastEventAt: now } : {}),
   };
   return { ...base, runs: { ...base.runs, [event.runId]: next } };
 }
@@ -535,15 +555,16 @@ function backgroundRun(state: StreamsState, event: StreamEvent): StreamsState | 
 export function applyChannelEvent(state: StreamsState, event: StreamEvent, now = Date.now()): StreamsState {
   const quiet = backgroundRun(state, event);
   if (quiet) return quiet;
-  const next = applyEvent(state, event);
+  const next = applyEvent(state, event, now);
   // Any news about a run keeps it "alive" (see `isQuiet`).
   const runId = "runId" in event && typeof event.runId === "string" ? event.runId : null;
   const r = runId ? next.runs[runId] : undefined;
-  if (!runId || !r || r.provisional || (next === state && r.lastEventAt !== undefined)) return next;
+  if (!runId || !r || r.provisional || r.lastEventAt === now || (next === state && r.lastEventAt !== undefined))
+    return next;
   return { ...next, runs: { ...next.runs, [runId]: { ...r, lastEventAt: now } } };
 }
 
-function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
+function applyEvent(state: StreamsState, event: StreamEvent, now: number): StreamsState {
   switch (event.type) {
     case "agent.run.steered": {
       // It joined a run under way, one that may be waiting with no row of its own: no new reply comes, so no
@@ -712,12 +733,7 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       if (!agentId) return next;
       if (threadId) return settleProvisional(next, agentId, threadId);
       // Flat reply (DMs): it answers the latest message, whatever thread we guessed.
-      const runs = Object.fromEntries(
-        Object.entries(next.runs).filter(
-          ([, r]) => !(r.provisional && r.agentId === agentId && r.channelId === event.channelId),
-        ),
-      );
-      return { ...next, runs };
+      return settleAfterRun(next, { agentId, channelId: event.channelId, threadId: null });
     }
     case "agent.run": {
       // A status update that says canceled works like `run.canceled`.
@@ -775,7 +791,7 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       // Never reopens a run, as its draft never does: published on its way, one that lands after the run ended would
       // keep it "at work" with nothing left to end it. A run that goes on says so first (`agent.run`, `agent.thinking`).
       if (state.finished[event.runId]) return state;
-      return upsert(state, event, { status: "running", retry: undefined });
+      return upsert(state, event, { status: "running", retry: undefined }, now);
     }
     case "agent.reasoning": {
       if (state.finished[event.runId]) return state;
@@ -783,11 +799,16 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       const prev = event.reset ? "" : (r?.reasoning ?? "");
       const combined = prev + event.text;
       const reasoning = combined.length > MAX_LIVE_REASONING ? combined.slice(-MAX_LIVE_REASONING) : combined;
-      return upsert(state, event, {
-        status: r?.status ?? "thinking",
-        retry: undefined,
-        reasoning,
-      });
+      return upsert(
+        state,
+        event,
+        {
+          status: r?.status ?? "thinking",
+          retry: undefined,
+          reasoning,
+        },
+        now,
+      );
     }
     case "agent.draft": {
       // Never reopens a run: its words come before its message, and one late after it would draw the reply twice.
@@ -797,12 +818,17 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       const cards = event.cards?.length
         ? { ...r?.cards, ...Object.fromEntries(event.cards.map((c) => [c.id, c])) }
         : r?.cards;
-      return upsert(s, event, {
-        status: "running",
-        retry: undefined,
-        draft: nextDraft(r?.draft, event),
-        ...(cards ? { cards } : {}),
-      });
+      return upsert(
+        s,
+        event,
+        {
+          status: "running",
+          retry: undefined,
+          draft: nextDraft(r?.draft, event),
+          ...(cards ? { cards } : {}),
+        },
+        now,
+      );
     }
     case "agent.idle": {
       const settled = settleAfterRun(state, event);
@@ -818,7 +844,7 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       if (event.status === "failed" && carded(event.error)) return finish(settled, event.runId);
       if (event.status === "failed") {
         const { error, errorCode, errorParams } = event;
-        return upsert(settled, event, { status: "failed", error, errorCode, errorParams });
+        return upsert(settled, event, { status: "failed", error, errorCode, errorParams }, now);
       }
       // done: the message replaces the row; waiting_approval: the approval card does.
       return settled.runs[event.runId] ? finish(settled, event.runId) : settled;
@@ -826,17 +852,26 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
     case "message.routed": {
       // Agents the router didn't pick won't answer: drop their "pensando…".
       const picked = new Set(event.pickedBy);
-      const runs = Object.fromEntries(
-        Object.entries(state.runs).filter(
-          ([, r]) => !(r.provisional && guessedFrom(r) === event.messageId && !picked.has(r.agentId)),
-        ),
-      );
-      return Object.keys(runs).length === Object.keys(state.runs).length ? state : { ...state, runs };
+      let drop = false;
+      for (const id in state.runs) {
+        const r = state.runs[id];
+        if (r?.provisional && guessedFrom(r) === event.messageId && !picked.has(r.agentId)) {
+          drop = true;
+          break;
+        }
+      }
+      if (!drop) return state;
+      const runs: Record<string, LiveRun> = {};
+      for (const id in state.runs) {
+        const r = state.runs[id] as LiveRun;
+        if (!(r.provisional && guessedFrom(r) === event.messageId && !picked.has(r.agentId))) runs[id] = r;
+      }
+      return { ...state, runs };
     }
     case "agent.delta": {
       // From a server that still streams: its words wait for the message, the delta only says the agent writes.
       if (state.finished[event.runId]) return state;
-      return upsert(state, event, { status: "running" });
+      return upsert(state, event, { status: "running" }, now);
     }
     default:
       return state;

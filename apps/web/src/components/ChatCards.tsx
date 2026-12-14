@@ -65,7 +65,7 @@ import { TYPED_VALUES } from "@/i18n";
 import { inlineWords } from "@/lib/markdown";
 import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
-import { useLive, useLiveStore } from "@/realtime/context";
+import { useLiveSlice, useLiveStore } from "@/realtime/context";
 import { AgentAvatar } from "./AgentAvatar";
 import { useOpenAgentPanel } from "./agent-panel-context";
 import { SiteIcon } from "./browser/SiteIcon";
@@ -515,7 +515,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   const api = useApi();
   const dir = useDirectory(org.id);
   const live = useLiveStore();
-  const fresh = useLive((s) => s.questions[question.id]);
+  const fresh = useLiveSlice("questions", (q) => q[question.id]);
   const current = fresh?.status === "open" && question.status !== "open" ? question : (fresh ?? question);
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
@@ -928,7 +928,7 @@ export function SecretCard({
   const dir = useDirectory(org.id);
   const live = useLiveStore();
   const current = latestSecret(
-    useLive((s) => s.secrets[request.id]),
+    useLiveSlice("secrets", (s) => s[request.id]),
     request,
   );
   const navigate = useNavigate();

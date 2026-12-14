@@ -3,6 +3,7 @@ import { and, asc, type Database, type Executor, eq, inArray, isNull, notInArray
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { caches } from "../cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError } from "../machines";
@@ -230,7 +231,7 @@ export async function createBrowserProfile(
   await requireSingleMode(db, orgId, input.machineId);
   const problem = await profileMachineProblem(db, deps.hub, orgId, input.machineId);
   if (problem) throw new ValidationError(problem, "browser_profile.machine");
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     await requireFreeName(tx, orgId, name);
     const [row] = await tx
       .insert(browserProfiles)
@@ -251,6 +252,8 @@ export async function createBrowserProfile(
     });
     return viewOf(row, agentIds);
   });
+  caches.orgResources.delete(`${orgId}:browserProfiles`);
+  return created;
 }
 
 export async function renameBrowserProfile(

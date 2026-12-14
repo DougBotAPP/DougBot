@@ -23,6 +23,7 @@ import { PLAN_LENT_JOB } from "./brain-settings";
 import { type BrakeReport, brakeWakes, callableAgents, LATER_JOB, notCallableWhy } from "./brakes";
 import { HANDOFF_REMIND_JOB, remindBrowserHandoff } from "./browser/handoff";
 import { typingLogFor } from "./burst";
+import { consumeRunsStarted } from "./cache";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
 import { CLI_REVIEW_JOB, reviewCliSession } from "./cli-session/review";
 import { crowdedAgents, publishQueueChanged } from "./computer-queue";
@@ -563,6 +564,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   async function refusedReach(message: NonNullable<Awaited<ReturnType<typeof getMessage>>>) {
     const ownRunId = message.agentRunId ?? (await routinePostRun(deps.db, message));
     if (!ownRunId) return [];
+    // `tell_agent` and `ask_agent` are counted in `meta.work.steps`: a direct run reply with 0 steps ran no tools
+    // and therefore cannot have a `tool_result` reach refusal.
+    const workSteps = (message.meta.work as { steps?: unknown } | undefined)?.steps;
+    if (message.agentRunId && workSteps === 0) return [];
     const authority = await runAuthorityById(deps.db, message.orgId, ownRunId);
     const brief = authority.kind !== "person" ? (authority.brief ?? null) : null;
     const [routineRun] = brief
@@ -642,6 +647,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     message: Message,
     where: Awaited<ReturnType<typeof getChannelCached>>,
     released?: { except: string[] },
+    runsStarted = false,
   ) {
     const input = { orgId: message.orgId, messageId: message.id };
     const routed = (
@@ -661,7 +667,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         ...intent,
       });
     if (where?.kind === "dm") {
-      await dispatchDm(deps.db, message, { maxHops: deps.maxHops }); // idempotent safety net
+      if (!runsStarted) await dispatchDm(deps.db, message, { maxHops: deps.maxHops }); // idempotent safety net
       return;
     }
     if (!routing) return routed("none", [], []);
@@ -711,207 +717,219 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     "message.posted": async (job) => {
       const input = { orgId: orgOf(job), messageId: String(job.payload.messageId) };
+      const runsStarted = consumeRunsStarted(input.messageId);
       const message = await getMessage(deps.db, input.orgId, input.messageId);
       if (!message) return;
-      if (deps.context && message.threadId) await maybeEnqueueReflection(deps, message.orgId, message.threadId);
-      // An issue's work card, its start (the run is already started) and the "took issue #N" line route to nobody.
-      // A task conversation's root (ADR 0145) stands for the task, a file conversation's (ADR 0199) for the file:
-      // nobody is routed either.
-      if (message.meta.issueWork || message.meta.issueWorkStart || message.meta.issueTaken) return;
-      if (message.meta.taskConversation || message.meta.fileConversation) return;
-      // A fast reply while the task works (talker.ts): its task reads it; it starts nobody, not even by mention.
-      // Nor does the line an agent says before slow work (`say_now`, ADR 0207): its reply comes after it.
-      if (message.meta.talker || message.meta.sayNow) return;
-      // An agent's first line before its answer (docs/adr/doug-0037): the answer that follows is what counts.
-      if (isQuickAck(message.meta)) return;
-      // "Aprendi a fazer isso" under an answer (ADR 0120, addendum 2026-11-20): the answer is what counts.
-      if (isLearnedLine(message.meta) || isMemoryReviewLine(message.meta)) return;
-      // A GIF or a sticker alone (ADR 0091), an agent's silent one after its reply too: it starts nobody, routes
-      // to nobody and gets no sticker after it. Its insert queues no `message.posted`; one delivered anyway does
-      // nothing.
-      if (isMediaAfterReply(message.meta) || isMediaOnly(message)) return;
-      // A routine's trigger: its background run is already started; nobody else is routed (routines.ts).
-      if (message.meta.background) return;
-      const routed = (
-        strategy: "mention" | "dm" | "router" | "none",
-        seenBy: string[],
-        runs: AgentRun[],
-        reason?: string,
-        intent?: ConnectIntent,
-        decidedBy?: DecidedBy,
-      ) =>
-        publishRouted(deps.pubsub, message, {
-          strategy,
-          seenBy,
-          runs,
-          ...(reason ? { reason } : {}),
-          ...(decidedBy ? { decidedBy } : {}),
-          ...intent,
-        });
-      const where = await getChannelCached(deps.db, message.orgId, message.channelId);
-      // Addressed a mission's agent without the right to act there (ADR 0029): a suggestion, no run.
-      if (message.meta.missionSuggestion) return routed("none", message.mentionedAgentIds, [], "mission_suggestion");
-      // Someone who acts in a mission waiting to be concluded wrote in its thread: new work, active again.
-      if (message.authorType === "person" && message.threadId && message.authorUserId) {
-        const waiting = await missionOfThread(deps.db, message.orgId, message.threadId);
-        if (waiting?.status === "awaiting_close") {
-          const role = await missionRole(deps.db, waiting, message.authorUserId);
-          if (role === "owner" || role === "decide") await reactivateMission(missions, waiting, "message");
-        }
-      }
-      // A person's message and an integration app's (ADR 0251) go on below; this is an agent's.
-      if (message.authorType === "agent") {
-        // Between agents only (`ask_agent`, ADR 0034): the consultation runs are started by the tool.
-        if (where && isAgentOnlyDm(where)) return;
-        // A member asked from WhatsApp (`whatsapp/contacts.ts`): the agent's words in their conversation go back there,
-        // a card as a line that it waits in the app (`cardLine`, docs/adr/doug-0043-doug-on-whatsapp.md). A gateway
-        // that fails leaves the answer in the app, never the routing undone.
-        if (deps.whatsapp && where?.kind === "dm") {
-          await mirrorAgentReply(deps.whatsapp, message).catch((error: unknown) =>
-            deps.log?.warn("WhatsApp mirror failed", { messageId: message.id, error: String(error) }),
-          );
-        }
-        // A WhatsApp group's autopilot answered in the group's channel: its words go back to the group
-        // (docs/adr/doug-0161-whatsapp-group-autopilot.md).
-        if (deps.whatsapp && where?.kind === "channel" && where.visibility === "private") {
-          await mirrorGroupAgentReply(deps.whatsapp, message).catch((error: unknown) =>
-            deps.log?.warn("WhatsApp group mirror failed", { messageId: message.id, error: String(error) }),
-          );
-        }
-        // A notice is for its own agent (`deliverNotice` starts or joins its run), a no-AI card says why
-        // its agent didn't answer, and an action card waits for a person's click: nobody else chimes in.
-        // The brakes' digest and loop stop (ADR 0131) are for a person too.
-        // A run's line that it moved on (`moveRun`) is no news for anyone either.
-        if (
-          message.meta.notice ||
-          message.meta.noAi ||
-          message.meta.actionCard ||
-          message.meta.autonomyNote ||
-          message.meta.movedOn
-        )
-          return;
-        // A routine's own message (hand_off, no run behind it, ADR 0053 addendum 2026-11-01): its mentions wake
-        // the agents it names for its creator, like any agent's (the router stays out). With no creator left it
-        // has nobody's reach and wakes nobody. Never silently: the agents it named and its run's tell_agent
-        // refusals show under it.
-        const routineRun = await routinePostRun(deps.db, message);
-        const routineAuthority = routineRun ? await runAuthorityById(deps.db, message.orgId, routineRun) : null;
-        const actingRoutine = routineAuthority ? routineCreatorOf(routineAuthority) : null;
-        if (message.meta.routine && !message.meta.reminder && !message.agentRunId && !actingRoutine) {
-          const named = message.mentionedAgentIds.filter((id) => id !== message.authorAgentId);
-          await settleReach(deps, message, { blocked: [...(await refusedReach(message)), ...named] });
-          return;
-        }
-        // Agents' mentions go through the hop limit here; a person's mentions and DMs already
-        // started their runs in the same statement as the message (postPersonMessage).
-        const [outside, refused] = await Promise.all([outsideAgents(message), refusedReach(message)]);
-        if (message.mentionedAgentIds.length > 0) {
-          // No cap on hand-offs between agents: the stretch's limits hold a run agents start (`startOrJoinRun`).
-          const handed = await delegatedAgents(message, outside, { wakeAll: Boolean(actingRoutine) });
-          // An agent the run already asked or handed this to (ask_agent, tell_agent) has it: the mention doesn't wake it
-          // again, or it would answer the person here too, besides the agent that asked.
-          const askerRun = routineRun ?? message.agentRunId;
-          const told = askerRun ? await consultedBy(message.orgId, askerRun) : [];
-          let allowed = handed.allowed.filter((id) => !told.includes(id));
-          // In an open mission's thread, another agent acts for the person behind it: only the
-          // mission's owner and deciders make the mission's agent work (ADR 0029).
-          if (message.threadId && allowed.length > 0) {
-            const mission = await missionOfThread(deps.db, message.orgId, message.threadId);
-            if (
-              mission &&
-              allowed.includes(mission.agentId) &&
-              ["proposed", "active", "paused", "awaiting_close"].includes(mission.status)
-            ) {
-              const person = await requesterOf(deps.db, message);
-              const role = person ? await missionRole(deps.db, mission, person) : "none";
-              if (role !== "owner" && role !== "decide") allowed = allowed.filter((id) => id !== mission.agentId);
-            }
+      const handlePosted = async () => {
+        if (deps.context && message.threadId) await maybeEnqueueReflection(deps, message.orgId, message.threadId);
+        // An issue's work card, its start (the run is already started) and the "took issue #N" line route to nobody.
+        // A task conversation's root (ADR 0145) stands for the task, a file conversation's (ADR 0199) for the file:
+        // nobody is routed either.
+        if (message.meta.issueWork || message.meta.issueWorkStart || message.meta.issueTaken) return;
+        if (message.meta.taskConversation || message.meta.fileConversation) return;
+        // A fast reply while the task works (talker.ts): its task reads it; it starts nobody, not even by mention.
+        // Nor does the line an agent says before slow work (`say_now`, ADR 0207): its reply comes after it.
+        if (message.meta.talker || message.meta.sayNow) return;
+        // An agent's first line before its answer (docs/adr/doug-0037): the answer that follows is what counts.
+        if (isQuickAck(message.meta)) return;
+        // "Aprendi a fazer isso" under an answer (ADR 0120, addendum 2026-11-20): the answer is what counts.
+        if (isLearnedLine(message.meta) || isMemoryReviewLine(message.meta)) return;
+        // A GIF or a sticker alone (ADR 0091), an agent's silent one after its reply too: it starts nobody, routes
+        // to nobody and gets no sticker after it. Its insert queues no `message.posted`; one delivered anyway does
+        // nothing.
+        if (isMediaAfterReply(message.meta) || isMediaOnly(message)) return;
+        // A routine's trigger: its background run is already started; nobody else is routed (routines.ts).
+        if (message.meta.background) return;
+        const routed = (
+          strategy: "mention" | "dm" | "router" | "none",
+          seenBy: string[],
+          runs: AgentRun[],
+          reason?: string,
+          intent?: ConnectIntent,
+          decidedBy?: DecidedBy,
+        ) =>
+          publishRouted(deps.pubsub, message, {
+            strategy,
+            seenBy,
+            runs,
+            ...(reason ? { reason } : {}),
+            ...(decidedBy ? { decidedBy } : {}),
+            ...intent,
+          });
+        const where = await getChannelCached(deps.db, message.orgId, message.channelId);
+        // Addressed a mission's agent without the right to act there (ADR 0029): a suggestion, no run.
+        if (message.meta.missionSuggestion) return routed("none", message.mentionedAgentIds, [], "mission_suggestion");
+        // Someone who acts in a mission waiting to be concluded wrote in its thread: new work, active again.
+        if (message.authorType === "person" && message.threadId && message.authorUserId) {
+          const waiting = await missionOfThread(deps.db, message.orgId, message.threadId);
+          if (waiting?.status === "awaiting_close") {
+            const role = await missionRole(deps.db, waiting, message.authorUserId);
+            if (role === "owner" || role === "decide") await reactivateMission(missions, waiting, "message");
           }
-          const reportLater = await deferMentionReport(deps.db, message, allowed);
-          if (reportLater) allowed = allowed.filter((id) => id !== reportLater);
-          // Only the agents its settings let it call (ADR 0131 §8), then the brakes on work nobody asked for.
-          allowed = await onlyCallable(message, allowed);
-          if (allowed.length > 0)
-            allowed = (await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: brakeJudge() }, message, allowed))
-              .wake;
-          const res = allowed.length
-            ? await dispatchMentions(deps.db, input, { maxHops: deps.maxHops, onlyAgentIds: allowed })
-            : { runs: [] };
-          const dropped = "dropped" in res ? (res.dropped ?? []) : [];
-          // A member its mention didn't reach hears it as a note, or the people here read why not.
-          const reach = await settleReach(deps, message, {
-            blocked: [...dropped.filter((d) => d.reason === "audience").map((d) => d.agentId), ...refused],
-          });
-          // A member consulted by note instead (it takes consultations) was reached: no "wasn't woken" notice.
-          const consulted = new Set(reach.filter((e) => e.consultationId).map((e) => e.agentId));
-          const noAi = new Set(reach.filter((e) => e.noAi).map((e) => e.agentId));
-          await reportDroppedMentions(
-            { db: deps.db, pubsub: deps.pubsub },
-            message,
-            dropped
-              .filter((d) => !consulted.has(d.agentId))
-              .map((d) => (noAi.has(d.agentId) ? { ...d, noAi: true } : d)),
-          );
-          await publishRouted(deps.pubsub, message, {
-            strategy: "mention",
-            seenBy: message.mentionedAgentIds,
-            runs: res.runs,
-            referenced: handed.referenced,
-            ...(allowed.length || reportLater ? {} : { reason: "reference_only" }),
-          });
-          return;
         }
-        try {
-          // No mention: another agent may chime in when it clearly should (ADR 0034). Only in
-          // channels, never in a mission's thread (the mission's own turns run it). Once that is settled, a
-          // light reply may get the agent's sticker or a GIF after it (ADR 0091): judged in a job of its own.
-          if (actingRoutine) return;
-          if (!routing || where?.kind !== "channel") return await enqueueAgentMedia(deps.db, message, where);
-          if (message.threadId && (await missionOfThread(deps.db, message.orgId, message.threadId))) return;
-          const res = await routeMessage(routing, input);
-          // Receipts only when someone answers: an agent's message isn't waiting for anyone.
-          if (res.runs.length > 0)
-            await routed("router", res.seenBy ?? [], res.runs, res.reason, undefined, res.decidedBy);
-          await enqueueAgentMedia(deps.db, message, where);
-          return;
-        } finally {
-          await settleReach(deps, message, { blocked: refused });
+        // A person's message and an integration app's (ADR 0251) go on below; this is an agent's.
+        if (message.authorType === "agent") {
+          // Between agents only (`ask_agent`, ADR 0034): the consultation runs are started by the tool.
+          if (where && isAgentOnlyDm(where)) return;
+          // A member asked from WhatsApp (`whatsapp/contacts.ts`): the agent's words in their conversation go back there,
+          // a card as a line that it waits in the app (`cardLine`, docs/adr/doug-0043-doug-on-whatsapp.md). A gateway
+          // that fails leaves the answer in the app, never the routing undone.
+          if (deps.whatsapp && where?.kind === "dm") {
+            await mirrorAgentReply(deps.whatsapp, message).catch((error: unknown) =>
+              deps.log?.warn("WhatsApp mirror failed", { messageId: message.id, error: String(error) }),
+            );
+          }
+          // A WhatsApp group's autopilot answered in the group's channel: its words go back to the group
+          // (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+          if (deps.whatsapp && where?.kind === "channel" && where.visibility === "private") {
+            await mirrorGroupAgentReply(deps.whatsapp, message).catch((error: unknown) =>
+              deps.log?.warn("WhatsApp group mirror failed", { messageId: message.id, error: String(error) }),
+            );
+          }
+          // A notice is for its own agent (`deliverNotice` starts or joins its run), a no-AI card says why
+          // its agent didn't answer, and an action card waits for a person's click: nobody else chimes in.
+          // The brakes' digest and loop stop (ADR 0131) are for a person too.
+          // A run's line that it moved on (`moveRun`) is no news for anyone either.
+          if (
+            message.meta.notice ||
+            message.meta.noAi ||
+            message.meta.actionCard ||
+            message.meta.autonomyNote ||
+            message.meta.movedOn
+          )
+            return;
+          // A routine's own message (hand_off, no run behind it, ADR 0053 addendum 2026-11-01): its mentions wake
+          // the agents it names for its creator, like any agent's (the router stays out). With no creator left it
+          // has nobody's reach and wakes nobody. Never silently: the agents it named and its run's tell_agent
+          // refusals show under it.
+          const routineRun = await routinePostRun(deps.db, message);
+          const routineAuthority = routineRun ? await runAuthorityById(deps.db, message.orgId, routineRun) : null;
+          const actingRoutine = routineAuthority ? routineCreatorOf(routineAuthority) : null;
+          if (message.meta.routine && !message.meta.reminder && !message.agentRunId && !actingRoutine) {
+            const named = message.mentionedAgentIds.filter((id) => id !== message.authorAgentId);
+            await settleReach(deps, message, { blocked: [...(await refusedReach(message)), ...named] });
+            return;
+          }
+          // Agents' mentions go through the hop limit here; a person's mentions and DMs already
+          // started their runs in the same statement as the message (postPersonMessage).
+          const [outside, refused] = await Promise.all([outsideAgents(message), refusedReach(message)]);
+          if (message.mentionedAgentIds.length > 0) {
+            // No cap on hand-offs between agents: the stretch's limits hold a run agents start (`startOrJoinRun`).
+            const handed = await delegatedAgents(message, outside, { wakeAll: Boolean(actingRoutine) });
+            // An agent the run already asked or handed this to (ask_agent, tell_agent) has it: the mention doesn't wake it
+            // again, or it would answer the person here too, besides the agent that asked.
+            const askerRun = routineRun ?? message.agentRunId;
+            const told = askerRun ? await consultedBy(message.orgId, askerRun) : [];
+            let allowed = handed.allowed.filter((id) => !told.includes(id));
+            // In an open mission's thread, another agent acts for the person behind it: only the
+            // mission's owner and deciders make the mission's agent work (ADR 0029).
+            if (message.threadId && allowed.length > 0) {
+              const mission = await missionOfThread(deps.db, message.orgId, message.threadId);
+              if (
+                mission &&
+                allowed.includes(mission.agentId) &&
+                ["proposed", "active", "paused", "awaiting_close"].includes(mission.status)
+              ) {
+                const person = await requesterOf(deps.db, message);
+                const role = person ? await missionRole(deps.db, mission, person) : "none";
+                if (role !== "owner" && role !== "decide") allowed = allowed.filter((id) => id !== mission.agentId);
+              }
+            }
+            const reportLater = await deferMentionReport(deps.db, message, allowed);
+            if (reportLater) allowed = allowed.filter((id) => id !== reportLater);
+            // Only the agents its settings let it call (ADR 0131 §8), then the brakes on work nobody asked for.
+            allowed = await onlyCallable(message, allowed);
+            if (allowed.length > 0)
+              allowed = (await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: brakeJudge() }, message, allowed))
+                .wake;
+            const res = allowed.length
+              ? await dispatchMentions(deps.db, input, { maxHops: deps.maxHops, onlyAgentIds: allowed })
+              : { runs: [] };
+            const dropped = "dropped" in res ? (res.dropped ?? []) : [];
+            // A member its mention didn't reach hears it as a note, or the people here read why not.
+            const reach = await settleReach(deps, message, {
+              blocked: [...dropped.filter((d) => d.reason === "audience").map((d) => d.agentId), ...refused],
+            });
+            // A member consulted by note instead (it takes consultations) was reached: no "wasn't woken" notice.
+            const consulted = new Set(reach.filter((e) => e.consultationId).map((e) => e.agentId));
+            const noAi = new Set(reach.filter((e) => e.noAi).map((e) => e.agentId));
+            await reportDroppedMentions(
+              { db: deps.db, pubsub: deps.pubsub },
+              message,
+              dropped
+                .filter((d) => !consulted.has(d.agentId))
+                .map((d) => (noAi.has(d.agentId) ? { ...d, noAi: true } : d)),
+            );
+            await publishRouted(deps.pubsub, message, {
+              strategy: "mention",
+              seenBy: message.mentionedAgentIds,
+              runs: res.runs,
+              referenced: handed.referenced,
+              ...(allowed.length || reportLater ? {} : { reason: "reference_only" }),
+            });
+            return;
+          }
+          try {
+            // No mention: another agent may chime in when it clearly should (ADR 0034). Only in
+            // channels, never in a mission's thread (the mission's own turns run it). Once that is settled, a
+            // light reply may get the agent's sticker or a GIF after it (ADR 0091): judged in a job of its own.
+            if (actingRoutine) return;
+            if (!routing || where?.kind !== "channel") return await enqueueAgentMedia(deps.db, message, where);
+            if (message.threadId && (await missionOfThread(deps.db, message.orgId, message.threadId))) return;
+            const res = await routeMessage(routing, input);
+            // Receipts only when someone answers: an agent's message isn't waiting for anyone.
+            if (res.runs.length > 0)
+              await routed("router", res.seenBy ?? [], res.runs, res.reason, undefined, res.decidedBy);
+            await enqueueAgentMedia(deps.db, message, where);
+            return;
+          } finally {
+            await settleReach(deps, message, { blocked: refused });
+          }
         }
-      }
-      if (message.mentionedAgentIds.length > 0) {
-        // No-op unless inserted elsewhere; never the agents the person only referenced, nor the ones whose
-        // run in progress already took this message (steering): once that run ends, a second one would
-        // answer the same message again.
-        const referenced = referencedOf(message.meta);
-        const steeredIds = Array.isArray(message.meta.steeredRunIds)
-          ? message.meta.steeredRunIds.filter((v): v is string => typeof v === "string")
-          : [];
-        const steered =
-          steeredIds.length > 0
-            ? (
-                await deps.db
-                  .select({ agentId: schema.agentRuns.agentId })
-                  .from(schema.agentRuns)
-                  .where(and(eq(schema.agentRuns.orgId, message.orgId), inArray(schema.agentRuns.id, steeredIds)))
-              ).map((r) => r.agentId)
+        if (message.mentionedAgentIds.length > 0) {
+          // `postPersonMessage` already started runs atomically in `insertMessage` (`runsStarted: true`).
+          if (runsStarted) return;
+          // No-op unless inserted elsewhere; never the agents the person only referenced, nor the ones whose
+          // run in progress already took this message (steering): once that run ends, a second one would
+          // answer the same message again.
+          const referenced = referencedOf(message.meta);
+          const steeredIds = Array.isArray(message.meta.steeredRunIds)
+            ? message.meta.steeredRunIds.filter((v): v is string => typeof v === "string")
             : [];
-        const skip = new Set([...referenced, ...steered]);
-        await dispatchMentions(deps.db, input, {
-          maxHops: deps.maxHops,
-          ...(skip.size > 0 ? { onlyAgentIds: message.mentionedAgentIds.filter((id) => !skip.has(id)) } : {}),
-        });
-        return;
+          const steered =
+            steeredIds.length > 0
+              ? (
+                  await deps.db
+                    .select({ agentId: schema.agentRuns.agentId })
+                    .from(schema.agentRuns)
+                    .where(and(eq(schema.agentRuns.orgId, message.orgId), inArray(schema.agentRuns.id, steeredIds)))
+                ).map((r) => r.agentId)
+              : [];
+          const skip = new Set([...referenced, ...steered]);
+          await dispatchMentions(deps.db, input, {
+            maxHops: deps.maxHops,
+            ...(skip.size > 0 ? { onlyAgentIds: message.mentionedAgentIds.filter((id) => !skip.has(id)) } : {}),
+          });
+          return;
+        }
+        // An answer to an agent's question resumes that run; nobody else is routed.
+        if (typeof message.meta.answersQuestionId === "string") return;
+        // Delivered to an agent's task already in progress (steering): no second run. One that wasn't for that agent
+        // after all comes back to the router from the triage (`ROUTE_RELEASED_JOB`).
+        if (Array.isArray(message.meta.steeredRunIds)) return;
+        // A reply in an agent's background work thread: its reply turn started with the message.
+        if (message.meta.forWork) return;
+        // For the task's agent in its task's conversation: its run started with the message, as in a DM.
+        if (message.meta.forTask) return;
+        await routePersonMessage(message, where, undefined, runsStarted);
+      };
+      try {
+        await handlePosted();
+      } finally {
+        // A waiting run whose ask may have just been handled here checks early (`parked-asks.ts`). After routing,
+        // not before it: ahead of routing it delays the walk to the message's root (`messageRoot`).
+        await scheduleParkedChecks(deps.db, message).catch(() => {});
       }
-      // An answer to an agent's question resumes that run; nobody else is routed.
-      if (typeof message.meta.answersQuestionId === "string") return;
-      // Delivered to an agent's task already in progress (steering): no second run. One that wasn't for that agent
-      // after all comes back to the router from the triage (`ROUTE_RELEASED_JOB`).
-      if (Array.isArray(message.meta.steeredRunIds)) return;
-      // A reply in an agent's background work thread: its reply turn started with the message.
-      if (message.meta.forWork) return;
-      // For the task's agent in its task's conversation: its run started with the message, as in a DM.
-      if (message.meta.forTask) return;
-      await routePersonMessage(message, where);
     },
     // A message that went into an agent's task but was for someone else (`steerHandling` `elsewhere`, ADR 0112
     // addendum of 2026-11-19): the router decides who answers it, maybe nobody, as for any message nobody mentioned.
@@ -940,7 +958,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         }),
       );
       // A mission's main-session turn that ended: write items queued behind it may start (ADR 0044).
-      await afterMissionRunEnded(missions, String(job.payload.runId)).catch(() => 0);
+      await afterMissionRunEnded(missions, String(job.payload.runId), orgOf(job)).catch(() => 0);
     },
     // An agent's wake waiting for its agent to leave the computer's line (ADR 0032 "Calm wakes").
     [INBOX_JOB]: async (job) => {
@@ -1579,18 +1597,6 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [GITHUB_EVENT_JOB]: async (job) => {
       await handleGitHubAppEvent({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), job.payload.event as GitHubAppEvent);
     },
-  };
-  // A waiting run whose ask may have just been handled here checks early (`parked-asks.ts`). After the routing, not
-  // before it: ahead of the routing, that statement delays the walk to the message's root (`messageRoot`), which the
-  // run the message starts shares, and that run's reads then do the walk themselves.
-  const posted = handlers["message.posted"];
-  handlers["message.posted"] = async (job, ctx) => {
-    try {
-      await posted?.(job, ctx);
-    } finally {
-      const message = await getMessage(deps.db, orgOf(job), String(job.payload.messageId)).catch(() => null);
-      if (message) await scheduleParkedChecks(deps.db, message).catch(() => {});
-    }
   };
   return handlers;
 }

@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, notInArray, or, schema } from "@dougbot/db";
 import type { ArtifactDeps } from "./artifacts";
+import { caches, cachesEnabled } from "./cache";
 import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
@@ -150,12 +151,21 @@ export async function enqueuePush(
   dedupeKey = `push.send:${row.id}`,
 ): Promise<boolean> {
   if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
-  const [device] = await db
-    .select({ id: pushDevices.id })
-    .from(pushDevices)
-    .where(eq(pushDevices.userId, row.userId))
-    .limit(1);
-  if (!device) return false;
+  const hasDevice = cachesEnabled()
+    ? ((await caches.orgResources.getOrLoad(`user:pushDevices:${row.userId}`, async () => {
+        const [d] = await db
+          .select({ id: pushDevices.id })
+          .from(pushDevices)
+          .where(eq(pushDevices.userId, row.userId))
+          .limit(1);
+        return Boolean(d);
+      })) as boolean)
+    : Boolean(
+        (
+          await db.select({ id: pushDevices.id }).from(pushDevices).where(eq(pushDevices.userId, row.userId)).limit(1)
+        )[0],
+      );
+  if (!hasDevice) return false;
   await enqueue(db, {
     orgId: row.orgId,
     kind: "push.send",
@@ -260,6 +270,7 @@ export async function registerPushDevice(
     .orderBy(asc(pushDevices.lastSeenAt));
   const extra = devices.slice(0, Math.max(0, devices.length - MAX_PUSH_DEVICES)).map((d) => d.id);
   if (extra.length > 0) await db.delete(pushDevices).where(inArray(pushDevices.id, extra));
+  caches.orgResources.delete(`user:pushDevices:${userId}`);
   return true;
 }
 
@@ -269,6 +280,7 @@ export async function unregisterPushDevice(db: Database, userId: string, token: 
     .delete(pushDevices)
     .where(and(eq(pushDevices.userId, userId), eq(pushDevices.token, token)))
     .returning({ id: pushDevices.id });
+  if (rows.length > 0) caches.orgResources.delete(`user:pushDevices:${userId}`);
   return rows.length > 0;
 }
 

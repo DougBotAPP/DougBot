@@ -35,7 +35,7 @@ const LazyFailedRunFix = lazy(() => import("@/components/NoAi").then((m) => ({ d
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLive } from "@/realtime/context";
+import { useLiveSlice, useStreamsStructural } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -109,7 +109,7 @@ function ReceiptStopWaiting({
     };
     return runId && canStop(owner) ? [runId] : [];
   });
-  const stopping = useLive((s) => runs.some((id) => s.streams.runs[id]?.stopping));
+  const stopping = useStreamsStructural((s) => runs.some((id) => s.runs[id]?.stopping));
   if (runs.length === 0) return null;
   return (
     <ReceiptAction>
@@ -188,7 +188,7 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  */
 export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
   const { org } = useOrg();
-  const receipt = useLive((s) => s.receipts[message.id]);
+  const receipt = useLiveSlice("receipts", (r) => r[message.id]);
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   const hasEveryone =
     part === "line" && Boolean((message.meta as { everyoneShape?: unknown } | undefined)?.everyoneShape);
@@ -241,7 +241,7 @@ function MessageReceiptsInner({
   // reload), this line does.
   const failedAgent = status?.kind === "failed" && status.agents.length === 1 ? status.agents[0] : undefined;
   const failedRun = failedAgent ? receipt?.runOf?.[failedAgent] : undefined;
-  const rowSaysWhy = useLive((s) => (failedRun ? s.streams.runs[failedRun]?.status === "failed" : false));
+  const rowSaysWhy = useStreamsStructural((s) => (failedRun ? s.runs[failedRun]?.status === "failed" : false));
   const callAgent =
     actions && actions.channelAgents.length > 0 ? (
       <ReceiptAction>

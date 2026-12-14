@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { invalidateChannelLatest } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent } from "../events";
@@ -155,6 +156,7 @@ export async function addReaction(
     return inserted.length > 0;
   });
   const reactions = await listReactions(db, orgId, messageId);
+  invalidateChannelLatest(orgId, message.channelId);
   await publishChannelEvent(pubsub, { type: "message.reactions", channelId: message.channelId, messageId, reactions });
   // The author of a person's message hears it; never of their own reaction.
   if (added && message.authorType === "person" && message.authorUserId !== userId) {
@@ -185,6 +187,7 @@ export async function removeReaction(
       ),
     );
   const reactions = await listReactions(db, orgId, messageId);
+  invalidateChannelLatest(orgId, message.channelId);
   await publishChannelEvent(pubsub, { type: "message.reactions", channelId: message.channelId, messageId, reactions });
   return reactions;
 }
@@ -226,6 +229,7 @@ export async function addAgentReaction(
     .onConflictDoNothing()
     .returning({ messageId: messageReactions.messageId });
   const reactions = await listReactions(db, input.orgId, input.messageId);
+  invalidateChannelLatest(input.orgId, message.channelId);
   await publishChannelEvent(pubsub, {
     type: "message.reactions",
     channelId: message.channelId,

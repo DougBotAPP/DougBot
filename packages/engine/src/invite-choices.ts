@@ -299,4 +299,5 @@ export async function startWith(
 export function forgetStarted(orgId: string, agentIds: readonly string[]) {
   for (const id of agentIds) caches.agents.delete(`${orgId}:${id}`);
   if (agentIds.length > 0) caches.agents.delete(`${orgId}:team`);
+  caches.channelMembers.deletePrefix(`${orgId}:`);
 }

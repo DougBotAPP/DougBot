@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
 import { LATER_JOB } from "./brakes";
+import { getChannelCached } from "./channel-cache";
 import { INBOX_JOB } from "./dispatch";
 import { publishOrgEvent } from "./events";
 import { type PendingReturn, pendingReturns } from "./follow-through";
@@ -579,6 +580,7 @@ export async function statusCandidates(
     "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "issueId" | "background"
   >,
   tools: ToolDefinition[],
+  triggerMeta?: Record<string, unknown> | null,
 ): Promise<StatusCandidate[]> {
   const [issue, mission, trigger] = await Promise.all([
     run.issueId
@@ -595,23 +597,23 @@ export async function statusCandidates(
           .where(and(eq(missions.orgId, run.orgId), eq(missions.threadRootId, run.threadRootId)))
           .then((r) => r[0] ?? null)
       : null,
-    db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
-      .then((r) => r[0] ?? null),
+    triggerMeta !== undefined
+      ? { meta: triggerMeta }
+      : db
+          .select({ meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
+          .then((r) => r[0] ?? null),
   ]);
   // A line is read by the whole workspace: a title or a name shows only where everyone may see it (a public channel;
   // a task with no channel is the workspace's).
-  const channelIds = [run.channelId, issue?.channelId, mission?.channelId].filter((id): id is string => Boolean(id));
+  const channelIds = [
+    ...new Set([run.channelId, issue?.channelId, mission?.channelId].filter((id): id is string => Boolean(id))),
+  ];
+  const channelRows = await Promise.all(channelIds.map((id) => getChannelCached(db, run.orgId, id)));
   const publicChannels = new Map(
-    (
-      await db
-        .select({ id: channels.id, name: channels.name, kind: channels.kind, visibility: channels.visibility })
-        .from(channels)
-        .where(and(eq(channels.orgId, run.orgId), inArray(channels.id, channelIds)))
-    )
-      .filter((c) => c.kind === "channel" && c.visibility === "public")
+    channelRows
+      .filter((c): c is NonNullable<typeof c> => Boolean(c && c.kind === "channel" && c.visibility === "public"))
       .map((c) => [c.id, c.name] as const),
   );
   const here = publicChannels.get(run.channelId);

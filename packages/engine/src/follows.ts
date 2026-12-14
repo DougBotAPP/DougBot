@@ -1,4 +1,6 @@
-import { and, type Executor, eq, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { cachesEnabled } from "./cache";
+import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 
 const { threadFollows, messages } = schema;
 
@@ -70,7 +72,19 @@ export async function activityAudience(
   channelId: string,
   threadId: string | null,
   mentioned: readonly string[] = [],
+  orgId?: string,
 ) {
+  if (!threadId && orgId && cachesEnabled() && !("rollback" in db)) {
+    const [channel, members] = await Promise.all([
+      getChannelCached(db as Database, orgId, channelId),
+      getChannelMembersCached(db as Database, orgId, channelId),
+    ]);
+    if (channel) {
+      const userIds = new Set<string>();
+      for (const m of members) if (m.userId) userIds.add(m.userId);
+      return { orgId: channel.orgId, dm: channel.kind === "dm", userIds };
+    }
+  }
   const named =
     mentioned.length > 0
       ? sql`cm.user_id in (${sql.join(

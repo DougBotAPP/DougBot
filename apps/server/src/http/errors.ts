@@ -159,6 +159,10 @@ export const isExpectedError = (error: unknown) => domainError(error) !== null;
  * reports: the last one with a method of its own, past the middlewares (`*`) that match everything.
  */
 export function routeOf(c: Context): string {
-  const handlers = matchedRoutes(c).filter((route) => route.method !== "ALL" && !route.path.endsWith("*"));
-  return handlers.at(-1)?.path ?? routePath(c);
+  const routes = matchedRoutes(c);
+  for (let i = routes.length - 1; i >= 0; i--) {
+    const route = routes[i];
+    if (route && route.method !== "ALL" && !route.path.endsWith("*")) return route.path;
+  }
+  return routePath(c);
 }

@@ -7,7 +7,7 @@ import { type Agent, createAgent, freeHandle, NEW_AGENT_DEFAULTS, takenHandles }
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { setAgentBrain } from "../brain-settings";
-import { invalidateOrg } from "../cache";
+import { caches, invalidateOrg } from "../cache";
 import { addChannelMember, CHANNEL_NAME_PATTERN, createChannel, joinChannel, unarchiveChannel } from "../channels";
 import type { ContextDeps } from "../context/summaries";
 import { queuePlanWaiting } from "../email";
@@ -337,12 +337,17 @@ export async function dougTemplateView(
 }
 
 /** The Doug team made here, if any: what the brand step and the right hand read. */
-export async function dougTeamOf(db: Database, orgId: string) {
-  const [row] = await db
-    .select({ dougTeam: organizationSettings.dougTeam })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  return row?.dougTeam ?? null;
+export function dougTeamOf(
+  db: Database,
+  orgId: string,
+): Promise<(typeof organizationSettings.$inferSelect)["dougTeam"]> {
+  return caches.orgSettings.getOrLoad(`${orgId}:dougTeam`, async () => {
+    const [row] = await db
+      .select({ dougTeam: organizationSettings.dougTeam })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return row?.dougTeam ?? null;
+  }) as Promise<(typeof organizationSettings.$inferSelect)["dougTeam"]>;
 }
 
 /** The routines a card made, from its own receipt (`created.routineIds`), empty when it isn't there. */
@@ -782,6 +787,8 @@ export async function useDougTeam(
         .insert(organizationSettings)
         .values({ orgId, dougTeam })
         .onConflictDoUpdate({ target: organizationSettings.orgId, set: { dougTeam } });
+      caches.orgSettings.delete(`${orgId}:dougTeam`);
+      caches.orgResources.delete(`${orgId}:houseSkills`);
       return out;
     });
   } catch (error) {

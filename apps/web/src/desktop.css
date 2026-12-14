@@ -679,3 +679,22 @@ html[data-desktop] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-b
 html[data-desktop] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="repouso"] > .ac-bot:not(.ac-bot--vivo) {
   animation: none;
 }
+/* Tactile Liquid Glass press micro-responses for desktop titlebar pills (transform-only, zero blur). */
+@media (prefers-reduced-motion: no-preference) {
+  .titlebar__nav > .ac-btn,
+  .titlebar__search {
+    transition: transform var(--dur-fast) var(--spring);
+  }
+  .titlebar__nav > .ac-btn:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+  .titlebar__search:active {
+    transform: scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .titlebar__nav > .ac-btn,
+  .titlebar__search {
+    transition: none;
+  }
+}

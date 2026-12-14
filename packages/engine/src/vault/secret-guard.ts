@@ -13,6 +13,7 @@
  */
 import { SECRET_NAME, vaultRule, vaultRuleLabel } from "@dougbot/adapters";
 import { and, type Executor, eq, inArray, or, schema, sql } from "@dougbot/db";
+import { hasOrgResource } from "../cache";
 import { addRunStep } from "../runs";
 import { VAULT_LIST_TOOL } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
@@ -182,6 +183,15 @@ async function usableItemsForRun(db: Executor, run: VaultRun) {
  */
 export async function usableVaultSecretsOf(db: Executor, run: VaultRun): Promise<UsableVaultSecrets> {
   const empty: UsableVaultSecrets = { keys: [], logins: [], totalKeys: 0, totalLogins: 0 };
+  const any = await hasOrgResource(run.orgId, "vaultItems", async () => {
+    const [row] = await db
+      .select({ id: schema.vaultItems.id })
+      .from(schema.vaultItems)
+      .where(eq(schema.vaultItems.orgId, run.orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+  if (!any) return empty;
   if (!(await maySeeVault({ db, orgId: run.orgId, agentId: run.agentId }))) return empty;
   const items = await usableItemsForRun(db, run);
   const seenKeys = new Set<string>();

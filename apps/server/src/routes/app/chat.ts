@@ -719,20 +719,21 @@ export function chatRoutes(deps: AppDeps) {
       const artifacts = deps.extras?.artifacts;
       if (!include.includes("cards") || !artifacts) return c.json({ messages }, 200);
       const cards = await messageCards(artifacts, userId, orgId, messages);
+      if (cards.artifacts.length === 0) return c.json({ messages, cards }, 200);
       // As `GET …/artifacts/{id}` answers each: a generated picture keeps its frame (model, price) on the reply.
-      const made = await generationsOfArtifacts(
-        db,
-        orgId,
-        cards.artifacts.filter((a) => a.content.kind === "file").map((a) => a.id),
-      );
-      const details = cards.artifacts.map((a) => {
-        const generation = made.get(a.id);
-        return generation ? { ...a, generation } : a;
-      });
-      return c.json(
-        { messages, cards: { ...cards, artifacts: await withPersonFacts(db, userId, orgId, details) } },
-        200,
-      );
+      const fileIds = cards.artifacts.filter((a) => a.content.kind === "file").map((a) => a.id);
+      const [made, withFacts] = await Promise.all([
+        fileIds.length > 0 ? generationsOfArtifacts(db, orgId, fileIds) : Promise.resolve(new Map()),
+        withPersonFacts(db, userId, orgId, cards.artifacts),
+      ]);
+      const details =
+        made.size === 0
+          ? withFacts
+          : withFacts.map((a) => {
+              const generation = made.get(a.id);
+              return generation ? { ...a, generation } : a;
+            });
+      return c.json({ messages, cards: { ...cards, artifacts: details } }, 200);
     },
   );
 

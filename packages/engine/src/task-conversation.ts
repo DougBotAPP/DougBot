@@ -1,4 +1,5 @@
 import { and, type Database, type Executor, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
+import { hasOrgResource } from "./cache";
 import { quietNoticeSql } from "./notices";
 import { admitTaskAgents } from "./task-access";
 
@@ -132,6 +133,11 @@ export const taskConversationNow = (
 
 /** The task whose conversation is this thread (its room's or one it holds), when one is. */
 export async function taskOfThread(db: Executor, orgId: string, rootId: string) {
+  const any = await hasOrgResource(orgId, "issues", async () => {
+    const [row] = await db.select({ id: issues.id }).from(issues).where(eq(issues.orgId, orgId)).limit(1);
+    return Boolean(row);
+  });
+  if (!any) return null;
   const [row] = await db
     .select({ id: issues.id, number: issues.number, title: issues.title, status: issues.status })
     .from(issues)

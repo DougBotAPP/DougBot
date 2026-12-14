@@ -37,7 +37,7 @@ import {
   usePersonPresence,
   usePresences,
 } from "@/hooks/usePresence";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import "./members.css";
 
 /** Offline rows drawn before "Mostrar mais". */
@@ -170,7 +170,7 @@ function MembersList({ channelId, people, agents, onAdd }: Lists) {
   const { org, me } = useOrg();
   const presences = usePresences();
   const roles = useRoles(org.id).data?.roles ?? [];
-  const busyKey = useStreams((s) =>
+  const busyKey = useStreamsStructural((s) =>
     agents
       .filter((a) => agentStateIn(s, a.id) !== "idle")
       .map((a) => a.id)
@@ -317,7 +317,7 @@ function AgentRow({ agent, channelId, busy }: { agent: Agent; channelId: string;
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id).data;
-  const state = useStreams((s) => agentStateIn(s, agent.id, channelId));
+  const state = useStreamsStructural((s) => agentStateIn(s, agent.id, channelId));
   const shown = useAgentPresence(agent.id);
   const work = shown?.work ?? null;
   const clock = useNow(work !== null, WORK_TICK_MS);

@@ -41,7 +41,7 @@ import {
   readableBody,
   voiceOf,
 } from "./message-preview";
-import { replyExcerpt } from "./messages";
+import { getMessage, replyExcerpt } from "./messages";
 import { isQuietNotice } from "./notices";
 import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
@@ -62,10 +62,7 @@ export interface SearchDeps {
 }
 
 registerDocumentBuilder("message", async (db, orgId, id) => {
-  const [m] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.id, id), eq(messages.orgId, orgId)));
+  const m = await getMessage(db, orgId, id);
   // A notice only its agent reads, or one written for the agent that is never news, is nobody's to find.
   if (!m || m.deletedAt || isQuietNotice(m.meta)) return null;
   return { orgId, kind: "message", sourceId: m.id, channelIds: [m.channelId], body: m.body, createdAt: m.createdAt };

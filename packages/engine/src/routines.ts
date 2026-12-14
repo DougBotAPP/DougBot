@@ -35,7 +35,7 @@ import { actingFor } from "./audit-chain";
 import { UUID } from "./authority";
 import { type BrainEffortSetting, brainOf } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
-import { caches, type TtlCache } from "./cache";
+import { caches, markOrgResource, type TtlCache } from "./cache";
 import { canceledBy } from "./cancel";
 import { requireChannelAccess } from "./channels";
 import {
@@ -1642,6 +1642,7 @@ export async function createRoutine(
     })
     .returning();
   if (!row) throw new Error("routine insert returned nothing");
+  if (row.triggerType === "once") markOrgResource(orgId, "onceRoutines");
   if (input.trigger.type === "email") await syncMailWatch(deps, row, emailWatch(input.trigger));
   // A connector's provider posts its events: its address answers POST whatever a webhook trigger had chosen.
   if (hooks)
@@ -2326,6 +2327,7 @@ export async function duplicateRoutine(
     })
     .returning();
   if (!row) throw new Error("routine insert returned nothing");
+  if (row.triggerType === "once") markOrgResource(orgId, "onceRoutines");
   // A mail routine's copy watches the same mailbox (paused: no Composio trigger until it's turned on).
   const watch = (await watchesOf(db, [current.id])).get(current.id);
   if (watch) {
@@ -3178,6 +3180,7 @@ export async function createReminder(
     })
     .returning();
   if (!row) throw new Error("reminder insert returned nothing");
+  markOrgResource(orgId, "onceRoutines");
   await recordAudit(db, {
     orgId,
     ...actingFor(requesterId),
@@ -3271,6 +3274,7 @@ export async function createOnceTask(
     })
     .returning();
   if (!row) throw new Error("one-off task insert returned nothing");
+  markOrgResource(orgId, "onceRoutines");
   await recordAudit(db, {
     orgId,
     actor: { type: "person", id: requesterId },

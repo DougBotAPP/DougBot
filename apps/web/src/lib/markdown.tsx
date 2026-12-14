@@ -59,15 +59,18 @@ function withRefs(
   channel?: ChannelRenderer,
   idRef?: IdRenderer,
 ): ReactNode[] {
-  const parts = idRef ? splitIdRefs(text) : [];
-  if (idRef && parts.some((p) => p.id !== undefined)) {
-    return parts.flatMap((part, i) =>
-      part.id === undefined
-        ? withRefs(part.text, `${key}-x${i}`, mention, channel)
-        : [idRef(part.id, part.text, `${key}-id${i}`)],
-    );
+  if (idRef && text.length >= 36 && text.includes("-")) {
+    const parts = splitIdRefs(text);
+    if (parts.some((p) => p.id !== undefined)) {
+      return parts.flatMap((part, i) =>
+        part.id === undefined
+          ? withRefs(part.text, `${key}-x${i}`, mention, channel)
+          : [idRef(part.id, part.text, `${key}-id${i}`)],
+      );
+    }
   }
   if (!channel) return withMentions(text, key, mention);
+  if (!text.includes("#")) return withMentions(text, `${key}-c0`, mention);
   return splitChannelRefs(text).flatMap((part, i) =>
     part.name === undefined
       ? withMentions(part.text, `${key}-c${i}`, mention)
@@ -77,6 +80,7 @@ function withRefs(
 
 function withMentions(text: string, key: string, mention?: MentionRenderer): ReactNode[] {
   if (!mention) return withRuns(text, key);
+  if (!text.includes("@")) return withRuns(text, `${key}-p0`);
   const out: ReactNode[] = [];
   let last = 0;
   let n = 0;
@@ -92,16 +96,18 @@ function withMentions(text: string, key: string, mention?: MentionRenderer): Rea
 
 /** 32 or more characters with no space and a digit among them: a key, a hash or an id, never a word of a language. */
 const RUN = /\S{32,}/g;
+const HAS_DIGIT = /\d/;
 
 /**
  * A code-like run (`RUN`) in the words as its own span that breaks at any letter: it fills each line to the edge as one
  * block, where breaking only at its hyphens would leave ragged pieces and every line after cut mid-piece anyway.
  */
 function withRuns(text: string, key: string): ReactNode[] {
+  if (text.length < 32) return [text];
   const out: ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(RUN)) {
-    if (!/\d/.test(m[0])) continue;
+    if (!HAS_DIGIT.test(m[0])) continue;
     const at = m.index ?? 0;
     if (at > last) out.push(text.slice(last, at));
     out.push(
@@ -111,6 +117,7 @@ function withRuns(text: string, key: string): ReactNode[] {
     );
     last = at + m[0].length;
   }
+  if (last === 0) return [text];
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
@@ -169,6 +176,17 @@ function link(href: string, key: string, children: ReactNode, bare = false) {
   );
 }
 
+/** Fast char trigger check: avoids regex scan entirely for plain text without inline Markdown tokens. */
+const INLINE_TRIGGER = /[`*_[~:]|https?:\/\//;
+const LINK_PARTS = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
+/** Small pool of global INLINE regexes so recursive calls stay O(N) without O(N²) slicing or RegExp churn. */
+const INLINE_POOL: RegExp[] = [];
+function acquireInlineRe(): RegExp {
+  const re = INLINE_POOL.pop() ?? new RegExp(INLINE.source, "g");
+  re.lastIndex = 0;
+  return re;
+}
+
 export function renderInline(
   text: string,
   key = "i",
@@ -180,71 +198,80 @@ export function renderInline(
   pills = true,
   idRef?: IdRenderer,
 ): ReactNode[] {
+  if (!text) return [];
+  if (!INLINE_TRIGGER.test(text)) return withRefs(text, `${key}-t0`, mention, channel, idRef);
   const out: ReactNode[] = [];
-  let rest = text;
+  const re = acquireInlineRe();
+  let pos = 0;
   let n = 0;
   const inner = (t: string, k: string) => renderInline(t, k, mention, wiki, embed, channel, pills, idRef);
-  while (rest) {
-    const m = rest.match(INLINE);
-    if (!m || m.index === undefined) {
-      out.push(...withRefs(rest, `${key}-t${n}`, mention, channel, idRef));
-      break;
+  try {
+    while (pos < text.length) {
+      re.lastIndex = pos;
+      const m = re.exec(text);
+      if (!m) {
+        out.push(...withRefs(pos === 0 ? text : text.slice(pos), `${key}-t${n}`, mention, channel, idRef));
+        break;
+      }
+      const matchAt = m.index;
+      const tok = m[0];
+      // The text before this token keeps the key it had as the trailing text, so its words stay on screen as they are;
+      // the text after takes the next one. Two pieces with one key leave the old words behind in the DOM.
+      const textKey = `${key}-t${n}`;
+      const k = `${key}-${n++}`;
+      // `![[…]]` inside a sentence: the "!" belongs to the embed.
+      const isEmbed = Boolean(m[6] && embed && matchAt > pos && text.charCodeAt(matchAt - 1) === 33);
+      const beforeEnd = isEmbed ? matchAt - 1 : matchAt;
+      if (beforeEnd > pos) out.push(...withRefs(text.slice(pos, beforeEnd), textKey, mention, channel, idRef));
+      pos = matchAt + tok.length;
+      if (isEmbed && embed) {
+        out.push(embed(parseWikiToken(tok).title, k, false));
+        continue;
+      }
+      if (m[1]) {
+        const innerCode = tok.slice(1, -1);
+        const code = (
+          <code key={k} className="ac-inlinecode">
+            {innerCode}
+          </code>
+        );
+        const id = idRef && innerCode.length >= 36 ? loneIdRef(innerCode) : null;
+        out.push(id && idRef ? idRef(id, innerCode, k, code) : code);
+      } else if (m[2]) out.push(<strong key={k}>{inner(tok.slice(2, -2), k)}</strong>);
+      else if (m[3]) out.push(<em key={k}>{inner(tok.slice(1, -1), k)}</em>);
+      else if (m[7]) out.push(<del key={k}>{inner(tok.slice(2, -2), k)}</del>);
+      else if (m[4]) {
+        const parts = tok.match(LINK_PARTS);
+        const href = parts?.[2] ?? "";
+        const label = parts?.[1] ?? "";
+        const own = renderInline(label, k, mention, wiki, undefined, undefined, false);
+        out.push(
+          SAFE_URL.test(href) ? (
+            link(href, k, own, pills && label === href)
+          ) : // A message's link written as a path of this app (a notice's "Abrir a conversa"): its name, opening it here.
+          parseMessageLink(href) ? (
+            <AppPathLink key={k} href={href}>
+              {own}
+            </AppPathLink>
+          ) : (
+            tok
+          ),
+        );
+      } else if (m[6]) {
+        const { title, label } = parseWikiToken(tok);
+        out.push(
+          wiki ? (
+            wiki(title, label, k)
+          ) : (
+            <span key={k} className="wiki-link">
+              {label}
+            </span>
+          ),
+        );
+      } else out.push(link(tok, k, tok, pills));
     }
-    const tok = m[0];
-    // The text before this token keeps the key it had as the trailing text, so its words stay on screen as they are;
-    // the text after takes the next one. Two pieces with one key leave the old words behind in the DOM.
-    const textKey = `${key}-t${n}`;
-    const k = `${key}-${n++}`;
-    // `![[…]]` inside a sentence: the "!" belongs to the embed.
-    const isEmbed = Boolean(m[6] && embed && m.index > 0 && rest[m.index - 1] === "!");
-    const before = rest.slice(0, isEmbed ? m.index - 1 : m.index);
-    if (before) out.push(...withRefs(before, textKey, mention, channel, idRef));
-    if (isEmbed && embed) {
-      out.push(embed(parseWikiToken(tok).title, k, false));
-      rest = rest.slice(m.index + tok.length);
-      continue;
-    }
-    if (m[1]) {
-      const code = (
-        <code key={k} className="ac-inlinecode">
-          {tok.slice(1, -1)}
-        </code>
-      );
-      const id = idRef ? loneIdRef(tok.slice(1, -1)) : null;
-      out.push(id && idRef ? idRef(id, tok.slice(1, -1), k, code) : code);
-    } else if (m[2]) out.push(<strong key={k}>{inner(tok.slice(2, -2), k)}</strong>);
-    else if (m[3]) out.push(<em key={k}>{inner(tok.slice(1, -1), k)}</em>);
-    else if (m[7]) out.push(<del key={k}>{inner(tok.slice(2, -2), k)}</del>);
-    else if (m[4]) {
-      const parts = tok.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
-      const href = parts?.[2] ?? "";
-      const label = parts?.[1] ?? "";
-      const own = renderInline(label, k, mention, wiki, undefined, undefined, false);
-      out.push(
-        SAFE_URL.test(href) ? (
-          link(href, k, own, pills && label === href)
-        ) : // A message's link written as a path of this app (a notice's "Abrir a conversa"): its name, opening it here.
-        parseMessageLink(href) ? (
-          <AppPathLink key={k} href={href}>
-            {own}
-          </AppPathLink>
-        ) : (
-          tok
-        ),
-      );
-    } else if (m[6]) {
-      const { title, label } = parseWikiToken(tok);
-      out.push(
-        wiki ? (
-          wiki(title, label, k)
-        ) : (
-          <span key={k} className="wiki-link">
-            {label}
-          </span>
-        ),
-      );
-    } else out.push(link(tok, k, tok, pills));
-    rest = rest.slice(m.index + tok.length);
+  } finally {
+    if (INLINE_POOL.length < 8) INLINE_POOL.push(re);
   }
   return out;
 }
@@ -522,6 +549,51 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
   );
 });
 
+/**
+ * Splits a streaming Markdown prefix into independent top-level chunks (separated by blank lines outside
+ * code fences and `<details>`) so completed paragraphs never re-parse when later paragraphs arrive.
+ */
+function splitStreamingChunks(prefix: string): string[] {
+  if (!prefix) return [];
+  if (!prefix.includes("\n\n") && !prefix.includes("\r\n\r\n")) return [prefix];
+  const chunks: string[] = [];
+  let inBacktickFence = false;
+  let inTildeFence = false;
+  let detailsDepth = 0;
+  let chunkStart = 0;
+  let pos = 0;
+  while (pos < prefix.length) {
+    const nl = prefix.indexOf("\n", pos);
+    const rawEnd = nl === -1 ? prefix.length : nl;
+    const lineEnd = rawEnd > pos && prefix.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
+    const line = prefix.slice(pos, lineEnd);
+    if (inBacktickFence) {
+      if (STREAM_FENCE_CLOSE.test(line)) inBacktickFence = false;
+    } else if (inTildeFence) {
+      if (STREAM_TILDE_CLOSE.test(line)) inTildeFence = false;
+    } else if (STREAM_FENCE_OPEN.test(line)) {
+      inBacktickFence = true;
+    } else if (STREAM_TILDE_OPEN.test(line)) {
+      inTildeFence = true;
+    } else if (detailsDepth > 0 || DETAILS_OPEN.test(line)) {
+      const opens = DETAILS_OPEN.test(line);
+      const closes = DETAILS_CLOSE.test(line);
+      if (opens && !closes) detailsDepth++;
+      else if (!opens && closes && detailsDepth > 0) detailsDepth--;
+    } else if (!line.trim() && pos > chunkStart && nl !== -1) {
+      let cut = pos;
+      if (prefix.charCodeAt(cut - 1) === 10) cut--;
+      if (cut > chunkStart && prefix.charCodeAt(cut - 1) === 13) cut--;
+      if (cut > chunkStart) chunks.push(prefix.slice(chunkStart, cut));
+      chunkStart = nl + 1;
+    }
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+  if (chunkStart < prefix.length) chunks.push(prefix.slice(chunkStart));
+  return chunks;
+}
+
 export const Markdown = memo(function Markdown({
   source,
   variant = "document",
@@ -542,23 +614,27 @@ export const Markdown = memo(function Markdown({
     () => (streaming && !bare ? splitStreamingMarkdown(source) : (["", source] as [string, string])),
     [source, streaming, bare],
   );
-  const content = prefix ? (
+  const prefixChunks = useMemo(() => (prefix ? splitStreamingChunks(prefix) : null), [prefix]);
+  const content = prefixChunks ? (
     <>
-      <MarkdownBlocks
-        key="prefix"
-        source={prefix}
-        message={message}
-        variant={variant}
-        mention={mention}
-        channel={channel}
-        wikiLink={wikiLink}
-        embed={embed}
-        idRef={idRef}
-        title={title}
-        excerpt={excerpt}
-        answer={answer}
-        noCache
-      />
+      {prefixChunks.map((chunk, idx) => (
+        <MarkdownBlocks
+          // biome-ignore lint/suspicious/noArrayIndexKey: completed streaming prefix chunks are append-only
+          key={`p-${idx}`}
+          source={chunk}
+          message={message}
+          variant={variant}
+          mention={mention}
+          channel={channel}
+          wikiLink={wikiLink}
+          embed={embed}
+          idRef={idRef}
+          title={idx === 0 ? title : undefined}
+          excerpt={excerpt}
+          answer={answer}
+          noCache
+        />
+      ))}
       <MarkdownBlocks
         key="tail"
         source={tail}

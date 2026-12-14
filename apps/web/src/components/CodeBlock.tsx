@@ -32,6 +32,8 @@ export const CodeBlock = memo(function CodeBlock({
   const lines = useMemo(() => highlightCode(shown, lang), [shown, lang]);
   const label = codeLabel(lang) || t("common.code");
   const [open, setOpen] = useState(false);
+  const [dialogMounted, setDialogMounted] = useState(false);
+  if (open && !dialogMounted) setDialogMounted(true);
   const [wrap, setWrap] = useState(false);
   const [code, setCode] = useState(false);
   const drawing = code ? null : preview;
@@ -79,36 +81,38 @@ export const CodeBlock = memo(function CodeBlock({
           </code>
         </pre>
       )}
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={label}
-        closeLabel={t("common.close")}
-        width={920}
-        className="code-viewer"
-        actions={
-          <>
-            {!drawing && (
-              <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
-                {t("common.wrapLines")}
-              </Button>
+      {dialogMounted && (
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title={label}
+          closeLabel={t("common.close")}
+          width={920}
+          className="code-viewer"
+          actions={
+            <>
+              {!drawing && (
+                <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
+                  {t("common.wrapLines")}
+                </Button>
+              )}
+              <CopyCode text={shown} />
+            </>
+          }
+        >
+          <DialogBody className="code-viewer__body">
+            {drawing ? (
+              <div className="code-viewer__preview">{drawing}</div>
+            ) : (
+              <pre className="code-viewer__code" data-wrap={wrap}>
+                <code>
+                  <CodeLines lines={lines} numbered />
+                </code>
+              </pre>
             )}
-            <CopyCode text={shown} />
-          </>
-        }
-      >
-        <DialogBody className="code-viewer__body">
-          {drawing ? (
-            <div className="code-viewer__preview">{drawing}</div>
-          ) : (
-            <pre className="code-viewer__code" data-wrap={wrap}>
-              <code>
-                <CodeLines lines={lines} numbered />
-              </code>
-            </pre>
-          )}
-        </DialogBody>
-      </Dialog>
+          </DialogBody>
+        </Dialog>
+      )}
     </div>
   );
 });

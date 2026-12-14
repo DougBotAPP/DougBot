@@ -211,23 +211,29 @@ export function BotVivo({
   }, []);
   const sightPaused = botVivoPaused(estado, currentSight);
   const isDesktop = typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
-  // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
-  const opcoes: OpcoesDoAvatar = {
-    ...opcoesDoBot(bot, classico),
-    estado,
-    // The budget's flat tier wins over the look's material (frames before looks); else the look's, else the caller's.
-    material: now === "chapado" ? "chapado" : (bot.materialDoKit ?? material),
-    seguir: !isDesktop && !sightPaused && (seguir ?? now === "vidro"),
-    fundo,
-    parado: still || sightPaused,
-    rotulo: "",
-  };
-  const atuais = useRef(opcoes);
-  atuais.current = opcoes;
+  const atuais = useRef<OpcoesDoAvatar | null>(null);
+  let chave = "";
+  if (live) {
+    // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
+    const opcoes: OpcoesDoAvatar = {
+      ...opcoesDoBot(bot, classico),
+      estado,
+      // The budget's flat tier wins over the look's material (frames before looks); else the look's, else the caller's.
+      material: now === "chapado" ? "chapado" : (bot.materialDoKit ?? material),
+      seguir: !isDesktop && !sightPaused && (seguir ?? now === "vidro"),
+      fundo,
+      parado: still || sightPaused,
+      rotulo: "",
+    };
+    atuais.current = opcoes;
+    chave = `${opcoes.bot ?? ""}|${opcoes.classico ? 1 : 0}|${opcoes.forma ?? ""}|${opcoes.cor ?? ""}|${opcoes.olho ?? ""}|${opcoes.acessorio ?? ""}|${opcoes.material ?? ""}|${opcoes.estado ?? ""}|${opcoes.seguir ? 1 : 0}|${opcoes.fundo ?? ""}|${opcoes.parado ? 1 : 0}`;
+  } else {
+    atuais.current = null;
+  }
   // Before the browser paints: the kit takes the box's size and draws its first frame at once, so the face never
   // shows an empty box between the still one and the living one.
   useLayoutEffect(() => {
-    if (!live) return;
+    if (!live || !atuais.current) return;
     const el = stage.current;
     if (!el) return;
     const avatar = montarAvatar(el, atuais.current);
@@ -237,10 +243,9 @@ export function BotVivo({
       avatar.destruir();
     };
   }, [live]);
-  const chave = JSON.stringify(opcoes);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useEffect(() => {
-    if (live) vivo.current?.atualizar(atuais.current);
+    if (live && atuais.current) vivo.current?.atualizar(atuais.current);
   }, [chave, live]);
   return (
     <span

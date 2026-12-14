@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { DmPage } from "@/pages/DmPage";
+import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
 /** Direct message with a person (sidebar "Mensagens diretas"). */
 export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
@@ -18,6 +20,9 @@ export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
   },
   component: function PersonDm() {
     const { userId } = Route.useParams();
+    useEffect(() => {
+      requestRealtime();
+    }, []);
     return <DmPage key={userId} target={{ userId }} focusMessageId={Route.useSearch().m} />;
   },
 });

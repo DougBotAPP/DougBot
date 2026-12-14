@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { SIDEBAR_VIEW_DEFAULT } from "../lib/sidebar-view";
 import { BACK_TO_TAB, channelsQuery, unlessBooting } from "./boot-queries";
+import { cardsInto } from "./cards-seed";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
@@ -126,7 +127,7 @@ export const useSidebarView = (orgId: string): SidebarView => {
 export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: string) =>
   queryOptions({
     queryKey: keys.messages(orgId, channelId),
-    queryFn: () => api.chat.messages(orgId, channelId, { limit: 100, onCards: () => {} }),
+    queryFn: ({ client }) => api.chat.messages(orgId, channelId, { limit: 100, onCards: cardsInto(client, orgId) }),
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
