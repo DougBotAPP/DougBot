@@ -23,6 +23,48 @@ function stub(bin: string, name: string, script: string) {
   chmodSync(join(bin, name), 0o755);
 }
 
+describe("desktop bridge fixtures", () => {
+  const bin = join(dir, "bridge-bin");
+  beforeAll(() => {
+    stub(bin, "curl", `#!/bin/bash\nif [[ $SITE == down ]]; then exit 22; fi\nprintf site > "\${!#}"\n`);
+    stub(bin, "gh", `#!/bin/bash\n[[ $REPOSITORY == up ]] || exit 1\nprintf "%s" "$*" > "\${!#}"\n`);
+  });
+
+  for (const [platform, file] of [
+    ["Windows", "DougBot_0.8.19_x64-setup.exe"],
+    ["Linux", "DougBot_0.8.19_amd64.AppImage"],
+  ] as const) {
+    test(`${platform} prefers the site, falls back to the exact release and fails if both are down`, () => {
+      const temp = mkdtempSync(join(dir, "bridge fixture "));
+      const output = join(temp, "output");
+      const installer = join(temp, file);
+      const fetchFixture = (site: string, repository: string) => {
+        writeFileSync(output, "");
+        return Bun.spawnSync(["bash", join(root, "deploy/desktop/bridge-fixture.sh")], {
+          env: {
+            PATH: `${bin}:${process.env.PATH}`,
+            SITE: site,
+            REPOSITORY: repository,
+            RUNNER_OS: platform,
+            RUNNER_TEMP: temp,
+            GITHUB_REPOSITORY: "owner/builds",
+            GITHUB_OUTPUT: output,
+          },
+        }).exitCode;
+      };
+      expect(fetchFixture("up", "down")).toBe(0);
+      expect(readFileSync(installer, "utf8")).toBe("site");
+      expect(fetchFixture("down", "up")).toBe(0);
+      expect(readFileSync(installer, "utf8")).toBe(
+        `release download dougbot-desktop-v0.8.19 --repo owner/builds --pattern ${file} --clobber --output ${installer}`,
+      );
+      expect(readFileSync(output, "utf8")).toBe(`installer=${installer}\n`);
+      expect(fetchFixture("down", "down")).not.toBe(0);
+      expect(readFileSync(output, "utf8")).toBe("");
+    });
+  }
+});
+
 // deploy.sh itself, run against git repositories of its own and a stand-in for docker that records every call.
 describe("deploy/deploy.sh", () => {
   const origin = join(dir, "origin.git");

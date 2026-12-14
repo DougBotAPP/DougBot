@@ -50,7 +50,7 @@ git fetch -q --force --tags "https://github.com/$BUILD_REPO.git" "+refs/heads/ma
 PROD=$(git rev-parse -q --verify "$SHORT^{commit}") || { say "commit $SHORT isn't in $OFFICIAL_REPO"; exit 1; }
 git merge-base --is-ancestor "$PROD" refs/official/main || { say "$SHORT isn't on $OFFICIAL_REPO's main"; exit 1; }
 # The workflow the build will run is production's: older ones have no `auto` release.
-if ! git show "$PROD:.github/workflows/desktop.yml" | grep -qE '^ *options: \[.*\bauto\b'; then
+if ! git grep -qE '^ *options: \[.*\bauto\b' "$PROD" -- .github/workflows/desktop.yml; then
   say "production $SHORT predates the automatic release"
   exit 0
 fi
