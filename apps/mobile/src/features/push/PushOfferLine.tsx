@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { pushPermission } from "@/lib/push";
+import { pushPermission, pushSupported } from "@/lib/push";
+import { pushRefusal } from "@/lib/push-support";
 import { usePush } from "@/providers/push";
 import { ACT_LINE, Button, LineIcon, Text, useToast } from "@/ui";
 import { useColors } from "../shared/hooks";
@@ -25,13 +26,15 @@ export function PushOfferLine({ agent, onDone }: { agent: string; onDone?: () =>
     setAsking(true);
     markOffered();
     const ok = await ask().catch(() => false);
-    // Allowed but not registered (the server didn't take this phone): say so; a "no" to the system says nothing.
-    const allowed = ok || (await pushPermission()) === "granted";
+    const [perm, canPush] = ok ? ["granted" as const, true] : await Promise.all([pushPermission(), pushSupported()]);
+    const refusal = ok ? null : pushRefusal(canPush, perm);
     setAsking(false);
     onDone?.();
     if (ok) toast({ title: t("mobile.push.ask.done"), icon: "bell" });
-    // Its way out right there: asking again registers this phone again.
-    else if (allowed)
+    else if (refusal === "unsupported")
+      toast({ title: t("mobile.me.pushNone"), subtitle: t("mobile.me.pushNoneHow"), icon: "x" });
+    // Allowed but not registered (the server didn't take this phone): say so; a "no" to the system says nothing.
+    else if (refusal === "failed")
       toast({
         title: t("mobile.push.ask.failed"),
         icon: "x",
