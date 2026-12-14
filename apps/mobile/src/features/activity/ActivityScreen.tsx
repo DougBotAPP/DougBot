@@ -5,6 +5,7 @@ import {
   type NotificationCount,
   type NotificationCounts,
   type PortalItem,
+  type Proposal,
   type Routine,
   useAiStatus,
   useApprovals,
@@ -25,7 +26,7 @@ import { latestText } from "@dougbot/client/lib/message-body";
 import { canClearAll, canReadAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
-import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
+import { proposalWhy } from "@dougbot/client/lib/proposals";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import { useQueryClient } from "@tanstack/react-query";
@@ -101,6 +102,7 @@ import {
   placeOf,
   type SayWords,
   subtitleOf,
+  teamIdeasFor,
   upcomingDay,
   type WaitingCardKind,
   waitingCardOf,
@@ -160,10 +162,19 @@ function ActivityPage() {
   const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
   // Procurar in place: the decisions and the history whose words hold what is typed.
   const [query, setQuery] = useState("");
-  const said = (n: (typeof items)[number]) => matches(query, n.latest.title, n.latest.text, n.latest.quote);
-  // An idea the team can take shows once, under "Ideias do time" (the `dec` mockup), never also as a decision.
-  const ideas = useProposals(orgId).data;
-  const listed = new Set((ideas ?? []).filter((p) => isOpen(p) && p.canDecide).map((p) => p.id));
+  const proposals = useProposals(orgId).data;
+  const proposalTitles = useMemo(() => new Map((proposals ?? []).map((p) => [p.id, p.title])), [proposals]);
+  const said = (n: AppNotification) =>
+    matches(
+      query,
+      n.latest.title,
+      n.latest.text,
+      n.latest.quote,
+      n.source.proposalId ? proposalTitles.get(n.source.proposalId) : null,
+    );
+  // Hide duplicates only while the separate team ideas section is visible.
+  const ideas = teamIdeasFor(proposals ?? [], chip, query);
+  const listed = new Set(ideas.map((p) => p.id));
   const shown = decisionsFor(waiting, chip)
     .filter(said)
     .filter((n) => !(n.source.proposalId && listed.has(n.source.proposalId)));
@@ -262,7 +273,7 @@ function ActivityPage() {
         <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
       ) : deciding ? (
         // Nothing needs a decision of this kind; posts to schedule still do, so the clear sky waits for those too.
-        toSchedule.length === 0 || chip !== "all" ? (
+        ideas.length > 0 ? null : toSchedule.length === 0 || chip !== "all" ? (
           chip === "all" ? (
             <AllClear />
           ) : (
@@ -288,7 +299,7 @@ function ActivityPage() {
         <ToSchedule items={toSchedule} />
       ) : null}
       {/* What the team suggests: ideas to turn into the agents' way of working. */}
-      {asIs && deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
+      {deciding && ideas.length > 0 && !list.isLoading ? <TeamIdeas open={ideas} /> : null}
       {/* The history a tap away, under what waits (the chips keep the mock's four). */}
       {asIs && !inHistory && !lab && !list.isLoading && !failed ? (
         <SeeAllRow label={t("mobile.vidro.places.seeHistory")} onPress={() => setView("history")} />
@@ -630,15 +641,12 @@ const IDEAS_SHOWN = 3;
  * "Ideias do time": what the agents propose to change in how they work (their proposals) that this person decides,
  * each a glass row with Aceitar; the row opens the full list, where the rest and Recusar are.
  */
-function TeamIdeas() {
+function TeamIdeas({ open }: { open: Proposal[] }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const proposals = useProposals(orgId);
   const decide = useDecideProposals(orgId);
   const toast = useToast();
-  const open = (proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide);
-  if (open.length === 0) return null;
   return (
     <View>
       <SectionHeader
