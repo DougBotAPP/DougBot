@@ -175,12 +175,18 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
   const decide = useDecideProposal(org.id);
   const toast = useToast();
   const proposer = proposerOf(p);
-  const accept = () =>
+  const decideProposal = (decision: "accept" | "refuse") =>
     decide.mutate(
-      { id: p.id, decision: "accept" },
+      { id: p.id, decision },
       {
         onSuccess: () =>
-          toast.show(p.routine ? t("decisionsPage.ideas.routineMade") : t("decisionsPage.ideas.accepted")),
+          toast.show(
+            decision === "refuse"
+              ? t("decisionsPage.ideas.refused")
+              : p.routine
+                ? t("decisionsPage.ideas.routineMade")
+                : t("decisionsPage.ideas.accepted"),
+          ),
         onError: (error) =>
           toast.show(
             error instanceof ApiError && error.status === 409
@@ -207,10 +213,21 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
           <small className="dc-row__meta">{meta}</small>
         </span>
       </Link>
-      {/* An idea that is a routine says what pressing it does, as the mock ("Criar rotina"): it makes the routine. */}
-      <Button size="sm" className="dc-row__act" loading={decide.isPending} onClick={accept}>
-        {p.routine ? t("decisionsPage.ideas.makeRoutine") : t("decisionsPage.ideas.accept")}
-      </Button>
+      <span className="dc-row__acts">
+        {/* An idea that is a routine says what pressing it does, as the mock ("Criar rotina"): it makes the routine. */}
+        <Button size="sm" className="dc-row__act" loading={decide.isPending} onClick={() => decideProposal("accept")}>
+          {p.routine ? t("decisionsPage.ideas.makeRoutine") : t("decisionsPage.ideas.accept")}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="dc-row__act"
+          disabled={decide.isPending}
+          onClick={() => decideProposal("refuse")}
+        >
+          {t("decisionsPage.ideas.refuse")}
+        </Button>
+      </span>
     </li>
   );
 }

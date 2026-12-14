@@ -6,6 +6,7 @@ import { approvalAction, approvalRisk } from "@dougbot/client/lib/approval-kind"
 import { CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalCode, approvalReadsOnly, approvalValues } from "@dougbot/client/lib/approval-words";
 import { fromServer, itemName } from "@dougbot/client/lib/connected";
+import { formatChangeRequestReason } from "@dougbot/client/lib/decisions";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
@@ -442,7 +443,7 @@ export function approveAllPartial(t: TFunction, items: Approval[], who: string |
 
 const SUGGESTIONS = ["later", "review", "tests", "smaller"] as const;
 
-/** Refuse with a reason the agent reads (and keeps as a lesson). */
+/** Refuse with a reason the agent reads (and keeps as a lesson), or request changes with required notes. */
 export function RefuseBox({
   approval,
   agent,
@@ -450,6 +451,7 @@ export function RefuseBox({
   onDraft,
   onClearDraft,
   onCancel,
+  mode = "refuse",
 }: {
   approval: Approval;
   agent?: Agent;
@@ -457,6 +459,7 @@ export function RefuseBox({
   onDraft?: (value: string) => void;
   onClearDraft?: () => void;
   onCancel: () => void;
+  mode?: "refuse" | "changes";
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -473,29 +476,40 @@ export function RefuseBox({
   const ref = useRef<HTMLTextAreaElement>(null);
   const limit = useTextLimit(APPROVAL_REASON_MAX);
   const tooLong = overLimit(reason, limit);
+  const askingChanges = mode === "changes";
+  const emptyChanges = askingChanges && !reason.trim();
   useEffect(() => ref.current?.focus(), []);
-  const send = () =>
-    !tooLong &&
+  const send = () => {
+    if (tooLong || emptyChanges) return;
+    const text = askingChanges
+      ? formatChangeRequestReason(t("decisionsPage.requestChanges.prefix"), reason)
+      : reason.trim() || undefined;
     decide.mutate(
-      { id: approval.id, decision: "refuse", reason: reason.trim() || undefined },
+      { id: approval.id, decision: "refuse", reason: text },
       {
         onSuccess: () => {
           setLocalReason("");
           onClearDraft?.();
-          toast.show(t("approvals.refused", { name: g.name }), "info");
+          toast.show(
+            askingChanges ? t("decisionsPage.requestChanges.sent") : t("approvals.refused", { name: g.name }),
+            "info",
+          );
         },
       },
     );
+  };
   return (
     <div className="ap-refuse" data-esc-own="">
       <Locked when={decide.isPending}>
-        <label htmlFor={id}>{t("approvals.refuseLabel")}</label>
+        <label htmlFor={id}>
+          {askingChanges ? t("decisionsPage.requestChanges.title") : t("approvals.refuseLabel")}
+        </label>
         <textarea
           id={id}
           ref={ref}
           rows={2}
           value={reason}
-          placeholder={t("approvals.refusePlaceholder")}
+          placeholder={askingChanges ? t("decisionsPage.requestChanges.placeholder") : t("approvals.refusePlaceholder")}
           aria-invalid={tooLong || undefined}
           aria-describedby={limitShown(reason, limit) ? `${id}-limit` : undefined}
           onChange={(e) => setReason(e.target.value)}
@@ -508,13 +522,15 @@ export function RefuseBox({
           }}
         />
         <LimitLine id={`${id}-limit`} value={reason} limit={limit} />
-        <div className="ap-refuse__suggest">
-          {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => setReason(t(`approvals.suggest.${s}`))}>
-              {t(`approvals.suggest.${s}`)}
-            </button>
-          ))}
-        </div>
+        {!askingChanges && (
+          <div className="ap-refuse__suggest">
+            {SUGGESTIONS.map((s) => (
+              <button key={s} type="button" onClick={() => setReason(t(`approvals.suggest.${s}`))}>
+                {t(`approvals.suggest.${s}`)}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="ap-refuse__row">
           <span className="ap-refuse__learn">{t("approvals.refuseLearn", { context: g.context, name: g.name })}</span>
           <span className="ap-refuse__acts">
@@ -522,14 +538,14 @@ export function RefuseBox({
               {t("approvals.back")}
             </Button>
             <Button
-              variant="danger"
+              variant={askingChanges ? "primary" : "danger"}
               size="sm"
               kbd={[modKey(), "↵"]}
-              disabled={tooLong}
+              disabled={tooLong || emptyChanges}
               loading={decide.isPending}
               onClick={send}
             >
-              {t("approvals.refuseConfirm")}
+              {askingChanges ? t("decisionsPage.requestChanges.submit") : t("approvals.refuseConfirm")}
             </Button>
           </span>
         </div>

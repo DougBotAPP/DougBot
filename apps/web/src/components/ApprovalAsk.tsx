@@ -36,8 +36,9 @@ import { changesWhenAsks } from "@dougbot/client/lib/approvals-level";
 import { daysBetween, formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, cx, DougApprove, type IconName } from "@dougbot/ui";
+import { Button, cx, DougApprove, Icon, type IconName } from "@dougbot/ui";
 import { importantApproval } from "@dougbot/ui/motion/micro";
+import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -175,7 +176,8 @@ function OneApprovalAsk({
   // (docs/adr/doug-0060-animations.md, addendum 2026-11-30). A card already decided shows nobody.
   const [doug] = useState(pending);
   const dougDecided = pending ? "waiting" : approval.status === "approved" ? "approved" : "other";
-  const [refusing, setRefusing] = useState(false);
+  const [mode, setMode] = useState<"idle" | "refuse" | "changes">("idle");
+  const refusing = mode !== "idle";
   const origin = approvalOriginShort(approval);
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const owner = members.get(approval.ownerUserId ?? agent?.ownerUserId ?? "");
@@ -241,14 +243,66 @@ function OneApprovalAsk({
           </>
         )
       }
-      body={<AheadLine approval={approval} className="ap-ask__ahead" />}
+      body={
+        <>
+          <AheadLine approval={approval} className="ap-ask__ahead" />
+          {who && (approval.issue || approval.channelId) && (
+            <div className="rq-links">
+              {approval.issue && (
+                <Link
+                  className="rq-link ac-iconline"
+                  to="/org/$orgId/issues/$number"
+                  params={{ orgId: org.id, number: String(approval.issue.number) }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Icon name="issues" size={14} />
+                  <span>
+                    #{approval.issue.number} {approval.issue.title}
+                  </span>
+                </Link>
+              )}
+              {approval.threadId ? (
+                <Link
+                  className="rq-link ac-iconline"
+                  to="/org/$orgId/threads/$threadId"
+                  params={{ orgId: org.id, threadId: approval.threadId }}
+                  search={approval.messageId ? { m: approval.messageId } : {}}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Icon name="thread" size={14} />
+                  <span>{t("decisionsPage.act.openConversation")}</span>
+                </Link>
+              ) : (
+                <Link
+                  className="rq-link ac-iconline"
+                  to="/org/$orgId/c/$channelId"
+                  params={{ orgId: org.id, channelId: approval.channelId }}
+                  search={approval.messageId ? { m: approval.messageId } : {}}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Icon name="channel" size={14} />
+                  <span>{t("decisionsPage.act.openConversation")}</span>
+                </Link>
+              )}
+            </div>
+          )}
+        </>
+      }
       actions={
         !pending || !approval.canDecide ? undefined : refusing ? (
-          <RefuseBox approval={approval} agent={agent} onCancel={() => setRefusing(false)} />
+          <RefuseBox
+            approval={approval}
+            agent={agent}
+            mode={mode === "changes" ? "changes" : "refuse"}
+            onCancel={() => setMode("idle")}
+          />
         ) : (
           <>
             <ApproveButton approval={approval} />
-            <Button size="sm" onClick={() => setRefusing(true)}>
+            <Button size="sm" onClick={() => setMode("changes")}>
+              {t("decisionsPage.act.requestChanges")}
+            </Button>
+            <Button size="sm" onClick={() => setMode("refuse")}>
               {t("approval.refuse")}
             </Button>
             <ApproveAlways approval={approval} agent={agent} />

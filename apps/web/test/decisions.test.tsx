@@ -323,6 +323,49 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
       media.mockRestore();
     }
   });
+
+  test("shows required action, related task and conversation links, Request Changes, signature open, and idea reject", async () => {
+    const s = state([
+      ...inbox(),
+      notification({
+        id: "n-sign",
+        kind: "agent_question",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { channelId: ENG_ID, messageId: "m-sign" },
+        latest: { title: "Contrato anual", text: "Assine o contrato" },
+        createdAt: ago(2),
+      }),
+    ]);
+    for (const a of s.approvals) {
+      if (a.id === "ap-merge") a.issue = { id: "iss-7", number: 7, title: "Release 1.2" };
+    }
+    const { router } = await go(s);
+    const apRow = document.querySelector<HTMLElement>('[data-n="n-ap"]') as HTMLElement;
+    expect(apRow.querySelector(".dc-row__need")?.textContent).toBe("Precisa aprovar");
+    await click(apRow.querySelector(".dc-row__main") as HTMLButtonElement);
+    const card = apRow.querySelector(".dc-item__card") as HTMLElement;
+    expect(within(card).getByRole("link", { name: /#7 Release 1\.2/ })).toBeTruthy();
+    expect(within(card).getByRole("link", { name: /Abrir conversa/ })).toBeTruthy();
+    await click(within(card).getByRole("button", { name: "Pedir alterações" }));
+    const textarea = within(card).getByRole("textbox");
+    await act(async () => fireEvent.change(textarea, { target: { value: "Troque a imagem de capa" } }));
+    await click(within(card).getByRole("button", { name: /Enviar ajustes/ }));
+    expect(
+      s.calls.some(
+        (c) =>
+          c.method === "approvals.refuse" &&
+          c.args[1] === "ap-merge" &&
+          String(c.args[2] ?? "").includes("Troque a imagem de capa"),
+      ),
+    ).toBe(true);
+
+    // Signature request (agent_question without questionId) shows "Assinar" and opens conversation.
+    const signRow = document.querySelector<HTMLElement>('[data-n="n-sign"]') as HTMLElement;
+    const signBtn = within(signRow).getByRole("button", { name: "Assinar" });
+    await click(signBtn);
+    expect(router.state.location.pathname).toContain(`/c/${ENG_ID}`);
+  });
 });
 
 describe("an idea's headline", () => {

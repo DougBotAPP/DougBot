@@ -60,6 +60,7 @@ const {
   machines,
   approvals,
   notifications,
+  agentRuns,
 } = schema;
 
 type ApprovalRow = typeof schema.approvals.$inferSelect;
@@ -541,9 +542,9 @@ const approvalGroupKey = (approval: Pick<ApprovalRow, "id" | "messageId">) =>
   approval.messageId ? `approval-card:${approval.messageId}` : `approval:${approval.id}`;
 
 export async function notifyApproval(deps: NotificationDeps, approval: ApprovalRow, deciders: string[]) {
-  const [[channel], cardThreads, [first]] = await Promise.all([
+  const [[channel], cardThreads, [first], [linkedIssue]] = await Promise.all([
     deps.db
-      .select({ kind: channels.kind, name: channels.name })
+      .select({ kind: channels.kind, name: channels.name, visibility: channels.visibility })
       .from(channels)
       .where(eq(channels.id, approval.channelId)),
     approvalCardThreads(deps.db, [approval]),
@@ -561,7 +562,19 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
           .orderBy(asc(approvals.createdAt))
           .limit(1)
       : Promise.resolve([]),
+    approval.runId
+      ? deps.db
+          .select({ id: issues.id, number: issues.number, restricted: issues.restricted })
+          .from(agentRuns)
+          .innerJoin(issues, and(eq(issues.orgId, approval.orgId), eq(issues.id, agentRuns.issueId)))
+          .where(and(eq(agentRuns.orgId, approval.orgId), eq(agentRuns.id, approval.runId)))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
+  const issue =
+    linkedIssue && !linkedIssue.restricted && channel?.kind !== "dm" && channel?.visibility !== "private"
+      ? linkedIssue
+      : null;
   // Where its card is (the main timeline has no thread).
   const threadId = cardThreads.get(approval.id) ?? null;
   if (threadId) await followThread(deps.db, approval.orgId, approval.channelId, threadId, deciders).catch(() => {});
@@ -576,9 +589,11 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
       // The card's oldest waiting request: the notification opens the card, which lists the rest.
       approvalId: first?.id ?? approval.id,
       channelId: approval.channelId,
+      ...(channel?.kind === "dm" ? { dmId: approval.channelId } : {}),
       ...(threadId ? { threadId } : {}),
       ...(approval.messageId ? { messageId: approval.messageId } : {}),
       ...(approval.missionId ? { missionId: approval.missionId } : {}),
+      ...(issue ? { issueId: issue.id, issueNumber: issue.number } : {}),
       ...(channel?.kind === "channel" ? { label: channel.name } : {}),
     },
     latest: approvalLatest(approval),
@@ -587,6 +602,7 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
 
 const approvalLatest = (approval: ApprovalRow) => ({
   title: notificationSnippet(approvalActionTitle(approval), 200),
+  detail: notificationSnippet(approval.detail, 200),
   text: notificationSnippet(approval.why, 200),
   origin: approvalOriginOf(approval.origin) ?? undefined,
   expiresAt: approval.expiresAt.toISOString(),

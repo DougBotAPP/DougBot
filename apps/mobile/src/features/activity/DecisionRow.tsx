@@ -22,6 +22,8 @@ export interface DecisionRowProps {
   title: string;
   /** Who · where · when, on one short quiet line. */
   sub?: string;
+  /** What action is required ("Precisa aprovar", "Precisa responder"). */
+  badge?: string;
   /** The decision at the row's end (a kit Button, `size="sm"`). */
   action?: ReactNode;
   onPress?: () => void;
@@ -42,6 +44,7 @@ export const DecisionRow = memo(function DecisionRow({
   thumb,
   title,
   sub,
+  badge,
   action,
   onPress,
   accessibilityLabel,
@@ -52,33 +55,44 @@ export const DecisionRow = memo(function DecisionRow({
   const ink = glassInk(scheme);
   return (
     <GlassCard radius={22}>
-      <Pressable
-        onPress={onPress}
-        disabled={!onPress}
-        accessibilityRole={onPress ? "button" : undefined}
-        accessibilityLabel={accessibilityLabel ?? title}
-        style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
-      >
-        {leading ??
-          (icon || thumb ? (
-            <GlassCard kind="clear" radius={16} style={styles.tile}>
-              {icon ? <Icon name={icon} size={22} color={ink.ink} /> : null}
-              {thumb ? <Thumb path={thumb} /> : null}
-            </GlassCard>
-          ) : null)}
-        <View style={styles.words}>
-          <RNText numberOfLines={2} style={[styles.title, { color: ink.ink }]}>
-            {title}
-          </RNText>
-          {sub ? (
-            // Who and what it is about ("Rosa · Café Aurora · amanhã 10h"), two lines at most as the title.
-            <RNText numberOfLines={2} style={[styles.sub, { color: ink.ink2 }]}>
-              {sub}
+      <View style={styles.row}>
+        <Pressable
+          onPress={onPress}
+          disabled={!onPress}
+          accessibilityRole={onPress ? "button" : undefined}
+          accessibilityLabel={accessibilityLabel ?? title}
+          style={({ pressed }) => [styles.main, pressed ? styles.pressed : null]}
+        >
+          {leading ??
+            (icon || thumb ? (
+              <GlassCard kind="clear" radius={16} style={styles.tile}>
+                {icon ? <Icon name={icon} size={22} color={ink.ink} /> : null}
+                {thumb ? <Thumb path={thumb} /> : null}
+              </GlassCard>
+            ) : null)}
+          <View style={styles.words}>
+            <RNText numberOfLines={3} style={[styles.title, { color: ink.ink }]}>
+              {title}
             </RNText>
-          ) : null}
-        </View>
+            {sub ? (
+              <RNText numberOfLines={3} style={[styles.sub, { color: ink.ink2 }]}>
+                {sub}
+              </RNText>
+            ) : null}
+            {badge ? (
+              <View style={[styles.badgeRow]}>
+                <View style={[styles.badge, { borderColor: ink.hair }]}>
+                  <RNText numberOfLines={1} style={[styles.badgeText, { color: ink.ink }]}>
+                    {badge}
+                  </RNText>
+                </View>
+                {onPress ? <Icon name="right" size={14} color={ink.ink3} /> : null}
+              </View>
+            ) : null}
+          </View>
+        </Pressable>
         {action ? <View style={styles.action}>{action}</View> : null}
-      </Pressable>
+      </View>
       {children || footNote ? (
         <View style={styles.below}>
           {children}
@@ -112,13 +126,23 @@ export const Thumb = memo(function Thumb({ path }: { path: string }) {
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12 },
+  main: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
   pressed: { opacity: 0.85 },
   tile: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
   thumb: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, borderRadius: 14 },
   words: { flex: 1, minWidth: 0 },
   title: { fontFamily: DB_FONTES.texto500, fontSize: 15, lineHeight: 20 },
-  sub: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17, marginTop: 1 },
+  sub: { fontFamily: DB_FONTES.texto400, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
+  badgeRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  badge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  badgeText: { fontFamily: DB_FONTES.texto500, fontSize: 11.5, lineHeight: 15 },
   action: { flexShrink: 0 },
   below: { paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
 });
