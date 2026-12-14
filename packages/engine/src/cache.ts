@@ -303,6 +303,23 @@ export function markOrgResource(orgId: string, resource: string): void {
 const channelLatestOrg = new Map<string, string>();
 const MAX_CHANNEL_LATEST_ORG = 10_000;
 
+const startedRunMessages = new Set<string>();
+const MAX_STARTED_RUN_MESSAGES = 8_192;
+
+/** Notes that `messageId`'s runs were already started atomically by `insertMessageWithRuns`, avoiding redundant outbox work. */
+export function markRunsStarted(messageId: string): void {
+  if (!enabled) return;
+  if (startedRunMessages.size >= MAX_STARTED_RUN_MESSAGES && !startedRunMessages.has(messageId)) {
+    startedRunMessages.clear();
+  }
+  startedRunMessages.add(messageId);
+}
+
+/** Returns whether this process already started runs atomically for `messageId`, consuming the one-shot marker. */
+export function consumeRunsStarted(messageId: string): boolean {
+  return startedRunMessages.delete(messageId);
+}
+
 /** Records `orgId` for a channel cached in `caches.channelLatest` so channel-only events can evict it in O(1). */
 export function rememberChannelLatestOrg(orgId: string, channelId: string): void {
   if (channelLatestOrg.size >= MAX_CHANNEL_LATEST_ORG && !channelLatestOrg.has(channelId)) channelLatestOrg.clear();
@@ -341,6 +358,7 @@ export function invalidateOrg(orgId: string) {
 
 export function clearCaches() {
   channelLatestOrg.clear();
+  startedRunMessages.clear();
   for (const c of Object.values(caches)) c.clear();
 }
 

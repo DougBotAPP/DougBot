@@ -27,7 +27,14 @@ import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
 import { audienceSql, notifyBlocked } from "./audience";
 import { assertNoBlockInDm } from "./block-checks";
-import { caches, cachesEnabled, invalidateChannelLatest, markOrgResource, rememberChannelLatestOrg } from "./cache";
+import {
+  caches,
+  cachesEnabled,
+  invalidateChannelLatest,
+  markOrgResource,
+  markRunsStarted,
+  rememberChannelLatestOrg,
+} from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -1360,9 +1367,7 @@ export async function insertMessageWithRuns(
           jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m
           where not ${mediaOnly}::boolean
         union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted',
-          case when ${startRuns}::boolean then jsonb_build_object('messageId', m.id, 'runsStarted', true)
-            else jsonb_build_object('messageId', m.id) end,
+        select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
           'message.posted:' || m.id, 8 from m
           -- An agent's message without a mention goes to the router too: another agent may chime in (ADR 0034).
           -- A GIF or a sticker alone goes to nobody, an agent's silent one after its reply included (ADR 0091).
@@ -1738,6 +1743,7 @@ export async function postPersonMessage(
     { startRuns: true, kind: channel.kind },
   );
   if (duplicate) return resendView(deps, orgId, message);
+  markRunsStarted(message.id);
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
   if (cachesEnabled() && !message.threadId) {
     const isPlainTopLevel =

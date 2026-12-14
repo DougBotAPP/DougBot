@@ -23,6 +23,7 @@ import { PLAN_LENT_JOB } from "./brain-settings";
 import { type BrakeReport, brakeWakes, callableAgents, LATER_JOB, notCallableWhy } from "./brakes";
 import { HANDOFF_REMIND_JOB, remindBrowserHandoff } from "./browser/handoff";
 import { typingLogFor } from "./burst";
+import { consumeRunsStarted } from "./cache";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
 import { CLI_REVIEW_JOB, reviewCliSession } from "./cli-session/review";
 import { crowdedAgents, publishQueueChanged } from "./computer-queue";
@@ -716,7 +717,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     "message.posted": async (job) => {
       const input = { orgId: orgOf(job), messageId: String(job.payload.messageId) };
-      const runsStarted = job.payload.runsStarted === true;
+      const runsStarted = consumeRunsStarted(input.messageId);
       const message = await getMessage(deps.db, input.orgId, input.messageId);
       if (!message) return;
       const handlePosted = async () => {
