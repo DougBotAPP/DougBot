@@ -202,8 +202,18 @@ function nearNames(name: string, names: Iterable<string>) {
 }
 
 /**
+ * Whether two names say the same tool of two accounts: they differ only by the number an app's second account takes
+ * in its prefix (`instagram_3_get_posts`, `instagram_get_posts`).
+ */
+function otherAccount(a: string, b: string) {
+  const bare = (name: string) => name.replace(/_\d+(?=_)/, "");
+  return a !== b && bare(a) === bare(b);
+}
+
+/**
  * Nothing runs by that name: what the agent can call instead. `within`: the directory whose `use_tool` named it.
- * A close name is given exactly (and the directory that runs it, when it isn't listed); else where to search.
+ * A close name is given exactly (and the directory that runs it, when it isn't listed); else where to search. The same
+ * tool of another account is never given as the name meant: it would read, or post, as somebody else.
  */
 function unknownTool(
   name: string,
@@ -212,7 +222,11 @@ function unknownTool(
   within: DirectoryRole | null,
 ) {
   const head = within ? `No ${within.label} tool named "${name}".` : `Unknown tool ${name}`;
-  const near = nearNames(name, [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)]);
+  const names = [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)];
+  const near = nearNames(
+    name,
+    names.filter((n) => !otherAccount(n, name)),
+  );
   const via = (exact: string) => {
     if (shown.some((t) => t.name === exact)) return "";
     const runs = shown.find((t) => roles.get(t)?.kind === "use" && roles.get(t)?.tools.some((r) => r.name === exact));
@@ -221,6 +235,10 @@ function unknownTool(
   const end = within ? "" : ".";
   if (near.length === 1) return `${head}${end} The exact name is ${near[0]}${via(near[0] as string)}.`;
   if (near.length > 1) return `${head}${end} Exact names close to it: ${near.join(", ")}.`;
+  const others = names.filter((n) => otherAccount(n, name)).sort();
+  if (others.length > 0) {
+    return `${head}${end} ${others.join(", ")} ${others.length === 1 ? "is the same tool of another account" : "are the same tool of other accounts"}: never use it in this one's place unless that account is the one asked for.`;
+  }
   return within
     ? `${head} Find the exact name with ${within.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND}.`
     : head;

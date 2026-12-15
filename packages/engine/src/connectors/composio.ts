@@ -363,6 +363,37 @@ export async function reconcileComposioConnectors(db: Database, client: Composio
 }
 
 /**
+ * Worker tick: the accounts connections use that Composio says ended. Its webhook tells us once (`markComposioAccountBroken`);
+ * when that is lost, or no webhook is set up, the app would look connected until somebody's work failed on it. Each
+ * account is read once, whoever shares it.
+ */
+export async function findEndedComposioAccounts(db: Database, client: ComposioClient) {
+  const failed: { orgId: string; connectionId: string; error: string }[] = [];
+  const rows = await db
+    .select()
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.status, "active"),
+        isNotNull(connectorConnections.composioAccountId),
+        isNull(connectorConnections.revokedAt),
+      ),
+    );
+  const accounts = new Map(rows.map((row) => [row.composioAccountId ?? "", row]));
+  let ended = 0;
+  for (const [accountId, row] of accounts) {
+    try {
+      const userId = composioUserId(row.composioUserOrgId ?? row.orgId, row.ownerUserId);
+      const remote = await client.getConnectedAccount(accountId, userId, { readAddress: false });
+      if (remote.status === "expired") ended += await markComposioAccountBroken(db, accountId, "composio_expired");
+    } catch (error) {
+      failed.push({ orgId: row.orgId, connectionId: row.id, error: String(error) });
+    }
+  }
+  return { checked: accounts.size, ended, failed };
+}
+
+/**
  * What a failed Composio call tells the agent (ADR 0107 §8): the account stopped working (the connection is marked,
  * someone reconnects it), the month's calls are used, this server's key was refused, Composio is busy, or the
  * action's own error, which is the service's untrusted text. Anything else is thrown.
