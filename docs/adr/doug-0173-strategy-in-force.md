@@ -34,7 +34,10 @@ the memory exists to spare them.
 6. **"Which one holds?" is answered with a card too.** `show_strategy` puts the subject's timeline on the reply
    (`meta.strategies`): the one in force with its details, then the ones before with their days and why each left.
    `GET …/strategies` (`routes/app/memory.ts`) lets a card read later show what holds now and not what held then.
-7. **No new page.** The change and the history live in the conversation. A strategy is also a memory in the Memory
+7. **A greeting doesn't pay for it.** The two tools are a group on demand (`STRATEGY_TOOLS`), named in every run in one
+   line and loaded when the message is about a strategy or a budget (`aboutStrategy`), by the tool-groups judge, or
+   because the run before used them; a CLI session finds them with its tool search.
+8. **No new page.** The change and the history live in the conversation. A strategy is also a memory in the Memory
    screen, where a person may edit its text (`strategyFromContent`).
 
 The rules both apps share are in `packages/client/src/lib/strategy.ts`; the cards are

@@ -168,6 +168,13 @@ export async function recentForJudge(
 }
 
 /**
+ * The message is about a strategy or what one holds (its budget): its tools come without asking the judge, which a
+ * server may not have in time (docs/adr/doug-0173-strategy-in-force.md). A word too many costs a schema, never an act.
+ */
+export const aboutStrategy = (message: string) =>
+  /strat[eé]g|\bverbas?\b|or[cç]amento|budget|戦略|战略|전략/i.test(message);
+
+/**
  * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous
  * run in this conversation called (the thread; in a channel's or DM's main timeline, its previous run there). Only
  * what that one run used, so a group comes along for the next message and drops once a run goes without it: a

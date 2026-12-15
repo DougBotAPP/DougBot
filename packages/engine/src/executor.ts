@@ -542,7 +542,7 @@ import {
   scrubSignIns,
 } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
-import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
+import { aboutStrategy, chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
 import {
   EVERY_TOOL,
   isCore,
@@ -554,6 +554,7 @@ import {
   ON_DEMAND_USE,
   presentTools,
   reachesTeammates,
+  STRATEGY_GROUP,
   toolGroupKey,
   turnMeans,
 } from "./tools/directory";
@@ -2636,7 +2637,11 @@ async function executeRunInner(
             // it (ADR 0196 §6, ADR 0199).
             carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
           ]);
-          const keep = live ? [...kept, LIVE_FILES_GROUP] : kept;
+          const keep = [
+            ...kept,
+            ...(live ? [LIVE_FILES_GROUP] : []),
+            ...(aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
+          ];
           // Small talk asks nothing: the core tools and the groups kept from the run before.
           const choice: ToolGroupChoice = smallTalk
             ? { groups: keep, scores: {}, source: "small_talk", kept: keep }

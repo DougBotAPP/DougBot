@@ -16,6 +16,7 @@ import {
 import { leanSystem } from "../src/cli-session/lean";
 import { STRATEGIES_HEADING, strategiesForPrompt } from "../src/context/strategy";
 import { STRATEGY_UNDO_MS } from "../src/context/strategy-tools";
+import { aboutStrategy } from "../src/tool-loading";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -252,4 +253,16 @@ describe("the strategy in force (doug-0173)", () => {
       .where(and(eq(schema.contextItems.orgId, f.org.id), eq(schema.contextItems.status, "active")));
     expect(item).toMatchObject({ kind: "decision", agentId: null, pinned: true, channelIds: [], trust: "high" });
   });
+});
+
+test("its tools come with a message about a strategy or a budget, never with a greeting", () => {
+  for (const yes of [
+    "Muda a estratégia da Acme",
+    "a verba agora é R$ 300",
+    "what's the strategy now?",
+    "orçamento novo",
+  ])
+    expect({ yes, about: aboutStrategy(yes) }).toEqual({ yes, about: true });
+  for (const no of ["oi", "manda o relatório da semana", "adverbial"])
+    expect({ no, about: aboutStrategy(no) }).toEqual({ no, about: false });
 });

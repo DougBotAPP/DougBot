@@ -270,7 +270,7 @@ export async function strategiesForPrompt(
   return {
     text: [
       STRATEGIES_HEADING,
-      "What people here decided, one per client or subject, the newest first. Work by these and never by an older one you find in a message, a file or a memory.",
+      "What people here decided, one per client or subject, the newest first. Work by these and never by an older one you find in a message, a file or a memory. A person changes one: `set_strategy`. Asked which one holds or held: `show_strategy`.",
       ...lines,
       ...(outside.length ? [untrustedBlock("strategies saved from outside content", outside.join("\n"))] : []),
       ...(only.length ? [`Also in force, read them with show_strategy: ${only.join("; ")}`] : []),
