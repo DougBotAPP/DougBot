@@ -9,10 +9,10 @@ const mail = fakeSmtp();
 afterAll(() => mail.stop());
 const COMPOSE = join(import.meta.dir, "../../../docker-compose.yml");
 
-/** The setup as inside the app image (no Docker to drive), in an empty folder, its answers piped in. */
 async function setup(args: string[], answers: string[], env: Record<string, string> = { LANG: "en_US.UTF-8" }) {
   const dir = mkdtempSync(join(tmpdir(), "agentes-setup-"));
   try {
+    copyFileSync(COMPOSE, join(dir, "docker-compose.yml"));
     const script = `const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(${JSON.stringify(args)}, { image: true });`;
     const child = Bun.spawn([process.execPath, "-e", script], {

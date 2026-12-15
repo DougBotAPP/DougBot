@@ -654,9 +654,9 @@ describe.skipIf(!linux)("what an install says about the box", () => {
     const home = tmp();
     expect(boxLine(home, { [BOX_ENV]: "off" })).toContain("off");
     const bin = stubTools();
-    expect(boxLine(home, { PATH: bin })).toContain("checks it at every start");
+    expect(boxLine(home, { PATH: bin }, () => false)).toContain("checks it at every start");
     // The real system's folders may hold the tools: only the words of a missing one are held when it is.
-    const none = boxLine(home, { PATH: "/nowhere" });
+    const none = boxLine(home, { PATH: "/nowhere" }, () => false);
     expect(none === null || none.includes("checks it at every start") || none.includes("not used until")).toBe(true);
   });
 });
