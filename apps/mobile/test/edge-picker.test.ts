@@ -106,15 +106,41 @@ test("one finger: pull out to open, turn early, push back to close", () => {
   expect(pushedSize(PUSH_CLOSE)).toEqual({ w: 14, h: 40 });
 });
 
-test("the wheel's agents keep one order: the right hand first, hidden ones left out", () => {
-  const agents = [
-    { id: "a", right: false },
-    { id: "doug", right: true },
-    { id: "b", right: false },
-    { id: "c", right: false },
-  ];
-  const order = wheelAgents(agents, new Set(["b"]), (a) => a.right).map((a) => a.id);
-  expect(order).toEqual(["doug", "a", "c"]);
+const team = ["a", "b", "doug", "c", "d", "e"].map((id) => ({ id, right: id === "doug" }));
+const wheel = (
+  currentId: string,
+  by: { recent?: string[]; talked?: string[]; latest?: string[] } = {},
+  hidden: string[] = [],
+) =>
+  wheelAgents(team, new Set(hidden), (a) => a.right, { currentId, recent: [], talked: [], latest: [], ...by }).map(
+    (a) => a.id,
+  );
+/** Who the pill shows `d` agents from its middle (under it, or over it when negative) as it opens. */
+const at = (ids: string[], d: number) => ids.find((_, i) => wheelDistance(i, 0, ids.length) === d);
+
+test("beside the open conversation: the last two written to, then the most talked to, never talked to the furthest", () => {
+  const ids = wheel("c", { recent: ["c", "a", "d", "b", "e"], talked: ["e", "c", "b", "d", "a"] });
+  expect(at(ids, 0)).toBe("c");
+  expect(at(ids, 1)).toBe("a");
+  expect(at(ids, -1)).toBe("d");
+  expect(at(ids, 2)).toBe("e");
+  expect(at(ids, -2)).toBe("b");
+  // Never written to: the furthest, and nobody is lost.
+  expect(at(ids, -3)).toBe("doug");
+  expect([...ids].sort()).toEqual(team.map((a) => a.id).sort());
+});
+
+test("with nothing from the server, the latest conversations lead, then the right hand; hidden agents are left out", () => {
+  const latest = wheel("a", { latest: ["d", "a"] });
+  expect(at(latest, 1)).toBe("d");
+  expect(at(latest, -1)).toBe("doug");
+  expect(at(wheel("a"), 1)).toBe("doug");
+  // A hidden agent takes no place beside the middle: the next one written to does.
+  const hidden = wheel("a", { recent: ["b", "e", "d"], talked: ["b", "d", "e"] }, ["b"]);
+  expect(hidden).not.toContain("b");
+  expect([at(hidden, 1), at(hidden, -1)]).toEqual(["e", "d"]);
+  const none = { currentId: "", recent: ["a"], talked: ["a"], latest: [] };
+  expect(wheelAgents([], new Set(), () => false, none)).toEqual([]);
 });
 
 test("the pill opens and closes at a pace the eye follows, and the pick lands before it is back in the edge", () => {

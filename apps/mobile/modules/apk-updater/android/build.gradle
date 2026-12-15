@@ -1,0 +1,20 @@
+// In-app standalone APK verification, progress download, and installation trigger (docs/adr/doug-0170-android-apk-in-app-update.md).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.dougbot'
+version = '1.0.0'
+
+android {
+  namespace "app.dougbot.apkupdater"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+}

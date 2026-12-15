@@ -37,7 +37,7 @@ test("empty agent composer renders mic beside tactile lime liveVoice waveform", 
   expect(liveAt).toBeGreaterThan(micAt);
   expect(sendAt).toBeGreaterThan(liveAt);
   // With both liveVoice and voice messages unavailable on a callable chat, show the voice-off mic hint.
-  expect(chat).toContain(
+  expect(chat.replace(/\s+/g, " ")).toContain(
     "{...(!controls.liveVoice && controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}",
   );
   expect(composer).toContain("<Icon name={icon} size={20} color={look.ink} />");

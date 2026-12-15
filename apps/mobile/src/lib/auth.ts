@@ -3,7 +3,6 @@ import type { SignInProvider } from "@dougbot/client";
 import { createAuthClient } from "better-auth/react";
 import { getRandomBytes } from "expo-crypto";
 import * as Linking from "expo-linking";
-import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import i18n from "i18next";
 import { Platform } from "react-native";
@@ -11,6 +10,7 @@ import { SCHEME } from "@/config";
 import { placeKey, prefixOf } from "./server";
 import { cookieTo, serverOf } from "./server-choice";
 import { challengeOf, newVerifier } from "./sign-in-proof";
+import { cachedSecureStore } from "./storage";
 
 /**
  * Better Auth for the app (ADR 0035 §3): the session cookie lives in SecureStore (Expo plugin), social
@@ -31,7 +31,7 @@ const createClient = (server: string, storagePrefix: string) =>
       expoClient({
         scheme: SCHEME,
         storagePrefix,
-        storage: SecureStore,
+        storage: cachedSecureStore,
         cookiePrefix: ["__Host-better-auth", "better-auth"],
       }),
     ],

@@ -195,3 +195,15 @@ test("a request with no answer in time fails as unanswered, so the send waits in
   expect(sendWaits(await hung)).toBe(true);
   expect(await answerWithin(Promise.resolve("ok"), 50)).toBe("ok");
 });
+
+test("a message of mine makes who I talk to be read again, once it is sent", async () => {
+  const s = setup();
+  const key = keys.mostTalkedAgents("o1");
+  s.qc.setQueryData(key, { talked: ["a"], recent: ["a"] });
+  s.send("k1");
+  await s.tick();
+  expect(s.qc.getQueryState(key)?.isInvalidated).toBe(false);
+  s.answer.resolve(server("k1"));
+  await s.tick();
+  expect(s.qc.getQueryState(key)?.isInvalidated).toBe(true);
+});

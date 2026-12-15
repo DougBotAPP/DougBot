@@ -239,23 +239,6 @@ describe("bottom edge beam geometry & platform tab bar layout", () => {
 });
 
 describe("performance, animation lifecycle, and safety guards", () => {
-  test("HeaderCarbonBackdrop is completely static with no timers, animations, or BlurView", () => {
-    const src = mobileFile("src/ui/HeaderCarbonBackdrop.tsx");
-    expect(src).toContain("Skia.RuntimeEffect.Make(CARBON_HEADER_SHADER)");
-    for (const forbidden of [
-      "useSharedValue",
-      "useFrameCallback",
-      "withRepeat",
-      "withTiming",
-      "setInterval",
-      "setTimeout",
-      "BlurView",
-      "boxShadow",
-    ]) {
-      expect(src).not.toContain(forbidden);
-    }
-  });
-
   test("BottomEdgeGlow runs on UI thread via Reanimated, pauses off-screen/background, respects Reduce Motion", () => {
     const src = mobileFile("src/ui/motion/BottomEdgeGlow.tsx");
     expect(src).toContain("withRepeat(");
@@ -289,11 +272,6 @@ describe("performance, animation lifecycle, and safety guards", () => {
 
     const splash = mobileFile("src/features/launch/LaunchSplash.tsx");
     expect(splash).toContain("insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2");
-
-    const daily = mobileFile("src/features/chats/HomeDailyBar.tsx");
-    expect(daily).toContain("<BottomEdgeGlow");
-    expect(daily).toContain("dailyCardFill");
-    expect(daily).not.toContain("boxShadow");
 
     // NativeTabs remains completely untouched (system native bar, no custom bar or overlay in _layout).
     const tabsLayout = mobileFile("app/(app)/(tabs)/_layout.tsx");

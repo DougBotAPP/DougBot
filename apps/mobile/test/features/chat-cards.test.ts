@@ -79,7 +79,7 @@ describe("a reply's tools sit last", () => {
   });
 });
 
-describe("agents it talked to: one round pill under the reply it belongs to", () => {
+describe("agents it talked to: one pill under the reply it belongs to", () => {
   test("saved: the pill sits in the reply's body, right under its words, media and voice; the row keeps its grouping", () => {
     const row = source("MessageRow.tsx");
     expect(row).toContain("const grouped = groupedIn;");
@@ -95,7 +95,7 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
       ),
     ).toBe(true);
     const pill = source("ConsultGroup.tsx");
-    expect(pill).toContain("borderRadius: 999,");
+    expect(pill).toContain("borderRadius: 16,");
     expect(pill).toContain("borderWidth: StyleSheet.hairlineWidth,");
     expect(pill).not.toContain("boxShadow");
     expect(pill).toContain("accessibilityLabel={label}");
@@ -120,12 +120,13 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
     ).toBe(true);
   });
 
-  test("the row says no answer: only faces, names, a short word and the time", () => {
+  test("the row says no answer: only faces, names, a short word, the time and what was asked", () => {
     const group = source("ConsultGroup.tsx");
     const pair = group.slice(
       group.indexOf("export function ConsultPairRow("),
-      group.indexOf("export function RelayQuote("),
+      group.indexOf("export function MobileConsultTree("),
     );
+    // The answer's words wait in the tree a tap unfolds (`MobileConsultTree`), never on the row.
     expect(pair).not.toContain("previewOf");
     expect(pair).not.toContain(".answer");
     expect(pair).toContain('<Icon name="swap"');

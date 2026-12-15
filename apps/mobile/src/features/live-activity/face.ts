@@ -36,10 +36,18 @@ export function liveFace(agent: AgenteParaBot, look: FaceLook = "ok", dark = tru
     );
     const svg = Skia.SVG.MakeFromString(svgText);
     const surface = Skia.Surface.Make(FACE_PX, FACE_PX);
-    if (!svg || !surface) return null;
-    surface.getCanvas().drawSvg(svg, FACE_PX, FACE_PX);
-    surface.flush();
-    return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100) || null;
+    let snapshot: ReturnType<NonNullable<typeof surface>["makeImageSnapshot"]> | null = null;
+    try {
+      if (!svg || !surface) return null;
+      surface.getCanvas().drawSvg(svg, FACE_PX, FACE_PX);
+      surface.flush();
+      snapshot = surface.makeImageSnapshot();
+      return snapshot.encodeToBase64(ImageFormat.PNG, 100) || null;
+    } finally {
+      snapshot?.dispose();
+      surface?.dispose();
+      svg?.dispose();
+    }
   } catch {
     return null;
   }

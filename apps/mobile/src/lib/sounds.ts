@@ -103,7 +103,7 @@ export function useSounds() {
     setSoundPlayer(play);
     const timer = setTimeout(() => {
       if (choice !== "off") warm(choice);
-    }, 3000);
+    }, 8000);
     return () => {
       clearTimeout(timer);
       setSoundPlayer(null);

@@ -37,13 +37,15 @@ function picture(key: string, svgText: string, px: number): SkImage | null {
   const id = `${key}@${px}`;
   if (pictures.has(id)) return pictures.get(id) ?? null;
   let image: SkImage | null = null;
+  let svg: ReturnType<typeof Skia.SVG.MakeFromString> = null;
+  let surface: ReturnType<typeof Skia.Surface.Make> = null;
   try {
     // Sized here: any size the drawing already says is dropped first (two of one attribute is no SVG at all).
     const sized = svgText.replace(/^<svg\b[^>]*>/, (tag) =>
       tag.replace(/\s(width|height)="[^"]*"/g, "").replace(/^<svg /, `<svg width="${px}" height="${px}" `),
     );
-    const svg = Skia.SVG.MakeFromString(sized);
-    const surface = Skia.Surface.Make(px, px);
+    svg = Skia.SVG.MakeFromString(sized);
+    surface = Skia.Surface.Make(px, px);
     if (svg && surface) {
       surface.getCanvas().drawSvg(svg, px, px);
       surface.flush();
@@ -51,6 +53,9 @@ function picture(key: string, svgText: string, px: number): SkImage | null {
     }
   } catch {
     image = null;
+  } finally {
+    surface?.dispose();
+    svg?.dispose();
   }
   pictures.set(id, image);
   return image;

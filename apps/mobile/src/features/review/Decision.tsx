@@ -1,6 +1,6 @@
 import { useAddVoiceReviewNote, useDecideVideoReview, type VideoReview, voiceFailure } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
@@ -18,7 +18,7 @@ import { useTapRecorder } from "./recorder";
  */
 
 /** Where things stand when the shown version takes no decision: who decided, and what comes next. */
-export function Decided({ review, version }: { review: VideoReview; version: number }) {
+export function Decided({ review, version, actions }: { review: VideoReview; version: number; actions?: ReactNode }) {
   const w = useReviewWords();
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
@@ -33,8 +33,16 @@ export function Decided({ review, version }: { review: VideoReview; version: num
           : w.status.approved
         : [by ? w.changesBy(by) : w.status.changes, w.waitingNext(review.version + 1)].join(" ");
   return (
-    <View style={[styles.dock, styles.decided, { paddingBottom: insets.bottom + 12, backgroundColor: c.grouped }]}>
+    <View
+      style={[
+        styles.dock,
+        styles.decided,
+        { paddingBottom: insets.bottom + 12, backgroundColor: c.grouped },
+        actions ? [styles.decidedWithActions, { borderTopColor: c.line2 }] : null,
+      ]}
+    >
       <Chip tone={statusTone(review.status)} icon={statusIcon(review.status)} label={line} />
+      {actions ? <View style={styles.decidedActions}>{actions}</View> : null}
     </View>
   );
 }
@@ -187,6 +195,8 @@ const styles = StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
   dockIn: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
   decided: { paddingHorizontal: 16, paddingTop: 12, alignItems: "center" },
+  decidedWithActions: { gap: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  decidedActions: { alignSelf: "stretch" },
   message: { minHeight: 64, maxHeight: 140, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   say: {
     flexDirection: "row",

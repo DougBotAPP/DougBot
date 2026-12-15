@@ -95,7 +95,7 @@ const GRABBER_DARK = "rgba(255,255,255,0.45)";
 export function EdgePicker({
   on = true,
   children,
-  agents,
+  agents: latest,
   currentId,
   onPick,
   onNear,
@@ -121,6 +121,11 @@ export function EdgePicker({
   const { t } = useTranslation();
   const theme = useTheme();
   const reduced = theme.reducedMotion;
+  const [open, setOpen] = useState(false);
+  // The order follows who the person talks to (`wheelAgents`), but never under the finger: an open wheel keeps its own.
+  const kept = useRef(latest);
+  if (!open) kept.current = latest;
+  const agents = kept.current;
   const n = agents.length;
   const start = Math.max(
     0,
@@ -157,7 +162,6 @@ export function EdgePicker({
     composerSV.value = composer;
   }, [top, composer, topSV, composerSV]);
 
-  const [open, setOpen] = useState(false);
   const [height, setHeight] = useState(0);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -169,6 +173,13 @@ export function EdgePicker({
   nearRef.current = onNear;
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
+  // A new order while the wheel is away: it stands on the open conversation's agent again.
+  const order = agents.map((a) => a.id).join();
+  useEffect(() => {
+    if (isOpen.value || !order) return;
+    pos.value = start;
+    shown.current = start;
+  }, [order, start, isOpen, pos]);
 
   useEffect(
     () => () => {
