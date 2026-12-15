@@ -108,7 +108,14 @@ let url = "";
     if (Date.now() - started > 180_000) await fail("the server didn't answer within 3 minutes");
     try {
       const ready = JSON.parse(readFileSync(join(data, "server.json"), "utf8")) as { pid?: number; url?: string };
-      if (ready.pid === server.pid && ready.url && (await fetch(`${ready.url}/api/health`)).ok) url = ready.url;
+      if (ready.pid === server.pid && ready.url) {
+        const health = await fetch(`${ready.url}/api/health`);
+        if (health.ok) {
+          const { secondBrain } = (await health.json()) as { secondBrain?: string };
+          if (secondBrain !== "qmd") await fail(`memory probe: expected qmd, got ${secondBrain ?? "missing"}`);
+          url = ready.url;
+        }
+      }
     } catch {
       // not written yet, or not listening yet
     }

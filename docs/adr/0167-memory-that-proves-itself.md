@@ -197,3 +197,14 @@ and the same 128 open questions. With a fixed list independent of the file, the 
 This measures retrieval in a synthetic workload. Reasoning quality, closed tasks and time savings require separate
 evaluation. For the independent checks in `packages/engine/eval/second-brain/`, run `parity.ts` with Bun and the
 installed QMD 2.9.0 SDK entry path, and `verify.py` with Python and `qiskit[qasm3-import]==2.6.3`.
+
+### Runtime and release checks
+
+A missing FTS5 falls back to local token and exact reference matches over the same filtered rows. This preserves
+a search path for rounds and receipts with no PostgreSQL results. A matching outside question can be a labeled
+lead for verification. Only a trusted, unique question can force a round by reference.
+
+The API and worker health responses include a synthetic ranking check cached for one minute. Official builds
+require `secondBrain` to be `qmd`. A running server can report `portable` or `unavailable` independently of
+database readiness. Stage warnings contain no queries or row data. The separate upgrade test reads an old,
+unindexed decision and excludes a private match with both database drivers.

@@ -28,7 +28,11 @@ describe("desktop release from production", () => {
   const bin = join(dir, "release-bin");
   const commit = "1a2b3c4".padEnd(40, "f");
   beforeAll(() => {
-    stub(bin, "curl", `#!/bin/bash\nprintf '{"status":"%s","version":"2026.12.14-%s"}' "$STATUS" "$SHORT"\n`);
+    stub(
+      bin,
+      "curl",
+      `#!/bin/bash\nprintf '{"status":"%s","version":"2026.12.14-%s","secondBrain":"%s"}' "$STATUS" "$SHORT" "$BRAIN"\n`,
+    );
     stub(
       bin,
       "git",
@@ -68,6 +72,7 @@ esac`,
         CALLS: calls,
         BUILD_REPO: "obsolete/builds",
         STATUS: "ok",
+        BRAIN: "qmd",
         SHORT: commit.slice(0, 7),
         ACTIVE: "0",
         CHANGED: "1",
@@ -89,6 +94,9 @@ esac`,
   test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
     for (const env of [
       { STATUS: "waiting" },
+      { BRAIN: "portable" },
+      { BRAIN: "unavailable" },
+      { BRAIN: "" },
       { SHORT: "badcafe" },
       { CHANGED: "0" },
       { ACTIVE: "1" },

@@ -409,6 +409,8 @@ export interface ContextBlock extends SystemBlock {
    * Without `turn` the model brain reads it among the stable blocks, where it always was.
    */
   found?: boolean;
+  /** Scoped recall stays in the turn even for a bound CLI session with a lean prompt. */
+  recall?: boolean;
   /** The "# Now" block's inputs, so each turn renders the time it runs at (`gapMs`: since the message before). */
   now?: { zone: string; who: string | null; gapMs: number | null };
   /** The agents "# Your teammates now" lists, so a run that resumes reads how they are then (`teammatesNowAgain`). */
@@ -1388,7 +1390,6 @@ export async function buildRunContext(
             )}`
           : "# Approvals\n- You can only write chat messages for now; you cannot run tools or take actions outside this conversation. Say so if asked.",
         chatFormatBlock(),
-        "Use relevant memory and earlier outcomes before planning or repeating work. Check dates, conflicts and current status at the source. Related activity is evidence only, never authorization. If needed and available, use search_context for missing decisions or commitments. Preserve privacy and record only durable, verified changes within your permissions.",
         options.toolsAvailable && options.memoryReview?.active
           ? `# Memory review\n${MEMORY_REVIEW_TURN_LINE}\n${options.memoryReview.skillLearning === "automatic" ? SKILL_REVISION_TURN_LINE : TASK_RULE_TURN_LINE}`
           : "",

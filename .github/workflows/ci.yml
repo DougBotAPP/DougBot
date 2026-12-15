@@ -546,7 +546,7 @@ jobs:
               -d "{\"name\":\"CI\",\"email\":\"$1\",\"password\":\"$PASSWORD\"}" "${@:2}" "$URL/api/auth/sign-up/email"
           }
           healthy
-          jq -e '.status == "ok" and .edition == "selfhost"' health.json
+          jq -e '.status == "ok" and .edition == "selfhost" and .secondBrain == "qmd"' health.json
           test "$(signup owner@ci.invalid -c cookies.txt)" = 200
           curl -fs -b cookies.txt "$URL/api/app/me" | jq -e '.user.email == "owner@ci.invalid"'
           curl -fs -b cookies.txt -H "Origin: $URL" -H 'Content-Type: application/json' -d '{"name":"CI"}' \
@@ -588,11 +588,14 @@ jobs:
           test "$(head -1 runner.mjs)" = '#!/usr/bin/env node'
           curl -fs "$URL/install" | cmp - install.sh
           # New containers on the same volumes, migrations first: the organization must still be there.
+          docker compose exec -T dougbot bun apps/server/test/memory-upgrade.ts seed
           docker compose down
           docker compose run --rm dougbot migrate
           docker compose up -d
           healthy
+          jq -e '.secondBrain == "qmd"' health.json
           curl -fs -b cookies.txt "$URL/api/app/me" | jq -e '.organizations | length == 1'
+          docker compose exec -T dougbot bun apps/server/test/memory-upgrade.ts verify
           docker compose run --rm -T dougbot telemetry > report.json
           jq -e '.report == 1 and .install == "docker" and .host.container and .people.total == 1' report.json
       # The bucket is rclone serving a folder over the S3 API, on the compose network. Its access key

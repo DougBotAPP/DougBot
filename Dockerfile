@@ -11,6 +11,7 @@ COPY . .
 # The commit's export for the source offer is read by its own stage below and never ships as it is.
 RUN rm -rf .source-offer \
  && bun install --frozen-lockfile \
+ && bun -e 'import { probeSecondBrain } from "./packages/engine/src/context/second-brain"; if (probeSecondBrain() !== "qmd") throw Error("QMD probe failed")' \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs

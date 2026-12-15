@@ -533,3 +533,10 @@ the 68 after 05:20 on 2026-12-06 searched, all on their first call, for `hand_of
 the mail tools. `hand_off`, `create_issue` and `update_issue`, listed directly in a CLI session (`DIRECT_TOOLS`), are
 always loaded now. No vain search happened (`toolHunt.vain` 0 in every run): the "hunt" counted before was the key
 `transcript.toolHunt`, which every API run with tool calls writes.
+
+## Addendum 2026-12-15 — Recall in a bound session
+
+Keep the executor's authorized recall block on the first turn of each request, including resumed sessions.
+Use block metadata to select it so text in outside records cannot select additional sections. Keep it out of the
+cached system and binding. A turn continuing the same request already has that evidence. The rules for activity
+and outside apps in ADR 0167 still apply.

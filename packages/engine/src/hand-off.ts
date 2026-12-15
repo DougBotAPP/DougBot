@@ -87,12 +87,12 @@ const REPORT_LIST = {
 
 const REPORT_PROPERTY = {
   type: "object",
-  description: "Shown before `message` (still the full text): short items in their language.",
+  description: "Brief summary before the full message.",
   properties: {
     metrics: {
       type: "array",
       maxItems: REPORT_METRICS,
-      description: "The 2-4 numbers read this run that matter most, shown first as tiles.",
+      description: "Top 2-4 observed numbers.",
       items: {
         type: "object",
         properties: {
@@ -111,7 +111,7 @@ const REPORT_PROPERTY = {
     blocked: {
       type: "string",
       maxLength: REPORT_LINE,
-      description: "What you need and can't reach (an access, a file), in one sentence.",
+      description: "Missing access or file.",
     },
     nothing_new: { type: "boolean", description: "Nothing changed since the last report." },
     headline: {
@@ -129,8 +129,7 @@ const ALERT_KEY = 80;
 const ALERTS_PROPERTY = {
   type: "array",
   maxItems: ALERTS_MAX,
-  description:
-    "Everything that needs a person now (to decide, fix or know before a deadline), the whole list each time: each is an item on their Início they resolve, never a chat message. One left out of the list is resolved; [] once nothing needs them. Never what is fine or what you checked.",
+  description: "All issues needing a person now on Início. Omitted entries resolve. [] clears all.",
   items: {
     type: "object",
     properties: {
@@ -138,23 +137,22 @@ const ALERTS_PROPERTY = {
         type: "string",
         minLength: 1,
         maxLength: ALERT_KEY,
-        description: "Short and stable: the same thing found again keeps its key (e.g. empty-week).",
+        description: "Reuse the same short key.",
       },
       title: {
         type: "string",
         minLength: 1,
         maxLength: 160,
-        description: 'What, in their words, as a person would say it: "A semana está sem posts".',
+        description: "In their words.",
       },
       text: {
         type: "string",
         maxLength: 280,
-        description: "Why it matters and what settles it, in one line.",
+        description: "Impact and resolution.",
       },
       due_at: {
         type: "string",
-        description:
-          "When it must be dealt with (YYYY-MM-DD or ISO 8601). One due further than a day and a half away waits on Início without ringing their phone.",
+        description: "YYYY-MM-DD or ISO 8601. No push until due within 36h.",
       },
     },
     required: ["key", "title"],
@@ -197,8 +195,7 @@ export function routineAlertsOf(input: unknown): { alerts: RoutineAlert[] | unde
   return { alerts: out };
 }
 
-const REPORT_HELP =
-  " A message that reports work also gives `report`. Rules the routine follows (what not to send, what not to treat as done) stay out of it.";
+const REPORT_HELP = " Include `report` for work reported. Omit rules.";
 
 /** `hand_off`'s `report`, cleaned: trimmed, credentials masked, empty parts left out. Null: none worth showing. */
 export function routineReportParts(input: unknown): RoutineReportParts | null {
@@ -307,8 +304,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ARTIFACT_IDS_PROPERTY = {
   type: "array",
   maxItems: ARTIFACT_IDS_MAX,
-  description:
-    "IDs of files fetched or created during this run (e.g. downloaded email attachments, PDFs, exports) to deliver directly on the message in the conversation.",
+  description: "Attach files fetched or created this run by ID.",
   items: { type: "string", minLength: 1, maxLength: 64 },
 } as const;
 
@@ -317,7 +313,7 @@ const PROPOSALS_PROPERTY = {
   maxItems: PROPOSALS_MAX,
   // Each kind's fields named once here, not described one by one: a call missing one is told which (`routineProposals`).
   description:
-    "Cards under `message` the person approves or dismisses; nothing runs before. calendar_event: start_at (ISO 8601), end_at. draft_message: channel, to, body, subject (email), account_id, chat_id. move_kanban_card: card_id, to_list_id, board_id. create_task: description, due_date (YYYY-MM-DD), priority, assignee_id, assignee_type. action: instruction (exact next action across any connected app, Drive, routine or reorganization), action_label (optional short button text).",
+    "Require approval under `message`. calendar_event: start_at (ISO), end_at. draft_message: channel, to, body, subject, account_id, chat_id. move_kanban_card: card_id, to_list_id, board_id. create_task: description, due_date, priority, assignee_id, assignee_type. action: exact instruction, optional action_label.",
   items: {
     type: "object",
     properties: {
@@ -351,8 +347,7 @@ const PROPOSALS_PROPERTY = {
   },
 } as const;
 
-const PROPOSALS_HELP =
-  " A concrete next action ready for the person's 1-click approval (an event, a drafted WhatsApp or email reply, a board card's move, a task, or any connected-app/organization `action`) goes in `proposals`.";
+const PROPOSALS_HELP = " Use `proposals` for approval.";
 
 export function routineProposals(input: unknown): { proposals: RoutineProposal[] } | { error: string } {
   if (input === undefined || input === null) return { proposals: [] };
@@ -1406,7 +1401,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
   const tool: ToolDefinition = {
     name: HAND_OFF_TOOL,
     description:
-      "Hand off what this routine or ronda found, once per run. On a ronda or when instructions ask to speak to the person, send `message` directly in the conversation (with `artifact_ids` for any files/attachments you fetched or created during this run, and `proposals` for 1-click next actions). For silent monitoring routines, put items needing attention in `alerts` (Início). Write `message` directly to the people in their language, never talking about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside hears nothing (tell_agent reaches it). `wake_me` only when what you found needs you to act or decide there: `message` is then a note to you (you are woken with it and tell the people yourself), not posted. Without hand_off nothing changes." +
+      "Once per run. For rondas or requested updates, post `message` in their language. Omit routine mechanics. @mentions wake agents here only (tell_agent elsewhere). Use `wake_me` only to act or decide there yourself. It turns the message into a private wake note. For silent monitoring send `alerts`." +
       REPORT_HELP +
       PROPOSALS_HELP,
     scope: "",

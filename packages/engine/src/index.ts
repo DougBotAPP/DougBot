@@ -232,6 +232,7 @@ export * from "./context/reflect";
 export * from "./context/review-model";
 export * from "./context/rules";
 export * from "./context/scorecard";
+export { probeSecondBrain } from "./context/second-brain";
 export * from "./context/skill-learning";
 export * from "./context/skill-rules";
 export * from "./context/skill-suggestion";

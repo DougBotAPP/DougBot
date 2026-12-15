@@ -9,7 +9,7 @@ import { contextSections } from "./turn-context";
  * A lean context for a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12), measured against the lab: one
  * system text under `SYSTEM_BUDGET` characters, the agent's own instructions and its essential memory always in it,
  * the product's mechanics only as room allows, no skills menu (the CLI lists its own skills), and "# This turn" kept
- * to the time, the place and why it was called (memory found for the trigger is the agent's own `search_context`).
+ * to the time, the place, why it was called and the authorized memory retrieved for this request.
  */
 
 /** Most characters of a CLI session's system text (the lab's whole is ~27k). */

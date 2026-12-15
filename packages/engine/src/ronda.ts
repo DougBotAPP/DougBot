@@ -5,7 +5,7 @@ import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { accessSql, howToSql } from "./context/items";
-import { memoryReferences, memoryTerms, recallRank, referenceOrder } from "./context/second-brain";
+import { memoryReferences, memoryTerms, recallRank, referenceMatch, referenceOrder } from "./context/second-brain";
 import { nextCronTime } from "./cron";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -26,6 +26,7 @@ import {
 } from "./ronda-changes";
 import { reviewChecks } from "./ronda-checks";
 import { maskCredentials } from "./tool-detail";
+import { neutralizeUntrusted } from "./untrusted";
 
 const { agents, routines, routineRuns } = schema;
 
@@ -556,10 +557,12 @@ async function openCommitments(
   evidence: string,
 ) {
   const { contextItems } = schema;
+  const incoming = memoryTerms(evidence).refs;
   const rows = await db
     .select({
       id: contextItems.id,
       kind: contextItems.kind,
+      trust: contextItems.trust,
       title: contextItems.title,
       content: sql<string>`left(${contextItems.content}, 1200)`,
     })
@@ -570,7 +573,11 @@ async function openCommitments(
         eq(contextItems.status, "active"),
         isNull(contextItems.supersededBy),
         eq(contextItems.disputed, false),
-        eq(contextItems.trust, "high"),
+        // Old outside-derived questions can corroborate an incoming case, never force a wake-up.
+        or(
+          eq(contextItems.trust, "high"),
+          incoming.length ? and(eq(contextItems.kind, "open_question"), referenceMatch(incoming)) : undefined,
+        ),
         sql`not ${accessSql()} and not ${howToSql()}`,
         inArray(contextItems.kind, ["open_question", "decision", "note", "fact"]),
         sql`cardinality(${contextItems.channelIds}) = 0`,
@@ -589,17 +596,21 @@ async function openCommitments(
       desc(contextItems.updatedAt),
     )
     .limit(query ? 192 : 12);
-  if (rows.length === 0) return { text: "", matched: false };
+  const eligible = rows.filter(
+    (r) => r.trust === "high" || memoryReferences(`${r.title} ${r.content}`).some((ref) => incoming.includes(ref)),
+  );
+  if (eligible.length === 0) return { text: "", matched: false };
   const ranked = recallRank(
-    rows.map((r) => ({ id: r.id, title: r.title, body: r.content })),
+    eligible.map((r) => ({ id: r.id, title: r.title, body: r.content })),
     query,
   );
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const incoming = memoryTerms(evidence).refs;
-  const open = rows.filter((r) => r.kind === "open_question");
+  const byId = new Map(eligible.map((r) => [r.id, r]));
+  const open = eligible.filter((r) => r.kind === "open_question");
   const links = incoming.flatMap((ref) => {
     const candidates = open.filter((r) => memoryReferences(`${r.title} ${r.content}`).includes(ref));
-    return candidates.length === 1 && candidates[0] && ranked.includes(candidates[0].id) ? candidates : [];
+    return candidates.length === 1 && candidates[0]?.trust === "high" && ranked.includes(candidates[0].id)
+      ? candidates
+      : [];
   });
   // Reserve half the list for open work even when incoming mail matches many notes.
   const relevant = new Set([...links.slice(0, 3).map((r) => r.id), ...ranked]);
@@ -610,7 +621,7 @@ async function openCommitments(
       .flatMap((id) => byId.get(id) ?? [])
       .map(
         (r) =>
-          `- [${r.kind}] ${cutText(maskCredentials([r.title, r.content].filter(Boolean).join(": ")).replace(/\s+/g, " "), 280)}`,
+          `- [${r.kind}${r.trust === "low" ? " · untrusted lead, verify at source" : ""}] ${cutText(neutralizeUntrusted(maskCredentials([r.title, r.content].filter(Boolean).join(": "))).replace(/\s+/g, " "), 280)}`,
       )
       .join("\n"),
     2000,

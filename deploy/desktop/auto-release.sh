@@ -36,6 +36,8 @@ SHORT=$(printf '%s' "$HEALTH" | sed -nE 's/.*"version":"[^"]*-([0-9a-f]{7,40})".
 [ -n "$SHORT" ] || { say "no commit in $SITE_URL/api/health: $HEALTH"; exit 1; }
 printf '%s' "$HEALTH" | grep -q '"status":"ok"' || { say "production isn't healthy: $HEALTH"; exit 0; }
 
+printf '%s' "$HEALTH" | jq -e '.secondBrain == "qmd"' >/dev/null || { say "waiting for production to pass the memory probe"; exit 0; }
+
 git fetch -q --no-tags "https://github.com/$OFFICIAL_REPO.git" "+refs/heads/main:refs/official/main" \
   '+refs/tags/dougbot-desktop-v*:refs/official/tags/dougbot-desktop-v*'
 PROD=$(git rev-parse --verify refs/official/main)

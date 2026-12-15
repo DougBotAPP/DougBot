@@ -6,7 +6,7 @@
  *
  *   bun apps/desktop/scripts/server-smoke.ts <runner binary> <native folder>
  *
- * Run by the Desktop workflow on Windows and Linux.
+ * Run by the Desktop workflow on macOS, Windows and Linux. A missing or degraded memory probe fails the build.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,13 +90,20 @@ while (!url) {
   if (Date.now() - started > ANSWER_MS) fail("it didn't answer within 3 minutes");
   try {
     const ready = JSON.parse(readFileSync(join(data, "server.json"), "utf8")) as { pid?: number; url?: string };
-    if (ready.pid === server.pid && ready.url && (await fetch(`${ready.url}/api/health`)).ok) url = ready.url;
+    if (ready.pid === server.pid && ready.url) {
+      const health = await fetch(`${ready.url}/api/health`);
+      if (health.ok) {
+        const { secondBrain } = (await health.json()) as { secondBrain?: string };
+        if (secondBrain !== "qmd") fail(`memory probe: expected qmd, got ${secondBrain ?? "missing"}`);
+        url = ready.url;
+      }
+    }
   } catch {
     // not written yet, or not listening yet
   }
   if (!url) await Bun.sleep(500);
 }
-console.log(`server smoke: answered at ${url} in ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(`server smoke: QMD verified, answered at ${url} in ${Math.round((Date.now() - started) / 1000)} s`);
 
 server.stdin.end();
 const code = await Promise.race([server.exited, Bun.sleep(STOP_MS).then(() => null)]);

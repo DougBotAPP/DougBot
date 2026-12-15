@@ -21,7 +21,7 @@ export const CHECKS_PROPERTY = {
   maxItems: LIMIT,
   minItems: 1,
   description:
-    "Rondas only. Changes to private follow-ups. For a dependency give key, verify (owner, source, expected result and deadline), at (future ISO time with zone), optionally match (distinctive literal reference in new evidence). To close give the same key and resolved (observed evidence). Omitted keys stay open. Can be used alone silently.",
+    "Rondas only. Private updates by key. Give verify, future ISO at with zone, optional match. Close with resolved evidence. Omitted keys stay open.",
   items: {
     type: "object",
     required: ["key"],

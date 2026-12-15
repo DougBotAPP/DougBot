@@ -137,6 +137,7 @@ type TurnText = {
   system: string;
   thisTurn?: string;
   thisTurnFound?: string;
+  thisTurnRecall?: string;
   session?: BrainSession;
   orgId: string;
   agentId: string;
@@ -174,8 +175,8 @@ export async function cliSessionTurn<T extends TurnText>(
       .set({ delivered })
       .where(and(eq(schema.agentCliSessions.id, binding.id), eq(schema.agentCliSessions.orgId, binding.orgId)));
   await keep(plan.delivered);
-  // "# This turn" keeps the time, the place and why it was called: what a search on the trigger found is left to the
-  // agent's own search_context (its essentials are in its system text).
+  // Keep the scoped recall block from the executor, never the rest of the search tail. Use block
+  // metadata so headings in outside content cannot select additional sections or break an envelope.
   const found = turn.thisTurnFound?.trim() ?? "";
   const now = turn.thisTurn?.trim() ?? "";
   const head = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
@@ -207,10 +208,11 @@ export async function cliSessionTurn<T extends TurnText>(
   const requestedBlock = canLoadSkill
     ? requestedSkillsBlock(resolveRequestedSkills(turn.trigger ?? "", dbSkills, DEFAULT_KNOWLEDGE))
     : "";
-  const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge)]
+  const recall = found && now.endsWith(found) ? turn.thisTurnRecall : undefined;
+  const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge), recall]
     .filter(Boolean)
     .join("\n\n");
-  const { thisTurnFound: _found, ...rest } = turn;
+  const { thisTurnFound: _found, thisTurnRecall: _recall, ...rest } = turn;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,
     sections: Object.fromEntries([...contextSections(plan.system)].map(([h, text]) => [h, text.length])),

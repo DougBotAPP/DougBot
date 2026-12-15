@@ -97,7 +97,7 @@ import { kindFamily, overlap } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
-import { matchingActions, memoryReferences, recallRank, referenceOrder } from "./second-brain";
+import { matchingActions, memoryReferences, recallRank, recallWarning, referenceOrder } from "./second-brain";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
 /**
@@ -1841,7 +1841,12 @@ export async function retrieveForRun(
   );
   const query = input.rondaText?.trim() || input.text;
   const activity =
-    input.activity && !dm ? matchingActions(db, input.orgId, allowed, query).catch(() => "") : Promise.resolve("");
+    input.activity && !dm
+      ? matchingActions(db, input.orgId, allowed, query).catch(() => {
+          recallWarning("activity");
+          return "";
+        })
+      : Promise.resolve("");
   if (!hasMemory) {
     const history = await activity;
     return {
@@ -1958,14 +1963,20 @@ export async function retrieveForRun(
         kinds: ["context_item"],
         limit: 40,
         match: "any",
-      }).catch(() => []),
+      }).catch(() => {
+        recallWarning("search");
+        return [];
+      }),
       db
         .select()
         .from(contextItems)
         .where(and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`))
         .orderBy(...referenceOrder(query), desc(contextItems.updatedAt))
         .limit(96)
-        .catch(() => []),
+        .catch(() => {
+          recallWarning("recent");
+          return [];
+        }),
     ]);
     const ids = hits.map((h) => h.sourceId);
     const indexed = ids.length
@@ -2021,7 +2032,8 @@ export async function retrieveForRun(
       const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
       shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
     }
-    const line = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
+    const labeled = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
+    const line = item.trust === "low" ? untrustedBlock("unverified memory", labeled) : labeled;
     if (used + line.length > budget && !core.has(item.id)) continue;
     seen.add(item.id);
     lines.push(line);

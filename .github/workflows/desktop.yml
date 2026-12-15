@@ -729,7 +729,11 @@ jobs:
               xcrun stapler validate "$X/DougBot.app"
               spctl --assess --type execute --verbose=4 "$X/DougBot.app"
             fi
-            if [ "$arch" = arm64 ]; then
+            if [ "$arch" = x64 ]; then
+              # Exercise the other runner under Rosetta. The arm64 app runs login-check above.
+              RES="$X/DougBot.app/Contents/Resources"
+              bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner" "$RES"
+            else
               bun apps/desktop/scripts/smoke-boot.ts "$X/DougBot.app/Contents/MacOS/DougBot"
             fi
             rm -rf "$X"
@@ -994,6 +998,30 @@ jobs:
           path: out/*
           retention-days: 14
           if-no-files-found: error
+
+  # The x64 login check cannot exercise the ARM64 runtime. Boot the other installer's
+  # own runner and server on Windows on Arm before releasing either installer.
+  windows-arm-server:
+    needs: [version, windows]
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-windows
+          path: dl
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Check the installed ARM64 server and its memory engine
+        shell: bash
+        run: |
+          7z x -y -odl/nsis dl/*_arm64-setup.exe > /dev/null
+          7z x -y -odl/app dl/nsis/\$PLUGINSDIR/app-*.7z > /dev/null
+          bun apps/desktop/scripts/server-smoke.ts dl/app/resources/bin/agentes-runner.exe dl/app/resources
 
   windows-sign:
     needs: [version, windows]
@@ -1358,7 +1386,7 @@ jobs:
 
   # Release notes = the annotated tag's message (`git tag -a desktop-v0.2.0 -m "- Folders…"`).
   publish:
-    needs: [version, macos, windows, windows-sign, windows-bridge, linux]
+    needs: [version, macos, windows, windows-arm-server, windows-sign, windows-bridge, linux]
     # A system left out is skipped, and a skipped need would skip this job too.
     # A job stopped by its time limit reads as cancelled, not failed: without the last condition the release went out
     # without that system's build (0.8.21's Mac). A system left out on purpose is skipped, not cancelled.
