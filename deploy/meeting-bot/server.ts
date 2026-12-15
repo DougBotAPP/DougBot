@@ -20,6 +20,9 @@ const WORKER_ID = process.env.MEETING_WORKER_ID || `meeting-bot-${randomUUID().s
 const BOOT_ID = randomUUID();
 const PROXY_URL = process.env.MEETING_EGRESS_PROXY_URL || "http://meeting-egress:8091";
 const SERVER_ABSENT_LEAVE_MS = 10 * 60_000;
+/** How long the call's screen may be missing or unreadable before the bot takes the call for over. */
+const CALL_GONE_MS = Number(process.env.MEETING_CALL_GONE_MS || 5000);
+const PAGE_LOST_MS = Number(process.env.MEETING_PAGE_LOST_MS || 30_000);
 const MEMORY_RELOAD_MB = Number(process.env.MEETING_MEMORY_RELOAD_MB || 1700);
 const LOGO_Y4M_PATH = process.env.MEETING_LOGO_Y4M || join("/tmp", "dougbot-notes-logo.y4m");
 
@@ -52,6 +55,12 @@ function pruneFinished() {
   }
 }
 
+/** What the bot did, for whoever runs the server: states, reasons and times, never a name, a link or a word said. */
+function logStep(run: ActiveRun, step: string, detail: Record<string, string | number | boolean | undefined> = {}) {
+  const seconds = Math.round((Date.now() - run.startedAtMs) / 1000);
+  console.log(JSON.stringify({ at: new Date().toISOString(), session: run.sessionId, seconds, step, ...detail }));
+}
+
 async function runSession(
   run: ActiveRun,
   req: {
@@ -75,14 +84,38 @@ async function runSession(
     return;
   }
 
+  const fail = (reason: string, durationSeconds: number) => {
+    run.state = "failed";
+    run.buffer.push({ kind: "failed", reason, durationSeconds });
+    logStep(run, "failed", { reason, durationSeconds });
+  };
+
+  const over = (durationSeconds: number) => {
+    run.state = "ended";
+    run.buffer.push({ kind: "ended", durationSeconds });
+    logStep(run, "ended", { durationSeconds });
+  };
+
   const sinkMonitor = await ensurePulseNullSink("dougbot_meeting");
-  const logoPath = req.useLogoCamera !== false ? await ensureDougBotLogoY4m(LOGO_Y4M_PATH) : null;
+  // Checked before anyone is asked to let it in: a bot that hears nothing has no business in the room.
+  if (!sinkMonitor) {
+    fail("media_unreachable", 0);
+    if (active === run) {
+      finishedBuffers.set(run.sessionId, { state: run.state, buffer: run.buffer, finishedAtMs: Date.now() });
+      active = null;
+    }
+    return;
+  }
+  const logoPath = req.useLogoCamera !== false ? await ensureDougBotLogoY4m(LOGO_Y4M_PATH).catch(() => null) : null;
   const displayNum = 90 + Math.floor(Math.random() * 60);
   const debugPort = 19200 + Math.floor(Math.random() * 500);
 
   const setState = (state: string, reason?: string) => {
+    // A knock tried again is still the same "joining": the card has nothing new to say.
+    if (run.state === state && !reason && run.buffer.lastSeq > 0) return;
     run.state = state;
     run.buffer.push({ kind: "state_changed", state, ...(reason ? { reason } : {}) });
+    logStep(run, state, { reason });
   };
 
   try {
@@ -92,69 +125,90 @@ async function runSession(
       proxyPass: req.proxyPass,
       displayNum,
       debugPort,
-      pulseSink: sinkMonitor ? "dougbot_meeting" : undefined,
+      pulseSink: "dougbot_meeting",
       logoY4mPath: logoPath,
     });
 
+    const browser = run.browser;
+    const serverGone = () => Date.now() - run.lastPullMs > SERVER_ABSENT_LEAVE_MS;
+    const joinInput = {
+      meetingUrl: req.meetingUrl,
+      displayName: req.displayName,
+      transparencyNotice: req.transparencyNotice,
+      sessionCode: req.sessionCode,
+      lobbyTimeoutSec: req.lobbyTimeoutSec,
+      useLogoCamera: Boolean(logoPath),
+    };
     const joined = await driver.joinAndWaitLobby(
-      run.browser,
-      {
-        meetingUrl: req.meetingUrl,
-        displayName: req.displayName,
-        transparencyNotice: req.transparencyNotice,
-        sessionCode: req.sessionCode,
-        lobbyTimeoutSec: req.lobbyTimeoutSec,
-        useLogoCamera: Boolean(logoPath),
-      },
+      browser,
+      joinInput,
       (s) => setState(s),
-      () => run.cancelled,
+      () => run.cancelled || serverGone(),
     );
 
     if (!joined.ok) {
-      run.state = "failed";
-      run.buffer.push({ kind: "failed", reason: joined.reason, durationSeconds: 0 });
+      // Told to leave while it waited: nobody turned it down.
+      await driver.leaveCall(browser);
+      if (run.cancelled) over(0);
+      else fail(serverGone() ? "bridge_lost" : joined.reason, 0);
       return;
     }
 
     const joinedAtMs = Date.now();
+    const seconds = () => Math.round((Date.now() - joinedAtMs) / 1000);
+    const tracker = new ParticipantTracker();
+    // Who is here before the notice reads it; whoever comes after it gets one of their own.
+    const first = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
+    if (first) tracker.seed(first.participants, first.totalCount);
     // Transparency Gate (fail-closed): audio capture process does NOT exist before confirmation!
-    const gate = await driver.postAndConfirmNotice(run.browser, req.transparencyNotice, req.sessionCode);
+    const gate = await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode);
     if (!gate.ok) {
-      await driver.leaveCall(run.browser);
-      run.state = "failed";
-      run.buffer.push({ kind: "failed", reason: gate.reason, durationSeconds: 0 });
+      await driver.leaveCall(browser);
+      fail(gate.reason, 0);
+      return;
+    }
+
+    // Told to leave while it said who it was: it goes without having listened.
+    if (run.cancelled) {
+      await driver.leaveCall(browser);
+      over(0);
       return;
     }
 
     let lastNoticeMs = Date.now();
     run.buffer.push({ kind: "transparency_posted", code: req.sessionCode });
     setState("live");
+    // Only now, with the notice in the chat, does anything listen.
+    run.capturer = new SpeakerAudioCapturer(sinkMonitor, {
+      onChunk: (chunk) => {
+        run.buffer.push(
+          {
+            kind: "audio_ready",
+            startMs: chunk.startMs,
+            endMs: chunk.endMs,
+            durationMs: chunk.durationMs,
+            contentType: chunk.contentType,
+            speakers: chunk.speakers,
+            confidence: chunk.confidence,
+          },
+          { bytes: chunk.bytes, contentType: chunk.contentType },
+        );
+      },
+      onDriftGap: (startMs, endMs) => {
+        run.buffer.push({ kind: "gap_marked", reason: "clock_drift", startMs, endMs });
+      },
+    });
+    run.capturer.start();
 
-    // Only start PulseAudio capture AFTER the transparency gate passes
-    if (sinkMonitor) {
-      run.capturer = new SpeakerAudioCapturer(sinkMonitor, {
-        onChunk: (chunk) => {
-          run.buffer.push(
-            {
-              kind: "audio_ready",
-              startMs: chunk.startMs,
-              endMs: chunk.endMs,
-              durationMs: chunk.durationMs,
-              contentType: chunk.contentType,
-              speakers: chunk.speakers,
-              confidence: chunk.confidence,
-            },
-            { bytes: chunk.bytes, contentType: chunk.contentType },
-          );
-        },
-        onDriftGap: (startMs, endMs) => {
-          run.buffer.push({ kind: "gap_marked", reason: "clock_drift", startMs, endMs });
-        },
+    if (first?.participants) {
+      run.buffer.push({
+        kind: "participants_changed",
+        participants: first.participants,
+        totalCount: first.totalCount,
       });
-      run.capturer.start();
     }
-
-    const tracker = new ParticipantTracker();
+    let goneSinceMs: number | null = null;
+    let lostSinceMs: number | null = null;
     let pendingLateJoinAtMs: number | null = null;
     let chatLostSinceMs: number | null = null;
     let aloneSinceMs: number | null = null;
@@ -165,33 +219,50 @@ async function runSession(
     while (!run.cancelled) {
       const now = Date.now();
       if (now >= hardDeadlineMs) {
-        await driver.leaveCall(run.browser);
-        run.state = "failed";
-        run.buffer.push({
-          kind: "failed",
-          reason: "limit",
-          durationSeconds: Math.round((now - joinedAtMs) / 1000),
-        });
+        await driver.leaveCall(browser);
+        fail("limit", seconds());
         return;
       }
-      if (now - run.lastPullMs > SERVER_ABSENT_LEAVE_MS) {
-        await driver.leaveCall(run.browser);
-        run.state = "failed";
-        run.buffer.push({
-          kind: "failed",
-          reason: "bridge_lost",
-          durationSeconds: Math.round((now - joinedAtMs) / 1000),
-        });
+      if (serverGone()) {
+        await driver.leaveCall(browser);
+        fail("bridge_lost", seconds());
         return;
       }
 
-      const snap = await driver.observeRoom(run.browser, req.sessionCode, joinedAtMs);
-      if (!snap.inCall) break;
+      // One reading is not the truth: a page busy or redrawing itself must not end a meeting people are in.
+      const snap = await driver.observeRoom(browser, req.sessionCode, joinedAtMs).catch(() => null);
+      if (!snap) {
+        // What was heard while the chat was in sight is kept; nothing more is, until it is in sight again.
+        if (lostSinceMs === null) await run.capturer?.flushChunk().catch(() => {});
+        lostSinceMs ??= now;
+        run.capturer?.setPaused(true);
+        if (now - lostSinceMs >= PAGE_LOST_MS) {
+          fail("platform_changed", seconds());
+          return;
+        }
+        await Bun.sleep(1000);
+        continue;
+      }
+      if (!snap.inCall) {
+        // Not paused: outside the call there is nothing to hear, and its last words are still in the recorder's hands.
+        goneSinceMs ??= now;
+        if (now - goneSinceMs >= CALL_GONE_MS) {
+          logStep(run, "call_over");
+          break;
+        }
+        await Bun.sleep(500);
+        continue;
+      }
+      if (lostSinceMs !== null || goneSinceMs !== null) {
+        lostSinceMs = null;
+        goneSinceMs = null;
+        if (run.state === "live") run.capturer?.setPaused(false);
+      }
 
       if (snap.chat.stopRequested) {
         run.buffer.push({ kind: "stop_requested" });
         run.capturer?.setPaused(true);
-        await driver.leaveCall(run.browser);
+        await driver.leaveCall(browser);
         break;
       }
 
@@ -201,13 +272,8 @@ async function runSession(
         run.capturer?.setPaused(true);
         if (run.state !== "paused") setState("paused", "chat_lost");
         if (now - chatLostSinceMs >= CHAT_LOST_TIMEOUT_MS) {
-          await driver.leaveCall(run.browser);
-          run.state = "failed";
-          run.buffer.push({
-            kind: "failed",
-            reason: "chat_lost",
-            durationSeconds: Math.round((now - joinedAtMs) / 1000),
-          });
+          await driver.leaveCall(browser);
+          fail("chat_lost", seconds());
           return;
         }
       } else {
@@ -239,7 +305,7 @@ async function runSession(
       const needsFallbackRepost = snap.participants === null && now - lastNoticeMs >= UNREADABLE_LIST_REPOST_MS;
 
       if (needsLateRepost || needsFallbackRepost) {
-        const repost = await driver.postAndConfirmNotice(run.browser, req.transparencyNotice, req.sessionCode);
+        const repost = await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode);
         if (repost.ok) {
           lastNoticeMs = Date.now();
           pendingLateJoinAtMs = null;
@@ -256,13 +322,8 @@ async function runSession(
           if (pausedSinceMs === null) pausedSinceMs = now;
           if (run.state !== "paused") setState("paused", repost.reason);
           if (now - pausedSinceMs >= 120_000) {
-            await driver.leaveCall(run.browser);
-            run.state = "failed";
-            run.buffer.push({
-              kind: "failed",
-              reason: repost.reason,
-              durationSeconds: Math.round((now - joinedAtMs) / 1000),
-            });
+            await driver.leaveCall(browser);
+            fail(repost.reason, seconds());
             return;
           }
         }
@@ -272,7 +333,7 @@ async function runSession(
       if (snap.totalCount > 0 && snap.totalCount <= 1) {
         if (aloneSinceMs === null) aloneSinceMs = now;
         if (now - aloneSinceMs >= req.emptyRoomTimeoutSec * 1000) {
-          await driver.leaveCall(run.browser);
+          await driver.leaveCall(browser);
           break;
         }
       } else {
@@ -280,24 +341,30 @@ async function runSession(
       }
 
       // Memory watchdog: reload tab once if PSS crosses threshold
-      const pss = await run.browser.pssMb();
+      const pss = await browser.pssMb();
       if (pss >= MEMORY_RELOAD_MB && !reloadedOnce) {
         reloadedOnce = true;
         const reloadStart = now - joinedAtMs;
         run.capturer?.setPaused(true);
-        await run.browser.reload();
-        await Bun.sleep(4000);
-        const regate = await driver.postAndConfirmNotice(run.browser, req.transparencyNotice, req.sessionCode);
+        logStep(run, "tab_reload", { pss: Math.round(pss) });
+        // A fresh page is outside the call: the bot goes in and says who it is all over again.
+        await driver.leaveCall(browser);
+        const back = await driver.joinAndWaitLobby(
+          browser,
+          joinInput,
+          () => {},
+          () => run.cancelled,
+        );
+        if (run.cancelled) break;
+        const regate = back.ok
+          ? await driver.postAndConfirmNotice(browser, req.transparencyNotice, req.sessionCode)
+          : back;
         if (!regate.ok) {
-          await driver.leaveCall(run.browser);
-          run.state = "failed";
-          run.buffer.push({
-            kind: "failed",
-            reason: regate.reason,
-            durationSeconds: Math.round((Date.now() - joinedAtMs) / 1000),
-          });
+          await driver.leaveCall(browser);
+          fail(regate.reason, seconds());
           return;
         }
+        lastNoticeMs = Date.now();
         run.buffer.push({
           kind: "gap_marked",
           reason: "tab_reloaded",
@@ -311,16 +378,16 @@ async function runSession(
     }
 
     await run.capturer?.stop();
-    await driver.leaveCall(run.browser);
-    run.state = "ended";
-    run.buffer.push({ kind: "ended", durationSeconds: Math.round((Date.now() - joinedAtMs) / 1000) });
-  } catch {
-    run.state = "failed";
-    run.buffer.push({
-      kind: "failed",
-      reason: "network",
-      durationSeconds: Math.round((Date.now() - run.startedAtMs) / 1000),
+    await driver.leaveCall(browser);
+    over(seconds());
+  } catch (error) {
+    // The message only: a page's own error can carry its address.
+    logStep(run, "error", {
+      error: String(error)
+        .replace(/https?:\/\/\S+/g, "[link]")
+        .slice(0, 200),
     });
+    fail("network", Math.round((Date.now() - run.startedAtMs) / 1000));
   } finally {
     await run.capturer?.stop().catch(() => {});
     await run.browser?.close().catch(() => {});

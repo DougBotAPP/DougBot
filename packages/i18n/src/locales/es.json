@@ -26585,7 +26585,7 @@
     },
     "failure": {
       "captcha": "La plataforma mostró un CAPTCHA, y el bot nunca los esquiva.",
-      "bot_blocked": "La política de la reunión bloqueó bots externos.",
+      "bot_blocked": "La plataforma rechazó el bot por su cuenta, antes de que alguien en la reunión viera la solicitud. Espera unos minutos y envíalo otra vez.",
       "signin_required": "La reunión pide iniciar sesión para entrar.",
       "lobby_timeout": "Se agotó el tiempo en la sala de espera (10 min).",
       "denied": "El anfitrión rechazó la entrada.",
