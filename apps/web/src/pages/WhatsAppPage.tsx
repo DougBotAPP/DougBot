@@ -1511,19 +1511,36 @@ function matchesChatFilter(chat: WhatsAppChat, chatFilter: WhatsAppChatFilter): 
   }
 }
 
-/**
- * WhatsApp: pick a number, see its conversations, read and answer them. `accountId` and `chatId` come from the
- * address, so a number and a conversation can be linked and survive a reload.
- */
-export function WhatsAppPage({
-  accountId,
-  chatId,
-  onPick,
-}: {
+interface WhatsAppPlace {
   accountId?: string;
   chatId?: string;
   onPick: (next: { account?: string; chat?: string }) => void;
-}) {
+}
+
+/**
+ * WhatsApp: pick a number, see its conversations, read and answer them. `accountId` and `chatId` come from the
+ * address, so a number and a conversation can be linked and survive a reload. Connecting a number is kept here, over
+ * whatever the page shows: the first number made turns the empty page into the numbers' one while its QR code is still
+ * to be read, and a dialog drawn inside either would start again, empty, and make a second number.
+ */
+export function WhatsAppPage(place: WhatsAppPlace) {
+  const [connecting, setConnecting] = useState(false);
+  return (
+    <>
+      <WhatsAppNumbers {...place} onConnect={() => setConnecting(true)} />
+      {connecting && (
+        <ConnectDialog
+          onClose={(id) => {
+            setConnecting(false);
+            if (id) place.onPick({ account: id });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace & { onConnect: () => void }) {
   const w = useWords();
   const { org } = useOrg();
   const overview = useWhatsApp(org.id);
@@ -1535,7 +1552,7 @@ export function WhatsAppPage({
   const [filter, setFilter] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [chatFilter, setChatFilter] = useState<WhatsAppChatFilter>("all");
-  const [dialog, setDialog] = useState<"connect" | "settings" | "newChat" | "qr" | "autoReply" | null>(null);
+  const [dialog, setDialog] = useState<"settings" | "newChat" | "qr" | "autoReply" | null>(null);
   const [dossierOpen, setDossierOpen] = useState<boolean>(readDossierPref);
   const [crmOpen, setCrmOpen] = useState(false);
   const [composerText, setComposerText] = useState("");
@@ -1671,7 +1688,7 @@ export function WhatsAppPage({
           title={overview.data.on ? w.empty.noneTitle : w.empty.offTitle}
           actions={
             overview.data.on && manage ? (
-              <Button variant="primary" onClick={() => setDialog("connect")}>
+              <Button variant="primary" onClick={onConnect}>
                 {w.empty.connect}
               </Button>
             ) : undefined
@@ -1679,14 +1696,6 @@ export function WhatsAppPage({
         >
           {overview.data.on ? (manage ? w.empty.noneText : w.empty.noneAsk) : undefined}
         </EmptyState>
-        {dialog === "connect" && (
-          <ConnectDialog
-            onClose={(id) => {
-              setDialog(null);
-              if (id) onPick({ account: id });
-            }}
-          />
-        )}
       </div>
     );
   }
@@ -1826,7 +1835,7 @@ export function WhatsAppPage({
                   </MenuItem>
                 )}
                 {manage && (
-                  <MenuItem icon="plus" onSelect={() => setDialog("connect")}>
+                  <MenuItem icon="plus" onSelect={onConnect}>
                     {w.connectAnother}
                   </MenuItem>
                 )}
@@ -2010,14 +2019,6 @@ export function WhatsAppPage({
           onShow={(id) => setDossierMedia((cur) => (cur ? { ...cur, id } : null))}
           onClose={() => setDossierMedia(null)}
           w={w}
-        />
-      )}
-      {dialog === "connect" && (
-        <ConnectDialog
-          onClose={(id) => {
-            setDialog(null);
-            if (id) onPick({ account: id });
-          }}
         />
       )}
       {dialog === "qr" && <ConnectDialog accountId={account.id} onClose={() => setDialog(null)} />}
