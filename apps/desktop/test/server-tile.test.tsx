@@ -117,7 +117,8 @@ const qrButton = (el: HTMLElement) =>
   [...el.querySelectorAll("button")].find((button) => button.textContent === "Show QR code");
 
 test("Preferences › Servers: opt in without Tailscale, then open the phone QR at the verified address", async () => {
-  const host = createFakeHost("prefs", "here", { here: { tailscale: "missing", pace: 20 } });
+  const check = Promise.withResolvers<void>();
+  const host = createFakeHost("prefs", "here", { here: { tailscale: "missing", pace: 0, reachCheck: check.promise } });
   let tailnetReads = 0;
   host.tailscale = async () => {
     tailnetReads++;
@@ -135,6 +136,7 @@ test("Preferences › Servers: opt in without Tailscale, then open the phone QR 
     );
     expect(qrButton(el)?.disabled).toBe(true);
     expect(el.textContent).not.toContain("https://ana.doug.example");
+    check.resolve();
     await until(() => qrButton(el)?.disabled === false);
     expect(el.textContent).toContain("https://ana.doug.example");
     expect(el.textContent).not.toContain("on your Tailscale network");

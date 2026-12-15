@@ -82,6 +82,8 @@ export interface HereOptions {
   /** Why reach didn't turn on (`?reason=`; HTTPS off by default). */
   reason?: ServeProblem["reason"];
   hold?: SetupStep;
+  /** Keep address verification pending until the test has inspected the progress and QR controls. */
+  reachCheck?: Promise<void>;
   /** Each setup step's time in ms (the tests' 10); a little over a second by default. */
   pace?: number;
   /** Another build migrated the folder's database: the server here doesn't start, and a setup fails at its first step. */
@@ -845,7 +847,7 @@ export function createFakeHost(
     setLocalReach: async (reach) => {
       reachStopped = false;
       if (reach) sayReach({ stage: reach === "managed" ? "tunnel" : "sharing" });
-      await wait(here.pace ?? 900);
+      await (here.reachCheck ?? wait(here.pace ?? 900));
       if (reachStopped) return { ok: false, problem: { reason: "stopped" } };
       if (reach === "managed" && here.fail === "reach") {
         return { ok: false, problem: { reason: isTunnelFailure(here.reason) ? here.reason : "unavailable" } };
