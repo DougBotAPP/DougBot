@@ -1141,6 +1141,54 @@ jobs:
           $old = if ("${{ matrix.variant }}" -eq "unicode-folder") { Join-Path $env:LOCALAPPDATA "Programas Antigos ção\DougBot" } else { "" }
           ./apps/desktop/scripts/bridge-windows-check.ps1 -NewSetup "$env:RUNNER_TEMP\dougbot-handoff\DougBot_0.8.40_x64-setup.exe" -OldDir $old -ElectronSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe"
 
+  linux-native:
+    needs: version
+    if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
+    # Jammy's AT-SPI bridge aborts the GTK process on the modern event signature.
+    # Run the same pinned driver on Noble and keep packaging on the older glibc.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            triple: x86_64-unknown-linux-gnu
+          - arch: arm64
+            triple: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      BIN_DIR: apps/desktop/resources/binaries
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb dbus openbox xauth weston at-spi2-core python3-gi gir1.2-gtk-3.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      - name: Fetch agent-desktop
+        run: |
+          mkdir -p "$BIN_DIR"
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" "${{ matrix.triple }}"
+
+      - name: Verify native app control on an isolated Linux display
+        run: |
+          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR" 10
+          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR" 10 --wayland
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --click
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice-point
+
   linux:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
@@ -1210,15 +1258,6 @@ jobs:
       - name: Fetch agent-desktop
         shell: bash
         run: bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" "${{ matrix.triple }}"
-
-      - name: Verify native app control on an isolated Linux display
-        run: |
-          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR" 10
-          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR" 10 --wayland
-          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10
-          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --click
-          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice
-          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice-point
 
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1458,7 +1497,7 @@ jobs:
 
   # Release notes = the annotated tag's message (`git tag -a desktop-v0.2.0 -m "- Folders…"`).
   publish:
-    needs: [version, macos, windows, windows-sign, windows-bridge, linux]
+    needs: [version, macos, windows, windows-sign, windows-bridge, linux-native, linux]
     # A system left out is skipped, and a skipped need would skip this job too.
     # A job stopped by its time limit reads as cancelled, not failed: without the last condition the release went out
     # without that system's build (0.8.21's Mac). A system left out on purpose is skipped, not cancelled.

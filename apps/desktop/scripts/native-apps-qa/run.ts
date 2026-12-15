@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT_DESKTOP_VERSION, type AppsCommand } from "../../../../packages/adapters/src/machine-protocol";
 import { appsText } from "../../../../packages/engine/src";
@@ -103,7 +103,18 @@ export function fixtureCommand(weston?: string) {
     "WinForms and AppKit QA require disposable GitHub-hosted runners",
   );
   if (process.platform === "darwin") {
-    const exe = join(home, title);
+    const contents = join(home, `${title}.app`, "Contents");
+    mkdirSync(join(contents, "MacOS"), { recursive: true });
+    const exe = join(contents, "MacOS", title);
+    writeFileSync(
+      join(contents, "Info.plist"),
+      `<plist version="1.0"><dict>
+      <key>CFBundleName</key><string>${title}</string>
+      <key>CFBundlePackageType</key><string>APPL</string>
+      <key>CFBundleIdentifier</key><string>app.dougbot.${title}</string>
+      <key>CFBundleExecutable</key><string>${title}</string>
+    </dict></plist>`,
+    );
     execFileSync("xcrun", ["swiftc", "-warnings-as-errors", "-O", join(import.meta.dir, "Form.swift"), "-o", exe], {
       stdio: "inherit",
     });
@@ -261,14 +272,12 @@ async function benchmark(bin: string, rounds: number, weston?: string) {
     };
     await waitFor("The test form didn't appear in list-apps", listed, 10000);
     if (!weston) {
-      const { windows } = (await run("list-windows", ["--app", app])) as {
-        windows: { title: string; pid: number; app: string }[];
-      };
-      assert.equal(
-        windows.filter((win) => win.pid === form.pid && win.title === title && win.app === app).length,
-        1,
-        "Expected exactly one native test window belonging to the form",
-      );
+      await waitFor("Expected exactly one native test window belonging to the form", async () => {
+        const { windows } = (await run("list-windows", ["--app", app])) as {
+          windows: { title: string; pid: number; app: string }[];
+        };
+        return windows.filter((win) => win.pid === form.pid && win.title === title && win.app === app).length === 1;
+      });
     }
     const snapshot = async (interactive = false) =>
       (await run("snapshot", ["--app", app, ...(interactive ? ["-i", "--compact"] : [])])) as Snapshot;

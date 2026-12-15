@@ -14,6 +14,17 @@ using System;
 using System.Runtime.InteropServices;
 public static class DougWinHit {
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr hwnd, int index);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int size);
+  public static bool ProtectedEdit(int handle) {
+    if (handle == 0) return false;
+    var hwnd = new IntPtr(handle);
+    var name = new System.Text.StringBuilder(256);
+    if (GetClassName(hwnd, name, name.Capacity) == 0) return true;
+    if (name.ToString().IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) < 0) return false;
+    int style = GetWindowLong(hwnd, -16);
+    return style == 0 || (style & 0x20) != 0; // ES_PASSWORD, even if UIA reports Pane
+  }
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   [StructLayout(LayoutKind.Sequential)]
   public struct RECT { public int Left, Top, Right, Bottom; }
@@ -47,7 +58,9 @@ $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 
 function Read-ElText($node) {
   if ($null -eq $node) { return $null }
-  if ($node.Current.IsPassword -ne $false) { throw 'Protected control' }
+  if ($node.Current.IsPassword -ne $false -or [DougWinHit]::ProtectedEdit($node.Current.NativeWindowHandle) -or
+      ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::Pane -and
+       ($node.Current.NativeWindowHandle -eq 0 -or $node.Current.ClassName -match 'EDIT'))) { throw 'Protected control' }
   $vp = $null
   if ($node.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
     $value = $vp.Current.Value

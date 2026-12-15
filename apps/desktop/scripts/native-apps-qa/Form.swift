@@ -143,11 +143,12 @@ if selfTest {
 }
 window.center()
 DispatchQueue.main.async {
+    window.makeKeyAndOrderFront(nil)
     if #available(macOS 14.0, *) {
         app.activate()
     } else {
         app.activate(ignoringOtherApps: true)
     }
-    window.makeKeyAndOrderFront(nil)
+    print("Native QA active=\(app.isActive) frontmost=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")")
 }
 app.run()
