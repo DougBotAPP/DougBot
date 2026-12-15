@@ -28,7 +28,7 @@ export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "re
 const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_question"];
 
 /**
- * Waiting ones in this order: browser and secret requests (they expire in minutes), an agent's question, an
+ * Waiting ones in this order: an agent's secret request (it expires in minutes), an agent's question, an
  * approval, someone asking to join (nobody's work waits on it), then what the right hand found to fix.
  */
 const WAITING_ORDER: NotificationKind[] = [
@@ -39,6 +39,11 @@ const WAITING_ORDER: NotificationKind[] = [
   "join_request",
   "team_watch",
 ];
+const APPROVAL_WAIT_RANK = WAITING_ORDER.indexOf("approval");
+const waitingRank = (kind: NotificationKind) => {
+  const i = WAITING_ORDER.indexOf(kind);
+  return i === -1 ? APPROVAL_WAIT_RANK : i;
+};
 
 export const isSnoozed = (n: Pick<AppNotification, "snoozedUntil">, now = Date.now()) =>
   !!n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now;
@@ -100,13 +105,7 @@ export function compareNotifications(a: AppNotification, b: AppNotification) {
 /** "Concluídas": the latest marked done first. */
 const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
 
-// Other decisions share the approval rank, as in the mobile inbox.
-function waitingRank(kind: NotificationKind) {
-  const rank = WAITING_ORDER.indexOf(kind);
-  return rank < 0 ? WAITING_ORDER.indexOf("approval") : rank;
-}
-
-/** The waiting section's order, newest first within each rank. */
+/** The waiting section's order (expiring requests first, unlisted kinds with approvals), newest first within a rank. */
 export function sortWaiting(list: AppNotification[]) {
   return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
 }

@@ -123,9 +123,9 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 .dc-row__main {
   display: grid;
   flex: 1;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
-  column-gap: 13px;
+  column-gap: 12px;
   row-gap: 4px;
   min-width: 0;
   margin: 0;
@@ -219,14 +219,44 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 .dc-row__title b {
   font-weight: 600;
 }
+.dc-row__sub {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
 .dc-row__meta {
   grid-column: 1 / -1;
   grid-row: 2;
+  min-width: 0;
   overflow: hidden;
   color: var(--vd-ink-2);
   font-size: 12.5px;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.dc-row__need {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.dc-row__chev {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+  color: var(--vd-ink-2);
+  flex: none;
 }
 .dc-row__act {
   display: flex;

@@ -31,7 +31,7 @@ import { useNow } from "@/components/missions/mission-panel";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import { ThreadStatusChip } from "./ThreadBits";
 import "./threads.css";
 
@@ -114,7 +114,7 @@ export function ThreadReplyLine({
   const { t } = useTranslation();
   const view = useChannelThreadsView();
   // A run in the thread right now (the list's `working` lags until it refetches): its agent's orbit.
-  const liveAgent = useStreams(
+  const liveAgent = useStreamsStructural(
     (s) => runsInChannel(s, thread.channelId).find((r) => r.threadId === thread.id && r.status !== "failed")?.agentId,
   );
   const found = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
@@ -238,7 +238,7 @@ const ThreadReplyingContext = createContext<ThreadReplyingStore | null>(null);
  * not each hold an independent stream listener.
  */
 export function ThreadReplyingProvider({ channelId, children }: { channelId: string; children: ReactNode }) {
-  const replyingSignature = useStreams((s) => {
+  const replyingSignature = useStreamsStructural((s) => {
     const runs = runsInChannel(s, channelId);
     if (runs.length === 0) return "";
     const byMsg = new Map<string, Set<string>>();
@@ -329,7 +329,7 @@ function ThreadReplyingFromStore({ store, messageId }: { store: ThreadReplyingSt
 }
 
 function ThreadReplyingFallback({ messageId, channelId }: { messageId: string; channelId: string }) {
-  const agentIds = useStreams((s) =>
+  const agentIds = useStreamsStructural((s) =>
     [
       ...new Set(
         runsInChannel(s, channelId)

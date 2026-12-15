@@ -4,7 +4,6 @@
  *
  * - Full-screen transparent, frameless, always-on-top, non-activating panel window (`pointer`) placed over the display
  *   under the cursor.
- * - Global shortcuts: `Alt+Space` (Quick Ask bar) and `Alt+Shift+Space` (Point at Screen mode).
  * - Hit-tests the UI element under the cursor via `screen-hit.ts` (temporarily toggling click-through on macOS so
  *   `AXUIElementCopyElementAtPosition` reaches the app underneath without clicking it).
  * - Posts questions to the selected agent's DM (defaulting to the workspace's Right Hand / Doug) with `screen` context
@@ -19,6 +18,7 @@ import { register } from "./ipc";
 import { type IslandMessage, MESSAGE_EVENT as NOTCH_MESSAGE_EVENT } from "./island";
 import { exists as notchExists } from "./notch";
 import { appRoot, inspectorBuild, isMac } from "./paths";
+import { PointerShortcuts } from "./pointer-shortcuts";
 import { appPage, isAppPage } from "./protocol";
 import {
   captureRegionPng,
@@ -36,8 +36,7 @@ import { dictateVoiceWithSession, list as listWorkspaces, uploadArtifactWithSess
 
 export const LABEL = "pointer";
 export const OPEN_EVENT = "pointer://open";
-export const SHORTCUT_QUICK = "Alt+Space";
-export const SHORTCUT_POINT = "Alt+Shift+Space";
+export { SHORTCUT_POINT, SHORTCUT_QUICK } from "../shared/pointer-shortcut";
 export const ASK_MAX = 4000;
 
 export type PointerOpenMode = "pointing" | "quick";
@@ -94,8 +93,8 @@ const isRecord = (value: unknown): value is Json =>
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
 let win: BrowserWindow | null = null;
-let shortcutsOn = true;
-let shortcutsInstalled = false;
+let shortcuts = new PointerShortcuts(activateShortcut);
+let waitForRelease = false;
 let currentDisplay: ScreenHitRect = { x: 0, y: 0, width: 1440, height: 900 };
 let currentScaleFactor = 1;
 let hitInFlight = false;
@@ -113,7 +112,7 @@ export const HOLD_ACTIVATE_MS = 140;
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 export const isVisible = (): boolean => window()?.isVisible() === true;
-export const shortcutsEnabled = (): boolean => shortcutsOn;
+export const shortcutsEnabled = (): boolean => shortcuts.settings.on;
 
 /** Parses `GET …/agents` into a sorted list with the right-hand agent (Doug) first. */
 export function parseAgents(body: unknown): PointerAgent[] {
@@ -382,10 +381,17 @@ function startHoldWatcher(): void {
   if (holdTimer !== null) return;
   if (!isMac() && process.platform !== "win32") return;
   holdTimer = setInterval(() => {
-    if (!shortcutsOn || holdPollInFlight) return;
+    if (holdPollInFlight) return;
     holdPollInFlight = true;
     void isHoldTriggerPressed()
       .then(async (pressed) => {
+        if (holdTimer === null) return;
+        if (!pressed) waitForRelease = false;
+        if (shortcuts.editing || waitForRelease) {
+          holdDownSince = null;
+          waitForRelease = pressed;
+          return;
+        }
         const now = Date.now();
         if (pressed) {
           if (holdDownSince === null) holdDownSince = now;
@@ -416,6 +422,7 @@ function stopHoldWatcher(): void {
   }
   holdPollInFlight = false;
   holdDownSince = null;
+  waitForRelease = false;
   openedByHold = false;
   selectionLocked = false;
 }
@@ -777,48 +784,43 @@ export async function poll(
   return { messages, working: status.working || activeReceipt, statusText: status.statusText };
 }
 
-/** Registers global shortcuts (`Alt+Space` and `Alt+Shift+Space`) when enabled. */
-export function installShortcuts(): void {
-  if (!shortcutsOn || shortcutsInstalled) return;
-  try {
-    const { globalShortcut } = api();
-    globalShortcut.register(SHORTCUT_QUICK, () => {
-      void toggle("quick").catch(() => {});
-    });
-    globalShortcut.register(SHORTCUT_POINT, () => {
-      void toggle("pointing").catch(() => {});
-    });
-    shortcutsInstalled = true;
-    prepareScreenHitWorker();
-    startHoldWatcher();
-  } catch {
-    // Non-fatal if another app owns the shortcut or outside Electron.
+function activateShortcut(mode: PointerOpenMode) {
+  waitForRelease = true;
+  if (mode === "pointing" && openedByHold) {
+    openedByHold = false;
+    return;
   }
+  void toggle(mode).catch(() => {});
+}
+
+export function installShortcuts(): void {
+  shortcuts.load();
+  shortcuts.install();
+  if (!shortcutsEnabled()) return;
+  prepareScreenHitWorker();
+  startHoldWatcher();
 }
 
 /** Unregisters global shortcuts on quit or when turned off in Preferences. */
 export function uninstallShortcuts(): void {
   stopHoldWatcher();
   disposeScreenHitWorkers();
-  if (!shortcutsInstalled) return;
-  try {
-    const { globalShortcut } = api();
-    globalShortcut.unregister(SHORTCUT_QUICK);
-    globalShortcut.unregister(SHORTCUT_POINT);
-  } catch {
-    // Ignore cleanup errors.
-  }
-  shortcutsInstalled = false;
+  shortcuts.uninstall();
 }
 
 /** Enables or disables the global shortcuts from Preferences. */
-export function setShortcutsEnabled(on: boolean): void {
-  shortcutsOn = on;
-  if (on) installShortcuts();
-  else {
-    uninstallShortcuts();
+export function setShortcutsEnabled(on: boolean, accelerator?: unknown) {
+  const wasOn = shortcutsEnabled();
+  const settings = shortcuts.save(on, accelerator);
+  if (on && !wasOn) {
+    prepareScreenHitWorker();
+    startHoldWatcher();
+  } else if (!on) {
+    stopHoldWatcher();
+    disposeScreenHitWorkers();
     hide();
   }
+  return settings;
 }
 
 /** Registers all IPC commands for the floating pointer overlay and triggers from other app windows. */
@@ -917,16 +919,24 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     pointerOnly,
   );
   register("pointer_open", (args) => open(args.mode === "quick" ? "quick" : "pointing"), ["popover", "prefs", LABEL]);
-  register("pointer_shortcuts_set", (args) => setShortcutsEnabled(args.on === true), ["popover", "prefs"]);
-  register("pointer_shortcuts_get", () => shortcutsEnabled(), ["popover", "prefs"]);
+  register(
+    "pointer_shortcuts_set",
+    (args) => {
+      if (typeof args.on !== "boolean") throw "invalid_shortcut";
+      return setShortcutsEnabled(args.on, args.accelerator);
+    },
+    ["prefs"],
+  );
+  register("pointer_shortcuts_get", () => shortcuts.settings, ["prefs"]);
+  register("pointer_shortcut_preview", (args) => shortcuts.preview(args.accelerator), ["prefs"]);
 }
 
 /** For tests. */
 export function resetPointer(): void {
   stopHoldWatcher();
   win = null;
-  shortcutsOn = true;
-  shortcutsInstalled = false;
+  shortcuts.uninstall();
+  shortcuts = new PointerShortcuts(activateShortcut);
   currentDisplay = { x: 0, y: 0, width: 1440, height: 900 };
   hitInFlight = false;
   lastHitAt = 0;

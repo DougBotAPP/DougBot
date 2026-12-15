@@ -127,7 +127,26 @@ const ISLAND_COMPACT = {
   min: 212,
   max: 308,
   inlinePad: 16,
+  /** The name's `max-width` in `dynamic-island.css`: with no notch between them, a longer one reaches the badge. */
+  nameMax: 96,
+  /** In the menu bar, the two shoulders beside the content. */
+  shoulders: 12,
 } as const;
+
+/** The tab on a side of the screen. Its size with a status comes from the window (`EDGE_TAB` in `notch.ts`). */
+const EDGE_COMPACT = {
+  idleHeight: 36,
+  /** The face's middle in the tab, from its top, and the empty slot's middle in the open panel, from its corner. */
+  faceTop: 20,
+  slotLeft: 39,
+  slotTop: 34,
+  /** The open panel's width (`dynamic-island-panel-wide` in `dynamic-island.css`). */
+  panel: 552,
+} as const;
+const EDGE_HOVER_MOTION = { leadingScale: 1.1, trailingScale: 1, outwardTranslateX: 0, translateY: 0 } as const;
+
+/** Just moved to a side, the tab shows itself this long even with nothing to say: the person sees where it went. */
+const EDGE_PEEK_MS = 3_000;
 
 const MAX_DISPLAY_WORKING = 3;
 const DONE_MS = 5_000;
@@ -163,6 +182,11 @@ function isDougIdentity(face: { id?: string; name: string } | undefined): boolea
 
 function isAttentionMode(mode: PresentationMode): boolean {
   return mode === "takeover" || mode === "approval" || mode === "question" || mode === "failed";
+}
+
+/** Something for the person: what shows the tab on a side. Agents at work, at rest or paused are not. */
+function hasNews({ mode, message, state }: Presentation): boolean {
+  return message !== null || isAttentionMode(mode) || state.work.some((w) => w.macDesktop);
 }
 
 function attentionMotionClass(badge: CompactStatus["badge"]): string {
@@ -429,7 +453,27 @@ export function Notch() {
     return fallback.slice(0, 24);
   }, [homes, remoteAgents]);
 
-  const targetPresentation = buildPresentation(homes, state, mergedWork, message, done, t);
+  const edge = info?.mode === "island" ? info.edge : undefined;
+  const [peeking, setPeeking] = useState(false);
+  const lastSpotRef = useRef<NotchInfo | null>(null);
+  useEffect(() => {
+    const before = lastSpotRef.current;
+    lastSpotRef.current = info;
+    if (!edge || !before || before.edge === edge) return;
+    setPeeking(true);
+    const timer = setTimeout(() => setPeeking(false), EDGE_PEEK_MS);
+    return () => {
+      clearTimeout(timer);
+      setPeeking(false);
+    };
+  }, [edge, info]);
+  const live = buildPresentation(homes, state, mergedWork, message, done, t);
+  const tucked = edge !== undefined && viewState === "compact" && !peeking && !hasNews(live);
+  // The tab on a side leaves with the face it came with, never turning into the one at work on its way out.
+  const lastNewsRef = useRef<Presentation | null>(null);
+  if (hasNews(live)) lastNewsRef.current = live;
+  else if (viewState === "expanded" || peeking) lastNewsRef.current = null;
+  const targetPresentation = (tucked && lastNewsRef.current) || live;
 
   const resetNotchInteraction = useCallback(() => {
     pointerInsideRef.current = false;
@@ -748,24 +792,36 @@ export function Notch() {
   );
 
   const displayMode = info?.mode ?? "notch";
+  const inBar = displayMode === "island" && info?.inBar === true;
+  // The tab went from under the pointer: the window lets clicks through again, with no mouse event to say so.
+  useEffect(() => {
+    if (!tucked) return;
+    pointerInsideRef.current = false;
+    setHoverResetKey((k) => k + 1);
+    void syncInteractive(false);
+  }, [tucked, syncInteractive]);
+
   const nw = info?.width ?? 0;
-  const nh = info?.height ?? 0;
+  const nh = edge && !compactLayoutPresentation.status ? EDGE_COMPACT.idleHeight : (info?.height ?? 0);
   const compactWidth =
     info === null
       ? undefined
-      : displayMode === "island"
-        ? compactLayoutPresentation.mode === "working"
-          ? WORKING_ISLAND_WIDTH
-          : compactLayoutPresentation.status
-            ? islandStatusWidth(compactLayoutPresentation.status)
-            : ISLAND_COMPACT.min
-        : compactLayoutPresentation.mode === "working"
-          ? compactLayoutPresentation.status
-            ? Math.max(statusWidth(nw, compactLayoutPresentation.status), nw + WORKING_NOTCH_EARS_WIDTH)
-            : nw + WORKING_NOTCH_EARS_WIDTH
-          : compactLayoutPresentation.status
-            ? statusWidth(nw, compactLayoutPresentation.status)
-            : nw + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2;
+      : edge
+        ? nw
+        : displayMode === "island"
+          ? (inBar ? ISLAND_COMPACT.shoulders : 0) +
+            (compactLayoutPresentation.mode === "working"
+              ? WORKING_ISLAND_WIDTH
+              : compactLayoutPresentation.status
+                ? islandStatusWidth(compactLayoutPresentation.status)
+                : ISLAND_COMPACT.min)
+          : compactLayoutPresentation.mode === "working"
+            ? compactLayoutPresentation.status
+              ? Math.max(statusWidth(nw, compactLayoutPresentation.status), nw + WORKING_NOTCH_EARS_WIDTH)
+              : nw + WORKING_NOTCH_EARS_WIDTH
+            : compactLayoutPresentation.status
+              ? statusWidth(nw, compactLayoutPresentation.status)
+              : nw + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2;
 
   const isIdle = targetPresentation.mode === "idle";
   const hasLauncher = isIdle && launcherAgents.length > 0;
@@ -798,10 +854,21 @@ export function Notch() {
   const sharedMotion = useMemo<DynamicIslandSharedMotion>(() => {
     const compactStatus = compactLayoutPresentation.status;
     if (!compactStatus || compactWidth === undefined) return {};
+    if (edge) {
+      if (compactLayoutPresentation.mode === "working") return {};
+      const inwards = EDGE_COMPACT.slotLeft - compactWidth / 2;
+      return {
+        leading: {
+          x: edge === "left" ? inwards : EDGE_COMPACT.slotLeft + compactWidth / 2 - EDGE_COMPACT.panel,
+          y: EDGE_COMPACT.slotTop - EDGE_COMPACT.faceTop,
+          scale: IDENTITY_SHARED_LEADING.island.scale,
+        },
+      };
+    }
     const mode = displayMode === "island" ? "island" : "notch";
-    const baseW = SHARED_BASE_WIDTH[mode];
+    const baseW = SHARED_BASE_WIDTH[mode] + (inBar ? ISLAND_COMPACT.shoulders : 0);
     const delta = (baseW - compactWidth) / 2;
-    const yDelta = mode === "notch" && nh > 0 ? (nh - 32) / 2 : 0;
+    const yDelta = (mode === "notch" || inBar) && nh > 0 ? (nh - 32) / 2 : 0;
 
     if (compactLayoutPresentation.mode === "working") {
       return {
@@ -827,13 +894,14 @@ export function Notch() {
         y: STATUS_SHARED_TRAILING[mode].y + yDelta,
       },
     };
-  }, [compactLayoutPresentation.mode, compactLayoutPresentation.status, compactWidth, displayMode, nh]);
+  }, [compactLayoutPresentation.mode, compactLayoutPresentation.status, compactWidth, displayMode, edge, inBar, nh]);
 
   return (
-    <main className="dynamic-island-surface" data-theme="dark" aria-label={t("desktop.notch.label")}>
+    <main className="dynamic-island-surface" data-theme="dark" data-edge={edge} aria-label={t("desktop.notch.label")}>
       {info && (
         <fieldset
           className="dynamic-island-surface-anchor"
+          data-tucked={tucked ? "true" : undefined}
           aria-label={t("desktop.notch.label")}
           onMouseOver={handleMouseOver}
           onMouseOut={handleMouseOut}
@@ -855,6 +923,8 @@ export function Notch() {
               }
               state={viewState}
               displayMode={displayMode}
+              inBar={inBar}
+              edge={edge}
               notchSize={info}
               usingComputer={targetPresentation.usingComputer}
               extendedHoverArea
@@ -866,7 +936,7 @@ export function Notch() {
               pointerToggle={!isIdle || hasLauncher}
               onCompactClick={isIdle && !hasLauncher ? openMainApp : undefined}
               preventHoverCollapse={held}
-              hoverContentMotion={DOUGBOT_COMPACT_HOVER_MOTION}
+              hoverContentMotion={edge ? EDGE_HOVER_MOTION : DOUGBOT_COMPACT_HOVER_MOTION}
               hoverResetKey={hoverResetKey}
               onHoverChange={setHovered}
               sharedMotion={sharedMotion}
@@ -1895,7 +1965,13 @@ function splitAgentTitle(template: string): { before: string; after: string } {
 }
 
 function sameNotch(a: NotchInfo | null, b: NotchInfo | null): boolean {
-  return a?.width === b?.width && a?.height === b?.height && a?.mode === b?.mode;
+  return (
+    a?.width === b?.width &&
+    a?.height === b?.height &&
+    a?.mode === b?.mode &&
+    a?.inBar === b?.inBar &&
+    a?.edge === b?.edge
+  );
 }
 
 function isTextField(target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement {
@@ -1913,7 +1989,7 @@ function textWidth(text: string): number {
 
 function islandStatusWidth(status: Pick<CompactStatus, "faces" | "name" | "label">): number {
   const lead = status.name
-    ? COMPACT.avatar + COMPACT.gap + Math.min(COMPACT.nameMax, Math.ceil(textWidth(status.name)))
+    ? COMPACT.avatar + COMPACT.gap + Math.min(ISLAND_COMPACT.nameMax, Math.ceil(textWidth(status.name)))
     : COMPACT.avatar + Math.max(0, status.faces.length - 1) * (COMPACT.avatar - COMPACT.overlap);
   const badge = Math.ceil(textWidth(status.label) + COMPACT.badgeChrome);
   return Math.min(Math.max(lead + badge + ISLAND_COMPACT.inlinePad + 16, ISLAND_COMPACT.min), ISLAND_COMPACT.max);

@@ -1,7 +1,7 @@
 import { chatActivityTopic, listenResumedTopic, type PubSub, type RealtimeEvent } from "@dougbot/adapters";
 import { CACHE_TOPIC, cachesEnabled } from "@dougbot/engine";
 import type { Context, MiddlewareHandler } from "hono";
-import { type Auth, invalidateAuthSessionCache, type SessionUser, sessionUser } from "../auth";
+import { type Auth, invalidateAuthSessionCache, mayHaveSession, type SessionUser, sessionUser } from "../auth";
 import { COMPRESS_MIN_BYTES } from "./compress";
 
 /**
@@ -25,20 +25,25 @@ const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_EPOCH_IDS = 100_000;
 /** Channels whose workspace is known, from the reads that named them. */
 const MAX_CHANNEL_ORGS = 100_000;
-const GZIP_LEVEL = 5;
-const ZSTD_LEVEL = 3;
+const GZIP_LEVEL = 3;
+const ZSTD_LEVEL = 1;
 /** An answer bigger than this is never kept: a page of messages with its cards fits, a export never does. */
 const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 
+const utf8 = new TextDecoder();
+
 type Scope = "public" | "user" | "org";
+type OrgPartKind = "list" | "static" | "channel" | "reads";
 interface Rule {
   scope: Scope;
   ttlMs: number;
+  /** When true, signed-in requests use `user` scope so per-user fields (e.g. `companyRequests`) never leak across users. */
+  userWhenSignedIn?: boolean;
 }
 
 const PUBLIC_RULES = new Map<string, Rule>([
   ["/api/instance", { scope: "public", ttlMs: 60_000 }],
-  ["/api/app/auth-config", { scope: "public", ttlMs: 60_000 }],
+  ["/api/app/auth-config", { scope: "public", ttlMs: 60_000, userWhenSignedIn: true }],
   ["/api/app/legal", { scope: "public", ttlMs: 60_000 }],
 ]);
 const USER_RULES = new Map<string, Rule>([
@@ -46,6 +51,16 @@ const USER_RULES = new Map<string, Rule>([
   ["/api/app/models", { scope: "user", ttlMs: 60_000 }],
   ["/api/app/me", { scope: "user", ttlMs: 30_000 }],
   ["/api/app/me/unread", { scope: "user", ttlMs: 30_000 }],
+]);
+const ORG_LIST_PARTS = new Set([
+  "boot",
+  "channels",
+  "dms",
+  "agent-status",
+  "active-runs",
+  "approvals",
+  "notifications/count",
+  "unread-threads",
 ]);
 const ORG_RULES = new Map<string, number>([
   ["boot", 15_000],
@@ -67,11 +82,15 @@ const ORG_RULES = new Map<string, number>([
   ["limits", 30_000],
 ]);
 const MESSAGES_TTL_MS = 10_000;
+const READS_TTL_MS = 10_000;
 /** Reads that list a workspace's channels: what they name tells which workspace a channel's events change. */
-const CHANNEL_LISTS = new Set(["channels", "dms", "boot"]);
+const CHANNEL_LISTS = new Set(["channels", "dms"]);
 
 const ORG_PATH = /^\/api\/app\/organizations\/([^/]+)(?:\/(.*))?$/;
 const MESSAGES_PATH = /^channels\/([^/]+)\/messages$/;
+const READS_PATH = /^channels\/([^/]+)\/reads$/;
+const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
+const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
 const NEVER = /\/(?:vault|secrets?|credentials?)(?:\/|$)|\/audit\/export/;
 
@@ -79,6 +98,7 @@ interface MatchedRule extends Rule {
   orgId?: string;
   /** The path under the workspace (`channels`, `boot`…). */
   part?: string;
+  partKind?: OrgPartKind;
   channelId?: string;
 }
 
@@ -92,10 +112,37 @@ export function readCacheRule(pathname: string): MatchedRule | null {
   const orgId = decodeURIComponent(org[1]);
   const rest = org[2];
   const ttl = ORG_RULES.get(rest);
-  if (ttl) return { scope: "org", ttlMs: ttl, orgId, part: rest };
+  if (ttl) {
+    return {
+      scope: "org",
+      ttlMs: ttl,
+      orgId,
+      part: rest,
+      partKind: ORG_LIST_PARTS.has(rest) ? "list" : "static",
+    };
+  }
   const messages = MESSAGES_PATH.exec(rest);
-  if (messages?.[1])
-    return { scope: "org", ttlMs: MESSAGES_TTL_MS, orgId, part: rest, channelId: decodeURIComponent(messages[1]) };
+  if (messages?.[1]) {
+    return {
+      scope: "org",
+      ttlMs: MESSAGES_TTL_MS,
+      orgId,
+      part: rest,
+      partKind: "channel",
+      channelId: decodeURIComponent(messages[1]),
+    };
+  }
+  const reads = READS_PATH.exec(rest);
+  if (reads?.[1]) {
+    return {
+      scope: "org",
+      ttlMs: READS_TTL_MS,
+      orgId,
+      part: rest,
+      partKind: "reads",
+      channelId: decodeURIComponent(reads[1]),
+    };
+  }
   return null;
 }
 
@@ -127,6 +174,14 @@ type Coding = "zstd" | "gzip" | "identity";
 /** The best coding a request's `Accept-Encoding` takes, zstd first, then gzip; a weight of 0 refuses one. */
 export function pickEncoding(header: string | null | undefined): Coding {
   if (!header) return "identity";
+  // Fast path for the overwhelmingly common headers without q-values (avoids Map/split/map per response).
+  if (!header.includes(";")) {
+    const lower = header.toLowerCase();
+    if (/(?:^|,)\s*zstd\s*(?:,|$)/.test(lower)) return "zstd";
+    if (/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/.test(lower)) return "gzip";
+    if (/(?:^|,)\s*\*\s*(?:,|$)/.test(lower)) return "zstd";
+    return "identity";
+  }
   const weights = new Map<string, number>();
   for (const part of header.split(",")) {
     const [name = "", ...params] = part.trim().split(";");
@@ -173,9 +228,16 @@ export function createReadCache(options: ReadCacheOptions) {
   const inFlight = new Map<string, Promise<Entry | null>>();
 
   let globalEpoch = 0;
+  let globalListEpoch = 0;
+  let globalChannelEpoch = 0;
   let publicEpoch = 0;
   const orgEpochs = new Map<string, number>();
+  const orgListEpochs = new Map<string, number>();
+  const channelEpochs = new Map<string, number>();
+  const channelReadEpochs = new Map<string, number>();
   const userEpochs = new Map<string, number>();
+  /** Per-user epoch for read/unread counters & lists; marking a channel read bumps this without evicting other channels' `/messages`. */
+  const userListEpochs = new Map<string, number>();
   /** The people whose own reads (`/me`) name a workspace: a change there is a change to them too. */
   const orgPeople = new Map<string, Set<string>>();
   const channelOrgs = new Map<string, string>();
@@ -192,12 +254,26 @@ export function createReadCache(options: ReadCacheOptions) {
 
   function invalidateUser(userId: string) {
     bump(userEpochs, userId);
+    bump(userListEpochs, userId);
+  }
+
+  function invalidateUserLists(userId: string) {
+    bump(userListEpochs, userId);
   }
 
   function invalidateOrg(orgId: string) {
     bump(orgEpochs, orgId);
     for (const userId of orgPeople.get(orgId) ?? []) bump(userEpochs, userId);
     orgPeople.delete(orgId);
+  }
+
+  function invalidateChannelMessages(orgId: string, channelId: string) {
+    bump(channelEpochs, `${orgId}:${channelId}`);
+    bump(orgListEpochs, orgId);
+  }
+
+  function invalidateChannelReads(orgId: string, channelId: string) {
+    bump(channelReadEpochs, `${orgId}:${channelId}`);
   }
 
   /** Every workspace's and person's reads; the server's own stay. */
@@ -219,12 +295,21 @@ export function createReadCache(options: ReadCacheOptions) {
     channelOrgs.clear();
   }
 
-  const invalidateChannel = (channelId: unknown, orgId: unknown) => {
-    if (typeof orgId === "string") return invalidateOrg(orgId);
-    const known = typeof channelId === "string" ? channelOrgs.get(channelId) : undefined;
-    // A channel no read named yet: whichever workspace it is, everything private goes.
-    if (known) invalidateOrg(known);
-    else invalidateAllPrivate();
+  const invalidateChannel = (channelId: unknown, orgId: unknown, readsOnly = false) => {
+    const resolvedOrg =
+      typeof orgId === "string" ? orgId : typeof channelId === "string" ? channelOrgs.get(channelId) : undefined;
+    if (resolvedOrg && typeof channelId === "string") {
+      if (readsOnly) invalidateChannelReads(resolvedOrg, channelId);
+      else invalidateChannelMessages(resolvedOrg, channelId);
+      return;
+    }
+    if (resolvedOrg) {
+      bump(orgListEpochs, resolvedOrg);
+      return;
+    }
+    // A channel no read named yet: invalidate channel & list caches without wiping unrelated org metadata or `/me`.
+    globalChannelEpoch++;
+    if (!readsOnly) globalListEpoch++;
   };
 
   /** What a published event changes (the 2nd layer). Moments that change no read (a draft, a pointer) pass. */
@@ -232,8 +317,31 @@ export function createReadCache(options: ReadCacheOptions) {
     const type = typeof event?.type === "string" ? event.type : "";
     if (/(?:^|[._])(?:delta|draft|typing|pointer|frame)$/.test(type)) return;
     const record = (event ?? {}) as Record<string, unknown>;
+    if (type === "channel.read") {
+      const ch =
+        typeof record.channelId === "string"
+          ? record.channelId
+          : topic.startsWith("channel:")
+            ? topic.slice(8)
+            : undefined;
+      const org =
+        typeof record.orgId === "string" ? record.orgId : topic.startsWith("user:") ? topic.split(":")[1] : undefined;
+      if (ch) invalidateChannel(ch, org, true);
+      if (typeof record.userId === "string") invalidateUserLists(record.userId);
+      else if (topic.startsWith("user:")) {
+        const [, , userId] = topic.split(":");
+        if (userId) invalidateUserLists(userId);
+      }
+      return;
+    }
     if (topic.startsWith("org:")) {
-      invalidateOrg(topic.slice(4));
+      const orgId = topic.slice(4);
+      if (type === "agent.status" || type.startsWith("run.")) {
+        bump(orgListEpochs, orgId);
+        if (typeof record.channelId === "string") bump(channelEpochs, `${orgId}:${record.channelId}`);
+        return;
+      }
+      invalidateOrg(orgId);
       if (typeof record.userId === "string") {
         invalidateUser(record.userId);
         // Membership changes (a removal, a block) end what the person's cached session lets them do.
@@ -248,7 +356,25 @@ export function createReadCache(options: ReadCacheOptions) {
       if (userId) invalidateUser(userId);
       return;
     }
-    if (topic.startsWith("channel:")) return invalidateChannel(topic.slice(8), record.orgId);
+    if (topic.startsWith("channel:")) {
+      if (
+        type === "message.routed" &&
+        record.strategy === "none" &&
+        Array.isArray(record.seenBy) &&
+        record.seenBy.length === 0 &&
+        Array.isArray(record.pickedBy) &&
+        record.pickedBy.length === 0 &&
+        Array.isArray(record.runs) &&
+        record.runs.length === 0 &&
+        !record.blocked &&
+        !record.referenced &&
+        !record.decidedBy &&
+        !record.reason
+      ) {
+        return;
+      }
+      return invalidateChannel(topic.slice(8), record.orgId);
+    }
     if (topic === chatActivityTopic) return invalidateChannel(record.channelId, record.orgId);
     if (topic === CACHE_TOPIC && record.cache === "membership") {
       const key = typeof record.key === "string" ? record.key : "";
@@ -272,15 +398,34 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   function keyOf(c: Context, rule: MatchedRule, user: SessionUser | null): string | null {
-    const url = new URL(c.req.url);
+    // Fast pathname+search extraction without allocating a WHATWG URL object on every read.
+    const rawUrl = c.req.url;
+    const schemeEnd = rawUrl.indexOf("://");
+    const pathStart = schemeEnd >= 0 ? rawUrl.indexOf("/", schemeEnd + 3) : 0;
+    const pathAndSearch = pathStart >= 0 ? rawUrl.slice(pathStart) : c.req.path;
     // What else an answer may say differently: the person's language and which app asks.
-    const tail = `${url.pathname}${url.search}|${c.req.header("accept-language") ?? ""}|${c.req.header("x-agentes-client") ?? ""}`;
-    if (rule.scope === "public") return `p|${globalEpoch}|${publicEpoch}|${tail}`;
+    const tail = `${pathAndSearch}|${c.req.header("accept-language") ?? ""}|${c.req.header("x-agentes-client") ?? ""}`;
+    if (rule.scope === "public" && !(rule.userWhenSignedIn && user)) return `p|${globalEpoch}|${publicEpoch}|${tail}`;
     if (!user) return null;
     const ue = epochOf(userEpochs, user.id);
-    if (rule.scope === "user") return `u|${globalEpoch}|${ue}|${user.id}|${tail}`;
+    const ule = epochOf(userListEpochs, user.id);
+    if (rule.scope === "user" || rule.scope === "public")
+      return `u|${globalEpoch}|${publicEpoch}|${ue}|${ule}|${user.id}|${tail}`;
     if (!rule.orgId) return null;
-    return `o|${globalEpoch}|${ue}|${epochOf(orgEpochs, rule.orgId)}|${user.id}|${rule.orgId}|${tail}`;
+    const oe = epochOf(orgEpochs, rule.orgId);
+    if (rule.partKind === "channel" && rule.channelId) {
+      const ce = epochOf(channelEpochs, `${rule.orgId}:${rule.channelId}`);
+      return `c|${globalEpoch}|${globalChannelEpoch}|${ue}|${oe}|${ce}|${user.id}|${rule.orgId}|${tail}`;
+    }
+    if (rule.partKind === "reads" && rule.channelId) {
+      const re = epochOf(channelReadEpochs, `${rule.orgId}:${rule.channelId}`);
+      return `r|${globalEpoch}|${globalChannelEpoch}|${ue}|${oe}|${re}|${user.id}|${rule.orgId}|${tail}`;
+    }
+    if (rule.partKind === "list") {
+      const le = epochOf(orgListEpochs, rule.orgId);
+      return `l|${globalEpoch}|${globalListEpoch}|${ue}|${ule}|${oe}|${le}|${user.id}|${rule.orgId}|${tail}`;
+    }
+    return `o|${globalEpoch}|${ue}|${oe}|${user.id}|${rule.orgId}|${tail}`;
   }
 
   function lookup(key: string): Entry | undefined {
@@ -328,7 +473,7 @@ export function createReadCache(options: ReadCacheOptions) {
       return entry.gzip;
     }
     if (!entry.zstd) {
-      const zstd = new Uint8Array(Bun.zstdCompressSync(entry.plain, { level: ZSTD_LEVEL }));
+      const zstd = Bun.zstdCompressSync(entry.plain, { level: ZSTD_LEVEL }) as Uint8Array<ArrayBuffer>;
       entry.zstd = zstd;
       grow(entry, zstd.byteLength);
       return zstd;
@@ -396,7 +541,7 @@ export function createReadCache(options: ReadCacheOptions) {
     if (!lists) return;
     let body: unknown;
     try {
-      body = JSON.parse(new TextDecoder().decode(plain));
+      body = JSON.parse(utf8.decode(plain));
     } catch {
       return;
     }
@@ -431,8 +576,26 @@ export function createReadCache(options: ReadCacheOptions) {
   async function afterWrite(c: Context, path: string, user: SessionUser | null) {
     const org = ORG_PATH.exec(path);
     if (org?.[1]) {
-      invalidateOrg(decodeURIComponent(org[1]));
+      const orgId = decodeURIComponent(org[1]);
+      const rest = org[2] ?? "";
       const who = (c.var as { user?: SessionUser }).user ?? user;
+      const readWrite = CHANNEL_READ_WRITE.exec(rest);
+      if (readWrite?.[1]) {
+        invalidateChannelReads(orgId, decodeURIComponent(readWrite[1]));
+        if (who) invalidateUserLists(who.id);
+        return;
+      }
+      const msgWrite = MESSAGES_PATH.exec(rest);
+      if (msgWrite?.[1]) {
+        invalidateChannelMessages(orgId, decodeURIComponent(msgWrite[1]));
+        if (who) invalidateUser(who.id);
+        return;
+      }
+      if (SIDEBAR_VIEW_WRITE.test(rest) && who) {
+        invalidateUser(who.id);
+        return;
+      }
+      invalidateOrg(orgId);
       if (who) invalidateUser(who.id);
       return;
     }
@@ -477,12 +640,12 @@ export function createReadCache(options: ReadCacheOptions) {
     const rule = readCacheRule(path);
     if (!rule) return next();
     let user: SessionUser | null = null;
-    if (rule.scope !== "public") {
-      // The session read once for the request: the route's own `requireSession` reuses it. No session, no cache: the
-      // route answers 401.
+    if (rule.scope !== "public" || (rule.userWhenSignedIn && mayHaveSession(c.req.raw.headers))) {
+      // The session read once for the request: the route's own `requireSession` reuses it. No session, no cache for
+      // private routes: the route answers 401.
       user = (c.var as { user?: SessionUser }).user ?? (await sessionUser(auth, c.req.raw.headers));
-      if (!user) return next();
-      c.set("user" as never, user as never);
+      if (!user && rule.scope !== "public") return next();
+      if (user) c.set("user" as never, user as never);
     }
     const key = keyOf(c, rule, user);
     if (!key) return next();

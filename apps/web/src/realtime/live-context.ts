@@ -2,6 +2,7 @@ import type {
   AgentQuestion,
   ConnectionStatus,
   ConsultsState,
+  LiveRun,
   MemoryUpdate,
   RealtimeConnection,
   ReceiptsState,
@@ -49,6 +50,9 @@ export interface LiveState {
   consults: ConsultsState;
 }
 
+/** Granular subscription channels of `LiveState` so streaming deltas never wake unrelated slices. */
+export type LiveSlice = keyof LiveState | "streamsStructural";
+
 export const EMPTY_LIVE_STATE: LiveState = {
   streams: { runs: {}, finished: {} },
   receipts: {},
@@ -81,21 +85,55 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
   let real: StreamsStore | null = null;
   let unsubReal: (() => void) | null = null;
   const listeners = new Set<() => void>();
+  const sliceListeners = new Map<LiveSlice, Set<() => void>>();
+  const sliceUnsubs = new Map<LiveSlice, () => void>();
+  const runListeners = new Map<string, Set<() => void>>();
+  const runUnsubs = new Map<string, () => void>();
   const pending: Array<(s: StreamsStore) => void> = [];
   const notify = () => {
     for (const l of listeners) l();
+  };
+  const notifySlice = (slice: LiveSlice) => {
+    const set = sliceListeners.get(slice);
+    if (set) for (const l of set) l();
+  };
+  const notifyRun = (runId: string) => {
+    const set = runListeners.get(runId);
+    if (set) for (const l of set) l();
+  };
+  const bindSlice = (next: StreamsStore, slice: LiveSlice) => {
+    if (sliceUnsubs.has(slice)) return;
+    sliceUnsubs.set(
+      slice,
+      next.subscribeSlice(slice, () => notifySlice(slice)),
+    );
+  };
+  const bindRun = (next: StreamsStore, runId: string) => {
+    if (runUnsubs.has(runId)) return;
+    runUnsubs.set(
+      runId,
+      next.subscribeRun(runId, () => notifyRun(runId)),
+    );
   };
 
   const attach = (next: StreamsStore | null) => {
     unsubReal?.();
     unsubReal = null;
+    for (const u of sliceUnsubs.values()) u();
+    sliceUnsubs.clear();
+    for (const u of runUnsubs.values()) u();
+    runUnsubs.clear();
     real = next;
     if (next) {
       unsubReal = next.subscribe(notify);
+      for (const slice of sliceListeners.keys()) bindSlice(next, slice);
+      for (const runId of runListeners.keys()) bindRun(next, runId);
       const queued = pending.splice(0, pending.length);
       for (const run of queued) run(next);
     }
     notify();
+    for (const slice of sliceListeners.keys()) notifySlice(slice);
+    for (const runId of runListeners.keys()) notifyRun(runId);
   };
 
   const store = new Proxy(
@@ -105,6 +143,44 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
         listeners.add(listener);
         return () => {
           listeners.delete(listener);
+        };
+      },
+      subscribeSlice: (slice: LiveSlice, listener: () => void) => {
+        let set = sliceListeners.get(slice);
+        if (!set) {
+          set = new Set();
+          sliceListeners.set(slice, set);
+          if (real) bindSlice(real, slice);
+        }
+        set.add(listener);
+        return () => {
+          const cur = sliceListeners.get(slice);
+          if (!cur) return;
+          cur.delete(listener);
+          if (cur.size === 0) {
+            sliceListeners.delete(slice);
+            sliceUnsubs.get(slice)?.();
+            sliceUnsubs.delete(slice);
+          }
+        };
+      },
+      subscribeRun: (runId: string, listener: () => void) => {
+        let set = runListeners.get(runId);
+        if (!set) {
+          set = new Set();
+          runListeners.set(runId, set);
+          if (real) bindRun(real, runId);
+        }
+        set.add(listener);
+        return () => {
+          const cur = runListeners.get(runId);
+          if (!cur) return;
+          cur.delete(listener);
+          if (cur.size === 0) {
+            runListeners.delete(runId);
+            runUnsubs.get(runId)?.();
+            runUnsubs.delete(runId);
+          }
         };
       },
       sweep: () => (real ? real.sweep() : []),
@@ -164,15 +240,17 @@ function shallowEqual(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && Object.is(ra[k], rb[k]));
 }
 
-/**
- * Subscribes to a slice of the live store; re-renders only when that slice
- * changes (`isEqual`), so a streaming delta re-renders the streaming row, not
- * the whole timeline.
- */
-export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
+function useLiveWithSubscription<T>(
+  subscribe: (store: StreamsStore, listener: () => void) => () => void,
+  subKey: string,
+  select: (state: LiveState) => T,
+  isEqual: (a: T, b: T) => boolean = Object.is,
+): T {
   const store = useContext(RealtimeContext)?.streams ?? getQuietStore();
   const selectRef = useRef(select);
   selectRef.current = select;
+  const subscribeRef = useRef(subscribe);
+  subscribeRef.current = subscribe;
   const [value, setValue] = useState(() => select(store.get()));
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -185,7 +263,7 @@ export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T
     changedRevRef.current += 1;
   }
   const changedRev = changedRevRef.current;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selector and isEqual are read through refs
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the selector, subscribe fn and isEqual are read through refs
   useEffect(() => {
     const check = () => {
       const next = selectRef.current(store.get());
@@ -196,8 +274,8 @@ export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T
       }
     };
     check();
-    return store.subscribe(check);
-  }, [store]);
+    return subscribeRef.current(store, check);
+  }, [store, subKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: derived value is held in derivedRef
   useEffect(() => {
     if (!changed) return;
@@ -210,8 +288,63 @@ export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T
   return changed ? derived : value;
 }
 
+const subAll = (store: StreamsStore, l: () => void) => store.subscribe(l);
+
+/**
+ * Subscribes to a slice of the live store; re-renders only when that slice
+ * changes (`isEqual`), so a streaming delta re-renders the streaming row, not
+ * the whole timeline.
+ */
+export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
+  return useLiveWithSubscription(subAll, "all", select, isEqual);
+}
+
+/** Subscribes ONLY to one slice of `LiveState` (never woken by unrelated slices or streaming deltas). */
+export function useLiveSlice<K extends keyof LiveState, T>(
+  slice: K,
+  select: (sliceState: LiveState[K]) => T,
+  isEqual: (a: T, b: T) => boolean = Object.is,
+): T {
+  return useLiveWithSubscription(
+    (store, l) => store.subscribeSlice(slice, l),
+    `slice:${slice}`,
+    (state) => select(state[slice]),
+    isEqual,
+  );
+}
+
+/** Subscribes to `streams` updates (all stream changes, isolated from receipts/typing/memory/questions/etc). */
 export function useStreams<T>(select: (state: StreamsState) => T, isEqual?: (a: T, b: T) => boolean): T {
-  return useLive((s) => select(s.streams), isEqual);
+  return useLiveWithSubscription(
+    (store, l) => store.subscribeSlice("streams", l),
+    "slice:streams",
+    (s) => select(s.streams),
+    isEqual,
+  );
+}
+
+/**
+ * Subscribes ONLY to structural run changes (run start/end, status, tool, step, plan, stopping, retry, work) —
+ * completely silent during 60fps `agent.draft` / `agent.reasoning` / `agent.delta` / `agent.tool.output` text streaming.
+ */
+export function useStreamsStructural<T>(select: (state: StreamsState) => T, isEqual?: (a: T, b: T) => boolean): T {
+  return useLiveWithSubscription(
+    (store, l) => store.subscribeSlice("streamsStructural", l),
+    "slice:streamsStructural",
+    (s) => select(s.streams),
+    isEqual,
+  );
+}
+
+const noopUnsub = () => {};
+
+/** Subscribes ONLY to a single run's live updates by `runId` (zero wakeups from other runs or slices). */
+export function useLiveRun(runId: string | null | undefined): LiveRun | undefined {
+  return useLiveWithSubscription(
+    (store, l) => (runId ? store.subscribeRun(runId, l) : noopUnsub),
+    runId ? `run:${runId}` : "run:none",
+    (s) => (runId ? s.streams.runs[runId] : undefined),
+  );
 }
 
 export function useConnectionStatus(): ConnectionStatus {

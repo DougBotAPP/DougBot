@@ -27,6 +27,20 @@ test("an invalidation reaches every process: published where the write was, appl
     expect(caches.channelMembers.get("org1:channel1")).toBeUndefined();
     expect(seen).toHaveLength(2);
 
+    // Local write-through update keeps the updated entry here while still telling other processes to drop theirs.
+    caches.channelReads.updateAndNotify("org1:dm1", new Map([["u1", "2026-01-01T00:00:00.000Z"]]));
+    expect(caches.channelReads.get("org1:dm1")?.get("u1")).toBe("2026-01-01T00:00:00.000Z");
+    expect(seen).toHaveLength(3);
+    // A subsequent remote invalidation still evicts the local entry.
+    await pubsub.publish(CACHE_TOPIC, {
+      type: "cache.invalidate",
+      cache: "channelReads",
+      op: "delete",
+      key: "org1:dm1",
+    });
+    expect(caches.channelReads.get("org1:dm1")).toBeUndefined();
+    expect(seen).toHaveLength(4);
+
     // Nothing to apply for a cache it doesn't have, or an operation it doesn't know.
     caches.credentials.set("org1:key1", { id: "key1" });
     await pubsub.publish(CACHE_TOPIC, { type: "cache.invalidate", cache: "nope", op: "clear", key: "" });
@@ -37,7 +51,7 @@ test("an invalidation reaches every process: published where the write was, appl
   }
   // Stopped: invalidations stay here.
   caches.agents.delete("org1:agent1");
-  expect(seen).toHaveLength(4);
+  expect(seen).toHaveLength(6);
 });
 
 test("a process whose LISTEN came back after a gap forgets what it cached: invalidations sent meanwhile never reached it", async () => {

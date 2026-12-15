@@ -68,7 +68,9 @@ export async function memoriesFor(
         text: row.content,
         createdAt: row.createdAt.toISOString(),
       };
-      out.set(m.id, [...(out.get(m.id) ?? []), view]);
+      const existing = out.get(m.id);
+      if (existing) existing.push(view);
+      else out.set(m.id, [view]);
     }
   }
   return out;

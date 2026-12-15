@@ -413,7 +413,7 @@ async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Prop
     groupKey: WAITING_GROUP,
     waiting: true,
     actor: proposer ? { type: "agent", id: proposer } : undefined,
-    source: {},
+    source: { proposalId: first.id },
   }).catch(() => {});
 }
 

@@ -5,6 +5,7 @@ import type { AppLocale } from "@dougbot/i18n/locale";
 import { fileRefOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { caches } from "../cache";
 import { ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { requirePermission } from "../organizations";
@@ -240,11 +241,14 @@ export async function brandPending(db: Database, orgId: string) {
  * waits"): a workspace that got its team and took no brand keeps being asked for it in the DOUG's DM.
  */
 export async function brandMissing(db: Database, orgId: string) {
-  const [row] = await db
-    .select({ dougTeam: organizationSettings.dougTeam })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  if (!row?.dougTeam) return false;
+  const dougTeam = await caches.orgSettings.getOrLoad(`${orgId}:dougTeam`, async () => {
+    const [row] = await db
+      .select({ dougTeam: organizationSettings.dougTeam })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return row?.dougTeam ?? null;
+  });
+  if (!dougTeam) return false;
   const [brand] = await db
     .select({ id: skills.id })
     .from(skills)

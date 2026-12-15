@@ -684,6 +684,21 @@
     "online": "Verbonden"
   },
   "prefs": {
+    "pointer": {
+      "title": "Aanwijzen op het scherm",
+      "hint": "Je kunt ook de rechter {{key}}-toets ingedrukt houden om iets aan te wijzen. Met {{quick}} open je de snelle vraag.",
+      "hintLinux": "Gebruik de sneltoets om een onderdeel of gebied in een andere app te selecteren.",
+      "edit": "Sneltoets wijzigen: {{keys}}",
+      "test": "Testen",
+      "dialog": "Sneltoets voor aanwijzen",
+      "record": "Druk op de nieuwe sneltoets",
+      "help": "Gebruik een combinatie zoals {{example}} of een functietoets zoals F8.",
+      "verify": "Druk op de bovenstaande sneltoets om deze hier te testen.",
+      "success": "De sneltoets werkt!",
+      "unavailable": "Sneltoets niet beschikbaar. Probeer een andere combinatie.",
+      "restore": "Standaard herstellen",
+      "space": "Spatie"
+    },
     "nav": {
       "label": "Onderdelen",
       "general": "Algemeen",
@@ -727,7 +742,13 @@
       "keepAwakeTitle": "Sluimerstand op netstroom voorkomen",
       "keepAwakeDesc": "Houdt deze {{device}} wakker zolang hij aan de stroom hangt. Op batterij gaat hij normaal in sluimerstand.",
       "notchTitle": "De agents in de notch tonen",
-      "notchDesc": "Op MacBooks met een notch: wie aan het werk is, verschijnt rond de camera, en die meldt het wanneer een agent de computer of de browser gebruikt.",
+      "notchDesc": "Wie aan het werk is, verschijnt rond de camera of, op een Mac zonder notch, aan de rand van het scherm. Je krijgt ook een melding wanneer een agent de computer of de browser gebruikt.",
+      "islandSpotTitle": "Positie op het scherm",
+      "islandSpotDesc": "Aan de zijkant verschijnt hij alleen als er iets voor je is.",
+      "islandSpotBar": "In de menubalk",
+      "islandSpotBelow": "Onder de menubalk",
+      "islandSpotLeft": "Aan de linkerkant",
+      "islandSpotRight": "Aan de rechterkant",
       "compatTitle": "Compatibiliteitsmodus",
       "compatDesc": "Tekent het venster zonder de videokaart. Het is trager, maar werkt op elke computer. Gebruik het als het venster zwart wordt, wordt afgesneden of vastloopt.",
       "compatReopen": "Geldt wanneer de app opnieuw opent.",

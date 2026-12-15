@@ -689,6 +689,21 @@
     "online": "En línea"
   },
   "prefs": {
+    "pointer": {
+      "title": "Señalar en pantalla",
+      "hint": "También puedes mantener pulsada la tecla {{key}} derecha para señalar. {{quick}} abre la consulta rápida.",
+      "hintLinux": "Usa el atajo para seleccionar un elemento o un área en otra aplicación.",
+      "edit": "Cambiar atajo: {{keys}}",
+      "test": "Probar",
+      "dialog": "Atajo para señalar en pantalla",
+      "record": "Pulsa el nuevo atajo",
+      "help": "Usa una combinación como {{example}} o una tecla de función como F8.",
+      "verify": "Pulsa el atajo de arriba para probarlo aquí.",
+      "success": "¡El atajo funciona!",
+      "unavailable": "Atajo no disponible. Prueba otra combinación.",
+      "restore": "Restaurar original",
+      "space": "Espacio"
+    },
     "nav": {
       "label": "Secciones",
       "general": "General",
@@ -733,7 +748,13 @@
       "keepAwakeTitle": "Evitar el reposo mientras esté enchufado",
       "keepAwakeDesc": "Mantiene despierto este {{device}} mientras está conectado a la corriente. Con batería entra en reposo normalmente.",
       "notchTitle": "Mostrar los agentes en el notch",
-      "notchDesc": "En MacBooks con notch: quién está trabajando aparece alrededor de la cámara, y avisa cuando un agente usa la computadora o el navegador.",
+      "notchDesc": "Quién está trabajando aparece alrededor de la cámara o, en una Mac sin notch, en el borde de la pantalla. También avisa cuando un agente usa la computadora o el navegador.",
+      "islandSpotTitle": "Posición en la pantalla",
+      "islandSpotDesc": "En los lados, solo aparece cuando hay algo para ti.",
+      "islandSpotBar": "En la barra de menús",
+      "islandSpotBelow": "Debajo de la barra de menús",
+      "islandSpotLeft": "En el lado izquierdo",
+      "islandSpotRight": "En el lado derecho",
       "compatTitle": "Modo de compatibilidad",
       "compatDesc": "Dibuja la ventana sin la tarjeta gráfica. Es más lento, pero funciona en cualquier computadora. Úsalo si la ventana se pone negra, se corta o se congela.",
       "compatReopen": "Se aplica al volver a abrir la app.",

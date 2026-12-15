@@ -679,6 +679,21 @@
     "online": "연결됨"
   },
   "prefs": {
+    "pointer": {
+      "title": "화면 가리키기",
+      "hint": "오른쪽 {{key}} 키를 길게 눌러 가리킬 수도 있습니다. {{quick}} 키를 누르면 빠른 질문이 열립니다.",
+      "hintLinux": "단축키를 사용해 다른 앱의 항목이나 영역을 선택하세요.",
+      "edit": "단축키 변경: {{keys}}",
+      "test": "테스트",
+      "dialog": "화면 가리키기 단축키",
+      "record": "새 단축키를 누르세요",
+      "help": "{{example}} 같은 키 조합이나 F8 같은 기능 키를 사용하세요.",
+      "verify": "위 단축키를 눌러 여기서 테스트하세요.",
+      "success": "단축키가 작동합니다!",
+      "unavailable": "사용할 수 없는 단축키입니다. 다른 조합을 시도하세요.",
+      "restore": "기본값 복원",
+      "space": "스페이스"
+    },
     "nav": {
       "label": "섹션",
       "general": "일반",
@@ -721,7 +736,13 @@
       "keepAwakeTitle": "전원 연결 시 잠자기 방지",
       "keepAwakeDesc": "전원에 연결되어 있는 동안 이 {{device}}이 잠들지 않게 합니다. 배터리 사용 시에는 평소처럼 잠듭니다.",
       "notchTitle": "노치에 에이전트 표시",
-      "notchDesc": "노치가 있는 MacBook에서 작업 중인 에이전트를 카메라 주변에 보여 주고, 에이전트가 컴퓨터나 브라우저를 쓸 때 알려 줘요.",
+      "notchDesc": "작업 중인 에이전트를 카메라 주변에, 노치가 없는 Mac에서는 화면 가장자리에 보여 줘요. 에이전트가 컴퓨터나 브라우저를 쓸 때도 알려 줘요.",
+      "islandSpotTitle": "화면에서의 위치",
+      "islandSpotDesc": "양쪽 가장자리에서는 확인할 것이 있을 때만 나타나요.",
+      "islandSpotBar": "메뉴 막대 안",
+      "islandSpotBelow": "메뉴 막대 아래",
+      "islandSpotLeft": "왼쪽 가장자리",
+      "islandSpotRight": "오른쪽 가장자리",
       "compatTitle": "호환 모드",
       "compatDesc": "그래픽 카드 없이 창을 그립니다. 더 느리지만 어떤 컴퓨터에서도 작동합니다. 창이 검게 되거나, 잘리거나, 멈출 때 사용하세요.",
       "compatReopen": "앱을 다시 열면 적용됩니다.",

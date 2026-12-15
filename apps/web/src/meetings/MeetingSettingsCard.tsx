@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { platformName } from "./hub-format";
 import { MeetingJoinDialog } from "./MeetingJoinDialog";
 import { meetingFailureText, meetingStatusText } from "./words";
 
@@ -238,7 +239,7 @@ export function MeetingSettingsCard() {
             <div>
               <b>{s.title || s.urlLabel}</b>
               <small style={{ display: "block", opacity: 0.72 }}>
-                {s.platform === "microsoft_teams" ? "Teams" : "Meet"} · {meetingStatusText(t, s.status)}
+                {platformName(t, s.platform)} · {meetingStatusText(t, s.status)}
                 {s.failureReason ? ` · ${meetingFailureText(t, s.failureReason)}` : ""} ·{" "}
                 {formatDuration(t, s.durationSeconds * 1000)}
               </small>

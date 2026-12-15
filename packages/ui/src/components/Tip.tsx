@@ -40,7 +40,19 @@ export interface TipProps extends HTMLAttributes<HTMLElement> {
  * or the focus (WCAG 1.4.13). For the eye only: screen readers get the words from the element (`aria-describedby`, or
  * a `button`'s own description).
  */
-export function Tip({
+/** Initializes input tracking once globally instead of installing an effect per mounted Tip. */
+let inputTracked = false;
+
+export function Tip(props: TipProps) {
+  if (!props.tip) {
+    const { tip: _t, look: _l, align: _a, delay: _d, open: _o, button = false, children, ...rest } = props;
+    if (button) return <Slot.Root {...rest}>{children}</Slot.Root>;
+    return <span {...rest}>{children}</span>;
+  }
+  return <ActiveTip {...props} />;
+}
+
+function ActiveTip({
   tip,
   look,
   align = "start",
@@ -58,8 +70,11 @@ export function Tip({
   const pressed = useRef(false);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const shown = Boolean(tip) && (open || held) && !dismissed;
-  useEffect(() => trackInput(), []);
+  const shown = (open || held) && !dismissed;
+  if (!inputTracked && typeof window !== "undefined") {
+    inputTracked = true;
+    trackInput();
+  }
   useEffect(
     () => () => {
       clearTimeout(wait.current);

@@ -439,7 +439,7 @@ function RowBody({
   // The question whose answer it quotes (`relay`) isn't in the pair row under this reply too.
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    !calm && isAgent && m.author.id && paired.length > 0 ? (
+    isAgent && m.author.id && paired.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={paired} />
     ) : null;
   const relayQuote = !calm && relay && !readOnly ? <RelayQuote relay={relay} channelId={m.channelId} /> : null;

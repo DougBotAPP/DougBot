@@ -372,6 +372,7 @@ import {
   ConsultGroupsProvider,
   ConsultHelpingTag,
   ConsultPairRow,
+  LiveConsultTree,
   RelayQuote,
   useConsultGroups,
   useReplyConsults,
@@ -504,9 +505,10 @@ import {
   useChannelRealtime,
   useConnectionStatus,
   useDismissRun,
-  useLive,
+  useLiveRun,
+  useLiveSlice,
   useLiveStore,
-  useStreams,
+  useStreamsStructural,
   useTypingSender,
 } from "@/realtime/context";
 
@@ -1117,7 +1119,7 @@ function ChannelView({
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
   // button when the box is empty, or Esc anywhere on the page (composer empty, nothing open).
   const { canStop: mayStop, stop: stopRun } = useStopRun();
-  const stoppableKey = useStreams((s) =>
+  const stoppableKey = useStreamsStructural((s) =>
     scopedRuns(s)
       .filter((r) => isStoppable(r) && !r.stopping)
       .map((r) => r.runId)
@@ -1748,7 +1750,7 @@ function ChannelView({
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
-  const liveRunsKey = useStreams((s) =>
+  const liveRunsKey = useStreamsStructural((s) =>
     scopedRuns(s)
       .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
       .map((r) => `${r.runId}\t${r.agentId}\t${r.provisional ? 1 : 0}`)
@@ -3425,7 +3427,7 @@ function ChannelView({
     () => unseenOf(timeline, unseenFrom, me.user.id, myHandle),
     [timeline, unseenFrom, me.user.id, myHandle],
   );
-  const writingAgents = useStreams((s) =>
+  const writingAgents = useStreamsStructural((s) =>
     scopedRuns(s)
       .filter((r) => r.status === "running")
       .map((r) => r.agentId)
@@ -5022,7 +5024,7 @@ const Timeline = memo(function Timeline({
     return out;
   }, [items]);
   // Every agent at work has its block; the ones still waiting for their first words stay last.
-  const waitingKey = useStreams((s) =>
+  const waitingKey = useStreamsStructural((s) =>
     slots
       .filter((x) => {
         const r = s.runs[x.runId];
@@ -5048,10 +5050,11 @@ const Timeline = memo(function Timeline({
     [heldPlaces, channelId, runVisible, slots, lastByRun],
   );
   const shownMessages = useMemo(() => items.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [items]);
-  const hasQueuedWaits = useLive(
-    (s) =>
-      Object.keys(s.receipts).length > 0 &&
-      shownMessages.some((m) => s.receipts[m.id]?.agents.some(([, phase]) => phase === "queued")),
+  const hasQueuedWaits = useLiveSlice(
+    "receipts",
+    (receipts) =>
+      Object.keys(receipts).length > 0 &&
+      shownMessages.some((m) => receipts[m.id]?.agents.some(([, phase]) => phase === "queued")),
   );
   // The agent's options nobody answered yet: only they show "Usar a 1ª" and "Mudar algo" (PickedFiles).
   const openPick = useMemo(() => openPickOf(shownMessages), [shownMessages]);
@@ -5280,7 +5283,7 @@ function RunBlock({
   run?: RunPosition;
   relay?: RelayedAnswer<MessageType>;
 }) {
-  const run = useStreams((s) => (message ? undefined : s.runs[runId]));
+  const run = useLiveRun(message ? null : runId);
   const last = useRef<LiveRun | undefined>(undefined);
   if (run) last.current = run;
   const live = message ? undefined : (run ?? last.current);
@@ -5332,7 +5335,7 @@ function LiveNotices({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const notices = useLive((s) => s.notices[channelId]);
+  const notices = useLiveSlice("notices", (n) => n[channelId]);
   if (!notices?.length) return null;
   return (
     <>
@@ -5353,7 +5356,7 @@ function LiveMemoryCards({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const cards = useLive((s) => s.memory[channelId]);
+  const cards = useLiveSlice("memory", (m) => m[channelId]);
   return (
     <>
       {(cards ?? []).map((c) => {
@@ -5872,18 +5875,19 @@ function ActivityBar({
   const { canStop, stop: stopRun } = useStopRun();
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
   const returns = returnsHere(useFollowUps(org.id, channelId, secondaryReady).data, threadId);
-  const all = useStreams(
+  const all = useStreamsStructural(
     (s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true),
     sameActivityRuns,
   );
   const runs = all.filter((r) => r.status !== "failed");
-  const typing = useLive((s) => s.typing[channelId]);
+  const typing = useLiveSlice("typing", (ty) => ty[channelId]);
   // Ticks while someone is on it (a question out counts: seen on the last render).
   const asking = useRef(false);
   const now = useSecond(runs.length > 0 || Boolean(typing) || asking.current);
   // An agent asking another one: "Dev está perguntando ao Infra… 0:12" (its run pauses meanwhile).
-  const heard = useLive(
-    (s) => consultsIn(s.consults, channelId, now).filter((c) => visible?.current(c) ?? true),
+  const heard = useLiveSlice(
+    "consults",
+    (consults) => consultsIn(consults, channelId, now).filter((c) => visible?.current(c) ?? true),
     sameList,
   );
   // A reply near the end shows its questions with where each is and its clock: the asker's own work stays here. Work
@@ -6223,6 +6227,7 @@ function ActivityBar({
                 const task = longWork && longWork.agentId === agentId ? longWork : null;
                 return (
                   <>
+                    <LiveConsultTree />
                     <CalmTyping
                       agentId={agentId}
                       label={task?.title.trim() || t("channel.writing")}
@@ -6613,38 +6618,41 @@ const TimelineRow = memo(function TimelineRow({
   const myHandle = dir.memberById.get(me.user.id)?.handle?.toLowerCase();
   const mentionsMe =
     !(m.author.type === "person" && m.author.id === me.user.id) && mentionsReader({ body, meta: m.meta }, myHandle);
-  const renderMention = (handle: string, key: string) => {
-    // The mention of everyone: the reader's own word, marked as a mention of them.
-    if (isEveryoneMention(m.meta, handle))
+  const renderMention = useCallback(
+    (handle: string, key: string) => {
+      // The mention of everyone: the reader's own word, marked as a mention of them.
+      if (isEveryoneMention(m.meta, handle))
+        return (
+          <Mention key={key} className="ac-mention--me">
+            @{everyoneWord(i18n.language)}
+          </Mention>
+        );
+      const a = dir.agentByHandle.get(handle.toLowerCase());
+      const p = a ? undefined : dir.memberByHandle.get(handle.toLowerCase());
+      if (!a && !p) return `@${handle}`;
+      const isMe = !!p && p.userId === me.user.id;
+      const actor = a ? { type: "agent" as const, id: a.id } : { type: "person" as const, id: p?.userId ?? "" };
+      const shown = a ? shownName(a.name) : (p?.name ?? handle);
       return (
-        <Mention key={key} className="ac-mention--me">
-          @{everyoneWord(i18n.language)}
-        </Mention>
-      );
-    const a = dir.agentByHandle.get(handle.toLowerCase());
-    const p = a ? undefined : dir.memberByHandle.get(handle.toLowerCase());
-    if (!a && !p) return `@${handle}`;
-    const isMe = !!p && p.userId === me.user.id;
-    const actor = a ? { type: "agent" as const, id: a.id } : { type: "person" as const, id: p?.userId ?? "" };
-    const shown = a ? shownName(a.name) : (p?.name ?? handle);
-    return (
-      <ProfileTrigger
-        key={key}
-        actor={actor}
-        label={t("profile.of", { name: shown })}
-        className="profile-trigger--mention"
-      >
-        <Mention
-          tone={isMe ? undefined : dir.mentionTone(handle)}
-          person={Boolean(p)}
-          face={<ActorAvatar actor={actor} name={shown} size="xs" />}
-          className={isMe ? "ac-mention--me" : undefined}
+        <ProfileTrigger
+          key={key}
+          actor={actor}
+          label={t("profile.of", { name: shown })}
+          className="profile-trigger--mention"
         >
-          @{shown}
-        </Mention>
-      </ProfileTrigger>
-    );
-  };
+          <Mention
+            tone={isMe ? undefined : dir.mentionTone(handle)}
+            person={Boolean(p)}
+            face={<ActorAvatar actor={actor} name={shown} size="xs" />}
+            className={isMe ? "ac-mention--me" : undefined}
+          >
+            @{shown}
+          </Mention>
+        </ProfileTrigger>
+      );
+    },
+    [m.meta, i18n.language, dir, me.user.id, t],
+  );
   const meta = m.meta ?? {};
   const standIn = modelStandInText(t, meta);
   const approvalId = typeof meta.approvalId === "string" ? meta.approvalId : null;
@@ -6719,7 +6727,7 @@ const TimelineRow = memo(function TimelineRow({
   );
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    !calm && m.author.type === "agent" && m.author.id && paired.length > 0 ? (
+    m.author.type === "agent" && m.author.id && paired.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} items={paired} />
     ) : null;
   // Nobody called it: it joined the conversation on its own (`meta.joined`).

@@ -9,10 +9,10 @@ import { encodingWeight, parseAcceptEncoding, pickEncoding } from "./static-asse
 export const COMPRESS_MIN_BYTES = 1024;
 /** Up to this, compressed synchronously (well under a millisecond); above it, async/streamed so a large list never holds the loop. */
 const COMPRESS_SYNC_MAX_BYTES = 256 * 1024;
-/** zlib's level 5: most of level 9's savings on JSON, at a fraction of its time. */
-const GZIP_LEVEL = 5;
-/** Zstandard level 3: fast real-time compression with better ratio and decode speed than gzip. */
-const ZSTD_LEVEL = 3;
+/** zlib's level 3: fast real-time JSON compression at a fraction of higher levels' CPU cost. */
+const GZIP_LEVEL = 3;
+/** Zstandard level 1: ~3x faster than level 3 on JSON with nearly identical ratio. */
+const ZSTD_LEVEL = 1;
 
 const zstdAsync = promisify(zstdCompress);
 const JSON_ENCODINGS = ["zstd", "gzip"] as const;

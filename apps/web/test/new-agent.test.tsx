@@ -1028,7 +1028,7 @@ describe("Criar agente: what gets created", () => {
     ]);
     await typeIn(screen().getByRole("combobox", { name: "Buscar modelos" }), "deepseek flash");
     await click(screen().getByRole("option", { name: /^DeepSeek V4\.1 Flash/ }));
-    expect(brainBox().textContent).toStartWith("DeepSeek V4.1 Flash pelo OpenCode Go");
+    expect(brainBox().textContent).toStartWith("DeepSeek V4.1 Flash 1214 pelo OpenCode Go");
     // What its account must allow, before it's created.
     expect(screen().getByText(/Ligue a região Global no OpenCode/)).toBeTruthy();
     await proceed();

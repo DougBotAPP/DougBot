@@ -305,8 +305,10 @@ html[data-pointer] :focus-visible {
 .ac-acts > .ac-acts {
   display: contents;
 }
-/* A card's line of buttons of its own: on a phone the next button goes under, never past the card's edge. */
-.ac-card > .ac-acts {
+/* A card's line of buttons of its own, or a row's under its words: on a phone the next button goes under, never past
+   the card's edge. */
+.ac-card > .ac-acts,
+.ac-list__row.ac-actline > .ac-acts {
   flex-wrap: wrap;
   row-gap: var(--space-2);
 }
@@ -1619,13 +1621,17 @@ html:not([data-pointer]) .ac-msg__via:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-tip {
-    animation: ac-tip-in var(--dur-fast) var(--out) both;
+    animation: ac-tip-in 170ms var(--spring) both;
   }
 }
 @keyframes ac-tip-in {
   from {
     opacity: 0;
-    transform: translateY(2px);
+    transform: translateY(3px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 /* A button whose tip a long press opens (`Tip button`): that press never selects its words or opens the page's menu. */
@@ -1693,7 +1699,7 @@ html:not([data-pointer]) .ac-msg__via:focus-visible {
   }
   .ac-msg--own.ac-msg--enter {
     transform-origin: right bottom;
-    animation: ac-msg-sent var(--dur-msg) var(--out) both;
+    animation: ac-msg-sent var(--dur-msg) var(--spring) both;
   }
 }
 @keyframes ac-msg-enter {
@@ -1708,7 +1714,7 @@ html:not([data-pointer]) .ac-msg__via:focus-visible {
 }
 @keyframes ac-msg-sent {
   from {
-    transform: translateY(12px);
+    transform: translateY(10px) scale(0.985);
   }
   to {
     transform: none;
@@ -5404,7 +5410,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   .ac-menu[data-state="closed"],
   .ac-hint__bubble[data-state="closed"] {
-    animation: ac-fade-out var(--dur-fast) var(--out) forwards;
+    animation: ac-pop-out var(--dur-fast) var(--out) forwards;
   }
   /* A toast rises in, and a new one coming fast picks up from where the last one was (a transition, not keyframes). */
   .ac-toast {
@@ -5435,34 +5441,96 @@ html:not([data-pointer]) .ac-switch:focus-visible {
       transform: translateY(4px);
     }
   }
-  /* A tab's content fades in (no slide: arrow keys switch tabs too). */
+  /* A tab's content enters with a gentle Liquid Glass glide (transform + opacity only). */
   .ac-tabpanel[data-state="active"] {
-    animation: ac-fade-in var(--dur-fast) var(--out);
+    animation: ac-tab-in var(--dur-base) var(--out);
   }
-  /* Chips, cards and pills changing state change color, never jump. */
+  /* Chips, cards and pills changing state change color, never jump; button chips answer the press. */
   .ac-chip {
     transition:
       background-color var(--dur-fast) ease,
       color var(--dur-fast) ease,
       box-shadow var(--dur-fast) ease;
   }
+  .ac-chip--button {
+    transition:
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      box-shadow var(--dur-fast) ease,
+      transform var(--dur-fast) var(--spring);
+  }
+  .ac-chip--button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  .ac-option:active:not([data-disabled]):not(:disabled) {
+    transform: scale(0.985);
+  }
+  /* Checkboxes and radios: crisp tactile compression and spring mark pop on selection. */
+  .ac-check,
+  .ac-radio {
+    transition:
+      background-color var(--dur-fast) var(--out),
+      border-color var(--dur-fast) var(--out),
+      transform var(--dur-fast) var(--spring);
+  }
+  .ac-check:active:not(:disabled),
+  .ac-radio:active:not(:disabled) {
+    transform: scale(0.9);
+  }
+  .ac-check__mark,
+  .ac-radio__dot {
+    animation: ac-check-pop var(--dur-base) var(--spring) both;
+  }
+  /* Reactions bloom in and compress softly on press. */
+  .ac-react {
+    transition:
+      background-color var(--dur-fast) var(--out),
+      border-color var(--dur-fast) var(--out),
+      color var(--dur-fast) var(--out),
+      opacity var(--dur-fast) var(--out),
+      transform var(--dur-fast) var(--spring);
+  }
+  .ac-react:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+  @starting-style {
+    .ac-react {
+      opacity: 0;
+      transform: scale(0.84);
+    }
+  }
+  /* Disclosures: chevron spring rotation and gentle content bloom. */
+  .ac-foldrow__chevron {
+    transition: transform 240ms var(--spring);
+  }
+  .ac-foldrow__more {
+    transition:
+      opacity 180ms var(--out),
+      transform 220ms var(--out);
+  }
+  @starting-style {
+    .ac-foldrow__more {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
   .ac-card--interactive:active {
     transform: scale(0.99);
   }
-  /* Staged files and the voice note in the composer pop in. */
+  /* Staged files and the voice note in the composer pop in with Liquid Glass spring. */
   .ac-composer__file,
   .ac-composer__voice {
-    animation: ac-chip-in var(--dur-fast) var(--out);
+    animation: ac-chip-in var(--dur-base) var(--spring);
   }
   /* "Fim da resposta" over the list. */
   .ac-new-messages {
-    animation: ac-pill-in var(--dur-fast) var(--out);
+    animation: ac-pill-in var(--dur-base) var(--spring);
   }
   .ac-dialog[data-state="open"],
   .ac-details[data-state="open"] {
-    animation: ac-dialog-in var(--dur-base) var(--out);
+    animation: ac-dialog-in var(--dur-panel) cubic-bezier(0.22, 1.08, 0.36, 1);
   }
-  /* Menus, selects and popovers grow from their trigger (scale 0.96) with a 4 px slide. */
+  /* Menus, selects and popovers grow from their trigger with Apple spring physics. */
   .ac-menu[data-state="open"],
   .ac-menu[data-state="delayed-open"],
   .ac-hint__bubble[data-state="open"] {
@@ -5470,7 +5538,12 @@ html:not([data-pointer]) .ac-switch:focus-visible {
       --radix-dropdown-menu-content-transform-origin,
       var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, top center))
     );
-    animation: ac-pop-down var(--dur-pop) var(--out);
+    animation: ac-pop-down var(--dur-pop) var(--spring);
+  }
+  /* Instant context menus and ⌘K palette never add spring delay. */
+  .ac-menu--at[data-state="open"] {
+    animation-duration: var(--dur-fast);
+    animation-timing-function: var(--out);
   }
   .ac-menu[data-state="open"][data-side="top"],
   .ac-hint__bubble[data-state="open"][data-side="top"] {
@@ -5507,19 +5580,53 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-out {
   to {
     opacity: 0;
-    transform: var(--ac-dialog-place) scale(0.98);
+    transform: var(--ac-dialog-place) translateY(3px) scale(0.975);
+  }
+}
+@keyframes ac-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes ac-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ac-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 @keyframes ac-chip-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 @keyframes ac-pill-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) scale(0.95);
+    transform: translateX(-50%) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
   }
 }
 @keyframes ac-fade-out {
@@ -5530,7 +5637,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-in {
   from {
     opacity: 0;
-    transform: var(--ac-dialog-place) translateY(4px) scale(0.97);
+    transform: var(--ac-dialog-place) translateY(6px) scale(0.965);
   }
   to {
     opacity: 1;

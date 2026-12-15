@@ -115,6 +115,13 @@ test("the deployment check distinguishes a missing route from a proxy error, red
     );
     expect(await checkAndroidPushRelay(config, http)).toContain("check PUBLIC_URL and proxy");
   }
+  const probed: string[] = [];
+  const customHost = transport((request) => {
+    probed.push(request.url);
+    return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+  });
+  expect(await checkAndroidPushRelay({ ...config, HOST: "10.0.0.5", PORT: 4123 }, customHost)).toBeNull();
+  expect(probed[0]).toBe("http://10.0.0.5:4123/api/push-relay/v1/send");
 });
 
 test("direct without Firebase and off even with Firebase never fall back to the relay", async () => {

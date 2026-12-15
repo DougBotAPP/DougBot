@@ -1,5 +1,6 @@
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import type { ServerCheck } from "@dougbot/client/lib/server";
+import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
 import type { HelloLine } from "../control/client";
 import type { Candidate } from "../control/first-run";
 import type {
@@ -203,11 +204,18 @@ export interface IslandRosterAgent {
   link: string;
 }
 
+/** Where the island goes on a screen without a notch: in the menu bar, under it, or on a side of the screen. */
+export type IslandSpot = "bar" | "below" | "left" | "right";
+
 /** The MacBook's notch or dynamic island pill, in points. */
 export interface NotchInfo {
   width: number;
   height: number;
   mode?: "notch" | "island";
+  /** An island in the menu bar: it hangs from the top of the screen, as tall as the bar. */
+  inBar?: boolean;
+  /** An island on a side of the screen: it stands against that edge and opens inwards. */
+  edge?: "left" | "right";
 }
 
 export interface AppInfo {
@@ -350,8 +358,8 @@ export interface Host {
   appUpdateFound(version: string, notes: string): Promise<boolean>;
   /** The download's bytes so far, and its size when the server says it. */
   onUpdateProgress(cb: (got: number, total: number | null) => void): () => void;
-  /** Creates (on) or destroys (off) the notch window. */
-  setNotch(on: boolean): Promise<void>;
+  /** Creates (on) or destroys (off) the notch window. `spot`: where it goes on a screen without a notch. */
+  setNotch(on: boolean, spot: IslandSpot): Promise<void>;
   /** The notch of this Mac's screen; null without one (an external display alone). */
   notchInfo(): Promise<NotchInfo | null>;
   /** Sizes and shows the notch window over the notch (0 × 0 hides it); null when there's no notch. */
@@ -525,10 +533,10 @@ export interface Host {
   ): Promise<void>;
   /** Opens the floating overlay from another window (Preferences / Popover). */
   pointerOpen(mode: PointerOpenMode): Promise<void>;
-  /** Enables or disables the global shortcuts (`Alt+Space`, `Alt+Shift+Space`). */
-  setPointerShortcuts(on: boolean): Promise<void>;
-  /** Whether the global shortcuts are currently enabled. */
-  pointerShortcuts(): Promise<boolean>;
+  setPointerShortcuts(on: boolean, accelerator?: string): Promise<PointerShortcutSettings>;
+  pointerShortcuts(): Promise<PointerShortcutSettings>;
+  previewPointerShortcut(accelerator: string | null): Promise<boolean>;
+  onPointerShortcut(cb: (accelerator: string) => void): () => void;
   /** Fires when the main process opens the floating overlay in `pointing` or `quick` mode. */
   onPointerOpen(cb: (payload: PointerOpenPayload) => void): () => void;
 }

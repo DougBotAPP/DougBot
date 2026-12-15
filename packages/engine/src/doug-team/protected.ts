@@ -12,6 +12,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { caches, cachesEnabled } from "../cache";
 import { DOUG_RIGHT_HAND, dougAgent, dougAgents, dougSkills } from "./index";
 import { dougSkillHere, dougTeamAwaySince, dougTeamTexts, dougTeamTextsLoaded, onDougTeamTexts } from "./texts";
 
@@ -93,6 +94,24 @@ This server doesn't have the house's texts at the moment, so you are without ${m
 
 /** The house skills an agent has on whose text this server doesn't have, by slug. */
 export async function houseSkillsAway(db: Executor, orgId: string, agentId: string) {
+  if (cachesEnabled()) {
+    const key = `${orgId}:houseSkills`;
+    const cached = caches.orgResources.get(key) as boolean | undefined;
+    if (cached === false) return [];
+    if (cached === undefined && !("rollback" in db)) {
+      const hasAny = await caches.orgResources.getOrLoad(key, async () => {
+        const [row] = await db
+          .select({ id: schema.skills.id })
+          .from(schema.skills)
+          .where(
+            and(eq(schema.skills.orgId, orgId), isNotNull(schema.skills.houseSkill), isNull(schema.skills.deletedAt)),
+          )
+          .limit(1);
+        return Boolean(row);
+      });
+      if (!hasAny) return [];
+    }
+  }
   const rows = await db
     .select({ slug: schema.skills.slug, houseSkill: schema.skills.houseSkill })
     .from(schema.agentSkills)
@@ -111,6 +130,28 @@ export async function houseSkillsAway(db: Executor, orgId: string, agentId: stri
   return rows.filter((r) => !dougSkillHere(r.houseSkill ?? "")).map((r) => r.slug);
 }
 
+async function dougTeamSetting(db: Executor, orgId: string) {
+  const load = async () => {
+    const [settings] = await db
+      .select({ dougTeam: schema.organizationSettings.dougTeam })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, orgId));
+    return settings?.dougTeam ?? null;
+  };
+  if (!cachesEnabled()) return load();
+  const key = `${orgId}:dougTeam`;
+  if ("rollback" in db) {
+    const hit = caches.orgSettings.get(key) as
+      | typeof schema.organizationSettings.$inferSelect.dougTeam
+      | null
+      | undefined;
+    return hit !== undefined ? hit : load();
+  }
+  return caches.orgSettings.getOrLoad(key, load) as Promise<
+    typeof schema.organizationSettings.$inferSelect.dougTeam | null
+  >;
+}
+
 /**
  * `houseAwayText` for an agent: its template's instructions (the DOUG's role on the right hand included) and its house
  * skills. "" while the server has the texts, which is checked before the database is asked anything.
@@ -120,14 +161,10 @@ export async function houseAwayBlock(
   agent: { id: string; orgId: string; houseTemplate?: string | null },
 ) {
   if (dougTeamTextsLoaded()) return "";
-  const [skills, [settings]] = await Promise.all([
+  const [skills, doug] = await Promise.all([
     houseSkillsAway(db, agent.orgId, agent.id),
-    db
-      .select({ dougTeam: schema.organizationSettings.dougTeam })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, agent.orgId)),
+    dougTeamSetting(db, agent.orgId),
   ]);
-  const doug = settings?.dougTeam;
   const theDoug = Boolean(doug?.rightHand) && doug?.agents[DOUG_RIGHT_HAND] === agent.id;
   return houseAwayText({ instructions: Boolean(agent.houseTemplate) || theDoug, skills });
 }
@@ -302,5 +339,6 @@ export async function protectHouseMaterial(db: Database) {
       .where(eq(schema.skills.id, row.id));
     skillsDone++;
   }
+  if (skillsDone > 0) caches.orgResources.clear();
   return { agents: agentsDone, skills: skillsDone };
 }

@@ -896,13 +896,13 @@ body[data-window="notch"] #root {
   --dynamic-island-expanded-width: 552px;
 }
 
-.dynamic-island-external .dynamic-island-shoulder,
-.dynamic-island-external .dynamic-island-silhouette-body,
+.dynamic-island-external:not(.dynamic-island-in-bar) .dynamic-island-shoulder,
+.dynamic-island-external:not(.dynamic-island-in-bar) .dynamic-island-silhouette-body,
 .dynamic-island-external .dynamic-island-notch-safe-zone {
   display: none;
 }
 
-.dynamic-island-external .dynamic-island-silhouette {
+.dynamic-island-external:not(.dynamic-island-in-bar) .dynamic-island-silhouette {
   border: 1px solid var(--di-rim);
   border-radius: var(--dynamic-island-external-compact-radius);
   background: var(--di-bg);
@@ -956,6 +956,174 @@ body[data-window="notch"] #root {
 .dynamic-island-external.dynamic-island-status .dynamic-island-ear-trailing {
   padding-right: 0;
   padding-left: 0;
+}
+
+/* In the menu bar: the pill's content, the notch's shape hanging from the top of the screen. */
+.dynamic-island-external.dynamic-island-in-bar {
+  --dynamic-island-bottom-radius: 10px;
+  --dynamic-island-external-inline-inset: 12px;
+  padding-top: 0;
+}
+
+.dynamic-island-external.dynamic-island-in-bar[data-layout-state="expanded"] {
+  --dynamic-island-bottom-radius: 24px;
+}
+
+.dynamic-island-external.dynamic-island-in-bar.dynamic-island-panel-wide {
+  --dynamic-island-expanded-width: 590px;
+}
+
+/* On a side of the screen: a narrow tab standing against the edge, the face over its sign, which opens inwards. */
+.dynamic-island-surface[data-edge="left"] {
+  justify-content: flex-start;
+}
+
+.dynamic-island-surface[data-edge="right"] {
+  justify-content: flex-end;
+}
+
+.dynamic-island-external.dynamic-island-edge {
+  --dynamic-island-hover-width-growth: 4px;
+  --dynamic-island-hover-height-growth: 4px;
+  --dynamic-island-hover-retention-inline-growth: 8px;
+  justify-content: flex-start;
+  padding-top: 16px;
+}
+
+.dynamic-island-external.dynamic-island-edge-right {
+  justify-content: flex-end;
+}
+
+/* With nothing for the person the tab waits outside the screen: it slides in with news, and out once its panel shut. */
+.dynamic-island-surface[data-edge] .dynamic-island-surface-anchor {
+  /* Its face changes first, out of sight. */
+  transition:
+    transform 360ms var(--di-ease-out) 260ms,
+    visibility 0s 260ms;
+}
+
+.dynamic-island-surface[data-edge] .dynamic-island-surface-anchor[data-tucked="true"] {
+  visibility: hidden;
+  transform: translateX(-48px);
+  transition:
+    transform 260ms var(--di-ease-in-out) 420ms,
+    visibility 0s 680ms;
+}
+
+.dynamic-island-surface[data-edge="right"] .dynamic-island-surface-anchor[data-tucked="true"] {
+  transform: translateX(48px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dynamic-island-surface[data-edge] .dynamic-island-surface-anchor,
+  .dynamic-island-surface[data-edge] .dynamic-island-surface-anchor[data-tucked="true"] {
+    transition: none;
+  }
+}
+
+/* Against the edge the shape is flat, also while its other corners' radius is animated. */
+.dynamic-island-edge-left .dynamic-island-silhouette {
+  border-left-width: 0 !important;
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+.dynamic-island-edge-right .dynamic-island-silhouette {
+  border-right-width: 0 !important;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+.dynamic-island-edge > .dynamic-island-hover-zone {
+  top: 10px;
+  left: 0;
+  transform: none;
+}
+
+.dynamic-island-edge-right > .dynamic-island-hover-zone {
+  right: 0;
+  left: auto;
+}
+
+.dynamic-island-edge .dynamic-island-size-target {
+  left: 0;
+  transform: none;
+}
+
+.dynamic-island-edge-right .dynamic-island-size-target {
+  left: 100%;
+  transform: translateX(-100%);
+}
+
+.dynamic-island-edge[data-layout-state="expanded"] .dynamic-island-size-target {
+  padding-top: 0;
+}
+
+.dynamic-island-edge .dynamic-island-panel[data-phase="leaving"] {
+  top: 0;
+  left: 0;
+  transform: none;
+}
+
+.dynamic-island-edge-right .dynamic-island-panel[data-phase="leaving"] {
+  right: 0;
+  left: auto;
+}
+
+.dynamic-island-external.dynamic-island-edge .dynamic-island-toggle {
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 0;
+  transform: none;
+}
+
+.dynamic-island-external.dynamic-island-edge-right .dynamic-island-toggle {
+  right: 0;
+  left: auto;
+}
+
+/* Open, the tab lies over the panel's corner: the panel's own controls take the pointer. */
+.dynamic-island-edge[data-layout-state="expanded"] .dynamic-island-toggle {
+  pointer-events: none;
+}
+
+.dynamic-island-external.dynamic-island-edge .dynamic-island-ear {
+  flex: none;
+  height: auto;
+  justify-content: center;
+  padding: 0;
+}
+
+.dynamic-island-external.dynamic-island-edge.dynamic-island-idle .dynamic-island-surface-logo {
+  transform: none;
+}
+
+.dynamic-island-edge .dynamic-island-trailing-content {
+  width: 18px;
+  height: 18px;
+}
+
+.dynamic-island-external.dynamic-island-edge .dynamic-island-trailing-compact {
+  position: static;
+}
+
+.dynamic-island-edge.dynamic-island-idle .dynamic-island-ear-trailing,
+.dynamic-island-edge .dynamic-island-surface-compact-name,
+.dynamic-island-edge .notch-doto-brand,
+.dynamic-island-edge .notch-doto-working__text,
+.dynamic-island-edge .dynamic-island-surface-status-badge > span:last-child {
+  display: none;
+}
+
+.dynamic-island-edge .dynamic-island-surface-status-badge {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  justify-content: center;
+  padding: 0;
 }
 
 /* Idle Logo & Animated Greeting Emoji */
@@ -1538,6 +1706,14 @@ body[data-window="notch"] #root {
 .dynamic-island-external.dougbot-dynamic-island .dynamic-island-panel[data-phase="exiting"],
 .dynamic-island-external.dougbot-dynamic-island .dynamic-island-panel[data-phase="leaving"] {
   padding: 14px 20px 20px;
+}
+
+.dynamic-island-external.dynamic-island-in-bar .dynamic-island-panel,
+.dynamic-island-external.dynamic-island-in-bar.dougbot-dynamic-island[data-layout-state="expanded"]
+  .dynamic-island-panel,
+.dynamic-island-external.dynamic-island-in-bar.dougbot-dynamic-island .dynamic-island-panel[data-phase="exiting"],
+.dynamic-island-external.dynamic-island-in-bar.dougbot-dynamic-island .dynamic-island-panel[data-phase="leaving"] {
+  padding-inline: calc(var(--dynamic-island-expanded-shoulder-size) + 20px);
 }
 
 .dougbot-dynamic-island.dynamic-island-working[data-layout-state="expanded"] .dynamic-island-panel,

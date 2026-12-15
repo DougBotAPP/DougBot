@@ -1,4 +1,5 @@
 import { checkServer } from "@dougbot/client/lib/server";
+import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
 import type { Candidate } from "../control/first-run";
 import type {
   KeepRunning,
@@ -122,7 +123,7 @@ export function createElectronHost(): Host {
     cancelUpdate: () => invoke<void>("update_cancel"),
     appUpdateFound: (version, notes) => invoke<boolean>("app_update_found", { version, notes }),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
-    setNotch: (on) => invoke<void>("notch_set", { on }),
+    setNotch: (on, spot) => invoke<void>("notch_set", { on, spot }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
     onNotchScreen: (cb) => subscribe<void>("notch://screen", () => cb()),
     onNotchHoverReset: (cb) => subscribe<void>("notch://hover-reset", () => cb()),
@@ -204,8 +205,11 @@ export function createElectronHost(): Host {
     pointerOpenChat: (server, orgId, agentId, channelId, path) =>
       invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId, path: path ?? null }),
     pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
-    setPointerShortcuts: (on) => invoke<void>("pointer_shortcuts_set", { on }),
-    pointerShortcuts: () => invoke<boolean>("pointer_shortcuts_get"),
+    setPointerShortcuts: (on, accelerator) =>
+      invoke<PointerShortcutSettings>("pointer_shortcuts_set", { on, accelerator }),
+    pointerShortcuts: () => invoke<PointerShortcutSettings>("pointer_shortcuts_get"),
+    previewPointerShortcut: (accelerator) => invoke<boolean>("pointer_shortcut_preview", { accelerator }),
+    onPointerShortcut: (cb) => subscribe<string>("pointer://shortcut", cb),
     onPointerOpen: (cb) => {
       stopBuffering?.();
       stopBuffering = undefined;

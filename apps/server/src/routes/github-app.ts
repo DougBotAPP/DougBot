@@ -5,6 +5,7 @@ import { eq, schema } from "@dougbot/db";
 import {
   answerGitHubNotice,
   appOAuthRedirect,
+  appRegistration,
   completeGitHubAppInstall,
   convertGitHubAppManifest,
   desktopReturnPath,
@@ -23,6 +24,7 @@ import {
   listGitHubAppInstallations,
   listOrgRepositories,
   missingGitHubAppEvents,
+  missingGitHubAppLogo,
   NotFoundError,
   oauthReturnTo,
   peekOAuthState,
@@ -90,6 +92,10 @@ const Setup = z
         description:
           "The events agents hear that the app isn't subscribed to on GitHub (an app made before them, or by hand), by GitHub's names, and its page there where they're ticked. Absent when it has them all, or GitHub didn't answer.",
       }),
+    logo: z.object({ url: z.string() }).optional().openapi({
+      description:
+        "The app has no logo on GitHub, so what agents write there wears its owner's photo: the app's page there where one is uploaded (GitHub takes it by hand only). Absent when it has one, or GitHub didn't answer.",
+    }),
   })
   .openapi("GitHubAppSetup");
 
@@ -159,8 +165,28 @@ export function githubAppRoutes(deps: AppDeps) {
   const setupOf = async (holder: GitHubAppSettings) => {
     const view = await holder.view();
     const app = view.state === "ok" ? holder.current() : null;
-    const events = app ? await missingGitHubAppEvents(app, githubAccess(deps).http) : null;
-    return { ...view, canCreate: view.source === null, ...(events ? { events } : {}) };
+    if (!app) return { ...view, canCreate: view.source === null };
+    const http = githubAccess(deps).http;
+    const registered = await appRegistration(app, http);
+    if (registered) await holder.followName(registered);
+    const [events, logo] = await Promise.all([
+      missingGitHubAppEvents(app, http, registered),
+      missingGitHubAppLogo(registered, http),
+    ]);
+    return {
+      ...(await holder.view()),
+      canCreate: false,
+      ...(events ? { events } : {}),
+      ...(logo ? { logo } : {}),
+    };
+  };
+  /** Before anyone is sent to the app's page on GitHub: renamed there, the saved name leads nowhere. */
+  let followedAt = Number.NEGATIVE_INFINITY;
+  const followName = async () => {
+    followedAt = Date.now();
+    const now = settings?.current();
+    const registered = now ? await appRegistration(now, githubAccess(deps).http) : null;
+    if (registered) await settings?.followName(registered);
   };
 
   app.openapi(
@@ -192,6 +218,10 @@ export function githubAppRoutes(deps: AppDeps) {
         deps.log?.warn("github app reconcile failed", { error }),
       );
       const rows = await listGitHubAppInstallations(deps.db, userId, orgId);
+      // The bot's own name too (mentions, commits), where no owner's card reads it: at most every ten minutes.
+      if (Date.now() - followedAt > 600_000) {
+        void followName().catch((error: unknown) => deps.log?.warn("github app name not read", { error }));
+      }
       const holder = await ownerSettings(userId);
       const ownerCreates =
         settings !== undefined && !isAgentesCloud(deps.config.PUBLIC_URL) && (await settings.view()).source === null;
@@ -228,6 +258,7 @@ export function githubAppRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ installUrl: z.string() })), ...errors },
     }),
     async (c) => {
+      await followName().catch((error: unknown) => deps.log?.warn("github app name not read", { error }));
       const { installUrl } = await startGitHubAppInstall(
         install,
         c.get("user").id,

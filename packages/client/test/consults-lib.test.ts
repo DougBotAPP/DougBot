@@ -112,4 +112,29 @@ describe("questions still out, from the server (load, reconnect)", () => {
     const s = apply([asked("r1"), answered("r1")]);
     expect(reconcileConsults(s, "c1", [open("r1")], at + 1, at + 2).r1?.status).toBe("answered");
   });
+
+  test("parallel delegations from the same run stay distinct without overwriting each other", () => {
+    const askA = {
+      type: "agent.consulting",
+      channelId: "c1",
+      threadId: "t1",
+      runId: "r1",
+      agentId: "dev",
+      consultedAgentId: "infra",
+      consultationId: "k1",
+    } as Ev;
+    const askB = {
+      type: "agent.consulting",
+      channelId: "c1",
+      threadId: "t1",
+      runId: "r1",
+      agentId: "dev",
+      consultedAgentId: "design",
+      consultationId: "k2",
+    } as Ev;
+    const s = apply([askA, askB]);
+    const list = consultsIn(s, "c1", at);
+    expect(list).toHaveLength(2);
+    expect(list.map((c) => c.consultedAgentId).sort()).toEqual(["design", "infra"]);
+  });
 });

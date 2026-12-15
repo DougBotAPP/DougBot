@@ -1,6 +1,7 @@
 import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
+import { caches, cachesEnabled, markOrgResource } from "./cache";
 import { cutText, pgSafeJson } from "./format";
 import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
 import { recordRunFinished } from "./operator-events";
@@ -630,10 +631,12 @@ export async function transitionRun(
     waitingMachineId?: string | null;
     /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
     failure?: { code: string; cause?: string | null };
+    /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
+    skipReleaseProfiles?: boolean;
   } = {},
 ): Promise<AgentRun | null> {
   if (!canTransition(from, to)) throw new InvalidRunTransitionError(from, to);
-  const { failure, ...set } = patch;
+  const { failure, skipReleaseProfiles, ...set } = patch;
   const now = new Date();
   const [row] = await db
     .update(agentRuns)
@@ -653,7 +656,11 @@ export async function transitionRun(
     })
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
     .returning();
+  if (row && to === "waiting_input") {
+    caches.orgResources.delete(`${row.orgId}:waitingInput`);
+  }
   if (row && isTerminal(to)) {
+    nextStepSeq.delete(row.id);
     await recordRunFinished(
       db,
       row,
@@ -661,13 +668,24 @@ export async function transitionRun(
         ? { code: failure?.code ?? runErrorDetail(row.error)?.errorCode ?? null, cause: failure?.cause ?? null }
         : undefined,
     );
-    await releaseProfileTurns(db, row.id);
+    if (!skipReleaseProfiles) await releaseProfileTurns(db, row.id, row.orgId);
   }
   return row ?? null;
 }
 
 /** A run's browser profile turns end with it (done, failed or canceled; ADR 0110 §4). */
-export async function releaseProfileTurns(db: Executor, runId: string) {
+export async function releaseProfileTurns(db: Executor, runId: string, orgId?: string) {
+  if (orgId && cachesEnabled() && !("rollback" in db)) {
+    const hasProfiles = await caches.orgResources.getOrLoad(`${orgId}:browserProfiles`, async () => {
+      const [row] = await db
+        .select({ id: schema.browserProfiles.id })
+        .from(schema.browserProfiles)
+        .where(eq(schema.browserProfiles.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasProfiles) return;
+  }
   await db
     .update(schema.browserProfiles)
     .set({ heldByRunId: null, heldByAgentId: null, heldUntil: null, heldSince: null })
@@ -716,6 +734,18 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
   return step !== undefined;
 }
 
+/** Per-run optimistic step sequence counter to avoid correlated `max(seq)` subqueries on every insert. */
+const nextStepSeq = new Map<string, number>();
+const MAX_TRACKED_RUN_SEQS = 4_000;
+
+function trackNextSeq(runId: string, next: number) {
+  if (!nextStepSeq.has(runId) && nextStepSeq.size >= MAX_TRACKED_RUN_SEQS) {
+    const oldest = nextStepSeq.keys().next().value;
+    if (oldest !== undefined) nextStepSeq.delete(oldest);
+  }
+  nextStepSeq.set(runId, next);
+}
+
 /**
  * Appends a step to a run's trail (numbered in order). Two at once read the same last number, and the unique
  * `(run_id, seq)` would fail the whole run: the loser takes the next one.
@@ -726,7 +756,24 @@ export async function addRunStep(
   kind: StepKind,
   data: Record<string, unknown>,
 ) {
+  if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
   const safe = pgSafeJson(data);
+  const optimistic = nextStepSeq.get(run.id) ?? 1;
+  // Reserve the next number eagerly so concurrent calls on the same run in this process don't collide.
+  trackNextSeq(run.id, optimistic + 1);
+  const fast = await db
+    .insert(agentRunSteps)
+    .values({
+      orgId: run.orgId,
+      runId: run.id,
+      kind,
+      data: safe,
+      seq: optimistic,
+    })
+    .onConflictDoNothing()
+    .returning({ seq: agentRunSteps.seq });
+  if (fast.length > 0) return;
+
   for (let i = 0; i < STEP_TRIES; i++) {
     const added = await db
       .insert(agentRunSteps)
@@ -738,8 +785,12 @@ export async function addRunStep(
         seq: sql`(select coalesce(max(${agentRunSteps.seq}), 0) + 1 from ${agentRunSteps} where ${agentRunSteps.runId} = ${run.id})`,
       })
       .onConflictDoNothing()
-      .returning({ id: agentRunSteps.id });
-    if (added.length > 0) return;
+      .returning({ seq: agentRunSteps.seq });
+    const row = added[0];
+    if (row) {
+      if ((nextStepSeq.get(run.id) ?? 0) <= row.seq) trackNextSeq(run.id, row.seq + 1);
+      return;
+    }
   }
   throw new Error(`No free step number on run ${run.id}`);
 }

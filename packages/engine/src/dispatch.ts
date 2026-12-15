@@ -17,6 +17,8 @@ import {
 import { audienceSql } from "./audience";
 import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
+import { caches, cachesEnabled } from "./cache";
+import { getChannelCached } from "./channel-cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
@@ -273,6 +275,7 @@ export async function startOrJoinRun(
         dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${options.park}`,
         runAt: new Date(Date.now() + INBOX_LOOK_MS),
       });
+      caches.orgResources.delete(`${message.orgId}:parkedWakes`);
       return null;
     }
   }
@@ -329,6 +332,7 @@ export async function startOrJoinRun(
         dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${look}`,
         runAt: new Date(Date.now() + INBOX_LOOK_MS),
       });
+      caches.orgResources.delete(`${message.orgId}:parkedWakes`);
       return null;
     }
   }
@@ -410,6 +414,7 @@ export async function deliverParked(
         dedupeKey: `${INBOX_JOB}:${input.agentId}:${message.id}:${look}`,
         runAt: new Date(Date.now() + INBOX_LOOK_MS),
       });
+      caches.orgResources.delete(`${orgId}:parkedWakes`);
       await takeConsultation(tx, { orgId, messageId: message.id, agentId: input.agentId }, null);
       return;
     }
@@ -432,6 +437,17 @@ export async function deliverParked(
  * - all parked wakes once the agent leaves its computer's line.
  */
 export async function kickParkedWakes(db: Executor, orgId: string, agentId: string) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hasParked = await caches.orgResources.getOrLoad(`${orgId}:parkedWakes`, async () => {
+      const [row] = await db
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(and(eq(outbox.orgId, orgId), eq(outbox.kind, INBOX_JOB), eq(outbox.status, "pending")))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasParked) return;
+  }
   const inLine = (await agentLineRank(db, orgId, agentId)) !== null;
   const now = new Date();
   await db
@@ -633,10 +649,15 @@ export async function mayJoin(
   message: Pick<Message, "id" | "orgId" | "channelId">,
   runId: string,
 ): Promise<boolean> {
-  const [channel] = await tx
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
+  const channel =
+    cachesEnabled() && !("rollback" in tx)
+      ? await getChannelCached(tx as Database, message.orgId, message.channelId)
+      : (
+          await tx
+            .select({ kind: channels.kind, dmKey: channels.dmKey })
+            .from(channels)
+            .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)))
+        )[0];
   const agentsDm = !!channel && isAgentOnlyDm(channel);
   const [author] = await tx
     .select({ type: messages.authorType, userId: messages.authorUserId, meta: messages.meta })

@@ -107,8 +107,9 @@ export class StatementCachePGlite extends PGlite {
       if (error instanceof messages.DatabaseError) Object.assign(error, { query, params, queryOptions: options });
       throw error;
     }
-    if (!inTransaction) await this.syncToFs();
-    return resultOf<T>(replies, this.parsers, options);
+    const result = resultOf<T>(replies, this.parsers, options);
+    if (!inTransaction && !(result.command === "SELECT" && !WRITE_HINT.test(query))) await this.syncToFs();
+    return result;
   }
 
   async #execute(
@@ -232,6 +233,9 @@ const LEAVES_TABLES = new RegExp(
 /** A second statement after the first (`exec` runs several). */
 const MORE_STATEMENTS = /;\s*\S/;
 
+/** Keywords that can mutate database state even when a statement's CommandComplete tag is `SELECT` (data-modifying CTEs, sequences). */
+const WRITE_HINT = /\b(?:insert|update|delete|merge|copy|nextval|setval|into)\b/i;
+
 /** The commands whose rows count in `affectedRows`. */
 const COUNTED = new Set(["INSERT", "UPDATE", "DELETE", "COPY", "MERGE"]);
 
@@ -262,37 +266,53 @@ function joined(parts: Uint8Array[]): Uint8Array {
  */
 function resultOf<T>(replies: Reply[], defaults: Parsers, options: QueryOptions | undefined): Results<T> {
   const parsers: Parsers = options?.parsers ? Object.assign(Object.create(defaults), options.parsers) : defaults;
-  const current: { rows: unknown[]; fields: { name: string; dataTypeID: number }[] } = { rows: [], fields: [] };
+  const rows: unknown[] = [];
+  let fields: { name: string; dataTypeID: number }[] = [];
+  let fieldNames: string[] = [];
+  let fieldTypes: number[] = [];
+  const arrayMode = options?.rowMode === "array";
   let affectedRows = 0;
-  for (const reply of replies) {
+  for (let r = 0; r < replies.length; r++) {
+    const reply = replies[r];
+    if (!reply) continue;
     if (reply.name === "rowDescription") {
-      current.fields = (reply as messages.RowDescriptionMessage).fields.map((field) => ({
-        name: field.name,
-        dataTypeID: field.dataTypeID,
-      }));
+      const desc = (reply as messages.RowDescriptionMessage).fields;
+      const len = desc.length;
+      fields = new Array(len);
+      fieldNames = new Array(len);
+      fieldTypes = new Array(len);
+      for (let i = 0; i < len; i++) {
+        const f = desc[i];
+        if (!f) continue;
+        fields[i] = { name: f.name, dataTypeID: f.dataTypeID };
+        fieldNames[i] = f.name;
+        fieldTypes[i] = f.dataTypeID;
+      }
     } else if (reply.name === "dataRow") {
-      const { fields } = current;
       const values = (reply as messages.DataRowMessage).fields;
-      if (options?.rowMode === "array") {
-        current.rows.push(values.map((value, i) => types.parseType(value, fields[i]?.dataTypeID as number, parsers)));
+      const len = values.length;
+      if (arrayMode) {
+        const row = new Array(len);
+        for (let i = 0; i < len; i++) row[i] = types.parseType(values[i] ?? null, fieldTypes[i] as number, parsers);
+        rows.push(row);
       } else {
-        current.rows.push(
-          Object.fromEntries(
-            values.map((value, i) => [
-              fields[i]?.name,
-              types.parseType(value, fields[i]?.dataTypeID as number, parsers),
-            ]),
-          ),
-        );
+        const obj: Record<string, unknown> = {};
+        for (let i = 0; i < len; i++) {
+          obj[fieldNames[i] as string] = types.parseType(values[i] ?? null, fieldTypes[i] as number, parsers);
+        }
+        rows.push(obj);
       }
     } else if (reply.name === "commandComplete") {
       // A command tag that carries a row count ends in it ("SELECT 2", "UPDATE 3", "INSERT 0 5").
-      const parts = (reply as messages.CommandCompleteMessage).text.split(" ");
-      const command = parts[0];
-      const rowCount = Number.parseInt(parts[parts.length - 1] as string, 10);
-      if (COUNTED.has(command as string)) affectedRows += rowCount;
+      const text = (reply as messages.CommandCompleteMessage).text;
+      const firstSpace = text.indexOf(" ");
+      const command = firstSpace === -1 ? text : text.slice(0, firstSpace);
+      const lastSpace = text.lastIndexOf(" ");
+      const rowCount = lastSpace === -1 ? Number.NaN : Number.parseInt(text.slice(lastSpace + 1), 10);
+      if (COUNTED.has(command)) affectedRows += rowCount;
       const result: Results<T> & { rowCount?: number } = {
-        ...(current as { rows: T[]; fields: Results<T>["fields"] }),
+        rows: rows as T[],
+        fields,
         command,
         affectedRows,
       };

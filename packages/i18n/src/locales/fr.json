@@ -17432,9 +17432,12 @@
       "line": {
         "env": "Définie dans les paramètres de ce serveur (`GITHUB_APP_ID`).",
         "invalid": "Ce serveur ne peut pas ouvrir l'app enregistrée. Retirez-la et créez-la de nouveau.",
-        "events": "Pour que les agents entendent ce qui se passe sur GitHub, cochez ces événements dans l'app : {{events}}."
+        "events": "Pour que les agents entendent ce qui se passe sur GitHub, cochez ces événements dans l'app : {{events}}.",
+        "logo": "Les pull requests des agents affichent votre photo tant que l'app n'a pas de logo. Téléchargez le nôtre et ajoutez-le sur GitHub."
       },
       "events": "Cocher les événements",
+      "logoDownload": "Télécharger le logo",
+      "logoUpload": "L'ajouter sur GitHub",
       "open": "Ouvrir sur GitHub",
       "remove": "Retirer l'app",
       "removeTitle": "Retirer l'app GitHub de ce serveur ?",
@@ -26070,7 +26073,19 @@
       "connect": "Connecter",
       "see": "Voir",
       "fold": "Fermer",
-      "portal": "Envoyer au portail"
+      "portal": "Envoyer au portail",
+      "reviewSpend": "Vérifier la dépense",
+      "reviewRequests": "Vérifier les demandes",
+      "reviewChange": "Vérifier le changement",
+      "reviewLimit": "Vérifier la limite",
+      "reviewAction": "Vérifier l'action",
+      "sign": "Signer",
+      "requestChanges": "Demander des modifications",
+      "openConversation": "Ouvrir la conversation",
+      "openTask": "Ouvrir la tâche #{{number}}",
+      "openMission": "Ouvrir la mission",
+      "refuse": "Refuser",
+      "details": "Détails"
     },
     "changes": {
       "title": "Demandes de retouches des clients",
@@ -26089,7 +26104,40 @@
       "accepted": "Acceptée.",
       "makeRoutine": "Créer la routine",
       "routineMade": "Routine créée.",
-      "openTip": "Voir toute la proposition"
+      "openTip": "Voir toute la proposition",
+      "refuse": "Refuser",
+      "refused": "Refusé."
+    },
+    "need": {
+      "approve": "Approbation requise",
+      "spend": "Vérifier la dépense",
+      "portal": "Envoyer au portail",
+      "answer": "Réponse requise",
+      "sign": "Signature requise",
+      "connect": "Connexion requise",
+      "secret": "Secret requis",
+      "browser": "Prendre la main",
+      "change": "Vérifier le changement",
+      "limit": "Vérifier la limite",
+      "join": "Approuver l'accès",
+      "publish": "Publier le tableau",
+      "review": "Vérification requise"
+    },
+    "requestChanges": {
+      "title": "Que doit ajuster l'agent avant de réessayer ?",
+      "placeholder": "Décrivez les modifications souhaitées…",
+      "submit": "Envoyer les modifications",
+      "sent": "Modifications demandées.",
+      "prefix": "Modifications demandées"
+    },
+    "detail": {
+      "title": "Décision",
+      "context": "Contexte",
+      "requestedBy": "Demandé par",
+      "relatedTask": "Tâche associée",
+      "conversation": "Conversation associée",
+      "actionRequired": "Action requise",
+      "noDestination": "Résolvez cette décision avec les actions ci-dessus."
     }
   },
   "calibration": {
@@ -26641,6 +26689,29 @@
       "namePlaceholder": "Ex. : point produit",
       "submit": "Rejoindre la réunion"
     },
+    "capture": {
+      "action": "Enregistrer la réunion",
+      "text": "DougBot écoute l'onglet de la réunion et votre micro. Personne n'entre dans la salle.",
+      "noticeLabel": "Message pour le chat de la réunion",
+      "notice": "J'enregistre et je transcris cette réunion avec DougBot pour rédiger le compte rendu. Si vous préférez que j'arrête, dites-le-moi.",
+      "pick": "Dans la fenêtre qui s'ouvre, choisissez l'onglet de la réunion et laissez son audio activé.",
+      "submit": "Copier le message et enregistrer",
+      "defaultTitle": "Réunion du {{when}}",
+      "unsupported": "Ouvrez DougBot dans Chrome ou Edge sur un ordinateur, à une adresse https.",
+      "noAudio": "L'onglet est arrivé sans audio. Choisissez l'onglet de la réunion et activez son audio dans la même fenêtre.",
+      "noSpeech": "La transcription n'est pas encore configurée dans Paramètres › Voix.",
+      "recording": "Enregistrement en cours",
+      "saving": "Sauvegarde de l'enregistrement",
+      "waiting": "Le serveur ne répond pas. L'enregistrement continue sur cet ordinateur.",
+      "paste": "Message copié. Collez-le dans le chat de la réunion.",
+      "micOn": "Micro activé",
+      "micOff": "Micro désactivé",
+      "noMic": "Sans votre micro",
+      "stop": "Arrêter l'enregistrement",
+      "done": "Enregistrement terminé. Le compte rendu arrivera dans la conversation.",
+      "over": "L'enregistrement a été arrêté. Le compte rendu arrivera dans la conversation.",
+      "origin": "Enregistrée dans le navigateur"
+    },
     "card": {
       "leave": "Quitter la réunion",
       "noticeConfirmed": "Avis confirmé dans le chat",
@@ -26670,7 +26741,7 @@
     },
     "failure": {
       "captcha": "La plateforme a affiché un CAPTCHA, et le bot ne les contourne jamais.",
-      "bot_blocked": "La politique de la réunion a bloqué les bots externes.",
+      "bot_blocked": "La plateforme a refusé le bot d’elle-même, avant que quelqu’un dans la réunion voie la demande. Attendez quelques minutes et renvoyez-le.",
       "signin_required": "La réunion demande une connexion pour entrer.",
       "lobby_timeout": "Le temps d’attente en salle d’attente est écoulé (10 min).",
       "denied": "L’hôte a refusé l’entrée.",
@@ -28352,6 +28423,27 @@
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
       "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer."
+    },
+    "consultTree": {
+      "title": "Chaîne de délégation",
+      "handoffs_one": "{{count}} délégation",
+      "handoffs_other": "{{count}} délégations",
+      "expand": "Afficher la chaîne de délégation",
+      "collapse": "Masquer la chaîne de délégation",
+      "purpose": "Objectif",
+      "result": "Résultat",
+      "progress": "En cours ({{count}} msg)",
+      "openConversation": "Voir la conversation complète",
+      "tokens": "{{count}} jetons",
+      "statusRunning": "En cours",
+      "statusWaiting": "En attente",
+      "statusDone": "Terminé",
+      "statusFailed": "Échec",
+      "statusExpired": "Sans réponse",
+      "nestedCount_one": "+{{count}} sous-délégation",
+      "nestedCount_other": "+{{count}} sous-délégations",
+      "taskTitle": "Délégations entre agents",
+      "emptyTask": "Aucune délégation entre agents sur cette tâche."
     }
   },
   "contextMenu": {

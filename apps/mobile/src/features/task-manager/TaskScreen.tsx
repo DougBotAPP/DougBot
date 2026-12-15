@@ -1,4 +1,5 @@
 import type { EndedTask, ManagedTask } from "@dougbot/client";
+import { formatTokenCount } from "@dougbot/client/lib/consult-group";
 import { endedState, endedText, linePlace, taskState, taskTitle } from "@dougbot/client/lib/task-manager";
 import { formatDuration } from "@dougbot/client/lib/work";
 import type { ReactNode } from "react";
@@ -151,6 +152,7 @@ function Page({
   task: Pick<ManagedTask, "runId" | "agentId" | "channelId" | "threadId" | "background" | "betweenAgents"> & {
     requester?: ManagedTask["requester"];
     delegation?: ManagedTask["delegation"];
+    usage?: ManagedTask["usage"];
   };
   title: string;
   /** How it stands, under the agent's name. */
@@ -174,6 +176,11 @@ function Page({
   const agent = dir.anyAgent(task.agentId);
   const requester = task.requester ?? null;
   const opens = taskHref(task);
+  const tokenLine =
+    task.usage && task.usage.tokens > 0
+      ? t("chat.consultTree.tokens", { count: formatTokenCount(task.usage.tokens) })
+      : null;
+  const sub = [request, tokenLine].filter(Boolean).join(" · ");
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={title} solid={false} grouped />
@@ -205,7 +212,7 @@ function Page({
             }
             label={title}
             labelLines={0}
-            {...(request ? { sub: request, subLines: 0 } : {})}
+            {...(sub ? { sub, subLines: 0 } : {})}
             {...(opens ? { chevron: true, onPress: () => router.push(opens) } : {})}
           />
         </GroupedList>

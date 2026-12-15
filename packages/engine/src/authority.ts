@@ -112,6 +112,57 @@ export async function messageRoot(db: Executor, orgId: string, messageId: string
   return (await walk) ?? { kind: "agent" };
 }
 
+/** Immutable header fields of an `agent_runs` row, cached for authority walks (`caches.runHeaders`). */
+export interface RunHeader {
+  id: string;
+  orgId: string;
+  agentId: string;
+  channelId: string;
+  threadRootId: string;
+  triggerMessageId: string;
+  background: boolean;
+}
+
+/** Seeds the immutable header cache when a caller already loaded the run row. */
+export function rememberRunHeader(run: RunHeader) {
+  if (!cachesEnabled()) return;
+  caches.runHeaders.set(`${run.orgId}:${run.id}`, {
+    id: run.id,
+    orgId: run.orgId,
+    agentId: run.agentId,
+    channelId: run.channelId,
+    threadRootId: run.threadRootId,
+    triggerMessageId: run.triggerMessageId,
+    background: run.background,
+  });
+}
+
+/** Reads immutable `agent_runs` header fields through the per-process cache (`orgId:runId`). */
+export function getRunHeaderCached(db: Executor, orgId: string, runId: string): Promise<RunHeader | null> {
+  if (!cachesEnabled() || "rollback" in db) return loadRunHeader(db, orgId, runId);
+  return caches.runHeaders.getOrLoad(
+    `${orgId}:${runId}`,
+    () => loadRunHeader(db, orgId, runId),
+    (v) => v !== null,
+  ) as Promise<RunHeader | null>;
+}
+
+async function loadRunHeader(db: Executor, orgId: string, runId: string): Promise<RunHeader | null> {
+  const [run] = await db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      background: agentRuns.background,
+    })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+  return run ?? null;
+}
+
 const walking = new Map<string, Promise<MessageRoot | null>>();
 
 async function walkAndRemember(db: Executor, orgId: string, messageId: string): Promise<MessageRoot | null> {
@@ -129,16 +180,24 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     const known = caches.messageRoots.get(`${orgId}:${id}`) as MessageRoot | undefined;
     if (known) return known;
     walked.push(id);
-    const [m] = (await db
-      .select({
-        authorType: messages.authorType,
-        authorUserId: messages.authorUserId,
-        agentRunId: messages.agentRunId,
-        meta: messages.meta,
-        origin: messages.origin,
-      })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, id)))) as MessageLink[];
+    const cachedMsg =
+      cachesEnabled() && !("rollback" in db)
+        ? (caches.recentMessages.get(`${orgId}:${id}`) as MessageLink | undefined)
+        : undefined;
+    const m =
+      cachedMsg ??
+      (
+        (await db
+          .select({
+            authorType: messages.authorType,
+            authorUserId: messages.authorUserId,
+            agentRunId: messages.agentRunId,
+            meta: messages.meta,
+            origin: messages.origin,
+          })
+          .from(messages)
+          .where(and(eq(messages.orgId, orgId), eq(messages.id, id)))) as MessageLink[]
+      )[0];
     if (!m) return null;
     if (m.authorType === "app") {
       const appId = (m.meta.app as { id?: unknown } | undefined)?.id;
@@ -172,10 +231,7 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     // routine's own message roots in the routine's run that posted it.
     const runId = returnsTo(m.meta) ?? m.agentRunId ?? (await routinePostRun(db, { orgId, ...m }));
     if (!runId) return { kind: "agent" };
-    const [run] = await db
-      .select({ triggerMessageId: agentRuns.triggerMessageId, background: agentRuns.background })
-      .from(agentRuns)
-      .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+    const run = await getRunHeaderCached(db, orgId, runId);
     if (!run) return null;
     if (run.background) return { kind: "routine", briefMessageId: run.triggerMessageId };
     id = run.triggerMessageId;
@@ -212,14 +268,7 @@ export async function runChain(
   const runIds: string[] = [];
   let id: string | null = runId;
   for (let depth = 0; id && depth <= MAX_AUTHORITY_CHAIN; depth++) {
-    const [run] = await db
-      .select({
-        agentId: agentRuns.agentId,
-        triggerMessageId: agentRuns.triggerMessageId,
-        background: agentRuns.background,
-      })
-      .from(agentRuns)
-      .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, id)));
+    const run = await getRunHeaderCached(db, orgId, id);
     if (!run) return null;
     seen.add(run.agentId);
     runIds.push(id);
@@ -413,15 +462,7 @@ export function runAuthorityById(db: Executor, orgId: string, runId: string): Pr
 
 async function readRunAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
   if (!UUID.test(runId)) return { kind: "unattended", personId: null, reason: "agent" };
-  const [run] = await db
-    .select({
-      id: agentRuns.id,
-      orgId: agentRuns.orgId,
-      triggerMessageId: agentRuns.triggerMessageId,
-      background: agentRuns.background,
-    })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+  const run = await getRunHeaderCached(db, orgId, runId);
   if (!run) return { kind: "unattended", personId: null, reason: "agent" };
   const authority = await runAuthority(db, run);
   if (authority.kind !== "unattended" || authority.reason === "app") return authority;

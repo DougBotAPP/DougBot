@@ -139,15 +139,25 @@ describe("decision rows show the thing's own picture", () => {
     expect(noticeThumbPath("o", { source: {} })).toBeNull();
   });
 
-  test("the row loads the small copy lazily and cached, the icon until then and without one; two lines under at most", () => {
+  test("the row loads the small copy lazily and cached, separates card tap from button action, and shows full details on tap", () => {
     const row = src("features/activity/DecisionRow.tsx");
     expect(row).toContain('cachePolicy="memory-disk"');
     expect(row).toContain("onError={() => setFailed(true)}");
-    expect(row).toContain("<RNText numberOfLines={2} style={[styles.sub");
-    expect(row).toContain("<RNText numberOfLines={2} style={[styles.title");
+    expect(row).toContain("<RNText numberOfLines={3} style={[styles.sub");
+    expect(row).toContain("<RNText numberOfLines={3} style={[styles.title");
+    // Android touch fix: trailing action sits beside the pressable body rather than nested inside it.
+    expect(row).toContain("{action ? <View style={styles.action}>{action}</View> : null}");
     const screen = src("features/activity/ActivityScreen.tsx");
     expect(screen).toContain("thumb={portalThumbPath(orgId, item)}");
     expect(screen).toContain('t("mobile.vidro.places.approvedShort")');
     expect(screen).toContain("thumb={leading ? null : noticeThumbPath(orgId, n)}");
+    expect(screen).toContain("<DecisionDetailSheet");
+    expect(screen).toContain("<ChangeRequestCard n={n} />");
+    expect(screen).toContain("onPress={openDetails}");
+    const approvalSheet = src("features/approvals/ApprovalSheet.tsx");
+    expect(approvalSheet).toContain('t("decisionsPage.act.requestChanges")');
+    expect(approvalSheet).toContain('t("decisionsPage.act.openConversation")');
+    expect(approvalSheet).toContain("/issues/");
+    expect(approvalSheet).toContain("a.issue?.number");
   });
 });

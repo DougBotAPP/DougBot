@@ -9,7 +9,7 @@ on:
       profile:
         description: "EAS build profile"
         type: choice
-        options: [preview, development, production]
+        options: [preview, development, apk, production]
         default: preview
       platform:
         description: "Platform"

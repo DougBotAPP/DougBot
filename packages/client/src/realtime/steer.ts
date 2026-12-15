@@ -118,7 +118,8 @@ const settled = (s: Pick<LiveSteer, "state">) => s.state === "read" || s.state =
 /** Rewrites the live entries of one run (`fix` returns the entry itself to leave it). */
 function eachOfRun(state: SteerStoreState, runId: string, fix: (s: LiveSteer) => LiveSteer): SteerStoreState {
   let live = state.live;
-  for (const [id, s] of Object.entries(state.live)) {
+  for (const id in state.live) {
+    const s = state.live[id] as LiveSteer;
     if (s.runId !== runId) continue;
     const next = fix(s);
     if (next === s) continue;
@@ -368,11 +369,53 @@ export function continuedRunIdOf(message: Pick<Message, "meta">): string | null 
 
 let current: SteerStoreState = emptySteer;
 const listeners = new Set<() => void>();
+const messageListeners = new Map<string, Set<() => void>>();
+
+function notifyMessage(messageId: string) {
+  const set = messageListeners.get(messageId);
+  if (!set) return;
+  for (const l of [...set]) l();
+}
 
 function update(next: SteerStoreState) {
   if (next === current) return;
+  const prev = current;
   current = next;
   for (const l of [...listeners]) l();
+  if (messageListeners.size === 0) return;
+  if (next === emptySteer) {
+    for (const set of [...messageListeners.values()]) for (const l of [...set]) l();
+    return;
+  }
+  const notified = new Set<string>();
+  const ping = (id: string) => {
+    if (notified.has(id)) return;
+    notified.add(id);
+    notifyMessage(id);
+  };
+  if (prev.live !== next.live) {
+    for (const id in next.live) if (next.live[id] !== prev.live[id]) ping(id);
+    for (const id in prev.live) if (!(id in next.live)) ping(id);
+  }
+  if (prev.seeded !== next.seeded) {
+    for (const id in next.seeded) if (next.seeded[id] !== prev.seeded[id]) ping(id);
+    for (const id in prev.seeded) if (!(id in next.seeded)) ping(id);
+  }
+  if (prev.continued !== next.continued) {
+    for (const id in next.continued) if (next.continued[id] !== prev.continued[id]) ping(id);
+    for (const id in prev.continued) if (!(id in next.continued)) ping(id);
+  }
+  if (prev.active !== next.active) {
+    const changedChannels = new Set<string>();
+    for (const ch in next.active) if (next.active[ch] !== prev.active[ch]) changedChannels.add(ch);
+    for (const ch in prev.active) if (!(ch in next.active)) changedChannels.add(ch);
+    if (changedChannels.size > 0) {
+      for (const id of messageListeners.keys()) {
+        const seeded = next.seeded[id] ?? prev.seeded[id];
+        if (seeded && changedChannels.has(seeded.channelId)) ping(id);
+      }
+    }
+  }
 }
 
 const subscribe = (listener: () => void) => {
@@ -381,6 +424,21 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
+
+function subscribeMessage(messageId: string, listener: () => void) {
+  let set = messageListeners.get(messageId);
+  if (!set) {
+    set = new Set();
+    messageListeners.set(messageId, set);
+  }
+  set.add(listener);
+  return () => {
+    const cur = messageListeners.get(messageId);
+    if (!cur) return;
+    cur.delete(listener);
+    if (cur.size === 0) messageListeners.delete(messageId);
+  };
+}
 
 /** Fed by `RealtimeConnection` and the HTTP client; tests may feed and reset it by hand. */
 export const steerStore = {
@@ -406,15 +464,21 @@ export const continuedRunOf = (messageId: string) => current.continued[messageId
 
 const keyOf = (s: SteerState | null) => (s ? `${s.state}|${s.runId}|${s.agentId}` : "");
 
+const noopSubscribe = () => () => {};
+
 /**
  * Under a person's message: "lê na próxima pausa" / "parou para ler" / "recebeu" / "lê depois da sua
  * decisão" / "leu" / "encerrou o pedido de ajuda", or null.
  * `orgId` and `channelId` name where the message is (ids are unique; the store is the app's).
  */
 export function useSteerState(_orgId: string, _channelId: string, messageId: string): SteerState | null {
+  const sub = useMemo(
+    () => (messageId ? (listener: () => void) => subscribeMessage(messageId, listener) : noopSubscribe),
+    [messageId],
+  );
   const key = useSyncExternalStore(
-    subscribe,
-    () => keyOf(steerStateOf(messageId)),
+    sub,
+    () => (messageId ? keyOf(steerStateOf(messageId)) : ""),
     () => "",
   );
   return useMemo(() => {
@@ -426,9 +490,13 @@ export function useSteerState(_orgId: string, _channelId: string, messageId: str
 
 /** "Continuar" was used on this stopped reply (here or on another device): the new run's id, or null. */
 export function useContinuedRun(messageId: string): string | null {
+  const sub = useMemo(
+    () => (messageId ? (listener: () => void) => subscribeMessage(messageId, listener) : noopSubscribe),
+    [messageId],
+  );
   return useSyncExternalStore(
-    subscribe,
-    () => continuedRunOf(messageId),
+    sub,
+    () => (messageId ? continuedRunOf(messageId) : null),
     () => null,
   );
 }

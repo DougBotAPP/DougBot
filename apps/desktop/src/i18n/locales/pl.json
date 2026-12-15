@@ -694,6 +694,21 @@
     "online": "Połączono"
   },
   "prefs": {
+    "pointer": {
+      "title": "Wskaż na ekranie",
+      "hint": "Aby wskazać element, możesz też przytrzymać prawy klawisz {{key}}. Skrót {{quick}} otwiera szybkie pytanie.",
+      "hintLinux": "Użyj skrótu, aby zaznaczyć element lub obszar w innej aplikacji.",
+      "edit": "Zmień skrót: {{keys}}",
+      "test": "Sprawdź",
+      "dialog": "Skrót do wskazywania na ekranie",
+      "record": "Naciśnij nowy skrót",
+      "help": "Użyj kombinacji takiej jak {{example}} lub klawisza funkcyjnego, np. F8.",
+      "verify": "Naciśnij powyższy skrót, aby go tutaj sprawdzić.",
+      "success": "Skrót działa!",
+      "unavailable": "Skrót niedostępny. Wypróbuj inną kombinację.",
+      "restore": "Przywróć domyślny",
+      "space": "Spacja"
+    },
     "nav": {
       "label": "Sekcje",
       "general": "Ogólne",
@@ -739,7 +754,13 @@
       "keepAwakeTitle": "Zapobiegaj uśpieniu na zasilaczu",
       "keepAwakeDesc": "Utrzymuje tego {{device}} wybudzonego po podłączeniu do prądu. Na baterii usypia normalnie.",
       "notchTitle": "Pokazuj agentów w notchu",
-      "notchDesc": "Na MacBookach z notchem: wokół kamery widać, kto pracuje, i pojawia się informacja, gdy agent używa komputera lub przeglądarki.",
+      "notchDesc": "Wokół kamery, a na Macu bez notcha przy krawędzi ekranu, widać, kto pracuje. Pojawia się też informacja, gdy agent używa komputera lub przeglądarki.",
+      "islandSpotTitle": "Położenie na ekranie",
+      "islandSpotDesc": "Z boku pojawia się tylko wtedy, gdy jest coś dla ciebie.",
+      "islandSpotBar": "Na pasku menu",
+      "islandSpotBelow": "Pod paskiem menu",
+      "islandSpotLeft": "Po lewej stronie",
+      "islandSpotRight": "Po prawej stronie",
       "compatTitle": "Tryb zgodności",
       "compatDesc": "Rysuje okno bez karty graficznej. Działa wolniej, ale na każdym komputerze. Użyj go, gdy okno robi się czarne, jest ucięte albo się zawiesza.",
       "compatReopen": "Zadziała po ponownym otwarciu aplikacji.",

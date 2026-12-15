@@ -14,6 +14,7 @@ test("DeepSeek V4.1 Flash is the same model under every name the catalog and the
     "deepseek/deepseek-v4.1-flash",
     // A workspace's own endpoint names it by its build (ADR 0146).
     "custom:ce827054-d732-4580-a7b1-3354210ab192:deepseek-v4-1-flash-261017",
+    "custom:ce827054-d732-4580-a7b1-3354210ab192:deepseek-v4-1-flash-261214",
     "DeepSeek-V4.1-Flash",
   ]) {
     expect(labModelOf(id)?.label).toBe("DeepSeek V4.1 Flash");

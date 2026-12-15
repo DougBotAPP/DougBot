@@ -6092,6 +6092,40 @@ html[data-theme]
   .ac-btn > .ac-icon {
     transition: transform var(--vd-glide-dur) var(--vd-glide);
   }
+
+  /* Navigation & conversation pill tactile spring response (child icon micro-scale on hover, safe for no-blink). */
+  .places__item,
+  .vd-convpill__btn {
+    transition:
+      background-color var(--dur-fast) var(--out),
+      color var(--dur-fast) var(--out),
+      transform var(--dur-fast) var(--spring);
+  }
+  .places__item > .ac-icon,
+  .vd-convpill__btn > .ac-icon {
+    transition: transform var(--dur-fast) var(--spring);
+  }
+  .places__item:hover > .ac-icon,
+  .vd-convpill__btn:hover:not(:disabled) > .ac-icon {
+    transform: scale(1.07);
+  }
+  .places__item:active,
+  .vd-convpill__btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  /* Inline chat cards and thread stubs bloom gently on mount (GPU transform + opacity only). */
+  :is(.vd-callcard, .vd-inl, .thread-stub) {
+    transition:
+      opacity 200ms var(--out),
+      transform 240ms var(--vd-glide);
+  }
+  @starting-style {
+    :is(.vd-callcard, .vd-inl, .thread-stub) {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+  }
 }
 @keyframes vd-rail-in {
   from {
@@ -6120,11 +6154,11 @@ html[data-theme]
 @keyframes vd-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 10px)) scale(0.97);
+    transform: var(--ac-dialog-place, translate(-50%, -50%)) translateY(8px) scale(0.965);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: var(--ac-dialog-place, translate(-50%, -50%)) scale(1);
   }
 }
 @keyframes vd-row-in {
@@ -6493,6 +6527,19 @@ html[data-theme] .ac-menu .ac-mo__item,
     opacity: 0;
     transform: translateY(8px) scale(0.98);
     transition-duration: 140ms;
+  }
+  .ac-toast__badge > .ac-icon {
+    animation: vd-badge-pop 300ms var(--vd-glide) both;
+  }
+}
+@keyframes vd-badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 @media (prefers-reduced-motion: reduce) {

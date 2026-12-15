@@ -205,7 +205,7 @@ services:
       MEETING_WORKER_ID: "doug-${DOUG_CLIENT_CODE}-meeting-bot"
     networks: [meeting-media]
     shm_size: 512m
-    cpus: "${DOUG_MEETING_BOT_CPUS:-1}"
+    cpus: "${DOUG_MEETING_BOT_CPUS:-2}"
     mem_limit: "${DOUG_MEETING_BOT_MEMORY:-2g}"
     memswap_limit: "${DOUG_MEETING_BOT_MEMORY:-2g}"
     restart: unless-stopped

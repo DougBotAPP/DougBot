@@ -121,11 +121,15 @@ function exchangeRoots(list: readonly Exchangeable[]): Map<string, Exchangeable>
 /**
  * The conversation's questions as their rows draw them: each under the run of its exchange's first question, so the
  * reply of that run shows one row for the whole exchange (its time from the first ask to the last answer) and the
- * other runs' replies show none.
+ * other runs' replies show none. Nested sub-delegations (`parentConsultationId`) keep their parent link and are not
+ * promoted to top-level exchange roots.
  */
-export function asExchanges<T extends Exchangeable>(list: readonly T[]): T[] {
-  const roots = exchangeRoots(list);
-  return list.map((c) => {
+export function asExchanges<T extends Exchangeable & { parentConsultationId?: string | null }>(
+  list: readonly T[],
+): T[] {
+  const top = list.filter((c) => !c.parentConsultationId);
+  const roots = exchangeRoots(top);
+  return top.map((c) => {
     const runId = roots.get(c.id)?.runId ?? c.runId;
     return runId === c.runId ? c : { ...c, runId };
   });
@@ -643,4 +647,93 @@ export function relayedAnswers<T extends RelayRow>(
     }
   }
   return { relays, relayed, standIns };
+}
+
+/** One node in an agent-to-agent delegation execution tree (supports parallel siblings and nested sub-delegations). */
+export interface ConsultationTreeNode {
+  item: RunConsultation;
+  children: ConsultationTreeNode[];
+  /** Total nodes in this subtree (including self). */
+  totalCount: number;
+  /** Aggregated token consumption across this node and its descendants, when available. */
+  totalTokens: number;
+  /** True when this node or any descendant is still open. */
+  anyOpen: boolean;
+}
+
+/**
+ * Builds a forest of execution trees from a flat list of consultations (`parentConsultationId` / `consultedRunId`).
+ * Preserves chronological order among siblings (parallel delegations) and attaches nested delegations (`A → B → C`)
+ * under their parent node.
+ */
+export function buildConsultationTree(list: readonly RunConsultation[]): ConsultationTreeNode[] {
+  if (list.length === 0) return [];
+  const sorted = [...list].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const byId = new Map(sorted.map((c) => [c.id, c]));
+  const byTargetRun = new Map<string, string>();
+  for (const c of sorted) {
+    if (c.consultedRunId && !byTargetRun.has(c.consultedRunId)) byTargetRun.set(c.consultedRunId, c.id);
+  }
+  const childrenByParent = new Map<string, RunConsultation[]>();
+  const roots: RunConsultation[] = [];
+  for (const c of sorted) {
+    const parentId =
+      (c.parentConsultationId && byId.has(c.parentConsultationId) ? c.parentConsultationId : null) ??
+      (c.depth && c.depth > 0 ? (byTargetRun.get(c.runId) ?? null) : null);
+    if (parentId && parentId !== c.id) {
+      const arr = childrenByParent.get(parentId) ?? [];
+      arr.push(c);
+      childrenByParent.set(parentId, arr);
+    } else {
+      roots.push(c);
+    }
+  }
+  const visited = new Set<string>();
+  const build = (item: RunConsultation): ConsultationTreeNode => {
+    visited.add(item.id);
+    const kids = (childrenByParent.get(item.id) ?? []).filter((k) => !visited.has(k.id)).map(build);
+    const ownTokens = item.usage?.tokens ?? 0;
+    const totalTokens = ownTokens + kids.reduce((sum, k) => sum + k.totalTokens, 0);
+    const totalCount = 1 + kids.reduce((sum, k) => sum + k.totalCount, 0);
+    const anyOpen = item.status === "open" || kids.some((k) => k.anyOpen);
+    return { item, children: kids, totalCount, totalTokens, anyOpen };
+  };
+  return roots.map(build);
+}
+
+/** Collects a flat list containing the given root items plus all of their descendants from `all`. */
+export function subtreeConsultations(
+  roots: readonly Pick<RunConsultation, "id">[],
+  all: readonly RunConsultation[],
+): RunConsultation[] {
+  const rootIds = new Set(roots.map((r) => r.id));
+  const included = new Set<string>(rootIds);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const c of all) {
+      if (!included.has(c.id) && c.parentConsultationId && included.has(c.parentConsultationId)) {
+        included.add(c.id);
+        grew = true;
+      }
+    }
+  }
+  return all.filter((c) => included.has(c.id));
+}
+
+/** Compact token count formatter (`850`, `4.2k`, `1.1M`). */
+export function formatTokenCount(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(Math.max(0, Math.round(tokens)));
+}
+
+/** Compact execution duration formatter (`420 ms`, `12 s`, `2 min 15 s`). */
+export function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  const totalSeconds = Math.round(ms / 1000);
+  if (totalSeconds < 60) return `${totalSeconds} s`;
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
 }

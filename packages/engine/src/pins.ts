@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, count, type Database, desc, eq, gte, lt, or, schema } from "@dougbot/db";
+import { caches, invalidateChannelLatest } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
@@ -86,6 +87,8 @@ export async function pinMessage(
     )[0];
   if (!pin) throw new Error("pin insert returned nothing");
   if (row) {
+    caches.channelPins.delete(`${orgId}:${channelId}`);
+    invalidateChannelLatest(orgId, channelId);
     await publishChannelEvent(deps.pubsub, {
       type: "message.pinned",
       channelId,
@@ -113,7 +116,11 @@ export async function unpinMessage(
       and(eq(messagePins.orgId, orgId), eq(messagePins.channelId, channelId), eq(messagePins.messageId, messageId)),
     )
     .returning({ messageId: messagePins.messageId });
-  if (removed.length > 0) await publishChannelEvent(deps.pubsub, { type: "message.unpinned", channelId, messageId });
+  if (removed.length > 0) {
+    caches.channelPins.delete(`${orgId}:${channelId}`);
+    invalidateChannelLatest(orgId, channelId);
+    await publishChannelEvent(deps.pubsub, { type: "message.unpinned", channelId, messageId });
+  }
 }
 
 /** A channel's pins, newest pin first (deleted messages left out). */

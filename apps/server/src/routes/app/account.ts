@@ -16,7 +16,6 @@ import {
   clearPassword,
   closedRefusal,
   cloudNotice,
-  countUsers,
   createInvitation,
   createOrganization,
   type DeletionDeps,
@@ -289,21 +288,25 @@ export function accountRoutes(deps: AppDeps) {
     ]);
     if (verified === null) return null;
     const onboardingOf = (orgId: string) => unfinished.find((u) => u.organization.id === orgId);
-    const brandWaits = await brandPendingIn(
-      db,
-      unfinished.map((u) => u.organization.id),
-    );
-    const deletions = await workspaceDeletions(
-      db,
-      memberships.flatMap((m) => (m.standing?.deletionDueAt ? [m.orgId] : [])),
-    );
+    const [brandWaits, deletions, portalOrg, updateNotice] = await Promise.all([
+      unfinished.length > 0
+        ? brandPendingIn(
+            db,
+            unfinished.map((u) => u.organization.id),
+          )
+        : Promise.resolve(new Set<string>()),
+      workspaceDeletions(
+        db,
+        memberships.map((m) => m.orgId),
+      ),
+      deps.adapters.approvalPortal
+        ? Promise.all(memberships.map(async (m) => ((await portalHere(db, m.orgId)) ? m.orgId : null))).then((list) =>
+            list.find(Boolean),
+          )
+        : Promise.resolve(undefined),
+      updateNoticeFor(user.id, memberships),
+    ]);
     const now = Date.now();
-    // The approval portal is one workspace's (ADR 9001 §18): only there do the apps show it.
-    const portalOrg = deps.adapters.approvalPortal
-      ? (await Promise.all(memberships.map(async (m) => ((await portalHere(db, m.orgId)) ? m.orgId : null)))).find(
-          Boolean,
-        )
-      : undefined;
     return {
       user: {
         id: user.id,
@@ -375,7 +378,7 @@ export function accountRoutes(deps: AppDeps) {
         }),
       // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
       ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
-      ...(await updateNoticeFor(user.id, memberships)),
+      ...updateNotice,
     };
   };
   /**
@@ -573,7 +576,8 @@ export function accountRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      const users = await countUsers(db);
+      // `signupOpen`, `firstRun`, and `ownerClaim` only distinguish 0 users from >= 1 user: avoid a full table count.
+      const users = (await firstRun(db, { ...config, OWNER_CLAIM_SHA256: undefined })) ? 0 : 1;
       const reportsTo = (dsn: string | undefined) =>
         dsn ? { dsn, environment: config.SENTRY_ENVIRONMENT, release: releaseOf(config) } : null;
       return c.json(

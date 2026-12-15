@@ -3,6 +3,7 @@ import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull,
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { runAuthority } from "./authority";
+import { hasOrgResource, markOrgResource } from "./cache";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
 import { hasUnrecoveredFailure } from "./continuation";
@@ -628,6 +629,7 @@ export async function moveToBackground(
       })
       .returning();
     if (!work) return null;
+    markOrgResource(run.orgId, "agentWorks");
     await tx
       .update(agentRuns)
       .set({ workId, ...(ownThread ? { threadRootId: anchor.id } : {}), updatedAt: now })
@@ -1062,6 +1064,7 @@ export async function endWork(
       .where(and(eq(agentWorks.id, run.workId as string), isNull(agentWorks.finishedAt)))
       .returning();
     if (!work) return null;
+    markOrgResource(run.orgId, "agentWorks");
     let resultId = report?.id ?? null;
     let end: Message | null = null;
     if (!resultId) {
@@ -1503,6 +1506,15 @@ export const WORK_BRIEF_HEADING = "# Your background work here";
  * answer a person about one at once (its title, plan, updates and latest steps) and to pass a change on.
  */
 export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id">) {
+  const any = await hasOrgResource(run.orgId, "agentWorks", async () => {
+    const [row] = await db
+      .select({ id: agentWorks.id })
+      .from(agentWorks)
+      .where(eq(agentWorks.orgId, run.orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+  if (!any) return null;
   const list = await liveWorksHere(db, run);
   if (list.length === 0) return null;
   const now = new Date();
