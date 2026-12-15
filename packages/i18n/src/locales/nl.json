@@ -26236,6 +26236,7 @@
     },
     "card": {
       "leave": "Vergadering verlaten",
+      "admitHint": "Meet toont bij een bot soms alleen Weigeren. Wie in het gesprek zit, opent het menu ⋮ ernaast en laat hem binnen.",
       "noticeConfirmed": "Melding in de chat bevestigd",
       "noticeWaiting": "Wachten op de melding in de chat",
       "participants": "Deelnemers: {{n}}",

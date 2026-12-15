@@ -25999,6 +25999,7 @@
     },
     "card": {
       "leave": "Toplantıdan ayrılın",
+      "admitHint": "Meet bir bot için yalnızca Reddet seçeneğini gösterebilir. Toplantıdaki biri yanındaki ⋮ menüsünü açıp girişe izin verir.",
       "noticeConfirmed": "Duyuru sohbette onaylandı",
       "noticeWaiting": "Sohbetteki duyuru bekleniyor",
       "participants": "Katılımcılar: {{n}}",

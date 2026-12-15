@@ -26839,6 +26839,7 @@
     },
     "card": {
       "leave": "Quitter la réunion",
+      "admitHint": "Meet peut n’afficher que Refuser pour un bot. Une personne présente ouvre le menu ⋮ à côté et autorise l’entrée.",
       "noticeConfirmed": "Avis confirmé dans le chat",
       "noticeWaiting": "En attente de l’avis dans le chat",
       "participants": "Participants : {{n}}",

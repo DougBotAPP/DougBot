@@ -26707,6 +26707,7 @@
     },
     "card": {
       "leave": "Salir de la reunión",
+      "admitHint": "Meet puede mostrar solo Denegar para un bot. Quien esté en la sala abre el menú ⋮ a su lado y permite la entrada.",
       "noticeConfirmed": "Aviso confirmado en el chat",
       "noticeWaiting": "Esperando el aviso en el chat",
       "participants": "Participantes: {{n}}",

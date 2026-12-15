@@ -1,4 +1,4 @@
-import { type MeetingBridge, MeetingBridgeError } from "@dougbot/adapters";
+import { MEETING_TERMINAL_STATES, type MeetingBridge, MeetingBridgeError } from "@dougbot/adapters";
 import { and, eq, gt, gte, isNull, schema, sql } from "@dougbot/db";
 import { formatTransparencyNotice, MEETING_DEFAULT_DISPLAY_NAME, parseMeetingUrl } from "@dougbot/engine";
 import type { Context } from "hono";
@@ -104,22 +104,14 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
 
     const installation = c.get("installation").id;
     const wallet = c.get("wallet");
-    const ip = requestLimitIp(c.req.raw.headers, deps.trustedProxies);
-    for (const [name, rule] of [
-      [`i:${installation}`, WALLET_RELAY_MEETINGS_LIMITS.perInstallation],
-      [`ip:${ip}`, WALLET_RELAY_MEETINGS_LIMITS.perIp],
-      ["all", WALLET_RELAY_MEETINGS_LIMITS.everyone],
-    ] as const) {
-      const taken = await deps.rateLimiter.consume(`wallet-relay:meetings:${name}`, rule);
-      if (!taken.allowed) {
-        c.header("retry-after", String(Math.max(1, Math.ceil((taken.resetAt.getTime() - Date.now()) / 1000))));
-        return relayError(c, 429, "rate_limited", "Too many meetings in the last hour. Try again later");
-      }
-    }
-
     const id = crypto.randomUUID();
     const now = new Date();
-    const open = and(isNull(sessions.endedAt), gt(sessions.pulledAt, new Date(now.getTime() - FORGOTTEN_MS)));
+    const open = and(
+      isNull(sessions.endedAt),
+      gt(sessions.pulledAt, new Date(now.getTime() - FORGOTTEN_MS)),
+      // Whatever an installation goes on asking, a call is over by then.
+      gt(sessions.startedAt, new Date(now.getTime() - (WALLET_RELAY_MEETINGS_LIMITS.callSeconds + 1800) * 1000)),
+    );
     const place = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('wallet-relay:meetings'))`);
       const busy = await tx
@@ -153,6 +145,22 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
     if (place === "spent") return relayError(c, 429, "daily_limit", "This server used its hours of meetings for today");
     if (place === "again") return relayError(c, 409, "session_exists", "This session was already sent");
 
+    // Counted only once a bot is to go: a refusal knocks on nobody's door.
+    const ip = requestLimitIp(c.req.raw.headers, deps.trustedProxies);
+    for (const [name, rule] of [
+      [`i:${installation}`, WALLET_RELAY_MEETINGS_LIMITS.perInstallation],
+      [`ip:${ip}`, WALLET_RELAY_MEETINGS_LIMITS.perIp],
+      ["all", WALLET_RELAY_MEETINGS_LIMITS.everyone],
+    ] as const) {
+      const taken = await deps.rateLimiter.consume(`wallet-relay:meetings:${name}`, rule);
+      if (!taken.allowed) {
+        // It never went, so it isn't counted, and the installation may send it again.
+        await db.delete(sessions).where(eq(sessions.id, id));
+        c.header("retry-after", String(Math.max(1, Math.ceil((taken.resetAt.getTime() - Date.now()) / 1000))));
+        return relayError(c, 429, "rate_limited", "Too many meetings in the last hour. Try again later");
+      }
+    }
+
     const maxDurationSec = Math.min(
       whole(body.maxDurationSec, 60, WALLET_RELAY_MEETINGS_LIMITS.callSeconds),
       place.left,
@@ -176,6 +184,7 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
           proxyPass,
           useLogoCamera: body.useLogoCamera !== false,
         },
+        { orgId: "", relay: false, signedIn: true },
       );
       const [kept] = await db
         .update(sessions)
@@ -206,7 +215,8 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
       await db.update(sessions).set({ pulledAt: new Date() }).where(eq(sessions.id, row.id));
     try {
       const feed = await bridge.pullFeed(row.workerUrl, row.id, after, wait);
-      if (feed.events.some((e) => e.kind === "ended" || e.kind === "failed")) await over(row.id);
+      if (MEETING_TERMINAL_STATES.has(feed.state) || feed.events.some((e) => e.kind === "ended" || e.kind === "failed"))
+        await over(row.id);
       return c.json(feed, 200);
     } catch (error) {
       return lost(c, error, row.id);

@@ -25451,6 +25451,7 @@
     },
     "card": {
       "leave": "Keluar dari rapat",
+      "admitHint": "Meet mungkin hanya menampilkan Tolak untuk bot. Orang di dalam rapat membuka menu ⋮ di sampingnya dan mengizinkannya masuk.",
       "noticeConfirmed": "Pemberitahuan terkonfirmasi di chat",
       "noticeWaiting": "Menunggu pemberitahuan di chat",
       "participants": "Peserta: {{n}}",

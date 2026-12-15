@@ -27504,6 +27504,7 @@
     },
     "card": {
       "leave": "Opuść spotkanie",
+      "admitHint": "Meet może pokazać przy bocie tylko Odrzuć. Osoba w rozmowie otwiera obok menu ⋮ i zezwala na dołączenie.",
       "noticeConfirmed": "Informacja potwierdzona na czacie",
       "noticeWaiting": "Czekamy na informację na czacie",
       "participants": "Uczestnicy: {{n}}",

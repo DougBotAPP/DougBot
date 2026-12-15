@@ -25342,6 +25342,7 @@
     },
     "card": {
       "leave": "회의 나가기",
+      "admitHint": "Meet이 봇에 거부만 표시할 수 있어요. 회의에 있는 사람이 옆의 ⋮ 메뉴를 열고 입장을 허용하면 돼요.",
       "noticeConfirmed": "채팅에서 안내를 확인했어요",
       "noticeWaiting": "채팅 안내를 기다리는 중이에요",
       "participants": "참여자: {{n}}",

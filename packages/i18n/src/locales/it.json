@@ -26850,6 +26850,7 @@
     },
     "card": {
       "leave": "Esci dalla riunione",
+      "admitHint": "Meet può mostrare solo Rifiuta per un bot. Chi è in riunione apre il menu ⋮ accanto e consente l’accesso.",
       "noticeConfirmed": "Avviso confermato in chat",
       "noticeWaiting": "In attesa dell’avviso in chat",
       "participants": "Partecipanti: {{n}}",

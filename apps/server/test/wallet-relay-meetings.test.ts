@@ -271,6 +271,20 @@ describe("the relay's door", () => {
     expect((await put()).status).toBe(201);
   });
 
+  test("a call that is over frees its place however it is asked for, and a refusal isn't counted", async () => {
+    const w = await world({ atOnce: 1 });
+    const key = crypto.randomUUID();
+    const body = { meetingUrl: MEET, sessionCode: "a1b2c3" };
+    expect((await ask(key, { method: "PUT", body })).status).toBe(201);
+    for (let i = 0; i < WALLET_RELAY_MEETINGS_LIMITS.perInstallation.limit + 2; i++)
+      expect((await put()).code).toBe("meetings_busy");
+    const [id] = [...w.dougs.started.keys()];
+    w.dougs.pushEvent(id!, { kind: "ended", durationSeconds: 60 });
+    // Asked past its last event: nothing comes back but its state.
+    expect((await ask(`${key}/feed?wait=0&after=${Number.MAX_SAFE_INTEGER}`)).status).toBe(200);
+    expect((await put()).status).toBe(201);
+  });
+
   test("an installation's knocks and hours are counted", async () => {
     const w = await world();
     const end = () => w.relay.db.update(schema.meetingRelaySessions).set({ endedAt: new Date() });
