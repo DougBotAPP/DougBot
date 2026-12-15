@@ -321,14 +321,15 @@ export interface DmSummary {
 export const MOST_TALKED_DAYS = 30;
 
 /**
- * The agents this person writes to most, first the most: their own messages of the last `MOST_TALKED_DAYS` days, in the
- * agent's DM (its threads too) or naming it anywhere else in the workspace. Not what agents wrote back, nor a routine's
- * brief posted in the person's name. An agent they never wrote to isn't in it.
+ * The agents this person writes to, in two orders: `talked`, first the most; `recent`, first the last one. Read from
+ * their own messages of the last `MOST_TALKED_DAYS` days, in the agent's DM (its threads too) or naming it anywhere else
+ * in the workspace. Not what agents wrote back, nor a routine's brief posted in the person's name. An agent they never
+ * wrote to isn't in it.
  */
 export async function mostTalkedAgents(db: Database, actorId: string, orgId: string, now = new Date()) {
   await requirePermission(db, actorId, orgId, "read");
   const since = new Date(now.getTime() - MOST_TALKED_DAYS * 86_400_000).toISOString();
-  const rows = rowsOf<{ id: string }>(
+  const rows = rowsOf<{ id: string; place: number }>(
     await db.execute(sql`with mine as (
         select m.id, m.channel_id, m.created_at, m.mentioned_agent_ids
         from ${messages} m
@@ -343,11 +344,14 @@ export async function mostTalkedAgents(db: Database, actorId: string, orgId: str
         select mine.id, mine.created_at, named.agent_id
         from mine cross join lateral unnest(mine.mentioned_agent_ids) as named(agent_id)
       )
-      select agent_id as id from talked
+      select agent_id as id, (row_number() over (order by max(created_at) desc, agent_id))::int as place from talked
       group by agent_id
       order by count(*) desc, max(created_at) desc, agent_id`),
   );
-  return rows.map((r) => r.id);
+  return {
+    talked: rows.map((r) => r.id),
+    recent: [...rows].sort((a, b) => a.place - b.place).map((r) => r.id),
+  };
 }
 
 /**

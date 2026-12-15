@@ -187,25 +187,31 @@ export function pushedSize(back: number): { w: number; h: number } {
   return { w: OPEN_W - (OPEN_W - 14) * t, h: OPEN_H - (OPEN_H - 40) * t };
 }
 
+/** The agents written to last that stand nearest: the two the open pill shows, one on each side of the middle. */
+export const RECENT_NEAR = 2;
+
 /**
  * The agents on the wheel, around the one whose conversation is open (it is first, so in the middle as the pill
- * opens): the ones the person writes to most come nearest, one under it, one over it, and so on out. So the first turn
- * either way is always to someone they talk to, and an agent they never wrote to is the furthest away.
+ * opens): the `RECENT_NEAR` the person wrote to last stand right beside it, then the ones they write to most, one under,
+ * one over, and so on out to the least. An agent they never wrote to is the furthest away.
  *
- * `talked` is the server's order, the most first (empty from an older server, or before it answers); then `recent`, the
- * agents with a conversation, the latest first; then the right hand and the directory's order. Hidden ones are left out.
+ * `recent` and `talked` are the server's orders (empty from an older server, or before it answers); then `latest`, the
+ * agents with a conversation, the one that moved last first; then the right hand and the directory's order. Hidden ones
+ * are left out.
  * The wheel itself keeps its order while it is open (`EdgePicker`): nothing moves under the finger.
  */
 export function wheelAgents<A extends { id: string }>(
   agents: readonly A[],
   hidden: ReadonlySet<string>,
   isRightHand: (a: A) => boolean,
-  by: { currentId: string; talked: readonly string[]; recent: readonly string[] },
+  by: { currentId: string; recent: readonly string[]; talked: readonly string[]; latest: readonly string[] },
 ): A[] {
-  const place = new Map<string, number>();
-  for (const id of [...by.talked, ...by.recent]) if (!place.has(id)) place.set(id, place.size);
-  const rank = (a: A) => place.get(a.id) ?? place.size + (isRightHand(a) ? 0 : 1);
   const shown = agents.filter((a) => !hidden.has(a.id));
+  const beside = new Set(shown.flatMap((a) => (a.id === by.currentId ? [] : [a.id])));
+  const last = by.recent.filter((id) => beside.has(id)).slice(0, RECENT_NEAR);
+  const place = new Map<string, number>();
+  for (const id of [...last, ...by.talked, ...by.latest]) if (!place.has(id)) place.set(id, place.size);
+  const rank = (a: A) => place.get(a.id) ?? place.size + (isRightHand(a) ? 0 : 1);
   const current = shown.filter((a) => a.id === by.currentId);
   // `sort` is stable: the ones with no place keep the directory's order.
   const others = shown.filter((a) => a.id !== by.currentId).sort((a, b) => rank(a) - rank(b));

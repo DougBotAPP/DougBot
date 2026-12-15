@@ -2507,6 +2507,8 @@ function cacheSent(qc: QueryClient, orgId: string, message: Message, { clientId,
     ...(opened ? { meta: { ...message.meta, [OPEN_THREAD]: true } } : {}),
   };
   cacheMessage(qc, orgId, echoed);
+  // Who I wrote to last just changed: read again the next time a conversation opens, not on every message.
+  void qc.invalidateQueries({ queryKey: keys.mostTalkedAgents(orgId), refetchType: "none" });
   if (opened) {
     void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
   }

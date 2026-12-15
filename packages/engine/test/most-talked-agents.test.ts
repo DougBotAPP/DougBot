@@ -29,7 +29,7 @@ test("the agents I write to most: my own messages in their DM or naming them, th
     )
     .returning();
   if (!other || !third) throw new Error("no agents");
-  expect(await mostTalkedAgents(db, owner.id, org.id)).toEqual([]);
+  expect(await mostTalkedAgents(db, owner.id, org.id)).toEqual({ talked: [], recent: [] });
 
   const write = async (userId: string, channelId: string, rows: Partial<typeof schema.messages.$inferInsert>[]) =>
     db.insert(schema.messages).values(
@@ -58,9 +58,17 @@ test("the agents I write to most: my own messages in their DM or naming them, th
     { meta: { routine: { id: "r" } } },
     { meta: { routine: { id: "r" } } },
   ]);
-  expect(await mostTalkedAgents(db, owner.id, org.id)).toEqual([other.id, f.agent.id]);
+  expect(await mostTalkedAgents(db, owner.id, org.id)).toEqual({
+    talked: [other.id, f.agent.id],
+    recent: [other.id, f.agent.id],
+  });
   await write(owner.id, withFirst.id, [{}, {}]);
-  expect(await mostTalkedAgents(db, owner.id, org.id)).toEqual([f.agent.id, other.id]);
+  // One message now to the one I hadn't written to lately: the latest, not the most.
+  await write(owner.id, withThird.id, [{ createdAt: new Date(Date.now() + 1000) }]);
+  expect(await mostTalkedAgents(db, owner.id, org.id)).toEqual({
+    talked: [f.agent.id, other.id, third.id],
+    recent: [third.id, f.agent.id, other.id],
+  });
   // Someone else's habits are theirs.
-  expect(await mostTalkedAgents(db, bia.id, org.id)).toEqual([]);
+  expect(await mostTalkedAgents(db, bia.id, org.id)).toEqual({ talked: [], recent: [] });
 });

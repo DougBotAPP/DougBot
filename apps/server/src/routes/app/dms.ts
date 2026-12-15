@@ -89,15 +89,14 @@ export function dmRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/me/most-talked-agents",
       tags,
       security,
-      summary: "The agents I write to most, first the most",
+      summary: "The agents I write to: the most, and the latest",
       description:
-        "From my own messages of the last 30 days: in an agent's direct conversation, or naming it anywhere else. An agent I never wrote to isn't in it.",
+        "`talked`: first the one I write to most; `recent`: first the one I wrote to last. From my own messages of the last 30 days: in an agent's direct conversation, or naming it anywhere else. An agent I never wrote to isn't in it.",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ agentIds: z.array(z.uuid()) })), ...errors },
+      responses: { 200: json(z.object({ talked: z.array(z.uuid()), recent: z.array(z.uuid()) })), ...errors },
     }),
     async (c) => {
-      const agentIds = await mostTalkedAgents(db, c.get("user").id, c.req.valid("param").orgId);
-      return c.json({ agentIds }, 200);
+      return c.json(await mostTalkedAgents(db, c.get("user").id, c.req.valid("param").orgId), 200);
     },
   );
 

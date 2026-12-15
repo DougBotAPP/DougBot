@@ -55,14 +55,15 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
    `SWITCH_IN_MS`, `edgeArrival` in `ChatScreen.tsx`), never with reduced motion.
 8. **Without the gesture.** VoiceOver and TalkBack read the strip as one adjustable control ("Seletor de agentes"):
    swiping up or down opens the next or previous agent.
-9. **The agents the person talks to most come first (addendum 2026-12-15, the owner's request).** The wheel opened on
-   whoever the directory listed next, often an agent the person never wrote to. Now the open conversation's agent is in
-   the middle and the others stand around it by how much the person writes to them: the most under it, the second over
-   it, and so on out (`wheelAgents`). The count is the server's, so it is the same on every device:
-   `GET …/me/most-talked-agents` (`mostTalkedAgents` in `packages/engine/src/dms.ts`), the person's own messages of the
-   last 30 days in the agent's DM or naming it anywhere, never an agent's answers or a routine's brief. Before it
-   answers, or on an older server, the latest conversations lead, then the right hand. Agents never written to stay on
-   the wheel, the furthest away. An open wheel keeps the order it opened with, so nothing moves under the finger.
+9. **Who the person just talked to, then who they talk to most (addendum 2026-12-15, the owner's request).** The wheel
+   opened on whoever the directory listed next, often an agent the person never wrote to. Now the open conversation's
+   agent is in the middle; right beside it, one under and one over, the two the person wrote to last (`RECENT_NEAR`);
+   then the others by how much the person writes to them, out to the least (`wheelAgents`). Both orders are the
+   server's, so they are the same on every device: `GET …/me/most-talked-agents` (`mostTalkedAgents` in
+   `packages/engine/src/dms.ts`), from the person's own messages of the last 30 days in the agent's DM or naming it
+   anywhere, never an agent's answers or a routine's brief. It is asked again after the person sends a message. Before
+   it answers, or on an older server, the latest conversations lead, then the right hand. Agents never written to stay
+   on the wheel, the furthest away. An open wheel keeps the order it opened with, so nothing moves under the finger.
 
 ## Consequences
 
