@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createFakeZimMedia } from "@dougbot/adapters";
 import { createCredential, HOUSE_RELAY_PATH } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -367,4 +368,260 @@ test("E2E Q&A: mobile client talks binary PCM16 over real WebSocket to self-host
   } finally {
     listener.stop(true);
   }
+});
+
+test("E2E Q&A: mobile client talks binary 24 kHz PCM16 over real WebSocket to Qwen (house voice) with warmModel, barge-in and delegation", async () => {
+  t = await createTestServer({ env: { WALLET_RELAY_URL: "off" } });
+  const ana = browser(t);
+  await signUp(ana, "ana@qa-qwen.test");
+  const { orgId, agentId } = await seedOrg(ana);
+  const api = (path: string, init?: Parameters<typeof ana>[1]) => ana(`/api/app/organizations/${orgId}${path}`, init);
+
+  // Wire direct Qwen / Empirio Labs house voice + fake wallet on the real server (exact Cloud / own-Empirio shape,
+  // including `warmModel` warming the Qwen socket during POST /live-voice/sessions before the phone attaches).
+  const qwenReceived: Record<string, unknown>[] = [];
+  type UpstreamOn = { open?(): void; message(data: string): void; close(): void };
+  let qwenHandlers: UpstreamOn | null = null;
+  const greetingPcm = new Uint8Array([9, 8, 7, 6, 5, 4]);
+  const media = createFakeZimMedia({ credits: 500 });
+
+  t.engine.liveVoice.house = {
+    apiKey: "empirio-qa-key",
+    media,
+    charges: null,
+    open: (_url, _key, on) => {
+      qwenHandlers = on;
+      queueMicrotask(() => {
+        on.open?.();
+        on.message(JSON.stringify({ type: "session.created", session: { id: "qwen-sess-1" } }));
+      });
+      return {
+        send(data: string) {
+          const msg = JSON.parse(data) as Record<string, unknown>;
+          qwenReceived.push(msg);
+          if (msg.type === "session.update") {
+            queueMicrotask(() => {
+              on.message(JSON.stringify({ type: "session.updated" }));
+              // Warmed Qwen starts greeting before the mobile socket attaches (`early=1` flushes it on attach).
+              on.message(
+                JSON.stringify({
+                  type: "response.output_audio.delta",
+                  delta: Buffer.from(greetingPcm).toString("base64"),
+                }),
+              );
+              on.message(JSON.stringify({ type: "response.output_audio_transcript.delta", delta: "Olá do Qwen!" }));
+            });
+          }
+        },
+        close() {
+          on.close();
+        },
+      };
+    },
+  };
+
+  // Default engine with house voice and no OpenAI key is `house` (Qwen).
+  const viewRes = await api("/live-voice");
+  expect(viewRes.status).toBe(200);
+  const view = (await viewRes.json()) as { state: string; engine: string; house: { perMinute: number } | null };
+  expect(view.state).toBe("ok");
+  expect(view.engine).toBe("house");
+  expect(view.house?.perMinute).toBeGreaterThan(0);
+
+  const { channelId } = (await (await api("/dms", { json: { agentId } })).json()) as { channelId: string };
+  const listener = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req, srv) => t.realtime.fetch(req, srv as never, (r) => t.app.fetch(r)),
+    websocket: t.realtime.websocket,
+  });
+
+  try {
+    const sessRes = await api("/live-voice/sessions", {
+      headers: { "X-Agentes-Client": "mobile" },
+      json: {
+        kind: "agent",
+        transports: ["relay", "webrtc"],
+        agentId,
+        channelId,
+        language: "pt-BR",
+      },
+    });
+    expect(sessRes.status).toBe(200);
+    const session = (await sessRes.json()) as {
+      transport: "relay";
+      id: string;
+      ticket: string;
+      path: string;
+      engine: "house";
+      sampleRate: number;
+      inputSampleRate?: number;
+    };
+    expect(session.transport).toBe("relay");
+    expect(session.engine).toBe("house");
+    expect(session.sampleRate).toBe(24_000);
+    expect(session.inputSampleRate).toBeUndefined();
+
+    // Give warmModel a tick so Qwen's session.updated + greeting audio are already buffered before the phone connects.
+    await new Promise((r) => setTimeout(r, 25));
+
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${listener.port}${session.path}?ticket=${encodeURIComponent(session.ticket)}&early=1`,
+    );
+    ws.binaryType = "arraybuffer";
+    const receivedAudio: Uint8Array[] = [];
+    const clientEvents: { type: string; delta?: string; delegation?: { id?: string; request?: string } }[] = [];
+    let resolveGreeting!: () => void;
+    const greetingP = new Promise<void>((r) => {
+      resolveGreeting = r;
+    });
+    let resolveBargeIn!: () => void;
+    const bargeInP = new Promise<void>((r) => {
+      resolveBargeIn = r;
+    });
+    let resolveDelegation!: () => void;
+    const delegationP = new Promise<void>((r) => {
+      resolveDelegation = r;
+    });
+    let resolveClosed!: () => void;
+    const closedP = new Promise<void>((r) => {
+      resolveClosed = r;
+    });
+
+    ws.addEventListener("message", (ev) => {
+      if (typeof ev.data === "string") {
+        const parsed = JSON.parse(ev.data) as {
+          type: string;
+          delta?: string;
+          delegation?: { id?: string; request?: string };
+        };
+        clientEvents.push(parsed);
+        if (parsed.type === "session.output_transcript.delta") resolveGreeting();
+        if (parsed.type === "session.speech.started") resolveBargeIn();
+        if (parsed.type === "session.delegation.created") resolveDelegation();
+        if (parsed.type === "session.closed") resolveClosed();
+      } else {
+        receivedAudio.push(new Uint8Array(ev.data as ArrayBuffer));
+      }
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener("open", () => resolve(), { once: true });
+      ws.addEventListener("error", () => reject(new Error("ws error")), { once: true });
+    });
+
+    // Warmed greeting audio + transcript + session.started flush immediately on attach.
+    await greetingP;
+    expect(clientEvents.some((e) => e.type === "session.started")).toBe(true);
+    expect(clientEvents.some((e) => e.type === "session.output_transcript.delta" && e.delta === "Olá do Qwen!")).toBe(
+      true,
+    );
+    expect(receivedAudio.length).toBeGreaterThanOrEqual(1);
+    expect(Buffer.from(receivedAudio[0] ?? []).equals(Buffer.from(greetingPcm))).toBe(true);
+
+    // Send 24 kHz PCM16 mic binary audio -> relay translates to OpenAI Realtime input_audio_buffer.append for Qwen.
+    const micPcm = new Uint8Array([11, 22, 33, 44, 55, 66]);
+    ws.send(micPcm);
+    await new Promise((r) => setTimeout(r, 30));
+    const audioAppend = qwenReceived.find((m) => m.type === "input_audio_buffer.append") as
+      | { audio?: string }
+      | undefined;
+    expect(audioAppend?.audio).toBe(Buffer.from(micPcm).toString("base64"));
+
+    // Barge-in & delegation events from Qwen translate to GPT-Live dialect for mobile PhoneRelayLeg.
+    const upstream = qwenHandlers as UpstreamOn | null;
+    upstream?.message(JSON.stringify({ type: "input_audio_buffer.speech_started" }));
+    await bargeInP;
+    upstream?.message(
+      JSON.stringify({
+        type: "response.done",
+        response: {
+          output: [
+            {
+              type: "function_call",
+              call_id: "call-qwen-1",
+              name: "get_work_done",
+              arguments: JSON.stringify({ request: "confere os pedidos" }),
+            },
+          ],
+        },
+      }),
+    );
+    await delegationP;
+    expect(
+      clientEvents.some(
+        (e) =>
+          e.type === "session.delegation.created" &&
+          e.delegation?.id === "call-qwen-1" &&
+          e.delegation?.request === "confere os pedidos",
+      ),
+    ).toBe(true);
+
+    // Graceful close ends Qwen cleanly.
+    ws.send(JSON.stringify({ type: "session.close" }));
+    await closedP;
+    ws.close();
+    await api(`/live-voice/sessions/${session.id}/end`, { json: {} });
+  } finally {
+    listener.stop(true);
+  }
+});
+
+test("E2E Q&A: mobile client negotiates GPT-Live (OpenAI WebRTC) via offer -> webrtc answer", async () => {
+  t = await createTestServer({ env: { WALLET_RELAY_URL: "off" } });
+  const ana = browser(t);
+  await signUp(ana, "ana@qa-gptlive.test");
+  const { orgId, agentId } = await seedOrg(ana);
+  const api = (path: string, init?: Parameters<typeof ana>[1]) => ana(`/api/app/organizations/${orgId}${path}`, init);
+
+  // Stub OpenAI key check + GPT-Live session creation on the real server.
+  const openAiCalls: string[] = [];
+  t.engine.liveVoice.fetch = (async (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    openAiCalls.push(url);
+    if (url.includes("/models/")) return Response.json({ id: "gpt-live-1" });
+    if (url.includes("/live/sessions")) {
+      return Response.json({
+        session: { id: "oai-sess-1" },
+        transport: { type: "webrtc", sdp: "v=0\r\nopenai-webrtc-answer" },
+      });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const saveKey = await api("/live-voice", {
+    method: "PUT",
+    json: { apiKey: "sk-proj-qa-gpt-live-key-0123456789" },
+  });
+  expect(saveKey.status).toBe(200);
+  const { channelId } = (await (await api("/dms", { json: { agentId } })).json()) as { channelId: string };
+
+  // Step 1: mobile probes with transports: ["relay", "webrtc"] -> server asks for WebRTC offer.
+  const probeRes = await api("/live-voice/sessions", {
+    headers: { "X-Agentes-Client": "mobile" },
+    json: { kind: "agent", transports: ["relay", "webrtc"], agentId, channelId, language: "pt-BR" },
+  });
+  expect(probeRes.status).toBe(200);
+  expect(await probeRes.json()).toEqual({ transport: "offer" });
+
+  // Step 2: mobile sends WebRTC SDP offer -> server returns OpenAI WebRTC answer.
+  const openRes = await api("/live-voice/sessions", {
+    headers: { "X-Agentes-Client": "mobile" },
+    json: {
+      kind: "agent",
+      sdp: "v=0\r\nmobile-webrtc-offer",
+      transports: ["webrtc"],
+      agentId,
+      channelId,
+      language: "pt-BR",
+    },
+  });
+  expect(openRes.status).toBe(200);
+  const opened = (await openRes.json()) as { transport: string; id: string; sdp: string };
+  expect(opened.transport).toBe("webrtc");
+  expect(opened.sdp).toBe("v=0\r\nopenai-webrtc-answer");
+  expect(openAiCalls.some((u) => u.includes("/live/sessions"))).toBe(true);
+
+  const endRes = await api(`/live-voice/sessions/${opened.id}/end`, { json: {} });
+  expect(endRes.status).toBe(204);
 });

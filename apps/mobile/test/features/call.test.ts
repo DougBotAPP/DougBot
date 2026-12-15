@@ -652,4 +652,112 @@ describe("live voice relay transport on the phone (Gemini Live, house voice & GP
     expect(fake.opened[0]?.url).toContain("ticket=ticket-2");
     expect(fake.opened[0]?.inputSampleRate).toBe(24_000);
   });
+
+  test("PhoneRelayLeg handles warmed Qwen session.started during open and rejects cleanly on early session.closed", async () => {
+    // Warmed Qwen (`warmModel` + `early=1`): session.started arrives while native.open() is resolving.
+    const fakeWarm = createFakeVoiceRelay();
+    const baseOpen = fakeWarm.native.open;
+    fakeWarm.native.open = async (opts) => {
+      await baseOpen(opts);
+      fakeWarm.emitEvent(opts.id, { type: "session.started" });
+      fakeWarm.emitEvent(opts.id, { type: "session.output_transcript.delta", delta: "Olá do Qwen!" });
+    };
+    const seen: string[] = [];
+    const warmLeg = await PhoneRelayLeg.open(
+      {
+        transport: "relay",
+        id: "sess-qwen-warm",
+        ticket: "tk-warm",
+        path: "/api/live-voice/relay",
+        engine: "house",
+        sampleRate: 24_000,
+        voice: "longanqian_v3.1",
+        maxSeconds: 1800,
+        minSeconds: 0,
+      },
+      { native: fakeWarm.native, serverUrl: "https://dougbot.app", route: "earpiece" },
+      { event: (e) => seen.push(e.type) },
+    );
+    expect(seen).toEqual(["session.started", "session.output_transcript.delta"]);
+    expect(fakeWarm.micMuted.at(-1)).toEqual({ id: "sess-qwen-warm", muted: false });
+    // Subsequent instruction sends immediately because `started` is already true.
+    warmLeg.instruct("Seja breve.");
+    expect(fakeWarm.sent.map((s) => JSON.parse(s.text).type)).toEqual(["session.instructions.append"]);
+    await warmLeg.close(async () => {});
+
+    // Early session.closed during open: rejects open() instead of resolving a dead leg or firing handlers.closed.
+    const fakeDrop = createFakeVoiceRelay();
+    const dropBaseOpen = fakeDrop.native.open;
+    fakeDrop.native.open = async (opts) => {
+      await dropBaseOpen(opts);
+      fakeDrop.emitEvent(opts.id, { type: "session.closed", reason: "connection_lost" });
+    };
+    let closedCallbackFired = false;
+    await expect(
+      PhoneRelayLeg.open(
+        {
+          transport: "relay",
+          id: "sess-qwen-drop",
+          ticket: "tk-drop",
+          path: "/api/live-voice/relay",
+          engine: "house",
+          sampleRate: 24_000,
+          voice: "longanqian_v3.1",
+          maxSeconds: 1800,
+          minSeconds: 0,
+        },
+        { native: fakeDrop.native, serverUrl: "https://dougbot.app", route: "earpiece" },
+        {
+          closed: () => {
+            closedCallbackFired = true;
+          },
+        },
+      ),
+    ).rejects.toThrow("connection_lost");
+    expect(closedCallbackFired).toBe(false);
+    expect(fakeDrop.closed).toEqual(["sess-qwen-drop"]);
+    expect(fakeDrop.listenerCounts()).toEqual({ event: 0, level: 0, closed: 0 });
+  });
+
+  test("negotiatePhoneVoiceLeg falls back to WebRTC against older self-hosted servers that reject sdp-less probes", async () => {
+    const fake = createFakeVoiceRelay();
+    const fakeRtcLeg: VoiceLegBase = {
+      session: {
+        transport: "webrtc",
+        id: "sess-old-server",
+        sdp: "v=0\r\nanswer",
+        voice: "marin",
+        maxSeconds: 1800,
+        minSeconds: 60,
+      } satisfies LiveSession,
+      level: 0,
+      hear() {},
+      instruct() {},
+      note() {},
+      answer() {},
+      setMic() {},
+      setOutputMuted() {},
+      setRoute() {},
+      hush() {},
+      async close() {},
+    };
+    const leg = await negotiatePhoneVoiceLeg({
+      native: fake.native,
+      serverUrl: "https://old-selfhost.example",
+      route: "earpiece",
+      checkPermission: async () => true,
+      start: async (extra) => {
+        if (!extra.sdp) throw Object.assign(new Error("sdp: Required"), { status: 400, code: "invalid_request" });
+        return fakeRtcLeg.session as LiveSession;
+      },
+      openWebRtc: async (startOffer) => {
+        const res = await startOffer("v=0\r\noffer");
+        expect(res.sdp).toBe("v=0\r\nanswer");
+        return fakeRtcLeg;
+      },
+      handlers: {},
+    });
+    expect(leg).toBe(fakeRtcLeg);
+    expect(fake.opened).toEqual([]);
+  });
 });

@@ -81,6 +81,8 @@ export class PhoneRelayLeg implements VoiceLegBase {
   private hearing = true;
   private queue: string[] = [];
   private closing: Promise<void> | null = null;
+  private opening = true;
+  private closedEarly: string | null = null;
   private ended = false;
   private subs: VoiceRelaySubscription[] = [];
   private closeWaiters: (() => void)[] = [];
@@ -135,8 +137,12 @@ export class PhoneRelayLeg implements VoiceLegBase {
         micMuted: true,
         outputMuted: Boolean(options.outputMuted),
       });
+      leg.opening = false;
+      if (leg.closedEarly) throw new Error(leg.closedEarly);
       return leg;
     } catch (error) {
+      leg.opening = false;
+      leg.ended = true;
       leg.detach();
       await options.native.close(session.id).catch(() => {});
       throw error;
@@ -225,6 +231,10 @@ export class PhoneRelayLeg implements VoiceLegBase {
 
   private finish(reason: string) {
     if (this.ended) return;
+    if (this.opening) {
+      this.closedEarly = reason || "relay";
+      return;
+    }
     this.ended = true;
     this.currentLevel = 0;
     this.native.hush(this.session.id);
@@ -277,8 +287,16 @@ export async function negotiatePhoneVoiceLeg<W extends VoiceLegBase>(options: {
   const now = options.now ?? Date.now;
   if (options.native) {
     const asked = now();
-    let first = await options.start({ transports: ["relay", "webrtc"] });
-    if (first.transport === "relay") {
+    let first: LiveSessionStart | null = null;
+    try {
+      first = await options.start({ transports: ["relay", "webrtc"] });
+    } catch (error) {
+      // An older self-hosted server from before relay transport requires `sdp` on the first request: fall back to WebRTC.
+      const err = error as { status?: number; code?: string } | null;
+      if (err?.status === 400 && err?.code === "invalid_request") first = null;
+      else throw error;
+    }
+    if (first?.transport === "relay") {
       const allowed = await options.checkPermission();
       if (!allowed) throw new Error("microphone permission denied");
       // The person took long to allow the microphone: the session's ticket is about to expire.

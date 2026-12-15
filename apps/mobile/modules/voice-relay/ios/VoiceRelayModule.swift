@@ -238,8 +238,6 @@ public class VoiceRelayModule: Module {
       }
       task.resume()
     }
-
-    receiveLoop(for: session, socket: task)
   }
 
   private func ensureUrlSession() -> URLSession {
@@ -349,13 +347,16 @@ public class VoiceRelayModule: Module {
   }
 
   private func socketOpened(_ socket: URLSessionWebSocketTask) {
-    let cont: CheckedContinuation<Void, Error>? = locked {
+    let found: (RelaySession, CheckedContinuation<Void, Error>?)? = locked {
       guard let s = self.sessions.values.first(where: { $0.socket === socket }) else { return nil }
       s.opening = false
       let c = s.openContinuation
       s.openContinuation = nil
-      return c
+      return (s, c)
     }
+    guard let (session, cont) = found else { return }
+    // Start reading immediately on handshake so warmed Qwen greetings (`early=1`) are never delayed.
+    receiveLoop(for: session, socket: socket)
     cont?.resume()
   }
 
