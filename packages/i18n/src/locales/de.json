@@ -25946,6 +25946,7 @@
     },
     "card": {
       "leave": "Meeting verlassen",
+      "admitHint": "Meet zeigt bei einem Bot manchmal nur Ablehnen. Wer im Call ist, öffnet daneben das Menü ⋮ und lässt ihn rein.",
       "noticeConfirmed": "Hinweis im Chat bestätigt",
       "noticeWaiting": "Warten auf den Hinweis im Chat",
       "participants": "Teilnehmende: {{n}}",

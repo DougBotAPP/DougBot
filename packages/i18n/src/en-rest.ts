@@ -25227,6 +25227,8 @@ export const enRest = {
     } as unknown as LooseWords,
     card: {
       leave: "Leave meeting",
+      admitHint:
+        "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in.",
       noticeConfirmed: "Notice confirmed in the chat",
       noticeWaiting: "Waiting for the notice in the chat",
       participants: "Participants: {{n}}",

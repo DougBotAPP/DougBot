@@ -15,6 +15,7 @@ import {
   type MeetingSessionState,
   type MeetingSpeakerConfidence,
   type PubSub,
+  relayedMeetingAddress,
   type SpeechEngine,
   SpeechError,
   speechEnginesFor,
@@ -72,7 +73,7 @@ export const MEETING_EMPTY_ROOM_TIMEOUT_SEC = 120;
 /** A little past the 10 minutes after which a worker nobody asks for leaves the call by itself. */
 export const MEETING_WORKER_LOST_MS = 11 * 60_000;
 /** Past every attempt a start makes: a session with no worker by then was never sent. */
-export const MEETING_UNSENT_MS = 5 * 60_000;
+export const MEETING_UNSENT_MS = 3 * 60_000;
 /** Since when each session's worker has not answered this process. */
 const workerUnreachableSince = new Map<string, number>();
 /** What an ending without a transcript means, for the agent that tells it: a bare code reads as "someone refused it". */
@@ -491,7 +492,7 @@ export async function meetingSettingsView(
   const offered = deps.bridge?.relay ? await deps.bridge.relay.offered().catch(() => false) : false;
   const allowed = offered && relayAllowed({ ...cfg, relayOn });
   return {
-    available: deps.bridge?.relay?.alone ? offered : Boolean(deps.bridge),
+    available: deps.bridge?.relay?.alone ? allowed : Boolean(deps.bridge),
     // DougBot's bot counts as one more: whether another server has it now is only known by asking for it.
     workersOnline: workers.length + (allowed ? 1 : 0),
     workersBusy: workers.filter((w) => w.busy).length,
@@ -673,7 +674,7 @@ export async function startMeetingSession(
     agentId?: string | null;
     source: "tool" | "ui" | "calendar";
   },
-): Promise<{ session: MeetingSessionView; deduplicated: boolean }> {
+): Promise<{ session: MeetingSessionView; deduplicated: boolean; relayed?: boolean }> {
   if (!deps.bridge) {
     throw new ValidationError("External meeting bot is not configured on this server.", "meeting.unavailable");
   }
@@ -888,7 +889,7 @@ export async function startMeetingSession(
     },
   });
 
-  return { session: view, deduplicated: false };
+  return { session: view, deduplicated: false, relayed: isRelayedMeeting(started.workerUrl) };
 }
 
 export async function listMeetingSessions(
@@ -1187,6 +1188,97 @@ export function buildMapReduceMinutesPrompt(
     .join("\n");
 }
 
+/** The call's whole transcript as a document in the Drive; null when the storage didn't take it. */
+async function saveTranscript(
+  deps: MeetingDeps,
+  session: typeof schema.meetingSessions.$inferSelect,
+  segments: Array<typeof schema.meetingSegments.$inferSelect>,
+): Promise<string | null> {
+  if (!deps.artifacts) return null;
+  try {
+    const markdown = buildMeetingTranscriptMarkdown(session, segments);
+    const dateStr = (session.endedAt ?? deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const artifact = await createArtifact(
+      deps.artifacts,
+      {
+        type: "agent",
+        agentId: session.agentId,
+        channelId: session.channelId,
+        threadId: session.threadId,
+        runId: null,
+      },
+      session.orgId,
+      {
+        title: `Transcrição — ${session.title || session.urlLabel} (${dateStr})`.slice(0, 140),
+        content: { kind: "document", markdown },
+        channelId: session.channelId,
+        threadId: session.threadId,
+        note: "meeting-transcript",
+      },
+    );
+    return artifact.id;
+  } catch (error) {
+    deps.log?.warn("failed to persist meeting transcript artifact", { sessionId: session.id, error: String(error) });
+    return null;
+  }
+}
+
+/** When each transcript the storage didn't take is tried again, in this process. */
+const transcriptRetryAt = new Map<string, { at: number; waitMs: number }>();
+
+/**
+ * Transcripts of the last day's calls that never reached the Drive, saved now: the words are in the database, and a
+ * storage that was slow for a minute must not cost the document. Each is tried again at growing intervals.
+ */
+export async function saveMissingTranscripts(deps: MeetingDeps): Promise<number> {
+  if (!deps.artifacts) return 0;
+  const now = (deps.now?.() ?? new Date()).getTime();
+  const missing = await deps.db
+    .select()
+    .from(schema.meetingSessions)
+    .where(
+      and(
+        isNull(schema.meetingSessions.transcriptArtifactId),
+        gte(schema.meetingSessions.finalizedAt, new Date(now - 24 * 3600_000)),
+        sql`exists (select 1 from ${schema.meetingSegments} where ${schema.meetingSegments.sessionId} = ${schema.meetingSessions.id} and ${schema.meetingSegments.kind} = 'speech')`,
+      ),
+    )
+    .orderBy(desc(schema.meetingSessions.finalizedAt))
+    .limit(20);
+  let saved = 0;
+  for (const session of missing) {
+    const retry = transcriptRetryAt.get(session.id);
+    if (retry && retry.at > now) continue;
+    if (closedRefusal(await orgStanding(deps.db, session.orgId))) continue;
+    const segments = await deps.db
+      .select()
+      .from(schema.meetingSegments)
+      .where(and(eq(schema.meetingSegments.orgId, session.orgId), eq(schema.meetingSegments.sessionId, session.id)))
+      .orderBy(schema.meetingSegments.seq);
+    const transcriptArtifactId = await saveTranscript(deps, session, segments);
+    if (!transcriptArtifactId) {
+      const waitMs = Math.min(3600_000, (retry?.waitMs ?? 30_000) * 2);
+      transcriptRetryAt.set(session.id, { at: now + waitMs, waitMs });
+      continue;
+    }
+    transcriptRetryAt.delete(session.id);
+    const [updated] = await deps.db
+      .update(schema.meetingSessions)
+      .set({ transcriptArtifactId })
+      .where(and(eq(schema.meetingSessions.id, session.id), isNull(schema.meetingSessions.transcriptArtifactId)))
+      .returning();
+    if (updated && deps.pubsub) {
+      await publishMeetingUpdated(deps.pubsub, {
+        channelId: updated.channelId,
+        threadId: updated.threadId,
+        session: sessionRowToView(updated),
+      });
+    }
+    saved++;
+  }
+  return saved;
+}
+
 async function finalizeMeetingSession(
   deps: MeetingDeps,
   session: typeof schema.meetingSessions.$inferSelect,
@@ -1207,35 +1299,11 @@ async function finalizeMeetingSession(
 
   let transcriptArtifactId: string | null = session.transcriptArtifactId;
   if (shouldWriteMinutes && deps.artifacts && !transcriptArtifactId) {
-    try {
-      const markdown = buildMeetingTranscriptMarkdown(
-        { ...session, status: finalState, failureReason, durationSeconds },
-        segments,
-      );
-      const dateStr = now.toISOString().slice(0, 10);
-      const docTitle = `Transcrição — ${session.title || session.urlLabel} (${dateStr})`.slice(0, 140);
-      const artifact = await createArtifact(
-        deps.artifacts,
-        {
-          type: "agent",
-          agentId: session.agentId,
-          channelId: session.channelId,
-          threadId: session.threadId,
-          runId: null,
-        },
-        session.orgId,
-        {
-          title: docTitle,
-          content: { kind: "document", markdown },
-          channelId: session.channelId,
-          threadId: session.threadId,
-          note: "meeting-transcript",
-        },
-      );
-      transcriptArtifactId = artifact.id;
-    } catch (error) {
-      deps.log?.warn("failed to persist meeting transcript artifact", { sessionId: session.id, error: String(error) });
-    }
+    transcriptArtifactId = await saveTranscript(
+      deps,
+      { ...session, status: finalState, failureReason, durationSeconds },
+      segments,
+    );
   }
 
   // Single atomic transaction: mark finalized + deliver wait_result notice so crashes never drop minutes.
@@ -1361,6 +1429,8 @@ export async function pollOneMeetingSession(
     // Still being sent, or the server stopped while sending it: then nobody will ever answer for it, and it would keep
     // the workspace from sending the bot again.
     if (now.getTime() - leased.createdAt.getTime() < MEETING_UNSENT_MS) return false;
+    // DougBot's bot may have gone all the same: the session's id is all it takes to call it back.
+    if (deps.bridge.relay) await deps.bridge.cleanup(relayedMeetingAddress(leased.orgId), leased.id).catch(() => {});
     await finalizeMeetingSession(deps, leased, "failed", "bridge_lost", 0);
     return true;
   }
@@ -1372,6 +1442,9 @@ export async function pollOneMeetingSession(
     await finalizeMeetingSession(deps, leased, "interrupted", "limit", leased.durationSeconds);
     return true;
   }
+
+  // Asked to leave: said again on every pull until it is out. One ask lost on the way would leave it listening.
+  if (leased.status === "leaving") await deps.bridge.leave(leased.workerUrl, leased.id).catch(() => {});
 
   let feed: Awaited<ReturnType<MeetingBridge["pullFeed"]>>;
   try {
@@ -1804,7 +1877,7 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
         };
       }
       try {
-        const { session, deduplicated } = await startMeetingSession(deps, {
+        const { session, deduplicated, relayed } = await startMeetingSession(deps, {
           orgId: ctx.orgId,
           userId: personId,
           meetingUrl: parsed.canonicalUrl,
@@ -1818,7 +1891,7 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
         return {
           content: deduplicated
             ? `Already active in this meeting (${session.urlLabel}, session ${session.id}, status: ${session.status}).`
-            : `Joining ${session.urlLabel} as "${session.displayName}" (session ${session.id}). A live card was posted in this conversation.`,
+            : `Joining ${session.urlLabel} as "${session.displayName}" (session ${session.id}). A live card was posted in this conversation.${relayed ? " This server's bot has no Google account, so DougBot's own bot goes: say in a few words that the call's audio passes through dougbot.app (it isn't kept there)." : ""}`,
           data: { meetingSessionId: session.id, status: session.status, deduplicated },
         };
       } catch (error) {

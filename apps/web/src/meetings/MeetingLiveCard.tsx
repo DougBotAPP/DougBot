@@ -94,6 +94,9 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
         {session?.speechMode === "local_only" && <Chip tone="neutral">{t("meetings.card.localSpeech")}</Chip>}
       </div>
 
+      {status === "in_lobby" && card.meeting.platform === "google_meet" && (
+        <small style={{ display: "block", marginTop: 6 }}>{t("meetings.card.admitHint")}</small>
+      )}
       {active && session?.transparencyPostedAt && (
         <small style={{ display: "block", marginTop: 6, opacity: 0.72 }}>
           <Trans i18nKey="meetings.card.lateJoiners" components={{ code: <code className="ac-inlinecode" /> }} />

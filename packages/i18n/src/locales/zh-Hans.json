@@ -25400,6 +25400,7 @@
     },
     "card": {
       "leave": "离开会议",
+      "admitHint": "Meet 可能只对机器人显示“拒绝”。会议中的人打开旁边的 ⋮ 菜单，允许它加入。",
       "noticeConfirmed": "聊天中的告知已确认",
       "noticeWaiting": "正在等待聊天中的告知",
       "participants": "参与者：{{n}}",

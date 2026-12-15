@@ -288,8 +288,9 @@ bot on dougbot.app joins the call with its own account, and the server that aske
   guest tries only when DougBot's are all taken or away. A server with no bot at all (the desktop app's) gets one.
 - **Where the audio was asked to stay, it stays.** Never with "Local only" transcription, never with the fixed IP, and
   never with the workspace's switch off (`meeting_relay`, Settings › Voice). It is on by default, since a bot that
-  isn't let in is the bot not working. Whoever sends it reads, under the link, that the audio passes through
-  dougbot.app; the audit log marks those calls (`relayed`).
+  isn't let in is the bot not working. Whoever sends it by hand reads, under the link, that the audio passes through
+  dougbot.app, and an agent says so when it sends it; a calendar rule that joins by itself goes the same way, as the
+  switch says. The audit log marks those calls (`relayed`).
 - **The relay trusts nothing it is handed** (`apps/server/src/routes/wallet-relay/meetings.ts`). It takes a Google Meet
   link, rebuilt by `parseMeetingUrl`, and a code of six characters. The notice in the chat and the name are written
   there: free text would be anybody's words said by DougBot's account. The session's id and the proxy's password are the
@@ -310,5 +311,20 @@ each used to wait for the others' long poll.
 A worker is free for its next call while the last one's final words are still being written down, so a worker's id
 belongs to the newest session that holds it (`startMeetingSession` takes it from the older one). Before, the database
 refused the second session after its bot had already gone in, and nobody read that call. A start that breaks past that
-point now calls the bot back, and a session never sent (the server stopped while sending it) ends by itself after five
+point now calls the bot back, and a session never sent (the server stopped while sending it) ends by itself after three
 minutes instead of keeping the workspace from sending the bot again.
+
+Found the same day while this was tried live and reviewed:
+
+- **A quiet call no longer reads as a bot gone.** Bun ends an HTTP request idle for 10 seconds, and the feed's pull
+  waits for up to 25. Every pull of a call where nobody spoke failed, and eleven minutes of it ended the session as
+  `worker_lost`. The worker and its egress now wait a minute (`idleTimeout`), and the server asks for 8 seconds at a
+  time, so an older bot image is fine too.
+- **Meet may mark the bot.** In the waiting room it can stand under "With potential risks" ("Appears to be a bot"),
+  with only Deny beside it and letting it in behind the ⋮ menu. It is a bot and says so: nothing is done to escape the
+  mark. The card, while it waits, tells whoever is in the call where to click.
+- **Leaving is asked again** on every pull until the bot is out: one request lost across the internet left it listening.
+- **A transcript the storage didn't take** is saved within the next day (`saveMissingTranscripts`): its words were
+  always in the database, but the document was tried once.
+- **On the relay**, a call's place is freed by its state as well as by its last event, and never held past the longest
+  call; only a bot that goes is counted; and a relayed call never goes in by a worker without a sign-in.

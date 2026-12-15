@@ -416,6 +416,8 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
   return Bun.serve({
     hostname: process.env.HOST || "0.0.0.0",
     port,
+    // Past the longest feed wait (25 s): Bun's own 10 s cuts a pull of a quiet call, which reads as a bot gone.
+    idleTimeout: 60,
     async fetch(req) {
       const url = new URL(req.url);
 
