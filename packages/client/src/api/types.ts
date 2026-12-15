@@ -433,6 +433,8 @@ export interface AuthConfig {
   appsHosting?: boolean;
   /** Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `example.net`); null when served under `/a/<slug>`. */
   appsDomain?: string | null;
+  /** Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`). */
+  appsHostPrefix?: string | null;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.

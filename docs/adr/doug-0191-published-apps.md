@@ -16,9 +16,11 @@ can reach. Three independent reviews of the design were weighed against each oth
 
 ### 1. An origin per app, on a domain that is nothing else
 
-- An app is published at `https://<slug>.<APPS_DOMAIN>` (the examples here use `example.net`), never on the workspace's
-  own domain. `APPS_DOMAIN` at, above or under `PUBLIC_URL`'s host stops the server from starting: a page there could
-  plant cookies for the sign-in, and people would read the product's name over a stranger's page.
+- An app is published at `https://<slug>.<APPS_DOMAIN>` (the examples here use `example.net`), or
+  `https://<APPS_HOST_PREFIX><slug>.<APPS_DOMAIN>` when an operator sets `APPS_HOST_PREFIX` (such as `app-`) to share one
+  domain cleanly with another service under a single wildcard certificate without hostname collisions, never on the
+  workspace's own domain. `APPS_DOMAIN` at, above or under `PUBLIC_URL`'s host stops the server from starting: a page
+  there could plant cookies for the sign-in, and people would read the product's name over a stranger's page.
 - A server with no such domain serves apps at `<PUBLIC_URL>/a/<slug>`, so publishing works on every installation. There
   the isolation is the frame's (§2) and the cookie's path, not the origin's, which is why a domain is recommended.
   Where there is a domain, the folder only redirects to it: an app has one origin.

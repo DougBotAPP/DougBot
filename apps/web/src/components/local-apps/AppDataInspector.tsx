@@ -292,7 +292,7 @@ function UsersTab({ orgId, app }: { orgId: string; app: LocalApp }) {
 
   const handleCopyInvite = async () => {
     if (!lastToken || !app.site?.slug || !auth) return;
-    const base = appLiveUrl(app.site.slug, auth.appsDomain);
+    const base = appLiveUrl(app.site.slug, auth.appsDomain, auth.appsHostPrefix);
     const link = `${base}/#invite=${encodeURIComponent(lastToken)}`;
     try {
       await navigator.clipboard.writeText(link);

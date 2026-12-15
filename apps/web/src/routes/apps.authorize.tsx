@@ -59,7 +59,9 @@ function AppsAuthorizePage() {
       search.state &&
       effectiveChallenge &&
       (!search.returnUrl ||
-        (authConfig && search.returnUrl === `${appLiveUrl(slug, authConfig.appsDomain)}/_doug/auth/callback`)),
+        (authConfig &&
+          search.returnUrl ===
+            `${appLiveUrl(slug, authConfig.appsDomain, authConfig.appsHostPrefix)}/_doug/auth/callback`)),
   );
 
   const proceed = useCallback(() => {

@@ -103,7 +103,7 @@ export function AppPreviewCard({
 
   const handlePrimaryAction = () => {
     if (showLive && site?.slug) {
-      window.open(appLiveUrl(site.slug, auth?.appsDomain), "_blank", "noopener");
+      window.open(appLiveUrl(site.slug, auth?.appsDomain, auth?.appsHostPrefix), "_blank", "noopener");
       return;
     }
     setShareOpen(true);

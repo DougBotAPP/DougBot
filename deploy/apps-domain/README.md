@@ -18,6 +18,9 @@ browser ──https──▶ Cloudflare (*.example.net) ──tunnel──▶ cl
   under `PUBLIC_URL`'s host.
 - `.app` is a good ending for it: browsers only ever open it over HTTPS.
 - Addresses are one level under it. Names the product keeps (`www`, `api`, `mail`…) are never given to an app.
+- If the same zone is shared with another service that claims hostnames there, set `APPS_HOST_PREFIX=app-` so published
+  apps live at `https://app-<name>.example.net` under the same `*.example.net` wildcard without colliding with names
+  whose prefix that service reserves.
 
 ## With a Cloudflare Tunnel
 

@@ -2258,6 +2258,21 @@ export const envVars = {
       "The domain published apps get their own addresses under, `https://<name>.<domain>` (for example `example.net`), with a wildcard DNS record and certificate pointing at this server (`deploy/apps-domain`). Best a registered domain of its own. Never `PUBLIC_URL`'s host, nor a name above or under it. Unset: apps are served at `<PUBLIC_URL>/a/<name>`.",
     section: "Operator",
   },
+  APPS_HOST_PREFIX: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9][a-z0-9-]{0,15}$/,
+        "must be 1-16 lowercase letters, digits or hyphens, starting with a letter or digit",
+      )
+      .optional(),
+    description:
+      "Optional subdomain label prefix for published apps when sharing `APPS_DOMAIN` (`https://<prefix><name>.<domain>`, for example `app-`), so app names sit under a distinct prefix under one wildcard certificate without colliding with another service on the same zone. Unset (default): `https://<name>.<domain>`.",
+    section: "Operator",
+    example: "app-",
+  },
   MACHINE_PROVISIONING: {
     schema: z.enum(["off", "external", "server"]).default("off"),
     description:

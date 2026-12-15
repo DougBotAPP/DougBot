@@ -191,10 +191,12 @@ test("private OpenAPI routes: slug-check, scan, publish authority & hash verific
     localApps: boolean;
     appsHosting: boolean;
     appsDomain: string | null;
+    appsHostPrefix: string | null;
   };
   expect(authConfig.localApps).toBe(true);
   expect(authConfig.appsHosting).toBe(true);
   expect(authConfig.appsDomain).toBeNull();
+  expect(authConfig.appsHostPrefix).toBeNull();
 
   const { orgId, channelId, agentId } = await seedOrg(owner);
   const member = await joinByInvitation(t, owner, orgId, "teammate@example.com");

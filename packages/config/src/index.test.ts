@@ -572,4 +572,13 @@ describe("published apps' domain (doug-0191)", () => {
       expect(() => at(domain)).toThrow("share its cookies");
     expect(at("notexample.com").APPS_DOMAIN).toBe("notexample.com");
   });
+
+  test("validates APPS_HOST_PREFIX when set", () => {
+    expect(loadConfig(valid).APPS_HOST_PREFIX).toBeUndefined();
+    expect(loadConfig({ ...valid, APPS_HOST_PREFIX: "app-" }).APPS_HOST_PREFIX).toBe("app-");
+    expect(loadConfig({ ...valid, APPS_HOST_PREFIX: " App- " }).APPS_HOST_PREFIX).toBe("app-");
+    for (const bad of ["-app", "app.sub", "app_", "a".repeat(17)]) {
+      expect(() => loadConfig({ ...valid, APPS_HOST_PREFIX: bad })).toThrow("APPS_HOST_PREFIX");
+    }
+  });
 });

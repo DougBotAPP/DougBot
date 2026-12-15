@@ -103,15 +103,16 @@ export function useLocalAppError() {
   return (error: unknown) => errorText(t, error, i18n.language);
 }
 
-/** Builds the live URL for a hosted app slug using the active `APPS_DOMAIN` or `/a/<slug>` fallback. */
-export function appLiveUrl(slug: string, appsDomain?: string | null): string {
+/** Builds the live URL for a hosted app slug using the active `APPS_DOMAIN` (+ optional `APPS_HOST_PREFIX`) or `/a/<slug>` fallback. */
+export function appLiveUrl(slug: string, appsDomain?: string | null, appsHostPrefix?: string | null): string {
   const clean = slug.trim().toLowerCase();
   if (appsDomain?.trim()) {
+    const prefix = (appsHostPrefix ?? "").trim().toLowerCase();
     const domain = appsDomain
       .trim()
       .replace(/^https?:\/\//i, "")
       .replace(/\/+$/, "");
-    return `https://${clean}.${domain}`;
+    return `https://${prefix}${clean}.${domain}`;
   }
   const origin = typeof window !== "undefined" ? window.location.origin : "https://example.net";
   return `${origin}/a/${clean}`;

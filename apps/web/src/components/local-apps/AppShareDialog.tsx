@@ -82,6 +82,7 @@ export function AppShareDialog({
   const auth = useAuthConfig().data;
   const hostingEnabled = Boolean(auth && auth.appsHosting !== false);
   const appsDomain = auth?.appsDomain ?? null;
+  const appsHostPrefix = auth?.appsHostPrefix ?? null;
 
   const initialVisibility: AppVisibility =
     app.site?.visibility && app.site.visibility !== "private" ? app.site.visibility : "workspace";
@@ -140,7 +141,7 @@ export function AppShareDialog({
 
   const hasInboxCollection = Boolean(manifest?.collections?.some((c) => c.preset === "inbox"));
   const isPublished = Boolean(app.site?.currentReleaseId);
-  const liveUrl = normalizedSlug ? appLiveUrl(normalizedSlug, appsDomain) : "";
+  const liveUrl = normalizedSlug ? appLiveUrl(normalizedSlug, appsDomain, appsHostPrefix) : "";
   const findings = scanReport?.findings ?? [];
   const blockedFindings = findings.filter((f) => f.severity === "block");
   const warnFindings = findings.filter((f) => f.severity === "warn");
@@ -322,7 +323,7 @@ export function AppShareDialog({
                       icon="external"
                       onClick={() => {
                         const slug = app.site?.slug;
-                        if (slug) window.open(appLiveUrl(slug, appsDomain), "_blank", "noopener");
+                        if (slug) window.open(appLiveUrl(slug, appsDomain, appsHostPrefix), "_blank", "noopener");
                       }}
                     >
                       {t("localApps.share.openLive")}

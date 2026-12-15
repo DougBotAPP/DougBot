@@ -15,11 +15,12 @@ export interface AppAddress {
   cookies: { session: string; state: string; attributes: string };
 }
 
-type AddressConfig = Pick<Config, "PUBLIC_URL" | "APPS_DOMAIN">;
+type AddressConfig = Pick<Config, "PUBLIC_URL" | "APPS_DOMAIN" | "APPS_HOST_PREFIX">;
 
 export function appAddress(config: AddressConfig, slug: string): AppAddress {
   if (config.APPS_DOMAIN) {
-    const origin = `https://${slug}.${config.APPS_DOMAIN}`;
+    const prefix = config.APPS_HOST_PREFIX ?? "";
+    const origin = `https://${prefix}${slug}.${config.APPS_DOMAIN}`;
     return {
       mode: "subdomain",
       origin,
@@ -58,11 +59,14 @@ export function isAppsHost(domain: string | undefined, host: string | null): boo
 }
 
 /** The app a host names, or null: one label under the domain, and one an app may have. */
-export function slugOfHost(domain: string | undefined, host: string | null): string | null {
+export function slugOfHost(domain: string | undefined, host: string | null, prefix = ""): string | null {
   if (!domain || !host) return null;
   const name = hostName(host);
   if (!name.endsWith(`.${domain}`)) return null;
-  const slug = name.slice(0, -domain.length - 1);
+  const label = name.slice(0, -domain.length - 1);
+  if (label.includes(".")) return null;
+  if (prefix && !label.startsWith(prefix)) return null;
+  const slug = prefix ? label.slice(prefix.length) : label;
   return isValidSlug(slug) ? slug : null;
 }
 

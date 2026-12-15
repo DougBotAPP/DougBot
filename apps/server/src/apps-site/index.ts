@@ -574,7 +574,9 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
   };
 
   const mayCertify = async (domain: string | undefined) => {
-    const slug = config.APPS_HOSTING ? slugOfHost(config.APPS_DOMAIN, domain ?? null) : null;
+    const slug = config.APPS_HOSTING
+      ? slugOfHost(config.APPS_DOMAIN, domain ?? null, config.APPS_HOST_PREFIX ?? "")
+      : null;
     const app = slug ? await loadHostedApp(db, slug) : null;
     return Boolean(app && !app.closed);
   };
@@ -592,7 +594,7 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
       if (byHost && (url.pathname === "/api" || url.pathname.startsWith("/api/")))
         return new Response("Not found", { status: 404 });
       const path = byHost ? null : slugOfPath(url.pathname);
-      const slug = byHost ? slugOfHost(config.APPS_DOMAIN, host) : path?.slug;
+      const slug = byHost ? slugOfHost(config.APPS_DOMAIN, host, config.APPS_HOST_PREFIX ?? "") : path?.slug;
       const app = slug ? await loadHostedApp(db, slug) : null;
       if (!app) return nothing(req);
       const at = appAddress(config, app.slug);

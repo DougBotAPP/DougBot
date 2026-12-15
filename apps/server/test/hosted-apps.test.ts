@@ -90,8 +90,9 @@ beforeEach(() => {
 });
 
 /** A server with a domain for its apps, or one that keeps them in folders of its own address. */
-function setDomain(domain: string | undefined) {
+function setDomain(domain: string | undefined, prefix?: string) {
   t.config.APPS_DOMAIN = domain;
+  t.config.APPS_HOST_PREFIX = prefix;
   site = createAppsSite({ db: t.db, config: t.config, adapters: t.adapters });
 }
 
@@ -139,7 +140,7 @@ interface Ask {
 /** Someone's browser at one app: keeps that app's cookies and sends its Origin, as a page of it would. */
 function visitor(slug: string) {
   const subpath = !t.config.APPS_DOMAIN;
-  const origin = subpath ? ORIGIN : `https://${slug}.${DOMAIN}`;
+  const origin = subpath ? ORIGIN : `https://${t.config.APPS_HOST_PREFIX ?? ""}${slug}.${DOMAIN}`;
   const base = subpath ? `/a/${slug}` : "";
   const jar = new Map<string, string>();
   const ask = async (path: string, { method, json, body, headers }: Ask = {}) => {
@@ -1087,4 +1088,40 @@ test("email OTP refuses closed/workspace apps directly and never marks revoked i
     .from(schema.localAppInvites)
     .where(eq(schema.localAppInvites.id, inv.invite.id));
   expect(row?.acceptedAt).toBeNull();
+});
+
+test("APPS_HOST_PREFIX namespaces app hosts under APPS_DOMAIN and refuses unprefixed names", async () => {
+  setDomain(DOMAIN, "app-");
+  await publish({ slug: "crm-demo" });
+
+  expect(await site.mayCertify(`app-crm-demo.${DOMAIN}`)).toBe(true);
+  expect(await site.mayCertify(`crm-demo.${DOMAIN}`)).toBe(false);
+
+  const prefixed = visitor("crm-demo");
+  expect((await prefixed("/")).status).toBe(200);
+
+  const unprefixedHost = `crm-demo.${DOMAIN}`;
+  const bareRoot = await send(new Request(`https://${unprefixedHost}/`, { headers: { host: unprefixedHost } }));
+  expect(bareRoot.status).toBe(404);
+  const bareApi = await send(
+    new Request(`https://${unprefixedHost}/api/health`, { headers: { host: unprefixedHost } }),
+  );
+  expect(bareApi.status).toBe(404);
+
+  const p = pkce();
+  const ssoOk = await owner(
+    `/apps/authorize?${new URLSearchParams({ slug: "crm-demo", state: p.state, challenge: p.challenge })}`,
+  );
+  expect(ssoOk.status).toBe(302);
+  expect(ssoOk.headers.get("location")).toStartWith(`https://app-crm-demo.${DOMAIN}/_doug/auth/callback?`);
+
+  const ssoBadReturn = await owner(
+    `/apps/authorize?${new URLSearchParams({
+      slug: "crm-demo",
+      state: p.state,
+      challenge: p.challenge,
+      returnUrl: `https://crm-demo.${DOMAIN}/_doug/auth/callback`,
+    })}`,
+  );
+  expect(ssoBadReturn.status).toBe(400);
 });

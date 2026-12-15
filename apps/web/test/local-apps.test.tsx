@@ -464,7 +464,9 @@ describe("LocalAppView runtime & Electron desktop bridge", () => {
 
 describe("Hosted apps UI: inline preview card, building state, share dialog, inspector, authorize & worst cases", () => {
   test("renders AppPreviewCard inline in chat when ArtifactRef carries localAppId and opens Share dialog", async () => {
-    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
+    const state = seedState({
+      authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net", appsHostPrefix: "app-" },
+    });
     const api = createFakeApi(state);
     const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
     const { app } = await api.localApps.save(ORG_ID, {
@@ -514,6 +516,7 @@ describe("Hosted apps UI: inline preview card, building state, share dialog, ins
     const dialog = screen().getByRole("dialog");
     expect(within(dialog).getByText("Compartilhar com a equipe")).toBeTruthy();
     expect(within(dialog).getByText("Compartilhar com o mundo")).toBeTruthy();
+    expect(within(dialog).getByText(/https:\/\/app-.*\.example\.net/)).toBeTruthy();
 
     // Open team AccessDialog inside Share dialog.
     await click(within(dialog).getByRole("button", { name: "Gerenciar acesso da equipe" }));
@@ -704,6 +707,25 @@ describe("Hosted apps UI: inline preview card, building state, share dialog, ins
     await renderApp(
       "/apps/authorize?slug=sales-app&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fother.example.net%2F_doug%2Fauth%2Fcallback",
       { api },
+    );
+    await settle(8);
+    expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
+    cleanup();
+
+    const prefixedState = seedState({
+      authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net", appsHostPrefix: "app-" },
+    });
+    const prefixedApi = createFakeApi(prefixedState);
+    await renderApp(
+      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fapp-sales-app.example.net%2F_doug%2Fauth%2Fcallback",
+      { api: prefixedApi },
+    );
+    await settle(8);
+    expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
+    cleanup();
+    await renderApp(
+      "/apps/authorize?slug=sales-app&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fsales-app.example.net%2F_doug%2Fauth%2Fcallback",
+      { api: prefixedApi },
     );
     await settle(8);
     expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
