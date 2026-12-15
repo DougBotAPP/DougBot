@@ -257,9 +257,7 @@ export const envVars = {
     section: "Server",
   },
   ANDROID_APK_URL: {
-    schema: z
-      .union([z.literal("off"), z.url()])
-      .default("https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk"),
+    schema: z.union([z.literal("off"), z.url()]).default("https://baixar.dougbot.app/doug-android.apk"),
     description:
       "Where to download DougBot's Android app as an APK before Google Play lists it: Settings › DougBot apps and the public `/download` page offer it. Default: DougBot's own build. `off` hides it, for a build of your own or once Google Play lists the app.",
     section: "Server",

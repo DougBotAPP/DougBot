@@ -60,7 +60,7 @@ const InstanceResponse = z
           "Where to get the iPhone app before the App Store lists it (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): the public TestFlight link and the code typed in TestFlight instead. Null: none to offer.",
       }),
     androidApk: z.string().nullable().openapi({
-      example: "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk",
+      example: "https://baixar.dougbot.app/doug-android.apk",
       description:
         "Where to download the Android app as an APK before Google Play lists it (`ANDROID_APK_URL`). Null: none to offer.",
     }),
