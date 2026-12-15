@@ -167,14 +167,14 @@ export const CODING_PLANS = {
       // they're sent only once it allows that (paid and free are separate switches); none has an alias, so
       // "Automático" never picks one.
       // The fallback for `modelsUrl` (31 on 2026-11-09, all of them here), and what only we know of each model:
-      // its alias and tag. Zen's own free models (`deepseek-v4.1-flash-free`, `glm-5.3-flash-free`, `big-pickle`…)
+      // its alias and tag. Whether one reads pictures comes from the list's `modalities` where it says. Zen's own free models (`deepseek-v4.1-flash-free`, `glm-5.3-flash-free`, `big-pickle`…)
       // aren't Go's: OpenCode serves its free tier only to the OpenCode CLI ("Free-tier chat models require
       // OpenCode", opencode.ai/v2/docs/console/models, read 2026-11-06), so they can't answer through Claude Code.
       models: [
         { id: "minimax-m3", label: "MiniMax M3", alias: "sonnet", maker: "minimax" },
         { id: "minimax-m3.1-flash", label: "MiniMax M3.1 Flash", maker: "minimax" },
         { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", alias: "haiku", maker: "anthropic" },
-        { id: "glm-5.3", label: "GLM-5.3", tag: "smart", maker: "zai" },
+        { id: "glm-5.3", label: "GLM-5.3", tag: "smart", maker: "zai", images: false },
         { id: "glm-5.3-flash", label: "GLM-5.3 Flash", tag: "cheap", maker: "zai" },
         { id: "glm-5.2", label: "GLM-5.2", maker: "zai" },
         { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", tag: "smart", maker: "moonshot" },
@@ -184,13 +184,15 @@ export const CODING_PLANS = {
         { id: "qwen3.8-flash", label: "Qwen3.8 Flash", tag: "cheap", maker: "Alibaba" },
         { id: "qwen3.7-plus", label: "Qwen3.7 Plus", tag: "cheap", maker: "Alibaba" },
         { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", needs: "globalRegion", maker: "deepseek", images: false },
+        // Its 1214 build since 2026-12-14, under the same id: it reads pictures now (answered one through Go's
+        // Anthropic endpoint that day), and its monthly allowance on Go ($100) is the largest after GLM-5.3's.
+        // Zen's free variant (`deepseek-v4.1-flash-free`) is still the 1017 build.
         {
           id: "deepseek-v4.1-flash",
-          label: "DeepSeek V4.1 Flash",
+          label: "DeepSeek V4.1 Flash 1214",
           tag: "cheap",
           needs: "globalRegion",
           maker: "deepseek",
-          images: false,
         },
         { id: "mimo-v2.6-pro", label: "MiMo V2.6 Pro", maker: "Xiaomi" },
         { id: "mimo-v2.6-flash", label: "MiMo V2.6 Flash", tag: "cheap", maker: "Xiaomi" },
@@ -345,7 +347,8 @@ function listedMaker(canonicalId: unknown, plan: CodingPlan) {
  * The plan's models from its `modelsUrl`'s answer, none if it isn't one: names, makers and prices from the list, the
  * table's alias and tag for what it knows, and what a model needs from what OpenCode documents for each kind
  * (opencode.ai/v2/docs/console/go, read 2026-11-06): DeepSeek's the Global region, a "Contributor" model training
- * allowed. Only chat models that call tools, which every turn does. A model the list drops goes, unless an alias
+ * allowed. Pictures from the list's `modalities` where it gives them (DeepSeek V4.1 Flash reads them since its 1214
+ * build, GLM-5.3 doesn't), else the table, else text only for DeepSeek's. Only chat models that call tools, which every turn does. A model the list drops goes, unless an alias
  * runs it: the computers map the aliases from their own copy of the table.
  */
 export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
@@ -362,7 +365,12 @@ export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
     const free = raw.cost?.text?.input?.price === 0 && raw.cost.text.output?.price === 0;
     const trains = /contributor/i.test(id) ? (free ? "freeTraining" : "paidTraining") : undefined;
     const needs = known?.needs ?? (maker === "deepseek" ? "globalRegion" : trains);
-    const textOnly = known ? known.images === false : maker === "deepseek";
+    const inputs = raw.modalities?.input;
+    const textOnly = Array.isArray(inputs)
+      ? !inputs.some((m) => typeof m === "string" && /^image(?:\/|$)/.test(m))
+      : known
+        ? known.images === false
+        : maker === "deepseek";
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
     listed.set(id, {
       id,
@@ -390,6 +398,8 @@ interface ListedModel {
   canonical_id?: unknown;
   type?: unknown;
   capabilities?: { tools?: { supported?: unknown } };
+  /** What it takes (`text`, `image/png`…): a model whose list names no picture reads text only. */
+  modalities?: { input?: unknown };
   cost?: { text?: { input?: { price?: unknown }; output?: { price?: unknown } } };
 }
 

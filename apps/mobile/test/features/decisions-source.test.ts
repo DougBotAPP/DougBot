@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AppNotification } from "@dougbot/client";
-import { changesOf, decisionCount, decisionsOf, readState } from "../../src/features/activity/decisions";
+import {
+  changesOf,
+  decisionCount,
+  decisionSearch,
+  decisionsOf,
+  readState,
+} from "../../src/features/activity/decisions";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 const NOW = new Date("2026-11-21T09:00:00.000Z");
@@ -23,6 +29,15 @@ function notice(over: Partial<AppNotification> & { id: string; kind: string }): 
     ...over,
   } as AppNotification;
 }
+
+test("decision search finds the linked proposal title without matching unrelated requests", () => {
+  const request = notice({ id: "a", kind: "change_request", source: { proposalId: "p" }, latest: { text: "Ajuste" } });
+  const other = notice({ id: "b", kind: "change_request", source: { proposalId: "q" } });
+  const proposals = [{ id: "p", title: "Relatório mensal" }];
+  expect([request, other].filter(decisionSearch("relatorio", proposals))).toEqual([request]);
+  expect([request, other].filter(decisionSearch("ajuste"))).toEqual([request]);
+  expect([request, other].filter(decisionSearch("  ", proposals))).toEqual([request, other]);
+});
 
 describe("Decisões: one source for the tab and the home's widget", () => {
   test("every kind that waits on this person counts, not only approvals (the owner's 0 on build 39)", () => {
@@ -139,15 +154,25 @@ describe("decision rows show the thing's own picture", () => {
     expect(noticeThumbPath("o", { source: {} })).toBeNull();
   });
 
-  test("the row loads the small copy lazily and cached, the icon until then and without one; two lines under at most", () => {
+  test("the row loads the small copy lazily and cached, separates card tap from button action, and shows full details on tap", () => {
     const row = src("features/activity/DecisionRow.tsx");
     expect(row).toContain('cachePolicy="memory-disk"');
     expect(row).toContain("onError={() => setFailed(true)}");
-    expect(row).toContain("<RNText numberOfLines={2} style={[styles.sub");
-    expect(row).toContain("<RNText numberOfLines={2} style={[styles.title");
+    expect(row).toContain("<RNText numberOfLines={3} style={[styles.sub");
+    expect(row).toContain("<RNText numberOfLines={3} style={[styles.title");
+    // Android touch fix: trailing action sits beside the pressable body rather than nested inside it.
+    expect(row).toContain("{action ? <View style={styles.action}>{action}</View> : null}");
     const screen = src("features/activity/ActivityScreen.tsx");
     expect(screen).toContain("thumb={portalThumbPath(orgId, item)}");
     expect(screen).toContain('t("mobile.vidro.places.approvedShort")');
     expect(screen).toContain("thumb={leading ? null : noticeThumbPath(orgId, n)}");
+    expect(screen).toContain("<DecisionDetailSheet");
+    expect(screen).toContain("<ChangeRequestCard n={n} />");
+    expect(screen).toContain("onPress={openDetails}");
+    const approvalSheet = src("features/approvals/ApprovalSheet.tsx");
+    expect(approvalSheet).toContain('t("decisionsPage.act.requestChanges")');
+    expect(approvalSheet).toContain('t("decisionsPage.act.openConversation")');
+    expect(approvalSheet).toContain("/issues/");
+    expect(approvalSheet).toContain("a.issue?.number");
   });
 });

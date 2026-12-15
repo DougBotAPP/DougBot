@@ -1,13 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
-import { type Database, type Executor, eq, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, schema } from "@dougbot/db";
 import { type AuditEntry, auditEveryOrg } from "../audit";
 import { deriveSecret, openSecret, sealSecret } from "../crypto";
 import { ConflictError, ValidationError } from "../errors";
 import {
+  appHasLogo,
   appRegistration,
   forgetAllInstallationTokens,
   type GitHubAppConfig,
+  type GitHubAppRegistration,
   type GitHubHttp,
   githubAppCallbackUri,
 } from "./github-app";
@@ -36,6 +38,11 @@ export interface GitHubAppSettings {
   view(): Promise<GitHubAppSetupView>;
   /** Keeps the app GitHub made from the manifest (`github_app_env` while the env vars are set). */
   save(app: GitHubAppConfig, userId: string): Promise<GitHubAppSetupView>;
+  /**
+   * Follows the app's name on GitHub: renamed there, its slug and page change, and the saved ones would send people to
+   * a page that is gone. An app from `GITHUB_APP_*` is left as set.
+   */
+  followName(registered: Pick<GitHubAppRegistration, "slug" | "htmlUrl">): Promise<void>;
   remove(userId: string): Promise<GitHubAppSetupView>;
 }
 
@@ -156,6 +163,19 @@ export function createGitHubAppSettings(deps: {
       changed({ app, slug: values.keyHint, at: values.updatedAt.getTime() });
       return snapshot();
     },
+    async followName({ slug, htmlUrl }) {
+      const was = saved;
+      if (env || !was?.app || !slug || slug === was.slug) return;
+      const app = { ...was.app, slug, htmlUrl: htmlUrl ?? `https://github.com/apps/${encodeURIComponent(slug)}` };
+      const updatedAt = new Date(now());
+      // Only over the row this name was read for: an app made or removed meanwhile stays.
+      const [kept] = await deps.db
+        .update(instanceSecrets)
+        .set({ ...(await sealSecret(deps.keyWrapper, JSON.stringify(app), AAD)), keyHint: slug, updatedAt })
+        .where(and(eq(instanceSecrets.name, NAME), eq(instanceSecrets.keyHint, was.slug)))
+        .returning({ slug: instanceSecrets.keyHint });
+      if (kept) changed({ app, slug, at: updatedAt.getTime() });
+    },
     async remove(userId) {
       if (env) throw envError();
       await deps.db.transaction((tx) => deleteGitHubAppSettings(tx, { type: "person", id: userId }));
@@ -228,17 +248,33 @@ export const GITHUB_APP_EVENTS = [
  * The events an app lacks (GitHub keeps the events an app was made with: one made from an older manifest, or by hand,
  * has none), and its page on GitHub where they're ticked. Null when it has them all, or GitHub didn't answer.
  */
-export async function missingGitHubAppEvents(app: GitHubAppConfig, http: GitHubHttp) {
-  const registered = await appRegistration(app, http);
+export async function missingGitHubAppEvents(
+  app: GitHubAppConfig,
+  http: GitHubHttp,
+  known?: GitHubAppRegistration | null,
+) {
+  const registered = known === undefined ? await appRegistration(app, http) : known;
   if (!registered) return null;
   const missing = GITHUB_APP_EVENTS.filter((e) => !registered.events.includes(e));
   if (missing.length === 0) return null;
-  const slug = encodeURIComponent(registered.slug);
-  const url =
-    registered.owner?.type === "Organization"
-      ? `https://github.com/organizations/${encodeURIComponent(registered.owner.login)}/settings/apps/${slug}/permissions`
-      : `https://github.com/settings/apps/${slug}/permissions`;
-  return { missing: [...missing], url };
+  return { missing: [...missing], url: `${appSettingsPage(registered)}/permissions` };
+}
+
+/** The app's settings on GitHub, for whoever owns it: its name, its logo, its permissions. */
+function appSettingsPage({ slug, owner }: GitHubAppRegistration) {
+  const page = `settings/apps/${encodeURIComponent(slug)}`;
+  return owner?.type === "Organization"
+    ? `https://github.com/organizations/${encodeURIComponent(owner.login)}/${page}`
+    : `https://github.com/${page}`;
+}
+
+/**
+ * Where the app's owner uploads its logo, while it has none: a manifest can't carry one and GitHub has no call for it,
+ * so agents' pull requests show the owner's own photo until then. Null when it has one, or GitHub didn't say.
+ */
+export async function missingGitHubAppLogo(registered: GitHubAppRegistration | null, http: GitHubHttp) {
+  if (!registered?.slug || (await appHasLogo(registered.slug, http)) !== false) return null;
+  return { url: appSettingsPage(registered) };
 }
 
 /**

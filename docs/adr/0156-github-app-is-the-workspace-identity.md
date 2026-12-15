@@ -309,3 +309,18 @@ capitals). On by default on agentes.chat and on every server.
   (a shell command, a task), git inside an agent's containers, and what people type in an agent's terminal or desktop.
   Git runs no `commit-msg` for a rebase, a cherry-pick or a revert: commits of others picked again get no line, and
   neither does a revert.
+
+## Addendum (2026-12-15): the app's logo, and its name changed on GitHub
+
+A server's own app is born with no logo: GitHub's manifest has no field for one and its API no call to set it, so the
+app's bot wears the photo of the account that owns it and an agent's pull request looks like that person's.
+
+- **The logo.** The server's app card asks GitHub for the bot's avatar (`appHasLogo`: an account's is `/u/<id>`, an
+  app's own `/in/<app id>`). While it has none, the owner reads so, downloads ours (`/icon-512.png`) and opens the
+  app's page on GitHub, where it is uploaded (`setup.logo`, `missingGitHubAppLogo`). Nothing is said when GitHub
+  doesn't answer, and the row goes once the app has a logo.
+- **The name.** Renaming an app changes its slug, so the saved one would send people to a page that is gone. The server
+  reads the app's registration when its card opens, before an install starts and at most every ten minutes as anyone
+  opens the GitHub panel, and follows it (`followName`). An app set by `GITHUB_APP_*` is the operator's to change.
+- **Not done.** One app of DougBot's for every server would come with the logo, but its key would then mint tokens for
+  everyone's repositories from one place. A server's own app stays its own.

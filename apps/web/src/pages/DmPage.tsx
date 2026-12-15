@@ -60,8 +60,10 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       return res;
     },
     initialData: knownDm ? { channelId: knownDm.channelId, dm: knownDm } : undefined,
+    enabled: Boolean(knownDm) || dms.isFetched,
     staleTime: Number.POSITIVE_INFINITY,
   });
+  const dmData = knownDm ? { channelId: knownDm.channelId, dm: knownDm } : dm.data;
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
@@ -95,7 +97,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </main>
     );
   }
-  if (!dm.data || (!agent && !person && !knownDm && dir.loading)) return <ChannelSkeleton dm={kind} />;
+  if (!dmData || (!agent && !person && !knownDm && dir.loading)) return <ChannelSkeleton dm={kind} />;
 
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const role = agent ? agent.role || `@${agent.handle}` : "";
@@ -138,7 +140,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               <h1 className="channel__title lab-head__name">{name}</h1>
             </div>
           </DmWho>
-          {talkableAgent && agent && <SessionTabs channelId={dm.data.channelId} name={name} />}
+          {talkableAgent && agent && <SessionTabs channelId={dmData.channelId} name={name} />}
           <div className="lab-head__end">
             {/* The model picker stays in calm chat too (docs/adr/doug-0046, addendum 2026-12-09): which AI answers is
                 a choice the person makes, not a trace of the work. */}
@@ -210,10 +212,10 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             {agent && !rightHand && !sideSays && <ModelPickerButton agent={agent} className="channel__brain" />}
             {agent && !rightHand && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
             {/* The same field as a channel's, held to this DM. */}
-            <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
+            <HeaderSearch channelId={dmData.channelId} onOpen={onSearch} searching={searching} dm />
             {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); sessions and Doug phone calls only for reachable agents. */}
             <ConversationPill
-              channelId={dm.data.channelId}
+              channelId={dmData.channelId}
               sessions={talkableAgent}
               phoneCalls={talkableAgent && hasRightHand}
               more={
@@ -243,10 +245,10 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   };
   return (
     <ChannelPage
-      channelId={dm.data.channelId}
+      channelId={dmData.channelId}
       focusMessageId={focusMessageId}
       fallback={{
-        id: dm.data.channelId,
+        id: dmData.channelId,
         name,
         topic: "",
         visibility: "private",
@@ -259,7 +261,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         ...(rightHand && agent
           ? {
               composerLabel: `${t("channel.composerDm")} · ${t("rightHand.composerHint")}`,
-              intro: <RightHandIntro agent={agent} channelId={dm.data.channelId} />,
+              intro: <RightHandIntro agent={agent} channelId={dmData.channelId} />,
             }
           : setup && agent
             ? { intro: <AgentSetupIntro agent={agent} />, introAfterLoad: true }

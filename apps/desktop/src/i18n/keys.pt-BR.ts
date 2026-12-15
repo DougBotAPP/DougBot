@@ -739,6 +739,21 @@ export const desktopPtBR = {
     online: "Online",
   },
   prefs: {
+    pointer: {
+      title: "Apontar na tela",
+      hint: "Você também pode segurar a tecla {{key}} direita para apontar. {{quick}} abre a pergunta rápida.",
+      hintLinux: "Use o atalho para selecionar um item ou uma área em outro aplicativo.",
+      edit: "Alterar atalho: {{keys}}",
+      test: "Testar",
+      dialog: "Atalho para apontar na tela",
+      record: "Pressione o novo atalho",
+      help: "Use uma combinação como {{example}} ou uma tecla de função como F8.",
+      verify: "Pressione o atalho acima para testar aqui.",
+      success: "Atalho funcionando!",
+      unavailable: "Atalho indisponível. Tente outra combinação.",
+      restore: "Restaurar padrão",
+      space: "Espaço",
+    },
     nav: {
       label: "Seções",
       general: "Geral",
@@ -784,7 +799,13 @@ export const desktopPtBR = {
         "Mantém este {{device}} acordado enquanto estiver na tomada. Na bateria ele entra em repouso normalmente.",
       notchTitle: "Mostrar os agentes no notch",
       notchDesc:
-        "Em MacBooks com notch: quem está trabalhando aparece em volta da câmera, e ela avisa quando um agente usa o computador ou o navegador.",
+        "Quem está trabalhando aparece em volta da câmera ou, em Macs sem notch, na borda da tela. Também avisa quando um agente usa o computador ou o navegador.",
+      islandSpotTitle: "Posição na tela",
+      islandSpotDesc: "Nas laterais, só aparece quando há algo para você.",
+      islandSpotBar: "Na barra de menus",
+      islandSpotBelow: "Abaixo da barra de menus",
+      islandSpotLeft: "Na lateral esquerda",
+      islandSpotRight: "Na lateral direita",
       compatTitle: "Modo compatível",
       compatDesc:
         "Desenha a janela sem a placa de vídeo. É mais lento, mas funciona em qualquer computador. Use se a janela ficar preta, cortada ou travada.",

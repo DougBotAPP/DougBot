@@ -203,7 +203,8 @@ describe("lab Dynamic Island spring motion", () => {
 });
 
 describe("multi-display Dynamic Island placement", () => {
-  test("falls back to primary display pill ('island' mode) when no hardware camera notch exists", async () => {
+  /** What the island is told on a Mac whose screen has no notch. */
+  async function islandOn(workAreaY: number, spot?: "bar" | "below" | "left" | "right") {
     const EventEmitter = require("node:events").EventEmitter as typeof import("node:events").EventEmitter;
     const { provideApi } = require("../electron/main/api") as typeof import("../electron/main/api");
     const { configurePaths } = require("../electron/main/paths") as typeof import("../electron/main/paths");
@@ -215,16 +216,34 @@ describe("multi-display Dynamic Island placement", () => {
     const screen = Object.assign(new EventEmitter(), {
       getPrimaryDisplay: () => ({
         bounds: { x: 0, y: 0, width: 2560, height: 1440 },
-        workArea: { x: 0, y: 25, width: 2560, height: 1415 },
+        workArea: { x: 0, y: workAreaY, width: 2560, height: 1440 - workAreaY },
       }),
     });
     provideApi({ screen: screen as never });
     try {
-      const info = await notch.info();
-      expect(info).toEqual({ width: 192, height: 32, mode: "island" });
+      if (spot) await notch.setEnabled(false, spot);
+      return await notch.info();
     } finally {
       notch.resetNotch();
+      provideApi(null);
+      configurePaths(null);
     }
+  }
+
+  test("with no camera notch the island sits in the menu bar, as tall as the bar", async () => {
+    expect(await islandOn(25)).toEqual({ width: 192, height: 25, mode: "island", inBar: true });
+    expect(await islandOn(31)).toEqual({ width: 192, height: 31, mode: "island", inBar: true });
+    // A menu bar that hides itself leaves no height to read.
+    expect(await islandOn(0)).toEqual({ width: 192, height: 24, mode: "island", inBar: true });
+  });
+
+  test("chosen below the menu bar, it is the floating pill", async () => {
+    expect(await islandOn(25, "below")).toEqual({ width: 192, height: 32, mode: "island" });
+  });
+
+  test("chosen on a side, it is a narrow tab against that edge", async () => {
+    expect(await islandOn(25, "left")).toEqual({ width: 34, height: 64, mode: "island", edge: "left" });
+    expect(await islandOn(25, "right")).toEqual({ width: 34, height: 64, mode: "island", edge: "right" });
   });
 });
 

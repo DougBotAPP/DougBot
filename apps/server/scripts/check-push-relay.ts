@@ -31,7 +31,9 @@ export async function checkAndroidPushRelay(config: Config, http: typeof fetch):
   }
   const site = new URL(config.PUBLIC_URL);
   if (site.protocol !== "https:") return "PUBLIC_URL must be the relay's public HTTPS address";
-  const local = await probe(`http://127.0.0.1:${config.PORT}`, http);
+  const bind = config.HOST?.trim();
+  const host = !bind || bind === "0.0.0.0" || bind === "::" ? "127.0.0.1" : bind.includes(":") ? `[${bind}]` : bind;
+  const local = await probe(`http://${host}:${config.PORT}`, http);
   if (local) return `local API: ${local}`;
   const remote = await probe(site.origin, http);
   return remote ? `local API OK, check PUBLIC_URL and proxy: ${remote}` : null;

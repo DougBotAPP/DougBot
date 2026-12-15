@@ -673,7 +673,7 @@ describe("the agent's AI", () => {
     expect(go.filter((r) => r.checked)).toEqual([
       {
         value: "deepseek-v4.1-flash",
-        label: "DeepSeek V4.1 Flash",
+        label: "DeepSeek V4.1 Flash 1214",
         sub: "Econômico",
         note: "Precisa da região Global no OpenCode.",
         needs: "globalRegion",
@@ -753,7 +753,7 @@ describe("the agent's AI", () => {
     expect(keyed.slice(0, 3).map((r) => r.label)).toEqual(["Automático", "Big Pickle", "glm-5.3"]);
     expect(keyed.find((r) => r.checked)).toMatchObject({
       value: "opencode-go/deepseek-v4.1-flash",
-      label: "DeepSeek V4.1 Flash",
+      label: "DeepSeek V4.1 Flash 1214",
       maker: "deepseek",
       needs: "globalRegion",
     });

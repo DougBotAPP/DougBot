@@ -793,27 +793,34 @@ const SESSION_CACHE_MAX = 2048;
 
 interface SessionCache {
   entries: Map<string, { read: NonNullable<SessionRead>; userId: string; expires: number }>;
-  /** Moved by every invalidation, so a read that began before one is never kept. */
+  loading: Map<string, { promise: Promise<SessionRead>; generation: number }>;
+  /** Moved by full invalidation, so a read that began before one is never kept. */
   generation: number;
+  /** Monotonic counter for targeted user invalidations (O(1) check, zero per-miss copy). */
+  seq: number;
+  userSeq: Map<string, number>;
 }
 const sessionCaches = new WeakMap<Auth, SessionCache>();
 
 function sessionCacheOf(auth: Auth): SessionCache {
   let cache = sessionCaches.get(auth);
   if (!cache) {
-    cache = { entries: new Map(), generation: 0 };
+    cache = { entries: new Map(), loading: new Map(), generation: 0, seq: 0, userSeq: new Map() };
     sessionCaches.set(auth, cache);
   }
   return cache;
 }
 
 /**
- * What names the request's session: its session cookies' values, exactly as sent (`better-auth.session_token`, with
- * or without `__Secure-`). Null when there is none, or when the request also carries a bearer token, which is read
- * another way.
+ * What names the request's session: its session cookies' values (`better-auth.session_token`, with or without
+ * `__Secure-`), or a SHA-256 digest of the `Authorization` header when present.
  */
 function sessionCacheKey(headers: Headers): string | null {
-  if (headers.has("authorization")) return null;
+  const authz = headers.get("authorization");
+  if (authz) {
+    const hash = new Bun.CryptoHasher("sha256").update(authz).digest("hex");
+    return `b:${hash}`;
+  }
   const cookie = headers.get("cookie");
   if (!cookie) return null;
   const tokens: string[] = [];
@@ -832,11 +839,17 @@ export const mayHaveSession = (headers: Headers) => headers.has("authorization")
 export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
   const cache = sessionCaches.get(auth);
   if (!cache) return;
-  cache.generation++;
   if (!userId) {
+    cache.generation++;
     cache.entries.clear();
+    cache.loading.clear();
     return;
   }
+  if (cache.userSeq.size >= SESSION_CACHE_MAX && !cache.userSeq.has(userId)) {
+    cache.userSeq.clear();
+    cache.generation++;
+  }
+  cache.userSeq.set(userId, ++cache.seq);
   for (const [key, entry] of cache.entries) if (entry.userId === userId) cache.entries.delete(key);
 }
 
@@ -867,18 +880,37 @@ function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
   }
   if (kept) cache.entries.delete(key);
   const generation = cache.generation;
+  const inflight = cache.loading.get(key);
+  if (inflight && inflight.generation === generation) return inflight.promise;
+  const startedSeq = cache.seq;
   const read = auth.api.getSession({ headers });
-  return read.then((session) => {
-    const at = Date.now();
-    if (cache.generation === generation && keepable(session, at)) {
-      cache.entries.set(key, { read: session, userId: session.user.id, expires: at + SESSION_CACHE_TTL_MS });
-      for (const oldest of cache.entries.keys()) {
-        if (cache.entries.size <= SESSION_CACHE_MAX) break;
-        cache.entries.delete(oldest);
-      }
-    }
-    return session;
-  });
+  const entry = {
+    generation,
+    promise: read.then(
+      (session) => {
+        if (cache.loading.get(key) === entry) cache.loading.delete(key);
+        const at = Date.now();
+        if (
+          cache.generation === generation &&
+          keepable(session, at) &&
+          (cache.userSeq.get(session.user.id) ?? 0) <= startedSeq
+        ) {
+          cache.entries.set(key, { read: session, userId: session.user.id, expires: at + SESSION_CACHE_TTL_MS });
+          for (const oldest of cache.entries.keys()) {
+            if (cache.entries.size <= SESSION_CACHE_MAX) break;
+            cache.entries.delete(oldest);
+          }
+        }
+        return session;
+      },
+      (err) => {
+        if (cache.loading.get(key) === entry) cache.loading.delete(key);
+        throw err;
+      },
+    ),
+  };
+  cache.loading.set(key, entry);
+  return entry.promise;
 }
 
 /**

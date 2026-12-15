@@ -2785,6 +2785,18 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "phone_calls_relay_active_index" ON "phone_calls" ("created_at") WHERE "relay_event_seq" IS NOT NULL AND "ended_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "person_phones_verify_relay_index" ON "person_phones" ("user_id") WHERE "verify_relay_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "agent_runs_org_channel_created_index" ON "agent_runs" ("org_id", "channel_id", "created_at")`,
+  // Hot-path partial/GIN/composite indexes for channel feeds, memory marks, outbox polls, active runs, read markers, and wiki links.
+  `CREATE INDEX IF NOT EXISTS "context_items_source_ids_gin_idx" ON "context_items" USING gin ("source_ids") WHERE "status" = 'active' AND "agent_id" IS NOT NULL AND "superseded_by" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_root_created_id_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC, "id" DESC) WHERE "thread_id" IS NULL AND "deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_mentions_created_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC) WHERE cardinality("mentioned_user_ids") > 0 AND "deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_active_org_channel_idx" ON "agent_runs" ("org_id", "channel_id", "status") WHERE "status" IN ('queued', 'running', 'waiting_approval', 'waiting_input')`,
+  `CREATE INDEX IF NOT EXISTS "outbox_due_kind_idx" ON "outbox" ("next_attempt_at", "kind") WHERE "status" = 'pending'`,
+  `CREATE INDEX IF NOT EXISTS "outbox_leased_kind_idx" ON "outbox" ("locked_until", "kind") WHERE "status" = 'processing'`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_kind_seq_idx" ON "agent_run_steps" ("run_id", "kind", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "channel_reads_org_user_channel_idx" ON "channel_reads" ("org_id", "user_id", "channel_id")`,
+  `CREATE INDEX IF NOT EXISTS "thread_reads_org_user_root_idx" ON "thread_reads" ("org_id", "user_id", "root_message_id")`,
+  `CREATE INDEX IF NOT EXISTS "thread_follows_org_user_root_idx" ON "thread_follows" ("org_id", "user_id", "root_message_id")`,
+  `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

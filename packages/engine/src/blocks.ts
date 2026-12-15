@@ -761,7 +761,9 @@ export async function messageCards(
   const shown = new Map<string, { id: string; version?: number }>();
   const approvalIds: string[] = [];
   // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
-  for (const m of [...messages].reverse()) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
     const approvalId = m.meta?.approvalId;
     if (typeof approvalId === "string" && UUID.test(approvalId) && !approvalIds.includes(approvalId))
       approvalIds.push(approvalId);

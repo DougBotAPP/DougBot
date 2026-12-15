@@ -16840,9 +16840,12 @@
       "line": {
         "env": "In den Einstellungen dieses Servers festgelegt (`GITHUB_APP_ID`).",
         "invalid": "Dieser Server kann die gespeicherte App nicht öffnen. Entferne sie und erstelle sie neu.",
-        "events": "Damit Agenten mitbekommen, was auf GitHub passiert, hak diese Events in der App an: {{events}}."
+        "events": "Damit Agenten mitbekommen, was auf GitHub passiert, hak diese Events in der App an: {{events}}.",
+        "logo": "Die Pull Requests der Agenten zeigen dein Foto, bis die App ein Logo hat. Lade unseres herunter und lade es auf GitHub hoch."
       },
       "events": "Events anhaken",
+      "logoDownload": "Logo herunterladen",
+      "logoUpload": "Auf GitHub hochladen",
       "open": "Auf GitHub öffnen",
       "remove": "App entfernen",
       "removeTitle": "GitHub-App dieses Servers entfernen?",
@@ -25301,7 +25304,19 @@
       "connect": "Verbinden",
       "see": "Ansehen",
       "fold": "Schließen",
-      "portal": "An das Portal senden"
+      "portal": "An das Portal senden",
+      "reviewSpend": "Ausgabe prüfen",
+      "reviewRequests": "Anfragen prüfen",
+      "reviewChange": "Änderung prüfen",
+      "reviewLimit": "Limit prüfen",
+      "reviewAction": "Aktion prüfen",
+      "sign": "Unterschreiben",
+      "requestChanges": "Änderungen anfordern",
+      "openConversation": "Unterhaltung öffnen",
+      "openTask": "Aufgabe #{{number}} öffnen",
+      "openMission": "Mission öffnen",
+      "refuse": "Ablehnen",
+      "details": "Einzelheiten"
     },
     "changes": {
       "title": "Änderungswünsche der Kunden",
@@ -25320,7 +25335,40 @@
       "accepted": "Angenommen.",
       "makeRoutine": "Routine erstellen",
       "routineMade": "Routine erstellt.",
-      "openTip": "Ganzen Vorschlag ansehen"
+      "openTip": "Ganzen Vorschlag ansehen",
+      "refuse": "Ablehnen",
+      "refused": "Abgelehnt."
+    },
+    "need": {
+      "approve": "Genehmigung nötig",
+      "spend": "Ausgabe prüfen",
+      "portal": "An Portal senden",
+      "answer": "Antwort nötig",
+      "sign": "Unterschrift nötig",
+      "connect": "Verbindung nötig",
+      "secret": "Geheimnis nötig",
+      "browser": "Bildschirm übernehmen",
+      "change": "Änderung prüfen",
+      "limit": "Limit prüfen",
+      "join": "Zugang genehmigen",
+      "publish": "Dashboard veröffentlichen",
+      "review": "Prüfung nötig"
+    },
+    "requestChanges": {
+      "title": "Was soll der Agent vor dem nächsten Versuch anpassen?",
+      "placeholder": "Gewünschte Änderungen beschreiben…",
+      "submit": "Änderungen senden",
+      "sent": "Änderungen angefordert.",
+      "prefix": "Änderungen angefordert"
+    },
+    "detail": {
+      "title": "Entscheidung",
+      "context": "Kontext",
+      "requestedBy": "Angefragt von",
+      "relatedTask": "Zugehörige Aufgabe",
+      "conversation": "Zugehörige Unterhaltung",
+      "actionRequired": "Erforderliche Aktion",
+      "noDestination": "Löse diese Entscheidung mit den obigen Aktionen."
     }
   },
   "calibration": {
@@ -25872,6 +25920,29 @@
       "namePlaceholder": "Z. B. Produkt-Sync",
       "submit": "Meeting beitreten"
     },
+    "capture": {
+      "action": "Meeting aufnehmen",
+      "text": "DougBot hört den Tab des Meetings und dein Mikrofon. Niemand tritt dem Raum bei.",
+      "noticeLabel": "Hinweis für den Chat des Meetings",
+      "notice": "Ich nehme dieses Meeting mit DougBot auf und transkribiere es für das Protokoll. Wenn ich aufhören soll, sag einfach Bescheid.",
+      "pick": "Wähle im Fenster, das sich öffnet, den Tab des Meetings und lass den Ton an.",
+      "submit": "Hinweis kopieren und aufnehmen",
+      "defaultTitle": "Meeting vom {{when}}",
+      "unsupported": "Öffne DougBot am Computer in Chrome oder Edge unter einer https-Adresse.",
+      "noAudio": "Der Tab kam ohne Ton. Wähle den Tab des Meetings und schalte im selben Fenster den Ton ein.",
+      "noSpeech": "Die Transkription ist unter Einstellungen › Stimme noch nicht eingerichtet.",
+      "recording": "Aufnahme läuft",
+      "saving": "Aufnahme wird gesichert",
+      "waiting": "Keine Antwort vom Server. Die Aufnahme läuft auf diesem Computer weiter.",
+      "paste": "Hinweis kopiert. Füge ihn in den Chat des Meetings ein.",
+      "micOn": "Mikrofon an",
+      "micOff": "Mikrofon aus",
+      "noMic": "Ohne dein Mikrofon",
+      "stop": "Aufnahme beenden",
+      "done": "Aufnahme beendet. Das Protokoll kommt in die Unterhaltung.",
+      "over": "Die Aufnahme wurde beendet. Das Protokoll kommt in die Unterhaltung.",
+      "origin": "Im Browser aufgenommen"
+    },
     "card": {
       "leave": "Meeting verlassen",
       "noticeConfirmed": "Hinweis im Chat bestätigt",
@@ -25901,7 +25972,7 @@
     },
     "failure": {
       "captcha": "Die Plattform hat ein CAPTCHA gezeigt, und der Bot umgeht nie eines.",
-      "bot_blocked": "Die Richtlinie des Meetings hat externe Bots blockiert.",
+      "bot_blocked": "Die Plattform hat den Bot von sich aus abgelehnt, bevor jemand im Meeting die Anfrage gesehen hat. Warte ein paar Minuten und schick ihn noch einmal.",
       "signin_required": "Das Meeting verlangt eine Anmeldung zum Beitreten.",
       "lobby_timeout": "Die Zeit im Warteraum ist abgelaufen (10 Min.).",
       "denied": "Der Gastgeber hat den Beitritt abgelehnt.",
@@ -27528,6 +27599,27 @@
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
       "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+    },
+    "consultTree": {
+      "title": "Delegationskette",
+      "handoffs_one": "{{count}} Übergabe",
+      "handoffs_other": "{{count}} Übergaben",
+      "expand": "Delegationskette anzeigen",
+      "collapse": "Delegationskette ausblenden",
+      "purpose": "Zweck",
+      "result": "Ergebnis",
+      "progress": "Läuft ({{count}} Nachr.)",
+      "openConversation": "Gesamte Unterhaltung öffnen",
+      "tokens": "{{count}} Tokens",
+      "statusRunning": "Läuft",
+      "statusWaiting": "Wartet",
+      "statusDone": "Fertig",
+      "statusFailed": "Fehlgeschlagen",
+      "statusExpired": "Keine Antwort",
+      "nestedCount_one": "+{{count}} verschachtelt",
+      "nestedCount_other": "+{{count}} verschachtelt",
+      "taskTitle": "Agenten-Übergaben",
+      "emptyTask": "Keine Agenten-Übergaben für diese Aufgabe."
     }
   },
   "contextMenu": {

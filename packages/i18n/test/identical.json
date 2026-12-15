@@ -432,7 +432,8 @@
       "liveVoice.settings.gemini",
       "look.material",
       "runUsage.columns.total",
-      "team.chart.layoutHorizontal"
+      "team.chart.layoutHorizontal",
+      "chat.consultTree.tokens"
     ],
     "es": [
       "photo.studio.styles.animated",
@@ -816,7 +817,8 @@
       "mediaGen.videos",
       "look.material",
       "runUsage.columns.total",
-      "team.chart.layoutHorizontal"
+      "team.chart.layoutHorizontal",
+      "chat.consultTree.tokens"
     ],
     "fr": [
       "photo.studio.style",
@@ -2097,7 +2099,8 @@
       "look.material",
       "runUsage.agentLabel",
       "runUsage.group.agent",
-      "team.chart.layoutHorizontal"
+      "team.chart.layoutHorizontal",
+      "chat.consultTree.tokens"
     ],
     "it": [
       "photo.studio.styles.animated",
@@ -3423,7 +3426,8 @@
       "mediaGen.viewerModel",
       "runUsage.agentLabel",
       "runUsage.group.agent",
-      "runUsage.agents"
+      "runUsage.agents",
+      "chat.consultTree.tokens"
     ],
     "ja": [
       "photo.studio.styles.animated",

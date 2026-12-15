@@ -40,7 +40,7 @@ import { RenameField } from "@/components/RenameField";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { storedSessionTabs, storeSessionTabs } from "@/lib/session-tabs-store";
 import { useToast } from "@/lib/toast";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import { useOrg } from "../org-context";
 
 /** A run at work: an inactive tab it belongs to shows a dot. */
@@ -90,7 +90,7 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
   }, [sessions.data, kept, openKeys, userId, org.id, channelId]);
 
   // The runs at work here, as one string so the selector is stable.
-  const runIds = useStreams((s) =>
+  const runIds = useStreamsStructural((s) =>
     Object.values(s.runs)
       .filter((r) => r.channelId === channelId && !r.threadId && AT_WORK.has(r.status))
       .map((r) => r.runId)

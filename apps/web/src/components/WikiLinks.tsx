@@ -105,10 +105,15 @@ export function WikiLinkChip({ title, label, pages }: { title: string; label: st
   );
 }
 
-/** The renderer to pass to `<Markdown wikiLink>` in chat, issues and the wiki itself. */
+const renderWikiLink: WikiLinkRenderer = (title, label, key): ReactNode => (
+  <WikiLinkChip key={key} title={title} label={label} />
+);
+
+/**
+ * The renderer to pass to `<Markdown wikiLink>` in chat, issues and the wiki itself.
+ * Referentially stable so `memo(MessageBody)` and `memo(Markdown)` skip re-renders, and avoids mounting
+ * a `useWikiTree` QueryObserver per message when no `[[wiki]]` token is rendered (`WikiLinkChip` reads the tree on demand).
+ */
 export function useWikiLinkRenderer(): WikiLinkRenderer {
-  const { org } = useOrg();
-  const tree = useWikiTree(org.id);
-  const pages = tree.data ?? [];
-  return (title, label, key): ReactNode => <WikiLinkChip key={key} title={title} label={label} pages={pages} />;
+  return renderWikiLink;
 }

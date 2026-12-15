@@ -109,13 +109,13 @@
     transform: translateX(calc(-100% - 8px - env(safe-area-inset-left, 0px)));
     visibility: hidden;
     transition:
-      transform 0.24s var(--out),
-      visibility 0s linear 0.24s;
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.28s;
   }
   .shell .sidebar[data-open="true"] {
     transform: none;
     visibility: visible;
-    transition: transform 0.24s var(--out);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .shell .sidebar__top {
     max-height: 45vh;

@@ -320,16 +320,15 @@ describe("the working line while an agent asks another", () => {
     expect(typingBar().querySelector(".ac-typing__to")).toBeNull();
   });
 
-  test("calm chat (ADR doug-0046 addendum 2026-12-04): no question in the bar, no pair row, only the dots", async () => {
+  test("calm chat (ADR doug-0046 addendum 2026-12-14): typing bar stays calm while agent handoffs remain visible", async () => {
     const state = withReply({
       consulted: [{ agentId: ATLAS_ID, consultationId: "k1", status: "answered", question: QUESTION, answer: ANSWER }],
     });
     const org = state.me?.organizations[0];
     if (org) org.showActivity = false;
     const { socket } = await open(state);
-    // The reply speaks for itself: who it asked on the way stays out.
-    expect(pairOf("Já subi o fix")).toBeNull();
-    expect(document.querySelector(".consult-pair")).toBeNull();
+    // Agent-to-agent handoffs remain visible as a compact expandable row in calm chat (#640).
+    expect(pairOf("Já subi o fix")).not.toBeNull();
     const run = { threadId: null, runId: "r-ask", agentId: ADA_ID };
     await push(socket, { type: "agent.thinking", ...run });
     await settle();

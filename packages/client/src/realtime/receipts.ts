@@ -163,13 +163,19 @@ function set(
   force = false,
   confirmed = true,
 ): ReceiptsState {
-  const base = state[messageId] ?? { routed: false, agents: [] };
-  const current = { ...base, confirmed: Boolean(base.confirmed || confirmed) };
-  const existing = current.agents.find(([id]) => id === agentId);
+  const base = state[messageId];
+  const nextConfirmed = Boolean(base?.confirmed || confirmed);
+  const existing = base?.agents.find(([id]) => id === agentId);
+  if (existing && existing[1] === phase && Boolean(base?.confirmed) === nextConfirmed) return state;
   // Never move back (a late "seen" doesn't undo "respondeu"), except a new run starting again.
   if (existing && !force && RANK[phase] < RANK[existing[1]]) {
-    return current.confirmed === base.confirmed ? state : { ...state, [messageId]: current };
+    return nextConfirmed === base?.confirmed
+      ? state
+      : { ...state, [messageId]: { ...(base as MessageReceipt), confirmed: nextConfirmed } };
   }
+  const current = base
+    ? { ...base, confirmed: nextConfirmed }
+    : { routed: false, agents: [], confirmed: nextConfirmed };
   const agents = existing
     ? current.agents.map(([id, p]) => [id, id === agentId ? phase : p] as [string, ReceiptPhase])
     : [...current.agents, [agentId, phase] as [string, ReceiptPhase]];
@@ -221,6 +227,29 @@ function linkRun(
   return { ...state, [messageId]: { ...base, runs, ...(runOf ? { runOf } : {}) } };
 }
 
+const runIndexCache = new WeakMap<ReceiptsState, Map<string, string[]>>();
+
+function messageIdsForRun(state: ReceiptsState, runId: string): string[] {
+  let idx = runIndexCache.get(state);
+  if (!idx) {
+    idx = new Map();
+    for (const id in state) {
+      const runs = state[id]?.runs;
+      if (!runs) continue;
+      for (const r of runs) {
+        let list = idx.get(r);
+        if (!list) {
+          list = [];
+          idx.set(r, list);
+        }
+        list.push(id);
+      }
+    }
+    runIndexCache.set(state, idx);
+  }
+  return idx.get(runId) ?? [];
+}
+
 /** A run's event: on every message that run answers; an unknown run falls back to `threadId`. */
 function setForRun(
   state: ReceiptsState,
@@ -230,11 +259,7 @@ function setForRun(
   phase: ReceiptPhase,
   force = false,
 ): ReceiptsState {
-  const targets = runId
-    ? Object.entries(state)
-        .filter(([, r]) => r.runs?.includes(runId))
-        .map(([id]) => id)
-    : [];
+  const targets = runId ? messageIdsForRun(state, runId) : [];
   if (targets.length === 0) return threadId ? set(state, threadId, agentId, phase, force) : state;
   let next = state;
   for (const id of targets) next = set(next, id, agentId, phase, force);
@@ -355,9 +380,7 @@ export function applyReceiptEvent(
   const next = applyPhase(state, event);
   if (event.type !== "agent.run" && event.type !== "run.finished" && event.type !== "message.handled") return next;
   if (!event.outage) return next;
-  const answers = Object.entries(next)
-    .filter(([, r]) => event.runId && r.runs?.includes(event.runId))
-    .map(([id]) => id);
+  const answers = event.runId ? messageIdsForRun(next, event.runId) : [];
   const own =
     event.type === "message.handled"
       ? event.messageId

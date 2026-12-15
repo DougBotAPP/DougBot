@@ -2,6 +2,7 @@ import {
   hashKey,
   type InfiniteData,
   mutationOptions,
+  notifyManager,
   type Query,
   type QueryClient,
   queryOptions,
@@ -147,7 +148,6 @@ import type {
   LiveVoiceEngine,
   Me,
   Message,
-  MessageCards,
   NoticeCategory,
   NoticePrefs,
   NotificationCount,
@@ -1779,21 +1779,9 @@ export function withNewer(kept: readonly Message[], newer: readonly Message[]): 
   );
 }
 
-/** Seeds inline card details, poll/choice/block states, and approval cards from `include=cards` responses. */
-export function seedCards(qc: QueryClient, orgId: string, cards: MessageCards) {
-  for (const a of cards.artifacts) {
-    qc.setQueryData(keys.artifact(orgId, a.id, a.shownVersion), a);
-    if (a.shownVersion === a.version) qc.setQueryData(keys.artifact(orgId, a.id), a);
-  }
-  for (const p of cards.polls) qc.setQueryData(keys.poll(orgId, p.id), p);
-  for (const c of cards.choices) qc.setQueryData(keys.choices(orgId, c.id), c);
-  for (const b of cards.blocks)
-    qc.setQueryData<BlockState>(keys.blockState(orgId, b.id, b.version), (old) => newerBlockState(old, b));
-  for (const a of cards.approvals ?? []) qc.setQueryData(keys.approval(orgId, a.id), a);
-}
+import { cardsInto, seedCards } from "./cards-seed";
 
-/** Callback adapter writing `include=cards` payloads into `qc` for `orgId`. */
-export const cardsInto = (qc: QueryClient, orgId: string) => (cards: MessageCards) => seedCards(qc, orgId, cards);
+export { cardsInto, seedCards };
 
 /**
  * The latest page of a conversation. Cached per channel and fresh for 30 s
@@ -2200,7 +2188,11 @@ export async function catchUpChannel(
       .flatMap(([, data]) => (Array.isArray(data) ? data.map((m) => m.id) : [])),
   );
   const added = read.filter((m) => !known.has(m.id));
-  for (const m of added) cacheMessage(qc, orgId, m);
+  if (added.length > 0) {
+    notifyManager.batch(() => {
+      for (const m of added) cacheMessage(qc, orgId, m);
+    });
+  }
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
   return read;
@@ -5976,13 +5968,17 @@ export function useMarkChannelRead(orgId: string) {
       );
       recentlyMarkedRead.set(`${orgId}:${channelId}`, Date.now());
       clearUnread(qc, orgId, channelId);
-      return { hadUnread };
+      return { hadUnread, isChannel: Boolean(ch), isDm: Boolean(dm) };
     },
     onSettled: (_data, error, _channelId, context) => {
       if (!error && !context?.hadUnread) return;
-      void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
+      const both = Boolean(error) || (!context?.isChannel && !context?.isDm);
+      if (both || context?.isChannel) void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+      if (both || context?.isDm) void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
+      const unreadThreads = qc.getQueryData<unknown[]>(keys.unreadThreads(orgId));
+      if (error || (Array.isArray(unreadThreads) && unreadThreads.length > 0)) {
+        void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
+      }
     },
   });
 }

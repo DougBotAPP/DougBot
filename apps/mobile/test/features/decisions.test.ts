@@ -1,19 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  DECISION_CHIPS,
-  decisionCounts,
-  decisionKindOf,
-  decisionsFor,
-  teamIdeasFor,
-} from "../../src/features/activity/logic";
-
-test("only the unfiltered list replaces proposal notifications with the team ideas section", () => {
-  const pending = { id: "p", status: "pending" as const, stale: false, canDecide: true };
-  const proposals = [pending, { ...pending, stale: true }, { ...pending, canDecide: false }];
-  expect(teamIdeasFor(proposals, "all", " ")).toEqual([pending]);
-  expect(teamIdeasFor(proposals, "approve", "")).toEqual([]);
-  expect(teamIdeasFor(proposals, "all", "relatório")).toEqual([]);
-});
+import { DECISION_CHIPS, decisionCounts, decisionKindOf, decisionsFor } from "../../src/features/activity/logic";
 
 // Decisões' chips (docs/adr/doug-0057-redesign-vidro-celular.md) read what the server already sends as waiting: approvals,
 // connection requests, money and anything else, never a store of their own.

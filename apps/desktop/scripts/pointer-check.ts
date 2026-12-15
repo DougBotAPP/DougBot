@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -207,4 +207,81 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
     writeFileSync(join(output, "stop"), "");
     if (recorder) await Promise.race([recorder.finished, sleep(16000)]);
   }
+
+  if (!recorder) return;
+  await evaluate(popover, `window.__dougbotElectron.invoke('show_window', {name: 'prefs'})`);
+  const prefs = await until(() => find("prefs"));
+  if (!prefs) throw new Error("No Preferences window");
+  const settings = `window.__dougbotElectron.invoke('pointer_shortcuts_get')`;
+  if (typeof (await evaluate(prefs, settings)) === "boolean") return;
+  const expectPrefs = async (condition: string, message: string) => {
+    if (await until(async () => (await evaluate(prefs, condition)) === true)) return;
+    const state = await evaluate(
+      prefs,
+      `[document.hasFocus(), document.activeElement?.className, document.querySelector('.dk-shortcut-recorder')?.dataset.phase, document.querySelector('.dk-shortcut-recorder')?.textContent]`,
+    );
+    throw new Error(`${message}: ${JSON.stringify(state)}`);
+  };
+  const pressShortcut = async (overEditor = false) => {
+    const args =
+      process.platform === "darwin"
+        ? [
+            ...(overEditor ? ["-e", 'tell application "TextEdit" to activate', "-e", "delay 0.5"] : []),
+            "-e",
+            'tell application "System Events" to key code 15 using option down',
+          ]
+        : [
+            "-NoProfile",
+            "-File",
+            join(import.meta.dir, "pointer-check.ps1"),
+            "-Shortcut",
+            ...(overEditor ? ["-OverEditor"] : []),
+          ];
+    const input = spawnSync(process.platform === "darwin" ? "osascript" : "powershell.exe", args, {
+      windowsHide: true,
+      stdio: "inherit",
+      timeout: 15000,
+    });
+    if (input.status !== 0) throw new Error("Could not press Option/Alt + R");
+  };
+  const edit = `document.querySelector('.dk-shortcut-actions button:enabled')`;
+  const field = `document.querySelector('.dk-shortcut-recorder')`;
+  await expectPrefs(`document.hasFocus() && !!${edit}`, "Shortcut editor unavailable");
+  await evaluate(prefs, `${edit}.click()`);
+  await expectPrefs(`document.activeElement === ${field} && ${field}?.dataset.phase === 'ready'`, "No recorder focus");
+  if (process.platform === "win32") {
+    const keyboard = new WebSocket(prefs.webSocketDebuggerUrl);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        keyboard.onopen = () => resolve();
+        keyboard.onerror = () => reject(new Error("Cannot connect to Preferences"));
+      });
+      for (const [index, type] of ["rawKeyDown", "keyUp"].entries()) {
+        keyboard.send(
+          JSON.stringify({
+            id: index + 1,
+            method: "Input.dispatchKeyEvent",
+            params: { type, code: "KeyR", key: "r", windowsVirtualKeyCode: 82, modifiers: 1 },
+          }),
+        );
+      }
+      await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
+    } finally {
+      keyboard.close();
+    }
+  } else {
+    await pressShortcut();
+  }
+  await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
+  await pressShortcut();
+  await expectPrefs(`${field}?.dataset.phase === 'tested'`, "No registered shortcut callback in Preferences");
+  await evaluate(prefs, `document.querySelector('[role=dialog] .ac-btn--primary').click()`);
+  await expectPrefs(
+    `!${field} && ${settings}.then(value => value.accelerator === 'Alt+R' && value.registered)`,
+    "Shortcut not saved",
+  );
+  await pressShortcut(true);
+  if (!(await until(() => visible(".pt-targeting")))) throw new Error("Saved shortcut did not reopen Pointer");
+  console.log("ok: recorded, tested and saved Option/Alt + R, then opened Pointer over the editor");
+  await evaluate(overlay, `window.__dougbotElectron.invoke('pointer_hide')`);
 }

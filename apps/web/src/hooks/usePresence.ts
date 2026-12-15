@@ -16,7 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 import { useOrg } from "@/components/org-context";
-import { useStreams } from "@/realtime/live-context";
+import { useStreamsStructural } from "@/realtime/live-context";
 
 /*
  * Presence and written status (ADR 0084) for one person or one agent, read from the lists every screen shares
@@ -41,11 +41,44 @@ export interface PersonPresence {
   person: Person;
 }
 
+const peopleIndexCache = new WeakMap<Person[], Map<string, Person>>();
+function personByIdOf(list: Person[]): Map<string, Person> {
+  let map = peopleIndexCache.get(list);
+  if (!map) {
+    map = new Map();
+    for (const p of list) map.set(p.userId, p);
+    peopleIndexCache.set(list, map);
+  }
+  return map;
+}
+
+const agentStatusIndexCache = new WeakMap<AgentStatus[], Map<string, AgentStatus>>();
+function agentStatusByIdOf(list: AgentStatus[]): Map<string, AgentStatus> {
+  let map = agentStatusIndexCache.get(list);
+  if (!map) {
+    map = new Map();
+    for (const s of list) map.set(s.agentId, s);
+    agentStatusIndexCache.set(list, map);
+  }
+  return map;
+}
+
+const aiStatusIndexCache = new WeakMap<AiStatus, Map<string, AiStatus["agents"][number]["state"]>>();
+function aiStateByIdOf(status: AiStatus): Map<string, AiStatus["agents"][number]["state"]> {
+  let map = aiStatusIndexCache.get(status);
+  if (!map) {
+    map = new Map();
+    for (const a of status.agents) map.set(a.agentId, a.state);
+    aiStatusIndexCache.set(status, map);
+  }
+  return map;
+}
+
 /** A person's presence and line; null while the people load or for someone not in the workspace. */
 export function usePersonPresence(userId: string | null | undefined): PersonPresence | null {
   const { org } = useOrg();
   const api = useApi();
-  const pick = useCallback((list: Person[]) => list.find((p) => p.userId === userId) ?? null, [userId]);
+  const pick = useCallback((list: Person[]) => (userId ? (personByIdOf(list).get(userId) ?? null) : null), [userId]);
   const person = useQuery({
     queryKey: keys.people(org.id),
     queryFn: () => api.orgs.people(org.id),
@@ -93,9 +126,12 @@ export function useAgentPresence(agentId: string | null | undefined): AgentShown
   const { org } = useOrg();
   const api = useApi();
   const on = Boolean(agentId) && org.id.length > 0;
-  const pickStatus = useCallback((list: AgentStatus[]) => list.find((s) => s.agentId === agentId) ?? null, [agentId]);
+  const pickStatus = useCallback(
+    (list: AgentStatus[]) => (agentId ? (agentStatusByIdOf(list).get(agentId) ?? null) : null),
+    [agentId],
+  );
   const pickAi = useCallback(
-    (status: AiStatus) => status.agents.find((a) => a.agentId === agentId)?.state ?? null,
+    (status: AiStatus) => (agentId ? (aiStateByIdOf(status).get(agentId) ?? null) : null),
     [agentId],
   );
   const status = useQuery({
@@ -113,7 +149,7 @@ export function useAgentPresence(agentId: string | null | undefined): AgentShown
     select: pickAi,
   }).data;
   // A run of its this tab hears: at work before the list's next read says so.
-  const workingIn = useStreams((s) =>
+  const workingIn = useStreamsStructural((s) =>
     agentId && agentStateIn(s, agentId) !== "idle" ? agentWorkingIn(s, agentId) : null,
   );
   if (!on || status === undefined) return null;

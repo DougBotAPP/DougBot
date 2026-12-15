@@ -1,4 +1,5 @@
 import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { caches } from "./cache";
 import { dougSkills } from "./doug-team";
 import { dougSkillHere } from "./doug-team/texts";
 import { RIGHT_HAND } from "./right-hand";
@@ -64,6 +65,7 @@ export async function giveRightHandSkills(db: Executor, orgId: string, agentId: 
     await db.insert(agentSkills).values({ orgId, agentId, skillId: row.id, enabled: true }).onConflictDoNothing();
     made++;
   }
+  if (made > 0) caches.orgResources.delete(`${orgId}:houseSkills`);
   return made;
 }
 

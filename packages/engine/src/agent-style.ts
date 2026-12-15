@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { caches, cachesEnabled } from "./cache";
 import { personBehindCall } from "./requester";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 
@@ -13,6 +14,15 @@ export const isAgentStyle = (v: unknown): v is AgentStyle => AGENT_STYLES.includ
 /** The person's choice here, or null when they never made one (or nobody is behind the run). */
 export async function agentStyleOf(db: Executor, orgId: string, userId: string | null): Promise<AgentStyle | null> {
   if (!userId) return null;
+  if (cachesEnabled() && !("rollback" in db)) {
+    return (await caches.orgResources.getOrLoad(`${orgId}:agentStyle:${userId}`, async () => {
+      const [row] = await db
+        .select({ style: organizationMembers.agentStyle })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
+      return isAgentStyle(row?.style) ? row.style : null;
+    })) as AgentStyle | null;
+  }
   const [row] = await db
     .select({ style: organizationMembers.agentStyle })
     .from(organizationMembers)
@@ -27,6 +37,7 @@ export async function saveAgentStyle(db: Executor, orgId: string, userId: string
     .set({ agentStyle: style })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
     .returning({ userId: organizationMembers.userId });
+  if (rows.length > 0) caches.orgResources.delete(`${orgId}:agentStyle:${userId}`);
   return rows.length > 0;
 }
 

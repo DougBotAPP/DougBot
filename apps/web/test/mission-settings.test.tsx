@@ -276,7 +276,7 @@ describe("Configurações da missão", () => {
     await click(within(dialog).getByRole("button", { name: /Mais opções/ }));
     await settle(4);
     const trigger = within(dialog).getByRole("combobox", { name: "Modelo" });
-    expect(trigger.textContent).toBe("DeepSeek V4.1 Flash");
+    expect(trigger.textContent).toBe("DeepSeek V4.1 Flash 1214");
   });
 
   test("Retomar sozinho: the switch saves resumeTasks", async () => {

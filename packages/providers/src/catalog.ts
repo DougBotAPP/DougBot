@@ -374,7 +374,7 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   },
   // Anthropic-compatible providers, from each one's pricing page (2026-10-24). A cache write costs the
   // input rate. DeepSeek stores its peak rates (off-peak is half), so budgets err high. `deepseek-flash` is
-  // served by DeepSeek-V4.1-Flash-1017.
+  // served by DeepSeek-V4.1-Flash-1214 since 2026-12-14, at the same prices (api-docs.deepseek.com/updates).
   "deepseek-flash": {
     provider: "deepseek",
     label: "DeepSeek Flash",

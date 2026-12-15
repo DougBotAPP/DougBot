@@ -679,6 +679,21 @@
     "online": "在线"
   },
   "prefs": {
+    "pointer": {
+      "title": "指向屏幕内容",
+      "hint": "也可以按住右侧的 {{key}} 键来指向屏幕内容。按 {{quick}} 可打开快速提问。",
+      "hintLinux": "使用快捷键在其他应用中选择项目或区域。",
+      "edit": "更改快捷键：{{keys}}",
+      "test": "测试",
+      "dialog": "指向屏幕内容的快捷键",
+      "record": "请按下新的快捷键",
+      "help": "使用 {{example}} 这样的组合键或 F8 这样的功能键。",
+      "verify": "按下上方的快捷键即可在这里测试。",
+      "success": "快捷键有效！",
+      "unavailable": "此快捷键不可用，请尝试其他组合。",
+      "restore": "恢复默认值",
+      "space": "空格"
+    },
     "nav": {
       "label": "分区",
       "general": "通用",
@@ -721,7 +736,13 @@
       "keepAwakeTitle": "插电时防止休眠",
       "keepAwakeDesc": "连接电源时让这台 {{device}} 保持唤醒。使用电池时按正常情况休眠。",
       "notchTitle": "在刘海中显示智能体",
-      "notchDesc": "在带刘海的 MacBook 上：正在工作的智能体会显示在摄像头周围，并在智能体使用电脑或浏览器时提醒你。",
+      "notchDesc": "正在工作的智能体会显示在摄像头周围，在没有刘海的 Mac 上则显示在屏幕边缘。智能体使用电脑或浏览器时也会提醒你。",
+      "islandSpotTitle": "在屏幕上的位置",
+      "islandSpotDesc": "在两侧时，只有需要你查看的内容才会出现。",
+      "islandSpotBar": "在菜单栏中",
+      "islandSpotBelow": "在菜单栏下方",
+      "islandSpotLeft": "在左侧",
+      "islandSpotRight": "在右侧",
       "compatTitle": "兼容模式",
       "compatDesc": "不使用显卡绘制窗口。速度较慢，但在任何电脑上都能用。窗口变黑、显示不全或卡住时使用。",
       "compatReopen": "重新打开应用后生效。",

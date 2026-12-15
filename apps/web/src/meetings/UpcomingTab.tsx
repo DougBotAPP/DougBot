@@ -20,7 +20,7 @@ import {
   autoJoinReason,
   byDay,
   dayLabel,
-  PLATFORM_NAMES,
+  platformName,
   providerName,
   sessionStatusName,
   timeRange,
@@ -210,7 +210,7 @@ export function UpcomingTab() {
                       </div>
                       <div className="mh-meeting__meta">
                         <span>{providerName(t, m.provider)}</span>
-                        {m.platform && <span>{PLATFORM_NAMES[m.platform]}</span>}
+                        {m.platform && <span>{platformName(t, m.platform)}</span>}
                         {m.attendees.length > 0 && (
                           <span title={m.attendees.map((a) => a.email).join(", ")}>
                             {t("meetings.hub.upcoming.people", { count: m.attendees.length })}

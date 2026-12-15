@@ -30,7 +30,9 @@ import {
   approvalAsks,
   type DecisionFilter,
   decisionKindOf,
+  decisionNeedOf,
   inDecisionFilter,
+  isConversationOnlyQuestion,
   matchesQuery,
   notificationTexts,
 } from "@dougbot/client/lib/decisions";
@@ -1185,7 +1187,18 @@ function WaitCard({
         actions={
           resolving || s.replying ? undefined : (
             <>
-              {suggestions.length > 0 ? (
+              {isConversationOnlyQuestion(n) ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    h.onOpen(n);
+                  }}
+                >
+                  {t("decisionsPage.act.sign")}
+                </Button>
+              ) : suggestions.length > 0 ? (
                 <RequestKeys count={suggestions.length} />
               ) : (
                 <Button
@@ -1495,17 +1508,24 @@ function DecisionRow({
     .join(" · ");
   const icon: IconName =
     kind === "approve" ? "approve" : kind === "connect" ? "plug" : kind === "spend" ? "coin" : (source?.[0] ?? "bell");
+  const need = decisionNeedOf(n, a);
+  const needLabel = t(`decisionsPage.need.${need}`);
   const act = (() => {
-    // The words by what it asks, as the mock: a spend opens to be seen first ("Ver", its Aprovar inside), a piece for
-    // the client goes to the portal ("Enviar ao portal"), the rest "Aprovar".
+    // Concrete action words so users immediately see what decision is required.
     if (a && a.status === "pending" && a.canDecide && !grouped && asks === "spend")
       return (
         <Button size="sm" aria-expanded={open} onClick={() => h.onToggle(n)}>
-          {open ? t("decisionsPage.act.fold") : t("decisionsPage.act.see")}
+          {open ? t("decisionsPage.act.fold") : t("decisionsPage.act.reviewSpend")}
         </Button>
       );
     if (a && a.status === "pending" && a.canDecide && !grouped)
       return <ApproveButton approval={a} label={asks === "portal" ? t("decisionsPage.act.portal") : undefined} />;
+    if (isConversationOnlyQuestion(n))
+      return (
+        <Button size="sm" variant="primary" onClick={() => h.onOpen(n)}>
+          {t("decisionsPage.act.sign")}
+        </Button>
+      );
     if (n.kind === "agent_question")
       return (
         <Button size="sm" variant="primary" icon="reply" onClick={() => h.onReply(n)}>
@@ -1518,12 +1538,20 @@ function DecisionRow({
           {found?.act ? tt(found.act) : t("decisionsPage.act.connect")}
         </Button>
       );
-    if (answeredInCard(n))
+    if (answeredInCard(n)) {
+      const reviewLabel = grouped
+        ? t("decisionsPage.act.reviewRequests")
+        : n.kind === "change_request"
+          ? t("decisionsPage.act.reviewChange")
+          : n.kind === "usage_limit"
+            ? t("decisionsPage.act.reviewLimit")
+            : t("decisionsPage.act.see");
       return (
         <Button size="sm" aria-expanded={open} onClick={() => h.onToggle(n)}>
-          {open ? t("decisionsPage.act.fold") : t("decisionsPage.act.see")}
+          {open ? t("decisionsPage.act.fold") : reviewLabel}
         </Button>
       );
+    }
     return (
       <Button size="sm" title={t("notifications.openTip")} onClick={() => h.onOpen(n)}>
         {found?.act ? tt(found.act) : t("notifications.open")}
@@ -1566,8 +1594,12 @@ function DecisionRow({
           </DecisionLead>
           <span className="dc-row__text">
             <b className="dc-row__title">{title}</b>
-            {meta && <small className="dc-row__meta">{meta}</small>}
+            <span className="dc-row__sub">
+              {meta && <small className="dc-row__meta">{meta}</small>}
+              <span className="dc-row__need">{needLabel}</span>
+            </span>
           </span>
+          <Icon name={open ? "chevronUp" : "chevronDown"} size={14} className="dc-row__chev" />
         </button>
         <span className="dc-row__act">{act}</span>
       </div>

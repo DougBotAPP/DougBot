@@ -390,6 +390,7 @@ export async function createRole(
   });
   // Once it committed: a run reading one of them while it was open would otherwise keep the row from before.
   for (const id of reach.channelIds) caches.channels.delete(`${orgId}:${id}`);
+  caches.channelOverrides.deletePrefix(`${orgId}:`);
   await agentsChanged(options.pubsub, orgId, [...reach.agentIds, ...reach.editorOf]);
   if (reach.channelIds.length > 0) await publishChannelsChanged(options.pubsub, orgId);
   await announceRoles(options.pubsub, orgId);
@@ -624,6 +625,7 @@ export async function deleteRole(
   });
   // Its holders lose its keys now, before the hand-over work below reads anyone's membership.
   caches.membership.deletePrefix(`${orgId}:`);
+  caches.channelOverrides.deletePrefix(`${orgId}:`);
   await agentsChanged(options.pubsub, orgId, unedited);
   await announceChannelLeavers({ db, pubsub: options.pubsub }, orgId, leavers);
   await announceRoles(options.pubsub, orgId);

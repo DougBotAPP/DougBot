@@ -206,3 +206,7 @@ When the safety net moves a long-running run to background work (`work_auto_move
 ## Adendo (2026-12-13): live reasoning and collapsible steps while working
 
 Showing only three silent dots while an agent runs multi-step work made users think the conversation had frozen. In calm chat (web `CalmTyping`, phone `WorkingLine`'s calm branch), the hopping Doug head and pulsing dots now carry a quiet single-line live headline (the current lay-language step when a tool is running, else the latest streamed reasoning thought, else "Pensando…") and expand on tap to reveal the streamed model reasoning (`agent.reasoning`, throttled and credential-redacted in `executor.ts`, never stored) together with in-progress steps and plan items (`liveCalmSummary` in `packages/client/src/lib/work.ts`). Finished replies stay clean as before.
+
+## Adendo (2026-12-14): agent-to-agent handoff chain visible in calm chat
+
+Users need transparency into which agent delegated to another agent and what each hop returned, including parallel and nested chains (`A → B → C`), without turning on technical tool logs. Agent-to-agent handoffs (`ConsultPairRow`, `LiveConsultTree`, `ConsultExecutionTree` on Web/Desktop and `MobileConsultTree` on Android/iOS, plus task timelines via `GET .../issues/{issueId}/consultations`) now remain visible as a compact expandable chain in calm chat too, showing initiating and receiving agents, purpose, status, returned result, execution duration, and token usage when available. Technical tool calls, receipts, and stand-in lines remain hidden in calm chat.

@@ -125,26 +125,34 @@ import { settleShownPushes } from "@/lib/web-push";
 import {
   type LiveMemoryCard,
   type LiveNotice,
+  type LiveSlice,
   type LiveState,
   RealtimeContext,
   useConnectionStatus,
   useLive,
+  useLiveRun,
+  useLiveSlice,
   useLiveStore,
   useRealtime,
   useRealtimeConnection,
   useStreams,
+  useStreamsStructural,
 } from "./live-context";
 import { SocketFactoryContext } from "./socket-factory";
 
 export {
   type LiveMemoryCard,
   type LiveNotice,
+  type LiveSlice,
   type LiveState,
   useConnectionStatus,
   useLive,
+  useLiveRun,
+  useLiveSlice,
   useLiveStore,
   useRealtimeConnection,
   useStreams,
+  useStreamsStructural,
 };
 
 /** `run.continued`: someone pressed "Continuar" on a stopped answer. */
@@ -178,6 +186,44 @@ function dropMemoryCards(
   return kept.length === list.length ? memory : { ...memory, [channelId]: kept };
 }
 
+/** Whether a run changed in any structural field (not merely streaming draft/reasoning/output/cards/lastEventAt). */
+function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState["runs"][string]): boolean {
+  return (
+    a.status !== b.status ||
+    a.agentId !== b.agentId ||
+    a.channelId !== b.channelId ||
+    a.threadId !== b.threadId ||
+    a.tool !== b.tool ||
+    a.connector !== b.connector ||
+    a.service !== b.service ||
+    a.toolDetail !== b.toolDetail ||
+    a.step !== b.step ||
+    a.plan !== b.plan ||
+    a.work !== b.work ||
+    a.stopping !== b.stopping ||
+    a.retry !== b.retry ||
+    a.browserWait !== b.browserWait ||
+    a.error !== b.error ||
+    a.errorCode !== b.errorCode ||
+    a.provisional !== b.provisional ||
+    a.triggerMessageId !== b.triggerMessageId ||
+    a.steerNow !== b.steerNow ||
+    a.imageAsked !== b.imageAsked
+  );
+}
+
+const SLICE_KEYS: readonly (keyof LiveState)[] = [
+  "streams",
+  "receipts",
+  "typing",
+  "memory",
+  "questions",
+  "secrets",
+  "notices",
+  "continued",
+  "consults",
+];
+
 export function createStreamsStore(
   initial: StreamsState = emptyStreams,
   now: () => number = () => Date.now(),
@@ -195,8 +241,33 @@ export function createStreamsStore(
     consults: {},
   };
   const listeners = new Set<() => void>();
+  const sliceListeners = new Map<LiveSlice, Set<() => void>>();
+  const runListeners = new Map<string, Set<() => void>>();
+  const pendingSlices = new Set<LiveSlice>();
+  const pendingRuns = new Set<string>();
+  let pendingGlobal = false;
+
   const notify = () => {
-    for (const l of listeners) l();
+    if (pendingGlobal) {
+      pendingGlobal = false;
+      for (const l of listeners) l();
+    }
+    if (pendingSlices.size > 0) {
+      const slices = [...pendingSlices];
+      pendingSlices.clear();
+      for (const slice of slices) {
+        const set = sliceListeners.get(slice);
+        if (set) for (const l of set) l();
+      }
+    }
+    if (pendingRuns.size > 0) {
+      const runs = [...pendingRuns];
+      pendingRuns.clear();
+      for (const runId of runs) {
+        const set = runListeners.get(runId);
+        if (set) for (const l of set) l();
+      }
+    }
   };
   // Streaming deltas arrive many times a frame: their notifications wait for the next frame (one render
   // per frame, `get()` is always current). Anything else notifies at once, with whatever was waiting.
@@ -207,18 +278,36 @@ export function createStreamsStore(
     notify();
   };
   const set = (next: LiveState, batched = false) => {
-    if (
-      next.streams === state.streams &&
-      next.receipts === state.receipts &&
-      next.typing === state.typing &&
-      next.memory === state.memory &&
-      next.questions === state.questions &&
-      next.secrets === state.secrets &&
-      next.notices === state.notices &&
-      next.continued === state.continued &&
-      next.consults === state.consults
-    )
-      return;
+    let anyChanged = false;
+    for (const k of SLICE_KEYS) {
+      if (next[k] !== state[k]) {
+        anyChanged = true;
+        pendingSlices.add(k);
+      }
+    }
+    if (!anyChanged) return;
+    if (next.streams !== state.streams) {
+      const prevRuns = state.streams.runs;
+      const nextRuns = next.streams.runs;
+      let structural =
+        next.streams.finished !== state.streams.finished || next.streams.landing !== state.streams.landing;
+      for (const id in nextRuns) {
+        const nr = nextRuns[id];
+        const pr = prevRuns[id];
+        if (nr !== pr) {
+          pendingRuns.add(id);
+          if (!pr || !nr || runChangedStructurally(pr, nr)) structural = true;
+        }
+      }
+      for (const id in prevRuns) {
+        if (!(id in nextRuns)) {
+          pendingRuns.add(id);
+          structural = true;
+        }
+      }
+      if (structural) pendingSlices.add("streamsStructural");
+    }
+    pendingGlobal = true;
     state = next;
     if (batched && batchFrames()) {
       frame ??= requestAnimationFrame(() => {
@@ -232,7 +321,18 @@ export function createStreamsStore(
   return {
     get: () => state,
     apply: (event: ChannelEvent) => {
-      const typing = applyTypingEvent(state.typing, event, now());
+      const ts = now();
+      const eventType = event.type as string;
+      const pureStreaming =
+        eventType === "agent.draft" || eventType === "agent.reasoning" || eventType === "agent.tool.output";
+      const streaming = pureStreaming || eventType === "agent.delta";
+      if (pureStreaming) {
+        // Streaming text/reasoning/tool-output deltas only touch `streams`: skip typing, consults, and receipts reducers.
+        const streams = applyChannelEvent(state.streams, event, ts);
+        if (streams !== state.streams) set({ ...state, streams }, true);
+        return;
+      }
+      const typing = applyTypingEvent(state.typing, event, ts);
       const memory =
         event.type === "memory.updated"
           ? {
@@ -261,21 +361,16 @@ export function createStreamsStore(
           ? { ...state.secrets, [event.secretRequest.id]: event.secretRequest }
           : state.secrets;
       const continued =
-        event.type === ("run.continued" as string)
+        eventType === "run.continued"
           ? {
               ...state.continued,
               [(event as unknown as RunContinuedEvent).runId]: (event as unknown as RunContinuedEvent).newRunId,
             }
           : state.continued;
-      const streaming =
-        event.type === "agent.delta" ||
-        event.type === "agent.draft" ||
-        event.type === "agent.reasoning" ||
-        event.type === ("agent.tool.output" as string);
-      let streams = applyChannelEvent(state.streams, event, now());
+      let streams = applyChannelEvent(state.streams, event, ts);
       // Tentar de novo: a new run took a message whose run failed (the server deleted that one), so its failed row goes
       // and only the new run's shows.
-      if (event.type === "message.claimed" || event.type === ("agent.run.steered" as string)) {
+      if (event.type === "message.claimed" || eventType === "agent.run.steered") {
         const taken = event as { messageId: string; agentId?: string; runId?: string };
         const before = taken.agentId ? state.receipts[taken.messageId]?.runOf?.[taken.agentId] : undefined;
         if (before && before !== taken.runId && streams.runs[before]?.status === "failed")
@@ -289,7 +384,7 @@ export function createStreamsStore(
           secrets,
           memory,
           streams,
-          consults: applyConsultEvent(state.consults, event, now()),
+          consults: applyConsultEvent(state.consults, event, ts),
           receipts: applyReceiptEvent(
             event.type === "message.created" && event.message
               ? seedReceipt(state.receipts, event.message)
@@ -391,6 +486,34 @@ export function createStreamsStore(
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    subscribeSlice: (slice: LiveSlice, listener: () => void) => {
+      let set = sliceListeners.get(slice);
+      if (!set) {
+        set = new Set();
+        sliceListeners.set(slice, set);
+      }
+      set.add(listener);
+      return () => {
+        const cur = sliceListeners.get(slice);
+        if (!cur) return;
+        cur.delete(listener);
+        if (cur.size === 0) sliceListeners.delete(slice);
+      };
+    },
+    subscribeRun: (runId: string, listener: () => void) => {
+      let set = runListeners.get(runId);
+      if (!set) {
+        set = new Set();
+        runListeners.set(runId, set);
+      }
+      set.add(listener);
+      return () => {
+        const cur = runListeners.get(runId);
+        if (!cur) return;
+        cur.delete(listener);
+        if (cur.size === 0) runListeners.delete(runId);
       };
     },
   };

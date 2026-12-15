@@ -378,16 +378,17 @@ test("a key's models for every agent: the one that answered, the refused ones an
     {
       value: "deepseek-v4.1-flash",
       id: "deepseek-v4.1-flash",
-      label: "DeepSeek V4.1 Flash",
+      label: "DeepSeek V4.1 Flash 1214",
       maker: "deepseek",
-      textOnly: true,
+      textOnly: false,
     },
   ]);
   expect(groups.refused.map((m) => [m.value, m.refused])).toEqual([
     ["sonnet", "off"],
     ["deepseek-v4-pro", "region"],
   ]);
-  expect(groups.untested.some((m) => m.value === "glm-5.3" && !m.textOnly)).toBe(true);
+  expect(groups.untested.some((m) => m.value === "glm-5.3" && m.textOnly)).toBe(true);
+  expect(groups.untested.some((m) => m.value === "glm-5.3-flash" && !m.textOnly)).toBe(true);
   const total = groups.works.length + groups.refused.length + groups.untested.length;
   expect(total).toBe(CODING_PLANS.opencode.claudeCode.models.length);
   expect(keyModelGroups(CODING_PLANS.opencode, null).works).toEqual([]);
@@ -527,7 +528,8 @@ describe("the model picker: the agent's AI changed in place", () => {
     expect(rows[0]).toMatchObject({ value: "auto", auto: true, checked: false });
     expect(rows.find((r) => r.checked)?.value).toBe("sonnet");
     expect(rows.find((r) => r.value === "sonnet")?.refused).toBe(true);
-    expect(rows.find((r) => r.value === "deepseek-v4.1-flash")?.textOnly).toBe(true);
+    expect(rows.find((r) => r.value === "deepseek-v4-pro")?.textOnly).toBe(true);
+    expect(rows.find((r) => r.value === "deepseek-v4.1-flash")?.textOnly).toBe(false);
     // Another tile: nothing checked there.
     const claudeTile = tiles.find((x) => x.key === "claude");
     if (!claudeTile) throw new Error("no Claude tile");

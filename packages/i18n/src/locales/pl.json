@@ -17981,9 +17981,12 @@
       "line": {
         "env": "Ustawiona w ustawieniach tego serwera (`GITHUB_APP_ID`).",
         "invalid": "Ten serwer nie może otworzyć zapisanej aplikacji. Usuń ją i utwórz ponownie.",
-        "events": "Aby agenci słyszeli, co dzieje się w GitHub, zaznacz w aplikacji te zdarzenia: {{events}}."
+        "events": "Aby agenci słyszeli, co dzieje się w GitHub, zaznacz w aplikacji te zdarzenia: {{events}}.",
+        "logo": "Pull requesty agentów pokazują Twoje zdjęcie, dopóki aplikacja nie ma logo. Pobierz nasze i prześlij je w GitHub."
       },
       "events": "Zaznacz zdarzenia",
+      "logoDownload": "Pobierz logo",
+      "logoUpload": "Prześlij w GitHub",
       "open": "Otwórz w GitHub",
       "remove": "Usuń aplikację",
       "removeTitle": "Usunąć aplikację GitHub tego serwera?",
@@ -26731,7 +26734,19 @@
       "connect": "Połącz",
       "see": "Zobacz",
       "fold": "Zamknij",
-      "portal": "Wyślij do portalu"
+      "portal": "Wyślij do portalu",
+      "reviewSpend": "Sprawdź wydatek",
+      "reviewRequests": "Sprawdź prośby",
+      "reviewChange": "Sprawdź zmianę",
+      "reviewLimit": "Sprawdź limit",
+      "reviewAction": "Sprawdź działanie",
+      "sign": "Podpisz",
+      "requestChanges": "Poproś o zmiany",
+      "openConversation": "Otwórz rozmowę",
+      "openTask": "Otwórz zadanie #{{number}}",
+      "openMission": "Otwórz misję",
+      "refuse": "Odrzuć",
+      "details": "Szczegóły"
     },
     "changes": {
       "title": "Prośby klientów o zmiany",
@@ -26750,7 +26765,40 @@
       "accepted": "Zaakceptowano.",
       "makeRoutine": "Utwórz rutynę",
       "routineMade": "Rutyna utworzona.",
-      "openTip": "Zobacz całą propozycję"
+      "openTip": "Zobacz całą propozycję",
+      "refuse": "Odrzuć",
+      "refused": "Odrzucono."
+    },
+    "need": {
+      "approve": "Wymaga zgody",
+      "spend": "Sprawdź wydatek",
+      "portal": "Wyślij do portalu",
+      "answer": "Wymaga odpowiedzi",
+      "sign": "Wymaga podpisu",
+      "connect": "Wymaga połączenia",
+      "secret": "Wymaga sekretu",
+      "browser": "Przejmij ekran",
+      "change": "Sprawdź zmianę",
+      "limit": "Sprawdź limit",
+      "join": "Zatwierdź dostęp",
+      "publish": "Opublikuj tablicę",
+      "review": "Wymaga przeglądu"
+    },
+    "requestChanges": {
+      "title": "Co agent powinien poprawić przed ponowną próbą?",
+      "placeholder": "Opisz oczekiwane zmiany…",
+      "submit": "Wyślij uwagi",
+      "sent": "Poproszono o zmiany.",
+      "prefix": "Wymagane zmiany"
+    },
+    "detail": {
+      "title": "Decyzja",
+      "context": "Kontekst",
+      "requestedBy": "Zgłoszone przez",
+      "relatedTask": "Powiązane zadanie",
+      "conversation": "Powiązana rozmowa",
+      "actionRequired": "Wymagane działanie",
+      "noDestination": "Rozwiąż tę decyzję za pomocą powyższych akcji."
     }
   },
   "calibration": {
@@ -27302,6 +27350,29 @@
       "namePlaceholder": "Np. synchronizacja produktu",
       "submit": "Dołącz do spotkania"
     },
+    "capture": {
+      "action": "Nagraj spotkanie",
+      "text": "DougBot słyszy kartę spotkania i Twój mikrofon. Nikt nie dołącza do pokoju.",
+      "noticeLabel": "Informacja na czat spotkania",
+      "notice": "Nagrywam i transkrybuję to spotkanie z DougBotem, aby przygotować notatki. Jeśli wolisz, żebym przestał(a), daj znać.",
+      "pick": "W oknie, które się otworzy, wybierz kartę spotkania i zostaw włączony dźwięk.",
+      "submit": "Skopiuj informację i nagrywaj",
+      "defaultTitle": "Spotkanie {{when}}",
+      "unsupported": "Otwórz DougBota w Chrome lub Edge na komputerze, pod adresem https.",
+      "noAudio": "Karta nie ma dźwięku. Wybierz kartę spotkania i włącz jej dźwięk w tym samym oknie.",
+      "noSpeech": "Transkrypcja nie jest jeszcze skonfigurowana w Ustawienia › Głos.",
+      "recording": "Nagrywanie",
+      "saving": "Zapisywanie nagrania",
+      "waiting": "Serwer nie odpowiada. Nagrywanie trwa na tym komputerze.",
+      "paste": "Informacja skopiowana. Wklej ją na czacie spotkania.",
+      "micOn": "Mikrofon włączony",
+      "micOff": "Mikrofon wyłączony",
+      "noMic": "Bez Twojego mikrofonu",
+      "stop": "Zatrzymaj nagrywanie",
+      "done": "Nagrywanie zakończone. Notatki pojawią się w rozmowie.",
+      "over": "Nagrywanie zostało zakończone. Notatki pojawią się w rozmowie.",
+      "origin": "Nagrane w przeglądarce"
+    },
     "card": {
       "leave": "Opuść spotkanie",
       "noticeConfirmed": "Informacja potwierdzona na czacie",
@@ -27331,7 +27402,7 @@
     },
     "failure": {
       "captcha": "Platforma pokazała CAPTCHA, a bot nigdy ich nie obchodzi.",
-      "bot_blocked": "Zasady spotkania zablokowały boty z zewnątrz.",
+      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Poczekaj kilka minut i wyślij go ponownie.",
       "signin_required": "Spotkanie wymaga zalogowania, aby dołączyć.",
       "lobby_timeout": "Minął czas w poczekalni (10 min).",
       "denied": "Gospodarz odmówił wpuszczenia.",
@@ -29056,6 +29127,31 @@
       "interrupted": "Przerwane przez restart serwera. Poproś ponownie, żeby kontynuować.",
       "step_limit": "Skończył mi się limit kroków przed zakończeniem.",
       "stuck": "Praca utknęła i została przerwana przed zakończeniem."
+    },
+    "consultTree": {
+      "title": "Łańcuch delegacji",
+      "handoffs_one": "{{count}} delegacja",
+      "handoffs_few": "{{count}} delegacje",
+      "handoffs_many": "{{count}} delegacji",
+      "handoffs_other": "{{count}} delegacji",
+      "expand": "Pokaż łańcuch delegacji",
+      "collapse": "Ukryj łańcuch delegacji",
+      "purpose": "Cel",
+      "result": "Wynik",
+      "progress": "W toku ({{count}} wiad.)",
+      "openConversation": "Otwórz pełną rozmowę",
+      "tokens": "{{count}} tokenów",
+      "statusRunning": "Działa",
+      "statusWaiting": "Oczekuje",
+      "statusDone": "Gotowe",
+      "statusFailed": "Błąd",
+      "statusExpired": "Brak odpowiedzi",
+      "nestedCount_one": "+{{count}} zagnieżdżona",
+      "nestedCount_few": "+{{count}} zagnieżdżone",
+      "nestedCount_many": "+{{count}} zagnieżdżonych",
+      "nestedCount_other": "+{{count}} zagnieżdżonych",
+      "taskTitle": "Delegacje między agentami",
+      "emptyTask": "Brak delegacji między agentami w tym zadaniu."
     }
   },
   "contextMenu": {

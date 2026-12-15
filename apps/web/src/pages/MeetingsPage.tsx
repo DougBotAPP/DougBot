@@ -4,10 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { ACTIVE_STATES, type MeetingFocus, PLATFORM_NAMES, sessionStatusName } from "@/meetings/hub-format";
+import { ACTIVE_STATES, type MeetingFocus, platformName, sessionStatusName } from "@/meetings/hub-format";
 import { InsightsTab } from "@/meetings/InsightsTab";
 import { LibraryTab } from "@/meetings/LibraryTab";
+import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
 import { UpcomingTab } from "@/meetings/UpcomingTab";
+import { useCapture } from "@/meetings/useCapture";
 import "./meetings.css";
 
 type HubTab = "upcoming" | "library" | "insights";
@@ -20,13 +22,25 @@ type HubTab = "upcoming" | "library" | "insights";
 export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab) => void }) {
   const { t } = useTranslation();
   const [focus, setFocus] = useState<MeetingFocus | null>(null);
+  const [recording, setRecording] = useState(false);
+  const capture = useCapture();
   const openAt = (next: MeetingFocus) => {
     setFocus(next);
     onTab("library");
   };
   return (
     <div className="page page--full mh">
-      <PageHeader title={t("meetings.hub.title")} meta={t("meetings.hub.meta")} />
+      <PageHeader
+        title={t("meetings.hub.title")}
+        meta={t("meetings.hub.meta")}
+        actions={
+          !capture && (
+            <Button icon="mic" onClick={() => setRecording(true)}>
+              {t("meetings.capture.action")}
+            </Button>
+          )
+        }
+      />
       <ActiveCallBanner />
       <div className="tabs-bar">
         <Tabs
@@ -50,11 +64,15 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
         {tab === "library" && <LibraryTab focus={focus} />}
         {tab === "insights" && <InsightsTab onOpen={openAt} />}
       </div>
+      {recording && <MeetingCaptureDialog onClose={() => setRecording(false)} />}
     </div>
   );
 }
 
-/** The call the meeting bot is in right now, with a way to take it out. */
+/**
+ * The call the meeting bot is in right now, with a way to take it out, and the meetings others record. This browser's
+ * own recording has its bar on every page.
+ */
 function ActiveCallBanner() {
   const { t } = useTranslation();
   const api = useApi();
@@ -74,7 +92,8 @@ function ActiveCallBanner() {
       qc.invalidateQueries({ queryKey: ["meetings", org.id] });
     },
   });
-  const active = (list.data?.sessions ?? []).filter((s) => ACTIVE_STATES.has(s.status));
+  const mine = useCapture()?.sessionId;
+  const active = (list.data?.sessions ?? []).filter((s) => ACTIVE_STATES.has(s.status) && s.id !== mine);
   if (active.length === 0) return null;
   return (
     <div className="mh-live" role="status">
@@ -86,7 +105,10 @@ function ActiveCallBanner() {
             {s.title || s.urlLabel}
             <span className="mh-muted">
               {" "}
-              · {PLATFORM_NAMES[s.platform]} · {sessionStatusName(t, s.status)}
+              · {platformName(t, s.platform)} ·{" "}
+              {s.platform === "computer" && s.status === "leaving"
+                ? t("meetings.capture.saving")
+                : sessionStatusName(t, s.status)}
             </span>
           </span>
           <Button
@@ -96,7 +118,7 @@ function ActiveCallBanner() {
             loading={leave.isPending && leave.variables === s.id}
             onClick={() => leave.mutate(s.id)}
           >
-            {t("meetings.card.leave")}
+            {t(s.platform === "computer" ? "meetings.capture.stop" : "meetings.card.leave")}
           </Button>
         </div>
       ))}

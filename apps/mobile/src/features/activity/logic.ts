@@ -1,11 +1,10 @@
-import type { AppNotification, MediaKind, NotificationActor, Proposal, Routine } from "@dougbot/client";
+import type { AppNotification, MediaKind, NotificationActor, Routine } from "@dougbot/client";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { namesText, upperFirst } from "@dougbot/client/lib/format";
 import { upcomingRoutines } from "@dougbot/client/lib/home";
 import { mediaKindOf } from "@dougbot/client/lib/media";
 import { askersOf, runFailedGroupOf } from "@dougbot/client/lib/notifications";
-import { isOpen } from "@dougbot/client/lib/proposals";
 import { routineNotificationWords, type Words } from "@dougbot/client/lib/routine-view";
 import type { TFunction } from "i18next";
 import { isDeviceNotice } from "../devices/logic";
@@ -264,15 +263,6 @@ export function decisionKindOf(kind: string): DecisionKind {
   if (SPEND.has(kind) || kind.startsWith("plan_")) return "spend";
   if (CONNECT.has(kind) || kind.startsWith("device.")) return "connect";
   return "other";
-}
-
-export function teamIdeasFor<T extends Pick<Proposal, "status" | "stale" | "canDecide">>(
-  proposals: readonly T[],
-  chip: DecisionChip,
-  query: string,
-) {
-  if (chip !== "all" || query.trim()) return [];
-  return proposals.filter((p) => isOpen(p) && p.canDecide);
 }
 
 /** The waiting items a chip shows, in their order. */

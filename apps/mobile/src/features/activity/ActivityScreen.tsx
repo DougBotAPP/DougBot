@@ -5,7 +5,6 @@ import {
   type NotificationCount,
   type NotificationCounts,
   type PortalItem,
-  type Proposal,
   type Routine,
   useAiStatus,
   useApprovals,
@@ -19,6 +18,7 @@ import {
 } from "@dougbot/client";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { approvalDoing } from "@dougbot/client/lib/approval-words";
+import { decisionNeedOf, isConversationOnlyQuestion } from "@dougbot/client/lib/decisions";
 import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
 import { upperFirst } from "@dougbot/client/lib/format";
 import { mediaWord } from "@dougbot/client/lib/media";
@@ -26,7 +26,7 @@ import { latestText } from "@dougbot/client/lib/message-body";
 import { canClearAll, canReadAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
-import { proposalWhy } from "@dougbot/client/lib/proposals";
+import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import { useQueryClient } from "@tanstack/react-query";
@@ -73,7 +73,6 @@ import { useToSchedule } from "../portal/hooks";
 import { ScheduleOneSheet } from "../portal/ScheduleOneSheet";
 import { clearPresentedPushes } from "../push/stale";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
-import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
@@ -84,8 +83,9 @@ import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { SmallSearchField } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
+import { DecisionDetailSheet } from "./DecisionDetailSheet";
 import { DecisionRow } from "./DecisionRow";
-import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
+import { decisionCount, decisionSearch, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
@@ -102,7 +102,6 @@ import {
   placeOf,
   type SayWords,
   subtitleOf,
-  teamIdeasFor,
   upcomingDay,
   type WaitingCardKind,
   waitingCardOf,
@@ -162,22 +161,22 @@ function ActivityPage() {
   const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
   // Procurar in place: the decisions and the history whose words hold what is typed.
   const [query, setQuery] = useState("");
-  const proposals = useProposals(orgId).data;
-  const proposalTitles = useMemo(() => new Map((proposals ?? []).map((p) => [p.id, p.title])), [proposals]);
-  const said = (n: AppNotification) =>
-    matches(
-      query,
-      n.latest.title,
-      n.latest.text,
-      n.latest.quote,
-      n.source.proposalId ? proposalTitles.get(n.source.proposalId) : null,
-    );
-  // Hide duplicates only while the separate team ideas section is visible.
-  const ideas = teamIdeasFor(proposals ?? [], chip, query);
-  const listed = new Set(ideas.map((p) => p.id));
+  // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
+  const asIs = !query.trim();
+  const ideas = useProposals(orgId).data;
+  const said = useMemo(() => decisionSearch(query, ideas), [query, ideas]);
+  const openIdeas = useMemo(() => (ideas ?? []).filter((p) => isOpen(p) && p.canDecide), [ideas]);
+  const showsIdeasSection = asIs && view !== "done" && !lab && chip === "all" && openIdeas.length > 0;
+  const listed = new Set(openIdeas.map((p) => p.id));
   const shown = decisionsFor(waiting, chip)
     .filter(said)
-    .filter((n) => !(n.source.proposalId && listed.has(n.source.proposalId)));
+    .filter(
+      (n) =>
+        !(
+          showsIdeasSection &&
+          (n.kind === "proposal_waiting" || (n.source.proposalId && listed.has(n.source.proposalId)))
+        ),
+    );
   // Approved posts ready to schedule (the portal's, for who may schedule): their own rows.
   const toSchedule = useToSchedule().items;
   const pull = usePullRefresh(list.refetch);
@@ -200,8 +199,6 @@ function ActivityPage() {
   const deciding = view !== "done" && !lab;
   const inHistory = view === "history" || view === "done";
   const failed = list.isError && !list.data;
-  // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
-  const asIs = !query.trim();
   return (
     // Pushed from the top bar's button (the owner, 4 December 2026: out of the tab bar), with its way back; the small
     // title and the small search beside it (rule 5), "Limpar tudo" in the bar.
@@ -272,8 +269,8 @@ function ActivityPage() {
       ) : deciding && !asIs ? (
         <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
       ) : deciding ? (
-        // Nothing needs a decision of this kind; posts to schedule still do, so the clear sky waits for those too.
-        ideas.length > 0 ? null : toSchedule.length === 0 || chip !== "all" ? (
+        // Nothing needs a decision of this kind; posts to schedule and team ideas still do.
+        (toSchedule.length === 0 && !showsIdeasSection) || chip !== "all" ? (
           chip === "all" ? (
             <AllClear />
           ) : (
@@ -299,7 +296,7 @@ function ActivityPage() {
         <ToSchedule items={toSchedule} />
       ) : null}
       {/* What the team suggests: ideas to turn into the agents' way of working. */}
-      {deciding && ideas.length > 0 && !list.isLoading ? <TeamIdeas open={ideas} /> : null}
+      {asIs && deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
       {/* The history a tap away, under what waits (the chips keep the mock's four). */}
       {asIs && !inHistory && !lab && !list.isLoading && !failed ? (
         <SeeAllRow label={t("mobile.vidro.places.seeHistory")} onPress={() => setView("history")} />
@@ -376,6 +373,7 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const orgId = useOrgId();
   const dir = useDirectory();
   const when = useWhen();
+  const sheet = useSheet();
   const act = useNotificationAction(orgId);
   const card = waitingCardOf(n);
   // A widget's alert, or an agent asking to publish a dashboard (ADR 0135): its own word, line and "Open".
@@ -404,7 +402,7 @@ function DecisionView({ item: n }: { item: AppNotification }) {
           .join(" · ")
       : join
         ? join.text
-        : card.kind === "limit" || found
+        : card.kind === "limit" || found || n.kind === "change_request"
           ? notice.title
           : (dash?.title ?? card.title);
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
@@ -422,20 +420,35 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const asked = card.kind === "approval" ? (request?.createdAt ?? n.createdAt) : n.updatedAt;
   const place = placeOf(n);
   const decision = decisionKindOf(n.kind);
+  const need = decisionNeedOf(n, request);
+  const needLabel = t(`decisionsPage.need.${need}`);
   const button = found?.act
     ? (t as unknown as (key: string) => string)(found.act)
     : dash
       ? t("mobile.activityNow.open")
-      : decision === "connect"
-        ? t("mobile.vidro.places.connect")
-        : card.kind === "approval"
-          ? // A request decided on its own screen (several on one card, or one only its screen shows): "Ver".
-            t("mobile.vidro.places.see")
-          : t(`mobile.activityNow.${card.action}`);
+      : isConversationOnlyQuestion(n)
+        ? t("decisionsPage.act.sign")
+        : decision === "connect"
+          ? t("mobile.vidro.places.connect")
+          : card.kind === "approval"
+            ? spends(request)
+              ? t("decisionsPage.act.reviewSpend")
+              : onCard > 1
+                ? t("decisionsPage.act.reviewRequests")
+                : t("mobile.vidro.places.see")
+            : t(`mobile.activityNow.${card.action}`);
   const open = () => {
     if (n.readAt === null) act.mutate({ type: "read", item: n, read: true });
     if (href) router.push(href);
     else if (web) openWebPath(web);
+  };
+  const openDetails = () => {
+    if (n.readAt === null) act.mutate({ type: "read", item: n, read: true });
+    if (n.kind === "approval" && n.source.approvalId) {
+      router.push(`/approval/${n.source.approvalId}`);
+      return;
+    }
+    sheet.open(<DecisionDetailSheet item={n} title={title || kind.label} href={href} web={web} openLabel={button} />);
   };
   // A person who asks leads with their face; the people asking to join with theirs; anything else the kind's square.
   const leading =
@@ -451,15 +464,28 @@ function DecisionView({ item: n }: { item: AppNotification }) {
         ))}
       </View>
     ) : undefined;
-  // A request says who asks and what it is about ("Rosa · Café Aurora · amanhã 10h", the mockups' row); the rest who
-  // and where, and when it arrived.
+  // A request says who asks and what it is about, keeping context visible instead of dropping `latest.text`.
   const about =
-    card.kind === "approval" || decision === "connect" ? (n.latest.detail ?? request?.detail ?? null) : null;
-  const sub = (about ? [name, about] : [name, place, when.short(asked)]).filter(Boolean).join(" · ");
+    card.kind === "approval" || decision === "connect"
+      ? (n.latest.detail ?? request?.detail ?? (n.latest.text && n.latest.text !== title ? n.latest.text : null))
+      : n.latest.text && n.latest.text !== title
+        ? n.latest.text
+        : null;
+  const taskTag =
+    request?.issue?.number != null
+      ? `#${request.issue.number}`
+      : n.source.issueNumber != null
+        ? `#${n.source.issueNumber}`
+        : null;
+  const sub = (about ? [name, taskTag, about] : [name, taskTag, place, when.short(asked)]).filter(Boolean).join(" · ");
+  const hasInlineBelow =
+    card.kind === "limit" ||
+    n.kind === "change_request" ||
+    (n.kind === "admin_ask" && n.latest.reason === "channel_agent");
   const action = decidable ? (
     <ApproveHere approval={decidable} />
-  ) : (href || web) && card.kind !== "limit" ? (
-    <Button variant="secondary" size="sm" label={button} onPress={open} />
+  ) : !hasInlineBelow ? (
+    <Button variant="secondary" size="sm" label={button} onPress={href || web ? open : openDetails} />
   ) : null;
   return (
     <DecisionRow
@@ -470,9 +496,10 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       thumb={leading ? null : noticeThumbPath(orgId, n)}
       title={title || kind.label}
       sub={sub}
+      badge={needLabel}
       action={action}
-      {...(href || web ? { onPress: open } : {})}
-      accessibilityLabel={[name, kind.label, title].filter(Boolean).join(", ")}
+      onPress={openDetails}
+      accessibilityLabel={[name, needLabel, title].filter(Boolean).join(", ")}
     >
       {card.kind === "limit" ? (
         <>
@@ -482,6 +509,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
           <UsageLimitActions n={n} />
         </>
       ) : null}
+      {n.kind === "change_request" ? <ChangeRequestCard n={n} /> : null}
+      {n.kind === "admin_ask" && n.latest.reason === "channel_agent" ? <AdminAskAdd n={n} /> : null}
     </DecisionRow>
   );
 }
@@ -641,12 +670,15 @@ const IDEAS_SHOWN = 3;
  * "Ideias do time": what the agents propose to change in how they work (their proposals) that this person decides,
  * each a glass row with Aceitar; the row opens the full list, where the rest and Recusar are.
  */
-function TeamIdeas({ open }: { open: Proposal[] }) {
+function TeamIdeas() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
+  const proposals = useProposals(orgId);
   const decide = useDecideProposals(orgId);
   const toast = useToast();
+  const open = (proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide);
+  if (open.length === 0) return null;
   return (
     <View>
       <SectionHeader
@@ -666,18 +698,32 @@ function TeamIdeas({ open }: { open: Proposal[] }) {
               sub={[agent, proposalWhy(t, p)].filter(Boolean).join(" · ")}
               onPress={() => router.push("/proposals")}
               action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label={t("mobile.vidro.places.accept")}
-                  disabled={decide.isPending}
-                  onPress={() =>
-                    decide.mutate(
-                      { ids: [p.id], decision: "accept" },
-                      { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
-                    )
-                  }
-                />
+                <View style={styles.ideaActs}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={t("mobile.vidro.places.accept")}
+                    disabled={decide.isPending}
+                    onPress={() =>
+                      decide.mutate(
+                        { ids: [p.id], decision: "accept" },
+                        { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
+                      )
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={t("decisionsPage.ideas.refuse")}
+                    disabled={decide.isPending}
+                    onPress={() =>
+                      decide.mutate(
+                        { ids: [p.id], decision: "refuse" },
+                        { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
+                      )
+                    }
+                  />
+                </View>
               }
             />
           );
@@ -1000,6 +1046,7 @@ const styles = StyleSheet.create({
   change: { paddingHorizontal: 16, paddingBottom: 12 },
   wpressed: { opacity: 0.85 },
   faces: { flexDirection: "row" },
+  ideaActs: { flexDirection: "row", alignItems: "center", gap: 6 },
   // The faces of who asks to join, in the row's 52 square.
   square: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
   overlap: { marginLeft: -6 },

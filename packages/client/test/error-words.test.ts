@@ -662,6 +662,9 @@ const PLAIN_LINE = new Set([
   "marketplace.share_kind",
   "marketplace.source_missing",
   "meeting.active_limit",
+  // A recording's own answers to the page that makes it, which says "encerrada" in its bar (doug-0126 addendum).
+  "meeting.audio_invalid",
+  "meeting.capture_over",
   "meeting.daily_limit",
   "meeting.egress_unavailable",
   "meeting.fixed_ip_unavailable",

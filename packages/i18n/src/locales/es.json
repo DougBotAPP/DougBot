@@ -17360,9 +17360,12 @@
       "line": {
         "env": "Definida en la configuración de este servidor (`GITHUB_APP_ID`).",
         "invalid": "Este servidor no puede abrir la app guardada. Quítala y créala de nuevo.",
-        "events": "Para que los agentes escuchen lo que pasa en GitHub, marca estos eventos en la app: {{events}}."
+        "events": "Para que los agentes escuchen lo que pasa en GitHub, marca estos eventos en la app: {{events}}.",
+        "logo": "Los pull requests de los agentes muestran tu foto hasta que la app tenga un logo. Descarga el nuestro y súbelo a GitHub."
       },
       "events": "Marcar los eventos",
+      "logoDownload": "Descargar el logo",
+      "logoUpload": "Subirlo a GitHub",
       "open": "Abrir en GitHub",
       "remove": "Quitar la app",
       "removeTitle": "¿Quitar la app de GitHub de este servidor?",
@@ -25937,7 +25940,19 @@
       "connect": "Conectar",
       "see": "Ver",
       "fold": "Cerrar",
-      "portal": "Enviar al portal"
+      "portal": "Enviar al portal",
+      "reviewSpend": "Revisar gasto",
+      "reviewRequests": "Revisar solicitudes",
+      "reviewChange": "Revisar cambio",
+      "reviewLimit": "Revisar límite",
+      "reviewAction": "Revisar acción",
+      "sign": "Firmar",
+      "requestChanges": "Pedir cambios",
+      "openConversation": "Abrir conversación",
+      "openTask": "Abrir tarea #{{number}}",
+      "openMission": "Abrir misión",
+      "refuse": "Rechazar",
+      "details": "Detalles"
     },
     "changes": {
       "title": "Pedidos de cambios de los clientes",
@@ -25956,7 +25971,40 @@
       "accepted": "Aceptada.",
       "makeRoutine": "Crear rutina",
       "routineMade": "Rutina creada.",
-      "openTip": "Ver la propuesta completa"
+      "openTip": "Ver la propuesta completa",
+      "refuse": "Rechazar",
+      "refused": "Rechazado."
+    },
+    "need": {
+      "approve": "Requiere aprobación",
+      "spend": "Revisar gasto",
+      "portal": "Enviar al portal",
+      "answer": "Requiere respuesta",
+      "sign": "Requiere firma",
+      "connect": "Requiere conexión",
+      "secret": "Ingresar secreto",
+      "browser": "Intervenir en pantalla",
+      "change": "Revisar cambio",
+      "limit": "Revisar límite",
+      "join": "Aprobar acceso",
+      "publish": "Publicar panel",
+      "review": "Requiere revisión"
+    },
+    "requestChanges": {
+      "title": "¿Qué debe ajustar el agente antes de intentarlo de nuevo?",
+      "placeholder": "Describe los cambios deseados…",
+      "submit": "Enviar cambios",
+      "sent": "Cambios solicitados.",
+      "prefix": "Cambios solicitados"
+    },
+    "detail": {
+      "title": "Decisión",
+      "context": "Contexto",
+      "requestedBy": "Solicitado por",
+      "relatedTask": "Tarea relacionada",
+      "conversation": "Conversación relacionada",
+      "actionRequired": "Acción requerida",
+      "noDestination": "Resuelve esta decisión con las acciones anteriores."
     }
   },
   "calibration": {
@@ -26508,6 +26556,29 @@
       "namePlaceholder": "Ej.: Sync de producto",
       "submit": "Entrar en la reunión"
     },
+    "capture": {
+      "action": "Grabar reunión",
+      "text": "DougBot escucha la pestaña de la reunión y tu micrófono. Nadie entra en la sala.",
+      "noticeLabel": "Aviso para el chat de la reunión",
+      "notice": "Estoy grabando y transcribiendo esta reunión con DougBot para hacer el acta. Si prefieres que pare, solo dímelo.",
+      "pick": "En la ventana que se abre, elige la pestaña de la reunión y deja su audio activado.",
+      "submit": "Copiar aviso y grabar",
+      "defaultTitle": "Reunión del {{when}}",
+      "unsupported": "Abre DougBot en Chrome o Edge en un ordenador, en una dirección https.",
+      "noAudio": "La pestaña llegó sin audio. Elige la pestaña de la reunión y activa su audio en la misma ventana.",
+      "noSpeech": "Falta configurar la transcripción en Ajustes › Voz.",
+      "recording": "Grabando",
+      "saving": "Guardando la grabación",
+      "waiting": "El servidor no responde. La grabación sigue en este ordenador.",
+      "paste": "Aviso copiado. Pégalo en el chat de la reunión.",
+      "micOn": "Micrófono activado",
+      "micOff": "Micrófono desactivado",
+      "noMic": "Sin tu micrófono",
+      "stop": "Detener grabación",
+      "done": "Grabación terminada. El acta llegará a la conversación.",
+      "over": "La grabación se terminó. El acta llegará a la conversación.",
+      "origin": "Grabada en el navegador"
+    },
     "card": {
       "leave": "Salir de la reunión",
       "noticeConfirmed": "Aviso confirmado en el chat",
@@ -26537,7 +26608,7 @@
     },
     "failure": {
       "captcha": "La plataforma mostró un CAPTCHA, y el bot nunca los esquiva.",
-      "bot_blocked": "La política de la reunión bloqueó bots externos.",
+      "bot_blocked": "La plataforma rechazó el bot por su cuenta, antes de que alguien en la reunión viera la solicitud. Espera unos minutos y envíalo otra vez.",
       "signin_required": "La reunión pide iniciar sesión para entrar.",
       "lobby_timeout": "Se agotó el tiempo en la sala de espera (10 min).",
       "denied": "El anfitrión rechazó la entrada.",
@@ -28207,6 +28278,27 @@
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
       "stuck": "Me trabé y me detuve antes de terminar."
+    },
+    "consultTree": {
+      "title": "Cadena de delegación",
+      "handoffs_one": "{{count}} delegación",
+      "handoffs_other": "{{count}} delegaciones",
+      "expand": "Mostrar cadena de delegación",
+      "collapse": "Ocultar cadena de delegación",
+      "purpose": "Propósito",
+      "result": "Resultado",
+      "progress": "En curso ({{count}} msg)",
+      "openConversation": "Ver conversación completa",
+      "tokens": "{{count}} tokens",
+      "statusRunning": "Ejecutando",
+      "statusWaiting": "Esperando",
+      "statusDone": "Completado",
+      "statusFailed": "Falló",
+      "statusExpired": "Sin respuesta",
+      "nestedCount_one": "+{{count}} subdelegación",
+      "nestedCount_other": "+{{count}} subdelegaciones",
+      "taskTitle": "Delegaciones entre agentes",
+      "emptyTask": "No hay delegaciones entre agentes en esta tarea."
     }
   },
   "contextMenu": {
