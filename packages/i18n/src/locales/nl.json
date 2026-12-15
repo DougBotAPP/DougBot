@@ -26095,6 +26095,29 @@
       "namePlaceholder": "Bijv. productoverleg",
       "submit": "Vergadering betreden"
     },
+    "capture": {
+      "action": "Vergadering opnemen",
+      "text": "DougBot hoort het tabblad van de vergadering en je microfoon. Niemand komt de ruimte binnen.",
+      "noticeLabel": "Melding voor de chat van de vergadering",
+      "notice": "Ik neem deze vergadering op en transcribeer haar met DougBot voor de notulen. Zeg het gerust als ik moet stoppen.",
+      "pick": "Kies in het venster dat opent het tabblad van de vergadering en laat het geluid aan.",
+      "submit": "Melding kopiëren en opnemen",
+      "defaultTitle": "Vergadering van {{when}}",
+      "unsupported": "Open DougBot in Chrome of Edge op een computer, op een https-adres.",
+      "noAudio": "Het tabblad kwam zonder geluid. Kies het tabblad van de vergadering en zet het geluid aan in hetzelfde venster.",
+      "noSpeech": "Transcriptie is nog niet ingesteld in Instellingen › Stem.",
+      "recording": "Opname loopt",
+      "saving": "Opname wordt bewaard",
+      "waiting": "Geen antwoord van de server. De opname loopt door op deze computer.",
+      "paste": "Melding gekopieerd. Plak haar in de chat van de vergadering.",
+      "micOn": "Microfoon aan",
+      "micOff": "Microfoon uit",
+      "noMic": "Zonder je microfoon",
+      "stop": "Opname stoppen",
+      "done": "Opname beëindigd. De notulen komen in het gesprek.",
+      "over": "De opname is beëindigd. De notulen komen in het gesprek.",
+      "origin": "Opgenomen in de browser"
+    },
     "card": {
       "leave": "Vergadering verlaten",
       "noticeConfirmed": "Melding in de chat bevestigd",
@@ -26124,7 +26147,7 @@
     },
     "failure": {
       "captcha": "Het platform toonde een CAPTCHA, en de bot omzeilt die nooit.",
-      "bot_blocked": "Het beleid van de vergadering blokkeerde externe bots.",
+      "bot_blocked": "Het platform heeft de bot zelf geweigerd, voordat iemand in de vergadering het verzoek zag. Wacht een paar minuten en stuur hem opnieuw.",
       "signin_required": "De vergadering vraagt om in te loggen.",
       "lobby_timeout": "De tijd in de wachtruimte is om (10 min).",
       "denied": "De host heeft de toegang geweigerd.",

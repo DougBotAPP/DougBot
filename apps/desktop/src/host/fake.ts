@@ -55,6 +55,7 @@ import type {
   Host,
   IslandRosterAgent,
   IslandWorkingAgent,
+  NotchInfo,
   RunnerInfo,
   RunnerStateChange,
   WindowName,
@@ -238,6 +239,14 @@ const FAKE_ISLAND_FAILED = {
 
 /** A 14" MacBook Pro's notch. */
 const FAKE_NOTCH = { width: 186, height: 32 };
+/** `?spot=bar|below|left|right`: a Mac without a notch, its island in the menu bar, under it or on a side. */
+const fakeNotch = (): NotchInfo => {
+  const spot = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("spot");
+  if (spot === "bar") return { width: 192, height: 25, mode: "island", inBar: true };
+  if (spot === "below") return { width: 192, height: 32, mode: "island" };
+  if (spot === "left" || spot === "right") return { width: 34, height: 64, mode: "island", edge: spot };
+  return FAKE_NOTCH;
+};
 /** A claim link as the setup prints it, for the `link` scenario. */
 const CLAIM_LINK = `agenteschat://connect?server=${encodeURIComponent(FAKE_SERVER)}&claim=b3duZXItY2xhaW0tYWJjZGVmZ2hpamtsbW5vcHFy`;
 
@@ -668,17 +677,17 @@ export function createFakeHost(
       progressListeners.add(cb);
       return () => progressListeners.delete(cb);
     },
-    setNotch: async (on) => {
-      console.info("[fake] notch:", on ? "on" : "off");
+    setNotch: async (on, spot) => {
+      console.info("[fake] notch:", on ? "on" : "off", spot);
     },
-    notchInfo: async () => FAKE_NOTCH,
-    notchPlace: async () => FAKE_NOTCH,
+    notchInfo: async () => fakeNotch(),
+    notchPlace: async () => fakeNotch(),
     notchHaptic: async () => {},
     notchInteractive: async () => {},
     notchOpenApp: async () => {
       console.info("[fake] notch open app");
     },
-    // `?island=message|approval|question|failed` drops an agent's notification on the fake notch a moment after it opens.
+    // `?island=message|approval|question|failed` drops an agent's notification on the fake notch a moment after it opens (`&after=` ms).
     onIslandMessage: (cb) => {
       const which = new URLSearchParams(location.search).get("island");
       const message =
@@ -692,7 +701,8 @@ export function createFakeHost(
                 ? FAKE_ISLAND_FAILED
                 : null;
       if (!message) return () => {};
-      const timer = setTimeout(() => cb(message), 800);
+      const after = Number(new URLSearchParams(location.search).get("after") ?? 800);
+      const timer = setTimeout(() => cb(message), after);
       return () => clearTimeout(timer);
     },
     // `?island=message&read=1` reads it elsewhere a few seconds later.

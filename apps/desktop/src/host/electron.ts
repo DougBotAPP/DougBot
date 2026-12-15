@@ -123,7 +123,7 @@ export function createElectronHost(): Host {
     cancelUpdate: () => invoke<void>("update_cancel"),
     appUpdateFound: (version, notes) => invoke<boolean>("app_update_found", { version, notes }),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
-    setNotch: (on) => invoke<void>("notch_set", { on }),
+    setNotch: (on, spot) => invoke<void>("notch_set", { on, spot }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
     onNotchScreen: (cb) => subscribe<void>("notch://screen", () => cb()),
     onNotchHoverReset: (cb) => subscribe<void>("notch://hover-reset", () => cb()),

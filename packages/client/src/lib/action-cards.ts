@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import type { MeetingPlatformId } from "../api/client";
 import {
   type Agent,
   type AgentDraft,
@@ -329,7 +330,7 @@ export interface PhoneCallCard {
 
 export interface MeetingCardMeta {
   sessionId: string;
-  platform: "google_meet" | "microsoft_teams";
+  platform: MeetingPlatformId;
   urlLabel: string;
   title: string | null;
   displayName: string;
@@ -345,7 +346,7 @@ export function meetingCardOf(meta: Record<string, unknown> | null | undefined):
   if (!raw || typeof raw.sessionId !== "string" || typeof raw.urlLabel !== "string") return null;
   return {
     sessionId: raw.sessionId,
-    platform: raw.platform === "microsoft_teams" ? "microsoft_teams" : "google_meet",
+    platform: raw.platform === "microsoft_teams" || raw.platform === "computer" ? raw.platform : "google_meet",
     urlLabel: raw.urlLabel,
     title: typeof raw.title === "string" ? raw.title : null,
     displayName: typeof raw.displayName === "string" ? raw.displayName : "DougBot Notes",

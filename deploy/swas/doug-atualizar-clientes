@@ -370,12 +370,38 @@ esperar_saude() {
   done
 }
 
+# O bot de reuniões (docs/adr/doug-0126-meeting-bot.md) deste cliente está numa chamada agora? A imagem dele tem bun e
+# não tem wget nem curl.
+reuniao_em_curso() {
+  local corpo
+  corpo=$(compose_prazo 20 exec -T meeting-bot bun -e "fetch('http://127.0.0.1:8092/health', { signal: AbortSignal.timeout(3000) }).then(async (r) => console.log(await r.text()), () => {})" 2>/dev/null) || return 1
+  [[ $corpo == *'"busy":true'* ]]
+}
+
+# As imagens do bot saem à parte da do servidor: baixa as novas e troca só fora de chamada. Nada aqui derruba nem
+# desfaz a troca do servidor; o que uma chamada adiou fica para a próxima rodada.
+atualizar_reuniao() {
+  local servicos
+  servicos=$(compose_prazo 30 config --services 2>/dev/null | grep -xE 'meeting-bot|meeting-egress') || return 0
+  # shellcheck disable=SC2086 # uma palavra por serviço
+  compose_log "$UP_S" pull --quiet $servicos || { diz "AVISO: não baixei a imagem nova do bot de reuniões"; return 0; }
+  if reuniao_em_curso; then
+    diz "o bot de reuniões está numa chamada: a versão nova dele fica para a próxima rodada"
+    return 0
+  fi
+  # shellcheck disable=SC2086 # uma palavra por serviço
+  compose_log "$UP_S" up -d --no-deps $servicos || diz "AVISO: o bot de reuniões não subiu; o servidor segue na versão nova"
+}
+
 # Sobe o cliente com o .env como está e confere health e imagem. $1 imagem esperada. Em C_MOTIVO, por que falhou.
 subir_e_conferir() {
   local esperada=$1 rodando rc
   C_RECRIADO=1
   C_MOTIVO=
-  compose_log "$UP_S" up -d
+  # A etiqueta do bot é a mesma para todos os clientes: um `up -d` inteiro trocaria o dele no meio de uma chamada.
+  local -a so=()
+  if reuniao_em_curso; then mapfile -t so < <(compose config --services 2>/dev/null | grep -vxE 'meeting-bot|meeting-egress'); fi
+  compose_log "$UP_S" up -d "${so[@]+"${so[@]}"}"
   rc=$?
   if ((rc == 124 || rc == 137)); then
     C_MOTIVO="o docker compose up -d estourou o prazo de ${UP_S}s (DOUG_UP_TIMEOUT_S)"
@@ -869,6 +895,7 @@ _atualizar_um() {
           diz "AVISO: o registro não ganhou a imagem $nova (o clientes.tsv ficou como estava)"
         fi
       fi
+      ((simular)) || atualizar_reuniao
       return $R_JA_ATUAL
     fi
     if ((trocar_mesmo == 0)); then
@@ -999,6 +1026,7 @@ _atualizar_um() {
     marca_limpar "$codigo"
     rotacionar_backups "$codigo" "$slug"
     diz "ATUALIZADO: $nova saudável"
+    atualizar_reuniao
     return $R_ATUALIZOU
   fi
 

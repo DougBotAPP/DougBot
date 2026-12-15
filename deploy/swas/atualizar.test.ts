@@ -56,6 +56,8 @@ function stub(bin: string, name: string, body: string) {
 //   df-livre-kb       the free KB that `df` says
 //   awk-falha         the awk that rewrites the registry fails
 //   tira-do-registro  a codigo that the next `up -d` takes out of the registry (a `remover` in the middle of a round)
+//   com-reuniao, em-reuniao   folders with the meeting bot, and the ones whose bot is in a call; reuniao-sem-imagem: the
+//                     registry doesn't give its image
 //   curl-calls        what curl was asked (a client with no published port never reaches it)
 const docker = `#!/usr/bin/env bash
 state=$STUB_STATE
@@ -92,7 +94,15 @@ case "$*" in
   ls "$DOUG_CLIENTES_DIR/backups/\${here%%-*}" 2>/dev/null | grep -c '[.]dump$' >>"$state/dump-count" || true
   if [[ -e $state/slow-dump ]]; then rm -f "$state/slow-dump"; touch "$state/dump-started"; sleep 1.5; fi
   echo "PGDMP de $here" ;;
-"compose up -d")
+"compose config --services")
+  echo postgres; echo agentes
+  if grep -qx "$here" "$state/com-reuniao" 2>/dev/null; then echo meeting-egress; echo meeting-bot; fi ;;
+"compose exec -T meeting-bot bun -e "*)
+  grep -qx "$here" "$state/com-reuniao" 2>/dev/null || exit 1
+  if grep -qx "$here" "$state/em-reuniao" 2>/dev/null; then echo '{"busy":true}'; else echo '{"busy":false}'; fi ;;
+"compose pull --quiet meeting-egress meeting-bot") if [[ -e $state/reuniao-sem-imagem ]]; then exit 1; fi ;;
+"compose up -d --no-deps meeting-egress meeting-bot") ;;
+"compose up -d"|"compose up -d postgres agentes")
   n=$(( $(cat "$state/up-count-$here" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$state/up-count-$here"
   if [[ -e $state/up-falha-$n ]]; then echo "Error response from daemon: port is already allocated" >&2; exit 1; fi
   if [[ -e $state/slow-up ]]; then rm -f "$state/slow-up"; touch "$state/up-started"; sleep 1.5; fi
@@ -294,6 +304,50 @@ const sobras = (a: Ambiente, c: Cliente) =>
 describe("deploy/swas/doug-atualizar-clientes", () => {
   test("passa no bash -n", () => {
     expect(Bun.spawnSync(["bash", "-n", script]).exitCode).toBe(0);
+  });
+
+  describe("o bot de reuniões", () => {
+    const nome = (c: Cliente) => `${c.codigo}-${c.slug}`;
+    const PULL = "compose pull --quiet meeting-egress meeting-bot";
+    const UP = "compose up -d --no-deps meeting-egress meeting-bot";
+
+    test("baixa a imagem nova antes de subir, depois do servidor, também em quem já está na versão", () => {
+      const a = ambiente([c1]);
+      a.marca("com-reuniao", nome(c1));
+      for (const servidor of [true, false]) {
+        a.marca("calls", "");
+        expect(a.rodar([NEW]).code).toBe(0);
+        const d = deste(a.chamadas(), c1);
+        expect(d.includes("compose up -d")).toBe(servidor);
+        expect(d.indexOf(PULL)).toBeGreaterThan(d.indexOf("compose up -d"));
+        expect(d.indexOf(UP)).toBeGreaterThan(d.indexOf(PULL));
+      }
+    });
+
+    test("numa chamada, o servidor troca e o bot espera a próxima rodada", () => {
+      const a = ambiente([c1]);
+      a.marca("com-reuniao", nome(c1));
+      a.marca("em-reuniao", nome(c1));
+      const r = a.rodar([NEW]);
+      expect(r.code).toBe(0);
+      expect(a.env(c1)).toBe(envDe(c1, NEW));
+      const d = deste(a.chamadas(), c1);
+      expect(d).toContain("compose up -d postgres agentes");
+      expect(d).not.toContain("compose up -d");
+      expect(d).not.toContain(UP);
+      a.marca("em-reuniao", "");
+      expect(a.rodar([NEW]).code).toBe(0);
+      expect(deste(a.chamadas(), c1)).toContain(UP);
+    });
+
+    test("sem a imagem dele, ou num cliente sem o bot, o servidor atualiza do mesmo jeito", () => {
+      const a = ambiente([c1, c2]);
+      a.marca("com-reuniao", nome(c1));
+      a.marca("reuniao-sem-imagem", "");
+      expect(a.rodar([NEW]).code).toBe(0);
+      for (const c of [c1, c2]) expect(a.env(c)).toBe(envDe(c, NEW));
+      expect(a.chamadas().some((l) => l.endsWith(UP))).toBe(false);
+    });
   });
 
   test("atualiza todos: aviso, parada, backup fora de dados/, troca do .env e do registro, log e resumo", () => {
