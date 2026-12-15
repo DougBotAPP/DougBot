@@ -28,14 +28,18 @@ fact says where it was read. The person sees the result and its sources, never a
 
 `packages/engine/scripts/company-index.ts` makes the index from OpenCNPJ's published copy of the register, which
 its authors offer free of charge, commercial use included. One download, read as it comes; a pause the host asks for
-is waited out.
+is waited out. Each part is checked against the size and CRC the file gives, a file that changes halfway stops the
+build, and a release is written whole or not at all.
 
 The index holds companies only: number, name, month opened, size, district and the company's own email domain. No
-partner, email, phone number or sole trader's own name is in it, so publishing it publishes nobody.
+partner, email or phone number is in it. Someone who is their own business is there only under a trade name that isn't
+their name, and a tax number written after a name is taken out. A company whose legal name has a person's name in it
+keeps it: that is the company's name.
 
 It is static files: for each state, a list of contents and a file of blocks of 500 rows, each gzipped by itself
 (`index-format.ts`). A search reads the state's contents once and then one block by HTTP range, so there is no
-database, no server and no import on the installation. `COMPANY_INDEX_URL` names the address; empty turns it off.
+database, no server and no import on the installation. The reader trusts the host with little: sizes are capped, a
+range must be the one asked for, and contents that don't add up read as no index. `COMPANY_INDEX_URL` names the address; empty turns it off.
 
 With no index, the register's public search (minhareceita.org) answers the first page. It is shared by everyone who
 uses it and often refuses, so it is asked once for a place, kept for a day and left alone for two minutes after a
@@ -47,8 +51,13 @@ Activities are matched in code from the words people use ("dentista", "academia"
 ## 4. Who runs it: the register, live
 
 Only for the few companies shown, by number, from copies of the register that answer one at a time (`register.ts`:
-OpenCNPJ, then minhareceita.org, then BrasilAPI). One that fails rests for a minute. Answers are kept in memory for a
-day and never written to the database.
+OpenCNPJ, then minhareceita.org, then BrasilAPI). One that fails, or answers with another company's record, rests for
+a minute; a server asks each for eight at a time at most, and the same number once however many agents want it.
+
+Answers are kept in memory for a day; there is no table of people or companies. What a conversation keeps is what any
+tool leaves in it: the run's transcript, until it goes with the conversation, and the reply the person asked for. The
+run's steps and the cards under the reply name the companies and leave out owners and contacts. A search for a person
+is a web search, and its sources are kept as a web search's are.
 
 What is personal and isn't the company's stays out in code: CPFs, masked ones too, and age bands are never read; a
 sole trader's address, phone and mailbox, which are a home's, are dropped; an accountant's mailbox is dropped.
@@ -56,7 +65,8 @@ sole trader's address, phone and mailbox, which are a home's, are dropped; an ac
 ## 5. How to reach it: its own site
 
 A site is shown only when proven to be the company's (`site.ts`): its CNPJ, its registered phone or address is on the
-page, or it is the domain of its registered mailbox. Contacts are the ones the site publishes. No address is guessed
+page, or it is the domain of its registered mailbox. An address the agent gives is opened only under the rules every
+address it gives is (ADR 0117), so nothing read in the workspace leaves inside one. Contacts are the ones the site publishes. No address is guessed
 from a person's name, no mail server is probed, an address the site hides from robots stays hidden, and the boxes for
 privacy requests and automatic mail are left out. Pages are read through the server's own guard for outside
 addresses, and hidden instructions in them are reported as on any page (ADR 0117).
@@ -84,4 +94,6 @@ addresses, and hidden instructions in them are reported as on any page (ADR 0117
 - Lists by activity are Brazil only. Elsewhere the agent has the company's site and the web.
 - The register knows owners and directors, not employees: a role such as "head of marketing" depends on what the web
   search finds.
+- A page of a list may come short: a company that closed or moved since the index leaves its place empty, so that no
+  page repeats or skips another's.
 - Many small companies publish no contact at all. The answer says so.

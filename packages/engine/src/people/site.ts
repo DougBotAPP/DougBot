@@ -2,8 +2,10 @@ import { decodeEntities, htmlToText } from "@dougbot/adapters";
 import { TtlCache } from "../cache";
 import { type HiddenInstructions, pageHost, screenHtmlPage } from "../hidden-instructions";
 import { assertPublicHttpsUrl, type ResolveHost } from "../net-guard";
+import { cnpjsIn } from "./cnpj";
+import { bodyOf } from "./http";
 import { domainOf, isMailProvider } from "./mail-domains";
-import { type Company, cnpjsIn, phoneText } from "./register";
+import { type Company, phoneText } from "./register";
 import { digits, plain, squeezed } from "./text";
 
 /**
@@ -80,7 +82,7 @@ export function createSiteReader(deps: {
           await res.body?.cancel();
           return null;
         }
-        const html = await capped(res);
+        const html = new TextDecoder().decode(await bodyOf(res, MAX_BYTES, { cut: true, signal: stop }));
         const screened = screenHtmlPage(at.toString(), html);
         return { url: at.toString(), host: at.host, html: screened.html, text: screened.text, hidden: screened.report };
       }
@@ -91,18 +93,6 @@ export function createSiteReader(deps: {
   };
 }
 export type SiteReader = ReturnType<typeof createSiteReader>;
-
-async function capped(res: Response): Promise<string> {
-  if (!res.body) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of res.body) {
-    chunks.push(chunk);
-    size += chunk.byteLength;
-    if (size >= MAX_BYTES) break;
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
-}
 
 /** Boxes that aren't there to be written to about business: privacy officers, robots, other people's. */
 const NOT_FOR_US =
@@ -131,9 +121,18 @@ function peopleOf(html: string): SiteContacts["people"] {
       });
     for (const x of Object.values(o)) if (x && typeof x === "object") take(x, depth + 1);
   };
-  for (const m of html.matchAll(/<script[^>]{0,200}application\/ld\+json[^>]{0,200}>([\s\S]{0,60000}?)<\/script>/gi)) {
+  // Each script's end is looked for once, from where it starts: a page of open tags costs no more than its length.
+  const open = /<script\b([^<>]{0,400})>/gi;
+  const close = /<\/script/gi;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(html);
+    if (!end) break;
+    const body = html.slice(open.lastIndex, end.index);
+    open.lastIndex = close.lastIndex;
+    if (body.length > 60_000 || !/application\/ld\+json/i.test(m[1] as string)) continue;
     try {
-      take(JSON.parse(m[1] as string), 0);
+      take(JSON.parse(body), 0);
     } catch {
       // A page's broken data says nothing.
     }
@@ -209,13 +208,30 @@ export function contactsOf(page: Pick<SitePage, "url" | "html" | "text">): SiteC
   };
 }
 
+/** The page without what is inside its menus, in one pass: one that never closes takes nothing with it. */
+function withoutMenus(html: string): string {
+  let out = "";
+  let from = 0;
+  let start = 0;
+  let depth = 0;
+  for (const m of html.matchAll(/<(\/?)(?:nav|header|footer)\b[^<>]{0,1000}>/gi)) {
+    if (!m[1]) {
+      if (depth++ === 0) start = m.index;
+    } else if (depth > 0 && --depth === 0) {
+      out += `${html.slice(from, start)} `;
+      from = m.index + m[0].length;
+    }
+  }
+  return out + html.slice(from);
+}
+
 /** A page's own words, without its menus. */
 export const bodyText = (html: string): string =>
-  htmlToText(html.replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " "))
+  htmlToText(withoutMenus(html))
     .split("\n")
     .map((l) => l.trim())
     // A line that is only a link or a bullet is a menu wherever it is.
-    .filter((l) => l.length > 2 && !/^[-•*]?\s*\S{0,40}\s*\(https?:[^)]*\)$/.test(l))
+    .filter((l) => l.length > 2 && !(l.length < 400 && /^[-•*]?\s*\S{0,40}\s*\(https?:[^)]*\)$/.test(l)))
     .join("\n");
 
 /** Why this page is the company's, or null: a name alone is never enough, many companies share one. */
@@ -253,10 +269,13 @@ export function candidatesFor(company: Company): string[] {
 }
 
 const KEPT_MS = 12 * 60 * 60_000;
+/** "No site found" may be a site that was slow: asked again sooner. */
+const NONE_MS = 60 * 60_000;
 
 /** Finds a company's site and reads its ways to be reached, with its contact page when the first shows no email. */
 export function createSiteFinder(read: SiteReader) {
-  const kept = new TtlCache<CompanySite | null>(KEPT_MS, 2000);
+  const kept = new TtlCache<CompanySite>(KEPT_MS, 2000);
+  const none = new TtlCache<true>(NONE_MS, 4000);
   return async (
     company: Company,
     orgId: string,
@@ -265,7 +284,8 @@ export function createSiteFinder(read: SiteReader) {
   ): Promise<CompanySite | null> => {
     const key = `${company.cnpj}:${given ?? ""}`;
     const seen = kept.get(key);
-    if (seen !== undefined) return seen;
+    if (seen) return seen;
+    if (none.get(key)) return null;
     for (const host of [...(given ? [given] : []), ...candidatesFor(company)]) {
       const address = /^https?:\/\//i.test(host) ? host : `https://${host}/`;
       const page =
@@ -277,7 +297,8 @@ export function createSiteFinder(read: SiteReader) {
       const contacts = contactsOf(page);
       const hidden = [page.hidden];
       if (contacts.emails.length === 0 && contacts.pages.contact) {
-        const more = await read(contacts.pages.contact, orgId, signal);
+        // The site is found by now: running out of time here leaves this page out, not the site.
+        const more = await read(contacts.pages.contact, orgId, signal).catch(() => null);
         if (more && more.host === page.host) {
           hidden.push(more.hidden);
           const also = contactsOf(more);
@@ -289,11 +310,11 @@ export function createSiteFinder(read: SiteReader) {
       }
       contacts.emails = ownFirst(contacts.emails, page.host);
       const site: CompanySite = { url: `https://${page.host}/`, host: pageHost(page.url), proof, contacts, hidden };
-      kept.set(key, site);
+      if (!signal?.aborted) kept.set(key, site);
       return site;
     }
     signal?.throwIfAborted();
-    kept.set(key, null);
+    none.set(key, true);
     return null;
   };
 }

@@ -1,6 +1,8 @@
 import { TtlCache } from "../cache";
+import { cnpjOf } from "./cnpj";
+import { createShared, createTurns, jsonOf } from "./http";
 import { isAccountantMail, isMailProvider, ownDomain } from "./mail-domains";
-import { digits, nameCase, plain } from "./text";
+import { digits, nameCase, plain, withoutCpf } from "./text";
 
 /**
  * One company in Brazil's open register (Receita Federal's CNPJ data, which the law makes public), asked of the free
@@ -24,6 +26,8 @@ export interface Company {
   status: string;
   opened: string | null;
   activity: string;
+  /** The main activity's code, when the copy gives it. */
+  activityCode: number | null;
   size: string | null;
   kind: string | null;
   capital: number | null;
@@ -44,32 +48,9 @@ type Json = Record<string, unknown>;
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
-const list = (v: unknown): Json[] => (Array.isArray(v) ? v.map(obj) : []);
-
-/** A CNPJ's two last digits check the rest. */
-export function isCnpj(raw: string): boolean {
-  const d = digits(raw);
-  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
-  const check = (n: number) => {
-    let sum = 0;
-    for (let i = 0, w = n - 7; i < n; i++) {
-      sum += Number(d[i]) * w;
-      w = w === 2 ? 9 : w - 1;
-    }
-    const r = sum % 11;
-    return r < 2 ? 0 : 11 - r;
-  };
-  return check(12) === Number(d[12]) && check(13) === Number(d[13]);
-}
-
-export const cnpjText = (d: string): string => d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
-
-/** The CNPJs a text names: written as one, or fourteen digits that check. */
-export function cnpjsIn(text: string): string[] {
-  const found = text.match(/(?<![\d./-])\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/g) ?? [];
-  return [...new Set(found.map(digits).filter(isCnpj))];
-}
+const str = (v: unknown): string =>
+  typeof v === "string" ? v.slice(0, 300).trim() : typeof v === "number" ? String(v) : "";
+const list = (v: unknown): Json[] => (Array.isArray(v) ? v.slice(0, 200).map(obj) : []);
 
 /** A register's phone as "(41) 3333-4444", or null when it isn't one. */
 export function phoneText(raw: string): string | null {
@@ -98,6 +79,7 @@ interface Raw {
   status: string;
   opened: string;
   activity: string;
+  activityCode: string;
   size: string;
   kindCode: string;
   kind: string;
@@ -113,12 +95,12 @@ interface Raw {
 
 function clean(r: Raw): Company {
   const soleTrader = digits(r.kindCode) === "2135";
-  const legal = nameCase(r.legal.replace(/\d{8,}/g, ""));
-  const trade = nameCase(r.trade.replace(/\d{8,}/g, ""));
+  const legal = nameCase(withoutCpf(r.legal));
+  const trade = nameCase(withoutCpf(r.trade));
   const email = soleTrader ? null : companyMailbox(r.email, `${r.trade} ${r.legal}`);
   const owners = r.owners
     .filter((o) => o.name)
-    .map((o) => ({ name: nameCase(o.name), role: o.role, since: /^\d{4}/.exec(o.since)?.[0] ?? null }));
+    .map((o) => ({ name: nameCase(withoutCpf(o.name)), role: o.role, since: /^\d{4}/.exec(o.since)?.[0] ?? null }));
   return {
     cnpj: r.cnpj,
     name: plain(trade).length > 1 ? trade : legal,
@@ -127,6 +109,7 @@ function clean(r: Raw): Company {
     status: r.status,
     opened: /^\d{4}-\d{2}/.exec(r.opened)?.[0] ?? null,
     activity: r.activity,
+    activityCode: Number(digits(r.activityCode)) || null,
     size: r.size || null,
     kind: r.kind || null,
     capital: r.capital,
@@ -160,8 +143,8 @@ const join = (...parts: string[]) => parts.filter(Boolean).join(" ");
 /** OpenCNPJ's record: the fullest one (it keeps the mailbox), free for commercial use. */
 export function parseOpenCnpj(data: unknown): Company | null {
   const r = obj(data);
-  const cnpj = digits(str(r.cnpj));
-  if (cnpj.length !== 14) return null;
+  const cnpj = cnpjOf(str(r.cnpj));
+  if (!cnpj) return null;
   const activity = list(r.cnaes).find((c) => c.is_principal === true);
   return clean({
     cnpj,
@@ -170,6 +153,7 @@ export function parseOpenCnpj(data: unknown): Company | null {
     status: str(r.situacao_cadastral),
     opened: str(r.data_inicio_atividade),
     activity: str(activity?.descricao),
+    activityCode: str(r.cnae_principal) || str(activity?.codigo),
     size: str(r.porte_empresa),
     kindCode: str(r.codigo_natureza_juridica),
     kind: str(r.natureza_juridica),
@@ -193,8 +177,8 @@ export function parseOpenCnpj(data: unknown): Company | null {
 /** Minha Receita's record, which BrasilAPI gives in the same fields. Neither has the mailbox. */
 export function parseMinhaReceita(data: unknown): Company | null {
   const r = obj(data);
-  const cnpj = digits(str(r.cnpj));
-  if (cnpj.length !== 14) return null;
+  const cnpj = cnpjOf(str(r.cnpj));
+  if (!cnpj) return null;
   return clean({
     cnpj,
     legal: str(r.razao_social),
@@ -202,6 +186,7 @@ export function parseMinhaReceita(data: unknown): Company | null {
     status: str(r.descricao_situacao_cadastral),
     opened: str(r.data_inicio_atividade),
     activity: str(r.cnae_fiscal_descricao),
+    activityCode: str(r.cnae_fiscal),
     size: str(r.porte),
     kindCode: str(r.codigo_natureza_juridica),
     kind: str(r.natureza_juridica),
@@ -229,49 +214,62 @@ const COPY_TIMEOUT_MS = 3500;
 /** How long a copy that failed is left alone. */
 const REST_MS = 60_000;
 const KEPT_MS = 24 * 60 * 60_000;
+const RECORD_BYTES = 2 * 1024 * 1024;
+/** Asked at once of each copy by this whole server, however many agents want something. */
+const AT_ONCE = 8;
 
 export const PEOPLE_HEADERS = { "user-agent": "DougBot/1.0 (+https://dougbot.app)", accept: "application/json" };
 
-/** A company by its number, from the first copy that answers; null when none knows it, throws when none answers. */
+/**
+ * A company by its number, from the first copy that answers; null when none knows it, throws when none answers. A
+ * lookup under way serves everyone who asks for that number, and one who gives up never counts as a copy's failure.
+ */
 export function createRegister(deps: { fetch?: Fetch; now?: () => number } = {}) {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const now = deps.now ?? Date.now;
   const kept = new TtlCache<Company | null>(KEPT_MS, 3000);
   const resting = new Map<string, number>();
-  return async (cnpj: string, signal?: AbortSignal): Promise<Company | null> => {
-    const seen = kept.get(cnpj);
-    if (seen !== undefined) return seen;
+  const turns = new Map(COPIES.map((c) => [c.id, createTurns(AT_ONCE)]));
+  const shared = createShared<Company | null>();
+  const rests = (id: string) => (resting.get(id) ?? 0) > now();
+
+  const lookup = async (cnpj: string): Promise<Company | null> => {
     let unknown = false;
     for (const copy of COPIES) {
-      if ((resting.get(copy.id) ?? 0) > now()) continue;
-      signal?.throwIfAborted();
+      if (rests(copy.id)) continue;
       try {
-        const wait = AbortSignal.timeout(COPY_TIMEOUT_MS);
-        const res = await http(copy.url + cnpj, {
-          headers: PEOPLE_HEADERS,
-          signal: signal ? AbortSignal.any([signal, wait]) : wait,
+        const company = await (turns.get(copy.id) as ReturnType<typeof createTurns>)(async () => {
+          // It may have failed while this one waited its turn.
+          if (rests(copy.id)) return undefined;
+          const res = await http(copy.url + cnpj, {
+            headers: PEOPLE_HEADERS,
+            redirect: "error",
+            signal: AbortSignal.timeout(COPY_TIMEOUT_MS),
+          });
+          if (!res.ok) await res.body?.cancel();
+          if (res.status === 404) return null;
+          if (!res.ok) throw new Error(`answered ${res.status}`);
+          const read = copy.parse(await jsonOf(res, RECORD_BYTES));
+          // Another company's record, or none that reads: this copy isn't to be trusted now.
+          if (read?.cnpj !== cnpj) throw new Error("another company");
+          return read;
         });
-        if (res.status === 404) {
-          await res.body?.cancel();
-          unknown = true;
-          continue;
-        }
-        if (!res.ok) {
-          await res.body?.cancel();
-          throw new Error(`answered ${res.status}`);
-        }
-        const company = copy.parse(await res.json());
+        if (company === null) unknown = true;
         if (!company) continue;
         kept.set(cnpj, company);
         return company;
       } catch {
-        signal?.throwIfAborted();
         resting.set(copy.id, now() + REST_MS);
       }
     }
     if (!unknown) throw new Error("the company register didn't answer");
     kept.set(cnpj, null);
     return null;
+  };
+
+  return async (cnpj: string, signal?: AbortSignal): Promise<Company | null> => {
+    const seen = kept.get(cnpj);
+    return seen !== undefined ? seen : shared(cnpj, () => lookup(cnpj), signal);
   };
 }
 export type Register = ReturnType<typeof createRegister>;

@@ -3,15 +3,28 @@
  * Federal's open company register (free, commercial use included). The file is read once, from its start to its end,
  * over one connection, and never written down. Run once a month:
  *
- *   bun packages/engine/scripts/company-index.ts --out <folder> [--workers 4] [--entries 20]
+ *   bun packages/engine/scripts/company-index.ts --out <folder> [--workers 4]
  *
- * `<folder>` is then published as it is under `COMPANY_INDEX_URL`. Only companies go in: see `people/index-format.ts`.
+ * `<folder>` is then published as it is under `COMPANY_INDEX_URL`, `latest.json` last. Every part is checked against
+ * the size and sum the file gives for it, and a release is written whole or not at all; `--entries 20` makes a sample
+ * out of the first parts, in a folder of its own. Only companies go in: see `people/index-format.ts`.
  */
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { gzipSync, inflateRawSync } from "node:zlib";
+import { cnpjOf } from "../src/people/cnpj";
 import {
   BLOCK_ROWS,
+  companyOf,
   GROUP_ROWS_MAX,
   INDEX_FORMAT,
   type IndexCity,
@@ -21,14 +34,23 @@ import {
   rowOf,
 } from "../src/people/index-format";
 import { ownDomain } from "../src/people/mail-domains";
-import { nameCase, plain } from "../src/people/text";
+import { stateOf } from "../src/people/places-br";
+import { nameCase, plain, tradeNameOnly, withoutCpf } from "../src/people/text";
 
 const SOURCE = "https://api.opencnpj.org/info";
+/** Where the file itself may come from: the answer that names it isn't trusted with more than that. */
+const FILE_HOST = "file.opencnpj.org";
+const STATES = 27;
+/** Fewer open companies than this in the whole country is a broken file, not a small month. */
+const COMPANIES_MIN = 15_000_000;
 const HEADERS = { "user-agent": "DougBot/1.0 (+https://dougbot.app)" };
 
 interface Entry {
   name: string;
   size: number;
+  /** Once inflated, and its CRC-32: the part is refused when either differs. */
+  whole: number;
+  crc: number;
   offset: number;
 }
 
@@ -65,16 +87,19 @@ export interface Projected {
  * own) is there only under a trade name that isn't their name; people registered as such never are.
  */
 export function project(r: RegisterRecord): Projected | null {
-  if (r.situacao_cadastral !== "Ativa" || r.lgpd_anonimizado || !r.uf || r.uf === "EX" || !r.municipio) return null;
-  const kind = r.codigo_natureza_juridica ?? "";
+  if (r.situacao_cadastral !== "Ativa" || r.lgpd_anonimizado || !r.uf || !r.municipio) return null;
+  // A state's two letters and nothing else: it names the files.
+  if (stateOf(r.uf) !== r.uf) return null;
+  const cnpj = cnpjOf(r.cnpj ?? "");
+  const kind = (r.codigo_natureza_juridica ?? "").replace(/\D/g, "");
   // 4xx-x: natural persons (rural producers, candidates).
-  if (kind.startsWith("4")) return null;
-  const legal = (r.razao_social ?? "").trim();
-  const trade = (r.nome_fantasia ?? "").replace(/\d{8,}/g, "").trim();
+  if (!cnpj || kind.startsWith("4")) return null;
+  const legal = withoutCpf(r.razao_social ?? "");
   const soleTrader = kind === "2135";
-  if (soleTrader && (!plain(trade) || plain(legal).startsWith(plain(trade)))) return null;
-  const name = plain(trade).length > 1 ? trade : legal;
-  if (!name || !r.cnae_principal) return null;
+  const trade = soleTrader ? tradeNameOnly(r.nome_fantasia ?? "", legal) : withoutCpf(r.nome_fantasia ?? "");
+  const name = plain(trade).length > 1 ? trade : soleTrader ? "" : legal;
+  const cnae = Number(r.cnae_principal);
+  if (!name || !Number.isInteger(cnae) || cnae <= 0) return null;
   const domain = ownDomain((r.email ?? "").toLowerCase().trim());
   const size = r.porte_empresa === "Demais" ? 2 : r.porte_empresa?.includes("EPP") ? 1 : 0;
   const opened = Number((r.data_inicio_atividade ?? "").slice(0, 7).replace("-", "")) || 0;
@@ -88,41 +113,63 @@ export function project(r: RegisterRecord): Projected | null {
   return {
     uf: r.uf,
     city: plain(r.municipio),
-    cnae: Number(r.cnae_principal),
+    cnae,
     score,
-    company: { cnpj: r.cnpj, name: nameCase(name), opened, size, district: nameCase(r.bairro ?? ""), domain },
+    company: {
+      cnpj,
+      name: nameCase(name).slice(0, 120),
+      opened,
+      size,
+      district: nameCase(withoutCpf(r.bairro ?? "")).slice(0, 60),
+      // A person's own domain may be their name.
+      domain: soleTrader ? "" : domain,
+    },
   };
 }
 
-/** One state's files out of its rows, in any order. */
-export function packState(rows: Projected[]): { state: IndexState; bin: Buffer } {
-  rows.sort(
-    (a, b) =>
-      (a.city < b.city ? -1 : a.city > b.city ? 1 : 0) ||
-      a.cnae - b.cnae ||
-      b.score - a.score ||
-      (a.company.cnpj < b.company.cnpj ? -1 : 1),
-  );
-  const kept: IndexRow[] = [];
+/** One state's files, out of its rows a few cities at a time: a whole city comes in one call, the cities in order. */
+export function createPacker() {
   const cities: Record<string, IndexCity> = {};
-  for (let i = 0; i < rows.length; ) {
-    const first = rows[i] as Projected;
-    let j = i;
-    while (j < rows.length && rows[j]?.city === first.city && rows[j]?.cnae === first.cnae) j++;
-    const keep = Math.min(j - i, GROUP_ROWS_MAX);
-    cities[first.city] ??= [kept.length];
-    (cities[first.city] as IndexCity).push([first.cnae, j - i, keep]);
-    for (let k = i; k < i + keep; k++) kept.push(rowOf((rows[k] as Projected).company));
-    i = j;
-  }
   const offsets = [0];
   const blocks: Buffer[] = [];
-  for (let i = 0; i < kept.length; i += BLOCK_ROWS) {
-    const block = gzipSync(JSON.stringify(kept.slice(i, i + BLOCK_ROWS)), { level: 9 });
+  let held: IndexRow[] = [];
+  let count = 0;
+  const flush = () => {
+    if (held.length === 0) return;
+    const block = gzipSync(JSON.stringify(held), { level: 9 });
     blocks.push(block);
     offsets.push((offsets.at(-1) as number) + block.length);
-  }
-  return { state: { offsets, cities }, bin: Buffer.concat(blocks) };
+    held = [];
+  };
+  return {
+    add(rows: Projected[]) {
+      rows.sort(
+        (a, b) =>
+          (a.city < b.city ? -1 : a.city > b.city ? 1 : 0) ||
+          a.cnae - b.cnae ||
+          b.score - a.score ||
+          (a.company.cnpj < b.company.cnpj ? -1 : 1),
+      );
+      for (let i = 0; i < rows.length; ) {
+        const first = rows[i] as Projected;
+        let j = i;
+        while (j < rows.length && rows[j]?.city === first.city && rows[j]?.cnae === first.cnae) j++;
+        const keep = Math.min(j - i, GROUP_ROWS_MAX);
+        cities[first.city] ??= [count];
+        (cities[first.city] as IndexCity).push([first.cnae, j - i, keep]);
+        for (let k = i; k < i + keep; k++) {
+          held.push(rowOf((rows[k] as Projected).company));
+          if (held.length === BLOCK_ROWS) flush();
+        }
+        count += keep;
+        i = j;
+      }
+    },
+    done(): { state: IndexState; bin: Buffer } {
+      flush();
+      return { state: { offsets, cities }, bin: Buffer.concat(blocks) };
+    },
+  };
 }
 
 const RETRY_MS = 15_000;
@@ -143,19 +190,31 @@ const pause = (error: unknown, tries: number) => {
   return Bun.sleep(ms);
 };
 
+/** The file every range is cut from: another one under the same address, halfway, would be read as this one's. */
+let edition: string | null = null;
+class AnotherFile extends Error {}
+function sameFile(res: Response, from: number) {
+  const tag = (res.headers.get("etag") ?? res.headers.get("last-modified"))?.replace(/^W\//, "");
+  if (tag) edition ??= tag;
+  if (tag !== edition) throw new AnotherFile("the file changed while it was read");
+  const given = /^bytes (\d+)-/.exec(res.headers.get("content-range") ?? "")?.[1];
+  if (Number(given ?? -1) !== from) throw new AnotherFile("another part of the file came");
+}
+
 async function range(url: string, from: number, to: number): Promise<Buffer> {
   for (let tries = 0; ; tries++) {
     try {
-      const res = await fetch(url, { headers: { ...HEADERS, range: `bytes=${from}-${to}` } });
+      const res = await fetch(url, { headers: { ...HEADERS, range: `bytes=${from}-${to}` }, redirect: "error" });
       if (res.status !== 206) {
         await res.body?.cancel();
         throw refused(res);
       }
+      sameFile(res, from);
       const body = Buffer.from(await res.arrayBuffer());
       if (body.length !== to - from + 1) throw new Error("cut short");
       return body;
     } catch (error) {
-      if (tries >= 5) throw error;
+      if (tries >= 5 || error instanceof AnotherFile) throw error;
       await pause(error, tries);
     }
   }
@@ -171,20 +230,25 @@ async function entriesOf(url: string, length: number): Promise<Entry[]> {
   const out: Entry[] = [];
   for (let n = 0; n < count; n++) {
     let size = tail.readUInt32LE(p + 20);
-    const whole = tail.readUInt32LE(p + 24);
+    const crc = tail.readUInt32LE(p + 16);
+    let whole = tail.readUInt32LE(p + 24);
     const [nameLen, extraLen, noteLen] = [28, 30, 32].map((o) => tail.readUInt16LE(p + o)) as [number, number, number];
     let offset = tail.readUInt32LE(p + 42);
     const name = tail.toString("utf8", p + 46, p + 46 + nameLen);
     for (let e = p + 46 + nameLen; e < p + 46 + nameLen + extraLen; e += 4 + tail.readUInt16LE(e + 2)) {
       if (tail.readUInt16LE(e) !== 1) continue;
-      let v = e + 4 + (whole === 0xffffffff ? 8 : 0);
+      let v = e + 4;
+      if (whole === 0xffffffff) {
+        whole = Number(tail.readBigUInt64LE(v));
+        v += 8;
+      }
       if (size === 0xffffffff) {
         size = Number(tail.readBigUInt64LE(v));
         v += 8;
       }
       if (offset === 0xffffffff) offset = Number(tail.readBigUInt64LE(v));
     }
-    out.push({ name, size, offset });
+    out.push({ name, size, whole, crc, offset });
     p += 46 + nameLen + extraLen + noteLen;
   }
   return out;
@@ -202,11 +266,15 @@ async function* download(url: string, entries: Entry[], length: number): AsyncGe
   for (let tries = 0; n < entries.length; tries++) {
     if (tries > 20) throw new Error("the download keeps failing");
     try {
-      const res = await fetch(url, { headers: { ...HEADERS, range: `bytes=${at + size}-${length - 1}` } });
+      const res = await fetch(url, {
+        headers: { ...HEADERS, range: `bytes=${at + size}-${length - 1}` },
+        redirect: "error",
+      });
       if (res.status !== 206 || !res.body) {
         await res.body?.cancel();
         throw refused(res);
       }
+      sameFile(res, at + size);
       for await (const chunk of res.body) {
         held.push(Buffer.from(chunk));
         size += chunk.byteLength;
@@ -227,6 +295,7 @@ async function* download(url: string, entries: Entry[], length: number): AsyncGe
         if (n >= entries.length) break;
       }
     } catch (error) {
+      if (error instanceof AnotherFile) throw error;
       await pause(error, tries);
     }
   }
@@ -235,11 +304,15 @@ async function* download(url: string, entries: Entry[], length: number): AsyncGe
 const OPEN = Buffer.from('"situacao_cadastral":"Ativa"');
 const OPEN_SPACED = Buffer.from('"situacao_cadastral": "Ativa"');
 
-/** One entry's companies, a file per state; how many there were. */
-function readEntry(raw: Buffer, size: number, tmp: string, worker: number): number {
+const PART_BYTES = 1024 ** 3;
+
+/** One entry's companies, a file per state and first letter of the city; how many there were. */
+function readEntry(raw: Buffer, entry: Entry, tmp: string, worker: number): number {
   const start = 30 + raw.readUInt16LE(26) + raw.readUInt16LE(28);
-  const data = inflateRawSync(raw.subarray(start, start + size), { maxOutputLength: 4 * 1024 ** 3 });
-  const byState = new Map<string, string[]>();
+  if (entry.whole > PART_BYTES) throw new Error("too large a part");
+  const data = inflateRawSync(raw.subarray(start, start + entry.size), { maxOutputLength: Math.max(1, entry.whole) });
+  if (data.length !== entry.whole || Bun.hash.crc32(data) !== entry.crc) throw new Error("damaged");
+  const byPlace = new Map<string, string[]>();
   let count = 0;
   for (let at = 0; at < data.length; ) {
     let end = data.indexOf(10, at);
@@ -250,14 +323,15 @@ function readEntry(raw: Buffer, size: number, tmp: string, worker: number): numb
     const row = project(JSON.parse(line.toString("utf8")) as RegisterRecord);
     if (!row) continue;
     count++;
-    let rows = byState.get(row.uf);
+    const place = `${row.uf}.${row.city[0] ?? "0"}`;
+    let rows = byPlace.get(place);
     if (!rows) {
       rows = [];
-      byState.set(row.uf, rows);
+      byPlace.set(place, rows);
     }
     rows.push(JSON.stringify([row.city, row.cnae, row.score, rowOf(row.company)]));
   }
-  for (const [uf, rows] of byState) appendFileSync(join(tmp, `${uf}.${worker}`), `${rows.join("\n")}\n`);
+  for (const [place, rows] of byPlace) appendFileSync(join(tmp, `${place}.${worker}`), `${rows.join("\n")}\n`);
   return count;
 }
 
@@ -271,13 +345,21 @@ declare const self: Worker;
 async function main() {
   const out = arg("out");
   if (!out) throw new Error("--out <folder>");
-  const info = (await (await fetch(SOURCE, { headers: HEADERS })).json()) as {
+  const sample = Number(arg("entries") ?? 0);
+  if (sample && existsSync(join(out, "latest.json"))) throw new Error("a sample needs a folder of its own");
+  const info = (await (await fetch(SOURCE, { headers: HEADERS, redirect: "error" })).json()) as {
     datasets: {
       receita: { zip_url: string; zip_size: number; source_snapshot_month: string; storage_release_id: string };
     };
   };
   const source = info.datasets.receita;
-  const entries = (await entriesOf(source.zip_url, source.zip_size)).slice(0, Number(arg("entries") ?? 1e9));
+  const file = new URL(source.zip_url);
+  if (file.protocol !== "https:" || file.host !== FILE_HOST) throw new Error(`the file is at ${file.host} now`);
+  const month = source.source_snapshot_month;
+  const id = source.storage_release_id.slice(0, 8);
+  if (!/^\d{4}-\d{2}$/.test(month) || !/^[\w-]+$/.test(id)) throw new Error("a release that reads as none");
+  const all = await entriesOf(source.zip_url, source.zip_size);
+  const entries = sample ? all.slice(0, sample) : all;
   const tmp = join(out, ".tmp");
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
@@ -316,47 +398,57 @@ async function main() {
     jobs.push(
       new Promise<void>((resolve, reject) => {
         busy.set(w, { resolve, reject });
-        w.postMessage({ bytes, size: entry.size, name: entry.name, tmp, id: workers.indexOf(w) }, [bytes.buffer]);
+        w.postMessage({ bytes, entry, tmp, id: workers.indexOf(w) }, [bytes.buffer]);
       }),
     );
   }
   await Promise.all(jobs);
   for (const w of workers) w.terminate();
-  const release = `${source.source_snapshot_month}-${source.storage_release_id.slice(0, 8)}`;
-  mkdirSync(join(out, release), { recursive: true });
+  if (done !== entries.length) throw new Error(`${done} of ${entries.length} parts were read`);
+  const files = readdirSync(tmp).sort();
+  const states = [...new Set(files.map((f) => f.slice(0, 2)))];
+  if (!sample && (states.length !== STATES || companies < COMPANIES_MIN))
+    throw new Error(`${companies} companies in ${states.length} states: the file is short`);
+  const release = `${sample ? "sample-" : ""}${month}-${id}`;
+  const made = join(tmp, "release");
+  mkdirSync(made);
   const byActivity = new Map<number, number>();
-  for (const uf of [...new Set(readdirSync(tmp).map((f) => f.slice(0, 2)))].sort()) {
-    const rows: Projected[] = [];
-    for (const file of readdirSync(tmp).filter((f) => f.startsWith(uf))) {
-      for (const line of readFileSync(join(tmp, file), "utf8").split("\n")) {
-        if (!line) continue;
-        const [city, cnae, score, r] = JSON.parse(line) as [string, number, number, IndexRow];
-        byActivity.set(cnae, (byActivity.get(cnae) ?? 0) + 1);
-        const [cnpj, name, opened, size, district, domain] = r;
-        rows.push({ uf, city, cnae, score, company: { cnpj, name, opened, size, district, domain } });
+  for (const uf of states) {
+    const packer = createPacker();
+    let count = 0;
+    for (const place of new Set(files.filter((f) => f.startsWith(uf)).map((f) => f.slice(0, 4)))) {
+      const rows: Projected[] = [];
+      for (const part of files.filter((f) => f.startsWith(`${place}.`))) {
+        for (const line of readFileSync(join(tmp, part), "utf8").split("\n")) {
+          if (!line) continue;
+          const [city, cnae, score, r] = JSON.parse(line) as [string, number, number, IndexRow];
+          byActivity.set(cnae, (byActivity.get(cnae) ?? 0) + 1);
+          rows.push({ uf, city, cnae, score, company: companyOf(r) });
+        }
       }
+      count += rows.length;
+      packer.add(rows);
     }
-    const { state, bin } = packState(rows);
-    writeFileSync(join(out, release, `${uf}.bin`), bin);
-    writeFileSync(join(out, release, `${uf}.json.gz`), gzipSync(JSON.stringify(state), { level: 9 }));
-    console.log(`${uf}: ${rows.length} companies, ${Math.round(bin.length / 1e6)} MB`);
+    const { state, bin } = packer.done();
+    writeFileSync(join(made, `${uf}.bin`), bin);
+    writeFileSync(join(made, `${uf}.json.gz`), gzipSync(JSON.stringify(state), { level: 9 }));
+    console.log(`${uf}: ${count} companies, ${Math.round(bin.length / 1e6)} MB`);
   }
+  rmSync(join(out, release), { recursive: true, force: true });
+  renameSync(made, join(out, release));
   writeFileSync(join(out, "activities.json"), JSON.stringify(Object.fromEntries(byActivity)));
-  writeFileSync(
-    join(out, "latest.json"),
-    JSON.stringify({ format: INDEX_FORMAT, release, month: source.source_snapshot_month }),
-  );
+  writeFileSync(join(out, "latest.json"), JSON.stringify({ format: INDEX_FORMAT, release, month }));
   rmSync(tmp, { recursive: true, force: true });
   console.log(`${companies} companies, release ${release}`);
 }
 
 if (!Bun.isMainThread) {
-  self.onmessage = (e: MessageEvent<{ bytes: Uint8Array; size: number; name: string; tmp: string; id: number }>) => {
-    const { bytes, size, name, tmp, id } = e.data;
+  self.onmessage = (e: MessageEvent<{ bytes: Uint8Array; entry: Entry; tmp: string; id: number }>) => {
+    const { bytes, entry, tmp, id } = e.data;
     try {
-      postMessage({ count: readEntry(Buffer.from(bytes.buffer, 0, bytes.byteLength), size, tmp, id) });
+      postMessage({ count: readEntry(Buffer.from(bytes.buffer, 0, bytes.byteLength), entry, tmp, id) });
     } catch (error) {
-      postMessage({ error: `${name}: ${error instanceof Error ? error.message : String(error)}` });
+      postMessage({ error: `${entry.name}: ${error instanceof Error ? error.message : String(error)}` });
     }
   };
 } else if (import.meta.main) await main();

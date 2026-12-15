@@ -1,7 +1,7 @@
 /**
  * The company index's file format (docs/adr/doug-0191-people-search.md §3): which companies are open in a city, by
- * activity, read by ranges from any static host. It holds companies only: no partner, no email, no phone number, no
- * person's name. Who owns a company and how to reach it is asked of the open register for the few that are shown.
+ * activity, read by ranges from any static host. It holds companies only: no partner, no email, no phone number, and
+ * nobody who is their own business under their own name. Who owns a company and how to reach it is asked of the open register for the few that are shown.
  *
  * `latest.json` names the release. Each state has `<release>/<UF>.json.gz`, what each city has and where it starts,
  * and `<release>/<UF>.bin`, the rows: blocks of `BLOCK_ROWS` rows, each gzipped by itself, so a search reads one

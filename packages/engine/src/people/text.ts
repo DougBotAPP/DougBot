@@ -12,6 +12,30 @@ export const squeezed = (text: string): string => plain(text).replace(/ /g, "");
 
 export const digits = (text: string): string => text.replace(/\D/g, "");
 
+/**
+ * A name without a person's tax number, however it is written: whole, with its marks, or masked. The register puts
+ * one after the name of many people who are their own business.
+ */
+export const withoutCpf = (name: string): string =>
+  name
+    .replace(/\d{3}[. ]\d{3}[. ]\d{3}[-/ ]?\d{2}/g, " ")
+    .replace(/[\d.-]*\*{2,}[\d*.-]*/g, " ")
+    .replace(/\d{8,}(?:-\d{2})?/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * The trade name of someone who is their own business, or "" when it is missing or is the person's name: every word
+ * of it theirs, or two of their names in it.
+ */
+export function tradeNameOnly(trade: string, person: string): string {
+  const clean = withoutCpf(trade);
+  const own = new Set(plain(withoutCpf(person)).split(" "));
+  const words = plain(clean).split(" ");
+  if (plain(clean).length < 2 || words.every((w) => own.has(w))) return "";
+  return words.filter((w) => w.length > 2 && own.has(w)).length > 1 ? "" : clean;
+}
+
 const SMALL = new Set(["de", "da", "do", "das", "dos", "e", "em", "com", "para", "por"]);
 /** Kept in capitals in a company's name. */
 const CAPITALS = new Set(["LTDA", "ME", "EPP", "SA", "S/A", "MEI", "CIA", "SS", "SLU", "EIRELI"]);

@@ -89,19 +89,31 @@ export function stateOf(text: string): string | null {
   return UFS.has(uf) ? uf : (STATES[t] ?? null);
 }
 
+/** Letters as written, marks included: "Poá" is a town, "POA" is how people write Porto Alegre. */
+const written = (text: string) => text.normalize("NFC").toLowerCase().trim();
+
 /** The cities a person's words name ("BH", "Curitiba - PR", "Curitiba"): one, several to choose from, or none. */
 export function findCity(text: string, state?: string | null): City[] {
   let uf = state ? stateOf(state) : null;
-  let name = plain(text.replace(/[,/(–-]\s*brasil\)?\s*$/i, ""));
+  let said = text.replace(/[,/(–-]\s*brasil\)?\s*$/i, "");
   // "Curitiba, PR", "Curitiba/Paraná": what follows the last mark may be the state.
   const tail = /^(.*?)\s*[,/(–-]\s*([^,/()–-]+?)\)?\s*$/.exec(text);
   if (tail?.[1] && stateOf(tail[2] ?? "")) {
     uf ??= stateOf(tail[2] ?? "");
-    name = plain(tail[1]);
+    said = tail[1];
   }
-  name = NICKNAMES[name] ?? name;
-  const found = cities().get(name) ?? [];
-  const here = uf ? found.filter((c) => c.uf === uf) : found;
+  const name = plain(said);
+  const among = (key: string | undefined) =>
+    (key ? (cities().get(key) ?? []) : []).filter((c) => uf === null || c.uf === uf);
+  const real = among(name);
+  const nick = among(NICKNAMES[name]);
+  // The town that really has that name, when its state is given or it is written just so; what people call another
+  // city by it wins otherwise, unless both could be meant.
+  if (nick.length > 0 && real.length > 0) {
+    if (real.some((c) => written(c.name) === written(said))) return name.length <= 3 ? real : [...real, ...nick];
+    return nick;
+  }
+  const here = real.length > 0 ? real : nick;
   if (here.length < 2) return here;
   const capital = here.find((c) => CAPITALS.has(c.ibge));
   return capital ? [capital] : here;

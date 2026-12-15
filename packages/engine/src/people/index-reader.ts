@@ -1,6 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import { TtlCache } from "../cache";
+import { bodyOf } from "./http";
 import {
   BLOCK_ROWS,
   companyOf,
@@ -23,6 +24,10 @@ const LATEST_MS = 60 * 60_000;
 /** How long a host with no index, or one that failed, is left alone. */
 const AWAY_MS = 5 * 60_000;
 const TIMEOUT_MS = 6000;
+/** What is read of each file at most, and what it may inflate to: the host is trusted with no more. */
+const LATEST_BYTES = 4096;
+const STATE_BYTES = { packed: 8 * 1024 * 1024, whole: 48 * 1024 * 1024 };
+const BLOCK_BYTES = { packed: 256 * 1024, whole: 1024 * 1024 };
 /** Rows read at most to look a name up in a city with no activity to go by. */
 const NAME_ROWS_MAX = 150_000;
 
@@ -42,6 +47,27 @@ export interface IndexFound {
   month: string;
 }
 
+/** Offsets that go up by a block at most, and cities whose rows are all inside them. */
+function soundState(state: IndexState): boolean {
+  const { offsets, cities } = state ?? {};
+  if (!Array.isArray(offsets) || offsets[0] !== 0 || !cities || typeof cities !== "object") return false;
+  for (let i = 1; i < offsets.length; i++) {
+    const size = (offsets[i] as number) - (offsets[i - 1] as number);
+    if (!Number.isInteger(size) || size <= 0 || size > BLOCK_BYTES.packed) return false;
+  }
+  const most = (offsets.length - 1) * BLOCK_ROWS;
+  const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  return Object.values(cities).every((city) => {
+    if (!Array.isArray(city) || !count(city[0])) return false;
+    let end = city[0];
+    for (const group of city.slice(1) as unknown[]) {
+      if (!Array.isArray(group) || group.length !== 3 || !group.every(count)) return false;
+      end += group[2] as number;
+    }
+    return end <= most;
+  });
+}
+
 export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; now?: () => number }) {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const now = deps.now ?? Date.now;
@@ -52,23 +78,33 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
   const states = new TtlCache<IndexState>(6 * 60 * 60_000, 4);
   const blocks = new TtlCache<IndexRow[]>(60 * 60_000, 200);
 
-  const get = async (path: string, signal: AbortSignal | undefined, range?: string) => {
+  const get = async (path: string, signal: AbortSignal | undefined, max: number, part?: [from: number, to: number]) => {
     const wait = AbortSignal.timeout(TIMEOUT_MS);
     const res = await http(`${base}/${path}`, {
-      headers: { ...PEOPLE_HEADERS, accept: "*/*", "accept-encoding": "identity", ...(range ? { range } : {}) },
+      headers: {
+        ...PEOPLE_HEADERS,
+        accept: "*/*",
+        "accept-encoding": "identity",
+        ...(part ? { range: `bytes=${part[0]}-${part[1]}` } : {}),
+      },
+      redirect: "error",
       signal: signal ? AbortSignal.any([signal, wait]) : wait,
     });
-    if (!res.ok || (range && res.status !== 206)) {
+    // Another part of the file would read as another city's companies.
+    const given = res.headers.get("content-range") ?? "";
+    if (!res.ok || (part && (res.status !== 206 || !given.startsWith(`bytes ${part[0]}-${part[1]}/`)))) {
       await res.body?.cancel();
-      throw new Error(`answered ${res.status}`);
+      throw new Error(`answered ${res.status} ${given}`);
     }
-    return Buffer.from(await res.arrayBuffer());
+    const body = await bodyOf(res, max);
+    if (part && body.length !== part[1] - part[0] + 1) throw new Error("cut short");
+    return body;
   };
 
   const release = async (signal?: AbortSignal): Promise<IndexLatest> => {
     if (latest && now() - latest.at < LATEST_MS) return latest.value;
-    const value = JSON.parse((await get("latest.json", signal)).toString("utf8")) as IndexLatest;
-    if (value.format !== INDEX_FORMAT || !/^[\w.-]+$/.test(value.release)) throw new Error("another format");
+    const value = JSON.parse((await get("latest.json", signal, LATEST_BYTES)).toString("utf8")) as IndexLatest;
+    if (value.format !== INDEX_FORMAT || !/^\w[\w.-]{0,60}$/.test(value.release)) throw new Error("another format");
     latest = { at: now(), value };
     return value;
   };
@@ -77,8 +113,9 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
     const key = `${rel}/${uf}`;
     const held = states.get(key);
     if (held) return held;
-    const raw = await get(`${key}.json.gz`, signal);
-    const state = JSON.parse((await unzip(raw)).toString("utf8")) as IndexState;
+    const raw = await get(`${key}.json.gz`, signal, STATE_BYTES.packed);
+    const state = JSON.parse((await unzip(raw, { maxOutputLength: STATE_BYTES.whole })).toString("utf8")) as IndexState;
+    if (!soundState(state)) throw new Error("contents that don't add up");
     states.set(key, state);
     return state;
   };
@@ -95,11 +132,15 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
     }
     if (held.size <= last - first) {
       const at = state.offsets[first] as number;
-      const bytes = await get(`${rel}/${uf}.bin`, signal, `bytes=${at}-${(state.offsets[last + 1] as number) - 1}`);
+      const end = state.offsets[last + 1] as number;
+      const bytes = await get(`${rel}/${uf}.bin`, signal, end - at, [at, end - 1]);
       for (let b = first; b <= last; b++) {
         const start = (state.offsets[b] as number) - at;
-        const block = await unzip(bytes.subarray(start, (state.offsets[b + 1] as number) - at));
+        const block = await unzip(bytes.subarray(start, (state.offsets[b + 1] as number) - at), {
+          maxOutputLength: BLOCK_BYTES.whole,
+        });
         const read = JSON.parse(block.toString("utf8")) as IndexRow[];
+        if (!Array.isArray(read) || read.length > BLOCK_ROWS) throw new Error("a block that isn't one");
         held.set(b, read);
         if (last - first < 12) blocks.set(key(b), read);
       }
@@ -132,13 +173,10 @@ export function createCompanyIndex(deps: { url?: string | null; fetch?: Fetch; n
         let at = start;
         let total = 0;
         const lists: IndexRow[][] = [];
-        const filtered = Boolean(q.district || q.openedAfter);
         for (const [cnae, count, keep] of groups) {
           if (q.activities.includes(cnae)) {
             total += count;
-            // The best come first: with nothing to filter by, one block's worth is plenty.
-            const take = filtered ? keep : Math.min(keep, BLOCK_ROWS);
-            lists.push(await rows(rel.release, q.uf, state, at, at + take, signal));
+            lists.push(await rows(rel.release, q.uf, state, at, at + keep, signal));
           }
           at += keep;
         }

@@ -4,13 +4,16 @@ import { TtlCache } from "../cache";
 import { cutText } from "../format";
 import { hiddenData } from "../hidden-instructions";
 import { outboundFetch, type ResolveHost } from "../net-guard";
+import { outboundRefusal } from "../outbound";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { ANSWER_HINT, WEB_USAGE_PROVIDER } from "../web-tools";
 import { type Activity, activityCode, findActivities } from "./activities";
+import { cnpjOf, cnpjsIn, cnpjText } from "./cnpj";
+import { createShared, jsonOf } from "./http";
 import type { IndexedCompany } from "./index-format";
 import { createCompanyIndex } from "./index-reader";
 import { type City, findCity, stateOf } from "./places-br";
-import { type Company, cnpjsIn, cnpjText, createRegister, PEOPLE_HEADERS, parseMinhaReceita } from "./register";
+import { type Company, createRegister, PEOPLE_HEADERS, parseMinhaReceita } from "./register";
 import { bodyText, type CompanySite, createSiteFinder, createSiteReader, isDirectBox } from "./site";
 import { plain } from "./text";
 
@@ -66,6 +69,8 @@ const LIVE_SEARCH = "https://minhareceita.org/";
 const LIVE_ROWS = 300;
 const LIVE_KEPT_MS = 24 * 60 * 60_000;
 const LIVE_REST_MS = 2 * 60_000;
+const LIVE_WAIT_MS = 8000;
+const LIVE_BYTES = 8 * 1024 * 1024;
 
 interface Found {
   company: Company;
@@ -73,6 +78,34 @@ interface Found {
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/**
+ * The agent's own words said back to it, with no address in them: what this tool answers counts as seen on the public
+ * web, and an address the agent made is not (docs/adr/0117-injection-hardening.md).
+ */
+const echo = (words: string) =>
+  cutText(words.replace(/\S*(?::\/\/|www\.|[?=&#%])\S*/gi, "…").replace(/[\r\n]+/g, " "), 80);
+
+/** Words that say what a company is, not which one. */
+const COMMON = new Set(
+  "ltda eireli epp mei slu cia companhia empresa empresas grupo comercio comercial servicos servico industria clinica clinicas consultorio hospital instituto centro escola colegio loja lojas restaurante padaria mercado supermercado farmacia academia salao studio estudio espaco casa oficina auto agencia escritorio advocacia advogados contabilidade consultoria assessoria imobiliaria construtora engenharia transportes hotel pousada distribuidora tecnologia sistemas solucoes brasil the and".split(
+    " ",
+  ),
+);
+
+/** Whether a company goes by the name asked: its own word is there, and most of the rest. */
+function goesBy(c: Company, asked: string): boolean {
+  const words = plain(asked)
+    .split(" ")
+    .filter((w) => w.length > 1 && !/^(?:de|da|do|das|dos|em|me|sa)$/.test(w));
+  const own = words.filter((w) => !COMMON.has(w));
+  const names = ` ${plain(`${c.name} ${c.legalName}`)} `;
+  const has = (w: string) => names.includes(` ${w}`);
+  if (own.length === 0) return words.length > 0 && words.every(has);
+  return has(own[0] as string) && own.filter(has).length * 2 >= own.length;
+}
+
+const bare = (host: string) => host.toLowerCase().replace(/^www\./, "");
 
 /** What the register's live search gives, in the index's order: the ones easiest to reach first. */
 function rankLive(companies: Company[], openedAfter: number | null, district: string): IndexedCompany[] {
@@ -162,21 +195,33 @@ function cardOf(id: string, f: Found): AnswerCard {
     title: cutText(c.name, 120),
     url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`,
     site: f.site?.host ?? null,
-    text: c.owners.length
-      ? cutText(
-          c.owners
-            .slice(0, 3)
-            .map((o) => o.name)
-            .join(", "),
-          200,
-        )
-      : null,
+    // Kept with the message: what the company does, never who its people are.
+    text: cutText(c.activity, 200) || null,
     image: null,
     address: placeOf(c),
     phone: f.site?.contacts.whatsapp[0] ?? f.site?.contacts.phones[0] ?? c.phones[0] ?? null,
     website: f.site?.url ?? null,
   };
 }
+
+/** As many whole lines as fit: half an address would be another one. */
+function fitted(block: string, max: number): string {
+  const lines = block.split("\n");
+  while (lines.length > 1 && lines.join("\n").length > max) lines.pop();
+  return lines.join("\n");
+}
+
+/** What the run's steps keep of an answer: which companies, with no person and no way to reach one. */
+const keptOf = (head: string[], found: Found[], ids: string[]) =>
+  [
+    ...head,
+    ...found.map(
+      (f, i) => `[${ids[i]}] ${f.company.name} · ${f.company.city}/${f.company.uf}${f.site ? ` · ${f.site.url}` : ""}`,
+    ),
+    "Owners and contacts went to the agent and aren't kept here.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
 const RULES =
   "Say where a contact comes from when you pass it on. One in the register may be outdated or the accountant's. Never make up an address that isn't here.";
@@ -196,20 +241,30 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
   let liveRests = 0;
 
   /** The register's own search by city and activity, when there is no index. */
-  const searchLive = async (city: City, activities: Activity[], signal: AbortSignal): Promise<Company[] | null> => {
+  const asking = createShared<Company[] | null>();
+  const searchLive = (city: City, activities: Activity[], signal: AbortSignal): Promise<Company[] | null> => {
     const key = `${city.ibge}/${activities.map((a) => a.code).join(",")}`;
     const held = live.get(key);
-    if (held) return held;
+    if (held) return Promise.resolve(held);
+    return asking(key, () => askLive(key, city, activities), signal);
+  };
+  const askLive = async (key: string, city: City, activities: Activity[]): Promise<Company[] | null> => {
     if (liveRests > Date.now()) return null;
     try {
       const query = `uf=${city.uf}&municipio=${city.ibge}&cnae_fiscal=${activities.map((a) => a.code).join(",")}&limit=${LIVE_ROWS}`;
-      const res = await http(`${LIVE_SEARCH}?${query}`, { headers: PEOPLE_HEADERS, signal });
+      const res = await http(`${LIVE_SEARCH}?${query}`, {
+        headers: PEOPLE_HEADERS,
+        redirect: "error",
+        signal: AbortSignal.timeout(LIVE_WAIT_MS),
+      });
       if (!res.ok) {
         await res.body?.cancel();
         throw new Error(`answered ${res.status}`);
       }
-      const data = ((await res.json()) as { data?: unknown[] }).data ?? [];
-      const companies = data.flatMap((d) => parseMinhaReceita(d) ?? []);
+      const { data } = (await jsonOf(res, LIVE_BYTES)) as { data?: unknown };
+      const companies = (Array.isArray(data) ? data : [])
+        .slice(0, LIVE_ROWS)
+        .flatMap((d) => parseMinhaReceita(d) ?? []);
       live.set(key, companies);
       return companies;
     } catch {
@@ -240,20 +295,16 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     extra = {},
   ) => {
     const ids = await nextAnswerIds(ctx.db, ctx, "p", found.length);
-    const lines = found.map((f, i) => companyLines(ids[i] as string, f, full));
-    let body = "";
-    let shown = 0;
-    for (const l of lines) {
-      if (shown > 0 && body.length + l.length > (full ? ONE_CHARS : LIST_CHARS)) break;
-      body += `${l}\n`;
-      shown++;
-    }
+    // Each has its share of the answer, so none is left out: what doesn't fit is the end of the longest ones.
+    const share = Math.floor((full ? ONE_CHARS : LIST_CHARS) / found.length);
+    const lines = found.map((f, i) => fitted(companyLines(ids[i] as string, f, full), share));
     return {
-      content: [...head, body.trimEnd(), ...tail, RULES, ANSWER_HINT].filter(Boolean).join("\n"),
+      content: [...head, ...lines, ...tail, RULES, ANSWER_HINT].filter(Boolean).join("\n"),
+      shownContent: keptOf(head, found, ids),
       data: {
         provider: "people",
-        results: shown,
-        cards: found.slice(0, shown).map((f, i) => cardOf(ids[i] as string, f)),
+        results: found.length,
+        cards: found.map((f, i) => cardOf(ids[i] as string, f)),
         ...hiddenData(found.flatMap((f) => f.site?.hidden ?? [])),
         ...extra,
       },
@@ -268,15 +319,15 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     const activities = findActivities(wanted);
     if (activities.length === 0)
       return refuse(
-        `"${wanted}" matches no activity of Brazil's official list. Say it in Portuguese with a plainer word (the trade or what the company sells), or give its CNAE code.`,
+        `"${echo(wanted)}" matches no activity of Brazil's official list. Say it in Portuguese with a plainer word (the trade or what the company sells), or give its CNAE code.`,
         "activity_unknown",
       );
     const cities = findCity(text(input.city), text(input.state) || null);
     if (cities.length !== 1)
       return refuse(
         cities.length === 0
-          ? `No Brazilian city is called "${text(input.city)}"${text(input.state) ? ` in ${text(input.state)}` : ""}. Check the name; companies by activity are found city by city, in Brazil only.`
-          : `There is a ${text(input.city)} in ${cities.map((c) => c.uf).join(", ")}: give the state.`,
+          ? `No Brazilian city is called "${echo(text(input.city))}"${text(input.state) ? ` in ${echo(text(input.state))}` : ""}. Check the name; companies by activity are found city by city, in Brazil only.`
+          : `There is a ${echo(text(input.city))} in ${cities.map((c) => c.uf).join(", ")}: give the state.`,
         cities.length === 0 ? "city_unknown" : "city_ambiguous",
       );
     const city = cities[0] as City;
@@ -308,12 +359,18 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     }
     const groups = onePerGroup(candidates);
     const start = (page - 1) * limit;
-    // A few more than asked: some closed since, some don't answer.
-    const picked = groups.slice(start, start + limit + 3);
+    // Exactly the page's own: one that closed, moved or doesn't answer leaves its place empty, so no page repeats
+    // another's companies or skips them.
+    const picked = groups.slice(start, start + limit);
     const looked = await Promise.all(picked.map((c) => look(c.cnpj, ctx, signal).catch(() => null)));
+    const stands = (c: Company) =>
+      c.active &&
+      (!indexed ||
+        (c.uf === city.uf &&
+          plain(c.city) === plain(city.name) &&
+          (c.activityCode === null || codes.includes(c.activityCode))));
     const found = looked
-      .filter((f): f is Found => f?.company.active === true)
-      .slice(0, limit)
+      .filter((f): f is Found => f !== null && stands(f.company))
       .map((f, i) => ({
         f,
         i,
@@ -321,25 +378,33 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
       }))
       .sort((a, b) => b.reach - a.reach || a.i - b.i)
       .map((x) => x.f);
+    const silent = looked.filter((f) => f === null).length;
+    const gone = looked.length - silent - found.length;
     const named = activities.map((a) => `${a.name} (${activityCode(a.code)})`).join("; ");
-    const where = `${district ? `${district}, ` : ""}${city.name}/${city.uf}`;
+    const where = `${district ? `${echo(district)}, ` : ""}${city.name}/${city.uf}`;
     if (found.length === 0)
       return refuse(
-        groups.length > 0
-          ? page > 1
-            ? `No more companies past page ${page - 1}.`
-            : "The company register isn't answering now. Try again in a few minutes."
-          : `No open company in ${where} under ${named}${openedAfter ? ` opened since ${openedAfter}` : ""}. Try another word for the activity, a nearby city or fewer filters.`,
+        picked.length > 0
+          ? silent > 0
+            ? "The company register isn't answering now. Try again in a few minutes."
+            : `Every company of this page closed or moved since the register's last copy: ask for page ${page + 1}.`
+          : page > 1 && groups.length > 0
+            ? `No more companies: page ${Math.ceil(groups.length / limit)} is the last one.`
+            : `No open company in ${where} under ${named}${openedAfter ? ` opened since ${openedAfter}` : ""}. Try another word for the activity, a nearby city or fewer filters.`,
         "none_found",
       );
-    const left = groups.length - start - found.length;
+    const left = groups.length - start - picked.length;
     return answer(
       ctx,
       found,
       [
         `Companies in ${where}, registered under: ${named}.${total !== null ? ` ${total.toLocaleString("en-US")} open in the city${month ? ` (register of ${month})` : ""}.` : ""} ${found.length} here, the easiest to reach first.`,
       ],
-      [left > 0 ? `More: ask for page ${page + 1}.` : ""],
+      [
+        gone > 0 ? `${gone} more on this page closed or moved since.` : "",
+        silent > 0 ? `${silent} more didn't answer in time.` : "",
+        left > 0 ? `More: ask for page ${page + 1}.` : "",
+      ],
       false,
       { total, activities: codes, city: `${city.name}/${city.uf}` },
     );
@@ -366,13 +431,20 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     const asked = text(input.company);
     const isSite = /^(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:[/?#].*)?$/i.test(asked) && !/\s/.test(asked);
     const given = isSite ? (/^https?:/i.test(asked) ? asked : `https://${asked}`) : null;
-    let numbers = cnpjsIn(asked);
+    // An address is the agent's own words until it is shown to be public ones (docs/adr/0117-injection-hardening.md).
+    const refused = given ? await outboundRefusal(ctx, given) : null;
+    if (refused) return refused;
+    const number = given ? null : cnpjOf(asked);
+    let numbers = number ? [number] : given ? [] : cnpjsIn(asked);
+    const byNumber = numbers.length > 0;
     let siteText = "";
+    let at = given ? bare(new URL(given).hostname) : "";
     if (numbers.length === 0 && given) {
       const page = await read(given, ctx.orgId, signal);
       if (page) {
         numbers = cnpjsIn(page.text);
         siteText = page.text;
+        at = bare(page.host);
       }
     }
     if (numbers.length === 0) {
@@ -382,17 +454,16 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     const looked = (
       await Promise.all(numbers.slice(0, 5).map((n) => look(n, ctx, signal, given).catch(() => null)))
     ).filter((f): f is Found => f !== null);
-    // A name may be several companies': the ones whose name has it, or all of them when none does and one was asked.
-    const words = plain(asked)
-      .split(" ")
-      .filter((w) => w.length > 2);
-    const named = looked.filter((f) =>
-      words.some((w) => plain(`${f.company.name} ${f.company.legalName}`).includes(w)),
-    );
-    const found = (given || cnpjsIn(asked).length ? looked : named).slice(0, 3);
+    // A site is a company's only once something on it, or its registered mailbox, says so; a name is only those
+    // companies' that go by it.
+    const found = looked
+      .filter((f) =>
+        byNumber ? true : given ? bare(f.site?.host ?? "") === at || f.company.domain === at : goesBy(f.company, asked),
+      )
+      .slice(0, 3);
     if (found.length === 0) {
       return refuse(
-        `${asked} wasn't found in Brazil's company register${siteText ? " (its site shows no CNPJ)" : ""}. Give its CNPJ, its site, or its city and activity; a company outside Brazil isn't in it: use web_search and web_fetch on its own site.`,
+        `"${echo(asked)}" wasn't found in Brazil's company register${siteText ? " (its site shows no CNPJ)" : ""}. Give its CNPJ, its site, or its city and activity; a company outside Brazil isn't in it: use web_search and web_fetch on its own site.`,
         "company_unknown",
       );
     }
@@ -416,7 +487,7 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
       const web = await deps.webSearch?.({ ...ctx, signal }, `"${first.company.name}" ${role}`, 5).catch(() => null);
       if (web) {
         cards = web.cards;
-        extra.push(`On the web for "${role}" there:\n${cutText(web.text, 2000)}`);
+        extra.push(`On the web for "${echo(role)}" there:\n${cutText(web.text, 2000)}`);
       }
     }
     const out = await answer(
@@ -431,7 +502,7 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
   };
 
   /** A person, or who holds a role, on the open web: no register lists them. */
-  const people = async (input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> => {
+  const people = async (input: Record<string, unknown>, ctx: ToolContext, signal: AbortSignal): Promise<ToolOutput> => {
     const person = text(input.person);
     const role = text(input.role);
     const where = [
@@ -445,10 +516,12 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
       ? [`"${person}" ${role} ${where}`.trim()]
       : [`site:linkedin.com/in "${role}" ${where}`.trim(), `${role} ${where}`.trim()];
     for (const query of queries) {
-      const web = await deps.webSearch?.(ctx, query, 10).catch(() => null);
+      signal.throwIfAborted();
+      const web = await deps.webSearch?.({ ...ctx, signal }, query, 10).catch(() => null);
       if (!web) continue;
       return {
-        content: `${person ? `Pages about ${person}` : `People as "${role}"`}, as a web search shows them now:\n${cutText(web.text, 6000)}\nThe same name may be several people: match the company, the city or the role before you say it is one. A title may be old. For someone's company, its owners and its published contacts, call ${PEOPLE_SEARCH_TOOL} again with \`company\`.`,
+        content: `${person ? `Pages about ${echo(person)}` : `People as "${echo(role)}"`}, as a web search shows them now:\n${cutText(web.text, 6000)}\nThe same name may be several people: match the company, the city or the role before you say it is one. A title may be old. For someone's company, its owners and its published contacts, call ${PEOPLE_SEARCH_TOOL} again with \`company\`.`,
+        shownContent: `${web.cards.length} results of a web search. What they say of people isn't kept here.`,
         data: { provider: "people", results: web.cards.length, cards: web.cards },
       };
     }
@@ -496,7 +569,7 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
       const run = async () => {
         if (company) return one(input, ctx, signal);
         if (byPlace && !text(input.person) && !text(input.role)) return list(input, ctx, signal);
-        if (text(input.person) || text(input.role)) return people(input, ctx);
+        if (text(input.person) || text(input.role)) return people(input, ctx, signal);
         return refuse(
           text(input.activity)
             ? "Give the `city` too: companies are found city by city."
