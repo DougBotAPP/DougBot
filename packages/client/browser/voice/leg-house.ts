@@ -57,13 +57,12 @@ export async function echoSafe(stream: MediaStream): Promise<{ stream: MediaStre
   try {
     a.onicecandidate = (e) => e.candidate && void b.addIceCandidate(e.candidate).catch(() => {});
     b.onicecandidate = (e) => e.candidate && void a.addIceCandidate(e.candidate).catch(() => {});
-    const received = new Promise<MediaStream>((done, fail) => {
-      const timer = setTimeout(() => fail(new Error("loopback")), 3000);
-      b.ontrack = (e) => {
-        clearTimeout(timer);
-        done(e.streams[0] ?? new MediaStream([e.track]));
-      };
-    });
+    let received: MediaStream | undefined;
+    let check = () => {};
+    b.ontrack = (e) => {
+      received = e.streams[0] ?? new MediaStream([e.track]);
+      check();
+    };
     for (const t of stream.getAudioTracks()) a.addTrack(t, stream);
     const offer = await a.createOffer();
     await a.setLocalDescription(offer);
@@ -71,7 +70,24 @@ export async function echoSafe(stream: MediaStream): Promise<{ stream: MediaStre
     const answer = await b.createAnswer();
     await b.setLocalDescription(answer);
     await a.setRemoteDescription(answer);
-    return { stream: await received, close };
+    // ontrack fires on SDP negotiation even if local mDNS never resolves the ICE candidates.
+    // Keep capturing the mic while we wait briefly for a usable playback path.
+    const connected = await new Promise<MediaStream>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("loopback")), 350);
+      check = () => {
+        if (b.connectionState === "connected" && received) {
+          clearTimeout(timer);
+          resolve(received);
+        } else if (b.connectionState === "failed" || b.connectionState === "closed") {
+          clearTimeout(timer);
+          reject(new Error("loopback"));
+        }
+      };
+      b.onconnectionstatechange = check;
+      check();
+    });
+    b.onconnectionstatechange = b.ontrack = null;
+    return { stream: connected, close };
   } catch {
     close();
     return { stream, close: () => {} };
