@@ -63,7 +63,7 @@ function textsOf(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-function holdsSecret(key: string, value: unknown): boolean {
+export function appValueHoldsSecret(key: string, value: unknown): boolean {
   if (SECRET_NAME.test(key) && textsOf(value).some((t) => t.trim() !== "")) return true;
   if (carriesCredential(value)) return true;
   return textsOf(value).some((t) => redactCommon(t) !== t || redactCredentials(t) !== t);
@@ -177,7 +177,7 @@ function hasRequiredOAuthScope(connection: ConnectorConnection, required?: reado
   return required.some((s) => granted.has(s));
 }
 
-async function classifyToolForRpc(
+export async function classifyToolForRpc(
   db: Database,
   connection: ConnectorConnection,
   toolName: string,
@@ -298,7 +298,7 @@ export async function runLocalAppRpc(
     return err("invalid_request", "RPC arguments exceed size limit");
   }
 
-  switch (req.method) {
+  switch (req.method.replace(/^doug\//, "dougbot/")) {
     case "dougbot/state/get": {
       const key = typeof params.key === "string" ? params.key : "";
       if (!STATE_KEY.test(key)) return err("invalid_request", "Invalid state key");
@@ -326,10 +326,11 @@ export async function runLocalAppRpc(
       return { ok: true, result: { keys: rows.map((r) => r.key).sort() } };
     }
 
+    case "dougbot/state/delete":
     case "dougbot/state/set": {
       const key = typeof params.key === "string" ? params.key : "";
       if (!STATE_KEY.test(key)) return err("invalid_request", "Invalid state key");
-      const value = params.value;
+      const value = req.method.endsWith("/delete") ? null : params.value;
       if (value === undefined || value === null) {
         await deps.db
           .delete(localAppStates)
@@ -343,7 +344,7 @@ export async function runLocalAppRpc(
           );
         return { ok: true, result: { key, removed: true } };
       }
-      if (holdsSecret(key, value)) {
+      if (appValueHoldsSecret(key, value)) {
         return err("secret_refused", "Mini-app state cannot store passwords, API keys, or tokens");
       }
       const existing = await deps.db

@@ -1,7 +1,12 @@
+import { isDeepStrictEqual } from "node:util";
 import type { PubSub } from "@dougbot/adapters";
-import { and, desc, eq, inArray, schema } from "@dougbot/db";
+import { and, desc, type Executor, eq, schema, sql } from "@dougbot/db";
 import type { ArtifactContent, ArtifactDeps } from "../artifacts";
+import { ValidationError } from "../errors";
 import { publishListChanged } from "../events";
+import { syncAppCollections } from "./records";
+import { appHtmlHash, validateAppManifest, versionManifest } from "./scan";
+import type { AppManifestV1, AppScanReport } from "./types";
 import { LOCAL_APP_HTML_MAX_BYTES, LOCAL_APP_VERSIONS, validateUses } from "./types";
 
 const { localApps, localAppVersions } = schema;
@@ -57,10 +62,85 @@ export function extractArtifactPage(content: ArtifactContent): { html: string; u
   return null;
 }
 
-/**
- * Automatically snapshots a new Mini-App version when an agent or user updates the linked artifact/Live Block.
- * Retains up to `LOCAL_APP_VERSIONS` recent versions plus any `pinnedRev`.
- */
+export interface AppSyncOptions {
+  manifest?: AppManifestV1;
+  securityReport?: AppScanReport;
+  security_report?: AppScanReport;
+}
+
+/** Called under the app lock. Keep the current release even after a rollback past the retention window. */
+export async function pruneRevisions(tx: Executor, orgId: string, appId: string) {
+  await tx.execute(sql`delete from local_app_releases r where r.org_id=${orgId} and r.app_id=${appId}
+ and r.n not in (select n from local_app_releases where org_id=${orgId} and app_id=${appId} order by n desc limit 10)
+ and not exists(select 1 from local_app_sites s where s.org_id=r.org_id and s.app_id=r.app_id and s.current_release_id=r.id)
+ and r.rev not in (select rev from local_app_versions where org_id=${orgId} and app_id=${appId} order by rev desc limit ${LOCAL_APP_VERSIONS})`);
+  await tx.execute(sql`delete from local_app_versions v where v.org_id=${orgId} and v.app_id=${appId}
+ and v.rev not in (select rev from local_app_versions where org_id=${orgId} and app_id=${appId} order by rev desc limit ${LOCAL_APP_VERSIONS})
+ and not exists(select 1 from local_apps a where a.org_id=v.org_id and a.id=v.app_id and a.pinned_rev=v.rev)
+ and not exists(select 1 from local_app_releases r where r.org_id=v.org_id and r.app_id=v.app_id and r.rev=v.rev)`);
+}
+
+export async function syncLocalAppInTransaction(
+  tx: Executor,
+  orgId: string,
+  artifactId: string,
+  sourceVersion: number,
+  content: ArtifactContent,
+  options: AppSyncOptions = {},
+) {
+  if (content.kind !== "html" && content.kind !== "block") return false;
+  const [app] = await tx
+    .select()
+    .from(localApps)
+    .where(and(eq(localApps.orgId, orgId), eq(localApps.artifactId, artifactId)))
+    .for("update");
+  if (!app) return false;
+  const extracted = extractArtifactPage(content);
+  if (!extracted) throw new ValidationError("A registered app requires HTML", "local_app.not_html");
+  if (utf8Bytes(extracted.html) > LOCAL_APP_HTML_MAX_BYTES)
+    throw new ValidationError("Page HTML is too large for a mini-app", "local_app.too_large");
+  const [latest] = await tx
+    .select()
+    .from(localAppVersions)
+    .where(and(eq(localAppVersions.orgId, orgId), eq(localAppVersions.appId, app.id)))
+    .orderBy(desc(localAppVersions.rev))
+    .limit(1);
+  if (latest?.sourceVersion && sourceVersion < latest.sourceVersion) return false;
+  const prior = versionManifest(latest?.manifest, latest?.uses ?? []);
+  const manifest = validateAppManifest({
+    ...(options.manifest ?? prior),
+    uses: options.manifest?.uses ?? extracted.uses,
+  });
+  const htmlSha256 = appHtmlHash(extracted.html);
+  const securityReport = options.securityReport ?? options.security_report ?? null;
+  if (securityReport && securityReport.htmlSha256 !== htmlSha256) throw new ValidationError("Scan does not match HTML");
+  if (
+    latest &&
+    latest.html === extracted.html &&
+    isDeepStrictEqual(prior, manifest) &&
+    (!securityReport || isDeepStrictEqual(latest.securityReport, securityReport))
+  )
+    return false;
+  await syncAppCollections(tx, orgId, app.id, "draft", manifest);
+  await tx.insert(localAppVersions).values({
+    orgId,
+    appId: app.id,
+    rev: (latest?.rev ?? 0) + 1,
+    html: extracted.html,
+    htmlSha256,
+    sourceVersion,
+    uses: manifest.uses ?? [],
+    manifest,
+    securityReport,
+  });
+  await tx
+    .update(localApps)
+    .set({ updatedAt: new Date(), manifest })
+    .where(and(eq(localApps.orgId, orgId), eq(localApps.id, app.id)));
+  await pruneRevisions(tx, orgId, app.id);
+  return true;
+}
+
 export async function syncLocalAppFromArtifact(
   db: ArtifactDeps["db"],
   pubsub: PubSub | undefined,
@@ -68,71 +148,11 @@ export async function syncLocalAppFromArtifact(
   artifactId: string,
   sourceVersion: number,
   content: ArtifactContent,
+  options: AppSyncOptions = {},
 ): Promise<boolean> {
-  const extracted = extractArtifactPage(content);
-  if (!extracted || utf8Bytes(extracted.html) > LOCAL_APP_HTML_MAX_BYTES) return false;
-
-  const [app] = await db
-    .select()
-    .from(localApps)
-    .where(and(eq(localApps.orgId, orgId), eq(localApps.artifactId, artifactId)));
-  if (!app) return false;
-
-  const updated = await db.transaction(async (tx) => {
-    const versions = await tx
-      .select()
-      .from(localAppVersions)
-      .where(and(eq(localAppVersions.orgId, orgId), eq(localAppVersions.appId, app.id)))
-      .orderBy(desc(localAppVersions.rev));
-    const latest = versions[0];
-    if (
-      latest &&
-      latest.html === extracted.html &&
-      JSON.stringify(latest.uses ?? []) === JSON.stringify(extracted.uses)
-    ) {
-      return false;
-    }
-
-    const nextRev = (latest?.rev ?? 0) + 1;
-    const now = new Date();
-    await tx.insert(localAppVersions).values({
-      orgId,
-      appId: app.id,
-      rev: nextRev,
-      html: extracted.html,
-      sourceVersion,
-      uses: extracted.uses,
-      createdAt: now,
-    });
-    await tx
-      .update(localApps)
-      .set({
-        updatedAt: now,
-        manifest: { ...(app.manifest ?? {}), uses: extracted.uses },
-      })
-      .where(and(eq(localApps.orgId, orgId), eq(localApps.id, app.id)));
-
-    const kept = new Set<number>([nextRev]);
-    if (app.pinnedRev !== null) kept.add(app.pinnedRev);
-    for (const v of versions) {
-      if (kept.size >= LOCAL_APP_VERSIONS) break;
-      kept.add(v.rev);
-    }
-    const drop = versions.filter((v) => !kept.has(v.rev)).map((v) => v.rev);
-    if (drop.length > 0) {
-      await tx
-        .delete(localAppVersions)
-        .where(
-          and(
-            eq(localAppVersions.orgId, orgId),
-            eq(localAppVersions.appId, app.id),
-            inArray(localAppVersions.rev, drop),
-          ),
-        );
-    }
-    return true;
-  });
-
-  if (updated) await publishListChanged(pubsub, orgId, "local_apps");
-  return updated;
+  const changed = await db.transaction((tx) =>
+    syncLocalAppInTransaction(tx, orgId, artifactId, sourceVersion, content, options),
+  );
+  if (changed) await publishListChanged(pubsub, orgId, "local_apps");
+  return changed;
 }
