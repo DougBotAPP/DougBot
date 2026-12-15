@@ -89,7 +89,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".pu-table-card": "content",
   ".ru-scroll": "content",
   ".spec-block__table": "content",
-  ".la-insp-table-wrap": "content",
   ".sb-cr__strip": "content",
   ".machine-command__code": "content",
   ".md__table-scroll": "content",
@@ -125,6 +124,8 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".vr-tl-scroll": "content",
   // The picture viewer's thumbnails, swiped or stepped through with its arrows.
   ".lightbox__strip": "strip",
+  // The apps inspector's data table scrolls sideways.
+  ".la-insp-table-wrap": "content",
 };
 
 describe("our scrollbars, never the browser's", () => {

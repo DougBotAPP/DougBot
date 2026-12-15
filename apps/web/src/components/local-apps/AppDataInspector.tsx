@@ -492,18 +492,18 @@ function DiagnosticsTab({ orgId, app }: { orgId: string; app: LocalApp }) {
   const putBinding = usePutLocalAppBinding(orgId, app.id);
   const [sendingErrId, setSendingErrId] = useState<string | null>(null);
 
-  const handleFixWithAgent = async (diagnostic: AppErrorView) => {
+  const handleFixWithAgent = async (entry: AppErrorView) => {
     const prompt = t("localApps.inspector.fixPromptTemplate", {
       appId: app.id,
       name: app.name,
-      message: diagnostic.message,
+      message: entry.message,
     });
     if (!app.channelId) {
       await navigator.clipboard?.writeText(prompt).catch(() => {});
       toast.show(t("localApps.inspector.fixPromptSent"), "success");
       return;
     }
-    setSendingErrId(diagnostic.id);
+    setSendingErrId(entry.id);
     try {
       await api.chat.post(orgId, app.channelId, {
         body: prompt,
@@ -540,13 +540,13 @@ function DiagnosticsTab({ orgId, app }: { orgId: string; app: LocalApp }) {
           <p className="la-insp-empty">{t("localApps.inspector.noErrors")}</p>
         ) : (
           <ul className="la-insp-list">
-            {errList.map((diagnostic) => (
-              <li key={diagnostic.id} className="la-insp-card">
+            {errList.map((entry) => (
+              <li key={entry.id} className="la-insp-card">
                 <div className="la-insp-row">
                   <span className="la-insp-text">
-                    <strong>{diagnostic.message}</strong>
+                    <strong>{entry.message}</strong>
                     <span className="la-insp-sub">
-                      v{diagnostic.rev} · {t("localApps.inspector.occurrences", { count: diagnostic.occurrences })}
+                      v{entry.rev} · {t("localApps.inspector.occurrences", { count: entry.occurrences })}
                     </span>
                   </span>
                 </div>
@@ -556,9 +556,9 @@ function DiagnosticsTab({ orgId, app }: { orgId: string; app: LocalApp }) {
                     size="sm"
                     variant="default"
                     icon="sparkle"
-                    loading={sendingErrId === diagnostic.id}
-                    disabled={sendingErrId === diagnostic.id}
-                    onClick={() => void handleFixWithAgent(diagnostic)}
+                    loading={sendingErrId === entry.id}
+                    disabled={sendingErrId === entry.id}
+                    onClick={() => void handleFixWithAgent(entry)}
                   >
                     {t("localApps.inspector.fixWithAgent")}
                   </Button>
