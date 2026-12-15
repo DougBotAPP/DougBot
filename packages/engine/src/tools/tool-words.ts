@@ -1,0 +1,264 @@
+/**
+ * The words a tool search reads, the same for a CLI session's `tool_search` (cli-session/tool-catalog.ts) and for
+ * `find_tools` (directory.ts): a server writes its tools' names its own way and mostly in English, and people ask in
+ * their language.
+ */
+
+/** Words that say nothing of which tool is meant: a description's "the" or "to" is in every tool's. */
+const FILLER = new Set(
+  "a an and are as at by do for from in into is it me my of on or our that the their this to tool tools us use using via we with you your o os as um uma uns umas de da do das dos e em no na nos nas para pra por com que se seu sua meu minha ao aos ferramenta ferramentas".split(
+    " ",
+  ),
+);
+
+/** A singular-ish stem, so "messages" finds "message", "contatos" finds "contato" and "mensagens" finds "mensagem". */
+const stem = (w: string) => {
+  if (w.length <= 3) return w;
+  if (w.endsWith("agens")) return `${w.slice(0, -2)}m`;
+  if (w.endsWith("oes")) return `${w.slice(0, -3)}ao`;
+  if (w.endsWith("ais")) return `${w.slice(0, -2)}l`;
+  return w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
+};
+
+const plain = (text: string) =>
+  text
+    .replace(/\be-mail/gi, "email")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^\p{L}\p{N}]+/u);
+const kept = (parts: string[]) =>
+  parts
+    .map((w) => w.toLowerCase())
+    .filter((w) => w.length > 1 && !FILLER.has(w))
+    .map(stem);
+
+/** The words of an app's name, as people write it: "GitHub" is one. */
+export const labelWords = (text: string) => kept(plain(text));
+
+/** The words of a tool's name or of a sentence; a server's `getScheduledPosts` is its three, and itself. */
+export const toolWords = (text: string) =>
+  kept(
+    plain(text).flatMap((w) => {
+      const parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").split(" ");
+      return parts.length > 1 ? [w, ...parts] : [w];
+    }),
+  );
+
+/** Common PT-BR <-> EN synonyms so Portuguese searches reliably match English catalog tool names and descriptions. */
+const QUERY_SYNONYMS: Record<string, readonly string[]> = {
+  imagem: ["image", "images", "picture", "pictures", "photo", "photos"],
+  foto: ["image", "images", "picture", "pictures", "photo", "photos"],
+  navegador: ["browser"],
+  captura: ["screenshot", "screenshots"],
+  print: ["screenshot", "screenshots"],
+  tela: ["screenshot", "screenshots", "screen"],
+  arquivo: ["file", "files", "artifact", "document", "documents", "upload"],
+  documento: ["document", "doc", "file", "artifact"],
+  planilha: ["sheet", "spreadsheet", "table", "artifact"],
+  linha: ["row", "line"],
+  coluna: ["column"],
+  aba: ["sheet", "tab"],
+  pesquisar: ["search", "find", "web"],
+  buscar: ["search", "find", "get", "web"],
+  site: ["website", "web", "fetch", "page"],
+  pagina: ["web", "fetch", "page", "pages"],
+  enviar: ["send", "upload"],
+  subir: ["upload"],
+  anexar: ["attach", "attachment", "upload"],
+  habilidade: ["skill", "skills"],
+  memoria: ["memory"],
+  agenda: ["calendar", "meeting"],
+  reuniao: ["meeting", "calendar", "event"],
+  senha: ["vault", "secret", "key", "password", "login"],
+  cofre: ["vault", "secret", "key", "password", "login"],
+  chave: ["vault", "secret", "key", "password", "login"],
+  token: ["vault", "secret", "key", "password", "login"],
+  credencial: ["vault", "secret", "key", "password", "login"],
+  login: ["vault", "secret", "key", "password", "login"],
+  acesso: ["vault", "secret", "key", "password", "login", "permission", "access"],
+  password: ["vault", "secret", "key", "password", "login"],
+  // What people ask of their connected apps, whose tools are named in English.
+  mensagem: ["message", "chat"],
+  conversa: ["conversation", "message", "chat", "thread"],
+  canal: ["channel"],
+  comentario: ["comment"],
+  comentar: ["comment"],
+  responder: ["reply", "send"],
+  publicar: ["publish", "post", "create"],
+  postar: ["publish", "post", "create"],
+  publicacao: ["post", "media"],
+  agendar: ["schedule", "create"],
+  evento: ["event"],
+  compromisso: ["event", "calendar"],
+  tarefa: ["task", "issue", "card"],
+  cartao: ["card"],
+  quadro: ["board"],
+  projeto: ["project"],
+  contato: ["contact", "people"],
+  cliente: ["customer", "contact", "client"],
+  empresa: ["company", "account"],
+  negocio: ["deal"],
+  pessoa: ["user", "people", "member", "attendee"],
+  usuario: ["user", "member"],
+  equipe: ["team"],
+  pasta: ["folder", "drive"],
+  pedido: ["order", "request"],
+  pagamento: ["payment", "charge"],
+  fatura: ["invoice"],
+  cobranca: ["charge", "invoice", "payment"],
+  anuncio: ["ad"],
+  campanha: ["campaign", "broadcast"],
+  relatorio: ["report", "analytics", "insight"],
+  metrica: ["metric", "analytics", "insight"],
+  seguidor: ["follower"],
+  listar: ["list", "get"],
+  ler: ["read", "get", "list", "fetch"],
+  ver: ["get", "list", "read"],
+  abrir: ["get", "open", "read"],
+  achar: ["search", "find"],
+  encontrar: ["search", "find"],
+  procurar: ["search", "find"],
+  criar: ["create", "add"],
+  adicionar: ["add", "create", "append"],
+  editar: ["edit", "update"],
+  atualizar: ["update", "edit"],
+  alterar: ["update", "edit"],
+  mudar: ["update", "edit"],
+  apagar: ["delete", "remove"],
+  excluir: ["delete", "remove"],
+  remover: ["remove", "delete"],
+  mandar: ["send"],
+  mover: ["move"],
+  baixar: ["download", "get"],
+  compartilhar: ["share", "permission"],
+  anexo: ["attachment", "file"],
+  copiar: ["copy", "duplicate"],
+  duplicar: ["duplicate", "copy"],
+  cancelar: ["cancel"],
+  aprovar: ["approve"],
+  verificar: ["verify", "check"],
+  conferir: ["check", "get"],
+  convidar: ["invite", "add", "attendee"],
+  traduzir: ["translate", "translation"],
+  traducao: ["translation", "translate"],
+  clonar: ["clone"],
+  trocar: ["update", "replace", "change"],
+  gerar: ["generate", "create"],
+  horario: ["time", "slot", "schedule"],
+  livre: ["free", "available"],
+  disponivel: ["available", "free"],
+  lixeira: ["trash"],
+  codigo: ["code"],
+  dominio: ["domain"],
+  musica: ["music", "track", "recording", "song"],
+  som: ["sound", "audio"],
+  efeito: ["effect"],
+  sonoro: ["sound"],
+  locucao: ["voiceover", "speech", "voice"],
+  voz: ["voice", "speech"],
+  voze: ["voice"],
+  fundo: ["background"],
+  legenda: ["caption", "subtitle"],
+  miniatura: ["thumbnail"],
+  personagem: ["character", "avatar"],
+  tabela: ["table"],
+  banco: ["database", "sql"],
+  consulta: ["query"],
+  consultar: ["query", "get"],
+  saldo: ["balance", "credit", "usage"],
+  credito: ["credit", "balance"],
+  assinatura: ["subscription", "signature"],
+  lembrete: ["reminder"],
+  rascunho: ["draft"],
+  modelo: ["template", "model"],
+  etiqueta: ["label", "tag"],
+  alcance: ["reach", "insight"],
+  resultado: ["result", "insight", "analytics"],
+  melhor: ["best"],
+  hora: ["time"],
+  recebido: ["received", "inbox"],
+  apresentacao: ["presentation", "slide"],
+  loja: ["shop", "store"],
+  produto: ["product"],
+  venda: ["sale", "order"],
+  estoque: ["inventory", "stock"],
+  repositorio: ["repository", "repo"],
+  erro: ["error", "issue"],
+  formulario: ["form"],
+  resposta: ["reply", "response", "answer"],
+  mail: ["email"],
+  secao: ["section"],
+  planejado: ["scheduled", "planned"],
+  parecido: ["similar"],
+  semelhante: ["similar"],
+  aumentar: ["increase", "upscale"],
+  estender: ["extend"],
+  pausar: ["pause", "stop"],
+  parar: ["stop", "pause"],
+  restaurar: ["restore"],
+  convite: ["invite", "invitation"],
+  assinar: ["sign", "subscribe"],
+  custo: ["cost", "price"],
+  preco: ["price", "cost"],
+  regra: ["rule"],
+  lista: ["list"],
+  historico: ["history", "log"],
+  concluir: ["complete", "update", "finish"],
+  participante: ["attendee", "participant", "member"],
+  versao: ["version"],
+  marca: ["brand"],
+  configuracao: ["setting", "config"],
+  todo: ["all"],
+  texto: ["text"],
+  entrada: ["inbox", "input"],
+  trilha: ["track", "music", "recording"],
+  narracao: ["voiceover", "speech", "voice"],
+  carrossel: ["carousel"],
+  supressao: ["suppression"],
+  revisor: ["reviewer"],
+  perfil: ["profile", "user"],
+  palavra: ["word"],
+  chamada: ["call"],
+  ligacao: ["call"],
+  // English words for what a server may call otherwise.
+  web: ["website", "site"],
+  website: ["web", "site"],
+  meeting: ["event", "calendar"],
+  music: ["track", "recording", "song"],
+  song: ["track", "recording", "music"],
+  dm: ["message", "conversation"],
+  doc: ["documentation", "document"],
+  remove: ["delete"],
+  delete: ["remove", "trash"],
+  share: ["permission"],
+  find: ["search", "list"],
+  search: ["find", "query"],
+  correio: ["email", "mail"],
+  marketing: ["campaign", "broadcast"],
+};
+
+/** The same words the other way: an English search finds a server whose tools are named in Portuguese. */
+const REVERSE_SYNONYMS = new Map<string, string[]>();
+for (const [word, ways] of Object.entries(QUERY_SYNONYMS))
+  for (const way of new Set(ways.map(stem))) REVERSE_SYNONYMS.set(way, [...(REVERSE_SYNONYMS.get(way) ?? []), word]);
+
+/** How much of a word's worth one said in other words keeps. */
+const OTHER_WORDS = 0.8;
+const COGNATE = 0.6;
+/** Letters two words start with alike to be one word in two languages or forms ("migração", "migration"). */
+const COGNATE_LETTERS = 5;
+
+/** A word of a query and the ones it may be in a tool's other language, each with the share of its worth. */
+export function waysToSay(word: string, vocabulary: ReadonlySet<string>): { w: string; share: number }[] {
+  // Its own only: "constructor" is a word people type.
+  const said = Object.hasOwn(QUERY_SYNONYMS, word) ? (QUERY_SYNONYMS[word] ?? []) : [];
+  const others = [...said.map(stem), ...(REVERSE_SYNONYMS.get(word) ?? [])];
+  const start = word.slice(0, COGNATE_LETTERS);
+  const cognates =
+    word.length < COGNATE_LETTERS ? [] : [...vocabulary].filter((v) => v !== word && v.startsWith(start));
+  return [
+    { w: word, share: 1 },
+    ...others.filter((w) => vocabulary.has(w)).map((w) => ({ w, share: OTHER_WORDS })),
+    ...cognates.filter((w) => !others.includes(w)).map((w) => ({ w, share: COGNATE })),
+  ];
+}

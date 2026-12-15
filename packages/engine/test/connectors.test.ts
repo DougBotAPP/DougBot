@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { eq, schema } from "@dougbot/db";
+import { eq, schema, sql } from "@dougbot/db";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   type ConnectorDeps,
@@ -781,6 +781,94 @@ describe("a sign-in that stops working", () => {
     });
     expect(fresh.status).toBe("active");
     expect((await source.tools(ctxOf(f))).length).toBeGreaterThan(0);
+  });
+
+  test("an OAuth access token rejected with 401 before expiry refreshes once and recovers instead of marking needs_reconnect", async () => {
+    f = await setup();
+    let refreshes = 0;
+    let issued = 0;
+    const http = (async (_url: string, init?: RequestInit) => {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get("grant_type") === "refresh_token") refreshes++;
+      issued++;
+      // Omit expires_in so tokenExpiresAt is null (not proactively refreshed).
+      return Response.json({ access_token: `gho_token_${issued}`, refresh_token: `ghr_refresh_${issued}` });
+    }) as unknown as typeof fetch;
+    const deps = depsOf(f, { http });
+    const { state } = await startOAuth(deps, f.owner.id, f.org.id, "github");
+    const { connection } = await completeOAuth(deps, { id: f.owner.id }, { state, code: "good-code" });
+    expect(connection.tokenExpiresAt).toBeNull();
+
+    const mcp = fakeGithubMcp();
+    let rejectAll = false;
+    const connect: typeof mcp.connect = async (c, headers) => {
+      if (rejectAll || headers.authorization === "Bearer gho_token_1") {
+        throw new StreamableHTTPError(401, "token invalidated early");
+      }
+      return mcp.connect(c, headers);
+    };
+    const source = createConnectorToolSource({ ...deps, connect });
+    const listed = await source.tools(ctxOf(f));
+    expect(listed.length).toBeGreaterThan(0);
+    expect(refreshes).toBe(1);
+    expect((await rowOf(f, connection.id))?.status).toBe("active");
+
+    // If the refreshed token is also rejected with 401, it gives up after one refresh and marks needs_reconnect.
+    rejectAll = true;
+    const source2 = createConnectorToolSource({ ...deps, connect });
+    expect(await source2.tools(ctxOf(f))).toEqual([]);
+    expect(refreshes).toBe(2);
+    expect((await rowOf(f, connection.id))?.status).toBe("needs_reconnect");
+  });
+
+  test("a waiting refresh stops when another process marks the connection needs_reconnect", async () => {
+    f = await setup();
+    let refreshes = 0;
+    const http = (async (_url: string, init?: RequestInit) => {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get("grant_type") === "refresh_token") refreshes++;
+      return Response.json({ access_token: "gho_1", refresh_token: "ghr_1", expires_in: 3600 });
+    }) as unknown as typeof fetch;
+    const deps = depsOf(f, { http });
+    const { state } = await startOAuth(deps, f.owner.id, f.org.id, "github");
+    const { connection } = await completeOAuth(deps, { id: f.owner.id }, { state, code: "good-code" });
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ refreshingUntil: sql`now() + interval '30 seconds'` })
+      .where(eq(schema.connectorConnections.id, connection.id));
+    const soon = depsOf(f, { http, now: () => new Date(Date.now() + 3590_000) });
+    const waiting = connectionHeaders(soon, connection);
+    await Bun.sleep(100);
+    // Simulate another process failing refresh with TokenRefused and releasing the lease.
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ status: "needs_reconnect", lastError: "invalid_grant", refreshingUntil: null })
+      .where(eq(schema.connectorConnections.id, connection.id));
+    expect(await waiting).toEqual({});
+    expect(refreshes).toBe(0);
+  });
+
+  test("invalid_client during OAuth refresh throws MisconfiguredError instead of marking the connection needs_reconnect", async () => {
+    f = await setup();
+    const http = (async (_url: string, init?: RequestInit) => {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get("grant_type") === "refresh_token") {
+        return Response.json(
+          {
+            error: "incorrect_client_credentials",
+            error_description: "The client_id and/or client_secret passed are incorrect.",
+          },
+          { status: 401 },
+        );
+      }
+      return Response.json({ access_token: "gho_1", refresh_token: "ghr_1", expires_in: 3600 });
+    }) as unknown as typeof fetch;
+    const deps = depsOf(f, { http });
+    const { state } = await startOAuth(deps, f.owner.id, f.org.id, "github");
+    const { connection } = await completeOAuth(deps, { id: f.owner.id }, { state, code: "good-code" });
+    const soon = depsOf(f, { http, now: () => new Date(Date.now() + 3590_000) });
+    await expect(connectionHeaders(soon, connection)).rejects.toBeInstanceOf(MisconfiguredError);
+    expect((await rowOf(f, connection.id))?.status).toBe("active");
   });
 });
 

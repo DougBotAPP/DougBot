@@ -137,6 +137,11 @@ export interface ToolDefinition {
   serviceIcon?: string;
   /** What a connection's tool names start with (`stripe_2`): a big connector's directory is named with it. */
   toolPrefix?: string;
+  /**
+   * The name several of the connection's tools would share (cut at 64, or once its signs became `_`), when `name` is
+   * one made to tell them apart: what an admin allowed or denied by it holds for each of them.
+   */
+  sharedName?: string;
   /** Needs a person's approval for every call. Merge, deploy and rollback do by their name too. */
   sensitive?: boolean;
   /**

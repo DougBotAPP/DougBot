@@ -72,6 +72,9 @@ export interface ComposioExecution {
   ok: boolean;
 }
 
+/** The longest a read of Composio may take: with no end, one that hung held its app's tools back until a restart. */
+const READ_TIMEOUT_MS = 30_000;
+
 export interface ComposioClientOptions {
   apiKey: string;
   /** Signing secret of the project's webhook subscription; without it every webhook is refused. */
@@ -88,6 +91,8 @@ export interface ComposioClientOptions {
   beforeToolCall?: (call: { slug: string; userId: string }) => Promise<void>;
   baseUrl?: string;
   fetch?: typeof fetch;
+  /** Tests: `READ_TIMEOUT_MS`. */
+  readTimeoutMs?: number;
   /** Clock for webhook timestamps (tests). */
   now?: () => number;
   /**
@@ -197,6 +202,8 @@ export function createComposioClient(options: ComposioClientOptions): ComposioCl
           ...(body !== undefined ? { "content-type": "application/json" } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        // Only a read: an action cut here may have run, and its own time is the action's.
+        ...(method === "GET" ? { signal: AbortSignal.timeout(options.readTimeoutMs ?? READ_TIMEOUT_MS) } : {}),
       });
     } catch (error) {
       throw new MailError(`could not reach Composio: ${error instanceof Error ? error.message : String(error)}`, true);
