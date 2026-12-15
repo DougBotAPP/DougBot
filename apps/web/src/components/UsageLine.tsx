@@ -29,11 +29,26 @@ function UsageTipBody({ usage, line, period }: { usage: UsageSummary; line: stri
   );
 }
 
-function UsageRow({ label, value, title, kind }: { label: string; value: string; title?: string; kind?: string }) {
+function UsageRow({
+  label,
+  value,
+  title,
+  kind,
+  cost,
+}: {
+  label: string;
+  value: string;
+  title?: string;
+  kind?: string;
+  cost?: string | null;
+}) {
   return (
     <div className="usage-card__row" data-kind={kind}>
       <dt>{label}</dt>
-      <dd title={title}>{value}</dd>
+      <dd title={title}>
+        {value}
+        {cost && <span className="usage-card__row-cost">{cost}</span>}
+      </dd>
     </div>
   );
 }
@@ -103,6 +118,7 @@ function SessionUsage({ usage }: { usage: UsageSummary }) {
                   label={single ? t("usageViews.cache.byModel") : short}
                   value={single ? short : t("usageViews.tokens", { tokens: formatInt(locale, model.tokens) })}
                   title={model.model}
+                  cost={single ? null : usageMoney(t, locale, { costUsd: model.costUsd, estimated: model.plan })}
                 />
               );
             })}
@@ -219,7 +235,7 @@ export function ComposerUsage({
     enabled && Boolean(agentId),
   );
   const button = useRef<HTMLButtonElement>(null);
-  const [offsets, setOffsets] = useState<{ sideOffset: number; alignOffset: number }>();
+  const [sideOffset, setSideOffset] = useState<number>();
   const context = contextWindow(status?.session);
   if (!context && !usageHasData(data)) return null;
   const session = t("usageSummary.session");
@@ -237,14 +253,14 @@ export function ComposerUsage({
     <Popover
       side="top"
       align="end"
-      {...offsets}
+      sideOffset={sideOffset}
       onOpenChange={(open) => {
         const trigger = button.current;
         if (!open || !trigger) return;
         const box = trigger.parentElement?.querySelector(":scope > .ac-composer")?.getBoundingClientRect();
         if (!box) return;
-        const icon = trigger.getBoundingClientRect();
-        setOffsets({ sideOffset: icon.top - box.top + 8, alignOffset: icon.right - box.right });
+        // Over the box, however tall its text made it.
+        setSideOffset(trigger.getBoundingClientRect().top - box.top + 8);
       }}
       label={session}
       className="composer-usage__pop"
