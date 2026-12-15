@@ -872,20 +872,30 @@ export const GENERATE_IMAGE_TOOL = "generate_image";
 export const isImageTool = (tool: string | null | undefined) =>
   Boolean(tool) && /(?:^|_)(?:generate|edit|create)_image$|(?:^|_)(?:gerar|editar)_imagem$/.test(tool ?? "");
 
-/**
- * It is making a picture (docs/adr/doug-0011-media-generation.md, addendum 2026-12-10): the conversation shows where
- * the picture will be until its reply, with the picture, takes its place. Now: its own image tool's step
- * (`agent.step`) or an image tool while it runs (`agent.tool`), whatever it writes beside it. From its start: the
- * message asked for a picture (`imageAsked`), or it called an image tool already and checks on it, until it writes
- * words of its own (a question back, its reply).
- */
-export const makingImage = (
-  run: Pick<LiveRun, "step"> & Partial<Pick<LiveRun, "tool" | "imageAsked" | "work" | "draft">>,
-) => {
-  if (run.step?.tool === IMAGE_TOOL || isImageTool(run.tool)) return true;
-  if (run.draft?.text.trim()) return false;
-  return Boolean(run.imageAsked) || Boolean(run.work?.some((w) => w.kind === "call" && isImageTool(w.tool)));
-};
+function mediaTool(tool: string | null | undefined) {
+  if (!tool) return null;
+  if (tool === IMAGE_TOOL || isImageTool(tool)) return "image";
+  if (tool === "video_generation" || /(?:^|_)(?:generate|create|edit|gerar|editar)_video$/.test(tool)) return "video";
+  return null;
+}
+
+/** One wait per live reply. The current tool takes precedence over the request. While it checks on
+ * a generation, keep the last kind it made until it starts writing back (ADR doug-0011). */
+export function makingMedia(
+  run: Pick<LiveRun, "step"> & Partial<Pick<LiveRun, "tool" | "mediaAsked" | "work" | "draft">>,
+) {
+  const current = mediaTool(run.tool) ?? mediaTool(run.step?.tool);
+  if (current) return current;
+  if (run.draft?.text.trim()) return null;
+  const work = run.work ?? [];
+  for (let i = work.length - 1; i >= 0; i--) {
+    const call = work[i];
+    if (call?.kind !== "call") continue;
+    const kind = mediaTool(call.tool);
+    if (kind) return call.failed || call.held ? null : kind;
+  }
+  return run.mediaAsked ?? null;
+}
 
 /** A step running this long is no quick read: its card stays. */
 const LONG_STEP_MS = 4000;

@@ -1,10 +1,7 @@
 import { type Message, pendingGenerationsOf, useMediaGenerationsOf } from "@dougbot/client";
+import { GEN_EXPECTED_MS } from "@dougbot/ui/gen-reveal";
 import { useOrgId } from "../shared/hooks";
 import { GenCard, type GenSlide } from "./GenCard";
-import { IMAGE_EXPECTED_MS } from "./ImageMaking";
-
-/** How long a video usually takes: the bar is near its end by then. */
-const VIDEO_EXPECTED_MS = 180_000;
 
 /**
  * The pictures and videos a reply holds the place of while they are made (`meta.generations`, ADR doug-0011), as the
@@ -32,7 +29,7 @@ export function GenerationsInReply({ message }: { message: Pick<Message, "meta" 
             ? "done"
             : "waiting",
       since: v ? Date.parse(v.createdAt) : Date.parse(message.createdAt),
-      expectedMs: g.kind === "video" ? VIDEO_EXPECTED_MS : IMAGE_EXPECTED_MS,
+      expectedMs: GEN_EXPECTED_MS[g.kind],
       artifactId: v?.artifactId ?? null,
       version: 1,
       facts: v

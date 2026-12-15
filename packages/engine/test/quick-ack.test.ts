@@ -8,8 +8,8 @@ import {
   ackKind,
   ackLanguage,
   answersAgentQuestion,
-  asksForImage,
   asksForWork,
+  generationHint,
   isGoAheadWord,
   isSmallTalk,
   pickAckLine,
@@ -288,7 +288,7 @@ test("a request for a picture is read in code: made or changed, never read, fetc
     "generate an image of a red car",
     "make a logo for my bakery",
   ])
-    expect({ body, image: asksForImage(body) }).toEqual({ body, image: true });
+    expect(generationHint(body), body).toEqual({ image: true });
   for (const body of [
     "analisa essa imagem",
     "qual a melhor imagem?",
@@ -301,7 +301,31 @@ test("a request for a picture is read in code: made or changed, never read, fetc
     "cria uma tarefa pra revisar a arte",
     "oi",
   ])
-    expect({ body, image: asksForImage(body) }).toEqual({ body, image: false });
+    expect(generationHint(body), body).toBeUndefined();
+});
+
+test("a request to make a video, including one from a picture, has a video wait", () => {
+  for (const body of [
+    "gere um vídeo dessa foto",
+    "@dev cria 3 videos",
+    "make a video of the garden",
+    "edita esse vídeo",
+  ]) {
+    expect(generationHint(body), body).toEqual({ video: true });
+  }
+  for (const body of [
+    "como faço um vídeo?",
+    "cria um roteiro para vídeo",
+    "resuma esse vídeo",
+    "apaga esse vídeo",
+    "renomeia o vídeo",
+    "find a video",
+    "make a script for a video",
+    "write a video script",
+    "create two video titles",
+  ]) {
+    expect(generationHint(body), body).toBeUndefined();
+  }
 });
 
 test("the run a request for a picture starts says so as it starts, so the picture's wait shows at once", async () => {
@@ -311,10 +335,14 @@ test("the run a request for a picture starts says so as it starts, so the pictur
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
   await post("@dev gera uma imagem de um gato astronauta");
   await drainOutbox(f.db, f.handlers);
+  await post("@dev gera um vídeo do gato");
+  await drainOutbox(f.db, f.handlers);
   await post("@dev puxa os números do mês");
   await drainOutbox(f.db, f.handlers);
-  const thinking = events.filter((e) => e.type === "agent.thinking" && e.runId) as { image?: true }[];
+  const thinking = events.filter((e) => e.type === "agent.thinking" && e.runId) as { image?: true; video?: true }[];
   expect(thinking.length).toBeGreaterThanOrEqual(2);
   expect(thinking[0]?.image).toBe(true);
+  expect(thinking.some((e) => e.video && !e.image)).toBe(true);
   expect(thinking.at(-1)?.image).toBeUndefined();
+  expect(thinking.at(-1)?.video).toBeUndefined();
 });

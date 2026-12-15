@@ -232,7 +232,7 @@ import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import {
   barStep,
-  makingImage,
+  makingMedia,
   STEP_WORDS_AFTER_MS,
   showsActivity,
   splitCanceled,
@@ -577,8 +577,8 @@ const LazyChannelPoliciesFields = lazy(() =>
 const LazyModelStandInLine = lazy(() =>
   import("@/components/ai/ModelStandInLine").then((m) => ({ default: m.ModelStandInLine })),
 );
-const loadImageMaking = () => import("@/components/artifacts/ImageMaking");
-const LazyImageMaking = lazy(() => loadImageMaking().then((m) => ({ default: m.ImageMaking })));
+const loadMediaMaking = () => import("@/components/artifacts/MediaMaking");
+const LazyMediaMaking = lazy(() => loadMediaMaking().then((m) => ({ default: m.MediaMaking })));
 const LazyBrowserTrailCard = lazy(() =>
   import("@/components/browser/BrowserTrailCard").then((m) => ({ default: m.BrowserTrailCard })),
 );
@@ -981,7 +981,7 @@ export function ChannelPage({
   const { org } = useOrg();
   const router = useRouter();
   // The picture's wait loaded ahead: it shows the moment a run starts on a request for one, never a beat later.
-  useEffect(() => afterBoot(() => void loadImageMaking().catch(() => {})), []);
+  useEffect(() => afterBoot(() => void loadMediaMaking().catch(() => {})), []);
   const channels = useChannels(org.id);
   const channel = channels.data?.find((c) => c.id === channelId) ?? fallback;
   // A DM's link (a message link copied there) names its channel: the DM's own page opens it, at the message.
@@ -6643,6 +6643,7 @@ const TimelineRow = memo(function TimelineRow({
   // At work: its words show whole once posted. Meanwhile its face and what it has to show (its browser card, a quiet
   // run's notice), no name or time; the bar above the composer says what it does, for how long, and stops it.
   const waiting = Boolean(live && waitsForWords(live));
+  const generation = live && waiting ? makingMedia(live) : null;
   const liveDraft = live && waiting ? live.draft : undefined;
   const deferredDraft = useDeferredValue(liveDraft);
   const shownDraftText =
@@ -7282,10 +7283,10 @@ const TimelineRow = memo(function TimelineRow({
                 )}
               </ClippedBody>
             </MessageText>
-            {/* Writing while its image tool runs: the picture's place stays under its words. */}
-            {makingImage(live) && (
+            {/* Keep the generation under the draft while its tool runs. */}
+            {generation && (
               <Suspense fallback={null}>
-                <LazyImageMaking />
+                <LazyMediaMaking kind={generation} />
               </Suspense>
             )}
             <Suspense fallback={null}>
@@ -7304,9 +7305,9 @@ const TimelineRow = memo(function TimelineRow({
             {/* While it works: a quiet line, then a card with Parar past a minute (ADR doug-0046 addendum 2026-11-27). */}
             <LiveWorkSummary run={live} name={name} color={colorOf(agent)} />
             <LiveRunStatus run={live} />
-            {makingImage(live) && (
+            {generation && (
               <Suspense fallback={null}>
-                <LazyImageMaking />
+                <LazyMediaMaking kind={generation} />
               </Suspense>
             )}
             <Suspense fallback={null}>

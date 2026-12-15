@@ -2633,8 +2633,9 @@ export type ChannelEvent =
       runId: string | null;
       /** A routine's background run: never the conversation's working indicator. */
       background?: boolean;
-      /** Its message asks for a picture: the picture's wait shows from now (`LiveRun.imageAsked`). */
+      /** A generation requested by the message, before its tool call (`LiveRun.mediaAsked`). */
       image?: boolean;
+      video?: boolean;
     }
   /**
    * An agent asked another agent (`ask_agent`) and waits for it: "Dev está perguntando ao Infra…". `note`: it
