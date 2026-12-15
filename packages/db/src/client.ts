@@ -1144,7 +1144,9 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "session_summaries_org_id_channel_id_until_at_index" ON "session_summaries" ("org_id", "channel_id", "until_at")`,
   // The voice of the calls (docs/adr/doug-0035-phone-calls.md, addendum 2026-11-19): chosen per workspace, offered by
   // the line, and kept on each call with what it cost in credits.
-  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text NOT NULL DEFAULT 'gpt-live'`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text`,
+  `ALTER TABLE "organization_settings" ALTER COLUMN "phone_engine" DROP NOT NULL`,
+  `ALTER TABLE "organization_settings" ALTER COLUMN "phone_engine" DROP DEFAULT`,
   `ALTER TABLE "phone_lines" ADD COLUMN IF NOT EXISTS "engines" jsonb NOT NULL DEFAULT '["gpt-live"]'::jsonb`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "credits" integer`,

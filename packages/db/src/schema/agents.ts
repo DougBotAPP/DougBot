@@ -636,10 +636,11 @@ export const organizationSettings = pgTable("organization_settings", {
   /** When the wallet charges the next month. */
   fixedIpRenewsAt: timestamp({ withTimezone: true }),
   /**
-   * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `gpt-live` (GPT-Live 1, the
-   * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
+   * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `qwen` (Qwen Audio 3.1 Flash, the
+   * house key, paid in the workspace's credits) or `gpt-live` (GPT-Live 1, on the calling service's key or paid in
+   * credits on the house line). Null: `qwen` by default on the built-in house line when supported, else `gpt-live`.
    */
-  phoneEngine: text().notNull().default("gpt-live"),
+  phoneEngine: text().$type<"gpt-live" | "qwen">(),
   /**
    * External meeting bot settings (docs/adr/doug-0126-meeting-bot.md). Created by `EXTRA_COLUMNS`.
    * - `meetingSpeech`: `local_only` (default when local STT is first) or `chain`.

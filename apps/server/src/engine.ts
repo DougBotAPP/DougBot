@@ -170,8 +170,10 @@ import {
   GrokBrain,
   getAgentCached,
   gptLiveOwnKey,
+  HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE,
   type HouseAi,
   type HouseVoiceDeps,
+  hasOwnerPhoneLine,
   hubBrainLink,
   INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
@@ -197,6 +199,7 @@ import {
   officeLiveExporter,
   outboundFetch,
   type PhoneDeps,
+  phoneEngineOf,
   platformCapJudge,
   platformCapReached,
   postPersonMessage,
@@ -584,9 +587,10 @@ export function buildEngine(o: EngineOptions) {
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011), where this server reaches the wallet
-    // itself; through DougBot's wallet relay the relay's own house line places and charges the call (`relay` below).
-    media: directWallet,
+    // Doug Wallet (direct on Cloud, relay on self-host): read for balance and pricing in both modes; direct charging
+    // runs only when `mode !== "relay"`, while self-host calls are metered and charged by the relay (`relay` below).
+    media: adapters.zimMedia ?? null,
+    walletOn: dougWallet ? (orgId: string) => dougWallet.on(orgId, "phone-call") : null,
     // A call paid in credits reserves its limit as a voice session does (docs/adr/doug-0135-doug-wallet.md §6).
     charges: directWallet ? (dougWallet?.charges ?? null) : null,
     houseLine:
@@ -620,6 +624,16 @@ export function buildEngine(o: EngineOptions) {
       houseLine: { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET },
       publicUrl: config.PUBLIC_URL,
     };
+  walletOwn["phone-call"] = (orgId) => hasOwnerPhoneLine({ db }, orgId);
+  walletPrice["phone-call"] = async (pricing, orgId) => {
+    const engine = await phoneEngineOf({ db }, orgId);
+    if (engine === "qwen") {
+      const perMinute = (await adapters.zimMedia?.catalog())?.calls?.qwen?.creditsPerMinute;
+      return typeof perMinute === "number" && perMinute > 0 ? { unit: "minute", credits: perMinute } : null;
+    }
+    const credits = Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, pricing));
+    return credits > 0 ? { unit: "minute", credits } : null;
+  };
   const media: MediaDeps = {
     db,
     zimMedia: adapters.zimMedia ?? null,

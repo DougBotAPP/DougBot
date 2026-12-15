@@ -16,6 +16,7 @@ import {
   pollRelayPhoneCalls,
   relayWalletKey,
   requestPhoneCall,
+  setPhoneEngine,
   startPhoneCallerIdVerification,
   takeOverPhoneCall,
   walletRelayModelAccess,
@@ -388,7 +389,7 @@ async function phoneWorld(credits = 5_000) {
     keyWrapper: fx.keyWrapper,
     keyWrappers: [fx.keyWrapper],
     publicUrl: "https://self.example",
-    media: null,
+    media: installation.media,
     charges: null,
     houseLine: null,
     relay,
@@ -413,8 +414,16 @@ describe("the house phone line through the relay", () => {
     const { fx, d, house } = w;
     const p = w.pair;
     const view = await phoneLineView(d, fx.owner.id, fx.org.id);
-    expect(view).toMatchObject({ state: "ok", source: "house", hasHouseLine: true, fromNumber: "+15555550100" });
+    expect(view).toMatchObject({
+      state: "ok",
+      source: "house",
+      hasHouseLine: true,
+      fromNumber: "+15555550100",
+      engine: "qwen",
+      credits: { perMinute: 30, balance: 5_000 },
+    });
     expect(view.engines).toEqual(["gpt-live", "qwen"]);
+    await setPhoneEngine(d, fx.owner.id, fx.org.id, "gpt-live");
 
     const placed = await requestPhoneCall(d, fx.owner.id, fx.org.id, {
       target: "other",
@@ -522,6 +531,7 @@ describe("the house phone line through the relay", () => {
     const w = await phoneWorld();
     const { fx, d, house } = w;
     const p = w.pair;
+    await setPhoneEngine(d, fx.owner.id, fx.org.id, "gpt-live");
     const placed = await requestPhoneCall(d, fx.owner.id, fx.org.id, {
       target: "other",
       to: "+5511999990101",
@@ -705,5 +715,22 @@ describe("the house phone line through the relay", () => {
     );
     expect(houseSide).toEqual([{ url: "wss://calls.house.test/call/CA-house-1/audio", token: "per-call-token" }]);
     bridge?.close();
+  }, 30_000);
+
+  test("self-host phoneLineView reflects both GPT-Live and Qwen credit pricing through the relay", async () => {
+    const w = await phoneWorld(2_400);
+    const { fx, d } = w;
+    const defaultView = await phoneLineView(d, fx.owner.id, fx.org.id);
+    expect(defaultView).toMatchObject({
+      source: "house",
+      engine: "qwen",
+      credits: { perMinute: 30, balance: 2_400 },
+    });
+    const gptView = await setPhoneEngine(d, fx.owner.id, fx.org.id, "gpt-live");
+    expect(gptView).toMatchObject({
+      source: "house",
+      engine: "gpt-live",
+      credits: { perMinute: 134, balance: 2_400 },
+    });
   }, 30_000);
 });
