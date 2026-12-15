@@ -16957,9 +16957,12 @@
       "line": {
         "env": "Ingesteld in de instellingen van deze server (`GITHUB_APP_ID`).",
         "invalid": "Deze server kan de opgeslagen app niet openen. Verwijder hem en maak hem opnieuw.",
-        "events": "Vink deze events aan in de app, zodat agents horen wat er op GitHub gebeurt: {{events}}."
+        "events": "Vink deze events aan in de app, zodat agents horen wat er op GitHub gebeurt: {{events}}.",
+        "logo": "De pull requests van agents tonen je foto zolang de app geen logo heeft. Download het onze en upload het op GitHub."
       },
       "events": "Events aanvinken",
+      "logoDownload": "Logo downloaden",
+      "logoUpload": "Uploaden op GitHub",
       "open": "Openen op GitHub",
       "remove": "De app verwijderen",
       "removeTitle": "De GitHub-app van deze server verwijderen?",

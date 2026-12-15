@@ -1504,6 +1504,8 @@ There are two ways to set the app up:
   filled in, and sends them back; the app's keys are kept sealed in the database (they open only with this
   `DOUGBOT_SECRET`). To own it under a GitHub organization, transfer it on GitHub afterwards. Only the server's
   owner sees the card. The phone app's **Create in the browser** opens it on the web.
+  GitHub takes an app's logo by hand only, and until it has one the agents' pull requests show the owner's photo: the
+  card gives you the logo to download and the page on GitHub where it goes.
 - **With environment variables** (they win when set): register a GitHub App by hand and set `GITHUB_APP_ID`,
   `GITHUB_APP_PRIVATE_KEY` (the PEM, raw or base64), `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`,
   `GITHUB_APP_CLIENT_SECRET` and, with a webhook, `GITHUB_APP_WEBHOOK_SECRET`. Register it with:

@@ -14710,9 +14710,13 @@ export const enRest = {
         invalid: "This server can't open the saved app. Remove it and create it again.",
         /** The app isn't subscribed to what agents hear on GitHub: `events` are GitHub's own names for them. */
         events: "For agents to hear what happens on GitHub, tick these events on the app: {{events}}.",
+        /** The app has no logo on GitHub: its bot wears the photo of the account that owns it. */
+        logo: "Agents' pull requests show your photo until the app has a logo. Download ours and upload it on GitHub.",
       },
       /** Opens the app's Permissions & events page on GitHub. */
       events: "Tick the events",
+      logoDownload: "Download the logo",
+      logoUpload: "Upload it on GitHub",
       open: "Open on GitHub",
       remove: "Remove the app",
       removeTitle: "Remove this server's GitHub app?",
