@@ -25491,7 +25491,8 @@
       "url": "会议链接（Google Meet 或 Microsoft Teams）",
       "name": "会议标题（可选）",
       "namePlaceholder": "例如：产品同步会",
-      "submit": "加入会议"
+      "submit": "加入会议",
+      "viaDougBot": "加入这场通话的是 DougBot 自己的机器人。音频会经过 dougbot.app 传到这里，不会在那里保存。"
     },
     "capture": {
       "action": "录制会议",
@@ -25569,6 +25570,8 @@
       "displayNameHint": "不带括号，以便在 Teams 中使用。",
       "logo": "摄像头中的 DougBot 官方标志（1 FPS）",
       "logoHint": "即使以访客身份加入，也会在通话画面上显示 DougBot 官方图标。",
+      "relay": "Google Meet 中的 DougBot 机器人",
+      "relayHint": "当你自己的机器人没有账号时，它会用自己的 Google 账号加入。音频会经过 dougbot.app，不会在那里保存。",
       "on": "开",
       "off": "关",
       "speech": "转写（STT）",

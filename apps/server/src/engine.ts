@@ -393,6 +393,10 @@ export function buildEngine(o: EngineOptions) {
   // GIFs for installations without a GIPHY key (addendum 2026-12-11): this server's own, where it reaches the wallet
   // itself; whether it has a key now is asked on every request.
   if (directWallet && adapters.gifs) walletRelayServices.gifs = { gifs: adapters.gifs };
+  // This server's meeting bot for other installations' Google Meet calls (docs/adr/doug-0126-meeting-bot.md, addendum
+  // 2026-12-15), as many at once as its operator lends.
+  if (directWallet && adapters.meeting && config.WALLET_RELAY_MEETINGS > 0)
+    walletRelayServices.meetings = { bridge: adapters.meeting, atOnce: config.WALLET_RELAY_MEETINGS };
   const audioBankRelay = !audioBankOff && !s3AudioBank ? (dougWallet?.relay ?? null) : null;
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =

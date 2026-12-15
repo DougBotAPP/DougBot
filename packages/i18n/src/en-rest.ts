@@ -25455,6 +25455,9 @@ export const enRest = {
       name: "Meeting title (optional)",
       namePlaceholder: "E.g. Product sync",
       submit: "Join meeting",
+      /** Under the link, where DougBot's own bot answers for this server's. */
+      viaDougBot:
+        "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there.",
     },
     /** A meeting recorded by the person's browser, with no bot in the room. */
     capture: {
@@ -25536,6 +25539,9 @@ export const enRest = {
       displayNameHint: "No parentheses, so it works with Teams.",
       logo: "DougBot's official logo on camera (1 FPS)",
       logoHint: "Shows DougBot's official icon on the call's tile, even when it joins as a guest.",
+      relay: "DougBot's bot on Google Meet",
+      relayHint:
+        "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there.",
       on: "On",
       off: "Off",
       speech: "Transcription (STT)",

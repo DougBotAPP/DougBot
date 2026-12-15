@@ -61,6 +61,7 @@ export * from "./mail";
 export * from "./mail-fake";
 export * from "./mail-presets";
 export * from "./meeting";
+export * from "./meeting-relay";
 export * from "./outbound-url";
 export * from "./picture-cut";
 export * from "./presence";

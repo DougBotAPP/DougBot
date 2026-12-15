@@ -795,6 +795,11 @@ export interface MeetingSettingsInfo {
   platforms: { google_meet: boolean; microsoft_teams: boolean };
   displayName: string;
   useLogoCamera: boolean;
+  /**
+   * DougBot's own bot for this server's Google Meet calls; null where it isn't offered. `next`: the next one goes
+   * through it, so its audio crosses dougbot.app.
+   */
+  relay: { on: boolean; next: boolean } | null;
   canConfigure: boolean;
 }
 
@@ -804,6 +809,7 @@ export interface MeetingSettingsPatch {
   platforms?: { google_meet?: boolean; microsoft_teams?: boolean };
   displayName?: string;
   useLogoCamera?: boolean;
+  relay?: boolean;
 }
 
 export interface MeetingJoinInput {

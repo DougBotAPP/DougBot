@@ -27476,7 +27476,8 @@
       "url": "Link do spotkania (Google Meet lub Microsoft Teams)",
       "name": "Tytuł spotkania (opcjonalnie)",
       "namePlaceholder": "Np. synchronizacja produktu",
-      "submit": "Dołącz do spotkania"
+      "submit": "Dołącz do spotkania",
+      "viaDougBot": "Do tej rozmowy dołącza własny bot DougBot. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany."
     },
     "capture": {
       "action": "Nagraj spotkanie",
@@ -27554,6 +27555,8 @@
       "displayNameHint": "Bez nawiasów, aby działała w Teams.",
       "logo": "Oficjalne logo DougBot w kamerze (1 FPS)",
       "logoHint": "Pokazuje oficjalną ikonę DougBot na kafelku rozmowy, nawet gdy dołącza jako gość.",
+      "relay": "Bot DougBot w Google Meet",
+      "relayHint": "Dołącza z własnym kontem Google, gdy twój bot go nie ma. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany.",
       "on": "Włączone",
       "off": "Wyłączone",
       "speech": "Transkrypcja (STT)",

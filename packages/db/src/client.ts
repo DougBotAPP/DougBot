@@ -2177,6 +2177,20 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_platforms" jsonb NOT NULL DEFAULT '{"google_meet":true,"microsoft_teams":true}'::jsonb`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_display_name" text NOT NULL DEFAULT 'DougBot Notes'`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_logo_camera" boolean NOT NULL DEFAULT true`,
+  // DougBot's own bot for other servers' Google Meet calls (addendum 2026-12-15, `schema/wallet.ts`).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_relay" boolean NOT NULL DEFAULT true`,
+  `CREATE TABLE IF NOT EXISTS "meeting_relay_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "wallet" text NOT NULL,
+    "key" text NOT NULL,
+    "worker_url" text,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "pulled_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ended_at" timestamp with time zone,
+    CONSTRAINT "meeting_relay_sessions_key" UNIQUE ("installation_id", "wallet", "key")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "meeting_relay_sessions_started_index" ON "meeting_relay_sessions" ("installation_id", "started_at")`,
   `CREATE TABLE IF NOT EXISTS "meeting_sessions" (
     "id" uuid PRIMARY KEY NOT NULL,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

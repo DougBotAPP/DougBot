@@ -6,12 +6,14 @@ import {
   asksByChoice,
   buildMapReduceMinutesPrompt,
   createMeetingToolSource,
+  createOrganization,
   dedupeOverlap,
   ensureRightHand,
   extractMeetingUrls,
   getMeetingSessionView,
   leaveMeetingSession,
   MEETING_JOIN_TOOL,
+  MEETING_UNSENT_MS,
   MEETING_WORKER_LOST_MS,
   type MeetingDeps,
   meetingSettingsView,
@@ -354,6 +356,96 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     // Tool source exposes all 4 controls for Doug
     const source = createMeetingToolSource(deps);
     expect(source.name).toBe("meetings");
+  });
+
+  test("calls going on at once are pulled side by side: none waits for another's long poll", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    const [row] = await db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.id, session.id));
+    await db.insert(schema.meetingSessions).values({
+      ...row!,
+      id: crypto.randomUUID(),
+      urlHash: "another",
+      workerId: "another",
+      workerUrl: "http://another:8090",
+    });
+    const pulled = new Set<string>();
+    const both = Promise.withResolvers<void>();
+    bridge.pullFeed = async (_url, id) => {
+      pulled.add(id);
+      if (pulled.size === 2) both.resolve();
+      await both.promise;
+      return { bootId: "boot-1", state: "live", events: [] };
+    };
+    expect(await pollDueMeetingSessions(deps, "p", { waitSec: 0 })).toBe(2);
+  });
+
+  test("the next call starts while the last one's end is still being written down, and neither is lost", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    const { organization: other } = await createOrganization(db, ws.user.id, { name: "Other" });
+    await ensureRightHand(db, other.id);
+    const start = (orgId: string, channelId: string | undefined, code: string) =>
+      startMeetingSession(deps, {
+        orgId,
+        userId: ws.user.id,
+        meetingUrl: `https://meet.google.com/${code}`,
+        channelId,
+        source: "ui",
+      });
+    const { session: first } = await start(ws.org.id, ws.channel.id, "abc-defg-hij");
+    // Its bot left and the worker is free, its last words not pulled yet: the other workspace's call takes the worker.
+    bridge.pushEvent(first.id, { kind: "ended", durationSeconds: 60 });
+    const { session: second } = await start(other.id, undefined, "klm-nopq-rst");
+    expect(second.status).toBe("joining");
+    await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+    const status = async (id: string) =>
+      (await db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.id, id)))[0]?.status;
+    expect(await status(first.id)).toBe("ended");
+    expect(await status(second.id)).toBe("joining");
+  });
+
+  test("a start that breaks after the bot was sent calls it back and leaves the workspace free", async () => {
+    const { ws, bridge, deps } = await setup([silentEngine]);
+    const input = {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui" as const,
+    };
+    const startSession = bridge.startSession;
+    bridge.startSession = async (...args) => ({ ...(await startSession(...args)), state: null as never });
+    await expect(startMeetingSession(deps, input)).rejects.toThrow();
+    expect(bridge.cleanupCalls).toHaveLength(1);
+    bridge.startSession = startSession;
+    expect((await startMeetingSession(deps, input)).deduplicated).toBe(false);
+  });
+
+  test("a session the server never got to send ends by itself", async () => {
+    const { db, ws, deps } = await setup([silentEngine]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    await db
+      .update(schema.meetingSessions)
+      .set({ status: "requested", workerId: null, workerUrl: null, workerBootId: null })
+      .where(eq(schema.meetingSessions.id, session.id));
+    const status = async () => (await getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id)).status;
+    await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+    expect(await status()).toBe("requested");
+    const later = { ...deps, now: () => new Date(Date.now() + MEETING_UNSENT_MS + 1000) };
+    await pollDueMeetingSessions(later, "p", { waitSec: 0 });
+    expect(await status()).toBe("failed");
   });
 
   test("a worker out of reach for good ends the session, and the next meeting can have the bot", async () => {

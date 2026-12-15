@@ -26822,7 +26822,8 @@
       "url": "Link della riunione (Google Meet o Microsoft Teams)",
       "name": "Titolo della riunione (facoltativo)",
       "namePlaceholder": "Es.: sync di prodotto",
-      "submit": "Entra nella riunione"
+      "submit": "Entra nella riunione",
+      "viaDougBot": "In questa chiamata entra il bot di DougBot. L’audio passa da dougbot.app prima di arrivare qui e non viene conservato lì."
     },
     "capture": {
       "action": "Registra riunione",
@@ -26900,6 +26901,8 @@
       "displayNameHint": "Senza parentesi, per funzionare con Teams.",
       "logo": "Logo ufficiale di DougBot in camera (1 FPS)",
       "logoHint": "Mostra l’icona ufficiale di DougBot nel riquadro della chiamata, anche quando entra come ospite.",
+      "relay": "Bot di DougBot su Google Meet",
+      "relayHint": "Entra con il proprio account Google quando il tuo bot non ne ha uno. L’audio passa da dougbot.app e non viene conservato lì.",
       "on": "Attivo",
       "off": "Disattivo",
       "speech": "Trascrizione (STT)",
