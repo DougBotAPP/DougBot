@@ -3104,7 +3104,7 @@ export const enRest = {
       aiLead: "Use a subscription, start for free or connect an API key.",
       next: "Next",
       opening: "Opening DougBot…",
-    },
+    } as unknown as LooseWords,
     stepsLabel: "Steps to get started",
     deleteLink: "Delete this workspace",
     optionalTag: "optional",
