@@ -8898,6 +8898,8 @@
       "email": "Bilgisayar hazır olduğunda size e-posta göndereceğiz. Bu sayfayı kapatabilirsiniz.",
       "ready": "Bilgisayar hazır.",
       "useKey": "Şimdi bir API anahtarı kullan",
+      "useComputer": "{{computer}} bilgisayarına taşı",
+      "switchComputer": "Bilgisayar değiştir",
       "connecting": "Bu sunucunun bilgisayarı bir dakika içinde bağlanır. Bağlanır bağlanmaz burada giriş yaparsınız.",
       "computerLater": "Hesapların bir bilgisayara ihtiyacı var ve bu çalışma alanında henüz yok. Çalışma alanı açılınca bir tane ekleyebilirsiniz.",
       "computerNow": "Yapay zekâ sizin bir bilgisayarınızda çalışır ve bu çalışma alanında henüz yok. Şimdi bir tane bağlayın: görünür görünmez bu adım kendiliğinden devam eder."
@@ -11149,6 +11151,7 @@
         "sub": "Programları çalıştırdığı ve dosyalarını tuttuğu yer.",
         "sub_female": "Programları çalıştırdığı ve dosyalarını tuttuğu yer.",
         "online": "Açık",
+        "paused": "Şu anda duraklatıldı",
         "offline": "Şu anda çevrimdışı",
         "browser": "Tarayıcı",
         "browserPending": "Tarayıcı (açılması gerekiyor)",
@@ -16035,6 +16038,7 @@
     },
     "notAvailableNow": "Seçildi ama şu anda kullanılamıyor.",
     "offline": "{{computer}} şu anda çevrimdışı.",
+    "paused": "{{computer}} şu anda duraklatılmış.",
     "modelLabel": "Model",
     "modelTag": {
       "cheap": "Ucuz",
@@ -19771,6 +19775,7 @@
       "accountMethodUnsupported": "Bu bilgisayar Claude'u henüz bu şekilde bağlayamıyor. Üzerindeki DougBot programını güncelleyin ya da bir API anahtarı kullanın.",
       "offline": "{{name}} şu an çevrimdışı. Geri geldiğinde tekrar deneyin.",
       "paused": "{{name}} duraklatıldı: devam ettirilene kadar üzerinde yeni bir şey başlamaz.",
+      "thisComputer": "Bu bilgisayar",
       "timeout": "Bilgisayar zamanında yanıt vermedi. Tekrar deneyin.",
       "mcpInvalid": "Bu sunucu bu haliyle eklenemez. Alanlarını kontrol et."
     },

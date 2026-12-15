@@ -21922,6 +21922,12 @@
   "connectAi.wait.useKey": {
     "value": "Use an API key now"
   },
+  "connectAi.wait.useComputer": {
+    "value": "Move to {{computer}}"
+  },
+  "connectAi.wait.switchComputer": {
+    "value": "Switch computer"
+  },
   "connectAi.wait.connecting": {
     "value": "This server's computer connects within a minute. You sign in here as soon as it does."
   },
@@ -27444,6 +27450,9 @@
   },
   "agentPage.work.computer.online": {
     "value": "On"
+  },
+  "agentPage.work.computer.paused": {
+    "value": "Paused right now"
   },
   "agentPage.work.computer.offline": {
     "value": "Offline right now"
@@ -38973,6 +38982,9 @@
   "brain.offline": {
     "value": "{{computer}} is offline right now."
   },
+  "brain.paused": {
+    "value": "{{computer}} is paused right now."
+  },
   "brain.modelLabel": {
     "value": "Model"
   },
@@ -48190,6 +48202,9 @@
   },
   "errors.machine.paused": {
     "value": "{{name}} is paused: nothing new starts on it until it's resumed."
+  },
+  "errors.machine.thisComputer": {
+    "value": "This computer"
   },
   "errors.machine.timeout": {
     "value": "The computer didn't answer in time. Try again."

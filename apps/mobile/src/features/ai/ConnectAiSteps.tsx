@@ -9,6 +9,7 @@ import {
   useCliInstall,
   useComputerSetup,
   useCredentials,
+  useMachinePause,
   useMachines,
   useModels,
 } from "@dougbot/client";
@@ -32,6 +33,8 @@ import {
   cliOneClick,
   GIT_FOR_WINDOWS_URL,
   installableCli,
+  isPaused,
+  machineTitle,
 } from "@dougbot/client/lib/machines";
 import {
   type AiChoice,
@@ -69,7 +72,7 @@ import {
   providerOf,
   providersForKey,
 } from "@dougbot/client/lib/providers";
-import { agentOnKey, rightHandOnKey, savedKeyLine, thinksWithLine } from "@dougbot/client/lib/right-hand";
+import { agentOnKey, isRightHand, rightHandOnKey, savedKeyLine, thinksWithLine } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -138,6 +141,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const asks = agentId !== undefined;
   const brain = useAgentBrain(orgId, agentId ?? "", asks, poll);
   const ai = useAiAccounts(orgId, asks, poll);
+  const machines = useMachines(orgId, asks, poll);
   // Codex's own sign-in is known only by a usage read with it: looked up again here (it comes back as
   // `machine.updated`, or with the next poll), so a computer's own ChatGPT sign-in shows before any turn ran.
   useEffect(() => {
@@ -148,6 +152,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const view = brain.data;
   const row = ai.data?.computers.find((c) => c.machineId === view?.computer?.machineId);
+  const liveMachine = machines.data?.find((m) => m.id === view?.computer?.machineId);
   // Once ready, the workspace's computer is every agent's: a view from before that still has none is asked again
   // now with the accounts (a coding plan reads that computer's row there), not at their next poll. Until both
   // answers are in (`catchUp`, bounded), every plan reads as ready with its sign-in loading, as the rest of the page
@@ -182,6 +187,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
           // computer the person connected whether its own sign-in is there (`ownSignInFor`).
           brain: view && (ai.data || !(isPlanId(choice) || view.ownSignIn)) ? view : undefined,
           computer: row,
+          paused: liveMachine ? isPaused(liveMachine) : undefined,
           caughtUp: caught,
           standing: org?.standing,
         });
@@ -1103,6 +1109,8 @@ function PlanSteps({
   const [failedAccount, setFailedAccount] = useState<MachineAccount | null>(null);
   const [saving, setSaving] = useState(false);
   const [other, setOther] = useState(false);
+  const [movingComputer, setMovingComputer] = useState(false);
+  const agentList = useAgents(orgId);
   // A sign-in begun here keeps its steps while its computer is offline: they say Reconectando, and it goes on.
   const [signingIn, setSigningIn] = useState(false);
   // It turned ready while the person watched (here or on another plan's page), or they came because it did.
@@ -1177,6 +1185,39 @@ function PlanSteps({
   const ready = gate.state === "ready";
   const useKey = <Button variant="ghost" wide label={t("connectAi.wait.useKey")} onPress={onKey} />;
   const hold = holdText(t, org?.standing);
+  const currentAgent = agentList.data?.find((a) => a.id === agentId);
+  const hostLabel = t("machines.host.label");
+  const alternatives =
+    !isRightHand(currentAgent) && view?.computer
+      ? view.machines
+          .filter((m) => {
+            if (m.machineId === view.computer?.machineId || !m.online) return false;
+            const live = machines.data?.find((x) => x.id === m.machineId);
+            return live ? !isPaused(live) : m.paused !== true;
+          })
+          .sort(
+            (a, b) =>
+              Number(b.options.some((o) => o.kind === kind && o.available)) -
+              Number(a.options.some((o) => o.kind === kind && o.available)),
+          )
+          .map((m) => {
+            const live = machines.data?.find((x) => x.id === m.machineId);
+            return { id: m.machineId, name: live ? machineTitle(live, hostLabel) : m.name };
+          })
+      : [];
+  const switchComputer = async (targetMachineId: string) => {
+    if (movingComputer) return;
+    setMovingComputer(true);
+    try {
+      await api.sandbox.setTarget(orgId, agentId, targetMachineId);
+      refresh();
+      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+    } catch (error) {
+      toast({ title: errorText(t, error), icon: "x" });
+    } finally {
+      setMovingComputer(false);
+    }
+  };
   const wait = (
     <GateWait
       gate={gate}
@@ -1186,6 +1227,9 @@ function PlanSteps({
       computer={computer}
       edition={edition}
       signingIn={signingIn}
+      alternatives={alternatives}
+      movingComputer={movingComputer}
+      onSwitchComputer={(id) => void switchComputer(id)}
       onComputer={onComputer}
     />
   );
@@ -1297,6 +1341,9 @@ function GateWait({
   computer,
   edition,
   signingIn,
+  alternatives = [],
+  movingComputer = false,
+  onSwitchComputer,
   onComputer,
 }: {
   gate: PlanGate;
@@ -1308,12 +1355,17 @@ function GateWait({
   computer: string;
   edition: Edition | null;
   signingIn: boolean;
+  alternatives?: { id: string; name: string }[];
+  movingComputer?: boolean;
+  onSwitchComputer?: (machineId: string) => void;
   onComputer: () => void;
 }) {
   const { t } = useTranslation();
   const { orgId, org } = useAiOrg();
   const { colors: c } = useTheme();
+  const toast = useToast();
   const machines = useMachines(orgId, edition !== null);
+  const pause = useMachinePause(orgId);
   const hold = holdText(t, org?.standing);
   const row = machines.data?.find((m) => m.id === machineId);
   // Offline or unsupported: what's going on there and what comes next (on the Cloud, by itself: the page asks again).
@@ -1358,6 +1410,63 @@ function GateWait({
     row.kind !== "managed"
   ) {
     wait = <CliMissingCard machine={row} kind={kind} computer={computer} reason={gate.reason} />;
+  } else if (why && gate.state === "paused" && !hold) {
+    const canResume = Boolean(row?.canManage && row.remotePause);
+    const [firstAlt] = alternatives;
+    const moveAction =
+      onSwitchComputer && firstAlt ? (
+        <Button
+          size="sm"
+          variant="primary"
+          loading={movingComputer}
+          disabled={pause.isPending}
+          label={
+            alternatives.length === 1
+              ? t("connectAi.wait.useComputer", { computer: firstAlt.name })
+              : t("connectAi.wait.switchComputer")
+          }
+          onPress={() => {
+            if (alternatives.length === 1) return onSwitchComputer(firstAlt.id);
+            void pickOne({
+              title: t("connectAi.wait.switchComputer"),
+              options: alternatives.map((alt) => ({ key: alt.id, label: alt.name })),
+            }).then((picked) => {
+              if (picked) onSwitchComputer(picked);
+            });
+          }}
+        />
+      ) : null;
+    const resumeAction =
+      canResume && row ? (
+        <Button
+          size="sm"
+          variant={moveAction ? "secondary" : "primary"}
+          loading={pause.isPending}
+          disabled={movingComputer}
+          label={t("machines.remotePause.resume")}
+          onPress={() =>
+            pause.mutate(
+              { machineId: row.id, input: "resume" },
+              { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) },
+            )
+          }
+        />
+      ) : null;
+    wait = (
+      <InfoCard
+        icon="pause"
+        action={
+          moveAction || resumeAction ? (
+            <View style={styles.gap}>
+              {moveAction}
+              {resumeAction}
+            </View>
+          ) : undefined
+        }
+      >
+        {why.text}
+      </InfoCard>
+    );
   } else if (why && !(gate.state === "offline" && signingIn)) {
     wait = <InfoCard icon={why.rechecks ? "clock" : "laptop"}>{why.text}</InfoCard>;
   } else if (gate.state === "missing") {

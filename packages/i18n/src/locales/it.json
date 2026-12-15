@@ -9312,6 +9312,8 @@
       "email": "Ti scriveremo quando il computer sarà pronto. Puoi chiudere questa pagina.",
       "ready": "Il computer è pronto.",
       "useKey": "Usa una chiave API ora",
+      "useComputer": "Sposta su {{computer}}",
+      "switchComputer": "Cambia computer",
       "connecting": "Il computer di questo server si collega entro un minuto. Accedi qui appena è collegato.",
       "computerLater": "Gli account hanno bisogno di un computer, e questo spazio di lavoro non ne ha ancora. Puoi aggiungerne uno appena si apre lo spazio di lavoro.",
       "computerNow": "L'IA gira su un tuo computer, e questo spazio di lavoro non ne ha ancora. Collegane uno ora: appena compare, questo passaggio va avanti da solo."
@@ -11615,6 +11617,7 @@
         "sub": "Dove esegue i programmi e tiene i suoi file.",
         "sub_female": "Dove esegue i programmi e tiene i suoi file.",
         "online": "Attivo",
+        "paused": "In pausa ora",
         "offline": "Offline in questo momento",
         "browser": "Browser",
         "browserPending": "Browser (da attivare)",
@@ -16686,6 +16689,7 @@
     },
     "notAvailableNow": "Scelto, ma non disponibile in questo momento.",
     "offline": "{{computer}} è offline in questo momento.",
+    "paused": "{{computer}} è in pausa ora.",
     "modelLabel": "Modello",
     "modelTag": {
       "cheap": "Economico",
@@ -20482,6 +20486,7 @@
       "accountMethodUnsupported": "Questo computer non può ancora collegare Claude in questo modo. Aggiorna il programma DougBot che ha installato, oppure usa una chiave API.",
       "offline": "{{name}} è offline in questo momento. Riprova quando torna disponibile.",
       "paused": "{{name}} è in pausa: non parte nulla di nuovo finché non riprende.",
+      "thisComputer": "Questo computer",
       "timeout": "Il computer non ha risposto in tempo. Riprova.",
       "mcpInvalid": "Quel server non può entrare così. Controlla i campi."
     },

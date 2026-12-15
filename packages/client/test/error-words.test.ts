@@ -107,6 +107,26 @@ describe("a failed request in the person's words (errorText)", () => {
     expect(errorText(pt, new ApiError(409, "machine.paused", "Mac is paused", { name: "Mac" }))).toBe(
       "errors.machine.paused",
     );
+    // Missing `name` (e.g. from an older server or runner refusal): never leaks literal `{{name}}`.
+    const realPt = (key: string, o?: Record<string, unknown>) => {
+      const value =
+        key === "errors.machine.paused"
+          ? ptBR.errors.machine.paused
+          : key === "errors.machine.offline"
+            ? ptBR.errors.machine.offline
+            : key === "errors.machine.thisComputer"
+              ? ptBR.errors.machine.thisComputer
+              : key;
+      return typeof value === "string"
+        ? value.replace(/\{\{(\w+)\}\}/g, (m, k: string) => (o && k in o ? String(o[k]) : m))
+        : key;
+    };
+    const pausedNoName = errorText(realPt as unknown as TFunction, new ApiError(503, "machine.paused", "Paused"));
+    expect(pausedNoName).not.toContain("{{name}}");
+    expect(pausedNoName).toContain("Este computador");
+    const offlineNoName = errorText(realPt as unknown as TFunction, new ApiError(409, "machine.offline", "Offline"));
+    expect(offlineNoName).not.toContain("{{name}}");
+    expect(offlineNoName).toContain("Este computador");
     expect(errorText(pt, new ApiError(503, "machine.timeout", "the computer Mac did not answer in time"))).toBe(
       "errors.machine.timeout",
     );

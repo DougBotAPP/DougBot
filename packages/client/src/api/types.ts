@@ -7704,6 +7704,7 @@ export interface BrainMachine {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   options: BrainOption[];
 }
 
@@ -7789,7 +7790,7 @@ export interface AgentBrain {
   /** As stored; null = the brain's default. */
   model: string | null;
   effectiveModel: string | null;
-  computer: { machineId: string; name: string; online: boolean } | null;
+  computer: { machineId: string; name: string; online: boolean; paused?: boolean } | null;
   options: BrainOption[];
   /** Every computer the caller may give the agent, with what each offers ("Vai para o Mac mini"). */
   machines: BrainMachine[];
@@ -7955,6 +7956,7 @@ export interface AiComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   /** The viewer connected it. */
   mine: boolean;
   /** The viewer adds accounts there (they connected it, or nobody did), on a runner that knows accounts. */
@@ -8063,7 +8065,7 @@ export interface AiCockpitAgent {
   effectiveModel: string | null;
   apiModel: string;
   credentialId: string | null;
-  computer: { machineId: string; name: string; online: boolean } | null;
+  computer: { machineId: string; name: string; online: boolean; paused?: boolean } | null;
   options: BrainOption[];
   account: string | null;
   accountPinned: boolean;

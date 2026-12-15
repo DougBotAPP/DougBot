@@ -8603,6 +8603,8 @@
       "email": "电脑就绪后我们会发邮件通知你，你可以关闭此页面。",
       "ready": "电脑已就绪。",
       "useKey": "现在使用 API 密钥",
+      "useComputer": "移至 {{computer}}",
+      "switchComputer": "切换电脑",
       "connecting": "这台服务器的电脑会在一分钟内连接。连接后你就可以在这里登录。",
       "computerLater": "账号需要一台电脑，而这个工作区还没有。工作区打开后就可以添加一台。",
       "computerNow": "AI 在你自己的电脑上运行，而这个工作区还没有电脑。现在就连接一台：它一出现，这一步就会自动继续。"
@@ -10821,6 +10823,7 @@
         "sub": "他运行程序和存放文件的地方。",
         "sub_female": "她运行程序和存放文件的地方。",
         "online": "在线",
+        "paused": "当前已暂停",
         "offline": "当前离线",
         "browser": "浏览器",
         "browserPending": "浏览器（需要开启）",
@@ -15638,6 +15641,7 @@
     },
     "notAvailableNow": "已选择，但目前不可用。",
     "offline": "{{computer}} 当前离线。",
+    "paused": "{{computer}} 当前已暂停。",
     "modelLabel": "模型",
     "modelTag": {
       "cheap": "便宜",
@@ -19308,6 +19312,7 @@
       "accountMethodUnsupported": "这台电脑暂时无法用这种方式连接 Claude。请更新电脑上的 DougBot 程序，或使用 API 密钥。",
       "offline": "{{name}} 现在离线，等它恢复后再试。",
       "paused": "{{name}} 已暂停：恢复之前不会在上面开始新的工作。",
+      "thisComputer": "这台电脑",
       "timeout": "电脑没有及时响应，请重试。",
       "mcpInvalid": "这个服务器这样无法添加。请检查各项。"
     },

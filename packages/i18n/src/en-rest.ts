@@ -4729,6 +4729,8 @@ export const enRest = {
       email: "We'll email you when the computer is ready. You can close this page.",
       ready: "The computer is ready.",
       useKey: "Use an API key now",
+      useComputer: "Move to {{computer}}",
+      switchComputer: "Switch computer",
       connecting: "This server's computer connects within a minute. You sign in here as soon as it does.",
       /** On the onboarding with no computer, for whoever may not pair one: it is connected once the workspace opens. */
       computerLater:
@@ -7491,6 +7493,7 @@ export const enRest = {
         sub: "Where he runs programs and keeps his files.",
         sub_female: "Where she runs programs and keeps her files.",
         online: "On",
+        paused: "Paused right now",
         offline: "Offline right now",
         browser: "Browser",
         browserPending: "Browser (needs turning on)",
@@ -13905,6 +13908,7 @@ export const enRest = {
     },
     notAvailableNow: "Chosen, but unavailable right now.",
     offline: "{{computer}} is offline right now.",
+    paused: "{{computer}} is paused right now.",
     modelLabel: "Model",
     /** What a coding plan's model is sold as, beside its name. */
     modelTag: { cheap: "Cheap", fast: "Fast", smart: "Flagship" },
@@ -17608,6 +17612,7 @@ export const enRest = {
         "This computer can't connect Claude this way yet. Update the DougBot program on it, or use an API key.",
       offline: "{{name}} is offline right now. Try again once it's back.",
       paused: "{{name}} is paused: nothing new starts on it until it's resumed.",
+      thisComputer: "This computer",
       timeout: "The computer didn't answer in time. Try again.",
       mcpInvalid: "That server can't go in as it is. Check its fields.",
     },

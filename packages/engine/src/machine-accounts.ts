@@ -89,6 +89,7 @@ import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import {
+  assertNotPaused,
   getMachine,
   MACHINE_CONTROL_TOPIC,
   MachineOfflineError,
@@ -1647,6 +1648,8 @@ export async function beginAccountLogin(
                 ? PLAN_KEYS_PROTOCOL
                 : ACCOUNTS_PROTOCOL,
   );
+  // Starting a sign-in is refused on a paused computer (runner `handleAccount`): fail early with the computer's name.
+  await assertNotPaused(deps.db, machine);
   // Once for every agent of its owner there, where the runner can (protocol 29; ChatGPT's 38, Gemini's 58).
   const shared = protocol >= sharedSignInProtocol(kind) && sharedSignIn(kind, provider);
   const again = accountId !== undefined;
