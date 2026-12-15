@@ -156,24 +156,26 @@ export function AccountAssignmentDialog({
           </>
         )}
       </DialogBody>
-      <DialogFooter bar={canPick && assignment.searchable}>
-        {assignment.error ? (
-          <SettingNote icon="alert" danger live>
-            {errorText(t, assignment.error)}
-          </SettingNote>
-        ) : assignment.failed.length > 0 ? (
-          <SettingNote icon="alert" danger live>
-            {assignment.saved > 0 && `${t("aiCockpit.assignment.assigned", { count: assignment.saved })} `}
-            {t("aiCockpit.assignment.assignFailed", { names: namesText(t, assignment.failed.map(shownName)) })}
-          </SettingNote>
-        ) : (
-          canPick && (
+      <DialogFooter
+        bar={canPick && assignment.searchable}
+        note={
+          assignment.error ? (
+            <SettingNote icon="alert" danger live>
+              {errorText(t, assignment.error)}
+            </SettingNote>
+          ) : assignment.failed.length > 0 ? (
+            <SettingNote icon="alert" danger live>
+              {assignment.saved > 0 && `${t("aiCockpit.assignment.assigned", { count: assignment.saved })} `}
+              {t("aiCockpit.assignment.assignFailed", { names: namesText(t, assignment.failed.map(shownName)) })}
+            </SettingNote>
+          ) : canPick ? (
             <span className="account-impact small muted" aria-live="polite">
               {t(ids.length ? "aiCockpit.assignment.replaceChat" : "aiCockpit.assignment.assignLater")}
               {assignment.narrowsAudience && ` ${t("aiCockpit.assignment.privatePlan")}`}
             </span>
-          )
-        )}
+          ) : undefined
+        }
+      >
         <Button disabled={saving} onClick={onClose} variant={canPick ? "default" : "primary"}>
           {t(canPick ? "aiCockpit.assignment.notNow" : "common.close")}
         </Button>

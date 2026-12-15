@@ -3,11 +3,6 @@
   overflow-wrap: anywhere;
 }
 
-.account-impact {
-  flex-basis: 100%;
-  margin-bottom: var(--space-2);
-}
-
 .account-summary,
 .account-agent {
   display: grid;
