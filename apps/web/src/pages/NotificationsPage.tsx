@@ -93,6 +93,7 @@ import {
   Spinner,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   Fragment,
@@ -119,6 +120,7 @@ import { ClientChanges } from "@/components/portal/ClientChanges";
 import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
+import { RoutineAlertCard } from "@/components/RoutineAlertCard";
 import { colorOf, prepareBurst } from "@/components/Sky";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
@@ -236,7 +238,8 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
     [icon, label] = ["issues", t("notifications.source.issue", { number: s.issueNumber })];
   else if (n.kind === "mission_finished" || n.kind === "mission_stopped")
     [icon, label] = ["flag", t("notifications.source.mission")];
-  else if (n.kind.startsWith("routine_")) [icon, label] = ["routines", t("notifications.source.routine")];
+  else if (n.kind.startsWith("routine_"))
+    [icon, label] = ["routines", n.source.label?.trim() || t("notifications.source.routine")];
   else if (n.kind === "dm" || s.dmId) [icon, label] = ["person", t("notifications.source.dm")];
   else if (s.threadId) {
     const name = channel ? channelName(channel) : "";
@@ -297,7 +300,7 @@ function placeholderFor(t: TFunction, n: AppNotification, dir: Dir, channelName:
     return n.source.issueNumber != null
       ? t("notifications.composer.issue", { number: n.source.issueNumber })
       : t("notifications.composer.issueNoNumber");
-  if (target.kind === "question" || n.kind === "dm") {
+  if (target.kind === "question" || target.kind === "routine_alert" || n.kind === "dm") {
     const name = nameOf(t, dir, n.actors[0]);
     return t("notifications.composer.replyTo", { context: agentGrammar(name).context, name });
   }
@@ -1314,6 +1317,10 @@ function WaitApproval({
  */
 function waitSubLine(t: TFunction, locale: string, n: AppNotification, dir: Dir) {
   if (n.kind === "join_request" || teamWatchOf(n)) return null;
+  if (n.kind === "routine_alert") {
+    const text = n.latest.text?.trim();
+    return text && text !== n.latest.title?.trim() ? text : null;
+  }
   if (n.kind === "secret_request") return secretNoticeLine(n);
   if (n.kind === "usage_limit") return usageLimitLine(t, n);
   if (n.kind === "usage_cap") return usageCapNoticeLine(t, locale, n);
@@ -1588,7 +1595,7 @@ function DecisionRow({
           }}
         >
           <DecisionLead picture={picture} icon={icon}>
-            {!picture && n.kind === "agent_question" && first ? (
+            {!picture && (n.kind === "agent_question" || n.kind === "routine_alert") && first ? (
               <Face actor={first} dir={dir} state={resolving ? "writing" : "waiting"} />
             ) : undefined}
           </DecisionLead>
@@ -1683,10 +1690,11 @@ export function NotificationsPage({
 }) {
   // A phone's Decisões puts the team's ideas before the clients' change requests (phone.html?s=dec).
   const phone = useMediaQuery(COMPACT_QUERY);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
+  const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
   const live = useLiveStore();
@@ -1888,6 +1896,26 @@ export function NotificationsPage({
             live.answered({ ...res.question, answer: res.question.answer ?? body });
             toast.show(t("notifications.toast.answered", { name }), "info", undefined, body);
             resolve(n);
+          } else if (res.kind === "routine_alert") {
+            setReplied((r) => ({ ...r, [n.id]: body }));
+            const agentId =
+              n.latest.executorAgentId ?? n.source.agentId ?? (n.actors[0]?.type === "agent" ? n.actors[0].id : null);
+            toast.show(
+              t("notifications.toast.sent"),
+              "info",
+              agentId
+                ? {
+                    label: t("decisionsPage.act.openConversation"),
+                    run: () =>
+                      void navigate({
+                        to: "/org/$orgId/dm/agent/$agentId",
+                        params: { orgId: org.id, agentId },
+                        search: { m: res.messageId },
+                      } as never),
+                  }
+                : undefined,
+              body,
+            );
           } else {
             setReplied((r) => ({ ...r, [n.id]: body }));
             toast.show(
@@ -2161,19 +2189,37 @@ export function NotificationsPage({
         {shown.length > 0 && (
           <section className="dc-section dc-section--first" aria-label={t("notifications.wait.title")}>
             <ul className="dc-grid">
-              {shown.map((n) => (
-                <DecisionRow
-                  key={n.id}
-                  n={n}
-                  s={stateOf(n)}
-                  h={handlers}
-                  dir={dir}
-                  mine={mine}
-                  resolving={resolving === n.id}
-                  channelName={channelName}
-                  connectsAi={connectsAi(n)}
-                />
-              ))}
+              {shown.map((n) =>
+                n.kind === "routine_alert" ? (
+                  <RoutineAlertCard
+                    key={n.id}
+                    n={n}
+                    dir={dir}
+                    when={whenText(t, i18n.language, n.createdAt)}
+                    busy={stateOf(n).busy}
+                    sending={sending === n.id}
+                    cur={cur === n.id}
+                    fresh={fresh.has(n.id)}
+                    leaving={leaving.has(n.id)}
+                    onReplySend={(text) => send(n, text)}
+                    onDone={() => done(n)}
+                    onSnooze={(c) => snooze(n, c)}
+                    onOpen={() => openItem(n)}
+                  />
+                ) : (
+                  <DecisionRow
+                    key={n.id}
+                    n={n}
+                    s={stateOf(n)}
+                    h={handlers}
+                    dir={dir}
+                    mine={mine}
+                    resolving={resolving === n.id}
+                    channelName={channelName}
+                    connectsAi={connectsAi(n)}
+                  />
+                ),
+              )}
             </ul>
           </section>
         )}

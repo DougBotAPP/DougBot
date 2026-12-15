@@ -60,3 +60,15 @@ background, and never pushed once it was read there.
    watching a conversation; an open connection says nothing about a routine's news, which nobody sat in front of the
    app for. Routine and mission kinds, and a message posted by a routine, a reminder or `send_dm` (`unattendedNews` in
    `push.ts`), push at once whether or not a socket is open.
+
+## Addendum 2026-12-15: ready-to-decide alerts, typed references, and direct reply
+
+Alerts on Decisões hid the agent behind them, duplicated `title` in place of `text`, opened the routine's settings tab
+instead of its run or the referenced object, and offered no way to reply to the agent. Meanwhile `ronda-changes.ts`
+dropped approval IDs before the agent could link to them.
+
+1. **Typed references (`alerts[].ref`), validated on the server.** An alert may point at `{kind: "approval" | "task" | "file" | "card" | "message" | "url", id?, url?, label?}`. `notifyRoutineAlerts` checks org, existence, and recipient access, resolves target fields onto `source` (`approvalId`, `issueNumber`, `boardId`/`cardId`, `artifactId`, `channelId`/`threadId`/`messageId`, or external `https://` `url`), and drops invalid references without dropping the alert. The model never invents app routes. `source.runId` records the routine run that raised the alert.
+2. **Structured visual card (`alerts[].card`).** An alert may carry a bounded, sanitized card payload (`diff`, `conversation`, `budget`, `choices`, `checklist`, `release`, `access`, `media`) plus optional `primaryAction`, `secondaryAction`, `whereLabel`, and `executorAgentId` so Decisões renders a ready-to-decide Vidro card instead of plain text.
+3. **Direct reply in the agent's DM (`POST …/notifications/{id}/reply`).** Replying to a `routine_alert` checks `canTalkTo`, opens the person's DM with the alert's agent (`openPersonAgentDm`), posts through `postPersonMessage` with `meta.alertRef = {routineId, key, title, routineName}` (preserving steer, burst, and run-inbox), and stores `latest.reply = {text, at, messageId, channelId}` on that person's row. Replying does **not** resolve the alert; `Feito` or the next run omitting the key still does. `mergeLatest` preserves `latest.reply` across updates of the same key, and `openRoutineAlerts` passes it into the next run's brief.
+4. **Ronda preserves approval IDs.** `forgottenApprovals` in `ronda-changes.ts` includes `[approval:<id>]` so the ronda links back to real approvals instead of summarizing them as text.
+5. **Actionable destinations.** `openTarget` (shared by web, LabHome, and mobile) opens the resolved `ref` first, else the routine's **Execuções** tab at `source.runId` (`?open=<routineId>&tab=runs&run=<runId>`), leaving routine settings as a secondary link.

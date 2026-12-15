@@ -1114,7 +1114,7 @@ async function forgottenApprovals(
       `Approvals waiting on the person for more than ${RONDA_FORGOTTEN_MS / 3_600_000} hours (state each agent's concrete action, never "run code" or "run a script"):`,
       shown.map((a) => {
         const who = agentNames.get(a.agentId);
-        return `- ${who ? `${who}: ` : ""}${line(a.title)}`;
+        return `- [approval:${a.id}] ${who ? `${who}: ` : ""}${line(a.title)}`;
       }),
     ),
   };

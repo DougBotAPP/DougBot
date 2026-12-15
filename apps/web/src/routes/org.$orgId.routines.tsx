@@ -26,6 +26,8 @@ export const Route = createFileRoute("/org/$orgId/routines")({
     search: Record<string, unknown>,
   ): {
     open?: string | number;
+    tab?: "details" | "runs";
+    run?: string;
     status?: RoutineStatusFilter;
     kind?: RoutineKindTab;
     q?: string;
@@ -33,6 +35,8 @@ export const Route = createFileRoute("/org/$orgId/routines")({
     done?: boolean;
   } => ({
     ...openSearch(search),
+    tab: search.tab === "runs" || search.tab === "details" ? search.tab : undefined,
+    run: typeof search.run === "string" && search.run ? search.run : undefined,
     status: isStatus(search.status) && search.status !== "all" ? search.status : undefined,
     kind: isKind(search.kind) && search.kind !== "all" ? search.kind : undefined,
     q: typeof search.q === "string" && search.q ? search.q : undefined,
@@ -40,7 +44,7 @@ export const Route = createFileRoute("/org/$orgId/routines")({
     done: search.done === true || search.done === "true" ? true : undefined,
   }),
   component: function Page() {
-    const { status, kind, q, agent, done } = Route.useSearch();
+    const { status, kind, q, agent, done, tab, run } = Route.useSearch();
     const navigate = Route.useNavigate();
     const changeSearch = useCallback(
       (next: Partial<RoutinesSearchState>) =>
@@ -59,7 +63,7 @@ export const Route = createFileRoute("/org/$orgId/routines")({
     );
     return (
       <Main>
-        <RoutinesPage urlSearch={{ status, kind, q, agent, done }} onSearchChange={changeSearch} />
+        <RoutinesPage urlSearch={{ status, kind, q, agent, done, tab, run }} onSearchChange={changeSearch} />
       </Main>
     );
   },

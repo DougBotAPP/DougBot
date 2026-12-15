@@ -515,6 +515,60 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     await click(signBtn);
     expect(router.state.location.pathname).toContain(`/c/${ENG_ID}`);
   });
+
+  test("routine_alert shows agent, routine name, real text without duplicating title, diff card, and replies inline", async () => {
+    const s = state([
+      ...inbox(),
+      notification({
+        id: "n-ronda",
+        kind: "routine_alert",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: {
+          routineId: "rot-ronda",
+          runId: "run-42",
+          agentId: ADA_ID,
+          label: "Ronda",
+          refLabel: "Site e MCP",
+          url: "https://x.com/dougbotapp",
+        },
+        latest: {
+          title: "Trocar o perfil do X nos dois links?",
+          text: "O @dougbot_app retorna 404 no rodapé e no conector.",
+          card: {
+            kind: "diff",
+            before: { title: "@dougbot_app", detail: "Perfil não encontrado (404)" },
+            after: { title: "@dougbotapp", detail: "Conta conectada pela equipe" },
+            primaryAction: "Corrigir no site e no MCP",
+            secondaryAction: "Usar outro @",
+            whereLabel: "Site e MCP",
+          },
+        },
+        createdAt: ago(2),
+      }),
+    ]);
+    await go(s);
+    const row = document.querySelector<HTMLElement>('[data-n="n-ronda"]') as HTMLElement;
+    expect(row).toBeTruthy();
+    // Agent name and routine name are shown; title appears once (never duplicated as subtitle) and text is visible.
+    expect(row.textContent).toContain("Ada");
+    expect(row.textContent).toContain("na Ronda");
+    expect(row.textContent?.split("Trocar o perfil do X nos dois links?").length).toBe(2);
+    expect(row.textContent).toContain("O @dougbot_app retorna 404 no rodapé e no conector.");
+    expect(row.textContent).toContain("@dougbotapp");
+    expect(row.textContent).toContain("Site e MCP");
+
+    // 1-click primary action sends the decision straight to notifications.reply.
+    await click(within(row).getByRole("button", { name: "Corrigir no site e no MCP" }));
+    expect(
+      s.calls.some(
+        (c) =>
+          c.method === "notifications.reply" &&
+          c.args[1] === "n-ronda" &&
+          String(c.args[2] ?? "").includes("@dougbotapp"),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("an idea's headline", () => {

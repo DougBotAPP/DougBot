@@ -6003,6 +6003,12 @@ export function useNotificationReply(orgId: string) {
             kind: "question" as const,
             question: await api.questions.answer(orgId, target.questionId, choice ? { choice: text } : { text }),
           };
+        case "routine_alert": {
+          const result = await api.notifications.reply(orgId, target.notificationId, text);
+          cacheNotification(qc, orgId, result.notification);
+          void qc.invalidateQueries({ queryKey: keys.waiting(orgId) });
+          return { kind: "routine_alert" as const, ...result };
+        }
       }
     },
   });

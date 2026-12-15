@@ -92,6 +92,7 @@ const LazyWidgetPanel = lazy(() =>
   import("@/components/widgets/WidgetPanel").then((m) => ({ default: m.WidgetPanel })),
 );
 
+import { openRoutineAlertTarget } from "@dougbot/client/lib/notifications";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
@@ -114,9 +115,15 @@ type WaitEntry = { item: WaitingItem; place: Go; count: number };
 /** Where an item waiting on me is answered: its thread, the agent's DM, or its channel. */
 function placeOf(item: WaitingItem): Go | null {
   const s = item.source;
-  // What a routine found (doug-0165): the routine, where its last run says what it checked.
-  if (item.kind === "routine_alert")
-    return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
+  // What a routine found (doug-0165 addendum): open its validated reference first, else the routine's Execuções tab.
+  if (item.kind === "routine_alert") {
+    const target = openRoutineAlertTarget(item);
+    return {
+      to: target.to,
+      ...("params" in target ? { params: target.params as Record<string, string> } : {}),
+      ...("search" in target && target.search ? { search: target.search as Record<string, string> } : {}),
+    };
+  }
   const agent = item.asker?.type === "agent" ? item.asker.id : null;
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId } };
   if (s.dmId && agent)
@@ -1083,7 +1090,7 @@ function AlertRow({ orgId, item, dir, onOpen }: { orgId: string; item: WaitingIt
         when: dayLabel(t, i18n.language, dueDay, today),
       })
     : null;
-  const detail = [due, item.detail, item.source.label].filter(Boolean).join(" · ");
+  const detail = [agent?.name, due, item.detail, item.source.label].filter(Boolean).join(" · ");
   const done = () =>
     settle.mutate(
       { id: item.id, how: "done" },

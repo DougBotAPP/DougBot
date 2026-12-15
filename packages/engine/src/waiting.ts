@@ -10,6 +10,7 @@ import {
   type NotificationSource,
 } from "./notifications";
 import { requirePermission } from "./organizations";
+import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 
 const { agents, notifications } = schema;
 
@@ -31,6 +32,8 @@ export interface WaitingItem {
   /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
   detail?: string;
   dueAt?: string;
+  card?: RoutineAlertCard;
+  reply?: RoutineAlertReply;
   since: string;
 }
 
@@ -47,10 +50,15 @@ const questionOf = (kind: string, latest: NotificationLatest) =>
     QUESTION_CHARS,
   );
 
-/** What a routine found (doug-0165) says besides its title: why, and by when. */
+/** What a routine found (doug-0165) says besides its title: why, by when, card and reply. */
 const alertParts = (kind: string, latest: NotificationLatest) =>
   kind === "routine_alert"
-    ? { ...(latest.text ? { detail: latest.text } : {}), ...(latest.dueAt ? { dueAt: latest.dueAt } : {}) }
+    ? {
+        ...(latest.text ? { detail: latest.text } : {}),
+        ...(latest.dueAt ? { dueAt: latest.dueAt } : {}),
+        ...(latest.card ? { card: latest.card } : {}),
+        ...(latest.reply ? { reply: latest.reply } : {}),
+      }
     : {};
 
 /**

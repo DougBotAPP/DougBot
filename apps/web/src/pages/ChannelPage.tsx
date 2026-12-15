@@ -182,6 +182,7 @@ import {
 } from "@dougbot/client/lib/missions";
 import { aiStateOf, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
+import { messageAlertRef } from "@dougbot/client/lib/notifications";
 import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages";
 import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
@@ -452,6 +453,7 @@ import {
 } from "@/components/RequestCard";
 import { RetryRunActions } from "@/components/RetryRun";
 import { ReturnLine } from "@/components/ReturnLine";
+import { AlertRefLine } from "@/components/RoutineAlertCard";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import type { SlashEphemeralState } from "@/components/SlashCommandCard";
@@ -6834,6 +6836,7 @@ const TimelineRow = memo(function TimelineRow({
   const quoted = useMemo(() => replyOf(m.meta) ?? replyContext ?? null, [m.meta, replyContext]);
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
+  const alertRef = useMemo(() => messageAlertRef(m.meta), [m.meta]);
   const comment = useMemo(() => fileCommentOf(m.meta), [m.meta]);
   const page = useMemo(() => pageRefOf(m.meta), [m]);
   const screen = useMemo(() => screenRefOf(m.meta), [m]);
@@ -7161,7 +7164,7 @@ const TimelineRow = memo(function TimelineRow({
         bare={waiting || !bodyShown}
         cardHead={askOnly && bubbled}
         quote={
-          quoted || liveRef || page || screen || (!calm && relay) ? (
+          quoted || liveRef || alertRef || page || screen || (!calm && relay) ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
               {!calm && relay && <RelayQuote relay={relay} />}
@@ -7169,6 +7172,7 @@ const TimelineRow = memo(function TimelineRow({
               {liveRef && comment && (
                 <FileCommentMark channelId={m.channelId} messageId={m.id} comment={comment} readOnly={readOnly} />
               )}
+              {alertRef && <AlertRefLine alertRef={alertRef} />}
               {page && <PageRefLine page={page} />}
               {screen && <ScreenRefLine screen={screen} />}
             </>
