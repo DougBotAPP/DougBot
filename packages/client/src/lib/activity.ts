@@ -376,6 +376,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   web_crawl: "readingWeb",
   image_search: "searchingWeb",
   place_search: "searchingWeb",
+  people_search: "searchingWeb",
   read_conversation: "readingConversation",
   history_search: "searchingMemory",
   history_read: "readingConversation",

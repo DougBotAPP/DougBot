@@ -913,6 +913,8 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
     out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
   if (names.has("place_search"))
     out.push("places: `place_search` for shops, restaurants and the like in an area, with ratings, photos and a map");
+  if (names.has("people_search"))
+    out.push("companies and people: `people_search` for leads, who owns a company and how to reach it");
   if (names.has("browser_open") || names.has("browser_do"))
     out.push(
       "your browser (`browser_*`): any website or web app, search engines included, used as a person would, signed in to their account with their help (a service with no connector but a web version)",

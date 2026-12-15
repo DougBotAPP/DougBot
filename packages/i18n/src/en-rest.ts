@@ -16235,6 +16235,7 @@ export const enRest = {
       web_crawl: "Crawl site · Firecrawl Local",
       image_search: "Search for pictures",
       place_search: "Search for places",
+      people_search: "Search for companies and people",
       create_routine: "Create recurring task",
       update_routine: "Change recurring task",
       delete_routine: "Delete recurring task",

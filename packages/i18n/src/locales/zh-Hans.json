@@ -17997,6 +17997,7 @@
       "web_crawl": "抓取网站 · Firecrawl Local",
       "image_search": "搜索图片",
       "place_search": "搜索地点",
+      "people_search": "搜索公司和人",
       "create_routine": "创建例行工作",
       "update_routine": "更新例行工作",
       "delete_routine": "删除例行工作",

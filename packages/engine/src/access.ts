@@ -61,6 +61,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
     "web_crawl",
     "image_search",
     "place_search",
+    "people_search",
   ],
   "context:read": ["search_context", "get_summary", "expand", "product_help"],
   "memory:write": ["remember", "update_memory", "forget", "save_how_to", "propose_instruction_change"],

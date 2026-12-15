@@ -510,6 +510,7 @@ export * from "./parked-asks";
 export * from "./partner-waitlist";
 export * from "./password-link";
 export * from "./pdf";
+export * from "./people";
 export * from "./permissions";
 export * from "./person-browser";
 export * from "./person-reviews";

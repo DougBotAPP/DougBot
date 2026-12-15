@@ -255,7 +255,7 @@ const ROUTINE_REACH = new Set([
 ]);
 
 /** What a run an integration app's message started reads without asking (ADR 0252): the web holds nothing of ours. */
-const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search"]);
+const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search", "people_search"]);
 
 /**
  * What the right hand's own routines also reach at `never` (ADR 9005 §7): a new version of a post already at the
@@ -335,6 +335,7 @@ const READS = new Set([
   "web_crawl",
   "image_search",
   "place_search",
+  "people_search",
   "list_dashboards",
   "list_boards",
   "read_board",
@@ -692,7 +693,7 @@ function widgetRunPolicy(what: ToolKind, asks: boolean): PolicyDecision {
 }
 
 /** The public web's reads a widget's refresh run starts with. */
-const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search"]);
+const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search", "people_search"]);
 
 /** Most tools a widget's refresh run starts with in hand (`widgetUpFront`): past it, a search away as before. */
 // ponytail: a count in list order; rank by the widget's ask and its last `sources` when workspaces outgrow it.

@@ -17883,6 +17883,7 @@
       "web_crawl": "サイトをクロール · Firecrawl Local",
       "image_search": "画像を検索",
       "place_search": "場所を検索",
+      "people_search": "会社と人を検索",
       "create_routine": "ルーティンを作成",
       "update_routine": "ルーティンを更新",
       "delete_routine": "ルーティンを削除",

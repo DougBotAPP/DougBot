@@ -16225,6 +16225,7 @@ export const ptBRRest = {
       web_crawl: "Rastrear site · Firecrawl Local",
       image_search: "Buscar imagens",
       place_search: "Buscar lugares",
+      people_search: "Buscar empresas e pessoas",
       create_routine: "Criar tarefa que se repete",
       update_routine: "Alterar tarefa que se repete",
       delete_routine: "Apagar tarefa que se repete",

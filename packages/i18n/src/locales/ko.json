@@ -17877,6 +17877,7 @@
       "web_crawl": "사이트 크롤링 · Firecrawl Local",
       "image_search": "이미지 검색",
       "place_search": "장소 검색",
+      "people_search": "회사와 사람 검색",
       "create_routine": "루틴 생성",
       "update_routine": "루틴 업데이트",
       "delete_routine": "루틴 삭제",

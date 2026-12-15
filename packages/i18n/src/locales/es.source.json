@@ -44893,6 +44893,9 @@
   "toolNames.label.image_search": {
     "value": "Search for pictures"
   },
+  "toolNames.label.people_search": {
+    "value": "Search for companies and people"
+  },
   "toolNames.label.create_routine": {
     "value": "Create routine"
   },
