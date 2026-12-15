@@ -661,9 +661,6 @@ html[data-desktop]
   ) {
   animation: none;
 }
-html[data-desktop] .lightbox__ground {
-  filter: brightness(0.35);
-}
 html[data-desktop] :is(.sidebar__scroll .sidebar__item, .portal-card) {
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;

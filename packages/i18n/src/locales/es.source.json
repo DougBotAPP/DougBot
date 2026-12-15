@@ -57350,6 +57350,18 @@
   "mediaGen.viewerEdit": {
     "value": "Edit"
   },
+  "mediaGen.editRequest": {
+    "value": "Describe your edit…"
+  },
+  "mediaGen.cropDownload": {
+    "value": "Download crop"
+  },
+  "mediaGen.cropPosition": {
+    "value": "Crop position"
+  },
+  "mediaGen.cropFailed": {
+    "value": "Couldn’t crop this image. Try again."
+  },
   "mediaGen.viewerToVideo": {
     "value": "Make a video"
   },

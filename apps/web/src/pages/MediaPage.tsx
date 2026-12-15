@@ -56,7 +56,7 @@ import {
   Textarea,
   Tip,
 } from "@dougbot/ui";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -66,6 +66,8 @@ import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { PackPicker, PackTrust, useTopupReturnHere } from "@/components/wallet/PackPicker";
 import { useToast } from "@/lib/toast";
+import { AspectShape } from "./media/AspectShape";
+import { PROMPT_MAX } from "./media/edit-request";
 import { dragHasFiles, MediaInput, type PendingFile } from "./media/MediaInput";
 import { MediaLibrary } from "./media/MediaLibrary";
 import "./media.css";
@@ -90,9 +92,16 @@ export function MediaPage() {
   const fmt = (n: number) => n.toLocaleString(i18n.language);
   // A file brought here (the chat's "Usar na Mídia", the viewer's Variar, Editar, Virar vídeo) starts the form afresh
   // with it, and stays the form's after it leaves the address: brought again, even while here, it starts again.
+  const edit = useLocation({ select: (l) => l.state.mediaEdit });
   const arrivalOf = (n: number) =>
     search.ref
-      ? { id: search.ref, kind: search.refKind ?? "image", ...(search.make ? { make: search.make } : {}), n }
+      ? {
+          id: search.ref,
+          kind: search.refKind ?? "image",
+          ...(search.make ? { make: search.make } : {}),
+          ...(search.make === "edit" && edit ? { prompt: edit } : {}),
+          n,
+        }
       : null;
   const [arrival, setArrival] = useState(() => arrivalOf(1));
   const seen = useRef(search.ref ? `${search.ref}|${search.make ?? ""}` : "");
@@ -106,7 +115,7 @@ export function MediaPage() {
     if (key === seen.current) return;
     seen.current = key;
     setArrival((a) => arrivalOf((a?.n ?? 0) + 1));
-  }, [search.ref, search.refKind, search.make]);
+  }, [search.ref, search.refKind, search.make, edit]);
   // Back from Mercado Pago: said once, then `?topup` leaves the address (the same as Doug Wallet's page).
   const { pending } = useTopupReturnHere(search.topup, "/org/$orgId/media");
 
@@ -217,7 +226,7 @@ function MediaForm({
    * A Drive file brought from the chat ("Usar na Mídia") or the viewer: it goes in as the first reference. `make`: a
    * picture's same prompt again (`vary`), a change in words (`edit`), or a clip that starts on it (`video`).
    */
-  from?: { id: string; kind: MediaGenKind; make?: MediaMake };
+  from?: { id: string; kind: MediaGenKind; make?: MediaMake; prompt?: string };
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -231,7 +240,7 @@ function MediaForm({
   const [aspect, setAspect] = useState<string | undefined>(undefined);
   const [seconds, setSeconds] = useState<string | undefined>(undefined);
   const [audio, setAudio] = useState(true);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(from?.prompt ?? "");
   const [chosenMode, setMode] = useState<MediaInputMode>("text");
   const [stored, setFiles] = useState<MediaFileSet>(NO_MEDIA_FILES);
   const [pending, setPending] = useState<PendingFile[]>([]);
@@ -719,33 +728,6 @@ function MediaForm({
         onPick={pickFromLibrary}
       />
     </section>
-  );
-}
-
-/** The service's limit on a prompt (`MAX_PROMPT` in Zim Mídia's catalog). */
-const PROMPT_MAX = 4000;
-
-/**
- * An aspect drawn as its shape beside the numbers, as the Zim Studio's picker does: the longer side fills the box, so
- * 21:9 reads wider than 16:9 before it's read.
- */
-function AspectShape({ ratio }: { ratio: string }) {
-  const [w, h] = ratio.split(":").map(Number);
-  if (!w || !h) return null;
-  const scale = 13 / Math.max(w, h);
-  return (
-    <svg className="media-aspect" viewBox="0 0 14 14" aria-hidden="true">
-      <rect
-        x={(14 - w * scale) / 2}
-        y={(14 - h * scale) / 2}
-        width={w * scale}
-        height={h * scale}
-        rx={1.5}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.25}
-      />
-    </svg>
   );
 }
 

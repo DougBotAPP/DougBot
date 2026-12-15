@@ -44,7 +44,14 @@ import {
   textOf,
   withoutModelNames,
 } from "@dougbot/providers";
-import { autoPlanModel, droppedPlanModel, ownLimitsModel, planModel, planOf } from "@dougbot/providers/plans";
+import {
+  autoPlanModel,
+  droppedPlanModel,
+  OPENCODE_DEFAULT_MODEL,
+  ownLimitsModel,
+  planModel,
+  planOf,
+} from "@dougbot/providers/plans";
 import { type AnswerCard, answerRefs, shownWhileWriting, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { PLAN_NOTICE, PLAN_PAUSE } from "@dougbot/ui/plan-state";
 import { pendingConnectors } from "./access";
@@ -157,6 +164,7 @@ import {
   noteProviderFailure,
   noteUnlocked,
   offRefusal,
+  planLimitSeenAt,
   providerFailureHeld,
   recordRunBrain,
   refusalScope,
@@ -325,9 +333,11 @@ import {
   forgetSpentFreeModel,
   freeModelHeld,
   freeModelLabel,
-  freeModelOf,
+  freeModelNow,
   freeModelsOn,
+  isFreeRefusal,
   nextFreeModel,
+  noteAutoOnFree,
   noteSpentFreeModel,
 } from "./free-model-rotation";
 import type { ModelGateway } from "./gateway";
@@ -4767,7 +4777,9 @@ async function executeRunInner(
     const agentPinned = agent.brainAccountPinned || failoverChain?.mode === "pinned";
     if (!next.plan && machineId && plan.session && !plan.missionId && !agentPinned) {
       if (cause === "limit" || cause === "usage_limit") {
-        notePlanLimit(machineId, fromKind, options.resetsAt, Date.now(), home.id, plan.model);
+        // A free model of OpenCode's keeps its own limit (`free-model-rotation.ts`), never the account's.
+        if (fromKind !== "opencode" || !freeModelNow(machineId, home.id, plan.model))
+          notePlanLimit(machineId, fromKind, options.resetsAt, Date.now(), home.id, plan.model);
       }
       const { standsInFor, ...mine } = home;
       const ownAccount = standsInFor ? { ...mine, ...standsInFor } : home;
@@ -6237,14 +6249,24 @@ async function executeRunInner(
   /**
    * The free model this OpenCode turn ran is at its limit (`plan_limit`): it is put aside, and true when another free
    * model of the computer can take the turn, which the next turn picks (docs/adr/doug-0122, addendum 2026-12-10).
+   * With none left the refusal is no longer one model's: its `scope` goes, so the run waits for OpenCode, its owner
+   * hears it and a backup account may take the turn (addendum 2026-12-15).
    */
-  const freeStandsIn = async (machineId: string, error: BrainFailure, resetsAt?: string): Promise<boolean> => {
+  const freeStandsIn = async (
+    machineId: string,
+    error: BrainFailure,
+    refusal: Pick<BrainUnavailability, "scope" | "resetsAt">,
+  ): Promise<boolean> => {
     if (error.code !== "plan_limit" || plan.kind !== "opencode") return false;
-    const from = freeModelOf(plan.model, plan.account?.id);
+    const accountId = plan.account?.id;
+    const from = freeModelNow(machineId, accountId, plan.model);
     if (!from) return false;
-    noteSpentFreeModel(machineId, plan.account?.id, from, resetsAt);
+    noteSpentFreeModel(machineId, accountId, from, refusal.resetsAt);
     const models = await freeModelsOn(db, run.orgId, machineId).catch(() => []);
-    return nextFreeModel(machineId, plan.account?.id, from, models) !== null;
+    const usage = await storedPlanUsage(db, run.orgId, machineId, plan.kind, accountId).catch(() => null);
+    if (nextFreeModel(machineId, accountId, from, models, Date.now(), usage)) return true;
+    if (refusal.scope === "model") delete refusal.scope;
+    return false;
   };
 
   /**
@@ -6259,11 +6281,19 @@ async function executeRunInner(
     if (!account) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
     const stored = await storedPlanUsage(db, run.orgId, machineId, plan.kind, account.id).catch(() => null);
     // "Automático" on an OpenCode key: the model it ran is the runner's own choice, so the limit belongs to the one
-    // that last answered with the key (`usage.answered`), never to the whole account.
+    // that last answered with the key (`usage.answered`), never to the whole account. Refused in the free models'
+    // words, the key runs on those: the next free one takes the turn (`freeStandsIn`).
     const chosen = ownLimitsModel(account.provider, plan.model) ? plan.model : undefined;
-    const limitValue = chosen ?? (account.provider === "zen" ? stored?.answered : undefined);
+    const autoOnFree = !chosen && account.provider === "zen" && isFreeRefusal(error.message);
+    if (autoOnFree) noteAutoOnFree(machineId, account.id, error.resetsAt);
+    const limitValue =
+      chosen ?? (autoOnFree ? OPENCODE_DEFAULT_MODEL : account.provider === "zen" ? stored?.answered : undefined);
     const ownModel = ownLimitsModel(account.provider, limitValue);
-    if (!ownModel) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
+    if (!ownModel) {
+      // Nothing says which model it was: the whole key waits.
+      if (account.provider === "zen") notePlanLimit(machineId, plan.kind, error.resetsAt, Date.now(), account.id);
+      return error.resetsAt ? { resetsAt: error.resetsAt } : {};
+    }
     const found = refusalScope(account.provider, limitValue, error.message, stored);
     const resetsAt = error.resetsAt ?? (found.scope === "account" ? undefined : found.resetsAt);
     if (found.scope === "account") {
@@ -6634,13 +6664,15 @@ async function executeRunInner(
     // The account's own limit with nothing to stand in: its owner sees the alert to change the AI or add a backup
     // (ADR doug-0003, addendum 2026-11-27). Never a model's own limit (another model goes on) nor a pause.
     if (u.code === "plan_limit" && !scope && !handOver && plan.account && machineId) {
+      const limited = plan.account.standsInFor?.id ?? plan.account.id;
       await noteAiLimit(
         { db, pubsub: deps.pubsub },
         {
           orgId: run.orgId,
-          accountId: plan.account.standsInFor?.id ?? plan.account.id,
+          accountId: limited,
           agentId: agent.id,
           resetsAt: resetsAt ?? null,
+          seenAt: planLimitSeenAt(machineId, plan.kind, limited, plan.model),
         },
       ).catch(() => {});
     }
@@ -7259,10 +7291,13 @@ async function executeRunInner(
       if (plan.kind === "opencode" && plan.session) {
         const machineId = plan.session.machineId;
         const accountId = plan.account?.id;
-        const from = freeModelOf(plan.model, accountId);
-        if (from && freeModelHeld(machineId, accountId, from)) {
+        const from = freeModelNow(machineId, accountId, plan.model);
+        const usage = from
+          ? await storedPlanUsage(db, run.orgId, machineId, plan.kind, accountId).catch(() => null)
+          : null;
+        if (from && freeModelHeld(machineId, accountId, from, Date.now(), usage)) {
           const models = await freeModelsOn(db, run.orgId, machineId).catch(() => []);
-          const to = nextFreeModel(machineId, accountId, from, models);
+          const to = nextFreeModel(machineId, accountId, from, models, Date.now(), usage);
           if (to) {
             const was = transcript.modelStandIn?.free ? transcript.modelStandIn.from : undefined;
             plan = { ...plan, model: to.id };
@@ -7736,10 +7771,14 @@ async function executeRunInner(
             onLimit: (resetsAt) => {
               turnLimited = true;
               const machineId = turnPlan.session?.machineId;
-              // A plan whose models have their own limits: whose this one is waits for the refusal's words.
+              // A plan whose models have their own limits: whose this one is waits for the refusal's words
+              // (`refusalOf`), OpenCode's keys and free models included: noted as the account's, it held every other
+              // free model, the one the person picks next too (docs/adr/doug-0122, addendum 2026-12-15).
               if (
                 machineId &&
                 turnPlan.kind !== "model" &&
+                turnPlan.account?.provider !== "zen" &&
+                !(turnPlan.kind === "opencode" && freeModelNow(machineId, turnPlan.account?.id, turnPlan.model)) &&
                 !ownLimitsModel(turnPlan.account?.provider, turnPlan.model)
               ) {
                 notePlanLimit(machineId, turnPlan.kind, resetsAt, Date.now(), turnPlan.account?.id, turnPlan.model);
@@ -7859,7 +7898,8 @@ async function executeRunInner(
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
             forgetPlanLimit(planMachine, turnPlan.kind, account?.id, turnPlan.model);
-            const freeModel = turnPlan.kind === "opencode" ? freeModelOf(turnPlan.model, account?.id) : null;
+            const freeModel =
+              turnPlan.kind === "opencode" ? freeModelNow(planMachine, account?.id, turnPlan.model) : null;
             if (freeModel) forgetSpentFreeModel(planMachine, account?.id, freeModel);
             clearProviderFailure(accountFailureKey(planMachine, turnPlan.kind, account?.id));
             // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
@@ -8074,7 +8114,7 @@ async function executeRunInner(
             const refusal = await refusalOf(machineId, error);
             // One of OpenCode's free models at its limit: the next free one carries the cut turn on, told what it
             // already did (docs/adr/doug-0122, addendum 2026-12-10).
-            if (await freeStandsIn(machineId, error, refusal.resetsAt)) {
+            if (await freeStandsIn(machineId, error, refusal)) {
               nextPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
               await saveTranscript(db, transcript);
               continue;
@@ -8237,7 +8277,7 @@ async function executeRunInner(
           (error.retryable || UNAVAILABLE_CODES.has(error.code) || PRE_WORK_FAILOVER_CAUSES.has(turnCause))
         ) {
           const machineId = turnPlan.session?.machineId;
-          const refusal =
+          const refusal: Pick<BrainUnavailability, "scope" | "resetsAt"> =
             error.code === "plan_limit" && machineId
               ? await refusalOf(machineId, error)
               : error.resetsAt
@@ -8245,7 +8285,7 @@ async function executeRunInner(
                 : {};
           // One of OpenCode's free models at its limit: the turn goes again at once on the next free model of the
           // computer, picked before the turn (docs/adr/doug-0122, addendum 2026-12-10). Every one held: the run waits.
-          if (machineId && (await freeStandsIn(machineId, error, refusal.resetsAt))) continue;
+          if (machineId && (await freeStandsIn(machineId, error, refusal))) continue;
           // "Automático" refused on one model: the turn goes again at once, once a run, on a model the key serves
           // (`autoPlanModel`), and the reply says so (`meta.modelStandIn`).
           if (autoBrain && refusal.scope && refusal.scope !== "inactive" && machineId && !transcript.modelStandIn) {
