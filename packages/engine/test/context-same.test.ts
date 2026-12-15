@@ -45,6 +45,12 @@ const NETWORK_MS = 300;
 
 async function conversation(fast: boolean, slow = false) {
   // A connected server that takes `NETWORK_MS` to list its tools, and embeddings that take as long (ADR 0017).
+  const calls: string[] = [];
+  async function network(kind: "connector" | "query") {
+    calls.push(kind);
+    await Bun.sleep(NETWORK_MS);
+    calls.push(`${kind} done`);
+  }
   let connectors: ToolSource | undefined;
   const lazy: ToolSource = {
     name: "connectors",
@@ -56,7 +62,8 @@ async function conversation(fast: boolean, slow = false) {
     id: "slow",
     model: fake.model,
     embed: async (texts, options) => {
-      await Bun.sleep(NETWORK_MS);
+      // Indexing the fixture's document isn't a query by the agent.
+      if (options.inputType === "query") await network("query");
       return fake.embed(texts, options);
     },
   };
@@ -91,7 +98,7 @@ async function conversation(fast: boolean, slow = false) {
     connectors = createConnectorToolSource({
       ...deps,
       connect: async (c, headers) => {
-        await Bun.sleep(NETWORK_MS);
+        await network("connector");
         return mcp.connect(c, headers);
       },
     });
@@ -112,7 +119,7 @@ async function conversation(fast: boolean, slow = false) {
   }
   enableCaches(fast);
   shareListingReads(fast);
-  const profiles: { context: number; parts: Record<string, number> }[] = [];
+  const profiles: { calls: string[]; parts: Record<string, number> }[] = [];
   const { brain, seen } = scriptedCli(() => [
     { type: "usage", input: 40, output: 5, source: "plan", model: "claude-sonnet-5-5" },
     { type: "done", text: "ok" },
@@ -123,7 +130,7 @@ async function conversation(fast: boolean, slow = false) {
     machines: { status: async (id) => statusOf(id) },
     onRunProfile: (p) =>
       profiles.push({
-        context: p.stages.find((s) => s.stage === "context")?.ms ?? 0,
+        calls: calls.splice(0),
         parts: Object.fromEntries((p.parts ?? []).map((part) => [part.stage, part.ms])),
       }),
   });
@@ -167,15 +174,17 @@ test("with a slow connector and slow embeddings, warm caches build the same cont
   // The listing's tools and the memory reach the prompt, both ways.
   expect(apart.out).toContain("github_pull_request_read");
   expect(apart.out).toContain("Vendas 2026");
+  expect(warm.profiles).toHaveLength(4);
+  expect(apart.profiles).toHaveLength(4);
   const [cold, ...hot] = warm.profiles;
-  // A first run lists its connector while its memory's query is embedded: the memory part doesn't wait for it again.
+  // Both requests must start before either returns. The memory stage also includes local SQL and ranking,
+  // whose elapsed time on a busy runner doesn't tell us whether the network was used twice.
   expect(cold?.parts.tools ?? 0).toBeGreaterThanOrEqual(NETWORK_MS - 20);
-  expect(cold?.parts.memory ?? NETWORK_MS).toBeLessThan(NETWORK_MS / 2);
-  // Later runs list from the kept list and find the brief's vector kept: nothing waits on the network.
-  for (const run of hot) {
-    expect(run.parts.tools ?? NETWORK_MS).toBeLessThan(NETWORK_MS / 2);
-    expect(run.parts.memory ?? NETWORK_MS).toBeLessThan(NETWORK_MS / 2);
-  }
-  // Without the caches each run embeds again, after its tools.
+  expect(cold?.calls.slice(0, 2).sort()).toEqual(["connector", "query"]);
+  expect(cold?.calls.slice(2).sort()).toEqual(["connector done", "query done"]);
+  for (const run of hot) expect(run.calls).toEqual([]);
+  // Without the query cache, each run embeds again, after its tools.
+  expect(apart.profiles[0]?.calls).toEqual(["connector", "connector done", "query", "query done"]);
+  for (const run of apart.profiles.slice(1)) expect(run.calls).toEqual(["query", "query done"]);
   for (const run of apart.profiles) expect(run.parts.memory ?? 0).toBeGreaterThanOrEqual(NETWORK_MS - 20);
 }, 60_000);
