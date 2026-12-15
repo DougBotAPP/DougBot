@@ -14728,9 +14728,13 @@ export const ptBRRest = {
         invalid: "Este servidor não consegue abrir o app salvo. Remova e crie de novo.",
         /** O app não assina o que os agentes ouvem no GitHub: `events` são os nomes que o próprio GitHub dá a eles. */
         events: "Para os agentes ouvirem o que acontece no GitHub, marque estes eventos no app: {{events}}.",
+        /** O app não tem logo no GitHub: o bot dele usa a foto da conta dona. */
+        logo: "Os pull requests dos agentes mostram a sua foto até o app ter um logo. Baixe o nosso e coloque no GitHub.",
       },
       /** Abre a página Permissions & events do app no GitHub. */
       events: "Marcar os eventos",
+      logoDownload: "Baixar o logo",
+      logoUpload: "Colocar no GitHub",
       open: "Abrir no GitHub",
       remove: "Remover o app",
       removeTitle: "Remover o app do GitHub deste servidor?",

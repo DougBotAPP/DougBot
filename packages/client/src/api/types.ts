@@ -3361,6 +3361,11 @@ export interface GitHubAppSetup {
    * they're ticked. Absent when it has them all, or GitHub didn't answer.
    */
   events?: { missing: string[]; url: string };
+  /**
+   * The app has no logo on GitHub, so what agents write there wears its owner's photo: its page there where one is
+   * uploaded. Absent when it has one, or GitHub didn't answer.
+   */
+  logo?: { url: string };
 }
 
 /** `GET …/github-app`: whether the app can be installed here, the organization's installations, the server's app. */

@@ -305,8 +305,10 @@ html[data-pointer] :focus-visible {
 .ac-acts > .ac-acts {
   display: contents;
 }
-/* A card's line of buttons of its own: on a phone the next button goes under, never past the card's edge. */
-.ac-card > .ac-acts {
+/* A card's line of buttons of its own, or a row's under its words: on a phone the next button goes under, never past
+   the card's edge. */
+.ac-card > .ac-acts,
+.ac-list__row.ac-actline > .ac-acts {
   flex-wrap: wrap;
   row-gap: var(--space-2);
 }

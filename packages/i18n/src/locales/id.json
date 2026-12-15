@@ -16344,9 +16344,12 @@
       "line": {
         "env": "Diatur di pengaturan server ini (`GITHUB_APP_ID`).",
         "invalid": "Server ini tidak bisa membuka aplikasi yang tersimpan. Hapus lalu buat lagi.",
-        "events": "Agar agen mendengar apa yang terjadi di GitHub, centang event berikut di aplikasi: {{events}}."
+        "events": "Agar agen mendengar apa yang terjadi di GitHub, centang event berikut di aplikasi: {{events}}.",
+        "logo": "Pull request agen menampilkan foto Anda sampai aplikasi punya logo. Unduh logo kami dan unggah di GitHub."
       },
       "events": "Centang event",
+      "logoDownload": "Unduh logo",
+      "logoUpload": "Unggah di GitHub",
       "open": "Buka di GitHub",
       "remove": "Hapus aplikasi",
       "removeTitle": "Hapus aplikasi GitHub server ini?",

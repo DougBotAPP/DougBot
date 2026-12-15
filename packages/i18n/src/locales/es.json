@@ -17360,9 +17360,12 @@
       "line": {
         "env": "Definida en la configuración de este servidor (`GITHUB_APP_ID`).",
         "invalid": "Este servidor no puede abrir la app guardada. Quítala y créala de nuevo.",
-        "events": "Para que los agentes escuchen lo que pasa en GitHub, marca estos eventos en la app: {{events}}."
+        "events": "Para que los agentes escuchen lo que pasa en GitHub, marca estos eventos en la app: {{events}}.",
+        "logo": "Los pull requests de los agentes muestran tu foto hasta que la app tenga un logo. Descarga el nuestro y súbelo a GitHub."
       },
       "events": "Marcar los eventos",
+      "logoDownload": "Descargar el logo",
+      "logoUpload": "Subirlo a GitHub",
       "open": "Abrir en GitHub",
       "remove": "Quitar la app",
       "removeTitle": "¿Quitar la app de GitHub de este servidor?",
