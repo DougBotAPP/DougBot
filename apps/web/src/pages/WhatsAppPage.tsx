@@ -593,6 +593,8 @@ function Viewer({
   thumbUrlOf,
   onShow,
   onClose,
+  participants,
+  ownPhones,
   w,
 }: {
   items: WhatsAppMessage[];
@@ -601,6 +603,8 @@ function Viewer({
   thumbUrlOf: (m: WhatsAppMessage) => string;
   onShow: (messageId: string) => void;
   onClose: () => void;
+  participants?: readonly WhatsAppParticipantCandidate[];
+  ownPhones?: readonly string[];
   w: WhatsAppWords;
 }) {
   const found = items.findIndex((m) => m.id === messageId);
@@ -661,7 +665,7 @@ function Viewer({
         </div>
         {item.body && (
           <div className="wa-view__caption">
-            <BubbleText text={item.body} mentions={item.mentions} />
+            <BubbleText text={item.body} mentions={item.mentions} participants={participants} ownPhones={ownPhones} />
           </div>
         )}
       </DialogBody>
@@ -980,10 +984,37 @@ function Conversation({
 
   const connected = account.status === "connected";
   const groupInfo = useWhatsAppGroupInfo(org.id, chat?.group ? chatId : null, Boolean(chat?.group && connected));
+  // Live server-side file search when typing [[query or @query so large workspaces (>50 files) are fully searchable.
+  const activeFileQuery = useMemo(() => {
+    const linkMatch = /\[\[([^\]\n[]{2,80})$/.exec(text);
+    if (linkMatch?.[1]) return linkMatch[1].trim();
+    const atMatch = /(?:^|[\s(])@([\p{L}\p{N}_-]{2,32})$/u.exec(text);
+    return atMatch?.[1]?.trim() ?? "";
+  }, [text]);
+  const [debouncedFileQ, setDebouncedFileQ] = useState("");
+  useEffect(() => {
+    if (!activeFileQuery) {
+      setDebouncedFileQ("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedFileQ(activeFileQuery), 200);
+    return () => window.clearTimeout(timer);
+  }, [activeFileQuery]);
   const driveFilesQuery = useArtifacts(org.id, {}, connected && canDriveFiles);
+  const driveSearchFilters = useMemo(() => (debouncedFileQ ? { q: debouncedFileQ } : {}), [debouncedFileQ]);
+  const driveSearchQuery = useArtifacts(
+    org.id,
+    driveSearchFilters,
+    connected && canDriveFiles && debouncedFileQ.length >= 2,
+  );
   const waFilesQuery = useWhatsAppAccountFiles(org.id, account.id, {
     limit: 60,
     enabled: connected && canWaFiles,
+  });
+  const waFilesSearchQuery = useWhatsAppAccountFiles(org.id, account.id, {
+    q: debouncedFileQ,
+    limit: 40,
+    enabled: connected && canWaFiles && debouncedFileQ.length >= 2,
   });
 
   // Group participants for @ autocomplete and bubble mention name resolution: gateway list enriched with senders seen here.
@@ -1026,14 +1057,19 @@ function Conversation({
       pending: Extract<Pending, { kind: "drive" | "whatsapp" }>;
     };
     const entries: Entry[] = [];
+    const seenKeys = new Set<string>();
     if (canDriveFiles) {
-      for (const art of driveFilesQuery.artifacts ?? []) {
+      const mergedDrive = [...(driveSearchQuery.artifacts ?? []), ...(driveFilesQuery.artifacts ?? [])];
+      for (const art of mergedDrive) {
         if (art.kind === "block" || art.kind === "poll" || art.kind === "choices") continue;
+        const key = `wa-drive:${art.id}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
         const icon = artifactFileIcon(art.kind);
         const label = art.title || w.doc.file;
         const detail = clockAt(i18n.language, art.updatedAt);
         entries.push({
-          key: `wa-drive:${art.id}`,
+          key,
           label,
           description: `${w.mentions.driveSource} · ${detail}`,
           icon,
@@ -1050,12 +1086,16 @@ function Conversation({
       }
     }
     if (canWaFiles) {
-      for (const item of waFilesQuery.data?.items ?? []) {
+      const mergedWa = [...(waFilesSearchQuery.data?.items ?? []), ...(waFilesQuery.data?.items ?? [])];
+      for (const item of mergedWa) {
+        const key = `wa-msgfile:${item.messageId}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
         const icon = waAttachmentIcon(item.kind);
         const label = item.fileName || item.caption || kindName(item.kind, w);
         const source = w.mentions.chatSource(item.chatName);
         entries.push({
-          key: `wa-msgfile:${item.messageId}`,
+          key,
           label,
           description: `${source} · ${clockAt(i18n.language, item.at)}`,
           icon,
@@ -1072,7 +1112,16 @@ function Conversation({
       }
     }
     return entries;
-  }, [canDriveFiles, canWaFiles, driveFilesQuery.artifacts, waFilesQuery.data?.items, i18n.language, w]);
+  }, [
+    canDriveFiles,
+    canWaFiles,
+    driveFilesQuery.artifacts,
+    driveSearchQuery.artifacts,
+    waFilesQuery.data?.items,
+    waFilesSearchQuery.data?.items,
+    i18n.language,
+    w,
+  ]);
 
   const fileSuggestions = useCallback(
     (queryText: string, limit: number, group?: string): ComposerSuggestion[] => {
@@ -1949,6 +1998,8 @@ function Conversation({
             thumbUrlOf={(m) => whatsappThumbUrl(org.id, account.id, m.id)}
             onShow={setViewingId}
             onClose={() => setViewingId(null)}
+            participants={participants}
+            ownPhones={ownPhones}
             w={w}
           />
         )}

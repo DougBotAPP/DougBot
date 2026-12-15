@@ -417,7 +417,11 @@ export function ComposerFile({
         <span className="ac-composer__file-name" title={name}>
           {name}
         </span>
-        {(statusLabel || detail) && <span className="ac-composer__file-detail">{statusLabel ?? detail}</span>}
+        {(statusLabel || detail) && (
+          <span className="ac-composer__file-detail" title={statusLabel ?? detail}>
+            {statusLabel ?? detail}
+          </span>
+        )}
       </span>
       {retry}
       {remove}

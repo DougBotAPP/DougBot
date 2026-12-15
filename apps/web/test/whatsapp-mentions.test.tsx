@@ -477,4 +477,137 @@ describe("WhatsApp composer mentions, files and bubble highlights", () => {
       sourceMessageId: WA_FILE_MSG_ID,
     });
   });
+
+  test("1:1 chat hides group participants section, supports @ Arquivos and mouse-click selection, and handles worst-case long names", async () => {
+    const sentDrive: { chatId: string; artifactId: string; caption?: string }[] = [];
+    const dmId = id(202);
+    const longFileId = id(203);
+    const state = seedState();
+    state.members.push({
+      userId: COLLEAGUE_ID,
+      name: "Bruno Costa Sobrenome Muito Longo de Oliveira",
+      handle: "bruno",
+      email: "bruno@example.com",
+      role: "member",
+      image: null,
+      timezone: "America/Sao_Paulo",
+      roleIds: [],
+      joinedAt: "2026-12-01T10:00:00.000Z",
+    });
+    const base = createFakeApi(state);
+    const account = accountOf();
+    const dmChat = groupChatOf({ id: dmId, group: false, phone: "5511988887777", name: "Cliente Individual" });
+    const longArtifact: Artifact = {
+      ...driveArtifact,
+      id: longFileId,
+      title: "Relatorio_Trimestral_Consolidado_Operacoes_2026_Revisao_Final_Aprovada.pdf",
+    };
+
+    const api: ApiClient = {
+      ...base,
+      artifacts: {
+        ...base.artifacts,
+        page: async () => ({ artifacts: [longArtifact], nextCursor: null }),
+      },
+      whatsapp: {
+        overview: async () => ({ on: true, qr: true, manage: true, accounts: [account] }),
+        connect: async () => account,
+        reconnect: async () => account,
+        update: async () => account,
+        remove: async () => ({ removed: true, leftover: null }),
+        chats: async () => ({ chats: [dmChat], next: null }),
+        messages: async () => ({
+          chat: dmChat,
+          messages: [
+            {
+              id: id(210),
+              chatId: dmId,
+              fromMe: false,
+              senderName: "Cliente Individual",
+              senderPhone: "5511988887777",
+              kind: "text",
+              body: "Pode me mandar o relatório completo?",
+              replyToId: null,
+              media: null,
+              file: false,
+              status: "received",
+              sentByUserId: null,
+              sentByAgentId: null,
+              mentions: [],
+              at: "2026-12-14T14:00:00.000Z",
+            },
+          ],
+          next: null,
+        }),
+        send: async () => ({ chatId: dmId }),
+        read: async () => ({ read: 0 }),
+        typing: async () => ({ told: true }),
+        sendFile: async () => ({ chatId: dmId, kind: "document", why: null, messageId: id(310) }),
+        react: async () => ({ emoji: "" }),
+        deleteMessage: async () => ({ deleted: true }),
+        forward: async () => ({ chatIds: [] }),
+        stickers: async () => ({ stickers: [] }),
+        sendSticker: async () => ({ chatId: dmId }),
+        olderHistory: async () => ({ asked: 0 }),
+        chatAgent: async () => ({ on: true }),
+        chatContact: async () => ({ member: null, client: null }),
+        clients: async () => ({ clients: [] }),
+        voices: async () => ({ on: false, default: "", voices: [] }),
+        brain: async () => {
+          throw new Error("unused");
+        },
+        setBrain: async () => {
+          throw new Error("unused");
+        },
+        clearBrain: async () => {
+          throw new Error("unused");
+        },
+        draftInstructions: async () => ({ heard: "", instructions: "" }),
+        accountFiles: async () => ({ items: [] }),
+        sendDriveFile: async (_orgId, _accId, chatId, input) => {
+          sentDrive.push({ chatId, ...input });
+          return { chatId, kind: "document", messageId: id(311) };
+        },
+        sendMessageFile: async () => ({ chatId: dmId, kind: "document", why: null, messageId: id(312) }),
+        suggestReply: async () => ({ text: "Claro!" }),
+        handoff: async (_orgId, _accId, chatId, input) => ({ chatId, toUserId: input.toUserId }),
+      },
+    };
+
+    await renderApp(`/org/${ORG_ID}/whatsapp?account=${ACCOUNT_ID}&chat=${dmId}`, { api });
+    await settle();
+    const box = screen().getByLabelText("Mensagem") as HTMLTextAreaElement;
+
+    await act(async () => {
+      fireEvent.change(box, { target: { value: "Oi @", selectionStart: 4, selectionEnd: 4 } });
+    });
+
+    const list = screen().getByRole("listbox", { name: "Pessoas, agentes e arquivos" });
+    expect(within(list).queryByText("Participantes do grupo")).toBeNull();
+    expect(within(list).getByText("Agentes")).toBeTruthy();
+    expect(within(list).getByText("Equipe")).toBeTruthy();
+    expect(within(list).getByText("Arquivos")).toBeTruthy();
+
+    // Pick the long file from @ -> Arquivos by mouse click!
+    const fileOption = within(list).getByText(longArtifact.title);
+    await act(async () => {
+      fireEvent.mouseDown(fileOption);
+      fireEvent.click(fileOption);
+    });
+    expect(box.value).toBe("Oi ");
+    expect(screen().getByText(longArtifact.title)).toBeTruthy();
+
+    // Send with the remaining text as caption.
+    await act(async () => {
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    await settle();
+
+    expect(sentDrive).toHaveLength(1);
+    expect(sentDrive[0]).toMatchObject({
+      chatId: dmId,
+      artifactId: longFileId,
+      caption: "Oi",
+    });
+  });
 });

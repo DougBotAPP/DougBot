@@ -5029,10 +5029,12 @@ html:not([data-pointer]) .ac-token__remove:focus-visible {
   background: var(--surface-sunken);
 }
 .ac-suggest__note {
+  flex: none;
   margin-left: auto;
   padding-left: var(--space-2);
   font-size: 12px;
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 /* Switch (on/off): ink when on, never a status color */
@@ -8668,8 +8670,12 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   flex-direction: column;
 }
 .ac-composer__file-detail {
+  min-width: 0;
+  overflow: hidden;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ac-composer__file[data-status="uploading"] .ac-composer__file-icon {
   color: var(--muted);
@@ -11346,6 +11352,10 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 @media (max-width: 640px) {
   .ac-suggest {
     width: calc(100vw - 24px);
+  }
+  /* On narrow screens, a row with a status note gives its room to the name and note instead of crushing the handle to a stub. */
+  .ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
+    display: none;
   }
   .ac-toasts {
     left: 12px;
