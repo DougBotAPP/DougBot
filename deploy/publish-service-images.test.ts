@@ -20,19 +20,21 @@ function git(cwd: string, ...args: string[]): string {
   return run.stdout.toString().trim();
 }
 
-// A stand-in for docker that records every call; a build of the folder named in `fails` fails.
+// A stand-in for docker that records every call; a build of the folder named in `fails` fails, and one in
+// `hangs` never ends by itself.
 const stubDocker = `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\n' "docker $*" >>"$STUB_STATE/calls"
 case "$*" in
 "buildx inspect "*) [[ -f $STUB_STATE/builder ]] ;;
 "buildx create "*) touch "$STUB_STATE/builder" ;;
+"buildx build "*"deploy/$(cat "$STUB_STATE/hangs")") exec sleep 60 ;;
 "buildx build "*) [[ " $* " != *" deploy/$(cat "$STUB_STATE/fails") "* ]] ;;
 esac
 `;
 
 let runs = 0;
-function machine(fails = "") {
+function machine(fails = "", hangs = "") {
   runs += 1;
   const repo = join(dir, `repo-${runs}`);
   const state = join(dir, `state-${runs}`);
@@ -51,10 +53,11 @@ function machine(fails = "") {
   chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(state, "calls"), "");
   writeFileSync(join(state, "fails"), fails || "none");
+  writeFileSync(join(state, "hangs"), hangs || "none");
   const run = (script: string, args: string[] = []) => {
     const done = Bun.spawnSync(["bash", join(repo, "deploy", script), ...args], {
       cwd: dir,
-      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state },
+      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state, BUILD_LIMIT: hangs ? "1s" : "25m" },
     });
     const calls = readFileSync(join(state, "calls"), "utf8").split("\n").filter(Boolean);
     const builds = calls.filter((call) => call.startsWith("docker buildx build "));
@@ -99,6 +102,14 @@ describe("deploy/publish-service-images.sh", () => {
     expect(builds).toHaveLength(5);
     expect(code).toBe(1);
     expect(out).toContain("not published: speech");
+  });
+
+  test("one that never ends is given up on, and the ones after it still go out", () => {
+    const { code, builds, out } = machine("", "speech").run("publish-service-images.sh");
+    expect(builds).toHaveLength(5);
+    expect(code).toBe(1);
+    expect(out).toContain("not published: speech");
+    expect(out).toContain("published ghcr.io/dougbotapp/whatsapp");
   });
 
   test("anything else is refused before building", () => {
