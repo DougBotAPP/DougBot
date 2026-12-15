@@ -67,6 +67,23 @@ export const MEETING_MAX_JOINS_PER_HOUR = 6;
 export const MEETING_MAX_SECONDS_PER_DAY = 8 * 3600;
 export const MEETING_LEASE_MS = 30_000;
 export const MEETING_EMPTY_ROOM_TIMEOUT_SEC = 120;
+/** A little past the 10 minutes after which a worker nobody asks for leaves the call by itself. */
+export const MEETING_WORKER_LOST_MS = 11 * 60_000;
+/** Since when each session's worker has not answered this process. */
+const workerUnreachableSince = new Map<string, number>();
+/** What an ending without a transcript means, for the agent that tells it: a bare code reads as "someone refused it". */
+const FAILURE_FACTS: Partial<Record<MeetingFailureReason, string>> = {
+  bot_blocked:
+    "A plataforma recusou o bot sozinha, várias vezes, antes de o pedido aparecer para alguém na reunião: ninguém o recusou e não há nada a mudar na sala. Pode funcionar de novo em alguns minutos; não mande outro agora.",
+  denied: "Alguém na reunião recusou o pedido do bot para entrar.",
+  lobby_timeout: "O pedido do bot ficou na sala de espera e ninguém o aceitou a tempo.",
+  signin_required: "A reunião só aceita quem entrou com uma conta, e o bot entra como convidado.",
+  chat_closed:
+    "O chat da reunião está fechado para o bot. Ele avisa ali que está anotando e, sem esse aviso, não grava: saiu.",
+  notice_unconfirmed:
+    "O bot entrou, mas o aviso de que está anotando não apareceu no chat, e sem esse aviso ele não grava: saiu.",
+  worker_lost: "O serviço do bot caiu ou parou de responder no meio da reunião.",
+};
 export const MEETING_DEFAULT_DISPLAY_NAME = "DougBot Notes";
 const MEETING_URL_AAD = (orgId: string, sessionId: string) => `meeting-url|${orgId}|${sessionId}`;
 const ASYNC_POLLING_STT_PROVIDERS = new Set(["assemblyai", "soniox"]);
@@ -1133,7 +1150,7 @@ async function finalizeMeetingSession(
 
     const noticeText = shouldWriteMinutes
       ? buildMapReduceMinutesPrompt(updated, segments, transcriptArtifactId)
-      : `A sessão do bot na reunião "${updated.title || updated.urlLabel}" encerrou sem transcrição (${finalState}${failureReason ? `: ${failureReason}` : ""}). Informe em uma linha curta na conversa o motivo do encerramento.`;
+      : `A sessão do bot na reunião "${updated.title || updated.urlLabel}" encerrou sem transcrição (${finalState}${failureReason ? `: ${failureReason}` : ""}).${failureReason ? ` ${FAILURE_FACTS[failureReason] ?? ""}`.trimEnd() : ""} Informe em uma linha curta na conversa o motivo do encerramento.`;
 
     const noticeDelivery = await deliverNotice(tx, {
       orgId: updated.orgId,
@@ -1230,8 +1247,18 @@ export async function pollOneMeetingSession(
       await finalizeMeetingSession(deps, leased, "interrupted", "worker_lost", leased.durationSeconds);
       return true;
     }
+    // A worker that stays out of reach has left the call by itself by now: the session ends here too, or it would
+    // keep the workspace from sending the bot to any other meeting.
+    const since = workerUnreachableSince.get(leased.id) ?? now.getTime();
+    workerUnreachableSince.set(leased.id, since);
+    if (now.getTime() - since >= MEETING_WORKER_LOST_MS) {
+      workerUnreachableSince.delete(leased.id);
+      await finalizeMeetingSession(deps, leased, "interrupted", "worker_lost", leased.durationSeconds);
+      return true;
+    }
     return false;
   }
+  workerUnreachableSince.delete(leased.id);
 
   // Worker restart detection via bootId
   if (leased.workerBootId && feed.bootId !== leased.workerBootId) {

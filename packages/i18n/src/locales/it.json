@@ -26729,7 +26729,7 @@
     },
     "failure": {
       "captcha": "La piattaforma ha mostrato un CAPTCHA, e il bot non li aggira mai.",
-      "bot_blocked": "La regola della riunione ha bloccato i bot esterni.",
+      "bot_blocked": "La piattaforma ha rifiutato il bot da sola, prima che qualcuno nella riunione vedesse la richiesta. Aspetta qualche minuto e invialo di nuovo.",
       "signin_required": "La riunione richiede l’accesso per entrare.",
       "lobby_timeout": "Tempo scaduto in sala d’attesa (10 min).",
       "denied": "L’organizzatore ha rifiutato l’ingresso.",

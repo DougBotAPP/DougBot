@@ -27379,7 +27379,7 @@
     },
     "failure": {
       "captcha": "Platforma pokazała CAPTCHA, a bot nigdy ich nie obchodzi.",
-      "bot_blocked": "Zasady spotkania zablokowały boty z zewnątrz.",
+      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Poczekaj kilka minut i wyślij go ponownie.",
       "signin_required": "Spotkanie wymaga zalogowania, aby dołączyć.",
       "lobby_timeout": "Minął czas w poczekalni (10 min).",
       "denied": "Gospodarz odmówił wpuszczenia.",

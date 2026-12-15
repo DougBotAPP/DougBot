@@ -25879,7 +25879,7 @@
     },
     "failure": {
       "captcha": "Platform bir CAPTCHA gösterdi ve bot bunu asla aşmaz.",
-      "bot_blocked": "Toplantının kuralı harici botları engelledi.",
+      "bot_blocked": "Platform, toplantıdaki kimse isteği görmeden botu kendiliğinden reddetti. Birkaç dakika bekleyip yeniden gönder.",
       "signin_required": "Toplantıya katılmak için oturum açmak gerekiyor.",
       "lobby_timeout": "Bekleme odasındaki süre doldu (10 dk).",
       "denied": "Toplantı sahibi girişi reddetti.",
