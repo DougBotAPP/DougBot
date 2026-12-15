@@ -27401,7 +27401,7 @@
     },
     "failure": {
       "captcha": "Platforma pokazała CAPTCHA, a bot nigdy ich nie obchodzi.",
-      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Poczekaj kilka minut i wyślij go ponownie.",
+      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Wysłanie go teraz ponownie pogorszy sprawę: nagraj spotkanie z własnej przeglądarki.",
       "signin_required": "Spotkanie wymaga zalogowania, aby dołączyć.",
       "lobby_timeout": "Minął czas w poczekalni (10 min).",
       "denied": "Gospodarz odmówił wpuszczenia.",

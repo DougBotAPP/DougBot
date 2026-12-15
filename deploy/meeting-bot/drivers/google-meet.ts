@@ -323,7 +323,9 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
 
     async joinAndWaitLobby(browser, input, onState, isCancelled) {
       const deadline = Date.now() + input.lobbyTimeoutSec * 1000;
-      const delays = { asked: [...t.refusalRetryDelaysMs], before_asking: [...t.throttledRetryDelaysMs] };
+      const delays: Record<"asked" | "before_asking", number[]> = input.knockOnce
+        ? { asked: [], before_asking: [] }
+        : { asked: [...t.refusalRetryDelaysMs], before_asking: [...t.throttledRetryDelaysMs] };
       for (;;) {
         onState("joining");
         await browser.navigate(inEnglish(input.meetingUrl));
