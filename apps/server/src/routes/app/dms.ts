@@ -1,4 +1,4 @@
-import { dmReads, listDms, markChannelRead, openDm, setChannelMuted } from "@dougbot/engine";
+import { dmReads, listDms, markChannelRead, mostTalkedAgents, openDm, setChannelMuted } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
@@ -80,6 +80,23 @@ export function dmRoutes(deps: AppDeps) {
     async (c) => {
       const dms = await listDms(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ dms: dms.map(dmView) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/me/most-talked-agents",
+      tags,
+      security,
+      summary: "The agents I write to: the most, and the latest",
+      description:
+        "`talked`: first the one I write to most; `recent`: first the one I wrote to last. From my own messages of the last 30 days: in an agent's direct conversation, or naming it anywhere else. An agent I never wrote to isn't in it.",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ talked: z.array(z.uuid()), recent: z.array(z.uuid()) })), ...errors },
+    }),
+    async (c) => {
+      return c.json(await mostTalkedAgents(db, c.get("user").id, c.req.valid("param").orgId), 200);
     },
   );
 
