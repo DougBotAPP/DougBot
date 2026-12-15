@@ -17,9 +17,10 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
-import { ACT_LINE, Button, Icon, Text, useReducedMotion, useToast } from "@/ui";
+import Animated from "react-native-reanimated";
+import { ACT_LINE, Button, CARD_PAD, Icon, Text, useToast } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
+import { useOpenMotion } from "@/ui/motion/light";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { useCardTop } from "./look";
 
@@ -57,7 +58,7 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
   const meId = useMeId();
   const dir = useDirectory();
   const toast = useToast();
-  const reduced = useReducedMotion();
+  const motion = useOpenMotion();
   const actions = useAgentActions(useOrgId(), channelId);
   const [open, setOpen] = useState(false);
   const [fresh] = useState(() => Date.now() - Date.parse(swap.action.createdAt) < FRESH_MS);
@@ -159,7 +160,7 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
           {change.about}
         </Text>
       </View>
-      <Animated.View style={styles.swap} entering={fresh && !reduced ? FadeInUp.duration(320) : undefined}>
+      <Animated.View style={styles.swap} entering={fresh ? motion.rise : undefined}>
         {change.previous ? side("old", words.before, change.previous.headline) : null}
         {change.previous ? (
           // No height of its own: it stands on the line between the two blocks.
@@ -183,7 +184,7 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
         </Text>
       ) : null}
       {open ? (
-        <Animated.View style={styles.diff} entering={reduced ? undefined : FadeIn.duration(160)}>
+        <Animated.View style={styles.diff} entering={motion.in}>
           {change.parts.map((p) => (
             <View key={p.label} style={[styles.diffRow, { borderTopColor: c.line2 }]}>
               <Text variant="caption" tone="faint">
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     columnGap: 12,
-    paddingHorizontal: 20,
+    paddingHorizontal: CARD_PAD,
     paddingTop: 16,
   },
   swap: { padding: 12 },
@@ -323,13 +324,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   back: { transform: [{ rotate: "180deg" }] },
-  why: { paddingHorizontal: 20, paddingBottom: 16 },
-  diff: { paddingHorizontal: 20, paddingBottom: 8 },
+  why: { paddingHorizontal: CARD_PAD, paddingBottom: 16 },
+  diff: { paddingHorizontal: CARD_PAD, paddingBottom: 8 },
   diffRow: { paddingVertical: 10, gap: 2, borderTopWidth: StyleSheet.hairlineWidth },
   diffValues: { flexDirection: "row", gap: 12 },
   half: { flex: 1, minWidth: 0 },
   // Who decided over the buttons: beside two buttons the words would wrap into a sliver on a phone.
-  foot: { gap: 8, paddingVertical: 12, paddingLeft: 20, paddingRight: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  foot: {
+    gap: 8,
+    paddingVertical: 12,
+    paddingLeft: CARD_PAD,
+    paddingRight: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   acts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   compact: { alignSelf: "flex-start", maxWidth: "100%" },
   compactLine: { alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: 16, paddingRight: 12 },
@@ -337,7 +344,7 @@ const styles = StyleSheet.create({
   part: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 },
   sideways: { transform: [{ rotate: "-90deg" }] },
   sidewaysBack: { transform: [{ rotate: "90deg" }] },
-  time: { paddingHorizontal: 20, paddingTop: 12 },
+  time: { paddingHorizontal: CARD_PAD, paddingTop: 12 },
   entry: { flexDirection: "row", gap: 14 },
   rail: { width: 12, alignItems: "center" },
   dot: { width: 12, height: 12, borderRadius: 6, marginTop: 2 },

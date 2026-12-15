@@ -88,7 +88,6 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
 
   if (swapLook(change) === "parts")
     return (
-      // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
       <div {...common} className="st-card st-card--parts vd-glass">
         <div className="st-card__line">
           <div className="st-card__words">
@@ -114,7 +113,6 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
     );
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div {...common} className="st-card vd-glass">
       <div className="st-card__head">
         <b>{words.title}</b>
@@ -196,7 +194,7 @@ function TimelineCard({ view }: { view: StrategyView }) {
       </div>
       <ol className="st-time">
         {entries.map((e) => (
-          <li key={e.id} className={cx("st-time__item", e.now && "is-now")}>
+          <li key={e.id} className={cx("ac-iconline st-time__item", e.now && "is-now")}>
             <span className="st-time__dot" aria-hidden="true" />
             <div className="st-time__words">
               <small>{e.when}</small>
