@@ -249,7 +249,29 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
   await expectPrefs(`document.hasFocus() && !!${edit}`, "Shortcut editor unavailable");
   await evaluate(prefs, `${edit}.click()`);
   await expectPrefs(`document.activeElement === ${field} && ${field}?.dataset.phase === 'ready'`, "No recorder focus");
-  await pressShortcut();
+  if (process.platform === "win32") {
+    const keyboard = new WebSocket(prefs.webSocketDebuggerUrl);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        keyboard.onopen = () => resolve();
+        keyboard.onerror = () => reject(new Error("Cannot connect to Preferences"));
+      });
+      for (const [index, type] of ["rawKeyDown", "keyUp"].entries()) {
+        keyboard.send(
+          JSON.stringify({
+            id: index + 1,
+            method: "Input.dispatchKeyEvent",
+            params: { type, code: "KeyR", key: "r", windowsVirtualKeyCode: 82, modifiers: 1 },
+          }),
+        );
+      }
+      await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
+    } finally {
+      keyboard.close();
+    }
+  } else {
+    await pressShortcut();
+  }
   await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
   await pressShortcut();
   await expectPrefs(`${field}?.dataset.phase === 'tested'`, "No registered shortcut callback in Preferences");
