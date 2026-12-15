@@ -275,26 +275,46 @@ describe("“gravando áudio…” while the words are made out", () => {
   /** A slow engine and what the conversation and the agents' quiet window hear meanwhile. */
   const listening = async () => {
     f = await setup();
-    let answer: (words: { text: string }) => void = () => {};
-    const slow: SpeechEngine = { ...engine(), file: () => new Promise((resolve) => (answer = resolve)) };
+    const started = Promise.withResolvers<void>();
+    const words = Promise.withResolvers<{ text: string }>();
+    const slow: SpeechEngine = {
+      ...engine(),
+      file: () => {
+        started.resolve();
+        return words.promise;
+      },
+    };
     const deps = voiceDeps([slow], { beatMs: 20 });
     const { clipId } = await accept(deps);
     const heard: { topic: string; e: RealtimeEvent }[] = [];
-    for (const topic of [channelTopic(f.general.id), typingTopic])
+    const beats = () => heard.filter((h) => h.e.type === "user.typing" && h.e.kind === "voice");
+    const repeated = [channelTopic(f.general.id), typingTopic].map((topic) => {
+      const ready = Promise.withResolvers<void>();
+      let count = 0;
       f.pubsub.subscribe(topic, (e) => {
         if (e.type === "user.typing" || e.type === "message.created") heard.push({ topic, e });
+        if (e.type === "user.typing" && e.kind === "voice" && ++count === 3) ready.resolve();
       });
+      return ready.promise;
+    });
     const done = transcribeVoiceClip(deps, clipId, { finalAttempt: false });
-    const beats = () => heard.filter((h) => h.e.type === "user.typing" && h.e.kind === "voice");
-    return { done, answer: (text: string) => answer({ text }), heard, beats };
+    // The database and blob reads before the engine starts can outlast several beats on a busy runner.
+    await Promise.race([started.promise, done]);
+    return { done, answer: (text: string) => words.resolve({ text }), heard, beats, repeated: Promise.all(repeated) };
   };
 
   test("the others keep seeing it from the upload to the message, which ends it: none comes after it", async () => {
-    const { done, answer, heard, beats } = await listening();
-    await Bun.sleep(70);
+    const { done, answer, heard, beats, repeated } = await listening();
+    // Bound a missing heartbeat without leaving the engine or its interval running on failure.
+    const timeout = setTimeout(() => answer("timeout"), 2000);
+    await Promise.race([repeated, done]).finally(() => clearTimeout(timeout));
+    const during = beats();
+    answer("subiu o deploy");
+    await done;
     // At once, then every beat, to the conversation and to the agents' quiet window alike.
-    expect(beats().length).toBeGreaterThanOrEqual(6);
-    expect(beats()[0]?.e).toEqual({
+    for (const topic of [channelTopic(f.general.id), typingTopic])
+      expect(during.filter((b) => b.topic === topic).length).toBeGreaterThanOrEqual(3);
+    expect(during[0]?.e).toEqual({
       type: "user.typing",
       channelId: f.general.id,
       threadId: null,
@@ -302,9 +322,6 @@ describe("“gravando áudio…” while the words are made out", () => {
       ttlMs: 5000,
       kind: "voice",
     });
-    expect(new Set(beats().map((b) => b.topic))).toEqual(new Set([channelTopic(f.general.id), typingTopic]));
-    answer("subiu o deploy");
-    await done;
     const message = heard.findIndex((h) => h.e.type === "message.created");
     expect(message).toBeGreaterThan(heard.map((h) => h.e.type).lastIndexOf("user.typing"));
     const count = heard.length;
@@ -314,7 +331,6 @@ describe("“gravando áudio…” while the words are made out", () => {
 
   test("a long one, too big for its event, still names who sent it, so the line ends with it all the same", async () => {
     const { done, answer, heard } = await listening();
-    await Bun.sleep(30);
     // About five minutes of speech: more than the event carries.
     answer("e depois a gente revisa o relatório de ontem ".repeat(160));
     await done;
@@ -325,13 +341,13 @@ describe("“gravando áudio…” while the words are made out", () => {
 
   test("writing takes over: her typing in the channel ends it while the words are still on their way", async () => {
     const { done, answer, beats } = await listening();
-    await Bun.sleep(30);
     await publishTyping(f.pubsub, { channelId: f.general.id, threadId: null, userId: f.owner.id });
     const count = beats().length;
     await Bun.sleep(60);
-    expect(beats().length).toBe(count);
     answer("e mais uma coisa");
     await done;
+    expect(count).toBeGreaterThanOrEqual(2);
+    expect(beats().length).toBe(count);
   });
 });
 
