@@ -5207,6 +5207,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     dms: {
       list: async () => state.dms.map(dmRow),
+      mostTalked: async () => ({ talked: [], recent: [] }),
       open: async (orgId, target) => {
         log("dms.open", orgId, target);
         const existing = state.dms.find((d) =>

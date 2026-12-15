@@ -35,7 +35,7 @@ export const categoryHref = ({ id, key }: { id?: string; key?: ConversationKey }
  * set by the list as it draws). A sector's chip or part (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09):
  * Recolher todos, Expandir todos, and for who manages agents Editar setores (`partsMenu`).
  */
-export function useLabMenus(dougId: string | undefined) {
+export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelId: string, muted: boolean) => void) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const { org } = useOrg();
@@ -147,6 +147,17 @@ export function useLabMenus(dougId: string | undefined) {
               symbol: "folder.badge.minus" as const,
               label: t("lab.folders.takeOut", { name: inFolder.name }),
               run: () => setFolders((all) => moveToFolder(all, key, null)),
+            },
+          ]
+        : []),
+      ...(r.kind === "channel" && onToggleMute
+        ? [
+            {
+              key: "mute",
+              icon: "mute" as const,
+              symbol: r.muted ? ("bell" as const) : ("bell.slash" as const),
+              label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
+              run: () => onToggleMute(r.channelId, !r.muted),
             },
           ]
         : []),

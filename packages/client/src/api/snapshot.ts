@@ -113,6 +113,8 @@ const ORG_LISTS = new Set([
   "channels",
   "channel-categories",
   "dms",
+  // The phone's agent picker opens on the agents the person talks to most, from its first pull.
+  "most-talked-agents",
   "agents",
   "members",
   "roles",

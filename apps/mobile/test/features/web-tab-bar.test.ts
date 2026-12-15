@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  androidTabBarClearance,
   HIDDEN_TAB_ROUTES,
   PLACES,
   resolvedPlaces,
@@ -69,9 +70,9 @@ describe("web bottom tab bar layout choice and safe-area geometry", () => {
     expect(webTabBarBottom(Number.NaN)).toBe(14);
     expect(tabRootEnd("web", 0)).toBe(14 + WEB_TAB_BAR_HEIGHT + TAB_ROOT_GAP);
 
-    // Native platforms stay untouched: iOS uses its tab safe area, Android sits above its bar.
+    // iOS uses its tab safe area; Android reserves its floating glass bar's clearance.
     expect(tabRootEnd("ios", 83)).toBe(83 + TAB_ROOT_GAP);
-    expect(tabRootEnd("android", 24)).toBe(TAB_ROOT_GAP);
+    expect(tabRootEnd("android", 24)).toBe(androidTabBarClearance(24) + TAB_ROOT_GAP);
     expect(WEB_TAB_BAR_SIDE_INSET).toBe(12);
   });
 
