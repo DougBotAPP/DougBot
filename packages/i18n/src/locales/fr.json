@@ -26687,7 +26687,8 @@
       "url": "Lien de la réunion (Google Meet ou Microsoft Teams)",
       "name": "Titre de la réunion (facultatif)",
       "namePlaceholder": "Ex. : point produit",
-      "submit": "Rejoindre la réunion"
+      "submit": "Rejoindre la réunion",
+      "viaDougBot": "C’est le bot de DougBot lui-même qui rejoint cet appel. L’audio passe par dougbot.app avant d’arriver ici et n’y est pas conservé."
     },
     "capture": {
       "action": "Enregistrer la réunion",
@@ -26765,6 +26766,8 @@
       "displayNameHint": "Sans parenthèses, pour fonctionner avec Teams.",
       "logo": "Logo officiel de DougBot à la caméra (1 FPS)",
       "logoHint": "Affiche l’icône officielle de DougBot sur la vignette de l’appel, même lorsqu’il entre en invité.",
+      "relay": "Bot de DougBot sur Google Meet",
+      "relayHint": "Il rejoint avec son propre compte Google quand votre bot n’en a pas. L’audio passe par dougbot.app et n’y est pas conservé.",
       "on": "Activé",
       "off": "Désactivé",
       "speech": "Transcription vocale (STT)",

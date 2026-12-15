@@ -25202,7 +25202,8 @@
       "url": "会議のリンク(Google Meet または Microsoft Teams)",
       "name": "会議のタイトル(任意)",
       "namePlaceholder": "例: プロダクト定例",
-      "submit": "会議に参加する"
+      "submit": "会議に参加する",
+      "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。"
     },
     "capture": {
       "action": "会議を録音",
@@ -25280,6 +25281,8 @@
       "displayNameHint": "Teams で使えるように、かっこは入れません。",
       "logo": "カメラに DougBot の公式ロゴを表示(1 FPS)",
       "logoHint": "ゲストとして参加する場合も、通話のタイルに DougBot の公式アイコンを表示します。",
+      "relay": "Google Meet の DougBot のボット",
+      "relayHint": "自分のボットにアカウントがないとき、自身の Google アカウントで参加します。音声は dougbot.app を経由し、そこには保存されません。",
       "on": "オン",
       "off": "オフ",
       "speech": "文字起こし(STT)",

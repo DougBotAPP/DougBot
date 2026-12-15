@@ -48,6 +48,7 @@ import {
   postgresJsNotifier,
   type WalletRelayClient,
   type WebPushSender,
+  withRelayedMeetings,
 } from "@dougbot/adapters";
 import {
   agentMailModeOf,
@@ -597,7 +598,8 @@ async function boot(
         : null,
     // External meeting bot (docs/adr/doug-0126-meeting-bot.md), behind `MEETING_BRIDGE_URL` + `MEETING_BRIDGE_KEY`, which
     // the compose file sets in every install (addendum 2026-12-10).
-    meeting: meetingBridgeOf(config, log),
+    // An installation also reaches DougBot's own bot through the relay (addendum 2026-12-15).
+    meeting: withRelayedMeetings(meetingBridgeOf(config, log), walletRelay),
     // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): the credit wallet signed straight with the Zim Mídia service's
     // address and secret (`direct`), else the same calls through DougBot's wallet relay (`relay`), else none.
     zimMedia:

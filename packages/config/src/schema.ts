@@ -1036,6 +1036,12 @@ export const envVars = {
       "Whether DougBot's wallet relay (`WALLET_RELAY_SERVE=on`) serves the house voice to other installations (docs/adr/doug-0135-doug-wallet.md §8.2). `on`: their calls on the house voice are billed at least the list price by the minute, more when a call's provider cost plus the margin is more, and ended when what a call owes reaches what its wallet holds. Default `off` until a real long call was measured at the provider: other installations aren't offered the house voice. This server's own workspaces are not affected (their house voice depends on `EMPIRIO_API_KEY` alone).",
     section: "Connectors",
   },
+  WALLET_RELAY_MEETINGS: {
+    schema: z.coerce.number().int().min(0).max(50).default(0),
+    description:
+      "How many Google Meet calls at once DougBot's wallet relay (`WALLET_RELAY_SERVE=on`) joins for other installations with this server's meeting bot (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15), which must have a Google account. Keep it under the number of bots in `MEETING_BRIDGE_URL`, or this server's own workspaces find them all taken. Default `0`: none.",
+    section: "Connectors",
+  },
   PHONE_SERVICE_URL: {
     schema: z.url({ protocol: /^https?$/ }).optional(),
     description:

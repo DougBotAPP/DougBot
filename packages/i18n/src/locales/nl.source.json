@@ -62654,6 +62654,9 @@
   "meetings.join.submit": {
     "value": "Join meeting"
   },
+  "meetings.join.viaDougBot": {
+    "value": "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there."
+  },
   "meetings.capture.action": {
     "value": "Record meeting"
   },
@@ -62854,6 +62857,12 @@
   },
   "meetings.settings.logoHint": {
     "value": "Shows DougBot's official icon on the call's tile, even when it joins as a guest."
+  },
+  "meetings.settings.relay": {
+    "value": "DougBot's bot on Google Meet"
+  },
+  "meetings.settings.relayHint": {
+    "value": "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there."
   },
   "meetings.settings.on": {
     "value": "On"

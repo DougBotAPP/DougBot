@@ -25918,7 +25918,8 @@
       "url": "Meeting-Link (Google Meet oder Microsoft Teams)",
       "name": "Titel des Meetings (optional)",
       "namePlaceholder": "Z. B. Produkt-Sync",
-      "submit": "Meeting beitreten"
+      "submit": "Meeting beitreten",
+      "viaDougBot": "An diesem Anruf nimmt der eigene Bot von DougBot teil. Der Ton läuft über dougbot.app hierher und wird dort nicht gespeichert."
     },
     "capture": {
       "action": "Meeting aufnehmen",
@@ -25996,6 +25997,8 @@
       "displayNameHint": "Ohne Klammern, damit er mit Teams funktioniert.",
       "logo": "Offizielles DougBot-Logo in der Kamera (1 FPS)",
       "logoHint": "Zeigt das offizielle DougBot-Symbol auf der Kachel des Anrufs, auch beim Beitritt als Gast.",
+      "relay": "DougBots Bot bei Google Meet",
+      "relayHint": "Er nimmt mit seinem eigenen Google-Konto teil, wenn dein Bot keines hat. Der Ton läuft über dougbot.app und wird dort nicht gespeichert.",
       "on": "An",
       "off": "Aus",
       "speech": "Transkription (STT)",

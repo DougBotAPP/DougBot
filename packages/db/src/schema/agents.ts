@@ -647,6 +647,7 @@ export const organizationSettings = pgTable("organization_settings", {
    * - `meetingPlatforms`: per-platform kill-switch (`google_meet`, `microsoft_teams`).
    * - `meetingDisplayName`: bot display name without parentheses (default `DougBot Notes`).
    * - `meetingLogoCamera`: whether to expose the static 1 FPS DougBot logo virtual camera frame.
+   * - `meetingRelay`: whether a Google Meet call may go through DougBot's own bot, where this server's has no account.
    */
   meetingSpeech: text().$type<"local_only" | "chain">(),
   meetingEgressMode: text().$type<"direct" | "fixed_ip">().notNull().default("direct"),
@@ -656,6 +657,7 @@ export const organizationSettings = pgTable("organization_settings", {
     .default({ google_meet: true, microsoft_teams: true }),
   meetingDisplayName: text().notNull().default("DougBot Notes"),
   meetingLogoCamera: boolean().notNull().default(true),
+  meetingRelay: boolean().notNull().default(true),
   /** Model that writes thread/period summaries. Null = `SUMMARY_MODEL` of the deployment. */
   summaryModel: text(),
   /** IANA time zone used as the default for routines, e.g. `America/Sao_Paulo`. */
