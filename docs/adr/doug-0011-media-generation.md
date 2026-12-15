@@ -139,3 +139,13 @@ prompt of some 900 characters before the call goes out), and minutes when the pi
    own code.
 5. **Its size.** The card keeps its own width in a message (never stretched over the row as a live block is), is never
    taller than half the window, and its Doug and words shrink with it (`genSceneScale`, 70% at the least).
+
+## Addendum (2026-12-15) – One wait for images and videos in chat
+
+`generationHint` keeps the existing image signal and adds `video` for direct requests to create or edit a video.
+The apps store the kind in `LiveRun.mediaAsked`. The current tool takes precedence in `makingMedia`, including
+when there was no hint. A failed call or a call awaiting approval ends the wait.
+
+The pixel Doug follows two passing waves of silver and lime dots. The shared drawing in `gen-wave.ts` projects
+the dots once, so the web compositor and the phone's UI thread only change transforms and opacity. Only the
+visible slide moves. Reduced motion keeps the still pose and the progress bar.
