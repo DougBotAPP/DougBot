@@ -3152,7 +3152,7 @@ async function executeRunInner(
       await prof.time("judging_tools", () => judging);
     const pending: { label: string; reason: string }[] = deps.tools
       ? await prof.time("pending_connectors", () =>
-          pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name))).catch(() => []),
+          pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name)), run.agentId).catch(() => []),
         )
       : [];
     // Skills: only names and descriptions here; the body loads with `load_skill` (progressive disclosure).

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BlobStore } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNull, like, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, like, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -728,42 +728,48 @@ export class ToolsUnreadable extends Error {}
  * approval. A level nobody set by hand follows a stricter suggestion (a read
  * that became a write); no level ever gets looser here.
  */
-export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection) {
+export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, prefetched?: McpTool[]) {
   const preset = presetForServer(c.serverUrl);
   let listed: McpTool[];
   let info: McpServerInfo | null = null;
   let account: ProviderAccount | null = null;
-  try {
-    const { connect } = deps;
-    if (!connect) throw new Error("no MCP connect configured");
-    const headers = await connectionHeaders(deps, c);
-    // Tried once more on a fresh session when the failure may pass, or when the list comes back empty: taken at its
-    // word, an empty one removes every tool from the agents (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
-    const all = await onFreshSession(
-      () => connect(c, headers),
-      async (session) => {
-        const tools = await session.listTools();
-        info = session.serverInfo?.() ?? null;
-        if (tools.some((t) => t.name === preset?.account?.tool)) {
-          account = await askAccount(session, preset?.account).catch(() => null);
-        }
-        return tools;
-      },
-      { again: relists, unsatisfied: (tools) => tools.length === 0 },
-    );
-    listed = usableTools(all, (tool, reason) =>
+  if (prefetched) {
+    listed = usableTools(prefetched, (tool, reason) =>
       deps.log?.warn("connector tool skipped: unusable schema", { orgId: c.orgId, connectionId: c.id, tool, reason }),
     );
-  } catch (error) {
-    const reason = oneLine(error instanceof Error ? error.message : String(error), 200) || "failed";
-    deps.log?.warn("custom connector tools unreadable", { orgId: c.orgId, connectionId: c.id, reason });
-    await noteRefusedSignIn(deps.db, c, error);
-    // A connection marked to reconnect keeps its own reason.
-    await deps.db
-      .update(connectorConnections)
-      .set({ lastError: reason })
-      .where(and(eq(connectorConnections.id, c.id), eq(connectorConnections.status, "active")));
-    throw new ToolsUnreadable(reason, { cause: error });
+  } else {
+    try {
+      const { connect } = deps;
+      if (!connect) throw new Error("no MCP connect configured");
+      const headers = await connectionHeaders(deps, c);
+      // Tried once more on a fresh session when the failure may pass, or when the list comes back empty: taken at its
+      // word, an empty one removes every tool from the agents (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
+      const all = await onFreshSession(
+        () => connect(c, headers),
+        async (session) => {
+          const tools = await session.listTools();
+          info = session.serverInfo?.() ?? null;
+          if (tools.some((t) => t.name === preset?.account?.tool)) {
+            account = await askAccount(session, preset?.account).catch(() => null);
+          }
+          return tools;
+        },
+        { again: relists, unsatisfied: (tools) => tools.length === 0 },
+      );
+      listed = usableTools(all, (tool, reason) =>
+        deps.log?.warn("connector tool skipped: unusable schema", { orgId: c.orgId, connectionId: c.id, tool, reason }),
+      );
+    } catch (error) {
+      const reason = oneLine(error instanceof Error ? error.message : String(error), 200) || "failed";
+      deps.log?.warn("custom connector tools unreadable", { orgId: c.orgId, connectionId: c.id, reason });
+      await noteRefusedSignIn(deps.db, c, error);
+      // A connection marked to reconnect keeps its own reason.
+      await deps.db
+        .update(connectorConnections)
+        .set({ lastError: reason })
+        .where(and(eq(connectorConnections.id, c.id), eq(connectorConnections.status, "active")));
+      throw new ToolsUnreadable(reason, { cause: error });
+    }
   }
   if (account) await keepAccount(deps.db, c, account);
   const composio = composioServiceOf(c.serverUrl);
@@ -772,7 +778,6 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection) 
     ? composio.way.actions.filter((a) => POSTING_ACTIONS.has(a)).map((a) => composioToolName(composio.way, a))
     : [];
   const existing = await deps.db.select().from(customTools).where(eq(customTools.connectionId, c.id));
-  const byName = new Map(existing.map((t) => [t.name, t]));
   const cached = new Map<string, ToolClass>();
   const said = new Map(listed.map((t) => [t.name, (t.description ?? "").slice(0, 2000)]));
   for (const t of existing) {
@@ -795,65 +800,71 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection) 
     writeTools,
     cached,
   });
-  const seen = new Set<string>();
-  for (const tool of listed) {
-    seen.add(tool.name);
-    const old = byName.get(tool.name);
-    const description = (tool.description ?? "").slice(0, 2000);
-    const cls = classes.get(tool.name) ?? classifyByRules(tool, preset?.readTools, writeTools) ?? UNKNOWN_CLASS;
-    const suggestion = {
-      suggestedAccess: cls.level,
-      suggestionSource: cls.source,
-      suggestionReason: cls.reason,
-      // A Composio action's hint is our own rule for it (its words, its entry's `ask`), which the tool source
-      // enforces on every call, and Composio's meta tools run any action their input names: both stay locked.
-      sensitive:
-        cls.sensitive || (tool.destructiveHint === true && (composio !== null || COMPOSIO_META.has(tool.name))),
-    };
-    if (old) {
-      const free = old.access === "read" || old.access === "write" ? old.access : null;
-      const stricter = free && old.confirmedAt === null && ACCESS.indexOf(cls.level) > ACCESS.indexOf(free);
-      // A warning the server did not send when the level was chosen asks again, unlocked: the admin may set it back.
-      const warnedNow = tool.destructiveHint === true && old.destructiveHint !== true;
-      await deps.db
-        .update(customTools)
-        .set({
+  await deps.db.transaction(async (tx) => {
+    // Serialize concurrent syncs of one connection so two writers don't collide on (connection_id, name).
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`custom-tools:${c.id}`}))`);
+    const current = await tx.select().from(customTools).where(eq(customTools.connectionId, c.id));
+    const byName = new Map(current.map((t) => [t.name, t]));
+    const seen = new Set<string>();
+    for (const tool of listed) {
+      seen.add(tool.name);
+      const old = byName.get(tool.name);
+      const description = (tool.description ?? "").slice(0, 2000);
+      const cls = classes.get(tool.name) ?? classifyByRules(tool, preset?.readTools, writeTools) ?? UNKNOWN_CLASS;
+      const suggestion = {
+        suggestedAccess: cls.level,
+        suggestionSource: cls.source,
+        suggestionReason: cls.reason,
+        // A Composio action's hint is our own rule for it (its words, its entry's `ask`), which the tool source
+        // enforces on every call, and Composio's meta tools run any action their input names: both stay locked.
+        sensitive:
+          cls.sensitive || (tool.destructiveHint === true && (composio !== null || COMPOSIO_META.has(tool.name))),
+      };
+      if (old) {
+        const free = old.access === "read" || old.access === "write" ? old.access : null;
+        const stricter = free && old.confirmedAt === null && ACCESS.indexOf(cls.level) > ACCESS.indexOf(free);
+        // A warning the server did not send when the level was chosen asks again, unlocked: the admin may set it back.
+        const warnedNow = tool.destructiveHint === true && old.destructiveHint !== true;
+        await tx
+          .update(customTools)
+          .set({
+            description,
+            readOnlyHint: tool.readOnlyHint ?? null,
+            destructiveHint: tool.destructiveHint ?? null,
+            ...suggestion,
+            ...(free && (suggestion.sensitive || warnedNow)
+              ? { access: "approval" }
+              : stricter
+                ? { access: cls.level }
+                : {}),
+            removedAt: null,
+          })
+          .where(eq(customTools.id, old.id));
+      } else {
+        await tx.insert(customTools).values({
+          orgId: c.orgId,
+          connectionId: c.id,
+          name: tool.name,
           description,
           readOnlyHint: tool.readOnlyHint ?? null,
           destructiveHint: tool.destructiveHint ?? null,
           ...suggestion,
-          ...(free && (suggestion.sensitive || warnedNow)
-            ? { access: "approval" }
-            : stricter
-              ? { access: cls.level }
-              : {}),
-          removedAt: null,
-        })
-        .where(eq(customTools.id, old.id));
-    } else {
-      await deps.db.insert(customTools).values({
-        orgId: c.orgId,
-        connectionId: c.id,
-        name: tool.name,
-        description,
-        readOnlyHint: tool.readOnlyHint ?? null,
-        destructiveHint: tool.destructiveHint ?? null,
-        ...suggestion,
-        access: null,
-        label: humanize(tool.name).slice(0, 120),
-      });
+          access: null,
+          label: humanize(tool.name).slice(0, 120),
+        });
+      }
     }
-  }
-  const gone = existing.filter((t) => !seen.has(t.name) && !t.removedAt).map((t) => t.id);
-  if (gone.length > 0) {
-    await deps.db.update(customTools).set({ removedAt: new Date() }).where(inArray(customTools.id, gone));
-  }
-  await deps.db
-    .update(connectorConnections)
-    .set({ updatedAt: new Date(), ...(c.status === "needs_reconnect" ? {} : { lastError: null }) })
-    .where(eq(connectorConnections.id, c.id));
+    const gone = current.filter((t) => !seen.has(t.name) && !t.removedAt).map((t) => t.id);
+    if (gone.length > 0) {
+      await tx.update(customTools).set({ removedAt: new Date() }).where(inArray(customTools.id, gone));
+    }
+    await tx
+      .update(connectorConnections)
+      .set({ updatedAt: new Date(), ...(c.status === "needs_reconnect" ? {} : { lastError: null }) })
+      .where(eq(connectorConnections.id, c.id));
+  });
   caches.connections.delete(`${c.orgId}:active`);
-  await refreshServerIcon(deps, c, info).catch(() => {});
+  if (!prefetched) await refreshServerIcon(deps, c, info).catch(() => {});
 }
 
 /** The server as stored now (a listing may have just changed its icon). */
@@ -1143,6 +1154,15 @@ export async function knownToolNames(db: Database, connectionId: string): Promis
   return new Set(rows.map((r) => r.name));
 }
 
+/** Tools of this connection marked removed on an earlier sync. */
+export async function removedToolNames(db: Database, connectionId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ name: customTools.name })
+    .from(customTools)
+    .where(and(eq(customTools.connectionId, connectionId), isNotNull(customTools.removedAt)));
+  return new Set(rows.map((r) => r.name));
+}
+
 /**
  * Our own rules' level for a Composio action the catalog gained after the connection was made: nobody has to review
  * what this server itself chose to offer. A sensitive one asks a person; what someone turned off stays off.
@@ -1167,6 +1187,18 @@ export async function undecidedTools(db: Database, connectionId: string): Promis
     .from(customTools)
     .where(and(eq(customTools.connectionId, connectionId), isNull(customTools.access), isNull(customTools.removedAt)));
   return rows.map((r) => r.name);
+}
+
+/** The same for several connections, in one read. */
+export async function undecidedToolsOf(db: Database, connectionIds: string[]) {
+  if (connectionIds.length === 0) return [];
+  return db
+    .select({ connectionId: customTools.connectionId, name: customTools.name })
+    .from(customTools)
+    .where(
+      and(inArray(customTools.connectionId, connectionIds), isNull(customTools.access), isNull(customTools.removedAt)),
+    )
+    .orderBy(asc(customTools.name));
 }
 
 /**
@@ -1219,6 +1251,8 @@ export async function connectionToolRows(db: Database, connectionIds: string[]) 
   return {
     classified: (id: string) => classifiedOf(byConnection.get(id) ?? []),
     known: (id: string) => new Set((byConnection.get(id) ?? []).map((r) => r.name)),
+    removed: (id: string) =>
+      new Set((byConnection.get(id) ?? []).filter((r) => r.removedAt !== null).map((r) => r.name)),
     undecided: (id: string) =>
       (byConnection.get(id) ?? []).filter((r) => r.access === null && r.removedAt === null).map((r) => r.name),
   };

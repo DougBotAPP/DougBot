@@ -111,6 +111,23 @@ export async function probeMcpServer(
   } catch {
     throw new ValidationError("Couldn't connect to the MCP server", "connector.mcp_unreachable");
   }
+  if (res.status === 400 || res.status === 404 || res.status === 405 || res.status === 415) {
+    // Legacy HTTP+SSE MCP servers reject POST on the SSE URL and serve `event: endpoint` on GET.
+    const sse = await http(deps)(serverUrl, {
+      method: "GET",
+      redirect: "error",
+      signal: waitMs(),
+      headers: { ...headers, accept: "text/event-stream" },
+    }).catch(() => null);
+    if (sse) {
+      await sse.body?.cancel().catch(() => {});
+      if (sse.status === 401 || sse.status === 403) {
+        res = sse;
+      } else if (sse.ok && (sse.headers.get("content-type") ?? "").includes("text/event-stream")) {
+        return { kind: "open" };
+      }
+    }
+  }
   if (res.status !== 401 && res.status !== 403) {
     if (res.ok) return { kind: "open" };
     throw new ValidationError(`The MCP server answered ${res.status}`, "connector.mcp_status", { status: res.status });
