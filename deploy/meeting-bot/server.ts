@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { ACCOUNT_FILE } from "./account";
 import { ensurePulseNullSink, SpeakerAudioCapturer } from "./audio";
 import { ensureDougBotLogoY4m } from "./avatar";
 import { SessionBuffer } from "./buffer";
@@ -30,6 +31,10 @@ const DRIVERS: Record<string, MeetingPlatformDriver> = {
   google_meet: googleMeetDriver,
   microsoft_teams: microsoftTeamsDriver,
 };
+
+/** How long a call turned down by Meet itself, as a guest, says the next will be too: each knock more makes it longer. */
+const GUEST_REFUSED_MS = 60 * 60_000;
+let guestRefusedAtMs = Number.NEGATIVE_INFINITY;
 
 interface ActiveRun {
   sessionId: string;
@@ -127,9 +132,12 @@ async function runSession(
       debugPort,
       pulseSink: "dougbot_meeting",
       logoY4mPath: logoPath,
+      accountFile: req.platform === "google_meet" ? ACCOUNT_FILE : undefined,
     });
 
     const browser = run.browser;
+    const meetGuest = req.platform === "google_meet" && !browser.signedIn;
+    logStep(run, "browser", { account: Boolean(browser.signedIn) });
     const serverGone = () => Date.now() - run.lastPullMs > SERVER_ABSENT_LEAVE_MS;
     const joinInput = {
       meetingUrl: req.meetingUrl,
@@ -138,6 +146,7 @@ async function runSession(
       sessionCode: req.sessionCode,
       lobbyTimeoutSec: req.lobbyTimeoutSec,
       useLogoCamera: Boolean(logoPath),
+      knockOnce: meetGuest && Date.now() - guestRefusedAtMs < GUEST_REFUSED_MS,
     };
     const joined = await driver.joinAndWaitLobby(
       browser,
@@ -146,6 +155,8 @@ async function runSession(
       () => run.cancelled || serverGone(),
     );
 
+    if (meetGuest && joined.ok) guestRefusedAtMs = Number.NEGATIVE_INFINITY;
+    if (meetGuest && !joined.ok && joined.reason === "bot_blocked") guestRefusedAtMs = Date.now();
     if (!joined.ok) {
       // Told to leave while it waited: nobody turned it down.
       await driver.leaveCall(browser);

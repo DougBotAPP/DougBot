@@ -8,6 +8,8 @@ export interface DriverJoinInput {
   sessionCode: string;
   lobbyTimeoutSec: number;
   useLogoCamera: boolean;
+  /** The platform turned this server's guests down a moment ago: one knock tells whether it still does. */
+  knockOnce?: boolean;
 }
 
 export type DriverFailureCode =

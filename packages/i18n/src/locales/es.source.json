@@ -62766,7 +62766,7 @@
     "value": "The platform showed a CAPTCHA, and the bot never gets around one."
   },
   "meetings.failure.bot_blocked": {
-    "value": "The platform refused the bot by itself, before anyone in the meeting saw the request. Wait a few minutes and send it again."
+    "value": "The platform refused the bot by itself, before anyone in the meeting saw the request. Sending it again now makes it worse: record the meeting from your own browser."
   },
   "meetings.failure.signin_required": {
     "value": "The meeting asks for a sign-in to join."

@@ -409,6 +409,17 @@ para os contêineres (regra na cadeia `DOCKER-USER`, ou `iptables -I DOCKER-USER
 porque `true` libera também ele, e saiba que o cliente passa a alcançar tudo o que o loopback e a
 rede do Docker alcançam.
 
+## O bot de reuniões
+
+Ele entra no Google Meet como convidado, ou com uma conta Google só dele quando o Meet recusa convidados deste servidor
+(qual conta usar: [`SELF_HOSTING.md`](../../SELF_HOSTING.md), "The meeting bot"). Para entrar com a conta, no servidor, e
+abrindo no navegador o endereço que o comando mostra (de outra máquina, por um túnel SSH para a porta 8093):
+
+```
+docker run --rm -it --shm-size 512m -p 127.0.0.1:8093:8093 -v doug-<código>-meeting-account:/account \
+  ghcr.io/dougbotapp/meeting-bot:latest bun sign-in.ts
+```
+
 ## Fora desta versão
 
 O modelo do cliente tem o servidor, o Postgres e, como toda instalação Docker, o gateway do WhatsApp

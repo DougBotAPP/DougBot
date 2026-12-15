@@ -25038,7 +25038,7 @@ export const ptBRRest = {
     failure: {
       captcha: "A plataforma exibiu CAPTCHA, e o bot nunca contorna um.",
       bot_blocked:
-        "A plataforma recusou o bot sozinha, antes de alguém na reunião ver o pedido. Espere alguns minutos e mande de novo.",
+        "A plataforma recusou o bot sozinha, antes de alguém na reunião ver o pedido. Mandar de novo agora piora: grave a reunião pelo seu navegador.",
       signin_required: "A reunião exige login para entrar.",
       lobby_timeout: "Tempo limite na sala de espera (10 min).",
       denied: "Entrada recusada pelo anfitrião.",
