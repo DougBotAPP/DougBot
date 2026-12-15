@@ -34,6 +34,7 @@
     },
     "./message-file": "./src/message-file.ts",
     "./brand/marks": "./src/brand/marks.ts",
+    "./brand/sector-marks": "./src/brand/sector-marks.ts",
     "./brand/dougbot-time": "./src/brand/dougbot-time.ts",
     "./brand/dougbot-files": "./src/brand/dougbot-files.ts",
     "./brand/dougbot-avatar": {

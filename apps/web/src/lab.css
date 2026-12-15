@@ -941,73 +941,103 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
 .lab-side__item {
   position: relative;
 }
-/* A part of Todas that closes, a team's sector or the other conversations (issue #486): a head of one 32 line whose
-   chevron starts on the faces' edge and whose unread ends on the times', the sector's mark and name, how many are in
-   it. Closed, its rows go but the one open now (the full sidebar's way), and the head says who works and what is
-   unread in it. */
 .lab-side__part {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
 }
 .lab-side__part + .lab-side__part {
-  margin-top: 4px;
-}
-.lab-side__part-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 var(--side-in);
+  margin-top: var(--space-1);
 }
 .lab-side__part-toggle {
-  flex: 1 1 auto;
-  min-width: 0;
+  --part-mark: var(--control-icon-lg);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
+  align-items: flex-start;
+  gap: var(--space-2);
   margin: 0;
-  padding: 0;
+  padding: var(--row-py) var(--side-in);
   border: 0;
+  border-radius: var(--control-r-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--control-fs-sm);
   font-weight: 650;
-  text-align: left;
+  line-height: 1.4;
+  text-align: start;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--out);
+}
+.lab-side__part-toggle[aria-expanded="true"] {
+  background-color: var(--lab-control);
 }
 .lab-side__part-toggle:hover {
-  color: var(--ink);
+  background-color: var(--lab-hover);
+}
+.lab-side__part-toggle:active {
+  background-color: var(--lab-active);
 }
 html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   outline: none;
-  border-radius: 8px;
   box-shadow: var(--focus-ring);
 }
-.lab-side__part-chevron {
-  flex: none;
-  color: var(--faint);
-  transition: transform 160ms ease;
+.lab-side__part-name > :is(.ac-sectormark, .lab-side__part-rest) {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: var(--part-mark);
+  height: var(--part-mark);
 }
-.lab-side__part:not([data-open]) .lab-side__part-chevron {
+.lab-side__part-rest {
+  color: var(--muted);
+}
+.lab-side__part-chevron {
+  margin-block-start: calc((var(--part-mark) - var(--control-icon-sm)) / 2);
+  color: var(--muted);
+}
+.lab-side__part-toggle:is(:hover, [aria-expanded="true"]) .lab-side__part-chevron {
+  color: var(--ink);
+}
+.lab-side__part-toggle[aria-expanded="false"] .lab-side__part-chevron {
   transform: rotate(-90deg);
 }
-.lab-side__part-name {
+.lab-side__part-content {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
 }
-.lab-side__part-count {
-  flex: none;
-  color: var(--faint);
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
+.lab-side__part-title,
+.lab-side__part-activity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.lab-side__part-name {
+  position: relative;
+  min-width: 0;
+  text-indent: calc(var(--part-mark) + var(--icon-gap));
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.lab-side__part-name::first-line {
+  line-height: var(--part-mark);
+}
+.lab-side .lab-side__part-count.ac-countchip {
+  align-self: flex-start;
+  margin-block-start: calc((var(--part-mark) - var(--count-h)) / 2);
+  color: var(--muted);
+  background: var(--lab-hair);
+  font-weight: 600;
 }
 .lab-side__part-faces {
   flex: none;
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .lab-side .lab-side__part-unread.ac-count {
   flex: none;
@@ -1022,11 +1052,6 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   .lab-side__part-body
   > .lab-side__item:not(:has(> .lab-side__row[data-status="active"])) {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lab-side__part-chevron {
-    transition: none;
-  }
 }
 /* The list's first load (ConversationsLoading): the real rows' boxes with shapes in them, so nothing moves when the
    rows take their place. */
@@ -3040,6 +3065,7 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-side__new > .ac-icon,
     .lab-side__filter,
     .lab-side__tablist > button,
+    .lab-side__part-toggle,
     .lab-side__part-chevron,
     .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item,
     .lab-rail__button,

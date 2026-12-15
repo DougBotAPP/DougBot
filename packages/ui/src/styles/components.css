@@ -6917,6 +6917,10 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 .ac-rolemark .ac-icon {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.22));
 }
+.ac-sectormark {
+  display: block;
+  flex: none;
+}
 /* An integration app (ADR 0251): a person's tile shape, its initial in white like a role's icon. */
 .ac-appmark {
   border-radius: 30%;

@@ -5,7 +5,7 @@ import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
 import { sectorGap, sectorLineChanges, sectorReach, sectorSupervisor } from "@dougbot/client/lib/team-views";
-import { AvatarStack, Button, Card, Icon, Select } from "@dougbot/ui";
+import { AvatarStack, Button, Card, Icon, SectorMark, Select } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,7 @@ import { colorOf } from "@/components/Sky";
 import { useToast } from "@/lib/toast";
 import { useWhen } from "@/pages/routines-helpers";
 import { useSetReportsTo } from "./ReportsTo";
-import { ChannelName, NoSectors, SectorMark, sectorStyle, useTeamLookups } from "./shared";
+import { ChannelName, NoSectors, sectorStyle, useTeamLookups } from "./shared";
 
 const NOBODY = "none";
 /** Routines listed on a setor's card before "and N more". */
