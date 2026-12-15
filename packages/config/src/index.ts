@@ -1,4 +1,5 @@
 import { createECDH } from "node:crypto";
+import { parse } from "tldts";
 import { type Config, configSchema, envVars } from "./schema";
 
 export {
@@ -63,6 +64,21 @@ export class ConfigError extends Error {
     super(`Invalid configuration:\n${issues.map((i) => `  - ${i}`).join("\n")}`);
     this.name = "ConfigError";
   }
+}
+
+/**
+ * Why `domain` can't hold published apps' own addresses, or null (docs/adr/doug-0191-published-apps.md). Only ICANN's
+ * suffixes count here: once the domain is on the public suffix list's private part, as it should be, it is a suffix
+ * itself and must stay accepted.
+ */
+export function appsDomainProblem(domain: string, publicUrl: string): string | null {
+  const read = parse(domain, { allowPrivateDomains: false });
+  if (read.hostname !== domain || read.isIp || !read.domain || !read.isIcann || !/^[a-z0-9.-]+$/.test(domain))
+    return "must be a registered domain name (for example example.net), with no scheme, port or path";
+  const site = new URL(publicUrl).hostname.toLowerCase();
+  if (domain === site || domain.endsWith(`.${site}`) || site.endsWith(`.${domain}`))
+    return `can't be PUBLIC_URL's host (${site}), nor a name above or under it: an app's address would share its cookies`;
+  return null;
 }
 
 /**
@@ -194,6 +210,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     !vapidPairMatches(config.WEB_PUSH_VAPID_PUBLIC_KEY, config.WEB_PUSH_VAPID_PRIVATE_KEY)
   ) {
     throw new ConfigError(["WEB_PUSH_VAPID_PUBLIC_KEY isn't the public half of WEB_PUSH_VAPID_PRIVATE_KEY"]);
+  }
+  if (config.APPS_DOMAIN) {
+    const problem = appsDomainProblem(config.APPS_DOMAIN, config.PUBLIC_URL);
+    if (problem) throw new ConfigError([`APPS_DOMAIN: ${problem}`]);
   }
   const site = new URL(config.PUBLIC_URL);
   if (OFFICIAL_HOSTS.has(site.hostname)) {

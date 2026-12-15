@@ -98,3 +98,20 @@ test("screen-shared captures pure helpers shared with /screen.html ahead of app-
   expect(screenShared.test("/repo/packages/client/src/lib/seat-context.ts")).toBe(false);
   expect(orgShell.test("/repo/packages/client/src/lib/seat-context.ts")).toBe(true);
 });
+
+test("a published app's page and its bridge stay out of the web app's chunks (doug-0191)", () => {
+  const bridge = ["isolated-page", "local-app-host", "local-app-libs", "local-app-page", "local-app-shell"].map(
+    (name) => `/repo/packages/client/src/lib/${name}.ts`,
+  );
+  const shared = group("app-shell-shared");
+  const appInitial = group("app-initial");
+  expect(shared.includeDependenciesRecursively).toBe(false);
+  expect(shared.priority ?? 0).toBeGreaterThan(appInitial.priority ?? 0);
+  for (const id of [...bridge, "/repo/apps/web/app-shell.html", "/repo/apps/web/src/app-shell/main.ts"])
+    expect(appInitial.test(id)).toBe(false);
+  for (const id of bridge) {
+    expect(shared.test(id)).toBe(true);
+    expect(group("screen-shared").test(id)).toBe(false);
+  }
+  expect(shared.test("/repo/packages/client/src/lib/local-apps.ts")).toBe(false);
+});

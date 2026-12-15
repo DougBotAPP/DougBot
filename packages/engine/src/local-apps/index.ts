@@ -5,6 +5,7 @@ export * from "./releases";
 export * from "./rpc";
 export * from "./scan";
 export * from "./service";
+export * from "./site-auth";
 export * from "./starters";
 export * from "./sync";
 export * from "./types";

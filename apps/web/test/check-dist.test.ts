@@ -38,6 +38,9 @@ function validDistFiles(): Record<string, string> {
       '<link rel="modulepreload" crossorigin href="/assets/app-initial-2.js"></head><body><div id="root"></div></body></html>',
     "screen.html":
       '<!doctype html><html><head><script type="module" crossorigin src="/assets/screen-1.js"></script></head><body><div id="screen"></div></body></html>',
+    "app-shell.html":
+      '<!doctype html><html><head><script type="module" crossorigin src="/assets/app-shell-1.js"></script></head><body><div id="shell"></div></body></html>',
+    "assets/app-shell-1.js": "export const shell=1;",
     "assets/main-1.js":
       'import "./app-initial-2.js";const el=document.getElementById("root");createRoot(el).render(null);',
     "assets/app-initial-2.js": 'import "./vendor-react-3.js";export const ready=true;',
@@ -99,6 +102,16 @@ describe("checkWebDist", () => {
     expect(problems).toContain(
       "index.html's ROUTE_FILES preloads /assets/app-critical-1.css, which the page already loads.",
     );
+  });
+
+  test("fails when a published app's page pulls in the main app, or wasn't built (doug-0191)", () => {
+    const files = validDistFiles();
+    files["assets/app-shell-1.js"] = 'import "./main-1.js";';
+    expect(checkWebDist(makeDist(files))).toContain(
+      "app-shell.html's entry script graph pulls in the main web app (ADR 0098).",
+    );
+    delete files["app-shell.html"];
+    expect(checkWebDist(makeDist(files)).join()).toContain("app-shell.html is missing or empty");
   });
 
   test("fails when screen.html pulls in the main app", () => {

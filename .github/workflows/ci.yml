@@ -166,7 +166,7 @@ jobs:
         run: bun run lint
       - name: Shell scripts
         if: success() || failure()
-        run: shellcheck install.sh deploy/*.sh deploy/backup/*.sh deploy/updater/*.sh scripts/*.sh
+        run: shellcheck install.sh deploy/*.sh deploy/backup/*.sh deploy/updater/*.sh deploy/apps-domain/*.sh scripts/*.sh
       # No test shard covers scripts/, so the checks' own tests run here. The boundaries check itself runs in
       # the secrets job, which docs-only changes run too.
       - name: Boundaries check's own test
@@ -243,7 +243,7 @@ jobs:
           bun run check:migrations
       - name: Deploy and backup scripts
         if: success() || failure()
-        run: bun test ./deploy/deploy.test.ts ./deploy/updater.test.ts
+        run: bun test ./deploy/deploy.test.ts ./deploy/updater.test.ts ./deploy/apps-domain/deploy.test.ts
       # Its logic with fake models: routing by the language heard, the queue and busy answers, OpenAI's shape.
       - name: Speech server
         if: success() || failure()
