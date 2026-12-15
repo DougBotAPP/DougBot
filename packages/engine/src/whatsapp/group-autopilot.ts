@@ -10,7 +10,14 @@ import { insertMessageWithRuns, messageView } from "../messages";
 import { isAutoMovedWork } from "../notices";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
-import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
+import {
+  accountToken,
+  automaticChatMessages,
+  gatewayOrNull,
+  inReplyTurn,
+  publishWhatsAppChanged,
+  type WhatsAppAccountRow,
+} from "./accounts";
 import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
 import { whatsappMind } from "./brain";
 
@@ -146,7 +153,7 @@ export async function runGroupAutopilot(
   const [trigger] = await deps.db
     .select()
     .from(messages)
-    .where(and(eq(messages.chatId, chat.id), eq(messages.id, input.messageId)));
+    .where(and(automaticChatMessages(chat.id), eq(messages.id, input.messageId)));
   if (!trigger || trigger.fromMe) return "stale";
   if (config.relayedUntil && trigger.at <= config.relayedUntil) return "stale";
 
@@ -199,7 +206,7 @@ export async function runGroupAutopilot(
   const rows = await deps.db
     .select()
     .from(messages)
-    .where(and(eq(messages.chatId, chat.id), lte(messages.at, upTo), ne(messages.status, "failed")))
+    .where(and(automaticChatMessages(chat.id), lte(messages.at, upTo), ne(messages.status, "failed")))
     .orderBy(desc(messages.at), desc(messages.createdAt))
     .limit(GROUP_TRANSCRIPT_LINES * 2);
   const members = new Map<string, string | null>();
@@ -513,9 +520,10 @@ export async function mirrorGroupAgentReply(
   const pieces = caption || !said ? [] : whatsappPieces(said);
   for (const [i, text] of pieces.entries()) {
     const msgMentions = i === 0 && mentions.length ? mentions : [];
-    const out = await inSendTurn(account, chat.jid, () =>
+    const out = await inReplyTurn(deps.db, account, chat, () =>
       gateway.sendText(token, { to: chat.jid, text, ...(msgMentions.length ? { mentions: msgMentions } : {}) }),
     );
+    if (!out) return sent;
     await store(out, text, msgMentions);
     sent++;
   }

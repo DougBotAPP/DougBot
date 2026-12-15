@@ -1,3 +1,4 @@
+import { ignoreWords } from "@dougbot/client/lib/whatsapp-ignore";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -7,6 +8,7 @@ import { useTranslation } from "react-i18next";
  */
 const en = {
   title: "WhatsApp",
+  ignore: ignoreWords.en,
   sharing: {
     number: (name?: string | null) => (name ? `Doug number shared by ${name}` : "Shared Doug number"),
     unlink: "Unlink",
@@ -96,6 +98,7 @@ const en = {
     awaiting_reply: "Awaiting",
     clients: "Clients",
     groups: "Groups",
+    ignored: ignoreWords.en.filter,
     clear: "Clear filter",
   },
   handoff: {
@@ -416,6 +419,7 @@ const en = {
 };
 
 const ptBR: typeof en = {
+  ignore: ignoreWords.pt,
   title: "WhatsApp",
   sharing: {
     number: (name) => (name ? `Número do Doug compartilhado de ${name}` : "Número do Doug compartilhado"),
@@ -506,6 +510,7 @@ const ptBR: typeof en = {
     awaiting_reply: "Aguardando",
     clients: "Clientes",
     groups: "Grupos",
+    ignored: ignoreWords.pt.filter,
     clear: "Limpar filtro",
   },
   handoff: {
