@@ -205,3 +205,34 @@ person's own computer, with nobody in the room.
 
 Knocking again, the English pin and the structural reading of the chat follow what Vexa does
 (https://github.com/Vexa-ai/vexa, Apache-2.0); no code was copied, and its browser disguise was left out on purpose.
+
+## Addendum 2026-12-15: Recording from the person's browser
+
+The bot depends on being let into the room, and Meet can refuse a guest whatever the code does. The meeting the person
+is already in can be heard where they hear it. "Gravar reunião" (Reuniões, a conversation's call menu, and the card of
+a bot that didn't get in) records it from their own browser:
+
+- **What is heard.** The meeting's tab, picked in the browser's own window (`getDisplayMedia` with its sound), and the
+  person's microphone, as two channels that never mix: the microphone's words are the person's, the tab's are
+  "Participantes". Who among the others spoke isn't known, and isn't guessed.
+- **Nobody joins the room**, so no platform's gate applies and it works on any meeting that plays in a tab, Zoom's web
+  client included. For the same reason nothing is said in the room by itself: the notice for the others is shown in the
+  dialog and copied by the click that starts the recording, for the person to paste in the meeting's chat. The browser
+  shows its own "sharing this tab" all along.
+- **Pieces, not a file.** The page cuts each channel at pauses (`capture-cut.ts`: up to 15 s, nothing while nobody
+  speaks) and sends 16 kHz WAV pieces one at a time, each kept until the server answers for it. The server transcribes
+  a piece, keeps its words and not its sound, and knows a piece sent twice by its number
+  (`packages/engine/src/meetings-capture.ts`).
+- **The same meeting as the bot's.** A `meeting_sessions` row with `platform = computer`: the same card, live words,
+  minutes, library and tools. There is no worker, so the page's beat holds a lease of 5 minutes. When the page goes
+  away without saying so, the lease runs out and the minutes are made of what had arrived. The pull loop runs on every
+  server now, with or without a bot.
+- **Limits.** One recording at a time per person, 8 hours a day each, and never counted against the bot's places.
+  Transcription is needed, the bot is not.
+- **Where.** Chrome, Edge and other Chromium browsers on a computer, and the Windows app. Safari, Firefox, phones and
+  the Mac and Linux apps can't hear another tab: the dialog says where it works. Muting in the meeting doesn't mute the
+  recording, so the bar on top of every page has the microphone's own switch.
+
+Recording on one's own computer, with the voices kept apart, is how Meetily does it
+(https://github.com/Zackriya-Solutions/meetily, MIT). No code was copied. Its separate program, which hears any app's
+sound, was left out: it would be one more thing to install.
