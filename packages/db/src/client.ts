@@ -2797,6 +2797,8 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "thread_reads_org_user_root_idx" ON "thread_reads" ("org_id", "user_id", "root_message_id")`,
   `CREATE INDEX IF NOT EXISTS "thread_follows_org_user_root_idx" ON "thread_follows" ("org_id", "user_id", "root_message_id")`,
   `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "artifacts_org_channel_drive_updated_idx" ON "artifacts" ("org_id", "channel_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_updated_idx" ON "artifacts" ("org_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

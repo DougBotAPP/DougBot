@@ -175,7 +175,7 @@ export function requestOriginAllowed(origins: Set<string>, headers: Headers): bo
  * One list for every app router: each router's middleware runs for every `/api/app/*` request.
  */
 export const MULTIPART_PATHS = [
-  /\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files$/,
+  /\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files(\/batch)?$/,
   // A picture dropped on a live file (ADR 0196 §8).
   /\/organizations\/[^/]+\/artifacts\/[^/]+\/assets$/,
   /\/organizations\/[^/]+\/imports\/files$/,

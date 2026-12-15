@@ -2409,6 +2409,19 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (options.reviewId) form.append("reviewId", options.reviewId);
         return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, "POST", options);
       },
+      uploadBatch: (orgId, list, options = {}) => {
+        const form = new FormData();
+        for (const file of list) form.append("file", file, file.name);
+        if (options.channelId) form.append("channelId", options.channelId);
+        if (options.threadId) form.append("threadId", options.threadId);
+        if (options.reviewId) form.append("reviewId", options.reviewId);
+        return files.upload<{ artifacts: ArtifactDetail[] }>(
+          `${org(orgId)}/artifacts/files/batch`,
+          form,
+          "POST",
+          options,
+        );
+      },
       uploadVersion: (orgId, id, file, options = {}) => {
         const form = new FormData();
         form.append("file", file, file.name);

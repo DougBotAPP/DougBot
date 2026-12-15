@@ -214,53 +214,58 @@ export async function fileOfConversation(db: Executor, orgId: string, channelId:
  * Taken under the file's row lock, so two first uses make one. Only a live file has one.
  */
 export async function ensureFileConversation(db: Database, artifactId: string): Promise<FileConversationRef> {
-  return db.transaction(async (tx) => {
-    const [file] = await tx.select().from(artifacts).where(eq(artifacts.id, artifactId)).for("update");
-    if (!file) throw new NotFoundError("Artifact not found", "artifact.not_found");
-    if (file.conversationChannelId && file.conversationRootId) {
-      return { channelId: file.conversationChannelId, rootId: file.conversationRootId };
-    }
-    if (!isLiveArtifactKind(file.kind)) {
-      throw new ValidationError("Only a live file has a conversation of its own", "artifact.no_conversation");
-    }
-    // The maker's account may be gone (deleted): the root and the channel then have no author.
-    const creator = file.createdByType === "person" ? await liveUser(tx, file.createdById) : null;
-    const [channel] = await tx
-      .insert(channels)
-      .values({
-        orgId: file.orgId,
-        // Internal (never listed): unique per workspace.
-        name: `file-${file.id}`,
-        kind: "file",
-        visibility: "private",
-        createdByUserId: creator,
-      })
-      .returning({ id: channels.id });
-    if (!channel) throw new Error("channel insert returned nothing");
-    // Written directly: the root is never shown, indexed, routed or notified.
-    const maker = file.createdByType === "agent" ? await liveAgent(tx, file.createdById) : null;
-    const [root] = await tx
-      .insert(messages)
-      .values({
-        createdAt: file.createdAt,
-        orgId: file.orgId,
-        channelId: channel.id,
-        authorType: maker ? "agent" : "person",
-        authorUserId: creator,
-        authorAgentId: maker,
-        body: `File: ${file.title}`.slice(0, 2_000),
-        meta: { fileConversation: { artifactId: file.id, kind: file.kind, title: file.title } },
-      })
-      .returning({ id: messages.id });
-    if (!root) throw new Error("root insert returned nothing");
-    await tx
-      .update(artifacts)
-      .set({ conversationChannelId: channel.id, conversationRootId: root.id })
-      .where(eq(artifacts.id, file.id));
-    // The agent that made the file is there from the start, to be named and to answer.
-    await admitFileAgents(tx, file.orgId, channel.id, { maker: true });
-    return { channelId: channel.id, rootId: root.id };
-  });
+  return db
+    .transaction(async (tx) => {
+      const [file] = await tx.select().from(artifacts).where(eq(artifacts.id, artifactId)).for("update");
+      if (!file) throw new NotFoundError("Artifact not found", "artifact.not_found");
+      if (file.conversationChannelId && file.conversationRootId) {
+        return { channelId: file.conversationChannelId, rootId: file.conversationRootId };
+      }
+      if (!isLiveArtifactKind(file.kind)) {
+        throw new ValidationError("Only a live file has a conversation of its own", "artifact.no_conversation");
+      }
+      // The maker's account may be gone (deleted): the root and the channel then have no author.
+      const creator = file.createdByType === "person" ? await liveUser(tx, file.createdById) : null;
+      const [channel] = await tx
+        .insert(channels)
+        .values({
+          orgId: file.orgId,
+          // Internal (never listed): unique per workspace.
+          name: `file-${file.id}`,
+          kind: "file",
+          visibility: "private",
+          createdByUserId: creator,
+        })
+        .returning({ id: channels.id });
+      if (!channel) throw new Error("channel insert returned nothing");
+      // Written directly: the root is never shown, indexed, routed or notified.
+      const maker = file.createdByType === "agent" ? await liveAgent(tx, file.createdById) : null;
+      const [root] = await tx
+        .insert(messages)
+        .values({
+          createdAt: file.createdAt,
+          orgId: file.orgId,
+          channelId: channel.id,
+          authorType: maker ? "agent" : "person",
+          authorUserId: creator,
+          authorAgentId: maker,
+          body: `File: ${file.title}`.slice(0, 2_000),
+          meta: { fileConversation: { artifactId: file.id, kind: file.kind, title: file.title } },
+        })
+        .returning({ id: messages.id });
+      if (!root) throw new Error("root insert returned nothing");
+      await tx
+        .update(artifacts)
+        .set({ conversationChannelId: channel.id, conversationRootId: root.id })
+        .where(eq(artifacts.id, file.id));
+      // The agent that made the file is there from the start, to be named and to answer.
+      await admitFileAgents(tx, file.orgId, channel.id, { maker: true });
+      return { orgId: file.orgId, channelId: channel.id, rootId: root.id };
+    })
+    .then(({ orgId, channelId, rootId }) => {
+      caches.artifacts.delete(`${orgId}:${artifactId}`);
+      return { channelId, rootId };
+    });
 }
 
 async function liveUser(tx: Executor, userId: string) {

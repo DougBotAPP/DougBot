@@ -21,6 +21,7 @@ import {
   fileArtifacts,
   storedFileOfArtifact,
 } from "./artifacts";
+import { hasOrgResource, markOrgResource } from "./cache";
 import { folderAtPath } from "./drive-folders";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
@@ -555,6 +556,7 @@ export async function startGeneration(
     })
     .onConflictDoNothing()
     .returning();
+  markOrgResource(orgId, "media_generations");
   const row = inserted ?? (await rowOf(deps.db, orgId, generation.id));
   if (!row) throw new ConflictError("The generation was started but couldn't be recorded");
   if (row.status === "running") {
@@ -718,12 +720,23 @@ export interface MediaGenerationFact {
   createdAt: string;
 }
 
+const hasMediaGenerations = (db: Database, orgId: string) =>
+  hasOrgResource(orgId, "media_generations", async () => {
+    const [row] = await db
+      .select({ id: mediaGenerations.id })
+      .from(mediaGenerations)
+      .where(eq(mediaGenerations.orgId, orgId))
+      .limit(1);
+    return row !== undefined;
+  });
+
 /** The generation a Drive file came from, or null for a file no generation made. */
 export async function generationOfArtifact(
   db: Database,
   orgId: string,
   artifactId: string,
 ): Promise<MediaGenerationFact | null> {
+  if (!(await hasMediaGenerations(db, orgId))) return null;
   const [row] = await db
     .select()
     .from(mediaGenerations)
@@ -741,7 +754,7 @@ export async function generationsOfArtifacts(
   orgId: string,
   artifactIds: readonly string[],
 ): Promise<Map<string, MediaGenerationFact>> {
-  if (artifactIds.length === 0) return new Map();
+  if (artifactIds.length === 0 || !(await hasMediaGenerations(db, orgId))) return new Map();
   const rows = await db
     .select()
     .from(mediaGenerations)
@@ -1303,6 +1316,7 @@ function planImageTool(deps: MediaDeps, kind: PlanImageKind): ToolDefinition {
             finishedAt: new Date(),
           })
           .catch(() => null);
+        markOrgResource(ctx.orgId, "media_generations");
         return {
           content: `Image generated on the ${name} plan and saved to the Drive (no credits spent); it's attached to your reply. Drive file id: ${artifact.id}.`,
           data: { artifact: { id: artifact.id, version: artifact.version, title: artifact.title } },

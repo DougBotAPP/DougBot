@@ -31,7 +31,9 @@ describe("rules", () => {
     expect(readCacheRule(`${org}/credentials`)).toBeNull();
     expect(readCacheRule(`${org}/audit/export`)).toBeNull();
     expect(readCacheRule(`${org}/audit`)).toBeNull();
-    expect(readCacheRule(`${org}/artifacts`)).toBeNull();
+    expect(readCacheRule(`${org}/artifacts`)?.partKind).toBe("artifacts");
+    expect(readCacheRule(`${org}/artifacts/0b6c7a8e-9d3f-4b8e-8a6e-3a1c2d4e5f60/file`)).toBeNull();
+    expect(readCacheRule(`${org}/artifacts/0b6c7a8e-9d3f-4b8e-8a6e-3a1c2d4e5f60/download`)).toBeNull();
     expect(readCacheRule("/api/app/device-accounts")).toBeNull();
   });
 

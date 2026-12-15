@@ -3089,6 +3089,16 @@ export interface ApiClient {
         reviewId?: string | null;
       } & UploadOptions,
     ): Promise<ArtifactDetail>;
+    /** Uploads several files at once (up to 10) in one request and one transaction. */
+    uploadBatch?(
+      orgId: string,
+      files: File[],
+      options?: {
+        channelId?: string | null;
+        threadId?: string | null;
+        reviewId?: string | null;
+      } & UploadOptions,
+    ): Promise<{ artifacts: ArtifactDetail[] }>;
     /** A new version of an uploaded file (multipart, ≤ 50 MB). */
     uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
     /** The bytes of a file version (inline previews of images and PDFs). */
