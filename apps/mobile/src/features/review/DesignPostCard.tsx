@@ -2,11 +2,12 @@ import { useApi, useDecideVideoReview, useVideoReviewOnce, type VideoReviewSumma
 import { errorText } from "@dougbot/client/lib/errors";
 import {
   CAPTION_FOLD,
-  feedAspect,
   IG_GLYPHS,
   igInitials,
   postActions,
+  postAspect,
   postProfile,
+  tallPost,
 } from "@dougbot/client/lib/instagram-post";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
@@ -88,7 +89,7 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
     .join(" · ");
   return (
     <View style={[styles.wrap, top]} accessibilityLabel={d.igPost(name)}>
-      <View style={styles.post}>
+      <View style={[styles.post, tallPost(aspect) && styles.tall]}>
         <View style={styles.head}>
           <View style={styles.avatar}>
             <RNText style={styles.initials}>{igInitials(name)}</RNText>
@@ -121,10 +122,10 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
                       cachePolicy="memory-disk"
                       recyclingKey={source.uri}
                       style={StyleSheet.absoluteFill}
-                      contentFit="cover"
+                      contentFit="contain"
                       transition={120}
                       onLoad={(e) => {
-                        if (i === 0) setAspect(feedAspect(e.source.width, e.source.height));
+                        if (i === 0) setAspect(postAspect(e.source.width, e.source.height));
                       }}
                       accessibilityIgnoresInvertColors
                     />
@@ -184,6 +185,8 @@ export function DesignPostCard({ review }: { review: VideoReviewSummary }) {
 const styles = StyleSheet.create({
   wrap: { gap: 8, maxWidth: 380, width: "100%" },
   post: { borderRadius: 16, overflow: "hidden", backgroundColor: IG.bg, borderWidth: 1, borderColor: IG.line },
+  // A 9:16 piece is shown whole: narrower, so all of it fits the screen.
+  tall: { maxWidth: 300 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   avatar: {
     width: 30,

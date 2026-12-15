@@ -62,7 +62,8 @@
 .ig-slide video {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* The piece whole, whatever its shape: the frame takes the first slide's, and another one is fitted in it. */
+  object-fit: contain;
   display: block;
 }
 .ig-count {
