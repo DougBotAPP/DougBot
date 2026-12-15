@@ -1,6 +1,6 @@
 import type { ConversationContextStatus, UsageSummary } from "@dougbot/client";
 import { useContextStatus, useConversationUsage } from "@dougbot/client";
-import { formatInt, formatPercent, formatTokensShort } from "@dougbot/client/lib/format";
+import { formatInt, formatTokensShort } from "@dougbot/client/lib/format";
 import { formatUsageUsd, usageDetail, usageHasData, usageLine, usageMoney } from "@dougbot/client/lib/usage";
 import { Button, cx, Icon, Popover, Tip } from "@dougbot/ui";
 import { useRef, useState } from "react";
@@ -29,11 +29,26 @@ function UsageTipBody({ usage, line, period }: { usage: UsageSummary; line: stri
   );
 }
 
-function UsageRow({ label, value, title, kind }: { label: string; value: string; title?: string; kind?: string }) {
+function UsageRow({
+  label,
+  value,
+  title,
+  kind,
+  cost,
+}: {
+  label: string;
+  value: string;
+  title?: string;
+  kind?: string;
+  cost?: string | null;
+}) {
   return (
     <div className="usage-card__row" data-kind={kind}>
       <dt>{label}</dt>
-      <dd title={title}>{value}</dd>
+      <dd title={title}>
+        {value}
+        {cost && <span className="usage-card__row-cost">{cost}</span>}
+      </dd>
     </div>
   );
 }
@@ -103,6 +118,7 @@ function SessionUsage({ usage }: { usage: UsageSummary }) {
                   label={single ? t("usageViews.cache.byModel") : short}
                   value={single ? short : t("usageViews.tokens", { tokens: formatInt(locale, model.tokens) })}
                   title={model.model}
+                  cost={single ? null : usageMoney(t, locale, { costUsd: model.costUsd, estimated: model.plan })}
                 />
               );
             })}
@@ -192,8 +208,8 @@ function contextWindow(session?: ConversationContextStatus["session"]) {
   const { usedTokens: used, effectiveWindowTokens: limit } = session;
   if (used == null || !Number.isFinite(used) || used < 0) return null;
   if (limit == null || !Number.isFinite(limit) || limit <= 0) return null;
-  const fill = Math.min(100, (used / limit) * 100);
-  return { used, limit, fill, percent: fill < 1 ? fill : Math.round(fill) };
+  const percent = Math.min(100, (used / limit) * 100);
+  return { used, limit, percent: percent < 1 ? percent : Math.round(percent) };
 }
 
 export function ComposerUsage({
@@ -219,7 +235,7 @@ export function ComposerUsage({
     enabled && Boolean(agentId),
   );
   const button = useRef<HTMLButtonElement>(null);
-  const [offsets, setOffsets] = useState<{ sideOffset: number; alignOffset: number }>();
+  const [sideOffset, setSideOffset] = useState<number>();
   const context = contextWindow(status?.session);
   if (!context && !usageHasData(data)) return null;
   const session = t("usageSummary.session");
@@ -237,14 +253,14 @@ export function ComposerUsage({
     <Popover
       side="top"
       align="end"
-      {...offsets}
+      sideOffset={sideOffset}
       onOpenChange={(open) => {
         const trigger = button.current;
         if (!open || !trigger) return;
         const box = trigger.parentElement?.querySelector(":scope > .ac-composer")?.getBoundingClientRect();
         if (!box) return;
-        const icon = trigger.getBoundingClientRect();
-        setOffsets({ sideOffset: icon.top - box.top + 8, alignOffset: icon.right - box.right });
+        // Over the box, however tall its text made it.
+        setSideOffset(trigger.getBoundingClientRect().top - box.top + 8);
       }}
       label={session}
       className="composer-usage__pop"
@@ -253,20 +269,12 @@ export function ComposerUsage({
           ref={button}
           size="sm"
           variant="ghost"
-          iconOnly={!context}
+          iconOnly
           className={cx("composer-usage__trigger", className)}
           aria-label={session}
           aria-description={description}
           title={description ?? session}
         >
-          {context && (
-            <span className="composer-usage__context" aria-hidden="true">
-              <span className="composer-usage__life">
-                {context.fill > 0 && <span style={{ width: `${context.fill}%` }} />}
-              </span>
-              {formatPercent(locale, context.percent)}
-            </span>
-          )}
           <Icon name="chart" />
         </Button>
       }
