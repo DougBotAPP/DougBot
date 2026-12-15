@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
+import { nextVideoSpeed } from "../video-speed";
 import { claimPlayback, releasePlayback } from "./media-playback";
 import { PixelSpinner } from "./PixelSpinner";
 
@@ -41,7 +42,6 @@ export interface VideoPlayerProps {
   className?: string;
 }
 
-const SPEEDS = [1, 1.5, 2];
 /** The controls hide this long after the pointer stops, while it plays. */
 const IDLE_MS = 2000;
 const STEP_S = 5;
@@ -346,6 +346,8 @@ export function VideoPlayer({
           setMuted(e.currentTarget.muted);
           setVolume(e.currentTarget.volume);
         }}
+        // Picked in the system's own controls (an iPhone's full screen): the button says the same.
+        onRateChange={(e) => e.currentTarget.playbackRate > 0 && setSpeed(e.currentTarget.playbackRate)}
         onError={() => onFailed?.()}
       />
 
@@ -432,9 +434,13 @@ export function VideoPlayer({
           aria-label={labels.speed(speed)}
           title={labels.speed(speed)}
           onClick={() => {
-            const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
+            const next = nextVideoSpeed(speed);
             setSpeed(next);
-            if (video.current) video.current.playbackRate = next;
+            const v = video.current;
+            if (!v) return;
+            // The default too: a new source (the file's next version) starts again at the default, not at the rate.
+            v.defaultPlaybackRate = next;
+            v.playbackRate = next;
           }}
         >
           {speed}×

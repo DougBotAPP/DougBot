@@ -206,7 +206,8 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
     and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
     `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
-    `apps/mobile/test/features/gen-card.test.ts` hold it.
+    `apps/mobile/test/features/gen-card.test.ts` hold it. Its video keeps the speed button however narrow the
+    bar (the total time, the sound and the clock leave first): `packages/ui/test/video.test.tsx`.
 75. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
     match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow
     running, the plate under a held face). Write each selector out. `apps/web/test/pinned-drag-css.test.ts` sweeps
