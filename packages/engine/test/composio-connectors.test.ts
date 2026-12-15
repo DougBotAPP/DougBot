@@ -31,6 +31,7 @@ import {
   createToolGateway,
   EMPTY_RETRY_MS,
   ForbiddenError,
+  findEndedComposioAccounts,
   grantScopes,
   handleComposioWebhook,
   keepComposioFiles,
@@ -697,6 +698,29 @@ describe("tools through Composio", () => {
       JSON.stringify({ type: "account.expired", connectedAccountId: code }),
     );
     expect(await row()).toMatchObject({ status: "needs_reconnect", lastError: "composio_expired" });
+  });
+
+  test("an account that ended with no webhook to say so is marked to reconnect, and only that one", async () => {
+    const w = await world();
+    const { connection, code } = await w.connect("ana@acme.com");
+    const status = async () =>
+      (
+        await f.db.select().from(schema.connectorConnections).where(eq(schema.connectorConnections.id, connection.id))
+      )[0]?.status;
+    const saying = (answer: "active" | "expired" | "failed") => ({
+      ...w.fake.client,
+      getConnectedAccount: async (id: string) => {
+        expect(id).toBe(code);
+        return { status: answer, address: null };
+      },
+    });
+    expect(await findEndedComposioAccounts(f.db, saying("active"))).toEqual({ checked: 1, ended: 0, failed: [] });
+    // Not found, or turned off: a server whose own key changed would read every account so.
+    expect((await findEndedComposioAccounts(f.db, saying("failed"))).ended).toBe(0);
+    expect(await status()).toBe("active");
+    expect((await findEndedComposioAccounts(f.db, saying("expired"))).ended).toBe(1);
+    expect(await status()).toBe("needs_reconnect");
+    expect((await findEndedComposioAccounts(f.db, saying("expired"))).checked).toBe(0);
   });
 
   test("calls count per workspace and month before they are made: at the cap nothing reaches Composio, admins hear it once", async () => {

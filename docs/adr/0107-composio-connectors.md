@@ -177,3 +177,10 @@ Composio bills each tool call to our project, and its limits are per project, sh
 - An action Composio renames in a new version arrives, after the version moves, as a new tool waiting in "Precisam da sua decisão", like a preset's new tool.
 - A sign-in finished at Composio whose return never reached us stays there as an unused account; it is never stored here.
 - Tests run on PGlite with the fake Composio client (`mail-fake.ts` gains `listTools`, `executeTool` and `fetchFile`): `packages/engine/test/composio-connectors.test.ts`, the connector routes in `apps/server/test/connectors.test.ts`, the purge, the client's and the apps' pieces.
+
+## Addendum 2026-12-15: an account that ended with nobody saying so
+
+A connection was marked to reconnect by Composio's webhook or by the first call that failed. With the webhook lost, or
+none set up, the app read as connected until somebody's work failed on it. The workers now read, hourly, each account an
+active connection uses (`findEndedComposioAccounts`) and mark the ones Composio calls expired. Not found or turned off is
+left to the first failing call: a server whose own key changed would read every account so.
