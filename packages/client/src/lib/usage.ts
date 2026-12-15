@@ -33,7 +33,11 @@ export function usageLine(t: TFunction, locale: string, usage: UsageSummary | nu
 }
 
 /** The money part alone: "≈ US$ 0,04" on a plan, "US$ 0,04" on the API, null when no model has a price. */
-export function usageMoney(t: TFunction, locale: string, usage: UsageSummary | null | undefined): string | null {
+export function usageMoney(
+  t: TFunction,
+  locale: string,
+  usage: Pick<UsageSummary, "costUsd" | "estimated"> | null | undefined,
+): string | null {
   if (!usage || usage.costUsd === null) return null;
   const amount = formatUsageUsd(locale, usage.costUsd);
   return usage.estimated ? t("peopleUsage.meter.approx", { amount }) : amount;
