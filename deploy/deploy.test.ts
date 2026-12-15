@@ -91,6 +91,12 @@ esac`,
       `gh workflow run desktop.yml -R DougBotAPP/DougBot --ref main -f release=auto -f platforms=all -f expected_sha=${commit}`,
     );
   });
+  test("the site's mydoug suffix keeps the deployed revision and memory checks", () => {
+    const SHORT = `${commit.slice(0, 7)}-mydoug1`;
+    expect(run({ SHORT })).toContain(`-f expected_sha=${commit}`);
+    expect(run({ SHORT: "14d2b84-mydoug1" })).not.toContain("workflow run");
+    expect(run({ SHORT, BRAIN: "portable" })).not.toContain("workflow run");
+  });
   test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
     for (const env of [
       { STATUS: "waiting" },
