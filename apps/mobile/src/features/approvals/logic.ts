@@ -3,10 +3,11 @@ import { approvalCards } from "@dougbot/client/lib/approval-card";
 import { approvalAction as actionOf } from "@dougbot/client/lib/approval-kind";
 import { approvalWhy } from "@dougbot/client/lib/approval-origin";
 import { type ApprovalChangeKind, approvalChange } from "@dougbot/client/lib/approval-review";
-import { approvalLetter, approvalValues } from "@dougbot/client/lib/approval-words";
+import { alwaysRoutineName, approvalGranted, approvalLetter, approvalValues } from "@dougbot/client/lib/approval-words";
 import { plainLine } from "@dougbot/client/lib/markdown";
 import type { TFunction } from "i18next";
-import { genderOf } from "../shared/logic";
+import { botColor } from "../shared/bot-color";
+import { agentLook } from "../shared/logic";
 
 /**
  * A request an agent makes before a sensitive action: how risky it is (high
@@ -25,15 +26,28 @@ export {
 } from "@dougbot/client/lib/approval-kind";
 export { approveAlwaysHint, approveAlwaysLabel } from "@dougbot/client/lib/approval-words";
 
-/**
- * The toast after "Aprovar sempre": the agent won't ask for this again, and where to undo it (its profile). With
- * `routine` ("Sempre nesta rotina"): that routine won't, and the place is its settings.
- */
-export function approveAlwaysToast(t: TFunction, name: string, routine?: string | null) {
+export function approveAlwaysToast(
+  t: TFunction,
+  approval: Pick<Approval, "agentId" | "approveAlways" | "origin">,
+  agent: Parameters<typeof agentLook>[0],
+  openPermissions: (agentId: string) => void,
+) {
+  const routine = alwaysRoutineName(t, approval);
   if (routine) {
     return { title: t("approval.always.doneRoutine", { routine }), subtitle: t("approval.always.undoRoutine") };
   }
-  return { title: t("approval.always.done", { name }), subtitle: t(`mobile.approval.alwaysUndo${genderOf(name)}`) };
+  const look = agentLook(agent);
+  const { title, subtitle, label } = approvalGranted(t, look.name ?? "");
+  return {
+    title,
+    subtitle,
+    agent: look,
+    action: {
+      label,
+      agentLink: { icon: "key" as const, color: botColor(look) },
+      onPress: () => openPermissions(approval.agentId),
+    },
+  };
 }
 
 /** Waiting on you: pending ones you may decide, in the order the agents asked (the web's `approvalCards` order). */

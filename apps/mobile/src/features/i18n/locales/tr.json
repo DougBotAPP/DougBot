@@ -311,8 +311,6 @@
     "refused": "Reddedildi",
     "refusedSubF": "{{name}} bir dahaki sefere bunu hatırlayacak.",
     "refusedSubM": "{{name}} bir dahaki sefere bunu hatırlayacak.",
-    "alwaysUndoF": "Geri almak için profilini açın, Her zaman onaylananlar bölümüne gidin.",
-    "alwaysUndoM": "Geri almak için profilini açın, Her zaman onaylananlar bölümüne gidin.",
     "via": "Kanal",
     "why": "{{name}} daha önce şunu söyledi: “{{text}}”",
     "saidText": "“{{text}}”",

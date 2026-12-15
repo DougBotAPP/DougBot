@@ -304,8 +304,6 @@
     "refused": "却下しました",
     "refusedSubF": "{{name}}は次回のために覚えておきます。",
     "refusedSubM": "{{name}}は次回のために覚えておきます。",
-    "alwaysUndoF": "取り消すには、プロフィールの「常に承認」を開いてください。",
-    "alwaysUndoM": "取り消すには、プロフィールの「常に承認」を開いてください。",
     "via": "経由",
     "why": "{{name}}が以前言ったこと: 「{{text}}」",
     "saidText": "「{{text}}」",

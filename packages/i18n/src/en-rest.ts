@@ -6237,8 +6237,8 @@ export const enRest = {
       /** A remembered SQL reads rule in Tools and access. */
       readsRule: "Reads by {{tool}}",
       pushTo: "push to {{branch}} in {{repo}}",
-      done: "Approved. {{name}} won't ask for this again.",
-      undoHere: "To undo it, go to Tools and access, on {{name}}'s page.",
+      done: "{{name}} has permission",
+      repeat: "Can repeat this action without asking for approval.",
       open: "Open",
       /** On a routine's card: lets that kind of action run in this routine from now on, and nowhere else. */
       routine: "Always in this recurring task",
