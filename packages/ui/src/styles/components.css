@@ -13473,9 +13473,9 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-facts__item {
   flex: 0 1 auto;
   display: grid;
-  grid-template-columns: 32px minmax(0, max-content);
+  grid-template-columns: var(--control-h-sm) minmax(0, max-content);
   grid-template-rows: auto auto;
-  column-gap: 10px;
+  column-gap: var(--icon-gap-lg);
   align-items: start;
   min-width: 0;
   max-width: 100%;
@@ -13486,11 +13486,12 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-facts__icon {
   --fact-frame: var(--line2);
   position: relative;
+  grid-column: 1;
   grid-row: 1 / span 2;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   box-sizing: border-box;
   border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px var(--fact-frame);
@@ -13507,6 +13508,19 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
     margin-block-start: calc(var(--cap-top) - 0.5lh);
   }
 }
+.ac-facts__value {
+  /* Extend continuation lines into the icon gutter. The first line stays under the label. */
+  --fact-gutter: calc(var(--control-h-sm) + var(--icon-gap-lg));
+  margin: 0;
+  margin-inline-start: calc(-1 * var(--fact-gutter));
+  text-indent: var(--fact-gutter);
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 @media (max-width: 480px) {
   .ac-facts__icon {
     grid-row: 1;
@@ -13516,18 +13530,9 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
     margin-block-start: 0;
   }
   .ac-facts__value {
+    --fact-gutter: 0px;
     grid-column: 1 / -1;
-    margin-top: 4px;
   }
-}
-.ac-facts__value {
-  margin: 0;
-  min-width: 0;
-  font-size: 13.5px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--ink);
-  overflow-wrap: anywhere;
 }
 .ac-facts__item--waiting :is(.ac-facts__icon, .ac-facts__value) {
   color: var(--attention);

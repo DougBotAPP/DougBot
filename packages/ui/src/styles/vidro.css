@@ -4416,6 +4416,7 @@ html[data-theme="light"]
     [data-theme] .channel__header .dm-who__text:not(.lab-head__pill) > .ac-avatar {
       width: 20px;
       height: 20px;
+      font-size: 10px;
       margin-inline-end: var(--space-2);
     }
   }
