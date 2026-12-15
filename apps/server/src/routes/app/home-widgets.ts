@@ -13,6 +13,7 @@ import {
   rotateHomeWidgetInstallationToken,
   runHomeWidgetActionForUser,
   setHomeWidgetPermission,
+  setHomeWidgetRoutinePaused,
   syncHomeWidgetStateForUser,
   updateHomeWidgetSpec,
 } from "@dougbot/engine";
@@ -24,6 +25,16 @@ import type { AppDeps } from "./context";
 import { createAppRouter, requireSession } from "./context";
 
 const tags = ["HomeWidgets"];
+
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || norm(candidate) === target;
+  });
+}
 
 function off(c: Context) {
   return apiError(c, 404, "home_widgets.off", "Douggy Widgets are disabled on this server");
@@ -143,13 +154,7 @@ export function homeWidgetRoutes(deps: AppDeps) {
     run(c, async () => {
       if (!deps.config.HOME_WIDGETS) return off(c);
       const { snapshot, etag } = await getHomeWidgetSnapshotForUser(wd(), userIdOf(c), orgIdOf(c), widgetIdOf(c));
-      const inm = c.req.header("if-none-match");
-      if (
-        inm
-          ?.split(",")
-          .map((v) => v.trim())
-          .includes(etag)
-      ) {
+      if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
         return c.body(null, 304, { ETag: etag, "Cache-Control": "private, no-store" });
       }
       return c.json(snapshot, 200, { ETag: etag, "Cache-Control": "private, no-store" });
@@ -278,6 +283,19 @@ export function homeWidgetRoutes(deps: AppDeps) {
         c.req.param("installId") ?? "",
       );
       return c.json(result);
+    }),
+  );
+
+  app.post("/organizations/:orgId/home-widgets/:widgetId/routine", (c) =>
+    run(c, async () => {
+      if (!deps.config.HOME_WIDGETS) return off(c);
+      const body = await bodyOf(c);
+      const action = body.action;
+      if (action !== "pause" && action !== "resume") {
+        return apiError(c, 400, "invalid_request", "action must be pause or resume");
+      }
+      const widget = await setHomeWidgetRoutinePaused(wd(), userIdOf(c), orgIdOf(c), widgetIdOf(c), action);
+      return c.json({ widget });
     }),
   );
 

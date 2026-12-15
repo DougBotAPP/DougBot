@@ -14,6 +14,15 @@ import { apiError, domainErrorResponse } from "../http/errors";
 import type { AppDeps } from "./app/context";
 
 const hashId = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
+const normEtag = (value: string) => value.trim().replace(/^W\//i, "");
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const target = normEtag(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || normEtag(candidate) === target;
+  });
+}
 const keyOfToken = (token: string) => hashId(token);
 
 function requestIdOf(c: Context): string {
@@ -171,14 +180,7 @@ export function homeWidgetRuntimeRoutes(deps: AppDeps) {
         "Cache-Control": "private, no-store",
         "Content-Type": "application/json; charset=UTF-8",
       };
-      const inm = c.req.header("if-none-match");
-      if (
-        inm
-          ?.split(",")
-          .map((v) => v.trim())
-          .includes(etag)
-      )
-        return c.body(null, 304, headers);
+      if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, headers);
       return c.body(JSON.stringify(snapshot), 200, headers);
     });
   });

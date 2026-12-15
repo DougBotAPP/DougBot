@@ -1,5 +1,5 @@
 /* Douggy Widgets app-shell cache: the page and its static assets open offline; /api requests always go to the network. */
-const CACHE = "douggy-widgets-v2";
+const CACHE = "douggy-widgets-v3";
 const SHELL = [
   "./",
   "./index.html",

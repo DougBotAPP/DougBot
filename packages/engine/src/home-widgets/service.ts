@@ -1216,6 +1216,8 @@ export async function snapshotForToken(
     manifestRev: widget.permissionRev,
     permissionRev: widget.permissionRev,
     status: needsPerm && !granted ? "needs_permission" : widget.status,
+    failureCode: granted ? widget.failureCode : "permission",
+    failureDetail: granted ? widget.failureDetail : "Permissão necessária",
     spec,
     data: granted ? widget.data : {},
     stateSchema: spec.stateSchema ?? {},
@@ -1268,10 +1270,17 @@ export async function syncStateForToken(
 }
 
 function normalizeQuestion(raw: unknown): string {
-  const question = text(raw, HOME_WIDGET_LIMITS.questionMax);
-  if (!question)
+  const cleaned = typeof raw === "string" ? cleanControl(raw).replace(/\s+/g, " ").trim() : "";
+  if (!cleaned)
     throw new ValidationError("Question is required", HOME_WIDGET_ERRORS.invalidSpec, { field: "question" });
-  return question;
+  if (cleaned.length > HOME_WIDGET_LIMITS.questionMax) {
+    throw new ValidationError(
+      `Question is too long (max ${HOME_WIDGET_LIMITS.questionMax} characters)`,
+      HOME_WIDGET_ERRORS.invalidSpec,
+      { field: "question", max: HOME_WIDGET_LIMITS.questionMax, actual: cleaned.length },
+    );
+  }
+  return cleaned;
 }
 
 const stripAccents = (value: string) =>
@@ -1905,6 +1914,46 @@ export async function refreshHomeWidgetData(
   return { status: "ok", summary };
 }
 
+/** Pauses or resumes a widget routine from the authenticated web surface. */
+export async function setHomeWidgetRoutinePaused(
+  deps: HomeWidgetDeps,
+  userId: string,
+  orgId: string,
+  widgetId: string,
+  action: "pause" | "resume",
+): Promise<HomeWidgetView> {
+  const row = await ownedRow(deps, userId, orgId, widgetId);
+  const now = nowOf(deps);
+  const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId));
+  if (routine) {
+    if (action === "pause") {
+      await deps.db
+        .update(homeWidgetRoutines)
+        .set({ pausedReason: "manual", updatedAt: now })
+        .where(eq(homeWidgetRoutines.widgetId, widgetId));
+    } else {
+      const schedule = isHomeWidgetSchedule(row.schedule) ? row.schedule : "hour";
+      await deps.db
+        .update(homeWidgetRoutines)
+        .set({
+          pausedReason: null,
+          nextRunAt: homeWidgetScheduleMs(schedule, now),
+          updatedAt: now,
+        })
+        .where(eq(homeWidgetRoutines.widgetId, widgetId));
+    }
+    await audit(deps, {
+      orgId,
+      userId,
+      action: action === "pause" ? "home_widget.routine_paused" : "home_widget.routine_resumed",
+      widgetId,
+      details: { schedule: routine.schedule },
+      outcome: "done",
+    });
+  }
+  return getHomeWidget(deps, userId, orgId, widgetId);
+}
+
 /** Worker tick: runs due home widget routines; paused ones and deleted widgets are skipped. */
 export async function runHomeWidgetRoutines(
   deps: HomeWidgetDeps,
@@ -1978,6 +2027,8 @@ export async function getHomeWidgetSnapshotForUser(
     manifestRev: row.permissionRev,
     permissionRev: row.permissionRev,
     status: needsPerm && !granted ? "needs_permission" : row.status,
+    failureCode: granted ? row.failureCode : "permission",
+    failureDetail: granted ? row.failureDetail : "Permissão necessária",
     spec,
     data: granted ? row.data : {},
     stateSchema: spec.stateSchema ?? {},

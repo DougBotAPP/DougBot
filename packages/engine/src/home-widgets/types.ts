@@ -169,6 +169,8 @@ export interface HomeWidgetSnapshot {
   manifestRev: number;
   permissionRev: number;
   status: string;
+  failureCode?: string | null;
+  failureDetail?: string | null;
   titleText: string;
   spec: HomeWidgetSpec;
   data: Record<string, unknown>;

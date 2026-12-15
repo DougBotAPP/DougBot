@@ -161,7 +161,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
       blocks: [
         { id: "a1", type: "text", style: "title", text: "Contador de água" },
         { id: "a2", type: "number", label: "Copos hoje", bind: "agua" },
-        { id: "a3", type: "progress", label: "Meta de hoje", key: "agua", max: 16 },
+        { id: "a3", type: "progress", label: "Meta de hoje", key: "agua", max: 8 },
       ],
     },
   },
@@ -352,32 +352,40 @@ const rawTemplates: HomeWidgetTemplate[] = [
       accent: "green",
       platforms: ["ios", "android", "web"],
       kind: "local",
-      template: "agua",
+      template: "habitos",
       skin: "paper",
       example: true,
       connector: null,
       stateSchema: {
-        agua: { type: "counter", initial: 0, min: 0, max: 20, label: "Copos hoje" },
-        goal: { type: "counter", initial: 8, min: 1, max: 16, label: "Meta" },
         habits: {
           type: "list",
           initial: [
-            { t: "Beber 8 copos", done: false },
+            { t: "Beber 8 copos de água", done: false },
             { t: "Alongar 5 min", done: false },
             { t: "Caminhar 20 min", done: false },
+            { t: "Dormir 8 h", done: false },
           ],
           maxItems: 12,
           maxLength: 120,
         },
       },
       actions: {
-        drink: { kind: "state", label: "Somar um copo", ops: [{ op: "inc", path: "agua", by: 1 }] },
-        undrink: { kind: "state", label: "Subtrair um copo", ops: [{ op: "dec", path: "agua", by: 1 }] },
+        reset: { kind: "reset", label: "Limpar checks de hoje" },
       },
       blocks: [
         { id: "h1", type: "text", style: "title", text: "Hábitos de hoje" },
-        { id: "h2", type: "number", label: "Copos hoje", bind: "agua" },
-        { id: "h3", type: "progress", label: "Meta de hoje", key: "agua", max: 16 },
+        {
+          id: "h2",
+          type: "list",
+          label: "Hábitos",
+          items: [
+            { t: "Beber 8 copos de água", s: "", tone: "" },
+            { t: "Alongar 5 min", s: "", tone: "" },
+            { t: "Caminhar 20 min", s: "", tone: "" },
+            { t: "Dormir 8 h", s: "", tone: "" },
+          ],
+        },
+        { id: "h3", type: "button", label: "Limpar checks de hoje", action: "reset", actionKey: "reset" },
       ],
     },
   },
@@ -393,15 +401,11 @@ function validated(template: HomeWidgetTemplate): HomeWidgetTemplate {
   return { ...template, spec: checked.value };
 }
 
-/** Templates shown in the gallery (the six families of the approved experience). */
-export const HOME_WIDGET_TEMPLATES: readonly HomeWidgetTemplate[] = rawTemplates
-  .filter((t) => t.id !== "habitos")
-  .map(validated);
+/** Templates shown in the gallery and served by GET /home-widgets/templates. */
+export const HOME_WIDGET_TEMPLATES: readonly HomeWidgetTemplate[] = rawTemplates.map(validated);
 
-/** Extra built-in fixture kept for the app contract and tests. */
-export const HOME_WIDGET_EXTRA_TEMPLATES: readonly HomeWidgetTemplate[] = rawTemplates
-  .filter((t) => t.id === "habitos")
-  .map(validated);
+/** Kept for compatibility: the extra fixture now lives in the gallery too. */
+export const HOME_WIDGET_EXTRA_TEMPLATES: readonly HomeWidgetTemplate[] = [];
 
 export const ALL_HOME_WIDGET_TEMPLATES: readonly HomeWidgetTemplate[] = [
   ...HOME_WIDGET_TEMPLATES,

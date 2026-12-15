@@ -36,7 +36,11 @@ test("every built-in template and the blank spec pass the HomeWidgetSpec v1 vali
   expect(ids).toContain("pedidos");
   expect(ids).toContain("contagem");
   expect(ids).toContain("mercado");
+  expect(HOME_WIDGET_TEMPLATES.map((t) => t.id)).toContain("habitos");
   expect(ALL_HOME_WIDGET_TEMPLATES.map((t) => t.id)).toContain("habitos");
+  const agua = HOME_WIDGET_TEMPLATES.find((t) => t.id === "agua");
+  const progress = agua?.spec.blocks?.find((b) => b.type === "progress");
+  expect(progress && "max" in progress ? progress.max : null).toBe(8);
 });
 
 test("spec validation rejects bad fields, unknown primitives, missing state keys, unsafe URLs and oversized payloads", () => {

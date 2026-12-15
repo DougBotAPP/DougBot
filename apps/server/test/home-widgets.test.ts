@@ -565,3 +565,91 @@ test("permissions, snapshot token/ETag, private masking, asks (30/day + TTL + no
     .where(inArray(schema.homeWidgetStateOps.widgetId, [id]));
   expect(opRows.length).toBe(0);
 });
+
+test("regressions: Habitos in gallery, ask over 500 rejected, weak ETag 304, routine pause/resume and failure status", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const { owner, orgId } = await setup();
+
+  // Habitos is a first-class template served by the API and usable like the others.
+  const templates = (await (await owner(`${base(orgId)}/templates`)).json()) as {
+    templates: Array<{ id: string; name: string; spec: { template: string; stateSchema: Record<string, unknown> } }>;
+  };
+  const habitos = templates.templates.find((tpl) => tpl.id === "habitos");
+  expect(habitos?.name).toBe("Hábitos");
+  expect(habitos?.spec.template).toBe("habitos");
+  expect(habitos?.spec.stateSchema).toHaveProperty("habits");
+  expect(templates.templates.length).toBeGreaterThanOrEqual(7);
+  const habitCreated = await create(owner, orgId, "habitos");
+  expect(habitCreated.status).toBe(201);
+  const habitWidget = ((await habitCreated.json()) as { widget: { id: string; state: { habits: unknown[] } } }).widget;
+  expect(habitWidget.state.habits.length).toBe(4);
+
+  // Ask accepts 500 characters and rejects 501 with 422, never truncating.
+  const pedidos = await create(owner, orgId, "pedidos");
+  expect(pedidos.status).toBe(201);
+  const pedidosId = String(((await pedidos.json()) as { widget: { id: string } }).widget.id);
+  expect((await owner(`${base(orgId)}/${pedidosId}/permission`, { json: { action: "grant" } })).status).toBe(200);
+  const exact = await owner(`${base(orgId)}/${pedidosId}/ask`, { json: { question: "a".repeat(500) } });
+  expect(exact.status).toBe(200);
+  const tooLong = await owner(`${base(orgId)}/${pedidosId}/ask`, { json: { question: "a".repeat(501) } });
+  expect(tooLong.status).toBe(422);
+  const tooLongJson = (await tooLong.json()) as { error: { code: string; params: { field: string; max: number } } };
+  expect(tooLongJson.error.code).toBe("home_widget.invalid_spec");
+  expect(tooLongJson.error.params).toMatchObject({ field: "question", max: 500 });
+
+  // Authenticated snapshot ETag/304 works with the exact (possibly weak) ETag returned to the client.
+  const snapRes = await owner(`${base(orgId)}/${pedidosId}/snapshot`, { headers: { "accept-encoding": "gzip" } });
+  expect(snapRes.status).toBe(200);
+  const etag = snapRes.headers.get("etag");
+  expect(etag).toBeTruthy();
+  const notModified = await owner(`${base(orgId)}/${pedidosId}/snapshot`, {
+    headers: { "accept-encoding": "gzip", "if-none-match": etag ?? "" },
+  });
+  expect(notModified.status).toBe(304);
+  const strong = (etag ?? "").replace(/^W\//, "");
+  const notModifiedStrong = await owner(`${base(orgId)}/${pedidosId}/snapshot`, {
+    headers: { "accept-encoding": "gzip", "if-none-match": strong },
+  });
+  expect(notModifiedStrong.status).toBe(304);
+
+  // Routine pause/resume is persisted and audited; a failed refresh exposes status + failureCode and a manual refresh resolves it.
+  const reuniao = await create(owner, orgId, "reuniao");
+  expect(reuniao.status).toBe(201);
+  const reuniaoId = String(((await reuniao.json()) as { widget: { id: string } }).widget.id);
+  const paused = await owner(`${base(orgId)}/${reuniaoId}/routine`, { json: { action: "pause" } });
+  expect(paused.status).toBe(200);
+  const pausedJson = (await paused.json()) as { widget: { routine: { pausedReason: string | null } } };
+  expect(pausedJson.widget.routine.pausedReason).toBe("manual");
+  const resumed = await owner(`${base(orgId)}/${reuniaoId}/routine`, { json: { action: "resume" } });
+  expect(resumed.status).toBe(200);
+  expect(
+    ((await resumed.json()) as { widget: { routine: { pausedReason: string | null } } }).widget.routine.pausedReason,
+  ).toBeNull();
+  const badAction = await owner(`${base(orgId)}/${reuniaoId}/routine`, { json: { action: "other" } });
+  expect(badAction.status).toBe(400);
+
+  expect((await owner(`${base(orgId)}/${reuniaoId}/permission`, { json: { action: "grant" } })).status).toBe(200);
+  await t.db
+    .update(schema.homeWidgets)
+    .set({ status: "failed", failureCode: "budget_exceeded", failureDetail: "Sem orçamento" })
+    .where(and(eq(schema.homeWidgets.orgId, orgId), eq(schema.homeWidgets.id, reuniaoId)));
+  const failedView = (
+    (await (await owner(`${base(orgId)}/${reuniaoId}`)).json()) as {
+      widget: { status: string; failureCode: string; failureDetail: string };
+    }
+  ).widget;
+  expect(failedView).toMatchObject({
+    status: "failed",
+    failureCode: "budget_exceeded",
+    failureDetail: "Sem orçamento",
+  });
+  const resolved = await owner(`${base(orgId)}/${reuniaoId}/refresh`, { json: {} });
+  expect(resolved.status).toBe(200);
+  const resolvedJson = (await resolved.json()) as {
+    result: { status: string };
+    widget: { status: string; failureCode: string | null };
+  };
+  expect(resolvedJson.result.status).toBe("ok");
+  expect(resolvedJson.widget.status).toBe("ok");
+  expect(resolvedJson.widget.failureCode).toBeNull();
+});

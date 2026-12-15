@@ -679,3 +679,18 @@ body[data-route="permitir"] .sheet { position: relative; z-index: 2; width: 100%
 .link-btn .ic { width: 15px; height: 15px; flex: none; }
 .wcard__body { gap: 10px; }
 .tplcard--r4 .chiprow { min-height: 26px; }
+
+/* status de falha / atenção do widget (critério 8) */
+.w-alert { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 12px; margin: 0 0 10px; padding: 12px; border-radius: var(--db-r-4); border: 1px solid var(--db-linha-2); background: var(--db-palco-2); color: var(--db-texto); max-width: 520px; }
+.w-alert--warn { border-color: color-mix(in srgb, var(--db-atencao) 42%, var(--db-vidro-borda)); background: color-mix(in srgb, var(--db-atencao) 10%, var(--db-palco-2)); }
+.w-alert--err { border-color: color-mix(in srgb, var(--db-erro) 42%, var(--db-vidro-borda)); background: color-mix(in srgb, var(--db-erro) 10%, var(--db-palco-2)); }
+.w-alert__ico { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: var(--db-r-2); background: var(--db-chapa); color: var(--db-atencao); }
+.w-alert--err .w-alert__ico { color: var(--db-erro); }
+.w-alert__ico .ic { width: 18px; height: 18px; }
+.w-alert__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 180px; }
+.w-alert__txt b { font-size: 14px; line-height: 19px; font-weight: 700; color: var(--db-texto); }
+.w-alert__txt > span { font-size: 13px; line-height: 18px; color: var(--db-texto-2); }
+.w-alert__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.w-alert__actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.w-alert__actions .dw-btn { flex: 1 1 130px; }
+.wz-habits--p { padding-top: 6px; }

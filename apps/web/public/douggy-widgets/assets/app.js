@@ -146,7 +146,7 @@
   function showToast(msg) {
     var t = $('#toast');
     if (!t) return;
-    t.textContent = msg;
+    t.textContent = currentLocale() === 'pt-BR' ? msg : localized(msg);
     t.classList.add('is-on');
     clearTimeout(store.toastTimer);
     store.toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 4200);
@@ -166,6 +166,8 @@
     flagOff: false,
     booted: false,
     syncing: false,
+    retryTimer: null,
+    retryAttempts: 0,
     cacheCorrupt: false,
     pollTimer: null,
     bootError: ''
@@ -306,10 +308,12 @@
       field('wins', { type: 'counter', initial: num(w.wins, 0), min: 0, max: 99, label: 'Nosso time' });
       field('losses', { type: 'counter', initial: num(w.losses, 0), min: 0, max: 99, label: 'Outro time' });
       field('p_hist', { type: 'list', initial: Array.isArray(w.p_hist) ? w.p_hist.slice(-20) : [], maxItems: 20, maxLength: 8 });
-    } else if (w.tpl === 'agua' || w.tpl === 'habitos') {
+    } else if (w.tpl === 'agua') {
       field('agua', { type: 'counter', initial: num(w.value != null ? w.value : st.agua, 0), min: 0, max: 20, label: 'Copos hoje' });
       field('goal', { type: 'counter', initial: num(w.goal != null ? w.goal : st.goal, 8), min: 1, max: 16, label: 'Meta' });
       field('habits', { type: 'list', initial: deep(w.habits || []), maxItems: 12, maxLength: 120 });
+    } else if (w.tpl === 'habitos') {
+      field('habits', { type: 'list', initial: deep(w.habits || st.habits || []), maxItems: 12, maxLength: 120 });
     } else if (w.tpl === 'mercado') {
       field('items', { type: 'list', initial: deep(w.items || []), maxItems: 50, maxLength: 120 });
       field('pao', { type: 'bool', initial: false, label: 'Pão' });
@@ -324,9 +328,11 @@
       st.wins = num(w.wins, num(st.wins, 0));
       st.losses = num(w.losses, num(st.losses, 0));
       st.p_hist = Array.isArray(w.p_hist) ? w.p_hist.slice(-20) : (Array.isArray(st.p_hist) ? st.p_hist : []);
-    } else if (w.tpl === 'agua' || w.tpl === 'habitos') {
+    } else if (w.tpl === 'agua') {
       st.agua = num(w.value != null ? w.value : st.agua, 0);
       st.goal = num(w.goal != null ? w.goal : st.goal, 8);
+      st.habits = deep(w.habits || st.habits || []);
+    } else if (w.tpl === 'habitos') {
       st.habits = deep(w.habits || st.habits || []);
     } else if (w.tpl === 'mercado') {
       st.items = deep(w.items || st.items || []);
@@ -355,7 +361,8 @@
     w.state = st;
     w.stateSchema = schema;
     if (w.tpl === 'placar') { w.wins = num(st.wins, 0); w.losses = num(st.losses, 0); w.p_hist = Array.isArray(st.p_hist) ? st.p_hist.slice(-20) : []; if (!Array.isArray(w.undos)) w.undos = []; }
-    else if (w.tpl === 'agua' || w.tpl === 'habitos') { w.value = num(st.agua, 0); w.goal = num(st.goal, 8); w.habits = Array.isArray(st.habits) ? deep(st.habits) : []; w.w_hist7 = (w.data && w.data.hist7) || w.w_hist7 || [5, 7, 8, 6, 8, 5, 4]; }
+    else if (w.tpl === 'agua') { w.value = num(st.agua, 0); w.goal = num(st.goal, 8); w.habits = Array.isArray(st.habits) ? deep(st.habits) : []; w.w_hist7 = (w.data && w.data.hist7) || w.w_hist7 || [5, 7, 8, 6, 8, 5, 4]; }
+    else if (w.tpl === 'habitos') { w.habits = Array.isArray(st.habits) ? deep(st.habits) : []; }
     else if (w.tpl === 'mercado') { w.items = Array.isArray(st.items) ? deep(st.items) : []; }
     else if (w.tpl === 'contagem') { w.marcos = Array.isArray(st.marcos) ? deep(st.marcos) : []; }
     else if (w.tpl === 'pedidos') { w.p_items = deep((w.data && w.data.p_items) || w.p_items || []); }
@@ -377,6 +384,9 @@
       rev: view.specRev || 1,
       schedule: scheduleLabel(view.schedule),
       status: view.status || 'ok',
+      failureCode: view.failureCode || '',
+      failureDetail: view.failureDetail || '',
+      summary: view.summary || '',
       connector: connector,
       skin: spec.skin || 'paper',
       accent: spec.accent || 'lime',
@@ -432,18 +442,35 @@
     return store.widgets.filter(function (w) { return w.connector && w.connector.id === cid; })[0] || null;
   }
   function activePermitWidget() {
-    var w = store.permitWidgetId ? widgetById(store.permitWidgetId) : null;
-    if (!w) w = widgetForConnector(store.permitW);
-    return w || null;
+    if (store.permitWidgetId) return widgetById(store.permitWidgetId);
+    return widgetForConnector(store.permitW) || null;
+  }
+  function permitTargetFromEl(el, acid) {
+    var wid = el && el.dataset ? (el.dataset.wId || el.dataset.widgetId || '') : '';
+    if (wid) return widgetById(wid);
+    if (store.permitWidgetId) {
+      var sw = widgetById(store.permitWidgetId);
+      if (sw) return sw;
+    }
+    if (el && el.dataset && el.dataset.id) {
+      var pw = widgetById(el.dataset.id);
+      if (pw) return pw;
+    }
+    return widgetForConnector(acid) || null;
   }
 
   function specOf(w) {
     var schema = schemaFor(w);
     var actions = deep((w.spec && w.spec.actions) || w.actions || {});
     if (w.tpl === 'placar' && !actions.reset) actions.reset = { kind: 'reset', label: 'Zerar placar' };
-    if (w.tpl === 'agua' || w.tpl === 'habitos') {
+    if (w.tpl === 'agua') {
       if (!actions.drink) actions.drink = { kind: 'state', label: 'Somar um copo', ops: [{ op: 'inc', path: 'agua', by: 1 }] };
       if (!actions.undrink) actions.undrink = { kind: 'state', label: 'Subtrair um copo', ops: [{ op: 'dec', path: 'agua', by: 1 }] };
+    }
+    if (w.tpl === 'habitos') {
+      if (!actions.reset) actions.reset = { kind: 'reset', label: 'Limpar checks de hoje' };
+      delete actions.drink;
+      delete actions.undrink;
     }
     var spec = {
       version: 1,
@@ -490,6 +517,47 @@
     }
     return '<div class="w-sync"' + attr + '><span class="w-sync__txt">' + icon('check') + 'Sincronizado</span></div>';
   }
+  function failureInfo(w) {
+    if (!w || (w.status !== 'failed' && w.status !== 'needs_ai')) return null;
+    var code = String(w.failureCode || (w.status === 'needs_ai' ? 'needs_ai' : 'failed')).toLowerCase();
+    if (/permission|needs_ai/.test(code)) {
+      return { tone: 'warn', icon: 'lock', title: 'Permissão necessária', reason: 'Permita o acesso para atualizar este widget.', action: 'permission' };
+    }
+    if (/budget|orcamento/.test(code)) {
+      return { tone: 'err', icon: 'alert', title: 'Sem orçamento para atualizar', reason: 'Os dados mostrados são os últimos salvos. Ajuste o orçamento para retomar.', action: 'refresh' };
+    }
+    if (/computer|computador/.test(code)) {
+      return { tone: 'err', icon: 'alert', title: 'Computador indisponível', reason: 'O computador do DougBot não respondeu. Os dados mostrados são os últimos salvos.', action: 'refresh' };
+    }
+    if (/connector|conector|token|reconnect/.test(code)) {
+      return { tone: 'err', icon: 'unlink', title: 'Conector desconectado', reason: 'Reconecte o app conectado para atualizar. Os dados mostrados estão desatualizados.', action: 'permission' };
+    }
+    if (/plan|plano|quota/.test(code)) {
+      return { tone: 'err', icon: 'alert', title: 'Limite do plano atingido', reason: 'Os dados mostrados são os últimos salvos. Ajuste o plano para retomar a atualização.', action: 'refresh' };
+    }
+    if (/provider|model|timeout|ia/.test(code)) {
+      return { tone: 'err', icon: 'alert', title: 'Não foi possível atualizar', reason: 'O provedor de IA não respondeu. Mostrando o último salvo.', action: 'refresh' };
+    }
+    if (w.status === 'failed') {
+      return { tone: 'err', icon: 'alert', title: 'A atualização falhou', reason: w.failureDetail || 'Não foi possível atualizar, mostrando o último salvo.', action: 'refresh' };
+    }
+    return { tone: 'warn', icon: 'alert', title: 'Precisa de atenção', reason: w.failureDetail || 'Não foi possível atualizar, mostrando o último salvo.', action: 'refresh' };
+  }
+  function widgetStatusBannerHTML(w) {
+    var info = failureInfo(w);
+    if (!info) return '';
+    var paused = !!(w.routine && w.routine.pausedReason);
+    var actions = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="resolve-widget" data-id="' + esc(w.id) + '">' + icon('refresh') + 'Resolver</button>';
+    if (w.routine) {
+      actions += '<button type="button" class="dw-btn dw-btn--ghost dw-btn--sm" data-act="routine-toggle" data-id="' + esc(w.id) + '">' + icon(paused ? 'refresh' : 'pause') + (paused ? 'Retomar rotina' : 'Pausar rotina') + '</button>';
+    }
+    return '<div class="w-alert w-alert--' + info.tone + '" role="status" data-w-status="' + esc(w.id) + '" data-status="' + esc(w.status) + '">' +
+      '<span class="w-alert__ico">' + icon(info.icon) + '</span>' +
+      '<div class="w-alert__txt"><b>' + esc(info.title) + '</b><span>' + esc(info.reason) + '</span>' +
+      '<div class="w-alert__chips"><span class="chip chip--warn">' + icon('alert') + 'Desatualizado</span>' + (paused ? '<span class="chip chip--ghost">' + icon('pause') + 'Rotina pausada</span>' : '') + '</div></div>' +
+      '<div class="w-alert__actions">' + actions + '</div>' +
+    '</div>';
+  }
   function cacheState() {
     if (!HW.booted || HW.sessionExpired || !HW.orgId || !HW.userId) return;
     try {
@@ -529,6 +597,7 @@
     if (!navigator.onLine) { HW.offline = true; updateQueuedBadges(); return Promise.resolve(); }
     var q = queueList();
     if (q.length === 0) { updateQueuedBadges(); return Promise.resolve(); }
+    if (HW.retryTimer) { clearTimeout(HW.retryTimer); HW.retryTimer = null; }
     HW.syncing = true;
     updateQueuedBadges();
     var byWidget = {};
@@ -540,6 +609,7 @@
     });
     var failed = [];
     var firstError = null;
+    var retryable = false;
     flushing = (async function () {
       for (var i = 0; i < order.length; i++) {
         var wid = order[i];
@@ -550,9 +620,10 @@
           applyCanonicalState(w, res.state, res.stateRev);
         } catch (e) {
           if (e && e.unauthorized) { failed = []; break; }
-          if (e && e.network) { failed.push({ widgetId: wid, ops: byWidget[wid] }); }
+          if (e && e.network) { failed.push({ widgetId: wid, ops: byWidget[wid] }); retryable = true; }
           else if (e && e.status === 404) { /* widget deleted elsewhere: drop */ }
           else if (e && e.status === 422) { firstError = e; /* invalid op: drop so the queue cannot jam */ }
+          else if (e && e.status >= 500) { failed.push({ widgetId: wid, ops: byWidget[wid] }); retryable = true; }
           else { firstError = firstError || e; failed.push({ widgetId: wid, ops: byWidget[wid] }); }
         }
       }
@@ -572,10 +643,26 @@
       flushing = null;
       cacheState();
       updateQueuedBadges();
-      if (navigator.onLine && queueTotal() > 0 && !firstError && failed.length === 0) setTimeout(flushQueue, 200);
+      if (navigator.onLine && !HW.sessionExpired && retryable) {
+        HW.retryAttempts = (HW.retryAttempts || 0) + 1;
+        var delay = Math.min(30000, 1500 * Math.pow(2, Math.min(HW.retryAttempts - 1, 4)));
+        if (HW.retryTimer) clearTimeout(HW.retryTimer);
+        HW.retryTimer = setTimeout(function () {
+          HW.retryTimer = null;
+          if (navigator.onLine && !HW.sessionExpired && queueTotal() > 0) flushQueue();
+        }, delay);
+        showToast('Não foi possível atualizar, mostrando o último salvo.');
+      } else if (!firstError && failed.length === 0 && !retryable) {
+        resetSyncRetry();
+      }
+      if (navigator.onLine && queueTotal() > 0 && !firstError && failed.length === 0 && !retryable) setTimeout(flushQueue, 200);
       if (firstError) showToast(firstError.message || 'Não foi possível sincronizar');
     })();
     return flushing;
+  }
+  function resetSyncRetry() {
+    HW.retryAttempts = 0;
+    if (HW.retryTimer) { clearTimeout(HW.retryTimer); HW.retryTimer = null; }
   }
   function stateDiffOps(w) {
     var next = stateOf(w);
@@ -657,7 +744,7 @@
   async function askWidget(w) {
     if (!w || w.askLoading) return;
     if (!navigator.onLine) { showToast('Perguntar precisa de internet'); return; }
-    var q = w.tpl === 'pedidos' ? 'O que vendeu mais hoje?' : w.tpl === 'reuniao' ? 'Quando é a próxima reunião?' : w.tpl === 'agua' || w.tpl === 'habitos' ? 'Quantos copos de água hoje?' : w.tpl === 'placar' ? 'Como está o placar?' : w.tpl === 'mercado' ? 'O que falta comprar?' : 'Resuma este widget.';
+    var q = w.tpl === 'pedidos' ? 'O que vendeu mais hoje?' : w.tpl === 'reuniao' ? 'Quando é a próxima reunião?' : w.tpl === 'agua' ? 'Quantos copos de água hoje?' : w.tpl === 'habitos' ? 'Quantos hábitos eu já marquei hoje?' : w.tpl === 'placar' ? 'Como está o placar?' : w.tpl === 'mercado' ? 'O que falta comprar?' : 'Resuma este widget.';
     w.askLoading = true;
     refreshWidgets();
     try {
@@ -1119,22 +1206,507 @@
       'Só você vê · exemplo': 'Видно только вам · пример', 'Tentar de novo': 'Повторить', 'Voltar ao DougBot': 'Назад в DougBot'
     }
   };
+  Object.assign(UI.en, {
+  "+ Derrota": "+ Loss",
+  "+ Vitória": "+ Win",
+  "0 de 30 hoje": "0 of 30 today",
+  "1 h · 2º plano": "1 h · background",
+  "1. Ícone + rótulo": "1. Icon + label",
+  "2. Título curto": "2. Short title",
+  "2º plano · 1 h": "Background · 1 h",
+  "3 de 8": "3 of 8",
+  "3 para enviar": "3 to send",
+  "3. Ação e saída": "3. Action and way out",
+  "30 de 30": "30 of 30",
+  "30 perguntas por dia": "30 questions per day",
+  "5 itens para pegar": "5 items to get",
+  "6ª bloqueada": "6th blocked",
+  "8 passos": "8 steps",
+  "A lista rola dentro do widget, sem mover a Tela de Início.": "The list scrolls inside the widget without moving the Home Screen.",
+  "A primeira versão é a v1.": "The first version is v1.",
+  "Abra o cartão": "Open the card",
+  "Abrir editor visual": "Open visual editor",
+  "Abrir folha de digitação": "Open typing sheet",
+  "Abrir página": "Open page",
+  "Adicionar ao iPhone": "Add to iPhone",
+  "Adicionar à Tela de Início": "Add to Home Screen",
+  "Adicione 'Widgets' do DougBot à Tela de Início e escolha este widget.": "Add DougBot 'Widgets' to the Home Screen and choose this widget.",
+  "Adicione um bloco da paleta.": "Add a block from the palette.",
+  "Agenda do trabalho": "Work calendar",
+  "Agenda revogada": "Calendar revoked",
+  "Agora não": "Not now",
+  "Aguardando permissão": "Waiting for permission",
+  "Ajustes": "Settings",
+  "Ajustes · Widgets": "Settings · Widgets",
+  "Ajustes › Widgets": "Settings › Widgets",
+  "Alongar 5 min": "Stretch 5 min",
+  "Alteração aberta": "Change kept open",
+  "Alças": "Handles",
+  "Android 12+ · precisa do app": "Android 12+ · needs the app",
+  "Android na hora · iPhone 7 dias": "Android right away · iPhone 7 days",
+  "Android · exemplo": "Android · example",
+  "Android · referência do app (débito)": "Android · app reference (debt)",
+  "Android · referência do caminho do app": "Android · app path reference",
+  "Anterior": "Previous",
+  "Ao vivo": "Live",
+  "Ao vivo · 1 h": "Live · 1 h",
+  "Apague um": "Delete one",
+  "Aparece na lista e na Tela de Início.": "Shows in the list and on the Home Screen.",
+  "App · exemplo": "App · example",
+  "App · referência": "App · reference",
+  "App · referência (débito)": "App · reference (debt)",
+  "Apps conectados entram por modelo ou pelo chat. Não construído neste protótipo.": "Connected apps come from a template or chat. Not built in this prototype.",
+  "Arraste ou use as setas": "Drag or use the arrows",
+  "Arroz": "Rice",
+  "Atalhos Android": "Android shortcuts",
+  "Atalhos na Tela de Início": "Home Screen shortcuts",
+  "Atualizando dados…": "Updating data…",
+  "Atualizar": "Refresh",
+  "Atualizar refaz": "Refresh rebuilds it",
+  "Atualização falhou": "Update failed",
+  "Até 20 versões. Salvar não muda o estado.": "Up to 20 versions. Saving does not change state.",
+  "Azul": "Blue",
+  "Ação ao toque": "Tap action",
+  "Barra de preenchimento": "Fill bar",
+  "Beber 8 copos de água": "Drink 8 glasses of water",
+  "Blocos": "Blocks",
+  "Blocos de contador, check e progresso criam campos automaticamente.": "Counter, check and progress blocks create fields automatically.",
+  "Blocos do widget": "Widget blocks",
+  "Botão": "Button",
+  "Café": "Coffee",
+  "Caminhar 20 min": "Walk 20 min",
+  "Campo destacado": "Field highlighted",
+  "Campos de estado": "State fields",
+  "Carregando com limite": "Loading with a limit",
+  "Cenário da conta": "Account scenario",
+  "Claro": "Light",
+  "Combinar com o papel de parede": "Match wallpaper",
+  "Como rola": "How it scrolls",
+  "Conector desconectado": "Connector disconnected",
+  "Configuração inválida": "Invalid configuration",
+  "Configurações ou Tentar de novo, sem gravação.": "Settings or Try again, without saving.",
+  "Contador": "Counter",
+  "Contador de água": "Water counter",
+  "Contadores, checks e textos são privados do dono.": "Counters, checks and texts are private to the owner.",
+  "Contagem regressiva": "Countdown",
+  "Conversa": "Chat",
+  "Conversas de exemplo": "Example chats",
+  "Copos hoje": "Glasses today",
+  "Cor junto": "Color match",
+  "Corpo": "Body",
+  "Criado · 15/12, 06:12": "Created · 15/12, 06:12",
+  "Criar do zero": "Start blank",
+  "Criar pelo chat": "Create by chat",
+  "Criar um widget para a Tela de Início": "Create a home screen widget",
+  "Crie um widget com a minha próxima reunião, o que eu preciso saber e um botão para entrar.": "Create a widget with my next meeting, what I need to know and a button to join.",
+  "Crie um widget com os pedidos da minha planilha e me deixe perguntar coisas sobre eles.": "Create a widget with my spreadsheet orders and let me ask about them.",
+  "Crie um widget de Tela de Início que conta os copos de água que eu bebo, com meta de 8.": "Create a home screen widget that counts the glasses of water I drink, with a goal of 8.",
+  "Criei seu widget": "I created your widget",
+  "Câmera": "Camera",
+  "Câmera do aparelho": "Device camera",
+  "Câmera negada:": "Camera denied:",
+  "Câmera:": "Camera:",
+  "Dados desatualizados": "Outdated data",
+  "Dados do aparelho": "Device data",
+  "Dados guardados": "Saved data",
+  "Dados guardados ilegíveis": "Saved data unreadable",
+  "Deixar este widget usar o conector em segundo plano, sem perguntar a cada vez?": "Let this widget use the connector in the background without asking every time?",
+  "Depois: último salvo": "Then: last saved",
+  "Derrotas": "Losses",
+  "Desatualizado": "Outdated",
+  "Deslize até Widgets no tamanho desejado": "Swipe to Widgets in the desired size",
+  "Digitar por folha": "Type via sheet",
+  "Disponível": "Available",
+  "Ditado por voz": "Voice dictation",
+  "Dormir 8 h": "Sleep 8 h",
+  "DougBot · Atalhos": "DougBot · Shortcuts",
+  "Editar visualmente": "Edit visually",
+  "Editor visual": "Visual editor",
+  "Editor visual · secundário": "Visual editor · secondary",
+  "Em": "In",
+  "Em 25:21": "In 25:21",
+  "Entrar": "Join",
+  "Erro ao salvar": "Save error",
+  "Erro de reconhecimento": "Recognition error",
+  "Erro no servidor": "Server error",
+  "Escolha este widget na folha": "Choose this widget on the sheet",
+  "Escolha o DougBot": "Choose DougBot",
+  "Escolha um tamanho": "Choose a size",
+  "Escuro": "Dark",
+  "Estado guardado": "State kept",
+  "Estado local": "Local state",
+  "Estado local mantido": "Local state kept",
+  "Estado local · funciona offline": "Local state · works offline",
+  "Estado mantido": "State kept",
+  "Estado vazio": "Empty state",
+  "Estados e erros": "States and errors",
+  "Estados tristes e offline": "Sad and offline states",
+  "Estilo": "Style",
+  "Exemplo": "Example",
+  "Extra grande (iOS 27+)": "Extra large (iOS 27+)",
+  "Feira": "Produce",
+  "Fixo, separado dos widgets personalizados · não conta no limite de 5": "Fixed, separate from custom widgets · does not count toward the 5 limit",
+  "Fora da Tela de Início": "Off the Home Screen",
+  "Funciona (texto reconhecido)": "Works (recognized text)",
+  "Grande": "Large",
+  "Hábitos": "Habits",
+  "Hábitos de hoje": "Today's habits",
+  "Latic": "Dairy",
+  "Laticínios": "Dairy",
+  "Leite": "Milk",
+  "Ler": "Read",
+  "Ler e alterar em Pedidos da planilha": "Read and change in Spreadsheet orders",
+  "Ler eventos do calendário e mostrar o próximo compromisso.": "Read calendar events and show the next appointment.",
+  "Limite 10 s": "10 s limit",
+  "Limite atingido": "Limit reached",
+  "Limite de 5 widgets": "5-widget limit",
+  "Limite de perguntas": "Question limit",
+  "Limite de uso atingido": "Usage limit reached",
+  "Limite de widgets": "Widget limit",
+  "Linhas curtas": "Short lines",
+  "Lista": "List",
+  "Lista rolável": "Scrollable list",
+  "Lê os pedidos e atualiza sozinho no horário combinado.": "Reads orders and updates alone at the scheduled time.",
+  "Marca e desmarca": "Checks and unchecks",
+  "Maçãs": "Apples",
+  "Mercado": "Market",
+  "Mercado por corredor": "Market by aisle",
+  "Mercado por corredor · Android": "Market by aisle · Android",
+  "Merce": "Groc.",
+  "Mercearia": "Groceries",
+  "Meta": "Goal",
+  "Meta 8": "Goal 8",
+  "Meta de hoje": "Today's goal",
+  "Modelos prontos. Cada um cria um widget de exemplo e abre a conversa.": "Ready-made templates. Each one creates an example widget and opens the chat.",
+  "Modo avião": "Airplane mode",
+  "Mostrar alças": "Show handles",
+  "Médio": "Medium",
+  "Nada gravado": "Nothing saved",
+  "Negada": "Denied",
+  "Negar": "Deny",
+  "No que posso ajudar?": "How can I help?",
+  "Nome do widget": "Widget name",
+  "Nova conversa": "New chat",
+  "Nova conversa:": "New chat:",
+  "Novo widget": "New widget",
+  "Não construído: câmera, microfone, widget nativo": "Not built: camera, microphone, native widget",
+  "Não foi possível salvar": "Could not save",
+  "Número": "Number",
+  "Número · Copos hoje": "Number · Glasses today",
+  "O que acontece quando algo falha": "What happens when something fails",
+  "O que fica no app": "What stays in the app",
+  "O que houve": "What happened",
+  "O que houve e a saída, em ícone e uma linha.": "What happened and the way out, as an icon and one line.",
+  "O que o simulador cobre": "What the simulator covers",
+  "O que vem do chat": "What comes from chat",
+  "O que você digita no widget fica guardado na sua conta DougBot e sincroniza entre aparelhos.": "What you type in the widget is saved in your DougBot account and syncs across devices.",
+  "Offline · erro · limite": "Offline · error · limit",
+  "Offline · fila": "Offline · queue",
+  "Padar": "Bakery",
+  "Padaria": "Bakery",
+  "Papel": "Paper",
+  "Papel de parede": "Wallpaper",
+  "Passo 1 de 8": "Step 1 of 8",
+  "Pausar rotina": "Pause routine",
+  "Pedidos": "Orders",
+  "Pedidos da planilha": "Spreadsheet orders",
+  "Pedidos hoje": "Orders today",
+  "Pequeno": "Small",
+  "Perguntar dentro do widget": "Ask inside the widget",
+  "Perguntar à IA": "Ask AI",
+  "Perguntas off": "Questions off",
+  "Permissão de câmera": "Camera permission",
+  "Permissão de microfone": "Microphone permission",
+  "Permissão do widget": "Widget permission",
+  "Permissão em segundo plano": "Background permission",
+  "Permissão necessária": "Permission needed",
+  "Permissão necessária · Agenda do trabalho (ler)": "Permission needed · Work calendar (read)",
+  "Permissão necessária · Planilha de pedidos (ler e alterar)": "Permission needed · Orders spreadsheet (read and change)",
+  "Permissão revogada": "Permission revoked",
+  "Permissões": "Permissions",
+  "Permita o acesso para atualizar este widget.": "Allow access to update this widget.",
+  "Permita só se confiar neste widget. Ele pode rodar mesmo com o DougBot fechado.": "Allow only if you trust this widget. It can run even when DougBot is closed.",
+  "Permitida": "Granted",
+  "Permitir": "Allow",
+  "Permitir acesso?": "Allow access?",
+  "Permitir de novo": "Allow again",
+  "Permitir leitura": "Allow reading",
+  "Permitir leitura da Agenda do trabalho?": "Allow reading the Work calendar?",
+  "Placar do jogo": "Game score",
+  "Planilha de pedidos": "Orders spreadsheet",
+  "Planilha de pedidos · só leitura": "Orders spreadsheet · read only",
+  "Planilha desconectada": "Spreadsheet disconnected",
+  "Primeiro uso (explica e pede)": "First use (explains and asks)",
+  "Progresso": "Progress",
+  "Progresso · Meta de hoje": "Progress · Today's goal",
+  "Pronto na web e no desktop.": "Ready on web and desktop.",
+  "Propriedades": "Properties",
+  "Prévia ao vivo · M · tema claro": "Live preview · M · light theme",
+  "Prévia web": "Web preview",
+  "Próxima reunião": "Next meeting",
+  "Próxima tela": "Next screen",
+  "Próximo passo": "Next step",
+  "Pular para o conteúdo": "Skip to content",
+  "Pão de forma": "Sliced bread",
+  "Queijo": "Cheese",
+  "Quero um widget de lista de mercado que separe o que eu digitar por corredor.": "I want a grocery list widget that sorts what I type by aisle.",
+  "R$ 1.640 em vendas": "R$ 1,640 in sales",
+  "Rascunho": "Draft",
+  "Recomeçar do passo 1": "Restart from step 1",
+  "Reconectar": "Reconnect",
+  "Recusar": "Decline",
+  "Redimensionar": "Resize",
+  "Reenvia a mesma": "Resend the same",
+  "Referência do app": "App reference",
+  "Regras dos atalhos Android": "Android shortcut rules",
+  "Reiniciar para o primeiro uso": "Restart to first use",
+  "Renova 00:00": "Renews 00:00",
+  "Requer Android 8.0 Oreo+ (ou o mínimo do app). O limite de 30 perguntas por dia é só do bloco “Perguntar ao widget”.": "Requires Android 8.0 Oreo+ (or the app minimum). The 30 questions per day limit is only for the “Ask the widget” block.",
+  "Resolver": "Resolve",
+  "Respostas sobre a agenda: até 30 por dia, neste aparelho e widget.": "Answers about the calendar: up to 30 per day, on this device and widget.",
+  "Reunião": "Meeting",
+  "Revisão de orçamento": "Budget review",
+  "Revogada": "Revoked",
+  "Revogável": "Revocable",
+  "Rolar a lista": "Scroll the list",
+  "Rolar dentro do widget": "Scroll inside the widget",
+  "Rotina pausada": "Routine paused",
+  "Salvar": "Save",
+  "Salvar nova versão": "Save new version",
+  "Secundário": "Secondary",
+  "Segurar Tela de Início": "Hold Home Screen",
+  "Segure a Tela de Início": "Hold the Home Screen",
+  "Segure uma área vazia da Tela de Início até os widgets tremerem.": "Hold an empty area of the Home Screen until the widgets wiggle.",
+  "Sem fala": "No speech",
+  "Sem internet": "No internet",
+  "Sem internet · último salvo": "No internet · last saved",
+  "Sem permissão, sem leitura. Outro escopo:": "No permission, no reading. Other scope:",
+  "Separado dos widgets personalizados: sem definição, estado ou conector, e fora do limite de 5.": "Separate from custom widgets: no definition, state or connector, and outside the 5 limit.",
+  "Serviços externos: planilha.exemplo.com": "External services: sheets.example.com",
+  "Sessão expirada": "Session expired",
+  "Sessão expirada ou limite:": "Session expired or limit:",
+  "Setas": "Arrows",
+  "Seus widgets": "Your widgets",
+  "Seus widgets. O jeito principal de criar e mudar é pelo chat.": "Your widgets. The main way to create and change them is by chat.",
+  "Simulador de estados": "States simulator",
+  "Sincronizado": "Synced",
+  "Sites aprovados (hosts)": "Approved sites (hosts)",
+  "Soma e subtrai": "Adds and subtracts",
+  "Só este endereço aprovado.": "Only this approved address.",
+  "Só leitura": "Read only",
+  "Só você vê": "Only you see it",
+  "Só você vê · exemplo": "Only you see it · example",
+  "Tamanho": "Size",
+  "Tamanho 4×2 · não adicionado": "Size 4×2 · not added",
+  "Teclado simulado": "Simulated keyboard",
+  "Tela de Início Android": "Android Home Screen",
+  "Tela de Início Android · toque em Nova conversa, Câmera ou Voz": "Android Home Screen · tap New chat, Camera or Voice",
+  "Tema da prévia": "Preview theme",
+  "Tenta de novo": "Tries again",
+  "Tentar de novo": "Try again",
+  "Tentar · permitir · voltar": "Try · allow · go back",
+  "Texto": "Text",
+  "Texto selecionado": "Selected text",
+  "Texto · título · “Contador de água”": "Text · title · “Water counter”",
+  "Tinta": "Ink",
+  "Toda conversa iniciada por um atalho é uma conversa normal do DougBot: conta nos limites normais de uso e no orçamento do workspace.": "Every chat started from a shortcut is a normal DougBot chat: it counts toward normal usage limits and the workspace budget.",
+  "Toque em + a cada copo": "Tap + for each glass",
+  "Toque em + para digitar um item. No Android, o texto fica na sua conta DougBot.": "Tap + to type an item. On Android, the text stays in your DougBot account.",
+  "Toque em Adicionar Widget": "Tap Add Widget",
+  "Toque em Editar": "Tap Edit",
+  "Toque em um atalho para abrir o fluxo · exemplo": "Tap a shortcut to open the flow · example",
+  "Toque para adicionar": "Tap to add",
+  "Tudo certo": "All good",
+  "Tudo simulado e marcado como exemplo: nada de câmera, microfone ou dados reais.": "Everything simulated and marked as example: no real camera, microphone or data.",
+  "Título": "Title",
+  "Título ou frase": "Title or phrase",
+  "Usar modelo": "Use template",
+  "Uso de IA": "AI use",
+  "Validação do editor": "Editor validation",
+  "Valor em destaque": "Highlighted value",
+  "Ver carregamento": "See loading",
+  "Ver detalhes": "See details",
+  "Ver detalhes completos": "See full details",
+  "Ver meus widgets": "See my widgets",
+  "Ver os passos no iPhone": "See steps on iPhone",
+  "Ver página do widget": "See widget page",
+  "Ver widgets": "See widgets",
+  "Verde": "Green",
+  "Verificando a versão mais recente…": "Checking the latest version…",
+  "Versões": "Versions",
+  "Vitórias": "Wins",
+  "Você pode revogar quando quiser.": "You can revoke it anytime.",
+  "Voltar ao chat": "Back to chat",
+  "Voltar ao widget": "Back to widget",
+  "Voz": "Voice",
+  "Voz negada ou erro:": "Voice denied or error:",
+  "Voz:": "Voice:",
+  "Widget colocado na Tela de Início": "Widget placed on Home Screen",
+  "Widget fixo do DougBot com Nova conversa, Câmera e Voz, fora do limite de 5. Exemplo simulado.": "DougBot fixed widget with New chat, Camera and Voice, outside the 5 limit. Simulated example.",
+  "Widget nativo, redimensionar e digitar por folha ficam com o time dos apps.": "Native widget, resizing and sheet typing stay with the apps team.",
+  "Widget pausado": "Widget paused",
+  "Widget · Só você": "Widget · Only you",
+  "Widgets para a Tela de Início": "Home screen widgets",
+  "agua": "water",
+  "caminho para Configurações; sem câmera, botão desabilitado com motivo.": "path to Settings; without camera, button disabled with reason.",
+  "cartão de erro com saída, sem criar conversa.": "error card with a way out, without creating a chat.",
+  "chat novo com campo focado; voltar não cria conversa vazia.": "new chat with focused field; going back does not create an empty chat.",
+  "contador": "counter",
+  "copos hoje · meta 8": "glasses today · goal 8",
+  "dias · 15 jan": "days · Jan 15",
+  "e": "and",
+  "exemplo": "example",
+  "explicação → permissão → câmera → foto anexada → análise de exemplo.": "explanation → permission → camera → photo attached → example analysis.",
+  "explicação → permissão → ouvindo → texto no campo para revisar e enviar.": "explanation → permission → listening → text in the field to review and send.",
+  "iPhone · exemplo": "iPhone · example",
+  "iPhone · referência do app (débito)": "iPhone · app reference (debt)",
+  "itens para pegar": "items to get",
+  "lista": "list",
+  "média 6,4 copos": "avg 6.4 glasses",
+  "pedidos": "orders",
+  "v1 atual": "v1 current",
+  "· hosts, uso de IA e privacidade.": "· hosts, AI use and privacy.",
+  "Último salvo · 14:00": "Last saved · 14:00",
+  "Últimos 7 dias": "Last 7 days",
+  "3 de 8 copos": "3 of 8 glasses",
+  "Adicionar item ao mercado": "Add item to market",
+  "Android de exemplo com o widget de atalhos": "Example Android with shortcuts widget",
+  "Arraste para reordenar": "Drag to reorder",
+  "Chave técnica": "Technical key",
+  "Conversa com o DougBot": "Chat with DougBot",
+  "Câmera — atalho do DougBot": "Camera — DougBot shortcut",
+  "Diga ao DougBot o que mudar": "Tell DougBot what to change",
+  "Ditar mensagem (exemplo)": "Dictate message (example)",
+  "Ditar mudança para o DougBot (exemplo)": "Dictate change to DougBot (example)",
+  "Enviar": "Send",
+  "Enviar mudança": "Send change",
+  "Ex.: Placar do jogo": "E.g.: Game score",
+  "Fechar menu": "Close menu",
+  "Fechar painel do widget": "Close widget panel",
+  "Mais opções": "More options",
+  "Mais seções": "More sections",
+  "Mensagem para o DougBot": "Message to DougBot",
+  "Navegação do DougBot": "DougBot navigation",
+  "Nova conversa — atalho do DougBot": "New chat — DougBot shortcut",
+  "Opções do widget": "Widget options",
+  "Padrão visual de erro": "Error visual pattern",
+  "Papel de parede de exemplo": "Example wallpaper",
+  "Pergunte ou peça um widget…": "Ask or describe a widget…",
+  "Prévia do widget": "Widget preview",
+  "Segurar a Tela de Início": "Hold the Home Screen",
+  "Somar um copo de água": "Add a glass of water",
+  "Somar uma derrota": "Add a loss",
+  "Somar uma vitória": "Add a win",
+  "Subtrair um copo de água": "Remove a glass of water",
+  "Sugestões": "Suggestions",
+  "Tamanho Extra grande (iOS 27+)": "Extra large size (iOS 27+)",
+  "Tamanho Grande": "Large size",
+  "Tamanho Médio": "Medium size",
+  "Tamanho Pequeno": "Small size",
+  "Tamanho do widget no Android": "Widget size on Android",
+  "Tamanho no Android": "Size on Android",
+  "Tela de Início Android ampliada": "Android Home Screen enlarged",
+  "Tem widget": "Has widget",
+  "Tema claro": "Light theme",
+  "Usar tema claro": "Use light theme",
+  "Voz — atalho do DougBot": "Voice — DougBot shortcut",
+  "Widget fixo de atalhos do DougBot (exemplo)": "DougBot fixed shortcuts widget (example)",
+  "Widget sem nome · exemplo": "Unnamed widget · example",
+  "iPhone de exemplo": "Example iPhone",
+  "Últimos 7 dias: 5, 7, 8, 6, 8, 5 e 4 copos": "Last 7 days: 5, 7, 8, 6, 8, 5 and 4 glasses",
+  "Os dados mostrados são os últimos salvos. Ajuste o orçamento para retomar.": "The data shown is the last saved. Adjust the budget to resume.",
+  "Sem orçamento para atualizar": "No budget to update",
+  "Computador indisponível": "Computer unavailable",
+  "O computador do DougBot não respondeu. Os dados mostrados são os últimos salvos.": "The DougBot computer did not respond. The data shown is the last saved.",
+  "Reconecte o app conectado para atualizar. Os dados mostrados estão desatualizados.": "Reconnect the connected app to update. The data shown is outdated.",
+  "Limite do plano atingido": "Plan limit reached",
+  "Os dados mostrados são os últimos salvos. Ajuste o plano para retomar a atualização.": "The data shown is the last saved. Adjust the plan to resume updating.",
+  "Não foi possível atualizar": "Could not update",
+  "O provedor de IA não respondeu. Mostrando o último salvo.": "The AI provider did not respond. Showing the last saved.",
+  "Não foi possível atualizar, mostrando o último salvo.": "Could not update, showing the last saved.",
+  "Precisa de atenção": "Needs attention",
+  "Retomar rotina": "Resume routine",
+  "Widget atualizado": "Widget updated",
+  "Atualização solicitada": "Update requested",
+  "Resolver precisa de internet": "Resolve needs internet",
+  "Não foi possível resolver agora": "Could not resolve now",
+  "Mudar a rotina precisa de internet": "Changing the routine needs internet",
+  "Rotina retomada": "Routine resumed",
+  "Não foi possível alterar a rotina": "Could not change the routine",
+  "Permissão concedida para ": "Permission granted for ",
+  "Permissão recusada · o widget fica sem os dados de ": "Permission declined · the widget keeps no data from ",
+  "Permissão revogada · o widget para de acessar ": "Permission revoked · the widget stops accessing ",
+  "Widget não encontrado": "Widget not found",
+  "Não foi possível sincronizar": "Could not sync",
+  "Placar retrô com vitórias, derrotas, % e histórico de 20 partidas.": "Retro scoreboard with wins, losses, % and 20-match history.",
+  "Próximo compromisso com contagem, o que levar e botão de entrar.": "Next appointment with countdown, what to bring and join button.",
+  "Copos de água com barras e meta ajustável por conversa.": "Water glasses with bars and a goal adjustable by chat.",
+  "Pedidos, vendas, mini-gráfico da semana e perguntas no widget.": "Orders, sales, weekly mini-chart and questions in the widget.",
+  "Lista separada por corredor, com checks e digitação por folha.": "List grouped by aisle, with checks and sheet typing.",
+  "Dias até uma data com marcos de exemplo. Funciona offline.": "Days until a date with example milestones. Works offline.",
+  "Checks por dia, estado local e funciona offline.": "Daily checks, local state and works offline.",
+  "Limpar checks de hoje": "Clear today's checks",
+  "Modelo de dados ao vivo": "Live data template",
+  "Criado pelo chat": "Created by chat",
+  "Criado no editor": "Created in the editor",
+  "Editado": "Edited",
+  "Editado no editor visual": "Edited in the visual editor",
+  "Mudado pelo chat": "Changed by chat",
+  "planilha.exemplo.com": "sheets.example.com",
+  "agenda.exemplo.com": "calendar.example.com",
+  "agenda.exemplo.com · api.exemplo.com": "calendar.example.com · api.example.com",
+  "api.exemplo.com": "api.example.com"
+});
   function currentLocale() { return normLocale(HW.locale); }
   function localized(raw) {
     var loc = currentLocale();
     if (loc === 'pt-BR') return raw;
-    var dict = UI[loc] || UI.en;
+    var dict = UI[loc] || {};
+    var fb = UI.en;
+    function lookup(k) {
+      var v = dict[k] != null ? dict[k] : fb[k];
+      return v != null ? v : null;
+    }
     var key = String(raw || '').trim();
-    if (dict[key] != null) return raw.replace(key, dict[key]);
+    var direct = lookup(key);
+    if (direct != null) return raw.replace(key, direct);
     if (!raw) return raw;
-    // dynamic strings (versions, counters) for the main labels
+    // dynamic strings (versions, counters, labels and identifiers)
     var m;
-    if ((m = key.match(/^Versão (\d+) · atualizada agora$/))) return raw.replace(key, (dict['Versão'] || 'Version') + ' ' + m[1] + ' · ' + (loc === 'pt-BR' ? 'atualizada agora' : loc === 'en' ? 'updated now' : dict['Sincronizado'] || 'updated'));
-    if ((m = key.match(/^(\d+) de 5$/))) return raw.replace(key, m[1] + (loc === 'en' ? ' of 5' : ' / 5'));
-    if ((m = key.match(/^(\d+) de 5 widgets$/))) return raw.replace(key, m[1] + (loc === 'en' ? ' of 5 widgets' : ' / 5 widgets'));
-    if ((m = key.match(/^(\d+) de 30 perguntas hoje$/))) return raw.replace(key, m[1] + (loc === 'en' ? ' of 30 questions today' : ' / 30'));
-    if ((m = key.match(/^(\d+) na fila$/))) return raw.replace(key, m[1] + (loc === 'en' ? ' queued' : ''));
-    if ((m = key.match(/^Sincronizando (\d+)…$/))) return raw.replace(key, (loc === 'en' ? 'Syncing ' : '') + m[1] + '…');
+    function enOrAny(re, fn) {
+      if ((m = key.match(re))) return raw.replace(key, fn(m));
+      return null;
+    }
+    var r;
+    if ((r = enOrAny(/^Versão (\d+) · atualizada agora$/, function (m) { return lookup('Versão') || 'Version'; }))) return r.replace(key, (lookup('Versão') || 'Version') + ' ' + key.match(/^Versão (\d+)/)[1] + ' · ' + (loc === 'en' ? 'updated now' : (lookup('Sincronizado') || 'updated')));
+    if ((r = enOrAny(/^(\d+) de (\d+)$/, function (m) { return m[1] + ' of ' + m[2]; }))) return r;
+    if ((r = enOrAny(/^(\d+) de 5$/, function (m) { return m[1] + (loc === 'en' ? ' of 5' : ' / 5'); }))) return r;
+    if ((r = enOrAny(/^(\d+) de 5 widgets$/, function (m) { return m[1] + (loc === 'en' ? ' of 5 widgets' : ' / 5 widgets'); }))) return r;
+    if ((r = enOrAny(/^(\d+) de 30 perguntas hoje$/, function (m) { return m[1] + (loc === 'en' ? ' of 30 questions today' : ' / 30'); }))) return r;
+    if ((r = enOrAny(/^(\d+) de 30 hoje$/, function (m) { return m[1] + (loc === 'en' ? ' of 30 today' : ' / 30'); }))) return r;
+    if ((r = enOrAny(/^(\d+) na fila$/, function (m) { return m[1] + (loc === 'en' ? ' queued' : ''); }))) return r;
+    if ((r = enOrAny(/^(\d+) para enviar$/, function (m) { return m[1] + (loc === 'en' ? ' to send' : ''); }))) return r;
+    if ((r = enOrAny(/^(\d+) (itens|item) para pegar$/, function (m) { return m[1] + ' ' + (m[1] === '1' ? 'item' : 'items') + ' to get'; }))) return r;
+    if ((r = enOrAny(/^(\d+) de (\d+) copos$/, function (m) { return m[1] + ' of ' + m[2] + ' glasses'; }))) return r;
+    if ((r = enOrAny(/^Em (\d+:\d+)$/, function (m) { return 'In ' + m[1]; }))) return r;
+    if ((r = enOrAny(/^Passo (\d+) de (\d+)$/, function (m) { return 'Step ' + m[1] + ' of ' + m[2]; }))) return r;
+    if ((r = enOrAny(/^Vitórias: (\d+)$/, function (m) { return 'Wins: ' + m[1]; }))) return r;
+    if ((r = enOrAny(/^Derrotas: (\d+)$/, function (m) { return 'Losses: ' + m[1]; }))) return r;
+    if ((r = enOrAny(/^Sincronizando (\d+)…$/, function (m) { return (loc === 'en' ? 'Syncing ' : '') + m[1] + '…'; }))) return r;
+    if ((r = enOrAny(/^Apagar (.+)$/, function (m) { return 'Delete ' + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Página do widget (.+)$/, function (m) { return 'Widget page ' + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Widget (.+) · exemplo$/, function (m) { return 'Widget ' + (lookup(m[1]) || m[1]) + ' · example'; }))) return r;
+    if ((r = enOrAny(/^Mover (.+) para cima$/, function (m) { return 'Move ' + (lookup(m[1]) || m[1]) + ' up'; }))) return r;
+    if ((r = enOrAny(/^Mover (.+) para baixo$/, function (m) { return 'Move ' + (lookup(m[1]) || m[1]) + ' down'; }))) return r;
+    if ((r = enOrAny(/^Remover (.+)$/, function (m) { return 'Remove ' + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Tamanho (.+)$/, function (m) { return 'Size ' + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Versão (\d+) salva$/, function (m) { return 'Version ' + m[1] + ' saved'; }))) return r;
+    if ((r = enOrAny(/^Modelo de exemplo · (.+)$/, function (m) { return 'Example template · ' + m[1]; }))) return r;
+    if ((r = enOrAny(/^Modelo de (.+) · (.+)$/, function (m) { return (lookup(m[1]) || m[1]) + ' template · ' + m[2]; }))) return r;
+    if ((r = enOrAny(/^Permissão concedida para (.+)$/, function (m) { return (lookup('Permissão concedida para ') || 'Permission granted for ') + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Permissão recusada · o widget fica sem os dados de (.+)$/, function (m) { return (lookup('Permissão recusada · o widget fica sem os dados de ') || 'Permission declined · the widget keeps no data from ') + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Permissão revogada · o widget para de acessar (.+)$/, function (m) { return (lookup('Permissão revogada · o widget para de acessar ') || 'Permission revoked · the widget stops accessing ') + (lookup(m[1]) || m[1]); }))) return r;
+    if ((r = enOrAny(/^Widget “(.+)” apagado · estado e versões removidos$/, function (m) { return 'Widget “' + m[1] + '” deleted · state and versions removed'; }))) return r;
     return raw;
   }
   function localizeDom(root) {
@@ -1293,7 +1865,8 @@
     { id: 'agua', name: 'Contador de água', icon: 'counter', desc: 'Copos de água com barras e meta ajustável por conversa.' },
     { id: 'pedidos', name: 'Pedidos da planilha', icon: 'table', desc: 'Pedidos, vendas, mini-gráfico da semana e perguntas no widget.' },
     { id: 'mercado', name: 'Mercado por corredor', icon: 'checkbox', desc: 'Lista separada por corredor, com checks e digitação por folha.' },
-    { id: 'contagem', name: 'Contagem regressiva', icon: 'clock', desc: 'Dias até uma data com marcos de exemplo. Funciona offline.' }
+    { id: 'contagem', name: 'Contagem regressiva', icon: 'clock', desc: 'Dias até uma data com marcos de exemplo. Funciona offline.' },
+    { id: 'habitos', name: 'Hábitos', icon: 'checkbox', desc: 'Checks por dia, estado local e funciona offline.' }
   ];
 
   // ---------- construtores dos widgets expressivos ----------
@@ -1421,7 +1994,26 @@
       history: [{ rev: 1, at: '13/12, 11:30', note: 'Modelo de contagem regressiva' }]
     };
   }
-  var BUILDERS = { placar: seedPlacar, reuniao: seedReuniao, agua: seedAgua, pedidos: seedPedidos, mercado: seedMercado, contagem: seedContagem };
+  function seedHabitos() {
+    return {
+      id: 'habitos', name: 'Hábitos', tpl: 'habitos', icon: 'checkbox', kind: 'local', rev: 1, schedule: null, status: 'ok', connector: null,
+      skin: 'paper', accent: 'green',
+      habits: [
+        { t: 'Beber 8 copos de água', done: false },
+        { t: 'Alongar 5 min', done: false },
+        { t: 'Caminhar 20 min', done: false },
+        { t: 'Dormir 8 h', done: false }
+      ],
+      stateFields: [{ key: 'habits', kind: 'list' }], state: { habits: [{ t: 'Beber 8 copos de água', done: false }, { t: 'Alongar 5 min', done: false }, { t: 'Caminhar 20 min', done: false }, { t: 'Dormir 8 h', done: false }] }, data: null,
+      blocks: [
+        { id: 'h1', type: 'text', style: 'title', text: 'Hábitos de hoje' },
+        { id: 'h2', type: 'list', label: 'Hábitos', items: [{ t: 'Beber 8 copos de água', s: '', tone: '' }, { t: 'Alongar 5 min', s: '', tone: '' }, { t: 'Caminhar 20 min', s: '', tone: '' }, { t: 'Dormir 8 h', s: '', tone: '' }] },
+        { id: 'h3', type: 'button', label: 'Limpar checks de hoje', action: 'reset' }
+      ],
+      history: [{ rev: 1, at: 'hoje, 11:00', note: 'Modelo de hábitos' }]
+    };
+  }
+  var BUILDERS = { placar: seedPlacar, reuniao: seedReuniao, agua: seedAgua, pedidos: seedPedidos, mercado: seedMercado, contagem: seedContagem, habitos: seedHabitos };
 
   // ---------- estado da aplicação ----------
   var store = {
@@ -1741,6 +2333,7 @@
     else if (w.tpl === 'placar') body = wzPlacar(w, size, inter);
     else if (w.tpl === 'reuniao') body = wzReuniao(w, size, inter);
     else if (w.tpl === 'agua') body = wzAgua(w, size, inter);
+    else if (w.tpl === 'habitos') body = wzHabitos(w, size, inter);
     else if (w.tpl === 'pedidos') body = wzPedidos(w, size, inter);
     else if (w.tpl === 'mercado') body = wzMercado(w, size, inter);
     else if (w.tpl === 'contagem') body = wzContagem(w, size, inter);
@@ -1928,6 +2521,32 @@
       }).join('');
       out += '<div class="wz-habits"><span class="wz-lbl">Hábitos de hoje</span>' + hab + '</div>';
     }
+    return out;
+  }
+
+  // ----- 3b. Hábitos (checks por dia, estado local) -----
+  function wzHabitos(w, size, inter) {
+    var list = Array.isArray(w.habits) ? w.habits : [];
+    var done = list.filter(function (h) { return h && h.done; }).length;
+    var max = size === 'p' ? 1 : size === 'm' ? 3 : list.length;
+    var checks = list.slice(0, max).map(function (h, i) {
+      var box = '<span class="wz-check__box">' + (h.done ? icon('check') : '') + '</span><span>' + esc(h.t) + '</span>';
+      if (inter) return '<button type="button" class="wz-check' + (h.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + !!h.done + '" data-w-act="a-check" data-w-id="' + esc(w.id) + '" data-k="' + i + '">' + box + '</button>';
+      return '<span class="wz-check' + (h.done ? ' is-on' : '') + '">' + box + '</span>';
+    }).join('');
+    if (size === 'p') {
+      return '<div class="wz-head"><span class="wz-name">Hábitos</span></div>' +
+        '<div class="wz-agua-top"><b class="wz-cups">' + done + '<span> / ' + list.length + '</span></b>' + (done === list.length && list.length ? '<span class="wz-chip wz-chip--good">Feito</span>' : '') + '</div>' +
+        '<div class="wz-habits wz-habits--p">' + checks + '</div>';
+    }
+    var pct = list.length ? Math.round(100 * done / list.length) : 0;
+    var out = wzHead(w) +
+      '<div class="wz-agua-top"><b class="wz-cups">' + done + '<span> / ' + list.length + '</span></b>' +
+      '<span class="wz-cups__lbl">hábitos feitos hoje</span>' +
+      (done === list.length && list.length ? '<span class="wz-chip wz-chip--good">Tudo feito</span>' : '') + '</div>' +
+      '<div class="wz-progress" role="progressbar" aria-label="Hábitos feitos hoje" aria-valuemin="0" aria-valuemax="' + list.length + '" aria-valuenow="' + done + '"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="wz-habits"><span class="wz-lbl">Hábitos de hoje</span>' + checks + '</div>';
+    if (size === 'xl') out += '<p class="wz-foot">' + icon('check') + '<span>Check por dia · estado local · funciona offline</span></p>';
     return out;
   }
 
@@ -2252,6 +2871,7 @@
     if (/(zerar|zere|limpar|limpe)/.test(t)) {
       if (w.tpl === 'placar') { pushUndo(w); w.wins = 0; w.losses = 0; w.p_hist = []; }
       else if (w.tpl === 'agua') w.value = 0;
+      else if (w.tpl === 'habitos') (w.habits || []).forEach(function (h) { h.done = false; });
       else if (w.tpl === 'mercado') (w.items || []).forEach(function (it) { it.done = false; });
       else if (w.tpl === 'contagem') (w.marcos || []).forEach(function (m) { m.done = false; });
       addHistory(w, 'Zerado pelo chat'); res.changed = true;
@@ -2301,7 +2921,7 @@
       el.classList.toggle('is-checking', state === 'checking');
       el.classList.toggle('is-ok', state === 'ok');
       var ico = el.querySelector('.pstatus__ico'); if (ico) ico.innerHTML = state === 'checking' ? icon('spin', 'spin') : icon('check');
-      var txt = el.querySelector('.pstatus__txt'); if (txt) txt.textContent = text;
+      var txt = el.querySelector('.pstatus__txt'); if (txt) txt.textContent = currentLocale() === 'pt-BR' ? text : localized(text);
     });
   }
   function schedulePageStatus(w) {
@@ -2449,6 +3069,7 @@
     var plat = m.platform || 'web';
     var out = '<div class="result">' +
       '<div class="chat-widget">' + wSlot(w, 'm', { interactive: true }) + '</div>' +
+      widgetStatusBannerHTML(w) +
       '<button type="button" class="artifact" data-act="open-artifact" data-id="' + esc(w.id) + '">' +
         '<span class="artifact__ico">' + icon(w.icon || 'widgets') + '</span>' +
         '<span class="artifact__txt"><b>' + esc(w.name) + '</b><span>Widget · Só você</span></span>' +
@@ -2472,9 +3093,11 @@
   function permInlineHTML(m) {
     var c = CONNECTORS[m.connector]; if (!c) return '';
     var iw = m && m.widgetId ? widgetById(m.widgetId) : null;
-    var st = iw ? currentPerm(iw) : (store.perm[c.id] || 'pending');
+    var st = iw ? currentPerm(iw) : (m && m.widgetId ? 'pending' : (store.perm[c.id] || 'pending'));
+    var wattr = iw ? ' data-w-id="' + esc(iw.id) + '"' : '';
+    var iattr = iw ? ' data-id="' + esc(iw.id) + '"' : '';
     if (st === 'granted') {
-      return '<div class="permcard permcard--ok" role="status"><span class="permcard__ico">' + icon('check') + '</span><div class="permcard__txt"><b>Acesso permitido</b><span>' + esc(c.app) + ' · ' + esc(c.scope.toLowerCase()) + (c.id === 'pedidos' ? ' · em segundo plano' : '') + ' · exemplo</span></div><button type="button" class="link-btn" data-act="open-perms" data-w="' + c.id + '" data-id="' + c.id + '" data-bg="0">Ver permissão</button></div>';
+      return '<div class="permcard permcard--ok" role="status"><span class="permcard__ico">' + icon('check') + '</span><div class="permcard__txt"><b>Acesso permitido</b><span>' + esc(c.app) + ' · ' + esc(c.scope.toLowerCase()) + (c.id === 'pedidos' ? ' · em segundo plano' : '') + ' · exemplo</span></div><button type="button" class="link-btn" data-act="open-perms" data-w="' + c.id + '"' + iattr + ' data-bg="0">Ver permissão</button></div>';
     }
     var refused = st === 'refused' || st === 'revoked';
     var title = m.mode === 'bg' ? 'Permissão em segundo plano' : 'Permitir acesso?';
@@ -2484,14 +3107,14 @@
     else if (m.mode === 'bg') body = '<span class="chip chip--wrap">' + icon('table') + 'Planilha de pedidos · só leitura</span><span class="chip chip--ghost">' + icon('clock') + '2º plano · 1 h</span>';
     else body = '<span class="chip chip--wrap">' + icon('link') + esc(c.app) + '</span><span class="chip chip--ghost">' + icon('eye') + esc(c.scope) + '</span>';
     var actions;
-    if (refused) actions = '<button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + c.id + '" data-mode="' + (m.mode === 'bg' ? 'bg' : 'inline') + '">' + icon('shield') + 'Permitir de novo</button>';
-    else if (m.mode === 'bg') actions = '<button type="button" class="dw-btn dw-btn--outline" data-act="perm-deny" data-c="' + c.id + '">Recusar</button><button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + c.id + '" data-mode="bg">' + icon('shield') + 'Permitir</button>';
-    else actions = '<button type="button" class="dw-btn dw-btn--outline" data-act="perm-deny" data-c="' + c.id + '">Negar</button><button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + c.id + '" data-mode="inline">' + icon('shield') + 'Permitir</button>';
+    if (refused) actions = '<button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + c.id + '"' + wattr + ' data-mode="' + (m.mode === 'bg' ? 'bg' : 'inline') + '">' + icon('shield') + 'Permitir de novo</button>';
+    else if (m.mode === 'bg') actions = '<button type="button" class="dw-btn dw-btn--outline" data-act="perm-deny" data-c="' + c.id + '"' + wattr + '>Recusar</button><button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + c.id + '"' + wattr + ' data-mode="bg">' + icon('shield') + 'Permitir</button>';
+    else actions = '<button type="button" class="dw-btn dw-btn--outline" data-act="perm-deny" data-c="' + c.id + '"' + wattr + '>Negar</button><button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + c.id + '"' + wattr + ' data-mode="inline">' + icon('shield') + 'Permitir</button>';
     return '<div class="permcard' + (refused ? ' permcard--warn' : '') + '" role="group" aria-label="' + esc(title) + '">' +
       '<div class="permcard__head"><span class="permcard__ico">' + icon(refused ? 'lock' : 'shield') + '</span><h3 class="permcard__title">' + esc(title) + '</h3></div>' +
       '<div class="permcard__body permcard__chips">' + body + '</div>' +
       '<div class="permcard__actions">' + actions + '</div>' +
-      '<div class="permcard__foot"><button type="button" class="link-btn" data-act="open-perms" data-w="' + c.id + '" data-bg="0">' + icon('info') + 'Ver detalhes</button><span class="micro">' + icon('shield') + (m.mode === 'bg' && !refused ? 'Próxima tela' : 'Revogável') + '</span></div>' +
+      '<div class="permcard__foot"><button type="button" class="link-btn" data-act="open-perms" data-w="' + c.id + '"' + iattr + ' data-bg="0">' + icon('info') + 'Ver detalhes</button><span class="micro">' + icon('shield') + (m.mode === 'bg' && !refused ? 'Próxima tela' : 'Revogável') + '</span></div>' +
     '</div>';
   }
 
@@ -2547,7 +3170,7 @@
         (!full ? '<button type="button" class="iconbtn" data-act="close-panel" aria-label="Fechar painel do widget">' + icon('x') + '</button>' : '') +
       '</div>' + menu +
     '</header>';
-    var status = '<p class="pstatus is-ok" data-pstatus data-pid="' + esc(w.id) + '"><span class="pstatus__ico">' + icon('check') + '</span><span class="pstatus__txt">Versão ' + w.rev + ' · atualizada agora</span></p>' + '<div style="margin:0 0 10px">' + syncBadgeHTML(w) + '</div>';
+    var status = '<p class="pstatus is-ok" data-pstatus data-pid="' + esc(w.id) + '"><span class="pstatus__ico">' + icon('check') + '</span><span class="pstatus__txt">Versão ' + w.rev + ' · atualizada agora</span></p>' + '<div style="margin:0 0 10px">' + syncBadgeHTML(w) + '</div>' + widgetStatusBannerHTML(w);
     var sizes = [['p', 'Pequeno'], ['m', 'Médio'], ['g', 'Grande'], ['xl', 'Extra grande (iOS 27+)']].map(function (s) {
       return '<section class="wsize" aria-label="Tamanho ' + s[1] + '"><h3 class="wsize__label">' + s[1] + '</h3><div class="wsize__wrap">' + wSlot(w, s[0], { interactive: true }) + '</div></section>';
     }).join('');
@@ -3065,6 +3688,7 @@
     if (w.tpl === 'agua') return 'Copos de água com barras e meta ajustável por conversa. Estado local.';
     if (w.tpl === 'pedidos') return 'Pedidos, vendas, mini-gráfico da semana e perguntas dentro do widget.';
     if (w.tpl === 'mercado') return 'Lista separada por corredor, com checks e digitação por folha.';
+    if (w.tpl === 'habitos') return 'Checks por dia, estado local e funciona offline.';
     return 'Dias até uma data com marcos. Estado local, funciona offline.';
   }
   function wcardHTML(w) {
@@ -3078,11 +3702,13 @@
     else if (live && perm === 'refused') permChip = '<span class="chip">' + icon('lock') + 'Sem permissão</span>';
     else if (live && perm === 'revoked') permChip = '<span class="chip">' + icon('lock') + 'Permissão revogada</span>';
     else if (live) permChip = '<span class="chip chip--ok">' + icon('check') + 'Permissão concedida</span>';
+    var failInfo = failureInfo(w);
+    var failChip = failInfo ? '<span class="chip chip--warn">' + icon('alert') + esc(failInfo.title) + '</span>' : '';
     return '<article class="wcard wcard--r4" aria-labelledby="wn-' + esc(w.id) + '">' +
       '<div class="wcard__preview"><div class="wcard__stage">' + wSlot(w, 'p', { interactive: true }) + '</div></div>' +
       '<div class="wcard__body">' +
         '<div class="wcard__top"><h3 class="h3" id="wn-' + esc(w.id) + '">' + esc(w.name) + '</h3><span class="chip chip--ghost">' + icon('info') + 'Exemplo</span></div>' +
-        '<div class="wcard__chips">' + kindChip + permChip + '<span class="chip">' + icon('layers') + 'v' + w.rev + ' · ' + (w.history || []).length + '/20</span>' + (live && w.connector && w.connector.id !== 'reuniao' ? '<span class="chip chip--ghost">' + icon('sparkle') + '30/dia</span>' : '') + '</div>' +
+        '<div class="wcard__chips">' + kindChip + permChip + failChip + '<span class="chip">' + icon('layers') + 'v' + w.rev + ' · ' + (w.history || []).length + '/20</span>' + (live && w.connector && w.connector.id !== 'reuniao' ? '<span class="chip chip--ghost">' + icon('sparkle') + '30/dia</span>' : '') + '</div>' +
         '<div class="wcard__actions">' +
           '<a class="dw-btn dw-btn--outline" href="#/widget/' + esc(w.id) + '">' + icon('eye') + 'Abrir página</a>' +
           (convForWidget(w.id) ? '<button type="button" class="dw-btn dw-btn--ghost" data-act="open-conv" data-id="' + esc(convForWidget(w.id).id) + '">' + icon('chat') + 'Conversa</button>' : '') +
@@ -3135,19 +3761,21 @@
   function permitOverlayHTML(q) {
     var cid = store.permitW || 'reuniao';
     var c = CONNECTORS[cid] || CONNECTORS.reuniao;
-    var st = store.perm[cid] || 'pending';
+    var pw = activePermitWidget();
+    var st = pw ? currentPerm(pw) : (store.permitWidgetId ? 'pending' : (store.perm[cid] || 'pending'));
+    var wname = pw ? pw.name : c.widget;
     var other = cid === 'reuniao' ? 'pedidos' : 'reuniao';
     var bg = q.bg === '1' && cid === 'pedidos';
     var sheet;
     if (st === 'granted') {
       sheet = '<div class="sheet__head"><span class="sheet__icon sheet__icon--ok">' + icon('check') + '</span><div><span class="eyebrow">Permissão registrada</span><h2 class="sheet__title" id="sheet-title">Permissão concedida</h2></div></div>' +
-        '<div class="sheet__chips"><span class="chip">' + icon('widgets') + esc(c.widget) + '</span><span class="chip chip--ghost">' + icon('link') + esc(c.app) + '</span><span class="chip chip--ghost">' + icon('eye') + esc(c.scope) + '</span><span class="chip chip--ok">' + icon('check') + 'v1</span></div>' +
+        '<div class="sheet__chips"><span class="chip">' + icon('widgets') + esc(wname) + '</span><span class="chip chip--ghost">' + icon('link') + esc(c.app) + '</span><span class="chip chip--ghost">' + icon('eye') + esc(c.scope) + '</span><span class="chip chip--ok">' + icon('check') + 'v1</span></div>' +
         '<div class="perm-list"><div class="perm-row"><span class="perm-row__ico">' + icon('shield') + '</span><div class="perm-row__txt"><b>' + esc(c.app) + ' · ' + esc(c.scope) + '</b><span>Hosts: ' + esc(c.hosts.join(' · ')) + '</span></div></div></div>' +
         '<div class="sheet__actions"><a class="dw-btn dw-btn--primary" href="#/chat?c=' + c.id + '">' + icon('widgets') + 'Abrir no chat</a><button type="button" class="dw-btn dw-btn--outline" data-act="permit-revoke">Revogar permissão</button><button type="button" class="dw-btn dw-btn--ghost" data-act="permit-close">Voltar ao chat</button></div>' +
         '<p class="sheet__note">' + icon('info') + '<span>Outro escopo: <a class="link-inline" href="#/permitir?w=' + other + '">' + esc(CONNECTORS[other].scope) + ' em ' + esc(CONNECTORS[other].widget) + '</a></span></p>';
     } else if (st === 'refused' || st === 'revoked') {
       sheet = '<div class="sheet__head"><span class="sheet__icon sheet__icon--warn">' + icon('lock') + '</span><div><span class="eyebrow">' + (st === 'revoked' ? 'Permissão revogada' : 'Permissão necessária') + '</span><h2 class="sheet__title" id="sheet-title">' + (st === 'revoked' ? 'A permissão foi revogada' : 'Permissão não concedida') + '</h2></div></div>' +
-        '<div class="sheet__chips"><span class="chip chip--wrap">' + icon('lock') + (st === 'revoked' ? 'Acesso interrompido' : 'Sem acesso') + '</span><span class="chip chip--ghost">' + icon('widgets') + esc(c.widget) + '</span><span class="chip chip--ghost">' + icon('link') + esc(c.app) + '</span></div>' +
+        '<div class="sheet__chips"><span class="chip chip--wrap">' + icon('lock') + (st === 'revoked' ? 'Acesso interrompido' : 'Sem acesso') + '</span><span class="chip chip--ghost">' + icon('widgets') + esc(wname) + '</span><span class="chip chip--ghost">' + icon('link') + esc(c.app) + '</span></div>' +
         '<div class="sheet__actions"><button type="button" class="dw-btn dw-btn--primary" data-act="permit-allow">' + icon('shield') + esc(c.cta) + '</button><button type="button" class="dw-btn dw-btn--outline" data-act="permit-close">Voltar ao chat</button></div>' +
         '<p class="sheet__note">' + icon('info') + '<span>Outro escopo: <a class="link-inline" href="#/permitir?w=' + other + '">' + esc(CONNECTORS[other].scope) + ' em ' + esc(CONNECTORS[other].widget) + '</a></span></p>';
     } else if (bg) {
@@ -3164,7 +3792,7 @@
     } else {
       sheet = '<div class="sheet__grab" aria-hidden="true"></div>' +
         '<div class="sheet__head"><span class="sheet__icon">' + logoMark(24) + '</span><div><span class="eyebrow">Permissão do widget</span><h2 class="sheet__title" id="sheet-title">' + esc(c.allowTitle) + '</h2></div></div>' +
-        '<div class="sheet__chips"><span class="chip">' + icon('widgets') + esc(c.widget) + '</span><span class="chip chip--ghost">' + icon('link') + esc(c.app) + '</span><span class="chip chip--ghost">' + icon(c.scope === 'Ler' ? 'eye' : 'save') + esc(c.scope) + '</span></div>' +
+        '<div class="sheet__chips"><span class="chip">' + icon('widgets') + esc(wname) + '</span><span class="chip chip--ghost">' + icon('link') + esc(c.app) + '</span><span class="chip chip--ghost">' + icon(c.scope === 'Ler' ? 'eye' : 'save') + esc(c.scope) + '</span></div>' +
         '<div class="perm-list">' +
           '<div class="perm-row"><span class="perm-row__ico">' + icon('link') + '</span><div class="perm-row__txt"><b>' + esc(c.app) + ' <span class="chip chip--ghost">exemplo</span></b><span>' + esc(c.what) + '</span></div><span class="chip">' + icon(c.scope === 'Ler' ? 'eye' : 'save') + esc(c.scope) + '</span></div>' +
           '<div class="perm-row"><span class="perm-row__ico">' + icon('globe') + '</span><div class="perm-row__txt"><b>Sites aprovados (hosts)</b><span>' + esc(c.hosts.join(' · ')) + '</span></div></div>' +
@@ -4185,7 +4813,13 @@
     } else if (path === '/permitir') {
       if (r.q.w === 'reuniao' || r.q.w === 'pedidos') store.permitW = r.q.w;
       else if (!store.permitW) store.permitW = 'reuniao';
-      var bconv = store.chat.convs[store.permitW] || store.chat.convs.novo;
+      if (r.q.wid !== undefined) {
+        store.permitWidgetId = r.q.wid || '';
+      } else {
+        store.permitWidgetId = '';
+      }
+      var permitW = activePermitWidget();
+      var bconv = (permitW && convForWidget(permitW.id)) || store.chat.convs[store.permitW] || store.chat.convs.novo;
       store.chat.active = bconv.id;
       document.body.dataset.layout = 'chat';
       content = chatWorkspaceHTML(bconv, { withPanel: false });
@@ -4368,38 +5002,42 @@
     if (act === 'edit-visual') { store.menuOpen = false; go('#/editor/' + el.dataset.id); return; }
     if (act === 'open-perms') {
       store.menuOpen = false;
-      var pid = el.dataset.id || el.dataset.w || '';
+      var pid = el.dataset.wId || el.dataset.id || '';
       var pw = widgetById(pid);
+      if (!pw && !pid && el.dataset.w) pw = widgetForConnector(el.dataset.w);
+      if (!pw && el.dataset.id) pw = widgetById(el.dataset.id);
       if (!pw && el.dataset.w) pw = widgetForConnector(el.dataset.w);
       if (pw && !pw.connector) { showToast('Este widget é de estado local e não usa app conectado.'); return; }
       var pcid = pw && pw.connector ? pw.connector.id : (el.dataset.w || 'reuniao');
       store.permitReturn = location.hash;
       store.permitW = pcid;
       store.permitWidgetId = pw ? pw.id : '';
+      store.permitTrigger = store.lastActSel || selOf(el);
       var pbg = el.dataset.bg === '1' && pcid === 'pedidos';
-      go('#/permitir?w=' + pcid + (pbg ? '&bg=1' : ''));
+      go('#/permitir?w=' + pcid + (pbg ? '&bg=1' : '') + (pw ? '&wid=' + encodeURIComponent(pw.id) : ''));
       return;
     }
     if (act === 'perm-allow') {
       var acid = el.dataset.c || store.permitW || 'reuniao';
       var inSheet = location.hash.indexOf('#/permitir') === 0;
+      var explicitWid = el.dataset.wId || '';
       if (el.dataset.mode === 'bg' && !inSheet) {
-        store.permitReturn = location.hash; store.permitW = acid; store.permitWidgetId = '';
-        go('#/permitir?w=' + acid + '&bg=1'); return;
+        store.permitReturn = location.hash; store.permitW = acid; store.permitWidgetId = explicitWid;
+        go('#/permitir?w=' + acid + '&bg=1' + (explicitWid ? '&wid=' + encodeURIComponent(explicitWid) : '')); return;
       }
-      var aw = activePermitWidget() || widgetForConnector(acid);
+      var aw = inSheet ? activePermitWidget() : permitTargetFromEl(el, acid);
       if (!aw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(aw, 'grant', { close: inSheet }).then(function (view) {
         if (!view) return;
-        showToast('Permissão concedida para ' + (CONNECTORS[acid] ? CONNECTORS[acid].app : aw.connector.app));
+        showToast('Permissão concedida para ' + (aw.name || (CONNECTORS[acid] ? CONNECTORS[acid].app : aw.connector.app)));
         if (inSheet) closePermit(); else { cacheState(); render(); }
       });
       return;
     }
     if (act === 'perm-deny') {
       var dcid = el.dataset.c || store.permitW || 'reuniao';
-      var dw0 = widgetForConnector(dcid);
-      if (!dw0) return;
+      var dw0 = permitTargetFromEl(el, dcid);
+      if (!dw0) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(dw0, 'refuse').then(function (view) {
         if (!view) return;
         showToast('Permissão recusada · o widget fica sem os dados de ' + (CONNECTORS[dcid] ? CONNECTORS[dcid].app : 'app'));
@@ -4409,19 +5047,19 @@
     }
     if (act === 'permit-allow') {
       var sag = store.permitW || el.dataset.c || 'reuniao';
-      var sw = activePermitWidget() || widgetForConnector(sag);
-      if (!sw) return;
+      var sw = activePermitWidget();
+      if (!sw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(sw, 'grant').then(function (view) {
         if (!view) return;
-        showToast('Permissão concedida para ' + (CONNECTORS[sag] ? CONNECTORS[sag].app : sw.connector.app));
+        showToast('Permissão concedida para ' + (sw.name || (CONNECTORS[sag] ? CONNECTORS[sag].app : sw.connector.app)));
         closePermit();
       });
       return;
     }
     if (act === 'permit-refuse') {
       var rcid = store.permitW || 'reuniao';
-      var rw = activePermitWidget() || widgetForConnector(rcid);
-      if (!rw) return;
+      var rw = activePermitWidget();
+      if (!rw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(rw, 'refuse').then(function (view) {
         if (!view) return;
         showToast('Permissão recusada · o widget fica sem os dados de ' + (CONNECTORS[rcid] ? CONNECTORS[rcid].app : 'app'));
@@ -4431,8 +5069,8 @@
     }
     if (act === 'permit-revoke') {
       var vcid = store.permitW || 'reuniao';
-      var vw = activePermitWidget() || widgetForConnector(vcid);
-      if (!vw) return;
+      var vw = activePermitWidget();
+      if (!vw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(vw, 'revoke').then(function (view) {
         if (!view) return;
         showToast('Permissão revogada · o widget para de acessar ' + (CONNECTORS[vcid] ? CONNECTORS[vcid].app : 'app'));
@@ -4441,6 +5079,47 @@
       return;
     }
     if (act === 'permit-close') { closePermit(); return; }
+    if (act === 'resolve-widget') {
+      var rw = widgetById(el.dataset.id); if (!rw) return;
+      var rinfo = failureInfo(rw);
+      if (rinfo && rinfo.action === 'permission' && rw.connector) {
+        store.permitReturn = location.hash; store.permitW = rw.connector.id; store.permitWidgetId = rw.id;
+        store.permitTrigger = store.lastActSel || selOf(el);
+        go('#/permitir?w=' + rw.connector.id + '&wid=' + encodeURIComponent(rw.id));
+        return;
+      }
+      if (!navigator.onLine) { showToast('Resolver precisa de internet'); return; }
+      (async function () {
+        try {
+          var res = await api(hwBase() + '/' + rw.id + '/refresh', { method: 'POST', body: {} });
+          if (res && res.widget) applyViewToExisting(rw, res.widget);
+          cacheState(); render();
+          showToast(res && res.result && res.result.status === 'ok' ? 'Widget atualizado' : 'Atualização solicitada');
+          reconcileFromServer(true);
+        } catch (e) {
+          if (e && e.unauthorized) return;
+          showToast(e && e.network ? 'Resolver precisa de internet' : (e.message || 'Não foi possível resolver agora'));
+        }
+      })();
+      return;
+    }
+    if (act === 'routine-toggle') {
+      var tw = widgetById(el.dataset.id); if (!tw) return;
+      if (!navigator.onLine) { showToast('Mudar a rotina precisa de internet'); return; }
+      var raction = tw.routine && tw.routine.pausedReason ? 'resume' : 'pause';
+      (async function () {
+        try {
+          var res = await api(hwBase() + '/' + tw.id + '/routine', { method: 'POST', body: { action: raction } });
+          if (res && res.widget) applyViewToExisting(tw, res.widget);
+          cacheState(); render();
+          showToast(raction === 'pause' ? 'Rotina pausada' : 'Rotina retomada');
+        } catch (e) {
+          if (e && e.unauthorized) return;
+          showToast(e && e.network ? 'Mudar a rotina precisa de internet' : (e.message || 'Não foi possível alterar a rotina'));
+        }
+      })();
+      return;
+    }
     if (act === 'ask-delete') { store.menuOpen = false; openDeleteConfirm(el.dataset.id); return; }
     if (act === 'close-modal') { closeModal(); return; }
     if (act === 'confirm-action') {
