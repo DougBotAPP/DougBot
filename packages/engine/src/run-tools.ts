@@ -270,6 +270,8 @@ export type ArtifactLink = {
   height?: number;
   /** A connected app's view of a call (docs/adr/doug-0133-mcp-apps-inline-cards.md): a card, never a saved file. */
   app?: true;
+  /** An interactive DougBot App (`la_…`): chat renders an inline AppPreviewCard instead of a generic file tile. */
+  localAppId?: string;
   /** A generated picture or video (ADR doug-0011): how it was made, so its frame shows from the first paint. */
   generation?: GenerationLook;
 };

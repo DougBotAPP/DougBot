@@ -326,3 +326,80 @@ export function normalizeAppSlug(slug: string): string {
 export function isValidSlug(slug: string): boolean {
   return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug) && !slug.startsWith("xn--") && !RESERVED_SLUGS.has(slug);
 }
+
+export interface SlugCheckResult {
+  slug: string;
+  available: boolean;
+  reason: "invalid" | "taken" | null;
+}
+
+export interface ScanLocalAppInput {
+  rev?: number;
+  visibility?: AppVisibility;
+  manifest?: AppManifestV1;
+}
+
+export interface PublishLocalAppInput {
+  rev: number;
+  htmlSha256: string;
+  slug?: string;
+  visibility?: AppVisibility;
+  authPolicy?: AppAuthPolicy;
+  allowAnonInbox?: boolean;
+  searchable?: boolean;
+  manifest?: AppManifestV1;
+  acknowledgeWarnings?: boolean;
+}
+
+export interface RollbackLocalAppInput {
+  releaseN: number;
+  acknowledgeWarnings?: boolean;
+}
+
+export interface AppSessionSummary {
+  id: string;
+  appUserId: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface AppUsersResponse {
+  users: AppUserView[];
+  invites: AppInviteView[];
+  sessions: AppSessionSummary[];
+}
+
+export type AppPreviewDbOp = "list" | "get" | "create" | "update" | "delete" | "aggregate";
+
+export interface AppPreviewDbRequest {
+  collection: string;
+  env?: AppEnvironment;
+  id?: string;
+  data?: Record<string, unknown>;
+  ifVersion?: number;
+  filters?: AppDbFilter[];
+  sort?: { field: string; direction?: "asc" | "desc" };
+  cursor?: string | null;
+  limit?: number;
+  aggregate?: AppDbAggregateInput;
+}
+
+export interface CreateAppInviteInput {
+  email?: string;
+  domain?: string;
+}
+
+export type PutAppBindingInput =
+  | { id: string; enabled: boolean }
+  | {
+      triggerKind: "record_created" | "agent_trigger";
+      collection?: string;
+      actionName?: string;
+      routineId: string;
+    };
+
+export interface RecordAppErrorInput {
+  rev?: number;
+  message: string;
+  stack?: string | null;
+}

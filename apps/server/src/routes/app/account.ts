@@ -533,6 +533,13 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, docs/adr/doug-0133-mini-apps.md): the apps show Mini-apps and Save as app. Off by default.",
             }),
+            appsHosting: z.boolean().openapi({
+              description: "Hosted DougBot Apps publishing is turned on for this server (`APPS_HOSTING`).",
+            }),
+            appsDomain: z.string().nullable().openapi({
+              description:
+                "Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `mydoug.app`), or null when served under `/a/<slug>`.",
+            }),
             billingUrl: z.string().nullable().openapi({
               description:
                 "The billing service (BILLING_URL, ADR 0079): owners and admins open a workspace's plan and billing there through `POST …/billing-link`. Null: no billing.",
@@ -606,6 +613,8 @@ export function accountRoutes(deps: AppDeps) {
           wallet: (deps.adapters.zimMedia?.known?.() ?? true) ? (deps.adapters.zimMedia?.mode ?? null) : null,
           walletUnreached: deps.adapters.zimMedia?.known?.() === false,
           localApps: config.LOCAL_APPS,
+          appsHosting: (config as { APPS_HOSTING?: boolean }).APPS_HOSTING ?? true,
+          appsDomain: (config as { APPS_DOMAIN?: string }).APPS_DOMAIN ?? null,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,
           landingPage: landingPageOn(config),

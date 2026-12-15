@@ -102,7 +102,8 @@ export type InternalArea =
   | "vault"
   | "skills"
   | "media"
-  | "whatsapp";
+  | "whatsapp"
+  | "apps";
 
 /** How much an agent asks before acting (`agents.approvals_level`, ADR 0173). */
 export const APPROVALS_LEVELS = ["always", "risky", "never"] as const;
@@ -239,6 +240,10 @@ const ELSEWHERE = new Set([
   // Publishing a bot or skill to the Marketplace: only a direct person's request in chat (docs/adr/doug-0114).
   "publish_bot_to_marketplace",
   "publish_skill_to_marketplace",
+  // Interactive web apps: creating or editing app code requires an interactive person's run.
+  "create_app",
+  "write_app",
+  "edit_app",
 ]);
 
 /** Long work's tools (ADR 0121), on the run's own work: `self`. */
@@ -362,6 +367,8 @@ const READS = new Set([
   "t3_capabilities",
   "t3_read_thread",
   "t3_wait_thread",
+  "read_app",
+  "query_app_data",
 ]);
 
 /**
@@ -431,6 +438,8 @@ const LOOKS_ONLY = new Set([
   "t3_capabilities",
   "t3_read_thread",
   "t3_wait_thread",
+  "read_app",
+  "query_app_data",
 ]);
 
 /** Internal changes outside their scope's own area, by name. */
@@ -471,6 +480,8 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   whatsapp_link_me: "whatsapp",
   whatsapp_number_rules: "whatsapp",
   whatsapp_group_rules: "whatsapp",
+  // Interactive web app data writes: allowed for authorized routines updating live projections (`approvedWriteFields` + DLP).
+  write_app_data: "apps",
 };
 
 /** Built-in scopes of internal changes (`issues:write` → issues…). */
