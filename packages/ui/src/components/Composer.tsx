@@ -102,6 +102,11 @@ export interface ComposerSuggestion {
   note?: string;
   /** Consecutive items with the same group get a heading ("Neste canal", "No workspace"). */
   group?: string;
+  /**
+   * When true, picking this item removes the trigger token (`@…` or `[[…`) instead of inserting text, letting
+   * `onPick` attach a file or switch the composer's action target.
+   */
+  consume?: boolean;
 }
 
 export interface ComposerMentions {
@@ -924,8 +929,9 @@ export function Composer({
     }
     if (isLink && linkToken) {
       const end = linkToken.start + 2 + linkToken.query.length;
-      const inserted = `[[${item.insert}]] `;
-      const next = value.slice(0, linkToken.start) + inserted + value.slice(end).replace(/^\]\]\s?/, "");
+      const tail = value.slice(end).replace(/^\]\]\s?/, "");
+      const inserted = item.consume ? "" : `[[${item.insert}]] `;
+      const next = value.slice(0, linkToken.start) + inserted + tail;
       caretAfter.current = linkToken.start + inserted.length;
       setLinkToken(null);
       onChange(next);
@@ -942,8 +948,9 @@ export function Composer({
     }
     if (!token) return;
     const caret = token.start + 1 + token.query.length;
-    const inserted = `@${item.insert} `;
-    const next = value.slice(0, token.start) + inserted + value.slice(caret).replace(/^ /, "");
+    const tail = value.slice(caret).replace(/^ /, "");
+    const inserted = item.consume ? "" : `@${item.insert} `;
+    const next = value.slice(0, token.start) + inserted + tail;
     caretAfter.current = token.start + inserted.length;
     setToken(null);
     onChange(next);

@@ -13,6 +13,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, schema, sql } from "
 import { isAutoModel, modelProvider, ProviderError } from "@dougbot/providers";
 import { type Agent, getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
+import { canTalkTo, speakerFor } from "../audience";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { recordPlanUsage, toolOff } from "../brains/claude-code";
 import {
@@ -43,7 +44,14 @@ import {
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, skillBodyOf } from "../doug-team/protected";
-import { BudgetExceededError, ConflictError, NotFoundError, PersonLimitError, ValidationError } from "../errors";
+import {
+  BudgetExceededError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  PersonLimitError,
+  ValidationError,
+} from "../errors";
 import type { ModelGateway } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { houseThinker } from "../house-ai";
@@ -1916,11 +1924,24 @@ export async function suggestWhatsAppReply(
   orgId: string,
   accountId: string,
   chatId: string,
-  input: { kind: "reply" | "followup"; direction?: string; save?: boolean },
+  input: { kind: "reply" | "followup"; direction?: string; save?: boolean; agentId?: string },
 ): Promise<{ text: string; suggestion?: schema.WhatsAppChatSuggestion }> {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const chat = await copilotChat(deps, accountId, chatId);
-  const thinker = await copilotOf(deps, account);
+  let thinker: Agent;
+  if (input.agentId) {
+    const picked = await getAgent(deps.db, orgId, input.agentId);
+    if (!picked || picked.archivedAt) throw new NotFoundError("Agent not found");
+    if (!canTalkTo(picked, userId, await speakerFor(deps.db, orgId, userId))) {
+      throw new ForbiddenError("You can't talk to this agent");
+    }
+    thinker =
+      picked.id === account.agentId
+        ? await whatsappMind(deps.db, picked, account)
+        : await whatsappMind(deps.db, picked, { people: account.people, brain: null });
+  } else {
+    thinker = await copilotOf(deps, account);
+  }
   const now = deps.now?.() ?? new Date();
   if ((deps.gateway || account.provider === "meta") && account.status === "connected") {
     await hearWhatsAppAudio(deps, account, chat, [thinker.name]).catch(() => 0);

@@ -1,5 +1,5 @@
 import { bareJid, isGroupJid, jidPhone, type WhatsAppGroupInfo } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNotNull, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -509,6 +509,8 @@ export interface WhatsAppGroupParticipantView {
   jid: string;
   lid: string | null;
   phone: string | null;
+  /** The contact's or profile's name as known on this number (linked member, 1:1 chat, or latest group message). */
+  name: string;
   isAdmin: boolean;
   isSuperAdmin: boolean;
   /** The workspace member this address is linked to (`resolveGroupSenderMember`), or null. */
@@ -557,15 +559,65 @@ export async function readGroupInfo(
         ).map((u) => [u.id, u.name]),
       )
     : new Map<string, string>();
-  for (const p of info.participants.slice(0, 1024)) {
+  const slice = info.participants.slice(0, 1024);
+  const addresses = [
+    ...new Set(slice.flatMap((p) => [bareJid(p.jid), ...(p.lid ? [bareJid(p.lid)] : [])]).filter(Boolean)),
+  ];
+  const contactNameByJid = new Map<string, string>();
+  if (addresses.length > 0) {
+    // Prefer 1:1 contact names on this number, then latest non-empty pushName seen in messages.
+    const [chatNames, senderNames] = await Promise.all([
+      deps.db
+        .select({ jid: schema.whatsappChats.jid, lid: schema.whatsappChats.lid, name: schema.whatsappChats.name })
+        .from(schema.whatsappChats)
+        .where(
+          and(
+            eq(schema.whatsappChats.accountId, account.id),
+            eq(schema.whatsappChats.group, false),
+            ne(schema.whatsappChats.name, ""),
+            or(inArray(schema.whatsappChats.jid, addresses), inArray(schema.whatsappChats.lid, addresses)),
+          ),
+        ),
+      deps.db
+        .select({ senderJid: schema.whatsappMessages.senderJid, senderName: schema.whatsappMessages.senderName })
+        .from(schema.whatsappMessages)
+        .where(
+          and(
+            eq(schema.whatsappMessages.accountId, account.id),
+            ne(schema.whatsappMessages.senderName, ""),
+            inArray(schema.whatsappMessages.senderJid, addresses),
+          ),
+        )
+        .orderBy(desc(schema.whatsappMessages.at))
+        .limit(500),
+    ]);
+    for (const row of chatNames) {
+      if (row.jid && row.name) contactNameByJid.set(bareJid(row.jid), row.name);
+      if (row.lid && row.name) contactNameByJid.set(bareJid(row.lid), row.name);
+    }
+    for (const row of senderNames) {
+      const key = bareJid(row.senderJid);
+      if (key && row.senderName && !contactNameByJid.has(key)) contactNameByJid.set(key, row.senderName);
+    }
+  }
+  const ownAddresses = new Set([account.jid, account.lid].filter((j): j is string => !!j).map(bareJid));
+  for (const p of slice) {
     const member = memberIds.get(p.jid) ?? null;
+    const memberName = member ? (names.get(member) ?? "") : "";
+    const jidKey = bareJid(p.jid);
+    const lidKey = p.lid ? bareJid(p.lid) : "";
+    const ownName =
+      ownAddresses.has(jidKey) || (lidKey && ownAddresses.has(lidKey)) ? account.pushName || account.label : "";
+    const name =
+      memberName || contactNameByJid.get(jidKey) || (lidKey ? contactNameByJid.get(lidKey) : "") || ownName || "";
     participants.push({
       jid: p.jid,
       lid: p.lid,
       phone: jidPhone(p.jid),
+      name,
       isAdmin: p.isAdmin,
       isSuperAdmin: p.isSuperAdmin,
-      member: member ? { userId: member, name: names.get(member) ?? "" } : null,
+      member: member ? { userId: member, name: memberName } : null,
     });
   }
   return { supported: true, subject: info.subject || chat.name, description: info.description, participants };

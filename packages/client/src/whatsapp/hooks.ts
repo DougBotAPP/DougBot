@@ -270,6 +270,37 @@ export function useWhatsAppChatContact(orgId: string, accountId: string) {
   });
 }
 
+/** A group's subject, description and participants (contact/profile names, numbers, and linked workspace members). */
+export function useWhatsAppGroupInfo(orgId: string, chatId: string | null | undefined, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappGroupInfo(orgId, chatId ?? ""),
+    queryFn: () => whatsappMethod(api, "groupInfo")(orgId, chatId as string),
+    enabled: enabled && Boolean(orgId) && Boolean(chatId) && Boolean(api.whatsapp?.groupInfo),
+    staleTime: 2 * 60_000,
+  });
+}
+
+/** Recent file attachments across this WhatsApp number's conversations. */
+export function useWhatsAppAccountFiles(
+  orgId: string,
+  accountId: string | null | undefined,
+  options?: { q?: string; limit?: number; enabled?: boolean },
+) {
+  const api = useApi();
+  const q = options?.q?.trim() || "";
+  return useQuery({
+    queryKey: keys.whatsappAccountFiles(orgId, accountId ?? "", q),
+    queryFn: () =>
+      whatsappMethod(api, "accountFiles")(orgId, accountId ?? "", {
+        ...(q ? { q } : {}),
+        ...(options?.limit ? { limit: options.limit } : {}),
+      }),
+    enabled: (options?.enabled ?? true) && Boolean(orgId) && Boolean(accountId) && Boolean(api.whatsapp?.accountFiles),
+    staleTime: 30_000,
+  });
+}
+
 /** A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md); off for a one-to-one chat. */
 export function useWhatsAppGroupConfig(orgId: string, chatId: string | null, enabled = true) {
   const api = useApi();
@@ -514,6 +545,7 @@ export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
       kind: "reply" | "followup";
       direction?: string;
       save?: boolean;
+      agentId?: string;
     }) => whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
     meta: { silent: true },
     onSuccess: (res) => {
@@ -591,8 +623,48 @@ export function useSendWhatsAppDriveFile(orgId: string, accountId: string) {
   const api = useApi();
   const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
-    mutationFn: ({ chatId, ...input }: { chatId: string; artifactId: string; caption?: string }) =>
-      whatsappMethod(api, "sendDriveFile")(orgId, accountId, chatId, input),
+    mutationFn: ({
+      chatId,
+      ...input
+    }: {
+      chatId: string;
+      artifactId: string;
+      caption?: string;
+      replyToId?: string | null;
+      mentions?: string[];
+    }) => whatsappMethod(api, "sendDriveFile")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Re-sends an attachment from another WhatsApp message on this number into the conversation. */
+export function useSendWhatsAppMessageFile(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({
+      chatId,
+      ...input
+    }: {
+      chatId: string;
+      sourceMessageId: string;
+      caption?: string;
+      replyToId?: string | null;
+      mentions?: string[];
+    }) => whatsappMethod(api, "sendMessageFile")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Hands a WhatsApp conversation to a workspace colleague (sends nothing to WhatsApp). */
+export function useHandoffWhatsAppChat(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({ chatId, ...input }: { chatId: string; toUserId: string; note?: string }) =>
+      whatsappMethod(api, "handoff")(orgId, accountId, chatId, input),
     meta: { silent: true },
     onSuccess: () => void refresh(),
   });
