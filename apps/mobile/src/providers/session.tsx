@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createApi } from "@/lib/api";
 import { type authClient, readCookie } from "@/lib/auth";
 import { accountTwin, forgetAccount, markSignedIn, markSignedOut, rememberAccount, setServer } from "@/lib/server";
@@ -84,12 +84,24 @@ export function SessionProvider({
     };
   }, [auth, server, userId, userName, userEmail]);
 
+  const sessionStateRef = useRef<{ server: string; signedIn: boolean } | null>(null);
   useEffect(() => {
+    const prev = sessionStateRef.current;
+    // Do not wipe a synchronously restored snapshot while Better Auth is still reading the local session on launch.
+    if (!answered && !signedIn) return;
     if (signedIn) {
-      // Whatever was cached while signed out (e.g. `me` = null) is stale now.
-      void readCookie(server).then(() => queryClient.invalidateQueries());
-    } else queryClient.clear();
-  }, [signedIn, queryClient, server]);
+      sessionStateRef.current = { server, signedIn: true };
+      const transitionedFromSignedOut = prev?.server === server && !prev.signedIn;
+      void readCookie(server).then(() => {
+        // Only invalidate cached server queries when transitioning from signed-out (e.g. cached `me = null`),
+        // never on initial cold-start session hydration where the snapshot just restored fresh lists.
+        if (transitionedFromSignedOut) void queryClient.invalidateQueries();
+      });
+    } else {
+      sessionStateRef.current = { server, signedIn: false };
+      queryClient.clear();
+    }
+  }, [answered, signedIn, queryClient, server]);
 
   const value = useMemo<SessionState>(
     () => ({
