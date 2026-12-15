@@ -93,7 +93,11 @@ export function signInCard(config: AppShellConfig, post: Post, here: () => strin
     const form = el(
       "form",
       { class: "sh-form" },
-      el("p", { class: "sh-soft", role: "status" }, words.codeSent.replace("{email}", email)),
+      el(
+        "p",
+        { class: "sh-soft", role: "status" },
+        words.codeSent.replace("{email}", () => email),
+      ),
       el("label", { for: "sh-code" }, words.code),
       input,
       el("button", { class: "sh-btn sh-btn--main sh-btn--wide", type: "submit" }, words.enter),

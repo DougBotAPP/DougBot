@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { createMemoryRateLimiter } from "@dougbot/adapters";
 import { APP_LIBRARY_FILES, APP_LIBRARY_VERSIONS } from "@dougbot/client/lib/local-app-libs";
@@ -25,6 +28,7 @@ import {
   updateAppAccess,
   verifyAppEmailOtp,
 } from "@dougbot/engine";
+import { createApp } from "../src/app";
 import { type AppsSite, createAppsSite } from "../src/apps-site";
 import { threeFiles } from "../src/apps-site/libs";
 import { createLogger } from "../src/logger";
@@ -519,8 +523,17 @@ test("a code goes back only to the app's stored address, whatever the link says"
   expect(((await json.json()) as { redirect: string }).redirect).toStartWith(`https://${slug}.${DOMAIN}/_doug/`);
   expect((await browser(t)(`/api/app/local-apps/sso?${query}`)).status).toBe(401);
   expect((await owner(`/api/app/local-apps/sso?slug=${slug}`)).status).toBe(400);
-  // Only to a path of the app: a return address elsewhere is dropped.
-  for (const back of ["https://example.com/", "//example.com", "/\\example.com", "/_doug/auth/start"]) {
+  // Only to a path of the app: a return address elsewhere, or dot-segment traversal, is dropped.
+  for (const back of [
+    "https://example.com/",
+    "//example.com",
+    "/\\example.com",
+    "/_doug/auth/start",
+    "/../../login",
+    "/a/../_doug/auth/start",
+    "/%2e%2e/login",
+    "/%5fdoug/auth/start",
+  ]) {
     const v = visitor(slug);
     expect((await signInAs(owner, v, back)).headers.get("location")).toBe(`https://${slug}.${DOMAIN}/`);
   }
@@ -896,11 +909,156 @@ test("the operator takes one app down and puts it back, its sessions ended for g
 test("APPS_HOSTING=off serves no app anywhere, and an app's host still isn't the workspace's", async () => {
   const { slug } = await publish();
   t.config.APPS_HOSTING = false;
+  const webDir = mkdtempSync(join(tmpdir(), "dougbot-apps-off-"));
+  writeFileSync(join(webDir, "index.html"), "<!doctype html><title>SPA</title>");
   try {
     expect((await visitor(slug)("/")).status).toBe(404);
     expect((await visitor(slug)("/api/health")).status).toBe(404);
     expect((await t.app.request(`/_doug/tls-ask?domain=${slug}.${DOMAIN}`)).status).toBe(404);
+
+    // Booted with APPS_HOSTING=false and a built webDir: /_doug/tls-ask, /a/:slug and /apps/authorize must return 404,
+    // never fall through to the SPA with 200, while /_doug/lib/* stays available for workspace previews.
+    const appOff = createApp({
+      edition: "selfhost",
+      version: "test",
+      modules: [],
+      pingDatabase: async () => {},
+      webDir,
+      services: {
+        db: t.db,
+        auth: t.auth,
+        config: { ...t.config, APPS_HOSTING: false },
+        adapters: t.adapters,
+      },
+    });
+    expect((await appOff.request(`/_doug/tls-ask?domain=${slug}.${DOMAIN}`)).status).toBe(404);
+    expect((await appOff.request(`/a/${slug}`)).status).toBe(404);
+    expect((await appOff.request(`/a/${slug}/`)).status).toBe(404);
+    expect((await appOff.request(`/apps/authorize?slug=${slug}`)).status).toBe(404);
+    expect((await appOff.request(`/_doug/lib/${APP_LIBRARY_FILES.chartGlobal}`)).status).toBe(200);
   } finally {
+    rmSync(webDir, { recursive: true, force: true });
     t.config.APPS_HOSTING = true;
   }
+});
+
+test("open change feeds end on the next beat when access changes, and respect per-visitor caps", async () => {
+  const { slug, appId } = await publish({ visibility: "workspace" });
+  const fast = createAppsSite({ db: t.db, config: t.config, adapters: t.adapters, heartbeatMs: 25 });
+  const prev = site;
+  site = fast;
+  const waitEnd = async (reader: { read(): Promise<{ done: boolean }> }) => {
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const next = await reader.read();
+      if (next.done) return true;
+    }
+    return false;
+  };
+  try {
+    // 1. Access epoch bump closes an open member stream on the next heartbeat.
+    const v1 = visitor(slug);
+    await signInAs(owner, v1);
+    const s1 = await v1("/_doug/db/changes");
+    expect(s1.status).toBe(200);
+    const r1 = s1.body?.getReader();
+    if (!r1) throw new Error("no stream");
+    await r1.read();
+    await updateAppAccess(deps(), ownerId, orgId, appId, []);
+    expect(await waitEnd(r1)).toBe(true);
+
+    // 2. Removing org membership closes an open member stream on the next heartbeat.
+    const carol = await joinByInvitation(t, owner, orgId, "carol-sse@acme.test");
+    const v2 = visitor(slug);
+    await signInAs(carol, v2);
+    const s2 = await v2("/_doug/db/changes");
+    const r2 = s2.body?.getReader();
+    if (!r2) throw new Error("no stream");
+    await r2.read();
+    await removeMember(t.db, ownerId, orgId, await userId("carol-sse@acme.test"));
+    expect(await waitEnd(r2)).toBe(true);
+
+    // 3. Suspending the workspace closes an open stream on the next heartbeat.
+    const v3 = visitor(slug);
+    await signInAs(owner, v3);
+    const s3 = await v3("/_doug/db/changes");
+    const r3 = s3.body?.getReader();
+    if (!r3) throw new Error("no stream");
+    await r3.read();
+    const standing = { db: t.db, pubsub: t.adapters.pubsub };
+    await setOrgStanding(standing, orgId, { state: "suspended", reason: "abuse", notice: "silent" });
+    try {
+      expect(await waitEnd(r3)).toBe(true);
+    } finally {
+      await setOrgStanding(standing, orgId, { state: "active", reason: null, notice: "silent" });
+    }
+
+    // 4. Demoting an external admin closes their open stream so admin-only collections are not leaked.
+    const pub = await publish();
+    const v4 = visitor(pub.slug);
+    await signInByEmail(v4, "ext-admin@example.org");
+    await t.db
+      .update(schema.localAppUsers)
+      .set({ role: "admin" })
+      .where(and(eq(schema.localAppUsers.appId, pub.appId), eq(schema.localAppUsers.email, "ext-admin@example.org")));
+    const s4 = await v4("/_doug/db/changes");
+    const r4 = s4.body?.getReader();
+    if (!r4) throw new Error("no stream");
+    await r4.read();
+    await t.db
+      .update(schema.localAppUsers)
+      .set({ role: "user" })
+      .where(and(eq(schema.localAppUsers.appId, pub.appId), eq(schema.localAppUsers.email, "ext-admin@example.org")));
+    expect(await waitEnd(r4)).toBe(true);
+
+    // 5. Per-visitor cap (10 streams): the 11th is refused with 429, and closing one frees a slot.
+    const readers: { cancel(): Promise<unknown> }[] = [];
+    try {
+      for (let i = 0; i < 10; i++) {
+        const res = await v3("/_doug/db/changes");
+        expect(res.status).toBe(200);
+        const reader = res.body?.getReader();
+        if (!reader) throw new Error("no stream");
+        await reader.read();
+        readers.push(reader);
+      }
+      const eleventh = await v3("/_doug/db/changes");
+      expect(eleventh.status).toBe(429);
+      expect(await codeOf(eleventh)).toBe("app.too_many");
+      await readers.pop()?.cancel();
+      const replacement = await v3("/_doug/db/changes");
+      expect(replacement.status).toBe(200);
+      await replacement.body?.cancel();
+    } finally {
+      await Promise.all(readers.map((r) => r.cancel()));
+    }
+  } finally {
+    site = prev;
+  }
+});
+
+test("email OTP refuses closed/workspace apps directly and never marks revoked invites accepted", async () => {
+  const closed = await publish();
+  await setAppSitePaused(deps(), ownerId, orgId, closed.appId, true);
+  await expect(
+    requestAppEmailOtp({ db: t.db, rateLimiter: t.adapters.rateLimiter }, await hosted(closed.slug), {
+      email: "blocked@example.org",
+      ip: "203.0.113.9",
+      publicUrl: ORIGIN,
+    }),
+  ).rejects.toMatchObject({ code: "app.no_access" });
+
+  const open = await publish();
+  const inv = await createAppInvite(deps(), ownerId, orgId, open.appId, { email: "revoked-inv@example.org" });
+  await t.db
+    .update(schema.localAppInvites)
+    .set({ revokedAt: new Date() })
+    .where(eq(schema.localAppInvites.id, inv.invite.id));
+  const v = visitor(open.slug);
+  expect((await signInByEmail(v, "revoked-inv@example.org")).status).toBe(200);
+  const [row] = await t.db
+    .select({ acceptedAt: schema.localAppInvites.acceptedAt })
+    .from(schema.localAppInvites)
+    .where(eq(schema.localAppInvites.id, inv.invite.id));
+  expect(row?.acceptedAt).toBeNull();
 });

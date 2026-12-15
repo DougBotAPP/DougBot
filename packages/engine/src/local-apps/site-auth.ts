@@ -302,6 +302,7 @@ export async function requestAppEmailOtp(
   input: { email: string; ip: string; locale?: EmailLocale; publicUrl: string },
   now = new Date(),
 ): Promise<{ resendIn: number }> {
+  if (app.closed || !takesExternals(app)) throw new ForbiddenError("You can't open this app.", "app.no_access");
   const email = appEmail(input.email);
   const id = otpId(app, email);
   const orgDay = `app-otp:org:${app.orgId}`;
@@ -356,6 +357,7 @@ export async function verifyAppEmailOtp(
   input: { email: string; code: string; ip: string },
   now = new Date(),
 ): Promise<AppSessionGrant> {
+  if (app.closed || !takesExternals(app)) throw new ForbiddenError("You can't open this app.", "app.no_access");
   const email = appEmail(input.email);
   const id = otpId(app, email);
   if (!(await deps.rateLimiter.consume(`app-otp:try:${input.ip}`, VERIFY_PER_IP)).allowed) throw tooMany();
@@ -380,7 +382,16 @@ export async function verifyAppEmailOtp(
     await tx
       .update(I)
       .set({ acceptedAt: now })
-      .where(and(eq(I.orgId, app.orgId), eq(I.appId, app.appId), eq(I.email, email), isNull(I.acceptedAt)));
+      .where(
+        and(
+          eq(I.orgId, app.orgId),
+          eq(I.appId, app.appId),
+          eq(I.email, email),
+          isNull(I.acceptedAt),
+          isNull(I.revokedAt),
+          sql`(${I.expiresAt} is null or ${I.expiresAt} > ${now.toISOString()}::timestamptz)`,
+        ),
+      );
     return openSession(tx, app, await externalUser(tx, app, email), EXTERNAL_SESSION_MS, now);
   });
   if (grant === "wrong") throw new ValidationError("That code isn't right.", "app.code_wrong");

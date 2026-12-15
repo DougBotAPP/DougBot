@@ -142,7 +142,8 @@ describe("the host", () => {
   });
 
   test("a path is this app's own or none", async () => {
-    for (const path of ["/", "/a/b?x=1#y", `/${"a".repeat(511)}`]) expect(appRoute(path)).toBe(path);
+    for (const path of ["/", "/a/b?x=1#y", "/v1.2/report.pdf", `/${"a".repeat(511)}`])
+      expect(appRoute(path)).toBe(path);
     for (const path of [
       "",
       "a",
@@ -152,6 +153,15 @@ describe("the host", () => {
       "javascript:alert(1)",
       "/_doug/auth/start",
       "/_DOUG",
+      "/../../login",
+      "/a/../_doug/auth/start",
+      "/./a",
+      "/%2e%2e/login",
+      "/%2e%2e%2flogin",
+      "/%5fdoug/auth/start",
+      "/%2fexample.com",
+      "/%5cfoo",
+      "/%ZZ",
       "/a b",
       "/a\n",
       `/${"a".repeat(512)}`,
@@ -161,6 +171,7 @@ describe("the host", () => {
       expect(appRoute(path)).toBeNull();
     const h = raw();
     expect((await h.rpc("doug/route/push", { path: "//example.com" }))?.error?.code).toBe("invalid_request");
+    expect((await h.rpc("doug/route/push", { path: "/../../login" }))?.error?.code).toBe("invalid_request");
     await h.rpc("doug/route/push", { path: "/one" });
     await h.rpc("doug/route/push", { path: "/one" });
     await h.rpc("doug/route/set", { path: "/two" });

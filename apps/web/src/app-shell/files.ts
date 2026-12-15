@@ -13,11 +13,12 @@ export function downloadName(raw: unknown): string {
       const code = ch.codePointAt(0) ?? 0;
       const turns =
         (code >= 0x200b && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
-      return code > 0x1f && code !== 0x7f && !turns && !'/\\:*?"<>|'.includes(ch);
+      const c1 = code >= 0x80 && code <= 0x9f;
+      return code > 0x1f && code !== 0x7f && !c1 && !turns && !'/\\:*?"<>|'.includes(ch);
     })
     .slice(0, 120)
     .join("")
-    .replace(/^[.\s]+|\s+$/g, "");
+    .replace(/^[.\s]+|[.\s]+$/g, "");
   return name || "file";
 }
 

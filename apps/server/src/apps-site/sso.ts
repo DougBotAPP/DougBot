@@ -37,6 +37,7 @@ export function localAppsSsoRoutes(deps: AppDeps) {
   const api = createAppRouter(deps);
   api.use("/local-apps/sso", requireSession(deps.auth));
   api.get("/local-apps/sso", async (c) => {
+    if (!deps.config.APPS_HOSTING) return apiError(c, 404, "not_found", "Not found");
     const user = c.get("user");
     if (!(await allowed(deps, user.id))) return apiError(c, 429, "app.too_many", "Too many tries. Wait a little.");
     const redirect = await handOver(deps, c, user.id);
@@ -63,10 +64,14 @@ export function registerAppsSite(app: OpenAPIHono, deps: AppDeps, webDir: string
     return (await site.mayCertify(c.req.query("domain"))) ? c.text("ok") : c.text("Not found", 404);
   });
 
+  app.use("/apps/authorize", async (c, next) =>
+    config.APPS_HOSTING ? next() : c.text("Not found", 404, { "cache-control": "no-store" }),
+  );
   app.use("/apps/authorize", signInFirst(deps.auth, config.PUBLIC_URL) as never);
   app.get("/apps/authorize", async (c) => {
     const user = (c.var as unknown as { user: { id: string } }).user;
     for (const [name, value] of Object.entries(PRIVATE)) c.header(name, value);
+    c.header("x-frame-options", "DENY");
     const locale = pageLocale(c);
     const words = siteWords(locale);
     const page = (status: 400 | 403 | 429, said: { title: string; text: string }) =>

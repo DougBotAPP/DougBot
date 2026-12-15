@@ -652,8 +652,9 @@ export function createApp(options: AppOptions) {
   if (options.services)
     registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
   // Published apps as folders of this address, their libraries and their certificates' question
-  // (docs/adr/doug-0191-published-apps.md). Before the web app's own pages: an app's answers are all its own.
-  if (options.services?.config.APPS_HOSTING) registerAppsSite(app, options.services, options.webDir, log);
+  // (docs/adr/doug-0191-published-apps.md). Always mounted before the web app's own pages so `APPS_HOSTING=false`
+  // answers 404 instead of falling through to the SPA with 200 (notably on `/_doug/tls-ask`), and previews keep `/_doug/lib/*`.
+  if (options.services) registerAppsSite(app, options.services, options.webDir, log);
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them

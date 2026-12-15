@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Adapters } from "@dougbot/adapters";
+import { appRoute } from "@dougbot/client/lib/local-app-host";
 import { hostedAppPage } from "@dougbot/client/lib/local-app-page";
 import type { AppShellConfig, AppShellPerson } from "@dougbot/client/lib/local-app-shell";
 import type { Config } from "@dougbot/config";
@@ -59,6 +60,8 @@ export interface AppsSiteDeps {
   adapters: Pick<Adapters, "rateLimiter" | "pubsub" | "email">;
   webDir?: string;
   log?: Logger;
+  /** Interval between SSE access re-checks and keep-alive beats (default 25 s). */
+  heartbeatMs?: number;
 }
 
 /** The app a request is for and where it lives, found before any route: `Bindings`, so no route runs without them. */
@@ -119,11 +122,10 @@ const CALLS = {
 const s256 = (value: string) => createHash("sha256").update(value).digest("base64url");
 const tooMany = () => new TooManyError("Too many requests. Wait a little and try again.", "app.too_many");
 
-/** Where a sign-in returns to: a path of this app, never another site's or one of ours. */
+/** Where a sign-in returns to: a path of this app, never another site's, traversal, or one of ours. */
 function returnPath(raw: string | undefined): string {
-  if (!raw || raw.length > 512 || !/^\/[\x21-\x7e]*$/.test(raw) || raw.startsWith("//") || raw.includes("\\"))
-    return "/";
-  return /^\/_doug(?:\/|$)/i.test(raw) ? "/" : raw;
+  if (!raw || !/^\/[\x21-\x7e]*$/.test(raw)) return "/";
+  return appRoute(raw) ?? "/";
 }
 
 async function read<T>(c: Ctx, schema: z.ZodType<T>): Promise<T> {
@@ -153,6 +155,7 @@ export interface AppsSite {
 
 export function createAppsSite(deps: AppsSiteDeps): AppsSite {
   const { db, config, adapters, webDir, log } = deps;
+  const heartbeatMs = deps.heartbeatMs ?? HEARTBEAT_MS;
   const { rateLimiter, pubsub } = adapters;
   const sendsCodes = adapters.email.delivers;
   const records = { db, pubsub };
@@ -382,7 +385,7 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
       start(controller) {
         let over = false;
         let unsubscribe: (() => unknown) | null = null;
-        const timer = setInterval(() => void beat(), HEARTBEAT_MS);
+        const timer = setInterval(() => void beat(), heartbeatMs);
         timer.unref?.();
         stop = () => {
           if (over) return;
@@ -411,11 +414,20 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
         // The same questions the first request answered, for as long as the line stays open.
         const beat = async () => {
           try {
+            if (!config.APPS_HOSTING) return stop();
             const now = await loadHostedApp(db, app.slug);
             const same = now && !now.closed && now.appId === app.appId && now.accessEpoch === app.accessEpoch;
             if (!same || now.release.n !== app.release.n) return stop();
             const still = await resolveAppSession({ db }, now, cookie);
-            if (principal ? still?.appUserId !== principal.appUserId : !opensToGuests(now)) return stop();
+            if (
+              principal
+                ? !still ||
+                  still.appUserId !== principal.appUserId ||
+                  still.role !== principal.role ||
+                  still.team !== principal.team
+                : !opensToGuests(now)
+            )
+              return stop();
             say(": ok\n\n");
           } catch {
             stop();
@@ -425,7 +437,8 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
         void Promise.resolve(
           pubsub.subscribe(appRecordsTopic(app.orgId, app.appId, "live"), (message) => {
             const { collection, env, rev } = message as { collection?: unknown; env?: unknown; rev?: unknown };
-            if (typeof collection !== "string" || env !== "live" || !heard.get(collection)) return;
+            if (typeof collection !== "string" || env !== "live" || typeof rev !== "number" || !heard.get(collection))
+              return;
             say(`data: ${JSON.stringify({ collection, env, rev })}\n\n`);
           }),
         ).then(
@@ -436,6 +449,7 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
           () => stop(),
         );
         c.req.raw.signal.addEventListener("abort", () => stop(), { once: true });
+        if (c.req.raw.signal.aborted) stop();
       },
       cancel: () => stop(),
     });
@@ -592,7 +606,7 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
       }
       const headers = new Headers(req.headers);
       // Only this app's own cookies come in: never the workspace's session, nor another app's.
-      const own = Object.values(at.cookies).flatMap((name) => {
+      const own = [at.cookies.session, at.cookies.state].flatMap((name) => {
         const value = readCookie(req.headers.get("cookie"), name);
         return value === null ? [] : [`${name}=${value}`];
       });

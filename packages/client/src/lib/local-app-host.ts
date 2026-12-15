@@ -47,11 +47,21 @@ const NEEDS_PERSON = new Set([
   "doug/agent/propose",
 ]);
 
-/** An app's path as the host takes it: rooted, short, with nothing an address could read as another site. */
+/** An app's path as the host takes it: rooted, short, with no dot-segment traversal or path to another site. */
 export function appRoute(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 512 || !raw.startsWith("/")) return null;
-  if (raw.startsWith("//") || raw.includes("\\") || /^\/_doug(?:\/|$)/i.test(raw)) return null;
+  if (raw.startsWith("//") || raw.includes("\\")) return null;
   for (const ch of raw) if (ch.charCodeAt(0) <= 0x20 || ch.charCodeAt(0) === 0x7f) return null;
+  const pathOnly = raw.split(/[?#]/, 1)[0] ?? "";
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathOnly);
+  } catch {
+    return null;
+  }
+  if (decoded.startsWith("//") || decoded.includes("\\")) return null;
+  if (/(?:^|\/)\.\.?(?:\/|$)/.test(pathOnly) || /(?:^|\/)\.\.?(?:\/|$)/.test(decoded)) return null;
+  if (/^\/_doug(?:\/|$)/i.test(pathOnly) || /^\/_doug(?:\/|$)/i.test(decoded)) return null;
   return raw;
 }
 

@@ -550,7 +550,20 @@ describe("published apps' domain (doug-0191)", () => {
   });
 
   test("refuses what isn't a registered domain", () => {
-    for (const domain of ["localhost", "co.uk", "10.0.0.1", "https://example.net", "example.net:8443", "my doug.app"])
+    for (const domain of [
+      "localhost",
+      "co.uk",
+      "10.0.0.1",
+      "https://example.net",
+      "example.net:8443",
+      "my doug.app",
+      "*.",
+      ".",
+      "   ",
+      "-foo.net",
+      "foo-.net",
+      "a..example.net",
+    ])
       expect(() => at(domain)).toThrow("APPS_DOMAIN");
   });
 

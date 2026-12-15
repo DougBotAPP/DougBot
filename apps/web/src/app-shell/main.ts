@@ -52,7 +52,10 @@ function start(config: AppShellConfig, root: HTMLElement) {
   const invite = marks.get("invite");
   const signInFailed = marks.get("signin") === "failed";
   if (invite || signInFailed) history.replaceState(null, "", location.pathname + location.search);
-  const here = () => appRoute(location.pathname.slice(base.length) + location.search + location.hash) ?? "/";
+  const here = () => {
+    const rest = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname;
+    return appRoute((rest || "/") + location.search + location.hash) ?? "/";
+  };
   /** Signed in or out: the page is asked for again, so what it may show is decided anew. */
   const again = () => location.reload();
 
@@ -69,7 +72,8 @@ function start(config: AppShellConfig, root: HTMLElement) {
       ),
     );
   };
-  if (invite && !principal) return gate(words.inviteTitle, words.inviteText, inviteCard(config, post, invite, again));
+  if (invite && !principal && config.signIn.invite)
+    return gate(words.inviteTitle, words.inviteText, inviteCard(config, post, invite, again));
   if (!app) {
     const guests = config.signIn.email || config.signIn.invite;
     return gate(words.gateTitle, guests ? words.gateGuests : words.gateTeam, signInCard(config, post, here, again));
@@ -134,7 +138,13 @@ function start(config: AppShellConfig, root: HTMLElement) {
       const note = el("p", { class: "sh-soft", role: "status" }, words.askText);
       const open = el("button", { class: "sh-btn sh-btn--main", type: "button" }, words.askOpen);
       open.addEventListener("click", () => {
-        void navigator.clipboard.writeText(field.value).then(
+        const write = navigator.clipboard?.writeText(field.value);
+        if (!write) {
+          note.textContent = words.askCopyFailed;
+          field.select();
+          return;
+        }
+        void write.then(
           () => {
             done = { ok: true, result: { opened: true } };
             window.open(url, "_blank", "noopener");
@@ -177,7 +187,10 @@ function start(config: AppShellConfig, root: HTMLElement) {
       drop = () => end(refused("cancelled", words.cancel));
       const save = () => {
         const url = URL.createObjectURL(file.blob);
-        el("a", { href: url, download: file.filename }).click();
+        const link = el("a", { href: url, download: file.filename });
+        document.body.append(link);
+        link.click();
+        link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         end({ ok: true, result: { saved: true } });
       };
@@ -250,8 +263,8 @@ function start(config: AppShellConfig, root: HTMLElement) {
     });
     feed.addEventListener("message", (event) => {
       try {
-        const { collection, rev } = JSON.parse(event.data) as { collection: string; rev: number };
-        changed(collection, rev);
+        const { collection, rev } = JSON.parse(event.data) as { collection?: unknown; rev?: unknown };
+        if (typeof collection === "string" && typeof rev === "number") changed(collection, rev);
       } catch {
         // Not a line of ours.
       }
@@ -308,7 +321,11 @@ function start(config: AppShellConfig, root: HTMLElement) {
   window.addEventListener("popstate", () => host.setRoute(here()));
   darkMedia.addEventListener("change", () => host.setTheme(theme()));
   window.addEventListener("pagehide", (event) => {
-    if (!event.persisted) host.dispose();
+    if (!event.persisted) {
+      feed?.close();
+      feed = null;
+      host.dispose();
+    }
   });
 
   // ── The bar ────────────────────────────────────────────────────────────────

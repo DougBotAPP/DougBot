@@ -211,7 +211,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   ) {
     throw new ConfigError(["WEB_PUSH_VAPID_PUBLIC_KEY isn't the public half of WEB_PUSH_VAPID_PRIVATE_KEY"]);
   }
-  if (config.APPS_DOMAIN) {
+  if (config.APPS_DOMAIN !== undefined) {
     const problem = appsDomainProblem(config.APPS_DOMAIN, config.PUBLIC_URL);
     if (problem) throw new ConfigError([`APPS_DOMAIN: ${problem}`]);
   }
