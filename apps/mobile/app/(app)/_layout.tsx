@@ -410,6 +410,7 @@ function AppStack() {
       <Stack.Screen name="new-channel" options={channelSheet} />
       <Stack.Screen name="new-chat" options={formSheet} />
       <Stack.Screen name="file-share" options={requestsSheet} />
+      <Stack.Screen name="scroll-test" options={requestsSheet} />
       <Stack.Screen name="code" options={formSheet} />
       <Stack.Screen name="chart" options={formSheet} />
       {/* A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it. */}

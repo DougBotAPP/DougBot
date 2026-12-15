@@ -84,6 +84,15 @@ describe("a voice note with typed text and files (sent before dictation, or from
     expect(plain).toEqual({ durationMs: "1200", peaks: "[0.5]", clientId: "k1", language: "pt" });
   });
 
+  test("a take read back carries its words and fixes (the voice eraser)", () => {
+    const review = {
+      said: "custa R$ 50",
+      fixes: [{ kind: "price" as const, start: 6, end: 11, from: "R$ 50", to: "R$ 500" }],
+    };
+    const fields = Object.fromEntries(voiceFields({ ...item, review }));
+    expect(JSON.parse(fields.review ?? "")).toEqual(review);
+  });
+
   test("the bubble until the server answers shows the typed text, the take and the files", () => {
     const local = localVoiceMessage({ ...item, text: typed, artifacts: files });
     expect(local.body).toBe(typed);
@@ -142,7 +151,7 @@ describe("dictation", () => {
     expect(micAt).toBeGreaterThanOrEqual(0);
     expect(micAt).toBeLessThan(composer.indexOf("<SendButton"));
     const screen = src("features/chat/ChatScreen.tsx");
-    expect(screen).toContain("<Composer {...composer} dictation={dictation} />");
+    expect(screen).toMatch(/<Composer \{\.\.\.composer\}[^>]*dictation=\{dictation\}/);
   });
 });
 

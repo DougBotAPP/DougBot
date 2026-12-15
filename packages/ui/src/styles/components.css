@@ -7709,6 +7709,14 @@ html:not([data-pointer]) .ac-react:focus-visible {
   align-items: flex-end;
   padding: var(--space-2);
 }
+/* The "+" that takes a hold (`ComposerPlusHold`): no scroll, selection or callout while the finger is down. */
+.ac-composer__plus-hold {
+  display: inline-flex;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
 .ac-composer__tools {
   display: flex;
   flex: none;
@@ -7973,6 +7981,17 @@ html:not([data-pointer]) .ac-composer__send:focus-visible {
 }
 .ac-composer__voice-trash {
   color: var(--danger);
+}
+/* "Revisar o texto" (the voice eraser, ADR 0100's addendum of 2026-12-15): words while there is room, the icon alone
+   in a narrow box, where the hint already stepped aside. */
+.ac-composer__voice-review {
+  flex: none;
+  color: var(--ink2);
+}
+@container ac-composer-voice (max-width: 420px) {
+  .ac-composer__voice-review .ac-btn__label {
+    display: none;
+  }
 }
 /* The keys, after the wave while there is room for both and they are the take's (not the box's, where the focus is
    with text). The last seconds' countdown always shows. */

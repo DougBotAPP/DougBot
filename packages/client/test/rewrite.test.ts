@@ -70,3 +70,25 @@ test("erase and retype only the changed graphemes, including a family emoji", ()
   expect(rewriteFrame(span, 0.5).marked).toBe("");
   expect(rewriteFrame(span, 1).marked).toBe("☕");
 });
+
+test("each folded version keeps the request that changed it, without the agent's handle", () => {
+  const asked = row("asked", "@ada Troque 10 por 12", true);
+  const shown = rewriteRows([first, asked, next]);
+  expect(shown[0]?.message.rewrite?.versions).toEqual([
+    { id: "first", body: first.message.body, ask: "Troque 10 por 12" },
+  ]);
+});
+
+test("asking one detail back, in either language, folds the agent's next version into the same reply", async () => {
+  const { en } = await import("@dougbot/i18n/en");
+  const { ptBR } = await import("@dougbot/i18n/pt-BR");
+  for (const words of [en, ptBR]) {
+    const restore = (words.copyCraft as unknown as { restore: Record<string, string> }).restore;
+    for (const kind of ["swap", "remove", "putBack"]) {
+      const said = String(restore[kind]).replace("{{now}}", "12").replace("{{before}}", "10");
+      const shown = rewriteRows([first, row(`ask-${kind}`, `@ada ${said}`, true), next]);
+      expect(shown[0]?.message.id).toBe("next");
+      expect(shown[0]?.message.rewrite?.versions[0]?.ask).toBe(said);
+    }
+  }
+});

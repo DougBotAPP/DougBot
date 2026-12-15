@@ -40,6 +40,8 @@ import { copyText } from "@/lib/context-menu";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
 import { BlockPipeline, useBlockPipeline } from "./BlockPipeline";
+import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
+import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
 import { OpeningStudio } from "./OpeningStudio";
 import { SourceMark } from "./SourceMark";
 import {
@@ -80,6 +82,9 @@ const Acts = createContext<{ act: (name: string) => void; busy: string | null; o
 
 /** Live caption text from the block's first `copy` part so feed previews track hook changes and inline edits. */
 const CopyCaption = createContext<string>("");
+
+/** Which block and version the parts belong to: a part that calls the server for its block (`panorama`) reads it. */
+const BlockId = createContext<{ id: string; version: number }>({ id: "", version: 0 });
 
 /** Current viewer identity for collaborative block voting and presence attributions. */
 const CurrentUser = createContext<{ id: string; name: string } | null>(null);
@@ -127,6 +132,7 @@ export function SpecBlock({
   const agent = dir.anyAgent(agentId);
   const toast = useToast();
   const blockKey = `${id}@${version}`;
+  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
   const compiled = useMemo(() => {
     try {
       return compileBlock(parseBlockSpec(raw));
@@ -265,7 +271,9 @@ export function SpecBlock({
             <Say.Provider value={{ say, said, busy: reply.isPending }}>
               <Acts.Provider value={{ act, busy: busyAct, open: openPlace }}>
                 <CopyCaption.Provider value={firstCopy}>
-                  <Parts parts={view.parts} values={values} />
+                  <BlockId.Provider value={blockIdentity}>
+                    <Parts parts={view.parts} values={values} />
+                  </BlockId.Provider>
                 </CopyCaption.Provider>
               </Acts.Provider>
             </Say.Provider>
@@ -281,11 +289,25 @@ export function SpecBlock({
       )}
       {view.scenarios && (
         <div className="live-block__foot spec-block__actions spec-block__scenarios">
-          <Button size="sm" variant="ghost" disabled={!reset} onClick={() => reset && values.set(reset)}>
-            {view.scenarios.resetLabel}
-          </Button>
+          {reset && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="undo"
+              className="spec-block__reset"
+              onClick={() => values.set(reset)}
+            >
+              {view.scenarios.resetLabel}
+            </Button>
+          )}
           {next && (
-            <Button size="sm" variant="primary" onClick={() => values.set(next.set)}>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="sparkle"
+              className="spec-block__next"
+              onClick={() => values.set(next.set)}
+            >
               {next.label}
             </Button>
           )}
@@ -344,6 +366,7 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
   const id = useId();
   const speak = useContext(Say);
   const acts = useContext(Acts);
+  const block = useContext(BlockId);
   const set = (raw: unknown) => {
     const name = "name" in p ? p.name : undefined;
     if (typeof name !== "string") return;
@@ -748,8 +771,22 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
       return <ChecklistPart part={p} values={values} speak={speak} />;
     case "references":
       return <ReferencesPart part={p} values={values} speak={speak} />;
+    case "impact_review":
+      return <ImpactReviewPart part={p} values={values} speak={speak} />;
+    case "art_xray":
+      return <ArtXrayPart part={p} values={values} speak={speak} />;
+    case "version_restore":
+      return <VersionRestorePart part={p} values={values} speak={speak} />;
     case "video_templates":
       return <VideoTemplates part={p} />;
+    case "comment_proof":
+      return <CommentProofPart part={p} values={values} speak={speak} />;
+    case "brand_swap":
+      return <BrandSwapPart part={p} values={values} speak={speak} />;
+    case "outtakes":
+      return <OuttakesPart part={p} values={values} speak={speak} />;
+    case "panorama":
+      return <PanoramaPart part={p} values={values} blockId={block.id} version={block.version} />;
   }
 }
 

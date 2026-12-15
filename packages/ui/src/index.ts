@@ -184,6 +184,7 @@ export {
   ComposerFile,
   type ComposerFormatLabels,
   type ComposerMentions,
+  type ComposerPlusHold,
   type ComposerProps,
   type ComposerSuggestion,
   type ComposerVoice,

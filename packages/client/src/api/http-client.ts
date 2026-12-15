@@ -408,6 +408,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const params = new URLSearchParams();
         if (opts.version) params.set("version", String(opts.version));
         if (opts.format) params.set("format", opts.format);
+        if (opts.name) params.set("name", opts.name);
         const qs = params.toString();
         return `${base}${org(orgId)}/artifacts/${enc(id)}/file${qs ? `?${qs}` : ""}`;
       },
@@ -424,6 +425,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     localApps: lazyNamespace(loadFeatures, "localApps"),
     crm: lazyNamespace(loadFeatures, "crm"),
     calibration: lazyNamespace(loadFeatures, "calibration"),
+    sendChecks: lazyNamespace(loadFeatures, "sendChecks"),
+    scrollTests: lazyNamespace(loadFeatures, "scrollTests"),
     cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),

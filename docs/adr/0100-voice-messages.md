@@ -221,3 +221,29 @@ names ("Junin" came back "Juninho").
 So `SPEECH_KEY_PROVIDERS` lists Groq first: with `SPEECH_ENGINES` empty, a server with Groq's key and others tries
 Groq first, and the owner's picker in Settings › Voz offers it first. DougBot's own server sets
 `SPEECH_ENGINES=groq,elevenlabs`, ElevenLabs taking a recording Groq refuses or can't take.
+
+## Addendum (2026-12-15): the voice eraser, and the camera with a guide
+
+A recording often gets one fact wrong (a price, a name, a time), and recording it all again to fix one word is the
+reason people stop sending audio. Before a take goes, its words can be read back and only its facts put right.
+
+- **Read back, never remade.** "Revisar o texto" on the take (web) or the pen beside it (phone) ends the take and reads
+  its words with `POST …/voice/dictate`, the same engine and fair use as the message's own transcription. No voice is
+  ever synthesized: the audio goes as it was recorded, or doesn't go.
+- **Only facts are fields.** `packages/ui/src/voice-facts.ts` finds names (the workspace's people and agents, and
+  capitalized words inside a sentence), prices, dates, quantities and times, in Portuguese and English; the rest of the
+  words is plain text. The apps draw a field per fact (`packages/client/src/lib/voice-review.ts`); a field left empty
+  can't go.
+- **The correction is the content.** The person chooses, in plain words, what goes: "Áudio + texto corrigido" (the
+  take, with `review: { said, fixes }` on `POST …/voice`; the server applies the fixes with `applyVoiceFixes`, refuses
+  any that isn't on a fact of its kind with `voice.bad_review`, posts the corrected words as the message's text at once
+  with no second transcription, and keeps `meta.voice.fixes`), or "Só o texto corrigido" (the take is thrown away and
+  the corrected words go as a typed message). Agents read the corrected words either way; under the player the apps say
+  "Corrigido: R$ 50 → R$ 500", since the audio still says what was recorded.
+
+The phone's camera in a conversation is ours now (`expo-camera`, `apps/mobile/src/features/camera/`): to take a photo
+or a video again with the same framing, the earlier one shows faded over the camera's picture (the last one waiting in
+the field, any picked from the library, or a message's own through "Refazer com este enquadramento", from its light
+copy). The guide is a view over the preview, so it never enters what is taken; a video without the microphone's
+permission records silent and says how to allow it. What the camera takes joins the field as a picked file does, so
+the screenshot check and the uploads stay one path.

@@ -1,5 +1,8 @@
 import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
+import { creativeReviewEn } from "./creative-review";
+import { impactReviewEn } from "./impact-review";
+import { scrollTestEn } from "./scroll-test";
 
 export const enRest = {
   origin: {
@@ -13,6 +16,132 @@ export const enRest = {
     page: "Page {{page}}",
   } as LooseWords,
   rewrite: { edited: "Edited" },
+  /** Delivery kit and QR codes in pictures (docs/adr/doug-0195-delivery-kit.md). */
+  deliveryKit: {
+    fallbackName: "delivery",
+    folder: "Approved deliveries",
+    approve: "Approve",
+    approved: "Approved",
+    approveVersion: "Approve v{{version}}",
+    unapproveVersion: "Remove approval of v{{version}}",
+    approvedBy: "Approved by {{name}}",
+    approveFailed: "Couldn't change the approval. Try again.",
+    download: "Download approved",
+    downloadCount_one: "Download {{count}} approved",
+    downloadCount_other: "Download all {{count}} approved",
+    none: "Approve a version of a delivery to download them all here at once.",
+    preparing: "Preparing {{done}} of {{total}}…",
+    saved_one: "{{count}} approved file saved",
+    saved_other: "{{count}} approved files saved, in order",
+    savedGallery_one: "{{count}} saved to your photos",
+    savedGallery_other: "{{count}} saved to your photos, in order",
+    shareRest_one: "{{count}} more isn't a photo or video: share it to Files",
+    shareRest_other: "{{count}} more aren't photos or videos: share them to Files",
+    shareNext: "Share next",
+    failed: "Couldn't download the approved files. Try again.",
+    partial: "{{failed}} of {{total}} files couldn't be downloaded.",
+    tooLarge: "Too large for one ZIP: saving the files one by one.",
+    galleryDenied: "Allow DougBot to add to your photos to save them in order.",
+    order: "In delivery order",
+    qr: {
+      found: "QR code",
+      look: "Read QR code",
+      title: "What this QR code holds",
+      none: "No QR code found in this picture.",
+      unsupported: "This browser can't read QR codes. Open the picture on your phone.",
+      local: "Read on this device. Nothing opens until you confirm.",
+      kind: {
+        link: "Link",
+        email: "E-mail",
+        phone: "Phone",
+        sms: "Text message",
+        wifi: "Wi-Fi network",
+        pix: "Pix code",
+        blocked: "Blocked address",
+        text: "Text",
+      },
+      opensSite: "Opens the site",
+      open: "Open link",
+      openAnyway: "Open anyway",
+      call: "Call",
+      write: "Write e-mail",
+      sendSms: "Send text",
+      copy: "Copy",
+      copyPassword: "Copy password",
+      copyCode: "Copy Pix code",
+      copied: "Copied",
+      network: "Network",
+      password: "Password",
+      security: "Security",
+      hiddenNetwork: "Hidden network",
+      receiver: "Receiver",
+      amount: "Amount",
+      pixNote: "Pay only in your bank's app, after checking the receiver.",
+      blockedNote: "Addresses like this never open from a picture.",
+      confirmTitle: "Open this link?",
+      confirmBody: "It opens outside DougBot, in your browser.",
+      warning: {
+        insecure: "Not secure: the connection isn't encrypted.",
+        ipAddress: "A bare IP address instead of a site name.",
+        lookalike: "The name may imitate a known site.",
+        credentials: "The address hides the real site after an @.",
+        shortener: "A short link: where it goes is only known once it opens.",
+        port: "An unusual port.",
+        hiddenCharacters: "It has invisible characters.",
+      },
+    },
+  } as unknown as LooseWords,
+  copyCraft: {
+    copyDelivery: "Copy only the delivery",
+    deliveryCopied: "Copied without the AI's explanation",
+    combine: {
+      open: "Combine options",
+      title: "Start of one, end of another",
+      hint: "Tap a start and an end from different options.",
+      start: "Start",
+      end: "End",
+      preview: "Combined",
+      copy: "Copy combination",
+      copied: "Combination copied",
+      same: "Same option: pick an end from another one.",
+    },
+    restore: {
+      title: "What changed in this version",
+      hint: "Undo just one detail. Every other edit stays.",
+      gone: "(removed)",
+      added: "(new)",
+      ask: "Ask for just this",
+      copyWith: "Copy with this undone",
+      copied: "Copied with that detail back",
+      asked: "Sent. The new version shows here.",
+      swap: "Change “{{now}}” back to “{{before}}” and keep everything else as it is.",
+      remove: "Remove “{{now}}” and keep everything else as it is.",
+      putBack: "Change it back: put “{{before}}” in again and keep everything else as it is.",
+    },
+    standing: {
+      offer: "Do it like this from now on",
+      title: "Keep this correction?",
+      said: "Your correction",
+      now: "Just now",
+      nowHint: "Only for this reply. Nothing is remembered.",
+      conversation: "In this conversation",
+      conversationHint: "For this client or conversation. E.g. “no slang with Aurora”.",
+      work: "In every piece of this kind",
+      workHint: "Everywhere you ask. E.g. “captions always end with a question”.",
+      kind: "Kind of work",
+      kinds: { caption: "Captions", email: "E-mails", message: "Messages", post: "Posts", script: "Scripts" },
+      who: "Holds for what you ask {{name}}.",
+      save: "Remember",
+      done: "Done",
+      cancel: "Cancel",
+      savedConversation: "{{name}} will do it like this in this conversation.",
+      savedWork: "{{name}} will do it like this in {{kind}}.",
+      keptHere: {
+        isolated: "This conversation is isolated, so the rule stays here.",
+        names_entity: "It names a client or brand, so the rule stays in this conversation.",
+      },
+    },
+  } as unknown as LooseWords,
   printPrivacy: {
     title: "Review image",
     hint: "Tap the image to blur another area. Check the result before continuing.",
@@ -20258,6 +20387,10 @@ export const enRest = {
       label: "List files",
       description: "Lists the Drive files it can see.",
     },
+    trace_change: {
+      label: "Trace a change",
+      description: "Finds where an old price or time is still used: files, schedules and what was already sent.",
+    },
     share_artifact: {
       label: "Share file",
       description:
@@ -20629,7 +20762,7 @@ export const enRest = {
       label: "Take a screenshot of the desktop",
       description: "Saves an image of the agent's desktop in its folder.",
     },
-  },
+  } as Record<string, { label: string; description: string }>,
   browser: {
     title: "Browser",
     agent: {
@@ -25957,6 +26090,80 @@ export const enRest = {
       invalid: "The saved key doesn't open on this server. Paste it again.",
     },
   },
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): a recording read back before it goes, with only its facts
+   * (names, prices, dates, quantities, times) as fields. No voice is ever made: the audio goes as recorded, or not at all.
+   */
+  voiceReview: {
+    /** The take's button that reads it back instead of sending it. */
+    open: "Review the words",
+    title: "Review before sending",
+    intro: "Fix only names, prices, dates, quantities and times. Everything else stays as you said it.",
+    reading: "Reading your audio…",
+    failed: "Couldn't read the audio. You can send it as recorded.",
+    retry: "Try again",
+    nothingHeard: "No words were heard in this audio.",
+    noFacts: "Nothing here to fix: no names, prices, dates, quantities or times.",
+    /** A field's name for screen readers: "Price, said R$ 50". */
+    field: "{{kind}}, said {{said}}",
+    /** Under a changed field. */
+    wasSaid: "Said: {{said}}",
+    emptyField: "Fill this in or undo it.",
+    undo: "Undo",
+    undoAll: "Undo all fixes",
+    kind: {
+      name: "Name",
+      price: "Price",
+      date: "Date",
+      time: "Time",
+      quantity: "Quantity",
+    },
+    /** The list of fixes above the choice. */
+    changes: "Fixes",
+    noChanges: "No fixes yet",
+    /** The two ways it goes, and what each one means. */
+    sendAs: "What goes",
+    asAudio: "Audio + corrected text",
+    asAudioHint: "The audio goes as recorded. The message's text, which agents read, is the corrected version.",
+    asText: "Corrected text only",
+    asTextHint: "The audio is deleted. Only the corrected text is sent.",
+    sendAudio: "Send audio",
+    sendText: "Send text only",
+    sendAsRecorded: "Send as recorded",
+    discard: "Delete audio",
+    /** Under a voice message whose sender fixed its words: "Corrected: R$ 50 → R$ 500". */
+    fixedLine: "Corrected: {{fixes}}",
+    fixedHint: "The audio still says what was recorded. The text has the corrections.",
+  } as unknown as LooseWords,
+  /**
+   * The phone's camera with a guide (ADR 0100's addendum of 2026-12-15): an earlier photo or video, faded over the
+   * camera's picture, to take it again with the same framing. The guide never goes into what is taken.
+   */
+  captureGuide: {
+    open: "Camera",
+    retake: "Retake with this framing",
+    close: "Close the camera",
+    photo: "Photo",
+    video: "Video",
+    shoot: "Take photo",
+    record: "Start recording",
+    stop: "Stop recording",
+    flip: "Switch camera",
+    guide: "Guide",
+    guideOn: "Show the guide",
+    guideOff: "Hide the guide",
+    /** The fade's step: "Guide at 40%". */
+    fade: "Guide at {{percent}}",
+    pick: "Choose a guide",
+    pickLibrary: "From your library",
+    noGuide: "No guide",
+    hint: "Line up with the faded picture. It doesn't go into the photo or video.",
+    loadFailed: "Couldn't load the guide. You can still take it.",
+    noCamera: "No camera access. Allow it in the phone's Settings.",
+    noMic: "Recording without sound: allow the microphone in Settings.",
+    failed: "Couldn't take it. Try again.",
+    recording: "Recording {{time}}",
+  } as unknown as LooseWords,
   look: {
     previous: "Previous",
     next: "Next",
@@ -28220,6 +28427,12 @@ export const enRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovEn as unknown as LooseWords,
+  /** The impact blocks (ADR 0113): the domino effect of a change, an art's X-ray, a detail put back. Loosely typed. */
+  impactReview: impactReviewEn as unknown as LooseWords,
+  /** The creative-review parts of a live block (ADR 0113). Loosely typed: see `creative-review.ts`. */
+  creativeReview: creativeReviewEn as unknown as LooseWords,
+  /** Scroll tests (docs/adr/doug-0191-scroll-test.md). Loosely typed: see `scroll-test.ts`. */
+  scrollTest: scrollTestEn as unknown as LooseWords,
   /** Per-agent multi-LLM priority and fallback configuration (`docs/adr/doug-0171-agent-fallback-chain.md`). */
   agentFallback: agentFallbackEn as unknown as LooseWords,
   /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
@@ -28261,5 +28474,74 @@ export const enRest = {
     linksFrom: "From {{workspace}}",
     linksFailed: "Couldn't change it. Try again.",
     sameWorkspace: "This computer is already in this workspace.",
+  } as unknown as LooseWords,
+  /** The clip that goes back in time, the forgotten attachment and the same upload (`@dougbot/client/lib/attach-recall`, `forgotten-attachment`, `same-upload`). */
+  attachRecall: {
+    open: "From this conversation",
+    hint: "Hold + and slide up to go back in time",
+    listLabel: "Earlier in this conversation",
+    empty: "Nothing to bring back yet",
+    loading: "Looking back…",
+    release: "Let go to add",
+    cancel: "Slide down to cancel",
+    kind: {
+      photo: "Photo",
+      video: "Video",
+      text: "Text",
+      document: "Document",
+      message: "Message",
+    },
+    addedFile: "{{name}} added again, nothing uploaded",
+    addedText: "Words added to your message",
+    reused: "{{name}} was already here: attached without uploading again",
+    full: "This message already has as many files as it can take",
+    forgotten: {
+      title: {
+        photo: "Forgot the photo?",
+        video: "Forgot the video?",
+        document: "Forgot the document?",
+        file: "Forgot the attachment?",
+      },
+      body: "Your message mentions a file but nothing is attached.",
+      latestPhoto: "Add my latest photo",
+      pick: "Choose a file",
+      fromHere: "From this conversation",
+      sendAnyway: "Send anyway",
+      keep: "Keep writing",
+    },
+  } as unknown as LooseWords,
+  /** Checks a draft gets before it leaves (deadline against my day, links as the recipient opens them, a message that cancels itself). */
+  promiseCheck: {
+    busy_one: "{{day}} you already have {{count}} commitment.",
+    busy_other: "{{day}} you already have {{count}} commitments.",
+    meeting: "You'll be in “{{title}}” until {{until}}.",
+    meetingPrivate: "You'll be in a meeting until {{until}}.",
+    offer: "Promise “{{when}}”",
+    offerHint: "Changes only the deadline in your message",
+    noOffer: "No quieter day this week.",
+    dismiss: "Keep it",
+    region: "Before you promise",
+    links: {
+      region: "Links as the recipient opens them",
+      test_one: "Test the link as the recipient",
+      test_other: "Test the {{count}} links as the recipient",
+      testHint: "Opened with none of your sign-ins, on public addresses only",
+      checking: "Opening as the recipient…",
+      allOpen_one: "The link opens for whoever gets it.",
+      allOpen_other: "The {{count}} links open for whoever gets them.",
+      asksAccess: "{{site}} asks for access or a sign-in.",
+      blocked_one: "{{count}} person here can't open this file.",
+      blocked_other: "{{count}} people here can't open this file.",
+      broken: "{{site}} isn't there.",
+      unchecked: "Couldn't test {{site}}.",
+      failed: "Couldn't test the links. Try again.",
+      retry: "Test again",
+    },
+    selfCancel: {
+      chip: "Cancels itself",
+      hint_reply: "Goes only if they haven't answered by then",
+      hint_file: "Goes only if they haven't sent a file by then",
+      cancelled: "Cancelled by itself: they already answered",
+    },
   } as unknown as LooseWords,
 };

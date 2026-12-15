@@ -23,6 +23,11 @@ export interface MessageVoice {
   unheard?: true;
   /** What the person typed beside the take: `body` starts with it, then a blank line, then the words. */
   text?: string;
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): facts its sender put right in the words before sending, without
+   * recording again. `body` holds the corrected words; the audio still says `from`.
+   */
+  fixes?: { kind: string; from: string; to: string }[];
 }
 
 /** A message's voice recording, if it is one. */

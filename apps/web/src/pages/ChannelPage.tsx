@@ -151,6 +151,7 @@ import {
 import { everyoneWord, isEveryoneMention, mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { openPickOf } from "@dougbot/client/lib/file-pick";
 import { droppedLink, fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
+import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
@@ -207,6 +208,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
+import { fileDigest, reuseOrUpload } from "@dougbot/client/lib/same-upload";
 import { screenRefOf } from "@dougbot/client/lib/screen-ref";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
@@ -283,8 +285,10 @@ import {
   SavedNote,
   Spinner,
   type VoiceNotice,
+  type VoiceTake,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -315,13 +319,16 @@ import {
 import { createPortal } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useAttachRecall } from "@/chat/AttachRecall";
 import { anchorShift, anchorsScroll, type RowResize } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { CaptionCombine, RevisionDetails, StandingOffer } from "@/chat/CopyCraft";
 import { FactSource } from "@/chat/FactSource";
+import { ForgottenAttachment } from "@/chat/ForgottenAttachment";
 import { GenerationsInReply } from "@/chat/GenerationsInReply";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
@@ -341,8 +348,10 @@ import {
   waitingLast,
 } from "@/chat/run-slots";
 import { runStepWords } from "@/chat/run-step";
+import { useSendChecks } from "@/chat/SendChecks";
 import { windowOverflows, windowStart } from "@/chat/timeline-window";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
+import { VoiceReview } from "@/chat/VoiceReview";
 import { YouTubeCards } from "@/chat/YouTubeCards";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
@@ -3090,10 +3099,22 @@ function ChannelView({
   const uploadAttachment = (key: string, file: File): Promise<boolean> => {
     const update = (patch: Partial<PendingFile>) =>
       setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
-    return api.artifacts
-      .upload(org.id, file, { channelId: channel.id })
-      .then((saved) => {
-        update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } });
+    // The same bytes already in this conversation (renamed or not) attach as the file that is there: nothing uploads
+    // (`lib/same-upload.ts`). What is hashed is what the print review let through, blurred or not.
+    const sameFile = api.artifacts.sameFile;
+    return reuseOrUpload({
+      conversation: `${org.id}:${channel.id}`,
+      size: file.size,
+      hash: () => fileDigest(file),
+      ...(sameFile ? { find: (sha256: string, size: number) => sameFile(org.id, channel.id, { sha256, size }) } : {}),
+      upload: async () => {
+        const saved = await api.artifacts.upload(org.id, file, { channelId: channel.id });
+        return { id: saved.id, version: saved.version, title: saved.title };
+      },
+    })
+      .then(({ ref, reused }) => {
+        update({ status: "done", ref });
+        if (reused) toast.show(t("attachRecall.reused", { name: ref.title || file.name }));
         return true;
       })
       .catch((error) => {
@@ -3225,6 +3246,49 @@ function ChannelView({
     };
   }, [takesDrop]);
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
+  // A file of this conversation brought back (the clip that goes back in time, or the forgotten-file question): it is
+  // already on the server, so it goes straight in as done. The same file twice stays once.
+  const addRecalledFile = (ref: { id: string; version: number; title: string }) => {
+    if (files.some((f) => f.ref?.id === ref.id)) return;
+    if (files.length >= MAX_ATTACHMENTS) {
+      toast.show(t("attachRecall.full"), "error");
+      return;
+    }
+    setFiles((prev) => [
+      ...prev,
+      { key: `recall-${ref.id}`, name: ref.title, icon: fileIcon(ref.title), size: 0, status: "done", ref },
+    ]);
+    toast.show(t("attachRecall.addedFile", { name: ref.title }));
+    composer.current?.focus();
+  };
+  const recallMessages = useMemo(
+    () =>
+      [...(thread ? [] : older), ...(messages.data ?? [])].map((m) => ({
+        id: m.id,
+        body: m.body,
+        createdAt: m.createdAt,
+        local: m.local,
+        author: dir.authorName(m.author, m.meta),
+      })),
+    [thread, older, messages.data, dir],
+  );
+  const recall = useAttachRecall({
+    orgId: org.id,
+    channelId: channel.id,
+    messages: recallMessages,
+    enabled: !chrome?.locked,
+    onFile: addRecalledFile,
+    onText: (join) => {
+      setDraft((now) => join(now));
+      composer.current?.focus();
+    },
+  });
+  // The message speaks of a file it doesn't carry: one question before it goes (`lib/forgotten-attachment.ts`).
+  const [forgotten, setForgotten] = useState<null | {
+    kind: NonNullable<ReturnType<typeof forgottenAttachment>>;
+    text: string;
+    interrupt?: boolean;
+  }>(null);
   const uploading = files.some((f) => f.status === "uploading");
   const failedFiles = files.filter((f) => f.status === "failed");
   const hasFailedFiles = failedFiles.length > 0;
@@ -3232,10 +3296,29 @@ function ChannelView({
 
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
   const [keyAsk, setKeyAsk] = useState<{ text: string; key: string; interrupt?: boolean } | null>(null);
-  const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
+  // The voice eraser (ADR 0100, addendum 2026-12-15): a take being read back before it goes.
+  const [reviewTake, setReviewTake] = useState<VoiceTake | null>(null);
+  const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean; attachChecked?: boolean }) => {
     const hasAnnotatedShot = Boolean(pendingAnnotated?.screenshot);
     if (uploading || sendingAnnotated || hasFailedFiles || (!text && attached.length === 0 && !hasAnnotatedShot))
       return;
+    if (!opts?.attachChecked && !missionReply) {
+      // A file that came a moment ago (as a message's attachment) is what "essa foto" means: no question then.
+      const lastFile = (messages.data ?? []).reduce<string | undefined>((latest, m) => {
+        const sent = m.meta?.artifacts;
+        if (!Array.isArray(sent) || sent.length === 0) return latest;
+        return !latest || m.createdAt > latest ? m.createdAt : latest;
+      }, undefined);
+      const kind = forgottenAttachment(text, {
+        attached: attached.length > 0 || hasAnnotatedShot,
+        lastFileAgoMs: lastFile ? Date.now() - Date.parse(lastFile) : null,
+      });
+      if (kind) {
+        recall.want();
+        setForgotten({ kind, text, interrupt: opts?.interrupt });
+        return;
+      }
+    }
     const key = opts?.keyChecked ? null : looksLikeApiKey(text);
     if (key) {
       setKeyAsk({ text, key, interrupt: opts?.interrupt });
@@ -3357,6 +3440,38 @@ function ChannelView({
     },
     onError: (message) => toast.show(message),
   });
+  // A take goes: with what was typed and the finished files, in one message. `review`: read back and corrected
+  // (`VoiceReview`, ADR 0100's addendum of 2026-12-15): the corrected words become the message's text.
+  const sendTake = ({ blob, durationMs, peaks }: VoiceTake, review?: { said: string; fixes: VoiceFix[] }) => {
+    const typed = getDraft().trim();
+    const key = looksLikeApiKey(typed);
+    const text = key ? "" : typed;
+    toBottom(true);
+    setQuote(null);
+    if (key) setKeyAsk({ text: typed, key });
+    else if (text) setDraft("");
+    const sentFiles = files.filter((f) => f.status === "done" && f.ref);
+    const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
+    void sendVoice({
+      blob,
+      durationMs,
+      peaks,
+      threadId: thread ? thread.id : null,
+      replyTo: quote?.id ?? null,
+      language: i18n.language.split("-")[0] ?? null,
+      text,
+      meta: localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached),
+      ...(review ? { review } : {}),
+    })
+      .then((went) => {
+        // Refused: what was typed and attached comes back to the box (thumbnails as icons: theirs are freed).
+        if (went) return;
+        if (text) setDraft((now) => joinDrafts(text, now));
+        if (sentFiles.length > 0) setFiles((now) => [...sentFiles.map((f) => ({ ...f, preview: undefined })), ...now]);
+      })
+      .finally(() => clearInterval(uploading));
+    if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
+  };
   const voice: ComposerVoice | undefined =
     voiceOn && !chrome?.locked && !missionReply
       ? {
@@ -3369,36 +3484,7 @@ function ChannelView({
           // "gravando áudio…" for the others while it records and while it uploads (then the server keeps it until the
           // message comes); the throttle makes it one frame every 3 s, and holds the upload's while they write.
           onRecording: () => sendTyping(undefined, "voice"),
-          onTake: ({ blob, durationMs, peaks }) => {
-            const typed = getDraft().trim();
-            const key = looksLikeApiKey(typed);
-            const text = key ? "" : typed;
-            toBottom(true);
-            setQuote(null);
-            if (key) setKeyAsk({ text: typed, key });
-            else if (text) setDraft("");
-            const sentFiles = files.filter((f) => f.status === "done" && f.ref);
-            const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
-            void sendVoice({
-              blob,
-              durationMs,
-              peaks,
-              threadId: thread ? thread.id : null,
-              replyTo: quote?.id ?? null,
-              language: i18n.language.split("-")[0] ?? null,
-              text,
-              meta: localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached),
-            })
-              .then((went) => {
-                // Refused: what was typed and attached comes back to the box (thumbnails as icons: theirs are freed).
-                if (went) return;
-                if (text) setDraft((now) => joinDrafts(text, now));
-                if (sentFiles.length > 0)
-                  setFiles((now) => [...sentFiles.map((f) => ({ ...f, preview: undefined })), ...now]);
-              })
-              .finally(() => clearInterval(uploading));
-            if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
-          },
+          onTake: (take) => sendTake(take),
           onNotice: (notice: VoiceNotice) => {
             if (notice === "blocked") {
               // In the Mac app the way out opens right there: System Settings on the microphone's list.
@@ -3428,7 +3514,9 @@ function ChannelView({
             askDiscard: t("voice.askDiscard"),
             askDelete: t("voice.askDelete"),
             askKeep: t("voice.askKeep"),
+            review: t("voiceReview.open"),
           },
+          onReview: (take) => setReviewTake(take),
         }
       : undefined;
   // While an agent works here: the send button turns into stop (box empty); a message sent with ↵ joins what it does,
@@ -4122,6 +4210,7 @@ function ChannelView({
                                 <ChannelComposerDock
                                   bridgeRef={draftBridgeRef}
                                   userId={me.user.id}
+                                  orgId={org.id}
                                   channelId={channel.id}
                                   threadId={thread?.id}
                                   draftKey={draftKey}
@@ -4253,6 +4342,8 @@ function ChannelView({
                                     sendText: t("channel.send"),
                                     attachLabel: t("channel.attach"),
                                     plusLabel: t("composer.plus"),
+                                    plusHold: recall.plusHold,
+                                    plusItems: recall.plusItem ?? undefined,
                                     links: {
                                       listLabel: t("wiki.editor.suggest"),
                                       search: (q) =>
@@ -4313,6 +4404,30 @@ function ChannelView({
                                     onDone={() => setOffer(null)}
                                   />
                                 )}
+                                {reviewTake && voice && (
+                                  <VoiceReview
+                                    orgId={org.id}
+                                    channelId={channel.id}
+                                    take={reviewTake}
+                                    language={i18n.language.split("-")[0] ?? null}
+                                    names={[...dir.members.map((p) => p.name), ...dir.agents.map((a) => a.name)]}
+                                    onDiscard={() => {
+                                      setReviewTake(null);
+                                      toast.show(t("voice.deleted"));
+                                    }}
+                                    onDone={(outcome) => {
+                                      const take = reviewTake;
+                                      setReviewTake(null);
+                                      if (outcome.send === "asRecorded") sendTake(take);
+                                      else if (outcome.send === "audio") sendTake(take, outcome.result.review);
+                                      // Only the corrected words go, after what was typed, as a typed message would.
+                                      else
+                                        onSend(joinDrafts(getDraft().trim(), outcome.result.text), {
+                                          attachChecked: true,
+                                        });
+                                    }}
+                                  />
+                                )}
                                 {keyAsk !== null && (
                                   <Suspense fallback={null}>
                                     <LazyKeyGuardDialog
@@ -4321,7 +4436,11 @@ function ChannelView({
                                       onSend={() => {
                                         setKeyAsk(null);
                                         if (keyAsk)
-                                          onSend(keyAsk.text, { interrupt: keyAsk.interrupt, keyChecked: true });
+                                          onSend(keyAsk.text, {
+                                            interrupt: keyAsk.interrupt,
+                                            keyChecked: true,
+                                            attachChecked: true,
+                                          });
                                       }}
                                       onEdit={(text) => {
                                         setKeyAsk(null);
@@ -4331,6 +4450,28 @@ function ChannelView({
                                     />
                                   </Suspense>
                                 )}
+                                {recall.panel}
+                                <ForgottenAttachment
+                                  kind={forgotten?.kind ?? null}
+                                  files={recall.files}
+                                  onClose={() => {
+                                    setForgotten(null);
+                                    composer.current?.focus();
+                                  }}
+                                  onFiles={(picked) => {
+                                    setForgotten(null);
+                                    addFiles(picked);
+                                  }}
+                                  onFile={(ref) => {
+                                    setForgotten(null);
+                                    addRecalledFile(ref);
+                                  }}
+                                  onSendAnyway={() => {
+                                    const ask = forgotten;
+                                    setForgotten(null);
+                                    if (ask) onSend(ask.text, { interrupt: ask.interrupt, attachChecked: true });
+                                  }}
+                                />
                                 {chrome?.composerNote && !chrome.locked && (
                                   <p className="ac-composer__hint">{chrome.composerNote}</p>
                                 )}
@@ -4609,6 +4750,7 @@ const EMPTY_AGENTS: Agent[] = [];
 const ChannelComposerDock = memo(function ChannelComposerDock({
   bridgeRef,
   userId,
+  orgId,
   channelId,
   threadId,
   draftKey,
@@ -4632,6 +4774,8 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
 }: {
   bridgeRef: RefObject<{ get: () => string; set: Dispatch<SetStateAction<string>> }>;
   userId: string;
+  /** For the checks a draft gets before it leaves (`chat/SendChecks.tsx`). */
+  orgId: string;
   channelId: string;
   threadId?: string;
   draftKey: string | null;
@@ -4729,10 +4873,21 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
     (pageBar ?? undefined)
   );
   const tooLong = tooLongToSend(draft);
+  // Before it leaves: a deadline against my own day, and the links as the others here would open them.
+  const checks = useSendChecks({ orgId, channelId, draft, onDraft: setDraft, links: !dmAgent });
   return (
     <Composer
       {...composerProps}
-      header={header}
+      header={
+        checks ? (
+          <>
+            {header}
+            {checks}
+          </>
+        ) : (
+          header
+        )
+      }
       pills={pills}
       sendBlocked={uploading || failedFiles || tooLong}
       notice={
@@ -8621,13 +8776,24 @@ function RewriteText({ message, children }: { message: MessageType; children: Re
     ) : (
       children
     );
-  return message.rewrite ? <Revision message={message}>{content}</Revision> : content;
+  const shown = message.rewrite ? <Revision message={message}>{content}</Revision> : content;
+  return message.author.type === "agent" && !message.local ? (
+    <>
+      {shown}
+      <CaptionCombine message={message} />
+    </>
+  ) : (
+    shown
+  );
 }
 function Revision({ message, children }: { message: MessageType; children: ReactNode }) {
   const { t } = useTranslation();
   const frame = useRewriteFrame(message, usePrefersReducedMotion());
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(-1);
+  const [details, setDetails] = useState<string | null>(null);
+  // The request that made this version: offered as "Faça assim daqui pra frente".
+  const ask = message.rewrite?.versions.at(-1)?.ask;
   return (
     <>
       {frame ? (
@@ -8652,7 +8818,7 @@ function Revision({ message, children }: { message: MessageType; children: React
             .map(({ id, body: text }, index) => (
               <blockquote key={id} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                 {text}
-                <div>
+                <div className="ac-acts">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -8661,9 +8827,20 @@ function Revision({ message, children }: { message: MessageType; children: React
                   >
                     {t(copied === index ? "common.copied" : "common.copy")}
                   </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="repeat"
+                    aria-expanded={details === id}
+                    onClick={() => setDetails(details === id ? null : id)}
+                  >
+                    {t("copyCraft.restore.title")}
+                  </Button>
                 </div>
+                {details === id && <RevisionDetails message={message} before={text} />}
               </blockquote>
             ))}
+        {ask && <StandingOffer key={message.id} message={message} ask={ask} />}
       </div>
     </>
   );

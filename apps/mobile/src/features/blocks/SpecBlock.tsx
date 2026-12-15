@@ -79,6 +79,8 @@ import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { BlockPipeline } from "./BlockPipeline";
+import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
+import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
 import { INLINE_HEIGHT } from "./logic";
 import { OpeningStudio } from "./OpeningStudio";
 import { PieceViewer } from "./PieceViewer";
@@ -148,6 +150,9 @@ function approving<T extends { say: SayFn }>(copy: T, key: string, label: string
 /** Live caption text from the block's first `copy` part so feed previews follow hook switches and edits. */
 const CopyCaption = createContext<string>("");
 
+/** Which block and version the parts belong to: a part that calls the server for its block (`panorama`) reads it. */
+const BlockId = createContext<{ id: string; version: number }>({ id: "", version: 0 });
+
 /** Current viewer identity for collaborative block voting and change attribution. */
 const CurrentUser = createContext<{ id: string; name: string } | null>(null);
 
@@ -214,6 +219,7 @@ export function SpecBlock({
     }),
   );
   const blockKey = `${id}@${version}`;
+  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
   const compiled = useMemo(() => {
     try {
       return compileBlock(parseBlockSpec(raw));
@@ -407,7 +413,9 @@ export function SpecBlock({
           >
             <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
               <CopyCaption.Provider value={firstCopy}>
-                <Parts parts={view.parts} values={values} accent={accent} />
+                <BlockId.Provider value={blockIdentity}>
+                  <Parts parts={view.parts} values={values} accent={accent} />
+                </BlockId.Provider>
               </CopyCaption.Provider>
             </CurrentUser.Provider>
           </Copy.Provider>
@@ -422,16 +430,15 @@ export function SpecBlock({
         </View>
       ) : null}
       {view.scenarios ? (
-        <View style={[styles.foot, styles.ends, { borderTopColor: c.line2 }]}>
-          <Button
-            size="sm"
-            variant="ghost"
-            label={view.scenarios.resetLabel}
-            disabled={!reset}
-            onPress={() => reset && applyScenario(reset)}
-          />
+        <View style={[styles.foot, styles.scenarios, { borderTopColor: c.line2 }]}>
+          {/* Back to the start only once something changed (never a dead button); the next "what if" leads. */}
+          {reset ? (
+            <Button size="sm" variant="ghost" label={view.scenarios.resetLabel} onPress={() => applyScenario(reset)} />
+          ) : null}
           {next ? (
-            <Button size="sm" variant="primary" label={next.label} onPress={() => applyScenario(next.set)} />
+            <View style={styles.nextScenario}>
+              <Button size="sm" wide variant="primary" label={next.label} onPress={() => applyScenario(next.set)} />
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -490,6 +497,7 @@ function Parts({ parts, values, accent }: { parts: BlockViewPart[]; values: Valu
 function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values; accent: AgentColorName }) {
   const c = useColors();
   const copy = useContext(Copy);
+  const block = useContext(BlockId);
   const { t } = useTranslation();
   const set = (raw: unknown) => {
     const name = "name" in p ? p.name : undefined;
@@ -910,6 +918,20 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
       return <ReferencesPart part={p} values={values} copy={copy} />;
     case "video_templates":
       return <VideoTemplates part={p} />;
+    case "comment_proof":
+      return <CommentProofPart part={p} values={values} copy={copy} />;
+    case "brand_swap":
+      return <BrandSwapPart part={p} values={values} copy={copy} />;
+    case "outtakes":
+      return <OuttakesPart part={p} values={values} copy={copy} />;
+    case "panorama":
+      return <PanoramaPart part={p} values={values} blockId={block.id} version={block.version} />;
+    case "impact_review":
+      return <ImpactReviewPart part={p} values={values} copy={copy} />;
+    case "art_xray":
+      return <ArtXrayPart part={p} values={values} copy={copy} />;
+    case "version_restore":
+      return <VersionRestorePart part={p} values={values} copy={copy} />;
   }
 }
 
@@ -2364,6 +2386,8 @@ const BIG_PAD = CARD_PAD + 4;
 const styles = StyleSheet.create({
   body: { gap: 14, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
   simulator: { gap: 8 },
+  scenarios: { flexDirection: "row", alignItems: "center", gap: 8 },
+  nextScenario: { flex: 1, minWidth: 0 },
   cut: { height: INLINE_HEIGHT, overflow: "hidden" },
   unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 56 },

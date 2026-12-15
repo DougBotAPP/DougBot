@@ -32,6 +32,7 @@ export function voiceFields(item: VoiceSend): [string, string][] {
   if (item.language) fields.push(["language", item.language]);
   if (item.text?.trim()) fields.push(["text", item.text]);
   if (item.artifacts?.length) fields.push(["attachments", JSON.stringify(item.artifacts.map((a) => a.id))]);
+  if (item.review) fields.push(["review", JSON.stringify(item.review)]);
   return fields;
 }
 

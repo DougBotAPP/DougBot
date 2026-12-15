@@ -343,6 +343,30 @@ export const artifactVersions = pgTable(
 );
 
 /**
+ * A version of a delivery a person approved (docs/adr/doug-0195-delivery-kit.md): one row per version, so several
+ * versions of one file can be approved and "Baixar aprovados" takes exactly those. Removed when the approval is taken
+ * back, and with its file. Created by `EXTRA_COLUMNS`.
+ */
+export const artifactApprovals = pgTable(
+  "artifact_approvals",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    artifactId: uuid()
+      .notNull()
+      .references(() => artifacts.id, { onDelete: "cascade" }),
+    version: integer().notNull(),
+    approvedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.artifactId, t.version] }),
+    index("artifact_approvals_org").on(t.orgId, t.artifactId),
+  ],
+);
+
+/**
  * A one-time upload of a file from an agent's computer to the Drive
  * (`upload_file`, ADR 0025): pending until the machine pushes the bytes
  * (`PUT /api/machines/uploads/{id}`), then `done` with the artifact and

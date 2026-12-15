@@ -1,4 +1,5 @@
 import type { OpeningPick } from "@dougbot/ui/blocks/spec";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import {
   hashKey,
   type InfiniteData,
@@ -2663,8 +2664,10 @@ export function useSendVoice(
       language: string | null;
       meta?: Record<string, unknown>;
       text?: string;
+      /** The voice eraser (ADR 0100, addendum 2026-12-15): the words read back and the facts put right. */
+      review?: { said: string; fixes: VoiceFix[] } | null;
     }): Promise<boolean> => {
-      const { blob, durationMs, peaks, threadId, replyTo, language, meta } = input;
+      const { blob, durationMs, peaks, threadId, replyTo, language, meta, review } = input;
       const text = input.text?.trim() ?? "";
       const attachments = artifactRefs(meta).map((r) => r.id);
       const clientId = newClientId();
@@ -2702,6 +2705,7 @@ export function useSendVoice(
             language,
             ...(text ? { text } : {}),
             ...(attachments.length > 0 ? { attachments } : {}),
+            ...(review ? { review } : {}),
           });
           waiting(false);
           return true;
@@ -4330,6 +4334,18 @@ export function useCorrectMessage(orgId: string) {
   });
 }
 
+/** "Faça assim daqui pra frente": a correction kept for this conversation or one kind of work. */
+export function useKeepCorrection(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, ...input }: { messageId: string } & Parameters<typeof api.chat.keepCorrection>[2]) =>
+      api.chat.keepCorrection(orgId, messageId, input),
+    // The rule shows among the workspace's memories right away.
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) }),
+  });
+}
+
 // ── Invites, custom MCP ─────────────────────────────────────────────────────
 
 /** `others`: also everyone else's personal ones (who manages connectors gets them, as read-only rows). */
@@ -4941,12 +4957,66 @@ export function useBlockValues(orgId: string, id: string, version: number) {
   };
 }
 
+/**
+ * Exports a block's continuous carousel (`panorama`) as numbered slides in its conversation; the block's state comes
+ * back with their ids, so every app offers them at once. Errors are the caller's to say.
+ */
+export function useExportPanorama(orgId: string, id: string, version: number) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.artifacts.exportPanorama(orgId, id, version, name),
+    meta: { silent: true },
+    onSuccess: (res) => {
+      qc.setQueryData<BlockState>(keys.blockState(orgId, id, version), (old) => newerBlockState(old, res.block));
+      void qc.invalidateQueries({ queryKey: keys.artifacts(orgId) });
+    },
+  });
+}
+
 export const useArtifactVersions = (orgId: string, id: string | null) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.artifactVersions(orgId, id ?? ""),
     queryFn: () => api.artifacts.versions(orgId, id ?? ""),
     enabled: Boolean(id),
+  });
+};
+
+/** A file's approved versions (docs/adr/doug-0195-delivery-kit.md); empty from an API without them. */
+export const useDeliveryApprovals = (orgId: string, id: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.deliveryApprovals(orgId, id ?? ""),
+    queryFn: () => api.artifacts.approvals?.(orgId, id ?? "") ?? Promise.resolve([]),
+    enabled: Boolean(id) && Boolean(api.artifacts.approvals),
+  });
+};
+
+/** Approve a version, or take its approval back; the file's approvals and its conversation's kit read again. */
+export function useApproveDelivery(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { version: number; approved: boolean }) => {
+      if (!api.artifacts.approve) throw new Error("approvals unavailable");
+      return api.artifacts.approve(orgId, id, input.version, input.approved);
+    },
+    onSuccess: (approvals) => {
+      qc.setQueryData(keys.deliveryApprovals(orgId, id), approvals);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "artifacts", "approved-deliveries"] });
+    },
+  });
+}
+
+/** A conversation's approved versions, for "Baixar aprovados"; null while there is no channel or no API for it. */
+export const useApprovedDeliveries = (orgId: string, channelId: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.approvedDeliveries(orgId, channelId ?? ""),
+    queryFn: () =>
+      api.artifacts.approvedDeliveries?.(orgId, channelId ?? "") ?? Promise.resolve({ conversation: null, items: [] }),
+    enabled: Boolean(channelId) && Boolean(api.artifacts.approvedDeliveries),
   });
 };
 

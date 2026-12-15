@@ -74,7 +74,7 @@ export function PrintReview({ request }: { request: PrintRequest<File> }) {
           )}
         </div>
         <div className="print-review__status" data-state={state}>
-          <span role="status">
+          <span className="ac-iconline" role="status">
             {scanning ? (
               <Spinner size={14} />
             ) : (

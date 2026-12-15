@@ -145,6 +145,7 @@ import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
+import { CaptionCombine, RevisionDetails, StandingOffer } from "./CopyCraft";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FactSource } from "./FactSource";
 import { FeedbackOfferRow } from "./FeedbackOffer";
@@ -1065,13 +1066,23 @@ function RowBody({
     ) : (
       normalWords
     );
-  const words = m.rewrite ? (
+  const revised = m.rewrite ? (
     <Revision key={m.id} message={m}>
       {sourced}
     </Revision>
   ) : (
     sourced
   );
+  // Caption options in the reply: the start of one with the end of another (`captionOptionsOf`).
+  const words =
+    revised && isAgent && !m.local ? (
+      <View>
+        {revised}
+        <CaptionCombine message={m} />
+      </View>
+    ) : (
+      revised
+    );
   // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
   // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
   // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
@@ -1916,6 +1927,9 @@ function Revision({ message, children }: { message: Message; children: ReactNode
   const frame = useRewriteFrame(message, useReducedMotion());
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(-1);
+  const [details, setDetails] = useState<string | null>(null);
+  // The request that made this version: offered as "Faça assim daqui pra frente".
+  const ask = message.rewrite?.versions.at(-1)?.ask;
   return (
     <View>
       {frame ? (
@@ -1943,18 +1957,31 @@ function Revision({ message, children }: { message: Message; children: ReactNode
           .map(({ id, body: text }, index) => (
             <View key={id}>
               <Text selectable>{text}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() =>
-                  void copyRevision(text).then((ok) => {
-                    if (ok) setCopied(index);
-                  })
-                }
-              >
-                <Text variant="caption">{t(copied === index ? "common.copied" : "common.copy")}</Text>
-              </Pressable>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() =>
+                    void copyRevision(text).then((ok) => {
+                      if (ok) setCopied(index);
+                    })
+                  }
+                >
+                  <Text variant="caption">{t(copied === index ? "common.copied" : "common.copy")}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: details === id }}
+                  hitSlop={8}
+                  onPress={() => setDetails(details === id ? null : id)}
+                >
+                  <Text variant="caption">{t("copyCraft.restore.title")}</Text>
+                </Pressable>
+              </View>
+              {details === id && <RevisionDetails message={message} before={text} />}
             </View>
           ))}
+      {ask ? <StandingOffer key={message.id} message={message} ask={ask} /> : null}
     </View>
   );
 }

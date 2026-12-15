@@ -123,13 +123,8 @@ function Round({ orgId, userId }: { orgId: string; userId: string }) {
                 </div>
                 {words.receipts.length > 0 && (
                   <ul className="quick-round__receipts">
-                    {words.receipts.map(({ key, agentId, title, answer }) => (
+                    {words.receipts.map(({ key, title, answer }) => (
                       <li key={key}>
-                        <AgentAvatar
-                          agentId={agentId}
-                          name={dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent")}
-                          size="sm"
-                        />
                         <span>{title}</span>
                         <b>{answer}</b>
                       </li>

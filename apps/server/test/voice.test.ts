@@ -249,3 +249,21 @@ test("dictation hands the words back as text; an outsider gets nothing", async (
   expect(refused.status).toBe(400);
   expect(await errorCode(refused)).toBe("voice.bad_type");
 });
+
+test("the voice eraser: words read back and corrected become the message; anything else is refused", async () => {
+  const { server, owner, orgId, channelId } = await start();
+  const said = "Paga R$ 50 amanhã";
+  const review = { said, fixes: [{ kind: "price", start: 5, end: 10, from: "R$ 50", to: "R$ 500" }] };
+  const res = await send(owner, orgId, channelId, { review: JSON.stringify(review) });
+  expect(res.status).toBe(202);
+  const posted = await server.db.select().from(schema.messages).where(eq(schema.messages.channelId, channelId));
+  const voice = posted.filter((m) => m.meta.voice);
+  expect(voice.map((m) => m.body)).toEqual(["Paga R$ 500 amanhã"]);
+  const garbled = await send(owner, orgId, channelId, { review: "{not json" });
+  expect(garbled.status).toBe(400);
+  expect(await errorCode(garbled)).toBe("voice.bad_review");
+  const rewrite = { said, fixes: [{ kind: "date", start: 0, end: 4, from: "Paga", to: "Cancela" }] };
+  const refused = await send(owner, orgId, channelId, { review: JSON.stringify(rewrite) });
+  expect(refused.status).toBe(400);
+  expect(await errorCode(refused)).toBe("voice.bad_review");
+});

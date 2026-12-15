@@ -111,7 +111,6 @@
 }
 .print-review__status > span > :first-child {
   flex: none;
-  margin-block-start: calc(0.5lh - var(--cap-mid, 0.35em) - 1px);
   color: var(--muted);
 }
 .print-review__status[data-state="failed"] {

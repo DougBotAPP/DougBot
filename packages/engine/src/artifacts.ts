@@ -883,6 +883,15 @@ async function personCanRead(db: Database, userId: string, orgId: string, a: Rea
 }
 
 /**
+ * Whether this person opens that file, by `personCanRead`: for a check made in someone else's place (a link about to
+ * be sent, `link-check.ts`). False for a file that isn't there.
+ */
+export async function personOpensArtifact(db: Database, userId: string, orgId: string, artifactId: string) {
+  const a = await loadArtifact(db, orgId, artifactId);
+  return a ? personCanRead(db, userId, orgId, a) : false;
+}
+
+/**
  * A file attached to team work (any review, workspace-open task, or non-finance portal card — active, archived or
  * deleted): every member of the workspace opens it, wherever its original conversation lives (`onTeamWork`).
  */

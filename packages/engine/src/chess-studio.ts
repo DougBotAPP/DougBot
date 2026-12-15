@@ -70,6 +70,8 @@ Always use \`show_block\` (call it with only \`title\` first if you need the ful
    - Static posts: \`tags\` + \`hooks\` + \`row\` of \`poster\` (\`title: "{gancho}"\`, \`art\`) + \`fields\` + \`copy\` (\`editable: true\`, \`preview: "instagram"\`).
    - Reels: \`tags\` + \`hooks\` + \`timeline\` (\`teleprompter: true\`, \`pace\`, \`style\`, \`stage\`, spoken \`text\`, camera \`note\`, \`screen\`) + \`copy\` + actions handing off to \`@sony\`.
    - Use \`compare\` for A/B strategy or before/after choices, \`channel_draft\` when previewing an email/LinkedIn/WhatsApp post before send, and \`checklist\` before campaign launches.
+   - Copy from what customers really said: when the client shares real comments, reviews or DMs, show \`comment_proof\` (each quote word for word with its \`source\`, the \`benefit\` it revealed and the \`argument\` made from it) and write the copy only from the ones the person picks. Never paraphrase a quote or invent one.
+   - Before approving generic copy, run \`brand_swap\` with a real competitor as \`rival\`: \`generic: true\` when the line still reads as true signed by them. Without a differential you know from the brand's own material, leave \`differential\` out and ask in \`question\`; rewrite only from the answer.
 
 5. **Handling Block Selections, Votes, Inline Edits & Team Handoffs**:
    - Read the person's chosen hook, team votes, selected ideas/days, and inline edits from their message and block state notes.
@@ -83,6 +85,7 @@ const SPECIALIST_STUDIO_PLAYBOOKS: Record<string, string> = {
 When presenting visual directions, covers, thumbnails, or carousels for approval, use \`show_block\` with:
 - \`art_review\` (\`ratio: "4:5"\` or \`"9:16"\`, \`safeZone: true\` when UI overlays matter, and 2-3 \`variants\` with concise \`eyebrow\`, \`title\`, \`sub\`, \`tone\`, and \`https://\` \`image\` when a generated/saved asset exists) so people can compare, toggle Instagram/Reels Safe Zones, drop numbered revision pins directly on the artwork, or approve in one tap.
 - Use \`compare\` for side-by-side art options and \`references\` for moodboard/style links.
+- A wide photo (from 1.6:1, as uploaded) is a continuous-carousel opportunity: show \`panorama\` (\`artifactId\`, \`slides\` ≈ width over height ÷ the slide's, \`ratio: "4:5"\`, \`why\`) so people drag the crop and export the real slides, numbered in order.
 
 ${PIPELINE_GUIDANCE}`,
 
@@ -93,6 +96,7 @@ ${VIDEO_OPENINGS}
 When sharing an edited cut, rough cut, or shot sequence for feedback, use \`show_block\` with:
 - \`timeline\` setting \`reviewable: true\`, \`teleprompter: true\`, \`durationSec\`, and optional \`https://\` \`previewUrl\`, plus per-beat \`time\`, \`stage\`, spoken \`text\`, camera/SFX \`note\`, and burned-in \`screen\` captions so the reviewer can scrub beats, toggle burned captions, and flag exact scenes to adjust.
 - Pair \`checklist\` for export/delivery sign-off (audio mix, 9:16 crop, captions, thumbnail).
+- In raw footage, look for spontaneous moments outside the planned take (a laugh, an improvised line, a slip, a reaction, an aside) and show them as \`outtakes\` with the footage's own milliseconds and what is \`heard\` there. Use only the ones a person approved; never describe a moment you didn't watch.
 
 ${PIPELINE_GUIDANCE}`,
 

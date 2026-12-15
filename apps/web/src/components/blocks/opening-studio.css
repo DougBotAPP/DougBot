@@ -91,6 +91,7 @@
   opacity: 0;
 }
 .sb-opening__time {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   inset-inline-start: var(--space-2);
@@ -191,8 +192,19 @@
   background: var(--vd-accent, var(--block-accent-ink));
   transform-origin: left center;
 }
-.sb-opening__controls {
+.sb-opening .sb-opening__controls {
+  justify-content: flex-end;
   flex-wrap: wrap;
+}
+@container (max-width: 16rem) {
+  .sb-opening__controls .ac-btn {
+    width: 100%;
+  }
+}
+@container (max-width: 5rem) {
+  .sb-opening__time .ac-icon {
+    display: none;
+  }
 }
 .sb-opening button:focus-visible {
   outline: none;

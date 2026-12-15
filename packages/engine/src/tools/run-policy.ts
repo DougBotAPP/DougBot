@@ -315,6 +315,8 @@ const HERE = new Set([
 
 /** Reads under a scope that also writes, by name. */
 const READS = new Set([
+  // Where a changed value is still used (`impact-review.ts`): finds, changes nothing.
+  "trace_change",
   // The house's audio bank: a list of recorded sounds and tracks, nothing written (docs/adr/doug-0136).
   "search_audio_bank",
   "list_routines",

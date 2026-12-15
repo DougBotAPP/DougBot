@@ -47,7 +47,7 @@ function Detail({ message, fact, close }: { message: Message; fact: PickedFact; 
   return (
     <aside className="fact-detail" data-kind={kind} aria-live="polite">
       <div className="fact-detail__head">
-        <span className="fact-detail__kind">
+        <span className="ac-iconline fact-detail__kind">
           <Icon name={KIND_ICON[kind] ?? "question"} size={16} />
           <strong>{t(`origin.${kind}`)}</strong>
         </span>

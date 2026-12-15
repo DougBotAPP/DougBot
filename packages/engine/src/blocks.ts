@@ -14,11 +14,13 @@ import {
 import { runAuthorityById } from "./authority";
 import { type BlockStateView, getBlockState, refuseAppView } from "./block-state";
 import { requireChannelAccess } from "./channels";
+import { groundCreativeBlock } from "./creative-review";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
+import { groundImpactBlock, readerOf } from "./impact-review";
 import type { Judge } from "./judge";
 import { validateUses } from "./local-apps/types";
 import { MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
@@ -56,16 +58,10 @@ export const BLOCK_REPLY_CHARS = 2000;
  * `expr`, which the apps draw with their own components. The agent's own page (`html`, over the kit in
  * `packages/client/src/lib/block-kit.ts`) is the way out for what no part shows, and runs only when a person asks.
  */
-export const BLOCK_MANUAL = `A live block is interactive inside your reply. Reports and documents are files; plain choices use ask_choices.
+export const BLOCK_MANUAL = `Interactive reply. Reports are files, plain choices use ask_choices. The app draws JSON: you write no HTML, CSS or colors. No network. Inputs visible to everyone here. Use request_secret for secrets. Use the person's language.
 
-The app draws your JSON spec: you write no HTML, CSS or colors. No network: include the data. Everyone in the conversation sees all inputs. Never ask for passwords, keys or card numbers here: use request_secret. Write in the person's language.
-
-spec: {data, state, compute, parts, whatIf, send}; only parts required.
-- data: constants (prices, lists).
-- state: initial values not held by inputs.
-- compute: name: formula, in order; each reads those above it.
-- parts: top to bottom. Optional "when" formula controls visibility.
-- whatIf: 1-3 one-tap alternatives setting only slider numbers on their steps. Reset is automatic. Start sliders at the person's values; show the outcome first. Explain the levers in one line. Keep fixed inputs in data. Respect real bounds; distinguish assumptions from facts. Avoid division by zero throughout the range. No say/send for simulation.
+spec: {data:constants,state:initial extra values,compute:{name:formula} in dependency order,parts,whatIf,send}. Only parts required, shown in order, "when" controls visibility.
+whatIf: 1-3 slider presets on valid steps. Auto reset. Outcome first, start at real values, mark assumptions, explain levers. Bound ranges, avoid zero divisors. No say/send for simulation.
 
 Named inputs:
 - {"type":"slider","name","label","min","max","step","value","format","unit"}; counts 0 to ≤12, step 1: optional "pictogram":"cup|person|box"
@@ -75,38 +71,47 @@ Named inputs:
 Showing:
 - {"type":"heading|text|note","text"} and {"type":"list","items":[...]}; {name} or {name:format} in the text fills in a value
 - {"type":"stat","label","value","format","unit","sub","tone"} a big number; {"type":"stats","items":[stats]} a row of them; tone is a formula giving "up" or "down"
-- {"type":"result","label","value","format","unit"} the answer the block gives, large and centered
+- {"type":"result","label","value","format","unit"} large answer
 - {"type":"progress","label","value","max","format"}
-- {"type":"chart","chart":"bar|line|pie","label","items":[{"label","value"}],"unit"}, or "data": a formula giving [{label, value}]
-- {"type":"table","columns":[{"label","key","format"}],"rows"}: the records, or a formula giving them
-Layout: {"type":"row","parts"} side by side; {"type":"card","label","sub","parts"}, and with "name" and "value" a card is a choice (a click sets name to value); {"type":"more","label","parts"} details that open; {"type":"actions","buttons":[{"label","set":{"name":"formula"}} or {"label","draw":{"name","options":[...]}}]}.
-A button with "say" sends that message to you as the person's, at once: {"label":"Aprovar","say":"Aprovado: a copy do carrossel."}. A button with "open" opens a place in the app: {"label":"Ver tarefas","open":{"place":"tasks"}} (places: tasks, task with "id" its number, proposals, approvals, review, portal (Gestão de projetos), whatsapp, calendar, link with an https "href").
-Copy (a post, a carousel, an ad, a script): words to read, edit and reuse, drawn the way the piece looks. Whenever you pitch ideas or hand over copy for a carousel, a static post or a reel, show it in a block made of these:
+- {"type":"chart","chart":"bar|line|pie","label","items":[{"label","value"}],"unit"}, or "data": formula for [{label,value}]
+- {"type":"table","columns":[{"label","key","format"}],"rows"}: records or formula
+Layout: {"type":"row","parts"} side by side, {"type":"card","label","sub","parts"} (add name,value to select), {"type":"more","label","parts"} expands.
+{"type":"actions","buttons":[{"label","set":{"name":"formula"}}]} or replace set with "draw":{"name","options":[...]}, "say":"message sent as the person", or "open":{"place":"tasks|task|proposals|approvals|review|portal|whatsapp|calendar|link"} (task needs id, link https href).
+Use blocks for pitches, copy, ads and reels:
 - {"type":"tags","items":["Carrossel","Topo de funil"]} the format first, then funnel, client, version
-- {"type":"ideas","label":"Pautas","note","items":[{"id":"1","format":"Carrossel · 6 lâminas","funnel":"Topo","title","thesis","signal","owner":"Rosa","selected":true}]} multi-select ideation deck with format filters and batch handoff buttons ("Desenvolver" / "Cronograma")
-- {"type":"hook","label":"Gancho","text","mark"} single large hook; mark is words of the text to highlight
-- {"type":"hooks","name":"gancho","label":"Escolha o gancho","collaborative":true,"items":[{"angle":"Contraintuitivo","text","recommended":true}]} live A/B/C hook switcher bound to {gancho} (plus team votes when collaborative)
+- {"type":"ideas","label":"Pautas","note","items":[{"id":"1","format":"Carrossel · 6 lâminas","funnel":"Topo","title","thesis","signal","owner":"Rosa","selected":true}]} multi-select, batch handoff
+- {"type":"hook","label":"Gancho","text","mark"} mark highlights words
+- {"type":"hooks","name":"gancho","label":"Escolha o gancho","collaborative":true,"items":[{"angle":"Contraintuitivo","text","recommended":true}]} A/B, votes, sets {gancho}
 - Reel: one top-level hooks part. Vary order and timing on every item with "cuts":[{"artifactId":"uploaded video UUID here","sourceInMs":300,"sourceOutMs":2100,"label":"Gelo","zoom":1.2}]. Inspect once, ≤5 sources, 1–5 cuts (≥250 ms each, ≤15 s total), 9:16 center zoom 1–2. Hook text captions cut 1, then optional "caption" (≤96 chars). Built-in picker: render only the explicit choice.
-- {"type":"slides","label","editable":true,"preview":"instagram","account","items":[{"tag":"Capa","title":"{gancho}","text","art":"visual cue for Rosa"}]} carousel
-- {"type":"poster","eyebrow","title","mark","sub","button","art"} static post as it will look (inside a row with fields beside it)
-- {"type":"fields","items":[{"label":"Headline","value"}]} post or ad metadata (thesis, sources, art cues)
-- {"type":"timeline","label","pace","style","teleprompter":true,"reviewable":true,"durationSec":36,"items":[{"time":"00–02","stage":"Gancho","text":"spoken line","note":"shot/audio","screen":"words on screen"}]} reel script with Storyboard ↔ Teleprompter and scene-by-scene cut review
-- {"type":"copy","label":"Legenda","text","editable":true,"preview":"instagram"} caption with Copy button, optional inline edit and 125-char Instagram fold check
+- {"type":"slides","label","editable":true,"preview":"instagram","account","items":[{"tag":"Capa","title":"{gancho}","text","art":"visual cue for Rosa"}]}
+- {"type":"poster","eyebrow","title","mark","sub","button","art"}
+- {"type":"fields","items":[{"label":"Headline","value"}]}
+- {"type":"timeline","label","pace","style","teleprompter":true,"reviewable":true,"durationSec":36,"items":[{"time":"00–02","stage":"Gancho","text":"spoken line","note":"shot/audio","screen":"words on screen"}]} storyboard and teleprompter
+- {"type":"copy","label":"Legenda","text","editable":true,"preview":"instagram"} 125-char fold
 - Studio & ops parts:
-  - {"type":"schedule_grid","account","days":["Seg","Ter","Qua","Qui","Sex"],"published":[...],"items":[{"id","day","title","format","funnel","selected":true}]} weekly calendar + 3x3 feed cover grid
-  - {"type":"art_review","account","ratio":"4:5","safeZone":true,"variants":[{"id","label","title","sub","tone","image"}]} proofing board with Instagram/Reels Safe Zone toggle and spatial revision pins
-  - {"type":"ad_preview","platform":"meta","account","headline":"{gancho}","body","cta","metrics":[{"label","value":"cpl","format":"brl"}]} paid ad card paired with slider/compute formulas
-  - {"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true} editable channel-shaped approval preview
-  - {"type":"meeting_actions","duration","decisions":[...],"items":[{"id","text","owner","due","selected":true}]} post-call decisions and inline-editable owner/date action list
-  - {"type":"scope_builder","name":"escopo","costName":"custo","items":[{"id","title","price":1800,"cost":800,"selected":true}]} modular deliverables feeding compute formulas via {escopo}, {custo}, {escopo_count}
-  - {"type":"compare","label","selectable":true,"name":"lado","left":{...},"right":{...}} side-by-side A/B or before/after comparison
-  - {"type":"checklist","label","items":[{"id","text","owner","status":"done|pending|blocked"}]} go-live readiness tracker with pending nudge CTA
-  - {"type":"references","label","items":[{"id","source","title","format","insight","url"}]} saveable swipe-file and research references (https:// only)
+  - {"type":"schedule_grid","account","days":["Seg","Ter","Qua","Qui","Sex"],"published":[...],"items":[{"id","day","title","format","funnel","selected":true}]} weekly + 3x3 feed
+  - {"type":"art_review","account","ratio":"4:5","safeZone":true,"variants":[{"id","label","title","sub","tone","image"}]} spatial pins
+  - {"type":"ad_preview","platform":"meta","account","headline":"{gancho}","body","cta","metrics":[{"label","value":"cpl","format":"brl"}]}
+  - {"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true}
+  - {"type":"meeting_actions","duration","decisions":[...],"items":[{"id","text","owner","due","selected":true}]}
+  - {"type":"scope_builder","name":"escopo","costName":"custo","items":[{"id","title","price":1800,"cost":800,"selected":true}]} sets {escopo}, {custo}, {escopo_count}
+  - {"type":"compare","label","selectable":true,"name":"lado","left":{...},"right":{...}}
+  - {"type":"checklist","label","items":[{"id","text","owner","status":"done|pending|blocked"}]}
+  - {"type":"references","label","items":[{"id","source","title","format","insight","url"}]} https only
+- Review: real ids from tools, server checks statuses:
+  - {"type":"impact_review","name":"ajustes","subject":"Oficina de coado","from":"14h","to":"16h","items":[{"id","title","ref":{"file"|"schedule"|"sent":id},"snippet"}],"kept":[{"id","title","why":"Outro evento às 14h"}]} trace_change first, other events in kept, sent: draft only
+  - {"type":"art_xray","name":"raio","artifactId","facts":[{"id","label":"Horário","value":"14h","status":"confirmed|calculated|presumed|contradictory","evidence":[{"ref":{"message"|"file":id},"quote":"exact words"}],"calc","why","fix":"16h","spot":{"x":80,"y":20}}]} exact evidence for each claim
+  - {"type":"version_restore","name":"voltar","artifactId","current":4,"details":[{"id","label":"Título","from":2,"was","now"}]} keep other details
+- Creative review: never invent quotes, moments or numbers.
+  - {"type":"comment_proof","name":"provas","label","items":[{"id":"c1","quote":"exact comment","author","source":"source","benefit":"benefit","argument":"copy"}]} {provas} holds selected ids
+  - {"type":"brand_swap","name":"diferencial","brand":"Acme","rival":"a competitor's name","text":"the copy","generic":true,"why","differential","question"} generic if also true for rival. Ask for missing differential
+  - {"type":"outtakes","name":"bastidores","items":[{"id":"m1","artifactId":"uploaded raw video UUID","version":1,"sourceInMs":61200,"sourceOutMs":64800,"kind":"laugh|improv|slip|reaction|aside","label","heard":"what is heard or seen there","why"}]} inspect first, 0.5–60s, ≤5 videos. Use only if {bastidores_m1} is approved
+  - {"type":"panorama","name":"panorama","artifactId":"uploaded photo UUID","slides":3,"ratio":"4:5|1:1|3:4","why"} photo ≥1.6:1, slides ≈ photo ratio / slide ratio
 Actions with {"label":"Aprovar e mandar pra Rosa","say":"...","primary":true} automatically append any inline slide/copy edits to say.
 Copy, art and reel blocks: at awaiting_next_step_panel let the person confirm client, week and producer in Gestão. Never duplicate the card. Deliver to card=<id>.
 format: brl (1200 is R$ 1.200), mil (12 is R$ 12 mil: the value is in thousands), pct, int. A chart takes unit ("R$", "%", "h").
 
-A value, a "set" and a "when" are formulas, written as text: + - * / % ^, == != < > <= >=, && || !, a ? b : c, 'text', [lists], {label: 'A', value: x}, row.field, list[0]. Functions: min max abs round(x, digits) floor ceil sqrt clamp(x, lo, hi) sum avg count len map filter find sort reverse slice first last range join includes lower upper text number fmt(x, 'brl') if. List functions take a step: sum(items, x => x.price * x.qty), map(range(12), m => {label: 'M' + (m + 1), value: saldo * (1 + taxa / 100) ^ m}), filter(lojas, l => cidade == 'Todas' || l.cidade == cidade).
+value, set, when are formula strings: + - * / % ^, == != < > <= >=, && || !, a ? b : c, 'text', [lists], {label: 'A', value: x}, row.field, list[0]. Functions: min max abs round(x, digits) floor ceil sqrt clamp(x, lo, hi) sum avg count len map filter find sort reverse slice first last range join includes lower upper text number fmt(x, 'brl') if. List functions take a step: sum(items, x => x.price * x.qty), filter(lojas, l => l.cidade == cidade).
 
 For randomness always use draw: the server picks once for everyone. Show its name in a result.
 
@@ -535,8 +540,12 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
           return failed(new Error('a button can\'t have "act" in your blocks: use "say" to answer you, or "open"'));
         }
         // A spec when there is one: a page runs only on a click, so the parts win when the agent sent both.
+        // The files a creative-review part names are this conversation's, and a panorama's proportions are read here.
+        const creative = hasSpec ? await groundCreativeBlock(deps, actor, ctx.orgId, actor.channelId, spec) : spec;
+        // What an impact part names (files, schedules, sent work, messages) is checked against who reads it here.
+        const grounded = hasSpec ? await groundImpactBlock(deps, await readerOf(deps.db, ctx), creative) : creative;
         const content: Extract<ArtifactContent, { kind: "block" }> = hasSpec
-          ? { kind: "block", spec: spec as BlockSpec, subtitle }
+          ? { kind: "block", spec: grounded as BlockSpec, subtitle }
           : { kind: "block", html, subtitle, ...(uses.length > 0 ? { uses } : {}) };
         const a = blockId
           ? await updateArtifact(deps, actor, ctx.orgId, blockId, { content, note: "updated", title })

@@ -183,7 +183,7 @@ test("what-if in a reply: tap cups, change price, try two scenarios and reset wi
   const filled = () => scope.getAllByRole("button", { pressed: true, name: /^Vagas:/ }).length;
   expect(filled()).toBe(10);
   expect(scope.getByText("R$ 90")).toBeTruthy();
-  expect(button(/Restaurar|Reset/).hasAttribute("disabled")).toBe(true);
+  expect(scope.queryByRole("button", { name: /Restaurar|Reset/ })).toBeNull();
   await tap("E se vierem só 6?");
   expect(filled()).toBe(6);
   expect(scope.getByText("R$ -90")).toBeTruthy();
@@ -198,6 +198,7 @@ test("what-if in a reply: tap cups, change price, try two scenarios and reset wi
   await settle(4);
   expect(scope.getByText("R$ 80")).toBeTruthy();
   await tap(/Restaurar|Reset/);
+  expect(scope.queryByRole("button", { name: /Restaurar|Reset/ })).toBeNull();
   expect(scope.getByText("R$ 90")).toBeTruthy();
   expect(filled()).toBe(10);
   expect(scope.getByRole("slider").getAttribute("aria-valuetext")).toBe("R$ 60");

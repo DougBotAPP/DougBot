@@ -67,6 +67,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
   "drive:read": [
     "read_artifact",
     "list_artifacts",
+    "trace_change",
     "share_artifact",
     "drive_folders",
     "read_spreadsheet",
@@ -238,6 +239,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   read_artifact: { label: "Read file", description: "Reads a Drive file." },
   list_artifacts: { label: "List files", description: "Lists the Drive files it can see." },
+  trace_change: {
+    label: "Trace a change",
+    description: "Finds where an old price or time is still used: files, schedules and what was already sent.",
+  },
   share_artifact: {
     label: "Share file",
     description:

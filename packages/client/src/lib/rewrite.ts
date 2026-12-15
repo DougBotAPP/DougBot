@@ -97,7 +97,11 @@ export function rewriteRows<T extends Row>(rows: T[], focus?: string | null, arr
       const span = changedSpan(prev.body, m.body);
       const kept = span.left.length + span.right.length;
       if (kept >= Math.max(4, Math.max(prev.body.length, m.body.length) * 0.45)) {
-        const versions = [...(prev.rewrite?.versions ?? []), { id: prev.id, body: prev.body }];
+        // `ask`: what the person asked that turned this version into the next ("Faça assim daqui pra frente").
+        const versions = [
+          ...(prev.rewrite?.versions ?? []),
+          { id: prev.id, body: prev.body, ask: last.body.trim().replace(/^@\S+\s+/u, "") },
+        ];
         result[anchor] = {
           ...original,
           key: row.key,

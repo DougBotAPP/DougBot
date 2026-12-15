@@ -105,7 +105,8 @@
 }
 .spec-block__marks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(var(--control-h-md), 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, min(var(--control-h-md), 100%));
+  justify-content: center;
   border-radius: var(--radius-btn);
   background: color-mix(in srgb, var(--block-accent) 8%, var(--sunken));
 }
@@ -129,14 +130,33 @@
 .spec-block__marks button:focus-visible {
   box-shadow: var(--focus-ring);
 }
+/* A simulator's foot: going back to the start quietly at the left, the next "what if" as the lead action at the
+   right. With nothing changed there is nothing to undo, so no dead button sits there. Narrow, the next one fills. */
 .spec-block__actions.spec-block__scenarios {
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2);
 }
 .spec-block__actions.spec-block__scenarios > .ac-btn {
   min-height: var(--control-h-sm);
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.spec-block__scenarios .spec-block__reset {
+  color: var(--muted);
+}
+.spec-block__scenarios .spec-block__reset:hover {
+  color: var(--ink);
+}
+.spec-block__scenarios .spec-block__next {
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .spec-block__scenarios .spec-block__next {
+    flex: 1 1 100%;
+  }
 }
 .spec-block__slider input[type="range"] {
   --p: 50%;

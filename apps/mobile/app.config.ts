@@ -384,7 +384,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     [
-      // Escanear QR code (Seu servidor): QR codes only, so no microphone.
+      // Escanear QR code (Seu servidor) and the conversation's camera with a guide, whose videos record sound: the
+      // microphone's text and Android's RECORD_AUDIO come from expo-audio below, so this plugin sets neither.
       "expo-camera",
       { cameraPermission: CAMERA_USE, microphonePermission: false, recordAudioAndroid: false },
     ],

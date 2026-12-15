@@ -1,0 +1,432 @@
+/* The impact blocks (ImpactParts.tsx): the domino effect, an art's X-ray, a detail put back. Kit numbers only. */
+
+.ir-card {
+  container-type: inline-size;
+  --ir-ok: var(--ok);
+  --ir-calc: var(--muted);
+  --ir-warn: var(--warn);
+  --ir-bad: var(--danger);
+}
+
+.ir-change {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+.ir-change__values {
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The art beside the list, square-ish; under it on a narrow card. */
+.ir-domino {
+  display: grid;
+  grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+.ir-domino--text {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (max-width: 420px) {
+  .ir-domino {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ir-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.ir-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A use (or a detail) is a row: its box, its words, what changes at its end. */
+.ir-uses,
+.ir-kept,
+.ir-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ir-uses {
+  gap: var(--space-1);
+}
+.ir-use {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(36%);
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--row-py) var(--space-3);
+  border-radius: var(--radius-item);
+  transition: background var(--dur-panel, 240ms);
+}
+.ir-use[data-on] {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.ir-use > .ac-check {
+  margin-top: 2px;
+}
+.ir-use__words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  cursor: pointer;
+}
+.ir-use__title {
+  font-weight: 600;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.ir-use__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+.ir-use[data-status="sent"] .ir-use__meta {
+  color: var(--ir-warn);
+}
+.ir-use__snippet {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-style: italic;
+}
+.ir-use__end {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+@container (max-width: 26rem) {
+  .ir-use {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+    padding-inline: var(--space-2);
+  }
+  .ir-use__end {
+    grid-column: 2;
+  }
+}
+.ir-poster:empty {
+  display: none;
+}
+.ir-domino:not(:has(.ir-art)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ir-use__end s {
+  color: var(--faint);
+  font-weight: 500;
+}
+.ir-use[data-status="sent"] .ir-use__end {
+  color: var(--ir-warn);
+}
+
+/* Another event with the same value: kept, said once in a quiet line. */
+.ir-kept {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  border-top: 1px solid var(--line2);
+}
+.ir-kept li {
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ir-kept small {
+  color: var(--faint);
+}
+
+.ir-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+
+.ir-foot,
+.ir-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line2);
+}
+.ir-foot__note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--faint);
+}
+.ir-foot > .ac-btn {
+  margin-left: auto;
+}
+.ir-confirm__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.ir-confirm__lines p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ir-confirm__lines p + p {
+  color: var(--ir-warn);
+}
+.ir-confirm__acts {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* The X-ray: how sure each claim is, the art with numbered spots, the claims with their sources. */
+.ir-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: 12px;
+  line-height: 17px;
+}
+.ir-count,
+.ir-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ir-count[data-status="confirmed"],
+.ir-badge[data-status="confirmed"] {
+  color: color-mix(in srgb, var(--ir-ok) 62%, var(--ink));
+}
+.ir-count[data-status="calculated"],
+.ir-badge[data-status="calculated"] {
+  color: var(--ir-calc);
+}
+.ir-count[data-status="presumed"],
+.ir-badge[data-status="presumed"] {
+  color: color-mix(in srgb, var(--ir-warn) 70%, var(--ink));
+}
+.ir-count[data-status="contradictory"],
+.ir-badge[data-status="contradictory"] {
+  color: color-mix(in srgb, var(--ir-bad) 78%, var(--ink));
+}
+.ir-badge {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  line-height: 17px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+.ir-xray {
+  display: grid;
+  grid-template-columns: minmax(120px, 42%) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+@container (max-width: 460px) {
+  .ir-xray {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ir-xray__art {
+  position: relative;
+  min-width: 0;
+}
+.ir-spot {
+  all: unset;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--on-ink, var(--bg));
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface, var(--bg));
+  cursor: pointer;
+  transition: transform var(--dur-panel, 240ms);
+}
+.ir-spot::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.ir-spot[data-status="contradictory"] {
+  background: var(--ir-bad);
+  color: #fff;
+}
+.ir-spot[data-status="presumed"] {
+  background: var(--ir-warn);
+  color: var(--ink);
+}
+.ir-spot[aria-pressed="true"] {
+  transform: scale(1.15);
+}
+.ir-spot:focus-visible {
+  outline: 2px solid var(--ring, var(--ink));
+  outline-offset: 2px;
+}
+
+.ir-facts {
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ir-fact {
+  border-radius: var(--radius-item);
+}
+.ir-fact[data-open] {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.ir-fact__head {
+  all: unset;
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--row-py) var(--space-3);
+  border-radius: var(--radius-item);
+  cursor: pointer;
+}
+.ir-fact__head:focus-visible {
+  outline: 2px solid var(--ring, var(--ink));
+  outline-offset: -2px;
+}
+.ir-fact__n {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.ir-fact__words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+.ir-fact__label {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+.ir-fact__value {
+  font-weight: 650;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.ir-fact__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 20px + var(--space-2));
+}
+.ir-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ir-evidence__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.ir-evidence__quote {
+  font-size: 13px;
+  line-height: 19px;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--line2);
+  text-wrap: pretty;
+}
+.ir-evidence__calc,
+.ir-evidence__none,
+.ir-evidence__why {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ir-evidence__calc {
+  font-variant-numeric: tabular-nums;
+}
+.ir-fix {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ir-fix label {
+  cursor: pointer;
+}
+
+/* A detail put back: the earlier version beside the latest. */
+.ir-versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--faint);
+}
+.ir-versions figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  min-width: 0;
+}
+.ir-versions figcaption {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ir-use,
+  .ir-spot {
+    transition: none;
+  }
+}

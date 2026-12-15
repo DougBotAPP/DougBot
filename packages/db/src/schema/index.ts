@@ -49,6 +49,7 @@ export * from "./push";
 export * from "./runtime";
 export * from "./safety";
 export * from "./sandbox";
+export * from "./scroll-tests";
 export * from "./sector-cards";
 export * from "./signature-requests";
 export * from "./skills";

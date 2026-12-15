@@ -19,7 +19,67 @@ import {
   type Value,
 } from "./expr";
 
+// Creative review parts: comments as copy arguments, the brand-swap test, behind-the-scenes moments, panoramas.
+export type {
+  CommentProofItem,
+  CreativeReviewPart,
+  CreativeReviewView,
+  OuttakeDecision,
+  OuttakeItem,
+  OuttakeKind,
+  PanoramaGeometry,
+  PanoramaRatio,
+  PanoramaRect,
+  SwapPiece,
+} from "./creative-review";
+export {
+  CREATIVE_LIMITS,
+  draggedOffset,
+  OUTTAKE_KINDS,
+  PANORAMA_RATIOS,
+  panoramaFit,
+  panoramaGeometry,
+  panoramaPixels,
+  panoramaSlideSize,
+  swapBrand,
+} from "./creative-review";
 export type { Value } from "./expr";
+
+import {
+  type CreativeReviewPart,
+  type CreativeReviewView,
+  creativeDefaults,
+  creativeText,
+  isCreativePartType,
+  parseCreativePart,
+  viewCreativePart,
+} from "./creative-review";
+
+// What a change touches (the domino effect), an art's claims and their sources, one detail put back from a version.
+export type {
+  ArtFact,
+  FactEvidence,
+  FactStatus,
+  ImpactKept,
+  ImpactRef,
+  ImpactReviewPart,
+  ImpactReviewView,
+  ImpactStatus,
+  ImpactUse,
+  RestoreDetail,
+} from "./impact-review";
+export { FACT_STATUSES, IMPACT_LIMITS, IMPACT_PART_TYPES, IMPACT_STATUSES, togglePick } from "./impact-review";
+
+import {
+  type ImpactReviewPart,
+  type ImpactReviewView,
+  impactDefaults,
+  impactText,
+  isImpactPartType,
+  parseImpactPart,
+  viewImpactPart,
+} from "./impact-review";
+
 // A content block's next step (its kind, its stage, what approving it leads to), read the same way everywhere.
 export type {
   CompiledPortalCardContent,
@@ -355,6 +415,8 @@ export type BlockPart = PartBase &
         allowReference?: boolean;
         items: VideoTemplateCard[];
       }
+    | CreativeReviewPart
+    | ImpactReviewPart
   );
 
 /**
@@ -1050,6 +1112,13 @@ const PART_TYPES = new Set([
   "compare",
   "checklist",
   "references",
+  "comment_proof",
+  "brand_swap",
+  "outtakes",
+  "panorama",
+  "impact_review",
+  "art_xray",
+  "version_restore",
 ]);
 
 export class BlockSpecError extends Error {
@@ -1220,6 +1289,19 @@ class Checker {
   private number(v: unknown, at: string): number {
     if (typeof v !== "number" || !Number.isFinite(v)) throw new BlockSpecError(`${at} must be a number`);
     return v;
+  }
+
+  /** The checks a creative review part is held to (`creative-review.ts`). */
+  private creative() {
+    return {
+      text: (v: unknown, at: string, max: number, required?: boolean) => this.text(v, at, max, required),
+      number: (v: unknown, at: string) => this.number(v, at),
+      name: (v: unknown, at: string) => this.name(v, at),
+      input: (name: string, at: string) => this.input(name, at),
+      implicit: (name: string) => {
+        this.implicit.add(name);
+      },
+    };
   }
 
   private openingCuts(raw: unknown, at: string, hook: string): OpeningCut[] {
@@ -2150,6 +2232,15 @@ class Checker {
           ...(useSay ? { useSay } : {}),
         };
       }
+      case "comment_proof":
+      case "brand_swap":
+      case "outtakes":
+      case "panorama":
+        return { ...base, ...parseCreativePart(type, raw, at, this.creative()) };
+      case "impact_review":
+      case "art_xray":
+      case "version_restore":
+        return { ...base, ...parseImpactPart(type, raw, at, this.creative()) };
       case "video_templates": {
         if (!Array.isArray(raw.items) || raw.items.length === 0 || raw.items.length > L.videoTemplates)
           throw new BlockSpecError(`${at}.items must list 1 to ${L.videoTemplates} styles`);
@@ -2828,6 +2919,8 @@ export type BlockViewPart = { key: string } & (
       /** The card's own words in the reader's language, and what its reference button sends. */
       words: VideoTemplateWords & { referenceSay: string };
     }
+  | CreativeReviewView
+  | ImpactReviewView
 );
 
 /** One style as a card draws it: the recommended one first, at most three tags, and what its button sends. */
@@ -3023,6 +3116,8 @@ export function compileBlock(spec: BlockSpec): CompiledBlock {
       else if (p.type === "ideas" && p.name) defaults[p.name] = p.items.filter((x) => x.selected).map((x) => x.id);
       else if (p.type === "slides" && p.name) defaults[p.name] = {};
       else if (p.type === "copy" && p.name) defaults[p.name] = null;
+      else if (isCreativePartType(p.type)) Object.assign(defaults, creativeDefaults(p as CreativeReviewPart));
+      else if (isImpactPartType(p.type)) Object.assign(defaults, impactDefaults(p as ImpactReviewPart));
       else if (p.type === "scope_builder") {
         const r = resolveScopeBuilder(p, spec.state ?? {});
         defaults[p.name] = r.subtotal;
@@ -4082,6 +4177,15 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           note: p.note ?? "",
           link: p.link ?? null,
         };
+      case "comment_proof":
+      case "brand_swap":
+      case "outtakes":
+      case "panorama":
+        return viewCreativePart(p, key, values);
+      case "impact_review":
+      case "art_xray":
+      case "version_restore":
+        return viewImpactPart(p, key, values);
       case "video_templates": {
         const w = videoTemplateWords(words.locale);
         const items = p.items.map((x) => ({
@@ -4222,6 +4326,8 @@ export function blockSpecText(spec: BlockSpec): string {
       if (p.type === "table") out.push(...p.columns.map((c) => c.label));
       if (p.type === "actions") out.push(...p.buttons.map((b) => b.label));
       if (p.type === "tags") out.push(...p.items);
+      if (isCreativePartType(p.type)) out.push(...creativeText(p as CreativeReviewPart));
+      if (isImpactPartType(p.type)) out.push(...impactText(p as ImpactReviewPart));
       if (p.type === "hooks")
         for (const item of p.items) {
           out.push(item.angle, item.text);

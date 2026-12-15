@@ -2,6 +2,12 @@
   "app": {
     "pt-BR": [
       "aiGov.reviews.level.admin",
+      "scrollTest.headline.seconds",
+      "copyCraft.standing.kinds.email",
+      "copyCraft.standing.kinds.post",
+      "deliveryKit.qr.found",
+      "deliveryKit.qr.kind.link",
+      "deliveryKit.qr.kind.email",
       "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "photo.studio.styles.pixel",

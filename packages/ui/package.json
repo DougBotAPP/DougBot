@@ -68,6 +68,7 @@
     "./sky/team": "./src/sky/team.ts",
     "./agent-talk": "./src/agent-talk.ts",
     "./answer/cards": "./src/answer/cards.ts",
+    "./voice-facts": "./src/voice-facts.ts",
     "./answer/origins": "./src/answer/origins.ts",
     "./answer/map": "./src/answer/map.ts",
     "./channel-refs": "./src/channel-refs.ts",

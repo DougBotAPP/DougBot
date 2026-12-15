@@ -187,6 +187,8 @@ export const RESET_ERASES = [
   "approval_grants",
   "approval_rules",
   "approvals",
+  // Approved versions of the deliveries it erases (docs/adr/doug-0195-delivery-kit.md).
+  "artifact_approvals",
   "artifact_uploads",
   "artifact_versions",
   "artifacts",
@@ -302,6 +304,9 @@ export const RESET_ERASES = [
   "connection_requests",
   // Agents' requests that a person sign a file (docs/adr/doug-0171-draw-to-sign.md): the signed copies are Drive files.
   "signature_requests",
+  // Scroll tests' links and answers (docs/adr/doug-0191-scroll-test.md): the pieces they showed go with the files.
+  "scroll_test_answers",
+  "scroll_tests",
   // MCP events (docs/adr/doug-0159-mcp-events.md): a routine's subscriptions to a connected server go with the
   // routines, and the apps' open sessions with what they had subscribed to.
   "mcp_event_subscriptions",

@@ -1,3 +1,4 @@
+import { draftWithRecalled } from "@dougbot/client/lib/attach-recall";
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
 import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
@@ -137,9 +138,10 @@ export interface ComposerProps {
   /**
    * Text handed in from another screen ("Falar com o Theo" leaves "@theo " here): put in the field when it is
    * empty, and the field focused. Once per request (`at`). With `join` (a refused message coming back to be
-   * changed) it goes in before whatever is being typed, so neither text is lost.
+   * changed) it goes in before whatever is being typed, so neither text is lost; with `after` (a message brought back
+   * from earlier in the conversation, `lib/attach-recall.ts`) after it.
    */
-  prefill?: { text: string; at: number; join?: boolean } | null;
+  prefill?: { text: string; at: number; join?: boolean; after?: boolean; replace?: boolean } | null;
   /** A change here brings the keyboard up ("Responder" on a message). */
   focusAt?: number;
   /** Right above the field ("Respondendo a Ana"). */
@@ -389,7 +391,16 @@ export function Composer({
     if (!prefill) return;
     const handed = prefill.text;
     const current = text;
-    const next = prefill.join ? joinDrafts(handed, current) : current.trim() ? current : handed;
+    // `replace`: the field's own words put right (a deadline moved, `features/chat/SendChecks.tsx`).
+    const next = prefill.replace
+      ? handed
+      : prefill.after
+        ? draftWithRecalled(current, handed)
+        : prefill.join
+          ? joinDrafts(handed, current)
+          : current.trim()
+            ? current
+            : handed;
     // Words handed in put the caret at their end (a dictation goes after them); a field left as it was keeps its caret.
     if (next !== current) put(next);
     focusField();

@@ -286,3 +286,41 @@ describe("text beside the take", () => {
     expect(take()).toBeTruthy();
   });
 });
+
+describe("the voice eraser (ADR 0100, addendum 2026-12-15)", () => {
+  test("Revisar o texto ends the take and hands it to be read back, never sent", async () => {
+    const reviewed: number[] = [];
+    const takes: string[] = [];
+    restore = fakeMicrophone();
+    render(
+      <Composer
+        value=""
+        onChange={() => {}}
+        onSend={() => {}}
+        label="Mensagem para #eng"
+        sendLabel="Enviar"
+        voice={{
+          scope: "c",
+          onTake: () => takes.push("take"),
+          onReview: (t) => reviewed.push(t.durationMs),
+          onNotice: () => {},
+          labels: { ...LABELS, review: "Revisar o texto" },
+        }}
+      />,
+    );
+    await record();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revisar o texto" }));
+      await Bun.sleep(20);
+    });
+    expect(reviewed).toHaveLength(1);
+    expect(takes).toEqual([]);
+    expect(take()).toBeNull();
+  });
+
+  test("without onReview there is no such button", async () => {
+    setup();
+    await record();
+    expect(screen.queryByRole("button", { name: "Revisar o texto" })).toBeNull();
+  });
+});

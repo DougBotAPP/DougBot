@@ -1,0 +1,142 @@
+/* The clip that goes back in time (`AttachRecall.tsx`): the conversation's past rising from the "+", the newest
+   nearest the finger. The list is the kit's menu (`.ac-menu`, `.ac-menu__item`); this only places it and draws each
+   row's mark and two lines. */
+.attach-recall {
+  position: fixed;
+  z-index: var(--z-floating);
+  display: grid;
+  gap: var(--space-1);
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  animation: attach-recall-in var(--dur-pop) var(--out) both;
+  transform-origin: bottom left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@keyframes attach-recall-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attach-recall {
+    animation: none;
+  }
+}
+.attach-recall__head,
+.attach-recall__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.attach-recall__head {
+  font-weight: 600;
+}
+.attach-recall__list.ac-menu {
+  position: static;
+  max-height: calc(var(--recall-rows) * (var(--menu-item-h) + 14px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+.attach-recall__list:focus-visible {
+  outline: none;
+  box-shadow: var(--overlay), var(--focus-ring);
+}
+.attach-recall[data-cancelling] .attach-recall__list {
+  opacity: 0.55;
+  transition: opacity var(--dur-fast) var(--out);
+}
+.attach-recall__row.ac-menu__item {
+  align-items: center;
+  cursor: default;
+}
+.attach-recall[data-mode="keys"] .attach-recall__row {
+  cursor: pointer;
+}
+.attach-recall__mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--muted);
+}
+.attach-recall__row[data-highlighted] .attach-recall__mark {
+  background: var(--agent-soft);
+  color: var(--agent);
+}
+.attach-recall__text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.attach-recall__label,
+.attach-recall__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-recall__meta {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.attach-recall__status {
+  padding: var(--space-3) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The forgotten attachment's question (`ForgottenAttachment.tsx`): the ways to add it, then "Enviar mesmo assim". */
+.forgotten-attach {
+  display: grid;
+  gap: var(--space-2);
+}
+.forgotten-attach__files {
+  display: grid;
+  gap: var(--space-1);
+}
+.forgotten-attach__files-head {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.forgotten-attach__file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.forgotten-attach__file:hover {
+  background: var(--surface-sunken);
+}
+.forgotten-attach__file:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.forgotten-attach__file > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forgotten-attach__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+}
