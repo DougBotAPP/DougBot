@@ -107,6 +107,7 @@ import type { Spawn } from "./scope-gate";
 import { secretsEnvHash } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
+import { answerToolSearchHook, controlHooks, TOOL_SEARCH_HOOK } from "./tool-search";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
 
 /**
@@ -1222,6 +1223,8 @@ export type SteerMessage = BrainSteerRequest["messages"][number];
 
 /** How long an outgoing `control_request` (live setters, `initialize`) waits for a `control_response`. */
 export const CONTROL_REQUEST_MS = 5_000;
+/** The same for the `initialize` sent as the process starts: a cold start on a busy computer takes longer. */
+const START_CONTROL_MS = 120_000;
 
 /** Result of an outgoing `control_request` sent to Claude Code on stdin (docs/adr/doug-0093-stable-cli-session.md). */
 export interface ControlResult {
@@ -1260,6 +1263,8 @@ export class ClaudeProcess {
   lock: ((init: Record<string, unknown>) => string | null) | null = null;
   breach: string | null = null;
   private lockPassed = false;
+  /** The tools it said it has (`system` `init`), read by our hook on its ToolSearch (`tool-search.ts`). */
+  private tools: string[] = [];
   /**
    * Claude Code started a turn by itself while no request listened (a background
    * task that ended after its turn): its output goes nowhere, and until its
@@ -1304,8 +1309,8 @@ export class ClaudeProcess {
   readonly ownSettings: boolean;
   private lineHandler: ((line: string) => void) | null = null;
   private exitHandlers = new Set<() => void>();
-  /** Outgoing control handshake state for live setters (`set_model`, `apply_flag_settings`). */
-  private controlState: "uninitialized" | "ready" | "unsupported" = "uninitialized";
+  /** The one `initialize` of this process (`startControl`): our hooks, and the handshake live setters need. */
+  private control: Promise<ControlResult> | null = null;
   /** Outgoing `control_request` promises awaiting matching `control_response` frames, by `request_id`. */
   private readonly pendingControls = new Map<
     string,
@@ -1368,6 +1373,7 @@ export class ClaudeProcess {
         }
         // Nothing after a breach reaches the turn, not even what was already on its way.
         if (this.breach) return;
+        if (line.includes(TOOL_SEARCH_HOOK) && this.answerHook(line)) return;
         if (this.onControl && line.includes('"control_request"') && this.refuseControl(line)) return;
         if (line.includes('"control_response"') && this.handleControlResponse(line)) return;
         if (line.includes('"task_')) this.noteTask(line);
@@ -1389,6 +1395,7 @@ export class ClaudeProcess {
       this.initAt ??= Date.now();
       if (typeof ev.claude_code_version === "string") this.cliVersion = ev.claude_code_version.slice(0, 40);
       this.capabilities = claudeCapabilities(ev);
+      if (Array.isArray(ev.tools)) this.tools = ev.tools.filter((t): t is string => typeof t === "string");
       if (!this.lock) return;
       const breach = this.lock(ev);
       if (breach) this.breached(breach);
@@ -1412,6 +1419,17 @@ export class ClaudeProcess {
    */
   private end(signal: NodeJS.Signals) {
     killTree(this.child, signal);
+  }
+
+  /** Our own hook on its ToolSearch: answered in every mode, a locked or delegated one too (it only adds words). */
+  private answerHook(line: string) {
+    try {
+      const answer = answerToolSearchHook(JSON.parse(line) as Record<string, unknown>, this.tools);
+      if (answer) this.write(answer);
+      return answer !== null;
+    } catch {
+      return false;
+    }
   }
 
   private refuseControl(line: string) {
@@ -1472,7 +1490,7 @@ export class ClaudeProcess {
     }
     let payload: Record<string, unknown>;
     if (request.subtype === "initialize") {
-      payload = { subtype: "initialize" };
+      payload = { subtype: "initialize", hooks: controlHooks() };
     } else if (request.subtype === "set_model") {
       const model = typeof request.model === "string" ? request.model.trim() : "";
       if (!model || !MODEL.test(model)) return Promise.resolve({ ok: false, error: "invalid model" });
@@ -1509,13 +1527,23 @@ export class ClaudeProcess {
     });
   }
 
-  /** Runs the one-time `initialize` control handshake before the first live setter on this process. */
+  /**
+   * Sends the process's one `initialize`, before its first prompt so our hooks are there from the first call. Nothing
+   * waits on it: a CLI that refuses it works as before, without the hooks.
+   */
+  startControl(timeoutMs = START_CONTROL_MS): Promise<ControlResult> {
+    this.control ??= this.sendControl({ subtype: "initialize" }, timeoutMs);
+    return this.control;
+  }
+
+  /** The `initialize` handshake, answered: what a live setter on this process needs first. */
   async ensureControlInitialized(timeoutMs = CONTROL_REQUEST_MS): Promise<ControlResult> {
-    if (this.controlState === "ready") return { ok: true };
-    if (this.controlState === "unsupported") return { ok: false, error: "control unsupported" };
-    const res = await this.sendControl({ subtype: "initialize" }, timeoutMs);
-    this.controlState = res.ok ? "ready" : "unsupported";
-    return res;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<ControlResult>((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false, error: "control request timed out" }), timeoutMs);
+      timer.unref?.();
+    });
+    return Promise.race([this.startControl(), late]).finally(() => clearTimeout(timer));
   }
 
   private noteTask(line: string) {
@@ -3629,6 +3657,7 @@ export class BrainManager {
     if (delegated) {
       proc.onControl = (subtype) => this.log(`[${ctx.agent.handle}] refused the CLI's control_request ${subtype}`);
     }
+    void proc.startControl();
     proc.parser.planKey = Boolean(plan);
     // The bridge tells it when a call of its runs (`bridgeCall`): a turn waiting on us isn't silent.
     const entry = this.bridge.get(id);

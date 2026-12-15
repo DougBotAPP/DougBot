@@ -1,7 +1,7 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -33,6 +33,14 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
     onError: (e) => setError(errorText(t, e)),
   });
 
+  // Whose bot goes: where it is DougBot's own, the audio crosses its site, and whoever sends it is told before.
+  const settings = useQuery({
+    queryKey: ["meetings", org.id, "status"],
+    enabled: Boolean(api.meetings),
+    queryFn: () => api.meetings!.status(org.id),
+  }).data;
+  const viaDougBot = Boolean(settings?.relay?.next) && /^https:\/\/meet\.google\.com\//i.test(url.trim());
+
   const ready = /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
 
   return (
@@ -49,7 +57,11 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
       width={480}
     >
       <DialogBody>
-        <Field label={t("meetings.join.url")} error={error ?? undefined}>
+        <Field
+          label={t("meetings.join.url")}
+          error={error ?? undefined}
+          example={viaDougBot ? t("meetings.join.viaDougBot") : undefined}
+        >
           <Input
             value={url}
             onChange={(e) => {

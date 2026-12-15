@@ -49,8 +49,11 @@ const labels = {
 export interface MeetPage {
   language?: keyof typeof labels;
   formMs?: number;
+  /** Signed in: the account's own name, no name field, and "Join now" where the room takes it without asking. */
+  account?: "asks" | "joins";
   guestPrompt?: "beforeName" | "withName";
-  onLoad?: "blocked" | "captcha" | "signin" | "unknown";
+  /** "signin" stays on Google's sign-in page, "through" passes by it and comes back, as a signed-in browser does. */
+  onLoad?: "blocked" | "captcha" | "signin" | "through" | "unknown";
   reply?: "admit" | "deny" | "noAnswer" | "blocked" | "pending";
   lobbyMs?: number;
   waitingText?: string;
@@ -59,6 +62,7 @@ export interface MeetPage {
   chatMs?: number;
   noticeMs?: number;
   send?: "failOnce" | "noEcho" | "keepDraft" | "lateError" | "immediateError" | "unrelated";
+  leaveMs?: number;
   dialog?: boolean;
   joinNotice?: "beforeLobby" | "afterLobby";
 }
@@ -191,7 +195,7 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
     };
   }
   function leave() {
-    button(label.leave, () => end("You left the meeting"));
+    button(label.leave, () => setTimeout(() => end("You left the meeting"), scenario.leaveMs ?? 0));
   }
   function joinNotice(next: () => void) {
     const dialog = document.createElement("dialog");
@@ -286,6 +290,14 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
   function form() {
     toggle("microphone", label.mic);
     toggle("camera", label.camera);
+    if (scenario.account) {
+      state.name = "Account";
+      button("Switch account", () => state.wrongClicks.push("Switch account")).textContent = "Switch account";
+      const join = scenario.account === "joins" ? "Join now" : label.ask;
+      button(join, () => (scenario.account === "joins" ? admit() : ask())).textContent = join;
+      button("Other ways to join", () => state.wrongClicks.push("Other ways")).textContent = "Other ways to join";
+      return;
+    }
     const input = document.createElement("input");
     input.type = "text";
     input.ariaLabel = label.name;
@@ -322,6 +334,8 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
       return end("Verify you are human");
     case "signin":
       return location.replace("https://accounts.google.com/");
+    case "through":
+      return location.replace("https://accounts.google.com/through");
     case "unknown":
       return end("Welcome to Meet");
     default:

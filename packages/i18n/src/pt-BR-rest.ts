@@ -24987,6 +24987,9 @@ export const ptBRRest = {
       name: "Título da reunião (opcional)",
       namePlaceholder: "Ex.: Sync de Produto",
       submit: "Entrar na reunião",
+      /** Under the link, where DougBot's own bot answers for this server's. */
+      viaDougBot:
+        "Quem entra nesta chamada é o bot do próprio DougBot. O áudio passa pelo dougbot.app até chegar aqui e não fica guardado lá.",
     },
     /** A meeting recorded by the person's browser, with no bot in the room. */
     capture: {
@@ -25044,7 +25047,7 @@ export const ptBRRest = {
     failure: {
       captcha: "A plataforma exibiu CAPTCHA, e o bot nunca contorna um.",
       bot_blocked:
-        "A plataforma recusou o bot sozinha, antes de alguém na reunião ver o pedido. Espere alguns minutos e mande de novo.",
+        "A plataforma recusou o bot sozinha, antes de alguém na reunião ver o pedido. Mandar de novo agora piora: grave a reunião pelo seu navegador.",
       signin_required: "A reunião exige login para entrar.",
       lobby_timeout: "Tempo limite na sala de espera (10 min).",
       denied: "Entrada recusada pelo anfitrião.",
@@ -25068,6 +25071,9 @@ export const ptBRRest = {
       displayNameHint: "Sem parênteses, para funcionar no Teams.",
       logo: "Logo oficial do DougBot na câmera (1 FPS)",
       logoHint: "Exibe o ícone oficial do DougBot no tile da chamada, mesmo entrando como convidado.",
+      relay: "Bot do DougBot no Google Meet",
+      relayHint:
+        "Entra com a conta Google dele quando o seu bot não tem uma. O áudio passa pelo dougbot.app e não fica guardado lá.",
       on: "Ligada",
       off: "Desligada",
       speech: "Transcrição (STT)",

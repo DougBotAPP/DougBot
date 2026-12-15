@@ -931,3 +931,9 @@ changes on a `direct` server: each router's slot is filled only there (`walletRe
 
 The take over's tickets live in the relay's memory, as GPT-Live's sideband does (§8.3): on more than one replica, a
 ticket works only where it was issued.
+
+## Addendum 2026-12-15: DougBot's meeting bot through the relay
+
+Free like the GIFs, and said beside them in `GET services` (`capabilities.meetings`): a Google Meet call of a server
+whose own bot has no Google account is joined by DougBot's (`meetings/sessions/*`, `WALLET_RELAY_MEETINGS` at once).
+What crosses, what is kept and the limits are in docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15.

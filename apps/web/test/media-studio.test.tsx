@@ -7,7 +7,7 @@ import type { ArtifactDetail, MediaApi, MediaModel } from "@dougbot/client";
 import { ptBR } from "@dougbot/i18n";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { onScreen, renderApp, screen, settle } from "./render";
 
 /** Mídia as the Zim Studio builds it (ADR doug-0011): the picker's line, the price on Gerar, the chat's caption. */
 
@@ -43,11 +43,11 @@ const SEEDREAM: MediaModel = {
 };
 
 const withMedia = (api: ReturnType<typeof createFakeApi>) => {
-  api.media = {
+  const media = {
     overview: async () => ({ balance: 5000, models: [SEEDREAM, MAGI], packs: [], canTopUp: false }),
     generations: async () => [],
   } as unknown as MediaApi;
-  return api;
+  return Object.assign(api, { media });
 };
 
 describe("the Mídia page", () => {
@@ -168,6 +168,55 @@ describe("a generated picture whose reply carries how it was made", () => {
 });
 
 describe("pictures a reply holds the place of", () => {
+  test("a pending video gallery keeps its shape and only the active slide draws waves", async () => {
+    const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+    const api = withMedia(createFakeApi(state));
+    const createdAt = new Date().toISOString();
+    api.media.generation = async (_org, id) => ({
+      id,
+      kind: "video",
+      model: MAGI.id,
+      prompt: "ondas do mar",
+      options: { aspect: "16:9", seconds: 5 },
+      credits: 530,
+      status: "running",
+      error: null,
+      userId: null,
+      agentId: ATLAS_ID,
+      artifactId: null,
+      createdAt,
+      finishedAt: null,
+    });
+    state.messages.push({
+      id: "m-videos",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Já comecei.",
+      mentionedAgentIds: [],
+      agentRunId: "r-videos",
+      meta: { generations: ["v-1", "v-2"].map((id) => ({ id, kind: "video", aspect: "16:9" })) },
+      createdAt,
+    });
+    const restore = onScreen(".gen-card__wait");
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+      await settle(12);
+    } finally {
+      restore();
+    }
+    const card = document.querySelector(".gen-card") as HTMLElement;
+    expect(card.style.getPropertyValue("--gen-ratio")).toBe(String(16 / 9));
+    const waits = card.querySelectorAll(".gen-card__wait");
+    expect(waits).toHaveLength(2);
+    expect(waits[0]?.textContent).toBe("Gerando seu vídeo");
+    const waves = () => Array.from(waits, (wait) => wait.querySelectorAll(".gen-card__wave").length);
+    expect(waves()).toEqual([2, 0]);
+    await act(async () => fireEvent.click(card.querySelector(".gen-card__arrow--next") as HTMLElement));
+    await settle(2);
+    expect(waves()).toEqual([0, 2]);
+  });
+
   test("several are one card: a gallery with its count and dots, the credits summed, the Doug while one is made", async () => {
     const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
     const api = withMedia(createFakeApi(state));
@@ -177,7 +226,7 @@ describe("pictures a reply holds the place of", () => {
       channelId: ENG_ID,
       content: { kind: "document", markdown: "-" },
     });
-    (api.media as unknown as { generation: MediaApi["generation"] }).generation = async (_org, id) => ({
+    api.media.generation = async (_org, id) => ({
       id,
       kind: "image",
       model: "seedream-5-5",

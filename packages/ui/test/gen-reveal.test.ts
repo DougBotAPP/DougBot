@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import {
   DOUG_CELLS,
   DOUG_PIXELS,
-  DOUG_SHUT_ROW,
   ditherPass,
   dougCells,
   dougPlace,
@@ -14,7 +13,13 @@ import {
   REVEAL_PASSES,
   REVEAL_TOTAL_MS,
   revealAt,
+  WAVE_HEIGHT,
+  WAVE_WIDTH,
   waitProgress,
+  waveEyes,
+  wavePixels,
+  wavePose,
+  waveSize,
 } from "../src/gen-reveal";
 
 test("the Doug is a square of 22 cells with two eyes of 2 by 4, one either side of the middle", () => {
@@ -24,9 +29,9 @@ test("the Doug is a square of 22 cells with two eyes of 2 by 4, one either side 
   expect(eyes.length).toBe(16);
   const cols = [...new Set(eyes.map(([i]) => i))].sort((a, b) => a - b);
   expect(cols).toEqual([7, 8, 13, 14]);
-  // Mirrored about the middle, and the shut eye's row is one of theirs.
+  // Mirrored about the middle.
   for (const c of cols) expect(cols).toContain(DOUG_CELLS - 1 - c);
-  expect(eyes.some(([, j]) => j === DOUG_SHUT_ROW)).toBe(true);
+  expect(Math.min(...eyes.map(([, j]) => j))).toBe(11);
 });
 
 test("the pixel font writes the wait's words in every Latin language the apps speak, marks included", () => {
@@ -56,16 +61,51 @@ test("a frame of the wait paints the Doug, its eyes and the words, and stays ins
   let outside = 0;
   const width = 774;
   const height = 424;
-  paintWaiting(
+  const eyes = paintWaiting(
     (tone, x, y, w, h) => {
       seen.set(tone, (seen.get(tone) ?? 0) + 1);
       if (tone !== "halo" && (x < 0 || y < 0 || x + w > width || y + h > height)) outside++;
     },
-    { t: 2, width, height, unit: 2, words: pixelWords("Gerando sua imagem") },
+    { width, height, unit: 2, words: pixelWords("Gerando sua imagem") },
   );
-  for (const tone of ["head", "eye", "words", "halo"] as const) expect(seen.get(tone) ?? 0).toBeGreaterThan(0);
-  expect((seen.get("lime") ?? 0) + (seen.get("limeDim") ?? 0)).toBe(dougCells("l").length);
+  expect(eyes.left).toBe(dougPlace(width, height, 2).x + 7 * eyes.cell);
+  for (const tone of ["head", "words", "halo"] as const) expect(seen.get(tone) ?? 0).toBeGreaterThan(0);
+  expect(seen.get("lime")).toBe(dougCells("l").length);
   expect(outside).toBe(0);
+});
+
+test("the two passes share one bounded sheet, including on tall and wide cards", () => {
+  const pixels = wavePixels();
+  expect(pixels.byteLength).toBe(WAVE_WIDTH * WAVE_HEIGHT * 4);
+  expect(pixels.byteLength).toBeLessThan(2 * 1024 * 1024);
+  let lime = 0;
+  let silver = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if ((pixels[i + 3] ?? 0) < 160) continue;
+    if ((pixels[i + 2] ?? 0) > 200) silver++;
+    if ((pixels[i + 1] ?? 0) > 220 && (pixels[i + 2] ?? 0) < 120) lime++;
+  }
+  expect(lime).toBeGreaterThan(100);
+  expect(silver).toBeGreaterThan(100);
+  expect(waveSize(416, 234)).toEqual(waveSize(234, 416));
+  expect(waveSize(416, 416).width).toBeGreaterThan(Math.hypot(416, 416));
+});
+
+test("a seamless loop resets the sheets only while invisible, with a lit still pose and open eyes", () => {
+  for (const second of [false, true]) {
+    expect(wavePose(0, second).offset).toBeCloseTo(wavePose(1, second).offset);
+    let last = wavePose(0, second);
+    for (let i = 1; i <= 600; i++) {
+      const current = wavePose(i / 600, second);
+      if (Math.abs(current.offset - last.offset) > 1)
+        expect(Math.max(last.opacity, current.opacity)).toBeLessThan(0.02);
+      last = current;
+    }
+  }
+  expect(wavePose(0, false).opacity).toBe(1);
+  expect(waveEyes(0)).toEqual({ x: 0, open: 1 });
+  expect(waveEyes(1)).toEqual(waveEyes(0));
+  expect(waveEyes(0.4).open).toBeLessThan(0.3);
 });
 
 test("a pass is the ordered dither of the picture's own levels, the same every time", () => {

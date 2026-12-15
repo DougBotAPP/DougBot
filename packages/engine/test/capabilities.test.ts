@@ -67,7 +67,9 @@ test("a CLI session's text: the same rules in fewer words, only the tools behind
   const compact = describeCapabilities(tools, [], false, { compact: true });
   expect(compact.length).toBeLessThan(full.length * 0.8);
   // The tools its CLI lists by name with their descriptions aren't named again; the rest are, unquoted.
-  expect(compact).toContain("besides the tools listed to you (these through tool_search and tool_call)");
+  expect(compact).toContain(
+    "besides the tools listed to you (these through tool_search and tool_call, not ToolSearch)",
+  );
   expect(compact).not.toContain("web_search");
   expect(compact).not.toContain("Conversation");
   expect(compact).toContain("- Files (Drive): file_artifacts, share_artifact");

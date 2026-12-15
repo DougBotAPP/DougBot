@@ -201,7 +201,7 @@ real Chrome. What no code here settles is Meet's own gate for guests. From one s
 entered within eight knocks; after some 45 knocks in 12 minutes, the next 30, in three new meetings over half an hour,
 were all refused. So a busy server, or one whose address Google thinks little of, can be turned down every time. Two
 ways don't pass through that gate: a Google account for the bot, admitted like any invited person, and recording on the
-person's own computer, with nobody in the room.
+person's own computer, with nobody in the room. Both are below.
 
 Knocking again, the English pin and the structural reading of the chat follow what Vexa does
 (https://github.com/Vexa-ai/vexa, Apache-2.0); no code was copied, and its browser disguise was left out on purpose.
@@ -236,3 +236,79 @@ a bot that didn't get in) records it from their own browser:
 Recording on one's own computer, with the voices kept apart, is how Meetily does it
 (https://github.com/Zackriya-Solutions/meetily, MIT). No code was copied. Its separate program, which hears any app's
 sound, was left out: it would be one more thing to install.
+
+## Addendum 2026-12-15: A Google account for the bot
+
+Hours after the fixes above, with nobody knocking in between, Meet still turned down every guest from that same server,
+in new rooms and in a room open to anyone with the link. A browser on the same server, signed in to an account, opened
+the same calls. So the gate is for guests, and the bot may now have an account of its own:
+
+- **A person signs in, once.** `deploy/meeting-bot/sign-in.ts` opens the image's own Chromium and shows it on a page
+  that passes on clicks and keys, second step and all. Nothing automates the sign-in and no debugger is attached to
+  that browser. The page answers on the server's loopback, behind a key printed in the terminal. What is typed goes
+  from the page to the browser and is never logged or kept.
+- **Only cookies stay** (`account.ts`): one file, 0600, in the volume `meeting-account`. Each Meet call copies it into
+  that call's throwaway profile, and copies back what Google renewed. A profile that ended signed out never replaces a
+  good sign-in, and one that expired leaves the bot a guest. Teams never sees it.
+- **The browser itself never signs in** (`ACCOUNT_CHROME_FLAGS`, in the sign-in and in every call). A Chromium has no
+  Google API keys, so it takes the account it finds in its cookies for a broken one and, opened a second time, signs it
+  out at Google. The first account kept on a server lasted until its first call. With `--allow-browser-signin=false` the
+  same cookies opened call after call. Meet also passes through Google's sign-in page on its way to a call, so that page
+  is a refusal only once it stays (`signInMs`).
+- **Still no disguise** (§3 stands). It is an account that says what it is, admitted as any account is: at once where it
+  belongs to the room's organization or was invited, otherwise by someone in the call. Nothing about the browser changes.
+- **One account per server**, as there is one bot. The bot's browser runs without Chrome's sandbox (§2), so a page that
+  broke it could read that file: the account must be the bot's alone, with nothing else in it. On a server used by more
+  than one company it must belong to no organization: inside one, it would walk into that company's calls for anybody on
+  the server who has a link.
+- **Less knocking.** Once Meet has turned this server's guests down through every try, the next call in the hour knocks
+  once and says so, in seconds rather than two minutes. The card then points at recording from the browser, and no longer
+  says to send the bot again: each refused knock makes the next calls' harder.
+
+`account.test.ts` signs in by hand on a page standing for Google's, at Google's address, in a real Chrome, and opens two
+calls with what was kept.
+
+Measured the same day from the server whose guests were all refused, in new rooms with the host admitting by hand: the
+signed-in bot got in on every try, in 5 to 13 seconds, and what was said came back as text. Leaving now waits for the
+page to be out of the call, since a browser closed on the click stays on everyone's screen for a minute more.
+
+## Addendum 2026-12-15: DougBot's bot for other servers
+
+An account is what gets the bot in, and most people who run their own server will never make one for it. Their bot
+stays a guest, and Meet turns guests from servers down. So a server whose bot has no account asks DougBot's to go: the
+bot on dougbot.app joins the call with its own account, and the server that asked pulls what it hears.
+
+- **Only who goes into the room changes.** The bridge's contract crosses the wallet's relay (doug-0135), over
+  `meetings/sessions/{id}`: start, feed, audio, ack, leave. On the installation, `withRelayedMeetings`
+  (`packages/adapters/src/meeting-relay.ts`) is a `MeetingBridge` whose `workerUrl` reads `relay:<workspace>`; the
+  engine, the card, the minutes and the limits are the same code. The installation transcribes with its own engines (its
+  key, its local server, or its wallet) and keeps the words. DougBot's site passes the audio on and keeps none of it.
+- **When.** Google Meet only: Teams takes guests, and goes by the server's own bot. The server's own bot goes first
+  when it has an account (`account` in the worker's `/health`). Without one, DougBot's goes first, and the server's
+  guest tries only when DougBot's are all taken or away. A server with no bot at all (the desktop app's) gets one.
+- **Where the audio was asked to stay, it stays.** Never with "Local only" transcription, never with the fixed IP, and
+  never with the workspace's switch off (`meeting_relay`, Settings › Voice). It is on by default, since a bot that
+  isn't let in is the bot not working. Whoever sends it reads, under the link, that the audio passes through
+  dougbot.app; the audit log marks those calls (`relayed`).
+- **The relay trusts nothing it is handed** (`apps/server/src/routes/wallet-relay/meetings.ts`). It takes a Google Meet
+  link, rebuilt by `parseMeetingUrl`, and a code of six characters. The notice in the chat and the name are written
+  there: free text would be anybody's words said by DougBot's account. The session's id and the proxy's password are the
+  relay's own. `meeting_relay_sessions` keeps who asked, the worker and the times, so a restart of dougbot.app loses no
+  call; never the link, a name or a word.
+- **Bounded, not charged.** It costs no credits, so it has limits: `WALLET_RELAY_MEETINGS` calls at once for everybody
+  (0, off, unless set), one at a time, 6 an hour and 6 hours a day for each installation, 3 hours a call, 12 an hour
+  from one address and 60 an hour in all. Registering an installation is free, and a burst of knocks on strangers' doors
+  is what would end the account for every server. An installation that stops pulling frees its place at 11 minutes, when
+  its bot has left by itself.
+- **Offered only while it works.** `GET services` says `capabilities.meetings` while a worker there holds a sign-in.
+  When Google ends it, the log says so and servers go back to their own bot by themselves.
+
+The same day, two things a call across the internet made visible: a piece of audio is asked for again before it is
+given up, and so is a speech service that stumbled once. Calls are also pulled side by side now: with more than one bot,
+each used to wait for the others' long poll.
+
+A worker is free for its next call while the last one's final words are still being written down, so a worker's id
+belongs to the newest session that holds it (`startMeetingSession` takes it from the older one). Before, the database
+refused the second session after its bot had already gone in, and nobody read that call. A start that breaks past that
+point now calls the bot back, and a session never sent (the server stopped while sending it) ends by itself after five
+minutes instead of keeping the workspace from sending the bot again.

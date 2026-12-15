@@ -27355,7 +27355,8 @@
       "url": "Link do spotkania (Google Meet lub Microsoft Teams)",
       "name": "Tytuł spotkania (opcjonalnie)",
       "namePlaceholder": "Np. synchronizacja produktu",
-      "submit": "Dołącz do spotkania"
+      "submit": "Dołącz do spotkania",
+      "viaDougBot": "Do tej rozmowy dołącza własny bot DougBot. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany."
     },
     "capture": {
       "action": "Nagraj spotkanie",
@@ -27409,7 +27410,7 @@
     },
     "failure": {
       "captcha": "Platforma pokazała CAPTCHA, a bot nigdy ich nie obchodzi.",
-      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Poczekaj kilka minut i wyślij go ponownie.",
+      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Wysłanie go teraz ponownie pogorszy sprawę: nagraj spotkanie z własnej przeglądarki.",
       "signin_required": "Spotkanie wymaga zalogowania, aby dołączyć.",
       "lobby_timeout": "Minął czas w poczekalni (10 min).",
       "denied": "Gospodarz odmówił wpuszczenia.",
@@ -27433,6 +27434,8 @@
       "displayNameHint": "Bez nawiasów, aby działała w Teams.",
       "logo": "Oficjalne logo DougBot w kamerze (1 FPS)",
       "logoHint": "Pokazuje oficjalną ikonę DougBot na kafelku rozmowy, nawet gdy dołącza jako gość.",
+      "relay": "Bot DougBot w Google Meet",
+      "relayHint": "Dołącza z własnym kontem Google, gdy twój bot go nie ma. Dźwięk przechodzi przez dougbot.app i nie jest tam przechowywany.",
       "on": "Włączone",
       "off": "Wyłączone",
       "speech": "Transkrypcja (STT)",

@@ -217,6 +217,14 @@ an S3 backup service, each behind a compose profile. To add one here, copy that 
 network from there into this file and set what its comments name (`LOCAL_SPEECH_URL`,
 `EMBEDDINGS_PROVIDER`/`EMBEDDINGS_URL`, `S3_*`). None of them is required to run the app.
 
+The meeting bot joins Google Meet as a guest, or with a Google account of its own (what for and which account:
+[`SELF_HOSTING.md`](../../SELF_HOSTING.md), "The meeting bot"). To sign it in, in the server's terminal, with the volume
+`docker volume ls | grep meeting-account` shows:
+
+```
+docker run --rm -it --shm-size 512m -p 127.0.0.1:8093:8093 -v <volume>:/account ghcr.io/dougbotapp/meeting-bot:latest bun sign-in.ts
+```
+
 ## 12. What needs a public URL
 
 The instance is meant to be reachable on the internet at your domain. A few things call it from

@@ -162,3 +162,30 @@ export const walletRelayHolds = pgTable(
   },
   (t) => [index("wallet_relay_holds_wallet_index").on(t.wallet)],
 );
+
+/**
+ * A Google Meet call DougBot's bot is in for another installation (docs/adr/doug-0126-meeting-bot.md, addendum
+ * 2026-12-15): which worker runs it, so a restart of this server loses no call, and for how long, so nobody takes the
+ * bots from everybody. Never the meeting's address, who was in it or what was said.
+ */
+export const meetingRelaySessions = pgTable(
+  "meeting_relay_sessions",
+  {
+    /** The session's id at the bot: ours, so an installation can never name another's. */
+    id: uuid().primaryKey(),
+    installationId: uuid().notNull(),
+    /** The installation's workspace and its own id for the session. */
+    wallet: text().notNull(),
+    key: text().notNull(),
+    /** The worker that runs it; null while it is being sent. */
+    workerUrl: text(),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Moved as the installation pulls (at most once a minute): one it forgot stops holding a bot. */
+    pulledAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique("meeting_relay_sessions_key").on(t.installationId, t.wallet, t.key),
+    index("meeting_relay_sessions_started_index").on(t.installationId, t.startedAt),
+  ],
+);

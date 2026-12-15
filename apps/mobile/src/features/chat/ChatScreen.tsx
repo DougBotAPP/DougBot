@@ -93,7 +93,7 @@ import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
-import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
+import { makingMedia, stopsMovedOn } from "@dougbot/client/lib/work";
 import { brandName } from "@dougbot/i18n/brand";
 import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
@@ -203,7 +203,7 @@ import { useCallAction } from "../call/CallButton";
 import { CallVoiceBar } from "../call/CallVoiceBar";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
-import { ImageMaking } from "../files/ImageMaking";
+import { MediaMaking } from "../files/MediaMaking";
 import { chatHref, consultationHref, notificationHref } from "../links/logic";
 import { MissionCardView } from "../missions/cards";
 import { isOpenMission } from "../missions/logic";
@@ -352,8 +352,8 @@ type Row =
   /** An agent's browser card: its live run in the browser, or (no run row) a take over held here. */
   | { kind: "browser"; key: string; run: LiveRun; handoff?: undefined }
   | { kind: "browser"; key: string; run: null; handoff: BrowserHandoff }
-  /** Where the picture an agent is making will show (`makingImage`), until its reply takes its place. */
-  | { kind: "image"; key: string; run: LiveRun }
+  /** Where the image or video an agent is making will show (`makingMedia`), until its reply takes its place. */
+  | { kind: "generation"; key: string; media: "image" | "video" }
   /**
    * A reply being written (docs/adr/doug-0054-rich-answers.md): its words so far, drawn as the message they will be
    * (`draftMessageOf`), with the cards its lines name, until the message takes its place.
@@ -759,11 +759,13 @@ function Chat({
     browsingRef.current = sameItems(browsingRef.current, browsingRuns(runs));
     return browsingRef.current;
   }, [runs]);
-  // An agent making a picture: its place in the conversation, as the web's live row. Its row draws only who makes it,
-  // so it is new only when that changes.
-  const makingNow = runs.filter((r) => r.status !== "failed" && makingImage(r));
-  const makingKey = makingNow.map((r) => `${r.runId}:${r.agentId}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `makingKey` stands for the runs making a picture
+  // Keep the row stable across unrelated steps, but update it if the tool changes the kind.
+  const makingNow = runs.flatMap((run) => {
+    const media = run.status === "failed" ? null : makingMedia(run);
+    return media ? [{ kind: "generation" as const, key: `generation-${run.runId}`, media }] : [];
+  });
+  const makingKey = makingNow.map((r) => `${r.key}:${r.media}`).join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `makingKey` covers the fields the row displays.
   const making = useMemo(() => makingNow, [makingKey]);
   // A take over held here after its run's live row went (the run paused for the person, or ended): the
   // same card stays, at the end, until the browser is handed back. Its runs: recent ones of this
@@ -935,7 +937,7 @@ function Chat({
       ...drafts,
       ...browsing.map((run) => ({ kind: "browser" as const, key: `browser-${run.agentId}`, run })),
       ...held.map((h) => ({ kind: "browser" as const, key: `browser-${h.agentId}`, run: null, handoff: h })),
-      ...making.map((run) => ({ kind: "image" as const, key: `image-${run.runId}`, run })),
+      ...making,
       ...waits.map((wait) => ({ kind: "wait" as const, key: `wait-${wait.runId ?? wait.agentId}`, wait })),
       // Always last: it draws nothing while nobody works here (its words come from `WorkLineContext`).
       { kind: "work" as const, key: "work" },
@@ -2883,13 +2885,13 @@ function Chat({
               />
             </Animated.View>
           );
-        case "image":
+        case "generation":
           return (
             <Animated.View
               entering={freshRow(item.key) ? ENTER : undefined}
               style={[styles.browserRow, { paddingLeft: quiet, marginTop: rhythm.turn }]}
             >
-              <ImageMaking color={agentLook(dir.agentById.get(item.run.agentId)).color} />
+              <MediaMaking kind={item.media} />
             </Animated.View>
           );
         case "message":
