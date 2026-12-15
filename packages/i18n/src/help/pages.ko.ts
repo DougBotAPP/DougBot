@@ -845,7 +845,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "업데이트",
         blocks: [
-          "설치 폴더에서 다음을 실행하세요.",
+          "설치 폴더(root로 설치했다면 `/opt/dougbot`, 아니면 `~/dougbot`)에서 다음을 실행하세요.",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

@@ -1,7 +1,7 @@
 import { type AppNotification, type InstallableCli, useCliInstall, useNotificationAction } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { firstName } from "@dougbot/client/lib/format";
-import { cliInstallFailure, computerKind, installableCli } from "@dougbot/client/lib/machines";
+import { cliInstallFailure, cliKind, computerKind, installableCli } from "@dougbot/client/lib/machines";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -116,7 +116,7 @@ function CliInstallButton({
   const { t } = useTranslation();
   const toast = useToast();
   const run = useCliInstall(useOrgId(), machineId, cli, true);
-  const program = t(`brain.card.${cli === "claude" ? "claude_code" : "codex"}`);
+  const program = t(`brain.card.${cliKind(cli)}`);
   // An install that ended badly says why where it was started; one that ended before this row opened says nothing.
   const was = useRef(run.install?.state);
   useEffect(() => {

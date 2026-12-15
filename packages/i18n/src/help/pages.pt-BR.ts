@@ -845,7 +845,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "upgrades",
         heading: "Atualizar",
         blocks: [
-          "Na pasta da instalação, rode:",
+          "Na pasta da instalação (`/opt/dougbot` se foi instalado como root, `~/dougbot` se não), rode:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

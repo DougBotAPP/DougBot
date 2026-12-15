@@ -22,11 +22,18 @@ export const LATEST_TTL_MS = 3 * 60 * 60_000;
 /** How many changes the card lists. */
 export const CHANGES_SHOWN = 12;
 
-/** The one command that updates a docker-compose install, run in its folder (SELF_HOSTING.md, "Updating"). */
-export const UPDATE_COMMAND = "docker compose pull && docker compose up -d";
+const IN_ITS_FOLDER =
+  'cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format \'{{.Label "com.docker.compose.project.working_dir"}}\' | head -1)" && ';
+const PULL_AND_UP = "docker compose pull && docker compose up -d";
+
+/**
+ * The one command that updates a docker-compose install, pasted from any folder (SELF_HOSTING.md, "Updating"): it goes
+ * to the one the app's container was started from, as Docker keeps it. With none found, `cd ""` stays where it is.
+ */
+export const UPDATE_COMMAND = `${IN_ITS_FOLDER}${PULL_AND_UP}`;
 
 /** On a server held on a version, the same after taking its pin out of .env (`-i.bak` works on Linux and a Mac). */
-export const UNPIN_COMMAND = `sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && ${UPDATE_COMMAND}`;
+export const UNPIN_COMMAND = `${IN_ITS_FOLDER}sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && ${PULL_AND_UP}`;
 
 /**
  * Whether `DOUGBOT_IMAGE` holds a version: a digest, a version tag or an image of this machine, which the updater

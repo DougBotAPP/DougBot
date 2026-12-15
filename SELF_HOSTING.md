@@ -222,14 +222,15 @@ one's container (Caddy or Tailscale), which `docker compose up` alone would leav
 ### Updating
 
 The product lives in the server: the desktop app loads your server's own site and the phone app reads its API, so new
-features reach your people only once the server is updated. In the folder with `docker-compose.yml` and `.env`:
+features reach your people only once the server is updated. From any folder of the server (the command finds the
+install's own: `/opt/dougbot` when it was installed as root, `~/dougbot` otherwise):
 
 ```sh
-docker compose pull && docker compose up -d
+cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && docker compose pull && docker compose up -d
 ```
 
-If it answers "permission denied" (an install made with sudo keeps `.env` to the administrator), put `sudo` before
-each `docker compose`.
+If it answers "permission denied" (an install made with sudo keeps `.env` to the administrator), run `sudo -i` and
+paste it again.
 
 Your settings stay in `.env` and the database in its volume, so nothing is lost. Once a day the server asks
 `https://dougbot.app/api/server/latest` which version is the newest (the request carries only this server's commit,
@@ -1638,9 +1639,14 @@ That computer runs the commands agents execute, the browser they drive (the comp
 Chrome, which must be installed there: get it from google.com/chrome; it keeps itself up to date, and
 each agent uses a profile of its own, never yours), and Claude Code, Codex, Cursor's, OpenCode's, xAI's Grok
 Build, Google's Antigravity CLI or Cognition's Devin CLI when an agent thinks with a subscription signed in there (OpenCode's free models need no sign-in at all).
-Install the ones you want on that computer, as the user that runs the runner: Cursor's with
+Claude Code, Codex, OpenCode and the Antigravity CLI install from the app, with **Install it for me** where an agent's AI
+is connected (on Windows, only Claude Code), or on the computer itself with
+`curl -fsSL <your server>/api/machines/install.sh | sh -s -- --requirements opencode,antigravity`, as root on Linux: they land
+in `/usr/local/bin`, which agents of any user see. Never install one as root with its vendor's own command: it goes to
+root's home, which no agent can read, and DougBot keeps saying it isn't there
+(docs/adr/doug-0196-every-plan-installs-its-program.md). By hand, as the user that runs the runner: Cursor's with
 `curl https://cursor.com/install -fsS | bash` (it lands in `~/.local/bin`, which the runner's PATH must
-include), OpenCode's with `npm install -g opencode-ai@1.19.5`, Grok Build with
+include), OpenCode's with `npm install -g @opencode/cli`, Grok Build with
 `curl -fsSL https://x.ai/cli/install.sh | bash` (it puts `grok` in `~/.local/bin` too; agents think with it only
 through a Grok account added in Settings, AI and usage, never the computer's own sign-in. On Linux its sandbox needs
 bubblewrap, `sudo apt install -y bubblewrap`, or Grok Build refuses to start and every turn fails), Google's
@@ -1654,16 +1660,15 @@ its own system user) needs the CLI where every agent's user can run it, not in o
 under a shared folder and link it into `/usr/local/bin`, for example
 `sudo env HOME=/opt/cursor sh -c 'curl https://cursor.com/install -fsS | bash'`, then
 `sudo chmod -R a+rX /opt/cursor` and `sudo ln -sf /opt/cursor/.local/bin/agent /usr/local/bin/agent`;
-OpenCode's release binary (`opencode-linux-x64.tar.gz` of github.com/anomalyco/opencode's `v1.19.5`)
-extracted to `/usr/local/bin/opencode`; Grok Build with
+Grok Build with
 `sudo env HOME=/opt/grok sh -c 'curl -fsSL https://x.ai/cli/install.sh | bash'`, then
 `sudo chmod -R a+rX /opt/grok` and `sudo ln -sf /opt/grok/.local/bin/grok /usr/local/bin/grok`. Grok's installer
-also makes `~/.local/bin/agent`, Cursor's name: where both are installed, link Cursor's `agent` last. The Antigravity
-CLI the same way: `sudo env HOME=/opt/agy sh -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --skip-path'`,
-then `sudo chmod -R a+rX /opt/agy` and `sudo ln -sf /opt/agy/.local/bin/agy /usr/local/bin/agy`.
+also makes `~/.local/bin/agent`, Cursor's name: where both are installed, link Cursor's `agent` last.
 On Ubuntu 24.04 or newer the Antigravity CLI has no terminal sandbox until AppArmor lets it make user namespaces
 (its log says "Terminal sandbox unavailable: AppArmor restricts unprivileged user namespaces"): without one it asks
-before every command, which a turn can't answer, so the agent says nothing. Give the binary a profile, with its real
+before every command, which a turn can't answer, so the agent says nothing. `--requirements antigravity` gives it the
+profile it needs (`/etc/apparmor.d/dougbot-agy`), also when run again over an `agy` already there. One installed by hand
+needs its own: a profile, with its real
 path (`readlink -f "$(command -v agy)"`), in `/etc/apparmor.d/agy`:
 `abi <abi/4.0>,` / `include <tunables/global>` / `profile agy /home/you/.local/bin/agy flags=(unconfined) { userns, }`,
 then `sudo apparmor_parser -r /etc/apparmor.d/agy`. Never allow its commands in its settings instead
@@ -1955,14 +1960,15 @@ a computer, whose connection stays as it is.
 
 **What the agents need there.** On Linux the setup then checks what the agents use on that machine:
 their browser (Google Chrome, or Chromium on ARM, where Google makes none), the packages for their
-screens (Xtigervnc and XFCE), Claude Code and Codex. It says what's there and asks once whether to install
+screens (Xtigervnc and XFCE), Claude Code, Codex, OpenCode and the Antigravity CLI (Gemini plans). It says what's there and asks once whether to install
 what's missing, yes by default (`--requirements all`, `none` or a list such as `browser,claude` answers for all; without
-a terminal, yes). System mode's installer brings the browser and the screens itself, so only Claude Code
-and Codex are in that question there. It installs them as root with the computers' installer
-(`curl -fsSL http://127.0.0.1:3000/api/machines/install.sh | sh -s -- --requirements browser,desktop,claude,codex`,
+a terminal, yes). System mode's installer brings the browser and the screens itself, so only the
+coding CLIs are in that question there. It installs them as root with the computers' installer
+(`curl -fsSL http://127.0.0.1:3000/api/machines/install.sh | sh -s -- --requirements browser,desktop,claude,codex,opencode,antigravity`,
 which also works by hand): Chromium from Debian's apt, or Ubuntu's snap where apt has none; Claude Code
 with Anthropic's installer, copied to `/usr/local/bin`; Codex's whole package from the latest release
-of OpenAI's `codex` on GitHub, in `/usr/local/lib/codex`, linked from `/usr/local/bin`. Running the
+of OpenAI's `codex` on GitHub, in `/usr/local/lib/codex`, linked from `/usr/local/bin`; OpenCode's pinned release, checked by its SHA-256; and the
+Antigravity CLI with Google's installer, copied there too. Running the
 setup again installs nothing that's there; Claude Code and Codex update themselves where they can, or
 with that command. A Codex an earlier setup installed as its lone binary can't run code mode (its
 agents fail on a missing `codex-code-mode-host`): `--requirements codex` installs it again, whole.

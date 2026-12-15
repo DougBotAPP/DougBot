@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 85;
+export const MACHINE_PROTOCOL_VERSION = 86;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -714,11 +714,25 @@ export const INTERRUPT_PROTOCOL = 68;
  * turns off Linux, so the server reads it as too old for Gemini there.
  */
 export const GEMINI_ANY_OS_PROTOCOL = 69;
-/** The coding CLIs `cli.install` installs: Claude Code and Codex. */
-export const INSTALLABLE_CLIS = ["claude", "codex"] as const;
+/** The coding CLIs `cli.install` installs: Claude Code, Codex, OpenCode and the Antigravity CLI (Gemini plans). */
+export const INSTALLABLE_CLIS = ["claude", "codex", "opencode", "antigravity"] as const;
 export type InstallableCli = (typeof INSTALLABLE_CLIS)[number];
 export const isInstallableCli = (v: unknown): v is InstallableCli =>
   (INSTALLABLE_CLIS as readonly unknown[]).includes(v);
+/**
+ * From this protocol on (docs/adr/doug-0196-every-plan-installs-its-program.md): `cli.install` takes OpenCode and the
+ * Antigravity CLI too, and a Linux computer in system mode installs all four, for every agent (`/usr/local/bin`). An
+ * older runner is asked for Claude Code and Codex alone, and never in system mode.
+ */
+export const CLI_INSTALL_ALL_PROTOCOL = 86;
+/** Which of them a computer installs when the apps ask: by its runner, its system and its mode. */
+export function cliInstallsOn(m: { protocol: number; os: string; system: boolean }): InstallableCli[] {
+  const all = m.protocol >= CLI_INSTALL_ALL_PROTOCOL;
+  if (m.protocol < CLI_INSTALL_PROTOCOL || (m.system && !all)) return [];
+  // On Windows only Anthropic's installer is one we run.
+  if (m.os === "windows") return ["claude"];
+  return all ? [...INSTALLABLE_CLIS] : ["claude", "codex"];
+}
 export const CLI_INSTALL_STATES = ["running", "done", "failed", "canceled", "unsupported"] as const;
 /** Why an install failed before or after its installer ran, as a code the apps word (`message` has the rest). */
 export const CLI_INSTALL_CAUSES = ["git_missing", "still_missing"] as const;
