@@ -445,7 +445,7 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect(within(card).queryByRole("button", { name: "Aplicar a todos" })).toBeNull();
   });
 
-  test("download: Another computer offers the app for the system this page is open on, the other two in a small menu", async () => {
+  test("download: Another computer offers the app for the system this page is open on, the other builds in a small menu", async () => {
     const state = seedState();
     const api = createFakeApi(state);
     fakeMachinesOf.get(api)?.setRelease({

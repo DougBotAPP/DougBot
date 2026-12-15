@@ -1277,6 +1277,7 @@ function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }
 
 /** Share an owned WhatsApp number with other workspaces the caller manages (`doug-0172`). */
 function SharedWorkspacesField({ orgId, accountId }: { orgId: string; accountId: string }) {
+  const { sharing } = useWords();
   const api = useApi();
   const toast = useToast();
   const say = useWhatsAppError();
@@ -1287,13 +1288,7 @@ function SharedWorkspacesField({ orgId, accountId }: { orgId: string; accountId:
   const available = shares.data?.availableOrgs ?? [];
   if (!api.whatsapp?.shares || (sharedWith.length === 0 && available.length === 0)) return null;
   return (
-    <Field
-      label="Compartilhar número do Doug com outros workspaces"
-      hint={{
-        name: "Número compartilhado do Doug",
-        text: "Outros workspaces que você gerencia podem usar este mesmo número para falar 1:1 com o Doug (troca via /ws) e conectar grupos (via /ws no grupo). Conversas de clientes deste workspace nunca ficam visíveis lá.",
-      }}
-    >
+    <Field label={sharing.label} hint={{ name: sharing.name, text: sharing.hint }}>
       <div className="wa-shared-orgs" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {sharedWith.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -1305,10 +1300,10 @@ function SharedWorkspacesField({ orgId, accountId }: { orgId: string; accountId:
                   size="sm"
                   iconOnly
                   icon="close"
-                  aria-label={`Remover ${item.name}`}
+                  aria-label={sharing.remove(item.name)}
                   onClick={() =>
                     remove.mutate(item.orgId, {
-                      onSuccess: () => toast.show(`Compartilhamento removido de ${item.name}`),
+                      onSuccess: () => toast.show(sharing.removed(item.name)),
                       onError: (e) => toast.show(say(e), "error"),
                     })
                   }
@@ -1320,12 +1315,12 @@ function SharedWorkspacesField({ orgId, accountId }: { orgId: string; accountId:
         {available.length > 0 && (
           <Select
             value=""
-            placeholder="Adicionar workspace…"
+            placeholder={sharing.add}
             disabled={add.isPending}
             onValueChange={(targetOrgId) => {
               if (!targetOrgId) return;
               add.mutate(targetOrgId, {
-                onSuccess: () => toast.show("Número compartilhado com o workspace"),
+                onSuccess: () => toast.show(sharing.added),
                 onError: (e) => toast.show(say(e), "error"),
               });
             }}

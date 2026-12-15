@@ -153,9 +153,9 @@ export function ReposBlock() {
         {changeOf("repos") && <ChangedTag changeKey="repos" />}
       </span>
       {r.mode === "some" && r.list.length > 1 && start && (
-        <span className="small muted agp-repos__start">
+        <span className="small muted ac-iconline">
           <Icon name="pin" size={14} />
-          {t("repos.startsAt", { repo: repoName(t, start) })}
+          <span>{t("repos.startsAt", { repo: repoName(t, start) })}</span>
         </span>
       )}
       {errors.repos && (

@@ -2553,6 +2553,7 @@ button.sb-compare-side {
   overflow-wrap: anywhere;
 }
 .sb-pipe__pill {
+  gap: var(--space-2);
   font-weight: 500;
   color: var(--muted);
 }
@@ -2679,12 +2680,13 @@ button.sb-compare-side {
 }
 .sb-pipe__inline {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
 .sb-pipe__inline > :first-child {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .sb-pipe__inline > .ac-btn {

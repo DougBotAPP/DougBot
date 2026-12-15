@@ -193,6 +193,15 @@
 .rq__where > span {
   min-width: 0;
 }
+@media (max-width: 359px) {
+  .rq__where.ac-iconline {
+    display: block;
+  }
+  .rq__where.ac-iconline > .rq__where-mark {
+    float: inline-start;
+    margin-inline-end: var(--space-1);
+  }
+}
 .rq__where-mark {
   display: inline-flex;
 }
@@ -449,7 +458,6 @@
 }
 .rq-link.ac-iconline {
   display: inline-flex;
-  align-items: flex-start;
   gap: 6px;
   color: var(--ink2);
   font-size: 12.5px;

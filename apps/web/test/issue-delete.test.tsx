@@ -87,12 +87,11 @@ describe("Excluir tarefa", () => {
 
   test("a card dragged onto the trash beside the search asks first, and the card waits in its place", async () => {
     const { state } = await board();
-    const trash = document.querySelector<HTMLElement>(".issues-trash") as HTMLElement;
+    const trash = () => document.querySelector<HTMLElement>(".issues-trash") as HTMLElement;
     // Beside the search, in its slot, for a page that may delete; a place to drop on, not a button.
-    expect(trash.parentElement?.classList.contains("ac-toolbar__search")).toBe(true);
-    expect(trash.getAttribute("data-drop-away")).toBe("trash");
+    expect(trash().parentElement?.classList.contains("ac-toolbar__search")).toBe(true);
+    expect(trash().getAttribute("data-drop-away")).toBe("trash");
     // happy-dom lays nothing out: the trash at the top, the card's column under it.
-    place(trash, box(80, 100, 32, 32));
     const card = cardOf(128);
     const col = card.closest<HTMLElement>("[data-col]") as HTMLElement;
     place(col, box(40, 200, 250, 600));
@@ -101,16 +100,20 @@ describe("Excluir tarefa", () => {
     await act(async () => {
       fireEvent.pointerDown(card, at(60, 250));
       fireEvent.pointerMove(document, at(70, 262));
+    });
+    await settle(2);
+    place(trash(), box(80, 100, 32, 32));
+    await act(async () => {
       fireEvent.pointerMove(document, at(96, 116));
     });
     await settle(2);
     // While it moves the trash says what letting go there does, and lights under the card.
-    expect(trash.hasAttribute("data-moving")).toBe(true);
-    expect(trash.textContent).toBe("Excluir");
-    expect(trash.hasAttribute("data-drop-over")).toBe(true);
+    expect(trash().hasAttribute("data-moving")).toBe(true);
+    expect(trash().textContent).toBe("Excluir");
+    expect(trash().hasAttribute("data-drop-over")).toBe(true);
     await act(async () => fireEvent.pointerUp(document, at(96, 116)));
     await settle(6);
-    expect(trash.hasAttribute("data-moving")).toBe(false);
+    expect(trash().hasAttribute("data-moving")).toBe(false);
     const dialog = screen().getByRole("dialog", { name: "Excluir a tarefa #128?" });
     expect(cardOf(128)).toBeTruthy();
     await click(within(dialog).getByRole("button", { name: "Excluir" }));

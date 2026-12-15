@@ -734,8 +734,10 @@ function Decision({
             {clientOption && <span className="sb-pipe__pill">{clientOption.name}</span>}
             {(newList || list) && (
               <span className="sb-pipe__pill" data-tone="list">
-                <Icon name="calendar" size={14} />
-                {newList || list?.label}
+                <span className="ac-iconline">
+                  <Icon name="calendar" size={14} />
+                  {newList || list?.label}
+                </span>
               </span>
             )}
             {agent && (

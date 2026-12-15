@@ -1763,10 +1763,13 @@ export function Composer({
                           </span>
                         )}
                         <span className="ac-menu__label">
-                          <span>{item.label}</span>
+                          <span>
+                            {item.label}
+                            {isSlash && item.note && <span className="ac-suggest__note">{item.note}</span>}
+                          </span>
                           {item.description && <span className="ac-menu__desc">{item.description}</span>}
                         </span>
-                        {item.note && <span className="ac-suggest__note">{item.note}</span>}
+                        {!isSlash && item.note && <span className="ac-suggest__note">{item.note}</span>}
                       </div>
                     </div>
                   );

@@ -4096,7 +4096,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   align-items: center;
   gap: 2px;
   padding: 0 4px;
-  vertical-align: bottom;
+  vertical-align: baseline;
   white-space: nowrap;
 }
 .message-ref .ac-icon {
@@ -4209,6 +4209,9 @@ html:not([data-pointer]) .channel-ref:focus-visible {
  * scroll the words inside their box. Only a cut message is clipped: one that shows whole keeps whatever reaches past
  * its lines.
  */
+.msg-clip > p {
+  hyphens: auto;
+}
 .msg-clip--cut {
   max-height: 360px;
   overflow-y: clip;
@@ -15201,8 +15204,8 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   font: inherit;
   font-weight: 600;
 }
-.jev__body {
-  flex-direction: column;
+.ac-list__row.jev__body {
+  flex-flow: column nowrap;
   align-items: stretch;
 }
 .jev__body > .ac-btn {
@@ -15971,11 +15974,23 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
 .rh-flat__list > .settings-row:first-child {
   border-top: 0;
 }
-/* A flat row's icon stands bare in the line: no plate, the same height so the label's centring holds. */
+/* A bare icon takes one line and stays beside the first line when the label wraps. */
 .rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
   width: 20px;
+  height: 22px;
   background: none;
   box-shadow: none;
+}
+@supports (top: 1lh) {
+  .rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
+    height: 1lh;
+  }
+}
+.rh-flat .settings-row--lead:has(> .settings-row__text > .settings-row__status:not(:empty)) > .settings-row__icon {
+  align-self: flex-start;
+}
+.rh-flat .settings-row--toggle:has(> .settings-row__value) > .settings-row__text {
+  padding-block: 0;
 }
 /* What a switch holds while it is on (the approvals' kinds, budget and guidance): under it, indented to its words. */
 .rh-flat__sub {

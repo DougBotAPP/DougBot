@@ -1409,6 +1409,14 @@ button.vd-fold {
   letter-spacing: -0.03em;
   color: var(--vd-ink);
 }
+@media (max-width: 359px) {
+  .vd-widget__inner {
+    padding-inline: var(--space-3);
+  }
+  .vd-widget__big b {
+    display: block;
+  }
+}
 /* A count still on its way: a quiet bar the number's height, never "0" (the same shimmer as the pane's file). */
 .vd-widget__big--wait {
   display: block;
@@ -4396,6 +4404,20 @@ html[data-theme="light"]
   }
   [data-theme] .channel__header .dm-who {
     padding-right: 8px;
+  }
+  @media (max-width: 359px) {
+    [data-theme] .channel__header .dm-who {
+      padding-inline: 0;
+    }
+    [data-theme] .channel__header .dm-who .channel__title {
+      font-size: 15px;
+      margin-block-start: 0;
+    }
+    [data-theme] .channel__header .dm-who__text:not(.lab-head__pill) > .ac-avatar {
+      width: 20px;
+      height: 20px;
+      margin-inline-end: var(--space-2);
+    }
   }
   [data-theme] .ac-msg__actions .ac-btn {
     min-width: 44px;

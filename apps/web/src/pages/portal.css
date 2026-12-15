@@ -1264,9 +1264,10 @@ section.plan-legend {
 }
 /* Yellow status plate replacing the green upload button once a post is verified live in the portal for client approval. */
 .portal-in-approval {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, max-content);
+  place-content: center;
+  align-items: start;
   gap: var(--icon-gap-sm);
   width: 100%;
   min-height: var(--control-h-sm);
@@ -1275,7 +1276,7 @@ section.plan-legend {
   font-size: var(--control-fs-sm);
   font-weight: 650;
   line-height: 1.25;
-  text-align: center;
+  text-align: start;
   box-sizing: border-box;
   background: linear-gradient(135deg, #ffeb8a, #ffd646 45%, #f5bc16);
   color: #141000;
@@ -1292,8 +1293,26 @@ section.plan-legend {
     0 0 0 0.5px rgba(180, 128, 0, 0.35),
     0 8px 18px -12px rgba(200, 145, 0, 0.45);
 }
-.portal-in-approval > .ac-icon {
-  flex: none;
+.plan-card > .ac-btn[data-ready] {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content);
+  place-content: center;
+  align-items: start;
+  min-height: var(--control-h-sm);
+  height: auto;
+  padding-block: var(--space-1);
+  white-space: normal;
+  text-align: start;
+}
+.portal-in-approval > .ac-icon,
+.plan-card > .ac-btn[data-ready] > .ac-icon {
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .portal-in-approval > .ac-icon,
+  .plan-card > .ac-btn[data-ready] > .ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .portal-in-approval--md {
   width: auto;

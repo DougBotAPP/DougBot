@@ -228,12 +228,14 @@ describe("reading a whole conversation in one statement", () => {
     expect(badge(old)).toHaveLength(3);
     expect(badge(now)).toEqual(badge(old).slice(-1));
     expect(now.at(-1)?.step).toBe("counts");
-    expect(newEvents.at(-1)).toEqual({
-      type: "channel.read",
-      channelId: f.general.id,
-      userId: caio.id,
-      lastReadAt: at.toISOString(),
-    });
+    expect(newEvents.filter((event) => event.type === "channel.read")).toEqual([
+      {
+        type: "channel.read",
+        channelId: f.general.id,
+        userId: caio.id,
+        lastReadAt: at.toISOString(),
+      },
+    ]);
   });
 
   test("a read with nothing to change tells nothing but the read", async () => {
@@ -247,10 +249,10 @@ describe("reading a whole conversation in one statement", () => {
     ]);
   });
 
-  test("three statements: membership with the read, the inbox, the badge", async () => {
+  test("two statements: membership, read and inbox together, then the badge", async () => {
     const { caio, at } = await twins();
     const { queries } = await countQueries(() => markChannelRead(f.db, caio.id, f.org.id, f.general.id, at, f.pubsub));
-    expect(queries).toBe(3);
+    expect(queries).toBe(2);
     const read = await f.db
       .select({ lastReadAt: schema.channelReads.lastReadAt })
       .from(schema.channelReads)
