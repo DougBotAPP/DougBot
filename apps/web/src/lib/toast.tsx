@@ -1,3 +1,4 @@
+import type { IconName } from "@dougbot/ui";
 import type { AgentAppearance } from "@dougbot/ui/boot";
 import {
   createContext,
@@ -49,6 +50,7 @@ export type ToastText = string | { text: string; who: ToastWho };
 export interface ToastAction {
   label: string;
   run: () => void;
+  agentLink?: { avatar: ReactNode; color: string; icon: IconName };
 }
 
 interface ToastApi {

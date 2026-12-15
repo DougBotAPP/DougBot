@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
-import { newerSetup } from "../lib/computer";
+import { type ComputerBatch, newerSetup } from "../lib/computer";
 import {
   PHONE_LOOK_MS,
   WIFI_IPHONES_POLL_MS,
@@ -1496,6 +1496,58 @@ export const useComputer = (orgId: string, agentId: string, enabled = true) => {
   });
 };
 
+async function refreshTargets(qc: QueryClient, orgId: string, agentIds: string[]) {
+  await Promise.all(
+    [
+      keys.machines(orgId),
+      keys.agents(orgId),
+      keys.aiStatus(orgId),
+      keys.aiAccounts(orgId),
+      keys.newAgentSetup(orgId),
+      ...agentIds.flatMap((agentId) => [
+        keys.computer(orgId, agentId),
+        keys.agentDetail(orgId, agentId),
+        keys.agentBrain(orgId, agentId),
+        keys.agentDesktop(orgId, agentId),
+        keys.agentBrowser(orgId, agentId),
+      ]),
+    ].map((queryKey) => qc.invalidateQueries({ queryKey })),
+  );
+}
+
+export function useAssignComputerBatch(orgId: string, batches: ComputerBatch[]) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const [completed, setCompleted] = useState(0);
+  const mutation = useMutation({
+    meta: { silent: true },
+    retry: false,
+    mutationFn: async ({ machine, agents }: ComputerBatch) => {
+      setCompleted(0);
+      const failed: string[] = [];
+      for (const agent of agents) {
+        try {
+          await api.sandbox.setTarget(orgId, agent.id, machine.id);
+        } catch {
+          failed.push(agent.id);
+        }
+        setCompleted((count) => count + 1);
+      }
+      await refreshTargets(
+        qc,
+        orgId,
+        agents.map((agent) => agent.id),
+      );
+      return failed;
+    },
+  });
+  const last = batches.find((batch) => batch.machine.id === mutation.variables?.machine.id);
+  const failed = last?.agents.filter((agent) => mutation.data?.includes(agent.id)) ?? [];
+  const retryBatch = last && failed.length ? { ...last, agents: failed } : undefined;
+  const progress = mutation.isPending ? `${completed} / ${mutation.variables.agents.length}` : null;
+  return { ...mutation, retryBatch, progress };
+}
+
 /** A connected machine for the agent, or none; the computer view follows the answer. */
 export function useSetComputerTarget(orgId: string) {
   const api = useApi();
@@ -1506,7 +1558,24 @@ export function useSetComputerTarget(orgId: string) {
     meta: { silent: true },
     onSuccess: (target, { agentId }) => {
       qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
-      void qc.invalidateQueries({ queryKey: keys.computer(orgId, agentId) });
+      void refreshTargets(qc, orgId, [agentId]);
+    },
+  });
+}
+
+/** One connected machine for many agents at once; each moved agent's computer view and the list follow. */
+export function useSetComputerTargets(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ machineId, agentIds }: { machineId: string | null; agentIds?: string[] }) =>
+      api.sandbox.setTargets(orgId, machineId, agentIds),
+    meta: { silent: true },
+    onSuccess: ({ target, updated }) => {
+      for (const agentId of updated) {
+        qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
+        void qc.invalidateQueries({ queryKey: keys.computer(orgId, agentId) });
+      }
       void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
     },
   });
@@ -1528,12 +1597,13 @@ export const useMachines = (orgId: string, enabled = true, pollMs: number | fals
 };
 
 /** The person's own computers across their workspaces, and whether each is in this one (doug-0160). */
-export const useAccountMachines = (orgId: string, enabled = true) => {
+export const useAccountMachines = (orgId: string, enabled = true, pollMs: number | false = false) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.accountMachines(orgId),
     queryFn: () => api.machines.accountMachines(orgId),
     enabled,
+    refetchInterval: pollMs,
     retry: false,
     meta: { quiet: true },
   });
@@ -1683,6 +1753,11 @@ export function useMachinePause(orgId: string) {
         list?.map((m) => (m.id === machineId ? { ...m, paused: paused ?? { paused: false } } : m)),
       );
       void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+      void qc.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[2] === "agent" && q.queryKey[4] === "brain",
+      });
     },
   });
 }

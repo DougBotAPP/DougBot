@@ -509,6 +509,7 @@ describe("what the site may ask of this computer: every request rebuilt from the
     expect(() => checked({ kind: "connect" })).toThrow("bad organization id");
     expect(() => checked({ kind: "reconnect" })).toThrow("bad organization id");
     expect(checked({ kind: "prefs", tab: "folders" })).toEqual({ kind: "prefs", tab: "folders" });
+    expect(checked({ kind: "prefs", tab: "servers", reach: true })).toEqual({ kind: "prefs", tab: "servers" });
     expect(() => checked({ kind: "prefs", tab: "advanced" })).toThrow("unknown tab");
     expect(checked({ kind: "openServer", server: "https://agentes.example.com.br", path: "/x" })).toEqual({
       kind: "openServer",

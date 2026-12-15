@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AppNotification } from "@dougbot/client";
-import { changesOf, decisionCount, decisionsOf, readState } from "../../src/features/activity/decisions";
+import {
+  changesOf,
+  decisionCount,
+  decisionSearch,
+  decisionsOf,
+  readState,
+} from "../../src/features/activity/decisions";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 const NOW = new Date("2026-11-21T09:00:00.000Z");
@@ -23,6 +29,15 @@ function notice(over: Partial<AppNotification> & { id: string; kind: string }): 
     ...over,
   } as AppNotification;
 }
+
+test("decision search finds the linked proposal title without matching unrelated requests", () => {
+  const request = notice({ id: "a", kind: "change_request", source: { proposalId: "p" }, latest: { text: "Ajuste" } });
+  const other = notice({ id: "b", kind: "change_request", source: { proposalId: "q" } });
+  const proposals = [{ id: "p", title: "Relatório mensal" }];
+  expect([request, other].filter(decisionSearch("relatorio", proposals))).toEqual([request]);
+  expect([request, other].filter(decisionSearch("ajuste"))).toEqual([request]);
+  expect([request, other].filter(decisionSearch("  ", proposals))).toEqual([request, other]);
+});
 
 describe("Decisões: one source for the tab and the home's widget", () => {
   test("every kind that waits on this person counts, not only approvals (the owner's 0 on build 39)", () => {

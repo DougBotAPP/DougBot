@@ -667,35 +667,110 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   max-width: 100%;
   min-width: 0;
 }
-/* What it is on (ADR 0121 addendum 2026-12-11): the task's name, its clock, #N and Parar after the dots, on the same
-   20px line; a long name gives way first. The new-ask line under it starts at the dots' edge. */
-.calm-work {
+.work-reply-time {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--vd-accent, var(--ok));
+  font-size: var(--control-fs-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.active-work-strip:has(.calm-work) {
+  container-type: inline-size;
+  max-height: 25dvh;
+  overflow: auto;
+}
+.active-work-strip__row.calm-work {
+  flex: none;
+  min-height: var(--control-h-md);
+  padding-inline: var(--space-3) var(--space-2);
+  border-radius: var(--control-r-md);
+  background: var(--vd-pill, var(--raised));
+  color: var(--ink2);
+}
+.calm-work .active-work-strip__main {
+  min-height: var(--control-h-md);
+}
+.calm-work .active-work-strip__text {
+  flex: 0 1 auto;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: var(--control-fs-sm);
+}
+.calm-work__mark,
+.calm-work__clock,
+.calm-work__action {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--muted);
-  font-size: 12px;
+  gap: var(--space-1);
+  flex: none;
+  white-space: nowrap;
 }
-.calm-work__text {
+.calm-work__mark {
+  position: relative;
+  color: var(--warn);
+}
+.calm-work[data-working] .calm-work__mark,
+.calm-work__action {
+  color: var(--vd-accent, var(--ok));
+}
+.calm-work[data-working] .calm-work__mark::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1px auto auto;
+  width: 6px;
+  aspect-ratio: 1;
+  background: currentColor;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 2px var(--vd-base, var(--bg));
+}
+.calm-work__status {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.calm-work__text strong {
-  color: var(--ink2);
+.calm-work__clock {
+  font-variant-numeric: tabular-nums;
+}
+.calm-work__action {
+  margin-left: auto;
   font-weight: 600;
 }
-.calm-work--ask {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-2);
-  margin-top: var(--space-1);
+.calm-work__stop {
+  width: var(--control-h-sm);
+  justify-content: center;
+  border-radius: var(--control-r-sm);
+  flex: none;
 }
-/* On a narrow screen the question wraps and the button keeps its words whole. */
-.calm-work--ask .calm-work__text {
-  white-space: normal;
+.calm-work__stop:hover {
+  color: var(--danger);
+  background: var(--raised);
+}
+.calm-work__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+@container (max-width: 625px) {
+  .calm-work[data-working] .calm-work__status {
+    display: none;
+  }
+  .calm-work:not([data-working]) .active-work-strip__text {
+    display: none;
+  }
+}
+@container (max-width: 460px) {
+  .calm-work__action span {
+    display: none;
+  }
+  .calm-work .active-work-strip__main,
+  .active-work-strip__row.calm-work {
+    min-height: calc(var(--control-h-md) - 2px);
+    gap: var(--space-1);
+  }
 }
 /* A stuck run the reader may stop: the same pixel stop as the bar's, on the quiet line. */
 .calm-typing .stop-run-wrap {

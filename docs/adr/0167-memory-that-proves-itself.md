@@ -170,3 +170,41 @@ for the text first (`vouchedText` in `context/tools.ts`, words compared without 
 - otherwise their whole message is kept, as before.
 
 The address check (`unaskedDestination`) still runs first, so a proposal cannot carry an address no person wrote.
+
+## Addendum 2026-12-15 — Recall before a decision
+
+Apply retrieval when building a run so every existing or new agent inherits it without rewriting its instructions.
+Keep PostgreSQL authoritative for version, audience, provenance, approvals and deletion. Recheck the live scope on
+indexed memory hits. A run started by an outside app keeps its existing approval path. A shared DM between agents
+keeps its per-person checks and receives no automatic activity receipts.
+
+Use the lexical query parser, FTS5 BM25 ranking and reciprocal rank fusion from QMD 2.9.0 (MIT, see NOTICE).
+The adapted store lives only for one lookup in Bun SQLite. It indexes authorized titles and bodies, excludes
+synthetic paths from matching, and never writes an export or loads local language models. It combines recent
+memories with the existing lexical and optional vector results. An exact case reference gets priority. The eight
+most distinctive matching terms contribute a bounded similarity score, computed on CPU as squared normalized
+overlap. The OpenQASM circuit is an independent simulation of that score. It implies no quantum speedup.
+
+Use the current event and checks locally for rondas. A unique matching open question can wake the right hand or
+an autonomous specialist to verify it. The model still needs evidence to close it. Prefer recent, visible activity
+over copying tool bodies into memory. For internal runs with search access, up to three related published receipts
+or shared external actions can enter the memory budget as outside data. Existing search, rules and permission
+checks still apply.
+
+The offline benchmark in `packages/engine/test/second-brain-benchmark.test.ts` measures first position and inclusion
+in the commitment list, separately for explicit references and client plus document type. Each case sees one file
+and the same 128 open questions. With a fixed list independent of the file, the first answer fits exactly one case.
+This measures retrieval in a synthetic workload. Reasoning quality, closed tasks and time savings require separate
+evaluation. For the independent checks in `packages/engine/eval/second-brain/`, run `parity.ts` with Bun and the
+installed QMD 2.9.0 SDK entry path, and `verify.py` with Python and `qiskit[qasm3-import]==2.6.3`.
+
+### Runtime and release checks
+
+A missing FTS5 falls back to local token and exact reference matches over the same filtered rows. This preserves
+a search path for rounds and receipts with no PostgreSQL results. A matching outside question can be a labeled
+lead for verification. Only a trusted, unique question can force a round by reference.
+
+The API and worker health responses include a synthetic ranking check cached for one minute. Official builds
+require `secondBrain` to be `qmd`. A running server can report `portable` or `unavailable` independently of
+database readiness. Stage warnings contain no queries or row data. The separate upgrade test reads an old,
+unindexed decision and excludes a private match with both database drivers.

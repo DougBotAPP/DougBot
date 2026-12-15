@@ -1,4 +1,5 @@
 import { isLoopback } from "@dougbot/client/lib/server";
+import { validTunnelName } from "@dougbot/client/lib/tunnel-name";
 import { isWorkAreaAnswer, WORK_AREA_ANSWERS } from "@dougbot/client/lib/work-area";
 import {
   acceptInvitation,
@@ -103,11 +104,13 @@ import {
   switchDeviceAccount,
   workspacePolicy,
 } from "../../auth";
+import { managedOrigin } from "../../google-relay-sign-in";
 import { requestLimitIp } from "../../http/client-ip";
 import { apiError, errorResponse } from "../../http/errors";
 import { humanCheckRefusal } from "../../http/human-check";
 import { humanPassesFor } from "../../http/human-pass";
 import { imageFile } from "../../http/image-file";
+import { serverHasAccounts } from "../../owner-claim";
 import { buildName, releaseOf } from "../../version";
 import { landingPageOn } from "./companies";
 import {
@@ -259,6 +262,11 @@ const Created = z.object({
 /** Account, organizations, members and invitations. */
 export function accountRoutes(deps: AppDeps) {
   const { db, config } = deps;
+  const managed = managedOrigin(config);
+  const tunnelDomain = managed ? new URL(config.PUBLIC_URL).hostname.split(".").slice(1).join(".") : null;
+  const localOnly =
+    isLoopback(config.PUBLIC_URL) &&
+    Boolean(config.INSTALL_MODE || config.DOUG_COMPOSE_SERVICE || config.PUBLIC_TUNNEL === "on");
   /**
    * The installation's owner on a self-hosted server: the person Settings › Company requests belongs to. A public
    * route, so the session is read here and the owner checked; DougBot's own servers never answer true.
@@ -467,6 +475,13 @@ export function accountRoutes(deps: AppDeps) {
             ownerClaim: z.boolean().openapi({
               description: "No account yet, and only the owner link (`OWNER_CLAIM_SHA256`) creates the first one.",
             }),
+            ownerGoogle: z.boolean().openapi({
+              description: "The private owner link can create the first account through the Google relay.",
+            }),
+            localOnly: z.boolean().optional().openapi({
+              description: "This installation's address only works on its own computer. Do not offer invitation links.",
+            }),
+            tunnelDomain: z.string().optional(),
             passwordReset: z.boolean().openapi({ description: 'Offer "forgot password" (e-mail is configured).' }),
             composeService: z.string().nullable().openapi({
               description:
@@ -588,12 +603,15 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       // `signupOpen`, `firstRun`, and `ownerClaim` only distinguish 0 users from >= 1 user: avoid a full table count.
-      const users = (await firstRun(db, { ...config, OWNER_CLAIM_SHA256: undefined })) ? 0 : 1;
+      const users = (await serverHasAccounts(db)) ? 1 : 0;
+      const ownerClaim = users === 0 && Boolean(config.OWNER_CLAIM_SHA256);
+      const owner = await signedInOwner(c);
+      const ui = authUiConfig(config);
       const reportsTo = (dsn: string | undefined) =>
         dsn ? { dsn, environment: config.SENTRY_ENVIRONMENT, release: releaseOf(config) } : null;
       return c.json(
         {
-          ...authUiConfig(config),
+          ...ui,
           // Who runs the installation, for anyone: sign-in and the Support entry read it before a session exists.
           support:
             config.SUPPORT_EMAIL || config.SUPPORT_WHATSAPP
@@ -603,7 +621,9 @@ export function accountRoutes(deps: AppDeps) {
           clientCode: null,
           signupOpen: await signupOpen(db, config, users),
           firstRun: await firstRun(db, config, users),
-          ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
+          ownerClaim,
+          ownerGoogle: ownerClaim && managed && ui.googleRelay,
+          ...(localOnly ? { localOnly } : {}),
           passwordReset: deps.adapters.email.delivers === true,
           composeService: config.DOUG_COMPOSE_SERVICE ?? null,
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
@@ -623,7 +643,14 @@ export function accountRoutes(deps: AppDeps) {
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,
           landingPage: landingPageOn(config),
-          companyRequests: await signedInOwner(c),
+          companyRequests: owner,
+          ...(owner &&
+          tunnelDomain &&
+          deps.publicTunnelStatus?.() === "ready" &&
+          deps.reserveTunnelAlias &&
+          !deps.publicTunnelAlias?.()
+            ? { tunnelDomain }
+            : {}),
           turnstileSiteKey: deps.adapters.humanCheck?.siteKey ?? null,
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
           mobileErrorReports: reportsTo(config.SENTRY_MOBILE_DSN ?? config.SENTRY_WEB_DSN),
@@ -1089,7 +1116,7 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "A one-time sign-in for the phone app",
       description:
-        "For the QR code of “Abrir no celular”: `agenteschat://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. Refused with 409 `phone.local_only` while a computer's own install (`INSTALL_MODE` desktop or native) has this computer's address (the desktop app's server with access from other devices off): no phone could reach it.",
+        "For the QR code of “Parear celular”: `agenteschat://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
       responses: {
         201: json(
           z.object({
@@ -1102,14 +1129,18 @@ export function accountRoutes(deps: AppDeps) {
         401: errors[401],
         409: errorResponse("The server answers only on its own computer (`phone.local_only`)"),
         429: errorResponse("Too many codes"),
+        503: errorResponse("The managed address is not ready (`phone.unavailable`)"),
       },
     }),
     async (c) => {
       const server = new URL(config.PUBLIC_URL).origin;
       // A computer's own install (the desktop app's server, or one from the terminal) at an address only that computer
       // answers: a code would open nothing on the phone. Development servers keep theirs (a simulator reaches them).
-      if (isLoopback(server) && (config.INSTALL_MODE === "desktop" || config.INSTALL_MODE === "native")) {
+      if (localOnly) {
         return apiError(c, 409, "phone.local_only", "This server answers only on its own computer");
+      }
+      if (managed && deps.publicTunnelStatus && deps.publicTunnelStatus() !== "ready") {
+        return apiError(c, 503, "phone.unavailable", "The managed address is not ready");
       }
       const current = await sessionOf(deps.auth, c.req.raw.headers);
       if (!current) return apiError(c, 401, "unauthorized", "Sign in to continue");
@@ -1120,6 +1151,33 @@ export function accountRoutes(deps: AppDeps) {
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many codes. Try again later.");
       const { token, expiresIn } = await mintPhoneSignIn(deps.auth, current.session.token);
       return c.json({ token, server, expiresIn }, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/account/tunnel-alias",
+      tags,
+      security,
+      summary: "Reserve the installation's permanent public shortcut",
+      request: { body: body(z.object({ label: z.string().refine(validTunnelName) })) },
+      responses: {
+        200: json(z.object({ url: z.string() }), "Shortcut reserved"),
+        ...errors,
+        409: errorResponse("Name unavailable"),
+        503: errorResponse("Address unavailable"),
+      },
+    }),
+    async (c) => {
+      if (!tunnelDomain || !deps.reserveTunnelAlias || (await pinnedOwner(db)) !== c.get("user").id) {
+        return apiError(c, 403, "forbidden", "Only the installation owner can reserve a name");
+      }
+      const { label } = c.req.valid("json");
+      const result = await deps.reserveTunnelAlias(label);
+      if (result === "taken") return apiError(c, 409, "tunnel.taken", "Name unavailable");
+      if (result !== "ready") return apiError(c, 503, "tunnel.unavailable", "Address unavailable");
+      return c.json({ url: `https://${label}.${tunnelDomain}` }, 200);
     },
   );
 
@@ -1327,7 +1385,7 @@ export function accountRoutes(deps: AppDeps) {
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again later.");
       const back = await undoEmailChange(db, c.req.valid("json").token);
       // Every session ended: this browser's too.
-      for (const cookie of expiredSessionCookies()) c.header("set-cookie", cookie, { append: true });
+      for (const cookie of expiredSessionCookies(managed)) c.header("set-cookie", cookie, { append: true });
       return c.json(back, 200);
     },
   );
@@ -1360,7 +1418,7 @@ export function accountRoutes(deps: AppDeps) {
       await prove(c, user.id, null, c.req.valid("json"));
       await scheduleAccountDeletion(deletion, user.id);
       deps.wakeWorkers?.();
-      for (const cookie of expiredSessionCookies()) c.header("set-cookie", cookie, { append: true });
+      for (const cookie of expiredSessionCookies(managed)) c.header("set-cookie", cookie, { append: true });
       return c.body(null, 204);
     },
   );
@@ -2154,10 +2212,9 @@ export function accountRoutes(deps: AppDeps) {
   return app;
 }
 
-/** Better Auth's session cookies, expired (plain and `__Secure-` names, as on http and https). */
-function expiredSessionCookies() {
+function expiredSessionCookies(managed: boolean) {
   const cookies: string[] = [];
-  for (const prefix of ["", "__Secure-"]) {
+  for (const prefix of managed ? ["__Host-"] : ["", "__Secure-"]) {
     const secure = prefix ? "; Secure" : "";
     for (const name of ["session_token", "session_data", "dont_remember"])
       cookies.push(`${prefix}better-auth.${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`);

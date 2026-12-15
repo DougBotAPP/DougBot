@@ -413,10 +413,39 @@ describe("Configurações → Dispositivos (self-host)", () => {
     await settle(8);
     const card = screen().getByRole("region", { name: "Qual computador cada agente usa" });
     expect(within(card).queryByRole("combobox")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Aplicar a todos" })).toBeNull();
     expect(card.textContent).toContain("Nenhum computador");
   });
 
-  test("download: Another computer offers the app for the system this page is open on, the other two in a small menu", async () => {
+  test("which computer each agent uses: Apply to all assigns every remaining agent to one computer at once", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const machines = fakeMachinesOf.get(api);
+    const srv = machines?.pair({ name: "Servidor de produção da equipe principal", os: "linux" }) as Machine;
+    await renderApp(`/org/${ORG_ID}/settings/computers`, { api });
+    await settle(8);
+    const card = screen().getByRole("region", { name: "Qual computador cada agente usa" });
+    const bulkBtn = within(card).getByRole("button", { name: "Aplicar a todos" });
+    bulkBtn.focus();
+    await act(async () => fireEvent.keyDown(bulkBtn, { key: "Enter" }));
+    await act(async () =>
+      fireEvent.click(screen().getByRole("menuitem", { name: /^Servidor de produção da equipe principal/ })),
+    );
+    await settle(8);
+    expect(state.calls.find((c) => c.method === "sandbox.setTargets")?.args).toEqual([
+      ORG_ID,
+      srv.id,
+      expect.arrayContaining([ADA_ID]),
+    ]);
+    expect(document.body.textContent).toMatch(/agentes agora usam Servidor de produção da equipe principal\./);
+    expect(within(card).getByRole("combobox", { name: "Computador de Ada" }).textContent).toContain(
+      "Servidor de produção da equipe principal",
+    );
+    // All agents are now on the only computer, so the bulk button hides until another computer or agent is added.
+    expect(within(card).queryByRole("button", { name: "Aplicar a todos" })).toBeNull();
+  });
+
+  test("download: Another computer offers the app for the system this page is open on, the other builds in a small menu", async () => {
     const state = seedState();
     const api = createFakeApi(state);
     fakeMachinesOf.get(api)?.setRelease({
@@ -435,7 +464,7 @@ describe("Configurações → Dispositivos (self-host)", () => {
     );
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Conectar outro computador" });
-    const download = within(dialog).getByRole("link", { name: "Baixar para macOS" });
+    const download = within(dialog).getByRole("link", { name: "Baixar para macOS (Apple Silicon)" });
     expect(download.getAttribute("href")).toBe(
       "http://localhost:3000/api/desktop/download/0.2.0/agentes_0.2.0_aarch64.dmg",
     );
@@ -474,9 +503,10 @@ describe("Configurações → Dispositivos (self-host)", () => {
 
   test("download: a system with no build yet is offered disabled, marked Em breve, in the menu", async () => {
     const dialog = await computerFlow(MAC_UA);
-    expect(within(dialog).getByRole("link", { name: "Baixar para macOS" })).toBeTruthy();
+    expect(within(dialog).getByRole("link", { name: "Baixar para macOS (Apple Silicon)" })).toBeTruthy();
     const menu = await openMenu(within(dialog).getByRole("button", { name: "Outros sistemas" }));
     expect(menuItems(menu)).toEqual([
+      ["Baixar para macOS (Intel)", false],
       ["Baixar para WindowsEm breve", true],
       ["Baixar para Linux", false],
     ]);
@@ -488,7 +518,8 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect([mine.disabled, mine.nextElementSibling?.textContent]).toEqual([true, "Em breve"]);
     const menu = await openMenu(within(dialog).getByRole("button", { name: "Outros sistemas" }));
     expect(menuItems(menu)).toEqual([
-      ["Baixar para macOS", false],
+      ["Baixar para macOS (Apple Silicon)", false],
+      ["Baixar para macOS (Intel)", false],
       ["Baixar para Linux", false],
     ]);
   });
@@ -501,7 +532,7 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect([mine.disabled, mine.getAttribute("aria-busy")]).toEqual([true, "true"]);
     const menu = await openMenu(within(dialog).getByRole("button", { name: "Outros sistemas" }));
     expect(menuItems(menu)).toEqual([
-      ["Baixar para macOS", true],
+      ["Baixar para macOS (Apple Silicon)", true],
       ["Baixar para Linux", true],
     ]);
     expect(screen().queryByText("Em breve")).toBeNull();
@@ -514,7 +545,8 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect(mine.nextElementSibling?.textContent).toBe("Binnenkort");
     const menu = await openMenu(within(dialog).getByRole("button", { name: "Andere systemen" }));
     expect(menuItems(menu)).toEqual([
-      ["Downloaden voor macOS", false],
+      ["Downloaden voor macOS (Apple Silicon)", false],
+      ["Downloaden voor macOS (Intel)", false],
       ["Downloaden voor Linux", false],
     ]);
   });
@@ -525,7 +557,8 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect(within(dialog).queryByRole("button", { name: /^Downloaden voor/ })).toBeNull();
     const menu = await openMenu(within(dialog).getByRole("button", { name: "De app downloaden" }));
     expect(menuItems(menu)).toEqual([
-      ["Downloaden voor macOS", false],
+      ["Downloaden voor macOS (Apple Silicon)", false],
+      ["Downloaden voor macOS (Intel)", false],
       ["Downloaden voor WindowsBinnenkort", true],
       ["Downloaden voor Linux", false],
     ]);
@@ -539,7 +572,8 @@ describe("Configurações → Dispositivos (self-host)", () => {
     const menu = await openMenu(within(dialog).getByRole("button", { name: "Outros sistemas" }));
     // No Windows on ARM release yet: not listed; Windows itself says Em breve.
     expect(menuItems(menu)).toEqual([
-      ["Baixar para macOS", false],
+      ["Baixar para macOS (Apple Silicon)", false],
+      ["Baixar para macOS (Intel)", false],
       ["Baixar para WindowsEm breve", true],
       ["Baixar para Linux", false],
     ]);

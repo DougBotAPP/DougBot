@@ -89,7 +89,7 @@ describe("long messages on the phone", () => {
     expect(screen).toMatch(/else if \(sendNeedsEdit\(m\.sendFailure\)\) \{[\s\S]*?setCaptionBack\(\{ text: m\.body/);
     // The row leaves the list, so its text must reach the field even when something is being typed there.
     expect(screen).toContain("setCaptionBack({ text: m.body, at: Date.now(), join: true });");
-    expect(src("ui/Composer.tsx")).toContain("prefill.join ? joinDrafts(handed, current)");
+    expect(src("ui/Composer.tsx").replace(/\s+/g, " ")).toContain("prefill.join ? joinDrafts(handed, current)");
   });
 
   test("the field holds a draft past the limit, says the sizes and offers it as a file", () => {

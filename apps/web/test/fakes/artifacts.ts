@@ -697,6 +697,19 @@ export function createMockArtifacts(
       changes: { [name]: { by: "me", name: "", at: new Date().toISOString(), drawn: options.length } },
       rev: 1,
     }),
+    exportPanorama: async (_orgId, id, version, name) => {
+      const files = [1, 2, 3].map((n) => ({ id: mockId("file"), name: `panorama-0${n}-of-03.jpg` }));
+      return {
+        files,
+        block: {
+          id,
+          version,
+          state: { [`${name}_files`]: files.map((f) => f.id) },
+          changes: { [`${name}_files`]: { by: "me", name: "", at: new Date().toISOString() } },
+          rev: 1,
+        },
+      };
+    },
     pressBlock: async () => ({ messageId: mockId("msg"), changed: false }),
     poll: async (_orgId, id) => openPoll(id),
     vote: async (_orgId, id) => openPoll(id),

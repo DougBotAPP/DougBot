@@ -88,7 +88,7 @@ export function ApprovalsLevelDialog({
         />
         {why !== null && (
           <form
-            className="never-ask"
+            className="ac-form"
             onSubmit={(e) => {
               e.preventDefault();
               if (reason) onChoose("never", reason);

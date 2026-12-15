@@ -1,5 +1,6 @@
-import { type Agent, type Me, type OrgSummary, useComputerSetup } from "@dougbot/client";
-import { type AiChoice, gateDims, planLabel, planMark } from "@dougbot/client/lib/no-ai";
+import { type Agent, type Me, type OrgSummary, useAccountMachines, useComputerSetup } from "@dougbot/client";
+import { canChooseAgentComputer } from "@dougbot/client/lib/computer";
+import { type AiChoice, planLabel, planMark } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Icon, ProviderLogo } from "@dougbot/ui";
@@ -8,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { usePlanGates } from "@/components/ai/ConnectAiSteps";
 import { ConnectChoices } from "@/components/arrival/ConnectChoices";
 import { ConnectAiProvider, type ConnectAiRequest, useConnectAi } from "@/components/ConnectAi";
+import { KnownComputers } from "@/components/devices/KnownComputers";
 import { OrgProvider, useOrg } from "@/components/org-context";
 import "./ai-step.css";
 
@@ -48,6 +50,11 @@ export function connectRequest(choice: AiChoice, agentIds: readonly string[]): C
   return { agentId: first, start: choice };
 }
 
+export function FirstComputer() {
+  const connect = useConnectAi();
+  return <KnownComputers first onPick={(existing) => connect?.pair({ step: "computer", existing })} />;
+}
+
 /**
  * The step's body: the choices, with what not connecting means and Connect later beside it; once every agent thinks,
  * the AI picked here (when one was) and Go to the workspace, or Continue where a step comes after it (`next`: a team's
@@ -84,11 +91,11 @@ export function AiStep({
   onEnter: () => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const connect = useConnectAi();
+  const mayPair = can(org, "pair_computers");
+  const account = useAccountMachines(orgId, !done && mayPair);
   const ids = agents.map((a) => a.id);
-  // A plan's tile dims while it can't sign in (no computer yet, or the Cloud's still being prepared after paying):
-  // read again while the choices show, the computer's setup too (the dialog reads the same), so they light up alone.
   // Read for the first agent other than the right hand, which never has a computer (ADR 0160 addendum), as the
   // dialog reads it; the right hand alone reads its own.
   const reader = agents.find((a) => !isRightHand(a)) ?? agents[0];
@@ -135,12 +142,29 @@ export function AiStep({
         </div>
       </>
     );
+  const needsComputer = reader !== undefined && gates.gateOf("claude").state === "missing";
+  const assign =
+    mayPair &&
+    account.data?.some((machine) => machine.state === "native") &&
+    agents.some((agent) => canChooseAgentComputer(agent, me.user.id));
+  const openComputers = () => connect?.pair(assign ? { step: "agents" } : { step: "choose", assign: true });
   return (
     <>
       <div className="onb__answer">
+        {assign ? (
+          !needsComputer && (
+            <Button icon="computer" onClick={openComputers}>
+              {t("computers.agents.title")}
+            </Button>
+          )
+        ) : (
+          <FirstComputer />
+        )}
         <ConnectChoices
           mayAddKey={can(org, "manage_credentials")}
-          dims={(c) => reader !== undefined && gateDims(gates.gateOf(c))}
+          needsComputer={needsComputer}
+          assignComputer={assign}
+          onComputer={mayPair ? openComputers : undefined}
           onPick={(choice) =>
             connect?.open({ ...connectRequest(choice, ids), ...(onConnected ? { onConnected } : {}) })
           }

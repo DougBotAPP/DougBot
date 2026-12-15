@@ -1,10 +1,10 @@
 .lp {
   --accent: #bbff40;
-  --muted: #bdbdc4;
+  --lp-muted: #bdbdc4;
   --border: #303035;
   --body: "Source Sans 3", Arial, sans-serif;
   --display: "Funnel Display", Arial, sans-serif;
-  --glass: linear-gradient(165deg, #242428, #0d0d11 85%);
+  --lp-glass: linear-gradient(165deg, #242428, #0d0d11 85%);
   overflow: hidden;
   background: #060608;
   color: #fafafa;
@@ -113,6 +113,7 @@
   text-decoration: none;
 }
 .lp .ac-icon,
+.lp .ac-brand,
 .lp .ac-brand svg {
   display: block;
   width: 18px;
@@ -127,9 +128,9 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.lp :focus-visible,
-.lp input:focus,
-.lp-lang:focus-within {
+html:not([data-pointer]) .lp :focus-visible,
+html:not([data-pointer]) .lp input:focus,
+html:not([data-pointer]) .lp-lang:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -160,7 +161,7 @@
   padding: 7px 18px;
   border-radius: 14px;
   border: 1px solid #ffffff36;
-  background: var(--glass);
+  background: var(--lp-glass);
   font-size: 16px;
   line-height: 1.15;
   font-weight: 600;
@@ -490,7 +491,7 @@
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: var(--muted);
+  color: var(--lp-muted);
 }
 .lp-kicker::before {
   content: "";
@@ -529,7 +530,7 @@
   padding-bottom: 0.06em;
 }
 .lp p {
-  color: var(--muted);
+  color: var(--lp-muted);
   max-width: 660px;
   margin: auto;
   text-wrap: pretty;
@@ -542,12 +543,12 @@
   margin: 22px auto 0;
 }
 .lp-actions .ac-btn {
-  margin: 5px;
+  margin: 4px;
 }
 .lp .lp-note {
   margin: 14px auto 0;
   font-size: 15px;
-  color: var(--muted);
+  color: var(--lp-muted);
 }
 #lp-dialog {
   position: relative;
@@ -636,17 +637,10 @@
   height: auto;
   aspect-ratio: 1.6;
 }
-.lp pre {
-  white-space: pre-wrap;
-}
 .lp-chat .lp-face,
 .lp-crew .lp-face,
 #lista .lp-doug {
   width: 64px;
-}
-.lp form .ac-input {
-  width: 100%;
-  background: #151517;
 }
 .lp.lp-lite {
   --display: Arial, sans-serif;
@@ -756,7 +750,7 @@
   .lp-top {
     font-size: 14px;
     padding: 2px 3px 2px 12px;
-    gap: 2px;
+    gap: 8px;
     width: 92%;
   }
   .lp-brand {
@@ -849,7 +843,7 @@
     line-height: 1.52;
   }
   .lp-pitch .lp-actions {
-    margin: 19px -5px 0;
+    margin: 19px -4px 0;
   }
   .lp .ac-btn {
     font-size: 15px;
@@ -865,6 +859,9 @@
   .lp .lp-note {
     font-size: 12px;
     margin-top: 12px;
+  }
+  .lp-note .ac-icon {
+    align-self: flex-start;
   }
   .lp h2 {
     font-size: 34px;

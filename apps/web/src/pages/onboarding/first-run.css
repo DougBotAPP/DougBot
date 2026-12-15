@@ -298,7 +298,8 @@ html:not([data-pointer]) .frun__me:focus-visible {
 }
 
 html:not([data-pointer]) .frun__card:focus-visible,
-html:not([data-pointer]) .frun__tpl:focus-visible {
+html:not([data-pointer]) .frun__tpl:focus-visible,
+html:not([data-pointer]) .frun__pick:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
 }
@@ -355,6 +356,34 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 .frun__fields {
   display: grid;
   gap: var(--space-4);
+}
+
+.frun__shortcut {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.frun__shortcut-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frun__shortcut-row > span {
+  display: flex;
+  flex: 1 1 220px;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frun__shortcut-row input {
+  min-width: 0;
+}
+
+.frun__shortcut-row b {
+  white-space: nowrap;
 }
 
 .frun__chips {
@@ -416,33 +445,58 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   font-size: var(--text-sm);
 }
 
-/* The Doug team agent by agent (doug-0051 addendum 2026-12-06): the face, the name and the check on one line, the role
-   and what it does under them, full width. A checked card is outlined as the recommended one is. */
-/* A fieldset for the checks: none of its own frame. */
 .frun__picks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   min-width: 0;
-  margin-inline: 0;
-  margin-bottom: 0;
+  margin: var(--space-6) 0 0;
   border: 0;
   padding: 0;
 }
 
+.frun__picks > .ac-btn {
+  place-self: center;
+}
+
+.frun__pick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  cursor: default;
+}
+
 .frun__pick {
-  gap: var(--space-2);
-}
-
-.frun__pick-head {
-  width: 100%;
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  padding-inline-start: var(--space-4);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
-.frun__pick-name {
-  flex: 1;
+.frun__pick:disabled {
+  cursor: default;
+}
+
+.frun__pick-info {
+  place-self: center end;
+  color: var(--muted);
+  margin-inline-end: var(--space-2);
+}
+
+.frun__pick .frun__tpl-text,
+.frun__brief .frun__tpl-text {
+  gap: 0;
   min-width: 0;
-  color: var(--ink);
-  font-size: var(--text-base);
-  font-weight: 600;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
 }
 
 .frun__pick-mark {
@@ -450,15 +504,20 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: var(--space-6);
-  height: var(--space-6);
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   color: var(--on-agent);
 }
 
-.frun__pick[aria-pressed="true"] {
+.frun__pick-row:has(.frun__pick[aria-pressed="true"]) {
   border-color: color-mix(in srgb, var(--agent) 55%, var(--line));
+  background: color-mix(in srgb, var(--agent) 4%, var(--raised));
+}
+
+.frun__pick-row:has(.frun__pick[aria-pressed="true"]:hover:not(:disabled)) {
+  border-color: var(--agent);
 }
 
 .frun__pick[aria-pressed="true"] .frun__pick-mark {
@@ -466,14 +525,34 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   background: var(--agent);
 }
 
-.frun__pick-role {
-  color: var(--ink);
-  font-size: var(--text-sm);
+.frun__brief {
+  gap: var(--space-2);
 }
 
-/* Already on the team: shown, never pressed again. */
-.frun__pick[data-here]:disabled {
-  opacity: 1;
+.frun__brief p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.frun__brief h3 {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+.frun__brief ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.frun__brief li {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-2);
+}
+
+.frun__brief li .frun__tpl-text {
+  flex: 1;
 }
 
 /* What a step borrows from the app (the plan, the AI's choices, the invitations): its own left-aligned column. */
@@ -488,6 +567,10 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   display: grid;
   gap: var(--space-2);
   margin: var(--space-6) auto 0;
+}
+
+.frun__pick-create + .frun__actions {
+  margin-top: var(--space-2);
 }
 
 .frun__notes {

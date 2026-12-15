@@ -171,6 +171,15 @@ html:not([data-pointer]) .usage-line:focus-visible {
   grid-template-columns: minmax(0, 1fr) fit-content(65%);
   column-gap: var(--space-3);
 }
+@media (max-width: 360px) {
+  .usage-card__row:not([data-kind]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .usage-card__row:not([data-kind]) dd {
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+}
 .usage-card__row[data-kind] dt {
   display: flex;
   gap: var(--space-2);
@@ -180,9 +189,14 @@ html:not([data-pointer]) .usage-line:focus-visible {
   flex: none;
   width: var(--space-2);
   height: var(--space-2);
-  margin-top: calc(0.5lh - var(--cap-mid) - var(--space-1));
+  margin-top: calc(0.7em - var(--cap-mid) - var(--space-1));
   background: var(--usage-tone);
   border-radius: var(--radius-full);
+}
+@supports (top: 1lh) {
+  .usage-card__row[data-kind] dt::before {
+    margin-top: calc(0.5lh - var(--cap-mid) - var(--space-1));
+  }
 }
 .usage-card__row dd {
   margin: 0;

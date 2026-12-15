@@ -12,9 +12,8 @@ name: CI
 # Only jobs gated on a push or a tag (the images, the release assets) write anything or read a secret.
 #
 # Runners: GitHub's own (4 vCPU, 16 GB on Linux), which cost a public repository nothing; no variable is set.
-# No label is written here: each job names a repository variable (Settings → Secrets and variables → Actions
-# → Variables) and falls back to GitHub's runner, so moving to another provider, or back, is a change of
-# variables:
+# When the self-hosted queue is full, label a PR ci:github-hosted before its next push to run its
+# checks on GitHub's Ubuntu runners. Other PRs, pushes and releases keep the repository variables:
 #   CI_RUNNER        the light jobs
 #   CI_RUNNER_LARGE  the tests and the isolation job's QEMU guest (16 GB: the guest takes 8)
 #   CI_RUNNER_ARM    the arm64 image, built natively
@@ -55,7 +54,7 @@ defaults:
 jobs:
   changes:
     name: What changed
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: &pr-small ${{ contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     env:
       # Everything: a release tag, a manual run asked for all, a manual run on main (nothing to compare it with).
@@ -103,7 +102,7 @@ jobs:
             backend:
               - "apps/server/**"
               - "install.sh"
-            # The layout check runs in the web tests' job, so a change to its rules alone must run that job too.
+            # The layout jobs need the screens captured by the web tests, even when only the rules change.
             web:
               - "apps/web/**"
               - "scripts/geometry/**"
@@ -136,7 +135,7 @@ jobs:
     name: Lint, boundaries, typecheck, build
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ vars.CI_RUNNER_BUILD || 'ubuntu-latest' }}
+    runs-on: ${{ contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && 'ubuntu-latest' || vars.CI_RUNNER_BUILD || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -274,7 +273,7 @@ jobs:
     name: Test (backend ${{ matrix.shard }}/8)
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: &pr-large ${{ contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && 'ubuntu-latest' || vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -320,7 +319,7 @@ jobs:
     if: >-
       needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true' ||
       needs.changes.outputs.mobile == 'true' || needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: *pr-large
     timeout-minutes: 60
     env:
       SHARED: ${{ needs.changes.outputs.shared }}
@@ -332,10 +331,9 @@ jobs:
       - *setup-bun
       - *cache-bun
       - *install
-      # About 3 minutes on a runner (2026-10-20).
       - name: Test (web and design system)
         if: env.SHARED == 'true' || env.WEB == 'true'
-        # The whole suite takes about 10 minutes on one runner now (3320 tests, 612 s on 2026-11-06).
+        # About 19 minutes on a GitHub runner (7,153 tests on 2026-12-15).
         timeout-minutes: 30
         # The preload saves every screen the tests reach, for the geometry check below. It costs a few percent.
         env:
@@ -346,14 +344,24 @@ jobs:
           cores=$(nproc)
           workers=$(( cores * 3 / 4 )); [ "$workers" -ge 1 ] || workers=1
           bun test --parallel="$workers" --preload ./scripts/geometry/capture.ts apps/web packages/ui 2>&1 | tee test.log
-      # Lays those screens out in the runner's Chrome at 1280, 320 and 390 px and fails on an offender that isn't in
-      # scripts/geometry/baseline.json: an action on its row's edge, uneven padding in a chip, a row wrapping word by word.
-      # A screen with messages also at the smallest and largest Tamanho do texto. Each screen is laid out twice, in the
-      # app's CSS order and the reverse one (cascadeorder).
-      - name: Geometry (the layout rules on every screen the tests reach)
-        if: (success() || failure()) && (env.SHARED == 'true' || env.WEB == 'true')
-        timeout-minutes: 35
-        run: GEOMETRY_BROWSERS=$(nproc) bun run check:geometry "$RUNNER_TEMP/geometry" --report geometry-report.md --text-size xs,xl
+      # Select once across the whole suite, before splitting. Compress only the selected HTML (about 9 MB
+      # from 4.3 GB of captures). A rerun of the web job replaces its archive for the dependent jobs.
+      - name: Pack layouts for Chromium
+        if: env.SHARED == 'true' || env.WEB == 'true'
+        run: |
+          bun scripts/geometry/check.ts "$RUNNER_TEMP/geometry" --list > "$RUNNER_TEMP/screens.txt"
+          tar --zstd -cf "$RUNNER_TEMP/screens.tar.zst" -C "$RUNNER_TEMP/geometry" --verbatim-files-from -T "$RUNNER_TEMP/screens.txt"
+          wc -l "$RUNNER_TEMP/screens.txt"
+      - name: Share selected layouts
+        if: env.SHARED == 'true' || env.WEB == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geometry-screens
+          path: ${{ runner.temp }}/screens.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
       # The "Novo evento" dialog tests once aborted the whole DOM process (exit 134), so the main run
       # skips them (RUN_NEW_EVENT) and they run alone here. Alone they pass, so a failure is real.
       - name: Test (new event dialog, alone)
@@ -364,7 +372,8 @@ jobs:
         run: bun test --timeout 20000 apps/web/test/new-event.test.tsx 2>&1 | tee -a test.log
       - name: Test (phone and desktop apps)
         if: (success() || failure()) && (env.SHARED == 'true' || env.MOBILE == 'true' || env.DESKTOP == 'true')
-        timeout-minutes: 5
+        # 4,016 tests took 4m23s on GitHub's runner. Keep the individual test timeouts below.
+        timeout-minutes: 10
         run: |
           # Only the apps whose code changed (shared packages change both).
           paths=()
@@ -378,10 +387,46 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-logs-web
-          path: |
-            test.log
-            geometry-report.md
+          path: test.log
           if-no-files-found: ignore
+          retention-days: 7
+
+  # The full set outgrew one runner's 35 minutes. Each shard checks all three widths and both CSS orders
+  # for its screens, including xs and xl text in conversations. Every shard gates CI and the release assets.
+  test-geometry:
+    name: Geometry (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: [changes, test-web]
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: *pr-large
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - *cache-bun
+      - *install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geometry-screens
+          path: ${{ runner.temp }}
+      - name: Measure layouts in Chrome
+        timeout-minutes: 35
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/geometry"
+          tar --zstd -xf "$RUNNER_TEMP/screens.tar.zst" -C "$RUNNER_TEMP/geometry"
+          GEOMETRY_BROWSERS=$(nproc) bun run check:geometry "$RUNNER_TEMP/geometry" --shard "$SHARD" --report geometry-report.md --text-size xs,xl
+      - name: Upload layout report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-logs-geometry-${{ matrix.shard }}
+          path: geometry-report.md
+          if-no-files-found: warn
           retention-days: 7
 
   # The desktop app (Electron, docs/adr/doug-0104-desktop-electron.md): the three builds, the preloads run in a bare VM
@@ -393,7 +438,7 @@ jobs:
     name: Test (desktop, Electron)
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -413,7 +458,7 @@ jobs:
   # --verbose with --redact names each finding's file, line, commit and rule, never its value.
   secrets:
     name: Secret scan and boundaries
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     # main's whole-history scan passed 4.5 minutes on 2026-11-13 and grows with every migration snapshot.
     timeout-minutes: 15
     steps:
@@ -449,7 +494,7 @@ jobs:
     name: Isolation as root (${{ matrix.leg }})
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: *pr-large
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -490,7 +535,7 @@ jobs:
     name: Image boots with docker compose
     needs: changes
     if: needs.changes.outputs.image == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     timeout-minutes: 20
     env:
       # The names docker-compose.yml reads, so compose runs the images built here, not the published ones.
@@ -526,6 +571,7 @@ jobs:
           cache-from: type=gha,scope=backup-amd64
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=backup-amd64,mode=max' || '' }}
       - name: Boot and use it
+        id: boot
         run: |
           docker image ls "$DOUGBOT_IMAGE"
           # WALLET_RELAY_URL=off: this is the production image, which would otherwise register itself at
@@ -546,7 +592,7 @@ jobs:
               -d "{\"name\":\"CI\",\"email\":\"$1\",\"password\":\"$PASSWORD\"}" "${@:2}" "$URL/api/auth/sign-up/email"
           }
           healthy
-          jq -e '.status == "ok" and .edition == "selfhost"' health.json
+          jq -e '.status == "ok" and .edition == "selfhost" and .secondBrain == "qmd"' health.json
           test "$(signup owner@ci.invalid -c cookies.txt)" = 200
           curl -fs -b cookies.txt "$URL/api/app/me" | jq -e '.user.email == "owner@ci.invalid"'
           curl -fs -b cookies.txt -H "Origin: $URL" -H 'Content-Type: application/json' -d '{"name":"CI"}' \
@@ -588,11 +634,14 @@ jobs:
           test "$(head -1 runner.mjs)" = '#!/usr/bin/env node'
           curl -fs "$URL/install" | cmp - install.sh
           # New containers on the same volumes, migrations first: the organization must still be there.
+          docker compose exec -T dougbot bun apps/server/test/memory-upgrade.ts seed
           docker compose down
           docker compose run --rm dougbot migrate
           docker compose up -d
           healthy
+          jq -e '.secondBrain == "qmd"' health.json
           curl -fs -b cookies.txt "$URL/api/app/me" | jq -e '.organizations | length == 1'
+          docker compose exec -T dougbot bun apps/server/test/memory-upgrade.ts verify
           docker compose run --rm -T dougbot telemetry > report.json
           jq -e '.report == 1 and .install == "docker" and .host.container and .people.total == 1' report.json
       # The bucket is rclone serving a folder over the S3 API, on the compose network. Its access key
@@ -609,7 +658,7 @@ jobs:
           docker compose exec -T postgres pg_restore -U dougbot -d restored --exit-on-error < ci.dump
           docker compose exec -T postgres psql -U dougbot -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
       - name: Logs
-        if: failure()
+        if: failure() && steps.boot.outcome == 'failure' && hashFiles('.env') != ''
         run: docker compose logs --no-color
 
   # Images publish only from a green run on a push to main or a version tag, never from a pull
@@ -790,7 +839,7 @@ jobs:
   # `…/releases/download/v1.2.3/install.sh` is an installer the tests passed.
   release-install:
     name: Release install.sh
-    needs: [changes, check, test-backend, test-web, secrets, compose]
+    needs: [changes, check, test-backend, test-web, test-geometry, secrets, compose]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -815,7 +864,7 @@ jobs:
   # release-install, which makes the release.
   release-native:
     name: Release the native packages
-    needs: [changes, check, test-backend, test-web, secrets, compose, release-install]
+    needs: [changes, check, test-backend, test-web, test-geometry, secrets, compose, release-install]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -862,8 +911,8 @@ jobs:
     name: CI result
     if: always()
     needs:
-      [changes, check, test-backend, test-web, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+      [changes, check, test-backend, test-web, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
+    runs-on: *pr-small
     timeout-minutes: 2
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

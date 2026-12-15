@@ -130,6 +130,31 @@ ON CONFLICT DO NOTHING`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
+  `CREATE TABLE IF NOT EXISTS "tunnel_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "reserved_at" timestamp with time zone,
+    "suspended_at" timestamp with time zone,
+    "tunnel_id" uuid,
+    "last_connected_at" timestamp with time zone,
+    "checked_at" timestamp with time zone,
+    "busy_until" timestamp with time zone,
+    "deleting" boolean NOT NULL DEFAULT false
+  )`,
+  `ALTER TABLE "tunnel_relay_installations" ADD COLUMN IF NOT EXISTS "alias" text UNIQUE`,
+  `CREATE TABLE IF NOT EXISTS "instance_tunnel" (
+    "id" integer PRIMARY KEY NOT NULL DEFAULT 1,
+    "relay_url" text NOT NULL,
+    "instance_id" uuid NOT NULL,
+    "secret" text NOT NULL,
+    "public_url" text,
+    "tunnel_token" text,
+    "active" boolean NOT NULL DEFAULT false,
+    CONSTRAINT "instance_tunnel_one_row" CHECK ("id" = 1)
+  )`,
+  `ALTER TABLE "instance_tunnel" ADD COLUMN IF NOT EXISTS "local_fallback" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "instance_tunnel" ADD COLUMN IF NOT EXISTS "alias" text`,
   // A voice take from the DougBot panel keeps where it was said: its tab and session (docs/adr/doug-0079-person-browser.md,
   // addendum 2026-12-11), passed to its message once its words are read.
   `ALTER TABLE "voice_clips" ADD COLUMN IF NOT EXISTS "browser" jsonb`,
@@ -329,6 +354,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "mentions" text[]`,
   // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "suggestion" jsonb`,
@@ -1184,6 +1210,16 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "artifacts" ADD COLUMN IF NOT EXISTS "expires_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "artifacts_folder" ON "artifacts" ("org_id", "folder_id")`,
   `CREATE INDEX IF NOT EXISTS "artifacts_expires" ON "artifacts" ("expires_at") WHERE "expires_at" IS NOT NULL AND "deleted_at" IS NULL`,
+  // Approved versions of a conversation's deliveries (docs/adr/doug-0195-delivery-kit.md).
+  `CREATE TABLE IF NOT EXISTS "artifact_approvals" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "version" integer NOT NULL,
+    "approved_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "approved_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("artifact_id", "version")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "artifact_approvals_org" ON "artifact_approvals" ("org_id", "artifact_id")`,
   // Live Activities on iPhones (docs/adr/doug-0021-lock-screen.md): the run a person waits on, on their lock screen.
   `CREATE TABLE IF NOT EXISTS "live_activities" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -1949,6 +1985,9 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "skill_learning_mode" text`,
   `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "inclusion" text`,
   `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "user_controlled" boolean NOT NULL DEFAULT false`,
+  // The strategy in force per client (docs/adr/doug-0173-strategy-in-force.md).
+  `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "strategy" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "context_items_strategy_idx" ON "context_items" ("org_id", "subject_key") WHERE "strategy" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "memory_review_epoch" integer NOT NULL DEFAULT 0`,
   `ALTER TABLE "agent_skills" ADD COLUMN IF NOT EXISTS "installed_revision" integer`,
   `CREATE TABLE IF NOT EXISTS "memory_review_state" (
@@ -3005,6 +3044,38 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "thread_reads_org_user_root_idx" ON "thread_reads" ("org_id", "user_id", "root_message_id")`,
   `CREATE INDEX IF NOT EXISTS "thread_follows_org_user_root_idx" ON "thread_follows" ("org_id", "user_id", "root_message_id")`,
   `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "artifacts_org_channel_drive_updated_idx" ON "artifacts" ("org_id", "channel_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_updated_idx" ON "artifacts" ("org_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  // Scroll tests (docs/adr/doug-0191-scroll-test.md): a piece of the conversation in a feed behind a link its maker
+  // shares by hand, and the answers people gave. Only the link's token hash is kept.
+  `CREATE TABLE IF NOT EXISTS "scroll_tests" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "created_by" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE cascade,
+    "artifact_version" integer NOT NULL,
+    "media" text NOT NULL,
+    "caption" text DEFAULT '' NOT NULL,
+    "offer" text NOT NULL,
+    "token_hash" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "revoked_at" timestamp with time zone
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "scroll_tests_token" ON "scroll_tests" ("token_hash")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_tests_org_id_artifact_id_created_by_index" ON "scroll_tests" ("org_id", "artifact_id", "created_by")`,
+  `CREATE TABLE IF NOT EXISTS "scroll_test_answers" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "test_id" uuid NOT NULL REFERENCES "scroll_tests"("id") ON DELETE cascade,
+    "respondent" text NOT NULL,
+    "recall" text,
+    "seen" text NOT NULL,
+    "understood" text,
+    "dwell_ms" integer,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "scroll_test_answers_respondent" ON "scroll_test_answers" ("test_id", "respondent")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_test_answers_test_id_created_at_index" ON "scroll_test_answers" ("test_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { loadConfigFromFile } from "vite";
 import config from "../vite.config";
+
+test("the image's Bun runtime loads the bundled Vite config and finds the print OCR binary", async () => {
+  const loaded = await loadConfigFromFile(
+    { command: "build", mode: "production" },
+    join(import.meta.dir, "../vite.config.ts"),
+  );
+  const aliases = loaded?.config.resolve?.alias;
+  if (!aliases || !("print-ocr-core" in aliases)) throw new Error("Missing print OCR alias");
+  expect(await Bun.file(join(aliases["print-ocr-core"], "tesseract-core.wasm")).exists()).toBe(true);
+});
 
 type CodeSplittingGroup = {
   name: string;

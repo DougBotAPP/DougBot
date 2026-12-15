@@ -56,16 +56,19 @@ own, `GOOGLE_RELAY_URL` isn't `off`, and `PUBLIC_URL` is https (the relay sends 
 1. `GET /api/auth/google-relay/start?redirect=<app path>` makes a state and a PKCE verifier and keeps both, with the
    page to land on and an early-access token (ADR 0078) when there is one, in a cookie sealed with AES-GCM under a key
    derived from `AGENTES_SECRET` (`google-relay`): HttpOnly, `SameSite=Lax`, Secure on https, 10 minutes, only on
-   `/api/auth/google-relay`. Then the browser goes to the relay's `start`.
-2. `GET /api/auth/google-relay/callback?ticket&state` spends that cookie whatever happens, checks its state, trades the
-   ticket (10 s timeout) and refuses an address the answer doesn't say is confirmed. Then it goes through Better Auth's
+   `/api/auth/google-relay` (on managed addresses, `__Host-` and `/`). A trusted alias first sends the browser to the
+   canonical origin. Both that origin, including its port, and the relay are authenticated with the sealed state.
+   Then the browser goes to the relay's `start`.
+2. `GET /api/auth/google-relay/callback?ticket&state` spends only the matching sign-in, so a late callback cannot
+   clear a newer attempt. It trades the ticket (10 s timeout) and refuses an address the answer doesn't say is
+   confirmed. Then it goes through Better Auth's
    own `handleOAuthUserInfo`, the step a Google sign-in with the server's own client takes after Google: the same
    account lookup and linking rules (an account whose own address isn't confirmed isn't joined:
    `account_not_linked`), and a new account only through the same database hook, so the sign-up rules are the ones a
    Google sign-up has there today. An invite-only server refuses a new address with `SIGNUP_CLOSED`; a server that
    waits for its owner's link (`OWNER_CLAIM_SHA256` or `OWNER_KEY_SHA256`, no account yet) refuses with
-   `OWNER_CLAIM_REQUIRED`, which the sign-in page now explains by pointing to the owner link. Every refusal lands on
-   `/login?error=`.
+   `OWNER_CLAIM_REQUIRED`, which the sign-in page now explains by pointing to the owner link. Web refusals land on
+   `/login?error=`. An invitation keeps its path for a retry, never the mailbox proof or automatic acceptance flag.
 
 Accounts are recorded as `google` with Google's subject, as Google's own sign-in records them. Google's subject is the
 same for every client, so a server that later gets its own Google client keeps all of them.
@@ -115,6 +118,7 @@ This closes the follow-up above.
   `googleThroughRelay` / `providersOf` (`src/ui/auth/providers-on.ts`).
 - **The Mac app.** Its window offers Google too and signs in through the browser as for any provider. The browser's
   page (`DesktopSignInPage`) goes through the relay and comes back to itself, then hands the session over as before.
+  On refusal the browser returns to the same desktop request with the error instead of `done`, not the web login.
   The window itself never opens Google's page.
 - **Unchanged.** The sign-up rules, the confirmed-address check and the accounts recorded as `google`. A sign-in
   started from the phone or the Mac app is the same sign-in as one started on the site.

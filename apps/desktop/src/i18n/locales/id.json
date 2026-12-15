@@ -203,6 +203,11 @@
     "addCloud": "Buat ruang kerja di DougBot"
   },
   "start": {
+    "browser": "Selesaikan pendaftaran Google di browser",
+    "google": "Daftar via Google dan terbitkan di mydoug.app",
+    "local": "Gunakan akun lokal",
+    "publish": "Sebelum masuk dengan Google, DougBot Anda dapat diakses melalui internet lewat Cloudflare yang menangani HTTPS.",
+    "googleFailed": "Pendaftaran Google di mydoug.app tidak dapat dibuka. Coba lagi atau gunakan akun lokal.",
     "title": "Bangun tim AI-mu.",
     "lead": "Agenmu bekerja di {{device}} ini, gratis, selama ia menyala.",
     "haveServerAsk": "Sudah punya server?"
@@ -281,7 +286,7 @@
     "email": "Emailmu",
     "emailNeeded": "Tulis emailmu, misalnya ana@example.com.",
     "reach": "Akses dari ponselmu dan rekan tim",
-    "reachText": "Dengan Tailscale, jaringan pribadi untuk perangkatmu: ponselmu dan orang yang kamu undang bergabung ke jaringan itu, dan tidak ada orang lain yang bisa menjangkau DougBot.",
+    "reachText": "Pilih cara terhubung, lalu aktifkan akses. Untuk mengubah alamat, nonaktifkan akses dulu.",
     "reachOff": "Tailscale belum terhubung.",
     "reachOffTerminal": "Tailscale belum terhubung. Hubungkan di terminal:",
     "reachTray": "Tailscale belum terhubung. Hubungkan dari ikonnya di dekat jam.",
@@ -291,7 +296,8 @@
       "sharing": "Meminta Tailscale untuk membagikannya…",
       "approve": "Tailscale meminta HTTPS diaktifkan di jaringanmu. Aktifkan di halamannya: sisanya berjalan sendiri.",
       "restarting": "Memulai ulang DougBot di alamat barunya…",
-      "signingIn": "Masuk lagi di alamat baru…"
+      "signingIn": "Masuk lagi di alamat baru…",
+      "tunnel": "Memeriksa alamat HTTPS DougBot…"
     },
     "approveOpen": "Buka halaman Tailscale",
     "approveStop": "Berhenti menunggu",
@@ -326,10 +332,14 @@
       "https": "HTTPS mati di jaringan Tailscale-mu",
       "serve": "Tailscale di {{device}} ini tidak bisa membagikannya",
       "operator": "Tailscale butuh izinmu dulu",
-      "stopped": "kamu berhenti menunggu HTTPS diaktifkan",
+      "stopped": "kamu berhenti menunggu alamat",
       "start": "DougBot tidak merespons lagi di alamat barunya",
       "notConnected": "Tailscale tidak terhubung di {{device}} ini",
-      "back": "DougBot tidak merespons lagi di {{device}} ini setelah akses dari perangkatmu dimatikan."
+      "back": "DougBot tidak merespons lagi di {{device}} ini setelah akses dari perangkatmu dimatikan.",
+      "unavailable": "Alamat DougBot tidak merespons. Periksa koneksi dan coba lagi.",
+      "capacity": "Saat ini tidak ada alamat DougBot yang tersedia. Coba lagi nanti.",
+      "suspended": "DougBot menangguhkan alamat ini. Hubungi dukungan.",
+      "owner_required": "Buat akun pemilik server di komputer ini sebelum mengaktifkan akses."
     },
     "serveFix": "Pasang Tailscale dari tailscale.com.",
     "connectTray": "Hubungkan lewat ikonnya di dekat jam.",
@@ -347,7 +357,11 @@
     "notRunningText": "Dipasang dari terminal, di {{path}}. Untuk menjalankannya, jalankan ini di terminal, lalu coba lagi:",
     "running": "DougBot sudah berjalan di {{device}} ini",
     "runningText": "Aplikasi ini yang menjalankannya. Buka untuk masuk.",
-    "openIt": "Buka"
+    "openIt": "Buka",
+    "managed": "Dari mana saja · domain DougBot",
+    "managedText": "Tidak perlu Tailscale atau domain sendiri. Koneksi melewati Cloudflare yang menangani HTTPS.",
+    "privateNetwork": "Hanya di jaringan Tailscale saya",
+    "privateNetworkText": "Koneksi hanya antarperangkatmu. Setiap perangkat memerlukan Tailscale."
   },
   "link": {
     "question": "Buka workspace ini di aplikasi?",
@@ -395,7 +409,8 @@
     "signedOutDone": "Kamu keluar dari {{host}}",
     "removeFromApp": "Hapus dari aplikasi ini",
     "newsOne": "1 notifikasi baru",
-    "newsMany": "{{n}} notifikasi baru"
+    "newsMany": "{{n}} notifikasi baru",
+    "hereManaged": "Berjalan di sini · domain DougBot"
   },
   "server": {
     "title": "DougBot di {{device}} ini",
@@ -505,7 +520,9 @@
     "keepAwake": "Tidak tidur selama melayani",
     "keepAwakeText": "{{device}} ini tetap terjaga selama DougBot berjalan di sini. Jalankan DougBot agar tetap terjaga.",
     "keepOn": "Selesai",
-    "keepOff": "Belum"
+    "keepOff": "Belum",
+    "fromAnywhere": "Berjalan · bisa diakses dari mana saja",
+    "tunnelDown": "Berjalan · alamat DougBot tidak tersedia"
   },
   "moveToApps": {
     "title": "Pindahkan DougBot ke Aplikasi?",

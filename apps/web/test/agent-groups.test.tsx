@@ -92,9 +92,16 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
     await click(within(view()).getByRole("button", { name: "Novo setor" }));
     const dialog = screen().getByRole("dialog", { name: "Novo setor" });
     await type(within(dialog).getByLabelText("Nome"), "  Produto ");
+    const bolt = within(dialog).getByRole("radio", { name: "bolt" });
+    const preview = () => bolt.querySelector("img")?.getAttribute("src");
+    const initial = preview();
     await click(within(dialog).getByRole("radio", { name: /green/ }));
+    expect(preview()).not.toBe(initial);
+    await click(bolt);
+    const selected = preview();
     await click(within(dialog).getByRole("button", { name: "Criar setor" }));
-    expect(calls(state, "agentGroups.create")).toEqual([[{ name: "Produto", color: "green", icon: "person" }]]);
+    expect(calls(state, "agentGroups.create")).toEqual([[{ name: "Produto", color: "green", icon: "bolt" }]]);
+    expect(group("Produto").root.querySelector(".ac-sectormark")?.getAttribute("src")).toBe(selected);
     expect(groupTitles()).toEqual(["Integrations", "Produto", "Sem setor"]);
 
     await click(within(await openMenu("Opções de Produto")).getByRole("menuitem", { name: "Mover para cima" }));

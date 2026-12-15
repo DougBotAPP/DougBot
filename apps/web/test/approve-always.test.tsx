@@ -49,6 +49,7 @@ describe("Aprovar sempre on a request", () => {
     // One row of buttons under the text, in this order, and no line of words among them.
     const foot = card.querySelector(".rq__foot") as HTMLElement;
     expect([...foot.querySelectorAll(":scope > button")].map((b) => b.textContent).slice(1)).toEqual([
+      "Pedir alterações",
       "Recusar",
       "Aprovar sempre",
     ]);
@@ -66,9 +67,13 @@ describe("Aprovar sempre on a request", () => {
     expect(approveCalls(state)).toEqual([[ORG_ID, "ap-merge", undefined, true]]);
     expect(screen().getByRole("group", { name: "Pedido aprovado" })).toBeTruthy();
     const toast = document.querySelector(".ac-toast[role='status']") as HTMLElement;
-    expect(toast.textContent).toContain("Aprovado. Ada não pede mais para isso.");
-    expect(toast.textContent).toContain("Para desfazer, vá em Ferramentas e acesso, na página da Ada.");
-    await click(within(toast).getByRole("button", { name: "Abrir" }));
+    expect(toast.querySelector(".ac-toast__title")?.textContent).toBe("Ada recebeu permissão");
+    expect(toast.querySelector(".ac-toast__detail")?.textContent).toBe("Pode repetir esta ação sem pedir aprovação.");
+    expect(toast.querySelectorAll(".ac-avatar--agent")).toHaveLength(1);
+    expect(toast.querySelector(".ac-toast__seal .ac-icon")).toBeTruthy();
+    expect(toast.querySelector(".ac-toast__timer")).toBeNull();
+    await click(within(toast).getByRole("button", { name: "Ferramentas e acesso" }));
+    expect(document.body.contains(toast)).toBe(false);
     // Ada's page in the panel beside the conversation, at Ferramentas e acesso: the person stays in the channel.
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     const panel = screen().getByRole("complementary", { name: "Perfil da Ada" });
@@ -77,6 +82,26 @@ describe("Aprovar sempre on a request", () => {
         .getByRole("tab", { name: /^Ferramentas e acesso/ })
         .getAttribute("aria-selected"),
     ).toBe("true");
+  });
+
+  test("the receipt keeps the full name and photo; closing it leaves the conversation in place", async () => {
+    const state = withComposio();
+    const agent = state.agents.find((entry) => entry.id === ADA_ID);
+    if (!agent) throw new Error("no agent");
+    agent.name = "Planejamento de Operações e Atendimento ao Cliente Internacional";
+    agent.photo = "/photo/team.png";
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(4);
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    await click(within(card).getByRole("button", { name: "Aprovar sempre" }));
+    const toast = document.querySelector(".ac-toast--receipt") as HTMLElement;
+    expect(toast.querySelector(".ac-toast__title")?.textContent).toBe(`${agent.name} recebeu permissão`);
+    expect(toast.querySelector(".ac-avatar img")?.getAttribute("src")).toBe(agent.photo);
+    await click(within(toast).getByRole("button", { name: "Fechar" }));
+    expect(document.body.contains(toast)).toBe(false);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(screen().queryByRole("complementary", { name: `Perfil da ${agent.name}` })).toBeNull();
+    expect(approveCalls(state)).toHaveLength(1);
   });
 
   test("a routine's card: Sempre nesta rotina, what it covers, where it's undone, and the toast opens the routine", async () => {
@@ -102,6 +127,7 @@ describe("Aprovar sempre on a request", () => {
     const toast = document.querySelector(".ac-toast[role='status']") as HTMLElement;
     expect(toast.textContent).toContain("Aprovado. Resumo da semana não pede mais para isso.");
     expect(toast.textContent).toContain("Para desfazer, vá nas configurações da tarefa que se repete.");
+    expect(toast.querySelector(".ac-toast__link")).toBeNull();
   });
 
   test("a SQL read: Aprovar sempre leituras on the face, for that project's reads only", async () => {
@@ -144,7 +170,7 @@ describe("Aprovar sempre on a request", () => {
     const state = withComposio();
     const deploy = state.approvals[1];
     if (deploy) deploy.approveAlways = { tool: "run_workflow", actions: [] };
-    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    const { router } = await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
     await settle(4);
     // The deploy, closest to expiring, opens first: high risk, and it may be approved for good like any other.
     const risky = screen().getByRole("region", { name: "Fazer um deploy" });
@@ -163,6 +189,10 @@ describe("Aprovar sempre on a request", () => {
     );
     await click(within(pane).getByRole("button", { name: "Aprovar sempre" }));
     expect(approveCalls(state)).toEqual([[ORG_ID, "ap-merge", undefined, true]]);
+    const toast = document.querySelector(".ac-toast--receipt") as HTMLElement;
+    await click(within(toast).getByRole("button", { name: "Ferramentas e acesso" }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    expect(router.state.location.search).toMatchObject({ tab: "access" });
   });
 
   test("on a run: approves the like ones waiting beside it, never the same tool on another connection", async () => {

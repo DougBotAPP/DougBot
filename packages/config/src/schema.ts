@@ -90,12 +90,33 @@ export const envVars = {
     description: "Port the HTTP and WebSocket server listens on.",
     section: "Server",
   },
+  HOST_PORT: {
+    schema: z.coerce.number().int().min(1).max(65535).optional(),
+    description:
+      "Port published on the Docker host. If the managed address cannot be restored, the local address uses this port rather than the container's internal PORT.",
+    section: "Server",
+  },
   PUBLIC_URL: {
     schema: z.url().default("http://localhost:3000"),
     description:
       "Public base URL of this instance, without a trailing slash. Used for sign-in callbacks, invitation links and the allowed browser origin.",
     section: "Server",
     example: "https://chat.example.com",
+  },
+  PUBLIC_TUNNEL: {
+    schema: z.enum(["off", "on"]).default("off"),
+    description:
+      "Give this server a managed HTTPS address through DougBot instead of needing Tailscale or your own domain. Cloudflare terminates HTTPS. Requires an existing owner or a protected owner link/key. The installer and desktop app set this only when you choose access from anywhere.",
+    section: "Server",
+  },
+  TUNNEL_RELAY_URL: {
+    schema: z
+      .string()
+      .refine((value) => value.startsWith("https://") && isOrigin(value), "must be an HTTPS origin")
+      .default("https://dougbot.app"),
+    description:
+      "The trusted service that manages this installation's address when PUBLIC_TUNNEL=on. No path or trailing slash.",
+    section: "Server",
   },
   DOUG_COMPOSE_SERVICE: {
     schema: z
@@ -2051,6 +2072,52 @@ export const envVars = {
     description:
       "Off by default. Lets agents with Desktop (`desktop:use`) and Run code inspect and operate apps on a person's connected computer via `agent-desktop` (ADR 0258: `apps_list`, `apps_read`, `apps_act`). While off, those tools are not offered and no agent can drive the person's desktop apps.",
     section: "Sandbox",
+  },
+  TUNNEL_RELAY_SERVE: {
+    schema: z.enum(["off", "on"]).default("off"),
+    description:
+      "Run the address service for other installations. For the operator of DougBot's relay only; never needed to use an address.",
+    section: "Operator",
+  },
+  TUNNEL_DOMAIN: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,63}$/, "must be a dedicated two-label DNS zone")
+      .optional(),
+    description:
+      "Relay only. A dedicated Cloudflare zone with wildcard HTTPS, separate from the product and relay websites.",
+    section: "Operator",
+  },
+  TUNNEL_RELAY_CAPACITY: {
+    schema: z.coerce.number().int().min(1).max(10000).default(500),
+    description:
+      "Maximum simultaneous addresses issued by this relay. Set below the available tunnel and DNS record limits of the account.",
+    section: "Operator",
+  },
+  CLOUDFLARE_ACCOUNT_ID: {
+    schema: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
+    description: "Relay only. Cloudflare account that owns the managed tunnels.",
+    section: "Operator",
+  },
+  CLOUDFLARE_TUNNEL_ZONE_ID: {
+    schema: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
+    description: "Relay only. Cloudflare zone ID for TUNNEL_DOMAIN.",
+    section: "Operator",
+  },
+  CLOUDFLARE_TUNNEL_API_TOKEN: {
+    schema: z.string().trim().min(1).optional(),
+    description:
+      "Relay only. A Cloudflare API token with Cloudflare Tunnel Edit on the account and DNS Edit only on the dedicated zone. Never distribute it to installations.",
+    section: "Operator",
+    secret: true,
   },
   OPERATOR_API_TOKEN: {
     schema: z

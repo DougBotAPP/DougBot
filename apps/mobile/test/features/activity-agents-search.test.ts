@@ -71,6 +71,14 @@ describe("Atividade", () => {
     expect(screen).not.toContain('t("mobile.activityNow.needsYou")');
   });
 
+  test("the waiting row renders exactly one card for a pending admin change", () => {
+    const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
+    const start = screen.indexOf("<DecisionRow", screen.indexOf("function DecisionView("));
+    const row = screen.slice(start, screen.indexOf("</DecisionRow>", start));
+    expect(row).toContain('n.kind === "change_request"');
+    expect(row.match(/<ChangeRequestCard\b/g)).toHaveLength(1);
+  });
+
   test("the waiting filter shows only what waits", () => {
     const s = activitySections(items, "waiting", NOW);
     expect(s.waiting).toHaveLength(2);

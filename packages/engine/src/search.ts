@@ -303,6 +303,11 @@ export async function agentSearchChannels(
   return agentOwnChannels(db, orgId, agentId, currentChannelId, { files });
 }
 
+/** Channels whose content may be injected into a run in `channelId`: that channel and public channels the agent is in. */
+export async function injectableChannels(db: Database, orgId: string, agentId: string, channelId: string) {
+  return [...new Set([channelId, ...(await agentOwnChannels(db, orgId, agentId, channelId))])];
+}
+
 /**
  * `agentSearchChannels` by the agent's own membership alone, the right hand's too: what comes into a run's prompt by
  * itself (`injectableChannels`), which stays the conversation's own context even where the agent may open everything.

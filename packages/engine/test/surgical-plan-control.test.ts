@@ -442,6 +442,52 @@ test("system-mode machine allows shared stand-in accounts in chainStandIn and ma
   expect(devEntry?.accounts).toContain(ids.c2);
 });
 
+test("assigning a connected account changes only selected agents on its computer and never moves another login", async () => {
+  f = await setup();
+  const fixture = f;
+  const { db, owner, org, agent } = fixture;
+  const { machineId, ids } = await seedAccounts(fixture, "system");
+  const other = await pairMachine({ db }, owner.id, org.id, { ...RUNNER, name: "Server", exec: true });
+  const addAgent = async (name: string, computerId: string) => {
+    const created = await createAgent(
+      db,
+      owner.id,
+      org.id,
+      { name, handle: name.toLowerCase(), role: "Ops", instructions: "Ops" },
+      { model: "claude-sonnet-5-5" },
+    );
+    await db
+      .update(schema.agents)
+      .set({ machineId: computerId, brain: "model", brainAccountId: null })
+      .where(eq(schema.agents.id, created.id));
+    return created.id;
+  };
+  const second = await addAgent("Atlas", machineId);
+  const untouched = await addAgent("Rosa", machineId);
+  const elsewhere = await addAgent("Lia", other.machineId);
+  const assign = (agentIds: string[], account: string) =>
+    batchSetAiCockpit({ db }, owner.id, org.id, {
+      agentIds,
+      patch: { chat: { brain: "claude_code", account } },
+    });
+  const result = await assign([agent.id, second, elsewhere], ids.c2);
+  expect(result.updatedIds).toEqual([agent.id, second]);
+  expect(result.skipped.map((item) => item.agentId)).toEqual([elsewhere]);
+  const cockpit = await getAiCockpit({ db }, owner.id, org.id);
+  expect(cockpit.accounts.find((account) => account.id === ids.c2)?.usedByIds?.sort()).toEqual(
+    [agent.id, second].sort(),
+  );
+  expect(cockpit.agents.find((row) => row.agentId === second)?.onlyOwner).toBe(true);
+  for (const id of [untouched, elsewhere]) {
+    expect(cockpit.agents.find((row) => row.agentId === id)).toMatchObject({ brain: "model", account: null });
+  }
+  expect((await assign([agent.id], ids.iso)).updatedIds).toEqual([agent.id]);
+  expect((await assign([second], ids.iso)).updatedIds).toEqual([]);
+  const final = await getAiCockpit({ db }, owner.id, org.id);
+  expect(final.agents.find((row) => row.agentId === agent.id)?.account).toBe(ids.iso);
+  expect(final.agents.find((row) => row.agentId === second)?.account).toBe(ids.c2);
+});
+
 test("brainChain followPrimary and end=api fallback + cockpit get and batch updates", async () => {
   f = await setup();
   const { machineId, ids } = await seedAccounts(f, "system");

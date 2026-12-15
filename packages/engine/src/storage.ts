@@ -28,9 +28,10 @@ import {
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches } from "./cache";
 import { openSecret, randomToken, sealSecret, sha256 } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
-import { lightKey, postKey, transcriptKey } from "./file-reader";
+import { lightKey, PICTURE_SIZES, pictureKey, postKey, transcriptKey } from "./file-reader";
 import { assertStorageRoom } from "./limits";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
 import { requirePermission } from "./organizations";
@@ -182,11 +183,13 @@ async function storeOf(deps: StorageDeps, row: StorageConfigRow): Promise<BlobSt
 }
 
 async function activeConfig(db: Database, orgId: string) {
-  const [row] = await db
-    .select()
-    .from(storageConfigs)
-    .where(and(eq(storageConfigs.orgId, orgId), eq(storageConfigs.status, "active")));
-  return row ?? null;
+  return (await caches.storageConfig.getOrLoad(`${orgId}:active`, async () => {
+    const [row] = await db
+      .select()
+      .from(storageConfigs)
+      .where(and(eq(storageConfigs.orgId, orgId), eq(storageConfigs.status, "active")));
+    return row ?? null;
+  })) as StorageConfigRow | null;
 }
 
 /** New files go to the workspace's own bucket. */
@@ -402,6 +405,7 @@ export async function saveStorage(
         });
       }
     });
+    caches.storageConfig.delete(`${orgId}:active`);
     return getStorage(deps.db, actorId, orgId);
   }
   const { fingerprint } = await resolveInput(deps, orgId, input.s3);
@@ -439,6 +443,7 @@ export async function saveStorage(
       details: { endpoint: optionsOf(tested).endpoint, bucket: optionsOf(tested).bucket },
     });
   });
+  caches.storageConfig.delete(`${orgId}:active`);
   return getStorage(deps.db, actorId, orgId);
 }
 
@@ -572,6 +577,7 @@ async function switchOnProvided(deps: StorageDeps, provided: ProvidedStorage, ac
       details: { name: provided.name, bucket },
     });
   });
+  caches.storageConfig.delete(`${orgId}:active`);
 }
 
 function migrationView(m: MigrationRow | undefined | null): StorageMigrationView | null {
@@ -902,6 +908,7 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
           .update(artifactVersions)
           .set({ storageConfigId: target.storageConfigId, blobKey: key })
           .where(eq(artifactVersions.id, v.id));
+        caches.artifactVersions.delete(`${m.orgId}:${v.artifactId}:${v.version}`);
         // The row now points at the target copy. Drop the old object only when it was on our platform store,
         // so cycling off the platform frees our disk; a workspace's own bucket is theirs (and may be a backup),
         // so its copies stay. Never delete the key the row now holds (a store that overwrote in place).
@@ -911,6 +918,7 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
           // A light copy is made again from the moved bytes the next time it's watched.
           await source.delete(lightKey(v.blobKey)).catch(() => undefined);
           await source.delete(postKey(v.blobKey)).catch(() => undefined);
+          for (const s of PICTURE_SIZES) await source.delete(pictureKey(v.blobKey, s)).catch(() => undefined);
         }
       } catch (error) {
         await db

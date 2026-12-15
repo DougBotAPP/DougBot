@@ -35,14 +35,49 @@ never sent to browsers.
 - Sizing has not been measured yet. As a starting point for a small team: 2 vCPUs, 4 GB of RAM and
   20 GB of disk. The image is large (about 2 GB of dependencies), and the database and the files
   volume grow with use.
-- To reach it from your phone and your team, a Tailscale account (signing up is free): private HTTPS,
-  no domain and no open port. Or, for a public instance, a domain whose DNS points at the server, and
-  ports 80 and 443 open. With neither, the setup's default keeps DougBot on this machine only, opened
-  from your computer through an SSH tunnel (This machine only, and by hand).
+- For a public address, choose a DougBot domain (no domain, VPN or inbound port of your own), or
+  point your own domain at the server and open ports 80 and 443. For a private network, choose
+  Tailscale. The default keeps DougBot on this machine only, accessible over an SSH tunnel.
 - Outbound HTTPS to the model providers your organizations use, and to any service you turn on below.
 
 <details open>
 <summary><b>Quick start (about 10 minutes)</b></summary>
+
+**From anywhere · DougBot domain**
+
+1. On a VPS, run the installer with the public address option:
+
+   ```sh
+   curl -fsSL https://dougbot.app/install | sh -s -- --mydoug
+   ```
+
+   This skips the questions and leaves the agents' computer off. Use `--network dougbot` for the guided setup.
+   On desktop, choose Google and public access on the first screen. Keep this computer awake and the app running.
+2. DougBot verifies the new HTTPS address before showing it. On a new VPS, open the **private
+   owner link** and continue with Google or use email and a password. The link is in
+   `.env.owner-link` in the installation folder (owner access only). Never send it to the team,
+   paste it into logs or share a screenshot of it. Delete the file after creating your account.
+3. Enter a workspace name to preview a shortcut such as `estudio-aurora.mydoug.app`. Edit the suggestion or skip it.
+   Reserving it publishes one permanent name per installation. It opens your stable HTTPS address, which stays
+   the same for Google, invitations and QR codes. Disabling access removes DNS but keeps the name reserved.
+4. Invite people from **Settings → Members and invitations**. They open their invitation and
+   sign in with the invited account. The setup's QR code selects the server, not an account.
+   No one needs Tailscale, a Cloudflare account or their own Google OAuth app.
+
+The address is public; this is not a private network. The database and files stay on your machine.
+Cloudflare terminates HTTPS and carries requests through an outbound tunnel. Allow outbound HTTPS
+and port 7844 (UDP or TCP). The service needs a [configured relay](docs/adr/doug-0146-public-address-through-dougbot.md#6-configuration)
+and a free address. If verification fails, the installer tries to restore the previous way in (local
+on a new server). To stop sharing, run setup again with `--network local`, or turn off access in
+**Preferences › Servers**. An offline server retries DNS removal on its next start.
+
+If the setup reports local access instead of HTTPS, use the SSH command it prints and open the
+exact `http://localhost` address it gives you. A Google-only account can use the same email to
+set a password. If this server cannot send mail, its owner can run the `password-link` command
+shown on the sign-in screen in the installation folder. Open the private link through the same
+SSH tunnel. To retry the public address, rerun setup in that folder with `--network dougbot`.
+
+**Private network instead: Tailscale**
 
 You end up with DougBot on your Tailscale network (your tailnet), at
 `https://dougbot.<your-tailnet>.ts.net` with a real certificate. Only devices signed in to your
@@ -50,7 +85,7 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
 
 Only trying it, with no account anywhere? Run the command of step 2 and press Enter at every
 question: DougBot comes up on this machine only, at http://localhost:3000, and the setup prints the
-SSH tunnel that opens it from your computer. Running it again and choosing Tailscale or a domain
+SSH tunnel that opens it from your computer. Running it again and choosing a DougBot domain, Tailscale or your own domain
 later lets your phone and your team in.
 
 1. **Tailscale.** No tailnet yet? Sign up at https://login.tailscale.com/start. Install Tailscale on
@@ -68,7 +103,7 @@ later lets your phone and your team in.
 
    It installs what's missing, then runs the setup in `/opt/dougbot` (`~/dougbot` for a user who
    can already use Docker). At the first question, how people will reach it, choose **Tailscale**
-   (press 1, then Enter; Enter alone takes **This machine only**), then press Enter at the auth key
+   (press 3, then Enter; Enter alone takes **This machine only**), then press Enter at the auth key
    question: it shows a link and a QR code to sign in to Tailscale and add this server. Enter also
    takes the defaults that follow: no email for now (Email, under Configuration), this server as your
    agents' computer (This server as the agents' computer, under Agent computers), installing what
@@ -170,7 +205,7 @@ Inside a container it can't start the others, so it ends with the commands to ru
 `--network tailscale` there are three, and the second reads the address from Tailscale and writes
 `PUBLIC_URL`.
 
-**People you invite** need your tailnet too: invite them at https://console.tailscale.com/admin/users
+**Only on Tailscale**, people you invite need your tailnet too: invite them at https://console.tailscale.com/admin/users
 (**Invite users**), or share only this server with their tailnet (its **⋯** menu on the Machines
 page, **Share**). Then invite them in the app, from **Settings → Members and invitations**.
 
@@ -229,7 +264,7 @@ the registry and GitHub's public list of changes (docs/adr/doug-0063-update-from
 <details>
 <summary><b>Your phone</b></summary>
 
-1. Install the Tailscale app (https://tailscale.com/download/ios or
+1. Only for a server on Tailscale: install the Tailscale app (https://tailscale.com/download/ios or
    https://tailscale.com/download/android) and sign in to the same tailnet. Done when it says
    **Connected**.
 2. Install the DougBot app.
@@ -401,7 +436,13 @@ web page in the phone's browser.
 A runbook for an AI agent, or a script, installing DougBot on a server where it can run
 commands.
 
-**What needs a person.** In the Tailscale admin console, once per tailnet: MagicDNS and HTTPS on
+**With a DougBot domain**, use `--yes --network dougbot --json`. On a new installation, `ownerLinkFile`
+names a private file for the owner, not a link for the team. Don't print its contents in automation.
+With `--no-start` or the setup inside the image, finish by running the installer on the Docker host
+in the same directory: it verifies HTTPS and completes the link. A caller that already holds an owner
+token can pass its SHA-256 with `--owner-claim` and construct the private link itself.
+
+**Only for Tailscale.** In the Tailscale admin console, once per tailnet: MagicDNS and HTTPS on
 (Quick start, step 3), and a key for the server. That can be a one-off auth key for each install
 (step 3), or an OAuth client secret, created once, which installs with nobody at the console:
 
@@ -512,6 +553,7 @@ A failure names the check, what happened and the fix:
 | --- | --- | --- |
 | `docker`, `docker.compose` | Docker, or Compose v2 2.23.1 or newer, is missing | Linux: the installer installs both (`curl -fsSL https://dougbot.app/install \| sh -s -- --yes`). Mac and Windows: Docker Desktop. |
 | `docker.daemon`, `docker.permission` | Docker isn't running, or this user can't use it | `sudo systemctl start docker`; `sudo usermod -aG docker $USER`, then log in again. |
+| `publicTunnel.unavailable`, `.timeout`, `.capacity`, `.suspended`, `.owner_required` | DougBot couldn't verify the public address, the relay refused the request or the first account is unprotected | Follow `fix`. Check outbound connectivity, the server version and owner link; try `--network local` or `--network tailscale` instead. |
 | `tailscale.key` | No key, or Tailscale refused it: expired, revoked, or a one-off key already used | A new auth key, or the OAuth client secret, with `--network tailscale`. Or `--network local`, without Tailscale. |
 | `tailscale.login` | Tailscale gave no sign-in link, or nobody signed in with it within 15 minutes (or `--timeout`, if longer) | The setup again, choosing Tailscale, or a key. DougBot is up without it meanwhile. |
 | `tailscale.approval` | The server waits for device approval | Machines page: the server marked **Needs approval**, its **⋯** menu, **Approve**. A pre-approved key or an OAuth client secret skips this. |
@@ -715,20 +757,19 @@ from a release package, further below.
   later is a dump and a restore (below).
 
 It listens on this computer only (`127.0.0.1`), and answers only at its own address (opened as
-`localhost`, it sends the browser there). To reach it from your phone or a teammate's computer, put it
-on your tailnet with `tailscale serve` (on this computer:
+`localhost`, it sends the browser there). To reach it from another device, create the owner locally,
+set `PUBLIC_TUNNEL=on` in `~/.agentes/.env` and restart. Or put it on your tailnet with `tailscale serve` (on this computer:
 `tailscale serve --bg --https=443 http://127.0.0.1:4310`) and set `PUBLIC_URL` in `~/.agentes/.env` to
 the `https://…ts.net` address it prints, then start it again. The desktop app does both with one
 switch.
 
-**From the desktop app** (macOS, Windows and Linux). On its first screen, click **Use your own server**,
-then **Run DougBot on this Mac** (this PC on Windows, this computer on Linux). On Windows the folder is
-`%USERPROFILE%\.agentes`. Your name comes from this computer; type
-your email (your team sees it). **Reach it from your phone and teammates** puts it on your tailnet
-(off; you can turn it on later), and **Send anonymous usage statistics** is on (it writes `TELEMETRY`
-in `~/.agentes/.env`). **Start DougBot** then prepares the folder and the database (the first time
-takes a little longer), starts it, creates your owner account, makes this computer your agents'
-computer and opens DougBot, signed in.
+**From the desktop app** (macOS, Windows and Linux). On **Build your AI team**, check your name and enter
+your email (your team sees it). Leave **From anywhere · DougBot domain** off to stay local, or turn it on
+for a public HTTPS address through Cloudflare. **Start** sets up the database, creates your owner account
+on this computer and opens DougBot, signed in. Choose the agents you want in your workspace. On Windows
+the data folder is `%USERPROFILE%\.agentes`. **Send anonymous usage statistics to DougBot** is on by default
+and writes `TELEMETRY` to the folder's `.env`. To use a private network instead, leave the domain off and
+choose **Only on my Tailscale network** in **Preferences › Servers** after setup.
 
 - **It runs inside the app.** It starts with the app (Open at login turns on), starts again by itself
   if it stops, and stops when you quit the app (which asks first: nobody can use it until you open the
@@ -739,13 +780,15 @@ computer and opens DougBot, signed in.
   so the app trusts the server only once its own process answers there (it names itself in
   `~/.agentes/server.json`, which only you can write). Until then nothing of yours goes to that port: not
   your sign-in, not this computer's token, not your agents' connections (they pause while it is down).
-  If something else holds the port when it starts, it moves to a free one. With reach on, Tailscale
-  shares it only while it runs.
+  If something else holds the port when it starts, it moves to a free one. With reach on, the
+  address only works while the server is running.
 - **Agents with Commands on can reach everything on this Mac**, the server's data in `~/.agentes`
   included. Commands are on by default. Turn them off in the app's **Preferences › Tools**.
 - **No password:** the app signs you in, and on its sign-in screen **Continue on this Mac** does it again
-  whenever your session ends, for as long as your account exists. For a browser on another device, add one in
-  **Settings › Your account**, **Add a password**.
+  whenever your session ends, for as long as your account exists. Typing an email here doesn't link a Google
+  account. For another browser, choose **Settings › Your account › Add a password**. For your own phone,
+  once HTTPS is ready, use **Open on your phone** there. Unlike the installer's server QR code, this code
+  signs in as you. It works once and expires in minutes. Never share it with teammates.
 - **When the owner deletes their account** (**Settings › Your account**), it goes for good 7 days later,
   with the workspaces only they were in; before then, signing in and pressing **Restore account** brings it
   back. After that, with no account left, the app opens its welcome window on the account step to make a new
@@ -969,6 +1012,8 @@ ones a self-hosted instance usually touches:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PUBLIC_URL` | `http://localhost:3000` | The exact address people open. |
+| `PUBLIC_TUNNEL` | `off` | `on` for public HTTPS through DougBot and Cloudflare. No Compose profile needed. The setup writes the verified `PUBLIC_URL`. |
+| `TUNNEL_RELAY_URL` | `https://dougbot.app` | Address service for the tunnel. Use only a trusted operator: it controls DNS and the route to this machine. |
 | `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://dougbot.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
 | `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
@@ -976,7 +1021,7 @@ ones a self-hosted instance usually touches:
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
-| `COMPOSE_PROFILES` | | How people reach it: `tailscale`, `https` (Caddy for `DOMAIN`), or neither (this machine only, the setup's default). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages). |
+| `COMPOSE_PROFILES` | | Without a managed address: `tailscale`, `https` (Caddy for `DOMAIN`), or neither (this machine only, the setup's default). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
 | `TS_HOSTNAME` | `dougbot` | The server's name in your tailnet: `https://<TS_HOSTNAME>.<tailnet>.ts.net`. After changing it, run the setup again to update `PUBLIC_URL`. |
@@ -1462,6 +1507,7 @@ party only when you turn that service on:
 | Your browser's push service (Google, Mozilla, Apple, Microsoft) | Someone turns on **Notifications in this browser** (`WEB_PUSH=off` hides it) | For each push to that browser: the notification encrypted to that browser (RFC 8291), which the push service can't read, the instance's public key, and a contact for the instance: `PUBLIC_URL` when it is a public https address, else the `EMAIL_FROM` address, else DougBot's site. |
 | A Sentry-compatible server you choose | `SENTRY_DSN`, `SENTRY_WEB_DSN`, `SENTRY_MOBILE_DSN` | Error reports, below. |
 | This server's public address | The setup, when a public domain is chosen | One request to `https://dougbot.app/install/ip`, which answers the address it came from, to show what to point the domain at. Out of reach, the setup reads the machine's own addresses. |
+| DougBot address service and Cloudflare | `PUBLIC_TUNNEL=on` | DougBot registers the installation and manages DNS and the tunnel. Cloudflare terminates TLS and carries public traffic, including sign-in and file transfers. Cloudflare's request and upload limits apply. |
 | Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Reach it from your phone and teammates** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |
 
 **Error reports (optional).** With `SENTRY_DSN` (a project's DSN on a Sentry-compatible server), the

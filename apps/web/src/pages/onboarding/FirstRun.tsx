@@ -6,7 +6,18 @@ import {
   dougPickHandles,
   dougPickList,
 } from "@dougbot/client/lib/team-plan";
-import { AgentSticker, Avatar, Button, Chip, Icon, type IconName, Spinner, type StickerMood } from "@dougbot/ui";
+import {
+  AgentSticker,
+  Avatar,
+  Button,
+  Chip,
+  Dialog,
+  DialogBody,
+  Icon,
+  type IconName,
+  Spinner,
+  type StickerMood,
+} from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -358,7 +369,10 @@ export function DougTeamPick({
   const { t } = useTranslation();
   const list = dougPickList(doug, business);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(list.checked));
+  const [inspecting, setInspecting] = useState<string | null>(null);
   const shown = list.members;
+  const detail = shown.find((member) => member.handle === inspecting);
+  const specialists = detail ? (list.crew[detail.handle] ?? []) : [];
   const free = shown.filter((m) => !dougLeadHere(list, m.handle)).map((m) => m.handle);
   const allOn = free.length > 0 && free.every((h) => checked.has(h));
   const toggle = (h: string) =>
@@ -377,33 +391,49 @@ export function DougTeamPick({
           const crew = list.crew[m.handle]?.length ?? 0;
           const on = here || checked.has(m.handle);
           return (
-            <button
-              key={m.handle}
-              type="button"
-              className="frun__tpl frun__pick"
-              aria-pressed={on}
-              data-here={here ? "" : undefined}
-              disabled={disabled || here}
-              onClick={() => toggle(m.handle)}
-            >
-              <span className="frun__pick-head ac-iconline">
-                <AgentAvatar name={m.name} agent={{ name: m.name, handle: m.handle, role: m.role }} size="md" />
-                <b className="frun__pick-name">{m.name}</b>
+            <div className="frun__tpl frun__pick-row" key={m.handle}>
+              <button
+                type="button"
+                className="frun__pick"
+                aria-pressed={on}
+                data-here={here ? "" : undefined}
+                disabled={disabled || here}
+                onClick={() => toggle(m.handle)}
+              >
                 <span className="frun__pick-mark" aria-hidden="true">
                   {on && <Icon name="check" size={14} />}
                 </span>
-              </span>
-              <span className="frun__tpl-text">
-                <span className="frun__pick-role">{m.role}</span>
-                <span>{m.line}</span>
-                {crew > 0 && <span className="frun__tpl-basic">{t("onboarding.first.pickCrew", { count: crew })}</span>}
-                {here && <span className="frun__tpl-basic">{t("onboarding.first.pickHere")}</span>}
-              </span>
-            </button>
+                <AgentAvatar name={m.name} agent={m} size="lg" />
+                <span className="frun__tpl-text">
+                  <b>{m.name}</b>
+                  <span>{m.role}</span>
+                  {crew > 0 && (
+                    <span className="ac-visually-hidden">{t("onboarding.first.pickCrew", { count: crew })}</span>
+                  )}
+                  {here && <span className="frun__tpl-basic">{t("onboarding.first.pickHere")}</span>}
+                </span>
+              </button>
+              <Button
+                variant="ghost"
+                icon="info"
+                className="frun__pick-info"
+                aria-label={t("common.about", { label: m.name })}
+                aria-haspopup="dialog"
+                disabled={disabled}
+                onClick={() => setInspecting(m.handle)}
+              >
+                {crew > 0 ? `+${crew}` : null}
+              </Button>
+            </div>
           );
         })}
+        {free.length > 1 && (
+          <Button variant="ghost" disabled={disabled} onClick={() => setChecked(new Set(allOn ? [] : free))}>
+            {t(allOn ? "onboarding.first.pickClear" : "onboarding.first.pickAll")}
+          </Button>
+        )}
       </fieldset>
-      <div className="frun__actions">
+      <div className="frun__actions frun__pick-create">
         <Button
           variant="primary"
           size="lg"
@@ -414,12 +444,39 @@ export function DougTeamPick({
         >
           {t("onboarding.first.pickCreate", { count })}
         </Button>
-        {free.length > 1 && (
-          <Button variant="ghost" block disabled={disabled} onClick={() => setChecked(new Set(allOn ? [] : free))}>
-            {t(allOn ? "onboarding.first.pickClear" : "onboarding.first.pickAll")}
-          </Button>
-        )}
       </div>
+      {detail && (
+        <Dialog
+          open
+          title={detail.name}
+          subtitle={detail.role}
+          leading={<AgentAvatar name={detail.name} agent={detail} size="lg" />}
+          closeLabel={t("common.close")}
+          width={440}
+          onOpenChange={(open) => !open && setInspecting(null)}
+        >
+          <DialogBody className="frun__brief">
+            <p>{detail.line}</p>
+            {specialists.length > 0 && (
+              <>
+                <h3>{t("onboarding.first.pickCrew", { count: specialists.length })}</h3>
+                <ul>
+                  {specialists.map((member) => (
+                    <li className="ac-faceline" key={member.handle}>
+                      <AgentAvatar name={member.name} agent={member} size="md" />
+                      <span className="frun__tpl-text">
+                        <b className="ac-captop">{member.name}</b>
+                        <span>{member.role}</span>
+                      </span>
+                      {list.present.has(member.handle) && <Chip>{t("onboarding.first.pickHere")}</Chip>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </DialogBody>
+        </Dialog>
+      )}
     </>
   );
 }

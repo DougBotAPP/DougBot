@@ -51,6 +51,8 @@ export * from "./realtime/receipts";
 export * from "./realtime/steer";
 export * from "./realtime/streams";
 export * from "./realtime/typing";
+export * from "./scroll-tests";
+export * from "./send-checks";
 export * from "./vault/hooks";
 export * from "./vault/types";
 export * from "./video-reviews/hooks";

@@ -1,14 +1,16 @@
 import { type Me, type OrgSummary, useApi, useMe } from "@dougbot/client";
 import { workspaceNotes } from "@dougbot/client/lib/deletion";
-import { CLOUD_SERVER, checkServer, normalizeServer, serverHost } from "@dougbot/client/lib/server";
+import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useQueries } from "@tanstack/react-query";
+import { fetch as expoFetch } from "expo/fetch";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { addAccount, addressProblem, openWorkspace, problemText } from "@/features/server";
 import { afterScreensClose } from "@/features/server/close-screens";
 import { createApi } from "@/lib/api";
+import { checkMobileServer, mobileAddress } from "@/lib/mobile-server";
 import { askNewWorkspace, offersDougWorkspace, offersNewWorkspaceHere } from "@/lib/new-workspace";
 import { openOrgs } from "@/lib/org-choice";
 import {
@@ -310,11 +312,11 @@ export function TeamServerPage() {
 
   const submit = async () => {
     if (busy || !address.trim()) return;
-    const server = normalizeServer(address, { allowHttp: ALLOW_HTTP });
+    const server = mobileAddress(address, ALLOW_HTTP);
     if (!server) return setError(addressProblem(t, address));
     setBusy(true);
     setError(null);
-    const check = await checkServer(server);
+    const check = await checkMobileServer(server, expoFetch);
     if (!check.ok) {
       haptics.warning();
       setError(t(problemText(check.problem, check.server), { host: serverHost(check.server) }));
@@ -330,7 +332,7 @@ export function TeamServerPage() {
     <AuthScaffold
       sky="low"
       title={t("mobile.me.teamServerQuestion")}
-      subtitle={t("mobile.me.teamServerLeadShort")}
+      subtitle={t("mobile.auth.server.subtitle")}
       onBack={goBack}
       agentMode={busy ? "run" : "idle"}
     >

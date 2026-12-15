@@ -65,13 +65,14 @@ import {
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
+import { useRewriteFrame } from "@dougbot/client/lib/rewrite";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
-import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
+import { type ReplyStop, showsActivity, splitCanceled, statusReplyTime } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
@@ -87,6 +88,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
+import { copyText as copyRevision } from "@/features/shared/parts";
 import { WhatsAppMark } from "@/features/whatsapp/look";
 import { STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
@@ -143,7 +145,9 @@ import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
+import { CaptionCombine, RevisionDetails, StandingOffer } from "./CopyCraft";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
+import { FactSource } from "./FactSource";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
 import { HouseAwayLine } from "./HouseAwayLine";
@@ -192,6 +196,7 @@ import { WorkFold } from "./ReplyCard";
 import { RoutineReportCard } from "./RoutineReportCard";
 import { SecretCard } from "./SecretCard";
 import { ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
+import { StrategyCards } from "./StrategyCards";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { TeamChecks } from "./TeamChecks";
 import { SavedTools, TurnTools } from "./ToolCalls";
@@ -329,6 +334,7 @@ function RowBody({
   const c = useColors();
   const when = useWhen();
   const isAgent = m.author.type === "agent";
+  const responseTime = statusReplyTime(t, m);
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
   const accent = agent ? botColor(agentLook(agent)) : undefined;
   const color = agentLook(agent).color;
@@ -1041,7 +1047,7 @@ function RowBody({
       room={theirRoom}
     />
   );
-  const words = deviceWait ? (
+  const normalWords = deviceWait ? (
     <DeviceWait message={m} fallback={messageWords} />
   ) : brainWait ? (
     <BrainWait message={m} fallback={messageWords} />
@@ -1054,6 +1060,31 @@ function RowBody({
       {saying(body)}
     </ClippedMessage>
   ) : null;
+  const sourced =
+    isAgent && m.agentRunId && normalWords ? (
+      <FactSource key={m.id} message={m}>
+        {normalWords}
+      </FactSource>
+    ) : (
+      normalWords
+    );
+  const revised = m.rewrite ? (
+    <Revision key={m.id} message={m}>
+      {sourced}
+    </Revision>
+  ) : (
+    sourced
+  );
+  // Caption options in the reply: the start of one with the end of another (`captionOptionsOf`).
+  const words =
+    revised && isAgent && !m.local ? (
+      <View>
+        {revised}
+        <CaptionCombine message={m} />
+      </View>
+    ) : (
+      revised
+    );
   // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
   // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
   // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
@@ -1127,6 +1158,14 @@ function RowBody({
         ) : null}
         <View style={[styles.body, { gap: rhythm.part }]}>
           <RowPartContext.Provider value={cardTop}>
+            {responseTime && nameOrWords ? (
+              <View style={styles.statusReply}>
+                <Icon name="bolt" size={14} color={c.greenText} />
+                <Text variant="caption" style={{ color: c.greenText }}>
+                  {responseTime}
+                </Text>
+              </View>
+            ) : null}
             {nameOrWords ? (
               <View>
                 {inBubble ? (
@@ -1219,6 +1258,7 @@ function RowBody({
                 limit={providerCut ? "failed" : atLimit ? (atLimit.stuck ? "stuck" : "steps") : undefined}
               />
             ) : null}
+            {isAgent ? <StrategyCards message={m} /> : null}
             {!calm && isAgent && m.actions?.length ? <Receipts message={m} onTap={onTap} onLongPress={press} /> : null}
             {isAgent ? <HandedTaskChips message={m} /> : null}
             {!calm && isAgent ? <TeamChecks message={m} /> : null}
@@ -1761,6 +1801,7 @@ const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBotto
 };
 
 const styles = StyleSheet.create({
+  statusReply: { flexDirection: "row", alignItems: "center", gap: 4 },
   // Readable turns: more room between turns, a quieter name and time.
   msg: {
     flexDirection: "row",
@@ -1891,3 +1932,68 @@ const styles = StyleSheet.create({
 
 /** Taps on the name line's small words and chips (16 to 20 points tall) reach 44 points without spreading them. */
 const NAME_LINE_SLOP = { top: 14, bottom: 14, left: 6, right: 6 };
+
+function Revision({ message, children }: { message: Message; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const frame = useRewriteFrame(message, useReducedMotion());
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(-1);
+  const [details, setDetails] = useState<string | null>(null);
+  // The request that made this version: offered as "Faça assim daqui pra frente".
+  const ask = message.rewrite?.versions.at(-1)?.ask;
+  return (
+    <View>
+      {frame ? (
+        <Text accessibilityLabel={message.body}>
+          {frame.left}
+          <Text style={{ backgroundColor: c.ink, color: c.bg }}>{frame.marked}</Text>▏{frame.right}
+        </Text>
+      ) : (
+        children
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        hitSlop={8}
+      >
+        <Text variant="caption" tone="muted">
+          {t("rewrite.edited")} · {message.rewrite?.versions.length}
+        </Text>
+      </Pressable>
+      {open &&
+        message.rewrite?.versions
+          .slice()
+          .reverse()
+          .map(({ id, body: text }, index) => (
+            <View key={id}>
+              <Text selectable>{text}</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() =>
+                    void copyRevision(text).then((ok) => {
+                      if (ok) setCopied(index);
+                    })
+                  }
+                >
+                  <Text variant="caption">{t(copied === index ? "common.copied" : "common.copy")}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: details === id }}
+                  hitSlop={8}
+                  onPress={() => setDetails(details === id ? null : id)}
+                >
+                  <Text variant="caption">{t("copyCraft.restore.title")}</Text>
+                </Pressable>
+              </View>
+              {details === id && <RevisionDetails message={message} before={text} />}
+            </View>
+          ))}
+      {ask ? <StandingOffer key={message.id} message={message} ask={ask} /> : null}
+    </View>
+  );
+}

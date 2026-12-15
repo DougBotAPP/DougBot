@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { openPersonAgentDm } from "./dms";
 import { publishMessageCreated } from "./events";
 import { insertMessageWithRuns, messageView } from "./messages";
@@ -34,6 +34,7 @@ type OnceTarget = {
   threadId: string | null;
   recipient?: OnceRecipient;
   delivery?: OnceDelivery;
+  cancelIf?: OnceCancelIf;
 };
 
 /** A one-off task's recipient from its stored target, when well formed; null for any other routine. */
@@ -194,4 +195,163 @@ export async function deliverOnceExact(
   });
   await publishMessageCreated(deps.pubsub, messageView(message));
   return { sent: true };
+}
+
+/**
+ * A one-off that cancels itself ("se a Bia não mandar o cartaz até 17h, cobra ela"): it goes only while the person it
+ * waits on hasn't answered (`reply`) or sent a file (`file`) since it was set up. Checked again in the database right
+ * before it fires (`onceConditionMet`), never trusted from the time it was scheduled.
+ */
+export interface OnceCancelIf {
+  userId: string;
+  waitFor: "reply" | "file";
+  /** When it was set up (ISO): only what came after counts. */
+  since: string;
+}
+
+export const ONCE_WAITS_FOR: readonly OnceCancelIf["waitFor"][] = ["reply", "file"];
+
+/** The condition stored on a one-off's target, when well formed; null for any other routine. */
+export function onceCancelIfOf(target: unknown): OnceCancelIf | null {
+  const c = (target as { cancelIf?: Record<string, unknown> } | null)?.cancelIf;
+  if (!c || typeof c !== "object") return null;
+  if (typeof c.userId !== "string" || !c.userId || typeof c.since !== "string") return null;
+  if (Number.isNaN(Date.parse(c.since))) return null;
+  if (c.waitFor !== "reply" && c.waitFor !== "file") return null;
+  return { userId: c.userId, waitFor: c.waitFor, since: c.since };
+}
+
+/**
+ * Whether what a self-cancelling one-off waits on already happened: a message (with a file, for `file`) by that person
+ * since it was set up, in the conversation it was asked in, in the channel it posts to, or in a DM with its agent.
+ * Deleted messages don't count.
+ */
+export async function onceConditionMet(
+  db: Executor,
+  input: {
+    orgId: string;
+    agentId: string;
+    channelId: string;
+    recipient?: OnceRecipient | null;
+    cancelIf: OnceCancelIf;
+  },
+): Promise<boolean> {
+  const { cancelIf } = input;
+  const places = [input.channelId, ...(input.recipient?.kind === "channel" ? [input.recipient.channelId] : [])];
+  const inPlaces = sql.join(
+    places.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const withFile =
+    cancelIf.waitFor === "file" ? sql`and jsonb_array_length(coalesce(m.meta->'artifacts', '[]'::jsonb)) > 0` : sql``;
+  const rows = await db.execute<{ found: boolean }>(sql`select exists (
+      select 1 from messages m
+      where m.org_id = ${input.orgId}::uuid
+        and m.author_type = 'person'
+        and m.author_user_id = ${cancelIf.userId}
+        and m.created_at > ${cancelIf.since}::timestamptz
+        and m.deleted_at is null
+        ${withFile}
+        and (
+          m.channel_id in (${inPlaces})
+          or m.channel_id in (
+            select ch.id from channels ch
+            join channel_members a on a.channel_id = ch.id and a.agent_id = ${input.agentId}::uuid
+            join channel_members p on p.channel_id = ch.id and p.user_id = ${cancelIf.userId}
+            where ch.org_id = ${input.orgId}::uuid and ch.kind = 'dm'
+          )
+        )
+    ) as found`);
+  return Boolean(rowsOf<{ found: boolean }>(rows)[0]?.found);
+}
+
+/** How long a shown message that cancels itself waits for the person's yes. */
+export const ONCE_PREVIEW_MS = 2 * 60 * 60_000;
+
+/**
+ * The key of a self-cancelling message shown to the person before it is set (`schedule_once` without `confirmed`):
+ * its words, time, recipient and condition, in that agent's conversation. Any change makes another key, so what is
+ * scheduled is exactly what was shown.
+ */
+export function oncePreviewKey(input: {
+  personId: string;
+  delivery: OnceDelivery;
+  orgId: string;
+  agentId: string;
+  channelId: string;
+  threadId: string | null;
+  words: string;
+  at: string;
+  recipient: OnceRecipient | null;
+  cancelIf: Omit<OnceCancelIf, "since">;
+}): string {
+  const shown = JSON.stringify([
+    input.delivery,
+    input.words,
+    input.at,
+    input.recipient,
+    input.cancelIf.userId,
+    input.cancelIf.waitFor,
+  ]);
+  const hash = new Bun.CryptoHasher("sha256").update(shown).digest("hex").slice(0, 32);
+  const place = JSON.stringify([input.orgId, input.personId, input.agentId, input.channelId, input.threadId]);
+  return `once-preview:${new Bun.CryptoHasher("sha256").update(place).digest("hex")}:${hash}`;
+}
+
+/** Notes that the person was shown this message: kept in Better Auth's short-lived `verifications`, never sent. */
+export async function rememberOncePreview(db: Database, key: string, now = new Date()) {
+  // One pending decision per requester and conversation. A newer preview replaces the older one.
+  const id = key.slice(0, key.lastIndexOf(":"));
+  const preview = {
+    identifier: key,
+    value: crypto.randomUUID(),
+    expiresAt: new Date(now.getTime() + ONCE_PREVIEW_MS),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db
+    .insert(schema.verifications)
+    .values({ id, ...preview })
+    .onConflictDoUpdate({ target: schema.verifications.id, set: preview });
+}
+
+const AFFIRMATIVE =
+  /^(?:sim(?:,? pode (?:agendar|mandar|enviar))?|pode (?:agendar|mandar|enviar)|confirmo|yes(?:,? (?:please|schedule it))?|confirm|sí|oui|ja|sì|tak|да|evet|ya|はい|네|确认|是|👍)[.!。]*$/iu;
+
+/** Only an affirmative answer from this person in this thread spends the latest preview, once. */
+export async function takeOnceConfirmation(
+  db: Database,
+  input: { key: string; orgId: string; channelId: string; threadId: string | null; personId: string },
+  now = new Date(),
+): Promise<boolean> {
+  const [shown] = await db
+    .select({
+      nonce: schema.verifications.value,
+      id: schema.verifications.id,
+      at: schema.verifications.createdAt,
+      until: schema.verifications.expiresAt,
+    })
+    .from(schema.verifications)
+    .where(eq(schema.verifications.identifier, input.key))
+    .limit(1);
+  if (!shown || shown.until <= now) return false;
+  const inThread = input.threadId
+    ? sql`and (m.thread_id = ${input.threadId}::uuid or m.id = ${input.threadId}::uuid)`
+    : sql`and m.thread_id is null`;
+  const result = await db.execute<{ body: string }>(sql`select m.body from messages m
+      where m.org_id = ${input.orgId}::uuid
+        and m.channel_id = ${input.channelId}::uuid
+        and m.author_type = 'person'
+        and m.author_user_id = ${input.personId}
+        and m.deleted_at is null
+        and m.created_at > ${shown.at.toISOString()}::timestamptz
+        ${inThread}
+      order by m.created_at desc, m.id desc limit 1`);
+  const answer = rowsOf<{ body: string }>(result)[0]?.body.trim().replace(/\s+/g, " ");
+  if (!answer || !AFFIRMATIVE.test(answer)) return false;
+  const spent = await db
+    .delete(schema.verifications)
+    .where(and(eq(schema.verifications.id, shown.id), eq(schema.verifications.value, shown.nonce)))
+    .returning({ id: schema.verifications.id });
+  return spent.length === 1;
 }

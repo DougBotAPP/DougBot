@@ -16,6 +16,7 @@ const HOST = "00000000-0000-4000-8000-0000000009ee";
 interface Options {
   /** The workspace gets its own computer (the Cloud), this far; else people connect theirs. */
   setup?: Partial<ComputerSetup>;
+  personal?: boolean;
   /** This server's own computer, on in this workspace. */
   host?: boolean;
   signupOpen?: boolean;
@@ -30,6 +31,7 @@ async function computers(path: string, o: Options = {}) {
   const machines = fakeMachinesOf.get(api);
   if (!machines) throw new Error("no fake machines");
   if (o.setup) machines.setSetup(o.setup);
+  if (o.personal) machines.pair({ name: "Notebook da Ana", kind: "connected" });
   if (o.host) {
     machines.pair({ id: HOST, name: "", kind: "host", os: "linux", mode: "system", pairedBy: null });
     machines.setHost({ machineId: HOST, on: true });
@@ -44,7 +46,22 @@ const CLOUD_LEAD = "Onde seus agentes trabalham: o computador do workspace e os 
 const body = () => (document.querySelector(".settings__body") as HTMLElement).textContent ?? "";
 const region = (name: string) => screen().queryByRole("region", { name });
 
-describe("Configurações → Computadores on the Cloud: one computer, nothing to connect or pick", () => {
+describe("Configurações → Computadores on the Cloud", () => {
+  test("a personal computer unlocks the picker on the agent's overview and settings, only for editors", async () => {
+    for (const tab of ["overview", "settings&sec=computer"]) {
+      for (const role of ["owner", "member"] as const) {
+        await computers(`/org/${ORG_ID}/agents/${ADA_ID}?tab=${tab}`, {
+          setup: { state: "ready" },
+          role,
+          personal: true,
+        });
+        const change = screen().queryByRole("button", { name: "Mudar onde trabalha" });
+        expect({ tab, role, enabled: !!change }).toEqual({ tab, role, enabled: role === "owner" });
+        cleanup();
+      }
+    }
+  });
+
   test("the lead line and the workspace's card, and nothing else", async () => {
     await computers(`/org/${ORG_ID}/settings/computers`, { setup: { step: "installing", specs: null } });
     expect(body()).toContain(CLOUD_LEAD);

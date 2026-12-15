@@ -207,7 +207,9 @@ html[data-desktop]:not([data-fullscreen]):not([data-desktop="linux"]) .la-view--
 .la-center-pill {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  text-align: start;
+  font-size: 14px;
+  line-height: 20px;
   gap: var(--space-2);
   max-width: 100%;
   min-height: var(--control-h-sm);
@@ -219,13 +221,17 @@ html[data-desktop]:not([data-fullscreen]):not([data-desktop="linux"]) .la-view--
   cursor: pointer;
 }
 
+.la-center-pill > .ac-icon:last-child {
+  align-self: center;
+}
+
 .la-center-pill:hover {
   background: var(--surface);
 }
 
 .la-center-pill__sep,
 .la-center-pill__vis {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -341,7 +347,7 @@ html[data-desktop]:not([data-fullscreen]):not([data-desktop="linux"]) .la-view--
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
-  flex: 1;
+  flex: 1 1 16rem;
 }
 
 .la-preview-card__brand {
@@ -377,7 +383,8 @@ html[data-desktop]:not([data-fullscreen]):not([data-desktop="linux"]) .la-view--
 
 .la-preview-card__building-body {
   display: flex;
-  align-items: center;
+  font-size: 13px;
+  line-height: 20px;
   gap: var(--space-3);
   padding: var(--space-4);
 }
@@ -435,7 +442,7 @@ html[data-desktop]:not([data-fullscreen]):not([data-desktop="linux"]) .la-view--
 
 .la-share-choice__head {
   display: flex;
-  align-items: center;
+  line-height: 20px;
   gap: var(--space-2);
   font-weight: 650;
   font-size: 14px;

@@ -16,7 +16,17 @@ import { consultSubject } from "@dougbot/client/lib/consultations";
 import { dayLabel, formatTime, joinNames, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { buildTimeline } from "@dougbot/client/lib/timeline";
-import { AvatarStack, Button, DayDivider, Dialog, DialogFooter, Icon, PixelSpinner, Segmented } from "@dougbot/ui";
+import {
+  AvatarStack,
+  Button,
+  DayDivider,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Icon,
+  PixelSpinner,
+  Segmented,
+} from "@dougbot/ui";
 import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
@@ -216,7 +226,14 @@ export function ConsultationDialog({
         className="consult-dialog"
       >
         {treeItems.length > 1 && (
-          <ConsultExecutionTree items={treeItems} selectedId={consultationId} onSelect={(id) => setPick(id)} compact />
+          <DialogBody>
+            <ConsultExecutionTree
+              items={treeItems}
+              selectedId={consultationId}
+              onSelect={(id) => setPick(id)}
+              compact
+            />
+          </DialogBody>
         )}
         {several && picked && (
           <Segmented

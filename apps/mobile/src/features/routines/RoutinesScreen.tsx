@@ -258,7 +258,9 @@ const RoutineListRow = memo(function RoutineListRow({
     : needsLook
       ? say(state)
       : isOnceTask(r)
-        ? `${t("routines.onceChip")} · ${whenText(r)}`
+        ? r.target.type === "conversation" && r.target.cancelIf
+          ? `${t("routines.onceChip")} · ${t("promiseCheck.selfCancel.chip")} · ${whenText(r)}`
+          : `${t("routines.onceChip")} · ${whenText(r)}`
         : whenText(r);
   const href = r.target.type === "widget" ? widgetHref(r.target.widgetId, r.target.dashboardId) : routineHref(r.id);
   const tint = needsLook ? c.amber : paused || done ? c.faint : c.muted;

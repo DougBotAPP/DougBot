@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import type {
+  AccountMachine,
   AppNotification,
   ComputerDevice,
   ConnectLinkState,
@@ -445,6 +446,12 @@ export const newComputerOf = (
   known: ReadonlySet<string>,
   userId: string | undefined,
 ) => (userId ? list?.find((d) => d.ownerUserId === userId && !known.has(d.id)) : undefined);
+
+export function otherComputers(machines: readonly AccountMachine[], orgId: string) {
+  return machines
+    .filter((machine) => machine.state !== "native" && machine.orgId !== orgId)
+    .sort((left, right) => Number(right.online) - Number(left.online));
+}
 
 // ── Connect a phone ─────────────────────────────────────────────────────────
 

@@ -1,7 +1,18 @@
 import { afterAll, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appLink, envValue, OWNER_LINK_FILE } from "../src/lib";
 import { fakeSmtp } from "./fake-smtp";
 
 const CLI = join(import.meta.dir, "../src/cli.ts");
@@ -9,10 +20,10 @@ const mail = fakeSmtp();
 afterAll(() => mail.stop());
 const COMPOSE = join(import.meta.dir, "../../../docker-compose.yml");
 
-/** The setup as inside the app image (no Docker to drive), in an empty folder, its answers piped in. */
 async function setup(args: string[], answers: string[], env: Record<string, string> = { LANG: "en_US.UTF-8" }) {
   const dir = mkdtempSync(join(tmpdir(), "agentes-setup-"));
   try {
+    copyFileSync(COMPOSE, join(dir, "docker-compose.yml"));
     const script = `const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(${JSON.stringify(args)}, { image: true });`;
     const child = Bun.spawn([process.execPath, "-e", script], {
@@ -72,10 +83,12 @@ async function runAgain(
     lang?: string;
     answers?: string[];
     terminal?: boolean;
+    defaults?: boolean;
     /** On a terminal: what to type, each once its words are on the screen. */
     type?: [string, string][];
     /** What the app answers the setup's probe (`APP_PROBE`). */
     app?: string;
+    tunnel?: string;
     /** Run first in the setup's process. */
     first?: string;
     /** The agents' computer asked for, on a Mac whatever machine runs this; else answered no. */
@@ -103,7 +116,9 @@ case "$*" in
   "version --format"*) echo 27.0.0 ;;
   "compose version --short") echo 2.30.0 ;;
   "compose ps -q caddy") echo caddy-id ;;
-  "compose exec -T dougbot bun -e"*) echo '${o.app ?? '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false}'}' ;;
+  "compose exec -T dougbot bun -e"*)
+    ${o.tunnel ? `if [ "$(line PUBLIC_TUNNEL)" = on ]; then ${o.tunnel}; exit; fi` : ""}
+    echo '${o.app ?? '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false}'}' ;;
   "compose up"* | "compose --profile"*)
     echo "$* | profiles=\${COMPOSE_PROFILES-$(line COMPOSE_PROFILES)} domain=\${DOMAIN-$(line DOMAIN)} url=\${PUBLIC_URL-$(line PUBLIC_URL)}" >>"${log}" ;;
 ${o.docker ?? ""}
@@ -115,16 +130,20 @@ esac
     // On a terminal a domain that doesn't resolve stops the setup at once: there, the name is said to resolve.
     const resolves = o.terminal
       ? `require("node:dns/promises").lookup = async () => [{ address: "203.0.113.9", family: 4 }];\n`
-      : "";
+      : `require("node:dns/promises").lookup = async () => [];\n`;
     const mac = o.mac ? `Object.defineProperty(process, "platform", { value: "darwin" });\n` : "";
     const computer = o.mac ? ["--computer", "yes", "--requirements", "none"] : ["--computer", "no"];
+    const flags = o.defaults ? args : [...args, ...computer, "--email", "skip", "--telemetry", "off"];
     const script = `${resolves}${mac}${o.first ?? ""}globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
 const { main } = await import(${JSON.stringify(CLI)});
-process.exitCode = await main(${JSON.stringify([...args, ...computer, "--email", "skip", "--telemetry", "off"])});`;
+process.exitCode = await main(${JSON.stringify(flags)});`;
     const env_ = { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" };
     const lines = (file: string) => readFileSync(file, "utf8").trim().split("\n");
+    const ownerFile = join(box.dir, OWNER_LINK_FILE);
     const read = () => ({
       env: readFileSync(join(box.dir, ".env"), "utf8"),
+      ownerLink: existsSync(ownerFile) ? readFileSync(ownerFile, "utf8").trim() : null,
+      ownerMode: existsSync(ownerFile) ? statSync(ownerFile).mode & 0o777 : null,
       docker: lines(log),
       calls: lines(callLog),
       file: lines(fileLog),
@@ -157,7 +176,7 @@ process.exitCode = await main(${JSON.stringify([...args, ...computer, "--email",
       }
       const code = await onTerminal.exited;
       await Bun.sleep(50);
-      return { out: screen(), code, ...read() };
+      return { out: screen(), stdout: screen(), code, ...read() };
     }
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: box.dir,
@@ -171,7 +190,7 @@ process.exitCode = await main(${JSON.stringify([...args, ...computer, "--email",
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    return { out: out + err, code, ...read() };
+    return { out: out + err, stdout: out, code, ...read() };
   } finally {
     box.remove();
   }
@@ -343,7 +362,7 @@ test("--help, --lang and --json: the language asked for wins, and a script's che
   expect(JSON.parse(refused.out.slice(refused.out.indexOf("{")))).toMatchObject({
     ok: false,
     check: "options",
-    error: "--network é tailscale, domain ou local.",
+    error: "--network é dougbot, domain, tailscale ou local.",
   });
   // Inside the image there's no locale: the language asked for goes on to the command it prints.
   const image = await setup(["--lang", "en", "--network", "local", "--dry-run"], [], {});
@@ -689,6 +708,294 @@ test("--domain with an IP address says in Portuguese what to do instead", async 
 /** A new folder's run with a docker that answers as a healthy one, nothing chosen about the network. */
 const FIRST_RUN = ["--computer", "no", "--email", "skip", "--telemetry", "off"];
 
+const PUBLIC = ["--network", "dougbot", "--timeout", "3"];
+const ORIGIN = "https://team.example.net";
+const tunnelReply = (status: string, ownerClaim = false, url = ORIGIN) =>
+  `echo '${JSON.stringify({ health: { status: "ok" }, firstRun: false, ownerClaim, publicTunnel: { status }, url })}'`;
+
+test("--mydoug alone asks nothing and shows the verified owner link only on a terminal", async () => {
+  const options = { defaults: true, tunnel: tunnelReply("ready", true) };
+  const terminal = await runAgain("", ["--mydoug"], { ...options, terminal: true });
+  expect(terminal.code).toBe(0);
+  expect(terminal.ownerLink).toStartWith(`${ORIGIN}/owner#claim=`);
+  expect(terminal.out.split(terminal.ownerLink as string)).toHaveLength(2);
+  expect(flat(terminal.out)).toContain("sign in with Google or use a password, then choose your server name");
+  const ci = await runAgain("", ["--mydoug"], { ...options, terminal: true, first: 'process.env.CI = "true";' });
+  expect(ci.code).toBe(0);
+  expect(ci.out).toContain(OWNER_LINK_FILE);
+  expect(ci.out).not.toContain("#claim=");
+  for (const flags of [[], ["--json"]]) {
+    const run = await runAgain("", ["--mydoug", ...flags], options);
+    expect(run.code).toBe(0);
+    expect(run.ownerMode).toBe(0o600);
+    expect(run.out).toContain(OWNER_LINK_FILE);
+    const token = run.ownerLink?.split("#claim=")[1] ?? "";
+    expect(token).toHaveLength(43);
+    expect(run.out + run.env + run.calls.join("\n")).not.toContain(token);
+  }
+}, 60_000);
+
+test("the DougBot domain comes first but Enter stays local, and only the owner sees the private link", async () => {
+  const chosen = await runAgain("", [], {
+    terminal: true,
+    lang: "pt_BR.UTF-8",
+    type: [["De qualquer lugar · domínio do DougBot", `1${ENTER}`]],
+    tunnel: tunnelReply("ready", true),
+  });
+  expect(chosen.code).toBe(0);
+  expect(chosen.out.indexOf("De qualquer lugar")).toBeLessThan(chosen.out.indexOf("Um domínio seu"));
+  expect(flat(chosen.out)).toContain("Cloudflare, onde termina o TLS");
+  expect(chosen.ownerLink).toStartWith(`${ORIGIN}/owner#claim=`);
+  expect(chosen.out.split(chosen.ownerLink as string)).toHaveLength(2);
+  expect(chosen.out).toContain(appLink(ORIGIN));
+  const kept = await runAgain("", [], {
+    terminal: true,
+    type: [["From anywhere · DougBot domain", ENTER]],
+  });
+  expect(kept.code).toBe(0);
+  expect(kept.env).toContain("PUBLIC_TUNNEL=off");
+  expect(kept.ownerLink).toBeNull();
+}, 60_000);
+
+test("a public install waits for ready, saves the verified URL without restarting and keeps the token out of JSON and logs", async () => {
+  const run = await runAgain("HOST_PORT=3022\nCOMPOSE_PROFILES=backup\n", [...PUBLIC, "--json"], {
+    tunnel: `if [ -e .probed ]; then ${tunnelReply("ready", true)}; else touch .probed; ${tunnelReply("starting", true, "https://pending.example.net")}; fi`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.docker).toHaveLength(1);
+  expect(run.docker[0]).toEndWith("| profiles=backup domain= url=http://localhost:3022");
+  expect(run.calls.filter((call) => call.startsWith("compose exec -T dougbot bun"))).toHaveLength(2);
+  expect(run.env).toContain("PUBLIC_TUNNEL=on");
+  expect(envValue(run.env, "PUBLIC_URL")).toBe(ORIGIN);
+  expect(run.ownerMode).toBe(0o600);
+  const token = run.ownerLink?.split("#claim=")[1] ?? "";
+  expect(token).toHaveLength(43);
+  expect(envValue(run.env, "OWNER_CLAIM_SHA256")).toBe(createHash("sha256").update(token).digest("hex"));
+  expect(run.env + run.out + run.calls.join("\n")).not.toContain(token);
+  expect(run.out).not.toContain("pending.example.net");
+  expect(JSON.parse(run.stdout)).toMatchObject({
+    ok: true,
+    network: "dougbot",
+    url: ORIGIN,
+    ownerExists: false,
+    appLink: appLink(ORIGIN),
+    ownerLinkFile: expect.stringContaining(OWNER_LINK_FILE),
+  });
+}, 60_000);
+
+test("a planned or deferred public install never advertises an unverified link, and a second run reuses the claim", async () => {
+  const plan = await runAgain("", [...PUBLIC, "--dry-run", "--json"]);
+  expect(plan.env).not.toContain("PUBLIC_TUNNEL");
+  expect(plan.ownerLink).toBeNull();
+  expect(plan.out).toContain("PUBLIC_TUNNEL=on");
+  expect(plan.out).toContain("Cloudflare");
+  expect(plan.out).toContain("SHA-256");
+  const deferred = await runAgain("", [...PUBLIC, "--no-start", "--json"]);
+  expect(deferred.docker).toEqual([""]);
+  expect(deferred.ownerLink).toStartWith("/owner#claim=");
+  expect(deferred.out).not.toContain(deferred.ownerLink as string);
+  expect(deferred.out).toContain("--network dougbot");
+  expect(JSON.parse(deferred.stdout)).toMatchObject({ started: false, network: "dougbot" });
+  const hash = envValue(deferred.env, "OWNER_CLAIM_SHA256");
+  const run = await runAgain(deferred.env, ["--json"], {
+    first: `require("node:fs").writeFileSync("${OWNER_LINK_FILE}", ${JSON.stringify(deferred.ownerLink)});\n`,
+    tunnel: tunnelReply("ready", true),
+  });
+  expect(run.code).toBe(0);
+  expect(run.ownerLink).toBe(`${ORIGIN}${deferred.ownerLink}`);
+  expect(envValue(run.env, "OWNER_CLAIM_SHA256")).toBe(hash);
+  expect(run.out).not.toContain(deferred.ownerLink as string);
+  const image = await setup([...PUBLIC, ...FIRST_RUN, "--json"], []);
+  expect(image.code).toBe(0);
+  expect(image.written).toContain(OWNER_LINK_FILE);
+  expect(image.out).toContain("--network dougbot");
+  expect(image.out).not.toContain("#claim=");
+}, 60_000);
+
+test("switching public to local and back rebuilds the private owner link only on the confirmed address", async () => {
+  const first = await runAgain("HOST_PORT=3080\n", [...PUBLIC, "--json"], { tunnel: tunnelReply("ready", true) });
+  const claim = first.ownerLink?.slice(ORIGIN.length) ?? "";
+  expect(claim).toStartWith("/owner#claim=");
+  const savedLink = (link: string | null) =>
+    `require("node:fs").writeFileSync("${OWNER_LINK_FILE}", ${JSON.stringify(link)});\n`;
+  const localUrl = "http://localhost:3080";
+  const local = await runAgain(first.env, ["--network", "local", "--json"], {
+    first: savedLink(first.ownerLink),
+    app: JSON.stringify({ health: { status: "ok" }, url: localUrl, firstRun: false, ownerClaim: true }),
+  });
+  expect(local.code).toBe(0);
+  expect(local.ownerLink).toBe(`${localUrl}${claim}`);
+  expect(local.ownerMode).toBe(0o600);
+  expect(local.out).not.toContain(ORIGIN);
+  const restored = await runAgain(local.env, [...PUBLIC, "--json"], {
+    first: savedLink(local.ownerLink),
+    tunnel: tunnelReply("ready", true),
+  });
+  expect(restored.code).toBe(0);
+  expect(restored.ownerLink).toBe(first.ownerLink);
+  expect(envValue(restored.env, "OWNER_CLAIM_SHA256")).toBe(envValue(first.env, "OWNER_CLAIM_SHA256"));
+  expect(local.out + restored.out).not.toContain(claim);
+}, 60_000);
+
+test("the setup keeps an existing owner, a supplied claim, an owner key and the last managed address", async () => {
+  const hash = "ab".repeat(32);
+  const provisioned = await runAgain("", [...PUBLIC, "--owner-claim", hash, "--json"], {
+    tunnel: tunnelReply("ready", true),
+  });
+  expect(envValue(provisioned.env, "OWNER_CLAIM_SHA256")).toBe(hash);
+  expect(provisioned.ownerLink).toBeNull();
+  expect(JSON.parse(provisioned.stdout).ownerExists).toBe(false);
+  const key = await runAgain(`OWNER_KEY_SHA256=${hash}\n`, PUBLIC, { tunnel: tunnelReply("ready") });
+  expect(key.env).not.toContain("OWNER_CLAIM_SHA256");
+  const old = await runAgain("PUBLIC_URL=http://localhost:3000\n", PUBLIC, { tunnel: tunnelReply("ready") });
+  expect(old.code).toBe(0);
+  expect(old.env).not.toContain("OWNER_CLAIM_SHA256");
+  expect(old.ownerLink).toBeNull();
+  const stopped = await runAgain("PUBLIC_URL=http://localhost:3000\n", PUBLIC, {
+    app: "{}",
+    tunnel: tunnelReply("ready"),
+  });
+  expect(stopped.code).toBe(0);
+  expect(stopped.env).not.toContain("OWNER_CLAIM_SHA256");
+  expect(stopped.ownerLink).toBeNull();
+  expect(stopped.docker).toHaveLength(1);
+  const kept = await runAgain(old.env, ["--json"], { tunnel: tunnelReply("ready") });
+  expect(kept.calls.some((call) => call.startsWith("compose restart"))).toBe(false);
+  expect(kept.docker[0]).toEndWith(`url=${ORIGIN}`);
+  expect(kept.env).not.toContain("OWNER_CLAIM_SHA256");
+  expect(JSON.parse(kept.stdout)).toMatchObject({ network: "dougbot", ownerExists: true });
+  const local = await runAgain(kept.env, ["--network", "local"]);
+  expect(local.env).toContain("PUBLIC_TUNNEL=off");
+  expect(local.env).not.toContain(ORIGIN);
+}, 60_000);
+
+test("an unverified public address leaves a new instance accessible locally with an actionable check", async () => {
+  for (const status of ["capacity", "suspended", "unavailable", "owner_required", "starting", "ready"]) {
+    const run = await runAgain("HOST_PORT=3080\nBIND_ADDRESS=0.0.0.0\n", [...PUBLIC, "--json"], {
+      first: "const clock = Date.now; let offset = 0; Date.now = () => clock() + (offset += 600_000);\n",
+      tunnel: tunnelReply(status, true, status === "ready" ? `${ORIGIN}/not-an-origin` : ORIGIN),
+      app: JSON.stringify({
+        health: { status: "ok" },
+        url: "http://localhost:3080",
+        firstRun: false,
+        ownerClaim: true,
+      }),
+    });
+    const why = status === "starting" ? "timeout" : status === "ready" ? "unavailable" : status;
+    expect(run.code).toBe(1);
+    expect(JSON.parse(run.stdout)).toMatchObject({
+      ok: false,
+      network: "local",
+      url: "http://localhost:3080",
+      appLink: null,
+      check: `publicTunnel.${why}`,
+      ownerExists: false,
+      ownerLinkFile: expect.stringContaining(OWNER_LINK_FILE),
+      fix: expect.stringContaining("--network tailscale"),
+    });
+    expect(run.env).toContain("PUBLIC_TUNNEL=off");
+    expect(run.ownerLink).toStartWith("http://localhost:3080/owner#claim=");
+    expect(run.ownerMode).toBe(0o600);
+    const token = run.ownerLink?.split("#claim=")[1] ?? "";
+    expect(envValue(run.env, "OWNER_CLAIM_SHA256")).toBe(createHash("sha256").update(token).digest("hex"));
+    expect(run.out + run.env + run.calls.join("\n")).not.toContain(token);
+    expect(run.out).not.toContain(ORIGIN);
+    expect(run.docker.at(-1)).toEndWith("url=http://localhost:3080");
+  }
+}, 60_000);
+
+test("failure restores the previous domain and profiles and never prints a stale managed address", async () => {
+  const before = "PUBLIC_URL=https://own.example.net\nDOMAIN=own.example.net\nCOMPOSE_PROFILES=backup,https\n";
+  const failed = await runAgain(before, PUBLIC, { tunnel: tunnelReply("capacity"), lang: "pt_BR.UTF-8" });
+  expect(failed.code).toBe(1);
+  expect(failed.docker[0]).toStartWith("compose --profile https rm -sf caddy");
+  expect(failed.docker.at(-1)).toEndWith("| profiles=backup,https domain=own.example.net url=https://own.example.net");
+  expect(failed.env).toContain("PUBLIC_TUNNEL=off");
+  expect(flat(failed.out)).toContain("sem endereços públicos disponíveis");
+  expect(failed.out).not.toContain(ORIGIN);
+  const saved = `PUBLIC_URL=${ORIGIN}\nPUBLIC_TUNNEL=on\n`;
+  const again = await runAgain(saved, ["--json"], { tunnel: tunnelReply("suspended") });
+  expect(again.code).toBe(1);
+  expect(again.env).toContain(saved);
+  expect(again.out).not.toContain(ORIGIN);
+}, 60_000);
+
+test("retrying a managed address asks the same installation for a fresh grant without restarting the database", async () => {
+  const saved = `HOST_PORT=3080\nPUBLIC_URL=${ORIGIN}\nPUBLIC_TUNNEL=on\n`;
+  const run = await runAgain(saved, [...PUBLIC, "--json"], {
+    docker: '  "compose restart --no-deps dougbot") touch .restarted ;;',
+    tunnel: `if [ -e .restarted ]; then ${tunnelReply("ready")}; else ${tunnelReply("suspended", false, "http://localhost:3080")}; fi`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.calls.filter((call) => call.startsWith("compose restart"))).toEqual(["compose restart --no-deps dougbot"]);
+  expect(JSON.parse(run.stdout)).toMatchObject({ ok: true, network: "dougbot", ownerExists: true, url: ORIGIN });
+}, 60_000);
+
+test("a managed restart reports only the confirmed local fallback and keeps the reservation", async () => {
+  const saved = `HOST_PORT=3080\nPUBLIC_URL=${ORIGIN}\nPUBLIC_TUNNEL=on\n`;
+  for (const status of ["suspended", "unavailable", "capacity"]) {
+    const local = "http://localhost:3080";
+    const again = await runAgain(saved, [...PUBLIC, "--json"], { tunnel: tunnelReply(status, false, local) });
+    expect(again.code).toBe(1);
+    expect(again.calls.filter((call) => call.startsWith("compose restart"))).toHaveLength(1);
+    expect(again.env).toContain(saved);
+    expect(again.out).not.toContain(ORIGIN);
+    const result = JSON.parse(again.stdout);
+    expect(result).toMatchObject({
+      ok: false,
+      check: `publicTunnel.${status}`,
+      network: "local",
+      url: local,
+      appLink: null,
+      ownerExists: true,
+    });
+    expect(result.nextSteps.join(" ")).toContain("-L 3080:localhost:3080");
+  }
+  const wrongPort = await runAgain(saved, [...PUBLIC, "--json"], {
+    tunnel: tunnelReply("suspended", false, "http://localhost:3000"),
+  });
+  expect(JSON.parse(wrongPort.stdout).url).toBeUndefined();
+}, 60_000);
+
+test("a failed rollback does not advertise an address that the server did not restore", async () => {
+  const run = await runAgain("", [...PUBLIC, "--json"], {
+    first: "const clock = Date.now; let offset = 0; Date.now = () => clock() + (offset += 600_000);\n",
+    app: JSON.stringify({ health: { status: "ok" }, url: ORIGIN, publicTunnel: { status: "starting" } }),
+    tunnel: tunnelReply("unavailable", true),
+  });
+  expect(run.code).toBe(1);
+  const result = JSON.parse(run.stdout);
+  expect(result.fix).toContain("docker compose up -d");
+  expect(result.url).toBeUndefined();
+  expect(run.out).not.toContain(ORIGIN);
+}, 60_000);
+
+test("an older image without public tunnel status cannot confirm a public address", async () => {
+  const run = await runAgain("", [...PUBLIC, "--json"], {
+    tunnel: `echo '${JSON.stringify({ health: { status: "ok" }, url: ORIGIN, ownerClaim: true })}'`,
+  });
+  expect(run.code).toBe(1);
+  expect(JSON.parse(run.stdout)).toMatchObject({ check: "publicTunnel.unavailable", network: "local" });
+  expect(run.out).not.toContain(ORIGIN);
+}, 60_000);
+
+test("closing the terminal during verification restores local access without opening the first account", async () => {
+  const run = await runAgain("", PUBLIC, {
+    terminal: true,
+    type: [["Waiting for DougBot to verify the public HTTPS address", "SIGTERM"]],
+    tunnel: tunnelReply("starting", true),
+  });
+  expect(run.code).toBe(143);
+  expect(run.env).toContain("PUBLIC_TUNNEL=off");
+  expect(run.ownerLink).toStartWith("http://localhost:3000/owner#claim=");
+  expect(run.ownerMode).toBe(0o600);
+  const token = run.ownerLink?.split("#claim=")[1] ?? "";
+  expect(envValue(run.env, "OWNER_CLAIM_SHA256")).toBe(createHash("sha256").update(token).digest("hex"));
+  expect(run.out).not.toContain(token);
+  expect(run.docker.at(-1)).toStartWith("compose up -d --remove-orphans");
+  expect(run.out).not.toContain(ORIGIN);
+}, 60_000);
+
 test("a first run's default is this machine only: with no terminal and no --network it starts there", async () => {
   // Nothing piped, as under cloud-init or CI.
   const run = await runAgain("", []);
@@ -697,7 +1004,6 @@ test("a first run's default is this machine only: with no terminal and no --netw
   expect(run.code).toBe(0);
   expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
   expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
-  // Offered as the answer, last of the three as before, and Tailscale no longer recommended.
   for (const [LANG, reach, local] of [
     ["en_US.UTF-8", "How will people reach this instance?", "This machine only (http://localhost)"],
     ["pt_BR.UTF-8", "Como as pessoas vão acessar o seu DougBot?", "Só nesta máquina (http://localhost)"],
@@ -715,8 +1021,11 @@ test("a first run's default is this machine only: with no terminal and no --netw
 
 test("a this-machine-only install ends saying how to let the phone in, in each language", async () => {
   for (const [lang, said] of [
-    ["pt_BR.UTF-8", "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio."],
-    ["en_US.UTF-8", "To get in from your phone, run the setup again and choose Tailscale or a domain."],
+    [
+      "pt_BR.UTF-8",
+      "Para entrar pelo celular, rode a instalação de novo e escolha um domínio do DougBot, um domínio seu ou Tailscale.",
+    ],
+    ["en_US.UTF-8", "For phone access, run the setup again and choose a DougBot domain, your own domain or Tailscale."],
   ] as const) {
     const run = await runAgain("", ["--network", "local"], { lang });
     expect(run.code).toBe(0);
@@ -833,6 +1142,26 @@ test("Tailscale that works is written to .env once the server is on the tailnet,
   expect(run.env).toContain("COMPOSE_PROFILES=tailscale");
   expect(run.env).toContain("PUBLIC_URL=https://dougbot.tail1234.ts.net");
   expect(run.env).not.toContain(KEY);
+}, 60_000);
+
+test("switching away and failing rechecks the DougBot domain before handing out a link", async () => {
+  const before = "PUBLIC_TUNNEL=on\nPUBLIC_URL=https://old.example.net\n";
+  const tailnet = await runAgain(before, [...TAILSCALE, "--tailscale-key", KEY, "--json"], {
+    docker: REFUSED_KEY,
+    tunnel: tunnelReply("ready"),
+  });
+  const domain = await runAgain(before, [...TO_DOMAIN, "--json"], {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("connection"),
+    tunnel: tunnelReply("ready"),
+  });
+  for (const run of [tailnet, domain]) {
+    expect(run.code).toBe(1);
+    expect(run.env).toContain("PUBLIC_TUNNEL=on");
+    expect(envValue(run.env, "PUBLIC_URL")).toBe(ORIGIN);
+    expect(JSON.parse(run.stdout)).toMatchObject({ network: "dougbot", url: ORIGIN, appLink: appLink(ORIGIN) });
+    expect(run.out).not.toContain("old.example.net");
+  }
 }, 60_000);
 
 test("a domain that was live comes back when Tailscale doesn't come up", async () => {

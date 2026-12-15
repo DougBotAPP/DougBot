@@ -13,12 +13,13 @@ import {
   whatsappMediaOf,
   whatsappWaveOf,
 } from "@dougbot/adapters";
-import { and, asc, desc, eq, inArray, lt, or, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createCard } from "../kanban";
-import { resolveWhatsAppNeedsPerson } from "../notification-producers";
+import { notifyWhatsAppHandoff, resolveWhatsAppNeedsPerson } from "../notification-producers";
+import { can, getMembership } from "../organizations";
 import {
   accountToken,
   gatewayForAccount,
@@ -53,6 +54,8 @@ export const WHATSAPP_PAGE = 50;
 export const WHATSAPP_PAGE_MAX = 100;
 /** WhatsApp's own limit for a text. */
 export const WHATSAPP_TEXT_MAX = 4096;
+/** Maximum @mentions carried by one outgoing message. */
+export const WHATSAPP_MENTIONS_MAX = 50;
 /** Read receipts sent when a chat is opened: the latest ones are what the other side's ticks follow. */
 const READ_BATCH = 50;
 
@@ -113,6 +116,26 @@ export interface WhatsAppPixView {
   key: string;
 }
 
+/** One person mentioned in a WhatsApp message, resolved for display in the bubble. */
+export interface WhatsAppMessageMentionView {
+  jid: string;
+  phone: string | null;
+  name: string;
+  isMe: boolean;
+}
+
+/** An attachment that previously passed through any conversation on this number. */
+export interface WhatsAppAccountFileView {
+  messageId: string;
+  chatId: string;
+  chatName: string;
+  kind: "image" | "video" | "audio" | "document";
+  fileName: string | null;
+  mimeType: string;
+  caption: string;
+  at: string;
+}
+
 export interface WhatsAppMessageView {
   id: string;
   chatId: string;
@@ -146,6 +169,8 @@ export interface WhatsAppMessageView {
   quote: WhatsAppQuoteView | null;
   /** Reactions on it, each emoji once with how many gave it and whether the number did (`mine`). */
   reactions: { emoji: string; count: number; mine: boolean }[];
+  /** People mentioned with @ in this message, resolved with their known contact/profile names. */
+  mentions: WhatsAppMessageMentionView[];
   /** A photo's or a video's size as WhatsApp told it, to draw its box before it loads; null: unknown. */
   size: { width: number; height: number } | null;
   /** A picture for it before it loads (`whatsappMessageThumb`): a video's first frame. */
@@ -175,6 +200,26 @@ export function reactionsView(reactions: Record<string, string> | null): WhatsAp
 }
 
 const phoneOf = (jid: string) => /^(\d{6,20})@s\.whatsapp\.net$/.exec(jid)?.[1] ?? null;
+
+/** Valid WhatsApp JIDs (`…@s.whatsapp.net` or `…@lid`) from user input, deduplicated and capped. */
+export function cleanWhatsAppMentions(raw?: readonly string[] | null): string[] {
+  if (!raw?.length) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    let jid = bareJid(trimmed);
+    if (/^\d{6,20}$/.test(jid)) jid = `${jid}@s.whatsapp.net`;
+    if (!/^(\d{6,20}@s\.whatsapp\.net|[^@\s]{1,64}@lid)$/.test(jid)) continue;
+    if (seen.has(jid)) continue;
+    seen.add(jid);
+    out.push(jid);
+    if (out.length >= WHATSAPP_MENTIONS_MAX) break;
+  }
+  return out;
+}
 
 type AgentOf = Pick<
   typeof schema.whatsappAccounts.$inferSelect,
@@ -530,6 +575,75 @@ async function messageViews(
       },
     ]),
   );
+  const mentionJids = [...new Set(shown.flatMap((row) => (row.mentions ?? []).map(bareJid)).filter(Boolean))];
+  const mentionNameByJid = new Map<string, string>();
+  const ownJids = new Set([account.jid, account.lid].filter((j): j is string => !!j).map(bareJid));
+  if (mentionJids.length > 0) {
+    const [chatRows, senderRows] = await Promise.all([
+      deps.db
+        .select({
+          jid: schema.whatsappChats.jid,
+          lid: schema.whatsappChats.lid,
+          name: schema.whatsappChats.name,
+          memberUserId: schema.whatsappChats.memberUserId,
+        })
+        .from(schema.whatsappChats)
+        .where(
+          and(
+            eq(schema.whatsappChats.accountId, account.id),
+            eq(schema.whatsappChats.group, false),
+            or(inArray(schema.whatsappChats.jid, mentionJids), inArray(schema.whatsappChats.lid, mentionJids)),
+          ),
+        ),
+      deps.db
+        .select({ senderJid: messages.senderJid, senderName: messages.senderName })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.accountId, account.id),
+            ne(messages.senderName, ""),
+            inArray(messages.senderJid, mentionJids),
+          ),
+        )
+        .orderBy(desc(messages.at))
+        .limit(300),
+    ]);
+    const memberIds = [...new Set(chatRows.map((c) => c.memberUserId).filter((u): u is string => !!u))];
+    const userNames = memberIds.length
+      ? new Map(
+          (
+            await deps.db
+              .select({ id: schema.users.id, name: schema.users.name })
+              .from(schema.users)
+              .where(inArray(schema.users.id, memberIds))
+          ).map((u) => [u.id, u.name]),
+        )
+      : new Map<string, string>();
+    for (const c of chatRows) {
+      const resolved = (c.memberUserId ? userNames.get(c.memberUserId) : "") || c.name;
+      if (!resolved) continue;
+      if (c.jid) mentionNameByJid.set(bareJid(c.jid), resolved);
+      if (c.lid) mentionNameByJid.set(bareJid(c.lid), resolved);
+    }
+    for (const s of senderRows) {
+      const key = bareJid(s.senderJid);
+      if (key && s.senderName && !mentionNameByJid.has(key)) mentionNameByJid.set(key, s.senderName);
+    }
+  }
+  const resolveMentions = (list: string[] | null): WhatsAppMessageMentionView[] => {
+    if (!list?.length) return [];
+    const seen = new Set<string>();
+    const result: WhatsAppMessageMentionView[] = [];
+    for (const rawJid of list) {
+      const jid = bareJid(rawJid);
+      if (!jid || seen.has(jid)) continue;
+      seen.add(jid);
+      const isMe = ownJids.has(jid);
+      const name = isMe ? account.pushName || account.label || "" : (mentionNameByJid.get(jid) ?? "");
+      result.push({ jid, phone: phoneOf(jid), name, isMe });
+    }
+    return result;
+  };
   return shown.map(
     (row): WhatsAppMessageView => ({
       id: row.id,
@@ -551,6 +665,7 @@ async function messageViews(
       at: row.at.toISOString(),
       quote: row.replyToWaId ? (quoteOf.get(row.replyToWaId) ?? null) : null,
       reactions: reactionsView(row.reactions),
+      mentions: resolveMentions(row.mentions),
       size: row.kind === "image" || row.kind === "video" ? whatsappMediaSize(row.raw) : null,
       thumb: row.kind === "video" && whatsappFileMessage(row.raw) !== null,
     }),
@@ -573,14 +688,20 @@ export function whatsappJidOf(phone: string) {
 export async function deliverWhatsAppText(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
-  input: { to: string; text: string; replyTo?: string | null; raw?: Record<string, unknown> },
+  input: { to: string; text: string; replyTo?: string | null; mentions?: string[]; raw?: Record<string, unknown> },
   by: { userId?: string | null; agentId?: string | null } = {},
 ) {
   const gateway = gatewayForAccount(deps, account);
   const replyTo = input.replyTo ?? null;
+  const mentions = isGroupJid(input.to) ? cleanWhatsAppMentions(input.mentions) : [];
   const token = await accountToken(deps, account);
   const sent = await inSendTurn(account, input.to, () =>
-    gateway.sendText(token, { to: input.to, text: input.text, replyTo }),
+    gateway.sendText(token, {
+      to: input.to,
+      text: input.text,
+      replyTo,
+      ...(mentions.length > 0 ? { mentions } : {}),
+    }),
   );
   const message: WhatsAppMessage = {
     id: sent.id,
@@ -594,6 +715,7 @@ export async function deliverWhatsAppText(
     kind: "text",
     text: input.text,
     replyTo,
+    ...(mentions.length > 0 ? { mentions } : {}),
     media: null,
     raw: input.raw ?? null,
   };
@@ -610,7 +732,14 @@ export async function sendWhatsAppText(
   userId: string,
   orgId: string,
   accountId: string,
-  input: { chatId?: string; phone?: string; text: string; replyToId?: string | null; keepFailed?: boolean },
+  input: {
+    chatId?: string;
+    phone?: string;
+    text: string;
+    replyToId?: string | null;
+    mentions?: string[];
+    keepFailed?: boolean;
+  },
 ): Promise<{ chatId: string; failed?: boolean; messageId?: string; error?: string }> {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   // Without a gateway, the refusal comes before anything is read.
@@ -635,21 +764,22 @@ export async function sendWhatsAppText(
     if (!answered) throw new ValidationError("That message isn't in this number's conversations");
     replyTo = answered.waId;
   }
+  const mentions = isGroupJid(to) ? cleanWhatsAppMentions(input.mentions) : [];
   let delivered: Awaited<ReturnType<typeof deliverWhatsAppText>>;
   try {
-    delivered = await deliverWhatsAppText(deps, account, { to, text, replyTo }, { userId });
+    delivered = await deliverWhatsAppText(deps, account, { to, text, replyTo, mentions }, { userId });
   } catch (error) {
     // Only what the provider refused or never answered: a failure of this server's after it left must not offer to
     // send it a second time.
     if (!input.keepFailed || !input.chatId || !(error instanceof WhatsAppGatewayError)) throw error;
-    return keepFailedText(deps, account, userId, { to, text, replyTo }, error);
+    return keepFailedText(deps, account, userId, { to, text, replyTo, mentions }, error);
   }
   const { sent, stored } = delivered;
   // The gateway's own event for this message may have arrived first: it is the person's all the same.
   if (!stored.fresh) {
     await deps.db
       .update(schema.whatsappMessages)
-      .set({ sentByUserId: userId })
+      .set({ sentByUserId: userId, ...(mentions.length > 0 ? { mentions } : {}) })
       .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
   }
   // A person took the conversation: the number's agent stays quiet in it for a while (`whatsappAgentState`).
@@ -664,7 +794,7 @@ async function keepFailedText(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
   userId: string,
-  input: { to: string; text: string; replyTo: string | null },
+  input: { to: string; text: string; replyTo: string | null; mentions?: string[] },
   error: unknown,
 ) {
   const waId = `failed:${Bun.randomUUIDv7()}`;
@@ -683,6 +813,7 @@ async function keepFailedText(
       kind: "text",
       text: input.text,
       replyTo: input.replyTo,
+      ...(input.mentions?.length ? { mentions: input.mentions } : {}),
       media: null,
       raw: null,
     },
@@ -719,8 +850,14 @@ export async function retryWhatsAppMessage(
   const at = await inSendTurn(account, jid, async () => {
     const { message: row } = await messageOf(deps, accountId, messageId);
     if (row.status !== "failed") return null;
+    const mentions = isGroupJid(jid) ? cleanWhatsAppMentions(row.mentions) : [];
     const sent = await gateway
-      .sendText(token, { to: jid, text: row.body, replyTo: row.replyToWaId })
+      .sendText(token, {
+        to: jid,
+        text: row.body,
+        replyTo: row.replyToWaId,
+        ...(mentions.length > 0 ? { mentions } : {}),
+      })
       .catch(async (error: unknown) => {
         await deps.db
           .update(messages)
@@ -776,6 +913,7 @@ export async function sendWhatsAppFile(
     voice?: boolean;
     document?: boolean;
     replyToId?: string | null;
+    mentions?: string[];
   } & ({ bytes: Uint8Array } | { path: string; size: number }),
 ) {
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
@@ -810,6 +948,7 @@ export async function sendWhatsAppFile(
       const fileName = renamed(input.fileName.replace(/[\\/\r\n]/g, "_").slice(0, 200) || "file", ready.ext);
       // A voice message carries no words, and a caption is at most a message long.
       const caption = kind === "audio" ? "" : (input.caption ?? "").trim().slice(0, WHATSAPP_TEXT_MAX);
+      const mentions = kind !== "audio" && isGroupJid(chat.jid) ? cleanWhatsAppMentions(input.mentions) : [];
       const sent = await inSendTurn(account, chat.jid, async () =>
         gateway.sendFile(await accountToken(deps, account), {
           to: chat.jid,
@@ -819,6 +958,7 @@ export async function sendWhatsAppFile(
           fileName,
           caption,
           replyTo,
+          ...(mentions.length > 0 ? { mentions } : {}),
           ...(ready.gif ? { gif: true } : {}),
           ...(input.voice ? { voice: true } : {}),
         }),
@@ -842,6 +982,7 @@ export async function sendWhatsAppFile(
         kind,
         text: caption,
         replyTo,
+        ...(mentions.length > 0 ? { mentions } : {}),
         // What WhatsApp says the file is now: Evolution turns a recording into Ogg Opus; Meta uses our Ogg Opus as sent.
         media: sentMedia(audioOut.raw, ready.mimeType, kind === "document" ? fileName : null, audioOut.seconds),
         // What the gateway sent (enriched with local audio waveform/duration if the provider omitted them).
@@ -851,7 +992,7 @@ export async function sendWhatsAppFile(
       if (!stored.fresh) {
         await deps.db
           .update(schema.whatsappMessages)
-          .set({ sentByUserId: userId })
+          .set({ sentByUserId: userId, ...(mentions.length > 0 ? { mentions } : {}) })
           .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
       }
       // What went is kept here as it went, so it plays at once (on Evolution, audio is re-encoded by the gateway).
@@ -1298,7 +1439,7 @@ export async function deleteWhatsAppMessage(
   await gatewayForAccount(deps, account).revoke(await accountToken(deps, account), { chat: jid, id: row.waId });
   await deps.db
     .update(schema.whatsappMessages)
-    .set({ kind: "deleted", body: "", media: null, raw: null, replyToWaId: null, reactions: null })
+    .set({ kind: "deleted", body: "", media: null, raw: null, replyToWaId: null, reactions: null, mentions: null })
     .where(eq(schema.whatsappMessages.id, row.id));
   // The list's line follows when it was the conversation's latest message.
   await deps.db
@@ -1683,18 +1824,178 @@ export async function sendWhatsAppDriveFile(
   userId: string,
   orgId: string,
   accountId: string,
-  input: { chatId: string; artifactId: string; caption?: string },
+  input: { chatId: string; artifactId: string; caption?: string; replyToId?: string | null; mentions?: string[] },
 ) {
   const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, input.chatId);
+  const replyTo = input.replyToId ? await waIdOf(deps, accountId, input.replyToId) : null;
+  const mentions = isGroupJid(chat.jid) ? cleanWhatsAppMentions(input.mentions) : [];
   const sent = await sendWhatsAppArtifact(
     deps,
     account,
     chat,
-    { artifactId: input.artifactId, actor: { type: "person", userId }, caption: input.caption },
+    {
+      artifactId: input.artifactId,
+      actor: { type: "person", userId },
+      caption: input.caption,
+      replyTo,
+      mentions,
+    },
     { userId },
   );
   await personWrote(deps, account, chat.id);
   return { chatId: chat.id, kind: sent.kind, messageId: await idOfWa(deps, accountId, sent.id) };
+}
+
+/**
+ * Recent file attachments across all conversations of this WhatsApp number, so people can pick and re-send one from
+ * the composer without downloading and uploading it again.
+ */
+export async function listWhatsAppAccountFiles(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  options: { q?: string; limit?: number } = {},
+): Promise<{ items: WhatsAppAccountFileView[] }> {
+  await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const messages = schema.whatsappMessages;
+  const chats = schema.whatsappChats;
+  const limit = Math.min(Math.max(options.limit ?? 40, 1), WHATSAPP_PAGE_MAX);
+  const q = options.q?.trim();
+  const rows = await deps.db
+    .select({
+      id: messages.id,
+      chatId: messages.chatId,
+      chatName: chats.name,
+      chatJid: chats.jid,
+      kind: messages.kind,
+      body: messages.body,
+      media: messages.media,
+      raw: messages.raw,
+      at: messages.at,
+    })
+    .from(messages)
+    .innerJoin(chats, eq(chats.id, messages.chatId))
+    .where(
+      and(
+        eq(messages.accountId, accountId),
+        inArray(messages.kind, ["image", "video", "audio", "document"]),
+        isNotNull(messages.media),
+        isNotNull(messages.raw),
+        q
+          ? sql`(${messages.media}->>'fileName' ilike ${`%${q}%`} or ${messages.body} ilike ${`%${q}%`} or ${chats.name} ilike ${`%${q}%`})`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(messages.at), desc(messages.id))
+    .limit(limit * 2);
+  const items: WhatsAppAccountFileView[] = [];
+  for (const row of rows) {
+    if (!row.media || whatsappFileMessage(row.raw) === null) continue;
+    const media = fileMedia(row.media, row.raw);
+    items.push({
+      messageId: row.id,
+      chatId: row.chatId,
+      chatName: row.chatName || phoneOf(row.chatJid) || "",
+      kind: row.kind as WhatsAppAccountFileView["kind"],
+      fileName: media.fileName,
+      mimeType: media.mimeType,
+      caption: row.body.slice(0, 140),
+      at: row.at.toISOString(),
+    });
+    if (items.length >= limit) break;
+  }
+  return { items };
+}
+
+/**
+ * Re-sends a file attachment from another (or the same) WhatsApp message on this number, without downloading and
+ * uploading it again in the browser.
+ */
+export async function sendWhatsAppMessageFile(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  input: {
+    chatId: string;
+    sourceMessageId: string;
+    caption?: string;
+    replyToId?: string | null;
+    mentions?: string[];
+  },
+) {
+  await sendingFrom(deps, userId, orgId, accountId, input.chatId);
+  const { message: row } = await messageOf(deps, accountId, input.sourceMessageId);
+  if (row.kind === "deleted") throw new ValidationError("This message was deleted");
+  if (row.media === null || whatsappFileMessage(row.raw) === null) {
+    throw new ValidationError("This message carries no file");
+  }
+  const file = await whatsappMessageFileOnDisk(deps, userId, orgId, accountId, input.sourceMessageId);
+  return sendWhatsAppFile(deps, userId, orgId, accountId, {
+    chatId: input.chatId,
+    path: file.path,
+    size: file.size,
+    mimeType: file.mimeType,
+    fileName: file.fileName ?? `whatsapp.${bareType(file.mimeType).split("/")[1] ?? "bin"}`,
+    caption: input.caption ?? "",
+    voice: row.kind === "audio",
+    document: row.kind === "document",
+    replyToId: input.replyToId ?? null,
+    mentions: input.mentions,
+  });
+}
+
+/**
+ * Hands a WhatsApp conversation to a workspace colleague (called via @ in the composer): sends nothing to WhatsApp,
+ * notifies the colleague directly with a link to this conversation, marks it as needing a person, and records any note.
+ */
+export async function handoffWhatsAppChat(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+  input: { toUserId: string; note?: string },
+): Promise<{ chatId: string; toUserId: string }> {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  const chat = await chatOf(deps, accountId, chatId);
+  if (input.toUserId === userId) throw new ValidationError("Choose a colleague to hand this conversation to");
+  const target = await getMembership(deps.db, input.toUserId, orgId);
+  if (!target) throw new NotFoundError("Member not found");
+  if (!account.people.includes(input.toUserId)) {
+    const caller = await getMembership(deps.db, userId, orgId);
+    if (caller && can(caller, "manage_connectors")) {
+      const nextPeople = [...account.people, input.toUserId];
+      await deps.db
+        .update(schema.whatsappAccounts)
+        .set({ people: nextPeople })
+        .where(eq(schema.whatsappAccounts.id, account.id));
+    } else {
+      throw new ValidationError("This colleague doesn't have access to this WhatsApp number", "whatsapp.not_on_number");
+    }
+  }
+  const note = input.note?.trim().slice(0, 500) ?? "";
+  const nextNotes = note ? (chat.notes.trim() ? `${chat.notes.trim()}\n${note}` : note) : chat.notes;
+  await deps.db
+    .update(schema.whatsappChats)
+    .set({
+      needsPerson: true,
+      agentNote: note || chat.agentNote || "handoff",
+      ...(note ? { notes: nextNotes } : {}),
+    })
+    .where(eq(schema.whatsappChats.id, chat.id));
+  await notifyWhatsAppHandoff(deps, {
+    orgId,
+    accountId: account.id,
+    chatId: chat.id,
+    chatName: chat.name || phoneOf(chat.jid) || account.label,
+    byUserId: userId,
+    toUserId: input.toUserId,
+    note: note || undefined,
+  }).catch(() => {});
+  await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+  return { chatId: chat.id, toUserId: input.toUserId };
 }
 
 /** A text spoken by the server's voice and sent as a voice message, its words kept beside it. */

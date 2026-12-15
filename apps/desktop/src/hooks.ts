@@ -179,20 +179,28 @@ export function useWorkspaces(): ServerWorkspaces[] {
  * have just connected it). Null until the first read answers, which can take a couple of seconds: guessing a state
  * before that would show its line, then take it back.
  */
-export function useTailnet(): Tailnet | null {
+export function useTailnet(enabled = true): Tailnet | null {
   const host = useHost();
   const [tailnet, setTailnet] = useState<Tailnet | null>(null);
   useEffect(() => {
+    if (!enabled) {
+      setTailnet(null);
+      return;
+    }
+    let active = true;
     const read = () =>
       void host
         .tailscale()
-        .then(setTailnet)
-        .catch(() => setTailnet({ state: "missing" }));
+        .then((state) => active && setTailnet(state))
+        .catch(() => active && setTailnet({ state: "missing" }));
     read();
     window.addEventListener("focus", read);
-    return () => window.removeEventListener("focus", read);
-  }, [host]);
-  return tailnet;
+    return () => {
+      active = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [enabled, host]);
+  return enabled ? tailnet : null;
 }
 
 /** Runs `fn` whenever the shell brings this window up. */

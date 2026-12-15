@@ -1,3 +1,4 @@
+import { type CutPicture, createFfmpegPictureCut } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   ARTIFACT_LIMITS,
@@ -15,15 +16,16 @@ import {
   attachmentDisposition,
   BLOCK_REPLY_CHARS,
   BLOCK_STATE_KEYS,
-  countArtifacts,
   countByFolder,
   createArtifact,
   createFileArtifact,
+  createFileArtifactsBatch,
   createFolder,
   DRAW_OPTIONS,
   deleteArtifact,
   deleteFolder,
   drawBlock,
+  exportPanorama,
   FILE_BATCH_MAX,
   fileArtifacts,
   generationOfArtifact,
@@ -33,7 +35,7 @@ import {
   getPoll,
   keepBlock,
   knownTimeZone,
-  listArtifacts,
+  listArtifactsPage,
   listArtifactVersions,
   listDeletedArtifacts,
   listFolders,
@@ -45,9 +47,11 @@ import {
   requireLiveFile,
   requireVideoReview,
   restoreArtifact,
+  type SpooledFile,
   setBlockState,
   setDraft,
   setFileSharing,
+  UPLOAD_BATCH_MAX,
   updateArtifact,
   updateFolder,
   ValidationError,
@@ -58,7 +62,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
-import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
+import {
+  BadUpload,
+  IN_MEMORY_UPLOAD_BYTES,
+  readStreamedUpload,
+  readStreamedUploadBatch,
+  type StreamedUpload,
+  UploadTooLarge,
+} from "../../http/multipart-stream";
 import {
   type AppDeps,
   body,
@@ -74,6 +85,8 @@ import {
 import { exportLive, exportsLive } from "./live-engine";
 
 const tags = ["Drive"];
+/** ffmpeg, found the first time a carousel is exported (null when this server has none). */
+let cutPicture: CutPicture | null | undefined;
 const Kind = z.enum([
   "document",
   "table",
@@ -403,6 +416,18 @@ const LIVE_EXPORTS = ["xlsx", "csv", "pptx", "pdf"] as const;
  * from. Content lives in the org's storage; downloads are short-lived
  * signed links.
  */
+/** A download's asked name, made safe for a file system: no folders, no control characters, at most 200 long. */
+function copyName(asked: string | undefined): string | null {
+  const name = (asked ?? "")
+    .replace(/\p{Cc}/gu, "")
+    .replace(/[/\\:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+/, "")
+    .trim()
+    .slice(0, 200);
+  return name ? name : null;
+}
+
 export function artifactRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
@@ -414,14 +439,15 @@ export function artifactRoutes(deps: AppDeps) {
    */
   const withUpload = async <R>(
     c: Context,
-    use: (fields: Record<string, string>, file: NonNullable<StreamedUpload["file"]>) => Promise<R>,
+    use: (fields: Record<string, string>, file: NonNullable<StreamedUpload<SpooledFile>["file"]>) => Promise<R>,
   ) => {
     const maxMb = ARTIFACT_LIMITS.fileBytes / 1024 / 1024;
-    let upload: StreamedUpload;
+    let upload: StreamedUpload<SpooledFile>;
     try {
       upload = await readStreamedUpload(c.req.raw, {
         maxFileBytes: ARTIFACT_LIMITS.fileBytes,
         fieldBytes: MULTIPART_SLACK_BYTES,
+        inMemoryMaxBytes: IN_MEMORY_UPLOAD_BYTES,
       });
     } catch (error) {
       if (error instanceof UploadTooLarge) {
@@ -458,8 +484,13 @@ export function artifactRoutes(deps: AppDeps) {
   };
   const person = (userId: string) => ({ type: "person" as const, userId });
   /** One file with what the viewer may do with it and who can see it. */
-  const withFacts = async <T extends ArtifactView>(userId: string, orgId: string, a: T) => {
-    const [out] = await withPersonFacts(db, userId, orgId, [a]);
+  const withFacts = async <T extends ArtifactView>(
+    userId: string,
+    orgId: string,
+    a: T,
+    options?: { knownReadableChannelId?: string },
+  ) => {
+    const [out] = await withPersonFacts(db, userId, orgId, [a], options);
     if (!out) throw new Error("withPersonFacts returned nothing for one file");
     return out;
   };
@@ -541,21 +572,14 @@ export function artifactRoutes(deps: AppDeps) {
       };
       const limit = query.limit ?? 100;
       const offset = Number(query.cursor ?? 0);
-      const rows = await listArtifacts(db, person(userId), orgId, {
+      const page = await listArtifactsPage(db, userId, orgId, {
         ...filters,
         sort: query.sort,
-        limit: limit + 1,
+        limit,
         offset,
+        includeCounts: !query.cursor,
       });
-      const page = rows.slice(0, limit);
-      return c.json(
-        {
-          artifacts: await withPersonFacts(db, userId, orgId, page),
-          nextCursor: rows.length > limit ? String(offset + limit) : null,
-          ...(query.cursor ? {} : { counts: await countArtifacts(db, person(userId), orgId, filters) }),
-        },
-        200,
-      );
+      return c.json(page, 200);
     },
   );
 
@@ -663,8 +687,91 @@ export function artifactRoutes(deps: AppDeps) {
                 threadId: field(fields, "threadId", 36, true) ?? null,
               }),
         });
-        return c.json(await withFacts(userId, orgId, created), 201);
+        return c.json(
+          await withFacts(userId, orgId, created, {
+            knownReadableChannelId: !review && created.channelId ? created.channelId : undefined,
+          }),
+          201,
+        );
       });
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/artifacts/files/batch",
+      tags,
+      security,
+      summary: "Upload several files at once (up to 10) to the Drive, or to a channel you belong to",
+      request: {
+        params: OrgParams,
+        body: multipart({
+          channelId: { type: "string", format: "uuid" },
+          threadId: { type: "string", format: "uuid" },
+          reviewId: {
+            type: "string",
+            format: "uuid",
+            description:
+              "A note's attachments: the files go to that review's conversation, which every member may add to.",
+          },
+        }),
+      },
+      responses: {
+        201: json(z.object({ artifacts: z.array(ArtifactDetail) }), "Created"),
+        413: errorResponse("The upload is too large"),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      const maxMb = ARTIFACT_LIMITS.fileBytes / 1024 / 1024;
+      let upload: Awaited<ReturnType<typeof readStreamedUploadBatch>>;
+      try {
+        upload = await readStreamedUploadBatch(c.req.raw, {
+          maxFiles: UPLOAD_BATCH_MAX,
+          maxFileBytes: ARTIFACT_LIMITS.fileBytes,
+          maxTotalBytes: ARTIFACT_LIMITS.fileBytes,
+          fieldBytes: MULTIPART_SLACK_BYTES,
+          inMemoryMaxBytes: IN_MEMORY_UPLOAD_BYTES * 4,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) {
+          return apiError(c, 413, "artifact.file_too_large", `The file is too large (max ${maxMb} MB)`, { maxMb });
+        }
+        if (error instanceof BadUpload) throw new ValidationError(error.message, "artifact.file_required");
+        throw error;
+      }
+      try {
+        if (upload.files.length === 0) {
+          throw new ValidationError("send the files in the field file", "artifact.file_required");
+        }
+        const reviewId = field(upload.fields, "reviewId", 36, true);
+        const review = reviewId ? await requireVideoReview(artifacts().db, userId, orgId, reviewId) : null;
+        const channelId = review ? review.channelId : (field(upload.fields, "channelId", 36, true) ?? null);
+        const threadId = review ? review.threadId : (field(upload.fields, "threadId", 36, true) ?? null);
+        const created = await createFileArtifactsBatch(artifacts(), person(userId), orgId, {
+          channelId,
+          threadId,
+          placed: Boolean(review),
+          files: upload.files.map((file) => ({
+            name: file.name,
+            contentType: file.contentType,
+            spooled: file,
+          })),
+        });
+        return c.json(
+          {
+            artifacts: await withPersonFacts(db, userId, orgId, created, {
+              knownReadableChannelId: !review && channelId ? channelId : undefined,
+            }),
+          },
+          201,
+        );
+      } finally {
+        await upload.discard();
+      }
     },
   );
 
@@ -715,7 +822,10 @@ export function artifactRoutes(deps: AppDeps) {
         orgId,
         await getArtifact(artifacts(), person(userId), orgId, artifactId, version),
       );
-      const generation = found.content.kind === "file" ? await generationOfArtifact(db, orgId, artifactId) : null;
+      const isGeneratedMedia =
+        found.content.kind === "file" &&
+        (found.content.contentType.startsWith("image/") || found.content.contentType.startsWith("video/"));
+      const generation = isGeneratedMedia ? await generationOfArtifact(db, orgId, artifactId) : null;
       return c.json({ ...found, ...(generation ? { generation } : {}) }, 200);
     },
   );
@@ -840,9 +950,11 @@ export function artifactRoutes(deps: AppDeps) {
     const orgId = c.req.param("orgId");
     const artifactId = c.req.param("artifactId");
     const exported = version ? null : await liveExport(userId, orgId, artifactId, asked);
+    // The copy's name the apps chose (docs/adr/doug-0195-delivery-kit.md): only the saved copy's, never the stored file's.
+    const named = copyName(c.req.query("name"));
     const headers = (contentType: string, filename: string) => ({
       "content-type": contentType,
-      "content-disposition": attachmentDisposition(filename),
+      "content-disposition": attachmentDisposition(named ?? filename),
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
       // no-transform: no proxy rewrites the bytes (Cloudflare's email obfuscation edits text/html).
@@ -902,7 +1014,7 @@ export function artifactRoutes(deps: AppDeps) {
     // In parts when asked (a video starts at once and jumps without the whole file first).
     return rangedResponse(file.body, c.req.header("range"), {
       "content-type": file.contentType,
-      "content-disposition": attachmentDisposition(file.filename),
+      "content-disposition": attachmentDisposition(named ?? file.filename),
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
       // no-transform: no proxy rewrites the bytes (Cloudflare's email obfuscation edits text/html).
@@ -947,12 +1059,18 @@ export function artifactRoutes(deps: AppDeps) {
         size,
       },
     );
+    const etag = `"${c.req.param("artifactId")}-v${picture.version}-${size}"`;
+    const cacheControl = version ? "private, max-age=31536000, immutable" : "private, no-cache";
+    if (c.req.header("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     return new Response(picture.body, {
       headers: {
         "content-type": picture.contentType,
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
-        "cache-control": version ? "private, max-age=31536000, immutable" : "private, no-cache",
+        etag,
+        "cache-control": cacheControl,
       },
     });
   });
@@ -1016,6 +1134,9 @@ export function artifactRoutes(deps: AppDeps) {
           z.object({
             text: z.string().min(1).max(BLOCK_REPLY_CHARS),
             clientId: z.string().max(64).nullable().optional(),
+            opening: z
+              .object({ version: z.number().int().positive(), index: z.number().int().nonnegative() })
+              .optional(),
           }),
         ),
       },
@@ -1165,6 +1286,38 @@ export function artifactRoutes(deps: AppDeps) {
       const limit = await deps.adapters.rateLimiter.consume(`block:${user.id}`, { limit: 60, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
       return c.json(await drawBlock(artifacts(), user.id, orgId, artifactId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/blocks/{artifactId}/panorama",
+      tags,
+      security,
+      summary: "Export a block's continuous carousel as numbered slides",
+      description:
+        "Cuts the `panorama` part's photo as the block shows it now (offset and slide count) into slides that join, saves them in the block's conversation named in order, and writes their ids into `<name>_files` for everyone.",
+      request: {
+        params: ArtifactParams,
+        body: body(z.object({ version: z.number().int().min(1), name: z.string().min(1).max(64) })),
+      },
+      responses: {
+        200: json(z.object({ files: z.array(z.object({ id: z.string(), name: z.string() })), block: BlockState })),
+        ...errors,
+        429: errorResponse("Too many exports (`rate_limited`)"),
+      },
+    }),
+    async (c) => {
+      const { orgId, artifactId } = c.req.valid("param");
+      const user = c.get("user");
+      const limit = await deps.adapters.rateLimiter.consume(`panorama:${user.id}`, { limit: 6, windowMs: 60_000 });
+      if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
+      cutPicture ??= createFfmpegPictureCut();
+      return c.json(
+        await exportPanorama(artifacts(), cutPicture, user.id, orgId, artifactId, c.req.valid("json")),
+        200,
+      );
     },
   );
 

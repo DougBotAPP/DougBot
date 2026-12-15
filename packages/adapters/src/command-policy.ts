@@ -523,7 +523,9 @@ function pathsOf(word: string): string[] {
     let out = [""];
     for (const [i, seg] of w.split("/").entries()) {
       const own = /[*?[]/.test(seg) ? seg.replace(/\[[^\][]*\]|[*?]/g, "").length : 0;
-      const names = own >= 2 ? SECRET_NAMES.filter((n) => own * 2 >= n.length && globPattern(seg).test(n)) : [];
+      // The pattern depends only on the segment. Compile it once, even for very long Grep globs.
+      const pattern = own >= 2 ? globPattern(seg) : null;
+      const names = pattern ? SECRET_NAMES.filter((n) => own * 2 >= n.length && pattern.test(n)) : [];
       const parts = names.length ? names : [seg];
       out = out.flatMap((o) => parts.map((part) => (i === 0 ? part : `${o}/${part}`))).slice(0, 64);
     }

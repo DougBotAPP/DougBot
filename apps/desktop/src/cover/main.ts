@@ -19,6 +19,7 @@ import {
   coverTailnet,
   isHereServer,
   type LocalServerStatus,
+  readyAddress,
   STEP_SLOW_MS,
   stepClock,
   type Tailnet,
@@ -317,7 +318,7 @@ function useOnlyHere() {
     const device = strings.device[platform];
     say(fillIn(words.onlyHereWorking, { device }));
     buttons([]);
-    const ok = await invoke<{ ok: boolean }>("local_server_reach", { on: false }).then(
+    const ok = await invoke<{ ok: boolean }>("local_server_reach", { reach: false }).then(
       (r) => r.ok,
       () => false,
     );
@@ -381,6 +382,18 @@ function showHere(
   } else {
     const onlyHere: [string, () => void] = [fill(words.onlyHere), useOnlyHere];
     const copy: [string, () => void] = [words.copy, copyDiagnostics];
+    if (state === "tunnel") {
+      const tunnel = status.publicTunnel;
+      const reason = !tunnel || tunnel === "ready" ? "unavailable" : tunnel;
+      say(reason === "starting" ? strings.here.reachStage.tunnel : strings.here.reason[reason]);
+      const retry = () => {
+        buttons([]);
+        say(strings.here.reachStage.tunnel);
+        void invoke("local_server_tunnel_retry").catch(() => {});
+      };
+      buttons(reason === "starting" ? [onlyHere, copy] : [[words.retry, retry], onlyHere, copy]);
+      return;
+    }
     const next = coverTailnet(platform, tailnet);
     if (next === "tailnetDns") {
       // Connected, and the address still doesn't answer: what to look at, and the details to send.
@@ -403,11 +416,11 @@ async function check() {
   const here = await localStatus();
   overHere = !!here && isHereServer(here, server);
   if (here && overHere) {
-    const answered = here.phase === "running" && (await reachable(server));
+    const answered = here.phase === "running" && !!readyAddress(here) && (await reachable(server));
     const state = coverHere(here, server, answered);
     if (state) {
       hereWaiting = true;
-      unreachable = state === "stopped" || state === "failing" || state === "otherBuild" || state === "tailnetOff";
+      unreachable = state !== "starting" && state !== "migrating";
       const [tailnet, other, strings] = await Promise.all([
         state === "tailnetOff" ? invoke<Tailnet>("tailscale_status").catch(() => null) : Promise.resolve(null),
         state === "stopped" ? otherServer(here) : Promise.resolve(null),

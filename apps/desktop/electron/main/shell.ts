@@ -8,6 +8,7 @@ import { api } from "./api";
 import * as appIcon from "./app-icon";
 import { bootInfo, precompute } from "./boot-info";
 import * as cover from "./cover";
+import { openUrl } from "./external";
 import * as graphics from "./graphics";
 import type { BootResult } from "./hooks";
 import { type AppHooks, registerHooks, type WindowName } from "./hooks";
@@ -41,6 +42,7 @@ export function windowHooks(): Partial<AppHooks> {
     ready: (started) => openFirstWindows(started),
     resizePage: ui.resizePage,
     mainPageUrl: main.pageUrl,
+    openOwnerLink: openUrl,
     showUrl: (url, options) => main.showUrl(url, options),
     openOrigins: () => [...openServerOrigins()],
     serverMoved: main.serverMoved,

@@ -37,6 +37,7 @@ import { Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { copyText, goBack } from "../shared/parts";
 import { savedAt, useFileActions, useSavedWhen } from "./actions";
+import { QrPreview, useApproveAct, usePictureQr } from "./DeliveryKit";
 import { decodeFileList, fileInfo, generationFacts, makeParams, pageStep, type ViewerMake, viewerMakes } from "./logic";
 import { pictureCopy, thumbSource, useLightPicture } from "./source";
 import { tellViewerPlace } from "./viewer-place";
@@ -110,6 +111,10 @@ function Viewer({
   const actions = useFileActions(detail);
   const mediaOn = useMediaOn();
   const [details, setDetails] = useState(false);
+  // Approving the version shown and its QR code, read on the phone (docs/adr/doug-0195-delivery-kit.md).
+  const approval = useApproveAct(detail);
+  const qr = usePictureQr(detail);
+  const [qrOpen, setQrOpen] = useState(false);
   const close = () => goBack();
   useAndroidBackDismiss(() => {
     if (details) setDetails(false);
@@ -246,6 +251,16 @@ function Viewer({
             disabled={!detail}
             onPress={actions.share}
           />
+          {qr ? <Act icon="grid" label={t("deliveryKit.qr.look")} onPress={() => setQrOpen(true)} /> : null}
+          {approval ? (
+            <Act
+              icon={approval.approved ? "checks" : "checkc"}
+              label={approval.label}
+              busy={approval.busy}
+              pressed={approval.approved}
+              onPress={approval.press}
+            />
+          ) : null}
           <Act icon="info" label={t("mediaGen.viewerDetails")} disabled={!detail} onPress={() => setDetails(true)} />
           <Act icon="more" label={t("mobile.files.more")} disabled={!detail} onPress={() => actions.more(false)} />
         </View>
@@ -281,6 +296,9 @@ function Viewer({
 
       <Sheet open={details} onClose={() => setDetails(false)}>
         {detail ? <Details detail={detail} name={info?.name ?? detail.title} /> : null}
+      </Sheet>
+      <Sheet open={qrOpen && Boolean(qr)} onClose={() => setQrOpen(false)}>
+        {qr ? <QrPreview text={qr} onDone={() => setQrOpen(false)} /> : null}
       </Sheet>
     </View>
   );
@@ -515,12 +533,15 @@ function Act({
   onPress,
   busy = false,
   disabled = false,
+  pressed,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   busy?: boolean;
   disabled?: boolean;
+  /** A toggle's state (Aprovar): said to the screen reader. */
+  pressed?: boolean;
 }) {
   return (
     <PressScale
@@ -529,7 +550,7 @@ function Act({
       disabled={disabled || busy}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy, disabled }}
+      accessibilityState={{ busy, disabled, ...(pressed === undefined ? {} : { selected: pressed }) }}
       style={styles.act}
       contentStyle={styles.center}
     >

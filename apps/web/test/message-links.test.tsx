@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { messagePath } from "@dougbot/client/lib/message-links";
+import { filePath, messagePath } from "@dougbot/client/lib/message-links";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { messageLink } from "@/components/MessageMore";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
@@ -57,7 +57,7 @@ describe("a message link in a message is a pill", () => {
   test("# eng › 💬, named for the reader, opening the message in the app", async () => {
     const link = at(messagePath(ORG_ID, { id: TARGET, channelId: ENG_ID }));
     const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, {
-      api: createFakeApi(withLinks(`olha isso ${link}`)),
+      api: createFakeApi(withLinks(`olha isso ${link} no canal`)),
     });
     await settle(6);
     const pill = screen().getByRole("link", { name: "Mensagem de João em #eng" });
@@ -98,10 +98,12 @@ describe("a message link in a message is a pill", () => {
   test("a reply's pill says Thread and opens its thread; a DM's names who it's with", async () => {
     const reply = at(messagePath(ORG_ID, { id: REPLY, channelId: ENG_ID, threadId: TARGET }));
     const dm = at(messagePath(ORG_ID, { id: IN_DM, channelId: DM_ID }));
-    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(`${reply} e ${dm}`)) });
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(`${reply} e ${dm} hoje`)) });
     await settle(6);
     const inThread = screen().getByRole("link", { name: "Mensagem de João em uma thread de #eng" });
     expect(inThread.textContent).toBe("engThread");
+    // Text, not the leading channel icon, supplies the inline link's baseline in the surrounding sentence.
+    expect([...inThread.querySelectorAll(".channel-ref__text")].map((el) => el.textContent)).toEqual(["eng", "Thread"]);
     expect(inThread.getAttribute("href")).toBe(`/org/${ORG_ID}/threads/${TARGET}?m=${REPLY}`);
     const inDm = screen().getByRole("link", { name: "Mensagem de Walter na DM com Ada" });
     expect(inDm.textContent).toBe("@Ada");
@@ -109,7 +111,7 @@ describe("a message link in a message is a pill", () => {
 
   test("one the reader can't see says so, and nothing of where it is", async () => {
     const link = at(messagePath(ORG_ID, { id: HIDDEN, channelId: SECRET_ID }));
-    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(`veja ${link}`)) });
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(`veja ${link} aqui`)) });
     await settle(6);
     const pill = document.querySelector(".message-ref--none");
     expect(pill?.textContent).toBe("Mensagem sem acesso");
@@ -122,6 +124,16 @@ describe("a message link in a message is a pill", () => {
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(link)) });
     await settle(6);
     expect(screen().getByRole("link", { name: link }).getAttribute("target")).toBe("_blank");
+  });
+
+  test("a missing file in a sentence keeps its label in line without exposing a link", async () => {
+    const link = at(filePath(ORG_ID, HIDDEN));
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(`veja ${link} hoje`)) });
+    await settle(6);
+    const label = screen().getByText("Arquivo sem acesso");
+    expect(label.matches(".message-ref--none > .channel-ref__text")).toBe(true);
+    expect(label.closest("a")).toBeNull();
+    expect(label.closest("article")?.textContent).not.toContain(HIDDEN);
   });
 });
 

@@ -33,7 +33,7 @@ export function AppBuildingCard({ name, step = "write_app" }: { name: string; st
         </span>
         <span className="la-preview-card__title">{name}</span>
       </div>
-      <div className="la-preview-card__building-body">
+      <div className="la-preview-card__building-body ac-iconline">
         <Spinner />
         <div className="la-preview-card__building-text">
           <strong>{t("localApps.card.building", { name })}</strong>

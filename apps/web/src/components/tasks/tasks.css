@@ -464,6 +464,18 @@
   flex: 1;
   min-width: 0;
   padding: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.tm-panel__foot .tm-cfm__text {
+  max-width: 100%;
+}
+.tm-panel__foot .tm-cfm__acts {
+  flex: 1 1 20rem;
+  flex-wrap: wrap;
+}
+.tm-panel__foot .tm-cfm__acts > .tm-why {
+  flex-basis: 8rem;
 }
 
 /*

@@ -23,7 +23,7 @@ import {
   stepChartZoom,
 } from "@dougbot/client/lib/team-views";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, CountChip, Icon, RoleMark, Segmented } from "@dougbot/ui";
+import { Button, CountChip, Icon, RoleMark, SectorMark, Segmented } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type DragEvent, Fragment, type HTMLAttributes, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,7 +33,7 @@ import { useOrg } from "@/components/org-context";
 import { OrgMark } from "@/components/ProfilePhoto";
 import { colorOf } from "@/components/Sky";
 import { useSetReportsTo } from "./ReportsTo";
-import { NoSectors, SectorMark, sectorStyle, useTeamLookups } from "./shared";
+import { NoSectors, sectorStyle, useTeamLookups } from "./shared";
 
 /** Firefox starts a drag only with some data set; a line's drags carry these types. */
 const LINE_AGENT = "application/x-agentes-line-agent";

@@ -12,9 +12,10 @@ import {
 } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { FOLDER_FILE, PG_MAJOR, PGLITE_VERSION } from "@dougbot/db";
+import { FOLDER_FILE, PG_MAJOR, PGLITE_VERSION, pgliteUrl } from "@dougbot/db";
 import { launchdPlistText, systemdUnitText } from "../runner/service";
 import { serviceDefinition } from "../src/native";
+import { memoryUpgrade } from "./memory-upgrade";
 
 /**
  * `agentes-server` as people run it: a real process on a folder of its own, its database built in.
@@ -125,7 +126,7 @@ const call = async (path: string, init: { json?: unknown } = {}) => {
 test("a new folder: it starts, migrates and answers only on its own loopback address", async () => {
   const server = start();
   const health = await healthy();
-  expect(health).toMatchObject({ status: "ok", database: "ok" });
+  expect(health).toMatchObject({ status: "ok", database: "ok", secondBrain: "qmd" });
   // The folder it made: private, its settings generated once, and what wrote the database.
   expect(statSync(data).mode & 0o777).toBe(0o700);
   expect(statSync(join(data, ".env")).mode & 0o777).toBe(0o600);
@@ -181,6 +182,7 @@ test("a new folder: it starts, migrates and answers only on its own loopback add
 }, 120_000);
 
 test("the data survives a restart, and a lock whose process is gone is taken over", async () => {
+  await memoryUpgrade(pgliteUrl(join(data, "db")), "seed", "ana@example.com");
   // A crash leaves its lock behind: the pid of a process that has exited.
   const gone = Bun.spawn(["true"]);
   await gone.exited;
@@ -192,13 +194,14 @@ test("the data survives a restart, and a lock whose process is gone is taken ove
     JSON.stringify({ pid: 1, mode: "server", startedAt: "2026-10-20T08:00:00.000Z", boot: "an-earlier-boot" }),
   );
   const server = start();
-  await healthy();
+  expect(await healthy()).toMatchObject({ secondBrain: "qmd" });
   const me = await call("/api/app/me");
   expect(me.status).toBe(200);
   const body = (await me.json()) as { user: { email: string }; organizations: { name: string }[] };
   expect(body.user.email).toBe("ana@example.com");
   expect(body.organizations.map((o) => o.name)).toEqual(["Acme"]);
   expect(await stop(server.child)).toBe(0);
+  await memoryUpgrade(pgliteUrl(join(data, "db")), "verify", "ana@example.com");
 }, 120_000);
 
 test("a taken port exits 5, and a database of another Postgres major exits 4", async () => {

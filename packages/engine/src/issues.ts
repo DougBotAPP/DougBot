@@ -21,7 +21,7 @@ import { getAgent } from "./agents";
 import { audienceError, canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
-import { hasOrgResource, markOrgResource } from "./cache";
+import { caches, hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -1735,7 +1735,10 @@ async function keepFilesWithTask(
       ),
     )
     .returning({ id: artifacts.id });
-  for (const f of moved) await enqueueIndex(db, { orgId: task.orgId, kind: "file", sourceId: f.id });
+  for (const f of moved) {
+    caches.artifacts.delete(`${task.orgId}:${f.id}`);
+    await enqueueIndex(db, { orgId: task.orgId, kind: "file", sourceId: f.id });
+  }
   if (moved.length > 0) await publishListChanged(deps.pubsub, task.orgId, "artifacts");
 }
 

@@ -29,7 +29,8 @@ export type KeyPurpose =
   | "portal-clients"
   | "google-relay"
   | "jev-trial"
-  | "connector-media";
+  | "connector-media"
+  | "scroll-tests";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
@@ -173,6 +174,11 @@ export function routineHookToken(masterSecret: string, keyId: string): string {
  */
 export function portalClientToken(masterSecret: string, linkId: string): string {
   return createHmac("sha256", deriveKey(masterSecret, "portal-clients")).update(linkId).digest("base64url");
+}
+
+/** A scroll test's link token (docs/adr/doug-0191-scroll-test.md): derived again from its id to show the link. */
+export function scrollTestToken(masterSecret: string, testId: string): string {
+  return createHmac("sha256", deriveKey(masterSecret, "scroll-tests")).update(testId).digest("base64url");
 }
 
 /**

@@ -1,0 +1,244 @@
+/* A scroll test's feed at `/f/<token>` (docs/adr/doug-0191-scroll-test.md): a phone's column, plain posts. */
+.st-page {
+  min-height: 100dvh;
+  background: var(--vd-ground-art, none), var(--vd-ground, var(--bg));
+  color: var(--ink);
+}
+
+.st-page--message,
+.st-page--question {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.st-title {
+  margin: 0;
+  font-size: var(--text-h2);
+  font-weight: 700;
+  max-width: 28ch;
+  text-wrap: balance;
+}
+
+.st-lead {
+  margin: 0;
+  max-width: 40ch;
+  color: var(--ink2);
+}
+
+.st-wide {
+  width: min(100%, 360px);
+}
+
+.st-privacy {
+  margin: 0;
+  max-width: 40ch;
+}
+
+/* The feed: one column as a phone's app draws it, on a plain ground. */
+.st-page--feed {
+  padding: 0 0 var(--space-8);
+}
+
+.st-feedhint {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+  color: var(--ink2);
+  background: var(--vd-base, var(--surface));
+  border-bottom: 1px solid var(--line);
+}
+
+.st-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 480px;
+  margin: var(--space-3) auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+@media (min-width: 520px) {
+  .st-post {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+}
+
+.st-post__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.st-post__face {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  color: #fff;
+  background: #6b7280;
+  flex-shrink: 0;
+}
+
+.st-post__face--0 {
+  background: #7c5cbf;
+}
+.st-post__face--1 {
+  background: #b86b2e;
+}
+.st-post__face--2 {
+  background: #2e7d6b;
+}
+.st-post__face--3 {
+  background: #3a6ea5;
+}
+.st-post__face--4 {
+  background: #a5465c;
+}
+.st-post__face--5 {
+  background: #5a7d2e;
+}
+.st-post__face--6 {
+  background: #8a5a9e;
+}
+.st-post__face--7 {
+  background: #2e6f8a;
+}
+
+.st-post__name {
+  font-weight: 600;
+}
+
+.st-post__text {
+  margin: 0;
+  padding: 0 var(--space-4);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Filler posts with something to look at: soft gradients, so the piece isn't the only picture in the feed. */
+.st-post__art {
+  aspect-ratio: 4 / 3;
+}
+
+.st-post__art--1 {
+  background: linear-gradient(135deg, #e8c39e, #8a5a3c);
+}
+.st-post__art--3 {
+  background: linear-gradient(160deg, #9ec7a8, #2e6b4f);
+}
+.st-post__art--6 {
+  background: linear-gradient(200deg, #f2d27a, #d1693a);
+}
+
+.st-piece {
+  width: 100%;
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.st-piece img,
+.st-piece video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.st-piece--small {
+  width: min(100%, 280px);
+  max-height: 40dvh;
+  border-radius: var(--radius-lg);
+}
+
+.st-feedend {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4) 0;
+}
+
+/* The three questions. */
+.st-question {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: min(100%, 480px);
+}
+
+.st-step {
+  margin: 0;
+}
+
+.st-ask {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.st-question .ac-textarea,
+.st-question textarea {
+  width: 100%;
+  text-align: start;
+}
+
+.st-acts,
+.st-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.st-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.st-choices > button {
+  flex: 1 1 0;
+  min-width: 96px;
+}
+
+@media (max-width: 420px) {
+  .st-acts {
+    flex-direction: column-reverse;
+  }
+
+  .st-acts > * {
+    width: 100%;
+  }
+}
+
+.st-error {
+  margin: 0;
+  color: var(--danger, #b42318);
+}

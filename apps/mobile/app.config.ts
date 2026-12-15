@@ -418,7 +418,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       [
-        // Escanear QR code (Seu servidor): QR codes only, so no microphone.
+        // QR codes and the guided camera. Video sound uses the microphone permission from expo-audio.
         "expo-camera",
         { cameraPermission: CAMERA_USE, microphonePermission: false, recordAudioAndroid: false },
       ],

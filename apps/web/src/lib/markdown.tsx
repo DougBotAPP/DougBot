@@ -13,9 +13,10 @@ import {
   SAFE_URL,
 } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
+import { FactContext, type FactReader, factParts } from "@dougbot/client/lib/origins";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
-import { type CSSProperties, Fragment, lazy, memo, type ReactNode, Suspense, useMemo } from "react";
+import { type CSSProperties, Fragment, lazy, memo, type ReactNode, Suspense, useContext, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
@@ -197,20 +198,48 @@ export function renderInline(
   /** Bare addresses as pills. Off in a link's words. */
   pills = true,
   idRef?: IdRenderer,
+  reader?: FactReader | null,
 ): ReactNode[] {
+  const words = (raw: string, k: string) => {
+    const refs = withRefs(raw, k, mention, channel, idRef);
+    if (!reader) return refs;
+    return refs.flatMap<ReactNode>((part, i) =>
+      typeof part !== "string"
+        ? [part]
+        : factParts(part, reader.claims).map((p) => {
+            const fact = p.fact;
+            return fact ? (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: local offsets within one immutable Markdown token
+                key={`${k}-fact-${i}-${p.start}`}
+                type="button"
+                className="fact-word"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  reader.select(fact);
+                }}
+              >
+                {p.text}
+              </button>
+            ) : (
+              p.text
+            );
+          }),
+    );
+  };
   if (!text) return [];
-  if (!INLINE_TRIGGER.test(text)) return withRefs(text, `${key}-t0`, mention, channel, idRef);
+  if (!INLINE_TRIGGER.test(text)) return words(text, `${key}-t0`);
   const out: ReactNode[] = [];
   const re = acquireInlineRe();
   let pos = 0;
   let n = 0;
-  const inner = (t: string, k: string) => renderInline(t, k, mention, wiki, embed, channel, pills, idRef);
+  const inner = (t: string, k: string) => renderInline(t, k, mention, wiki, embed, channel, pills, idRef, reader);
   try {
     while (pos < text.length) {
       re.lastIndex = pos;
       const m = re.exec(text);
       if (!m) {
-        out.push(...withRefs(pos === 0 ? text : text.slice(pos), `${key}-t${n}`, mention, channel, idRef));
+        out.push(...words(pos === 0 ? text : text.slice(pos), `${key}-t${n}`));
         break;
       }
       const matchAt = m.index;
@@ -222,7 +251,7 @@ export function renderInline(
       // `![[…]]` inside a sentence: the "!" belongs to the embed.
       const isEmbed = Boolean(m[6] && embed && matchAt > pos && text.charCodeAt(matchAt - 1) === 33);
       const beforeEnd = isEmbed ? matchAt - 1 : matchAt;
-      if (beforeEnd > pos) out.push(...withRefs(text.slice(pos, beforeEnd), textKey, mention, channel, idRef));
+      if (beforeEnd > pos) out.push(...words(text.slice(pos, beforeEnd), textKey));
       pos = matchAt + tok.length;
       if (isEmbed && embed) {
         out.push(embed(parseWikiToken(tok).title, k, false));
@@ -408,8 +437,9 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
   streaming,
   noCache,
 }: MarkdownBlocksProps) {
+  const reader = useContext(FactContext);
   const inline = (text: string, k: string) =>
-    renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
+    renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef, reader);
   // Parsed once per source and kept (`parseMarkdownCached`): a conversation opened again draws from the blocks already
   // read; never mutated. Streaming drafts skip the cache so partial prefixes do not evict real messages.
   const answers = Boolean(answer);

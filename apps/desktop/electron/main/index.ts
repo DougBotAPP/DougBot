@@ -55,7 +55,7 @@ export function bootEarly(): BootResult {
   servers.load();
   setOwnServer(local.answeringLoopback);
   setKeepAliveHook(setAppSuspensionGuard);
-  workspaces.setIsHere(local.isHere);
+  workspaces.setIsHere(local.isHere, local.waitingForTunnel);
   // The server here keeps the default session at any of its addresses (sessions.ts).
   setIsHereForSessions(local.isHere);
   local.setHostSync(hostSync);

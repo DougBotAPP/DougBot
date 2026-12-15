@@ -28,7 +28,11 @@ describe("desktop release from production", () => {
   const bin = join(dir, "release-bin");
   const commit = "1a2b3c4".padEnd(40, "f");
   beforeAll(() => {
-    stub(bin, "curl", `#!/bin/bash\nprintf '{"status":"%s","version":"2026.12.14-%s"}' "$STATUS" "$SHORT"\n`);
+    stub(
+      bin,
+      "curl",
+      `#!/bin/bash\nprintf '{"status":"%s","version":"2026.12.14-%s","secondBrain":"%s"}' "$STATUS" "$SHORT" "$BRAIN"\n`,
+    );
     stub(
       bin,
       "git",
@@ -68,6 +72,7 @@ esac`,
         CALLS: calls,
         BUILD_REPO: "obsolete/builds",
         STATUS: "ok",
+        BRAIN: "qmd",
         SHORT: commit.slice(0, 7),
         ACTIVE: "0",
         CHANGED: "1",
@@ -86,9 +91,19 @@ esac`,
       `gh workflow run desktop.yml -R DougBotAPP/DougBot --ref main -f release=auto -f platforms=all -f expected_sha=${commit}`,
     );
   });
+  test("a site's numbered build label keeps the deployed revision and memory checks", () => {
+    const SHORT = `${commit.slice(0, 7)}-site1`;
+    expect(run({ SHORT })).toContain(`-f expected_sha=${commit}`);
+    expect(run({ SHORT: `${commit.slice(0, 7)}-abcdef1` })).toContain(`-f expected_sha=${commit}`);
+    expect(run({ SHORT: "14d2b84-site1" })).not.toContain("workflow run");
+    expect(run({ SHORT, BRAIN: "portable" })).not.toContain("workflow run");
+  });
   test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
     for (const env of [
       { STATUS: "waiting" },
+      { BRAIN: "portable" },
+      { BRAIN: "unavailable" },
+      { BRAIN: "" },
       { SHORT: "badcafe" },
       { CHANGED: "0" },
       { ACTIVE: "1" },

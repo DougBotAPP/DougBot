@@ -38,6 +38,7 @@ import { Route as DesktopSignedInRouteImport } from './routes/desktop.signed-in'
 import { Route as DevGalleryRouteImport } from './routes/dev.gallery'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
+import { Route as FTokenRouteImport } from './routes/f.$token'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as MarketplaceIndexRouteImport } from './routes/marketplace.index'
 import { Route as MarketplaceItemIdRouteImport } from './routes/marketplace.$itemId'
@@ -242,6 +243,11 @@ const DocsIndexRoute = DocsIndexRouteImport.update({
 const DocsSlugRoute = DocsSlugRouteImport.update({
   id: '/docs/$slug',
   path: '/docs/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FTokenRoute = FTokenRouteImport.update({
+  id: '/f/$token',
+  path: '/f/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
@@ -583,6 +589,7 @@ export interface FileRoutesByFullPath {
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/f/$token': typeof FTokenRoute
   '/invite/$token': typeof InviteTokenRoute
   '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
@@ -674,6 +681,7 @@ export interface FileRoutesByTo {
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/f/$token': typeof FTokenRoute
   '/invite/$token': typeof InviteTokenRoute
   '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/p/$token': typeof PTokenRoute
@@ -765,6 +773,7 @@ export interface FileRoutesById {
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/f/$token': typeof FTokenRoute
   '/invite/$token': typeof InviteTokenRoute
   '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
@@ -858,6 +867,7 @@ export interface FileRouteTypes {
     | '/desktop/signed-in'
     | '/dev/gallery'
     | '/docs/$slug'
+    | '/f/$token'
     | '/invite/$token'
     | '/marketplace/$itemId'
     | '/org/$orgId'
@@ -949,6 +959,7 @@ export interface FileRouteTypes {
     | '/desktop/signed-in'
     | '/dev/gallery'
     | '/docs/$slug'
+    | '/f/$token'
     | '/invite/$token'
     | '/marketplace/$itemId'
     | '/p/$token'
@@ -1039,6 +1050,7 @@ export interface FileRouteTypes {
     | '/desktop/signed-in'
     | '/dev/gallery'
     | '/docs/$slug'
+    | '/f/$token'
     | '/invite/$token'
     | '/marketplace/$itemId'
     | '/org/$orgId'
@@ -1131,6 +1143,7 @@ export interface RootRouteChildren {
   DesktopSignedInRoute: typeof DesktopSignedInRoute
   DevGalleryRoute: typeof DevGalleryRoute
   DocsSlugRoute: typeof DocsSlugRoute
+  FTokenRoute: typeof FTokenRoute
   InviteTokenRoute: typeof InviteTokenRoute
   MarketplaceItemIdRoute: typeof MarketplaceItemIdRoute
   OrgOrgIdRoute: typeof OrgOrgIdRouteWithChildren
@@ -1345,6 +1358,13 @@ declare module '@tanstack/react-router' {
       path: '/docs/$slug'
       fullPath: '/docs/$slug'
       preLoaderRoute: typeof DocsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/f/$token': {
+      id: '/f/$token'
+      path: '/f/$token'
+      fullPath: '/f/$token'
+      preLoaderRoute: typeof FTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite/$token': {
@@ -1917,6 +1937,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesktopSignedInRoute: DesktopSignedInRoute,
   DevGalleryRoute: DevGalleryRoute,
   DocsSlugRoute: DocsSlugRoute,
+  FTokenRoute: FTokenRoute,
   InviteTokenRoute: InviteTokenRoute,
   MarketplaceItemIdRoute: MarketplaceItemIdRoute,
   OrgOrgIdRoute: OrgOrgIdRouteWithChildren,

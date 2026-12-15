@@ -69,6 +69,7 @@ import {
 import { crmRoutes } from "./routes/app/crm";
 import { dashboardRoutes } from "./routes/app/dashboards";
 import { databaseRoutes } from "./routes/app/databases";
+import { deliveryApprovalRoutes } from "./routes/app/delivery-approvals";
 import { desktopRoutes } from "./routes/app/desktop";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
@@ -109,9 +110,12 @@ import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
 import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
 import { safetyRoutes } from "./routes/app/safety";
+import { sameUploadRoutes } from "./routes/app/same-upload";
 import { sandboxRoutes } from "./routes/app/sandboxes";
+import { scrollTestRoutes } from "./routes/app/scroll-tests";
 import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
+import { sendCheckRoutes } from "./routes/app/send-checks";
 import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { signatureRoutes } from "./routes/app/signatures";
@@ -154,6 +158,8 @@ import { marketplaceFeedRoutes } from "./routes/marketplace-feed";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
+import { registerScrollTestPublicRoutes } from "./routes/scroll-test-public";
+import { tunnelRelayRoutes } from "./routes/tunnel-relay";
 import { registerWaitlist } from "./routes/waitlist";
 import { walletRelayRoutes } from "./routes/wallet-relay";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
@@ -294,6 +300,12 @@ export function createApp(options: AppOptions) {
       sourceDownload: sourceOffer?.url ?? null,
     };
     registerInstance(api, deps, version, sourceOffer?.url);
+    if (deps.config.TUNNEL_RELAY_SERVE === "on") {
+      api.route(
+        "/tunnel-relay/v1",
+        tunnelRelayRoutes({ db: deps.db, config: deps.config, rateLimiter: deps.adapters.rateLimiter, log }),
+      );
+    }
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerAndroidLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
@@ -357,6 +369,10 @@ export function createApp(options: AppOptions) {
     mountApp(storageRoutes(deps));
     mountApp(billingRoutes(deps));
     mountApp(artifactRoutes(deps));
+    mountApp(sameUploadRoutes(deps));
+    mountApp(sendCheckRoutes(deps));
+    mountApp(scrollTestRoutes(deps));
+    mountApp(deliveryApprovalRoutes(deps));
     mountApp(liveRoutes(deps));
     mountApp(issueRoutes(deps));
     mountApp(threadRoutes(deps));
@@ -656,13 +672,18 @@ export function createApp(options: AppOptions) {
   // (docs/adr/doug-0191-published-apps.md). Always mounted before the web app's own pages so `APPS_HOSTING=false`
   // answers 404 instead of falling through to the SPA with 200 (notably on `/_doug/tls-ask`), and previews keep `/_doug/lib/*`.
   if (options.services) registerAppsSite(app, options.services, options.webDir, log);
+  // A scroll test's feed (docs/adr/doug-0191-scroll-test.md): no account, outside `/api/`, its whole access the link.
+  if (options.services) registerScrollTestPublicRoutes(app, options.services);
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them
   // (`http/read-cache.ts`). Last before the routes: the headers above are set on a kept answer as on a fresh one.
   if (options.services && options.services.config.READ_CACHE === "on") {
     const readCache = createReadCache({ auth: options.services.auth, pubsub: options.services.adapters.pubsub });
-    app.use("/api/*", readCache.middleware);
+    const liveTunnel = options.services.publicTunnelStatus;
+    app.use("/api/*", (context, next) =>
+      liveTunnel && context.req.path === "/api/instance" ? next() : readCache.middleware(context, next),
+    );
   }
   app.route("/api", api);
   if (options.services) {

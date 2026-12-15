@@ -436,20 +436,61 @@ export const machineTitle = (m: Pick<Machine, "name" | "kind">, hostLabel: strin
  */
 export const namesComputers = (machines: readonly unknown[] | null | undefined) => (machines?.length ?? 0) > 1;
 
+/** Opaque handle in Claude Code's short authorize link (`https://claude.ai/oauth/authorize?<token>`). */
+const SHORT_AUTH_TOKEN = /^[A-Za-z0-9_-]{20,}$/;
+/** Pasted Claude code shape when the sign-in link has no `state=`: `<code>#<state>` or one long opaque token. */
+const CLAUDE_CODE_PAIR = /^[A-Za-z0-9._~+/=-]{16,}#[A-Za-z0-9._~+/=-]{16,}$/;
+const CLAUDE_CODE_TOKEN = /^[A-Za-z0-9._~+/=-]{24,}$/;
+
+function signInUrlTokens(signInUrl: string): { valid: boolean; state: string | null; shortTokens: string[] } {
+  let url: URL;
+  try {
+    url = new URL(signInUrl);
+  } catch {
+    return { valid: false, state: null, shortTokens: [] };
+  }
+  const state = url.searchParams.get("state");
+  if (state) return { valid: true, state, shortTokens: [] };
+  // Newer Claude Code CLIs print `https://claude.ai/oauth/authorize?<token>` (with optional `&login_hint=…`),
+  // where the bare query key is an opaque handle instead of `state=`.
+  const shortTokens: string[] = [];
+  for (const [k, v] of url.searchParams) {
+    if (v === "" && SHORT_AUTH_TOKEN.test(k)) {
+      shortTokens.push(k);
+      if (k.startsWith("z-") && k.length >= 22) shortTokens.push(k.slice(2));
+      break;
+    }
+  }
+  return { valid: true, state: null, shortTokens };
+}
+
 /**
- * A code pasted for a Claude sign-in is this sign-in's when it ends with `#<state>` of its link (what
- * Claude's page shows). Only then does a paste go to the computer without a tap: anything else from the
- * clipboard (a password) waits for the person.
+ * A code pasted for a Claude sign-in is this sign-in's when it ends with `#<state>` of its link (or `#<token>` of a
+ * short authorize link). Only then does a paste go to the computer without a tap: anything else from the clipboard
+ * (a password) waits for the person.
  */
 export function isSignInCode(text: string, signInUrl: string): boolean {
-  let state: string | null = null;
-  try {
-    state = new URL(signInUrl).searchParams.get("state");
-  } catch {
-    return false;
-  }
+  const { valid, state, shortTokens } = signInUrlTokens(signInUrl);
+  if (!valid) return false;
   const code = text.trim();
-  return Boolean(state) && code.length > (state?.length ?? 0) + 1 && code.endsWith(`#${state}`) && !/\s/.test(code);
+  if (!code || /\s/.test(code) || /^https?:\/\//i.test(code)) return false;
+  if (state) return code.length > state.length + 1 && code.endsWith(`#${state}`);
+  return shortTokens.some((token) => code.length > token.length + 1 && code.endsWith(`#${token}`));
+}
+
+/**
+ * Whether `text` looks like a Claude sign-in code for `signInUrl`, so the UI doesn't falsely warn "not Claude's code".
+ * When the link carries `state=`, it must match that exact state; when Claude Code prints a short link without
+ * `state=`, any non-URL opaque code (not an `sk-ant-` key) is accepted without a warning while still waiting for Send
+ * unless `isSignInCode` matches.
+ */
+export function looksLikeSignInCode(text: string, signInUrl: string): boolean {
+  const { valid, state } = signInUrlTokens(signInUrl);
+  if (!valid) return false;
+  if (state) return isSignInCode(text, signInUrl);
+  const code = text.trim();
+  if (!code || /\s/.test(code) || /^https?:\/\//i.test(code) || /^sk-ant-/i.test(code)) return false;
+  return CLAUDE_CODE_PAIR.test(code) || CLAUDE_CODE_TOKEN.test(code);
 }
 
 /**

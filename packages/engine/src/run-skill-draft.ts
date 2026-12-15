@@ -211,6 +211,8 @@ const NOISE_TOOLS = new Set([
   "forget_memory",
   "search_memory",
   "save_how_to",
+  "set_strategy",
+  "show_strategy",
   "propose_instruction_change",
   "search_context",
   "get_summary",

@@ -481,7 +481,7 @@ export async function mirrorGroupAgentReply(
     if (out) sent++;
     else caption = "";
   }
-  const store = async (out: { id: string; at: Date }, text: string) => {
+  const store = async (out: { id: string; at: Date }, text: string, msgMentions: string[] = []) => {
     const stored: WhatsAppMessage = {
       id: out.id,
       chat: bareJid(chat.jid),
@@ -494,6 +494,7 @@ export async function mirrorGroupAgentReply(
       kind: "text",
       text,
       replyTo: null,
+      ...(msgMentions.length ? { mentions: msgMentions } : {}),
       media: null,
       raw: null,
     };
@@ -501,7 +502,7 @@ export async function mirrorGroupAgentReply(
     if (!kept.fresh) {
       await deps.db
         .update(schema.whatsappMessages)
-        .set({ sentByAgentId: message.authorAgentId })
+        .set({ sentByAgentId: message.authorAgentId, ...(msgMentions.length ? { mentions: msgMentions } : {}) })
         .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, out.id)));
       await deps.db
         .update(schema.whatsappChats)
@@ -511,10 +512,11 @@ export async function mirrorGroupAgentReply(
   };
   const pieces = caption || !said ? [] : whatsappPieces(said);
   for (const [i, text] of pieces.entries()) {
+    const msgMentions = i === 0 && mentions.length ? mentions : [];
     const out = await inSendTurn(account, chat.jid, () =>
-      gateway.sendText(token, { to: chat.jid, text, ...(i === 0 && mentions.length ? { mentions } : {}) }),
+      gateway.sendText(token, { to: chat.jid, text, ...(msgMentions.length ? { mentions: msgMentions } : {}) }),
     );
-    await store(out, text);
+    await store(out, text, msgMentions);
     sent++;
   }
   for (const artifactId of caption ? [] : files) {

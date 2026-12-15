@@ -30,11 +30,13 @@ export GIT_DIR
 [ -d "$GIT_DIR" ] || git init -q --bare "$GIT_DIR"
 git() { command git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 
-# 1. What production runs: /api/health's version ends in the short commit (2026.12.06-6d40492).
+# 1. A site can append a numbered build label after the commit. Even a hex-like label isn't the revision.
 HEALTH=$(curl -fsS --max-time 20 "$SITE_URL/api/health")
-SHORT=$(printf '%s' "$HEALTH" | sed -nE 's/.*"version":"[^"]*-([0-9a-f]{7,40})".*/\1/p')
+SHORT=$(printf '%s' "$HEALTH" | jq -r '.version // empty' | sed -nE 's/^[^-]+-([0-9a-f]{7,40})(-[a-z]+[0-9]+)?$/\1/p')
 [ -n "$SHORT" ] || { say "no commit in $SITE_URL/api/health: $HEALTH"; exit 1; }
-printf '%s' "$HEALTH" | grep -q '"status":"ok"' || { say "production isn't healthy: $HEALTH"; exit 0; }
+printf '%s' "$HEALTH" | jq -e '.status == "ok"' >/dev/null || { say "production isn't healthy: $HEALTH"; exit 0; }
+
+printf '%s' "$HEALTH" | jq -e '.secondBrain == "qmd"' >/dev/null || { say "waiting for production to pass the memory probe"; exit 0; }
 
 git fetch -q --no-tags "https://github.com/$OFFICIAL_REPO.git" "+refs/heads/main:refs/official/main" \
   '+refs/tags/dougbot-desktop-v*:refs/official/tags/dougbot-desktop-v*'

@@ -23,6 +23,7 @@ import {
   drainOutbox,
   endWork,
   enqueue,
+  executeRun,
   followUpWork,
   insertMessage,
   invokeToolForRun,
@@ -51,6 +52,7 @@ import {
   STOP_WORK_TOOL,
   type SteerMessage,
   setRightHandApprovals,
+  startSession,
   steeredByOthers,
   steerWork,
   sweepEndedInboxes,
@@ -73,8 +75,10 @@ import { takeInbox } from "../src/run-inbox";
 import { deliverNoticeToRun } from "../src/run-resume";
 import { postPauseCards } from "../src/run-tools";
 import { steerNote } from "../src/steer-framing";
+import { statusQuestion, workStatusReply } from "../src/work-status";
 import { personCardPlace } from "../src/works";
 import { addMember, answerSteering, type Fixture, setup } from "./fixtures";
+import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
 
 setDefaultTimeout(30_000);
 
@@ -396,6 +400,121 @@ test("in a DM too; asked inside a thread, the work keeps the thread and the agen
   const all = await runs();
   expect(all).toHaveLength(4);
   expect(all.find((r) => r.id === inThread.id)?.pendingMessageIds).toEqual([]);
+});
+
+test("only status questions take the short path, never instructions to send or a second ask", () => {
+  expect(statusQuestion("Já terminou? ")).toMatchObject({ kind: "progress" });
+  expect(statusQuestion("How's it going?")).toMatchObject({ language: "en" });
+  expect(statusQuestion("Did you send the email yet?")).toMatchObject({ kind: "email" });
+  expect(statusQuestion("mandou o email com os contratos deles?")).toMatchObject({ kind: "specificEmail" });
+  for (const body of [
+    "Manda o e-mail",
+    "Já enviou? Se não, envie",
+    "Pode mandar o e-mail?",
+    "Já enviou o email com o contrato e manda o boleto",
+    "Did you send the email? Send it again.",
+    "Já terminou o relatório de ontem?",
+  ])
+    expect(statusQuestion(body)).toBeNull();
+});
+
+async function checkStatus(channelId: string, body: string) {
+  const trigger = await ask(body, undefined, f.owner.id, channelId);
+  const turn = (await runs()).find((run) => run.triggerMessageId === trigger.id);
+  if (!turn) throw new Error("no status turn");
+  await executeRun(f.jobDeps, turn.id, { finalAttempt: true });
+  const done = (await runs()).find((run) => run.id === turn.id);
+  expect(done).toMatchObject({ status: "done", turns: 0 });
+  const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, turn.id));
+  expect(steps.some((step) => step.kind === "tool_call" || step.kind === "approval")).toBe(false);
+  const replies = (await messages()).filter((message) => message.agentRunId === turn.id);
+  expect(replies).toHaveLength(1);
+  expect(replies[0]).toMatchObject({
+    id: done?.replyMessageId,
+    threadId: null,
+    meta: { workStatusMs: expect.any(Number) },
+  });
+  return replies[0]?.body;
+}
+
+test("a DM asks about a running task without invoking AI or treating an approval as a send", async () => {
+  const mail = await mailSetup();
+  f = mail.f;
+  const account = await imapAccount(mail);
+  await giveMail(mail, account.id, "read_write");
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const run = await working("Envie o contrato", undefined, dm.id);
+  const { work } = await moved(run, {
+    title: "Enviar contrato",
+    plan: [{ id: "files", text: "Conferir os anexos", state: "doing" }],
+  });
+  expect(await checkStatus(dm.id, "Como está o andamento?")).toContain("Conferir os anexos");
+  expect(await checkStatus(dm.id, "Mandou o email com os contratos deles?")).toContain("não tenho confirmação");
+  const request = await mail.tools.invoke(
+    {
+      db: f.db,
+      orgId: run.orgId,
+      agentId: run.agentId,
+      channelId: dm.id,
+      runId: run.id,
+      threadRootId: work.anchorMessageId,
+      triggerMessageId: run.triggerMessageId,
+    },
+    {
+      toolUseId: "test-send",
+      name: "mail_support_send",
+      input: {
+        to: ["client@example.com"],
+        subject: "Contrato",
+        body: "Segue o contrato.",
+        why: "A pessoa pediu para enviar o contrato ao cliente.",
+      },
+    },
+  );
+  if (request.type !== "approval") throw new Error("expected approval");
+  expect(await checkStatus(dm.id, "Já enviou o e-mail?")).toContain("aguardando aprovação");
+  await f.db
+    .update(schema.approvals)
+    .set({ status: "approved", executedAt: new Date() })
+    .where(eq(schema.approvals.id, request.approval.id));
+  expect(await checkStatus(dm.id, "Já enviou o e-mail?")).toContain("não tenho confirmação");
+  expect(await f.db.select().from(schema.approvals)).toHaveLength(1);
+  expect(await f.db.select().from(schema.mailSends)).toHaveLength(0);
+  expect((await runs()).find((item) => item.id === run.id)).toMatchObject({ status: "running", pendingMessageIds: [] });
+  await f.db.insert(schema.mailSends).values({
+    orgId: run.orgId,
+    agentId: run.agentId,
+    runId: run.id,
+    accountId: account.id,
+    kind: "send",
+    recipients: ["client@example.com"],
+    providerMessageId: "receipt",
+  });
+  expect(await checkStatus(dm.id, "Mandou o e-mail com os anexos?")).toContain("não confirma o conteúdo");
+  await endWork(deps(), { ...run, workId: work.id }, "done");
+  expect(await checkStatus(dm.id, "Já enviou o e-mail?")).toContain("confirmou um envio");
+  expect(await checkStatus(dm.id, "Did you send the email?")).toContain("confirmed a send");
+  expect(await f.db.select().from(schema.mailSends)).toHaveLength(1);
+});
+
+test("a quick status never reaches across a tab, a quoted message, a relay or two live tasks", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  await moved(await working("Organize os dados", undefined, dm.id));
+  await moved(await working("Gere um relatório", undefined, dm.id));
+  expect(await checkStatus(dm.id, "Já terminou?")).toContain("Qual delas");
+  await startSession(f.db, f.owner.id, f.org.id, dm.id);
+  const run = await working("Como está o andamento?", undefined, dm.id);
+  const trigger = (await messages()).find((message) => message.id === run.triggerMessageId);
+  if (!trigger) throw new Error("missing question");
+  expect(await workStatusReply(f.db, run, trigger)).toBeNull();
+  await moved(run);
+  const next = await working("Já terminou?", undefined, dm.id);
+  const question = (await messages()).find((message) => message.id === next.triggerMessageId);
+  if (!question) throw new Error("missing question");
+  expect(await workStatusReply(f.db, next, question)).toContain("Migrar");
+  expect(await workStatusReply(f.db, next, { ...question, origin: "mcp" })).toBeNull();
+  expect(await workStatusReply(f.db, next, { ...question, meta: { replyTo: { messageId: trigger.id } } })).toBeNull();
 });
 
 test("the conversation's run knows the work, passes a message on with steer_work, and stop_work asks the right person", async () => {

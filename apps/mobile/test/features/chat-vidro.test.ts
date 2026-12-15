@@ -129,7 +129,9 @@ describe("Nova sessão (the redesign's pencil)", () => {
     expect(heldRuns(null).size).toBe(0);
     // The screen leaves out the held runs' working lines, and filters with the shared rule.
     const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ChatScreen.tsx"), "utf8");
-    expect(screen).toContain("runsHere.filter((r) => !keptBefore.has(r.runId))");
+    expect(screen).toContain(
+      "runsHere.filter((run) => !backgroundIds.has(run.runId) && (isThread || !keptBefore.has(run.runId)))",
+    );
     expect(screen).toContain("inSessionView(mergeTimeline([...older, ...(top.data ?? [])], []), session.view)");
   });
 

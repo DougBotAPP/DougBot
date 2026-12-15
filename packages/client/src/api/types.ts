@@ -376,6 +376,9 @@ export interface AuthConfig {
   firstRun: boolean;
   /** No account yet, and the first one only through the owner link (`/owner#claim=…`; absent: false). */
   ownerClaim?: boolean;
+  ownerGoogle?: boolean;
+  tunnelDomain?: string;
+  localOnly?: boolean;
   /** "Esqueci a senha" can send its e-mail. */
   passwordReset?: boolean;
   /** The app's service in the server's compose file, for the commands run there; null or absent: not known. */
@@ -517,6 +520,7 @@ export interface Instance {
   signup: "open" | "invite";
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
+  publicTunnel?: { status: "starting" | "ready" | "unavailable" | "capacity" | "suspended" | "owner_required" };
   /**
    * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
    * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its
@@ -2133,6 +2137,9 @@ export interface MachineLink {
 }
 
 export interface Message {
+  /** Client-only projection of consecutive copy revisions in the chat. */
+  /** `ask`: the person's request that turned that version into the next (`rewriteRows`). */
+  rewrite?: { versions: { id: string; body: string; ask?: string }[]; animate: boolean };
   id: string;
   channelId: string;
   threadId: string | null;
@@ -4261,6 +4268,11 @@ export interface MessageVoice {
    * message from before typed text could go with a take: its `body` is the words.
    */
   text?: string;
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): facts its sender put right in the words before sending. `body`
+   * holds the corrected words; the audio still says `from`.
+   */
+  fixes?: { kind: string; from: string; to: string }[];
 }
 
 /** A recording I sent didn't become a message: nothing was said, or the conversation refused it. */
@@ -4366,6 +4378,7 @@ export const AGENT_ACTION_KINDS = [
   "memory.saved",
   "memory.updated",
   "memory.forgotten",
+  "strategy.changed",
   "routine.created",
   "routine.updated",
   "routine.deleted",
@@ -4451,6 +4464,7 @@ export interface AgentActionTarget {
  *   `assigneeId` of the one assignee
  * - `memory.saved`: `text` (and `previousText` when it replaced one); `memory.updated`: `text`, `previousText`;
  *   `memory.forgotten`: `text`
+ * - `strategy.changed`: `change` (a `StrategyChange`, read by `strategyChangeOf`)
  * - `routine.created`: `name`, `rule` (an `ApiRule`, said in the person's language), `schedule` (the server's
  *   English words, never shown), `active`; `routine.updated`: `name`,
  *   `fields` (name, prompt, target, schedule, active), `active`, `schedule`
@@ -4463,7 +4477,40 @@ export interface AgentActionTarget {
  *   person who clicked: Undo puts each setting back; or one row applied at once from what they asked, `fields` then
  *   `instructions`, `role` or `apps`, ADR 0092 §5)
  */
-export type AgentActionParams = Record<string, string | number | boolean | null | string[] | ApiRule>;
+export type AgentActionParams = Record<string, string | number | boolean | null | string[] | ApiRule | StrategyChange>;
+
+/** One version of a client's strategy (docs/adr/doug-0173-strategy-in-force.md). */
+export interface StrategyVersion {
+  id: string;
+  headline: string;
+  parts: { label: string; value: string }[];
+  /** Why it took the last one's place; empty when nobody said. */
+  why: string;
+  by: string | null;
+  since: string;
+  /** When another took its place; null: in force. */
+  until: string | null;
+  endedBecause: string;
+}
+
+/** A client's (or subject's) strategy: the one in force and the ones before it, the newest first. */
+export interface StrategyView {
+  key: string;
+  about: string;
+  current: StrategyVersion | null;
+  history: StrategyVersion[];
+}
+
+/** What a swap did, on its receipt: a part is null where it didn't exist. */
+export interface StrategyChange {
+  about: string;
+  headline: string;
+  why: string;
+  by: string | null;
+  /** The one before; null: the first. */
+  previous: { headline: string; since: string } | null;
+  parts: { label: string; before: string | null; after: string | null }[];
+}
 
 export interface AgentAction {
   id: string;
@@ -5734,7 +5781,15 @@ export type RoutineTargetInput = { type: "channel"; channelId: string } | { type
  */
 export type RoutineTarget =
   | RoutineTargetInput
-  | { type: "conversation"; channelId: string; threadId: string | null; reminder?: boolean; forUserId?: string }
+  | {
+      type: "conversation";
+      channelId: string;
+      threadId: string | null;
+      reminder?: boolean;
+      forUserId?: string;
+      /** A one-off that cancels itself once this person answers (or sends a file) before its time. */
+      cancelIf?: { userId: string; waitFor: "reply" | "file"; since: string };
+    }
   /** A widget's own routine (ADR 0135): it redoes the widget in place; changed from the widget, not here. */
   | { type: "widget"; widgetId: string; dashboardId: string };
 
@@ -6433,6 +6488,13 @@ export interface AgentComputer {
 
 /** No computer, or a machine someone connected with the runner. */
 export type ComputerTarget = { kind: "none" } | { kind: "machine"; machineId: string; name: string; online: boolean };
+
+/** `PUT …/agents/computer/target`: result of assigning many agents to one computer at once. */
+export interface BulkComputerTargetResult {
+  target: ComputerTarget;
+  updated: string[];
+  unchanged: string[];
+}
 
 export type MachineOs = "linux" | "darwin" | "windows" | "other";
 
@@ -7713,6 +7775,7 @@ export interface BrainMachine {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   options: BrainOption[];
 }
 
@@ -7798,7 +7861,7 @@ export interface AgentBrain {
   /** As stored; null = the brain's default. */
   model: string | null;
   effectiveModel: string | null;
-  computer: { machineId: string; name: string; online: boolean } | null;
+  computer: { machineId: string; name: string; online: boolean; paused?: boolean } | null;
   options: BrainOption[];
   /** Every computer the caller may give the agent, with what each offers ("Vai para o Mac mini"). */
   machines: BrainMachine[];
@@ -7964,6 +8027,7 @@ export interface AiComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   /** The viewer connected it. */
   mine: boolean;
   /** The viewer adds accounts there (they connected it, or nobody did), on a runner that knows accounts. */
@@ -8072,7 +8136,7 @@ export interface AiCockpitAgent {
   effectiveModel: string | null;
   apiModel: string;
   credentialId: string | null;
-  computer: { machineId: string; name: string; online: boolean } | null;
+  computer: { machineId: string; name: string; online: boolean; paused?: boolean } | null;
   options: BrainOption[];
   account: string | null;
   accountPinned: boolean;
@@ -8905,6 +8969,7 @@ export interface NotificationSource {
   topicId?: string;
   approvalId?: string;
   questionId?: string;
+  runId?: string;
   missionId?: string;
   routineId?: string;
   /** `skill_update`: the skill. */

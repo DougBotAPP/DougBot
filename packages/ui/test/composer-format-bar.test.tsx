@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { useState } from "react";
 import { Button, Composer, type ComposerFormatLabels, type ComposerProps, FORMAT_KINDS, MenuItem } from "../src";
 import { EDGE_ROOM, placeOverSelection, TIP_GAP } from "../src/floating";
+import { composerVoiceLabels } from "../testing/microphone";
 
 afterEach(cleanup);
 
@@ -95,24 +96,7 @@ describe("the composer's row", () => {
     put(window, "AudioContext", function AudioContext() {});
     put(navigator, "mediaDevices", { getUserMedia: async () => ({}) });
     try {
-      const labels = {
-        record: "Gravar áudio",
-        recording: "Gravando",
-        pause: "Pausar",
-        resume: "Continuar",
-        discard: "Apagar",
-        send: "Enviar áudio",
-        listen: "Ouvir",
-        stopListening: "Parar",
-        keys: "Enter envia · Esc apaga",
-        keysHold: "Solte para enviar",
-        keysPaused: "Enter envia",
-        left: (s: number) => `faltam ${s} s`,
-        askDiscard: "Apagar o áudio? O texto fica.",
-        askDelete: "Apagar",
-        askKeep: "Manter",
-      };
-      const voice = { scope: "c", onTake: () => {}, onNotice: () => {}, labels };
+      const voice = { scope: "c", onTake: () => {}, onNotice: () => {}, labels: composerVoiceLabels };
       render(<Box voice={voice} />);
       const row = () => document.querySelector(".ac-composer__row") as HTMLElement;
       const names = () =>

@@ -52,7 +52,9 @@ describe("which language", () => {
     expect(parseOptions(["--lang", "fr"], {})).toEqual({ error: "--lang is pt or en." });
     expect(parseOptions([], { DOUGBOT_LANG: "fr" })).toEqual({ error: "DOUGBOT_LANG is pt or en." });
     setLang("pt");
-    expect(parseOptions(["--network", "vpn"], {})).toEqual({ error: "--network é tailscale, domain ou local." });
+    expect(parseOptions(["--network", "vpn"], {})).toEqual({
+      error: "--network é dougbot, domain, tailscale ou local.",
+    });
     expect(parseOptions(["--frobnicate"], {})).toEqual({
       error: "A opção '--frobnicate' não existe. Rode com --help para ver as opções.",
     });
@@ -137,7 +139,7 @@ describe("the words", () => {
     expect(steps).toEqual([
       "Abra http://localhost:3000 e crie a sua conta: a primeira é a dona desta instalação.",
       "Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ssh -L 3000:localhost:3000 ana@<endereço-do-servidor>",
-      "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio.",
+      "Para entrar pelo celular, rode a instalação de novo e escolha um domínio do DougBot, um domínio seu ou Tailscale.",
     ]);
     const plan: PlanInput = {
       docker: null,

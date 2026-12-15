@@ -311,8 +311,6 @@
     "refused": "Abgelehnt",
     "refusedSubF": "{{name}} merkt es sich fürs nächste Mal.",
     "refusedSubM": "{{name}} merkt es sich fürs nächste Mal.",
-    "alwaysUndoF": "Zum Rückgängigmachen öffne ihr Profil, unter Immer freigegeben.",
-    "alwaysUndoM": "Zum Rückgängigmachen öffne sein Profil, unter Immer freigegeben.",
     "via": "Über",
     "why": "{{name}} hat vorher gesagt: „{{text}}“",
     "saidText": "„{{text}}“",

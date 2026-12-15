@@ -89,6 +89,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".pu-table-card": "content",
   ".ru-scroll": "content",
   ".spec-block__table": "content",
+  ".sb-cr__strip": "content",
   ".machine-command__code": "content",
   ".md__table-scroll": "content",
   ".table-card__scroll": "content",

@@ -38,23 +38,33 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
       setQueue(list);
     };
     setQueue(list);
-    for (const [i, file] of files.entries()) {
-      if (!fitsUpload(file)) {
-        toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
-        mark(i, "failed");
-        continue;
+    // Upload multiple files concurrently (up to 4 at once) instead of strictly sequentially.
+    const concurrency = Math.min(4, files.length);
+    let cursor = 0;
+    const worker = async () => {
+      for (;;) {
+        const i = cursor++;
+        if (i >= files.length) return;
+        const file = files[i];
+        if (!file) return;
+        if (!fitsUpload(file)) {
+          toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
+          mark(i, "failed");
+          continue;
+        }
+        setCurrent(file.name);
+        mark(i, "sending");
+        try {
+          const saved = await mutation.mutateAsync(target ? { file, artifactId: target.artifactId } : { file });
+          mark(i, "done");
+          onUploaded?.(saved, file);
+        } catch (error) {
+          mark(i, "failed");
+          failed(error);
+        }
       }
-      setCurrent(file.name);
-      mark(i, "sending");
-      try {
-        const saved = await mutation.mutateAsync(target ? { file, artifactId: target.artifactId } : { file });
-        mark(i, "done");
-        onUploaded?.(saved, file);
-      } catch (error) {
-        mark(i, "failed");
-        failed(error);
-      }
-    }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
     setCurrent(null);
     if (!list.some((item) => item.status === "failed")) setQueue([]);
   };

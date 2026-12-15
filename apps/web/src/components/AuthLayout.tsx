@@ -1,8 +1,7 @@
-import { isAppLocale } from "@dougbot/i18n/locale";
 import { Logo } from "@dougbot/ui/boot";
-import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { detectedLocale, locales, readLocaleState } from "@/i18n";
+import { suggestBrowserLanguage } from "@/i18n";
 import { useAfterBoot } from "@/lib/after-boot";
 import "./auth.css";
 
@@ -12,36 +11,14 @@ const LazyLanguageSelect = lazy(() =>
 );
 
 function AuthLanguageSelect() {
-  const { t, i18n } = useTranslation();
-  const [activated, setActivated] = useState(false);
-  const { stored } = readLocaleState();
-  const code = stored && stored !== "auto" ? stored : isAppLocale(i18n.language) ? i18n.language : detectedLocale();
-  const label = locales.find((l) => l.code === code)?.label ?? code;
-  if (activated) {
-    return (
-      <Suspense fallback={null}>
-        <LazyLanguageSelect signedIn={false} align="end" />
-      </Suspense>
-    );
-  }
+  const { i18n } = useTranslation();
+  useEffect(() => {
+    void suggestBrowserLanguage(i18n);
+  }, [i18n]);
   return (
-    <div className="ac-select ac-select--sm">
-      <button
-        type="button"
-        className="ac-select__trigger"
-        aria-label={t("shell.language")}
-        onPointerEnter={() => void import("@/components/LanguageSelect")}
-        onFocus={() => setActivated(true)}
-        onClick={() => setActivated(true)}
-      >
-        <span className="ac-select__value">
-          <span className="ac-select__text">{label}</span>
-        </span>
-        <svg className="ac-select__chev" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="m6 8 4 4 4-4" />
-        </svg>
-      </button>
-    </div>
+    <Suspense fallback={null}>
+      <LazyLanguageSelect signedIn={false} align="end" />
+    </Suspense>
   );
 }
 

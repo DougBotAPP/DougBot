@@ -44,14 +44,8 @@ export function WhereBrand() {
  */
 const SHORT = 760;
 
-/**
- * The first question whenever someone signs in, "Where is your DougBot?" (docs/adr/doug-0060-animations.md, addendum
- * 2026-12-07): the QR code a computer shows comes first, as the only way into one's own server from here, so a person
- * reaches a server before any e-mail or Google button. DougBot Cloud, for who was invited there and the companies the
- * DougBot team set up, is the quieter answer under it. Where the code is and the address wait behind "Where's the QR
- * code?"; who has neither a code nor an invitation goes to the download page, to run their own.
- */
 export function WhereChoice({
+  signedIn,
   current,
   onContinue,
   onScan,
@@ -62,6 +56,7 @@ export function WhereChoice({
 }: {
   /** One's own server this phone already points at: its answer goes on there first. */
   current: string | null;
+  signedIn: boolean;
   onContinue: () => void;
   onScan: () => void;
   onAddress: () => void;
@@ -92,21 +87,28 @@ export function WhereChoice({
             <Button variant="secondary" wide label={t("mobile.auth.where.ownOther")} onPress={onOther} />
           </>
         ) : (
-          <Button
-            variant="primary"
-            wide
-            glow
-            leading={(color) => <Icon name="camera" size={18} color={color} />}
-            label={t("mobile.auth.qr.scan")}
-            onPress={onScan}
-          />
+          <Button variant="primary" wide glow label={t("mobile.auth.where.own")} onPress={onAddress} />
         )}
+        <Button
+          variant="secondary"
+          wide
+          label={t(signedIn ? "mobile.auth.where.cloud" : "mobile.auth.where.cloudSignIn")}
+          onPress={onCloud}
+        />
+        {!signedIn ? (
+          <Text variant="footnote" tone="muted" style={styles.center}>
+            {t("mobile.auth.where.cloudFor")}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.actions}>
-        <Button variant="secondary" wide label={t("mobile.auth.where.cloudSignIn")} onPress={onCloud} />
-        <Text variant="footnote" tone="muted" style={styles.center}>
-          {t("mobile.auth.where.cloudFor")}
-        </Text>
+        <Button
+          variant="secondary"
+          wide
+          leading={(color) => <Icon name="camera" size={18} color={color} />}
+          label={t("mobile.auth.qr.scan")}
+          onPress={onScan}
+        />
       </View>
       <View style={styles.find}>
         <Pressable
@@ -128,7 +130,6 @@ export function WhereChoice({
             <Text variant="subhead" tone="muted" style={styles.center}>
               {t("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })}
             </Text>
-            <AuthLink label={t("mobile.auth.scan.typeAddress")} onPress={onAddress} />
           </View>
         ) : null}
       </View>

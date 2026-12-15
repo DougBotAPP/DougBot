@@ -30,6 +30,7 @@ import type {
   AiSystemCard,
   AiSystemSummary,
 } from "../lib/ai-governance-types";
+import type { ApprovedDelivery } from "../lib/delivery-kit";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { lodiPrefsOf } from "../lib/right-hand-prefs";
@@ -40,6 +41,8 @@ import type { FileComment } from "../live/types";
 import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
+import { createScrollTestsApi } from "../scroll-tests/api";
+import { createSendChecksApi } from "../send-checks/api";
 import type {
   VaultConnection,
   VaultImportResult,
@@ -60,6 +63,7 @@ import type {
 import type { WalletHistory, WalletView } from "../wallet/types";
 import type {
   WhatsAppAccount,
+  WhatsAppAccountFile,
   WhatsAppAccountShares,
   WhatsAppBrain,
   WhatsAppChat,
@@ -80,7 +84,7 @@ import type {
   WhatsAppSimulationResult,
   WhatsAppVoices,
 } from "../whatsapp/types";
-import type { HttpApi, OpenedWorkspace } from "./client";
+import type { DeliveryApproval, HttpApi, OpenedWorkspace } from "./client";
 import { createRequester, enc } from "./http";
 import type {
   AccountDeletionPlan,
@@ -150,6 +154,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BulkComputerTargetResult,
   BusyMessageMode,
   CalendarEvent,
   CalendarRange,
@@ -362,6 +367,7 @@ import type {
   StorageConfig,
   StorageMigration,
   StorageTestResult,
+  StrategyView,
   SuggestedAi,
   TaskManagerView,
   TaskOutput,
@@ -492,6 +498,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<CompanyRequestInvite>(`/api/app/companies/${id}/invite`, { method: "POST", json: {} }),
     } satisfies Partial<HttpApi["system"]>,
     account: {
+      reserveTunnelAlias: (label) => request<{ url: string }>("/api/app/account/tunnel-alias", { json: { label } }),
       phoneSignIn: () => request<PhoneSignIn>("/api/app/phone-sign-in", { json: {} }),
       addPassword: (password) => request<void>("/api/app/me/password", { json: { password } }),
       deletionPlan: () => request<AccountDeletionPlan>("/api/app/account/deletion"),
@@ -986,6 +993,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       correct: async (orgId, messageId, body) => {
         await request<unknown>(`${org(orgId)}/messages/${enc(messageId)}/correction`, { json: { body } });
       },
+      keepCorrection: (orgId, messageId, input) =>
+        request(`${org(orgId)}/messages/${enc(messageId)}/standing-correction`, { json: input }),
       answerNow: (orgId, messageId) =>
         request<{ runs: { agentId: string; runId: string }[] }>(`${org(orgId)}/messages/${enc(messageId)}/answer-now`, {
           json: {},
@@ -1548,6 +1557,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (input.voice) form.append("voice", "true");
         if (input.asDocument) form.append("as", "document");
         if (input.replyToId) form.append("replyToId", input.replyToId);
+        if (input.mentions?.length) form.append("mentions", JSON.stringify(input.mentions));
         form.append("file", input.file, input.fileName);
         return files.upload<WhatsAppFileSent>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/files`,
@@ -1693,6 +1703,23 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       sendDriveFile: (orgId, accountId, chatId, input) =>
         request<{ chatId: string; kind: "image" | "video" | "audio" | "document"; messageId: string | null }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/drive-file`,
+          { json: input },
+        ),
+      accountFiles: (orgId, accountId, options) =>
+        request<{ items: WhatsAppAccountFile[] }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/files`, {
+          query:
+            options?.q || options?.limit
+              ? { ...(options.q ? { q: options.q } : {}), ...(options.limit ? { limit: String(options.limit) } : {}) }
+              : undefined,
+        }),
+      sendMessageFile: (orgId, accountId, chatId, input) =>
+        request<WhatsAppFileSent>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/message-file`,
+          { json: input },
+        ),
+      handoff: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; toUserId: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/handoff`,
           { json: input },
         ),
       sendVoiceText: (orgId, accountId, chatId, input) =>
@@ -1876,6 +1903,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (input.language) form.set("language", input.language);
         if (input.text?.trim()) form.set("text", input.text);
         if (input.attachments?.length) form.set("attachments", JSON.stringify(input.attachments));
+        if (input.review) form.set("review", JSON.stringify(input.review));
         return files.upload<{ clipId: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice`, form);
       },
       dictate: (orgId, channelId, input) => {
@@ -1988,6 +2016,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     memory: {
       listAll: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/memories`)).memories,
       listTeam: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/team-memories`)).memories,
+      strategies: async (orgId) =>
+        (await request<{ strategies: StrategyView[] }>(`${org(orgId)}/strategies`)).strategies,
       makeTeam: (orgId, id) => request<Memory>(`${org(orgId)}/memories/${enc(id)}/team`, { json: {} }),
       addTeam: async (orgId, content) => {
         await request<unknown>(`${org(orgId)}/context-items`, {
@@ -2035,6 +2065,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<ComputerTarget>(`${org(orgId)}/agents/${enc(agentId)}/computer/target`, {
           method: "PUT",
           json: { machineId },
+        }),
+      setTargets: (orgId, machineId, agentIds) =>
+        request<BulkComputerTargetResult>(`${org(orgId)}/agents/computer/target`, {
+          method: "PUT",
+          json: agentIds ? { machineId, agentIds } : { machineId },
         }),
     },
     devices: {
@@ -2352,9 +2387,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       conversation: (orgId, id) =>
         request<FileConversationRef>(`${org(orgId)}/artifacts/${enc(id)}/conversation`, { method: "POST" }),
       keep: (orgId, id) => request<Artifact>(`${org(orgId)}/artifacts/${enc(id)}/keep`, { method: "POST" }),
-      reply: (orgId, id, text, clientId) =>
+      reply: (orgId, id, text, clientId, opening) =>
         request<{ id: string }>(`${org(orgId)}/artifacts/${enc(id)}/reply`, {
-          json: { text, clientId },
+          json: { text, clientId, opening },
         }),
       blockState: (orgId, id, version) =>
         request<BlockState>(`${org(orgId)}/blocks/${enc(id)}/state`, { query: { version } }),
@@ -2373,6 +2408,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<BlockState>(`${org(orgId)}/blocks/${enc(id)}/state`, { method: "PUT", json: { version, values } }),
       drawBlock: (orgId, id, version, name, options) =>
         request<BlockState>(`${org(orgId)}/blocks/${enc(id)}/draw`, { json: { version, name, options } }),
+      exportPanorama: (orgId, id, version, name) =>
+        request<{ files: { id: string; name: string }[]; block: BlockState }>(
+          `${org(orgId)}/blocks/${enc(id)}/panorama`,
+          { json: { version, name } },
+        ),
       pressBlock: (orgId, id, input) =>
         request<{ messageId: string | null; changed: boolean }>(`${org(orgId)}/blocks/${enc(id)}/press`, {
           json: input,
@@ -2395,6 +2435,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         const params = new URLSearchParams();
         if (options.version) params.set("version", String(options.version));
         if (options.format) params.set("format", options.format);
+        if (options.name) params.set("name", options.name);
         const qs = params.toString();
         return `${base}${org(orgId)}/artifacts/${enc(id)}/file${qs ? `?${qs}` : ""}`;
       },
@@ -2412,6 +2453,39 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (options.reviewId) form.append("reviewId", options.reviewId);
         return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, "POST", options);
       },
+      uploadBatch: (orgId, list, options = {}) => {
+        const form = new FormData();
+        for (const file of list) form.append("file", file, file.name);
+        if (options.channelId) form.append("channelId", options.channelId);
+        if (options.threadId) form.append("threadId", options.threadId);
+        if (options.reviewId) form.append("reviewId", options.reviewId);
+        return files.upload<{ artifacts: ArtifactDetail[] }>(
+          `${org(orgId)}/artifacts/files/batch`,
+          form,
+          "POST",
+          options,
+        );
+      },
+      sameFile: async (orgId, channelId, input) => {
+        const res = await request<{ file: { id: string; version: number; title: string } | null }>(
+          `${org(orgId)}/channels/${enc(channelId)}/files/same`,
+          { json: input },
+        );
+        return res.file ?? null;
+      },
+      approvals: async (orgId, id) =>
+        (await request<{ approvals: DeliveryApproval[] }>(`${org(orgId)}/artifacts/${enc(id)}/approvals`)).approvals,
+      approve: async (orgId, id, version, approved) =>
+        (
+          await request<{ approvals: DeliveryApproval[] }>(
+            `${org(orgId)}/artifacts/${enc(id)}/approvals/${enc(String(version))}`,
+            { method: approved ? "PUT" : "DELETE", json: {} },
+          )
+        ).approvals,
+      approvedDeliveries: (orgId, channelId) =>
+        request<{ conversation: string | null; items: ApprovedDelivery[] }>(
+          `${org(orgId)}/channels/${enc(channelId)}/approved-deliveries`,
+        ),
       uploadVersion: (orgId, id, file, options = {}) => {
         const form = new FormData();
         form.append("file", file, file.name);
@@ -2517,6 +2591,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     localApps: createLocalAppsApi(request),
     crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
+    sendChecks: createSendChecksApi(request),
+    scrollTests: createScrollTestsApi(request),
     cliMcps: createCliMcpsApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),

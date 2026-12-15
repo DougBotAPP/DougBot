@@ -71,7 +71,14 @@ import {
 import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt } from "./messages";
 import { resolveRoutinePaused } from "./notification-producers";
-import { deliverOnceExact, type OnceDelivery, type OnceRecipient } from "./once-tasks";
+import {
+  deliverOnceExact,
+  type OnceCancelIf,
+  type OnceDelivery,
+  type OnceRecipient,
+  onceCancelIfOf,
+  onceConditionMet,
+} from "./once-tasks";
 import { can, getMembership, requirePermission } from "./organizations";
 import { PermanentJobError } from "./outbox";
 import { maySql } from "./permissions";
@@ -123,6 +130,7 @@ import {
 import { providerFailure } from "./runs";
 import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type ScheduleOrOnceParse } from "./schedule";
 import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
+import { calendarReader } from "./sector-cards/google-calendar";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
 import { alwaysAsks } from "./tools/gateway";
 import { checkUsageCap } from "./usage-caps";
@@ -178,6 +186,8 @@ export type RoutineTarget =
       recipient?: OnceRecipient;
       /** A one-off task's delivery: `send_exact` posts `prompt` word for word with no run; `run_agent` asks the agent. */
       delivery?: OnceDelivery;
+      /** A one-off that cancels itself once its person answers or sends a file (`onceConditionMet`). */
+      cancelIf?: OnceCancelIf;
     }
   /**
    * Redoes a widget in place (ADR 0135 §4): its runs speak only through `update_widget`. Its schedule, instructions
@@ -1961,6 +1971,10 @@ export async function updateRoutine(
     if (!prompt) throw new ValidationError("Say what the agent should do", "routine.prompt_required");
     set.prompt = prompt;
   }
+  // An ordinary target edit cannot silently remove the condition or redirect a confirmed reminder.
+  if (onceCancelIfOf(targetOf(current)) && patch.target !== undefined) {
+    throw new ValidationError("Cancel this reminder and confirm a new one to change its destination");
+  }
   const target = patch.target ?? targetOf(current);
   if (patch.target !== undefined || set.agentId) {
     await checkTarget(db, orgId, agentId, target, current.createdByUserId);
@@ -2828,6 +2842,23 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     return;
   }
 
+  // A one-off that cancels itself: what it waits on is read again now, from the conversation, never from the time it
+  // was set up; already answered, the slot passes and the task ends (`once_condition_met`).
+  const cancelIf = once && target.type === "conversation" ? onceCancelIfOf(target) : null;
+  if (
+    cancelIf &&
+    target.type === "conversation" &&
+    (await onceConditionMet(db, {
+      orgId: routine.orgId,
+      agentId: agent.id,
+      channelId: target.channelId,
+      recipient: target.recipient ?? null,
+      cancelIf,
+    }))
+  ) {
+    return skip("once_condition_met");
+  }
+
   // A one-off task that sends its words as they are (docs/adr/doug-0153-one-off-scheduled-tasks.md): no run, the
   // recipient checked again now.
   if (once && target.type === "conversation" && target.delivery === "send_exact") {
@@ -2897,6 +2928,27 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       {
         db,
         judge: deps.context ? judgeOf(deps.context) : null,
+        googleCalendar: async (_db, orgId, _personId, from, to) => {
+          const reader =
+            deps.sectorCards?.calendar !== undefined
+              ? deps.sectorCards.calendar
+              : await calendarReader(deps.connectors ?? deps.sectorCards?.connectors, orgId, agent.id);
+          const events = reader ? await reader(new Date(from), new Date(to)) : [];
+          return {
+            connected: !!reader,
+            events: events.flatMap((e) =>
+              e.start
+                ? [
+                    {
+                      title: e.title,
+                      startAt: e.start.toISOString(),
+                      endAt: e.end?.toISOString(),
+                    },
+                  ]
+                : [],
+            ),
+          };
+        },
         mail: deps.keyWrappers
           ? {
               keyWrappers: deps.keyWrappers,
@@ -2912,7 +2964,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     // The right hand's cards (docs/adr/doug-0020-doug-sector-cards.md): the day's brief at the opening, else what
     // arrived and needs the person. In code, before the gate's verdict: a quiet slot still brings a lead that came in.
     const shown =
-      deps.sectorCards && isRightHand(agent)
+      deps.sectorCards && isRightHand(agent) && !("skip" in ronda && ronda.disabled)
         ? await deliverSectorCards(deps.sectorCards, {
             orgId: routine.orgId,
             agentId: agent.id,
@@ -2920,6 +2972,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
             channelId: deliverTo.channelId,
             opening: !("skip" in ronda) && ronda.opening,
             since: ronda.since,
+            sources: ronda.sources,
           })
         : [];
     if ("skip" in ronda) return skip(ronda.skip);
@@ -2948,7 +3001,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     deliverTo,
     ...(target.type === "artifact" ? { toDrive: true } : {}),
     access: routineAccessOf(routine.access),
-    report: routineReportOf(routine.report),
+    report: opening ? "always" : routineReportOf(routine.report),
     trigger: run.trigger,
     dueAt: run.at.toISOString(),
     ...(widget ? { widget } : {}),
@@ -3225,6 +3278,8 @@ export async function createOnceTask(
     text: string;
     recipient?: OnceRecipient | null;
     delivery: OnceDelivery;
+    /** Cancels itself when this person answers (or sends a file) before its time. */
+    cancelIf?: Omit<OnceCancelIf, "since"> | null;
   },
   now = new Date(),
 ): Promise<RoutineView> {
@@ -3255,11 +3310,15 @@ export async function createOnceTask(
   if (recipient?.kind === "whatsapp" && input.delivery === "send_exact") {
     throw new ValidationError("A WhatsApp message goes out through its approval", "once.whatsapp_needs_approval");
   }
+  if (input.cancelIf && !(await getMembership(db, input.cancelIf.userId, orgId))) {
+    throw new ValidationError("That person isn't in this workspace", "once.recipient_not_member");
+  }
   const target: RoutineTarget = {
     ...conversation,
     reminder: false,
     delivery: input.delivery,
     ...(recipient ? { recipient } : {}),
+    ...(input.cancelIf ? { cancelIf: { ...input.cancelIf, since: now.toISOString() } } : {}),
   };
   const name = input.title.trim().slice(0, 120) || routineNameOf(text) || "Task";
   const [row] = await db
@@ -3294,6 +3353,7 @@ export async function createOnceTask(
       via: "agent",
       delivery: input.delivery,
       ...(recipient ? { recipient: recipient.kind } : {}),
+      ...(input.cancelIf ? { cancelIf: input.cancelIf.waitFor } : {}),
     },
   });
   await publishListChanged(deps.pubsub, orgId, "routines");

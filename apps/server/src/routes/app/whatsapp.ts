@@ -14,6 +14,8 @@ import {
   getWhatsAppBrain,
   getWhatsAppChatDetails,
   getWhatsAppGroupConfig,
+  handoffWhatsAppChat,
+  listWhatsAppAccountFiles,
   listWhatsAppAccountShares,
   listWhatsAppAccounts,
   listWhatsAppChatMedia,
@@ -33,6 +35,7 @@ import {
   retryWhatsAppMessage,
   sendWhatsAppDriveFile,
   sendWhatsAppFile,
+  sendWhatsAppMessageFile,
   sendWhatsAppPix,
   sendWhatsAppSticker,
   sendWhatsAppSuggestion,
@@ -64,6 +67,7 @@ import {
   WHATSAPP_INSTRUCTIONS_MAX,
   WHATSAPP_LABEL_MAX,
   WHATSAPP_MEDIA_TABS,
+  WHATSAPP_MENTIONS_MAX,
   WHATSAPP_PAGE_MAX,
   WHATSAPP_QUICK_REPLY_MAX,
   WHATSAPP_SEND_FILE_MAX_BYTES,
@@ -152,7 +156,25 @@ const SendFileFields = z.object({
   voice: z.enum(["true", "false"]).optional(),
   as: z.enum(["auto", "document"]).optional(),
   replyToId: z.uuid().optional(),
+  mentions: z.string().max(8000).optional(),
 });
+
+function parseMentionsField(raw: string | undefined): string[] | undefined {
+  if (!raw?.trim()) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed.filter((v): v is string => typeof v === "string");
+    } catch {
+      return undefined;
+    }
+  }
+  return trimmed
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 const STYLE = WHATSAPP_AGENT_STYLE_BOUNDS;
 const AgentStyle = z
@@ -408,6 +430,16 @@ const Message = z
     reactions: z
       .array(z.object({ emoji: z.string(), count: z.number().int(), mine: z.boolean() }))
       .openapi({ description: "Each emoji once, the most given first; `mine`: the number gave it." }),
+    mentions: z
+      .array(
+        z.object({
+          jid: z.string(),
+          phone: z.string().nullable(),
+          name: z.string(),
+          isMe: z.boolean(),
+        }),
+      )
+      .openapi({ description: "People mentioned with @ in this message, resolved with their known names." }),
     size: z
       .object({ width: z.number(), height: z.number() })
       .nullable()
@@ -640,6 +672,7 @@ export function whatsappRoutes(deps: AppDeps) {
             phone: z.string().max(32).optional(),
             text: z.string().min(1).max(WHATSAPP_TEXT_MAX),
             replyToId: z.uuid().nullable().optional(),
+            mentions: z.array(z.string().max(120)).max(WHATSAPP_MENTIONS_MAX).optional(),
             keepFailed: z.boolean().optional().openapi({
               description:
                 "With `chatId`: a text that doesn't leave is kept in the conversation as `failed` (`…/retry` sends it again) instead of a 502.",
@@ -751,6 +784,7 @@ export function whatsappRoutes(deps: AppDeps) {
                   voice: { type: "string" as const, enum: ["true", "false"] },
                   as: { type: "string" as const, enum: ["auto", "document"] },
                   replyToId: { type: "string" as const, format: "uuid" },
+                  mentions: { type: "string" as const, description: "JSON array or comma-separated WhatsApp JIDs." },
                 },
               },
             },
@@ -807,6 +841,7 @@ export function whatsappRoutes(deps: AppDeps) {
             voice: form.voice === "true",
             document: form.as === "document",
             replyToId: form.replyToId ?? null,
+            mentions: parseMentionsField(form.mentions),
           }),
         );
         return sent.refused ?? c.json(sent.value, 201);
@@ -1277,6 +1312,7 @@ export function whatsappRoutes(deps: AppDeps) {
                 jid: z.string(),
                 lid: z.string().nullable(),
                 phone: z.string().nullable(),
+                name: z.string(),
                 isAdmin: z.boolean(),
                 isSuperAdmin: z.boolean(),
                 member: z.object({ userId: z.string(), name: z.string() }).nullable(),
@@ -1655,6 +1691,7 @@ export function whatsappRoutes(deps: AppDeps) {
             kind: z.enum(["reply", "followup"]),
             direction: z.string().max(1000).optional(),
             save: z.boolean().optional(),
+            agentId: z.uuid().optional(),
           }),
         ),
       },
@@ -1858,7 +1895,14 @@ export function whatsappRoutes(deps: AppDeps) {
       description: "As WhatsApp shows its type; a written document or a table goes as its PDF.",
       request: {
         params: ChatParams,
-        body: body(z.object({ artifactId: z.uuid(), caption: z.string().max(1000).optional() })),
+        body: body(
+          z.object({
+            artifactId: z.uuid(),
+            caption: z.string().max(1000).optional(),
+            replyToId: z.uuid().nullable().optional(),
+            mentions: z.array(z.string().max(120)).max(WHATSAPP_MENTIONS_MAX).optional(),
+          }),
+        ),
       },
       responses: {
         201: json(
@@ -1884,6 +1928,125 @@ export function whatsappRoutes(deps: AppDeps) {
         sendWhatsAppDriveFile(wa, user.id, orgId, accountId, { ...c.req.valid("json"), chatId }),
       );
       return sent.refused ?? c.json(sent.value, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/files",
+      tags,
+      security,
+      summary: "Recent file attachments across this number's conversations (the number's people)",
+      request: {
+        params: AccountParams,
+        query: z.object({
+          q: z.string().max(200).optional(),
+          limit: z.coerce.number().int().min(1).max(WHATSAPP_PAGE_MAX).optional(),
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({
+            items: z.array(
+              z.object({
+                messageId: z.string(),
+                chatId: z.string(),
+                chatName: z.string(),
+                kind: z.enum(["image", "video", "audio", "document"]),
+                fileName: z.string().nullable(),
+                mimeType: z.string(),
+                caption: z.string(),
+                at: z.string(),
+              }),
+            ),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const { q, limit } = c.req.valid("query");
+      return c.json(await listWhatsAppAccountFiles(wa, c.get("user").id, orgId, accountId, { q, limit }), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/message-file",
+      tags,
+      security,
+      summary: "Re-send an attachment from another WhatsApp message on this number (the number's people)",
+      request: {
+        params: ChatParams,
+        body: body(
+          z.object({
+            sourceMessageId: z.uuid(),
+            caption: z.string().max(WHATSAPP_TEXT_MAX).optional(),
+            replyToId: z.uuid().nullable().optional(),
+            mentions: z.array(z.string().max(120)).max(WHATSAPP_MENTIONS_MAX).optional(),
+          }),
+        ),
+      },
+      responses: {
+        201: json(
+          z.object({
+            chatId: z.string(),
+            kind: z.enum(["image", "video", "audio", "document"]),
+            why: z.enum(["too_large", "format"]).nullable(),
+            messageId: z.string().nullable(),
+          }),
+          "Sent",
+        ),
+        ...tooMany,
+        ...gatewayDown,
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      const user = c.get("user");
+      if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
+        return apiError(c, 429, "rate_limited", "Slow down");
+      }
+      const sent = await reaching(c, () =>
+        sendWhatsAppMessageFile(wa, user.id, orgId, accountId, { ...c.req.valid("json"), chatId }),
+      );
+      return sent.refused ?? c.json(sent.value, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/handoff",
+      tags,
+      security,
+      summary: "Hand a WhatsApp conversation to a workspace colleague (the number's people)",
+      description:
+        "Sends nothing to WhatsApp: notifies the colleague directly with a link to the conversation and records any note.",
+      request: {
+        params: ChatParams,
+        body: body(
+          z.object({
+            toUserId: z.string().min(1).max(120),
+            note: z.string().max(500).optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(z.object({ chatId: z.string(), toUserId: z.string() })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      return c.json(
+        await handoffWhatsAppChat(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("json")),
+        200,
+      );
     },
   );
 

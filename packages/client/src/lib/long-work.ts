@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { AgentStatusLine, WorkView } from "../api/types";
+import type { AgentStatusLine, Message, WorkView } from "../api/types";
 import { reasonAsRest, runErrorText } from "./errors";
 import { formatTime, lowerFirst } from "./format";
 import { plainLines } from "./markdown";
@@ -522,8 +522,38 @@ function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
   };
 }
 
-/**
- * Calm chat's dots: a long work here at work this very moment, the same as a live run (`CalmTyping`). One in line, or
- * waiting on an approval, an answer, a computer or a renewed plan, is not at work: the dots never hop for it.
- */
 export const workKeepsBusy = (w: WorkView) => w.status === "live" && w.state === "working";
+
+export function conversationWorks(messages: readonly Message[], threadId: string | null) {
+  const works = new Map<string, WorkView>();
+  for (const message of messages) {
+    const work = message.longWork;
+    if (
+      message.author.type === "agent" &&
+      !message.local &&
+      work &&
+      work.homeThreadId === threadId &&
+      !workIsOver(work)
+    ) {
+      works.set(work.id, work);
+    }
+  }
+  const active = [...works.values()];
+  return { active, runIds: new Set(active.flatMap((work) => (work.runId ? [work.runId] : []))) };
+}
+
+export function compactWork(t: TFunction, work: WorkView, ctx: WorkLineContext) {
+  const view = workChatLine(t, work, { ...ctx, calm: false });
+  const active = workKeepsBusy(work);
+  const elapsed = (ctx.now ?? new Date()).getTime() - Date.parse(work.startedAt);
+  const subject =
+    work.title.trim() ||
+    work.plan.find((step) => step.state === "doing")?.text.trim() ||
+    (work.issue ? loose(t)("work.task", { number: work.issue.number }) : null);
+  return {
+    ...view,
+    title: subject || (active ? loose(t)("work.status.oneUntitled") : ctx.agentName),
+    status: active ? (subject ? loose(t)("work.card.background") : null) : view.strip,
+    duration: active && elapsed >= 60_000 ? workDuration(t, elapsed) : null,
+  };
+}

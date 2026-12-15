@@ -216,6 +216,30 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (problem) throw new ConfigError([`APPS_DOMAIN: ${problem}`]);
   }
   const site = new URL(config.PUBLIC_URL);
+  if (config.TUNNEL_RELAY_SERVE === "on") {
+    const domain = config.TUNNEL_DOMAIN;
+    if (
+      !domain ||
+      !config.CLOUDFLARE_ACCOUNT_ID ||
+      !config.CLOUDFLARE_TUNNEL_ZONE_ID ||
+      !config.CLOUDFLARE_TUNNEL_API_TOKEN
+    ) {
+      throw new ConfigError([
+        "TUNNEL_RELAY_SERVE=on needs TUNNEL_DOMAIN, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_TUNNEL_ZONE_ID and CLOUDFLARE_TUNNEL_API_TOKEN",
+      ]);
+    }
+    if (
+      config.PUBLIC_TUNNEL === "on" ||
+      site.protocol !== "https:" ||
+      [site.hostname, ...OFFICIAL_HOSTS, "dougbot.app", "agentes.chat"].some(
+        (host) => host === domain || host.endsWith(`.${domain}`),
+      )
+    ) {
+      throw new ConfigError([
+        "The tunnel relay needs its own HTTPS site and a dedicated TUNNEL_DOMAIN separate from the product",
+      ]);
+    }
+  }
   if (OFFICIAL_HOSTS.has(site.hostname)) {
     config.TERMS_URL ??= `${site.origin}/terms`;
     config.PRIVACY_URL ??= `${site.origin}/privacy`;

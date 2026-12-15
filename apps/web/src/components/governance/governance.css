@@ -32,6 +32,11 @@
   align-items: center;
   gap: var(--space-2) var(--space-4);
 }
+@media (max-width: 640px) {
+  .gov-acts > .ac-btn--primary:only-child {
+    width: 100%;
+  }
+}
 
 /* The kill switch's two rows, with what each one's pause says under its title. */
 .gov-pause {
