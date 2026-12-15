@@ -13,9 +13,7 @@
 .send-checks + .composer-page {
   margin-top: var(--space-1);
 }
-.send-check {
-  display: flex;
-  align-items: flex-start;
+.send-check.ac-iconline {
   gap: var(--icon-gap-sm);
   padding: 4px 8px 4px 10px;
   border-radius: var(--radius-item);
@@ -25,9 +23,6 @@
   color: var(--muted);
 }
 .send-check > .ac-icon {
-  flex: none;
-  /* On the first line's capitals, as `.ac-iconline` does. */
-  margin-top: calc(0.5lh - 8px);
   color: var(--ink2);
 }
 .send-check__line {

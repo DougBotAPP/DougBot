@@ -82,7 +82,7 @@ export function CommentProofPart({
           <li key={item.id} className="sb-cr__proof" data-on={item.selected || undefined}>
             <figure className="sb-cr__quote">
               <span className="sb-cr__label">{t("creativeReview.comments.said")}</span>
-              <blockquote>
+              <blockquote className="ac-iconline">
                 <Icon name="quote" size={16} className="sb-cr__quote-mark" />
                 <p>{item.quote}</p>
               </blockquote>

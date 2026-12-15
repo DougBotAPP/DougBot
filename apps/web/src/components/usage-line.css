@@ -186,9 +186,14 @@ html:not([data-pointer]) .usage-line:focus-visible {
   flex: none;
   width: var(--space-2);
   height: var(--space-2);
-  margin-top: calc(0.5lh - var(--cap-mid) - var(--space-1));
+  margin-top: calc(0.7em - var(--cap-mid) - var(--space-1));
   background: var(--usage-tone);
   border-radius: var(--radius-full);
+}
+@supports (top: 1lh) {
+  .usage-card__row[data-kind] dt::before {
+    margin-top: calc(0.5lh - var(--cap-mid) - var(--space-1));
+  }
 }
 .usage-card__row dd {
   margin: 0;

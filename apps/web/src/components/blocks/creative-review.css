@@ -62,20 +62,15 @@
   width: 100%;
 }
 .sb-cr__quote blockquote {
-  position: relative;
   margin: 0;
-  padding-left: var(--space-6);
+  font-size: 15px;
+  line-height: 22px;
 }
 .sb-cr__quote-mark {
-  position: absolute;
-  left: 0;
-  top: 2px;
   color: var(--block-accent-ink, var(--faint));
 }
 .sb-cr__quote blockquote p {
   margin: 0;
-  font-size: 15px;
-  line-height: 22px;
   font-style: italic;
   color: var(--ink);
   overflow-wrap: anywhere;

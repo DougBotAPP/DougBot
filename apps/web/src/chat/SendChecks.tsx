@@ -66,7 +66,7 @@ export function useSendChecks({
   return (
     <div className="send-checks">
       {found && conflict && (
-        <section className="send-check" aria-label={t("promiseCheck.region")} aria-live="polite">
+        <section className="send-check ac-iconline" aria-label={t("promiseCheck.region")} aria-live="polite">
           <Icon name="calendar" size={16} />
           <span className="ac-actline send-check__line">
             <span className="send-check__words">
@@ -99,7 +99,7 @@ export function useSendChecks({
         </section>
       )}
       {showLinks && (
-        <section className="send-check" aria-label={t("promiseCheck.links.region")} aria-live="polite">
+        <section className="send-check ac-iconline" aria-label={t("promiseCheck.links.region")} aria-live="polite">
           <Icon name={trouble.length > 0 ? "alert" : asked ? "check" : "link"} size={16} />
           <span className="ac-actline send-check__line">
             <span className="send-check__words">
