@@ -54,6 +54,24 @@ final class TestForm: NSObject {
         entered(label, at: window.convertPoint(toScreen: event.locationInWindow), primaryTop: primary.frame.maxY)
     }
 
+    // A CoreGraphics warp need not deliver mouseEntered. Observe the actual system
+    // cursor independently and record only transitions into a control's screen rect.
+    private var last = NSEvent.mouseLocation
+    @objc func sampleCursor(_ timer: Timer) {
+        guard let window = content.window else { return }
+        let point = NSEvent.mouseLocation
+        guard point != last, let primary = NSScreen.screens.first else { return }
+        last = point
+        let local = window.convertPoint(fromScreen: point)
+        for (control, label) in [(self.draft as NSView, "Draft"), (self.apply as NSView, "Apply"),
+                                  (self.cancel as NSView, "Cancel")] {
+            if control.bounds.contains(control.convert(local, from: nil)) {
+                self.entered(label, at: point, primaryTop: primary.frame.maxY)
+                break
+            }
+        }
+    }
+
     @objc func refuse() {
         receipt.stringValue = "Cancelled"
         report()
@@ -149,6 +167,7 @@ DispatchQueue.main.async {
     } else {
         app.activate(ignoringOtherApps: true)
     }
-    print("Native QA active=\(app.isActive) frontmost=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")")
+    _ = Timer.scheduledTimer(timeInterval: 0.008, target: form, selector: #selector(TestForm.sampleCursor(_:)),
+                         userInfo: nil, repeats: true)
 }
 app.run()
