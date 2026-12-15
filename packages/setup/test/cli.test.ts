@@ -250,7 +250,7 @@ test("with LANG=pt_BR.UTF-8 every question, its options and the end are in Portu
   const { out, code, written } = await everyQuestion(
     "pt_BR.UTF-8",
     [
-      ["Como as pessoas vão acessar o seu DougBot?", `2${ENTER}`],
+      ["Como você quer acessar o DougBot?", `2${ENTER}`],
       ["Qual é o domínio público?", `chat.exemplo.com${ENTER}`],
       ["E-mail para convites e troca de senha (opcional)", `2${ENTER}`],
       ["Endereço SMTP", SMTP],
@@ -264,7 +264,7 @@ test("with LANG=pt_BR.UTF-8 every question, its options and the end are in Portu
   expect(code).toBe(0);
   expect(written).toContain(".env");
   for (const words of [
-    "Tailscale: acesso privado e seguro",
+    "Tailscale: rede privada para você e sua equipe",
     "Só nesta máquina (http://localhost)",
     "Domínio: ",
     "Pular por enquanto: os links de convite podem ser copiados no app",
@@ -279,14 +279,14 @@ test("with LANG=pt_BR.UTF-8 every question, its options and the end are in Portu
   ]) {
     expect(out).toContain(words);
   }
-  for (const english of ["How will", "Send them", "Yes", "readable by you", "Run the setup", "agents'"]) {
+  for (const english of ["How do you", "Send them", "Yes", "readable by you", "Run the setup", "agents'"]) {
     expect(out).not.toContain(english);
   }
 }, 90_000);
 
 test("with LANG=en_US.UTF-8 the same questions are in English", async () => {
   const { out, code } = await everyQuestion("en_US.UTF-8", [
-    ["How will people reach this instance?", `2${ENTER}`],
+    ["How do you want to access DougBot?", `2${ENTER}`],
     ["A public domain", `chat.example.com${ENTER}`],
     ["Email for invitations and password resets (optional)", `2${ENTER}`],
     ["SMTP URL", SMTP],
@@ -298,12 +298,12 @@ test("with LANG=en_US.UTF-8 the same questions are in English", async () => {
   ]);
   expect(code).toBe(0);
   for (const words of ["● Yes / ○ No", "Send them? No", "Next, in this directory"]) expect(out).toContain(words);
-  for (const portuguese of ["Como as pessoas", "Sim", "Não", "Próximos"]) expect(out).not.toContain(portuguese);
+  for (const portuguese of ["Como você quer", "Sim", "Não", "Próximos"]) expect(out).not.toContain(portuguese);
 }, 90_000);
 
 test("the Tailscale questions, and piped answers, in the locale's language", async () => {
   const pt = await setup([], ["1", "tskey-auth-EXAMPLE00000000", "9"], { LANG: "pt_BR.UTF-8" });
-  expect(pt.out).toContain("Como as pessoas vão acessar o seu DougBot?");
+  expect(pt.out).toContain("Como você quer acessar o DougBot?");
   expect(pt.out).toContain("Cole a chave do Tailscale");
   // A bad piped answer stops with a check and a fix, in Portuguese too.
   expect(pt.out).toContain("Escolha: digite um número de 1 a 3.");
@@ -377,7 +377,7 @@ test("on a terminal the domain from before is offered as the answer, saying how 
   const { out, code } = await everyQuestion(
     "en_US.UTF-8",
     [
-      ["How will people reach this instance?", `2${ENTER}`],
+      ["How do you want to access DougBot?", `2${ENTER}`],
       ["Enter keeps chat.wrong.invalid", `chat.right.example.com${ENTER}`],
       ["Email for invitations and password resets (optional)", ENTER],
       ["Use this Mac as your agents' computer?", `n${ENTER}`],
@@ -699,13 +699,15 @@ test("a first run's default is this machine only: with no terminal and no --netw
   expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
   // Offered as the answer, last of the three as before, and Tailscale no longer recommended.
   for (const [LANG, reach, local] of [
-    ["en_US.UTF-8", "How will people reach this instance?", "This machine only (http://localhost)"],
-    ["pt_BR.UTF-8", "Como as pessoas vão acessar o seu DougBot?", "Só nesta máquina (http://localhost)"],
+    ["en_US.UTF-8", "How do you want to access DougBot?", "This machine only (http://localhost)"],
+    ["pt_BR.UTF-8", "Como você quer acessar o DougBot?", "Só nesta máquina (http://localhost)"],
   ] as const) {
     const asked = await setup(FIRST_RUN, [], { LANG });
     expect(asked.code).toBe(0);
     expect(asked.out).toContain(reach);
-    expect(asked.out).toContain(local);
+    expect(asked.out.replace(/[│\s]+/g, " ")).toContain(
+      LANG === "pt_BR.UTF-8" ? `${local}. Na VPS, use um túnel SSH.` : `${local}. On a VPS, use an SSH tunnel.`,
+    );
     expect(asked.out).not.toMatch(/recommended|recomendado/);
     const help = await setup(["--help"], [], { LANG });
     expect(help.out).toMatch(/local \((the default|o padrão)\)/);

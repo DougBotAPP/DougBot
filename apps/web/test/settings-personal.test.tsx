@@ -28,7 +28,7 @@ const alone = () => {
   state.members = state.members.filter((m) => m.userId === state.me?.user.id);
   return state;
 };
-const go = async (state: State, path = "settings") => {
+const go = async (state: State, path = "settings/general") => {
   await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(6);
   return state;
@@ -46,7 +46,7 @@ const settingsCalls = (state: State) =>
   state.calls.filter((c) => c.method === "orgs.updateSettings").map((c) => c.args[1]);
 
 describe("a personal workspace's settings list", () => {
-  test("one list without groups: the six sections, then Advanced, closed; About you opens first", async () => {
+  test("one list without groups: the six sections, then Advanced, closed on About you", async () => {
     await go(alone());
     expect(nav().querySelector(".settings__group-label")).toBeNull();
     expect(rows()).toEqual([

@@ -58,7 +58,7 @@ import { useToast } from "@/lib/toast";
 import { AutoReplyDialog } from "./AutoReplyDialog";
 import { useExtraWords } from "./extra-words";
 import { useWhatsAppError } from "./whatsapp-errors";
-import { useWords, type WhatsAppWords } from "./words";
+import { showPhone, useWords, type WhatsAppWords } from "./words";
 import "./whatsapp-dialogs.css";
 
 export { useWhatsAppError };
@@ -665,7 +665,8 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
                 <NumberAi account={account} agent={chosen} />
               ) : (
                 <div className="wa-ai">
-                  <ModelPickerButton agent={chosen} size="row" />
+                  <ModelPickerButton agent={chosen} size="row" readOnly />
+                  <span className="small muted">{w.settings.aiSaveFirst}</span>
                 </div>
               )}
             </Field>
@@ -1212,7 +1213,7 @@ function VoiceNotes({
   );
 }
 
-function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }) {
+export function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }) {
   const w = useWords();
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -1223,11 +1224,12 @@ function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }
   const brain = useWhatsAppBrain(org.id, account.id);
   const setBrain = useSetWhatsAppBrain(org.id, account.id);
   // The agent's admin or owner only: anyone else reads the agent's own AI, as before.
-  const mayChoose = brain.data?.canEdit === true;
+  const mayChoose = !brain.isError && brain.data?.canEdit === true;
   const own = brain.data?.own ?? account.ownAi ?? false;
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const target: BrainTarget | undefined = brain.data
     ? {
+        scope: t("settingsFinder.numberScope", { number: showPhone(account.phone) || account.label }),
         view: brain.data,
         apiModel: brain.data.apiModel,
         kinds: NUMBER_KINDS,
@@ -1247,7 +1249,7 @@ function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }
     if ((next === "own") === own) return;
     // An AI of its own starts as the agent's: what thinks doesn't change until another one is picked.
     setBrain.mutate(next === "own" ? {} : null, {
-      onSuccess: () => void brain.refetch(),
+      onSuccess: () => brain.refetch(),
       onError: (e) => toast.show(say(e), "error"),
     });
   };
@@ -1266,10 +1268,16 @@ function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }
           />
         </div>
       )}
-      {own && target ? (
+      {brain.isError ? (
+        <Button size="sm" onClick={() => void brain.refetch()}>
+          {t("common.retry")}
+        </Button>
+      ) : !target || setBrain.isPending ? (
+        <Spinner />
+      ) : own ? (
         <ModelPickerButton agent={agent} size="row" target={target} />
       ) : (
-        <ModelPickerButton agent={agent} size="row" />
+        <ModelPickerButton agent={agent} size="row" readOnly />
       )}
     </div>
   );

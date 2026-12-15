@@ -42,15 +42,24 @@ async function fillOwnerForm() {
   await type(screen().getByRole("textbox", { name: "Seu nome" }), "Ana Souza");
   await type(screen().getByRole("textbox", { name: "E-mail" }), "ana@acme.com");
   await type(screen().getByLabelText("Crie uma senha"), "correct horse battery");
-  await click(screen().getByRole("button", { name: /Criar a conta de dono/ }));
+  await click(screen().getByRole("button", { name: /Criar conta/ }));
   await settle(6);
 }
+
+test("an installation without a claim identifies the first account before normal sign-up", async () => {
+  const api = createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { firstRun: true } }));
+  const { router } = await renderApp("/", { api });
+  expect(router.state.location.pathname).toBe("/signup");
+  expect(heading()).toBe("Crie a primeira conta");
+  expect(screen().getByText("Esta conta vai administrar o DougBot neste servidor.")).toBeTruthy();
+  expect(screen().getAllByRole("textbox")).toHaveLength(1);
+});
 
 describe("the owner link", () => {
   test("the claim leaves the address at once; the owner is made with a password, then the onboarding", async () => {
     const { calls, router } = await openOwnerLink();
     expect(window.location.hash).toBe("");
-    expect(heading()).toBe("Configurar este servidor");
+    expect(heading()).toBe("Crie a primeira conta");
     await fillOwnerForm();
     expect(calls.find((c) => c.method === "ownerClaim")?.args[0]).toEqual({
       token: CLAIM,
@@ -67,7 +76,7 @@ describe("the owner link", () => {
     expect(screen().getByRole("status").textContent).toBe("Isso parece uma senha. Aqui vai o seu nome.");
     await type(screen().getByRole("textbox", { name: "E-mail" }), "ana@acme.com");
     await type(screen().getByLabelText("Crie uma senha"), " Fake#Pass1x ");
-    await click(screen().getByRole("button", { name: /Criar a conta de dono/ }));
+    await click(screen().getByRole("button", { name: /Criar conta/ }));
     await settle(6);
     expect(calls.some((c) => c.method === "ownerClaim")).toBe(false);
     expect(screen().getByRole("alert").textContent).toBe("Esse é o seu nome? É igual à senha que você digitou.");

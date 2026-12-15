@@ -1,5 +1,5 @@
-import { useUpdateAgent } from "@dougbot/client";
-import { followsWorkspace, shownApprovalsLevel } from "@dougbot/client/lib/approvals-level";
+import { type Agent, useUpdateAgent } from "@dougbot/client";
+import { approvalsLevelOf, followsWorkspace, shownApprovalsLevel } from "@dougbot/client/lib/approvals-level";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { Card } from "@dougbot/ui";
 import { useState } from "react";
@@ -17,11 +17,8 @@ import { useAgentEdit } from "./context";
  */
 export function ApprovalsLevelCard() {
   const { t } = useTranslation();
-  const { org } = useOrg();
   const { agent } = useAgentEdit();
-  const update = useUpdateAgent(org.id, agent.id);
   const [open, setOpen] = useState(false);
-  const level = shownApprovalsLevel(agent, update);
   const title = t("approvalsLevel.title");
   return (
     <Card as="section" aria-label={title}>
@@ -31,27 +28,33 @@ export function ApprovalsLevelCard() {
           icon="shield"
           label={title}
           status={
-            followsWorkspace(agent) && !update.isPending
-              ? t("approvalsLevel.follows")
-              : t(`approvalsLevel.${level}.title`)
+            followsWorkspace(agent) ? t("approvalsLevel.follows") : t(`approvalsLevel.${approvalsLevelOf(agent)}.title`)
           }
           onOpen={managesAgent(agent) ? () => setOpen(true) : undefined}
         />
       </div>
-      <ApprovalsLevelDialog
-        open={open}
-        onOpenChange={setOpen}
-        description={t("approvalsLevel.lead", { name: agent.name })}
-        value={level}
-        saving={update.isPending}
-        onChoose={(next, neverAskReason) =>
-          update.mutate(
-            { approvalsLevel: next, ...(neverAskReason ? { neverAskReason } : {}) },
-            { onSuccess: () => setOpen(false) },
-          )
-        }
-        askReason={!agent.neverAskReasonSet}
-      />
+      {open && <AgentApprovalEditor agent={agent} onClose={() => setOpen(false)} />}
     </Card>
+  );
+}
+
+export function AgentApprovalEditor({ agent, onClose }: { agent: Agent; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const update = useUpdateAgent(org.id, agent.id);
+  const level = shownApprovalsLevel(agent, update);
+  if (!managesAgent(agent)) return null;
+  return (
+    <ApprovalsLevelDialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      description={t("approvalsLevel.lead", { name: agent.name })}
+      value={level}
+      saving={update.isPending}
+      onChoose={(next, neverAskReason) =>
+        update.mutate({ approvalsLevel: next, ...(neverAskReason ? { neverAskReason } : {}) }, { onSuccess: onClose })
+      }
+      askReason={!agent.neverAskReasonSet}
+    />
   );
 }

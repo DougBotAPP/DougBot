@@ -43,14 +43,14 @@ const openTab = async (name: string) => {
 
 describe("the settings entry", () => {
   test("owners see Governança between the team and the connected apps, outside Modo Dev", async () => {
-    await go("settings", withChatPrefs(seedState({ authConfig: { cloud: false } }), {}));
+    await go("settings/start", withChatPrefs(seedState({ authConfig: { cloud: false } }), {}));
     expect(rows()).toEqual(["Geral", "Pessoas e agentes", "Governança", "Apps conectados", "IA e plano", "Sua conta"]);
   });
 
   test("a plain member, who neither configures, manages agents, reads the history nor approves, doesn't", async () => {
     const state = withChatPrefs(seedState(), {});
     meWithRole(state, ["post"]);
-    await go("settings", state);
+    await go("settings/start", state);
     expect(rows()).not.toContain("Governança");
   });
 

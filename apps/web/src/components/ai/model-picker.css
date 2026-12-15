@@ -81,6 +81,13 @@
   margin-inline: var(--space-3);
 }
 
+.mp__scope {
+  margin-block: var(--space-3) 0;
+  color: var(--ink2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 /* One logo tile per AI: they wrap to a second line, never scroll. The one shown is held down. */
 .mp__tiles {
   display: flex;

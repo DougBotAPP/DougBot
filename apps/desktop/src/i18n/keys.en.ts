@@ -219,10 +219,12 @@ export const desktopEn = {
   },
   /** The first screen where this build carries the server (docs/adr/doug-0154-start-here.md): a new team here. */
   start: {
-    title: "Build your AI team.",
-    lead: "Your agents work on this {{device}}, free, while it's on.",
-    /** Under Start: one's own server instead, its link `place.haveOneLink`. */
-    haveServerAsk: "Have a server already?",
+    title: "Build your AI team",
+    lead: "Your workspace and agents will run on this {{device}}.",
+    sleep: "This computer hosts DougBot. Routines pause when it sleeps.",
+    usage: "Send anonymous usage statistics",
+    go: "Start on this {{device}}",
+    haveServer: "I already have a server",
   },
   /**
    * The first screen (FirstRun.tsx, docs/adr/doug-0060-animations.md addendum 2026-12-05): one's own server or
@@ -252,13 +254,13 @@ export const desktopEn = {
     title: "Install on a computer that's always on",
     lead: "It's done once. Then it keeps running by itself, even with this app closed.",
     step1: "On the computer that stays on, open the Terminal and paste this",
-    step2: "At the end a link shows up. Open it here and that's it.",
+    step2: "Open the App link. For local access on a server, set up the SSH tunnel shown by the installer.",
     noLink: "No link?",
     someoneElse: "Someone else will install it?",
     copy: "Copy the instructions",
     copied: "Instructions copied",
     /** What "Copy the instructions" puts on the clipboard, to send to whoever installs it. */
-    text: "To install DougBot on a computer that stays on (a Mac mini, an office computer or a server):\n\n1. On that computer, open the Terminal and paste this:\n{{command}}\n\n2. At the end a link shows up. Send it to me: it opens the workspace in the app.",
+    text: "To install DougBot on a computer that stays on (a Mac mini, an office computer or a server):\n\n1. On that computer, open the Terminal and paste this:\n{{command}}\n\n2. Send me only the server address or the SSH tunnel instructions.",
   },
   connect: {
     title: "Sign in to a workspace that already exists",

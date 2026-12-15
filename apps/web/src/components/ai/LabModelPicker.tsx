@@ -303,7 +303,11 @@ function LabPickerBody({
             )}
           </div>
         )}
-        {!mine && <small className="mpl__applies">{t("brain.picker.applies")}</small>}
+        {!mine && (
+          <small className="mpl__applies">
+            {t("settingsFinder.agentScope", { name: agent.name })} <span>{t("brain.picker.applies")}</span>
+          </small>
+        )}
       </div>
       <div className="mpl__panel" role="tabpanel" aria-label={tile?.name ?? t("rightHand.settings.mine")}>
         {mine && !tile && (
@@ -429,7 +433,7 @@ function LabPickerBody({
         )}
         {mine && (
           <div className="mpl__foot mpl__mine">
-            <small className="mpl__note">{t("rightHand.settings.mineOnly", agentGrammar(agent.name))}</small>
+            <small className="mpl__note">{mine.target.scope}</small>
             {view.brain !== "model" && (
               <Button size="sm" variant="ghost" icon="undo" disabled={busy} onClick={() => void mine.toWorkspace()}>
                 {t("rightHand.settings.useWorkspace")}
@@ -469,6 +473,7 @@ function useMineTarget(agent: Agent, view: AgentBrain, onClose: () => void) {
       void qc.invalidateQueries({ queryKey: key });
   };
   const target: BrainTarget = {
+    scope: t("rightHand.settings.mineOnly", agentGrammar(agent.name)),
     view,
     apiModel: agent.model,
     thinks: null,

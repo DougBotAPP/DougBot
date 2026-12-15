@@ -710,6 +710,95 @@ body[data-window="popover"] .dk-dev {
   line-height: 1;
   letter-spacing: -0.01em;
 }
+/* On a new installation, show the computer that will host the workspace beside the owner's form. */
+.dk-start {
+  grid-template-columns: 45% minmax(0, 1fr);
+  background: var(--dk-sheet);
+}
+.dk-start .dk-choose__sky {
+  padding: var(--space-6);
+  background: radial-gradient(ellipse at 48% 34%, #29371d, transparent 57%), linear-gradient(160deg, #15181b, #080909);
+}
+[data-theme="light"] .dk-start .dk-choose__sky {
+  background:
+    radial-gradient(circle at 100% 0%, #edffc3, transparent 45%),
+    radial-gradient(ellipse at 30% 100%, #b4f7dc, transparent 60%),
+    linear-gradient(135deg, #aff5e5, #f4fffe 56%, #d1fff5);
+}
+.dk-start .dk-choose__hero {
+  gap: var(--space-4);
+  text-align: center;
+}
+.dk-start__doug {
+  width: min(25vw, 12.5rem);
+  height: auto;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 12px 12px var(--dk-hover));
+}
+.dk-start .dk-choose__brand,
+.dk-fr__body .dk-start h1 {
+  font-family: "Funnel Display", var(--font-display);
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.dk-start .dk-choose__brand {
+  margin-top: 0;
+}
+.dk-start__device,
+.dk-start__sleep {
+  color: var(--muted);
+  font-size: var(--control-fs-sm);
+}
+.dk-start__device {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dk-start__sleep {
+  max-width: 29ch;
+  text-wrap: balance;
+}
+.dk-start .dk-choose__main {
+  width: min(100%, 30rem);
+  justify-self: center;
+  justify-content: safe center;
+  padding: var(--space-8);
+}
+.dk-start .dk-choose__main > * {
+  flex-shrink: 0;
+}
+.dk-start .ac-btn--primary {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+@media (max-width: 665px) {
+  .dk-start {
+    display: block;
+    flex: none;
+    min-height: 100%;
+  }
+  .dk-start .dk-choose__sky {
+    padding: var(--space-4);
+  }
+  .dk-start .dk-choose__hero {
+    gap: var(--space-1);
+  }
+  .dk-start__doug {
+    width: 5rem;
+  }
+  .dk-start .dk-choose__brand {
+    font-size: 20px;
+  }
+  .dk-start__sleep {
+    max-width: none;
+  }
+  .dk-start .dk-choose__main {
+    padding: var(--space-6) var(--space-4);
+    margin-inline: auto;
+  }
+}
 /* The first run's titles in the site's title weight. */
 :is(.dk-choose__main, .dk-fr__setup, .dk-fr__sheet, .dk-fr) h1 {
   font-weight: 650;

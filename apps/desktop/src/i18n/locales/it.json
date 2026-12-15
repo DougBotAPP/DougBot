@@ -209,9 +209,12 @@
     "addCloud": "Crea uno spazio di lavoro su DougBot"
   },
   "start": {
-    "title": "Crea il tuo team di IA.",
-    "lead": "I tuoi agenti lavorano su questo {{device}}, gratis, finché è acceso.",
-    "haveServerAsk": "Hai già un server?"
+    "title": "Crea il tuo team di IA",
+    "lead": "Il tuo spazio e i tuoi agenti funzioneranno su questo {{device}}.",
+    "sleep": "Questo computer ospita DougBot. Le routine si fermano quando entra in standby.",
+    "usage": "Invia statistiche di utilizzo anonime",
+    "go": "Inizia su questo {{device}}",
+    "haveServer": "Ho già un server"
   },
   "place": {
     "title": "Dov’è il tuo DougBot?",
@@ -232,12 +235,12 @@
     "title": "Installa su un computer sempre acceso",
     "lead": "Si fa una volta. Poi continua da solo, anche con questa app chiusa.",
     "step1": "Sul computer che resta acceso, apri il Terminale e incolla questo",
-    "step2": "Alla fine compare un link. Aprilo qui ed è fatta.",
+    "step2": "Apri il link dell’app. Per l’accesso locale su un server, apri il tunnel SSH indicato dal programma di installazione.",
     "noLink": "Niente link?",
     "someoneElse": "Lo installa un'altra persona?",
     "copy": "Copia le istruzioni",
     "copied": "Istruzioni copiate",
-    "text": "Per installare DougBot su un computer che resta sempre acceso (un Mac mini, un computer dell'ufficio o un server):\n\n1. Su quel computer, apri il Terminale e incolla questo:\n{{command}}\n\n2. Alla fine compare un link. Mandamelo: apre il workspace nell'app."
+    "text": "Per installare DougBot su un computer che resta sempre acceso (un Mac mini, un computer dell'ufficio o un server):\n\n1. Su quel computer, apri il Terminale e incolla questo:\n{{command}}\n\n2. Inviami solo l’indirizzo del server o le istruzioni per il tunnel SSH."
   },
   "connect": {
     "title": "Accedi a un workspace che esiste già",

@@ -223,12 +223,12 @@ describe("finding the settings", () => {
     expect(screen().queryByText(/não abre com o seu cargo/)).toBeNull();
   });
 
-  test("Configurações with no section named, opened by a member, lands on their first section with nothing to explain", async () => {
+  test("Configurações with no section named, opened by a member, offers a searchable list of permitted settings", async () => {
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("settings", state);
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    expect(nav.querySelector('[aria-current="page"]')).toBeTruthy();
+    expect(within(nav).getByRole("button", { name: /^Minha conta/ })).toBeTruthy();
     expect(screen().queryByText(/não abre com o seu cargo/)).toBeNull();
   });
 
@@ -289,7 +289,12 @@ describe("finding the settings", () => {
     await click(screen().getByRole("link", { name: "Configurações" }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
-    await click(screen().getByRole("link", { name: "Apps conectados" }));
+    await click(screen().getByRole("button", { name: /^Apps e habilidades/ }));
+    await click(
+      within(screen().getByRole("navigation", { name: "Seções das configurações" })).getByRole("link", {
+        name: /^Apps conectados/,
+      }),
+    );
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
     await click(screen().getByRole("button", { name: "Voltar" }));

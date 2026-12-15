@@ -558,7 +558,9 @@ export function AuthPage({
   }, [hasStepTransitioned, shown, initialShown, wrong]);
   const skipInitialEntrance = !hasStepTransitioned && shown === initialShown && !wrong;
   const noEntranceStyle = skipInitialEntrance ? { transition: "none" } : undefined;
-  const [title, lead] = bubble[shown];
+  // An unclaimed installation goes through the usual sign-up checks, with the owner's role clear from the start.
+  const firstAccount = shown === "email" && start === "up" && config.data?.firstRun && cloudHere === false;
+  const [title, lead] = firstAccount ? [t("auth.owner.title"), t("auth.owner.lead")] : bubble[shown];
 
   const fix = step === "email" || step === "forgot" ? emailTypoFix(email) : null;
   const help = passwordHelp(t, password);

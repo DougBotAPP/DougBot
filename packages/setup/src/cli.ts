@@ -841,7 +841,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
           [
             { value: "tailscale", label: t().ui.reachTailscale },
             { value: "domain", label: t().ui.reachDomain },
-            { value: "local", label: t().ui.reachLocal },
+            { value: "local", label: t().ui.reachLocalMenu },
             // Last, so that piped answers 1 to 3 mean the same whatever the .env holds.
             ...(current === "proxy"
               ? [{ value: "proxy" as const, label: t().ui.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]

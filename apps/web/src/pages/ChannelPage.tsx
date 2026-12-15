@@ -386,6 +386,7 @@ import { DatePill, type DatePillHandle } from "@/components/DatePill";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
 import { FeedbackOfferRow } from "@/components/FeedbackOffer";
+import { FirstRequest, firstConversation } from "@/components/FirstRequest";
 import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
 import { HouseAwayLine } from "@/components/HouseAwayLine";
 import { InPlaceProvider } from "@/components/InPlace";
@@ -3501,7 +3502,6 @@ function ChannelView({
     catchUp.current = true;
     markUnseen(key);
   }, [serverRead, messages.isFetching]);
-  // No ready-made suggestion chips under an empty conversation (the owner, docs/adr/doug-0055-redesign-vidro.md).
 
   // "Ajustar trecho": the channel's messages that can be in the range (and the moved ones, back in
   // their place), with the selection band in place of the timeline and its bar in place of the composer.
@@ -3965,6 +3965,15 @@ function ChannelView({
                                   </>
                                 )}
                               </SeenMessagesContext.Provider>
+                              {agentDm &&
+                                dmAgent &&
+                                serverRead &&
+                                !inNewSession &&
+                                takesDrop &&
+                                slots.length === 0 &&
+                                firstConversation(dmAgent, messages.data) && (
+                                  <FirstRequest key={dmAgent.id} agent={dmAgent} />
+                                )}
                               {ephemeral && (
                                 <Suspense fallback={null}>
                                   <LazyMissionEphemeral

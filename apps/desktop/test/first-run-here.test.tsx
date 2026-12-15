@@ -106,18 +106,21 @@ function switchRows(el: HTMLElement) {
 }
 
 describe("The first screen (doug-0154)", () => {
-  test("a new team here at once: the title, one sentence, the two fields, usage, Start, and the other ways under it", () => {
+  test("a local team by default, with existing accounts behind one server link", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",
       async ({ el, press, until, button }) => {
         await until(() => el.querySelector("form.dk-fr__here"));
-        expect(el.querySelector("h1")?.textContent).toBe("Build your AI team.");
-        expect(el.querySelector(".dk-lead")?.textContent).toBe("Your agents work on this Mac, free, while it's on.");
+        expect(el.querySelector("h1")?.textContent).toBe("Build your AI team");
+        expect(el.querySelector(".dk-lead")?.textContent).toBe("Your workspace and agents will run on this Mac.");
         // No place to choose and no way back: it starts here.
         expect(el.querySelector('[role="radio"]')).toBeNull();
         expect(el.querySelector(".dk-fr__back")).toBeNull();
-        expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("mac");
+        expect(el.querySelector(".dk-start__device")?.textContent).toBe("On this Mac");
+        expect(el.querySelector(".dk-start__sleep")?.textContent).toBe(
+          "This computer hosts DougBot. Routines pause when it sleeps.",
+        );
         const form = el.querySelector("form.dk-fr__here") as HTMLElement;
         expect([...form.querySelectorAll(".ac-field label")].map((l) => l.textContent)).toEqual([
           "Your name",
@@ -125,9 +128,10 @@ describe("The first screen (doug-0154)", () => {
         ]);
         // Reach from the phone asks for Tailscale: Preferences' alone, never the first screen's.
         expect(el.querySelector("#here-reach")).toBeNull();
-        expect(switchRows(el).map((r) => r.label)).toEqual(["Send anonymous usage statistics to DougBot"]);
-        expect(button("Start")?.getAttribute("type")).toBe("submit");
-        expect(el.querySelector(".dk-choose__more")?.textContent).toBe("Have a server already? Sign in by its address");
+        expect(switchRows(el)[0]).toMatchObject({ label: "Send anonymous usage statistics", hint: USAGE_TEXT });
+        expect(button("Start on this Mac")?.getAttribute("type")).toBe("submit");
+        expect(button("I already have an account on dougbot.app")).toBeUndefined();
+        await press("I already have a server");
         await press("I already have an account on dougbot.app");
         expect(chosen).toEqual(["/login"]);
       },
@@ -142,24 +146,78 @@ describe("The first screen (doug-0154)", () => {
     );
   });
 
+  test("a remote HTTP address is refused before checking and a failed HTTPS check starts nothing", () =>
+    firstRun("first", async ({ el, press, until, host }) => {
+      await until(() => el.querySelector("form.dk-fr__here"));
+      const opened: string[] = [];
+      const checked: string[] = [];
+      host.discover = async () => [];
+      host.installLocalServer = async () => {
+        opened.push("local");
+      };
+      host.hideWindow = async () => {};
+      host.chooseServer = async (server) => {
+        opened.push(server);
+      };
+      host.checkServer = async (server) => {
+        checked.push(server);
+        return { ok: false, server, problem: "unreachable" };
+      };
+      await press("I already have a server");
+      const address = el.querySelector(".dk-fr__form input");
+      await act(async () => typeInto(address, "http://team.example.com"));
+      await press("Sign in");
+      expect(checked).toEqual([]);
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain("https");
+      await act(async () => typeInto(address, "https://team.example.com"));
+      await press("Sign in");
+      expect(checked).toEqual(["https://team.example.com"]);
+      expect(opened).toEqual([]);
+    }));
+
   test("one's own server is the line under Start, and Back comes to the first screen", () =>
     firstRun("first", async ({ el, press, until }) => {
       await until(() => el.querySelector("form.dk-fr__here"));
-      await press("Sign in by its address");
+      await press("I already have a server");
       expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
       await press("Back");
-      await until(() => el.querySelector("h1")?.textContent === "Build your AI team.");
+      await until(() => el.querySelector("h1")?.textContent === "Build your AI team");
     }));
+
+  test("on Windows the PC hosts the team and the anonymous usage opt-out reaches setup", async () => {
+    const sent: unknown[] = [];
+    await firstRun(
+      "windows",
+      async ({ el, until, press }) => {
+        await until(() => el.querySelector("form.dk-fr__here"));
+        expect(el.querySelector(".dk-start__device")?.textContent).toBe("Neste PC");
+        expect(el.querySelector(".dk-lead")?.textContent).toBe("Seu espaço e seus agentes vão funcionar neste PC.");
+        await press("Começar neste PC");
+        expect(sent).toEqual([]);
+        await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
+        await act(async () => (el.querySelector("#here-usage") as HTMLElement).click());
+        await press("Começar neste PC");
+        expect(sent).toEqual([{ name: "Ana Souza", email: "ana@example.com", reach: false, usage: false }]);
+      },
+      {
+        lang: "pt-BR",
+        host: (host) => {
+          host.installLocalServer = async (choice) => {
+            sent.push(choice);
+          };
+          host.hideWindow = async () => {};
+        },
+      },
+    );
+  });
 
   test("in Portuguese", () =>
     firstRun(
       "first",
       async ({ el, until }) => {
         await until(() => el.querySelector("form.dk-fr__here"));
-        expect(el.querySelector("h1")?.textContent).toBe("Monte seu time de IA.");
-        expect(el.querySelector(".dk-lead")?.textContent).toBe(
-          "Seus agentes trabalham neste Mac, de graça, enquanto ele estiver ligado.",
-        );
+        expect(el.querySelector("h1")?.textContent).toBe("Monte seu time de IA");
+        expect(el.querySelector(".dk-lead")?.textContent).toBe("Seu espaço e seus agentes vão funcionar neste Mac.");
       },
       { lang: "pt-BR" },
     ));
@@ -541,19 +599,19 @@ describe("Install on a computer that's always on", () => {
     try {
       await firstRun("first", async ({ el, press, until, button }) => {
         await until(() => el.querySelector("form.dk-fr__here"));
-        await press("Sign in by its address");
+        await press("I already have a server");
         await press("See how to install");
         expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
         expect([...el.querySelectorAll(".dk-fr__ways > li b")].map((b) => b.textContent)).toEqual([
           "On the computer that stays on, open the Terminal and paste this",
-          "At the end a link shows up. Open it here and that's it.",
+          "Open the App link. For local access on a server, set up the SSH tunnel shown by the installer.",
         ]);
         expect(el.querySelector(".dk-fr__ways code")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
         await press("Copy the instructions");
         await until(() => button("Instructions copied"));
         expect(copied).toHaveLength(1);
         expect(copied[0]).toContain("curl -fsSL https://dougbot.app/install | sh");
-        expect(copied[0]).toContain("At the end a link shows up.");
+        expect(copied[0]).toContain("Send me only the server address or the SSH tunnel instructions.");
         await press("Sign in by its address");
         expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
       });
@@ -566,7 +624,7 @@ describe("Install on a computer that's always on", () => {
   test("Connect sends one who has none yet to the install", () =>
     firstRun("first", async ({ el, press, until }) => {
       await until(() => el.querySelector("form.dk-fr__here"));
-      await press("Sign in by its address");
+      await press("I already have a server");
       await press("See how to install");
       expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
     }));
@@ -958,7 +1016,7 @@ describe("Setting it up here", () => {
       async ({ el, until, press, host }) => {
         await until(() => el.querySelector("h1")?.textContent === "Another app's database is in this folder");
         await press("Keep using the other app");
-        await until(() => el.querySelector("h1")?.textContent === "Build your AI team.");
+        await until(() => el.querySelector("h1")?.textContent === "Build your AI team");
         const now = await host.localServer();
         expect([now.run, now.otherBuild, now.keptDb]).toEqual([false, false, null]);
       },

@@ -206,9 +206,12 @@
     "addCloud": "DougBot'te çalışma alanı oluştur"
   },
   "start": {
-    "title": "Yapay zekâ ekibini kur.",
-    "lead": "Ajanların bu {{device}} üzerinde, ücretsiz, açık olduğu sürece çalışır.",
-    "haveServerAsk": "Zaten bir sunucun var mı?"
+    "title": "Yapay zekâ ekibini kur",
+    "lead": "Çalışma alanın ve ajanların bu cihazda ({{device}}) çalışacak.",
+    "sleep": "DougBot bu bilgisayarda çalışır. Bilgisayar uyku moduna geçtiğinde rutinler duraklar.",
+    "usage": "Anonim kullanım istatistikleri gönder",
+    "go": "Bu cihazda başla ({{device}})",
+    "haveServer": "Zaten bir sunucum var"
   },
   "place": {
     "title": "DougBot’un nerede?",
@@ -229,12 +232,12 @@
     "title": "Hep açık bir bilgisayara kur",
     "lead": "Bir kez yapılır. Sonra bu uygulama kapalıyken bile kendi kendine çalışmaya devam eder.",
     "step1": "Açık kalacak bilgisayarda Terminal'i açın ve bunu yapıştırın",
-    "step2": "Sonunda bir bağlantı çıkar. Burada açın, o kadar.",
+    "step2": "Uygulama bağlantısını açın. Sunucuda yerel erişim için yükleyicinin gösterdiği SSH tünelini açın.",
     "noLink": "Bağlantı yok mu?",
     "someoneElse": "Başka biri mi kuracak?",
     "copy": "Talimatları kopyala",
     "copied": "Talimatlar kopyalandı",
-    "text": "DougBot'i hep açık kalan bir bilgisayara (bir Mac mini, bir ofis bilgisayarı ya da bir sunucu) kurmak için:\n\n1. O bilgisayarda Terminal'i açın ve bunu yapıştırın:\n{{command}}\n\n2. Sonunda bir bağlantı çıkar. Onu bana gönderin: workspace'i uygulamada açar."
+    "text": "DougBot'i hep açık kalan bir bilgisayara (bir Mac mini, bir ofis bilgisayarı ya da bir sunucu) kurmak için:\n\n1. O bilgisayarda Terminal'i açın ve bunu yapıştırın:\n{{command}}\n\n2. Bana yalnızca sunucu adresini veya SSH tüneli talimatlarını gönderin."
   },
   "connect": {
     "title": "Var olan bir workspace'e giriş yap",

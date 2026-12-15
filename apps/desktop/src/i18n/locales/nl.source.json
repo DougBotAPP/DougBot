@@ -534,13 +534,22 @@
     "value": "Create a workspace on DougBot"
   },
   "start.title": {
-    "value": "Build your AI team."
+    "value": "Build your AI team"
   },
   "start.lead": {
-    "value": "Your agents work on this {{device}}, free, while it's on."
+    "value": "Your workspace and agents will run on this {{device}}."
   },
-  "start.haveServerAsk": {
-    "value": "Have a server already?"
+  "start.sleep": {
+    "value": "This computer hosts DougBot. Routines pause when it sleeps."
+  },
+  "start.usage": {
+    "value": "Send anonymous usage statistics"
+  },
+  "start.go": {
+    "value": "Start on this {{device}}"
+  },
+  "start.haveServer": {
+    "value": "I already have a server"
   },
   "place.title": {
     "value": "Where is your DougBot?"
@@ -591,7 +600,7 @@
     "value": "On the computer that stays on, open the Terminal and paste this"
   },
   "install.step2": {
-    "value": "At the end a link shows up. Open it here and that's it."
+    "value": "Open the App link. For local access on a server, set up the SSH tunnel shown by the installer."
   },
   "install.noLink": {
     "value": "No link?"
@@ -606,7 +615,7 @@
     "value": "Instructions copied"
   },
   "install.text": {
-    "value": "To install DougBot on a computer that stays on (a Mac mini, an office computer or a server):\n\n1. On that computer, open the Terminal and paste this:\n{{command}}\n\n2. At the end a link shows up. Send it to me: it opens the workspace in the app."
+    "value": "To install DougBot on a computer that stays on (a Mac mini, an office computer or a server):\n\n1. On that computer, open the Terminal and paste this:\n{{command}}\n\n2. Send me only the server address or the SSH tunnel instructions."
   },
   "connect.title": {
     "value": "Sign in to a workspace that already exists"

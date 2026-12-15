@@ -272,9 +272,9 @@ export const ptBRBoot = {
       askAgain: "Pedir outro link",
     },
     owner: {
-      title: "Configurar este servidor",
-      lead: "Crie a conta de dono. Depois você convida a sua equipe.",
-      create: "Criar a conta de dono",
+      title: "Crie a primeira conta",
+      lead: "Esta conta vai administrar o DougBot neste servidor.",
+      create: "Criar conta",
       noLink: "Abra o link de dono deste servidor",
       noLinkLead: "Esta página precisa do link de dono deste servidor (termina em #claim=…).",
       wrongLink: "Este link não é deste servidor.",

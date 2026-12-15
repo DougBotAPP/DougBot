@@ -654,7 +654,7 @@ describe("Configurações do workspace", () => {
   test("members see only their own settings: no Geral, roles, GIFs or voice, never the workspace's keys or money", async () => {
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
-    await go(state, "settings");
+    await go(state, "settings/start");
     // The five sections and Desenvolvedor (docs/adr/doug-0055-redesign-vidro.md; the seed's server sends no choice, so
     // Modo Dev shows): each entry a member opens, with only what they may open in it.
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });

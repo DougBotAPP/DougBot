@@ -1,7 +1,7 @@
 /**
  * DougBot's welcome window (docs/adr/doug-0154-start-here.md): where this build carries the server, it starts on this
- * computer at once ("Monte seu time de IA": name, email, Start), one's own server and DougBot's own one as quiet lines
- * under it; adding a workspace, or a build without the server, asks where (one's own server, or installing one).
+ * computer at once (name, email, Start), with a link to sign in to an existing server below.
+ * When adding a workspace or without a bundled server, it asks where to run instead.
  * Existing servers and connect/pair links stay available; choosing one opens the main window there and closes this
  * window.
  */
@@ -14,7 +14,7 @@ import {
   type ServerCheck,
 } from "@dougbot/client/lib/server";
 import { isEmail } from "@dougbot/client/lib/text";
-import { Avatar, Button, Chip, Field, Icon, Input, OptionList, Switch, useNow } from "@dougbot/ui";
+import { Avatar, BotFace, Button, Chip, Field, Icon, Input, OptionList, Switch, useNow } from "@dougbot/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -254,7 +254,7 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
       <div className="dk-fr__body" key={`${screen}:${fresh}`}>
         {screen === "choose" && localRead && startsHere && (
           <RunHere
-            first={{ onConnect: () => go("connect"), onCloud: () => void finish(CLOUD_SERVER, "/login") }}
+            onConnect={() => go("connect")}
             onBack={back}
             onUse={finish}
             onConfirm={confirm}
@@ -278,6 +278,7 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
           <Connect
             onBack={back}
             onInstall={() => go("install")}
+            onCloud={startsHere ? () => void finish(CLOUD_SERVER, "/login") : undefined}
             local={local}
             own={own}
             address={address}
@@ -457,7 +458,7 @@ function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
 
 /**
  * "Num computador sempre ligado": the one-command install (ADR 0060 §1) in two steps, run on the computer that stays
- * on, whose last line is the link that opens it here; and the same as words to send to whoever installs it.
+ * on. HTTPS gets an app link. Local access on a server takes the tunnel shown in the terminal.
  */
 function Install({ onBack, onConnect }: { onBack: () => void; onConnect: () => void }) {
   const { t } = useTranslation();
@@ -557,6 +558,7 @@ const wait = (ms: number) => new Promise<"late">((r) => setTimeout(() => r("late
 function Connect({
   onBack,
   onInstall,
+  onCloud,
   local,
   own,
   address,
@@ -568,6 +570,7 @@ function Connect({
   onBack: () => void;
   /** "Don't have one yet?": the always-on install. */
   onInstall: () => void;
+  onCloud?: () => void;
   /** The DougBot this computer runs or has from the terminal (its owner claim, while it waits for one). */
   local: LocalServerStatus | null;
   /** Its addresses (`ownAddresses`). */
@@ -759,6 +762,11 @@ function Connect({
           </span>
         </p>
       )}
+      {onCloud && (
+        <button type="button" className="ac-link dk-link dk-choose__account" onClick={onCloud}>
+          {t("desktop.place.haveAccount")}
+        </button>
+      )}
       <p className="dk-help dk-fr__noneyet">
         {t("desktop.connect.noneYet")}{" "}
         <button type="button" className="ac-link dk-link" onClick={onInstall}>
@@ -777,15 +785,15 @@ function Connect({
  * already: open it.
  */
 function RunHere({
-  first,
+  onConnect,
   onBack,
   onUse,
   onConfirm,
   onLink,
   onBusy,
 }: {
-  /** The window's first screen: no way back, the form in the brand's frame, the other ways in as lines under it. */
-  first?: { onConnect: () => void; onCloud: () => void };
+  /** Only the first screen offers signing in to an existing server instead of going back. */
+  onConnect?: () => void;
   onBack: () => void;
   onUse: (server: string) => Promise<void>;
   onConfirm: (server: string) => Promise<void>;
@@ -795,6 +803,7 @@ function RunHere({
 }) {
   const { t } = useTranslation();
   const host = useHost();
+  const first = !!onConnect;
   const [status, setStatus] = useState<LocalServerStatus | null>(null);
   // A server (a Docker install) answering on this computer when the app doesn't run one: checked once.
   const [answering, setAnswering] = useState<string | null | undefined>(undefined);
@@ -1065,29 +1074,30 @@ function RunHere({
       </Field>
     </div>
   );
+  const usageTitle = t(first ? "desktop.start.usage" : "desktop.here.usage");
   const usageRow = (
     <PrefRow
-      title={t("desktop.here.usage")}
-      hint={hintFor(t, t("desktop.here.usage"), t("desktop.here.usageText"))}
+      title={usageTitle}
+      hint={hintFor(t, usageTitle, t("desktop.here.usageText"))}
       htmlFor="here-usage"
       end={<Switch id="here-usage" aria-describedby="here-usage-hint" checked={usage} onCheckedChange={setUsage} />}
     />
   );
 
-  // The window's first screen (docs/adr/doug-0154-start-here.md): the brand on the left, a new team's form on the
-  // right, and the other ways in as lines under Start. Reach from the phone and the team is Preferences' (it asks
-  // for Tailscale, which a first run shouldn't).
-  if (first) {
+  // The local server starts only on submit. Existing accounts, including dougbot.app, go through Connect.
+  if (onConnect) {
     return (
       <div className="dk-choose dk-start">
-        <div className="dk-choose__sky" aria-hidden="true">
-          <span className="dk-choose__hero">
-            <BrandFace size="xl" />
+        <div className="dk-choose__sky">
+          <div className="dk-choose__hero">
+            <BotFace bot={{ bot: "doug" }} guess={174} className="dk-start__doug" />
             <span className="dk-choose__brand">DougBot</span>
-            <span className="dk-choose__where" data-place="install" data-kind={host.platform}>
+            <span className="dk-start__device" data-kind={host.platform}>
               <Icon name={placeIcon("install", true, host.platform)} size={18} />
+              {t("desktop.notch.here")}
             </span>
-          </span>
+            <p className="dk-start__sleep">{t("desktop.start.sleep")}</p>
+          </div>
         </div>
         <div className="dk-choose__main">
           <h1>{t("desktop.start.title")}</h1>
@@ -1095,19 +1105,13 @@ function RunHere({
           <form className="dk-fr__here" onSubmit={submit} noValidate>
             {who}
             <div className="dk-card">{usageRow}</div>
-            <Button type="submit" variant="primary" className="dk-btn-lg dk-choose__go" autoFocus={!view.ask}>
-              {t("desktop.here.start")}
+            <Button type="submit" variant="primary" size="lg" block autoFocus={!view.ask}>
+              {t("desktop.start.go")}
               <Icon name="arrowRight" size={16} />
             </Button>
           </form>
-          <span className="dk-help dk-choose__more">
-            {t("desktop.start.haveServerAsk")}{" "}
-            <button type="button" className="ac-link dk-link" onClick={first.onConnect}>
-              {t("desktop.place.haveOneLink")}
-            </button>
-          </span>
-          <button type="button" className="ac-link dk-link dk-choose__account" onClick={first.onCloud}>
-            {t("desktop.place.haveAccount")}
+          <button type="button" className="ac-link dk-link dk-start__connect" onClick={onConnect}>
+            {t("desktop.start.haveServer")}
           </button>
         </div>
       </div>

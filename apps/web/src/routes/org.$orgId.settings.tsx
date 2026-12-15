@@ -4,7 +4,7 @@ import { SettingsPage } from "@/pages/SettingsPage";
 import { settingsSearch } from "@/pages/settings-route";
 
 /**
- * Settings, no section named: Geral for who opens it. Older OAuth returns (`/settings?connected=…`, `?review=1`)
+ * Settings, no section named: the searchable directory on self-hosted servers. Older OAuth returns (`/settings?connected=…`, `?review=1`)
  * land on Conectores, where they are handled.
  */
 export const Route = createFileRoute("/org/$orgId/settings")({

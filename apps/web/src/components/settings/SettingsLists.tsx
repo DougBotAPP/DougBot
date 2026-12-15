@@ -8,7 +8,6 @@ import {
   useNoticePrefs,
   useSetChatPrefs,
   useSetInstinctMode,
-  useSettings,
   useSkills,
 } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
@@ -32,15 +31,16 @@ import { useOrg } from "../org-context";
  * "Ao abrir o app" with the account.
  */
 
-type Row = {
+export type Row = {
   id: string;
   title: string;
   sub?: ReactNode;
   /** The word or count on the right, before the chevron (the mock's "Mudar ›", "3 ›"). */
   value?: ReactNode;
   icon?: IconName;
+  mark?: ReactNode;
   section?: string;
-  to?: string;
+  to?: "/routines" | "/ai" | "/team" | "/whatsapp";
   search?: Record<string, string>;
   control?: ReactNode;
   /** The row is a button: a dialog of its own. */
@@ -52,11 +52,12 @@ type Row = {
 function rowInner(r: Row) {
   return (
     <>
-      {r.icon && (
-        <span className="vd-menu__icon">
-          <Icon name={r.icon} size={18} />
-        </span>
-      )}
+      {r.mark ??
+        (r.icon && (
+          <span className="vd-menu__icon">
+            <Icon name={r.icon} size={18} />
+          </span>
+        ))}
       <span className="vd-menu__text">
         <span className="vd-menu__title">{r.title}</span>
         {r.sub && <small className="vd-menu__sub">{r.sub}</small>}
@@ -74,7 +75,7 @@ function rowInner(r: Row) {
   );
 }
 
-function MenuCard({ rows }: { rows: Row[] }) {
+export function MenuCard({ rows }: { rows: Row[] }) {
   const { org } = useOrg();
   if (rows.length === 0) return null;
   return (
@@ -99,7 +100,7 @@ function MenuCard({ rows }: { rows: Row[] }) {
         return r.to ? (
           <Link
             key={r.id}
-            to={`/org/$orgId${r.to}` as "/org/$orgId/routines"}
+            to={`/org/$orgId${r.to}` as const}
             params={{ orgId: org.id }}
             className="vd-menu__row"
             data-row={r.id}
@@ -146,7 +147,7 @@ export function DevModeSwitch() {
  * read by who configures the workspace, switched by owners and administrators. Its purchase limit stays on the
  * company's page (`InstinctModeCard`, under Empresa).
  */
-function InstinctRow() {
+export function InstinctRow() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const view = useInstinctMode(org.id, can(org, "configure")).data;
@@ -175,7 +176,7 @@ function InstinctRow() {
 }
 
 /** Modo Dev as its own card: what it shows while off, that it is mine while on. */
-function DevModeCard() {
+export function DevModeCard() {
   const { t } = useTranslation();
   const { org } = useOrg();
   if (org.chatPrefs === undefined) return null;
@@ -194,7 +195,7 @@ function DevModeCard() {
 }
 
 /** The brand the Doug team keeps (docs/adr/doug-0030-time-doug.md, `doug-team/brand.ts`), read here; its guide opens. */
-function BrandDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function BrandDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const brand = useBrand(org.id, i18n.language, open);
@@ -260,12 +261,10 @@ function BrandDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
 function GeneralRows() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const theme = useTheme();
+  const theme = useThemeRow();
   const configures = can(org, "configure");
-  const settings = useSettings(org.id);
   const notices = useNoticePrefs(org.id);
   const [brandOpen, setBrandOpen] = useState(false);
-  const level = settings.data ? (settings.data.approvalsLevel ?? "risky") : null;
   const noticesOn = notices.data ? notices.data.categories.some((c) => c.on) : null;
   return (
     <>
@@ -302,30 +301,10 @@ function GeneralRows() {
           {
             id: "approvals",
             section: "approvals",
-            title: t("places.settings.approvals"),
-            sub: t("places.settings.approvalsSub"),
-            value: level ? t(`places.settings.approvalsLevel.${level}`) : undefined,
+            title: t("approvalCover.title"),
+            sub: t("settings.sectionText.approvals"),
           },
-          {
-            id: "theme",
-            title: t("shell.theme"),
-            sub: t(`places.settings.themeSub.${theme.preference}`),
-            value: t(`places.settings.theme.${theme.preference}`),
-            // A small choice, as the mock's "Automático ›" opens: not a segmented control on the row.
-            menu: (row) => (
-              <Menu trigger={row} align="end" label={t("shell.theme")}>
-                <MenuRadioGroup
-                  label={t("shell.theme")}
-                  value={theme.preference}
-                  onValueChange={(v) => theme.setPreference(v as ThemePreference)}
-                  options={(["system", "light", "dark"] as const).map((v) => ({
-                    value: v,
-                    label: t(`places.settings.theme.${v}`),
-                  }))}
-                />
-              </Menu>
-            ),
-          },
+          theme,
           {
             id: "notifications",
             section: "notifications",
@@ -474,4 +453,29 @@ export function DeveloperSection() {
       <DevRows />
     </div>
   );
+}
+
+export function useThemeRow(): Row {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  return {
+    id: "theme",
+    title: t("shell.theme"),
+    sub: t(`places.settings.themeSub.${theme.preference}`),
+    value: t(`places.settings.theme.${theme.preference}`),
+    // A small choice, as the mock's "Automático ›" opens: not a segmented control on the row.
+    menu: (row) => (
+      <Menu trigger={row} align="end" label={t("shell.theme")}>
+        <MenuRadioGroup
+          label={t("shell.theme")}
+          value={theme.preference}
+          onValueChange={(v) => theme.setPreference(v as ThemePreference)}
+          options={(["system", "light", "dark"] as const).map((v) => ({
+            value: v,
+            label: t(`places.settings.theme.${v}`),
+          }))}
+        />
+      </Menu>
+    ),
+  };
 }
