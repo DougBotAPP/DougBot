@@ -624,6 +624,12 @@ export interface MeetingSegmentItem {
   createdAt: string;
 }
 
+/** A recording's beat, with a piece of sound when there is one (base64 of a 16-bit mono WAV at 16 kHz). */
+export interface MeetingCaptureInput {
+  elapsedMs: number;
+  piece?: { seq: number; from: "me" | "meeting"; startMs: number; audio: string };
+}
+
 export interface MeetingSessionItem {
   id: string;
   orgId: string;
@@ -631,7 +637,7 @@ export interface MeetingSessionItem {
   threadId: string | null;
   cardMessageId: string | null;
   transcriptArtifactId: string | null;
-  platform: "google_meet" | "microsoft_teams";
+  platform: MeetingPlatformId;
   urlLabel: string;
   title: string;
   displayName: string;
@@ -698,7 +704,8 @@ export interface MeetingBriefing {
 }
 
 /** Search, questions and insights across meetings (docs/adr/doug-0127-meetings-hub.md, phase 3). */
-export type MeetingPlatformId = "google_meet" | "microsoft_teams";
+/** A bot's call, or a meeting recorded by a person's browser (`computer`). */
+export type MeetingPlatformId = "google_meet" | "microsoft_teams" | "computer";
 
 export interface MeetingHistoryHit {
   sessionId: string;
@@ -878,7 +885,7 @@ export interface ScheduledMeetingPatch {
 export interface MeetingLibraryItem {
   id: string;
   title: string;
-  platform: "google_meet" | "microsoft_teams";
+  platform: MeetingPlatformId;
   urlLabel: string;
   status: string;
   failureReason: string | null;
@@ -3497,6 +3504,13 @@ export interface ApiClient {
     updateSettings(orgId: string, patch: MeetingSettingsPatch): Promise<MeetingSettingsInfo>;
     list(orgId: string, options?: { channelId?: string; limit?: number }): Promise<{ sessions: MeetingSessionItem[] }>;
     join(orgId: string, input: MeetingJoinInput): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
+    /** A recording from this browser: started, then kept going with what was heard (doug-0126 addendum). */
+    capture?(orgId: string, input: { title: string; channelId?: string }): Promise<MeetingSessionItem>;
+    capturePiece?(
+      orgId: string,
+      sessionId: string,
+      input: MeetingCaptureInput,
+    ): Promise<{ segment: MeetingSegmentItem | null }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
     /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). Optional so older fakes type-check. */
@@ -3511,7 +3525,7 @@ export interface ApiClient {
     updateHubRules?(orgId: string, patch: Partial<MeetingHubRules>): Promise<MeetingHubRules>;
     library?(
       orgId: string,
-      options?: { q?: string; platform?: "google_meet" | "microsoft_teams"; limit?: number },
+      options?: { q?: string; platform?: MeetingPlatformId; limit?: number },
     ): Promise<MeetingLibrary>;
     /** Minutes, send to project, follow-up and briefing (doug-0127 phase 2). Optional so older fakes type-check. */
     summarize?(orgId: string, sessionId: string, templateId?: MeetingSummaryTemplateId): Promise<MeetingSessionItem>;
