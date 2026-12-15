@@ -12,9 +12,8 @@ name: CI
 # Only jobs gated on a push or a tag (the images, the release assets) write anything or read a secret.
 #
 # Runners: GitHub's own (4 vCPU, 16 GB on Linux), which cost a public repository nothing; no variable is set.
-# No label is written here: each job names a repository variable (Settings → Secrets and variables → Actions
-# → Variables) and falls back to GitHub's runner, so moving to another provider, or back, is a change of
-# variables:
+# When the self-hosted queue is full, label a PR ci:github-hosted before its next push to run its
+# checks on GitHub's Ubuntu runners. Other PRs, pushes and releases keep the repository variables:
 #   CI_RUNNER        the light jobs
 #   CI_RUNNER_LARGE  the tests and the isolation job's QEMU guest (16 GB: the guest takes 8)
 #   CI_RUNNER_ARM    the arm64 image, built natively
@@ -55,7 +54,7 @@ defaults:
 jobs:
   changes:
     name: What changed
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: &pr-small ${{ contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     env:
       # Everything: a release tag, a manual run asked for all, a manual run on main (nothing to compare it with).
@@ -136,7 +135,7 @@ jobs:
     name: Lint, boundaries, typecheck, build
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ vars.CI_RUNNER_BUILD || 'ubuntu-latest' }}
+    runs-on: ${{ contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && 'ubuntu-latest' || vars.CI_RUNNER_BUILD || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -274,7 +273,7 @@ jobs:
     name: Test (backend ${{ matrix.shard }}/8)
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: &pr-large ${{ contains(github.event.pull_request.labels.*.name, 'ci:github-hosted') && 'ubuntu-latest' || vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -320,7 +319,7 @@ jobs:
     if: >-
       needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true' ||
       needs.changes.outputs.mobile == 'true' || needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: *pr-large
     timeout-minutes: 60
     env:
       SHARED: ${{ needs.changes.outputs.shared }}
@@ -393,7 +392,7 @@ jobs:
     name: Test (desktop, Electron)
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -413,7 +412,7 @@ jobs:
   # --verbose with --redact names each finding's file, line, commit and rule, never its value.
   secrets:
     name: Secret scan and boundaries
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     # main's whole-history scan passed 4.5 minutes on 2026-11-13 and grows with every migration snapshot.
     timeout-minutes: 15
     steps:
@@ -449,7 +448,7 @@ jobs:
     name: Isolation as root (${{ matrix.leg }})
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: *pr-large
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -490,7 +489,7 @@ jobs:
     name: Image boots with docker compose
     needs: changes
     if: needs.changes.outputs.image == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     timeout-minutes: 20
     env:
       # The names docker-compose.yml reads, so compose runs the images built here, not the published ones.
@@ -866,7 +865,7 @@ jobs:
     if: always()
     needs:
       [changes, check, test-backend, test-web, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *pr-small
     timeout-minutes: 2
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
