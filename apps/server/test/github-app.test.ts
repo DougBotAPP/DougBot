@@ -192,14 +192,18 @@ test("what happens on the items is queued once per delivery; the owner is told w
   const withApp = (async (input: string | URL | Request, init?: RequestInit) =>
     String(input) === "https://api.github.com/app"
       ? Response.json({ slug: "agentes-chat", events: ["issues"], owner: { login: "acme", type: "Organization" } })
-      : http(input, init)) as typeof fetch;
+      : String(input) === "https://api.github.com/users/agentes-chat%5Bbot%5D"
+        ? Response.json({ id: 1, avatar_url: "https://avatars.githubusercontent.com/u/70?v=4" })
+        : http(input, init)) as typeof fetch;
   t = await createTestServer({ http: withApp, env });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
   const info = (await (await owner(`/api/app/organizations/${orgId}/github-app`)).json()) as {
-    setup: { events?: { missing: string[]; url: string } };
+    setup: { events?: { missing: string[]; url: string }; logo?: { url: string } };
   };
+  // Nor has it a logo: its bot wears the owner's photo.
+  expect(info.setup.logo).toEqual({ url: "https://github.com/organizations/acme/settings/apps/agentes-chat" });
   expect(info.setup.events).toEqual({
     missing: [
       "issue_comment",

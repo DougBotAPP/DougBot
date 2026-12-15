@@ -16781,9 +16781,12 @@
       "line": {
         "env": "Bu sunucunun ayarlarında tanımlı (`GITHUB_APP_ID`).",
         "invalid": "Bu sunucu kayıtlı uygulamayı açamıyor. Kaldırıp yeniden oluşturun.",
-        "events": "Ajanların GitHub'da olanları duyması için uygulamada şu olayları işaretleyin: {{events}}."
+        "events": "Ajanların GitHub'da olanları duyması için uygulamada şu olayları işaretleyin: {{events}}.",
+        "logo": "Uygulamanın logosu olana kadar ajanların pull request'lerinde sizin fotoğrafınız görünür. Bizimkini indirip GitHub'a yükleyin."
       },
       "events": "Olayları işaretleyin",
+      "logoDownload": "Logoyu indir",
+      "logoUpload": "GitHub'a yükle",
       "open": "GitHub'da aç",
       "remove": "Uygulamayı kaldır",
       "removeTitle": "Bu sunucunun GitHub uygulaması kaldırılsın mı?",

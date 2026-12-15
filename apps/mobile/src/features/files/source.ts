@@ -182,6 +182,14 @@ export async function downloadFile(
   return saved ? "saved" : "canceled";
 }
 
+/** The app's logo from this server, through the system's share sheet (which saves it too): GitHub takes it by hand. */
+export async function shareAppLogo(): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
+  const file = new File(Paths.cache, "dougbot.png");
+  const done = await File.downloadFileAsync(`${serverUrl()}/icon-512.png`, file, { idempotent: true });
+  await Sharing.shareAsync(done.uri, Platform.OS === "android" ? { mimeType: "image/png" } : {});
+}
+
 /** Salvar em Fotos: add-only access (never reads the library). False when the person said no. */
 export async function saveToPhotos(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<boolean> {
   const perm = await MediaLibrary.requestPermissionsAsync(true, ["photo"]);
