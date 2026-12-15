@@ -8,6 +8,7 @@ import { keys } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
+import { cropArea } from "@/components/artifacts/PictureCrop";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -353,5 +354,42 @@ describe("moving through a message's pictures in the viewer", () => {
     expect(title()).toBe("tela-1.png");
     expect(dialog().querySelector(".lightbox__stage")?.hasAttribute("data-moved")).toBe(false);
     expect(dialog().querySelector(".lightbox__strip")).toBeNull();
+  });
+});
+
+describe("the picture's local crop", () => {
+  test("the maximum area fits the original and the position spans its overflow", () => {
+    expect(cropArea(2400, 1200, "4:3", 0.5)).toEqual({ x: 400, y: 0, w: 1600, h: 1200 });
+    expect(cropArea(2400, 1200, "9:16", 1)).toEqual({ x: 1725, y: 0, w: 675, h: 1200 });
+    expect(cropArea(900, 1200, "1:1", 0)).toEqual({ x: 0, y: 0, w: 900, h: 900 });
+    expect(cropArea(1600, 2400, "16:9", 1)).toEqual({ x: 0, y: 1500, w: 1600, h: 900 });
+  });
+
+  test("changes the framing without leaving the picture, Esc restores the original", async () => {
+    await channelWith(FOUR());
+    const viewer = await openThumb("tela-1.png");
+    const button = (name: string) => within(viewer).getByRole("button", { name });
+    await click(button("Recortar"));
+    const ratios = within(viewer).getByRole("toolbar", { name: "Proporção" });
+    expect(
+      within(ratios)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["16:9", "4:3", "1:1", "3:4", "9:16"]);
+    await click(button("3:4"));
+    const range = within(viewer).getByRole("slider");
+    await act(async () => fireEvent.change(range, { target: { value: "75" } }));
+    await press("ArrowRight", range);
+    expect(title()).toBe("tela-1.png");
+    expect(viewer.querySelector<HTMLImageElement>(".picture-crop__preview img")?.style.objectPosition).toBe("75% 75%");
+    expect(saved).toHaveLength(0);
+    await press("Escape", button("3:4"));
+    expect(viewer.querySelector(".picture-crop")).toBeNull();
+    expect(title()).toBe("tela-1.png");
+    await click(button("Recortar"));
+    await click(button("1:1"));
+    await press("ArrowRight", button("1:1"));
+    expect(title()).toBe("tela-2.png");
+    expect(viewer.querySelector(".picture-crop")).toBeNull();
   });
 });
