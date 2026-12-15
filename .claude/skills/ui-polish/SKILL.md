@@ -232,6 +232,10 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
 79. A picture drawn for one size and shared (a bot's still portrait) is laid in shares of its box, and a face takes
     the one of its own measured size: one of 36 left ready by another face stood whole in a box of 24 and covered the
     gap to the bubble. `packages/ui/test/bot-material.test.tsx` holds it.
+80. The session's use stands beside the message box, outside its round end, centred on the box's last row, never on a
+    row of its own under it: the box gives up that width. It is the icon alone in every case, the context's share
+    only in its card. The card says what the session cost, and each model's own
+    amount when one of them has no known price. `apps/web/test/composer-usage.test.tsx` holds it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

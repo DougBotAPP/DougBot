@@ -22,44 +22,39 @@ html:not([data-pointer]) .usage-line:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
-.composer-usage__trigger.ac-btn {
+/* The message box and, outside its round end, the session's use: the box gives up that much width. A box grown tall by
+   its text keeps the button level with its last row, where its own buttons are. */
+.composer-line {
   display: flex;
+  align-items: flex-end;
   gap: var(--space-2);
-  margin-block-start: var(--space-1);
-  margin-inline: auto var(--space-4);
+}
+.composer-line > .ac-composer {
+  flex: 1;
+  min-width: 0;
+}
+.composer-usage__trigger.ac-btn {
+  --composer-row: 50px;
+  display: flex;
+  flex: none;
+  margin-block-end: calc((var(--composer-row) - var(--control-h-sm)) / 2);
   border-radius: var(--radius-full);
   color: var(--vd-accent);
 }
-.composer-usage__trigger.ac-btn:not(.ac-btn--icon) {
-  width: fit-content;
-  padding-inline: var(--space-2);
+/* The voice button, taller than send, is in the row. */
+.ac-composer[data-trailing]:not([data-sendable]) ~ .composer-usage__trigger.ac-btn {
+  --composer-row: 58px;
 }
-.composer-usage__context {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-.composer-usage__life {
-  width: 80px;
-  height: var(--space-2);
-  background: color-mix(in srgb, var(--ink) 18%, transparent);
-  mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 5px);
-}
-.composer-usage__life > span {
-  display: block;
-  min-width: 2px;
-  height: 100%;
-  background: var(--vd-accent);
-}
-.ac-composer[data-voice] ~ .composer-usage__trigger {
-  display: none;
+/* A phone's box takes the whole row while it records. */
+@media (max-width: 760px) {
+  .ac-composer[data-voice] ~ .composer-usage__trigger {
+    display: none;
+  }
 }
 @media (pointer: coarse) {
-  .composer-usage__trigger.ac-btn {
-    margin-block-start: var(--space-2);
+  .composer-line > .composer-usage__trigger.ac-btn,
+  .composer-line > .ac-composer[data-trailing]:not([data-sendable]) ~ .composer-usage__trigger.ac-btn {
+    --composer-row: 62px;
   }
   .composer-usage__trigger.ac-btn::after {
     inset: calc((var(--control-h-sm) - var(--touch-target)) / 2);
@@ -80,7 +75,6 @@ html:not([data-pointer]) .usage-line:focus-visible {
   padding: var(--space-1);
   color: var(--muted);
   font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -209,6 +203,14 @@ html:not([data-pointer]) .usage-line:focus-visible {
   color: var(--ink);
   font-weight: 500;
   text-align: end;
+}
+.usage-card__row[data-kind] dd {
+  font-variant-numeric: tabular-nums;
+}
+.usage-card__row-cost {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
 .usage-tip__body {

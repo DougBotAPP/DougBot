@@ -71,12 +71,12 @@ async function openCard(trigger: HTMLElement) {
   return screen().getByRole("dialog", { name: "Uso da sessão" });
 }
 
-test("the icon below the composer opens the exact session total and its parts without implying a quota or a charge", async () => {
+test("the icon beside the composer opens the exact session total and its parts without implying a quota or a charge", async () => {
   const api = createFakeApi();
   api.orgs.usageConversation = async () => usage;
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   const trigger = await screen().findByRole("button", { name: "Uso da sessão" });
-  expect(trigger.matches(".channel__composer > .ac-composer ~ button")).toBe(true);
+  expect(trigger.matches(".channel__composer > .composer-line > .ac-composer + button")).toBe(true);
   expect(trigger.textContent).toBe("");
   expect(trigger.querySelectorAll("svg")).toHaveLength(1);
   expect(screen().queryByRole("dialog", { name: "Uso da sessão" })).toBeNull();
@@ -128,7 +128,18 @@ test("a plan keeps its estimate and rates; no empty cache or repeated model head
   expect(card.textContent).toContain("토큰 4,094,414");
 });
 
-test("an empty session leaves no usage button below the composer", async () => {
+test("each model of a session says its own amount, a total with no price for one of them too", async () => {
+  const api = createFakeApi();
+  const neon = { ...model, model: "gemini-4-neon-high", costUsd: 12.5 };
+  const unknown = { ...model, model: "unlisted-model" };
+  api.orgs.usageConversation = async () => ({ ...usage, estimated: true, models: [neon, unknown] });
+  await renderPage(<ComposerUsage channelId={ENG_ID} />, { api, org: true });
+  const card = await openCard(await screen().findByRole("button", { name: "Uso da sessão" }));
+  const amounts = Array.from(card.querySelectorAll(".usage-card__row-cost"), (cost) => cost.textContent);
+  expect(amounts).toEqual(["≈ US$\u00a012,50"]);
+});
+
+test("an empty session leaves no usage button beside the composer", async () => {
   const api = createFakeApi();
   api.orgs.usageConversation = async () => ({ ...usage, tokens: 0, calls: 0, models: [] });
   await renderPage(<ComposerUsage channelId={ENG_ID} />, { api, org: true });
@@ -136,7 +147,7 @@ test("an empty session leaves no usage button below the composer", async () => {
   expect(screen().queryByRole("button", { name: "Uso da sessão" })).toBeNull();
 });
 
-test("the life bar tracks the current agent's effective window, not the cumulative session total", async () => {
+test("the icon stays alone and its card tracks the current agent's effective window, not the cumulative session total", async () => {
   const { api, status, requests } = contextApi(76_000, 200_000);
   api.orgs.usageConversation = async () => usage;
   const view = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
@@ -146,10 +157,9 @@ test("the life bar tracks the current agent's effective window, not the cumulati
   await settle(2);
   const trigger = screen().getByRole("button", { name: "Uso da sessão" });
   expect(requests).toContainEqual({ orgId: ORG_ID, channelId: ENG_ID, agentId: ADA_ID, threadId: null });
-  expect(trigger.matches(".channel__composer > .ac-composer ~ button")).toBe(true);
-  expect(trigger.textContent).toBe("38%");
+  expect(trigger.matches(".channel__composer > .composer-line > .ac-composer + button")).toBe(true);
+  expect(trigger.textContent).toBe("");
   expect(trigger.getAttribute("aria-description")).toContain("76.000 de 200.000 tokens (38%)");
-  expect(trigger.querySelector<HTMLElement>(".composer-usage__life > span")?.style.width).toBe("38%");
   const card = await openCard(trigger);
   expect(card.textContent).toContain("Janela de contexto");
   expect(card.textContent).toContain("Ada");
@@ -162,8 +172,6 @@ test("the life bar tracks the current agent's effective window, not the cumulati
   if (!status.session) throw new Error("Missing test session");
   status.session.usedTokens = 202_000;
   await push({ type: "run.finished", runId: "run-1", agentId: ADA_ID, threadId: "root-message", status: "done" });
-  expect(trigger.textContent).toBe("100%");
-  expect(trigger.querySelector<HTMLElement>(".composer-usage__life > span")?.style.width).toBe("100%");
   expect(card.textContent).toContain("202.000 de 200.000 tokens (100%)");
   status.session = null;
   await push({ type: "conversation.session", sessionId: "next", change: "started" });
@@ -176,7 +184,7 @@ test("a thread can show small context usage even without the billing summary", a
   await renderPage(<ComposerUsage channelId={ENG_ID} threadId="thread" agentId={ADA_ID} />, { api, org: true });
   const trigger = await screen().findByRole("button", { name: "Uso da sessão" });
   expect(requests).toContainEqual({ orgId: ORG_ID, channelId: ENG_ID, agentId: ADA_ID, threadId: "thread" });
-  expect(trigger.textContent).toBe("<1%");
+  expect(trigger.textContent).toBe("");
   const card = await openCard(trigger);
   expect(card.textContent).toContain("140 de 200.000 tokens (<1%)");
   expect(card.querySelector(".usage-card__total")).toBeNull();
@@ -193,6 +201,7 @@ test.each([
   await renderPage(<ComposerUsage channelId={ENG_ID} agentId={ADA_ID} />, { api, org: true });
   await settle();
   const trigger = screen().getByRole("button", { name: "Uso da sessão" });
-  expect(trigger.textContent).toBe(text);
-  expect(trigger.querySelector(".composer-usage__life > span")).toBeNull();
+  expect(trigger.textContent).toBe("");
+  expect(trigger.getAttribute("aria-description") ?? "").toContain(text);
+  expect(trigger.hasAttribute("aria-description")).toBe(text !== "");
 });

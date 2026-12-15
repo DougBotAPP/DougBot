@@ -4181,196 +4181,207 @@ function ChannelView({
                             ) : (
                               <>
                                 <AskDock registry={askRegistry} asks={pendingAsks} onSee={seeAsk} onShown={setDocked} />
-                                <ChannelComposerDock
-                                  bridgeRef={draftBridgeRef}
-                                  userId={me.user.id}
-                                  orgId={org.id}
-                                  channelId={channel.id}
-                                  threadId={thread?.id}
-                                  draftKey={draftKey}
-                                  dmAgent={dmAgent}
-                                  dmPerson={Boolean(chrome?.dmPersonId)}
-                                  agentByHandle={dir.agentByHandle}
-                                  agentById={dir.agentById}
-                                  missionReply={missionReply}
-                                  onCancelMissionReply={() => setMissionReply(null)}
-                                  uploading={uploading || sendingAnnotated}
-                                  failedFiles={hasFailedFiles}
-                                  failedNotice={
-                                    hasFailedFiles ? (
-                                      <>
-                                        <span className="ac-iconline">
-                                          <Icon name="alert" size={16} />
-                                          <span>
-                                            {failedFiles.length === 1 && failedFiles[0]
-                                              ? `${failedFiles[0].name}: ${t("channel.uploadFailed")}`
-                                              : t("channel.uploadFailed")}
+                                {/* The box and, outside its round end, the session's use (the owner, 15 December 2026). */}
+                                <div className="composer-line">
+                                  <ChannelComposerDock
+                                    bridgeRef={draftBridgeRef}
+                                    userId={me.user.id}
+                                    orgId={org.id}
+                                    channelId={channel.id}
+                                    threadId={thread?.id}
+                                    draftKey={draftKey}
+                                    dmAgent={dmAgent}
+                                    dmPerson={Boolean(chrome?.dmPersonId)}
+                                    agentByHandle={dir.agentByHandle}
+                                    agentById={dir.agentById}
+                                    missionReply={missionReply}
+                                    onCancelMissionReply={() => setMissionReply(null)}
+                                    uploading={uploading || sendingAnnotated}
+                                    failedFiles={hasFailedFiles}
+                                    failedNotice={
+                                      hasFailedFiles ? (
+                                        <>
+                                          <span className="ac-iconline">
+                                            <Icon name="alert" size={16} />
+                                            <span>
+                                              {failedFiles.length === 1 && failedFiles[0]
+                                                ? `${failedFiles[0].name}: ${t("channel.uploadFailed")}`
+                                                : t("channel.uploadFailed")}
+                                            </span>
                                           </span>
-                                        </span>
-                                        {hasRetryableFailedFiles && (
-                                          <button type="button" className="ac-link" onClick={retryFailedFiles}>
-                                            {t("common.retry")}
-                                          </button>
-                                        )}
-                                      </>
-                                    ) : undefined
-                                  }
-                                  locked={Boolean(chrome?.locked)}
-                                  filesCount={files.length}
-                                  onDraftAsFile={draftAsFile}
-                                  sendTyping={(v) => sendTyping(v)}
-                                  quoteBar={
-                                    quote ? (
-                                      <QuoteBar
-                                        name={dir.authorName(quote.author, quote.meta)}
-                                        onCancel={() => {
-                                          setQuote(null);
-                                          composer.current?.focus();
-                                        }}
-                                      />
-                                    ) : null
-                                  }
-                                  aboutBar={aboutBar}
-                                  pageBar={pageBar}
-                                  composerProps={{
-                                    // Call button at the bar's end: live voice for reachable agents, person-to-person
-                                    // audio room elsewhere; a thread talks in its channel's.
-                                    trailing:
-                                      isMember && !thread && (!dmAgent || canTalk(dmAgent)) ? (
-                                        <CallButton
-                                          variant="composer"
-                                          channelId={channel.id}
-                                          title={
-                                            dmAgent
-                                              ? dmAgent.name
-                                              : (chrome?.composerTarget ?? `#${channelTitle(channel)}`)
-                                          }
-                                          agents={channelAgents}
-                                          dmAgent={dmAgent}
+                                          {hasRetryableFailedFiles && (
+                                            <button type="button" className="ac-link" onClick={retryFailedFiles}>
+                                              {t("common.retry")}
+                                            </button>
+                                          )}
+                                        </>
+                                      ) : undefined
+                                    }
+                                    locked={Boolean(chrome?.locked)}
+                                    filesCount={files.length}
+                                    onDraftAsFile={draftAsFile}
+                                    sendTyping={(v) => sendTyping(v)}
+                                    quoteBar={
+                                      quote ? (
+                                        <QuoteBar
+                                          name={dir.authorName(quote.author, quote.meta)}
+                                          onCancel={() => {
+                                            setQuote(null);
+                                            composer.current?.focus();
+                                          }}
                                         />
-                                      ) : undefined,
-                                    attachments:
-                                      files.length > 0
-                                        ? files.map((f) => (
-                                            <ComposerFile
-                                              key={f.key}
-                                              name={f.name}
-                                              icon={f.icon}
-                                              preview={f.preview}
-                                              detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
-                                              status={f.status}
-                                              statusLabel={
-                                                f.status === "uploading"
-                                                  ? t("channel.uploading")
-                                                  : f.status === "failed"
-                                                    ? t("channel.uploadFailed")
-                                                    : undefined
-                                              }
-                                              removeLabel={t("channel.removeFile", { name: f.name })}
-                                              retryLabel={t("common.retry")}
-                                              onRetry={f.file ? () => retryFile(f.key) : undefined}
-                                              onRemove={() => dropFiles((x) => x.key !== f.key)}
-                                            />
-                                          ))
-                                        : undefined,
-                                    onFiles: chrome?.locked ? undefined : addFiles,
-                                    canSendEmpty: attached.length > 0 || Boolean(pendingAnnotated?.screenshot),
-                                    format: formatLabels,
-                                    emoji: {
-                                      button: mediaTabs ? mediaTabs.button : t("channel.emoji"),
-                                      loadLabels: () =>
-                                        import("@/components/ReactionsPopover").then((m) => m.buildEmojiLabels(t)),
-                                    },
-                                    pickerTabs: mediaTabs?.tabs,
-                                    pickerLabels: mediaTabs?.labels,
-                                    id: `composer-${thread?.id ?? channel.id}`,
-                                    textareaRef: composer,
-                                    keepsEsc: Boolean(stopTarget) && !chrome?.panel,
-                                    onSend,
-                                    working: chrome?.locked ? null : working,
-                                    agentBusy: Boolean(busyTarget),
-                                    voice,
-                                    dictation: chrome?.locked || missionReply || voice ? undefined : dictation,
-                                    disabled: Boolean(chrome?.locked),
-                                    label:
-                                      // For a screen reader the field still says whom it writes to; on screen the header says it.
-                                      chrome?.composerLabel ??
-                                      t("channel.composerLabel", {
-                                        channel: chrome?.composerTarget ?? composerName(channel),
-                                      }),
-                                    placeholder:
-                                      // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
-                                      // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
-                                      // Café Aurora".
-                                      chrome?.composerPlaceholder ??
-                                      (chrome?.composerTarget
-                                        ? chrome.dmAgentId
-                                          ? t("places.composer.agent", {
-                                              ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
-                                            })
-                                          : t("places.composer.person", { name: chrome.composerTarget })
-                                        : narrow
-                                          ? t("places.composer.group")
-                                          : t("places.composer.channel", { name: channelTitle(channel) })),
-                                    sendLabel: t("channel.send"),
-                                    sendText: t("channel.send"),
-                                    attachLabel: t("channel.attach"),
-                                    plusLabel: t("composer.plus"),
-                                    plusHold: recall.plusHold,
-                                    plusItems: recall.plusItem ?? undefined,
-                                    links: {
-                                      listLabel: t("wiki.editor.suggest"),
-                                      search: (q) =>
-                                        (wikiPages.data ?? [])
-                                          .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
-                                          .slice(0, 8)
-                                          .map((p) => ({
-                                            key: `wiki:${p.slug}`,
-                                            insert: p.title,
-                                            label: p.title,
-                                            description: p.folder || undefined,
-                                            leading: <Icon name="book" size={16} />,
-                                          })),
-                                    },
-                                    commands:
-                                      commands.length > 0
-                                        ? { listLabel: t("composer.commands"), list: commands }
-                                        : undefined,
-                                    skills: commandAgent
-                                      ? {
-                                          listLabel: t("composer.slash.skillsList"),
-                                          search: (q) => {
-                                            const needle = q.trim().toLowerCase();
-                                            return (agentSkills.data ?? [])
-                                              .filter((s) => s.enabled)
-                                              .filter(
-                                                (s) =>
-                                                  !needle ||
-                                                  s.name.toLowerCase().includes(needle) ||
-                                                  s.description.toLowerCase().includes(needle),
-                                              )
-                                              .slice(0, 12)
-                                              .map((s) => ({
-                                                key: `skill:${s.id}`,
-                                                insert: s.name,
-                                                label: `$${s.name}`,
-                                                description: s.description,
-                                                leading: <Icon name="sparkle" size={16} />,
-                                              }));
-                                          },
-                                        }
-                                      : undefined,
-                                    channels: { search: channelSearch, listLabel: t("channelRefs.list") },
-                                    mentions: {
-                                      search: mentionSearch,
-                                      listLabel: t("mentions.list"),
-                                      onPick: (item) => {
-                                        // Only a channel's list carries the note (a DM takes no new member).
-                                        if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
+                                      ) : null
+                                    }
+                                    aboutBar={aboutBar}
+                                    pageBar={pageBar}
+                                    composerProps={{
+                                      // Call button at the bar's end: live voice for reachable agents, person-to-person
+                                      // audio room elsewhere; a thread talks in its channel's.
+                                      trailing:
+                                        isMember && !thread && (!dmAgent || canTalk(dmAgent)) ? (
+                                          <CallButton
+                                            variant="composer"
+                                            channelId={channel.id}
+                                            title={
+                                              dmAgent
+                                                ? dmAgent.name
+                                                : (chrome?.composerTarget ?? `#${channelTitle(channel)}`)
+                                            }
+                                            agents={channelAgents}
+                                            dmAgent={dmAgent}
+                                          />
+                                        ) : undefined,
+                                      attachments:
+                                        files.length > 0
+                                          ? files.map((f) => (
+                                              <ComposerFile
+                                                key={f.key}
+                                                name={f.name}
+                                                icon={f.icon}
+                                                preview={f.preview}
+                                                detail={f.size > 0 ? formatBytes(i18n.language, f.size) : undefined}
+                                                status={f.status}
+                                                statusLabel={
+                                                  f.status === "uploading"
+                                                    ? t("channel.uploading")
+                                                    : f.status === "failed"
+                                                      ? t("channel.uploadFailed")
+                                                      : undefined
+                                                }
+                                                removeLabel={t("channel.removeFile", { name: f.name })}
+                                                retryLabel={t("common.retry")}
+                                                onRetry={f.file ? () => retryFile(f.key) : undefined}
+                                                onRemove={() => dropFiles((x) => x.key !== f.key)}
+                                              />
+                                            ))
+                                          : undefined,
+                                      onFiles: chrome?.locked ? undefined : addFiles,
+                                      canSendEmpty: attached.length > 0 || Boolean(pendingAnnotated?.screenshot),
+                                      format: formatLabels,
+                                      emoji: {
+                                        button: mediaTabs ? mediaTabs.button : t("channel.emoji"),
+                                        loadLabels: () =>
+                                          import("@/components/ReactionsPopover").then((m) => m.buildEmojiLabels(t)),
                                       },
-                                    },
-                                  }}
-                                />
+                                      pickerTabs: mediaTabs?.tabs,
+                                      pickerLabels: mediaTabs?.labels,
+                                      id: `composer-${thread?.id ?? channel.id}`,
+                                      textareaRef: composer,
+                                      keepsEsc: Boolean(stopTarget) && !chrome?.panel,
+                                      onSend,
+                                      working: chrome?.locked ? null : working,
+                                      agentBusy: Boolean(busyTarget),
+                                      voice,
+                                      dictation: chrome?.locked || missionReply || voice ? undefined : dictation,
+                                      disabled: Boolean(chrome?.locked),
+                                      label:
+                                        // For a screen reader the field still says whom it writes to; on screen the header says it.
+                                        chrome?.composerLabel ??
+                                        t("channel.composerLabel", {
+                                          channel: chrome?.composerTarget ?? composerName(channel),
+                                        }),
+                                      placeholder:
+                                        // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
+                                        // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
+                                        // Café Aurora".
+                                        chrome?.composerPlaceholder ??
+                                        (chrome?.composerTarget
+                                          ? chrome.dmAgentId
+                                            ? t("places.composer.agent", {
+                                                ...agentGrammar(
+                                                  chrome.composerTarget,
+                                                  shownName(chrome.composerTarget),
+                                                ),
+                                              })
+                                            : t("places.composer.person", { name: chrome.composerTarget })
+                                          : narrow
+                                            ? t("places.composer.group")
+                                            : t("places.composer.channel", { name: channelTitle(channel) })),
+                                      sendLabel: t("channel.send"),
+                                      sendText: t("channel.send"),
+                                      attachLabel: t("channel.attach"),
+                                      plusLabel: t("composer.plus"),
+                                      plusHold: recall.plusHold,
+                                      plusItems: recall.plusItem ?? undefined,
+                                      links: {
+                                        listLabel: t("wiki.editor.suggest"),
+                                        search: (q) =>
+                                          (wikiPages.data ?? [])
+                                            .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
+                                            .slice(0, 8)
+                                            .map((p) => ({
+                                              key: `wiki:${p.slug}`,
+                                              insert: p.title,
+                                              label: p.title,
+                                              description: p.folder || undefined,
+                                              leading: <Icon name="book" size={16} />,
+                                            })),
+                                      },
+                                      commands:
+                                        commands.length > 0
+                                          ? { listLabel: t("composer.commands"), list: commands }
+                                          : undefined,
+                                      skills: commandAgent
+                                        ? {
+                                            listLabel: t("composer.slash.skillsList"),
+                                            search: (q) => {
+                                              const needle = q.trim().toLowerCase();
+                                              return (agentSkills.data ?? [])
+                                                .filter((s) => s.enabled)
+                                                .filter(
+                                                  (s) =>
+                                                    !needle ||
+                                                    s.name.toLowerCase().includes(needle) ||
+                                                    s.description.toLowerCase().includes(needle),
+                                                )
+                                                .slice(0, 12)
+                                                .map((s) => ({
+                                                  key: `skill:${s.id}`,
+                                                  insert: s.name,
+                                                  label: `$${s.name}`,
+                                                  description: s.description,
+                                                  leading: <Icon name="sparkle" size={16} />,
+                                                }));
+                                            },
+                                          }
+                                        : undefined,
+                                      channels: { search: channelSearch, listLabel: t("channelRefs.list") },
+                                      mentions: {
+                                        search: mentionSearch,
+                                        listLabel: t("mentions.list"),
+                                        onPick: (item) => {
+                                          // Only a channel's list carries the note (a DM takes no new member).
+                                          if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
+                                        },
+                                      },
+                                    }}
+                                  />
+                                  <ComposerUsage
+                                    channelId={channel.id}
+                                    threadId={thread?.id}
+                                    agentId={commandAgent?.id}
+                                  />
+                                </div>
                                 {offer && (
                                   <AddToChannelOffer
                                     channelId={channel.id}
@@ -4454,11 +4465,6 @@ function ChannelView({
                                     {chrome.locked} {chrome.lockedAction}
                                   </p>
                                 )}
-                                <ComposerUsage
-                                  channelId={channel.id}
-                                  threadId={thread?.id}
-                                  agentId={commandAgent?.id}
-                                />
                               </>
                             )}
                           </div>
