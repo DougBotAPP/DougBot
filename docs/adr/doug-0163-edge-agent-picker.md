@@ -21,8 +21,8 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
    made first when it has none (`dms.open`). The swap is near instant: it starts 90 ms after the pill starts closing
    (`PICK_AFTER_MS`), and the conversation of the agent in the wheel's middle, and of its neighbours when it opens, is
    loaded while the wheel turns (`onNear`), so the pick opens it from memory.
-3. **Which agents.** The workspace's agents the person sees (`useHiddenAgents`), the right hand first, then the
-   directory's order. The order never follows recency: a wheel that reorders itself moves under the finger.
+3. **Which agents.** The workspace's agents the person sees (`useHiddenAgents`). Their order is item 9's (until
+   15 December 2026: the right hand first, then the directory's order).
 4. **Drawing.** One Skia path for the pill (`edgePath`), Reanimated springs for its width, height and the wheel, all on
    the UI thread; the rules are plain numbers in `apps/mobile/src/features/chat/edge-picker.ts`, held by
    `apps/mobile/test/edge-picker.test.ts`, and the component is `EdgePicker.tsx`. The frame is black in both themes,
@@ -55,6 +55,14 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
    `SWITCH_IN_MS`, `edgeArrival` in `ChatScreen.tsx`), never with reduced motion.
 8. **Without the gesture.** VoiceOver and TalkBack read the strip as one adjustable control ("Seletor de agentes"):
    swiping up or down opens the next or previous agent.
+9. **The agents the person talks to most come first (addendum 2026-12-15, the owner's request).** The wheel opened on
+   whoever the directory listed next, often an agent the person never wrote to. Now the open conversation's agent is in
+   the middle and the others stand around it by how much the person writes to them: the most under it, the second over
+   it, and so on out (`wheelAgents`). The count is the server's, so it is the same on every device:
+   `GET …/me/most-talked-agents` (`mostTalkedAgents` in `packages/engine/src/dms.ts`), the person's own messages of the
+   last 30 days in the agent's DM or naming it anywhere, never an agent's answers or a routine's brief. Before it
+   answers, or on an older server, the latest conversations lead, then the right hand. Agents never written to stay on
+   the wheel, the furthest away. An open wheel keeps the order it opened with, so nothing moves under the finger.
 
 ## Consequences
 

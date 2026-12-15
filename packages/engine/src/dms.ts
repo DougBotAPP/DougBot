@@ -317,6 +317,39 @@ export interface DmSummary {
   openedAt: Date;
 }
 
+/** How far back "the agents I talk to most" looks: long enough to be a habit, short enough to follow a new one. */
+export const MOST_TALKED_DAYS = 30;
+
+/**
+ * The agents this person writes to most, first the most: their own messages of the last `MOST_TALKED_DAYS` days, in the
+ * agent's DM (its threads too) or naming it anywhere else in the workspace. Not what agents wrote back, nor a routine's
+ * brief posted in the person's name. An agent they never wrote to isn't in it.
+ */
+export async function mostTalkedAgents(db: Database, actorId: string, orgId: string, now = new Date()) {
+  await requirePermission(db, actorId, orgId, "read");
+  const since = new Date(now.getTime() - MOST_TALKED_DAYS * 86_400_000).toISOString();
+  const rows = rowsOf<{ id: string }>(
+    await db.execute(sql`with mine as (
+        select m.id, m.channel_id, m.created_at, m.mentioned_agent_ids
+        from ${messages} m
+        where m.author_user_id = ${actorId} and m.org_id = ${orgId}::uuid and m.deleted_at is null
+          and m.created_at >= ${since}::timestamptz and m.meta->'routine' is null
+      ), talked as (
+        select mine.id, mine.created_at, cm.agent_id
+        from mine
+        join ${channels} c on c.id = mine.channel_id and c.kind = 'dm'
+        join ${channelMembers} cm on cm.channel_id = c.id and cm.agent_id is not null
+        union
+        select mine.id, mine.created_at, named.agent_id
+        from mine cross join lateral unnest(mine.mentioned_agent_ids) as named(agent_id)
+      )
+      select agent_id as id from talked
+      group by agent_id
+      order by count(*) desc, max(created_at) desc, agent_id`),
+  );
+  return rows.map((r) => r.id);
+}
+
 /**
  * My direct conversations, newest activity first (one with no message yet sorts by when it began, so a new one is on
  * top), with unread counts. An empty DM the other person opened isn't one yet: it shows with its first message, or

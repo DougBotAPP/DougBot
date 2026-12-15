@@ -188,14 +188,29 @@ export function pushedSize(back: number): { w: number; h: number } {
 }
 
 /**
- * The agents on the wheel, in a fixed order (a wheel that reordered itself by recency would move under the finger):
- * the workspace's right hand first, then the rest as the directory lists them, hidden ones left out.
+ * The agents on the wheel, around the one whose conversation is open (it is first, so in the middle as the pill
+ * opens): the ones the person writes to most come nearest, one under it, one over it, and so on out. So the first turn
+ * either way is always to someone they talk to, and an agent they never wrote to is the furthest away.
+ *
+ * `talked` is the server's order, the most first (empty from an older server, or before it answers); then `recent`, the
+ * agents with a conversation, the latest first; then the right hand and the directory's order. Hidden ones are left out.
+ * The wheel itself keeps its order while it is open (`EdgePicker`): nothing moves under the finger.
  */
 export function wheelAgents<A extends { id: string }>(
   agents: readonly A[],
   hidden: ReadonlySet<string>,
   isRightHand: (a: A) => boolean,
+  by: { currentId: string; talked: readonly string[]; recent: readonly string[] },
 ): A[] {
+  const place = new Map<string, number>();
+  for (const id of [...by.talked, ...by.recent]) if (!place.has(id)) place.set(id, place.size);
+  const rank = (a: A) => place.get(a.id) ?? place.size + (isRightHand(a) ? 0 : 1);
   const shown = agents.filter((a) => !hidden.has(a.id));
-  return [...shown.filter(isRightHand), ...shown.filter((a) => !isRightHand(a))];
+  const current = shown.filter((a) => a.id === by.currentId);
+  // `sort` is stable: the ones with no place keep the directory's order.
+  const others = shown.filter((a) => a.id !== by.currentId).sort((a, b) => rank(a) - rank(b));
+  const under = others.filter((_, i) => i % 2 === 0);
+  const over = others.filter((_, i) => i % 2 === 1);
+  // The wheel is a loop: what is over the middle is the end of the list, the nearest last.
+  return [...current, ...under, ...over.reverse()];
 }

@@ -317,6 +317,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     }),
     dms: {
       list: async (orgId) => (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`)).dms,
+      mostTalked: async (orgId) =>
+        (await request<{ agentIds: string[] }>(`${org(orgId)}/me/most-talked-agents`)).agentIds,
       open: (orgId, target) =>
         request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, { json: target }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),

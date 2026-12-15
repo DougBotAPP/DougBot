@@ -40,6 +40,7 @@ import {
   useMarkThreadRead,
   useMessages,
   useMissionControl,
+  useMostTalkedAgents,
   usePins,
   usePostMessage,
   usePrefetchMessages,
@@ -3713,10 +3714,16 @@ function Chat({
       : barActions.map((a) => (a.sf === "ellipsis" ? { ...a, menu: headerMenuOf(optionsMenuGroups) } : a));
   // The agent picker at the right edge (docs/adr/doug-0163-edge-agent-picker.md): in an agent's DM, the workspace's
   // agents on a wheel; the one picked opens in place, its DM made first if it has none.
+  // The agents the person writes to most are the ones around the middle as the picker opens.
+  const mostTalked = useMostTalkedAgents(orgId, Boolean(dmAgentId) && !isThread);
   const edgeAgents = useMemo(
     () =>
-      wheelAgents(dir.agents, hiddenAgents.hidden, isRightHand).map((a) => ({ id: a.id, name: displayCase(a.name) })),
-    [dir.agents, hiddenAgents.hidden],
+      wheelAgents(dir.agents, hiddenAgents.hidden, isRightHand, {
+        currentId: dmAgentId ?? "",
+        talked: mostTalked.data ?? [],
+        recent: (dms.data ?? []).flatMap((d) => (d.with.type === "agent" && d.lastMessage ? [d.with.id] : [])),
+      }).map((a) => ({ id: a.id, name: displayCase(a.name) })),
+    [dir.agents, hiddenAgents.hidden, dmAgentId, mostTalked.data, dms.data],
   );
   // No toast on the pick: the header already names the agent the conversation is now with.
   const pickEdgeAgent = (agentId: string, way: 1 | -1) => {

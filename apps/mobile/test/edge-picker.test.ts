@@ -106,15 +106,31 @@ test("one finger: pull out to open, turn early, push back to close", () => {
   expect(pushedSize(PUSH_CLOSE)).toEqual({ w: 14, h: 40 });
 });
 
-test("the wheel's agents keep one order: the right hand first, hidden ones left out", () => {
-  const agents = [
-    { id: "a", right: false },
-    { id: "doug", right: true },
-    { id: "b", right: false },
-    { id: "c", right: false },
-  ];
-  const order = wheelAgents(agents, new Set(["b"]), (a) => a.right).map((a) => a.id);
-  expect(order).toEqual(["doug", "a", "c"]);
+const team = ["a", "b", "doug", "c", "d", "e"].map((id) => ({ id, right: id === "doug" }));
+const wheel = (currentId: string, talked: string[], recent: string[] = [], hidden: string[] = []) =>
+  wheelAgents(team, new Set(hidden), (a) => a.right, { currentId, talked, recent }).map((a) => a.id);
+/** Who the pill shows `d` agents from its middle (under it, or over it when negative) as it opens. */
+const at = (ids: string[], d: number) => ids.find((_, i) => wheelDistance(i, 0, ids.length) === d);
+
+test("the wheel opens on the open conversation, the agents the person talks to most right beside it", () => {
+  const ids = wheel("c", ["e", "c", "a", "d"]);
+  expect(at(ids, 0)).toBe("c");
+  expect(at(ids, 1)).toBe("e");
+  expect(at(ids, -1)).toBe("a");
+  expect(at(ids, 2)).toBe("d");
+  // Never written to: the furthest, whatever the directory's order says; nobody is lost.
+  expect([at(ids, -2), at(ids, -3)].sort()).toEqual(["b", "doug"]);
+  expect([...ids].sort()).toEqual(team.map((a) => a.id).sort());
+});
+
+test("with no count yet, the latest conversations lead, then the right hand; hidden agents are left out", () => {
+  const recent = wheel("a", [], ["d", "a"]);
+  expect(at(recent, 1)).toBe("d");
+  expect(at(recent, -1)).toBe("doug");
+  expect(at(wheel("a", []), 1)).toBe("doug");
+  expect(wheel("a", ["b", "e"], [], ["b"])).not.toContain("b");
+  expect(at(wheel("a", ["b", "e"], [], ["b"]), 1)).toBe("e");
+  expect(wheelAgents([], new Set(), () => false, { currentId: "", talked: ["a"], recent: [] })).toEqual([]);
 });
 
 test("the pill opens and closes at a pace the eye follows, and the pick lands before it is back in the edge", () => {

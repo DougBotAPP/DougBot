@@ -2392,3 +2392,18 @@ export function useWifiPairState(orgId: string, machineId: string | null, starte
   }, [api, orgId, machineId, id]);
   return started && state.data ? { ...state.data, qr: started.qr } : started;
 }
+
+/**
+ * The agents I write to most, first the most (the last 30 days). It moves slowly, so it is asked at most every ten
+ * minutes; nothing from an older server, where the caller goes by the latest conversations.
+ */
+export const useMostTalkedAgents = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.mostTalkedAgents(orgId),
+    queryFn: () => api.dms.mostTalked(orgId),
+    enabled,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+};
