@@ -231,9 +231,16 @@ test("an OpenCode key's spent model never holds another: a free model's limit is
       "opencode-go/deepseek-v4.1-flash",
     ),
   ).toBeNull();
-  expect(
-    computerBrainUnavailable("opencode", "m1", status(), Date.now(), account, true, usage, "opencode/big-pickle"),
-  ).toMatchObject({ code: "plan_limit", scope: "model" });
+  // Nor does it stop the free model's own turns: the next free one takes them (free-model-rotation.test.ts).
+  const on = (model: string, of = usage) =>
+    computerBrainUnavailable("opencode", "m1", status(), Date.now(), account, true, of, model);
+  expect(on("opencode/big-pickle")).toBeNull();
+  // A Go model at its own limit still waits.
+  const go = { windows: [], source: "turn", at, models: { "opencode-go/glm-5.3": { at } } } as never;
+  expect(on("opencode-go/glm-5.3", go)).toMatchObject({ code: "plan_limit", scope: "model" });
+  // A Go plan's full windows aren't the free models'.
+  const full = { windows: [{ kind: "five_hour", usedPercent: 100 }], source: "turn", at } as never;
+  expect(refusalScope("zen", "opencode/big-pickle", "Free usage limit reached.", full)).toEqual({ scope: "model" });
 });
 
 test("Quem pensa lists OpenCode with the models its CLI listed, free ones first or beside their paid model, else OpenCode's free tier", () => {

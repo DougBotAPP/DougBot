@@ -1,5 +1,6 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
+import { OPENCODE_DEFAULT_MODEL } from "@dougbot/providers/plans";
 import { ownPoolModel, planState } from "@dougbot/ui/plan-state";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -15,6 +16,7 @@ import {
 import type { BrainAccount, BrainKind } from "./brains/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
+import { freeTierLimit } from "./free-model-rotation";
 import { publishAccountsChanged } from "./machine-accounts";
 import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
@@ -152,16 +154,21 @@ async function stoppedAgents(db: Database, orgId: string, account: AccountRow, e
 /**
  * Whether another account already thinks in its place (the stand-in rules a run follows, `chainStandIn`). The episode
  * is the limit those rules read, on this process too (a refusal seen on another replica, a reading): it goes in their
- * cache as it was seen.
+ * cache as it was seen. Never an OpenCode key's: its free models' limit is theirs (`freeTierLimit`), and noting it as
+ * the account's held "Automático" and the models with room for as long as the alert was on a screen.
  */
 async function covered(db: Database, orgId: string, account: AccountRow, episode: Episode, now: number) {
-  notePlanLimit(
-    account.machineId,
-    account.kind as BrainKind,
-    episode.until?.toISOString(),
-    episode.seenAt.getTime(),
-    account.id,
-  );
+  const zen = account.provider === "zen";
+  if (!zen)
+    notePlanLimit(
+      account.machineId,
+      account.kind as BrainKind,
+      episode.until?.toISOString(),
+      episode.seenAt.getTime(),
+      account.id,
+    );
+  const free = zen && freeTierLimit(account.machineId, account.id, OPENCODE_DEFAULT_MODEL, now);
+  const model = free ? OPENCODE_DEFAULT_MODEL : undefined;
   const own: BrainAccount = {
     id: account.id,
     label: account.label,
@@ -169,9 +176,13 @@ async function covered(db: Database, orgId: string, account: AccountRow, episode
     ...(account.provider ? { provider: account.provider } : {}),
   };
   const kind = account.kind as BrainKind;
-  const same = await standInAccount(db, orgId, kind, account.machineId, own, now).catch(() => undefined);
+  const same = await standInAccount(db, orgId, kind, account.machineId, own, now, model).catch(() => undefined);
   if (same) return true;
-  return Boolean(await chainStandIn(db, orgId, kind, account.machineId, own, now).catch(() => undefined));
+  return Boolean(
+    await chainStandIn(db, orgId, kind, account.machineId, own, now, undefined, undefined, model).catch(
+      () => undefined,
+    ),
+  );
 }
 
 /**
@@ -270,7 +281,18 @@ export const aiLimitGroup = (episodeId: string) => `ai_limit:${episodeId}`;
  */
 export async function noteAiLimit(
   deps: AiLimitDeps,
-  input: { orgId: string; accountId: string; agentId?: string | null; resetsAt?: string | null; now?: number },
+  input: {
+    orgId: string;
+    accountId: string;
+    agentId?: string | null;
+    resetsAt?: string | null;
+    /**
+     * When the plan refused (`planLimitSeenAt`); now when not given. A run that finds the limit already kept and waits
+     * again saw nothing new: counting it as seen now held an account with no known reset for as long as anyone asked.
+     */
+    seenAt?: number;
+    now?: number;
+  },
 ) {
   const now = input.now ?? Date.now();
   const account = await accountRow(deps.db, input.orgId, input.accountId);
@@ -278,6 +300,7 @@ export async function noteAiLimit(
   const reset = input.resetsAt ? Date.parse(input.resetsAt) : Number.NaN;
   const until = Number.isFinite(reset) && reset > now ? new Date(reset) : null;
   const agentId = input.agentId ?? null;
+  const seenAt = new Date(Math.min(input.seenAt ?? now, now));
   let episode = await openEpisode(deps.db, input.orgId, account.id);
   if (episode && !episodeHolds(episode, now)) {
     await deps.db
@@ -290,7 +313,7 @@ export async function noteAiLimit(
     const ids = agentId && !episode.agentIds.includes(agentId) ? [...episode.agentIds, agentId] : episode.agentIds;
     [episode] = await deps.db
       .update(aiLimitAlerts)
-      .set({ seenAt: new Date(now), agentIds: ids, ...(until ? { until } : {}) })
+      .set({ seenAt, agentIds: ids, ...(until ? { until } : {}) })
       .where(eq(aiLimitAlerts.id, episode.id))
       .returning();
   } else {
@@ -303,7 +326,7 @@ export async function noteAiLimit(
         kind: account.kind,
         agentIds: agentId ? [agentId] : [],
         startedAt: new Date(now),
-        seenAt: new Date(now),
+        seenAt,
         until,
       })
       .returning();

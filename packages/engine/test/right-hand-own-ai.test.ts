@@ -32,6 +32,7 @@ import {
 import { agentAiState, backgroundAiState, orgAiStatus, orgHasAi } from "../src/ai-status";
 import { agentBrainLines } from "../src/auto-model";
 import { rightHandWidgetsReady, widgetAi } from "../src/dashboards/refresh-fire";
+import { postNoAiCard } from "../src/no-ai";
 import { withPersonalBrain } from "../src/right-hand";
 import { whatsappMind, whatsappThinker } from "../src/whatsapp/brain";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -867,4 +868,23 @@ test("on WhatsApp the Doug thinks with the plan it thinks with in the app, on th
       brain: { brain: "claude_code", model: null, account: ANAS, effort: null },
     }),
   ).toMatchObject({ brainAccountId: ANAS, machineId });
+});
+
+test("the card that says Doug can't think is said again once the person gave it another AI", async () => {
+  const { fx, deps, bia, lodi, runIn } = await world();
+  await runIn(bia.id);
+  const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, lodi.id));
+  if (!run) throw new Error("no run");
+  const card = () => postNoAiCard({ ...fx.jobDeps, pubsub: fx.pubsub }, run, "cli_failed");
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "claude_code", account: BIAS });
+  expect(await card()).not.toBeNull();
+  expect(await card()).toBeNull();
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, {
+    scope: "mine",
+    brain: "claude_code",
+    account: BIAS,
+    model: "opus",
+  });
+  expect(await card()).not.toBeNull();
+  expect(await card()).toBeNull();
 });

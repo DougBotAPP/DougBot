@@ -31,6 +31,7 @@ import {
   autoPlanModel,
   claudeCodeModel,
   geminiAtEffort,
+  isOpencodeFreeModel,
   modelLimitOf,
   ownLimitsModel,
   PLAN_FORBIDDEN_TEXT,
@@ -53,6 +54,7 @@ import type { Agent } from "../agents";
 import { bindSession, boundSession } from "../cli-session/bindings";
 import { pieceOf } from "../cli-session/pieces";
 import { loadEndpointModels } from "../endpoints";
+import { freeTierLimit } from "../free-model-rotation";
 import type { ModelGateway } from "../gateway";
 import {
   type AiSourceBlockReason,
@@ -183,6 +185,11 @@ export function notePlanLimit(
   });
 }
 
+/** When the limit this process holds for the sign-in was seen; undefined: it holds none. */
+export function planLimitSeenAt(machineId: string, kind: BrainKind, accountId?: string, model?: string | null) {
+  return planLimits.get(modelLimitKey(machineId, kind, accountId, model))?.seen;
+}
+
 /** A turn on this plan went through: the limit seen here no longer holds. */
 export function forgetPlanLimit(machineId: string, kind: BrainKind, accountId?: string, model?: string | null) {
   planLimits.delete(modelLimitKey(machineId, kind, accountId, model));
@@ -306,7 +313,8 @@ function planLimitNow(key: string, usage: PlanUsage | null | undefined, now: num
 
 /**
  * Whether this sign-in's plan is at its limit now (an agent out of office, ADR 0084 §12), and until when (null:
- * unknown): this process's cache, else the stored reading.
+ * unknown): this process's cache, else the stored reading. One of OpenCode's free models has the free models' own
+ * limit (`freeTierLimit`), never the account's.
  */
 export function planLimitOf(
   machineId: string,
@@ -317,6 +325,8 @@ export function planLimitOf(
   /** The model its turns run: one on its own pool (`ownPoolModel`) is held back only by that pool's windows. */
   model?: string | null,
 ): { until: number | null } | null {
+  const free = kind === "opencode" ? freeTierLimit(machineId, accountId, model, now) : undefined;
+  if (free !== undefined) return free;
   return planLimitNow(
     modelLimitKey(machineId, kind, accountId, model),
     usage ? usageForModel(usage, kind, model) : usage,
@@ -371,7 +381,8 @@ export function refusalScope(
   if (!m) return { scope: "account" };
   if (regionRefusal(provider, model, message)) return { scope: "region" };
   if (offRefusal(provider, model, message)) return { scope: PLAN_INACTIVE_TEXT.test(message) ? "inactive" : "off" };
-  if (usage && planFull(usage, now)) return { scope: "account" };
+  // A Go plan's full windows never hold OpenCode's free models: their refusal is their own.
+  if (usage && planFull(usage, now) && !isOpencodeFreeModel(model ?? "")) return { scope: "account" };
   const kind = MODEL_WINDOW_WORDS.find(([words]) => words.test(message))?.[1];
   const at = kind ? usage?.windows.find((w) => w.kind === kind)?.resetsAt : undefined;
   return { scope: "model", ...(at && Date.parse(at) > now ? { resetsAt: at } : {}) };
@@ -579,8 +590,11 @@ export function computerBrainUnavailable(
       ...(limited.until !== null ? { resetsAt: new Date(limited.until).toISOString() } : {}),
     };
   }
+  // One free model at its limit stops no turn: the next free one takes it (`freeTierLimit` above speaks for them all).
   const own = ownLimitsModel(account?.provider, model);
-  const modelLimit = own ? modelLimitOf(usage?.models, own.id, now) : null;
+  const found = own ? modelLimitOf(usage?.models, own.id, now) : null;
+  const usedUp = found && !found.region && !found.off && !found.inactive;
+  const modelLimit = usedUp && isOpencodeFreeModel(model ?? "") ? null : found;
   if (own && modelLimit) {
     return {
       code: "plan_limit",
@@ -918,6 +932,11 @@ function limitFor(
   kind?: BrainKind,
   model?: string | null,
 ) {
+  if (kind === "opencode") {
+    const [machineId = "", , accountId] = key.split(":");
+    const free = freeTierLimit(machineId, accountId === "own" ? null : accountId, model, now);
+    if (free !== undefined) return free;
+  }
   const pooled = ownPoolModel(kind, model);
   return planLimitNow(pooled ? `${key}:pool` : key, usage && pooled ? usageForModel(usage, kind, model) : usage, now);
 }
@@ -934,6 +953,7 @@ export function handsOver(
   model?: string | null,
 ) {
   if (limitFor(key, usage, now, kind, model)) return true;
+  if (kind === "opencode" && isOpencodeFreeModel(model ?? "")) return false;
   const bound = usage && ownPoolModel(kind, model) ? usageForModel(usage, kind, model) : usage;
   return bound ? planState(bound, now).used >= STAND_IN_AT : false;
 }

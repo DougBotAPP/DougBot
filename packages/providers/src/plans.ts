@@ -612,7 +612,7 @@ export const sharedSignIn = (kind: string, provider?: string | null) =>
 
 /**
  * OpenCode's free tier (ADR 0132): models OpenCode serves at no cost and only to its own CLI ("Free-tier chat models
- * require OpenCode", opencode.ai/docs/zen, read 2026-11-02; its free list read again 2026-11-09). Its CLI runs them
+ * require OpenCode", opencode.ai/docs/zen, read 2026-11-02; its free list read again 2026-12-15). Its CLI runs them
  * with no key at all. What `opencode models` lists on the computer comes first; this list is the fallback where it
  * listed nothing.
  * ponytail: hand-copied list, the CLI's own listing replaces it wherever the runner reports one.
@@ -623,15 +623,19 @@ export const OPENCODE_FREE_MODELS: readonly { id: string; label: string }[] = [
   { id: "opencode/crouton-alpha-free", label: "Crouton Alpha Free" },
   { id: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash Free" },
   { id: "opencode/flint-40b-free", label: "Flint 40B Free" },
+  { id: "opencode/flint-v1.1-free", label: "Flint 1.1 Free" },
   { id: "opencode/glm-5.3-flash-free", label: "GLM-5.3 Flash Free" },
+  { id: "opencode/hy4-flash-free", label: "Hy4 Flash Free" },
   { id: "opencode/iceman-free", label: "Iceman Free" },
   { id: "opencode/inkling-2-small-free", label: "Inkling 2 Small Free" },
   { id: "opencode/jev-1.13-free", label: "Jev 1.13 Free" },
   { id: "opencode/longcat-2.5-free", label: "LongCat 2.5 Free" },
   { id: "opencode/mimo-v2.6-flash-free", label: "MiMo V2.6 Flash Free" },
+  { id: "opencode/muse-ember-1.1-free", label: "Muse Ember 1.1 Free" },
   { id: "opencode/nemotron-3-ultra-free", label: "Nemotron 3 Ultra Free" },
   { id: "opencode/nemotron-3.5-lightning-free", label: "Nemotron 3.5 Lightning Free" },
   { id: "opencode/nemotron-3.5-super-vl-free", label: "Nemotron 3.5 Super VL Free" },
+  { id: "opencode/subq-savant-1.4-free", label: "SubQ Savant 1.4 Free" },
 ];
 
 /** A model of OpenCode's free tier by its `provider/model` id: one OpenCode serves (`opencode/`) named `-free`, or listed. */
