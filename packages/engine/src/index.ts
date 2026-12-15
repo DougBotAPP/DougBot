@@ -446,6 +446,7 @@ export * from "./media";
 export * from "./media-generation";
 export * from "./media-tools";
 export * from "./meetings";
+export * from "./meetings-capture";
 export * from "./meetings-hub";
 export * from "./meetings-insights";
 export * from "./member-status";
