@@ -14,11 +14,14 @@
 # other platform). Its cache keeps speech's models, so they are downloaded again only when models.txt changes. Docker
 # must already be signed in to ghcr.io with a token that writes the packages.
 #
-# PREFIX (ghcr.io/dougbotapp) and PLATFORMS (linux/amd64,linux/arm64) change where and what.
+# PREFIX (ghcr.io/dougbotapp) and PLATFORMS (linux/amd64,linux/arm64) change where and what. BUILD_LIMIT (25m) ends a
+# build that takes longer, as one that failed: under emulation Go's compiler can stop for good, and dougbot.app's next
+# update waits for this script.
 set -euo pipefail
 PREFIX=${PREFIX:-ghcr.io/dougbotapp}
 PLATFORMS=${PLATFORMS:-linux/amd64,linux/arm64}
 BUILDER=${BUILDER:-dougbot-multiarch}
+BUILD_LIMIT=${BUILD_LIMIT:-25m}
 ALL=(backup speech meeting-egress meeting-bot whatsapp)
 usage() { echo "usage: deploy/publish-service-images.sh [--dry-run] [backup|speech|meeting-egress|meeting-bot|whatsapp]..." >&2 && exit 2; }
 push=true
@@ -39,7 +42,7 @@ fi
 failed=()
 for name in "${names[@]}"; do
   # One that fails doesn't keep the others from going out; the run fails at the end and names it.
-  if docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
+  if timeout -k 30s "$BUILD_LIMIT" docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
     --label "org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot" \
     --label "org.opencontainers.image.revision=$commit" \
     -t "$PREFIX/$name:doug-$commit" -t "$PREFIX/$name:latest" \
