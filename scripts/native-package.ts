@@ -4,7 +4,7 @@
  *   bun scripts/native-package.ts folders [--out <dir>]
  *       <out>/agentes/<version>/: server/ (the bundled server, PGlite and the other packages with
  *       WebAssembly in them, the migrations), web/ (the web app and the runner bundle), bin/ (the launcher, and
- *       room for `agent-browser`, `firecrawl-local` and ffmpeg, found there by the server), LICENSE, NOTICE and
+ *       room for `agent-browser`, `firecrawl-local`, `dougbot-whatsapp` and ffmpeg, found there by the server), LICENSE, NOTICE and
  *       licenses/. The desktop app carries server/ and web/ from here.
  *   bun scripts/native-package.ts packages [--out <dir>] [--targets darwin-arm64,linux-x64,…]
  *       The folders, plus one package per computer, `agentes-native-<version>-<os>-<arch>.tar.gz`,
@@ -214,6 +214,9 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   chmodSync(join(base, "bin/agentes-server"), 0o755);
   for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(base, file));
   cpSync(join(ROOT, "apps/desktop/resources/licenses/bun"), join(base, "licenses/bun"), { recursive: true });
+  cpSync(join(ROOT, "apps/desktop/resources/licenses/dougbot-whatsapp"), join(base, "licenses/dougbot-whatsapp"), {
+    recursive: true,
+  });
   const inputs = [built, runner].flatMap((r) => Object.keys(r.metafile?.inputs ?? {}));
   const licensed = copyLicenses(inputs, join(base, "licenses"));
   console.log(`${relative(ROOT, base)}: server and web built, ${licensed} bundled packages' licenses`);
@@ -251,6 +254,25 @@ export async function buildPackages(out: string, version: string, targets: Targe
     mkdirSync(join(base, "runtime"));
     cpSync(join(work, `bun-${bunTarget}`, "bun"), join(base, "runtime/bun"));
     chmodSync(join(base, "runtime/bun"), 0o755);
+    // Cross-compile the embedded local WhatsApp Web gateway (`dougbot-whatsapp`, CGO_ENABLED=0) when Go is present.
+    const goBin = Bun.which("go");
+    const waOut = join(base, "bin/dougbot-whatsapp");
+    rmSync(waOut, { force: true });
+    if (goBin) {
+      const [goos, arch] = target.split("-") as [string, string];
+      const goarch = arch === "x64" ? "amd64" : arch;
+      const builtWa = Bun.spawnSync(
+        [goBin, "build", "-trimpath", `-ldflags=-s -w -X main.version=${version}`, "-o", waOut, "."],
+        {
+          cwd: join(ROOT, "deploy/whatsapp-local"),
+          env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch },
+          stdout: "inherit",
+          stderr: "inherit",
+        },
+      );
+      if (builtWa.exitCode !== 0) throw new Error(`dougbot-whatsapp build failed for ${target}`);
+      chmodSync(waOut, 0o755);
+    }
     const name = packageName(version, target);
     sh(["tar", "-czf", join(out, name), "-C", out, `agentes/${version}`]);
     manifest.files[target] = { name, sha256: await sha256(join(out, name)), size: statSync(join(out, name)).size };

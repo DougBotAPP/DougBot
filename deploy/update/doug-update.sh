@@ -101,6 +101,10 @@ update() {
   done
   if [ "$(health "$(container)")" = "healthy" ]; then
     say "updated: ${FROM:-unknown} -> ${TO:-unknown}"
+    if compose config --services 2>/dev/null | grep -qx whatsapp; then
+      compose pull -q whatsapp >>"$LOG" 2>&1 || true
+      compose up -d whatsapp >>"$LOG" 2>&1 || say "the WhatsApp gateway didn't start: docker compose logs whatsapp"
+    fi
     F=$(folder) && status done "$FROM" "$TO"
     docker image prune -f >/dev/null 2>&1
     return 0

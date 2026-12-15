@@ -188,6 +188,7 @@ import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
+import { startWhatsAppLocal } from "./whatsapp-local";
 import { startWorkers } from "./workers";
 
 /** How often the API routes' timings go to the log. */
@@ -547,6 +548,12 @@ async function boot(
       });
     }
   }
+  // Local WhatsApp Web gateway (`dougbot-whatsapp`): runs on loopback whenever no external gateway is configured so
+  // desktop and native installs connect WhatsApp numbers by QR code without Docker.
+  const whatsappLocal = config.SERVER_ROLE === "worker" ? null : await startWhatsAppLocal(config, log);
+  if (whatsappLocal && !config.WHATSAPP_HOOK_URL && config.PORT > 0) {
+    config = { ...config, WHATSAPP_HOOK_URL: `http://127.0.0.1:${config.PORT}` };
+  }
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -597,11 +604,17 @@ async function boot(
     humanCheck: createHumanCheck(config, { log }),
     // GIFs in chat (ADR 0091), only with a key: without one nothing reaches GIPHY and the app shows no GIFs.
     gifs: gifProvider(config, () => gifKey?.key() ?? null, walletRelay, database.db),
-    // WhatsApp numbers, only with a gateway and its key: without them nothing in the app says WhatsApp.
+    // WhatsApp numbers: external Evolution Go gateway when configured, else the built-in local gateway.
     whatsapp:
       config.WHATSAPP_GATEWAY_URL && config.WHATSAPP_GATEWAY_KEY
         ? createEvolutionGoGateway({ url: config.WHATSAPP_GATEWAY_URL, apiKey: config.WHATSAPP_GATEWAY_KEY })
-        : null,
+        : whatsappLocal
+          ? createEvolutionGoGateway({
+              url: () => whatsappLocal.url,
+              apiKey: whatsappLocal.apiKey,
+              name: "whatsapp-local",
+            })
+          : null,
     // External meeting bot (docs/adr/doug-0126-meeting-bot.md), behind `MEETING_BRIDGE_URL` + `MEETING_BRIDGE_KEY`, which
     // the compose file sets in every install (addendum 2026-12-10).
     // An installation also reaches DougBot's own bot through the relay (addendum 2026-12-15).
@@ -1322,6 +1335,7 @@ async function boot(
     // The Doug's Chromes close with the server; their profiles stay for the next one.
     await serverBrowser?.close().catch(() => undefined);
     await firecrawlLocal?.close().catch(() => undefined);
+    await whatsappLocal?.close().catch(() => undefined);
     await adapters.pubsub.close?.();
     await database.close();
     await log.flush(EXIT_FLUSH_MS);

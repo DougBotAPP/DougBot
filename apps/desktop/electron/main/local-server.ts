@@ -67,6 +67,7 @@ import {
   osName,
   runnerBinary,
   serverFolder,
+  whatsappLocalBinary,
 } from "./paths";
 import { type Ran, runProgram, sleep } from "./process";
 import { enableTunnel, readTunnel, setAddress, type TunnelCheck, tunnelEnabled, waitForTunnel } from "./public-tunnel";
@@ -286,6 +287,8 @@ export function launchEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Proce
   if (browser) env.SERVER_BROWSER_BIN = browser;
   const firecrawl = firecrawlLocalBinary();
   if (firecrawl) env.FIRECRAWL_LOCAL_BIN = firecrawl;
+  const whatsapp = whatsappLocalBinary();
+  if (whatsapp) env.WHATSAPP_LOCAL_BIN = whatsapp;
   if (windows) env.SERVER_BROWSER_DIR = join(tmpdir(), "dougbot-browser");
   return env;
 }

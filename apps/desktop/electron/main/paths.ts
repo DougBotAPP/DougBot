@@ -167,6 +167,9 @@ export const agentBrowserBinary = (): string | null => shippedBinary("agent-brow
 /** `firecrawl-local` (docs/adr/doug-0113-firecrawl-local.md), when this build carries it. */
 export const firecrawlLocalBinary = (): string | null => shippedBinary("firecrawl-local");
 
+/** `dougbot-whatsapp`, the built-in local WhatsApp Web gateway, when this build carries it. */
+export const whatsappLocalBinary = (): string | null => shippedBinary("dougbot-whatsapp");
+
 /** The OS name as Rust named it, which the pages read (`app_info`). */
 export function osName(): "macos" | "windows" | "linux" {
   const platform = current().platform;

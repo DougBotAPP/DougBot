@@ -62,6 +62,7 @@ import {
   normalizeDomain,
   OVERRIDE_MARK,
   operatorOverride,
+  outdatedComposeService,
   outOfSpace,
   outputLine,
   overrideFileOf,
@@ -893,6 +894,21 @@ describe("Tailscale", () => {
     expect(compose).toContain(`POSTGRES_USER: "$\{POSTGRES_USER:-dougbot}"`);
     expect(compose).toContain(`TS_HOSTNAME: "$\{TS_HOSTNAME:-dougbot}"`);
     expect(compose).toContain('image: "${DOUGBOT_IMAGE:-');
+    // Current compose carries every required service and default WhatsApp gateway wiring.
+    expect(outdatedComposeService(compose, "local")).toBeNull();
+    expect(outdatedComposeService(compose, "tailscale")).toBeNull();
+    expect(outdatedComposeService(compose, "domain")).toBeNull();
+    // Pre-Dec-10 compose files had whatsapp under a profile without WHATSAPP_GATEWAY_URL on the app service.
+    const oldCompose =
+      'services:\n  dougbot:\n    image: x\n  caddy: {}\n  tailscale: {}\n  whatsapp:\n    profiles: ["whatsapp"]\n';
+    expect(outdatedComposeService(oldCompose, "local")).toBe("whatsapp");
+    expect(outdatedComposeService(oldCompose, "domain")).toBe("whatsapp");
+    expect(
+      outdatedComposeService(
+        "services:\n  dougbot:\n    environment:\n      WHATSAPP_GATEWAY_URL: http://whatsapp:8080\n  whatsapp: {}\n",
+        "domain",
+      ),
+    ).toBe("caddy");
   });
 });
 

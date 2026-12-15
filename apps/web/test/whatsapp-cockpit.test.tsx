@@ -1187,6 +1187,30 @@ describe("a number's rules and settings", () => {
     ]);
   });
 
+  test("connecting the very first number from an empty workspace keeps the dialog mounted and shows the QR code", async () => {
+    const qrData =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let accounts: ReturnType<typeof accountOf>[] = [];
+    await go({
+      open: false,
+      over: {
+        overview: async () => ({ on: true, qr: true, manage: true, accounts }),
+        connect: async (_orgId: string, label: string) => {
+          const made = accountOf({ id: id(901), label, status: "qr", qr: qrData });
+          accounts = [made];
+          return made;
+        },
+      },
+    });
+    await click(button("Conectar número"));
+    const connect = () => dialog("Conectar número");
+    await type(connect().getByRole("textbox", { name: "Nome" }), "Comercial");
+    await click(connect().getByRole("button", { name: "Mostrar QR code" }));
+    const qrDialog = dialog("Leia o QR code");
+    const img = qrDialog.getByRole("img") as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe(qrData);
+  });
+
   test("a direction rewrites the instructions and is undone; the Pix key and the board are saved", async () => {
     const app = await go({ open: false, account: { agentId: ADA_ID, pixConfig: null } });
     await menu(numberMenu(), "Configurar número");

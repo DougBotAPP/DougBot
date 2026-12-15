@@ -1182,6 +1182,21 @@ export const OVERRIDE_MARK = "# Written by the DougBot setup (--operator-port)."
 /** Compose's override beside a compose file: `docker-compose.override.yml` beside `docker-compose.yml`. */
 export const overrideFileOf = (composeFile: string) => composeFile.replace(/\.(ya?ml)$/, ".override.$1");
 
+/**
+ * Whether an existing compose file is missing something this release needs: the chosen network's service
+ * (`tailscale` or `caddy`), or the default WhatsApp gateway wiring (docs/adr/doug-0001-whatsapp-numbers.md,
+ * addendum 2026-12-10). Returns the missing service name, or null when the file already carries it.
+ */
+export function outdatedComposeService(content: string | null, network: Network): string | null {
+  if (content === null) return null;
+  const service = network === "tailscale" ? "tailscale" : network === "domain" ? "caddy" : null;
+  if (service && !new RegExp(`^ {2}${service}:`, "m").test(content)) return service;
+  if (!/^ {2}whatsapp:/m.test(content) || !/^\s+-?\s*WHATSAPP_GATEWAY_URL[:=]/m.test(content)) {
+    return "whatsapp";
+  }
+  return null;
+}
+
 /** The operator API's listener (OPERATOR_API_PORT, 3001 by default) published on this machine's loopback only. */
 export function operatorOverride(hostPort: string, containerPort: string, service = APP_SERVICE): string {
   return `${OVERRIDE_MARK}

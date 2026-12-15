@@ -61,3 +61,4 @@ Both need the meeting point's own decision before they are built.
 - The server choice is still there for whoever has one, one link away.
 - Tests: `apps/desktop/test/first-run-here.test.tsx` (the first screen), `apps/server/test/personal-computer.test.ts`
   (the flag), `apps/web/test/sleeps-notice.test.tsx` (the notice).
+- **2026-12-15 — WhatsApp QR Code works out of the box here.** The desktop app and native packages bundle `dougbot-whatsapp` (`deploy/whatsapp-local/`) beside `agentes-runner` on macOS, Windows, and Linux (`apps/desktop/electron/main/paths.ts`, `local-server.ts`, `apps/server/src/native.ts`), so connecting a WhatsApp number by QR code works with zero Docker requirement.

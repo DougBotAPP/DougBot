@@ -111,6 +111,7 @@ export interface LegalSettings {
   EMBEDDINGS_URL?: string;
   WHATSAPP_GATEWAY_URL?: string;
   WHATSAPP_GATEWAY_KEY?: string;
+  WHATSAPP_LOCAL?: "on" | "off";
   SENTRY_DSN?: string;
   SENTRY_WEB_DSN?: string;
   BILLING_URL?: string;
@@ -179,7 +180,7 @@ export function legalFacts(config: LegalSettings): LegalFacts {
       embeddings:
         (config.EMBEDDINGS_PROVIDER === "voyage" && set(config.VOYAGE_API_KEY)) ||
         (config.EMBEDDINGS_PROVIDER === "openai" && set(config.EMBEDDINGS_URL)),
-      whatsapp: set(config.WHATSAPP_GATEWAY_URL, config.WHATSAPP_GATEWAY_KEY),
+      whatsapp: set(config.WHATSAPP_GATEWAY_URL, config.WHATSAPP_GATEWAY_KEY) || config.WHATSAPP_LOCAL === "on",
       errors: set(config.SENTRY_DSN) || set(config.SENTRY_WEB_DSN),
       billing: set(config.BILLING_URL),
       support: set(config.SUPPORT_EMAIL),

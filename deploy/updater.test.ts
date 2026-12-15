@@ -31,6 +31,7 @@ case "$*" in
 *'"com.docker.compose.project.working_dir"'*) echo "\${STUB_LABEL_DIR:-$STUB_WORK}" ;;
 *'"com.docker.compose.project.config_files"'*) echo "\${STUB_LABEL_FILES:-$STUB_WORK/docker-compose.yml}" ;;
 "inspect --format {{.Config.Image}} meet-"*) echo "ghcr.io/dougbotapp/\${all##*meet-}:latest" ;;
+"inspect --format {{.Config.Image}} wa1") echo "ghcr.io/dougbotapp/whatsapp:latest" ;;
 *'.Config.Image'*) echo docker:cli ;;
 *'.Mounts'*) echo /var/run/docker.sock ;;
 "compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\nwhatsapp-db\\nwhatsapp\\n'; val meeting_services ;;
@@ -40,6 +41,9 @@ case "$*" in
 "compose ps --quiet meeting-"*) [[ -f $state/meetings_stopped ]] || echo "meet-\${all##* }" ;;
 "inspect --format {{.Image}} meet-"*) val meeting_running ;;
 "image inspect --format {{.Id}} "*/meeting-*) val meeting_latest ;;
+"compose ps --quiet whatsapp") [[ -f $state/whatsapp_running ]] && echo wa1 ;;
+"inspect --format {{.Image}} wa1") val whatsapp_running ;;
+"image inspect --format {{.Id}} "*/whatsapp*) val whatsapp_latest ;;
 "compose exec -T meeting-bot bun "*) printf '{"busy":%s}' "$(val meeting_busy || echo false)" ;;
 "compose up --detach --no-deps meeting"*) exit "$(val meeting_fails || echo 0)" ;;
 "pull --quiet "*) exit "$(val pull_fails || echo 0)" ;;
@@ -151,19 +155,37 @@ describe("deploy/updater/update.sh", () => {
     expect(existsSync(skip())).toBe(false);
   });
 
-  test("the WhatsApp gateway comes up after the app, outside the wait that decides a rollback", () => {
+  test("the WhatsApp gateway is pulled and comes up after the app, outside the wait that decides a rollback, and retries on failure", () => {
     writeFileSync(join(state, "whatsapp_fails"), "1");
     const { calls, out } = run();
     const up = calls.indexOf(
       "docker compose up --detach --remove-orphans --wait --wait-timeout 150 postgres dougbot caddy\n",
     );
+    const pull = calls.indexOf("docker compose pull --quiet whatsapp");
     const whatsapp = calls.indexOf("docker compose up --detach whatsapp");
     expect(up).toBeGreaterThanOrEqual(0);
-    expect(whatsapp).toBeGreaterThan(up);
+    expect(pull).toBeGreaterThan(up);
+    expect(whatsapp).toBeGreaterThan(pull);
     // A gateway that doesn't start is said, and the app stays on the new version.
     expect(out).toContain("the WhatsApp gateway didn't start");
     expect(out).toContain("updated to 222222222222");
     expect(existsSync(skip())).toBe(false);
+    // Retried at the next look once the app is already on the new version.
+    writeFileSync(join(state, "running"), `${NEW}\n`);
+    rmSync(join(state, "whatsapp_fails"));
+    rmSync(join(state, "calls"));
+    expect(run().calls).toContain("docker compose up --detach whatsapp");
+    rmSync(join(state, "calls"));
+    expect(run().calls).not.toContain("docker compose up --detach whatsapp");
+  });
+
+  test("a newer WhatsApp gateway image published after the app's is taken at the next look", () => {
+    writeFileSync(join(state, "latest"), `${OLD}\n`);
+    writeFileSync(join(state, "whatsapp_running"), `${OLD}\n`);
+    writeFileSync(join(state, "whatsapp_latest"), `${OLD}\n`);
+    expect(run().calls).not.toContain("docker compose up --detach whatsapp");
+    writeFileSync(join(state, "whatsapp_latest"), `${NEW}\n`);
+    expect(run().calls).toContain("docker compose up --detach whatsapp");
   });
 
   test("the new compose file is written over the old one in place, so the file keeps its owner and mode", () => {

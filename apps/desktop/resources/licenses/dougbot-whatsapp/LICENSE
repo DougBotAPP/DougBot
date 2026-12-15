@@ -1,0 +1,11 @@
+dougbot-whatsapp is the embedded WhatsApp Web gateway of DougBot (deploy/whatsapp-local/),
+licensed under the GNU Affero General Public License v3.0 (see the top-level LICENSE file).
+
+It embeds the following third-party Go modules:
+- go.mau.fi/whatsmeow (Mozilla Public License 2.0, https://github.com/tulir/whatsmeow)
+- modernc.org/sqlite (BSD 3-Clause License, https://gitlab.com/cznic/sqlite)
+- github.com/skip2/go-qrcode (MIT License, https://github.com/skip2/go-qrcode)
+- google.golang.org/protobuf (BSD 3-Clause License, https://github.com/protocolbuffers/protobuf-go)
+
+Source code for go.mau.fi/whatsmeow and all modules is available from their upstream repositories
+and from the DougBot source repository (https://github.com/dougbotapp/dougbot).

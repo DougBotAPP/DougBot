@@ -140,10 +140,12 @@ test("a new image that doesn't come up healthy: back to the old one, failed", ()
 });
 
 test("today's compose file names the app `dougbot`: the updater answers it and updates it", () => {
-  writeFileSync(join(state, "services"), "postgres\ndougbot\nupdater\n");
+  writeFileSync(join(state, "services"), "postgres\ndougbot\nupdater\nwhatsapp-db\nwhatsapp\n");
   ask();
   expect(run("run").exitCode).toBe(0);
   expect(JSON.parse(read("status")).state).toBe("done");
   expect(calls()).toContain("compose up -d dougbot");
+  expect(calls()).toContain("compose pull -q whatsapp");
+  expect(calls()).toContain("compose up -d whatsapp");
   expect(calls()).not.toContain("agentes");
 });

@@ -263,10 +263,12 @@ export class WhatsAppGatewayError extends Error {
 }
 
 export interface EvolutionGoOptions {
-  /** The gateway's address as this server reaches it (`http://whatsapp:8080`). */
-  url: string;
+  /** The gateway's address as this server reaches it (`http://whatsapp:8080`), or a getter for a local process whose port may change on restart. */
+  url: string | (() => string);
   /** Its `GLOBAL_API_KEY`: makes and deletes instances. */
   apiKey: string;
+  /** Gateway label logged at boot (defaults to `"evolution-go"`). */
+  name?: string;
   /** Tests pass a fake. */
   fetch?: typeof fetch;
 }
@@ -291,7 +293,7 @@ const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
  */
 export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppGateway {
   const http = options.fetch ?? fetch;
-  const base = options.url.replace(/\/+$/, "");
+  const base = () => (typeof options.url === "function" ? options.url() : options.url).replace(/\/+$/, "");
 
   const call = async (
     method: string,
@@ -302,7 +304,7 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
   ): Promise<unknown> => {
     let res: Response;
     try {
-      res = await http(`${base}${path}`, {
+      res = await http(`${base()}${path}`, {
         method,
         headers: { apikey: key, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -323,7 +325,7 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
   };
 
   return {
-    name: "evolution-go",
+    name: options.name ?? "evolution-go",
     async createInstance({ name, token }) {
       const data = rec(await call("POST", "/instance/create", options.apiKey, { name, token }));
       const instanceId = str(data.id);
@@ -372,7 +374,7 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
       form.set("file", new File([blob], fileName, { type: mimeType }), fileName);
       let res: Response;
       try {
-        res = await http(`${base}/send/media`, {
+        res = await http(`${base()}/send/media`, {
           method: "POST",
           headers: { apikey: token },
           body: form,

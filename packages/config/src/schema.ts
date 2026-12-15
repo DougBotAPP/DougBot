@@ -1211,7 +1211,7 @@ export const envVars = {
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
     description:
-      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` service, at `http://whatsapp:8080`, which the compose files set by default. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. Without it: QR numbers are off, while Meta's official WhatsApp Cloud API numbers still work.",
+      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` service, at `http://whatsapp:8080`, which the compose files set by default. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. When unset on native/desktop installs, the bundled `dougbot-whatsapp` local gateway handles QR code connections (`WHATSAPP_LOCAL`).",
     section: "Chat",
     example: "http://whatsapp:8080",
   },
@@ -1225,9 +1225,33 @@ export const envVars = {
   WHATSAPP_HOOK_URL: {
     schema: z.url().optional(),
     description:
-      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000`, the compose file's default, so events never leave the machine. Empty: `PUBLIC_URL`.",
+      "This server's address as the WhatsApp gateway reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000` in Docker, or `http://127.0.0.1:<PORT>` with the local gateway, so events never leave the machine. Empty: `PUBLIC_URL`.",
     section: "Chat",
     example: "http://dougbot:3000",
+  },
+  WHATSAPP_LOCAL: {
+    schema: z.enum(["on", "off"]).default("off"),
+    description:
+      "Built-in local WhatsApp Web gateway (`dougbot-whatsapp`), started by this process on loopback when `WHATSAPP_GATEWAY_URL` isn't set. Lets desktop and native installations connect WhatsApp numbers by QR code on macOS, Windows and Linux with no Docker required. Off by default here so servers with no binary start nothing; native and desktop modes set `on`.",
+    section: "Chat",
+  },
+  WHATSAPP_LOCAL_BIN: {
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
+    description:
+      "Where `dougbot-whatsapp` is on this server (POSIX or Windows absolute path). Unset: `dougbot-whatsapp` on the PATH, a `bin/` beside the running program, or `/usr/local/bin/dougbot-whatsapp` (`.exe` on Windows).",
+    section: "Chat",
+  },
+  WHATSAPP_LOCAL_DIR: {
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
+    description:
+      "Folder where `dougbot-whatsapp` keeps its SQLite session database (`whatsapp.db`) so paired numbers stay connected across restarts. Unset: `whatsapp/` next to `FILES_DIR`, or a folder under the system temporary directory.",
+    section: "Chat",
+  },
+  WHATSAPP_LOCAL_PORT: {
+    schema: z.coerce.number().int().min(0).max(65535).default(0),
+    description:
+      "The port the local WhatsApp gateway listens on, on `127.0.0.1` only. `0` picks a free port at each start, so two servers on one computer never collide.",
+    section: "Chat",
   },
   MEETING_BRIDGE_URL: {
     schema: z
