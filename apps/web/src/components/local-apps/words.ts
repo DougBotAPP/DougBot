@@ -1,174 +1,96 @@
 import { errorText } from "@dougbot/client/lib/errors";
+import { en, STRINGS } from "@dougbot/i18n";
+import { appLocale } from "@dougbot/i18n/locale";
 import { useTranslation } from "react-i18next";
 
-/**
- * Copy for Mini-apps (docs/adr/doug-0133-mini-apps.md), in Portuguese and English with English fallback.
- * All user-facing strings keep the DougBot brand and avoid semicolons.
- */
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-const en = {
-  title: "Mini-apps",
-  subtitle: "Custom interactive apps saved from chat pages and blocks",
-  saveAsApp: "Save as app",
-  saving: "Saving...",
-  openApp: "Open app",
-  openInWorkspace: "Open",
-  openWindow: "Open in window",
-  openChat: "Go to chat",
-  back: "Back",
-  rename: "Rename",
-  renameHint: "Click to rename",
-  saveName: "Save name",
-  savedName: "Name updated",
-  remove: "Remove",
-  removed: (name: string) => `${name} removed`,
-  undo: "Undo",
-  restored: "App restored",
-  installApp: "Install app",
-  uninstallApp: "Uninstall app",
-  installed: "App installed in applications",
-  uninstalled: "App uninstalled from applications",
-  addToDesktop: "Add to Desktop",
-  removeFromDesktop: "Remove from Desktop",
-  addedToDesktop: "Shortcut added to Desktop",
-  removedFromDesktop: "Shortcut removed from Desktop",
-  search: "Search mini-apps",
-  clearSearch: "Clear search",
-  filterLabel: "Filter mini-apps",
-  moreActions: "More actions",
-  tabs: {
-    all: "All",
-    saved: "Saved",
-    samples: "Samples",
-  },
-  badges: {
-    sample: "Sample",
-    saved: "Saved",
-    pinned: "Pinned",
-    installed: "Installed",
-    desktop: "Desktop",
-  },
-  empty: {
-    allTitle: "No mini-apps yet",
-    allText: "Save any HTML page or interactive block from chat as its own app.",
-    filteredTitle: "Nothing found",
-    filteredText: "Try another word or clear the filters.",
-    reset: "Clear filters",
-  },
+interface RawLocalApps {
+  title: string;
+  subtitle: string;
+  saveAsApp: string;
+  saving: string;
+  openApp: string;
+  openInWorkspace: string;
+  openWindow: string;
+  openChat: string;
+  back: string;
+  rename: string;
+  renameHint: string;
+  saveName: string;
+  savedName: string;
+  remove: string;
+  removed: string;
+  undo: string;
+  restored: string;
+  installApp: string;
+  uninstallApp: string;
+  installed: string;
+  uninstalled: string;
+  addToDesktop: string;
+  removeFromDesktop: string;
+  addedToDesktop: string;
+  removedFromDesktop: string;
+  search: string;
+  clearSearch: string;
+  filterLabel: string;
+  moreActions: string;
+  tabs: { all: string; saved: string; samples: string };
+  badges: { sample: string; saved: string; pinned: string; installed: string; desktop: string };
+  empty: { allTitle: string; allText: string; filteredTitle: string; filteredText: string; reset: string };
   versions: {
-    label: "Version",
-    latest: "Latest",
-    revision: (rev: number) => `v${rev}`,
-    pin: "Pin this version",
-    unpin: "Follow latest",
-    pinnedToast: (rev: number) => `Pinned to v${rev}`,
-    unpinnedToast: "Following latest version",
-  },
-  connectors: {
-    label: (n: number) => plural(n, "connector", "connectors"),
-    title: "Connected apps available",
-    note: "Credentials stay on the DougBot server. Calls only run tools you authorized.",
-  },
+    label: string;
+    latest: string;
+    revision: string;
+    pin: string;
+    unpin: string;
+    pinnedToast: string;
+    unpinnedToast: string;
+  };
+  connectors: { label: string; title: string; note: string };
   frame: {
-    loading: "Loading mini-app...",
-    failed: "Could not load this mini-app.",
-    sourceDeleted: "The original chat block was deleted, but this saved copy keeps running.",
-    notFoundTitle: "Mini-app not found",
-    notFoundText: "It may have been removed from this workspace.",
-    backToApps: "See mini-apps",
-    disabledTitle: "Mini-apps are turned off",
-    disabledText: "This server does not have installable mini-apps enabled.",
-  },
-  meta: {
-    sample: "Workspace sample",
-    count: (n: number) => plural(n, "mini-app", "mini-apps"),
-  },
-};
+    loading: string;
+    failed: string;
+    sourceDeleted: string;
+    notFoundTitle: string;
+    notFoundText: string;
+    backToApps: string;
+    disabledTitle: string;
+    disabledText: string;
+  };
+  meta: { sample: string; count: string };
+}
 
-const pt: typeof en = {
-  title: "Mini-apps",
-  subtitle: "Aplicativos próprios salvos a partir de páginas e blocos do chat",
-  saveAsApp: "Salvar como app",
-  saving: "Salvando...",
-  openApp: "Abrir app",
-  openInWorkspace: "Abrir",
-  openWindow: "Abrir em janela",
-  openChat: "Ir para o chat",
-  back: "Voltar",
-  rename: "Renomear",
-  renameHint: "Clique para renomear",
-  saveName: "Salvar nome",
-  savedName: "Nome atualizado",
-  remove: "Remover",
-  removed: (name: string) => `${name} removido`,
-  undo: "Desfazer",
-  restored: "App restaurado",
-  installApp: "Instalar app",
-  uninstallApp: "Desinstalar app",
-  installed: "App instalado nos aplicativos",
-  uninstalled: "App removido dos aplicativos",
-  addToDesktop: "Adicionar à Área de Trabalho",
-  removeFromDesktop: "Remover da Área de Trabalho",
-  addedToDesktop: "Atalho criado na Área de Trabalho",
-  removedFromDesktop: "Atalho removido da Área de Trabalho",
-  search: "Buscar mini-apps",
-  clearSearch: "Limpar busca",
-  filterLabel: "Filtrar mini-apps",
-  moreActions: "Mais ações",
-  tabs: {
-    all: "Todos",
-    saved: "Salvos",
-    samples: "Exemplos",
-  },
-  badges: {
-    sample: "Exemplo",
-    saved: "Salvo",
-    pinned: "Fixada",
-    installed: "Instalado",
-    desktop: "Área de Trabalho",
-  },
-  empty: {
-    allTitle: "Nenhum mini-app ainda",
-    allText: "Salve qualquer página HTML ou bloco interativo do chat como um app próprio.",
-    filteredTitle: "Nada encontrado",
-    filteredText: "Tente outra palavra ou limpe os filtros.",
-    reset: "Limpar filtros",
-  },
-  versions: {
-    label: "Versão",
-    latest: "Mais recente",
-    revision: (rev: number) => `v${rev}`,
-    pin: "Fixar nesta versão",
-    unpin: "Seguir mais recente",
-    pinnedToast: (rev: number) => `Fixado na v${rev}`,
-    unpinnedToast: "Seguindo a versão mais recente",
-  },
-  connectors: {
-    label: (n: number) => plural(n, "conector", "conectores"),
-    title: "Apps conectados liberados",
-    note: "As credenciais ficam no servidor do DougBot. As chamadas só rodam ferramentas que você autorizou.",
-  },
-  frame: {
-    loading: "Carregando mini-app...",
-    failed: "Não foi possível carregar este mini-app.",
-    sourceDeleted: "O bloco original no chat foi apagado, mas esta cópia salva continua ativa.",
-    notFoundTitle: "Mini-app não encontrado",
-    notFoundText: "Ele pode ter sido removido deste workspace.",
-    backToApps: "Ver mini-apps",
-    disabledTitle: "Mini-apps desativados",
-    disabledText: "Este servidor não está com os mini-apps instaláveis ativados.",
-  },
-  meta: {
-    sample: "Exemplo do workspace",
-    count: (n: number) => plural(n, "mini-app", "mini-apps"),
-  },
-};
+function formatVars(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key: string) => (key in vars ? String(vars[key]) : match));
+}
 
-export type LocalAppsWords = typeof en;
+function buildWords(raw: RawLocalApps) {
+  return {
+    ...raw,
+    removed: (name: string) => formatVars(raw.removed, { name }),
+    versions: {
+      ...raw.versions,
+      revision: (rev: number) => formatVars(raw.versions.revision, { rev }),
+      pinnedToast: (rev: number) => formatVars(raw.versions.pinnedToast, { rev }),
+    },
+    connectors: {
+      ...raw.connectors,
+      label: (n: number) => formatVars(raw.connectors.label, { count: n }),
+    },
+    meta: {
+      ...raw.meta,
+      count: (n: number) => formatVars(raw.meta.count, { count: n }),
+    },
+  };
+}
 
+export type LocalAppsWords = ReturnType<typeof buildWords>;
+
+/** Returns localized Mini-Apps copy from the canonical 14-locale `@dougbot/i18n` catalog. */
 export function localAppsWords(lang?: string): LocalAppsWords {
-  return lang?.toLowerCase().startsWith("pt") ? pt : en;
+  const code = appLocale([lang]) ?? "en";
+  const tree = STRINGS[code] as { localApps?: RawLocalApps };
+  const fallback = (en as unknown as { localApps: RawLocalApps }).localApps;
+  return buildWords(tree.localApps ?? fallback);
 }
 
 export function useLocalAppsWords(): LocalAppsWords {
@@ -179,4 +101,19 @@ export function useLocalAppsWords(): LocalAppsWords {
 export function useLocalAppError() {
   const { t, i18n } = useTranslation();
   return (error: unknown) => errorText(t, error, i18n.language);
+}
+
+/** Builds the live URL for a hosted app slug using the active `APPS_DOMAIN` (+ optional `APPS_HOST_PREFIX`) or `/a/<slug>` fallback. */
+export function appLiveUrl(slug: string, appsDomain?: string | null, appsHostPrefix?: string | null): string {
+  const clean = slug.trim().toLowerCase();
+  if (appsDomain?.trim()) {
+    const prefix = (appsHostPrefix ?? "").trim().toLowerCase();
+    const domain = appsDomain
+      .trim()
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/+$/, "");
+    return `https://${prefix}${clean}.${domain}`;
+  }
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://example.net";
+  return `${origin}/a/${clean}`;
 }

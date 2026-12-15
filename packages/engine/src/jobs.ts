@@ -101,6 +101,7 @@ import { announceLearned } from "./learned-line";
 import { isLearnedLine, isMemoryReviewLine, LEARNED_LINE_JOB } from "./learned-words";
 import { platformCapReached } from "./limits";
 import { liveJobHandlers } from "./live/jobs";
+import { processAppEventJob } from "./local-apps/app-events";
 import { wakeForAccessDecision } from "./machine-access";
 import type { MachineCaller } from "./machine-hub";
 import {
@@ -1128,6 +1129,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         messageId: String(job.payload.messageId),
         reaction: String(job.payload.reaction),
       });
+    },
+    "local_app.event": async (job) => {
+      await processAppEventJob(deps, orgOf(job), job.payload);
     },
     "routine.run": async (job) => {
       await executeRoutineRun(

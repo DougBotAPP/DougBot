@@ -30,6 +30,7 @@ import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppsAuthorizeRouteImport } from './routes/apps.authorize'
 import { Route as DesktopConnectorRouteImport } from './routes/desktop.connector'
 import { Route as DesktopHandoverRouteImport } from './routes/desktop.handover'
 import { Route as DesktopSignInRouteImport } from './routes/desktop.sign-in'
@@ -201,6 +202,11 @@ const TermosRoute = TermosRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppsAuthorizeRoute = AppsAuthorizeRouteImport.update({
+  id: '/apps/authorize',
+  path: '/apps/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DesktopConnectorRoute = DesktopConnectorRouteImport.update({
@@ -570,6 +576,7 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
+  '/apps/authorize': typeof AppsAuthorizeRoute
   '/desktop/connector': typeof DesktopConnectorRoute
   '/desktop/handover': typeof DesktopHandoverRoute
   '/desktop/sign-in': typeof DesktopSignInRoute
@@ -660,6 +667,7 @@ export interface FileRoutesByTo {
   '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
+  '/apps/authorize': typeof AppsAuthorizeRoute
   '/desktop/connector': typeof DesktopConnectorRoute
   '/desktop/handover': typeof DesktopHandoverRoute
   '/desktop/sign-in': typeof DesktopSignInRoute
@@ -750,6 +758,7 @@ export interface FileRoutesById {
   '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
+  '/apps/authorize': typeof AppsAuthorizeRoute
   '/desktop/connector': typeof DesktopConnectorRoute
   '/desktop/handover': typeof DesktopHandoverRoute
   '/desktop/sign-in': typeof DesktopSignInRoute
@@ -842,6 +851,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/termos'
     | '/terms'
+    | '/apps/authorize'
     | '/desktop/connector'
     | '/desktop/handover'
     | '/desktop/sign-in'
@@ -932,6 +942,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/termos'
     | '/terms'
+    | '/apps/authorize'
     | '/desktop/connector'
     | '/desktop/handover'
     | '/desktop/sign-in'
@@ -1021,6 +1032,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/termos'
     | '/terms'
+    | '/apps/authorize'
     | '/desktop/connector'
     | '/desktop/handover'
     | '/desktop/sign-in'
@@ -1112,6 +1124,7 @@ export interface RootRouteChildren {
   SupportRoute: typeof SupportRoute
   TermosRoute: typeof TermosRoute
   TermsRoute: typeof TermsRoute
+  AppsAuthorizeRoute: typeof AppsAuthorizeRoute
   DesktopConnectorRoute: typeof DesktopConnectorRoute
   DesktopHandoverRoute: typeof DesktopHandoverRoute
   DesktopSignInRoute: typeof DesktopSignInRoute
@@ -1276,6 +1289,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apps/authorize': {
+      id: '/apps/authorize'
+      path: '/apps/authorize'
+      fullPath: '/apps/authorize'
+      preLoaderRoute: typeof AppsAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/desktop/connector': {
@@ -1890,6 +1910,7 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRoute: SupportRoute,
   TermosRoute: TermosRoute,
   TermsRoute: TermsRoute,
+  AppsAuthorizeRoute: AppsAuthorizeRoute,
   DesktopConnectorRoute: DesktopConnectorRoute,
   DesktopHandoverRoute: DesktopHandoverRoute,
   DesktopSignInRoute: DesktopSignInRoute,

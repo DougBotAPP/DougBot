@@ -24,12 +24,26 @@ export const PAGE_CSP = [
 ].join("; ");
 
 /**
+ * The same policy with the one thing an app's page adds: the libraries this server keeps at `libBase`
+ * (docs/adr/doug-0191-published-apps.md), and what they need to run (WebAssembly, a worker of the page's own). It still
+ * reaches nothing: `default-src 'none'` covers every connection. `libBase` is the server's, never the app's.
+ */
+export function appPageCsp(libBase: string): string {
+  const at = new URL(`${libBase.replace(/\/+$/, "")}/`);
+  if (!/^https?:$/.test(at.protocol) || /[\s;,'"]/.test(at.href)) throw new Error("Not an address for a page's policy");
+  return PAGE_CSP.replace(
+    "script-src 'unsafe-inline'",
+    `script-src 'unsafe-inline' 'wasm-unsafe-eval' ${at.href} blob:; worker-src blob:; connect-src 'none'`,
+  );
+}
+
+/**
  * The page behind a fixed start, policy first. Nothing in the page can come before it: finding `<head>` to insert
  * after would land inside a comment like `<!-- <head> -->` and leave the page without a policy. The head stays open,
  * so the page's own `<html>` and `<head>` merge into these, and a doctype keeps it out of quirks mode.
  */
-export function isolatedPage(html: string, head = ""): string {
+export function isolatedPage(html: string, head = "", csp = PAGE_CSP): string {
   const page = html.replace(/^\s*<!doctype[^>]*>/i, "");
   // No DNS prefetch either: a lookup of a name the page made up is a way out the policy doesn't cover everywhere.
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">${head}${page}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><meta http-equiv="Content-Security-Policy" content="${csp}">${head}${page}`;
 }

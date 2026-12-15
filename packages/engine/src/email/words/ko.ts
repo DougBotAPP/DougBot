@@ -262,6 +262,14 @@ export const words: EmailWords = {
       why: () => "이 주소로 DougBot의 개인 워크스페이스에 참여를 요청해서 이 메일을 보내 드렸어요.",
     },
   },
+  appCode: {
+    subject: (code) => `로그인 코드: ${code}`,
+    preheader: "앱에 입력하면 로그인할 수 있어요. 10분 동안 유효해요.",
+    headline: "인증 코드",
+    body: (app) => ["이 코드를 입력하면 ", { b: app }, " 앱에 로그인할 수 있어요."],
+    small: ["10분 동안 유효해요. 요청한 적이 없다면 ", { nobr: "이 메일은 무시하세요." }],
+    why: (app) => `누군가 DougBot에서 만든 앱 ${app}에 로그인하려고 이 주소를 입력해서 이 메일을 보내 드렸어요.`,
+  },
   joinCode: {
     subject: (code) => `DougBot 인증 코드: ${code}`,
     preheader: "페이지에 입력하면 참여를 요청할 수 있어요. 10분 동안 유효해요.",

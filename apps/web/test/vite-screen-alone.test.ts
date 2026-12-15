@@ -58,3 +58,16 @@ test("a bundle without the screen page has nothing to check", () => {
   );
   expect(screenPullsApp(bundle)).toEqual([]);
 });
+
+test("a published app's page is held to the same: it is opened by people with no account (doug-0191)", () => {
+  const bundle = (shared: string[]) =>
+    bundleOf(
+      chunk("assets/app-shell.js", { entry: "/repo/apps/web/app-shell.html", imports: ["assets/shared.js"] }),
+      chunk("assets/shared.js", { modules: shared }),
+      chunk("assets/screen.js", { entry: "/repo/apps/web/screen.html" }),
+    );
+  const pulling = bundle(["/repo/apps/web/src/main.tsx"]);
+  expect(screenPullsApp(pulling, "app-shell.html")).toEqual(["assets/shared.js: /repo/apps/web/src/main.tsx"]);
+  expect(screenPullsApp(pulling)).toEqual([]);
+  expect(screenPullsApp(bundle(["/repo/packages/client/src/lib/local-app-host.ts"]), "app-shell.html")).toEqual([]);
+});

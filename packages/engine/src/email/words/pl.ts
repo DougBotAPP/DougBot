@@ -315,6 +315,15 @@ export const words: EmailWords = {
         "Otrzymujesz tę wiadomość, ponieważ z tego adresu poproszono o dołączenie do osobistej przestrzeni roboczej w DougBot.",
     },
   },
+  appCode: {
+    subject: (code) => `${code} to twój kod logowania`,
+    preheader: "Wpisz go w aplikacji, żeby się zalogować. Działa przez 10 minut.",
+    headline: "Twój kod",
+    body: (app) => ["Wpisz ten kod, żeby zalogować się do aplikacji ", { b: app }, "."],
+    small: ["Działa przez 10 minut. Jeśli to nie ty, ", { nobr: "zignoruj tę wiadomość." }],
+    why: (app) =>
+      `Otrzymujesz tę wiadomość, ponieważ ktoś wpisał ten adres, żeby zalogować się do aplikacji ${app} utworzonej w DougBot.`,
+  },
   joinCode: {
     subject: (code) => `${code} to twój kod do DougBot`,
     preheader: "Wpisz go na stronie, żeby poprosić o dołączenie. Działa przez 10 minut.",

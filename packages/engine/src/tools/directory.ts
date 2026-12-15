@@ -447,6 +447,7 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
+  if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return LOCAL_APPS_GROUP;
   if (tool.name && DRIVE_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "drive";
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
@@ -480,6 +481,8 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
+  // Interactive web apps: create_app is offered up front when LOCAL_APPS is enabled; editing/data tools load on demand.
+  "create_app",
 ]);
 
 /**
@@ -583,6 +586,17 @@ export const LIVE_FILE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 export const LIVE_FILES_GROUP = "files";
 
+/** Interactive web apps (`local-apps/tools.ts`): built in when `LOCAL_APPS` is on; editing/data tools load on demand. */
+export const LOCAL_APPS_TOOLS: ReadonlySet<string> = new Set([
+  "create_app",
+  "write_app",
+  "edit_app",
+  "read_app",
+  "query_app_data",
+  "write_app_data",
+]);
+export const LOCAL_APPS_GROUP = "apps";
+
 /**
  * Built-in tools with no scope that go with the Drive's group, loaded when a run works on files: `request_signature`
  * (docs/adr/doug-0171-draw-to-sign.md), whose definition up front in every run would outweigh the DM's size ceiling.
@@ -607,6 +621,7 @@ const GROUP_LABELS: Record<string, string> = {
   drive: "Files (Drive)",
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
+  [LOCAL_APPS_GROUP]: "Interactive web apps (create, edit, inspect and query app collections)",
   issues: "Issues",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
   [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",

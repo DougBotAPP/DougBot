@@ -27,6 +27,9 @@ const LazyLiveBlockCard = lazy(() =>
 );
 const LazyPollCard = lazy(() => import("@/components/blocks/PollCard").then((m) => ({ default: m.PollCard })));
 const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) => ({ default: m.LiveCover })));
+const LazyAppPreviewCard = lazy(() =>
+  import("@/components/local-apps/AppPreviewCard").then((m) => ({ default: m.AppPreviewCard })),
+);
 
 import { openLivePage } from "@/components/live/open";
 import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
@@ -91,6 +94,14 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
         <Icon name="trash" size={16} />
         <span className="small muted">{t("artifacts.removedFile")}</span>
       </div>
+    );
+  }
+  // Linked DougBot App: render the interactive inline AppPreviewCard directly in chat.
+  if (localAppsOn && ref.localAppId) {
+    return (
+      <Suspense fallback={null}>
+        <LazyAppPreviewCard orgId={org.id} appId={ref.localAppId} title={ref.title} />
+      </Suspense>
     );
   }
   if (query.isError) {

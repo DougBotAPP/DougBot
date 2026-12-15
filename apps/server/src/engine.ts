@@ -239,6 +239,7 @@ import {
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
+import { createLocalAppsToolSource } from "../../../packages/engine/src/local-apps/tools";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { peopleUrl } from "./people-url";
@@ -1081,6 +1082,10 @@ export function buildEngine(o: EngineOptions) {
       createSignatureToolSource({ pubsub: adapters.pubsub, artifacts, live }),
       // Live blocks and votes in the agent's own conversation (ADR 0113).
       createBlockToolSource(artifacts),
+      // Interactive web apps (docs/adr/doug-0133-mini-apps.md): gated by LOCAL_APPS.
+      ...(config.LOCAL_APPS
+        ? [createLocalAppsToolSource({ artifacts, pubsub: adapters.pubsub, enabled: config.LOCAL_APPS })]
+        : []),
       // The editing styles offered before a video is edited, as a live block (docs/adr/doug-0136).
       createVideoTemplateToolSource(artifacts),
       createChatToolSource({ pubsub: adapters.pubsub, artifacts, gif: createAgentGifPoster(adapters.gifs) }),

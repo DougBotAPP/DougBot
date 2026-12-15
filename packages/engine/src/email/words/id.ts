@@ -269,6 +269,15 @@ export const words: EmailWords = {
       why: () => "Kamu menerima email ini karena alamat ini minta bergabung ke ruang kerja pribadi di DougBot.",
     },
   },
+  appCode: {
+    subject: (code) => `${code} adalah kode masuk kamu`,
+    preheader: "Ketik di aplikasi untuk masuk. Kodenya berlaku 10 menit.",
+    headline: "Kodemu",
+    body: (app) => ["Ketik kode ini untuk masuk ke aplikasi ", { b: app }, "."],
+    small: ["Berlaku 10 menit. Kalau kamu tidak memintanya, ", { nobr: "abaikan email ini." }],
+    why: (app) =>
+      `Kamu menerima email ini karena seseorang mengetik alamat ini untuk masuk ke ${app}, aplikasi yang dibuat di DougBot.`,
+  },
   joinCode: {
     subject: (code) => `${code} adalah kode DougBot kamu`,
     preheader: "Ketik di halaman itu untuk minta bergabung. Kodenya berlaku 10 menit.",

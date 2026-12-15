@@ -11,6 +11,7 @@ import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
+import { localAppsSsoRoutes, registerAppsSite } from "./apps-site/sso";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
 import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
@@ -384,6 +385,7 @@ export function createApp(options: AppOptions) {
     mountApp(crmRoutes(deps));
     mountApp(marketplaceRoutes(deps));
     mountApp(localAppRoutes(deps));
+    if (deps.config.APPS_HOSTING) mountApp(localAppsSsoRoutes(deps));
     mountApp(dashboardRoutes(deps));
     mountApp(telemetryRoutes(deps));
     mountApp(serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
@@ -650,6 +652,10 @@ export function createApp(options: AppOptions) {
   // account, outside `/api/`, its whole access the link's token.
   if (options.services)
     registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
+  // Published apps as folders of this address, their libraries and their certificates' question
+  // (docs/adr/doug-0191-published-apps.md). Always mounted before the web app's own pages so `APPS_HOSTING=false`
+  // answers 404 instead of falling through to the SPA with 200 (notably on `/_doug/tls-ask`), and previews keep `/_doug/lib/*`.
+  if (options.services) registerAppsSite(app, options.services, options.webDir, log);
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them

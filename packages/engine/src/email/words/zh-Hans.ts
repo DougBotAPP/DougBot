@@ -248,6 +248,14 @@ export const words: EmailWords = {
       why: () => "你收到这封邮件，是因为这个地址请求加入 DougBot 上的一个个人工作区。",
     },
   },
+  appCode: {
+    subject: (code) => `你的登录验证码：${code}`,
+    preheader: "在应用中输入它即可登录。10 分钟内有效。",
+    headline: "你的验证码",
+    body: (app) => ["输入这个验证码，即可登录应用 ", { b: app }, "。"],
+    small: "10 分钟内有效。如果不是你本人请求，忽略这封邮件即可。",
+    why: (app) => `你收到这封邮件，是因为有人输入了这个地址，请求登录 ${app}，一个用 DougBot 制作的应用。`,
+  },
   joinCode: {
     subject: (code) => `你的 DougBot 验证码：${code}`,
     preheader: "在页面上输入它即可请求加入。10 分钟内有效。",
