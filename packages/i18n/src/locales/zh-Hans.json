@@ -25403,7 +25403,7 @@
     },
     "failure": {
       "captcha": "平台显示了 CAPTCHA，机器人绝不会绕过它。",
-      "bot_blocked": "会议政策阻止了外部机器人。",
+      "bot_blocked": "会议中的人还没看到请求，平台就自动拒绝了机器人。请等几分钟后再发送一次。",
       "signin_required": "加入这场会议需要登录。",
       "lobby_timeout": "等候室超时（10 分钟）。",
       "denied": "主持人拒绝了入会。",

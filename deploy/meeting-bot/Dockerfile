@@ -19,6 +19,9 @@ COPY . .
 # Pre-generate static 1 FPS virtual camera frame with the official DougBot logo
 RUN mkdir -p /app/assets && bun -e 'import { ensureDougBotLogoY4m } from "./avatar.ts"; const p = await ensureDougBotLogoY4m("/app/assets/dougbot-notes-logo.y4m"); if (!p) process.exit(1);'
 
+# The container's root is read-only: what Chromium, PulseAudio and fontconfig keep under a home goes to the tmpfs.
+ENV HOME=/tmp
+
 USER bun
 EXPOSE 8092
 CMD ["bun", "server.ts"]

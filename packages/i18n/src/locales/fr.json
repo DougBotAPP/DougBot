@@ -26718,7 +26718,7 @@
     },
     "failure": {
       "captcha": "La plateforme a affiché un CAPTCHA, et le bot ne les contourne jamais.",
-      "bot_blocked": "La politique de la réunion a bloqué les bots externes.",
+      "bot_blocked": "La plateforme a refusé le bot d’elle-même, avant que quelqu’un dans la réunion voie la demande. Attendez quelques minutes et renvoyez-le.",
       "signin_required": "La réunion demande une connexion pour entrer.",
       "lobby_timeout": "Le temps d’attente en salle d’attente est écoulé (10 min).",
       "denied": "L’hôte a refusé l’entrée.",
