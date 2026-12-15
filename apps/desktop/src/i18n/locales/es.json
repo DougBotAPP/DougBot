@@ -750,6 +750,7 @@
       "notchTitle": "Mostrar los agentes en el notch",
       "notchDesc": "Quién está trabajando aparece alrededor de la cámara o, en una Mac sin notch, en el borde de la pantalla. También avisa cuando un agente usa la computadora o el navegador.",
       "islandSpotTitle": "Posición en la pantalla",
+      "islandSpotDesc": "En los lados, solo aparece cuando hay algo para ti.",
       "islandSpotBar": "En la barra de menús",
       "islandSpotBelow": "Debajo de la barra de menús",
       "islandSpotLeft": "En el lado izquierdo",

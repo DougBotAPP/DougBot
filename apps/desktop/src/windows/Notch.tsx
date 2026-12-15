@@ -145,6 +145,9 @@ const EDGE_COMPACT = {
 } as const;
 const EDGE_HOVER_MOTION = { leadingScale: 1.1, trailingScale: 1, outwardTranslateX: 0, translateY: 0 } as const;
 
+/** Just moved to a side, the tab shows itself this long even with nothing to say: the person sees where it went. */
+const EDGE_PEEK_MS = 3_000;
+
 const MAX_DISPLAY_WORKING = 3;
 const DONE_MS = 5_000;
 const MESSAGE_MS = 12_000;
@@ -179,6 +182,11 @@ function isDougIdentity(face: { id?: string; name: string } | undefined): boolea
 
 function isAttentionMode(mode: PresentationMode): boolean {
   return mode === "takeover" || mode === "approval" || mode === "question" || mode === "failed";
+}
+
+/** Something for the person: what shows the tab on a side. Agents at work, at rest or paused are not. */
+function hasNews({ mode, message, state }: Presentation): boolean {
+  return message !== null || isAttentionMode(mode) || state.work.some((w) => w.macDesktop);
 }
 
 function attentionMotionClass(badge: CompactStatus["badge"]): string {
@@ -445,7 +453,27 @@ export function Notch() {
     return fallback.slice(0, 24);
   }, [homes, remoteAgents]);
 
-  const targetPresentation = buildPresentation(homes, state, mergedWork, message, done, t);
+  const edge = info?.mode === "island" ? info.edge : undefined;
+  const [peeking, setPeeking] = useState(false);
+  const lastSpotRef = useRef<NotchInfo | null>(null);
+  useEffect(() => {
+    const before = lastSpotRef.current;
+    lastSpotRef.current = info;
+    if (!edge || !before || before.edge === edge) return;
+    setPeeking(true);
+    const timer = setTimeout(() => setPeeking(false), EDGE_PEEK_MS);
+    return () => {
+      clearTimeout(timer);
+      setPeeking(false);
+    };
+  }, [edge, info]);
+  const live = buildPresentation(homes, state, mergedWork, message, done, t);
+  const tucked = edge !== undefined && viewState === "compact" && !peeking && !hasNews(live);
+  // The tab on a side leaves with the face it came with, never turning into the one at work on its way out.
+  const lastNewsRef = useRef<Presentation | null>(null);
+  if (hasNews(live)) lastNewsRef.current = live;
+  else if (viewState === "expanded" || peeking) lastNewsRef.current = null;
+  const targetPresentation = (tucked && lastNewsRef.current) || live;
 
   const resetNotchInteraction = useCallback(() => {
     pointerInsideRef.current = false;
@@ -765,7 +793,14 @@ export function Notch() {
 
   const displayMode = info?.mode ?? "notch";
   const inBar = displayMode === "island" && info?.inBar === true;
-  const edge = displayMode === "island" ? info?.edge : undefined;
+  // The tab went from under the pointer: the window lets clicks through again, with no mouse event to say so.
+  useEffect(() => {
+    if (!tucked) return;
+    pointerInsideRef.current = false;
+    setHoverResetKey((k) => k + 1);
+    void syncInteractive(false);
+  }, [tucked, syncInteractive]);
+
   const nw = info?.width ?? 0;
   const nh = edge && !compactLayoutPresentation.status ? EDGE_COMPACT.idleHeight : (info?.height ?? 0);
   const compactWidth =
@@ -866,6 +901,7 @@ export function Notch() {
       {info && (
         <fieldset
           className="dynamic-island-surface-anchor"
+          data-tucked={tucked ? "true" : undefined}
           aria-label={t("desktop.notch.label")}
           onMouseOver={handleMouseOver}
           onMouseOut={handleMouseOut}

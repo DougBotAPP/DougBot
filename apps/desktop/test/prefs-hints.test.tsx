@@ -246,7 +246,11 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       <General />,
       (el) => row(el, title),
       (el) => {
-        expect(row(el, title)).toEqual({ title, hint: null, line: null });
+        expect(row(el, title)).toEqual({
+          title,
+          hint: "On a side, it only shows when there is something for you.",
+          line: null,
+        });
         expect(el.querySelector("#island-spot")?.textContent).toBe("In the menu bar");
       },
       {

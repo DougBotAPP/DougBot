@@ -398,10 +398,12 @@ export function General() {
         {mac && notch && island && (
           <PrefRow
             title={t("desktop.prefs.general.islandSpotTitle")}
+            hint={hintFor(t, t("desktop.prefs.general.islandSpotTitle"), t("desktop.prefs.general.islandSpotDesc"))}
             htmlFor="island-spot"
             end={
               <Select
                 id="island-spot"
+                aria-describedby="island-spot-hint"
                 size="sm"
                 align="end"
                 value={spot}

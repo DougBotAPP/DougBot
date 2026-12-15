@@ -738,6 +738,7 @@
       "notchTitle": "Tampilkan agen di notch",
       "notchDesc": "Siapa yang sedang bekerja tampil di sekitar kamera atau, di Mac tanpa notch, di tepi layar. Ada juga pemberitahuan saat agen memakai komputer atau browser.",
       "islandSpotTitle": "Posisi di layar",
+      "islandSpotDesc": "Di sisi layar, hanya tampil saat ada sesuatu untuk Anda.",
       "islandSpotBar": "Di bilah menu",
       "islandSpotBelow": "Di bawah bilah menu",
       "islandSpotLeft": "Di sisi kiri",

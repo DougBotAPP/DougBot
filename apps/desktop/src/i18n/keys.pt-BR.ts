@@ -801,6 +801,7 @@ export const desktopPtBR = {
       notchDesc:
         "Quem está trabalhando aparece em volta da câmera ou, em Macs sem notch, na borda da tela. Também avisa quando um agente usa o computador ou o navegador.",
       islandSpotTitle: "Posição na tela",
+      islandSpotDesc: "Nas laterais, só aparece quando há algo para você.",
       islandSpotBar: "Na barra de menus",
       islandSpotBelow: "Abaixo da barra de menus",
       islandSpotLeft: "Na lateral esquerda",

@@ -738,6 +738,7 @@
       "notchTitle": "在刘海中显示智能体",
       "notchDesc": "正在工作的智能体会显示在摄像头周围，在没有刘海的 Mac 上则显示在屏幕边缘。智能体使用电脑或浏览器时也会提醒你。",
       "islandSpotTitle": "在屏幕上的位置",
+      "islandSpotDesc": "在两侧时，只有需要你查看的内容才会出现。",
       "islandSpotBar": "在菜单栏中",
       "islandSpotBelow": "在菜单栏下方",
       "islandSpotLeft": "在左侧",

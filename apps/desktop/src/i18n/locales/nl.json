@@ -744,6 +744,7 @@
       "notchTitle": "De agents in de notch tonen",
       "notchDesc": "Wie aan het werk is, verschijnt rond de camera of, op een Mac zonder notch, aan de rand van het scherm. Je krijgt ook een melding wanneer een agent de computer of de browser gebruikt.",
       "islandSpotTitle": "Positie op het scherm",
+      "islandSpotDesc": "Aan de zijkant verschijnt hij alleen als er iets voor je is.",
       "islandSpotBar": "In de menubalk",
       "islandSpotBelow": "Onder de menubalk",
       "islandSpotLeft": "Aan de linkerkant",

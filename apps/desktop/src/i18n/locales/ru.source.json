@@ -1901,6 +1901,9 @@
   "prefs.general.islandSpotTitle": {
     "value": "Position on the screen"
   },
+  "prefs.general.islandSpotDesc": {
+    "value": "On a side, it only shows when there is something for you."
+  },
   "prefs.general.islandSpotBar": {
     "value": "In the menu bar"
   },

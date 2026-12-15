@@ -680,7 +680,7 @@ export function createFakeHost(
     notchOpenApp: async () => {
       console.info("[fake] notch open app");
     },
-    // `?island=message|approval|question|failed` drops an agent's notification on the fake notch a moment after it opens.
+    // `?island=message|approval|question|failed` drops an agent's notification on the fake notch a moment after it opens (`&after=` ms).
     onIslandMessage: (cb) => {
       const which = new URLSearchParams(location.search).get("island");
       const message =
@@ -694,7 +694,8 @@ export function createFakeHost(
                 ? FAKE_ISLAND_FAILED
                 : null;
       if (!message) return () => {};
-      const timer = setTimeout(() => cb(message), 800);
+      const after = Number(new URLSearchParams(location.search).get("after") ?? 800);
+      const timer = setTimeout(() => cb(message), after);
       return () => clearTimeout(timer);
     },
     // `?island=message&read=1` reads it elsewhere a few seconds later.

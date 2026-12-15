@@ -738,6 +738,7 @@
       "notchTitle": "ノッチにエージェントを表示",
       "notchDesc": "作業中のエージェントをカメラの周りに、ノッチのないMacでは画面の端に表示します。エージェントがコンピュータやブラウザを使うときにも知らせます。",
       "islandSpotTitle": "画面上の位置",
+      "islandSpotDesc": "左右の端では、あなたへの用件があるときだけ表示されます。",
       "islandSpotBar": "メニューバーの中",
       "islandSpotBelow": "メニューバーの下",
       "islandSpotLeft": "左端",

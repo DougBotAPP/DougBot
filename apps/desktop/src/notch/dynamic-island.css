@@ -994,6 +994,33 @@ body[data-window="notch"] #root {
   justify-content: flex-end;
 }
 
+/* With nothing for the person the tab waits outside the screen: it slides in with news, and out once its panel shut. */
+.dynamic-island-surface[data-edge] .dynamic-island-surface-anchor {
+  /* Its face changes first, out of sight. */
+  transition:
+    transform 360ms var(--di-ease-out) 260ms,
+    visibility 0s 260ms;
+}
+
+.dynamic-island-surface[data-edge] .dynamic-island-surface-anchor[data-tucked="true"] {
+  visibility: hidden;
+  transform: translateX(-48px);
+  transition:
+    transform 260ms var(--di-ease-in-out) 420ms,
+    visibility 0s 680ms;
+}
+
+.dynamic-island-surface[data-edge="right"] .dynamic-island-surface-anchor[data-tucked="true"] {
+  transform: translateX(48px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dynamic-island-surface[data-edge] .dynamic-island-surface-anchor,
+  .dynamic-island-surface[data-edge] .dynamic-island-surface-anchor[data-tucked="true"] {
+    transition: none;
+  }
+}
+
 /* Against the edge the shape is flat, also while its other corners' radius is animated. */
 .dynamic-island-edge-left .dynamic-island-silhouette {
   border-left-width: 0 !important;
