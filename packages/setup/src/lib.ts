@@ -26,7 +26,7 @@ export const ISSUES_URL = "https://github.com/DougBotAPP/dougbot/issues";
 export const DOWNLOAD_URL = "https://dougbot.app/download";
 export const TESTFLIGHT_URL = "https://testflight.apple.com/join/AEMk4kub";
 /** The Android app before Google Play lists it: the server's own default (`ANDROID_APK_URL`). */
-export const ANDROID_APK_URL = "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk";
+export const ANDROID_APK_URL = "https://baixar.dougbot.app/doug-android.apk";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
 export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
 /**
