@@ -11,6 +11,10 @@ export const MEETING_PROTOCOL_VERSION = 1;
 export const MEETING_PLATFORMS = ["google_meet", "microsoft_teams"] as const;
 export type MeetingPlatform = (typeof MEETING_PLATFORMS)[number];
 
+/** Where a kept meeting came from: a call the bot joined, or one recorded by the browser of a person in it. */
+export const MEETING_SESSION_PLATFORMS = [...MEETING_PLATFORMS, "computer"] as const;
+export type MeetingSessionPlatform = (typeof MEETING_SESSION_PLATFORMS)[number];
+
 export const MEETING_STATES = [
   "requested",
   "joining",

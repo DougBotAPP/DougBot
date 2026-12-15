@@ -1210,34 +1210,33 @@ async function boot(
 
   // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md): runs outside the outbox so 4 h calls never
   // block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or stopping.
+  // It runs with no bot too: it writes the minutes of what people's browsers recorded (`meetings-capture.ts`).
   let meetingPollRunning = false;
   let lastAutoJoinAt = 0;
-  const meetingPoller = adapters.meeting
-    ? setInterval(() => {
-        if (meetingPollRunning || stopping || hold.held()) return;
-        meetingPollRunning = true;
-        void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
-          waitSec: 15,
-          isStopping: () => stopping || hold.held(),
-        })
-          // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
-          // lead time, looked for every 30 s rather than on each 2 s pull.
-          .then(() => {
-            if (stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
-            lastAutoJoinAt = Date.now();
-            return autoJoinDueMeetings(engine.meetingsHub);
-          })
-          .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
-          .finally(() => {
-            meetingPollRunning = false;
-          });
-      }, 2_000)
-    : null;
+  const meetingPoller = setInterval(() => {
+    if (meetingPollRunning || stopping || hold.held()) return;
+    meetingPollRunning = true;
+    void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
+      waitSec: 15,
+      isStopping: () => stopping || hold.held(),
+    })
+      // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
+      // lead time, looked for every 30 s rather than on each 2 s pull.
+      .then(() => {
+        if (!adapters.meeting || stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
+        lastAutoJoinAt = Date.now();
+        return autoJoinDueMeetings(engine.meetingsHub);
+      })
+      .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
+      .finally(() => {
+        meetingPollRunning = false;
+      });
+  }, 2_000);
 
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
-    if (meetingPoller) clearInterval(meetingPoller);
+    clearInterval(meetingPoller);
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
