@@ -448,7 +448,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
               />
             }
           >
-            {!app.sample && (
+            {!app.sample && app.canPublish && (
               <>
                 <MenuItem icon="database" onSelect={() => openInspector("data")}>
                   {t("localApps.view.databaseUsers")}
@@ -462,7 +462,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
                 <MenuItem icon="routines" onSelect={() => openInspector("diagnostics")}>
                   {t("localApps.view.bindingsRoutines")}
                 </MenuItem>
-                {isPublished && app.canPublish !== false && (
+                {isPublished && (
                   <MenuItem icon={isPaused ? "play" : "pause"} onSelect={() => void handleTogglePause()}>
                     {isPaused ? t("localApps.view.resumeSite") : t("localApps.view.pauseSite")}
                   </MenuItem>
@@ -501,7 +501,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
             )}
           </Menu>
 
-          {!app.sample && app.canPublish !== false && (
+          {!app.sample && app.canPublish && (
             <Button type="button" size="sm" variant="primary" onClick={() => setShareOpen(true)}>
               {isPublished ? t("localApps.view.share") : t("localApps.view.publish")}
             </Button>
@@ -526,7 +526,15 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
             </div>
           )}
           {docQuery.isError && !doc && <ErrorState error={docQuery.error} onRetry={() => void docQuery.refetch()} />}
-          {doc && <LocalAppFrame orgId={orgId} appId={appId} title={app.name} doc={doc} />}
+          {doc && (
+            <LocalAppFrame
+              key={`${orgId}/${appId}/${doc.rev}`}
+              orgId={orgId}
+              appId={appId}
+              title={app.name}
+              doc={doc}
+            />
+          )}
         </div>
 
         <AppDataInspector

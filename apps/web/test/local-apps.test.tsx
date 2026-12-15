@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { localAppKeys } from "@dougbot/client";
 import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { csvEscape } from "@/components/local-apps/AppDataInspector";
 import { localAppsWords } from "@/components/local-apps/words";
 import { ATLAS_ID, createFakeApi, ENG_ID, fakeLocalAppsOf, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -64,6 +66,17 @@ describe("mini-apps words & brand", () => {
       }
     }
   });
+});
+
+test("collection invalidation includes draft and live inspector caches", () => {
+  const prefix = localAppKeys.collections(ORG_ID, "app");
+  for (const env of ["draft", "live"] as const)
+    expect(localAppKeys.collections(ORG_ID, "app", env)).toEqual([...prefix, env]);
+});
+
+test("inspector CSV exports formula-like strings as text and preserves negative numbers", () => {
+  expect(csvEscape(" =SUM(1,2)")).toBe(`"' =SUM(1,2)"`);
+  expect(csvEscape(-20)).toBe("-20");
 });
 
 describe("default-off feature flag", () => {
@@ -404,6 +417,40 @@ describe("LocalAppView runtime & Electron desktop bridge", () => {
       result: { key: "filter", saved: true },
     });
 
+    const rpc = (id: string, method: string, params: Record<string, unknown>) =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: mockFrameWin as unknown as Window,
+          data: { dougbotApp: 1, token, type: "rpc", id, method, params, engaged: true },
+        }),
+      );
+    act(() => {
+      rpc("sum", "doug/db/aggregate", { collection: "sales", op: "sum", field: "price", env: "live" });
+      rpc("watch", "doug/db/subscribe", { collection: "sales" });
+      rpc("add", "doug/db/create", { collection: "sales", data: { price: 10 } });
+      rpc("me", "doug/auth/me", {});
+      rpc("download", "doug/download", { filename: "report.csv", content: "YQ==", encoding: "base64" });
+    });
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "localApps.previewDb")?.args).toMatchObject([
+      ORG_ID,
+      app.id,
+      "aggregate",
+      { collection: "sales", env: "draft", aggregate: { op: "sum", field: "price" } },
+    ]);
+    expect(postedToFrame).toContainEqual(
+      expect.objectContaining({ type: "event", event: expect.objectContaining({ collection: "sales", env: "draft" }) }),
+    );
+    expect(postedToFrame).toContainEqual(
+      expect.objectContaining({ id: "me", result: expect.objectContaining({ kind: "member", team: true }) }),
+    );
+    expect(postedToFrame).toContainEqual(
+      expect.objectContaining({
+        id: "download",
+        ok: false,
+        error: expect.objectContaining({ code: "engagement_required" }),
+      }),
+    );
     // Pin version.
     await click(screen().getByRole("button", { name: "Fixar nesta versão" }));
     expect(screen().getByRole("button", { name: "Seguir mais recente" })).toBeTruthy();
@@ -415,7 +462,7 @@ describe("LocalAppView runtime & Electron desktop bridge", () => {
   });
 });
 
-describe("Slice C hosted apps UI: inline preview card, building state, share dialog, inspector, authorize & worst cases", () => {
+describe("Hosted apps UI: inline preview card, building state, share dialog, inspector, authorize & worst cases", () => {
   test("renders AppPreviewCard inline in chat when ArtifactRef carries localAppId and opens Share dialog", async () => {
     const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
     const api = createFakeApi(state);
@@ -457,7 +504,7 @@ describe("Slice C hosted apps UI: inline preview card, building state, share dia
 
     const card = screen().getByTestId(`app-preview-card-${app.id}`);
     expect(card).toBeTruthy();
-    expect(within(card).getByText("Aplicativos")).toBeTruthy();
+    expect(within(card).getByText("Apps")).toBeTruthy();
     expect(within(card).getByText("Rascunho")).toBeTruthy();
     expect(card.querySelector("iframe")).not.toBeNull();
 
@@ -589,6 +636,23 @@ describe("Slice C hosted apps UI: inline preview card, building state, share dia
     await click(screen().getByRole("button", { name: "Criar convite" }));
     await settle(6);
     expect(screen().getByText("novo@parceiro.com")).toBeTruthy();
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          copied = value;
+        },
+      },
+    });
+    try {
+      await click(screen().getByRole("button", { name: "Copiar link do convite" }));
+      expect(copied).toStartWith("https://painel-corporativo-indicadores-2026.example.net/#invite=tok_");
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
     await click(screen().getByRole("button", { name: "Revogar" }));
     await settle(6);
 
@@ -616,10 +680,7 @@ describe("Slice C hosted apps UI: inline preview card, building state, share dia
     const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
     const api = createFakeApi(state);
 
-    await renderApp(
-      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&challenge=c456",
-      { api },
-    );
+    await renderApp("/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&challenge=c456", { api });
     await settle(8);
     expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
     expect(screen().getByRole("button", { name: "Continuar para o app" })).toBeTruthy();
@@ -635,6 +696,13 @@ describe("Slice C hosted apps UI: inline preview card, building state, share dia
 
     await renderApp(
       "/apps/authorize?slug=sales-app&state=s123&code_challenge=c456&returnUrl=https%3A%2F%2Fevil.example.com%2F_doug%2Fauth%2Fcallback",
+      { api },
+    );
+    await settle(8);
+    expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
+    cleanup();
+    await renderApp(
+      "/apps/authorize?slug=sales-app&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fother.example.net%2F_doug%2Fauth%2Fcallback",
       { api },
     );
     await settle(8);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
 import {
   createAppRecord,
   getLocalApp,
@@ -10,6 +10,7 @@ import {
   recordAppError,
   toolGroupKey,
   toolPolicy,
+  updateArtifact,
 } from "../src";
 import { createLocalAppsToolSource, DOUGBOT_APPS_SDK_MANUAL } from "../src/local-apps/tools";
 import { type Fixture, setup } from "./fixtures";
@@ -198,6 +199,48 @@ describe("local-apps agent tools", () => {
     expect(errorsRes.isError).toBeUndefined();
     expect(errorsRes.content).toContain("<external_data");
     expect(errorsRes.content).not.toContain("alice@example.com");
+  });
+
+  test("write and edit track actual Drive versions across identical saves and reject invalid revisions and oversized UTF-8", async () => {
+    f = await setup();
+    const ctx = await seedPersonRun(f);
+    const tools = new Map(
+      (await createLocalAppsToolSource({ artifacts: f.artifactDeps }).tools(ctx)).map((t) => [t.name, t]),
+    );
+    const html = "<p>first</p>";
+    const boot = await tools.get("create_app")!.execute({ name: "Versions", html }, ctx);
+    const { appId, artifact } = boot.data as { appId: string; artifact: { id: string } };
+    const saveSame = (html: string) =>
+      updateArtifact(
+        f.artifactDeps,
+        { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, threadId: ctx.threadRootId },
+        ctx.orgId,
+        artifact.id,
+        { content: { kind: "html", html, uses: ["state"] } },
+      );
+    const saved = await getLocalAppDocument({ db: f.db, artifacts: f.artifactDeps }, f.owner.id, ctx.orgId, appId);
+    expect(boot.data).toMatchObject({
+      scanReport: { htmlSha256: new Bun.CryptoHasher("sha256").update(saved.html).digest("hex") },
+    });
+    await saveSame(saved.html);
+    const write = tools.get("write_app")!;
+    expect((await write.execute({ appId, baseRev: "1", html }, ctx)).isError).toBe(true);
+    expect((await write.execute({ appId, baseRev: 1, html: "é".repeat(1_000_001) }, ctx)).data).toMatchObject({
+      code: "local_app.too_large",
+    });
+    const second = "<p>second</p>";
+    expect((await write.execute({ appId, baseRev: 1, html: second }, ctx)).data).toMatchObject({
+      rev: 2,
+      artifact: { version: 3 },
+    });
+    await saveSame(second);
+    expect(
+      (await tools.get("edit_app")!.execute({ appId, baseRev: 2, edits: [{ find: "second", replace: "third" }] }, ctx))
+        .data,
+    ).toMatchObject({ rev: 3, artifact: { version: 5 } });
+    const v = schema.localAppVersions;
+    const rows = await f.db.select({ version: v.sourceVersion }).from(v).where(eq(v.appId, appId)).orderBy(v.rev);
+    expect(rows.map((r) => r.version)).toEqual([1, 3, 5]);
   });
 
   test("query_app_data wraps external data and write_app_data enforces approvedWriteFields and DLP on published collections", async () => {

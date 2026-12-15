@@ -28266,7 +28266,7 @@ export const enRest = {
       notFoundText: "It may have been removed from this workspace.",
       backToApps: "See mini-apps",
       disabledTitle: "Mini-apps are turned off",
-      disabledText: "This server does not have installable mini-apps enabled.",
+      disabledText: "Installable mini-apps are disabled.",
     },
     meta: {
       sample: "Workspace sample",
@@ -28347,7 +28347,7 @@ export const enRest = {
       publishedToast: "App published",
       unpublishAction: "Unpublish",
       unpublishedToast: "App taken offline",
-      hostingDisabled: "Hosted publishing is disabled on this server.",
+      hostingDisabled: "Hosted publishing is disabled.",
     },
     findings: {
       external_script: "External scripts are not allowed. Use bundled libraries.",

@@ -1,9 +1,10 @@
-import { useAuthConfig } from "@dougbot/client";
+import { isValidSlug, useAuthConfig } from "@dougbot/client";
 import { Alert, Button, Card, Icon, Spinner } from "@dougbot/ui";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { requireUser } from "@/app/guards";
+import { appLiveUrl } from "@/components/local-apps/words";
 import "@/components/local-apps/local-apps.css";
 
 interface AppsAuthorizeSearch {
@@ -15,29 +16,6 @@ interface AppsAuthorizeSearch {
   challenge?: string;
   code_challenge?: string;
   auto?: string;
-}
-
-function isSafeCallbackUrl(raw: string | undefined, appsDomain?: string | null): URL | null {
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw);
-    const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocal)) return null;
-    if (!parsed.pathname.endsWith("/_doug/auth/callback")) return null;
-    if (appsDomain?.trim()) {
-      const domain = appsDomain
-        .trim()
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/+$/, "")
-        .toLowerCase();
-      const host = parsed.hostname.toLowerCase();
-      const sameOrigin = typeof window !== "undefined" && parsed.origin === window.location.origin;
-      if (!sameOrigin && host !== domain && !host.endsWith(`.${domain}`)) return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -74,9 +52,15 @@ function AppsAuthorizePage() {
   const [busy, setBusy] = useState(false);
 
   const effectiveChallenge = search.challenge ?? search.code_challenge;
-  const safeCallback = search.returnUrl ? isSafeCallbackUrl(search.returnUrl, authConfig?.appsDomain) : null;
-  const hasBadReturnUrl = Boolean(search.returnUrl && !safeCallback);
-  const valid = Boolean(!hasBadReturnUrl && search.state && effectiveChallenge && (search.slug || search.appId));
+  const slug = search.slug;
+  const valid = Boolean(
+    slug &&
+      isValidSlug(slug) &&
+      search.state &&
+      effectiveChallenge &&
+      (!search.returnUrl ||
+        (authConfig && search.returnUrl === `${appLiveUrl(slug, authConfig.appsDomain)}/_doug/auth/callback`)),
+  );
 
   const proceed = useCallback(() => {
     if (!valid || !search.state || !effectiveChallenge) return;
@@ -84,11 +68,10 @@ function AppsAuthorizePage() {
     const params = new URLSearchParams({
       state: search.state,
       challenge: effectiveChallenge,
-      ...(search.appId ? { appId: search.appId } : {}),
       ...(search.slug ? { slug: search.slug } : {}),
     });
     window.location.assign(`/api/app/local-apps/sso?${params.toString()}`);
-  }, [valid, effectiveChallenge, search.appId, search.slug, search.state]);
+  }, [valid, effectiveChallenge, search.slug, search.state]);
 
   useEffect(() => {
     if (valid && search.auto === "1") {

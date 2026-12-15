@@ -29171,7 +29171,7 @@
       "notFoundText": "Sie wurde möglicherweise aus diesem Workspace entfernt.",
       "backToApps": "Mini-Apps anzeigen",
       "disabledTitle": "Mini-Apps sind deaktiviert",
-      "disabledText": "Auf diesem Server sind installierbare Mini-Apps nicht aktiviert."
+      "disabledText": "Installierbare Mini-Apps sind deaktiviert."
     },
     "meta": {
       "sample": "Workspace-Beispiel",
@@ -29252,7 +29252,7 @@
       "publishedToast": "App veröffentlicht",
       "unpublishAction": "Veröffentlichung aufheben",
       "unpublishedToast": "App offline genommen",
-      "hostingDisabled": "Gehostete Veröffentlichung ist auf diesem Server deaktiviert."
+      "hostingDisabled": "Die gehostete Veröffentlichung ist deaktiviert."
     },
     "findings": {
       "external_script": "Externe Skripte sind nicht erlaubt. Nutze gebündelte Bibliotheken.",

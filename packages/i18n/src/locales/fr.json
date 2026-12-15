@@ -30012,7 +30012,7 @@
       "notFoundText": "Elle a peut-être été supprimée de cet espace de travail.",
       "backToApps": "Voir les mini-applis",
       "disabledTitle": "Mini-applis désactivées",
-      "disabledText": "Ce serveur n'a pas activé les mini-applis installables."
+      "disabledText": "Les mini-applis installables sont désactivées."
     },
     "meta": {
       "sample": "Exemple d'espace",
@@ -30093,7 +30093,7 @@
       "publishedToast": "Appli publiée",
       "unpublishAction": "Dépublier",
       "unpublishedToast": "Appli retirée de la publication",
-      "hostingDisabled": "L'hébergement public d'applis est désactivé sur ce serveur."
+      "hostingDisabled": "La publication hébergée est désactivée."
     },
     "findings": {
       "external_script": "Les scripts externes sont interdits. Utilisez les bibliothèques intégrées.",

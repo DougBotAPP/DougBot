@@ -1,16 +1,16 @@
 import type { AppHostController, AppPreviewDbOp, AppPreviewDbRequest, LocalAppDocument } from "@dougbot/client";
-import { useApi, useMe } from "@dougbot/client";
+import { useApi, useLocalAppPreviewDb, useMe } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { createAppHost } from "@dougbot/client/lib/local-app-host";
 import { LOCAL_APP_FRAME_SANDBOX, localAppPage } from "@dougbot/client/lib/local-app-page";
 import { Spinner } from "@dougbot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { appDownload } from "@/app-shell/files";
 import { usePageUrl } from "@/components/artifacts/HtmlFrame";
 import { useDarkTheme } from "@/lib/grow";
 import { useLocalAppsWords } from "./words";
 
-const BLOCKED_DOWNLOAD_MIME = /html|svg|javascript|ecmascript|xml/i;
 const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024;
 const PREVIEW_DB_OPS: ReadonlySet<string> = new Set(["list", "get", "create", "update", "delete", "aggregate"]);
 
@@ -19,15 +19,6 @@ function randomToken(): string {
     return crypto.randomUUID();
   }
   return `tok_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
-}
-
-function sanitizeFilename(raw: unknown): string {
-  const str = typeof raw === "string" ? raw.trim() : "";
-  const base = str
-    .replace(/[/\\]+/g, "_")
-    .replace(/[^\w.\- ()]/g, "_")
-    .replace(/^\.+/, "");
-  return base.slice(0, 120) || "download.txt";
 }
 
 /**
@@ -54,13 +45,14 @@ export function LocalAppFrame({
 }) {
   const { t, i18n } = useTranslation();
   const api = useApi();
+  const { mutateAsync: previewDb } = useLocalAppPreviewDb(orgId, appId);
   const me = useMe().data;
   const dark = useDarkTheme();
   const w = useLocalAppsWords();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const hostRef = useRef<AppHostController | null>(null);
   const [ready, setReady] = useState(false);
-  const initialThemeRef = useRef<"light" | "dark">(dark ? "dark" : "light");
+  const themeRef = useRef<"light" | "dark">(dark ? "dark" : "light");
 
   const token = useMemo(() => randomToken(), []);
   const page = useMemo(
@@ -68,7 +60,7 @@ export function LocalAppFrame({
       localAppPage(doc.html, {
         appId,
         env: "draft",
-        theme: initialThemeRef.current,
+        theme: themeRef.current,
         locale: i18n.language,
         token,
         can: doc.can,
@@ -88,8 +80,9 @@ export function LocalAppFrame({
 
   // Forward live theme updates without reloading the iframe state.
   useEffect(() => {
-    hostRef.current?.setTheme(dark ? "dark" : "light");
-  }, [dark, ready]);
+    themeRef.current = dark ? "dark" : "light";
+    hostRef.current?.setTheme(themeRef.current);
+  }, [dark]);
 
   useEffect(() => {
     let alive = true;
@@ -118,13 +111,20 @@ export function LocalAppFrame({
                 : {}),
               ...(typeof params.cursor === "string" || params.cursor === null ? { cursor: params.cursor } : {}),
               ...(typeof params.limit === "number" ? { limit: params.limit } : {}),
-              ...(params.aggregate && typeof params.aggregate === "object"
-                ? { aggregate: params.aggregate as AppPreviewDbRequest["aggregate"] }
+              ...(op === "aggregate"
+                ? {
+                    aggregate: (params.aggregate ?? {
+                      op: params.op,
+                      field: params.field,
+                      groupBy: params.groupBy,
+                      filters: params.filters,
+                    }) as AppPreviewDbRequest["aggregate"],
+                  }
                 : {}),
             };
-            const res = await api.localApps.previewDb(orgId, appId, op as AppPreviewDbOp, req);
+            const res = await previewDb({ op: op as AppPreviewDbOp, input: req });
             if (op === "create" || op === "update" || op === "delete") {
-              hostRef.current?.emit({ orgId, appId, env: "draft", collection: req.collection, rev: doc.rev });
+              host.emit({ orgId, appId, env: "draft", collection: req.collection, rev: doc.rev });
             }
             return { ok: true, result: res.result };
           }
@@ -150,22 +150,10 @@ export function LocalAppFrame({
 
         // Safe file download gated by host user activation (`createAppHost`).
         if (method === "doug/download") {
-          const filename = sanitizeFilename(params.filename);
-          const rawContent = typeof params.content === "string" ? params.content : JSON.stringify(params.content ?? "");
-          let blobPart: BlobPart = rawContent;
-          if (params.encoding === "base64") {
-            try {
-              blobPart = Uint8Array.from(atob(rawContent), (ch) => ch.charCodeAt(0));
-            } catch {
-              return { ok: false, error: { code: "invalid_request", message: "Invalid base64 download payload" } };
-            }
-          }
-          const rawMime = typeof params.mimeType === "string" ? params.mimeType.trim() : "text/plain;charset=utf-8";
-          const mime = BLOCKED_DOWNLOAD_MIME.test(rawMime) ? "application/octet-stream" : rawMime;
-          const blob = new Blob([blobPart], { type: mime });
-          if (blob.size > MAX_DOWNLOAD_BYTES) {
-            return { ok: false, error: { code: "invalid_request", message: "Download exceeds size limit" } };
-          }
+          const file = appDownload(params);
+          if (!file || file.blob.size > MAX_DOWNLOAD_BYTES)
+            return { ok: false, error: { code: "invalid_request", message: "Invalid or oversized download" } };
+          const { filename, blob } = file;
           const href = URL.createObjectURL(blob);
           try {
             const anchor = document.createElement("a");
@@ -186,7 +174,8 @@ export function LocalAppFrame({
         if (method === "doug/agent/propose") {
           const text = typeof params.text === "string" ? params.text.trim().slice(0, 2000) : "";
           if (!text) return { ok: false, error: { code: "invalid_request", message: "Missing proposal text" } };
-          onPropose?.(text);
+          if (!onPropose) return { ok: true, result: { proposed: false } };
+          onPropose(text);
           return { ok: true, result: { proposed: true } };
         }
 
@@ -213,13 +202,14 @@ export function LocalAppFrame({
       appId,
       token,
       env: "draft",
-      theme: initialThemeRef.current,
+      theme: themeRef.current,
       locale: i18n.language,
       ...(typeof window !== "undefined"
         ? {
             page: {
               addEventListener: (type, fn, capture) => window.addEventListener(type, fn as EventListener, capture),
-              removeEventListener: (type, fn, capture) => window.removeEventListener(type, fn as EventListener, capture),
+              removeEventListener: (type, fn, capture) =>
+                window.removeEventListener(type, fn as EventListener, capture),
               navigator: window.navigator,
             },
           }
@@ -237,7 +227,7 @@ export function LocalAppFrame({
       if (hostRef.current === host) hostRef.current = null;
       host.dispose();
     };
-  }, [api, orgId, appId, doc.rev, doc.app.canPublish, me, token, t, i18n.language, onRoute, onPropose]);
+  }, [api, previewDb, orgId, appId, doc.rev, doc.app.canPublish, me, token, t, i18n.language, onRoute, onPropose]);
 
   if (failed) {
     return (

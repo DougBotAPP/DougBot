@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { eq, schema } from "@dougbot/db";
 import { createApiKeyConnection, createArtifact, STARTER_APPS } from "@dougbot/engine";
 import { fakeGithubMcp } from "../../../packages/engine/test/fake-mcp";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
@@ -255,6 +256,9 @@ test("private OpenAPI routes: slug-check, scan, publish authority & hash verific
   });
   expect(wrongHash.status).toBe(409);
 
+  t.config.APPS_HOSTING = false;
+  expect((await owner(`${base}/${app.id}/publish`, { json: { rev: 1, htmlSha256: "0".repeat(64) } })).status).toBe(404);
+  t.config.APPS_HOSTING = true;
   // Owner publishes release #1.
   const pub1 = await owner(`${base}/${app.id}/publish`, {
     json: {
@@ -316,6 +320,9 @@ test("private OpenAPI routes: slug-check, scan, publish authority & hash verific
   };
   expect(resumed.site.pausedAt).toBeNull();
 
+  expect(
+    (await member(`${base}/${app.id}/preview/db/list`, { json: { collection: "entries", env: "live" } })).status,
+  ).toBe(403);
   // Collections & preview DB CRUD + aggregate.
   const cols = (await (await owner(`${base}/${app.id}/collections?env=draft`)).json()) as {
     collections: Array<{ name: string }>;
@@ -360,12 +367,36 @@ test("private OpenAPI routes: slug-check, scan, publish authority & hash verific
   expect(invJson.invite.email).toBe("guest@partner.com");
   expect(invJson.token.length).toBeGreaterThan(10);
 
+  const appUserId = crypto.randomUUID();
+  await t.db.insert(schema.localAppUsers).values({ orgId, appId: app.id, id: appUserId, kind: "external" });
+  const [site] = await t.db.select().from(schema.localAppSites).where(eq(schema.localAppSites.appId, app.id));
+  if (!site) throw new Error("Missing published site");
+  const active = crypto.randomUUID();
+  for (const [id, epoch, ttl] of [
+    [active, site.accessEpoch, 60_000],
+    [crypto.randomUUID(), site.accessEpoch - 1, 60_000],
+    [crypto.randomUUID(), site.accessEpoch, -60_000],
+  ] as const) {
+    await t.db.insert(schema.localAppSessions).values({
+      orgId,
+      appId: app.id,
+      id,
+      appUserId,
+      tokenHash: crypto.randomUUID(),
+      accessEpoch: epoch,
+      expiresAt: new Date(Date.now() + ttl),
+    });
+  }
   const usersJson = (await (await owner(`${base}/${app.id}/users`)).json()) as {
     users: unknown[];
     invites: Array<{ email: string }>;
     sessions: unknown[];
   };
   expect(usersJson.invites).toHaveLength(1);
+  expect(usersJson.sessions).toMatchObject([{ id: active }]);
+  expect(await (await owner(`${base}/${app.id}/sessions/${active}`, { method: "DELETE" })).json()).toEqual({
+    revoked: true,
+  });
 
   const revokeRes = await owner(`${base}/${app.id}/sessions/${crypto.randomUUID()}`, { method: "DELETE" });
   expect(revokeRes.status).toBe(200);

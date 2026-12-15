@@ -28584,7 +28584,7 @@
       "notFoundText": "它可能已从此工作区移除。",
       "backToApps": "查看小程序",
       "disabledTitle": "小程序已关闭",
-      "disabledText": "此服务器未启用可安装的小程序。"
+      "disabledText": "可安装的小程序已停用。"
     },
     "meta": {
       "sample": "工作区示例",
@@ -28665,7 +28665,7 @@
       "publishedToast": "应用已发布",
       "unpublishAction": "取消发布",
       "unpublishedToast": "应用已下线",
-      "hostingDisabled": "此服务器已禁用托管发布。"
+      "hostingDisabled": "托管发布已停用。"
     },
     "findings": {
       "external_script": "不允许使用外部脚本。请使用内置库。",

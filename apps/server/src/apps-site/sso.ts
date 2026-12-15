@@ -1,4 +1,4 @@
-import { mintAppSsoCode } from "@dougbot/engine";
+import { isValidSlug, mintAppSsoCode, ValidationError } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { pageLocale } from "../http/error-page";
@@ -18,10 +18,18 @@ import { siteWords } from "./words";
  */
 async function handOver(deps: AppDeps, c: Context, userId: string): Promise<string> {
   const state = c.req.query("state") ?? "";
+  const slug = c.req.query("slug") ?? "";
+  const callback = c.req.query("returnUrl");
+  if (callback !== undefined) {
+    if (!isValidSlug(slug)) throw new ValidationError("Invalid app address.", "app.sso_invalid");
+    const expected = appAddress(deps.config, slug);
+    if (callback !== `${expected.origin}${expected.base}/_doug/auth/callback`)
+      throw new ValidationError("Invalid app address.", "app.sso_invalid");
+  }
   const { code, app } = await mintAppSsoCode(deps, {
     userId,
-    slug: c.req.query("slug") ?? "",
-    challenge: c.req.query("challenge") ?? "",
+    slug,
+    challenge: c.req.query("challenge") ?? c.req.query("code_challenge") ?? "",
     state,
   });
   const at = appAddress(deps.config, app.slug);

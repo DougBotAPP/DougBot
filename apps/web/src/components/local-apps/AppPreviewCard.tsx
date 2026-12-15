@@ -85,7 +85,7 @@ export function AppPreviewCard({
   const [shareOpen, setShareOpen] = useState(false);
 
   const appQuery = useLocalApp(orgId, appId, !buildingStep);
-  const docQuery = useLocalAppDocument(orgId, appId, undefined, !buildingStep && near);
+  const docQuery = useLocalAppDocument(orgId, appId, appQuery.data?.latestRev, !buildingStep && near);
 
   if (buildingStep) {
     return <AppBuildingCard name={title ?? t("localApps.card.label")} step={buildingStep} />;
@@ -98,10 +98,11 @@ export function AppPreviewCard({
   const site = app?.site ?? null;
   const isPublished = Boolean(site?.currentReleaseId);
   const hasNewerDraft = Boolean(app && site?.currentRelease && app.latestRev > site.currentRelease.rev);
-  const canPublish = app?.canPublish !== false && auth?.appsHosting !== false;
+  const canPublish = app?.canPublish === true && auth?.appsHosting !== false;
+  const showLive = isPublished && (!canPublish || !hasNewerDraft);
 
   const handlePrimaryAction = () => {
-    if (isPublished && !hasNewerDraft && site?.slug) {
+    if (showLive && site?.slug) {
       window.open(appLiveUrl(site.slug, auth?.appsDomain), "_blank", "noopener");
       return;
     }
@@ -137,10 +138,11 @@ export function AppPreviewCard({
             <Button
               type="button"
               size="sm"
-              variant={isPublished && !hasNewerDraft ? "default" : "primary"}
+              variant={showLive ? "default" : "primary"}
+              disabled={!showLive && doc?.rev !== app.latestRev}
               onClick={handlePrimaryAction}
             >
-              {isPublished && !hasNewerDraft
+              {showLive
                 ? t("localApps.card.openLive")
                 : hasNewerDraft
                   ? t("localApps.card.publishVersion", { rev: app.latestRev })
@@ -157,7 +159,13 @@ export function AppPreviewCard({
             <span>{t("localApps.frame.loading")}</span>
           </div>
         ) : doc ? (
-          <LocalAppFrame orgId={orgId} appId={appId} title={displayName} doc={doc} />
+          <LocalAppFrame
+            key={`${orgId}/${appId}/${doc.rev}`}
+            orgId={orgId}
+            appId={appId}
+            title={displayName}
+            doc={doc}
+          />
         ) : (
           <div className="la-frame__state">
             <span>{t("localApps.frame.failed")}</span>

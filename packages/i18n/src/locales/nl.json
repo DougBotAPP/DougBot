@@ -29355,7 +29355,7 @@
       "notFoundText": "Deze is mogelijk uit deze werkruimte verwijderd.",
       "backToApps": "Mini-apps bekijken",
       "disabledTitle": "Mini-apps uitgeschakeld",
-      "disabledText": "Op deze server zijn installeerbare mini-apps niet ingeschakeld."
+      "disabledText": "Installeerbare mini-apps zijn uitgeschakeld."
     },
     "meta": {
       "sample": "Werkruimtevoorbeeld",
@@ -29436,7 +29436,7 @@
       "publishedToast": "App gepubliceerd",
       "unpublishAction": "Offline halen",
       "unpublishedToast": "App offline gehaald",
-      "hostingDisabled": "Gehoste publicatie is uitgeschakeld op deze server."
+      "hostingDisabled": "Gehoste publicatie is uitgeschakeld."
     },
     "findings": {
       "external_script": "Externe scripts zijn niet toegestaan. Gebruik gebundelde bibliotheken.",

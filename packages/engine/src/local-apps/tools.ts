@@ -81,14 +81,14 @@ Build interactive, self-contained HTML apps (up to 2 MB) with inline CSS and Jav
   - \`.list({ filters, sort, cursor, limit })\` -> \`{ records, nextCursor }\` (filter ops: \`eq\`, \`neq\`, \`lt\`, \`lte\`, \`gt\`, \`gte\`, \`in\`)
   - \`.get(id)\` -> record
   - \`.create(data)\` -> record (or \`{ receipt }\` for anonymous inbox)
-  - \`.update(id, data, ifVersion)\` -> updated record
+  - \`.update(id, data, ifVersion?)\` -> updated record
   - \`.delete(id, ifVersion?)\` -> \`{ deleted: true }\`
   - \`.aggregate({ op: "count"|"sum"|"avg"|"min"|"max", field?, groupBy?, filters? })\` -> \`{ value, groups? }\`
   - \`.onChange(fn)\` -> unsubscribe function
 - \`window.doug.auth\`: \`.user()\`, \`.signIn()\`, \`.signOut()\`, \`.onChange(fn)\`
 - \`window.doug.route\`: \`.get()\`, \`.set(path)\`, \`.push(path)\`, \`.replace(path)\`, \`.onChange(fn)\`
 - \`window.doug.download(filename, content, mimeType?)\`: safe client file download
-- \`window.doug.agent\`: \`.trigger(actionName)\` (fires a declared bound routine; payloads are ignored on published apps so agents read records as untrusted data), \`.propose({ text, recordId? })\` (opens an editable prompt in host UI)
+- \`window.doug.agent\`: \`.trigger(actionName)\` (fires a declared bound routine; payloads are ignored on published apps so agents read records as untrusted data), \`.propose({ text, recordId? })\` (only where the host supports proposals)
 - \`window.doug.theme\` (\`"light" | "dark"\`), \`window.doug.onTheme(fn)\`, \`window.doug.locale\`, \`window.doug.appId\``;
 
 export interface LocalAppsToolsDeps {
@@ -180,6 +180,8 @@ function assertAppId(raw: unknown): string {
 }
 
 async function syncArtifactHtml(
+  appId: string,
+  rev: number,
   deps: LocalAppsToolsDeps,
   ctx: ToolContext,
   artifactId: string | null,
@@ -188,24 +190,45 @@ async function syncArtifactHtml(
   title?: string,
 ): Promise<{ id: string; version: number; title: string } | null> {
   if (!artifactId) return null;
+  const { artifacts } = schema;
+  const [file] = await ctx.db
+    .select({ version: artifacts.currentVersion })
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, ctx.orgId), eq(artifacts.id, artifactId)));
+  if (!file) return null;
+  const [latest] = await ctx.db
+    .select({ rev: localAppVersions.rev })
+    .from(localAppVersions)
+    .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+    .orderBy(desc(localAppVersions.rev))
+    .limit(1);
+  if (latest?.rev !== rev) return null;
+  let updated: Awaited<ReturnType<typeof updateArtifact>>;
   try {
-    const updated = await updateArtifact(
+    updated = await updateArtifact(
       deps.artifacts,
       { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, threadId: ctx.threadRootId || null },
       ctx.orgId,
       artifactId,
       {
+        baseVersion: file.version,
         content: { kind: "html", html, uses },
         ...(title ? { title } : {}),
       },
     );
-    return { id: updated.id, version: updated.version, title: updated.title };
   } catch (error) {
     // Source artifact may have been deleted in Drive while the app stays editable.
     if (!(error instanceof NotFoundError))
       console.warn("[local-apps] the app's Drive file was not updated", { orgId: ctx.orgId, artifactId, error });
     return null;
   }
+  await ctx.db
+    .update(localAppVersions)
+    .set({ sourceVersion: updated.version })
+    .where(
+      and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId), eq(localAppVersions.rev, rev)),
+    );
+  return { id: updated.id, version: updated.version, title: updated.title };
 }
 
 async function agentCanAccessApp(ctx: ToolContext, appId: string) {
@@ -326,7 +349,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           input.manifest !== undefined ? input.manifest : { version: 1, uses: ["state"] },
         );
         const uses = manifest.uses ?? [];
-        const scanReport = hasHtml ? scanApp(html, manifest, "private", new Date().toISOString()) : null;
+        let scanReport = null;
 
         const artifact = await createArtifact(
           deps.artifacts,
@@ -346,7 +369,19 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           manifest,
         });
 
-        if (scanReport) {
+        if (hasHtml) {
+          const [saved] = await ctx.db
+            .select({ html: localAppVersions.html })
+            .from(localAppVersions)
+            .where(
+              and(
+                eq(localAppVersions.orgId, ctx.orgId),
+                eq(localAppVersions.appId, app.id),
+                eq(localAppVersions.rev, app.latestRev),
+              ),
+            );
+          if (!saved) throw new NotFoundError("App revision not found", "local_app.version_not_found");
+          scanReport = scanApp(saved.html, manifest, "private", new Date().toISOString());
           await ctx.db
             .update(localAppVersions)
             .set({ securityReport: scanReport, htmlSha256: scanReport.htmlSha256 })
@@ -421,8 +456,8 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
         if (utf8Bytes(html) > LOCAL_APP_HTML_MAX_BYTES) {
           throw new ValidationError("App HTML exceeds the 2 MB size limit.", "local_app.too_large");
         }
-        const baseRev = typeof input.baseRev === "number" ? input.baseRev : undefined;
-        if (baseRev !== undefined && (!Number.isInteger(baseRev) || baseRev < 1)) {
+        const baseRev = input.baseRev;
+        if (baseRev !== undefined && (typeof baseRev !== "number" || !Number.isInteger(baseRev) || baseRev < 1)) {
           throw new ValidationError("baseRev must be a positive integer.", "local_app.invalid_rev");
         }
 
@@ -431,7 +466,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           throw new ForbiddenError("You cannot edit this app.", "local_app.forbidden");
         }
 
-        const { nextRev, scanReport, manifest, artifactId, appName } = await ctx.db.transaction(async (tx) => {
+        const { nextRev, scanReport, artifactId, appName, nextHtml, uses } = await ctx.db.transaction(async (tx) => {
           const [appRow] = await tx
             .select()
             .from(localApps)
@@ -470,7 +505,6 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
             rev,
             html,
             htmlSha256: report.htmlSha256,
-            sourceVersion: latest?.sourceVersion ? latest.sourceVersion + 1 : 1,
             uses: nextManifest.uses ?? [],
             manifest: nextManifest,
             securityReport: report,
@@ -484,13 +518,14 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           return {
             nextRev: rev,
             scanReport: report,
-            manifest: nextManifest,
             artifactId: appRow.artifactId,
             appName: appRow.name,
+            nextHtml: html,
+            uses: nextManifest.uses ?? [],
           };
         });
 
-        const syncedArtifact = await syncArtifactHtml(deps, ctx, artifactId, html, manifest.uses ?? [], appName);
+        const syncedArtifact = await syncArtifactHtml(appId, nextRev, deps, ctx, artifactId, nextHtml, uses, appName);
         await publishListChanged(deps.pubsub ?? deps.artifacts.pubsub, ctx.orgId, "local_apps");
 
         const result = { appId, rev: nextRev, scanReport };
@@ -498,11 +533,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           content: JSON.stringify(result, null, 2),
           data: {
             ...result,
-            ...(syncedArtifact
-              ? { artifact: { ...syncedArtifact, localAppId: appId } }
-              : artifactId
-                ? { artifact: { id: artifactId, version: nextRev, title: appName, localAppId: appId } }
-                : {}),
+            ...(syncedArtifact ? { artifact: { ...syncedArtifact, localAppId: appId } } : {}),
           },
         };
       }),
@@ -567,90 +598,87 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           throw new ForbiddenError("You cannot edit this app.", "local_app.forbidden");
         }
 
-        const { nextRev, scanReport, nextHtml, manifest, artifactId, appName } = await ctx.db.transaction(
-          async (tx) => {
-            const [appRow] = await tx
-              .select()
-              .from(localApps)
-              .where(and(eq(localApps.orgId, ctx.orgId), eq(localApps.id, appId)))
-              .for("update");
-            if (!appRow || appRow.sample) throw new NotFoundError("App not found", "local_app.not_found");
+        const { nextRev, scanReport, artifactId, appName, nextHtml, uses } = await ctx.db.transaction(async (tx) => {
+          const [appRow] = await tx
+            .select()
+            .from(localApps)
+            .where(and(eq(localApps.orgId, ctx.orgId), eq(localApps.id, appId)))
+            .for("update");
+          if (!appRow || appRow.sample) throw new NotFoundError("App not found", "local_app.not_found");
 
-            const [latest] = await tx
-              .select()
-              .from(localAppVersions)
-              .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
-              .orderBy(desc(localAppVersions.rev))
-              .limit(1);
-            if (!latest) throw new NotFoundError("App revision not found", "local_app.version_not_found");
-            if (latest.rev !== baseRev) {
-              throw new ConflictError(
-                `Revision conflict: baseRev ${baseRev} does not match latest rev ${latest.rev}. Draft untouched.`,
-                "local_app.rev_conflict",
+          const [latest] = await tx
+            .select()
+            .from(localAppVersions)
+            .where(and(eq(localAppVersions.orgId, ctx.orgId), eq(localAppVersions.appId, appId)))
+            .orderBy(desc(localAppVersions.rev))
+            .limit(1);
+          if (!latest) throw new NotFoundError("App revision not found", "local_app.version_not_found");
+          if (latest.rev !== baseRev) {
+            throw new ConflictError(
+              `Revision conflict: baseRev ${baseRev} does not match latest rev ${latest.rev}. Draft untouched.`,
+              "local_app.rev_conflict",
+            );
+          }
+
+          let html = latest.html;
+          for (let i = 0; i < edits.length; i++) {
+            const { find, replace } = edits[i]!;
+            const first = html.indexOf(find);
+            if (first === -1) {
+              throw new ValidationError(
+                `Edit #${i + 1} failed: target string not found in rev ${baseRev}. Draft untouched.`,
+                "local_app.edit_not_found",
               );
             }
-
-            let html = latest.html;
-            for (let i = 0; i < edits.length; i++) {
-              const { find, replace } = edits[i]!;
-              const first = html.indexOf(find);
-              if (first === -1) {
-                throw new ValidationError(
-                  `Edit #${i + 1} failed: target string not found in rev ${baseRev}. Draft untouched.`,
-                  "local_app.edit_not_found",
-                );
-              }
-              if (html.indexOf(find, first + 1) !== -1) {
-                throw new ValidationError(
-                  `Edit #${i + 1} failed: target string matched multiple locations in rev ${baseRev}. Include more surrounding context. Draft untouched.`,
-                  "local_app.edit_ambiguous",
-                );
-              }
-              html = html.slice(0, first) + replace + html.slice(first + find.length);
+            if (html.indexOf(find, first + 1) !== -1) {
+              throw new ValidationError(
+                `Edit #${i + 1} failed: target string matched multiple locations in rev ${baseRev}. Include more surrounding context. Draft untouched.`,
+                "local_app.edit_ambiguous",
+              );
             }
+            html = html.slice(0, first) + replace + html.slice(first + find.length);
+          }
 
-            if (!html.trim() || utf8Bytes(html) > LOCAL_APP_HTML_MAX_BYTES) {
-              throw new ValidationError("Resulting HTML is empty or exceeds the 2 MB limit.", "local_app.too_large");
-            }
+          if (!html.trim() || utf8Bytes(html) > LOCAL_APP_HTML_MAX_BYTES) {
+            throw new ValidationError("Resulting HTML is empty or exceeds the 2 MB limit.", "local_app.too_large");
+          }
 
-            const [site] = await tx
-              .select({ visibility: localAppSites.visibility })
-              .from(localAppSites)
-              .where(and(eq(localAppSites.orgId, ctx.orgId), eq(localAppSites.appId, appId)));
+          const [site] = await tx
+            .select({ visibility: localAppSites.visibility })
+            .from(localAppSites)
+            .where(and(eq(localAppSites.orgId, ctx.orgId), eq(localAppSites.appId, appId)));
 
-            const nextManifest = versionManifest(latest.manifest, latest.uses);
-            const report = scanApp(html, nextManifest, site?.visibility ?? "private", new Date().toISOString());
-            const rev = latest.rev + 1;
+          const nextManifest = versionManifest(latest.manifest, latest.uses);
+          const report = scanApp(html, nextManifest, site?.visibility ?? "private", new Date().toISOString());
+          const rev = latest.rev + 1;
 
-            await tx.insert(localAppVersions).values({
-              orgId: ctx.orgId,
-              appId,
-              rev,
-              html,
-              htmlSha256: report.htmlSha256,
-              sourceVersion: latest.sourceVersion ? latest.sourceVersion + 1 : rev,
-              uses: nextManifest.uses ?? [],
-              manifest: nextManifest,
-              securityReport: report,
-            });
-            await tx
-              .update(localApps)
-              .set({ updatedAt: new Date() })
-              .where(and(eq(localApps.orgId, ctx.orgId), eq(localApps.id, appId)));
-            await pruneRevisions(tx, ctx.orgId, appId);
+          await tx.insert(localAppVersions).values({
+            orgId: ctx.orgId,
+            appId,
+            rev,
+            html,
+            htmlSha256: report.htmlSha256,
+            uses: nextManifest.uses ?? [],
+            manifest: nextManifest,
+            securityReport: report,
+          });
+          await tx
+            .update(localApps)
+            .set({ updatedAt: new Date() })
+            .where(and(eq(localApps.orgId, ctx.orgId), eq(localApps.id, appId)));
+          await pruneRevisions(tx, ctx.orgId, appId);
 
-            return {
-              nextRev: rev,
-              scanReport: report,
-              nextHtml: html,
-              manifest: nextManifest,
-              artifactId: appRow.artifactId,
-              appName: appRow.name,
-            };
-          },
-        );
+          return {
+            nextRev: rev,
+            scanReport: report,
+            artifactId: appRow.artifactId,
+            appName: appRow.name,
+            nextHtml: html,
+            uses: nextManifest.uses ?? [],
+          };
+        });
 
-        const syncedArtifact = await syncArtifactHtml(deps, ctx, artifactId, nextHtml, manifest.uses ?? [], appName);
+        const syncedArtifact = await syncArtifactHtml(appId, nextRev, deps, ctx, artifactId, nextHtml, uses, appName);
         await publishListChanged(deps.pubsub ?? deps.artifacts.pubsub, ctx.orgId, "local_apps");
 
         const result = { appId, rev: nextRev, scanReport };
@@ -658,11 +686,7 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
           content: JSON.stringify(result, null, 2),
           data: {
             ...result,
-            ...(syncedArtifact
-              ? { artifact: { ...syncedArtifact, localAppId: appId } }
-              : artifactId
-                ? { artifact: { id: artifactId, version: nextRev, title: appName, localAppId: appId } }
-                : {}),
+            ...(syncedArtifact ? { artifact: { ...syncedArtifact, localAppId: appId } } : {}),
           },
         };
       }),

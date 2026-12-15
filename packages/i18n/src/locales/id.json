@@ -28501,7 +28501,7 @@
       "notFoundText": "Aplikasi ini mungkin telah dihapus dari ruang kerja ini.",
       "backToApps": "Lihat aplikasi mini",
       "disabledTitle": "Aplikasi mini dimatikan",
-      "disabledText": "Server ini belum mengaktifkan aplikasi mini."
+      "disabledText": "Aplikasi mini yang dapat diinstal dinonaktifkan."
     },
     "meta": {
       "sample": "Contoh ruang kerja",
@@ -28582,7 +28582,7 @@
       "publishedToast": "Aplikasi diterbitkan",
       "unpublishAction": "Batalkan penerbitan",
       "unpublishedToast": "Aplikasi dinonaktifkan dari publik",
-      "hostingDisabled": "Penerbitan terkelola dinonaktifkan di server ini."
+      "hostingDisabled": "Penerbitan terkelola dinonaktifkan."
     },
     "findings": {
       "external_script": "Skrip eksternal tidak diizinkan. Gunakan pustaka bawaan.",

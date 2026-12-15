@@ -29863,7 +29863,7 @@
       "notFoundText": "Es posible que se haya eliminado de este espacio de trabajo.",
       "backToApps": "Ver miniaplicaciones",
       "disabledTitle": "Miniaplicaciones desactivadas",
-      "disabledText": "Este servidor no tiene habilitadas las miniaplicaciones instalables."
+      "disabledText": "Las miniaplicaciones instalables están desactivadas."
     },
     "meta": {
       "sample": "Ejemplo del espacio",
@@ -29944,7 +29944,7 @@
       "publishedToast": "App publicada",
       "unpublishAction": "Retirar publicación",
       "unpublishedToast": "App retirada del aire",
-      "hostingDisabled": "La publicación alojada está desactivada en este servidor."
+      "hostingDisabled": "La publicación alojada está desactivada."
     },
     "findings": {
       "external_script": "No se permiten scripts externos. Usa las bibliotecas integradas.",

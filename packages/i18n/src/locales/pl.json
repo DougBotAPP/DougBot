@@ -30729,7 +30729,7 @@
       "notFoundText": "Mogła zostać usunięta z tej przestrzeni roboczej.",
       "backToApps": "Zobacz miniaplikacje",
       "disabledTitle": "Miniaplikacje są wyłączone",
-      "disabledText": "Ten serwer nie ma włączonych miniaplikacji."
+      "disabledText": "Miniaplikacje do zainstalowania są wyłączone."
     },
     "meta": {
       "sample": "Przykład przestrzeni",
@@ -30810,7 +30810,7 @@
       "publishedToast": "Aplikacja opublikowana",
       "unpublishAction": "Cofnij publikację",
       "unpublishedToast": "Aplikacja wyłączona",
-      "hostingDisabled": "Hostowana publikacja jest wyłączona na tym serwerze."
+      "hostingDisabled": "Publikowanie z hostingiem jest wyłączone."
     },
     "findings": {
       "external_script": "Zewnętrzne skrypty są niedozwolone. Użyj wbudowanych bibliotek.",

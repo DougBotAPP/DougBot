@@ -159,6 +159,7 @@ async function memberMayOpen(db: Executor, app: HostedApp, userId: string): Prom
 }
 
 interface SsoGrant {
+  accessEpoch: number;
   orgId: string;
   appId: string;
   userId: string;
@@ -185,6 +186,7 @@ export async function mintAppSsoCode(
     throw new ForbiddenError("You can't open this app.", "app.no_access");
   const code = randomBytes(32).toString("base64url");
   const grant: SsoGrant = {
+    accessEpoch: app.accessEpoch,
     orgId: app.orgId,
     appId: app.appId,
     userId: input.userId,
@@ -227,6 +229,8 @@ export async function redeemAppSsoCode(
   const grant = JSON.parse(row.value) as SsoGrant;
   const challenge = createHash("sha256").update(input.verifier).digest("base64url");
   if (
+    !/^[A-Za-z0-9._~-]{43,128}$/.test(input.verifier) ||
+    grant.accessEpoch !== app.accessEpoch ||
     grant.orgId !== app.orgId ||
     grant.appId !== app.appId ||
     !safeEqual(grant.challenge, challenge) ||
@@ -330,7 +334,7 @@ export async function requestAppEmailOtp(
     await tx.insert(verifications).values({
       id: randomUUID(),
       identifier: id,
-      value: JSON.stringify({ hash: otpHash(id, code), tries: 0 }),
+      value: JSON.stringify({ hash: otpHash(id, code), tries: 0, accessEpoch: app.accessEpoch }),
       expiresAt: new Date(now.getTime() + CODE_TTL_MS),
       createdAt: now,
       updatedAt: now,
@@ -366,7 +370,8 @@ export async function verifyAppEmailOtp(
     await lockOtp(tx, id);
     const [row] = await tx.select().from(verifications).where(eq(verifications.identifier, id));
     if (!row) return "wrong";
-    const waiting = JSON.parse(row.value) as { hash: string; tries: number };
+    const waiting = JSON.parse(row.value) as { hash: string; tries: number; accessEpoch: number };
+    if (waiting.accessEpoch !== app.accessEpoch) return "wrong";
     if (waiting.tries >= CODE_TRIES) return "tries";
     if (row.expiresAt <= now) return "expired";
     if (!safeEqual(waiting.hash, otpHash(id, input.code.trim()))) {
@@ -484,7 +489,7 @@ export async function resolveAppSession(
   const [row] = await deps.db
     .select({ session: N, user: U })
     .from(N)
-    .innerJoin(U, and(eq(U.orgId, N.orgId), eq(U.id, N.appUserId)))
+    .innerJoin(U, and(eq(U.orgId, N.orgId), eq(U.appId, N.appId), eq(U.id, N.appUserId)))
     .where(and(eq(N.tokenHash, sha256(token)), eq(N.orgId, app.orgId), eq(N.appId, app.appId)));
   if (!row) return null;
   const { session, user } = row;

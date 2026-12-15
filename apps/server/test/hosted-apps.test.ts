@@ -497,6 +497,28 @@ test("the code: spent by a wrong try, refused for another app, another verifier,
   for (const secret of [kept.code, kept.verifier, kept.state]) expect(JSON.stringify(rows)).not.toContain(secret);
 });
 
+test("a change of access invalidates pending SSO and email codes", async () => {
+  const { slug, appId } = await publish();
+  const app = await hosted(slug);
+  const p = pkce();
+  const { code } = await mintAppSsoCode(
+    { db: t.db },
+    { userId: ownerId, slug, challenge: p.challenge, state: p.state },
+  );
+  const deps = { db: t.db, rateLimiter: t.adapters.rateLimiter };
+  const input = { email: "epoch@example.net", ip: "203.0.113.5", publicUrl: ORIGIN };
+  await requestAppEmailOtp(deps, app, input);
+  const otp = await lastCode(input.email);
+  expect(otp).toHaveLength(6);
+  for (const paused of [true, false]) await setAppSitePaused({ db: t.db }, ownerId, orgId, appId, paused);
+  const reopened = await hosted(slug);
+  expect(reopened.accessEpoch).toBeGreaterThan(app.accessEpoch);
+  await expect(redeemAppSsoCode(deps, reopened, { ...p, code })).rejects.toMatchObject({ code: "app.sso_invalid" });
+  await expect(verifyAppEmailOtp(deps, reopened, { ...input, code: otp! })).rejects.toMatchObject({
+    code: "app.code_wrong",
+  });
+});
+
 test("a code goes back only to the app's stored address, whatever the link says", async () => {
   const { slug } = await publish();
   const p = pkce();
@@ -519,6 +541,10 @@ test("a code goes back only to the app's stored address, whatever the link says"
     expect(to.pathname).toBe("/_doug/auth/callback");
     expect(res.headers.get("cache-control")).toBe("no-store");
   }
+  const alias = new URLSearchParams({ slug, state: p.state, code_challenge: p.challenge });
+  expect((await owner(`/apps/authorize?${alias}`)).status).toBe(302);
+  alias.set("returnUrl", "https://other.example.net/_doug/auth/callback");
+  expect((await owner(`/apps/authorize?${alias}`)).status).toBe(400);
   const json = await owner(`/api/app/local-apps/sso?${query}`, { headers: { accept: "application/json" } });
   expect(((await json.json()) as { redirect: string }).redirect).toStartWith(`https://${slug}.${DOMAIN}/_doug/`);
   expect((await browser(t)(`/api/app/local-apps/sso?${query}`)).status).toBe(401);

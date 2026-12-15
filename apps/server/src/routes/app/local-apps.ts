@@ -1,5 +1,5 @@
 import { connectorOAuthApps } from "@dougbot/config";
-import { and, desc, eq, isNull, schema } from "@dougbot/db";
+import { and, desc, eq, gt, isNull, schema } from "@dougbot/db";
 import {
   type AppDbAggregateInput,
   type AppDbFilter,
@@ -31,6 +31,7 @@ import {
   removeLocalApp,
   requireAppPublisher,
   requirePermission,
+  requireRoutineManager,
   restoreStarterLocalApp,
   revokeAppSession,
   rollbackAppRelease,
@@ -615,7 +616,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
+      if (!deps.config.LOCAL_APPS || !deps.config.APPS_HOSTING) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const input = c.req.valid("json");
       const userId = c.get("user").id;
@@ -694,7 +695,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
+      if (!deps.config.LOCAL_APPS || !deps.config.APPS_HOSTING) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const { releaseN, acknowledgeWarnings } = c.req.valid("json");
       const release = await rollbackAppRelease(
@@ -973,11 +974,20 @@ export function localAppRoutes(deps: AppDeps) {
             createdAt: localAppSessions.createdAt,
           })
           .from(localAppSessions)
+          .innerJoin(
+            localAppSites,
+            and(
+              eq(localAppSites.orgId, localAppSessions.orgId),
+              eq(localAppSites.appId, localAppSessions.appId),
+              eq(localAppSites.accessEpoch, localAppSessions.accessEpoch),
+            ),
+          )
           .where(
             and(
               eq(localAppSessions.orgId, orgId),
               eq(localAppSessions.appId, appId),
               isNull(localAppSessions.revokedAt),
+              gt(localAppSessions.expiresAt, new Date()),
             ),
           )
           .orderBy(desc(localAppSessions.createdAt))
@@ -1169,16 +1179,23 @@ export function localAppRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       if ("id" in input) {
         await requireAppPublisher(localAppsDeps(), userId, orgId, appId);
+        const bindingKey = and(
+          eq(localAppBindings.orgId, orgId),
+          eq(localAppBindings.appId, appId),
+          eq(localAppBindings.id, input.id),
+        );
+        if (input.enabled) {
+          const [binding] = await deps.db
+            .select({ agentId: localAppBindings.agentId })
+            .from(localAppBindings)
+            .where(bindingKey);
+          if (!binding?.agentId) throw new NotFoundError("Binding not found", "local_app.binding_not_found");
+          await requireRoutineManager(deps.db, userId, orgId, binding.agentId);
+        }
         const [updated] = await deps.db
           .update(localAppBindings)
           .set({ enabled: input.enabled, updatedAt: new Date() })
-          .where(
-            and(
-              eq(localAppBindings.orgId, orgId),
-              eq(localAppBindings.appId, appId),
-              eq(localAppBindings.id, input.id),
-            ),
-          )
+          .where(bindingKey)
           .returning();
         if (!updated) throw new NotFoundError("Binding not found", "local_app.binding_not_found");
         const { orgId: _, ...rest } = updated;

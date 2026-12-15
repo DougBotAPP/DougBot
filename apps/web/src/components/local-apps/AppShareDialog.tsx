@@ -80,7 +80,7 @@ export function AppShareDialog({
   const toast = useToast();
   const say = useLocalAppError();
   const auth = useAuthConfig().data;
-  const hostingEnabled = auth?.appsHosting !== false;
+  const hostingEnabled = Boolean(auth && auth.appsHosting !== false);
   const appsDomain = auth?.appsDomain ?? null;
 
   const initialVisibility: AppVisibility =
@@ -114,6 +114,7 @@ export function AppShareDialog({
   // Run security preflight scan whenever dialog opens or visibility/revision changes.
   useEffect(() => {
     if (!open || !hostingEnabled) return;
+    setScanReport(null);
     setAckWarnings(false);
     let active = true;
     void runScan({ rev, visibility })
@@ -166,7 +167,7 @@ export function AppShareDialog({
   const handleCopyLink = async () => {
     if (!liveUrl) return;
     try {
-      await navigator.clipboard?.writeText(liveUrl);
+      await navigator.clipboard.writeText(liveUrl);
       toast.show(t("localApps.share.copiedUrl"), "success");
     } catch {
       toast.show(liveUrl, "neutral");

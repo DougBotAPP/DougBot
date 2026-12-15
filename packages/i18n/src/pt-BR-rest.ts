@@ -27952,7 +27952,7 @@ export const ptBRRest = {
   /** Installable Mini-Apps & Hosted DougBot Apps (docs/adr/doug-0133-mini-apps.md). */
   localApps: {
     title: "Mini-apps",
-    subtitle: "Aplicativos próprios salvos a partir de páginas e blocos do chat",
+    subtitle: "Apps criados a partir de páginas e blocos do chat",
     saveAsApp: "Salvar como app",
     saving: "Salvando...",
     openApp: "Abrir app",
@@ -28021,14 +28021,14 @@ export const ptBRRest = {
       notFoundText: "Ele pode ter sido removido deste workspace.",
       backToApps: "Ver mini-apps",
       disabledTitle: "Mini-apps desativados",
-      disabledText: "Este servidor não está com os mini-apps instaláveis ativados.",
+      disabledText: "Os mini-apps instaláveis estão desativados.",
     },
     meta: {
       sample: "Exemplo do workspace",
       count: "{{count}} mini-apps",
     },
     card: {
-      label: "Aplicativos",
+      label: "Apps",
       building: "Criando {{name}}...",
       buildingStepCreate: "Preparando rascunho do app",
       buildingStepWrite: "Escrevendo o código do app",
@@ -28102,7 +28102,7 @@ export const ptBRRest = {
       publishedToast: "App publicado",
       unpublishAction: "Despublicar",
       unpublishedToast: "App retirado do ar",
-      hostingDisabled: "A hospedagem pública de apps está desativada neste servidor.",
+      hostingDisabled: "A publicação de apps na web está desativada.",
     },
     findings: {
       external_script: "Scripts externos não são permitidos. Use as bibliotecas integradas.",

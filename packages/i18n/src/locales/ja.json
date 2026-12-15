@@ -28398,7 +28398,7 @@
       "notFoundText": "このワークスペースから削除された可能性があります。",
       "backToApps": "ミニアプリ一覧へ",
       "disabledTitle": "ミニアプリは無効です",
-      "disabledText": "このサーバーではインストール可能なミニアプリが有効になっていません。"
+      "disabledText": "インストール可能なミニアプリは無効です。"
     },
     "meta": {
       "sample": "ワークスペースサンプル",
@@ -28479,7 +28479,7 @@
       "publishedToast": "アプリを公開しました",
       "unpublishAction": "非公開にする",
       "unpublishedToast": "アプリを非公開にしました",
-      "hostingDisabled": "このサーバーではホスト公開が無効になっています。"
+      "hostingDisabled": "ホスト公開は無効です。"
     },
     "findings": {
       "external_script": "外部スクリプトは使用できません。同梱ライブラリを使用してください。",

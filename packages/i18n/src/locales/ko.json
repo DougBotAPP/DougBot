@@ -28390,7 +28390,7 @@
       "notFoundText": "이 워크스페이스에서 제거되었을 수 있습니다.",
       "backToApps": "미니앱 보기",
       "disabledTitle": "미니앱이 비활성화됨",
-      "disabledText": "이 서버에는 설치형 미니앱이 활성화되어 있지 않습니다."
+      "disabledText": "설치형 미니앱이 비활성화되어 있습니다."
     },
     "meta": {
       "sample": "워크스페이스 샘플",
@@ -28471,7 +28471,7 @@
       "publishedToast": "앱이 게시되었습니다",
       "unpublishAction": "게시 취소",
       "unpublishedToast": "앱이 오프라인으로 전환되었습니다",
-      "hostingDisabled": "이 서버에서는 호스팅 게시가 비활성화되어 있습니다."
+      "hostingDisabled": "호스팅 게시가 비활성화되어 있습니다."
     },
     "findings": {
       "external_script": "외부 스크립트는 허용되지 않습니다. 내장 라이브러리를 사용하세요.",

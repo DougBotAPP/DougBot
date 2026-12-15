@@ -30,7 +30,7 @@ export const localAppKeys = {
   releases: (orgId: string, appId: string) => ["org", orgId, "local-apps", "releases", appId] as const,
   access: (orgId: string, appId: string) => ["org", orgId, "local-apps", "access", appId] as const,
   collections: (orgId: string, appId: string, env?: AppEnvironment) =>
-    ["org", orgId, "local-apps", "collections", appId, env ?? "all"] as const,
+    ["org", orgId, "local-apps", "collections", appId, ...(env ? [env] : [])] as const,
   records: (orgId: string, appId: string, env: AppEnvironment, collection: string) =>
     ["org", orgId, "local-apps", "records", appId, env, collection] as const,
   users: (orgId: string, appId: string) => ["org", orgId, "local-apps", "users", appId] as const,
@@ -279,6 +279,7 @@ export function useRollbackLocalApp(orgId: string, appId: string) {
       void qc.invalidateQueries({ queryKey: localAppKeys.one(orgId, appId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.releases(orgId, appId) });
+      void qc.invalidateQueries({ queryKey: localAppKeys.collections(orgId, appId) });
     },
   });
 }

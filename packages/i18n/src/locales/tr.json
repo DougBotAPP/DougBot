@@ -29099,7 +29099,7 @@
       "notFoundText": "Bu çalışma alanından kaldırılmış olabilir.",
       "backToApps": "Mini uygulamaları gör",
       "disabledTitle": "Mini uygulamalar kapalı",
-      "disabledText": "Bu sunucuda yüklenebilir mini uygulamalar etkin değil."
+      "disabledText": "Yüklenebilir mini uygulamalar devre dışı."
     },
     "meta": {
       "sample": "Çalışma alanı örneği",
@@ -29180,7 +29180,7 @@
       "publishedToast": "Uygulama yayınlandı",
       "unpublishAction": "Yayından kaldır",
       "unpublishedToast": "Uygulama çevrimdışı alındı",
-      "hostingDisabled": "Barındırılan yayınlama bu sunucuda devre dışı."
+      "hostingDisabled": "Barındırılan yayınlama devre dışı."
     },
     "findings": {
       "external_script": "Harici betiklere izin verilmez. Yerleşik kütüphaneleri kullan.",

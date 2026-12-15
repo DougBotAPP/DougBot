@@ -27,9 +27,10 @@ import { appLiveUrl, useLocalAppError } from "./words";
 
 export type AppInspectorTab = "data" | "users" | "releases" | "diagnostics";
 
-function csvEscape(value: unknown): string {
+export function csvEscape(value: unknown): string {
   const str =
     value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (typeof value === "string" && /^\s*[=+@-]/.test(str)) return `"'${str.replaceAll('"', '""')}"`;
   if (/[",\n\r]/.test(str)) return `"${str.replaceAll('"', '""')}"`;
   return str;
 }
@@ -290,11 +291,11 @@ function UsersTab({ orgId, app }: { orgId: string; app: LocalApp }) {
   };
 
   const handleCopyInvite = async () => {
-    if (!lastToken) return;
-    const base = app.site?.slug ? appLiveUrl(app.site.slug, auth?.appsDomain) : window.location.origin;
-    const link = `${base}/_doug/auth/invite?token=${encodeURIComponent(lastToken)}`;
+    if (!lastToken || !app.site?.slug || !auth) return;
+    const base = appLiveUrl(app.site.slug, auth.appsDomain);
+    const link = `${base}/#invite=${encodeURIComponent(lastToken)}`;
     try {
-      await navigator.clipboard?.writeText(link);
+      await navigator.clipboard.writeText(link);
       toast.show(t("localApps.inspector.inviteCopied"), "success");
     } catch {
       toast.show(link, "neutral");
