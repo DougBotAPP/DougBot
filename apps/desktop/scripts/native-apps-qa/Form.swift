@@ -142,5 +142,12 @@ if selfTest {
     exit(0)
 }
 window.center()
-window.makeKeyAndOrderFront(nil)
+DispatchQueue.main.async {
+    if #available(macOS 14.0, *) {
+        app.activate()
+    } else {
+        app.activate(ignoringOtherApps: true)
+    }
+    window.makeKeyAndOrderFront(nil)
+}
 app.run()

@@ -51,7 +51,19 @@ static class NativeForm
         var secret = new TextBox { AccessibleName = "Private", UseSystemPasswordChar = true,
             Text = "SyntheticOnly", Left = 20, Top = 150, Width = 330 };
         var accent = new Button { Text = "A\u00e7\u00e3o", Left = 20, Top = 180, Width = 160, Height = 26 };
-        window.Controls.AddRange(new Control[] { draft, apply, cancel, receipt, secret, accent });
+        window.Controls.AddRange(new Control[] { draft, apply, cancel, receipt, accent });
+        if (args.Length == 3 && args[2] == "--probe") {
+            window.Controls.Add(secret);
+            var timer = new Timer { Interval = 50 };
+            timer.Tick += delegate {
+                if (!File.Exists(args[1] + ".done")) return;
+                timer.Stop();
+                secret.Dispose();
+                File.WriteAllText(args[1] + ".removed", "");
+                timer.Dispose();
+            };
+            timer.Start();
+        }
         draft.MouseEnter += delegate { Enter(args[1], "Draft"); };
         apply.MouseEnter += delegate { Enter(args[1], "Apply"); };
         cancel.MouseEnter += delegate { Enter(args[1], "Cancel"); };

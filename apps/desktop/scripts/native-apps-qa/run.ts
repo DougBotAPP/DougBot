@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT_DESKTOP_VERSION, type AppsCommand } from "../../../../packages/adapters/src/machine-protocol";
 import { appsText } from "../../../../packages/engine/src";
@@ -91,7 +91,10 @@ export function fixtureCommand(weston?: string) {
       assert(process.env.XAUTHORITY?.startsWith(join(home, "xvfb-run.")), "Expected private Xauthority");
     }
     assert(process.env.DBUS_SESSION_BUS_ADDRESS && process.env.XDG_RUNTIME_DIR === home, "Expected private D-Bus");
-    return ["/usr/bin/python3", "-I", join(import.meta.dir, "form.py"), title, receipt];
+    // The AT-SPI verifier also runs Python. Give the fixture a unique executable identity.
+    const exe = join(home, title);
+    copyFileSync("/usr/bin/python3", exe);
+    return [exe, "-I", join(import.meta.dir, "form.py"), title, receipt];
   }
   assert(
     (process.platform === "win32" || process.platform === "darwin") &&
@@ -233,6 +236,7 @@ async function benchmark(bin: string, rounds: number, weston?: string) {
       assert.equal(control.wayland, true);
     } else if (process.platform === "linux")
       children.push(Bun.spawn(["openbox", "--sm-disable"], { stderr: "inherit" }));
+    if (process.platform === "win32") command.push("--probe");
     let form = Bun.spawn(command, { stderr: "inherit" });
     children.push(form);
     const shown = async (label: string) => {
@@ -268,8 +272,14 @@ async function benchmark(bin: string, rounds: number, weston?: string) {
     }
     const snapshot = async (interactive = false) =>
       (await run("snapshot", ["--app", app, ...(interactive ? ["-i", "--compact"] : [])])) as Snapshot;
+    if (process.platform === "win32") {
+      const protectedRead = await control.run(agent, { command: "snapshot", args: ["--app", app] });
+      assert(!protectedRead.ok && protectedRead.error.code === "NOT_ALLOWED");
+      await verifyWindowsHit(app);
+      writeFileSync(`${receipt}.done`, "");
+      await waitFor("Password probe still present", async () => existsSync(`${receipt}.removed`));
+    }
     controls(await snapshot(), app, title, "Ready");
-    if (process.platform === "win32") await verifyWindowsHit(app);
     const elapsed = (start: number) => Math.round((performance.now() - start) * 10) / 10;
     const entered = async (label: string) => {
       try {
