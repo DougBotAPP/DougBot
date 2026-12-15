@@ -8,6 +8,9 @@ export const NOTCH_PREF = "notch";
 /** On by default on a Mac, where the notch is (the window only exists while it's on); off elsewhere. */
 export const notchDefault = (platform: string) => platform === "mac";
 
+/** Preference: where the island goes on a screen without a notch ("bar" until chosen). */
+export const ISLAND_SPOT_PREF = "islandSpot";
+
 /** What the notch reads of a home. */
 export type NotchHome = Pick<Home, "homeId" | "status" | "jobs">;
 
