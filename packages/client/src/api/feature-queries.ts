@@ -2392,3 +2392,19 @@ export function useWifiPairState(orgId: string, machineId: string | null, starte
   }, [api, orgId, machineId, id]);
   return started && state.data ? { ...state.data, qr: started.qr } : started;
 }
+
+/**
+ * The agents I write to (the last 30 days), first the most and first the latest. Asked again after a message of mine
+ * (`cacheSent` marks it stale), else at most every ten minutes; nothing from an older server, where the caller goes by
+ * the latest conversations.
+ */
+export const useMostTalkedAgents = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.mostTalkedAgents(orgId),
+    queryFn: () => api.dms.mostTalked(orgId),
+    enabled,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+};
