@@ -1,3 +1,4 @@
+import { postAspect, tallPost } from "@dougbot/client/lib/instagram-post";
 import {
   Button,
   Card,
@@ -831,10 +832,7 @@ function InstaFrame({
                 onLoad={(e) => {
                   if (i !== 0 || tall(post.type)) return;
                   const img = e.currentTarget;
-                  if (img.naturalWidth && img.naturalHeight) {
-                    // Instagram's feed shows a picture between 4:5 and 1.91:1.
-                    setAspect(Math.min(1.91, Math.max(0.8, img.naturalWidth / img.naturalHeight)));
-                  }
+                  setAspect(postAspect(img.naturalWidth, img.naturalHeight));
                 }}
               />
             )}
@@ -881,7 +879,7 @@ function InstaFrame({
   );
   if (tall(post.type)) return <div className="ig ig--tall">{frame}</div>;
   return (
-    <div className="ig">
+    <div className={tallPost(aspect) ? "ig ig--tall" : "ig"}>
       <IgHead avatar={avatar} handle={handle} />
       {frame}
       <IgActions count={media.length} page={page} />
