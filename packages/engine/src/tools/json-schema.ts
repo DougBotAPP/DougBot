@@ -26,6 +26,8 @@ export const SCHEMA_LIMITS = {
 export function validateJson(schema: JsonSchema, value: unknown, path = "input", depth = 0): string[] {
   const errors: string[] = [];
   if (depth > SCHEMA_LIMITS.walkDepth || !isObject(schema)) return errors;
+  // OpenAPI 3.0 `nullable: true` permits null alongside the declared type and enum.
+  if (value === null && schema.nullable === true) return errors;
   const types = schema.type === undefined ? [] : Array.isArray(schema.type) ? schema.type : [schema.type];
   if (types.length > 0 && !types.some((t) => matchesType(String(t), value))) {
     return [`${path}: expected ${types.join(" or ")}`];
@@ -61,8 +63,15 @@ export function validateJson(schema: JsonSchema, value: unknown, path = "input",
       // Its own only: a key like `constructor` names nothing of the schema's.
       const sub = Object.hasOwn(properties, key) ? properties[key] : undefined;
       if (sub) errors.push(...validateJson(sub, v, `${path}.${key}`, depth + 1));
-      // Beside a `$ref` (not followed here) the keys it names aren't extra ones.
-      else if (schema.additionalProperties === false && schema.$ref === undefined)
+      // Beside a `$ref`, `patternProperties`, or a union/allOf (not evaluated here) extra keys may be allowed by them.
+      else if (
+        schema.additionalProperties === false &&
+        schema.$ref === undefined &&
+        schema.patternProperties === undefined &&
+        schema.allOf === undefined &&
+        schema.anyOf === undefined &&
+        schema.oneOf === undefined
+      )
         errors.push(`${path}.${key}: not allowed`);
       else if (isObject(schema.additionalProperties))
         errors.push(...validateJson(schema.additionalProperties as JsonSchema, v, `${path}.${key}`, depth + 1));

@@ -24,6 +24,7 @@ import {
   BUILTIN_SCOPES,
   CONNECTOR_ALL,
   freshGrantedKeys,
+  grantedScopeKeys,
   grantKey,
   holdsConnection,
   impliedByWrite,
@@ -1072,16 +1073,18 @@ export interface PendingConnector {
 
 /**
  * Connectors the org has that this agent can't use yet, and why: tools not
- * classified yet (custom MCP), or no permission. The prompt lists them so the
+ * classified yet (custom MCP), no permission, a sign-in that stopped working,
+ * or a server that didn't list its tools now. The prompt lists them so the
  * agent says what's missing and who can fix it, instead of "I don't have it".
  */
 export async function pendingConnectors(
   db: Database,
   orgId: string,
   offeredToolNames: Set<string>,
+  agentId: string,
 ): Promise<PendingConnector[]> {
-  const [any] = await db
-    .select({ id: connectorConnections.id })
+  const live = await db
+    .select({ id: connectorConnections.id, status: connectorConnections.status })
     .from(connectorConnections)
     .where(
       and(
@@ -1089,18 +1092,38 @@ export async function pendingConnectors(
         isNull(connectorConnections.revokedAt),
         isNull(connectorConnections.ownerUserId),
       ),
-    )
-    .limit(1);
-  if (!any) return [];
+    );
+  if (live.length === 0) return [];
+  const status = new Map(live.map((c) => [c.id, c.status]));
+  const keys = await grantedScopeKeys(db, orgId, agentId);
   const out: PendingConnector[] = [];
   for (const c of await orgToolCatalog(db, orgId)) {
     const tools = c.scopes.flatMap((s) => s.tools);
-    if (tools.length === 0) {
+    const reached = tools.some((t) => offeredToolNames.has(t.name));
+    if (!reached && c.connectionId && status.get(c.connectionId) === "needs_reconnect") {
+      out.push({
+        label: c.label,
+        reason:
+          "connected, but its sign-in stopped working: an admin clicks Reconnect on its row in Settings › Connected apps (in Portuguese, Configurações › Apps conectados › Reconectar)",
+      });
+    } else if (tools.length === 0) {
       out.push({
         label: c.label,
         reason: c.custom ? "connected, waiting for an admin to classify the tools" : "connected, no tools available",
       });
-    } else if (!tools.some((t) => offeredToolNames.has(t.name))) {
+    } else if (
+      !reached &&
+      c.scopes.some((s) =>
+        s.tools.some((t) => isAllowed(toolAccess(keys, { ...t, connectionId: c.connectionId, scope: s.scope }))),
+      )
+    ) {
+      // Given to the agent: what is missing is the server's answer, never a permission.
+      out.push({
+        label: c.label,
+        reason:
+          "connected and yours, but its tools didn't load just now: search for them again when you need them, and if they still don't come, say its server isn't answering (never that it needs a permission)",
+      });
+    } else if (!reached) {
       out.push({
         label: c.label,
         reason:

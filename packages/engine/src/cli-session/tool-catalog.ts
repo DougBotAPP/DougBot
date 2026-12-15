@@ -1,6 +1,8 @@
 import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains/types";
 import { isSetGoal } from "../run-goal";
 import { isSayNow } from "../say-now";
+import { bareName, closestTool } from "../tools/directory";
+import { labelWords, toolWords, waysToSay } from "../tools/tool-words";
 import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
 
@@ -84,7 +86,7 @@ export const DISCOVERY_TOOLS: ReadonlySet<string> = new Set([CATALOG_SEARCH, CAT
 
 /** How many results a search gives at most, and by default. */
 const SEARCH_MAX = 10;
-const SEARCH_DEFAULT = 5;
+const SEARCH_DEFAULT = 8;
 /** The best matches also carry their schema, so the next call needs no `tool_describe`. */
 const SCHEMA_WITH_BEST = 2;
 /** Most groups the search tool's description names; the rest are counted together. */
@@ -135,7 +137,7 @@ export function discoveryTools(all: readonly BrainTool[]): BrainTool[] {
   return [
     {
       name: CATALOG_SEARCH,
-      description: `Find the other tools of this run by keywords: \`queries\` (array) or \`query\`. Returns names and short descriptions (default ${SEARCH_DEFAULT}, at most ${SEARCH_MAX}); the best matches also give their input schema. Run what you find with tool_call. ${catalogLine(all)}`,
+      description: `Find the other tools of this run by keywords: \`queries\` (array) or \`query\`. Returns names, descriptions (default ${SEARCH_DEFAULT}, at most ${SEARCH_MAX}); the best matches also give their input schema; an app's name lists all of it. Run what you find with tool_call. ${catalogLine(all)}`,
       inputSchema: {
         type: "object",
         properties: {
@@ -177,90 +179,51 @@ export function catalogList(all: readonly BrainTool[]): BrainTool[] {
   return direct.length === all.length ? [...all, ...delegation] : [...direct, ...delegation, ...discoveryTools(all)];
 }
 
-const words = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1);
-
-/** Common PT-BR <-> EN synonyms so Portuguese searches reliably match English catalog tool names and descriptions. */
-const QUERY_SYNONYMS: Record<string, readonly string[]> = {
-  imagem: ["image", "images", "picture", "pictures", "photo", "photos"],
-  imagens: ["image", "images", "picture", "pictures", "photo", "photos"],
-  foto: ["image", "images", "picture", "pictures", "photo", "photos"],
-  fotos: ["image", "images", "picture", "pictures", "photo", "photos"],
-  navegador: ["browser"],
-  captura: ["screenshot", "screenshots"],
-  print: ["screenshot", "screenshots"],
-  tela: ["screenshot", "screenshots", "screen"],
-  arquivo: ["file", "files", "artifact", "document", "documents", "upload"],
-  arquivos: ["file", "files", "artifact", "document", "documents", "upload"],
-  documento: ["document", "documents", "artifact"],
-  planilha: ["table", "artifact"],
-  pesquisar: ["search", "web"],
-  buscar: ["search", "web"],
-  site: ["web", "fetch", "page", "pages"],
-  pagina: ["web", "fetch", "page", "pages"],
-  paginas: ["web", "fetch", "page", "pages"],
-  enviar: ["upload", "send"],
-  subir: ["upload"],
-  anexar: ["upload"],
-  habilidade: ["skill", "skills"],
-  habilidades: ["skill", "skills"],
-  memoria: ["memory"],
-  estrategia: ["strategy", "strategies"],
-  estrategias: ["strategy", "strategies"],
-  verba: ["strategy", "budget"],
-  orcamento: ["strategy", "budget"],
-  agenda: ["calendar", "meeting"],
-  reuniao: ["calendar", "meeting"],
-  senha: ["vault", "secret", "key", "password", "login"],
-  senhas: ["vault", "secret", "key", "password", "login"],
-  cofre: ["vault", "secret", "key", "password", "login"],
-  chave: ["vault", "secret", "key", "password", "login"],
-  chaves: ["vault", "secret", "key", "password", "login"],
-  token: ["vault", "secret", "key", "password", "login"],
-  tokens: ["vault", "secret", "key", "password", "login"],
-  credencial: ["vault", "secret", "key", "password", "login"],
-  credenciais: ["vault", "secret", "key", "password", "login"],
-  login: ["vault", "secret", "key", "password", "login"],
-  logins: ["vault", "secret", "key", "password", "login"],
-  acesso: ["vault", "secret", "key", "password", "login"],
-  acessos: ["vault", "secret", "key", "password", "login"],
-  password: ["vault", "secret", "key", "password", "login"],
-  passwords: ["vault", "secret", "key", "password", "login"],
-};
+/** What a word in a tool's name and in its description weighs. */
+const IN_NAME = 5;
+const IN_TEXT = 1;
 
 /** The run's tools ranked for the queries: a word in the name counts most, then in the description. */
 export function searchTools(
   all: readonly BrainTool[],
   input: { queries?: unknown; query?: unknown; limit?: unknown },
 ): Record<string, unknown>[] {
-  const queries = [
-    ...(Array.isArray(input.queries) ? input.queries.filter((q): q is string => typeof q === "string") : []),
-    ...(typeof input.query === "string" ? [input.query] : []),
-  ];
+  const queries = catalogQueriesOf(input);
   const limit =
     typeof input.limit === "number" && Number.isInteger(input.limit)
       ? Math.min(Math.max(input.limit, 1), SEARCH_MAX)
       : SEARCH_DEFAULT;
-  const asked = new Set<string>();
-  for (const w of queries.flatMap(words)) {
-    asked.add(w);
-    const extra = QUERY_SYNONYMS[w];
-    if (extra) for (const s of extra) asked.add(s);
-  }
-  const exact = new Set(queries.map((q) => q.trim()));
-  const scored = all
+  const said = new Set(queries.flatMap(toolWords));
+  const named = new Set(queries.flatMap(labelWords));
+  const exact = new Set(queries.map(bareName));
+  const behind = all
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))
-    .map((t) => {
-      const name = new Set(words(t.name.replace(/_/g, " ")));
+    .map((t) => ({
+      t,
+      name: new Set(toolWords(t.name)),
+      group: labelWords(toolGroups.get(t) ?? ""),
       // Its group counts as its description (the search tool's description names the groups).
-      const text = new Set(words(`${t.description} ${toolGroups.get(t) ?? ""}`));
+      text: new Set(toolWords(`${t.description} ${toolGroups.get(t) ?? ""}`)),
+    }));
+  const vocabulary = new Set(behind.flatMap((b) => [...b.name, ...b.text]));
+  // Each word asked with the words it may be in a tool's other language: the best of them counts, once.
+  const asked = [...said].map((w) => {
+    const ways = waysToSay(w, vocabulary);
+    // What half the tools do ("get", "list", said in any language) says little of which one is meant; a rare word
+    // says most of it.
+    const having = behind.filter((b) => ways.some((way) => b.name.has(way.w) || b.text.has(way.w))).length;
+    const worth = having === 0 ? 0 : Math.log(1 + behind.length / having) / Math.log(1 + behind.length);
+    return { ways, worth };
+  });
+  const scored = behind
+    .map(({ t, name, text, group }) => {
       let score = exact.has(t.name) ? 100 : 0;
-      for (const w of asked) score += (name.has(w) ? 5 : 0) + (text.has(w) ? 1 : 0);
+      // "Asana projects": Asana's before another app's.
+      if (group.length > 0 && group.every((w) => named.has(w))) score += IN_NAME;
+      for (const { ways, worth } of asked)
+        score +=
+          worth *
+          Math.max(...ways.map(({ w, share }) => ((name.has(w) ? IN_NAME : 0) + (text.has(w) ? IN_TEXT : 0)) * share));
       return { t, score };
     })
     .filter((s) => s.score > 0)
@@ -273,40 +236,125 @@ export function searchTools(
   }));
 }
 
+/** Most names a search by an app's name lists, all its apps together. */
+const ALL_NAMES_MAX = 200;
+
+/** Every tool's name of the groups a query names and nothing else ("Slack"), for the apps the best few don't cover. */
+function wholeGroups(all: readonly BrainTool[], input: { queries?: unknown; query?: unknown }) {
+  const out: Record<string, string[]> = {};
+  let room = ALL_NAMES_MAX;
+  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
+  for (const query of catalogQueriesOf(input)) {
+    const asked = labelWords(query);
+    if (asked.length === 0) continue;
+    for (const t of behind) {
+      const group = toolGroups.get(t);
+      if (!group || Object.hasOwn(out, group)) continue;
+      const label = new Set(labelWords(group));
+      if (!asked.every((w) => label.has(w))) continue;
+      const names = behind.filter((b) => toolGroups.get(b) === group).map((b) => b.name);
+      if (names.length <= SEARCH_DEFAULT || room <= 0) continue;
+      out[group] = names.slice(0, room);
+      room -= names.length;
+    }
+  }
+  return out;
+}
+
+/**
+ * A search's whole answer: the best matches; with a query that is an app's name, every tool of it (`all`); with
+ * `notes`, what the agent lacks and why (an app not connected, not given, or whose server didn't answer).
+ */
+export function searchAnswer(
+  all: readonly BrainTool[],
+  input: { queries?: unknown; query?: unknown; limit?: unknown },
+  notes: readonly string[] = [],
+): unknown {
+  const found = searchTools(all, input);
+  const groups = wholeGroups(all, input);
+  const note = notes.filter(Boolean).join("\n\n");
+  if (found.length > 0 && !note && Object.keys(groups).length === 0) return found;
+  return { found, ...(Object.keys(groups).length > 0 ? { all: groups } : {}), ...(note ? { note } : {}) };
+}
+
+/** The words a search or a description asks for: its queries, or the names. */
+export const catalogQueriesOf = (input: { queries?: unknown; query?: unknown }): string[] => [
+  ...(Array.isArray(input.queries) ? input.queries.filter((q): q is string => typeof q === "string") : []),
+  ...(typeof input.queries === "string" ? [input.queries] : []),
+  ...(typeof input.query === "string" ? [input.query] : []),
+];
+export const catalogNamesOf = (input: { names?: unknown; name?: unknown }): string[] =>
+  [
+    ...(Array.isArray(input.names) ? input.names.filter((n): n is string => typeof n === "string") : []),
+    ...(typeof input.names === "string" ? input.names.split(",") : []),
+    ...(typeof input.name === "string" ? [input.name] : []),
+  ]
+    .map(bareName)
+    .filter(Boolean)
+    .slice(0, 10);
+
 const firstSentence = (text: string) => {
   const cut = text.split(/(?<=\.)\s/)[0] ?? text;
   return cut.length > 240 ? `${cut.slice(0, 239)}…` : cut;
 };
 
-/** The full description and schema of the named tools; a name the run doesn't have says so. */
+/**
+ * The full description and schema of the named tools, also by a name without its app's prefix or written another way
+ * (`closestTool`); a name the run doesn't have says so, and `why` when it is known.
+ */
 export function describeTools(
   all: readonly BrainTool[],
   input: { names?: unknown; name?: unknown },
+  why: ReadonlyMap<string, string> = new Map(),
 ): Record<string, unknown>[] {
-  const names = [
-    ...(Array.isArray(input.names) ? input.names.filter((n): n is string => typeof n === "string") : []),
-    ...(typeof input.name === "string" ? [input.name] : []),
-  ].slice(0, 10);
-  return names.map((name) => {
-    const tool = all.find((t) => t.name === name && !DISCOVERY_TOOLS.has(t.name));
+  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
+  return catalogNamesOf(input).map((name) => {
+    const tool = closestTool(behind, name);
     return tool
-      ? { name, description: tool.description, inputSchema: tool.inputSchema }
-      : { name, error: "Not a tool of this run. Use tool_search." };
+      ? { name: tool.name, description: tool.description, inputSchema: tool.inputSchema }
+      : { name, error: why.get(name) ?? "Not a tool of this run. Use tool_search." };
   });
+}
+
+const isArgs = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** What models call `tool_call`'s two fields besides their own names. */
+const NAME_KEYS = ["name", "tool", "tool_name"];
+const ARGS_KEYS = ["arguments", "args", "input", "parameters"];
+
+/** A `tool_call`'s arguments: an object, its JSON as text, or the fields written beside the name; null when broken. */
+function callArguments(input: Record<string, unknown>, nameKey: string): Record<string, unknown> | null {
+  const given = input.arguments;
+  if (typeof given === "string" && given.trim()) {
+    try {
+      const read = JSON.parse(given) as unknown;
+      return isArgs(read) ? read : null;
+    } catch {
+      return null;
+    }
+  }
+  const key = ARGS_KEYS.find((k) => isArgs(input[k]));
+  // The reason an action that asks a person needs, written beside the arguments instead of in them.
+  if (key) {
+    const args = input[key] as Record<string, unknown>;
+    return typeof input.why === "string" && !("why" in args) ? { ...args, why: input.why } : args;
+  }
+  if (given !== undefined && given !== null && given !== "") return null;
+  const { [nameKey]: _name, arguments: _given, ...beside } = input;
+  return beside;
 }
 
 /** The inner call of a `tool_call`, or why it can't be made. */
 export function unwrapToolCall(
   input: Record<string, unknown>,
 ): { ok: true; name: string; input: Record<string, unknown> } | { ok: false; error: string } {
-  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const nameKey = NAME_KEYS.find((k) => typeof input[k] === "string" && (input[k] as string).trim() !== "") ?? "name";
+  const name = typeof input[nameKey] === "string" ? bareName(input[nameKey]) : "";
   if (!name) return { ok: false, error: "Invalid input: tool_call needs the tool's `name`." };
   if (DISCOVERY_TOOLS.has(name)) return { ok: false, error: `Invalid input: tool_call can't call ${name}.` };
-  const args = input.arguments;
-  if (args !== undefined && (typeof args !== "object" || args === null || Array.isArray(args))) {
-    return { ok: false, error: "Invalid input: `arguments` must be a JSON object." };
-  }
-  return { ok: true, name, input: (args as Record<string, unknown> | undefined) ?? {} };
+  const args = callArguments(input, nameKey);
+  return args
+    ? { ok: true, name, input: args }
+    : { ok: false, error: "Invalid input: `arguments` must be a JSON object." };
 }
 
 /**

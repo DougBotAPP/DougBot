@@ -1,4 +1,4 @@
-import { inlineRefs, type JsonSchema } from "./json-schema";
+import { canonicalJson, inlineRefs, type JsonSchema } from "./json-schema";
 
 /**
  * Tool input schemas as coding CLIs accept them (Claude Code, Codex: ADR 0032
@@ -43,7 +43,7 @@ function flattenTop(schema: JsonSchema): JsonSchema {
     const properties: Record<string, unknown> = { ...(isObject(root.properties) ? root.properties : {}) };
     for (const v of objects) {
       for (const [name, prop] of Object.entries(isObject(v.properties) ? v.properties : {})) {
-        properties[name] ??= prop;
+        properties[name] = name in properties ? mergeUnionProperty(properties[name], prop) : prop;
       }
     }
     const requiredOf = (v: JsonSchema) => new Set(Array.isArray(v.required) ? v.required.map(String) : []);
@@ -84,6 +84,56 @@ function mergeAll(a: JsonSchema, b: JsonSchema): JsonSchema {
   ];
   const { properties: _p, required: _r, ...restB } = b;
   return { ...a, ...restB, properties, ...(required.length ? { required } : {}) };
+}
+
+const ENUM_META_KEYS = new Set(["type", "enum", "const", "description", "title", "default", "examples"]);
+
+/** Allowed values of a pure `enum`/`const` schema (no extra structural constraints); null for anything else. */
+function enumValues(schema: Record<string, unknown>): unknown[] | null {
+  if (!Object.keys(schema).every((k) => ENUM_META_KEYS.has(k))) return null;
+  if (Array.isArray(schema.enum)) return schema.enum;
+  if ("const" in schema) return [schema.const];
+  return null;
+}
+
+function mergeUnionProperty(existing: unknown, next: unknown): unknown {
+  if (canonicalJson(existing) === canonicalJson(next)) return existing;
+  if (!isObject(existing) || !isObject(next)) return {};
+  const aVals = enumValues(existing);
+  const bVals = enumValues(next);
+  if (aVals && bVals) {
+    const seen = new Set<string>();
+    const values: unknown[] = [];
+    for (const v of [...aVals, ...bVals]) {
+      const key = canonicalJson(v);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      values.push(v);
+    }
+    const sameType = existing.type !== undefined && canonicalJson(existing.type) === canonicalJson(next.type);
+    const description =
+      typeof existing.description === "string"
+        ? existing.description
+        : typeof next.description === "string"
+          ? next.description
+          : undefined;
+    return {
+      ...(sameType ? { type: existing.type } : {}),
+      enum: values,
+      ...(description ? { description } : {}),
+    };
+  }
+  const branchesOf = (s: Record<string, unknown>) =>
+    Array.isArray(s.anyOf) && Object.keys(s).length === 1 ? s.anyOf : [s];
+  const seen = new Set<string>();
+  const anyOf: unknown[] = [];
+  for (const branch of [...branchesOf(existing), ...branchesOf(next)]) {
+    const key = canonicalJson(branch);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    anyOf.push(branch);
+  }
+  return { anyOf };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

@@ -13,6 +13,7 @@ import {
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
   turnMeans,
+  withoutDirectories,
 } from "./tools/directory";
 import { isSensitive } from "./tools/gateway";
 import type { ToolDefinition } from "./tools/types";
@@ -116,7 +117,7 @@ export function summarizeGrants(rows: { scope: string; connectionLabel: string |
  * person's approval, and how to behave about anything else.
  */
 export function describeCapabilities(
-  tools: Pick<ToolDefinition, "name" | "description" | "scope" | "sensitive" | "connectionId" | "connectorLabel">[],
+  held: Pick<ToolDefinition, "name" | "description" | "scope" | "sensitive" | "connectionId" | "connectorLabel">[],
   pending: { label: string; reason: string }[] = [],
   /** The right hand (ADR 0137) with no computer at all (ADR 0175): no line sends it to a browser, a shell or a clone. */
   noComputer = false,
@@ -128,6 +129,10 @@ export function describeCapabilities(
   options: { compact?: boolean } = {},
 ) {
   const compact = options.compact === true;
+  // A CLI session has one search, `tool_search`, over every tool by its own name: no directory is spoken of, a big
+  // connector's (`slack_find_tools`) or the run's.
+  const tools = compact ? withoutDirectories(held) : held;
+  const searches = compact && held.some((t) => t.name === ON_DEMAND_FIND && directoryRole(t as ToolDefinition));
   /** A tool's name as the text shows it: quoted, or bare in the compact text. */
   const q = (name: string) => (compact ? name : `\`${name}\``);
   const lines = ["# What you can do"];
@@ -196,6 +201,11 @@ export function describeCapabilities(
     const webVersion = noComputer
       ? "."
       : "; when none can be connected and it has a web version, use that in your browser.";
+    if (searches) {
+      lines.push(
+        `- Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), tool_search also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
+      );
+    }
     if (onDemand?.every) {
       lines.push(
         `- Search all your tools by what you need with \`${ON_DEMAND_FIND}\` (and run any of them with \`${ON_DEMAND_USE}\`). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
@@ -220,11 +230,19 @@ export function describeCapabilities(
           : `Done right away, no approval (the person sees each change under your reply with Undo for a few minutes): ${undoable.join(", ")}.`,
       );
     }
-    const approval = tools.filter((t) => isSensitive(t)).map((t) => q(t.name));
+    const sensitive = tools.filter((t) => isSensitive(t));
+    // A CLI session's big connector: how many ask, as its names aren't here either.
+    const counted = (t: { connectionId?: string | null }) =>
+      compact && !!t.connectionId && (connectors.get(t.connectionId)?.names.length ?? 0) > COMPACT_NAMES_MAX;
+    const approval = sensitive.filter((t) => !counted(t)).map((t) => q(t.name));
     // A big connector's approvals are marked by its search ("asks a person's approval"), not named one by one.
     for (const c of connectors.values()) {
       const n = c.directory ? c.directory.tools.filter((t) => isSensitive(t)).length : 0;
       if (n > 0) approval.push(`${n} ${c.label} tools (its search marks them)`);
+    }
+    for (const [id, c] of connectors) {
+      const n = sensitive.filter((t) => t.connectionId === id && counted(t)).length;
+      if (n > 0) approval.push(`${n} ${c.label} tools (the ones whose input requires \`why\`)`);
     }
     if (approval.length > 0) {
       lines.push(

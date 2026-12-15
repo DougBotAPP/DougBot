@@ -105,4 +105,34 @@ describe("toBrainSchema", () => {
     });
     expect(toBrainSchema("nonsense" as never)).toEqual({ type: "object", properties: {} });
   });
+
+  test("top-level oneOf with conflicting property schemas preserves all variants for validation", () => {
+    const out = toBrainSchema({
+      oneOf: [
+        {
+          type: "object",
+          properties: {
+            action: { type: "string", enum: ["create"] },
+            kind: { const: "a" },
+            target: { type: "string" },
+          },
+          required: ["action", "target"],
+        },
+        {
+          type: "object",
+          properties: {
+            action: { type: "string", enum: ["delete"] },
+            kind: { const: "b" },
+            target: { type: "number" },
+          },
+          required: ["action", "target"],
+        },
+      ],
+    });
+    expect(validateJson(out, { action: "create", kind: "a", target: "item-1" })).toEqual([]);
+    expect(validateJson(out, { action: "delete", kind: "b", target: 42 })).toEqual([]);
+    expect(validateJson(out, { action: "unknown", kind: "a", target: "item-1" }).length).toBeGreaterThan(0);
+    expect((out.properties as Record<string, unknown>).action).toEqual({ type: "string", enum: ["create", "delete"] });
+    expect((out.properties as Record<string, unknown>).kind).toEqual({ enum: ["a", "b"] });
+  });
 });

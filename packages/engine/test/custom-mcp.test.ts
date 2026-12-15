@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { countQueries, eq, schema, sql } from "@dougbot/db";
+import { and, countQueries, eq, schema, sql } from "@dougbot/db";
 import { runMigration } from "@dougbot/db/testing";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -39,6 +39,7 @@ import {
   ValidationError,
   wrapExternal,
 } from "../src";
+import { freeToolPrefix } from "../src/connectors/connections";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -1483,5 +1484,66 @@ describe("custom MCP servers", () => {
     await expect(connectCustomServer(sneaky, f.owner.id, f.org.id, { serverUrl: SERVER })).rejects.toBeInstanceOf(
       ValidationError,
     );
+  });
+
+  test("a preset recovers unclassified or previously removed tools and tolerates concurrent syncs", async () => {
+    f = await setup();
+    const mcp = ticketsMcp();
+    const deps = depsOf(f, { connect: mcp.connect, resolveHost: async () => ["93.184.216.34"] });
+    const started = await connectCustomServer(deps, f.owner.id, f.org.id, {
+      serverUrl: "https://mcp.supabase.com/mcp",
+      apiKey: "sbp_secret_12345",
+      label: "Supabase",
+    });
+    if (started.status !== "connected") throw new Error("expected connected");
+    const id = started.server.id;
+    const ctx = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: "",
+      channelId: f.general.id,
+      threadRootId: "",
+      triggerMessageId: "",
+    };
+    const source = createConnectorToolSource({ ...deps, connect: mcp.connect });
+
+    // API-key connect on a preset left tools undecided (access = null): first listing adopts them safely (reads free, others ask).
+    const adopted = await source.tools(ctx);
+    expect(adopted.map((t) => [t.name, t.sensitive])).toEqual([
+      ["supabase_close_ticket", true],
+      ["supabase_list_tickets", false],
+    ]);
+
+    // A tool marked removed during a server glitch comes back when the server lists it again.
+    await f.db
+      .update(schema.customTools)
+      .set({ removedAt: new Date() })
+      .where(and(eq(schema.customTools.connectionId, id), eq(schema.customTools.name, "list_tickets")));
+    const restored = await source.tools(ctx);
+    expect(restored.map((t) => t.name)).toContain("supabase_list_tickets");
+
+    // Concurrent syncCustomTools on empty custom_tools rows serialize instead of throwing a unique violation.
+    await f.db.delete(schema.customTools).where(eq(schema.customTools.connectionId, id));
+    const [conn] = await f.db.select().from(schema.connectorConnections).where(eq(schema.connectorConnections.id, id));
+    if (!conn) throw new Error("missing connection");
+    const slowConnect: typeof mcp.connect = async (c, headers) => {
+      await Bun.sleep(20);
+      return mcp.connect(c, headers);
+    };
+    const slowDeps = { ...deps, connect: slowConnect };
+    await expect(
+      Promise.all([syncCustomTools(slowDeps, conn), syncCustomTools(slowDeps, conn)]),
+    ).resolves.toBeDefined();
+    const rows = await f.db.select().from(schema.customTools).where(eq(schema.customTools.connectionId, id));
+    expect(rows.map((r) => r.name).sort()).toEqual(["close_ticket", "list_tickets"]);
+  });
+
+  test("freeToolPrefix treats hyphens and underscores as equivalent so custom servers never collide with native meta-ads", async () => {
+    f = await setup();
+    const next = await freeToolPrefix(f.db, f.org.id, "meta_ads", {
+      "meta-ads": { clientId: "app-id", clientSecret: "app-secret" },
+    });
+    expect(next).toBe("meta_ads_2");
   });
 });

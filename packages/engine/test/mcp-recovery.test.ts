@@ -32,7 +32,7 @@ const SERVER = "https://tickets.example.com/mcp";
  * What one request meets instead of an answer. `lost`: the server runs a call and the connection drops before the
  * answer arrives.
  */
-type Fault = "reset" | "refused" | "lost" | "empty" | "no-session" | "401" | "503" | "hang";
+type Fault = "reset" | "refused" | "lost" | "empty" | "no-session" | "401" | "403" | "503" | "hang";
 
 const OBJECT = { type: "object", properties: { id: { type: "number" } } };
 const TOOLS: Record<string, unknown>[] = [
@@ -47,6 +47,7 @@ function httpMcp(tools: Record<string, unknown>[] = TOOLS) {
     faults: {} as Record<string, Fault[]>,
     /** Every request of a method meets this while set. */
     broken: {} as Record<string, Fault | undefined>,
+    delayMs: {} as Record<string, number | undefined>,
     asked: {} as Record<string, number>,
     ran: [] as string[],
     sessions: 0,
@@ -64,7 +65,10 @@ function httpMcp(tools: Record<string, unknown>[] = TOOLS) {
     if (fault === "reset") throw reset();
     if (fault === "refused") throw Object.assign(new TypeError("Unable to connect."), { code: "ECONNREFUSED" });
     if (fault === "hang") return new Promise<Response>(() => {});
+    const delay = state.delayMs[msg.method];
+    if (delay) await Bun.sleep(delay);
     if (fault === "401") return new Response("unauthorized", { status: 401 });
+    if (fault === "403") return new Response("forbidden", { status: 403 });
     if (fault === "503") return new Response("busy", { status: 503 });
     if (fault === "no-session") {
       return new Response('{"jsonrpc":"2.0","error":{"code":-32001,"message":"Session not found"},"id":null}', {
@@ -298,6 +302,61 @@ describe("listing a server's tools mid-turn", () => {
     await refreshCustomServer(deps, f.owner.id, f.org.id, id);
     expect(names(await source.tools(ctx))).toEqual(BOTH);
   });
+
+  test("a failed refresh past 10 minutes (within the hour) still keeps the last good tool list", async () => {
+    const server = httpMcp();
+    const { source, ctx } = await connected(server);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    server.state.broken["tools/list"] = "503";
+    later(15 * 60_000);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    await Bun.sleep(400);
+    expect(server.state.asked["tools/list"]).toBe(3);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+  });
+
+  test("an auth failure on refresh drops the stale list immediately, while an empty answer drops after 10 minutes", async () => {
+    const server = httpMcp();
+    const { source, ctx } = await connected(server);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    server.state.broken["tools/list"] = "403";
+    later(2 * 60_000);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    await Bun.sleep(100);
+    expect(await source.tools(ctx)).toEqual([]);
+
+    // Fresh listing, then server answers empty past 10 minutes: removed tools are seen.
+    server.state.broken["tools/list"] = undefined;
+    later(61_000);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    server.state.broken["tools/list"] = "empty";
+    later(11 * 60_000);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    await Bun.sleep(400);
+    expect(await source.tools(ctx)).toEqual([]);
+  });
+
+  test("a slow listing that finishes after listTimeoutMs populates the cache for the next turn", async () => {
+    const server = httpMcp();
+    const { source, ctx } = await connected(server, { listTimeoutMs: 40 });
+    server.state.delayMs["tools/list"] = 90;
+    expect(await source.tools(ctx)).toEqual([]);
+    await Bun.sleep(120);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    expect(server.state.asked["tools/list"]).toBe(1);
+  });
+
+  test("a background refresh gives a slow server longer than the foreground timeout", async () => {
+    const server = httpMcp();
+    const { source, ctx, warnings } = await connected(server, { listTimeoutMs: 40 });
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    server.state.delayMs["tools/list"] = 90;
+    later(61_000);
+    expect(names(await source.tools(ctx))).toEqual(BOTH);
+    await Bun.sleep(150);
+    expect(warnings).toEqual([]);
+    expect(server.state.asked["tools/list"]).toBe(2);
+  });
 });
 
 describe("Cloudflare's account probe", () => {
@@ -451,5 +510,48 @@ describe("one broken tool schema", () => {
     expect(listed.length).toBeGreaterThan(0);
     const out = await gateway.invoke(ctx, { toolUseId: "t1", name: "tickets_list_tickets", input: {} });
     expect(out.type === "result" && out.output.isError).toBeFalsy();
+  });
+
+  test("tools whose exposed names collide after sanitizing or 64-char truncation are both exposed and callable", async () => {
+    const longBase = "get_channel_message_replies_with_attachments_and_reactions_by_";
+    const colliding: Record<string, unknown>[] = [
+      { name: "files.read", description: "Dot read", inputSchema: OBJECT, annotations: { readOnlyHint: true } },
+      { name: "files/read", description: "Slash read", inputSchema: OBJECT, annotations: { readOnlyHint: true } },
+      { name: `${longBase}id`, description: "By id", inputSchema: OBJECT, annotations: { readOnlyHint: true } },
+      { name: `${longBase}user`, description: "By user", inputSchema: OBJECT, annotations: { readOnlyHint: true } },
+    ];
+    const server = httpMcp(colliding);
+    const { gateway, ctx } = await connected(server);
+    const listed = await gateway.list(ctx);
+    expect(listed).toHaveLength(4);
+    expect(new Set(listed.map((t) => t.name)).size).toBe(4);
+    for (const tool of listed) expect(tool.name.length).toBeLessThanOrEqual(64);
+    for (const tool of listed) {
+      const out = await gateway.invoke(ctx, { toolUseId: `call-${tool.name}`, name: tool.name, input: {} });
+      expect(out.type === "result" && out.output.isError).toBeFalsy();
+    }
+    expect(server.state.ran.sort()).toEqual([`${longBase}id`, `${longBase}user`, "files.read", "files/read"].sort());
+  });
+
+  test("reloading a second account's tool does not blame the first account with a shorter prefix", async () => {
+    const server = httpMcp();
+    const { deps, source, ctx, id: firstId } = await connected(server);
+    const second = await connectCustomServer(deps, f.owner.id, f.org.id, {
+      serverUrl: SERVER,
+      apiKey: "key_FAKE_second_654321",
+      label: "Tickets",
+    });
+    if (second.status !== "connected") throw new Error("expected second connected");
+    await acceptCustomSuggestion(deps, f.owner.id, f.org.id, second.server.id);
+    // First account (`tickets`) needs reconnect; second (`tickets_2`) failed its listing.
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ status: "needs_reconnect", lastError: "expired" })
+      .where(eq(schema.connectorConnections.id, firstId));
+    server.state.broken["tools/list"] = "empty";
+    expect(await source.tools(ctx)).toEqual([]);
+    server.state.broken["tools/list"] = undefined;
+    const reloaded = await source.reload?.(ctx, ["tickets_2_list_tickets"]);
+    expect(reloaded).toEqual({ reloaded: true, problems: [] });
   });
 });
