@@ -24,6 +24,7 @@ import {
   useThreadMutation,
   useToggleReaction,
 } from "@dougbot/client";
+import { deliveryOf } from "@dougbot/client/lib/copy-craft";
 import { textOrMedia } from "@dougbot/client/lib/media";
 import { messagePath } from "@dougbot/client/lib/message-links";
 import { summaryParts } from "@dougbot/client/lib/missions";
@@ -44,6 +45,7 @@ import { useMovesChannel } from "../categories/CategoryScreens";
 import { categoryHrefs } from "../categories/logic";
 import { threadHome } from "../chats/logic";
 import { setPinDraft } from "../dashboards/logic";
+import { usePhoneDeliveryKit } from "../files/DeliveryKit";
 import { chatHref } from "../links/logic";
 import { missionComputerText } from "../missions/logic";
 import { AgentFace, Face } from "../shared/Face";
@@ -74,6 +76,11 @@ export interface MessageActionsContext {
   onRemind?: ((m: Message) => void) | undefined;
   /** "Responder": the next message answers this one, in the conversation (a quote). Absent where nothing can be written. */
   onReply?: ((m: Message) => void) | undefined;
+  /**
+   * "Refazer com este enquadramento" (the camera's guide, ADR 0100's addendum of 2026-12-15): the camera opens with this
+   * message's photo or video faded over it. Absent where nothing can be written, or the message has neither.
+   */
+  onRetake?: (() => void) | undefined;
 }
 
 /** One action of a message's menu: the sheet's row, with the system's symbol for the native menu. */
@@ -88,7 +95,7 @@ export interface MessageAction extends ActionItem {
  * an action that opens something else (the sheet closes; the system's menu closes itself).
  */
 export function useMessageActions(context: MessageActionsContext, close: () => void) {
-  const { message: m, canMission, inThread, thread, onMission, onRemind, onReply } = context;
+  const { message: m, canMission, inThread, thread, onMission, onRemind, onReply, onRetake } = context;
   const { t } = useTranslation();
   const orgId = useOrgId();
   const meId = useMeId();
@@ -158,6 +165,7 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
     toggle.mutate({ reaction, on: !mine });
     close();
   };
+  const delivery = text && m.author.type === "agent" ? deliveryOf(m.body) : null;
   const copied = (ok: boolean, title: string) =>
     toast(ok ? { title, icon: "copy" } : { title: t("mobile.app.failed"), icon: "x" });
   const answer: MessageAction[] = [
@@ -171,6 +179,20 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
             onPress: () => {
               close();
               onReply(m);
+            },
+          },
+        ]
+      : []),
+    ...(onRetake
+      ? [
+          {
+            key: "retake",
+            icon: "camera" as const,
+            symbol: "camera" as MenuSymbol,
+            label: t("captureGuide.retake"),
+            onPress: () => {
+              close();
+              onRetake();
             },
           },
         ]
@@ -201,6 +223,21 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
             onPress: () => {
               close();
               void copyText(m.body).then((ok) => copied(ok, t("mobile.chat.copied")));
+            },
+          },
+        ]
+      : []),
+    // An agent's delivery without its introduction and explanation (`deliveryOf`), beside the whole text.
+    ...(delivery
+      ? [
+          {
+            key: "copy-delivery",
+            icon: "copy" as const,
+            symbol: "text.quote" as const,
+            label: t("copyCraft.copyDelivery"),
+            onPress: () => {
+              close();
+              void copyText(delivery).then((ok) => copied(ok, t("copyCraft.deliveryCopied")));
             },
           },
         ]
@@ -674,7 +711,20 @@ export function ChannelOptions({
         ]
       : []),
   ];
+  // Every approved delivery of the conversation, in order (docs/adr/doug-0195-delivery-kit.md).
+  const kit = usePhoneDeliveryKit(channelId);
   const rest: ActionItem[] = [
+    ...(kit.count > 0
+      ? [
+          {
+            key: "deliveryKit",
+            icon: "download" as const,
+            label: t("deliveryKit.downloadCount", { count: kit.count }),
+            hint: t("deliveryKit.order"),
+            onPress: () => sheet.close(() => void kit.run()),
+          },
+        ]
+      : []),
     ...(onSessions
       ? [
           {

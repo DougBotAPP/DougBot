@@ -1,6 +1,7 @@
 import type { BlobStoreResolver, PubSub, SpeechEngine } from "@dougbot/adapters";
 import { firstWords, speechEnginesFor, typingTopic } from "@dougbot/adapters";
 import { and, asc, count, type Database, desc, eq, gt, gte, isNull, lt, ne, schema, sql } from "@dougbot/db";
+import { applyVoiceFixes, type VoiceFix } from "@dougbot/ui/voice-facts";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishTyping, publishUserEvent } from "./events";
@@ -143,6 +144,12 @@ export async function acceptVoiceClip(
     attachments?: string[] | null;
     /** Said in the DougBot panel (doug-0079, addendum 2026-12-11): its tab and whether it starts a session. */
     browser?: { tabLink?: string; panelSession?: boolean } | null;
+    /**
+     * The voice eraser (ADR 0100, addendum 2026-12-15): the words the person read back (from `dictateVoice`, already
+     * paid for) and the facts they put right. The corrected words are the message, posted now with no second
+     * transcription; the audio stays as it was said, and `meta.voice.fixes` says what changed.
+     */
+    review?: { said: string; fixes: VoiceFix[] } | null;
   },
 ): Promise<{ clipId: string }> {
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, channelId);
@@ -150,9 +157,14 @@ export async function acceptVoiceClip(
   const clientId = input.clientId.trim().slice(0, 64);
   if (!clientId) throw new ValidationError("clientId is required", "voice.client_id_required");
   const [existing] = await deps.db
-    .select({ id: voiceClips.id })
+    .select()
     .from(voiceClips)
     .where(and(eq(voiceClips.orgId, orgId), eq(voiceClips.userId, userId), eq(voiceClips.clientId, clientId)));
+  // A reviewed take whose message didn't go the first time (no job would send it): its resend posts it.
+  if (existing?.status === "pending" && input.review) {
+    const reviewed = reviewedWords(input.review);
+    await postClip(deps, existing, { text: reviewed.text, engine: null }, reviewed.fixes);
+  }
   if (existing) return { clipId: existing.id };
   if (!(await voiceOn(deps, orgId))) throw new ValidationError("Voice messages are off here", "voice.unavailable");
   if (input.audio.length === 0 || input.audio.length > VOICE_MAX_BYTES) {
@@ -169,6 +181,7 @@ export async function acceptVoiceClip(
       max: MAX_MESSAGE_LENGTH,
     });
   }
+  const reviewed = input.review ? reviewedWords(input.review) : null;
   const attachments = input.attachments?.length
     ? (await attachmentRefsFor(deps.db, userId, orgId, channelId, input.attachments)).map((f) => f.id)
     : null;
@@ -203,9 +216,16 @@ export async function acceptVoiceClip(
       })
       .onConflictDoNothing()
       .returning({ id: voiceClips.id });
-    if (row) await enqueue(tx, { orgId, kind: VOICE_JOB, payload: { clipId: id }, maxAttempts: VOICE_ATTEMPTS });
+    // Read back and corrected: its words are known, so no job makes them out again.
+    if (row && !reviewed) {
+      await enqueue(tx, { orgId, kind: VOICE_JOB, payload: { clipId: id }, maxAttempts: VOICE_ATTEMPTS });
+    }
     return row ?? null;
   });
+  if (written && reviewed) {
+    const [clip] = await deps.db.select().from(voiceClips).where(eq(voiceClips.id, written.id));
+    if (clip) await postClip(deps, clip, { text: reviewed.text, engine: null }, reviewed.fixes);
+  }
   if (written) return { clipId: written.id };
   // Two sends of the same recording raced: the other one's row stands.
   await place.store.delete(blobKey).catch(() => undefined);
@@ -399,6 +419,35 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
   } finally {
     await recorded();
   }
+  await postClip(deps, clip, words);
+}
+
+/** The words of a recording a person read back, with their corrections in; refused when one is not a fact's. */
+function reviewedWords(review: { said: string; fixes: VoiceFix[] }) {
+  const said = review.said.trim();
+  if (said.length > MAX_MESSAGE_LENGTH) {
+    throw new ValidationError(`Message is longer than ${MAX_MESSAGE_LENGTH} characters`, "message.too_long", {
+      length: said.length,
+      max: MAX_MESSAGE_LENGTH,
+    });
+  }
+  const applied = applyVoiceFixes(said, review.fixes);
+  if (!applied)
+    throw new ValidationError("Only names, prices, dates, quantities and times can be corrected", "voice.bad_review");
+  return applied;
+}
+
+/**
+ * A recording's message, as if the person had sent it, with the text typed beside the take first and its files. Nothing
+ * said and nothing typed or attached drops the recording and tells its sender. `fixes`: the facts its sender corrected.
+ */
+async function postClip(
+  deps: VoiceDeps,
+  clip: Clip,
+  words: { engine: SpeechEngine | null; text: string } | null,
+  fixes: VoiceFix[] = [],
+) {
+  if (!clip.userId) return dropClip(deps, clip, "refused");
   const typed = clip.text ?? "";
   if (words && !words.text && !typed && !clip.attachments?.length) return dropClip(deps, clip, "silent");
   const expiresAt = expiryOf(clip.createdAt, deps.retentionDays);
@@ -409,6 +458,7 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
     ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
     ...(words ? {} : typed ? { unheard: true as const } : { noWords: true as const }),
     ...(typed ? { text: typed } : {}),
+    ...(fixes.length > 0 ? { fixes: fixes.map(({ kind, from, to }) => ({ kind, from, to })) } : {}),
   };
   // Typed first, so agents, mentions and search read both: the apps show `meta.voice.text` as text, the rest as words.
   // The typed text may use the whole length a message has: the words then keep what is left of it.
@@ -442,8 +492,8 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
       .set({
         status: "sent",
         messageId: message.id,
-        engine: words?.engine.id ?? null,
-        costNanoUsd: words ? costOf(words.engine, clip.durationMs) : 0,
+        engine: words?.engine?.id ?? null,
+        costNanoUsd: words?.engine ? costOf(words.engine, clip.durationMs) : 0,
       })
       .where(eq(voiceClips.id, clip.id));
   } catch (error) {

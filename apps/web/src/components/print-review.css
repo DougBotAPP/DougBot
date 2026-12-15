@@ -1,0 +1,181 @@
+.print-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The picture on a quiet stage: sized from its own shape once read, so swapping the blurred copy never moves it. */
+.print-review__stage {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  max-width: 100%;
+  min-height: var(--control-h-lg);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+.print-review__stage[data-sized] {
+  width: min(100%, calc(44dvh * var(--print-aspect)));
+  aspect-ratio: var(--print-aspect);
+}
+.print-review__mark {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: crosshair;
+}
+.print-review__stage[data-sized] .print-review__mark {
+  width: 100%;
+  height: 100%;
+}
+.print-review__mark:disabled {
+  cursor: progress;
+}
+.print-review__mark:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.print-review__mark img {
+  display: block;
+  max-width: 100%;
+  max-height: 44dvh;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.print-review__stage[data-sized] .print-review__mark img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+
+/* Each area that goes blurred, outlined on the picture with the number of its row below. */
+.print-review__area {
+  position: absolute;
+  border-radius: var(--radius-xs);
+  box-shadow:
+    0 0 0 1.5px var(--vd-accent, var(--action)),
+    0 0 0 3px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+.print-review__area[data-off] {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.55);
+  opacity: 0.6;
+}
+.print-review__area i {
+  position: absolute;
+  inset-block-start: -9px;
+  inset-inline-start: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--vd-accent, var(--action));
+  color: var(--on-ink, var(--on-action));
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.print-review__area[data-off] i {
+  background: var(--muted);
+  color: var(--on-ink, var(--bg));
+}
+
+/* What the check says, and the one toggle that compares, on one action line. */
+.print-review__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.print-review__status > span {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  text-wrap: pretty;
+}
+.print-review__status > span > :first-child {
+  flex: none;
+  color: var(--muted);
+}
+.print-review__status[data-state="failed"] {
+  color: var(--danger);
+}
+.print-review__status[data-state="failed"] > span > :first-child {
+  color: var(--danger);
+}
+
+/* The areas found, one row each: its number, what it is, whether it goes blurred. */
+.print-review__areas {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--sunken) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  list-style: none;
+}
+.print-review__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-lg);
+  padding-block: var(--space-2);
+}
+.print-review__row + .print-review__row {
+  border-block-start: 1px solid var(--line);
+}
+.print-review__num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--vd-accent, var(--action));
+  color: var(--on-ink, var(--on-action));
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.print-review__row[data-off] .print-review__num {
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--muted);
+}
+.print-review__label {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.print-review__row[data-off] .print-review__label {
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .print-review__area,
+  .print-review__num,
+  .print-review__label {
+    transition:
+      opacity var(--dur-base) var(--out),
+      background-color var(--dur-base) var(--out),
+      color var(--dur-base) var(--out);
+  }
+}

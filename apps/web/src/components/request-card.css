@@ -447,9 +447,9 @@
   gap: 8px 16px;
   margin-top: 8px;
 }
-.rq-link {
+.rq-link.ac-iconline {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   color: var(--ink2);
   font-size: 12.5px;

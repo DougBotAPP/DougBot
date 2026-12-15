@@ -2137,6 +2137,9 @@ export interface MachineLink {
 }
 
 export interface Message {
+  /** Client-only projection of consecutive copy revisions in the chat. */
+  /** `ask`: the person's request that turned that version into the next (`rewriteRows`). */
+  rewrite?: { versions: { id: string; body: string; ask?: string }[]; animate: boolean };
   id: string;
   channelId: string;
   threadId: string | null;
@@ -4264,6 +4267,11 @@ export interface MessageVoice {
    * message from before typed text could go with a take: its `body` is the words.
    */
   text?: string;
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): facts its sender put right in the words before sending. `body`
+   * holds the corrected words; the audio still says `from`.
+   */
+  fixes?: { kind: string; from: string; to: string }[];
 }
 
 /** A recording I sent didn't become a message: nothing was said, or the conversation refused it. */
@@ -5772,7 +5780,15 @@ export type RoutineTargetInput = { type: "channel"; channelId: string } | { type
  */
 export type RoutineTarget =
   | RoutineTargetInput
-  | { type: "conversation"; channelId: string; threadId: string | null; reminder?: boolean; forUserId?: string }
+  | {
+      type: "conversation";
+      channelId: string;
+      threadId: string | null;
+      reminder?: boolean;
+      forUserId?: string;
+      /** A one-off that cancels itself once this person answers (or sends a file) before its time. */
+      cancelIf?: { userId: string; waitFor: "reply" | "file"; since: string };
+    }
   /** A widget's own routine (ADR 0135): it redoes the widget in place; changed from the widget, not here. */
   | { type: "widget"; widgetId: string; dashboardId: string };
 
@@ -8952,6 +8968,7 @@ export interface NotificationSource {
   topicId?: string;
   approvalId?: string;
   questionId?: string;
+  runId?: string;
   missionId?: string;
   routineId?: string;
   /** `skill_update`: the skill. */

@@ -664,6 +664,8 @@ export async function teammatesNowAgain(
 }
 
 export interface RunContext {
+  /** Only the words actually included from people in this conversation. Never sent as metadata. */
+  readMessages?: { id: string; text: string }[];
   system: ContextBlock[];
   messages: ModelMessage[];
   /**
@@ -1673,10 +1675,16 @@ export async function buildRunContext(
   if (settled) settled.cache = true;
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 
+  const readMessages: NonNullable<RunContext["readMessages"]> = [];
   return {
     system,
+    readMessages,
     ...(lostMail.length > 0 ? { checkClaims: true } : {}),
     messages: toTurns(history, agent.id, names, trigger.id, {
+      onRead: (m, text) => {
+        if (m.channelId === run.channelId && m.authorType === "person" && !m.meta?.routine)
+          readMessages.push({ id: m.id, text });
+      },
       origins,
       canAddAgents: channel.kind === "channel",
       cutOld: options.expand === true,
@@ -2980,6 +2988,7 @@ export function toTurns(
     canAddAgents?: boolean;
     cutOld?: boolean;
     origins?: Map<string, string>;
+    onRead?: (m: Message, text: string) => void;
     /** What people left in the blocks a message showed (`blockStateNotes`), by message id. */
     blocks?: Map<string, string>;
     /** A personal workspace (ADR 0159): notices speak of one person and their agents. */
@@ -3054,6 +3063,7 @@ export function toTurns(
     // Quote reply, files and a GIF or a sticker (ADR 0091): from the meta written at post time (no query here).
     const media = mediaOf(m.meta);
     const text = cutIds.has(m.id) ? cutOld(m) : m.body;
+    options.onRead?.(m, text);
     const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}`;
     const body = media && !own ? [said, mediaLine(media, names)].filter(Boolean).join("\n") : said;
     const notes = undoNotes(m.meta);

@@ -395,8 +395,10 @@ function NextStep({
     return (
       <section className="sb-pipe__panel" aria-busy="true">
         <div className="sb-pipe__state">
-          <Spinner size={14} />
-          <span>{w.loading}</span>
+          <span className="ac-iconline">
+            <Spinner size={14} />
+            <span>{w.loading}</span>
+          </span>
           {head}
         </div>
       </section>

@@ -1,5 +1,7 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type { OpeningPick } from "@dougbot/ui/blocks/spec";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
@@ -21,6 +23,8 @@ import type { KanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
+import type { WorkKind } from "../lib/copy-craft";
+import type { ApprovedDelivery } from "../lib/delivery-kit";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
@@ -35,6 +39,8 @@ import type { FileComment, LiveRefInput } from "../live/types";
 import type { LocalAppsApi } from "../local-apps/api";
 import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
+import type { ScrollTestsApi } from "../scroll-tests/api";
+import type { SendChecksApi } from "../send-checks/api";
 import type {
   SecretToVaultInput,
   VaultConnectInput,
@@ -1021,6 +1027,11 @@ export interface ApiClient {
         text?: string | null;
         /** Files (artifact ids) sent with the take. */
         attachments?: string[];
+        /**
+         * The voice eraser (ADR 0100, addendum 2026-12-15): the words read back by `dictate` and the facts put right.
+         * The corrected words become the message, with no second transcription.
+         */
+        review?: { said: string; fixes: VoiceFix[] } | null;
       },
     ): Promise<{ clipId: string }>;
   };
@@ -1905,6 +1916,20 @@ export interface ApiClient {
     /** Corrects an agent's reply: it becomes a lesson for that agent. */
     correct(orgId: string, messageId: string, body: string): Promise<void>;
     /**
+     * "Faça assim daqui pra frente": keeps a correction of an agent's written work as a rule for this conversation or
+     * for one kind of work (`lib/copy-craft.ts`). `keptHere` says why one asked for every piece of work stayed here.
+     */
+    keepCorrection(
+      orgId: string,
+      messageId: string,
+      input: { body: string; scope: "conversation" | "work"; work?: WorkKind | null },
+    ): Promise<{
+      ruleId: string;
+      scope: "conversation" | "work";
+      work: WorkKind | null;
+      keptHere: "isolated" | "names_entity" | null;
+    }>;
+    /**
      * "Responder agora" once an AI is connected: the agent answers what it couldn't. `messageId` is its
      * no-AI card or the person's message. 409 `ai.still_missing` while there's still no AI.
      */
@@ -2531,6 +2556,10 @@ export interface ApiClient {
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
+  /** Checks a draft gets before it leaves: its links as the recipients open them, a deadline against my day. */
+  sendChecks: SendChecksApi;
+  /** Scroll tests: a picture or video in a feed behind a link the person shares (docs/adr/doug-0191-scroll-test.md). */
+  scrollTests: ScrollTestsApi;
   /** A computer's coding CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md). */
   cliMcps: CliMcpsApi;
   /**
@@ -3026,7 +3055,7 @@ export interface ApiClient {
     /** Keeps a block in the Drive (ADR 0113). */
     keep(orgId: string, id: string): Promise<Artifact>;
     /** Sends what a person picked in a block to the agent that made it, as their own message. */
-    reply(orgId: string, id: string, text: string, clientId: string): Promise<{ id: string }>;
+    reply(orgId: string, id: string, text: string, clientId: string, opening?: OpeningPick): Promise<{ id: string }>;
     /** A card's button that runs on the server (`act`), once (doug-0020). */
     blockAct(orgId: string, id: string, act: string): Promise<{ act: string; done: true; messageId: string | null }>;
     /** A block's state, the same for everyone (ADR 0113). */
@@ -3049,6 +3078,13 @@ export interface ApiClient {
     setBlockState(orgId: string, id: string, version: number, values: Record<string, unknown>): Promise<BlockState>;
     /** A random pick the server makes once, for everyone. */
     drawBlock(orgId: string, id: string, version: number, name: string, options: string[]): Promise<BlockState>;
+    /** A block's continuous carousel cut into numbered slides that join, saved in its conversation (`panorama`). */
+    exportPanorama(
+      orgId: string,
+      id: string,
+      version: number,
+      name: string,
+    ): Promise<{ files: { id: string; name: string }[]; block: BlockState }>;
     /**
      * A block's button pressed away from the block (a notification's, docs/adr/doug-0021-lock-screen.md): the server
      * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice. A button with a server
@@ -3085,7 +3121,12 @@ export interface ApiClient {
     fileUrl(
       orgId: string,
       id: string,
-      options?: { version?: number; format?: "csv" | "patch" | "pdf" | "docx" | "xlsx" | "pptx" | "md" },
+      options?: {
+        version?: number;
+        format?: "csv" | "patch" | "pdf" | "docx" | "xlsx" | "pptx" | "md";
+        /** The saved copy's name (`deliveryFileName`); the stored file keeps its own. */
+        name?: string;
+      },
     ): string;
     /**
      * Same-origin URL of an uploaded picture's light copy (a WebP, `tile` about 640 px, `view` 2048 px), kept by the
@@ -3119,6 +3160,25 @@ export interface ApiClient {
         reviewId?: string | null;
       } & UploadOptions,
     ): Promise<{ artifacts: ArtifactDetail[] }>;
+    /**
+     * The file this conversation already holds with these bytes (SHA-256 and size), renamed or not, or null
+     * (`lib/same-upload.ts`): attached again instead of uploaded. Absent from an API without it.
+     */
+    sameFile?(
+      orgId: string,
+      channelId: string,
+      input: { sha256: string; size: number },
+    ): Promise<{ id: string; version: number; title: string } | null>;
+    /**
+     * A file's approved versions (docs/adr/doug-0195-delivery-kit.md), approving one and taking it back; a
+     * conversation's approved versions for "Baixar aprovados" (`lib/delivery-kit.ts`). Absent from an API without them.
+     */
+    approvals?(orgId: string, id: string): Promise<DeliveryApproval[]>;
+    approve?(orgId: string, id: string, version: number, approved: boolean): Promise<DeliveryApproval[]>;
+    approvedDeliveries?(
+      orgId: string,
+      channelId: string,
+    ): Promise<{ conversation: string | null; items: ApprovedDelivery[] }>;
     /** A new version of an uploaded file (multipart, ≤ 50 MB). */
     uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
     /** The bytes of a file version (inline previews of images and PDFs). */
@@ -3979,3 +4039,11 @@ export interface ApiClient {
 
 /** Everything is served by the HTTP backend (apps/server/src/routes/app). */
 export type HttpApi = ApiClient;
+
+/** One approved version of a file (docs/adr/doug-0195-delivery-kit.md). */
+export interface DeliveryApproval {
+  version: number;
+  approvedAt: string;
+  /** Null once the person who approved has left. */
+  approvedBy: { id: string; name: string } | null;
+}

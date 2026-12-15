@@ -1,3 +1,4 @@
+import { type CutPicture, createFfmpegPictureCut } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   ARTIFACT_LIMITS,
@@ -24,6 +25,7 @@ import {
   deleteArtifact,
   deleteFolder,
   drawBlock,
+  exportPanorama,
   FILE_BATCH_MAX,
   fileArtifacts,
   generationOfArtifact,
@@ -83,6 +85,8 @@ import {
 import { exportLive, exportsLive } from "./live-engine";
 
 const tags = ["Drive"];
+/** ffmpeg, found the first time a carousel is exported (null when this server has none). */
+let cutPicture: CutPicture | null | undefined;
 const Kind = z.enum([
   "document",
   "table",
@@ -412,6 +416,18 @@ const LIVE_EXPORTS = ["xlsx", "csv", "pptx", "pdf"] as const;
  * from. Content lives in the org's storage; downloads are short-lived
  * signed links.
  */
+/** A download's asked name, made safe for a file system: no folders, no control characters, at most 200 long. */
+function copyName(asked: string | undefined): string | null {
+  const name = (asked ?? "")
+    .replace(/\p{Cc}/gu, "")
+    .replace(/[/\\:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+/, "")
+    .trim()
+    .slice(0, 200);
+  return name ? name : null;
+}
+
 export function artifactRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
@@ -934,9 +950,11 @@ export function artifactRoutes(deps: AppDeps) {
     const orgId = c.req.param("orgId");
     const artifactId = c.req.param("artifactId");
     const exported = version ? null : await liveExport(userId, orgId, artifactId, asked);
+    // The copy's name the apps chose (docs/adr/doug-0195-delivery-kit.md): only the saved copy's, never the stored file's.
+    const named = copyName(c.req.query("name"));
     const headers = (contentType: string, filename: string) => ({
       "content-type": contentType,
-      "content-disposition": attachmentDisposition(filename),
+      "content-disposition": attachmentDisposition(named ?? filename),
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
       // no-transform: no proxy rewrites the bytes (Cloudflare's email obfuscation edits text/html).
@@ -996,7 +1014,7 @@ export function artifactRoutes(deps: AppDeps) {
     // In parts when asked (a video starts at once and jumps without the whole file first).
     return rangedResponse(file.body, c.req.header("range"), {
       "content-type": file.contentType,
-      "content-disposition": attachmentDisposition(file.filename),
+      "content-disposition": attachmentDisposition(named ?? file.filename),
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
       // no-transform: no proxy rewrites the bytes (Cloudflare's email obfuscation edits text/html).
@@ -1116,6 +1134,9 @@ export function artifactRoutes(deps: AppDeps) {
           z.object({
             text: z.string().min(1).max(BLOCK_REPLY_CHARS),
             clientId: z.string().max(64).nullable().optional(),
+            opening: z
+              .object({ version: z.number().int().positive(), index: z.number().int().nonnegative() })
+              .optional(),
           }),
         ),
       },
@@ -1265,6 +1286,38 @@ export function artifactRoutes(deps: AppDeps) {
       const limit = await deps.adapters.rateLimiter.consume(`block:${user.id}`, { limit: 60, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
       return c.json(await drawBlock(artifacts(), user.id, orgId, artifactId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/blocks/{artifactId}/panorama",
+      tags,
+      security,
+      summary: "Export a block's continuous carousel as numbered slides",
+      description:
+        "Cuts the `panorama` part's photo as the block shows it now (offset and slide count) into slides that join, saves them in the block's conversation named in order, and writes their ids into `<name>_files` for everyone.",
+      request: {
+        params: ArtifactParams,
+        body: body(z.object({ version: z.number().int().min(1), name: z.string().min(1).max(64) })),
+      },
+      responses: {
+        200: json(z.object({ files: z.array(z.object({ id: z.string(), name: z.string() })), block: BlockState })),
+        ...errors,
+        429: errorResponse("Too many exports (`rate_limited`)"),
+      },
+    }),
+    async (c) => {
+      const { orgId, artifactId } = c.req.valid("param");
+      const user = c.get("user");
+      const limit = await deps.adapters.rateLimiter.consume(`panorama:${user.id}`, { limit: 6, windowMs: 60_000 });
+      if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
+      cutPicture ??= createFfmpegPictureCut();
+      return c.json(
+        await exportPanorama(artifacts(), cutPicture, user.id, orgId, artifactId, c.req.valid("json")),
+        200,
+      );
     },
   );
 

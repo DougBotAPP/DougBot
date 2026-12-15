@@ -240,6 +240,8 @@ export interface VoiceRecorderOptions {
   /** Asked before the microphone opens: false stops there (the app says why). */
   allowed?: () => Promise<boolean>;
   onTake: (take: VoiceTake) => void;
+  /** The voice eraser (ADR 0100, addendum 2026-12-15): the take, to read back before it goes, instead of `onTake`. */
+  onReview?: (take: VoiceTake) => void;
   onNotice: (notice: VoiceNotice) => void;
   /** Each second it records, never while starting or paused: the others see "gravando áudio…". */
   onRecording?: () => void;
@@ -270,18 +272,23 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     setSeconds(0);
   }, []);
 
-  const send = useCallback(async () => {
-    const rec = current.current;
-    if (!rec) return;
-    current.current = null;
-    const silent = Math.max(0, ...rec.levels) < SILENCE;
-    const take = await rec.finish();
-    idle();
-    if (dropped.current) return;
-    if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
-    else if (silent) latest.current?.onNotice("silent");
-    else latest.current?.onTake(take);
-  }, [idle]);
+  /** Ends the take: it goes (`onTake`), or with `review` it is read back first (`onReview`). */
+  const send = useCallback(
+    async (review?: "review") => {
+      const rec = current.current;
+      if (!rec) return;
+      current.current = null;
+      const silent = Math.max(0, ...rec.levels) < SILENCE;
+      const take = await rec.finish();
+      idle();
+      if (dropped.current) return;
+      if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
+      else if (silent) latest.current?.onNotice("silent");
+      else if (review === "review" && latest.current?.onReview) latest.current.onReview(take);
+      else latest.current?.onTake(take);
+    },
+    [idle],
+  );
 
   const discard = useCallback(
     (say: boolean) => {

@@ -393,7 +393,7 @@ export const DELIVERABLE_RULE = "Work to keep is a file (# Follow through), with
 
 /** When a live block fits better than Markdown (ADR 0113), said only where `show_block` is offered. */
 export const SHOW_BLOCK_GUIDANCE =
-  "- A message draft to review or send (email, WhatsApp, LinkedIn, Instagram, Slack), an A/B or before/after, a checklist or post-meeting actions: `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 intro lines, never Markdown headers (Para:/De:/Assunto:).";
+  "- A message draft to review or send (email, WhatsApp, LinkedIn, Instagram, Slack), an A/B or before/after, a checklist or post-meeting actions: `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 intro lines, never Markdown headers (Para:/De:/Assunto:).\n- When varying quantities, prices, conversion or staffing helps a decision, give the answer and use `show_block` with `whatIf`, sliders and `compute` to test alternatives without messaging. Not for plain arithmetic.\n- For Reel openings from uploaded footage, use `show_block` with `hooks` and `cuts` to preview edits. Render only the chosen one.";
 
 /** Interactive web apps (`local-apps/tools.ts`): human-only publishing in V1. */
 export const LOCAL_APPS_GUIDANCE =

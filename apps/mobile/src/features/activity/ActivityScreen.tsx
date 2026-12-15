@@ -107,6 +107,7 @@ import {
   waitingCardOf,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
+import { QuickDecisions } from "./QuickDecisions";
 
 /**
  * Atividade: what waits on you on top as the chat's request cards (who asks, the kind, the exact request, why, and the
@@ -241,6 +242,7 @@ function ActivityPage() {
         value={view}
         onChange={(key) => setView(key as View_)}
       />
+      {asIs && (view === "all" || (lab && view === "history")) ? <QuickDecisions /> : null}
       {asIs && readAll ? (
         <View style={styles.bulkBar}>
           <Button

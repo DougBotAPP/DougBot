@@ -1,4 +1,4 @@
-import { type ArtifactDetail, useApi } from "@dougbot/client";
+import { type ArtifactDetail, scrollTestMediaOf, useApi } from "@dougbot/client";
 import { relativeDay } from "@dougbot/client/lib/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -101,6 +101,15 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
       { label: t("mobile.files.send"), onPress: () => void share() },
       ...(withPhotos ? [{ label: t("mobile.files.savePhotos"), onPress: () => void savePhotos() }] : []),
       { label: t("mobile.files.drive"), onPress: drive },
+      // A picture or a video in a scroll test (docs/adr/doug-0191-scroll-test.md): a link only by the next press.
+      ...(detail?.content.kind === "file" && scrollTestMediaOf(detail.content.contentType)
+        ? [
+            {
+              label: t("scrollTest.action"),
+              onPress: () => router.push({ pathname: "/scroll-test", params: { id: detail.id } }),
+            },
+          ]
+        : []),
     ];
     // Android's alert holds three buttons at most: the app's sheet lists them all.
     chooseAction(detail?.title ?? "", items, t("mobile.common.cancel"));

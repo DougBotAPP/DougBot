@@ -1210,6 +1210,16 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "artifacts" ADD COLUMN IF NOT EXISTS "expires_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "artifacts_folder" ON "artifacts" ("org_id", "folder_id")`,
   `CREATE INDEX IF NOT EXISTS "artifacts_expires" ON "artifacts" ("expires_at") WHERE "expires_at" IS NOT NULL AND "deleted_at" IS NULL`,
+  // Approved versions of a conversation's deliveries (docs/adr/doug-0195-delivery-kit.md).
+  `CREATE TABLE IF NOT EXISTS "artifact_approvals" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "version" integer NOT NULL,
+    "approved_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "approved_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("artifact_id", "version")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "artifact_approvals_org" ON "artifact_approvals" ("org_id", "artifact_id")`,
   // Live Activities on iPhones (docs/adr/doug-0021-lock-screen.md): the run a person waits on, on their lock screen.
   `CREATE TABLE IF NOT EXISTS "live_activities" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -3022,6 +3032,36 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_channel_drive_updated_idx" ON "artifacts" ("org_id", "channel_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_updated_idx" ON "artifacts" ("org_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  // Scroll tests (docs/adr/doug-0191-scroll-test.md): a piece of the conversation in a feed behind a link its maker
+  // shares by hand, and the answers people gave. Only the link's token hash is kept.
+  `CREATE TABLE IF NOT EXISTS "scroll_tests" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "created_by" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE cascade,
+    "artifact_version" integer NOT NULL,
+    "media" text NOT NULL,
+    "caption" text DEFAULT '' NOT NULL,
+    "offer" text NOT NULL,
+    "token_hash" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "revoked_at" timestamp with time zone
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "scroll_tests_token" ON "scroll_tests" ("token_hash")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_tests_org_id_artifact_id_created_by_index" ON "scroll_tests" ("org_id", "artifact_id", "created_by")`,
+  `CREATE TABLE IF NOT EXISTS "scroll_test_answers" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "test_id" uuid NOT NULL REFERENCES "scroll_tests"("id") ON DELETE cascade,
+    "respondent" text NOT NULL,
+    "recall" text,
+    "seen" text NOT NULL,
+    "understood" text,
+    "dwell_ms" integer,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "scroll_test_answers_respondent" ON "scroll_test_answers" ("test_id", "respondent")`,
+  `CREATE INDEX IF NOT EXISTS "scroll_test_answers_test_id_created_at_index" ON "scroll_test_answers" ("test_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

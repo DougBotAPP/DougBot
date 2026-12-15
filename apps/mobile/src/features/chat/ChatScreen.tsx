@@ -58,6 +58,8 @@ import {
 } from "@dougbot/client";
 import { activityVerb, consultDetails, lineStep, listNames } from "@dougbot/client/lib/activity";
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
+import { artifactRefs } from "@dougbot/client/lib/artifacts";
+import type { RecallItem } from "@dougbot/client/lib/attach-recall";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { runPosition, screenAboveEnd } from "@dougbot/client/lib/chat";
@@ -72,6 +74,7 @@ import {
 import type { ContextLimit } from "@dougbot/client/lib/context-limits";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
+import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
 import { capitalize } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { groupFaces as groupFacesOf } from "@dougbot/client/lib/group-faces";
@@ -82,14 +85,18 @@ import { isMediaAfterReply, isMediaAlone, mediaTabsOf, messageMediaOf, textOrMed
 import { isEventLine } from "@dougbot/client/lib/notices";
 import { can } from "@dougbot/client/lib/permissions";
 import { pinsIn } from "@dougbot/client/lib/pins";
+import { printCandidate } from "@dougbot/client/lib/print-privacy";
 import { localMeta } from "@dougbot/client/lib/reply";
 import { silentWorkAnchor } from "@dougbot/client/lib/reply-details";
 import { retryAnswer } from "@dougbot/client/lib/retry-answer";
+import { editing, useRewriteRows } from "@dougbot/client/lib/rewrite";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
+import { reuseOrUpload } from "@dougbot/client/lib/same-upload";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { lastPostedId } from "@dougbot/client/lib/timeline";
+import { usePrintQueue } from "@dougbot/client/lib/use-print-review";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
@@ -200,9 +207,12 @@ import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
 import { useCallAction } from "../call/CallButton";
 import { CallVoiceBar } from "../call/CallVoiceBar";
+import { GuidedCamera } from "../camera/GuidedCamera";
+import { type CaptureMode, type CaptureReference, lastPendingReference, mediaRefOf, modeFor } from "../camera/guide";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
+import { pictureCopy } from "../files/source";
 import { chatHref, consultationHref, notificationHref } from "../links/logic";
 import { MissionCardView } from "../missions/cards";
 import { isOpenMission } from "../missions/logic";
@@ -231,6 +241,7 @@ import { type PreparedVoiceSend, useDictation } from "../voice/useDictation";
 import { AgentReceiptLine, EveryoneLine } from "./AgentReceipts";
 import type { ReplyAnswers } from "./Answers";
 import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStrip";
+import { ForgottenSheet, latestAllowedPhoto, phoneFileHash, phoneFileSize, RecallSheet } from "./AttachRecall";
 import { markRowId, receiptMessageId } from "./agent-receipts";
 import { AskStore, askForConsult } from "./ask-store";
 import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, useWaitingAsks, WaitingHereBar } from "./asks";
@@ -293,11 +304,13 @@ import { NoAiBanner } from "./NoAiBanner";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
 import { atConversationStart, olderStep } from "./older-pages";
 import { PinnedLines, PinsSheet } from "./PinsSheet";
+import { PrintReview } from "./PrintReview";
 import { PickContext, type PickOffer } from "./pick-context";
 import { usePullInfo } from "./pull-info";
 import { QuoteBar } from "./QuoteLine";
 import { AgentLocked, UnavailableLines } from "./ReachLines";
 import { ReturnLine, ReturnsSheet, useReturnsHere } from "./Returns";
+import { useSendChecks } from "./SendChecks";
 import { SessionsSheet, useChatSessions, useNewSession, useReopenSession } from "./SessionsSheet";
 import { SwipeReply } from "./SwipeReply";
 import {
@@ -851,7 +864,9 @@ function Chat({
   );
   // The messages' rows, built again only when the messages (or the thread's head) change: an agent's run events, many a
   // second while it works, touch only the live rows after them.
-  const messageRows = useMemo<Row[]>(() => {
+  const [seek, setSeek] = useState<string | null>(focusId);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const originalRows = useMemo<Row[]>(() => {
     const withRelays = (rows: Row[]): Row[] =>
       relays.relays.size === 0 && relays.standIns.size === 0
         ? rows
@@ -910,13 +925,16 @@ function Chat({
       superseded.has(m.id) || Boolean(m.threadId) || folded(m) || (silentWorkAnchor(org, m) && !linkThreads.has(m.id));
     return withRelays(buildRows(list, hidden));
   }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t, org, linkThreads]);
+  const messageRows = useRewriteRows(originalRows, seek ?? flashId ?? focusId);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());
   const drafts = useMemo<Row[]>(() => {
     const last = messageRows.findLast((r) => r.kind === "message");
     const above = last?.kind === "message" ? last.message : null;
+    const posted = messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : []));
     return runs.flatMap((run) => {
+      if (editing(posted, run.agentId, run.triggerMessageId)) return [];
       const message = draftMessageOf(run, isThread ? threadId : null);
       if (!message) return [];
       draftedRuns.current.add(run.runId);
@@ -1478,6 +1496,16 @@ function Chat({
     if (!text) return;
     const cmd = parseSlash(text);
     if (!cmd) {
+      if (sendChecked.current === text) sendChecked.current = null;
+      else {
+        void askForgotten(text, how).then((asked) => {
+          if (asked) return;
+          const meta = takeQuote();
+          send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
+          toEnd();
+        });
+        return;
+      }
       const meta = takeQuote();
       send(text, threadId, how === "now" ? { ...meta, steer: "now" } : meta);
       toEnd();
@@ -1830,7 +1858,33 @@ function Chat({
   // send uploads them and sends everything as one message. A thumbnail dims while its upload runs; one that fails
   // stays, marked, and the caption comes back to the field, so nothing typed is lost.
   const [pending, setPending] = useState<PendingFile[]>([]);
-  const [captionBack, setCaptionBack] = useState<{ text: string; at: number; join?: boolean } | null>(null);
+  const prints = usePrintQueue<PendingFile>(JSON.stringify([orgId, channelId, threadId]));
+  const [captionBack, setCaptionBack] = useState<{ text: string; at: number; join?: boolean; after?: boolean } | null>(
+    null,
+  );
+  // The camera with a guide (ADR 0100's addendum of 2026-12-15): open, with the earlier photo or video it follows.
+  const [capture, setCapture] = useState<{ reference: CaptureReference | null; mode: CaptureMode } | null>(null);
+  const openCapture = async (reference: CaptureReference | null, mode: CaptureMode) => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      toast({
+        title: t("mobile.plus.noCamera"),
+        icon: "camera",
+        action: { label: t("mobile.common.openSettings"), onPress: () => void Linking.openSettings() },
+      });
+      return;
+    }
+    setCapture({ reference, mode });
+  };
+  /** A message's photo or video as the guide: its light copy (a video's first frame) from the server. */
+  const retakeOf = (m: Message) => {
+    const media = m.local ? null : mediaRefOf(artifactRefs(m.meta));
+    if (!media) return undefined;
+    return () => {
+      const copy = pictureCopy(orgId, media.id, "poster", media.version);
+      void openCapture({ kind: "image", ...copy }, modeFor(null, media.kind));
+    };
+  };
   const addPending = (files: { uri: string; name: string; type: string }[]) => {
     if (files.length === 0) return;
     const at = Date.now();
@@ -1849,6 +1903,22 @@ function Chat({
     addPending([{ uri: file.uri, name: file.name, type: "text/plain" }]);
   };
   const uploadOne = async (file: PendingFile): Promise<ArtifactRef> => {
+    // Brought back from this conversation: already on the server.
+    if (file.ref) return file.ref;
+    // The same bytes already in this conversation (renamed or not) go as the file that is there (`lib/same-upload.ts`);
+    // what is hashed is what the print review let through.
+    const sameFile = api.artifacts.sameFile;
+    const { ref, reused } = await reuseOrUpload({
+      conversation: `${orgId}:${channelId}`,
+      size: phoneFileSize(file.uri),
+      hash: () => phoneFileHash(file.uri),
+      ...(sameFile ? { find: (sha256: string, size: number) => sameFile(orgId, channelId, { sha256, size }) } : {}),
+      upload: () => uploadFresh(file),
+    });
+    if (reused) toast({ title: t("attachRecall.reused", { name: ref.title || file.name }), icon: "file" });
+    return ref;
+  };
+  const uploadFresh = async (file: PendingFile): Promise<{ id: string; version: number; title: string }> => {
     // Streamed from the file by React Native's upload (`streamedPart`, which goes with `onProgress`): a phone's video
     // read whole into memory first (`filePart`) held hundreds of megabytes and froze the conversation while it went.
     const asFile = streamedPart(file.uri, file.name, file.type) as unknown as Parameters<
@@ -1863,8 +1933,29 @@ function Chat({
   };
   /** Uploads what waits above the field; null when one failed (they stay, the failed ones marked). */
   const uploadPending = async (files: PendingFile[]): Promise<ArtifactRef[] | null> => {
+    const approved: PendingFile[] = [];
+    const discardCopies = () => {
+      approved.forEach((item, index) => {
+        if (item.uri === files[index]?.uri) return;
+        try {
+          new File(item.uri).delete();
+        } catch {}
+      });
+    };
+    for (const file of files) {
+      const checked = !file.ref && printCandidate(file) ? await prints.review(file) : file;
+      if (!checked) {
+        discardCopies();
+        setPending((now) =>
+          now.map((item) => (files.some((picked) => picked.id === item.id) ? { ...item, state: "waiting" } : item)),
+        );
+        return null;
+      }
+      approved.push(checked);
+    }
     setPending((now) => now.map((f): PendingFile => ({ ...f, state: "sending" })));
-    const results = await Promise.allSettled(files.map(uploadOne));
+    const results = await Promise.allSettled(approved.map(uploadOne));
+    discardCopies();
     const failed = new Set(files.filter((_, i) => results[i]?.status === "rejected").map((f) => f.id));
     if (failed.size > 0) {
       // Nothing goes half sent: the ones that failed stay marked.
@@ -1982,17 +2073,9 @@ function Chat({
         openMedia();
         return;
       case "camera": {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          toast({
-            title: t("mobile.plus.noCamera"),
-            icon: "camera",
-            action: { label: t("mobile.common.openSettings"), onPress: () => void Linking.openSettings() },
-          });
-          return;
-        }
-        const res = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-        if (!res.canceled) addPending(res.assets.map(pickedAsset));
+        // The camera with a guide: the last photo or video waiting in the field, faded over it, to take it again.
+        const reference = lastPendingReference(pending);
+        await openCapture(reference, modeFor(reference));
         return;
       }
       case "photos": {
@@ -2030,6 +2113,86 @@ function Chat({
     }
   };
 
+  // ── Earlier in this conversation (`lib/attach-recall.ts`) and the forgotten attachment ──
+  // A file brought back goes above the field as already sent to the server; a message's words join the draft after
+  // what is written. Only this conversation's own files: the server lists what this person reads here.
+  const recallMessages = useMemo(
+    () =>
+      list.map((m) => ({
+        id: m.id,
+        body: m.body,
+        createdAt: m.createdAt,
+        local: m.local,
+        author: dir.nameOf(m.author),
+      })),
+    [list, dir.nameOf],
+  );
+  const addRecalled = (item: RecallItem) => {
+    if (item.file) {
+      const ref = item.file;
+      if (pending.some((f) => f.ref?.id === ref.id)) return;
+      if (pending.length >= MAX_PENDING) {
+        toast({ title: t("attachRecall.full"), icon: "file" });
+        return;
+      }
+      setPending((now) => [
+        ...now,
+        { id: `recall-${ref.id}`, uri: "", name: ref.title, type: "application/octet-stream", state: "waiting", ref },
+      ]);
+      toast({ title: t("attachRecall.addedFile", { name: ref.title }), icon: "file" });
+    } else if (item.text) {
+      setCaptionBack({ text: item.text, at: Date.now(), after: true });
+      toast({ title: t("attachRecall.addedText"), icon: "message" });
+    }
+  };
+  const openRecall = () =>
+    sheet.open(
+      <RecallSheet
+        orgId={orgId}
+        channelId={channelId}
+        messages={recallMessages}
+        onPick={(item) => {
+          sheet.close();
+          addRecalled(item);
+        }}
+      />,
+    );
+  const openRecallLatest = useLatest(openRecall);
+  // The message speaks of a file it doesn't carry: one question before it goes. Its words come back to the field.
+  const askForgotten = async (text: string, how: SendHow): Promise<boolean> => {
+    const lastFile = list.reduce<string | undefined>((latest, m) => {
+      const sent = m.meta?.artifacts;
+      if (!Array.isArray(sent) || sent.length === 0) return latest;
+      return !latest || m.createdAt > latest ? m.createdAt : latest;
+    }, undefined);
+    const kind = forgottenAttachment(text, { lastFileAgoMs: lastFile ? Date.now() - Date.parse(lastFile) : null });
+    if (!kind) return false;
+    setCaptionBack({ text, at: Date.now(), join: true });
+    // Only where the gallery is already allowed: the question never asks for the permission.
+    const latest = kind === "photo" ? await latestAllowedPhoto() : null;
+    const after = (then: () => void) => sheet.close(then);
+    sheet.open(
+      <ForgottenSheet
+        kind={kind}
+        orgId={orgId}
+        channelId={channelId}
+        latest={latest}
+        onLatest={() => after(() => latest && addPending([latest]))}
+        onPick={() => after(() => void onPlus(kind === "photo" || kind === "video" ? "photos" : "file"))}
+        onFile={(item) => after(() => addRecalled(item))}
+        onSendAnyway={() =>
+          after(() => {
+            setCaptionBack({ text: "", at: Date.now() });
+            sendChecked.current = text;
+            onSend(text, how);
+          })
+        }
+      />,
+    );
+    return true;
+  };
+  const sendChecked = useRef<string | null>(null);
+
   // ── Holding a message, swiping it ──
   // "Responder" quotes the message above the field, in the conversation or the thread (the server keeps the quote in
   // the same place), wherever I can write.
@@ -2051,6 +2214,7 @@ function Chat({
       onMission: (goal, rootId) => openNewMission(goal, rootId),
       onRemind: controls.agentActions ? (message) => openRemind({ message }) : undefined,
       onReply: canReply ? onReply : undefined,
+      onRetake: canReply ? retakeOf(m) : undefined,
     }),
     [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply],
   );
@@ -2062,8 +2226,7 @@ function Chat({
   const rowsRef = useRef<Row[]>([]);
   // Going to a message (a pin, `?m=`): found among the rows, or older pages loaded until it is (at most
   // `SEEK_MAX_PAGES`); then scrolled to and lit for a moment.
-  const [seek, setSeek] = useState<string | null>(focusId);
-  const [flashId, setFlashId] = useState<string | null>(null);
+
   const seekPages = useRef(0);
   const seekPressed = useRef(false);
   const seekReady = isThread ? threadMessages.isSuccess && !threadMessages.isPlaceholderData : top.isSuccess;
@@ -2900,7 +3063,9 @@ function Chat({
                 reply whose words were drawn as they were written takes their place still. */}
               <Animated.View
                 entering={
-                  freshRow(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
+                  !item.message.rewrite && freshRow(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "")
+                    ? ENTER
+                    : undefined
                 }
                 style={item.message.id === flashId ? { backgroundColor: c.sunken } : undefined}
               >
@@ -3106,6 +3271,12 @@ function Chat({
             disabled: !canAttach,
             onPress: () => void pickPlus("file"),
           },
+          {
+            key: "recall",
+            icon: "clock",
+            label: t("attachRecall.open"),
+            onPress: () => openRecallLatest(),
+          },
         ],
       },
       ...(plusHereItems.length > 0 ? [{ key: "here", items: plusHereItems }] : []),
@@ -3121,7 +3292,7 @@ function Chat({
         ],
       },
     ];
-  }, [hasMedia, agentActions, canAttach, t, pickPlus, openAllLatest]);
+  }, [hasMedia, agentActions, canAttach, t, pickPlus, openAllLatest, openRecallLatest]);
   const composerBanner = useMemo(
     () =>
       pending.length > 0 || quoteName !== null ? (
@@ -3767,6 +3938,14 @@ function Chat({
     <AskStoreProvider store={asks}>
       <WorkLineContext.Provider value={workLine}>
         <AskProbes messages={shownMessages} />
+        {prints.current ? <PrintReview key={prints.current.id} request={prints.current} /> : null}
+        <GuidedCamera
+          open={capture !== null}
+          reference={capture?.reference ?? null}
+          mode={capture?.mode ?? "photo"}
+          onClose={() => setCapture(null)}
+          onCaptured={(file) => addPending([file])}
+        />
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
           {/* The redesign's stage under everything: its soft lights, no texture. */}
           <ChatBackdrop accent={accent} />
@@ -4219,8 +4398,48 @@ const ChatComposer = memo(function ChatComposer({
     hasAttachments: Boolean(composer.sendEmpty),
     prepareSend: prepareVoiceSend,
     onSent: onVoiceSent,
+    // The voice eraser's "Só o texto corrigido": the corrected words go as a typed message, with what waits in the field.
+    onSendText: (text) => composer.onSend(text, "join"),
   });
-  return <Composer {...composer} dictation={dictation} />;
+  // Before it leaves (`SendChecks.tsx`): a deadline against my own day, and the links as the others here open them.
+  const [typed, setTyped] = useState("");
+  const [rewrite, setRewrite] = useState<{ text: string; at: number; replace: true } | null>(null);
+  const { onType, onSend } = composer;
+  const checks = useSendChecks({
+    orgId,
+    channelId,
+    draft: typed,
+    onDraft: (text) => {
+      setTyped(text);
+      setRewrite({ text, at: Date.now(), replace: true });
+    },
+    links: !agentId,
+  });
+  const checked = {
+    onType: (text: string) => {
+      setTyped(text);
+      onType?.(text);
+    },
+    onSend: (text: string, how: Parameters<typeof onSend>[1]) => {
+      setTyped("");
+      onSend(text, how);
+    },
+    banner: checks ? (
+      <>
+        {composer.banner}
+        {checks}
+      </>
+    ) : (
+      composer.banner
+    ),
+    prefill: rewrite && (!composer.prefill || rewrite.at > composer.prefill.at) ? rewrite : composer.prefill,
+  };
+  return (
+    <>
+      <Composer {...composer} {...checked} dictation={dictation} />
+      {dictation?.review ?? null}
+    </>
+  );
 });
 
 /**

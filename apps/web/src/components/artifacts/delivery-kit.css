@@ -1,0 +1,75 @@
+/*
+ * The delivery kit (docs/adr/doug-0195-delivery-kit.md): "Aprovar" on a file's version reads as done once pressed, and
+ * "Baixar os N aprovados" keeps one width while it counts what it gathered.
+ */
+.delivery-approve--on,
+.delivery-approve--on:hover {
+  color: var(--success);
+}
+.delivery-approve--on .ac-icon {
+  color: var(--success);
+}
+.delivery-kit {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The QR code found in a picture: what it holds, its warnings, and only then its actions. */
+.qr-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.qr-peek__what {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--card-pad, 16px);
+  border-radius: var(--r-inner, 10px);
+  background: var(--plate);
+  min-width: 0;
+}
+.qr-peek__host {
+  font-size: 1.25rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.qr-peek__lead {
+  color: var(--muted);
+}
+.qr-peek__site {
+  font-weight: 600;
+  color: var(--ink);
+}
+.qr-peek__raw {
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  max-height: 7.5em;
+  overflow: auto;
+}
+.qr-peek__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+.qr-peek__facts dt {
+  color: var(--muted);
+}
+.qr-peek__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.qr-peek__warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qr-peek__note {
+  color: var(--muted);
+}

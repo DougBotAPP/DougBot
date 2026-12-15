@@ -1,0 +1,88 @@
+/* A fact an agent can source: the words keep their look, a dotted line says they open where they came from. */
+.fact-word {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  text-align: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted var(--faint);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  user-select: text;
+}
+.fact-word:hover,
+.fact-word:focus-visible {
+  text-decoration-color: currentColor;
+}
+.fact-word:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Where it came from: a quiet plate under the answer, its kind first, the × beside it. */
+.fact-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-3) var(--space-3);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--sunken) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.fact-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.fact-detail__kind {
+  min-width: 0;
+  color: var(--muted);
+}
+.fact-detail__kind strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.fact-detail__kind .ac-icon {
+  flex: none;
+}
+.fact-detail[data-kind="unknown"] .fact-detail__kind strong,
+.fact-detail[data-kind="inference"] .fact-detail__kind strong {
+  color: var(--ink2);
+}
+.fact-detail > :not(.fact-detail__head) {
+  margin-inline-end: var(--space-2);
+}
+.fact-detail__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+}
+.fact-detail__link .ac-icon {
+  flex: none;
+  color: var(--muted);
+}
+.fact-detail__quote {
+  display: block;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--ink2);
+  font-style: italic;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fact-detail {
+    animation: ac-tab-in var(--dur-base) var(--out) both;
+  }
+}

@@ -1742,6 +1742,24 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       apply: async () => ({ calibration: null }),
       undo: async () => ({ calibration: null }),
     },
+    scrollTests: {
+      list: async () => [],
+      create: async () => {
+        throw new Error("Unexpected scroll test creation");
+      },
+      results: async () => {
+        throw new Error("Unexpected scroll test results");
+      },
+      revoke: async () => {
+        throw new Error("Unexpected scroll test revocation");
+      },
+    },
+    // Checks before sending: no conflict and every link opens, until a test says otherwise.
+    sendChecks: {
+      links: async (_orgId: string, _channelId: string, urls: string[]) =>
+        urls.map((url) => ({ url, verdict: "open" as const })),
+      promise: async () => ({ conflict: null, alternative: null }),
+    },
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
       instance: async () => ({
@@ -4638,6 +4656,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       correct: async (orgId, messageId, body) => {
         log("chat.correct", orgId, messageId, body);
+      },
+      keepCorrection: async (orgId, messageId, input) => {
+        log("chat.keepCorrection", orgId, messageId, input);
+        return { ruleId: `rule-${messageId}`, scope: input.scope, work: input.work ?? null, keptHere: null };
       },
       setComment: async (orgId, messageId, state_) => {
         log("chat.setComment", orgId, messageId, state_);

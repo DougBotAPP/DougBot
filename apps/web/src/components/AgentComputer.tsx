@@ -8,9 +8,9 @@ import {
   useSetComputerTargets,
 } from "@dougbot/client";
 import {
-  bulkComputerPlan,
   type AgentComputerPick,
   agentComputerPick,
+  bulkComputerPlan,
   canChooseAgentComputer,
   computerBatches,
   NO_COMPUTER,
@@ -359,7 +359,15 @@ function AssignAgents({ children }: { children: ReactNode }) {
   );
 }
 
-export function AgentComputerList({ machineId, hideBatch, busy = false }: { machineId?: string; hideBatch?: boolean; busy?: boolean }) {
+export function AgentComputerList({
+  machineId,
+  hideBatch,
+  busy = false,
+}: {
+  machineId?: string;
+  hideBatch?: boolean;
+  busy?: boolean;
+}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const agents = useAgents(org.id);
@@ -394,14 +402,23 @@ export function AgentComputerList({ machineId, hideBatch, busy = false }: { mach
   if (!rows.length) return <p className="small muted">{t("computers.agents.unavailable")}</p>;
   const content = (
     <div className="computers-assign">
-      {!hideBatch && <BulkComputer
-        key={org.id}
-        batches={computerBatches(rows, machineId)}
-        emptyLabel={noComputer.label(noComputer.choice(true) ?? "none")}
-      />}
+      {!hideBatch && (
+        <BulkComputer
+          key={org.id}
+          batches={computerBatches(rows, machineId)}
+          emptyLabel={noComputer.label(noComputer.choice(true) ?? "none")}
+        />
+      )}
       <List aria-label={t("computers.agents.title")}>
         {rows.map(({ agent, pick }) => (
-          <AgentComputerRow busy={busy} key={agent.id} agent={agent} pick={pick} machineId={machineId} noComputer={noComputer} />
+          <AgentComputerRow
+            busy={busy}
+            key={agent.id}
+            agent={agent}
+            pick={pick}
+            machineId={machineId}
+            noComputer={noComputer}
+          />
         ))}
       </List>
     </div>

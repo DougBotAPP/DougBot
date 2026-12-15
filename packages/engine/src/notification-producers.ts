@@ -483,6 +483,7 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
       ...(channel?.kind === "dm" ? { dmId: q.channelId } : {}),
       ...(channel?.kind === "channel" ? { label: channel.name } : {}),
       questionId: q.id,
+      runId: q.runId,
     },
     latest: { text: notificationSnippet(q.text), suggestions: q.choices ?? undefined },
   });

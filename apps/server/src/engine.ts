@@ -87,6 +87,7 @@ import {
   createGoalToolSource,
   createHandOffToolSource,
   createHistoryToolSource,
+  createImpactToolSource,
   createInterruptAgentToolSource,
   createIssueToolSource,
   createJevJudge,
@@ -1082,6 +1083,8 @@ export function buildEngine(o: EngineOptions) {
       ...(config.LOCAL_APPS
         ? [createLocalAppsToolSource({ artifacts, pubsub: adapters.pubsub, enabled: config.LOCAL_APPS })]
         : []),
+      // Where a changed price or time is still used, before anything is adjusted (`trace_change`, ADR 0113).
+      createImpactToolSource(artifacts),
       // The editing styles offered before a video is edited, as a live block (docs/adr/doug-0136).
       createVideoTemplateToolSource(artifacts),
       createChatToolSource({ pubsub: adapters.pubsub, artifacts, gif: createAgentGifPoster(adapters.gifs) }),

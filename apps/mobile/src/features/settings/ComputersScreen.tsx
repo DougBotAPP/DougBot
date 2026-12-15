@@ -13,8 +13,8 @@ import {
 import {
   type AgentComputerPick,
   agentComputerPick,
-  batchStillValid,
   type BulkComputerChoice,
+  batchStillValid,
   bulkComputerPlan,
   type ComputerBatch,
   computerBatches,
@@ -205,7 +205,7 @@ export function AgentComputers() {
       },
     });
   };
-  const local = computerEdition(setupQ.data) === 'selfhost';
+  const local = computerEdition(setupQ.data) === "selfhost";
   return (
     <>
       <GroupedHeader>{t("computers.agents.title")}</GroupedHeader>
@@ -227,7 +227,7 @@ export function AgentComputers() {
               value={save.progress ?? undefined}
               chevron={!save.isPending}
               disabled={save.isPending}
-              onPress={() => local ? router.push("/settings/computers/all") : void assign(batches)}
+              onPress={() => (local ? router.push("/settings/computers/all") : void assign(batches))}
             />
           )}
           {batches.some(

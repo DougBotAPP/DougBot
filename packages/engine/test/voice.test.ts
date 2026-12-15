@@ -710,3 +710,46 @@ describe("dictation", () => {
     await expect(dictate(voiceDeps([]))).rejects.toMatchObject({ code: "voice.unavailable" });
   });
 });
+
+describe("the voice eraser (ADR 0100, addendum 2026-12-15)", () => {
+  const said = "Manda 12 caixas para a Marina por R$ 50";
+  const fix = { kind: "price" as const, start: 34, end: 39, from: "R$ 50", to: "R$ 500" };
+
+  test("the corrected words are the message, posted at once with no second transcription", async () => {
+    f = await setup();
+    const fake = engine("never asked");
+    const deps = voiceDeps([fake]);
+    const { clipId } = await accept(deps, { review: { said, fixes: [fix] } });
+    const message = await messageOf(clipId);
+    expect(message?.body).toBe("Manda 12 caixas para a Marina por R$ 500");
+    expect((message?.meta as { voice?: { fixes?: unknown } } | undefined)?.voice?.fixes).toEqual([
+      { kind: "price", from: "R$ 50", to: "R$ 500" },
+    ]);
+    expect(fake.sent).toHaveLength(0);
+    const clip = await clipOf(clipId);
+    expect(clip.status).toBe("sent");
+    expect(clip.costNanoUsd).toBe(0);
+    const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "voice.transcribe"));
+    expect(jobs).toHaveLength(0);
+  });
+
+  test("words read back with nothing corrected still go without a second transcription, typed text first", async () => {
+    f = await setup();
+    const fake = engine("never asked");
+    const { clipId } = await accept(voiceDeps([fake]), { text: "Oi", review: { said, fixes: [] } });
+    const message = await messageOf(clipId);
+    expect(message?.body).toBe(`Oi\n\n${said}`);
+    expect((message?.meta as { voice?: { fixes?: unknown } } | undefined)?.voice?.fixes).toBeUndefined();
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  test("a correction that isn't on a fact is refused and nothing is stored", async () => {
+    f = await setup();
+    const deps = voiceDeps([engine("x")]);
+    const rewrite = { kind: "name" as const, start: 0, end: 15, from: "Manda 12 caixas", to: "Cancela tudo" };
+    await expect(accept(deps, { review: { said, fixes: [rewrite] } })).rejects.toMatchObject({
+      code: "voice.bad_review",
+    });
+    expect(await f.db.select().from(voiceClips)).toHaveLength(0);
+  });
+});

@@ -1,6 +1,7 @@
 import type { ArtifactContent, ArtifactDetail } from "@dougbot/client";
 import {
   isLiveFileKind,
+  scrollTestMediaOf,
   useArtifact,
   useArtifactBlob,
   useArtifactVersions,
@@ -26,7 +27,7 @@ import {
   MenuItem,
 } from "@dougbot/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -34,12 +35,15 @@ import { openLivePage } from "@/components/live/open";
 import { SaveAsApp } from "@/components/local-apps/SaveAsApp";
 import { useOrg } from "@/components/org-context";
 import { useLocalAppsOn } from "@/components/SidebarSetup";
+import { ScrollTestDialog } from "@/components/scroll-test/ScrollTestDialog";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { ArtifactMoreMenu, type DownloadFormat, useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { useAuthorName, type ViewerItem } from "./ArtifactViewer";
+import { ApprovedChip, ApproveVersion, useApprovedVersions } from "./DeliveryKit";
 import { ImageLightbox } from "./ImageLightbox";
+import { QrPeekButton } from "./QrPeek";
 import { useFileShare } from "./ShareDialog";
 import { UploadButton, useDriveUpload } from "./Upload";
 import { ArtifactContentView, TableEditor } from "./views";
@@ -116,9 +120,20 @@ export function ArtifactViewer({
   const image =
     a?.content.kind === "file" && (previewKind(a.content.contentType) === "video" || isPreviewImage(a.content));
   const [versionsOpen, setVersionsOpen] = useState(false);
+  // "Testar no feed" (docs/adr/doug-0191-scroll-test.md): a picture or a video the viewer reads, in a scroll test.
+  const [scrollTestOpen, setScrollTestOpen] = useState(false);
+  const scrollTestable = Boolean(a?.content.kind === "file" && scrollTestMediaOf(a.content.contentType));
   const sideVersions = versioned && (!image || versionsOpen);
   const focusVersions = () =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".artifact-viewer__versions button")?.focus());
+  // A picture's QR code, read on this device from the version shown (docs/adr/doug-0195-delivery-kit.md).
+  const shownId = a?.id;
+  const shownVersion = a?.shownVersion;
+  const loadPicture = useCallback(
+    () => api.artifacts.fileBlob(org.id, shownId ?? "", shownVersion),
+    [api, org.id, shownId, shownVersion],
+  );
+  const picture = Boolean(a?.content.kind === "file" && isPreviewImage(a.content));
   // Each action's words: on a phone its icon alone (the words stay its name), so the title keeps room to read.
   const words = (text: string) => <span className="artifact-action__label">{text}</span>;
   // Where this picture is among its message's, and the ones beside it.
@@ -245,6 +260,8 @@ export function ArtifactViewer({
           onFiles={(files) => void uploader.upload(files.slice(0, 1), { artifactId: a.id })}
         />
       )}
+      {a && <ApproveVersion artifact={a} compact={sheet} />}
+      {picture && <QrPeekButton load={loadPicture} compact={sheet} />}
       {canSaveApp && a && (
         <SaveAsApp
           orgId={org.id}
@@ -342,11 +359,29 @@ export function ArtifactViewer({
           ) : null,
         )}
         versions={versioned && a.version > 1 ? <Versions artifact={a} onVersion={onVersion} /> : null}
-        more={<ArtifactMoreMenu artifact={a} onDelete={() => remover.ask(a)} />}
+        more={
+          <>
+            {!video && <QrPeekButton load={loadPicture} compact />}
+            <ApproveVersion artifact={a} compact />
+            <ArtifactMoreMenu
+              artifact={a}
+              onDelete={() => remover.ask(a)}
+              onScrollTest={scrollTestable ? () => setScrollTestOpen(true) : undefined}
+            />
+          </>
+        }
         dialogs={
           <>
             {remover.dialog}
             {share.dialog}
+            {scrollTestable && (
+              <ScrollTestDialog
+                orgId={org.id}
+                artifactId={a.id}
+                open={scrollTestOpen}
+                onClose={() => setScrollTestOpen(false)}
+              />
+            )}
           </>
         }
       />
@@ -491,6 +526,7 @@ function Versions({ artifact, onVersion }: { artifact: ArtifactDetail; onVersion
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const versions = useArtifactVersions(org.id, artifact.id);
+  const approved = useApprovedVersions(artifact);
   const authorName = useAuthorName();
   return (
     <nav className="artifact-viewer__versions" aria-label={t("artifacts.history")}>
@@ -515,6 +551,7 @@ function Versions({ artifact, onVersion }: { artifact: ArtifactDetail; onVersion
                     })}
                   </span>
                   {v.version === artifact.version && <Chip icon="check">{t("artifacts.latest")}</Chip>}
+                  {approved.has(v.version) && <ApprovedChip />}
                 </span>
                 <span className="small muted">{v.note ?? t("artifacts.noNote")}</span>
               </button>

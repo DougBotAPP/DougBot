@@ -286,7 +286,7 @@ describe("artifact viewer", () => {
     await click(within(dialog).getByRole("button", { name: "Ordenar por Pedido" }));
     expect(firstColumn()[0]).toBe("Exportar em PDF");
     await pick(dialog, "Baixar", "Planilha (.csv)");
-    expect(saved[0]?.name).toBe("pedidos-mais-comuns-nos-reviews.csv");
+    expect(saved[0]?.name).toBe("Pedidos mais comuns nos reviews.csv");
     // The server converts (`GET …/artifacts/{id}/file?format=csv`).
     expect(saved[0]?.url).toBe(`/api/app/organizations/${ORG_ID}/artifacts/${a.table.id}/file?version=1&format=csv`);
   });
@@ -767,7 +767,7 @@ describe("Drive", () => {
     expect(copied[0]?.split("\n")).toHaveLength(2);
     await click(within(bar()).getByRole("button", { name: "Baixar" }));
     await settle(4);
-    expect(saved.map((s) => s.name).sort()).toEqual(["organograma-do-time.mmd", "pedidos-mais-comuns-nos-reviews.csv"]);
+    expect(saved.map((s) => s.name).sort()).toEqual(["Organograma do time.mmd", "Pedidos mais comuns nos reviews.csv"]);
 
     await click(within(bar()).getByRole("button", { name: "Mover para a lixeira" }));
     const confirm = screen().getByRole("dialog", { name: "Mover 2 arquivos para a lixeira?" });

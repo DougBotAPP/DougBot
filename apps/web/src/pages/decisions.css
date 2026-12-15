@@ -64,10 +64,11 @@ html:not([data-pointer]) .dc-chip:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 .dc-search.ac-searchfield {
-  width: 220px;
+  width: 100%;
   border-radius: 999px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
@@ -198,6 +199,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   display: contents;
 }
 .dc-row__title {
+  hyphens: auto;
   grid-column: 2;
   grid-row: 1;
   display: -webkit-box;
@@ -324,9 +326,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     order: 2;
     flex-basis: 100%;
   }
-  .dc-search.ac-searchfield {
-    width: 132px;
-  }
+
   .dc-row {
     gap: 10px;
     padding: 12px;

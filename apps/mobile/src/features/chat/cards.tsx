@@ -625,7 +625,7 @@ function ApprovalGroupItem({
  * reads who it waits for. Decided, it folds to its title and how it ended in that state's color, with when: the card's
  * one time then.
  */
-function ApprovalAsk({ approval: a }: { approval: Approval }) {
+export function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const asks = useAskStore();

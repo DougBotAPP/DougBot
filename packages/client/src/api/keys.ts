@@ -271,6 +271,10 @@ export const keys = {
   artifact: (orgId: string, id: string, version?: number) =>
     ["org", orgId, "artifacts", "one", id, version ?? "latest"] as const,
   artifactVersions: (orgId: string, id: string) => ["org", orgId, "artifacts", "versions", id] as const,
+  /** Under `artifacts`: any change to the files reads them again (docs/adr/doug-0195-delivery-kit.md). */
+  deliveryApprovals: (orgId: string, id: string) => ["org", orgId, "artifacts", "approvals", id] as const,
+  approvedDeliveries: (orgId: string, channelId: string) =>
+    ["org", orgId, "artifacts", "approved-deliveries", channelId] as const,
   poll: (orgId: string, id: string) => ["org", orgId, "polls", id] as const,
   blockState: (orgId: string, id: string, version: number) => ["org", orgId, "blocks", id, version] as const,
   choices: (orgId: string, id: string) => ["org", orgId, "choices", id] as const,

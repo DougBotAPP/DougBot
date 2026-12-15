@@ -26,7 +26,14 @@ import {
   sql,
 } from "@dougbot/db";
 import type { LiveMode } from "@dougbot/live/protocol";
-import { type BlockSpec, BlockSpecError, blockSpecText, dryRunBlock, parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import {
+  type BlockSpec,
+  BlockSpecError,
+  blockSpecText,
+  dryRunBlock,
+  parseBlockSpec,
+  videoHooks,
+} from "@dougbot/ui/blocks/spec";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
@@ -888,6 +895,15 @@ async function personCanRead(db: Database, userId: string, orgId: string, a: Rea
 }
 
 /**
+ * Whether this person opens that file, by `personCanRead`: for a check made in someone else's place (a link about to
+ * be sent, `link-check.ts`). False for a file that isn't there.
+ */
+export async function personOpensArtifact(db: Database, userId: string, orgId: string, artifactId: string) {
+  const a = await loadArtifact(db, orgId, artifactId);
+  return a ? personCanRead(db, userId, orgId, a) : false;
+}
+
+/**
  * A file attached to team work (any review, workspace-open task, or non-finance portal card — active, archived or
  * deleted): every member of the workspace opens it, wherever its original conversation lives (`onTeamWork`).
  */
@@ -1725,6 +1741,8 @@ export async function createArtifact(
   if (raw.kind === "document") return createDocument(deps, actor, orgId, { ...input, markdown: documentMarkdown(raw) });
   const place = await placeFile(deps.db, actor, orgId, input);
   const content = validateContent(input.content);
+  if (content.kind === "block" && content.spec)
+    await checkOpeningFiles(deps, actor, orgId, place.channelId, content.spec);
   const { artifact } = await insertArtifact(deps, actor, orgId, {
     ...place,
     kind: content.kind,
@@ -1778,6 +1796,8 @@ export async function createConversationArtifact(
 ): Promise<ArtifactDetailView> {
   const place = await placeNew(deps.db, actor, orgId, input);
   const content = validateContent(input.content) as Extract<ArtifactContent, { kind: ConversationKind }>;
+  if (content.kind === "block" && content.spec)
+    await checkOpeningFiles(deps, actor, orgId, place.channelId, content.spec);
   const { artifact } = await insertArtifact(deps, actor, orgId, {
     ...place,
     kind: content.kind,
@@ -1871,6 +1891,8 @@ export async function updateArtifact(
     throw new ConflictError("Someone saved a newer version. Reload and try again.");
   }
   let appChanged = false;
+  if (content.kind === "block" && content.spec)
+    await checkOpeningFiles(deps, actor, orgId, current.channelId, content.spec);
   const { artifact, version } = await insertVersion(deps, actor, orgId, current, {
     inTx: async (tx) => {
       appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, current.currentVersion + 1, content);
@@ -2464,6 +2486,33 @@ export function filesOfRun(db: Executor, orgId: string, runId: string, channelId
         or(and(isNull(artifacts.channelId), eq(artifacts.share, "everyone")), eq(artifacts.channelId, channelId)),
       ),
     );
+}
+
+async function checkOpeningFiles(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  channelId: string | null,
+  spec: BlockSpec,
+) {
+  const hooks = videoHooks(spec);
+  if (!hooks) return;
+  const sources = new Map(
+    hooks.items.flatMap((item) => item.cuts ?? []).map((cut) => [`${cut.artifactId}@${cut.version}`, cut]),
+  );
+  await Promise.all(
+    Array.from(sources.values(), async (cut) => {
+      const file = await readable(deps, actor, orgId, cut.artifactId);
+      if (
+        !channelId ||
+        file.channelId !== channelId ||
+        file.kind !== "file" ||
+        thumbKindOf((await versionRow(deps.db, file, cut.version)).contentType) !== "video"
+      ) {
+        throw new ValidationError("Opening cuts must use videos uploaded to this conversation", "block.spec");
+      }
+    }),
+  );
 }
 
 async function versionRow(db: Database, a: ArtifactRow, version?: number) {

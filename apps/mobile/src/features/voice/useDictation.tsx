@@ -1,5 +1,6 @@
 import { type ArtifactRef, newClientId } from "@dougbot/client";
 import { VOICE_MAX_MS, VOICE_MIN_MS, voiceClock } from "@dougbot/client/lib/voice";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,7 +37,7 @@ import { clamp01W, DICTATION_BRIDGE_SHADER, shockwaveEnvelope, warningShiftRgb }
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { holdDictation, onDictationRequest, takeDictation } from "./dictation-request";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
-import { queueVoice } from "./outbox";
+import { dictateRecording, queueVoice } from "./outbox";
 import {
   barsOf,
   METER_MS,
@@ -48,6 +49,7 @@ import {
   pushLevel,
 } from "./player-rules";
 import { useVoiceAllowed } from "./useVoiceAllowed";
+import { type VoiceReviewOutcome, VoiceReviewSheet } from "./VoiceReviewSheet";
 
 /** Speech, small: one channel, levels on for the wave. */
 const RECORDING: RecordingOptions = {
@@ -145,7 +147,18 @@ export function useDictation(input: {
   hasAttachments?: boolean;
   /** Called once the recording is queued (e.g. scroll conversation to end). */
   onSent?: () => void;
-}): { mic: React.ReactNode; overlay: React.ReactNode | null; active: boolean } | null {
+  /**
+   * The voice eraser's "Só o texto corrigido" (ADR 0100, addendum 2026-12-15): the corrected words go as a typed
+   * message and the take is thrown away. Absent: only the audio can go.
+   */
+  onSendText?: (text: string) => void;
+}): {
+  mic: React.ReactNode;
+  overlay: React.ReactNode | null;
+  active: boolean;
+  /** The voice eraser's sheet, drawn beside the field. */
+  review: React.ReactNode;
+} | null {
   const {
     orgId,
     channelId,
@@ -157,6 +170,7 @@ export function useDictation(input: {
     prepareSend,
     hasAttachments = false,
     onSent,
+    onSendText,
   } = input;
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
@@ -172,6 +186,8 @@ export function useDictation(input: {
   const micRef = useRef<MicPhase>("idle");
   /** A finished recording kept while pending files upload, or when an upload fails so it can be retried or deleted. */
   const savedTake = useRef<ReadyTake | null>(null);
+  /** The take being read back (the voice eraser): its sheet is open. */
+  const [reviewing, setReviewing] = useState<ReadyTake | null>(null);
   const mounted = useRef(true);
   /** Every reading of the take, for the voice message's bars. */
   const all = useRef<number[]>([]);
@@ -216,8 +232,8 @@ export function useDictation(input: {
   const starting = useRef(false);
   const early = useRef<MicEvent[]>([]);
   const say = (key: string) => toast({ title: t(key), icon: "mic" });
-  const latest = useRef({ allowed, say, t, language: i18n.language, prepareSend, hasAttachments, onSent });
-  latest.current = { allowed, say, t, language: i18n.language, prepareSend, hasAttachments, onSent };
+  const latest = useRef({ allowed, say, t, language: i18n.language, prepareSend, hasAttachments, onSent, onSendText });
+  latest.current = { allowed, say, t, language: i18n.language, prepareSend, hasAttachments, onSent, onSendText };
 
   const setPhase = useCallback((next: DictationPhase) => {
     phaseRef.current = next;
@@ -275,7 +291,7 @@ export function useDictation(input: {
 
   /** Prepares attachments/quote and queues the recording; keeps the take in `ready` if preparation fails. */
   const deliverTake = useCallback(
-    async (take: ReadyTake) => {
+    async (take: ReadyTake, review?: { said: string; fixes: VoiceFix[] }) => {
       if (phaseRef.current === "sending") return;
       savedTake.current = take;
       if (latest.current.hasAttachments) setPhase("sending");
@@ -318,6 +334,7 @@ export function useDictation(input: {
             peaks: take.peaks,
             language: take.language,
             ...(prepared.artifacts.length > 0 ? { artifacts: prepared.artifacts } : {}),
+            ...(review ? { review } : {}),
           },
           (reason) =>
             toast({ title: latest.current.t(reason === "limit" ? "voice.limit" : "voice.notSent"), icon: "x" }),
@@ -352,6 +369,55 @@ export function useDictation(input: {
     };
     await deliverTake(take);
   }, [deliverTake, reset, stopRecorder]);
+
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): the take ends and waits, its words read back in a sheet before it
+   * goes. Nothing is recorded again: what goes is this take, or the corrected text alone.
+   */
+  const reviewTake = useCallback(async () => {
+    if (phaseRef.current === "ready" && savedTake.current) {
+      setReviewing(savedTake.current);
+      return;
+    }
+    if (phaseRef.current !== "message") return;
+    const length = ms.current;
+    const uri = await stopRecorder();
+    if (!uri || length < VOICE_MIN_MS) {
+      removeFile(uri);
+      reset();
+      latest.current.say("voice.tooShort");
+      return;
+    }
+    const clientId = newClientId();
+    const take: ReadyTake = {
+      uri,
+      durationMs: Math.round(length),
+      peaks: barsOf(all.current, clientId, PEAKS),
+      clientId,
+      language: latest.current.language?.slice(0, 2) ?? null,
+    };
+    haptics.light();
+    savedTake.current = take;
+    setMic("locked");
+    setPhase("ready");
+    setReviewing(take);
+  }, [reset, setMic, setPhase, stopRecorder]);
+  const reviewed = useCallback(
+    (outcome: VoiceReviewOutcome) => {
+      const take = reviewing;
+      setReviewing(null);
+      if (!take) return;
+      if (outcome.send === "text") {
+        removeFile(take.uri);
+        savedTake.current = null;
+        reset();
+        latest.current.onSendText?.(outcome.result.text);
+        return;
+      }
+      void deliverTake(take, outcome.send === "audio" ? outcome.result.review : undefined);
+    },
+    [deliverTake, reset, reviewing],
+  );
 
   /** A hold's step: the next phase, and what it ends in. */
   const onMic = useCallback(
@@ -647,6 +713,15 @@ export function useDictation(input: {
           scheme={scheme}
         />
       ) : null}
+      {(locked || ready) && !sending ? (
+        <GlassRound
+          label={t("voiceReview.open")}
+          onPress={() => void reviewTake()}
+          icon="pen"
+          ink={c.ink2}
+          scheme={scheme}
+        />
+      ) : null}
       <View style={styles.lead}>
         {message ? <RecordingDot /> : null}
         {clock}
@@ -665,7 +740,31 @@ export function useDictation(input: {
     </View>
   ) : null;
 
-  return { mic: micNode, overlay, active };
+  const review = (
+    <VoiceReviewSheet
+      open={reviewing !== null}
+      allowText={Boolean(onSendText)}
+      read={() =>
+        reviewing
+          ? dictateRecording(reviewing.uri, {
+              orgId,
+              channelId,
+              durationMs: reviewing.durationMs,
+              language: reviewing.language,
+            })
+          : Promise.reject(new Error("no take"))
+      }
+      onDone={reviewed}
+      onClose={() => setReviewing(null)}
+      onDiscard={() => {
+        setReviewing(null);
+        void cancel();
+        latest.current.say("voice.deleted");
+      }}
+    />
+  );
+
+  return { mic: micNode, overlay, active, review };
 }
 
 /** A round button of clear glass on the field (the trash of a locked message). */
@@ -678,7 +777,7 @@ export function GlassRound({
 }: {
   label: string;
   onPress: () => void;
-  icon: "x" | "trash";
+  icon: "x" | "trash" | "pen";
   ink: string;
   scheme: "dark" | "light";
 }) {

@@ -1480,3 +1480,105 @@ describe("caught up once the server confirms the channel's subscription", () => 
     expect(receiptOfM1()).toBe("Vista por Ada. Ada está esperando uma resposta");
   });
 });
+
+test.each([true, false])(
+  "a live copy revision keeps one bubble and its history (reduced motion %s)",
+  async (reduced) => {
+    const real = window.matchMedia;
+    window.matchMedia = (query) =>
+      query.includes("prefers-reduced-motion")
+        ? ({ matches: reduced, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+        : real.call(window, query);
+    try {
+      const state = seedState();
+      const before = "Hoje tem cappuccino em dobro até as 16h no Café Aurora. ☕";
+      const after = before.replace("até as 16h", "o dia todo");
+      const sent = Date.now() - 4000;
+      const agent = {
+        id: "original",
+        channelId: ENG_ID,
+        threadId: null,
+        author: { type: "agent" as const, id: ADA_ID },
+        body: before,
+        mentionedAgentIds: [],
+        agentRunId: "first",
+        meta: { work: { steps: 0, calls: [], durationMs: 500 } },
+        createdAt: new Date(sent).toISOString(),
+      };
+      state.messages = [
+        agent,
+        {
+          ...agent,
+          id: "ask",
+          author: { type: "person", id: "u-walter" },
+          meta: {},
+          body: "Troca até as 16h por o dia todo",
+          agentRunId: null,
+          createdAt: new Date(sent + 1000).toISOString(),
+        },
+      ];
+      const { socket } = await open(state);
+      expect(rowsWith(before)).toHaveLength(1);
+      const message = {
+        ...agent,
+        id: "edited",
+        body: after,
+        agentRunId: "second",
+        createdAt: new Date(sent + 3000).toISOString(),
+      };
+      await push(socket, { type: "message.created", messageId: message.id, message });
+      await settle(2);
+      expect(rowsWith("Hoje tem cappuccino")).toHaveLength(1);
+      const toggle = screen().getByRole("button", { name: /Editado · 1/ });
+      if (!reduced) {
+        expect(toggle.closest("article")?.textContent).toContain("▏");
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 1750));
+        });
+      }
+      expect(rowsWith(after)).toHaveLength(1);
+      expect(rowsWith(before)).toHaveLength(0);
+      await act(async () => fireEvent.click(toggle));
+      expect(rowsWith(before)).toHaveLength(1);
+    } finally {
+      window.matchMedia = real;
+    }
+  },
+);
+
+test("tapping an agent's bold price opens its original chat excerpt, not a second message", async () => {
+  const state = seedState();
+  const id = Bun.randomUUIDv7();
+  const base = {
+    channelId: ENG_ID,
+    threadId: null,
+    mentionedAgentIds: [],
+    createdAt: new Date(Date.now() - 1000).toISOString(),
+  };
+  const body = "Falei com a Bia e ficou R$ 19,90.";
+  state.messages = [
+    { ...base, id, author: { type: "person", id: "u-walter" }, body, agentRunId: null },
+    {
+      ...base,
+      id: Bun.randomUUIDv7(),
+      createdAt: new Date().toISOString(),
+      author: { type: "agent", id: ADA_ID },
+      body: "O valor é **R$ 19,90** e vale até as 11h.",
+      agentRunId: "run",
+      meta: { origins: [{ text: "R$ 19,90", origin: { kind: "chat", id } }] },
+    },
+  ];
+  await open(state);
+  const article = rowsWith("O valor é")[0];
+  if (!article) throw Error("missing answer");
+  const price = within(article).getByRole("button", { name: "R$ 19,90" });
+  expect(price.closest("strong")).toBeTruthy();
+  await act(async () => fireEvent.click(price));
+  await settle(2);
+  expect(article.querySelector(".fact-detail")?.textContent).toContain(body);
+  await act(async () => fireEvent.click(within(article).getByRole("button", { name: "11h" })));
+  expect(article.querySelector(".fact-detail")?.textContent).toContain("Sem fonte identificada");
+  expect(article.querySelector(".fact-detail")?.textContent).not.toContain(body);
+  await act(async () => fireEvent.click(within(article).getByRole("button", { name: "Fechar" })));
+  expect(article.querySelector(".fact-detail")).toBeNull();
+});

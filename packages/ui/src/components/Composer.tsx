@@ -171,11 +171,18 @@ export interface ComposerVoice {
   /** Asked before the microphone opens: false stops there (the app says why). */
   allowed?: () => Promise<boolean>;
   onTake: (take: VoiceTake) => void;
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): the take's "Revisar" ends it and hands it here, to read its words
+   * back before it goes, instead of `onTake`. Absent: no such button.
+   */
+  onReview?: (take: VoiceTake) => void;
   onNotice: (notice: VoiceNotice) => void;
   /** Each second it records, never while starting or paused: the others see "gravando áudio…". */
   onRecording?: () => void;
   labels: {
     record: string;
+    /** The take's button that reads it back (`onReview`). */
+    review?: string;
     recording: string;
     finish: string;
     attachment: string;
@@ -247,6 +254,14 @@ export interface ComposerDictation {
   labels: { start: string; stop: string; working: string };
 }
 
+/** A held "+": where the hold began, where the pointer is, and how it ended (`cancel` when the system took it). */
+export interface ComposerPlusHold {
+  holdMs: number;
+  start: (at: { x: number; y: number }, anchor: DOMRect) => void;
+  move: (at: { x: number; y: number }) => void;
+  end: (cancel: boolean) => void;
+}
+
 export interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
@@ -301,6 +316,11 @@ export interface ComposerProps {
   pickerLabels?: { dialog: string; tabs: string };
   /** Files picked with the attach button (when there is no `onAttach`), dropped on the box or pasted. */
   onFiles?: (files: File[]) => void;
+  /**
+   * Holding the "+" (the clip that goes back in time, `@dougbot/client/lib/attach-recall`): past `holdMs` the press
+   * stops being a tap and the caller follows the finger until it lets go. A short press opens the "+" as before.
+   */
+  plusHold?: ComposerPlusHold;
   /** Inside the card, above the text (e.g. "Respondendo a Ana" with the quoted line). */
   header?: ReactNode;
   /** Inside the card, above the text's row (e.g. files being uploaded, as `ComposerFile`). */
@@ -716,6 +736,7 @@ export function Composer({
   pickerTabs,
   pickerLabels,
   onFiles,
+  plusHold,
   header,
   attachments,
   notice,
@@ -1157,6 +1178,59 @@ export function Composer({
   const morePlus = Boolean(plusItems) && !disabled;
   const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu || morePlus);
   const attachClick = onAttach ?? (onFiles ? () => fileInput.current?.click() : undefined);
+  // The held "+": a pointer press is taken before the menu sees it (Radix opens on pointerdown), so a short one opens
+  // it on release and a long one becomes the hold. Keys still open it as always.
+  const [plusOpen, setPlusOpen] = useState(false);
+  const plusPress = useRef<{ timer: number; held: boolean } | null>(null);
+  const endPlusPress = (cancel: boolean) => {
+    const press = plusPress.current;
+    plusPress.current = null;
+    if (!press) return null;
+    window.clearTimeout(press.timer);
+    if (press.held) plusHold?.end(cancel);
+    return press;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a hold still down when the box goes ends with it, once
+  useEffect(() => () => void endPlusPress(true), []);
+  const plusHoldProps = plusHold
+    ? {
+        className: "ac-composer__plus-hold",
+        onPointerDownCapture: (e: React.PointerEvent<HTMLSpanElement>) => {
+          if (disabled || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          endPlusPress(true);
+          const el = e.currentTarget;
+          try {
+            el.setPointerCapture(e.pointerId);
+          } catch {}
+          const at = { x: e.clientX, y: e.clientY };
+          const press = { timer: 0, held: false };
+          press.timer = window.setTimeout(() => {
+            press.held = true;
+            plusHold.start(at, el.getBoundingClientRect());
+          }, plusHold.holdMs);
+          plusPress.current = press;
+        },
+        onPointerMove: (e: React.PointerEvent<HTMLSpanElement>) => {
+          if (plusPress.current?.held) plusHold.move({ x: e.clientX, y: e.clientY });
+        },
+        onPointerUp: () => {
+          const press = endPlusPress(false);
+          if (!press || press.held) return;
+          if (plusMenu) setPlusOpen(true);
+          else attachClick?.();
+        },
+        onPointerCancel: () => void endPlusPress(true),
+        // The click after a pointer press was handled on release; a key's click (detail 0) goes on.
+        onClickCapture: (e: React.MouseEvent<HTMLSpanElement>) => {
+          if (e.detail === 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+        },
+        // A long touch is the hold, not the page's own menu.
+        onContextMenu: (e: React.MouseEvent<HTMLSpanElement>) => e.preventDefault(),
+      }
+    : null;
   const dictationLabel = dictation
     ? dictation.state === "listening"
       ? dictation.labels.stop
@@ -1220,6 +1294,19 @@ export function Composer({
           )}
         </span>
         <canvas ref={wave} className="ac-composer__wave" onPointerDown={rec.onWavePointerDown} />
+        {voice.onReview && voice.labels.review && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="edit"
+            className="ac-composer__voice-review"
+            aria-label={voice.labels.review}
+            title={voice.labels.review}
+            onClick={() => void rec.send("review")}
+          >
+            {voice.labels.review}
+          </Button>
+        )}
         <Button
           variant="ghost"
           iconOnly
@@ -1412,60 +1499,63 @@ export function Composer({
             <div className="ac-composer__row" hidden={recording}>
               <div className="ac-composer__tools">
                 {attachLabel && !plusMenu && (
-                  <Button
-                    variant="ghost"
-                    iconOnly
-                    size="sm"
-                    // A round glass + where the clip was; it still attaches.
-                    icon="plus"
-                    className="ac-composer__plus"
-                    aria-label={attachLabel}
-                    onClick={attachClick}
-                    disabled={!attachClick || disabled}
-                  />
+                  <PlusHold hold={plusHoldProps}>
+                    <Button
+                      variant="ghost"
+                      iconOnly
+                      size="sm"
+                      // A round glass + where the clip was; it still attaches.
+                      icon="plus"
+                      className="ac-composer__plus"
+                      aria-label={attachLabel}
+                      onClick={attachClick}
+                      disabled={!attachClick || disabled}
+                    />
+                  </PlusHold>
                 )}
                 {plusMenu && (
-                  // The mock's "+" (docs/adr/doug-0055-redesign-vidro.md): attach, emoji (and GIFs and stickers), a
-                  // voice message where the microphone dictates; the bar keeps only "+", the text and the microphone.
-                  <Menu
-                    side="top"
-                    align="start"
-                    label={plusLabel ?? attachLabel}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        iconOnly
-                        size="sm"
-                        icon="plus"
-                        className="ac-composer__plus"
-                        aria-label={plusLabel ?? attachLabel ?? ""}
-                        disabled={disabled}
-                      />
-                    }
-                  >
-                    {attachLabel && attachClick && (
-                      <MenuItem icon="attach" onSelect={attachClick}>
-                        {attachLabel}
-                      </MenuItem>
-                    )}
-                    {emoji && emojiOn && (
-                      // After the menu has closed: the picker opens over the box, not under the closing menu.
-                      <MenuItem icon="smile" onSelect={() => setTimeout(() => setEmojiOpen(true), 0)}>
-                        {emoji.button}
-                      </MenuItem>
-                    )}
-                    {recordInMenu && voice && (
-                      <MenuItem icon="mic" onSelect={() => rec.begin()}>
-                        {voice.labels.record}
-                      </MenuItem>
-                    )}
-                    {morePlus && (
-                      <>
-                        {((attachLabel && attachClick) || emojiOn || recordInMenu) && <MenuSeparator />}
-                        {plusItems}
-                      </>
-                    )}
-                  </Menu>
+                  <PlusHold hold={plusHoldProps}>
+                    <Menu
+                      side="top"
+                      align="start"
+                      label={plusLabel ?? attachLabel}
+                      {...(plusHold ? { open: plusOpen, onOpenChange: setPlusOpen } : {})}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          iconOnly
+                          size="sm"
+                          icon="plus"
+                          className="ac-composer__plus"
+                          aria-label={plusLabel ?? attachLabel ?? ""}
+                          disabled={disabled}
+                        />
+                      }
+                    >
+                      {attachLabel && attachClick && (
+                        <MenuItem icon="attach" onSelect={attachClick}>
+                          {attachLabel}
+                        </MenuItem>
+                      )}
+                      {emoji && emojiOn && (
+                        // After the menu has closed: the picker opens over the box, not under the closing menu.
+                        <MenuItem icon="smile" onSelect={() => setTimeout(() => setEmojiOpen(true), 0)}>
+                          {emoji.button}
+                        </MenuItem>
+                      )}
+                      {recordInMenu && voice && (
+                        <MenuItem icon="mic" onSelect={() => rec.begin()}>
+                          {voice.labels.record}
+                        </MenuItem>
+                      )}
+                      {morePlus && (
+                        <>
+                          {((attachLabel && attachClick) || emojiOn || recordInMenu) && <MenuSeparator />}
+                          {plusItems}
+                        </>
+                      )}
+                    </Menu>
+                  </PlusHold>
                 )}
                 {onFiles && !onAttach && (
                   <input
@@ -1688,4 +1778,16 @@ export function Composer({
       </RPopover.Root>
     </>
   );
+}
+
+/** The "+" as it is, or wrapped to take a hold (`ComposerPlusHold`). */
+function PlusHold({
+  hold,
+  children,
+}: {
+  hold: (React.HTMLAttributes<HTMLSpanElement> & { className: string }) | null;
+  children: ReactNode;
+}) {
+  if (!hold) return <>{children}</>;
+  return <span {...hold}>{children}</span>;
 }
