@@ -9071,6 +9071,9 @@
       "updated": "<b>メモリ</b>を更新しました: {{text}}",
       "forgotten": "<b>メモリ</b>から削除しました: {{text}}"
     },
+    "strategy": {
+      "changed": "<b>{{about}}の戦略</b>を有効にしました: {{headline}}"
+    },
     "routine": {
       "created": "ルーティン<b>{{name}}</b>を作成しました · {{schedule}}",
       "created_bare": "ルーティン<b>{{name}}</b>を作成しました",
@@ -9234,6 +9237,33 @@
       "target_gone": "変更対象はもう存在しません。",
       "generic": "元に戻せませんでした。もう一度お試しください。"
     }
+  },
+  "strategyCard": {
+    "changed": "戦略を切り替えました",
+    "first": "戦略を決めました",
+    "adjusted": "戦略を調整しました",
+    "changedUndone": "切り替えを取り消しました",
+    "firstUndone": "戦略を取り消しました",
+    "left": "終了（{{date}}から有効でした）",
+    "out": "終了",
+    "now": "現在有効",
+    "nowSince": "{{date}}から有効",
+    "until": "{{date}}まで有効でした",
+    "back": "再び有効",
+    "span": "{{from}}から{{to}}",
+    "reason": "理由: {{why}}",
+    "by": "{{name}}さんが決定",
+    "byYou": "あなたが決定",
+    "see": "変更点を見る",
+    "details": "詳細を見る",
+    "close": "閉じる",
+    "before": "変更前",
+    "after": "変更後",
+    "same": "{{value}}（変更なし）",
+    "wasNone": "なし",
+    "gone": "終了",
+    "none": "現在有効な戦略はありません",
+    "redo": "やり直す"
   },
   "inlineProposal": {
     "group": "{{name}}が提案した変更",
@@ -21212,6 +21242,14 @@
     "save_how_to": {
       "label": "やり方を保存",
       "description": "工夫が必要だったやり方を保存し、次回に再利用します。"
+    },
+    "set_strategy": {
+      "label": "戦略を変更",
+      "description": "人が決めた戦略を有効にし、前の戦略を履歴に残します。"
+    },
+    "show_strategy": {
+      "label": "戦略を見る",
+      "description": "現在有効な戦略とこれまでの戦略を表示します。"
     },
     "update_memory": {
       "label": "メモリを更新",

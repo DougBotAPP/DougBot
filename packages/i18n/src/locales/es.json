@@ -9832,6 +9832,9 @@
       "updated": "Actualicé la <b>memoria</b>: {{text}}",
       "forgotten": "Quité de la <b>memoria</b>: {{text}}"
     },
+    "strategy": {
+      "changed": "Puse en vigor la <b>estrategia de {{about}}</b>: {{headline}}"
+    },
     "routine": {
       "created": "Creé la rutina <b>{{name}}</b> · {{schedule}}",
       "created_bare": "Creé la rutina <b>{{name}}</b>",
@@ -9997,6 +10000,33 @@
       "target_gone": "Lo que se cambió ya no existe.",
       "generic": "No se pudo deshacer. Inténtalo de nuevo."
     }
+  },
+  "strategyCard": {
+    "changed": "Estrategia cambiada",
+    "first": "Estrategia definida",
+    "adjusted": "Estrategia ajustada",
+    "changedUndone": "Cambio deshecho",
+    "firstUndone": "Estrategia deshecha",
+    "left": "Salió, valía desde el {{date}}",
+    "out": "Salió",
+    "now": "Vale ahora",
+    "nowSince": "Vale ahora, desde el {{date}}",
+    "until": "Valió hasta el {{date}}",
+    "back": "Vuelve a valer",
+    "span": "{{from}} a {{to}}",
+    "reason": "Motivo: {{why}}",
+    "by": "Decidido por {{name}}",
+    "byYou": "Decidido por ti",
+    "see": "Ver qué cambia",
+    "details": "Ver los detalles",
+    "close": "Cerrar",
+    "before": "Antes",
+    "after": "Ahora",
+    "same": "{{value}}, sigue igual",
+    "wasNone": "No había",
+    "gone": "Salió",
+    "none": "Ninguna vigente ahora",
+    "redo": "Rehacer"
   },
   "inlineProposal": {
     "group": "Cambio propuesto por {{name}}",
@@ -22446,6 +22476,14 @@
     "save_how_to": {
       "label": "Guardar cómo hacerlo",
       "description": "Guarda cómo hizo algo que le costó descubrir, para reutilizarlo la próxima vez."
+    },
+    "set_strategy": {
+      "label": "Cambiar la estrategia",
+      "description": "Pone en vigor la estrategia que decidió una persona y guarda la anterior en el historial."
+    },
+    "show_strategy": {
+      "label": "Ver la estrategia",
+      "description": "Muestra la estrategia vigente y las anteriores."
     },
     "update_memory": {
       "label": "Actualizar memoria",

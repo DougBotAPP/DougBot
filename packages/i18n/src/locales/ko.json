@@ -9066,6 +9066,9 @@
       "updated": "<b>메모리</b>를 업데이트했어요: {{text}}",
       "forgotten": "<b>메모리</b>에서 삭제했어요: {{text}}"
     },
+    "strategy": {
+      "changed": "<b>{{about}} 전략</b>을 적용했어요: {{headline}}"
+    },
     "routine": {
       "created": "루틴 <b>{{name}}</b>을(를) 만들었어요 · {{schedule}}",
       "created_bare": "루틴 <b>{{name}}</b>을(를) 만들었어요",
@@ -9229,6 +9232,33 @@
       "target_gone": "변경된 대상이 더 이상 존재하지 않아요.",
       "generic": "실행 취소하지 못했어요. 다시 시도해 주세요."
     }
+  },
+  "strategyCard": {
+    "changed": "전략이 바뀌었어요",
+    "first": "전략을 정했어요",
+    "adjusted": "전략을 조정했어요",
+    "changedUndone": "변경을 취소했어요",
+    "firstUndone": "전략을 취소했어요",
+    "left": "종료, {{date}}부터 적용됨",
+    "out": "종료",
+    "now": "지금 적용 중",
+    "nowSince": "{{date}}부터 적용 중",
+    "until": "{{date}}까지 적용됨",
+    "back": "다시 적용 중",
+    "span": "{{from}}부터 {{to}}까지",
+    "reason": "이유: {{why}}",
+    "by": "{{name}} 님이 결정",
+    "byYou": "내가 결정",
+    "see": "바뀐 내용 보기",
+    "details": "자세히 보기",
+    "close": "닫기",
+    "before": "이전",
+    "after": "지금",
+    "same": "{{value}}, 그대로",
+    "wasNone": "없었음",
+    "gone": "제외됨",
+    "none": "지금 적용 중인 전략이 없어요",
+    "redo": "다시 실행"
   },
   "inlineProposal": {
     "group": "{{name}}이(가) 제안한 변경",
@@ -21204,6 +21234,14 @@
     "save_how_to": {
       "label": "방법 저장",
       "description": "알아내느라 고생한 방법을 다음에 다시 쓰도록 저장해요."
+    },
+    "set_strategy": {
+      "label": "전략 변경",
+      "description": "사람이 정한 전략을 적용하고 이전 전략을 기록에 남깁니다."
+    },
+    "show_strategy": {
+      "label": "전략 보기",
+      "description": "지금 적용 중인 전략과 이전 전략을 보여 줍니다."
     },
     "update_memory": {
       "label": "메모리 업데이트",

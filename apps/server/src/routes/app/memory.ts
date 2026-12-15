@@ -17,6 +17,7 @@ import {
   listAgentMemoryRows,
   listOrgMemoryRows,
   listProposals,
+  listStrategies,
   listTeamMemories,
   makeTeamMemory,
   mayEditItem,
@@ -38,6 +39,26 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
 const tags = ["Knowledge"];
+
+const StrategyVersion = z.object({
+  id: z.uuid(),
+  headline: z.string(),
+  parts: z.array(z.object({ label: z.string(), value: z.string() })),
+  why: z.string().openapi({ description: "Why it took the last one's place; empty when nobody said" }),
+  by: z.string().nullable().openapi({ description: "Who decided it" }),
+  since: z.string(),
+  until: z.string().nullable().openapi({ description: "When another took its place; null: in force" }),
+  endedBecause: z.string(),
+});
+
+const Strategy = z
+  .object({
+    key: z.string(),
+    about: z.string().openapi({ description: "The client or subject" }),
+    current: StrategyVersion.nullable(),
+    history: z.array(StrategyVersion),
+  })
+  .openapi("Strategy");
 
 const Memory = z
   .object({
@@ -597,6 +618,25 @@ export function memoryRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const { items, visible } = await listTeamMemories(db, c.get("user").id, orgId);
       return c.json({ memories: await memoryViews(db, items, visible) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/strategies",
+      tags,
+      security,
+      summary:
+        "Each client's strategy (docs/adr/doug-0173-strategy-in-force.md): the one in force and the ones before it, where the viewer reads it",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ strategies: z.array(Strategy) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      await requirePermission(db, userId, orgId, "read");
+      return c.json({ strategies: await listStrategies(db, orgId, await userVisibleChannels(db, orgId, userId)) }, 200);
     },
   );
 

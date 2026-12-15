@@ -362,6 +362,7 @@ import type {
   StorageConfig,
   StorageMigration,
   StorageTestResult,
+  StrategyView,
   SuggestedAi,
   TaskManagerView,
   TaskOutput,
@@ -1985,6 +1986,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     memory: {
       listAll: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/memories`)).memories,
       listTeam: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/team-memories`)).memories,
+      strategies: async (orgId) =>
+        (await request<{ strategies: StrategyView[] }>(`${org(orgId)}/strategies`)).strategies,
       makeTeam: (orgId, id) => request<Memory>(`${org(orgId)}/memories/${enc(id)}/team`, { json: {} }),
       addTeam: async (orgId, content) => {
         await request<unknown>(`${org(orgId)}/context-items`, {

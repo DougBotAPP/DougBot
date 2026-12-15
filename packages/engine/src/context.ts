@@ -371,6 +371,7 @@ const QUIET_TOOLS = [
   "save_how_to",
   "get_summary",
   "expand",
+  "show_strategy",
   "product_help",
   "list_artifacts",
   "drive_folders",

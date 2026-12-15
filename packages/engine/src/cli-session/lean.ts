@@ -80,6 +80,8 @@ const FIRST = [
   /^About (the organization|the person)/i,
   /^Instructions for /i,
   /^Rules people gave you/i,
+  // What each client's work follows now (docs/adr/doug-0173-strategy-in-force.md).
+  /^Strategies in force$/i,
   /^Where you are/i,
   // The date and the person's language: a line, never dropped for a playbook.
   /^Now$/i,

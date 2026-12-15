@@ -96,6 +96,25 @@ export interface ContextEvidence {
   quote?: boolean;
 }
 
+/** One part of a strategy, in the people's words: "Verba", "R$ 300 por dia". */
+export interface StrategyPart {
+  label: string;
+  value: string;
+}
+
+/** A strategy as it was decided (`context_items.strategy`). */
+export interface StrategyFacts {
+  /** The client or subject it is for. */
+  about: string;
+  /** The strategy in a line. */
+  headline: string;
+  parts: StrategyPart[];
+  /** Why it was chosen over the one before; "" when nobody said. */
+  why: string;
+  /** The message that decided it, when the rest came through a run that read outside content (ADR 0167). */
+  said?: string;
+}
+
 /**
  * Derived context (ADR 0017) and agent memories, in one table
  * (docs/adr/0017-search-and-context.md). Summaries, decisions, facts,
@@ -172,6 +191,11 @@ export const contextItems = pgTable(
      * the background reviewer never updates or forgets it. Created by `EXTRA_COLUMNS`.
      */
     userControlled: boolean().notNull().default(false),
+    /**
+     * A client's or a subject's strategy (docs/adr/doug-0173-strategy-in-force.md): one in force per subject, replaced
+     * whole and never merged with another memory. Null: any other memory. Created by `EXTRA_COLUMNS`.
+     */
+    strategy: jsonb().$type<StrategyFacts>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

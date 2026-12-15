@@ -9844,6 +9844,9 @@
       "updated": "<b>Mémoire</b> mise à jour : {{text}}",
       "forgotten": "Retiré de la <b>mémoire</b> : {{text}}"
     },
+    "strategy": {
+      "changed": "J'ai mis en vigueur la <b>stratégie de {{about}}</b> : {{headline}}"
+    },
     "routine": {
       "created": "A créé la routine <b>{{name}}</b> · {{schedule}}",
       "created_bare": "A créé la routine <b>{{name}}</b>",
@@ -10009,6 +10012,33 @@
       "target_gone": "Ce qui a été modifié n'existe plus.",
       "generic": "Impossible d'annuler. Réessayez."
     }
+  },
+  "strategyCard": {
+    "changed": "Stratégie remplacée",
+    "first": "Stratégie définie",
+    "adjusted": "Stratégie ajustée",
+    "changedUndone": "Changement annulé",
+    "firstUndone": "Stratégie annulée",
+    "left": "Remplacée, en vigueur depuis le {{date}}",
+    "out": "Remplacée",
+    "now": "En vigueur",
+    "nowSince": "En vigueur depuis le {{date}}",
+    "until": "En vigueur jusqu'au {{date}}",
+    "back": "De nouveau en vigueur",
+    "span": "{{from}} au {{to}}",
+    "reason": "Raison : {{why}}",
+    "by": "Décidé par {{name}}",
+    "byYou": "Décidé par vous",
+    "see": "Voir ce qui change",
+    "details": "Voir les détails",
+    "close": "Fermer",
+    "before": "Avant",
+    "after": "Maintenant",
+    "same": "{{value}}, inchangé",
+    "wasNone": "Il n'y en avait pas",
+    "gone": "Retiré",
+    "none": "Aucune en vigueur pour le moment",
+    "redo": "Rétablir"
   },
   "inlineProposal": {
     "group": "Modification proposée par {{name}}",
@@ -22518,6 +22548,14 @@
     "save_how_to": {
       "label": "Enregistrer une méthode",
       "description": "Enregistre comment il a fait quelque chose qui a demandé de la réflexion, pour le réutiliser la prochaine fois."
+    },
+    "set_strategy": {
+      "label": "Changer la stratégie",
+      "description": "Met en vigueur la stratégie décidée par une personne et garde la précédente dans l'historique."
+    },
+    "show_strategy": {
+      "label": "Voir la stratégie",
+      "description": "Montre la stratégie en vigueur et les précédentes."
     },
     "update_memory": {
       "label": "Mettre à jour la mémoire",

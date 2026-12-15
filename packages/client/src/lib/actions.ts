@@ -8,6 +8,7 @@ import {
 } from "../api/types";
 import { ownActionName } from "./approval-words";
 import { joinNames } from "./format";
+import { strategyChangeOf } from "./strategy";
 
 /** A receipt's `params.rule` when it is a rule (`freq`, `timezone`); anything else is none. */
 function ruleOf(value: unknown): ApiRule | null {
@@ -140,6 +141,10 @@ export function actionTextValues(
     case "memory.updated":
     case "memory.forgotten":
       return { text: str(p.text) };
+    case "strategy.changed": {
+      const change = strategyChangeOf({ params: p });
+      return { about: change?.about ?? title, headline: change?.headline ?? "" };
+    }
     case "routine.created": {
       // When it runs, from its rule in the person's language; the server's `schedule` is English, never shown.
       const rule = ruleOf(p.rule);

@@ -2074,6 +2074,7 @@ export function useAddChannelMember(orgId: string) {
  * from there too, or it would stay "sending…" next to the real one.
  */
 export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: string, message: Message) {
+  strategiesMoved(qc, orgId, message.actions ?? []);
   const channelKey = keys.messages(orgId, message.channelId);
   const key = message.threadId ? keys.thread(orgId, message.channelId, message.threadId) : channelKey;
   const withoutLocal = (list: Message[] | undefined) =>
@@ -4230,6 +4231,13 @@ export function cacheMessageActions(
     if (!list.some((m) => m && m.id === messageId)) return data;
     return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
   });
+  strategiesMoved(qc, orgId, actions);
+}
+
+/** A strategy swapped or undone: every card that says which one holds reads it again. */
+function strategiesMoved(qc: ReturnType<typeof useQueryClient>, orgId: string, actions: AgentAction[]) {
+  if (actions.some((a) => a.kind === "strategy.changed"))
+    void qc.invalidateQueries({ queryKey: keys.strategies(orgId) });
 }
 
 /**
@@ -4290,6 +4298,7 @@ function cacheOneAction(qc: ReturnType<typeof useQueryClient>, orgId: string, ch
         : m,
     );
   });
+  strategiesMoved(qc, orgId, [action]);
 }
 
 /**
@@ -4441,6 +4450,7 @@ export function useMemoryAction(orgId: string, agentId: string) {
         qc.invalidateQueries({ queryKey: keys.memory(orgId, agentId) }),
         qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) }),
         qc.invalidateQueries({ queryKey: keys.teamMemories(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.strategies(orgId) }),
       ]),
   });
 }
@@ -4449,6 +4459,19 @@ export function useMemoryAction(orgId: string, agentId: string) {
 export const useTeamMemories = (orgId: string) => {
   const api = useApi();
   return useQuery({ queryKey: keys.teamMemories(orgId), queryFn: () => api.memory.listTeam(orgId) });
+};
+
+/**
+ * Each client's strategy as it stands now (docs/adr/doug-0173-strategy-in-force.md). Its cards draw from what their
+ * message carries and only learn here that another took its place.
+ */
+export const useStrategies = (orgId: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.strategies(orgId),
+    queryFn: () => api.memory.strategies(orgId),
+    meta: { quiet: true },
+  });
 };
 
 export const useProposals = (orgId: string) => {

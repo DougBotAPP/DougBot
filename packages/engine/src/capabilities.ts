@@ -447,6 +447,10 @@ function persistenceLine(names: ReadonlySet<string>, compact: boolean): string {
   const q = (n: string) => (compact ? n : `\`${n}\``);
   const parts: string[] = [];
   if (names.has("remember")) parts.push(`a lasting fact, or a person's preference about you → ${q("remember")}`);
+  if (names.has("set_strategy"))
+    parts.push(
+      `a client's strategy or plan a person decided, changed or ended → ${q("set_strategy")}, never a memory${names.has("show_strategy") ? ` (asked which one holds: ${q("show_strategy")})` : ""}`,
+    );
   if (names.has("update_skill") || names.has("create_skill"))
     parts.push(
       `a person's rule for how one task is done (format, order, sections) → that task's skill, in their words, now (${[

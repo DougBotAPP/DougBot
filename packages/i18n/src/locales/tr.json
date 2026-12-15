@@ -9434,6 +9434,9 @@
       "updated": "<b>Belleği</b> güncelledim: {{text}}",
       "forgotten": "<b>Bellekten</b> kaldırdım: {{text}}"
     },
+    "strategy": {
+      "changed": "<b>{{about}} stratejisi</b> yürürlüğe girdi: {{headline}}"
+    },
     "routine": {
       "created": "<b>{{name}}</b> rutinini oluşturdum · {{schedule}}",
       "created_bare": "<b>{{name}}</b> rutinini oluşturdum",
@@ -9598,6 +9601,33 @@
       "target_gone": "Değiştirilen şey artık yok.",
       "generic": "Geri alınamadı. Tekrar deneyin."
     }
+  },
+  "strategyCard": {
+    "changed": "Strateji değiştirildi",
+    "first": "Strateji belirlendi",
+    "adjusted": "Strateji güncellendi",
+    "changedUndone": "Değişiklik geri alındı",
+    "firstUndone": "Strateji geri alındı",
+    "left": "Kalktı, {{date}} tarihinden beri geçerliydi",
+    "out": "Kalktı",
+    "now": "Şu an geçerli",
+    "nowSince": "{{date}} tarihinden beri geçerli",
+    "until": "{{date}} tarihine kadar geçerliydi",
+    "back": "Yeniden geçerli",
+    "span": "{{from}} - {{to}}",
+    "reason": "Neden: {{why}}",
+    "by": "Karar: {{name}}",
+    "byYou": "Karar sizin",
+    "see": "Neyin değiştiğini gör",
+    "details": "Ayrıntıları gör",
+    "close": "Kapat",
+    "before": "Önce",
+    "after": "Şimdi",
+    "same": "{{value}}, aynı kalıyor",
+    "wasNone": "Yoktu",
+    "gone": "Kalktı",
+    "none": "Şu an geçerli strateji yok",
+    "redo": "Yinele"
   },
   "inlineProposal": {
     "group": "{{name}} tarafından önerilen değişiklik",
@@ -21799,6 +21829,14 @@
     "save_how_to": {
       "label": "Nasıl yapılır kaydet",
       "description": "Çözmesi zaman alan bir işi nasıl yaptığını, bir dahaki sefere kullanmak için kaydeder."
+    },
+    "set_strategy": {
+      "label": "Stratejiyi değiştir",
+      "description": "Bir kişinin karar verdiği stratejiyi yürürlüğe koyar ve öncekini geçmişte saklar."
+    },
+    "show_strategy": {
+      "label": "Stratejiyi gör",
+      "description": "Geçerli stratejiyi ve öncekileri gösterir."
     },
     "update_memory": {
       "label": "Belleği güncelle",

@@ -1,0 +1,361 @@
+/* A client's strategy in the conversation (docs/adr/doug-0173-strategy-in-force.md): the glass card of a swap (the one
+   that left struck, the new one lit), the compact card of a detail that changed, and the timeline of what holds. */
+.st-cards {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  max-width: min(100%, var(--msg-card-w), 520px);
+  container-type: inline-size;
+}
+.st-card {
+  min-width: 0;
+  border-radius: 24px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.st-card p,
+.st-card ol,
+.st-card dl,
+.st-card dd {
+  margin: 0;
+  padding: 0;
+}
+.st-card small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--faint);
+}
+.st-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-4) 20px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.st-card__head b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.st-old {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.st-new {
+  font-weight: 600;
+}
+
+/* ── The swap: 12 around two blocks, the card's 24 less their gap is the blocks' 12 plus ── */
+.st-swap {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.st-side {
+  padding: var(--space-3) 60px var(--space-3) var(--space-4);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.st-side:only-child {
+  padding-right: var(--space-4);
+}
+.st-side small {
+  margin-bottom: 2px;
+}
+.st-side--old p {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.st-side--new p {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+/* The one that holds is lit: the new one, or the one before once the swap is undone. */
+.st-card[data-state="now"] .st-side--new,
+.st-card[data-state="undone"] .st-side--old {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--vd-accent) 20%, transparent),
+    color-mix(in srgb, var(--vd-accent) 7%, transparent) 60%,
+    color-mix(in srgb, var(--vd-accent) 4%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-accent) 22%, transparent);
+}
+.st-card[data-state="now"] .st-side--new small,
+.st-card[data-state="undone"] .st-side--old small {
+  color: var(--vd-accent);
+}
+.st-card[data-state="undone"] .st-side--old p {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.st-card[data-state="undone"] .st-side--new p {
+  color: var(--faint);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+/* Between the two blocks, on their right: 28 from the card's edge, its ring the card's own ground. */
+.st-swap__arrow {
+  position: absolute;
+  inset-inline-end: 28px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: 50%;
+  /* The light lime is glass: the card's ground under it, so no block's edge shows through. */
+  background: var(--vd-green), var(--vd-base);
+  color: var(--vd-on-green);
+  box-shadow: 0 0 0 4px var(--vd-base);
+  transition: transform 200ms ease-out;
+}
+.st-card[data-state="past"] .st-swap__arrow {
+  background: var(--vd-base);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.st-card[data-state="undone"] .st-swap__arrow {
+  transform: rotate(180deg);
+}
+.st-card .st-card__why {
+  padding: 0 20px var(--space-4);
+  color: var(--muted);
+}
+.st-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) 20px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 18px;
+}
+.st-card__foot:not(:has(.ac-btn)) {
+  padding-right: 20px;
+}
+.st-card__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.st-card__acts:empty {
+  display: none;
+}
+
+/* ── Ver o que muda ── */
+.st-diff {
+  margin: 0 20px;
+  padding-bottom: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+.st-diff__row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 2px var(--space-3);
+  padding: 10px 0;
+}
+.st-diff__row + .st-diff__row {
+  border-top: 1px solid var(--line);
+}
+.st-diff__row--head {
+  padding: var(--space-2) 0 6px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+.st-diff__label,
+.st-none {
+  color: var(--faint);
+}
+.st-diff .st-new,
+.st-part .st-new {
+  color: var(--vd-accent);
+}
+.st-diff__same {
+  grid-column: 2 / 4;
+  color: var(--muted);
+}
+
+/* ── A detail changed: one line a detail, Desfazer beside them while it fits ── */
+.st-card--parts {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 22px;
+}
+.st-card__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+.st-card__line:not(:has(.ac-btn)) {
+  padding-right: var(--space-4);
+}
+.st-card__words {
+  min-width: 0;
+  max-width: 100%;
+}
+.st-card__about {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+.st-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+.st-part__arrow {
+  flex: none;
+  color: var(--vd-accent);
+}
+.st-card--parts[data-state="undone"] .st-old {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.st-card--parts[data-state="undone"] .st-part__arrow {
+  transform: scaleX(-1);
+}
+.st-card--parts[data-state="undone"] .st-new {
+  color: var(--faint);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.st-card--parts[data-state="past"] .st-new {
+  color: var(--ink);
+}
+.st-card--parts[data-state="past"] .st-part__arrow {
+  color: var(--faint);
+}
+.st-card--parts .st-card__why {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* ── What holds now, and the ones before ── */
+.st-card .st-time {
+  padding: var(--space-3) 20px 0;
+  list-style: none;
+}
+.st-time__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: 18px;
+}
+.st-time__item::before {
+  content: "";
+  position: absolute;
+  left: 5.5px;
+  top: 16px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--line);
+}
+.st-time__item:last-child::before {
+  display: none;
+}
+.st-time__dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+.st-time__words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.st-time__headline {
+  color: var(--muted);
+}
+.is-now .st-time__dot {
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--vd-accent) 16%, transparent);
+}
+.is-now small {
+  color: var(--vd-accent);
+}
+.is-now .st-time__headline {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.st-card .st-time__parts {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.st-time__parts > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.st-time__parts dt {
+  color: var(--faint);
+}
+.st-time__parts dd {
+  color: var(--muted);
+}
+
+/* A narrow column (a phone, a pane): each detail's label over its two values. */
+@container (max-width: 420px) {
+  .st-diff__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .st-diff__row--head {
+    display: none;
+  }
+  .st-diff__row--head + .st-diff__row {
+    border-top: 0;
+  }
+  .st-diff__label,
+  .st-diff__same {
+    grid-column: 1 / 3;
+  }
+  .st-card__foot > span {
+    flex-basis: 100%;
+  }
+  .st-card__acts {
+    margin-inline-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .st-card[data-fresh] .st-side--new,
+  .st-card[data-fresh] .st-card__line {
+    animation: st-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .st-diff {
+    animation: st-in 200ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-swap__arrow {
+    transition: none;
+  }
+}
+@keyframes st-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}

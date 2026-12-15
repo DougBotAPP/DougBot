@@ -28,6 +28,9 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "post_message",
   "search_context",
   "remember",
+  // Which strategy holds is asked and changed in any sentence (docs/adr/doug-0173-strategy-in-force.md).
+  "set_strategy",
+  "show_strategy",
   "load_skill",
   "update_skill",
   "create_skill",

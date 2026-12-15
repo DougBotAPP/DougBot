@@ -10198,6 +10198,9 @@
       "updated": "Zaktualizowano <b>pamięć</b>: {{text}}",
       "forgotten": "Usunięto z <b>pamięci</b>: {{text}}"
     },
+    "strategy": {
+      "changed": "<b>Strategia: {{about}}</b>, od teraz obowiązuje: {{headline}}"
+    },
     "routine": {
       "created": "Utworzono rutynę <b>{{name}}</b> · {{schedule}}",
       "created_bare": "Utworzono rutynę <b>{{name}}</b>",
@@ -10364,6 +10367,33 @@
       "target_gone": "To, co zostało zmienione, już nie istnieje.",
       "generic": "Nie udało się cofnąć. Spróbuj ponownie."
     }
+  },
+  "strategyCard": {
+    "changed": "Strategia zmieniona",
+    "first": "Strategia ustalona",
+    "adjusted": "Strategia dostosowana",
+    "changedUndone": "Zmiana cofnięta",
+    "firstUndone": "Strategia cofnięta",
+    "left": "Nieaktualna, obowiązywała od {{date}}",
+    "out": "Nieaktualna",
+    "now": "Obowiązuje teraz",
+    "nowSince": "Obowiązuje od {{date}}",
+    "until": "Obowiązywała do {{date}}",
+    "back": "Znów obowiązuje",
+    "span": "{{from}} do {{to}}",
+    "reason": "Powód: {{why}}",
+    "by": "Decyzja: {{name}}",
+    "byYou": "To twoja decyzja",
+    "see": "Zobacz, co się zmienia",
+    "details": "Zobacz szczegóły",
+    "close": "Zamknij",
+    "before": "Przedtem",
+    "after": "Teraz",
+    "same": "{{value}}, bez zmian",
+    "wasNone": "Nie było",
+    "gone": "Usunięte",
+    "none": "Teraz żadna nie obowiązuje",
+    "redo": "Ponów"
   },
   "inlineProposal": {
     "group": "Zmiana zaproponowana przez: {{name}}",
@@ -23120,6 +23150,14 @@
     "save_how_to": {
       "label": "Zapisz instrukcję",
       "description": "Zapisuje, jak zrobił coś, co wymagało rozgryzienia, żeby użyć tego następnym razem."
+    },
+    "set_strategy": {
+      "label": "Zmień strategię",
+      "description": "Wprowadza strategię, o której zdecydowała osoba, i zachowuje poprzednią w historii."
+    },
+    "show_strategy": {
+      "label": "Zobacz strategię",
+      "description": "Pokazuje obowiązującą strategię i poprzednie."
     },
     "update_memory": {
       "label": "Zaktualizuj pamięć",

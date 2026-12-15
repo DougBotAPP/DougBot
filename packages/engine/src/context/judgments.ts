@@ -98,6 +98,8 @@ export async function findCandidates(db: Executor, input: NewContextItem, limit 
         inArray(contextItems.kind, kindFamily(input.kind)),
         eq(contextItems.status, "active"),
         isNull(contextItems.supersededBy),
+        // A strategy is replaced only by another (`saveStrategy`): never a memory's neighbour.
+        isNull(contextItems.strategy),
         input.agentId ? eq(contextItems.agentId, input.agentId) : isNull(contextItems.agentId),
         eq(contextItems.scopeType, input.scopeType),
         // A rule holds by its giver (`rulesForPerson`): the same words from someone else are their own rule.

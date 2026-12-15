@@ -4349,6 +4349,7 @@ export const AGENT_ACTION_KINDS = [
   "memory.saved",
   "memory.updated",
   "memory.forgotten",
+  "strategy.changed",
   "routine.created",
   "routine.updated",
   "routine.deleted",
@@ -4434,6 +4435,7 @@ export interface AgentActionTarget {
  *   `assigneeId` of the one assignee
  * - `memory.saved`: `text` (and `previousText` when it replaced one); `memory.updated`: `text`, `previousText`;
  *   `memory.forgotten`: `text`
+ * - `strategy.changed`: `change` (a `StrategyChange`, read by `strategyChangeOf`)
  * - `routine.created`: `name`, `rule` (an `ApiRule`, said in the person's language), `schedule` (the server's
  *   English words, never shown), `active`; `routine.updated`: `name`,
  *   `fields` (name, prompt, target, schedule, active), `active`, `schedule`
@@ -4446,7 +4448,40 @@ export interface AgentActionTarget {
  *   person who clicked: Undo puts each setting back; or one row applied at once from what they asked, `fields` then
  *   `instructions`, `role` or `apps`, ADR 0092 §5)
  */
-export type AgentActionParams = Record<string, string | number | boolean | null | string[] | ApiRule>;
+export type AgentActionParams = Record<string, string | number | boolean | null | string[] | ApiRule | StrategyChange>;
+
+/** One version of a client's strategy (docs/adr/doug-0173-strategy-in-force.md). */
+export interface StrategyVersion {
+  id: string;
+  headline: string;
+  parts: { label: string; value: string }[];
+  /** Why it took the last one's place; empty when nobody said. */
+  why: string;
+  by: string | null;
+  since: string;
+  /** When another took its place; null: in force. */
+  until: string | null;
+  endedBecause: string;
+}
+
+/** A client's (or subject's) strategy: the one in force and the ones before it, the newest first. */
+export interface StrategyView {
+  key: string;
+  about: string;
+  current: StrategyVersion | null;
+  history: StrategyVersion[];
+}
+
+/** What a swap did, on its receipt: a part is null where it didn't exist. */
+export interface StrategyChange {
+  about: string;
+  headline: string;
+  why: string;
+  by: string | null;
+  /** The one before; null: the first. */
+  previous: { headline: string; since: string } | null;
+  parts: { label: string; before: string | null; after: string | null }[];
+}
 
 export interface AgentAction {
   id: string;
