@@ -104,6 +104,8 @@ export function OpeningStudio(props: OpeningProps) {
         <button
           type="button"
           className="sb-opening__screen"
+          data-playing={playing || undefined}
+          data-failed={failed || undefined}
           aria-label={`${playLabel}: ${preview.item.text}`}
           onClick={preview.toggle}
         >
@@ -118,13 +120,16 @@ export function OpeningStudio(props: OpeningProps) {
               />
             ))}
           <span className="sb-opening__caption">{failed ? words.error : cut.caption}</span>
+          <span className="sb-opening__play" aria-hidden="true">
+            <Icon name={failed || ended ? "replay" : "play"} size={20} />
+          </span>
           <span className="sb-opening__time">
             <Icon name={playing ? "pause" : "play"} size={14} />
             {total}
           </span>
         </button>
         <div className="sb-opening__angles">
-          <b>{words.title}</b>
+          <b className="sb-opening__title">{words.title}</b>
           {props.part.items.map((item, index) => (
             <button
               type="button"
@@ -146,7 +151,7 @@ export function OpeningStudio(props: OpeningProps) {
       </div>
       <div className="sb-opening__info">
         <span>{words.preview}</span>
-        <span>{cut.label}</span>
+        <b>{cut.label}</b>
       </div>
       <div className="sb-opening__track">
         {segments.map((segment, index) => (

@@ -66,17 +66,23 @@ function Round({ orgId, userId }: { orgId: string; userId: string }) {
             ) : current ? (
               <>
                 <div className="quick-round__meta" aria-live="polite">
-                  <span>{words.selection}</span>
-                  <div className="quick-round__line">
+                  <div className="quick-round__line quick-round__progress">
                     <b>{words.progress}</b>
                     <Meter label={title} value={round.position} max={session.keys.length} />
                     <span>{words.estimate}</span>
                   </div>
+                  <span>{words.selection}</span>
                 </div>
                 <div className="quick-round__item" key={current.key}>
-                  <div className="quick-round__line">
-                    <AgentAvatar agentId={current.agentId} name={agent?.name ?? t("channel.unknownAgent")} size="sm" />
-                    {partner && <AgentAvatar agentId={partner.id} name={partner.name} size="sm" />}
+                  <div className="quick-round__line quick-round__who">
+                    <span className="quick-round__faces">
+                      <AgentAvatar
+                        agentId={current.agentId}
+                        name={agent?.name ?? t("channel.unknownAgent")}
+                        size="sm"
+                      />
+                      {partner && <AgentAvatar agentId={partner.id} name={partner.name} size="sm" />}
+                    </span>
                     <span>{words.who}</span>
                   </div>
                   {current.kind === "question" ? (
@@ -100,47 +106,56 @@ function Round({ orgId, userId }: { orgId: string; userId: string }) {
                 </div>
               </>
             ) : busy ? (
-              <Spinner size={16} />
+              <div className="quick-round__wait">
+                <Spinner size={16} />
+              </div>
             ) : session.keys.length === 0 ? (
-              <span role="status">{t("decisionsPage.quick.none")}</span>
+              <span role="status" className="quick-round__none">
+                {t("decisionsPage.quick.none")}
+              </span>
             ) : (
-              <div role="status" className="quick-round__meta">
-                <div className="quick-round__line">
-                  <Icon name={round.answered ? "check" : "clock"} size={18} />
+              <div role="status" className="quick-round__meta quick-round__done">
+                <div className="quick-round__line quick-round__summary" data-answered={round.answered || undefined}>
+                  <span className="quick-round__mark">
+                    <Icon name={round.answered ? "check" : "clock"} size={16} />
+                  </span>
                   <b>{words.summary}</b>
                 </div>
-                {words.receipts.map(({ key, agentId, title, answer }) => (
-                  <div key={key} className="quick-round__line">
-                    <AgentAvatar
-                      agentId={agentId}
-                      name={dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent")}
-                      size="sm"
-                    />
-                    <span>
-                      {title} · <b>{answer}</b>
-                    </span>
-                  </div>
-                ))}
+                {words.receipts.length > 0 && (
+                  <ul className="quick-round__receipts">
+                    {words.receipts.map(({ key, agentId, title, answer }) => (
+                      <li key={key}>
+                        <AgentAvatar
+                          agentId={agentId}
+                          name={dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent")}
+                          size="sm"
+                        />
+                        <span>{title}</span>
+                        <b>{answer}</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {round.left > 0 && <span>{t("decisionsPage.quick.kept")}</span>}
               </div>
             )}
             <div className="quick-round__actions">
+              {current && (
+                <Button size="sm" variant="ghost" className="quick-round__stop" disabled={busy} onClick={round.stop}>
+                  {t("decisionsPage.quick.stop")}
+                </Button>
+              )}
               {round.canGoBack && (
                 <Button size="sm" variant="ghost" disabled={busy} onClick={round.back}>
                   {t("decisionsPage.quick.back")}
                 </Button>
               )}
               {current ? (
-                <>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={round.stop}>
-                    {t("decisionsPage.quick.stop")}
-                  </Button>
-                  <Button size="sm" disabled={busy} onClick={round.skip}>
-                    {t("decisionsPage.quick.skip")}
-                  </Button>
-                </>
+                <Button size="sm" disabled={busy} onClick={round.skip}>
+                  {t("decisionsPage.quick.skip")}
+                </Button>
               ) : (
-                <Button size="sm" onClick={round.close}>
+                <Button size="sm" variant="primary" onClick={round.close}>
                   {t("common.close")}
                 </Button>
               )}
