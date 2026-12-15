@@ -228,6 +228,9 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     (or a decision's head), never only its name and time. A background work's own anchor ("Isso vai levar um
     tempo…", its words hidden) leaves the conversation once its line goes (`silentWorkAnchor`, web and phone).
     Geometry rule `hollowbubble` and `packages/client/test/reply-details.test.ts` hold it.
+79. A picture drawn for one size and shared (a bot's still portrait) is laid in shares of its box, and a face takes
+    the one of its own measured size: one of 36 left ready by another face stood whole in a box of 24 and covered the
+    gap to the bubble. `packages/ui/test/bot-material.test.tsx` holds it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
