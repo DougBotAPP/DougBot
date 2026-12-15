@@ -497,7 +497,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     name: SHOW_BLOCK_TOOL,
     // The manual comes on first use (a call without html), not in every request (token-trim B2).
     description:
-      "Show an interactive block in your reply (draft, comparison, checklist, meeting actions, simulator, filter, form). Picks come back to you. Use it on your own whenever using something beats reading about it. No approval needed: the block has no external access. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call first with only `title` for the manual, then with `spec`. To edit, include block_id.",
+      "Show an interactive block in your reply (an email/WhatsApp/post draft with `channel_draft`, `compare`, `checklist`, `meeting_actions`, simulator, filter, form). Picks come back to you. Use it on your own whenever using something beats reading about it. No approval needed: the block has no external access. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call first with only `title` for the manual, then with `spec`. To edit, include block_id.",
     scope: "",
     inputSchema: {
       type: "object",

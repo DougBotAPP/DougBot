@@ -585,7 +585,7 @@ export function PanoramaPart({
           onPress={() => setSlides(p.slides - 1)}
         />
         <Text variant="subhead" style={styles.semi}>
-          {p.slides} {t("creativeReview.panorama.slides").toLocaleLowerCase()}
+          {t("live.kinds.slideCount", { count: p.slides })}
         </Text>
         <Button
           variant="secondary"

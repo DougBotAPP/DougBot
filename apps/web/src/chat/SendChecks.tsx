@@ -1,12 +1,11 @@
 import { useLinkCheck, usePromiseCheck } from "@dougbot/client";
+import { capitalize } from "@dougbot/client/lib/format";
 import { type LinkCheck, linkLabel, linkTrouble } from "@dougbot/client/lib/link-check";
 import { promisePhrase, rewritePromise } from "@dougbot/client/lib/promise-check";
 import { Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import "./send-checks.css";
-
-const capitalize = (s: string, locale: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
 /** "Sexta-feira", "Amanhã", "Hoje": the promised day as the line names it. */
 function dayName(day: string, locale: string) {

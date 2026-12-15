@@ -25,6 +25,7 @@ test("the conversation's past: files and messages, newest first, each once", () 
       { id: "m1", body: "Faz a legenda", createdAt: "2026-12-10T11:00:00Z", author: "Ana" },
       { id: "m2", body: "faz a   LEGENDA", createdAt: "2026-12-10T12:00:00Z" },
       { id: "m3", body: "   ", createdAt: "2026-12-13T10:00:00Z" },
+      { id: "malformed", body: null as never, createdAt: "2026-12-14T11:00:00Z" },
       { id: "m4", body: "indo", createdAt: "2026-12-14T10:00:00Z", local: "pending" },
     ],
   });

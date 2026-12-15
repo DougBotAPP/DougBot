@@ -1,4 +1,5 @@
 import { useLinkCheck, usePromiseCheck } from "@dougbot/client";
+import { capitalize } from "@dougbot/client/lib/format";
 import { type LinkCheck, linkLabel, linkTrouble } from "@dougbot/client/lib/link-check";
 import { promisePhrase, rewritePromise } from "@dougbot/client/lib/promise-check";
 import type { TFunction } from "i18next";
@@ -9,8 +10,6 @@ import { useServer } from "@/lib/server";
 import { Icon, Text } from "@/ui";
 import { ACT_LINE } from "@/ui/ActLine";
 import { useColors } from "../shared/hooks";
-
-const capitalize = (s: string, locale: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
 function dayName(day: string, locale: string) {
   const today = new Date();

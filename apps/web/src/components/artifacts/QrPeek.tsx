@@ -1,5 +1,5 @@
 import { hostParts, type QrPayload, qrCopyText, qrOpenUrl, readQr } from "@dougbot/client/lib/qr-safety";
-import { Alert, Button, Dialog, DialogFooter } from "@dougbot/ui";
+import { Alert, Button, Dialog, DialogBody, DialogFooter } from "@dougbot/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "@/lib/context-menu";
@@ -127,7 +127,7 @@ export function QrPeekDialog({ text, open, onClose }: { text: string; open: bool
       closeLabel={t("common.close")}
       width={480}
     >
-      <div className="qr-peek">
+      <DialogBody className="qr-peek">
         <QrWhat payload={payload} />
         {payload.warnings.length > 0 && (
           <ul className="qr-peek__warnings">
@@ -140,7 +140,7 @@ export function QrPeekDialog({ text, open, onClose }: { text: string; open: bool
         )}
         {payload.kind === "pix" && <p className="small qr-peek__note">{t("deliveryKit.qr.pixNote")}</p>}
         {payload.kind === "blocked" && <p className="small qr-peek__note">{t("deliveryKit.qr.blockedNote")}</p>}
-      </div>
+      </DialogBody>
       <DialogFooter>
         {confirming ? (
           <>

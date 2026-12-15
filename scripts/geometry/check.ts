@@ -138,7 +138,8 @@ export function cssSheets(order: "app" | "reverse" = "app") {
   const main = readFileSync(join(WEB, "src/styles.css"), "utf8");
   const inMain = (file: string) => main.includes(`"./${file.replace(/^src\//, "")}"`);
   const rest = [...new Bun.Glob("src/**/*.css").scanSync(WEB)]
-    .filter((f) => f !== "src/styles.css" && !inMain(f))
+    // The standalone published app has its own HTML entry and :root palette, never linked by the workspace.
+    .filter((f) => f !== "src/styles.css" && f !== "src/app-shell/shell.css" && !inMain(f))
     .sort();
   return order === "app" ? ["src/styles.css", ...rest] : [...rest.reverse(), "src/styles.css"];
 }

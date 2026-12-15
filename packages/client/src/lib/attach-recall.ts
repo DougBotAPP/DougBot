@@ -110,7 +110,7 @@ export function recallItems({
   }
   const seenWords = new Set<string>();
   for (const m of messages) {
-    if (m.local) continue;
+    if (m.local || typeof m.body !== "string") continue;
     const text = m.body.trim();
     if (!text) continue;
     const words = text.replace(/\s+/g, " ").toLowerCase();

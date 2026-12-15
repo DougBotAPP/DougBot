@@ -443,9 +443,7 @@ export function PanoramaPart({
             >
               <Icon name="dash" size={16} />
             </Button>
-            <span>
-              {p.slides} {t("creativeReview.panorama.slides").toLocaleLowerCase()}
-            </span>
+            <span>{t("live.kinds.slideCount", { count: p.slides })}</span>
             <Button
               size="sm"
               variant="ghost"
