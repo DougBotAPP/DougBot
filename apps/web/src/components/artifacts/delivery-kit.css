@@ -1,17 +1,10 @@
-/*
- * The delivery kit (docs/adr/doug-0195-delivery-kit.md): "Aprovar" on a file's version reads as done once pressed, and
- * "Baixar os N aprovados" keeps one width while it counts what it gathered.
- */
+/* An approved version of a file (docs/adr/doug-0195-delivery-kit.md). */
 .delivery-approve--on,
 .delivery-approve--on:hover {
   color: var(--success);
 }
 .delivery-approve--on .ac-icon {
   color: var(--success);
-}
-.delivery-kit {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 /* The QR code found in a picture: what it holds, its warnings, and only then its actions. */

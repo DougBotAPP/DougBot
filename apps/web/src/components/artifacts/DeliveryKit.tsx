@@ -154,31 +154,6 @@ export function useDeliveryKit(channelId: string) {
   return { count: items.length, progress, run };
 }
 
-/** The kit as a button (a files panel, a review). */
-export function DeliveryKitButton({ channelId, size = "sm" }: { channelId: string; size?: "sm" | "md" }) {
-  const { t } = useTranslation();
-  const kit = useDeliveryKit(channelId);
-  if (kit.count === 0) return null;
-  const busy = kit.progress !== null;
-  return (
-    <Button
-      size={size}
-      variant="default"
-      icon="archive"
-      className="delivery-kit"
-      loading={busy}
-      disabled={busy}
-      title={t("deliveryKit.order")}
-      aria-live="polite"
-      onClick={() => void kit.run()}
-    >
-      {kit.progress
-        ? t("deliveryKit.preparing", { done: kit.progress.done, total: kit.progress.total })
-        : t("deliveryKit.downloadCount", { count: kit.count })}
-    </Button>
-  );
-}
-
 /** The kit in a conversation's "···": after a line, only while something is approved. */
 export function DeliveryKitMenuItem({ channelId, separated = true }: { channelId: string; separated?: boolean }) {
   const { t } = useTranslation();

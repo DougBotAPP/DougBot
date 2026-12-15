@@ -55,12 +55,6 @@ const KIND_EXTENSION: Partial<Record<ArtifactKind, string>> = {
   canvas: "json",
 };
 
-/** The extension of a content type ("image/jpeg" → "jpg"), null for one we don't know or a generic one. */
-export function extensionForType(contentType: string | null | undefined): string | null {
-  const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  return TYPE_EXTENSIONS[type]?.[0] ?? null;
-}
-
 /** A name's extension, lower case, without the dot ("Logo.PNG" → "png"); null without one. */
 export function extensionOfName(name: string): string | null {
   const m = /\.([a-z0-9]{1,8})$/i.exec(name.trim());

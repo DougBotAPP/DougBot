@@ -14,13 +14,14 @@ import {
   sortArtifacts,
 } from "@dougbot/client/lib/drive";
 import { PAGE_CSP } from "@dougbot/client/lib/isolated-page";
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { HTML_SANDBOX, HtmlFrame, withShim } from "@/components/artifacts/HtmlFrame";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
+import { ConversationPill } from "@/components/ConversationPill";
 import { Markdown, parseMarkdown } from "@/lib/markdown";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, renderPage, screen, settle, showIn } from "./render";
 
 const saved: { url: string; name: string }[] = [];
 const copied: string[] = [];
@@ -57,9 +58,43 @@ const pick = async (scope: HTMLElement, trigger: string | RegExp, item: string) 
     fireEvent.keyUp(button, { key: "Enter" });
   });
   await act(() => new Promise((r) => setTimeout(r, 0)));
-  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
+  await click(await within(screen().getByRole("menu")).findByRole("menuitem", { name: item }));
 };
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
+
+test("the conversation menu downloads the approved file version, even after a newer upload", async () => {
+  const api = createFakeApi(seedState());
+  const deliveredAt = "2026-12-01T10:00:00Z";
+  api.artifacts.approvedDeliveries = async () => ({
+    conversation: "Campanha",
+    items: [
+      {
+        artifactId: "logo",
+        title: "Logo",
+        kind: "file",
+        version: 2,
+        latest: 3,
+        fileName: "logo.png",
+        contentType: "image/png",
+        size: 3,
+        madeByAgent: true,
+        deliveredAt,
+        approvedAt: deliveredAt,
+        approvedBy: { id: "reviewer", name: "Ana" },
+        note: null,
+      },
+    ],
+  });
+  const downloads: unknown[][] = [];
+  api.artifacts.fileBlob = async (...args) => {
+    downloads.push(args);
+    return new Blob(["png"]);
+  };
+  await renderPage(<ConversationPill channelId={ENG_ID} sessions={false} phoneCalls={false} />, { api, org: true });
+  await pick(document.body, "Mais", "Baixar 1 aprovado");
+  await waitFor(() => expect(saved.map((file) => file.name)).toEqual(["Campanha.zip"]));
+  expect(downloads).toEqual([[ORG_ID, "logo", 2]]);
+});
 
 /** The seeded mock artifacts, by kind. */
 async function byKind(api: ApiClient) {
