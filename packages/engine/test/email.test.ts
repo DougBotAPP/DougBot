@@ -132,6 +132,7 @@ describe("every email, in both languages", () => {
       join_request: true,
       join_answer: true,
       join_code: true,
+      app_code: true,
       deletion_code: true,
       email_change_code: true,
       email_change_link: true,

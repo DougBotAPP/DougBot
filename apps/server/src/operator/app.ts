@@ -7,6 +7,7 @@ import { apiError, domainErrorResponse, routeOf, validationHook } from "../http/
 import type { Logger } from "../logger";
 import { registerOperatorAccess } from "./access";
 import { registerOperatorAnalytics } from "./analytics";
+import { registerOperatorApps } from "./apps";
 import { registerOperatorBugInvites } from "./bug-invites";
 import { registerOperatorClaudeAuth } from "./claude-auth";
 import { registerOperatorComposioRelay } from "./composio-relay";
@@ -81,6 +82,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorOrgs(api, deps);
   registerOperatorStanding(api, deps);
   registerOperatorLimits(api, deps);
+  registerOperatorApps(api, deps);
   // Before the events' `/review/{kind}/{id}`, which its two-word paths would otherwise match.
   registerOperatorMarketplaceFeed(api, deps);
   registerOperatorEvents(api, deps);

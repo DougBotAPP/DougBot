@@ -802,6 +802,18 @@ beforeAll(async () => {
     createdByType: "person",
     createdById: ownerId,
   });
+  // An app's records (docs/adr/doug-0191-published-apps.md): the storage meter reads their size, never what they are.
+  const appId = "la_canarycanaryca00";
+  await db.insert(schema.localApps).values({ orgId, id: appId, name: "canary app", icon: "canary-icon" });
+  await db.insert(schema.localAppCollections).values({
+    orgId,
+    appId,
+    env: "live",
+    name: "canary_notes",
+    preset: "inbox",
+    fields: { canary_field: "string" },
+    bytesUsed: 13,
+  });
   // The approval portal's files (docs/adr/doug-0031-embedded-approval-portal.md): the storage meter reads their sizes,
   // never their names.
   const [portalPost] = await db

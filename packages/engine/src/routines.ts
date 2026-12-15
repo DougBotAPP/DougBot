@@ -185,6 +185,8 @@ export type RoutineTarget =
    * and name follow the widget (`syncWidgetRoutine`); people change them from the widget, never here.
    */
   | { type: "widget"; widgetId: string; dashboardId: string };
+// App events are addressed to a binding. They cannot be selected by a workspace-wide subscription.
+export const APP_ROUTINE_EVENTS = ["app.record_created", "app.agent_trigger"] as const;
 export const ROUTINE_EVENTS = [
   "sentry.issue_created",
   "github.pr_opened",
@@ -230,7 +232,9 @@ export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
  * The webhook an event comes through (`webhooks.ts`): a routine on it never runs while the workspace has none. The
  * GitHub App's own webhook (`github-app-installs.ts`) keeps installations in step and fires no routine.
  */
-export const EVENT_WEBHOOK: Partial<Record<RoutineEvent, "github" | "sentry" | "frameio">> = {
+export const EVENT_WEBHOOK: Partial<
+  Record<RoutineEvent | (typeof APP_ROUTINE_EVENTS)[number], "github" | "sentry" | "frameio">
+> = {
   "github.pr_opened": "github",
   "deploy.succeeded": "github",
   "sentry.issue_created": "sentry",
@@ -246,7 +250,7 @@ export const EVENT_WEBHOOK: Partial<Record<RoutineEvent, "github" | "sentry" | "
 export async function missingEventSource(
   db: Executor,
   orgId: string,
-  event: RoutineEvent,
+  event: RoutineEvent | (typeof APP_ROUTINE_EVENTS)[number],
 ): Promise<"github" | "sentry" | "frameio" | null> {
   const provider = EVENT_WEBHOOK[event];
   if (!provider) return null;
@@ -471,7 +475,7 @@ export type RoutineTriggerInput =
       rule?: Omit<ScheduleRule, "freq"> & { freq: ScheduleRule["freq"] | "once" };
       timezone?: string;
     }
-  | { type: "event"; event: RoutineEvent }
+  | { type: "event"; event: RoutineEvent | (typeof APP_ROUTINE_EVENTS)[number] }
   /** Once, at this moment (ISO 8601). */
   | { type: "once"; at: string; timezone?: string }
   /** New mail in a mailbox the routine's agent can read; `folder` default the inbox. */
@@ -1410,7 +1414,11 @@ async function resolveTrigger(
     return { ...none, triggerType: "event", event: WEBHOOK_EVENT as string | null, nextRunAt: null as Date | null };
   }
   // Mail events need a mailbox and a folder, webhook calls an address: only through their own triggers.
-  if (!ROUTINE_EVENTS.includes(trigger.event) || trigger.event === "email.received" || trigger.event === WEBHOOK_EVENT)
+  if (
+    ![...ROUTINE_EVENTS, ...APP_ROUTINE_EVENTS].includes(trigger.event) ||
+    trigger.event === "email.received" ||
+    trigger.event === WEBHOOK_EVENT
+  )
     throw new ValidationError("Unknown event", "routine.unknown_event");
   return { ...none, triggerType: "event", event: trigger.event as string | null, nextRunAt: null as Date | null };
 }

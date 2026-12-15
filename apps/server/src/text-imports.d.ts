@@ -9,3 +9,17 @@ declare module "*.yml" {
   const text: string;
   export default text;
 }
+
+/** The apps' libraries, sent to their pages as the packages ship them (`apps-site/libs.ts`), never run here. */
+declare module "*/three.module.js" {
+  const text: string;
+  export default text;
+}
+declare module "*/three.core.js" {
+  const text: string;
+  export default text;
+}
+declare module "*/chart.umd.min.js" {
+  const text: string;
+  export default text;
+}

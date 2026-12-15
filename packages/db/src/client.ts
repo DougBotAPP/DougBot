@@ -2333,6 +2333,200 @@ export const EXTRA_COLUMNS = [
     PRIMARY KEY ("org_id", "app_id", "user_id", "key"),
     FOREIGN KEY ("org_id", "app_id") REFERENCES "local_apps"("org_id", "id") ON DELETE CASCADE
   )`,
+  // Keep the first installation linked. Other copies keep their history, pins and user data.
+  `WITH copies AS (
+    SELECT org_id, id, row_number() OVER (PARTITION BY org_id, artifact_id ORDER BY created_at, id) AS position
+    FROM local_apps WHERE artifact_id IS NOT NULL
+  ) UPDATE local_apps a SET artifact_id = NULL FROM copies c
+    WHERE a.org_id = c.org_id AND a.id = c.id AND c.position > 1`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_apps_org_artifact_uniq ON local_apps (org_id, artifact_id)
+    WHERE artifact_id IS NOT NULL`,
+  `ALTER TABLE local_app_versions ADD COLUMN IF NOT EXISTS html_sha256 text,
+    ADD COLUMN IF NOT EXISTS manifest jsonb NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS security_report jsonb`,
+  `CREATE TABLE IF NOT EXISTS instance_app_slugs (
+    slug text PRIMARY KEY, org_id uuid REFERENCES organizations(id) ON DELETE SET NULL, app_id text,
+    status text NOT NULL DEFAULT 'active', claimed_at timestamptz NOT NULL DEFAULT now(), retired_at timestamptz
+  )`,
+  // A cascading org deletion may clear org_id before it removes the app.
+  `CREATE OR REPLACE FUNCTION retire_app_slug() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF TG_TABLE_NAME = 'local_apps' THEN
+        UPDATE instance_app_slugs SET org_id = NULL WHERE org_id = OLD.org_id AND app_id = OLD.id;
+        RETURN OLD;
+      END IF;
+      NEW.app_id := NULL;
+      NEW.status := 'retired';
+      NEW.retired_at := COALESCE(OLD.retired_at, now());
+      RETURN NEW;
+    END $$`,
+  `CREATE OR REPLACE TRIGGER retire_detached_slug BEFORE UPDATE OF org_id ON instance_app_slugs
+    FOR EACH ROW WHEN (NEW.org_id IS NULL) EXECUTE FUNCTION retire_app_slug()`,
+  `CREATE OR REPLACE TRIGGER retire_deleted_app_slug AFTER DELETE ON local_apps
+    FOR EACH ROW EXECUTE FUNCTION retire_app_slug()`,
+  `CREATE TABLE IF NOT EXISTS local_app_sites (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    slug text,
+    visibility text NOT NULL DEFAULT 'private',
+    auth_policy text NOT NULL DEFAULT 'optional',
+    allow_anon_inbox boolean NOT NULL DEFAULT false,
+    searchable boolean NOT NULL DEFAULT false,
+    current_release_id uuid,
+    access_epoch integer NOT NULL DEFAULT 1,
+    wakeups jsonb NOT NULL DEFAULT '[]',
+    published_at timestamptz,
+    paused_at timestamptz,
+    suspended_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, app_id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_sites_slug_uniq ON local_app_sites (slug) WHERE slug IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS local_app_releases (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    n integer NOT NULL,
+    rev integer NOT NULL,
+    html_sha256 text NOT NULL,
+    manifest jsonb NOT NULL,
+    scan jsonb NOT NULL,
+    scanner_version integer NOT NULL,
+    published_by_user_id text REFERENCES users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, app_id, n),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, app_id, rev) REFERENCES local_app_versions(org_id, app_id, rev)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_releases_id_uniq ON local_app_releases (id)`,
+  `CREATE TABLE IF NOT EXISTS local_app_collections (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    env text NOT NULL,
+    name text NOT NULL,
+    preset text NOT NULL,
+    fields jsonb NOT NULL DEFAULT '{}',
+    approved_write_fields jsonb NOT NULL DEFAULT '[]',
+    records_count integer NOT NULL DEFAULT 0,
+    bytes_used integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, app_id, env, name),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS local_app_records (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    env text NOT NULL,
+    collection text NOT NULL,
+    owner_ref text,
+    data jsonb NOT NULL,
+    version integer NOT NULL DEFAULT 1,
+    created_by text,
+    updated_by text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, app_id, env, collection) REFERENCES local_app_collections(org_id, app_id, env, name) ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS local_app_records_page_idx ON local_app_records (org_id, app_id, env, collection, created_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS local_app_records_owner_page_idx ON local_app_records (org_id, app_id, env, collection, owner_ref, created_at DESC, id DESC)`,
+  `CREATE TABLE IF NOT EXISTS local_app_access (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    subject_type text NOT NULL,
+    subject_id text NOT NULL,
+    role text NOT NULL DEFAULT 'use',
+    created_by text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, app_id, subject_type, subject_id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS local_app_users (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    kind text NOT NULL,
+    member_user_id text REFERENCES users(id) ON DELETE CASCADE,
+    email text,
+    name text,
+    role text NOT NULL DEFAULT 'user',
+    blocked_at timestamptz,
+    last_seen_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_users_member_user_id_uniq ON local_app_users (org_id, app_id, member_user_id) WHERE member_user_id IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_users_email_uniq ON local_app_users (org_id, app_id, email) WHERE email IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS local_app_sessions (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    app_user_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    access_epoch integer NOT NULL,
+    expires_at timestamptz NOT NULL,
+    revoked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, app_user_id) REFERENCES local_app_users(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_sessions_token_hash_uniq ON local_app_sessions (token_hash)`,
+  `CREATE TABLE IF NOT EXISTS local_app_invites (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    email text,
+    domain text,
+    token_hash text,
+    invited_by_user_id text REFERENCES users(id) ON DELETE SET NULL,
+    accepted_at timestamptz,
+    revoked_at timestamptz,
+    expires_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_invites_token_hash_uniq ON local_app_invites (token_hash) WHERE token_hash IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS local_app_bindings (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    trigger_kind text NOT NULL,
+    collection text,
+    action_name text,
+    routine_id uuid,
+    agent_id uuid REFERENCES agents(id) ON DELETE SET NULL,
+    enabled boolean NOT NULL DEFAULT true,
+    last_triggered_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS local_app_bindings_trigger_kind_idx ON local_app_bindings (org_id, app_id, trigger_kind)`,
+  `CREATE TABLE IF NOT EXISTS local_app_errors (
+    org_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    app_id text NOT NULL,
+    id uuid NOT NULL,
+    release_n integer,
+    rev integer NOT NULL,
+    fingerprint text NOT NULL,
+    message text NOT NULL,
+    stack text,
+    occurrences integer NOT NULL DEFAULT 1,
+    first_seen_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, id),
+    FOREIGN KEY (org_id, app_id) REFERENCES local_apps(org_id, id) ON DELETE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS local_app_errors_fingerprint_uniq ON local_app_errors (org_id, app_id, rev, fingerprint)`,
   // Automatic team incident response and recovery limits (`schema/incidents.ts`).
   `CREATE TABLE IF NOT EXISTS "team_incidents" (
     "id" uuid PRIMARY KEY NOT NULL,

@@ -432,6 +432,12 @@ export interface AuthConfig {
   walletUnreached?: boolean;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
+  /** Hosted DougBot Apps publishing is turned on (`APPS_HOSTING`); absent defaults to true when localApps is on. */
+  appsHosting?: boolean;
+  /** Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `example.net`); null when served under `/a/<slug>`. */
+  appsDomain?: string | null;
+  /** Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`). */
+  appsHostPrefix?: string | null;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.
@@ -5285,6 +5291,8 @@ export interface ArtifactRef {
   height?: number;
   /** A generated picture or video: how it was made, for its frame (`generationLookOf`, ADR doug-0011). */
   generation?: unknown;
+  /** Linked DougBot App id (`la_…`): chat renders an inline interactive preview card. */
+  localAppId?: string | null;
 }
 
 /** Card, file-detail, and approval payloads returned alongside messages with `?include=cards` (ADR 0268). */
