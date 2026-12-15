@@ -525,6 +525,7 @@ jobs:
           cache-from: type=gha,scope=backup-amd64
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=backup-amd64,mode=max' || '' }}
       - name: Boot and use it
+        id: boot
         run: |
           docker image ls "$DOUGBOT_IMAGE"
           # WALLET_RELAY_URL=off: this is the production image, which would otherwise register itself at
@@ -611,7 +612,7 @@ jobs:
           docker compose exec -T postgres pg_restore -U dougbot -d restored --exit-on-error < ci.dump
           docker compose exec -T postgres psql -U dougbot -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
       - name: Logs
-        if: failure()
+        if: failure() && steps.boot.outcome == 'failure' && hashFiles('.env') != ''
         run: docker compose logs --no-color
 
   # Images publish only from a green run on a push to main or a version tag, never from a pull
