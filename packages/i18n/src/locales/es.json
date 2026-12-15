@@ -24275,6 +24275,10 @@
     "viewerActions": "Acciones de la imagen",
     "viewerVary": "Variar",
     "viewerEdit": "Editar",
+    "editRequest": "Describe el cambio…",
+    "cropDownload": "Descargar recorte",
+    "cropPosition": "Posición del recorte",
+    "cropFailed": "No se pudo recortar la imagen. Inténtalo de nuevo.",
     "viewerToVideo": "Convertir en video",
     "viewerDetails": "Detalles",
     "viewerHideDetails": "Cerrar detalles",
@@ -26554,7 +26558,8 @@
       "url": "Enlace de la reunión (Google Meet o Microsoft Teams)",
       "name": "Título de la reunión (opcional)",
       "namePlaceholder": "Ej.: Sync de producto",
-      "submit": "Entrar en la reunión"
+      "submit": "Entrar en la reunión",
+      "viaDougBot": "A esta llamada entra el bot del propio DougBot. El audio pasa por dougbot.app hasta llegar aquí y no se guarda allí."
     },
     "capture": {
       "action": "Grabar reunión",
@@ -26581,6 +26586,7 @@
     },
     "card": {
       "leave": "Salir de la reunión",
+      "admitHint": "Meet puede mostrar solo Denegar para un bot. Quien esté en la sala abre el menú ⋮ a su lado y permite la entrada.",
       "noticeConfirmed": "Aviso confirmado en el chat",
       "noticeWaiting": "Esperando el aviso en el chat",
       "participants": "Participantes: {{n}}",
@@ -26608,7 +26614,7 @@
     },
     "failure": {
       "captcha": "La plataforma mostró un CAPTCHA, y el bot nunca los esquiva.",
-      "bot_blocked": "La plataforma rechazó el bot por su cuenta, antes de que alguien en la reunión viera la solicitud. Espera unos minutos y envíalo otra vez.",
+      "bot_blocked": "La plataforma rechazó el bot por su cuenta, antes de que alguien en la reunión viera la solicitud. Enviarlo otra vez ahora lo empeora: graba la reunión desde tu navegador.",
       "signin_required": "La reunión pide iniciar sesión para entrar.",
       "lobby_timeout": "Se agotó el tiempo en la sala de espera (10 min).",
       "denied": "El anfitrión rechazó la entrada.",
@@ -26632,6 +26638,8 @@
       "displayNameHint": "Sin paréntesis, para que funcione con Teams.",
       "logo": "Logo oficial de DougBot en la cámara (1 FPS)",
       "logoHint": "Muestra el ícono oficial de DougBot en el recuadro de la llamada, incluso si entra como invitado.",
+      "relay": "Bot de DougBot en Google Meet",
+      "relayHint": "Entra con su propia cuenta de Google cuando tu bot no tiene una. El audio pasa por dougbot.app y no se guarda allí.",
       "on": "Activado",
       "off": "Desactivado",
       "speech": "Transcripción (STT)",

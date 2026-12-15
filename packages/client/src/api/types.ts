@@ -549,6 +549,16 @@ export interface Instance {
   houseTexts?: HouseTexts;
 }
 
+/** Where to download the Android APK and which build is live (`GET /api/android/latest`, doug-0170). */
+export interface AndroidLatest {
+  url: string;
+  packageName: string;
+  versionCode: number;
+  versionName: string;
+  sizeBytes: number | null;
+  updatedAt: string | null;
+}
+
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
 export interface ClientBrand {
   /** What its apps call the product; null: the product's own name. */
@@ -2616,8 +2626,9 @@ export type ChannelEvent =
       runId: string | null;
       /** A routine's background run: never the conversation's working indicator. */
       background?: boolean;
-      /** Its message asks for a picture: the picture's wait shows from now (`LiveRun.imageAsked`). */
+      /** A generation requested by the message, before its tool call (`LiveRun.mediaAsked`). */
       image?: boolean;
+      video?: boolean;
     }
   /**
    * An agent asked another agent (`ask_agent`) and waits for it: "Dev está perguntando ao Infra…". `note`: it

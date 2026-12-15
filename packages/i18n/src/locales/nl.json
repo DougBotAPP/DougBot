@@ -23833,6 +23833,10 @@
     "viewerActions": "Acties voor de afbeelding",
     "viewerVary": "Varieer",
     "viewerEdit": "Bewerken",
+    "editRequest": "Beschrijf je bewerking…",
+    "cropDownload": "Uitsnede downloaden",
+    "cropPosition": "Positie van de uitsnede",
+    "cropFailed": "Afbeelding bijsnijden mislukt. Probeer het opnieuw.",
     "viewerToVideo": "Maak er een video van",
     "viewerDetails": "Details",
     "viewerHideDetails": "Details sluiten",
@@ -26086,7 +26090,8 @@
       "url": "Vergaderlink (Google Meet of Microsoft Teams)",
       "name": "Titel van de vergadering (optioneel)",
       "namePlaceholder": "Bijv. productoverleg",
-      "submit": "Vergadering betreden"
+      "submit": "Vergadering betreden",
+      "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard."
     },
     "capture": {
       "action": "Vergadering opnemen",
@@ -26113,6 +26118,7 @@
     },
     "card": {
       "leave": "Vergadering verlaten",
+      "admitHint": "Meet toont bij een bot soms alleen Weigeren. Wie in het gesprek zit, opent het menu ⋮ ernaast en laat hem binnen.",
       "noticeConfirmed": "Melding in de chat bevestigd",
       "noticeWaiting": "Wachten op de melding in de chat",
       "participants": "Deelnemers: {{n}}",
@@ -26140,7 +26146,7 @@
     },
     "failure": {
       "captcha": "Het platform toonde een CAPTCHA, en de bot omzeilt die nooit.",
-      "bot_blocked": "Het platform heeft de bot zelf geweigerd, voordat iemand in de vergadering het verzoek zag. Wacht een paar minuten en stuur hem opnieuw.",
+      "bot_blocked": "Het platform heeft de bot zelf geweigerd, voordat iemand in de vergadering het verzoek zag. Hem nu opnieuw sturen maakt het erger: neem de vergadering op in je eigen browser.",
       "signin_required": "De vergadering vraagt om in te loggen.",
       "lobby_timeout": "De tijd in de wachtruimte is om (10 min).",
       "denied": "De host heeft de toegang geweigerd.",
@@ -26164,6 +26170,8 @@
       "displayNameHint": "Zonder haakjes, zodat het met Teams werkt.",
       "logo": "Officieel DougBot-logo op de camera (1 FPS)",
       "logoHint": "Toont het officiële DougBot-pictogram op de tegel van het gesprek, ook als het als gast binnenkomt.",
+      "relay": "Bot van DougBot in Google Meet",
+      "relayHint": "Neemt deel met een eigen Google-account als je eigen bot er geen heeft. Het geluid gaat via dougbot.app en wordt daar niet bewaard.",
       "on": "Aan",
       "off": "Uit",
       "speech": "Transcriptie (STT)",

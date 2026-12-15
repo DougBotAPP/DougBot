@@ -22977,6 +22977,10 @@
     "viewerActions": "画像の操作",
     "viewerVary": "バリエーション",
     "viewerEdit": "編集",
+    "editRequest": "編集内容を入力…",
+    "cropDownload": "切り抜きをダウンロード",
+    "cropPosition": "切り抜き位置",
+    "cropFailed": "画像を切り抜けませんでした。もう一度お試しください。",
     "viewerToVideo": "動画にする",
     "viewerDetails": "詳細",
     "viewerHideDetails": "詳細を閉じる",
@@ -25202,7 +25206,8 @@
       "url": "会議のリンク(Google Meet または Microsoft Teams)",
       "name": "会議のタイトル(任意)",
       "namePlaceholder": "例: プロダクト定例",
-      "submit": "会議に参加する"
+      "submit": "会議に参加する",
+      "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。"
     },
     "capture": {
       "action": "会議を録音",
@@ -25229,6 +25234,7 @@
     },
     "card": {
       "leave": "会議から退出する",
+      "admitHint": "Meet ではボットに「拒否」だけが表示されることがあります。会議に参加中の人が横の ⋮ メニューを開き、参加を許可してください。",
       "noticeConfirmed": "チャットでの告知を確認しました",
       "noticeWaiting": "チャットの告知を待っています",
       "participants": "参加者: {{n}}",
@@ -25256,7 +25262,7 @@
     },
     "failure": {
       "captcha": "プラットフォームが CAPTCHA を表示しました。ボットがそれを回避することはありません。",
-      "bot_blocked": "会議の参加者がリクエストを見る前に、プラットフォームが自動的にボットを拒否しました。数分待ってからもう一度送ってください。",
+      "bot_blocked": "会議の参加者がリクエストを見る前に、プラットフォームが自動的にボットを拒否しました。今すぐ送り直すと逆効果です。ご自分のブラウザで会議を録音してください。",
       "signin_required": "会議に参加するにはサインインが必要です。",
       "lobby_timeout": "待機室での時間切れです(10 分)。",
       "denied": "主催者が入室を拒否しました。",
@@ -25280,6 +25286,8 @@
       "displayNameHint": "Teams で使えるように、かっこは入れません。",
       "logo": "カメラに DougBot の公式ロゴを表示(1 FPS)",
       "logoHint": "ゲストとして参加する場合も、通話のタイルに DougBot の公式アイコンを表示します。",
+      "relay": "Google Meet の DougBot のボット",
+      "relayHint": "自分のボットにアカウントがないとき、自身の Google アカウントで参加します。音声は dougbot.app を経由し、そこには保存されません。",
       "on": "オン",
       "off": "オフ",
       "speech": "文字起こし(STT)",

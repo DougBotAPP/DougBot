@@ -13,9 +13,10 @@ import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
-import { clearBarTop, glassHeaderOptions, needsHeaderBlur, pushOnce } from "@/lib/nav";
+import { clearBarTop, glassHeaderOptions, needsHeaderBlur, pushOnce, stackPushAnimation } from "@/lib/nav";
 import { BarLeft } from "./BarLeft";
 import { IconButton } from "./IconButton";
+import { useLightMotion } from "./motion/light";
 import { sheetColors } from "./palette";
 import { useTheme } from "./theme";
 
@@ -203,7 +204,10 @@ export function CoverTabStack({ title }: { title: string }) {
  * round plate floating like iOS 26's glass one (the toolbar's own arrow sat bare on the bar).
  */
 export function usePushedOptions(): NativeStackNavigationOptions {
-  const { colors, reducedMotion } = useTheme();
+  const { colors } = useTheme();
+  // The system's own Reduce Motion, never the theme's (always on while the app keeps still): the push stays the
+  // platform's native one (docs/adr/doug-0147-mobile-stability-first.md).
+  const lightMotion = useLightMotion();
   const { t } = useTranslation();
   const backTitle = t("mobile.common.back");
   return useMemo<NativeStackNavigationOptions>(
@@ -220,14 +224,15 @@ export function usePushedOptions(): NativeStackNavigationOptions {
       headerTitleStyle: { color: colors.ink, fontFamily: DB_FONTES.titulo700, fontWeight: "700" },
       headerTintColor: colors.ink,
       gestureEnabled: true,
-      // From the right on both platforms (Android's default rises from below); a cross-fade with less motion.
-      animation: reducedMotion ? "fade" : "slide_from_right",
-      // The cross-fade short (iOS keeps its own length for the push, the platform's).
-      ...(reducedMotion ? { animationDuration: 200 } : {}),
+      // From the right on every platform (Android's native iOS-style push, not its flat default); a cross-fade with
+      // less motion.
+      animation: stackPushAnimation(Platform.OS, lightMotion),
+      // The cross-fade short (the push keeps the platform's own length).
+      ...(!lightMotion ? { animationDuration: 200 } : {}),
       contentStyle: { backgroundColor: colors.bg },
       ...plateBack(backTitle),
     }),
-    [colors, backTitle, reducedMotion],
+    [colors, backTitle, lightMotion],
   );
 }
 

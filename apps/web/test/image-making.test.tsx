@@ -76,7 +76,7 @@ describe("a picture an agent makes", () => {
   test("a request for a picture shows its wait as the run starts, before any tool, until the agent writes back", async () => {
     const { ev } = await dmWithAda();
     const run = { threadId: null, runId: "r-ask", agentId: ADA_ID };
-    // The server read the message as a request for a picture (`asksForImage`): no tool call yet.
+    // The server read the message as a request for a picture (`generationHint`): no tool call yet.
     await ev({ type: "agent.thinking", ...run, image: true });
     await settle(3);
     expect(making()?.textContent).toBe("Gerando sua imagem");
@@ -88,6 +88,31 @@ describe("a picture an agent makes", () => {
     await ev({ type: "agent.draft", ...run, key: "k", at: 0, text: "Qual estilo você prefere?" });
     await settle(3);
     expect(making()).toBeNull();
+  });
+
+  test("a video request shows the video wait through a reference read and clears on failure", async () => {
+    const { ev } = await dmWithAda();
+    const run = { threadId: null, runId: "r-video", agentId: ADA_ID };
+    await ev({ type: "agent.thinking", ...run, video: true });
+    await settle(3);
+    expect(making()?.textContent).toBe("Gerando seu vídeo");
+    await ev({ type: "agent.tool", ...run, tool: "read_artifact", toolUseId: "t1" });
+    await settle(2);
+    expect(making()?.querySelector(".gen-card__eyes")).not.toBeNull();
+    await ev({ type: "agent.run", ...run, status: "failed" });
+    await settle(3);
+    expect(making()).toBeNull();
+  });
+
+  test("a video tool on its own shows one wait, even while the agent writes", async () => {
+    const { ev } = await dmWithAda();
+    const run = { threadId: null, runId: "r-video", agentId: ADA_ID };
+    await ev({ type: "agent.thinking", ...run });
+    await ev({ type: "agent.tool", ...run, tool: "generate_video", toolUseId: "t1" });
+    await ev({ type: "agent.draft", ...run, key: "k", at: 0, text: "Já vai." });
+    await settle(3);
+    expect(document.querySelectorAll(".gen-card__wait")).toHaveLength(1);
+    expect(making()?.textContent).toBe("Gerando seu vídeo");
   });
 
   test("a picture whose size the server didn't read keeps the box it had", async () => {

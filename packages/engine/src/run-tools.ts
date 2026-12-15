@@ -15,9 +15,11 @@ import {
   CATALOG_CALL,
   CATALOG_SEARCH,
   catalogList,
+  catalogNamesOf,
+  catalogQueriesOf,
   DISCOVERY_TOOLS,
   describeTools,
-  searchTools,
+  searchAnswer,
   unwrapToolCall,
   withToolGroup,
 } from "./cli-session/tool-catalog";
@@ -57,6 +59,7 @@ import {
   CORE_GROUPS,
   directoryRole,
   HARNESS_PREFIX,
+  ON_DEMAND_FIND,
   ON_DEMAND_USE,
   resolveDirectoryTool,
   toolGroupKey,
@@ -783,16 +786,29 @@ const loadedGroupsOf = (transcript: unknown): string[] | null => {
  * run may not use isn't listed, and every call is checked again.
  */
 export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
-  const all = await allBridgeTools(deps, id);
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
-  return !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId)) ? catalogList(all) : all;
+  if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
+    return catalogList((await allBridgeTools(deps, id, {})).tools);
+  }
+  return (await allBridgeTools(deps, id)).tools;
 }
 
-/** Every tool of a bridge identity, as `BrainTool[]` (`bridgeToolsFor` before a CLI session's catalog). */
-async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
-  if (!deps.tools) return [];
+/**
+ * Every tool of a bridge identity, as `BrainTool[]` (`bridgeToolsFor` before a CLI session's catalog). `catalog`: a CLI
+ * session's, each tool by its own name and never a connector's directory (its `tool_search` is the one search), with
+ * what the run lacks of what a search or a description `catalog` asks for (`ToolGateway.reach`).
+ */
+async function allBridgeTools(
+  deps: RunToolsDeps,
+  id: BridgeIdentity,
+  catalog?: { queries?: string[]; names?: string[]; limit?: number },
+): Promise<{ tools: BrainTool[]; notes: string[]; why: Map<string, string> }> {
+  const nothing = { notes: [], why: new Map<string, string>() };
+  if (!deps.tools) return { tools: [], ...nothing };
   const { ctx, run } = await locate(deps.db, id);
-  const tools = await deps.tools.list(ctx);
+  const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
+  const tools = asked?.tools ?? (await (catalog ? deps.tools.granted(ctx) : deps.tools.list(ctx)));
+  const lacks = asked ? { notes: asked.notes, why: asked.why } : nothing;
   // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
@@ -801,14 +817,20 @@ async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<B
   // Each with its group, for a CLI session's catalog (`withToolGroup`).
   const grouped = (t: ToolDefinition, tool: BrainTool) => withToolGroup(tool, toolGroupLabel(t));
   if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return ordered.map((t) =>
-      grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
-    );
+    return {
+      tools: ordered.map((t) =>
+        grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+      ),
+      ...lacks,
+    };
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
-  return ordered.map((t) =>
-    grouped(t, widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
-  );
+  return {
+    tools: ordered.map((t) =>
+      grouped(t, widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+    ),
+    ...lacks,
+  };
 }
 
 /** The gateway's own refusals, as codes (the gateway returns them as plain error text). */
@@ -865,11 +887,18 @@ export async function invokeToolForRun(
     if (call.name === CATALOG_CALL) {
       const inner = unwrapToolCall(input);
       if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
-      return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
+      // Other runs' search and way in, which nudges and older turns of the conversation name: here they are these two.
+      const name =
+        inner.name === ON_DEMAND_FIND ? CATALOG_SEARCH : inner.name === ON_DEMAND_USE ? CATALOG_CALL : inner.name;
+      return invokeToolForRun(deps, id, { id: call.id, name, input: inner.input });
     }
-    const all = await allBridgeTools(deps, id);
-    const found = call.name === CATALOG_SEARCH ? searchTools(all, input) : describeTools(all, input);
-    return { result: { content: JSON.stringify(found.length > 0 ? found : { found: [] }) } };
+    if (call.name === CATALOG_SEARCH) {
+      const { tools: all, notes } = await allBridgeTools(deps, id, { queries: catalogQueriesOf(input) });
+      return { result: { content: JSON.stringify(searchAnswer(all, input, notes)) } };
+    }
+    const { tools: all, why } = await allBridgeTools(deps, id, { names: catalogNamesOf(input) });
+    const read = describeTools(all, input, why);
+    return { result: { content: JSON.stringify(read.length > 0 ? read : { found: [] }) } };
   }
   const { ctx, run } = await locate(deps.db, id);
   const input = (

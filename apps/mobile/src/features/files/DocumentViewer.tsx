@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { openLink } from "@/lib/open-link";
 import { Button, CARD_PAD, IconButton, SCREEN_X, Text, ToastHost, useToast } from "@/ui";
+import { useAndroidBackDismiss } from "@/ui/android/useAndroidBackDismiss";
 import { router } from "@/ui/navigation";
 import { pdfMayLoad } from "../blocks/logic";
 import { CodeText, RawToggle } from "../chat/CodeCard";
@@ -68,6 +69,7 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
   // The page's own text, read once for the page and for Copiar texto.
   const text = useFileText(detail, textual);
   const close = () => goBack();
+  useAndroidBackDismiss(close);
   // A live file has its own screen, always as it is now: this one gives way to it.
   const live = detail && isLiveFileKind(detail.kind) ? detail.kind : null;
   useEffect(() => {

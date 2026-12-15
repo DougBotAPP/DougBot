@@ -23146,6 +23146,10 @@
     "viewerActions": "图片操作",
     "viewerVary": "变体",
     "viewerEdit": "编辑",
+    "editRequest": "描述你想要的修改…",
+    "cropDownload": "下载裁剪后的图片",
+    "cropPosition": "裁剪位置",
+    "cropFailed": "无法裁剪这张图片。请重试。",
     "viewerToVideo": "做成视频",
     "viewerDetails": "详情",
     "viewerHideDetails": "关闭详情",
@@ -25372,7 +25376,8 @@
       "url": "会议链接（Google Meet 或 Microsoft Teams）",
       "name": "会议标题（可选）",
       "namePlaceholder": "例如：产品同步会",
-      "submit": "加入会议"
+      "submit": "加入会议",
+      "viaDougBot": "加入这场通话的是 DougBot 自己的机器人。音频会经过 dougbot.app 传到这里，不会在那里保存。"
     },
     "capture": {
       "action": "录制会议",
@@ -25399,6 +25404,7 @@
     },
     "card": {
       "leave": "离开会议",
+      "admitHint": "Meet 可能只对机器人显示“拒绝”。会议中的人打开旁边的 ⋮ 菜单，允许它加入。",
       "noticeConfirmed": "聊天中的告知已确认",
       "noticeWaiting": "正在等待聊天中的告知",
       "participants": "参与者：{{n}}",
@@ -25426,7 +25432,7 @@
     },
     "failure": {
       "captcha": "平台显示了 CAPTCHA，机器人绝不会绕过它。",
-      "bot_blocked": "会议中的人还没看到请求，平台就自动拒绝了机器人。请等几分钟后再发送一次。",
+      "bot_blocked": "会议中的人还没看到请求，平台就自动拒绝了机器人。现在再次发送只会更糟：请用你自己的浏览器录制会议。",
       "signin_required": "加入这场会议需要登录。",
       "lobby_timeout": "等候室超时（10 分钟）。",
       "denied": "主持人拒绝了入会。",
@@ -25450,6 +25456,8 @@
       "displayNameHint": "不带括号，以便在 Teams 中使用。",
       "logo": "摄像头中的 DougBot 官方标志（1 FPS）",
       "logoHint": "即使以访客身份加入，也会在通话画面上显示 DougBot 官方图标。",
+      "relay": "Google Meet 中的 DougBot 机器人",
+      "relayHint": "当你自己的机器人没有账号时，它会用自己的 Google 账号加入。音频会经过 dougbot.app，不会在那里保存。",
       "on": "开",
       "off": "关",
       "speech": "转写（STT）",

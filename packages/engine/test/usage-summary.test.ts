@@ -262,3 +262,28 @@ test("sectionsUsage and sidebarUsage merge identical models used across multiple
   expect(side.sections[0]?.usage.tokens).toBe(500);
   expect(side.sections[0]?.usage.costUsd).toBeCloseTo(1, 9);
 });
+
+test("a Gemini plan's model with its level in the name has a price, so the session keeps its amount", async () => {
+  f = await setup();
+  const top = await run({ agentId: f.agent.id, channelId: f.general.id });
+  const plan = (provider: string, model: string) => ({
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    kind: "agent" as const,
+    runId: top.id,
+    provider,
+    model,
+    requestedModel: model,
+    inputTokens: 1000,
+    outputTokens: 100,
+    costNanoUsd: 0,
+    billedTo: "plan" as const,
+  });
+  await f.db
+    .insert(schema.usageRecords)
+    .values([plan("antigravity", "gemini-4-neon-high"), plan("claude_code", "claude-sonnet-5-5")]);
+  const usage = await conversationUsage(f.db, f.owner.id, f.org.id, { channelId: f.general.id });
+  expect(usage.estimated).toBe(true);
+  expect(usage.costUsd).toBeGreaterThan(0);
+  expect(usage.models.every((m) => m.costUsd !== null && m.price !== null)).toBe(true);
+});

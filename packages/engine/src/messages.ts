@@ -67,7 +67,7 @@ import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
 import { takeOpenedSession } from "./person-browser/sessions";
 import { afterReplyAnswered } from "./questions";
-import { asksForImage, isQuickAck } from "./quick-ack";
+import { generationHint, isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
 import {
   type Arrival,
@@ -1845,8 +1845,8 @@ export async function postPersonMessage(
     });
   }
   // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214). A message that
-  // asks for a picture says so now: its wait shows as the run starts (`asksForImage`).
-  const image = runs.length > 0 && asksForImage(message.body);
+  // asks for an image or video says so now: its wait shows as the run starts (`generationHint`).
+  const hint = runs.length ? generationHint(message.body) : undefined;
   for (const run of runs) {
     await publishChannelEvent(deps.pubsub, {
       type: "agent.thinking",
@@ -1854,7 +1854,7 @@ export async function postPersonMessage(
       threadId: run.replyInThread ? message.id : message.threadId,
       agentId: run.agentId,
       runId: run.id,
-      ...(image ? { image: true as const } : {}),
+      ...hint,
     });
   }
   return view;

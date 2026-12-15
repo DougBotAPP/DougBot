@@ -22333,6 +22333,10 @@ export const enRest = {
     viewerActions: "Picture actions",
     viewerVary: "Vary",
     viewerEdit: "Edit",
+    editRequest: "Describe your edit…",
+    cropDownload: "Download crop",
+    cropPosition: "Crop position",
+    cropFailed: "Couldn’t crop this image. Try again.",
     viewerToVideo: "Make a video",
     viewerDetails: "Details",
     viewerHideDetails: "Close details",
@@ -25196,6 +25200,9 @@ export const enRest = {
       name: "Meeting title (optional)",
       namePlaceholder: "E.g. Product sync",
       submit: "Join meeting",
+      /** Under the link, where DougBot's own bot answers for this server's. */
+      viaDougBot:
+        "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there.",
     },
     /** A meeting recorded by the person's browser, with no bot in the room. */
     capture: {
@@ -25224,6 +25231,7 @@ export const enRest = {
     } as unknown as LooseWords,
     card: {
       leave: "Leave meeting",
+      admitHint: "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in.",
       noticeConfirmed: "Notice confirmed in the chat",
       noticeWaiting: "Waiting for the notice in the chat",
       participants: "Participants: {{n}}",
@@ -25253,7 +25261,7 @@ export const enRest = {
     failure: {
       captcha: "The platform showed a CAPTCHA, and the bot never gets around one.",
       bot_blocked:
-        "The platform refused the bot by itself, before anyone in the meeting saw the request. Wait a few minutes and send it again.",
+        "The platform refused the bot by itself, before anyone in the meeting saw the request. Sending it again now makes it worse: record the meeting from your own browser.",
       signin_required: "The meeting asks for a sign-in to join.",
       lobby_timeout: "Time ran out in the waiting room (10 min).",
       denied: "The host turned the entry down.",
@@ -25277,6 +25285,9 @@ export const enRest = {
       displayNameHint: "No parentheses, so it works with Teams.",
       logo: "DougBot's official logo on camera (1 FPS)",
       logoHint: "Shows DougBot's official icon on the call's tile, even when it joins as a guest.",
+      relay: "DougBot's bot on Google Meet",
+      relayHint:
+        "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there.",
       on: "On",
       off: "Off",
       speech: "Transcription (STT)",

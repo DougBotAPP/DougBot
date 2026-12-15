@@ -87,6 +87,7 @@ import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
 import { caches } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { forgetFreeLimits } from "./free-model-rotation";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import {
   getMachine,
@@ -1912,6 +1913,7 @@ async function signedInAgain(
 ): Promise<boolean> {
   const kind = kindOf(row);
   forgetPlanLimit(row.machineId, kind, row.id);
+  forgetFreeLimits(row.machineId, row.id);
   // Gemini's other model groups have a cache entry of their own (`ownPoolModel`): a Claude model stands for them.
   if (kind === "antigravity") forgetPlanLimit(row.machineId, kind, row.id, "claude");
   clearProviderFailure(accountFailureKey(row.machineId, kind, row.id));

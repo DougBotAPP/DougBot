@@ -15,7 +15,7 @@ test("two agents' conversation opens on its screen, with the conversation that a
   expect(consultationHref("q1", "c1", ["q1"])).toBe("/consultation/q1?channel=c1");
   expect(consultationHref("q2", "c1", ["q1", "q2"])).toBe("/consultation/q2?channel=c1&group=q1,q2");
   const group = readFileSync(join(import.meta.dir, "../../src/features/chat/ConsultGroup.tsx"), "utf8");
-  expect(group).toContain("const ids = items.map((x) => x.id);");
+  expect(group).toContain("const ids = (subtree.length > 0 ? subtree : items).map((x) => x.id);");
   expect(group).toContain("consultationHref(opens, channelId, ids)");
   const route = readFileSync(join(import.meta.dir, "../../app/(app)/consultation/[id].tsx"), "utf8");
   expect(route).toContain('group.split(",").filter(isSafeId)');
@@ -35,35 +35,31 @@ test("'Falar com o Theo' hands '@theo ' to that conversation's composer, once", 
   expect(currentComposerRequest()).toBeNull();
 });
 
-test("the two agents' line is always one line: the subject gives way first, the time never, nothing past the rim", () => {
+test("the pair's first line is always one line: the names give way, the time never, nothing past the rim", () => {
   const group = readFileSync(join(import.meta.dir, "../../src/features/chat/ConsultGroup.tsx"), "utf8");
   const pair = group.slice(group.indexOf("<AgentFace agentId={askerId}"), group.indexOf("</Pressable>"));
   expect(pair).not.toContain('ellipsizeMode="clip"');
-  expect(pair).toContain("numberOfLines={1} style={styles.subject}");
-  // Its · goes with it: a subject with no room left leaves no lone dot.
-  expect(pair).toContain("· $" + "{subject}");
-  const row = group.slice(group.indexOf("  pill: {"), group.indexOf("},", group.indexOf("  pill: {")));
-  expect(row).toContain("borderRadius: 999,");
-  expect(row).not.toContain("flexWrap");
+  const styleOf = (name: string) =>
+    group.slice(group.indexOf(`  ${name}: {`), group.indexOf("},", group.indexOf(`  ${name}: {`)));
   // A narrow phone once drew "4 s" past the pill's rim: what gives way is cut inside it.
-  expect(row).toContain('overflow: "hidden",');
-  expect(row).toContain("minWidth: 0,");
-  // The names shrink only once the subject has none left: its share of any shrink dwarfs theirs. How it went gives way
-  // with them ("esperando uma resp…"), its time never.
-  expect(group).toContain("subject: { flexShrink: 100000 },");
+  expect(styleOf("pill")).toContain('overflow: "hidden",');
+  expect(styleOf("pill")).toContain("minWidth: 0,");
+  expect(styleOf("pillTop")).toContain("minWidth: 0,");
+  expect(styleOf("pillTop")).not.toContain("flexWrap");
+  // How it went gives way with the names ("esperando uma resp…"), its time never.
   expect(group).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },');
   expect(group).toContain('name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },');
   expect(group).toContain('word: { fontWeight: "600", flexShrink: 0.5, minWidth: 0 },');
   expect(group).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 },');
 });
 
-test("on a phone's width the line leaves the subject out, as the web's under 420 (no '· …' between two dots)", () => {
+test("what was asked has a line of its own under the pair, on every width, two lines at most", () => {
   const group = readFileSync(join(import.meta.dir, "../../src/features/chat/ConsultGroup.tsx"), "utf8");
-  expect(group).toContain("const SUBJECT_ROOM = 420;");
-  expect(group).toContain("const roomy = useWindowDimensions().width >= SUBJECT_ROOM;");
-  expect(group).toContain("const subject = roomy ? consultSubject(opened?.question) : null;");
-  const css = readFileSync(join(import.meta.dir, "../../../web/src/layout.css"), "utf8");
-  expect(css).toContain("@container (max-width: 420px) {\n  .consult-pair__subject {\n    display: none;");
+  expect(group).toContain("const subject = consultSubject(opened?.question);");
+  expect(group).not.toContain("useWindowDimensions");
+  const meta = group.slice(group.indexOf("<View style={styles.pillMeta}>"), group.indexOf("</Pressable>"));
+  expect(meta).toContain("numberOfLines={2} style={styles.subjectLine}");
+  expect(group).toContain("subjectLine: { flexShrink: 1 },");
 });
 
 test("a reach line offers Adicionar ao grupo where the web's does, for who manages channels", () => {

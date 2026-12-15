@@ -35,3 +35,9 @@ export const addsCredits = (os: string) => !inStore(os);
 
 /** The plan's page on the website (`/org/<id>/settings/billing`), the one page a tap never opens in a store build. */
 export const webPathOpens = (path: string, os: string) => !(inStore(os) && /\/settings\/billing(?:[/?#]|$)/.test(path));
+
+/**
+ * Whether this build may check for and install a standalone Android APK update outside Google Play
+ * (docs/adr/doug-0170-android-apk-in-app-update.md): strictly off in Google Play and iOS store builds.
+ */
+export const canSelfUpdateApk = (os: string) => os === "android";

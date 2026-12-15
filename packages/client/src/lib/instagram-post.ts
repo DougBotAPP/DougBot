@@ -24,9 +24,16 @@ export const igInitials = (name: string) =>
     .join("")
     .toUpperCase();
 
-/** Instagram's feed shows a picture between 4:5 and 1.91:1: the post takes its first slide's shape inside that. */
-export const feedAspect = (width: number, height: number) =>
-  width > 0 && height > 0 ? Math.min(1.91, Math.max(0.8, width / height)) : 0.8;
+/**
+ * The post takes its first slide's own shape, from a story's 9:16 to 1.91:1, so the piece is always seen whole: the
+ * feed's 4:5 cut the words off a 9:16 the team was asked to approve. Past those ends, and for a slide of another shape,
+ * the picture is fitted inside, never cut.
+ */
+export const postAspect = (width: number, height: number) =>
+  width > 0 && height > 0 ? Math.min(1.91, Math.max(9 / 16, width / height)) : 0.8;
+
+/** A story's or a reel's shape: drawn narrower, so the whole piece fits a screen. The feed's 4:5 and 3:4 are not. */
+export const tallPost = (aspect: number) => aspect < 0.7;
 
 /** The caption folds after two lines, about this many characters: "mais" past it. */
 export const CAPTION_FOLD = 90;

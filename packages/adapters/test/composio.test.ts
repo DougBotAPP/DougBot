@@ -172,6 +172,24 @@ describe("gmail queries", () => {
 });
 
 describe("Composio client", () => {
+  test("a read that hangs ends on its own; an action, which may have run, is never cut", async () => {
+    const signals: Record<string, boolean> = {};
+    const client = createComposioClient({
+      apiKey: "k",
+      readTimeoutMs: 20,
+      fetch: (async (_url: string, init?: RequestInit) => {
+        signals[init?.method ?? ""] = init?.signal instanceof AbortSignal;
+        if (init?.method !== "GET") return Response.json({ successful: true, data: {} });
+        return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+      }) as typeof fetch,
+    });
+    await expect(client.listTools("slack", "20260101")).rejects.toBeInstanceOf(MailError);
+    await client
+      .executeTool("SLACK_SEND_MESSAGE", { connectedAccountId: "ca_1", userId: "org_1", toolkit: "slack" }, {})
+      .catch(() => {});
+    expect(signals).toEqual({ GET: true, POST: false });
+  });
+
   test("connect link: finds the managed auth config once (cached) and asks for a link with the callback", async () => {
     const { fetch, calls } = fakeFetch(
       (c) =>

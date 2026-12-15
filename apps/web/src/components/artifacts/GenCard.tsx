@@ -9,7 +9,6 @@ import {
   GEN_SWEEP_LINE,
   GEN_TONES,
   genSceneScale,
-  type PixelChar,
   paintWaiting,
   passRows,
   pixelWords,
@@ -17,13 +16,23 @@ import {
   REVEAL_PASSES,
   REVEAL_TOTAL_MS,
   revealAt,
+  WAVE_HEIGHT,
+  WAVE_MS,
+  WAVE_WIDTH,
   waitProgress,
+  waveEyes,
+  wavePixels,
+  wavePose,
+  waveSize,
 } from "@dougbot/ui/gen-reveal";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useNearScreen } from "@/components/blocks/near-screen";
 import { useOrg } from "@/components/org-context";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { usePageVisible } from "@/hooks/useWindowActive";
 import { ModelMark } from "@/pages/media/ModelMark";
 import { useMaybeArtifactViewer } from "./ArtifactViewer";
 import "./gen-card.css";
@@ -68,7 +77,7 @@ const NARROW_PX = 340;
 /**
  * A generated picture or video in its frame (docs/adr/doug-0011-media-generation.md, addendum 2026-12-08): the picture
  * on the card's dark ground and, under it, the model's mark and name, how it was made, what it cost and "Usar na
- * Mídia". While it is made, the Doug in pixels fills with lime over "GERANDO SUA IMAGEM…" and a thin bar runs on the
+ * Mídia". While it is made, waves of light pass behind the pixel Doug over "GERANDO SUA IMAGEM…" and a thin bar runs on the
  * foot's top edge; when it arrives it comes in four dither passes. Several of one reply are one card with a gallery:
  * arrows on its sides, "1 / 4" and dots, the credits summed. Without facts (an agent's own image tool) it is the frame
  * alone.
@@ -281,8 +290,7 @@ function SlideView({
       </p>
     );
   if (slide.state === "loading") return null;
-  if (slide.state === "waiting" || !slide.artifactId)
-    return <Waiting kind={slide.kind} since={slide.since} active={active} />;
+  if (slide.state === "waiting" || !slide.artifactId) return <Waiting kind={slide.kind} active={active} />;
   if (slide.kind === "video")
     return (
       <Suspense fallback={null}>
@@ -356,56 +364,92 @@ function painter(ctx: CanvasRenderingContext2D) {
   };
 }
 
-/**
- * The wait, drawn at 30 frames a second while the slide is the one shown, still otherwise and with reduced motion.
- * Words the pixel font can't write (another script) are the kit's own type under the Doug instead.
- */
-function Waiting({ kind, since, active }: { kind: "image" | "video"; since: number; active: boolean }) {
+/** Two copies of one bitmap. Only transform and opacity change while the file is being made. */
+function waveFrame(phase: number, second: boolean) {
+  const { angle, offset, stretch, opacity } = wavePose(phase, second);
+  return { opacity, transform: `rotate(${angle}deg) translateY(${offset * 100}%) scaleY(${stretch})` };
+}
+
+// Keep one texture for the chat, including a handoff from the live run to its saved reply.
+let waveImage: ImageData | undefined;
+
+function Waiting({ kind, active }: { kind: "image" | "video"; active: boolean }) {
   const { t } = useTranslation();
-  const ref = useRef<HTMLCanvasElement>(null);
+  const { ref, near } = useNearScreen<HTMLDivElement>(0);
+  const visible = usePageVisible();
+  const reduced = usePrefersReducedMotion();
+  const shown = active && visible && near;
+  const face = useRef<HTMLCanvasElement>(null);
+  const eyes = useRef<HTMLSpanElement>(null);
   const label = t(kind === "video" ? "mediaGen.makingVideo" : "mediaGen.makingImage");
-  const words = useRef<PixelChar[] | null>(null);
-  words.current = pixelWords(label);
-  useEffect(() => {
-    const canvas = ref.current;
+  const words = useMemo(() => pixelWords(label), [label]);
+  useLayoutEffect(() => {
+    const canvas = face.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    const still = reducedMotion() || !active;
-    let frame = 0;
-    let last = Number.NEGATIVE_INFINITY;
-    const draw = (now: number) => {
+    const box = ref.current;
+    const gaze = eyes.current;
+    if (!canvas || !ctx || !box || !gaze) return;
+    const draw = () => {
       const { w, h, k } = fit(canvas);
-      ctx.fillStyle = GEN_GROUND;
-      ctx.fillRect(0, 0, w, h);
-      // The scene shrinks with a small card; the plain-type words under it follow (`--gen-scene`).
+      ctx.clearRect(0, 0, w, h);
       const scene = genSceneScale(canvas.clientWidth, canvas.clientHeight);
-      canvas.parentElement?.style.setProperty("--gen-scene", String(scene));
-      // Still: the words in place, the lime halfway.
-      const tt = still ? 2 : Math.max(0, (Date.now() - since) / 1000);
-      paintWaiting(painter(ctx), { t: tt, width: w, height: h, unit: k * scene, words: words.current });
-      last = now;
+      const size = waveSize(canvas.clientWidth, canvas.clientHeight);
+      box.style.setProperty("--gen-scene", String(scene));
+      box.style.setProperty("--wave-width", `${size.width}px`);
+      const eye = paintWaiting(painter(ctx), { width: w, height: h, unit: k * scene, words });
+      gaze.style.left = `${eye.left / k}px`;
+      gaze.style.top = `${eye.top / k}px`;
+      gaze.style.setProperty("--cell", `${eye.cell / k}px`);
     };
-    const loop = (now: number) => {
-      if (now - last >= 1000 / 30) draw(now);
-      frame = requestAnimationFrame(loop);
-    };
-    draw(performance.now());
-    if (!still) frame = requestAnimationFrame(loop);
-    const resize = new ResizeObserver(() => draw(performance.now()));
+    draw();
+    const resize = new ResizeObserver(draw);
     resize.observe(canvas);
+    return () => resize.disconnect();
+  }, [ref, words]);
+  useLayoutEffect(() => {
+    if (!shown || !ref.current || typeof ImageData === "undefined") return;
+    waveImage ??= new ImageData(wavePixels(), WAVE_WIDTH, WAVE_HEIGHT);
+    for (const canvas of ref.current.querySelectorAll<HTMLCanvasElement>(".gen-card__wave"))
+      canvas.getContext("2d")?.putImageData(waveImage, 0, 0);
+  }, [ref, shown]);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const gaze = eyes.current;
+    if (!shown || reduced || !box?.animate || !gaze) return;
+    const timing = { duration: WAVE_MS, iterations: Infinity };
+    const frames = Array.from({ length: 61 }, (_, i) => i / 60);
+    const passes = Array.from(box.querySelectorAll(".gen-card__wave"), (canvas, i) =>
+      canvas.animate(
+        frames.map((phase) => waveFrame(phase, i === 1)),
+        timing,
+      ),
+    );
+    passes.push(
+      gaze.animate(
+        frames.map((phase) => {
+          const { x, open } = waveEyes(phase);
+          return { transform: `translateX(${12.5 * x}%) scaleY(${open})` };
+        }),
+        timing,
+      ),
+    );
     return () => {
-      cancelAnimationFrame(frame);
-      resize.disconnect();
+      for (const animation of passes) animation.cancel();
     };
-  }, [since, active]);
+  }, [ref, shown, reduced]);
   return (
-    <div className="gen-card__wait" role="status">
-      <canvas ref={ref} />
-      {words.current ? (
-        <span className="ac-visually-hidden">{label}</span>
-      ) : (
-        <span className="gen-card__words">{label}</span>
-      )}
+    <div className="gen-card__wait" ref={ref} role="status">
+      <div aria-hidden="true">
+        {shown && (
+          <>
+            <canvas className="gen-card__wave" width={WAVE_WIDTH} height={WAVE_HEIGHT} style={waveFrame(0, false)} />
+            <canvas className="gen-card__wave" width={WAVE_WIDTH} height={WAVE_HEIGHT} style={waveFrame(0, true)} />
+          </>
+        )}
+        <canvas ref={face} className="gen-card__doug" />
+        <span ref={eyes} className="gen-card__eyes" />
+      </div>
+      <span className={words ? "ac-visually-hidden" : "gen-card__words"}>{label}</span>
     </div>
   );
 }
@@ -534,12 +578,13 @@ function passCanvas(
 
 /** The thin bar on the foot's top edge: its filled part, then a dithered head. */
 function Bar({ since, expectedMs }: { since: number; expectedMs: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const { ref, near } = useNearScreen<HTMLCanvasElement>(0);
+  const visible = usePageVisible();
   useLayoutEffect(() => {
+    if (!near || !visible) return;
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    let timer = 0;
     const draw = () => {
       const k = scale();
       const w = Math.max(1, Math.round(canvas.clientWidth * k));
@@ -560,9 +605,9 @@ function Bar({ since, expectedMs }: { since: number; expectedMs: number }) {
     };
     draw();
     // Its progress is minutes long: twice a second is smooth enough, and still with reduced motion it only steps.
-    timer = window.setInterval(draw, 500);
+    const timer = window.setInterval(draw, 500);
     return () => window.clearInterval(timer);
-  }, [since, expectedMs]);
+  }, [ref, near, visible, since, expectedMs]);
   return <canvas ref={ref} className="gen-card__bar" />;
 }
 

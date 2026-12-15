@@ -23,6 +23,7 @@ import type {
   AgentStyle,
   AgentUsage,
   AiStatus,
+  AndroidLatest,
   AppNotification,
   AuthConfig,
   Channel,
@@ -152,6 +153,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }
       },
       instance: () => request<Instance>("/api/instance"),
+      androidLatest: () => nullOn(404, () => request<AndroidLatest>("/api/android/latest")),
       legal: () => request<LegalFacts>("/api/app/legal"),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       reportVitals: (report) => request<void>("/api/app/client-vitals", { method: "POST", json: report }),
@@ -317,6 +319,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     }),
     dms: {
       list: async (orgId) => (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`)).dms,
+      mostTalked: (orgId) => request<{ talked: string[]; recent: string[] }>(`${org(orgId)}/me/most-talked-agents`),
       open: (orgId, target) =>
         request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, { json: target }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),

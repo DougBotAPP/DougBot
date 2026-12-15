@@ -100,6 +100,8 @@ export interface MeetingWorkerHealth {
   busy: boolean;
   activeSessionId: string | null;
   platforms: MeetingPlatform[];
+  /** Whether its bot enters Google Meet with an account of its own; false: as a guest, which Meet often turns down. */
+  account?: boolean;
 }
 
 export interface MeetingTunnelRequest {
@@ -124,6 +126,15 @@ export interface MeetingStartRequest {
   proxyUser: string;
   proxyPass: string;
   useLogoCamera?: boolean;
+}
+
+/** Who asks for a call, for a bridge that may hand it to DougBot's own bot (addendum 2026-12-15, "DougBot's bot"). */
+export interface MeetingRoute {
+  orgId: string;
+  /** Whether this workspace lets a Google Meet call go through DougBot's site. */
+  relay: boolean;
+  /** Only a worker that holds a Google sign-in will do: a guest is what the caller already has. */
+  signedIn?: boolean;
 }
 
 export interface MeetingStartResult {
@@ -156,13 +167,23 @@ export class MeetingBridgeError extends Error {
 
 export interface MeetingBridge {
   readonly name: string;
+  /**
+   * DougBot's bot for the Google Meet calls of a server whose own has no account (docs/adr/doug-0126-meeting-bot.md):
+   * present on an installation that reaches DougBot's relay. `offered` reads from memory, never waiting on a relay
+   * that is away. `alone`: this server runs no bot of its own.
+   */
+  readonly relay?: { readonly alone: boolean; offered(): Promise<boolean> };
   /** Lists configured worker endpoints' health. Unreachable workers are omitted rather than throwing. */
   health(): Promise<MeetingWorkerHealth[]>;
   /**
    * Provisions the per-session egress tunnel and creates the session atomically on the first free worker
    * (`PUT /v1/sessions/:id`; a 409 busy worker advances to the next configured worker).
    */
-  startSession(tunnel: MeetingTunnelRequest, session: MeetingStartRequest): Promise<MeetingStartResult>;
+  startSession(
+    tunnel: MeetingTunnelRequest,
+    session: MeetingStartRequest,
+    route?: MeetingRoute,
+  ): Promise<MeetingStartResult>;
   /** Long-polls events after `afterSeq` on the worker bound to `workerUrl`. */
   pullFeed(workerUrl: string, sessionId: string, afterSeq: number, waitSec?: number): Promise<MeetingFeedResponse>;
   /** Downloads one WebM/Opus audio chunk referenced by an `audio_ready` event. */
@@ -205,6 +226,7 @@ export function createHttpMeetingBridge(options: {
         busy?: boolean;
         activeSessionId?: string | null;
         platforms?: string[];
+        account?: boolean;
       };
       if (typeof body.protocolVersion !== "number" || typeof body.bootId !== "string") return null;
       return {
@@ -217,6 +239,7 @@ export function createHttpMeetingBridge(options: {
         platforms: (Array.isArray(body.platforms) ? body.platforms : []).filter((p): p is MeetingPlatform =>
           (MEETING_PLATFORMS as readonly string[]).includes(p),
         ),
+        account: body.account === true,
       };
     } catch {
       return null;
@@ -230,21 +253,28 @@ export function createHttpMeetingBridge(options: {
       return results.filter((r): r is MeetingWorkerHealth => r !== null);
     },
 
-    async startSession(tunnel, session) {
+    async startSession(tunnel, session, route) {
       if (urls.length === 0) {
         throw new MeetingBridgeError("unavailable", "No meeting worker configured.");
       }
       const probed = await Promise.all(urls.map(async (u) => ({ url: u, health: await probeWorker(u) })));
       // Prefer healthy non-busy workers matching protocolVersion first; try remaining reachable workers if needed.
+      // For Google Meet, one with an account before a guest.
+      const guest = (h: MeetingWorkerHealth) => Number(session.platform === "google_meet" && !h.account);
       const candidates = probed
         .filter((p) => p.health !== null)
-        .sort((a, b) => Number(a.health!.busy) - Number(b.health!.busy));
+        .sort((a, b) => Number(a.health!.busy) - Number(b.health!.busy) || guest(a.health!) - guest(b.health!));
 
       if (candidates.length === 0) {
         throw new MeetingBridgeError("unavailable", "No meeting worker answered /health.");
       }
 
       let sawBusy = false;
+      if (route?.signedIn) {
+        const signedIn = candidates.filter((p) => p.health!.account);
+        if (signedIn.length < candidates.length) sawBusy = true;
+        candidates.splice(0, candidates.length, ...signedIn);
+      }
       let sawProtocolMismatch = false;
       for (const candidate of candidates) {
         const h = candidate.health!;
@@ -403,6 +433,8 @@ export interface FakeMeetingBridge extends MeetingBridge {
   pushEvent(sessionId: string, event: FakeMeetingEventInput): number;
   setBootId(bootId: string): void;
   setBusy(busy: boolean): void;
+  /** Whether its bot has an account (`MeetingWorkerHealth.account`). */
+  setAccount(account: boolean): void;
 }
 
 export function createFakeMeetingBridge(
@@ -413,6 +445,7 @@ export function createFakeMeetingBridge(
   const platforms = options.platforms ?? ["google_meet", "microsoft_teams"];
   let bootId = options.bootId ?? "boot-1";
   let forcedBusy = false;
+  let account = false;
 
   const tunnels = new Map<string, MeetingTunnelRequest>();
   const started = new Map<string, MeetingStartRequest>();
@@ -436,6 +469,9 @@ export function createFakeMeetingBridge(
     },
     setBusy(next) {
       forcedBusy = next;
+    },
+    setAccount(next) {
+      account = next;
     },
     pushEvent(sessionId, raw) {
       const list = eventsBySession.get(sessionId) ?? [];
@@ -468,6 +504,7 @@ export function createFakeMeetingBridge(
           busy: forcedBusy || activeSessionId !== null,
           activeSessionId,
           platforms,
+          account,
         },
       ];
     },

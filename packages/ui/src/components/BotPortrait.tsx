@@ -259,18 +259,21 @@ export function BotPortrait({
   const key = portraitKey(bot, { estado, px, fundo, material, dpr });
   const have = portraits.get(key);
   const ready = have && have !== "failed" ? have : null;
-  // Measure before queueing an uncached draw so resized boxes (44px/52px sidebar faces) never double-bake at `guess`.
+  // Measured first, also when a picture at `guess` is ready: another face may have left one of 36 in the cache, and a
+  // box of 24 showed it at 36, over the gap beside it. Nor is one ever drawn at `guess` for a box of another size.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useLayoutEffect(() => {
-    if (portraits.has(key)) return;
     const w = Math.round(box.current?.clientWidth ?? 0);
     if (w > 0 && w !== px) {
       setPx(w);
       return;
     }
+    if (portraits.has(key)) return;
     const asked = portraitFor(key, bot, { estado, px, fundo, material }, () => redraw((n) => n + 1));
     return asked.stop;
   }, [key]);
+  // In shares of the box it was drawn for: a box that changes size later scales its picture, never spills it.
+  const share = (n: number) => `${(n / px) * 100}%`;
   return (
     <span ref={box} className={cx("ac-bot", "ac-bot--retrato", className)} data-estado={svgEstado(estado)}>
       {ready ? (
@@ -280,7 +283,12 @@ export function BotPortrait({
             alt=""
             draggable={false}
             decoding="async"
-            style={{ left: ready.left, top: ready.top, width: ready.width, height: ready.height }}
+            style={{
+              left: share(ready.left),
+              top: share(ready.top),
+              width: share(ready.width),
+              height: share(ready.height),
+            }}
           />
         </span>
       ) : (

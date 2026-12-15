@@ -23077,6 +23077,10 @@
     "viewerActions": "Tindakan gambar",
     "viewerVary": "Variasikan",
     "viewerEdit": "Edit",
+    "editRequest": "Jelaskan perubahan…",
+    "cropDownload": "Unduh hasil potongan",
+    "cropPosition": "Posisi potongan",
+    "cropFailed": "Gambar tidak dapat dipotong. Coba lagi.",
     "viewerToVideo": "Jadikan video",
     "viewerDetails": "Detail",
     "viewerHideDetails": "Tutup detail",
@@ -25303,7 +25307,8 @@
       "url": "Tautan rapat (Google Meet atau Microsoft Teams)",
       "name": "Judul rapat (opsional)",
       "namePlaceholder": "Mis. sinkronisasi produk",
-      "submit": "Gabung rapat"
+      "submit": "Gabung rapat",
+      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana."
     },
     "capture": {
       "action": "Rekam rapat",
@@ -25330,6 +25335,7 @@
     },
     "card": {
       "leave": "Keluar dari rapat",
+      "admitHint": "Meet mungkin hanya menampilkan Tolak untuk bot. Orang di dalam rapat membuka menu ⋮ di sampingnya dan mengizinkannya masuk.",
       "noticeConfirmed": "Pemberitahuan terkonfirmasi di chat",
       "noticeWaiting": "Menunggu pemberitahuan di chat",
       "participants": "Peserta: {{n}}",
@@ -25357,7 +25363,7 @@
     },
     "failure": {
       "captcha": "Platform menampilkan CAPTCHA, dan bot tidak pernah mengakalinya.",
-      "bot_blocked": "Platform menolak bot dengan sendirinya sebelum ada orang di rapat yang melihat permintaannya. Tunggu beberapa menit lalu kirim lagi.",
+      "bot_blocked": "Platform menolak bot dengan sendirinya sebelum ada orang di rapat yang melihat permintaannya. Mengirimnya lagi sekarang memperburuk keadaan: rekam rapat dari browser Anda sendiri.",
       "signin_required": "Rapat meminta masuk dengan akun untuk bergabung.",
       "lobby_timeout": "Waktu di ruang tunggu habis (10 mnt).",
       "denied": "Tuan rumah menolak masuk.",
@@ -25381,6 +25387,8 @@
       "displayNameHint": "Tanpa tanda kurung, agar berfungsi di Teams.",
       "logo": "Logo resmi DougBot di kamera (1 FPS)",
       "logoHint": "Menampilkan ikon resmi DougBot di kotak panggilan, bahkan saat masuk sebagai tamu.",
+      "relay": "Bot DougBot di Google Meet",
+      "relayHint": "Masuk dengan akun Google miliknya saat botmu tidak punya akun. Audionya melewati dougbot.app dan tidak disimpan di sana.",
       "on": "Aktif",
       "off": "Nonaktif",
       "speech": "Transkripsi (STT)",

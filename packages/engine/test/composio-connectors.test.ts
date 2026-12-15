@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
   ComposioActionError,
   type ComposioTool,
@@ -29,7 +29,9 @@ import {
   createConnectorToolSource,
   createFileArtifact,
   createToolGateway,
+  EMPTY_RETRY_MS,
   ForbiddenError,
+  findEndedComposioAccounts,
   grantScopes,
   handleComposioWebhook,
   keepComposioFiles,
@@ -52,7 +54,10 @@ import { withStoredFiles } from "../src/connectors/mcp";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
-afterEach(() => f?.close());
+afterEach(() => {
+  setSystemTime();
+  return f?.close();
+});
 
 const DRIVE = composioToolkitUrl("googledrive");
 const VERSION = mcpPreset("drive")?.composio?.version ?? "";
@@ -695,6 +700,29 @@ describe("tools through Composio", () => {
     expect(await row()).toMatchObject({ status: "needs_reconnect", lastError: "composio_expired" });
   });
 
+  test("an account that ended with no webhook to say so is marked to reconnect, and only that one", async () => {
+    const w = await world();
+    const { connection, code } = await w.connect("ana@acme.com");
+    const status = async () =>
+      (
+        await f.db.select().from(schema.connectorConnections).where(eq(schema.connectorConnections.id, connection.id))
+      )[0]?.status;
+    const saying = (answer: "active" | "expired" | "failed") => ({
+      ...w.fake.client,
+      getConnectedAccount: async (id: string) => {
+        expect(id).toBe(code);
+        return { status: answer, address: null };
+      },
+    });
+    expect(await findEndedComposioAccounts(f.db, saying("active"))).toEqual({ checked: 1, ended: 0, failed: [] });
+    // Not found, or turned off: a server whose own key changed would read every account so.
+    expect((await findEndedComposioAccounts(f.db, saying("failed"))).ended).toBe(0);
+    expect(await status()).toBe("active");
+    expect((await findEndedComposioAccounts(f.db, saying("expired"))).ended).toBe(1);
+    expect(await status()).toBe("needs_reconnect");
+    expect((await findEndedComposioAccounts(f.db, saying("expired"))).checked).toBe(0);
+  });
+
   test("calls count per workspace and month before they are made: at the cap nothing reaches Composio, admins hear it once", async () => {
     const w = await world({ cap: 2 });
     // The account's address was read at connect: one call.
@@ -809,5 +837,72 @@ describe("files into an action", () => {
     const names = (await source.tools(ctx)).map((t) => [t.name, t.sensitive]);
     expect(names).toContainEqual(["google_drive_upload_file", false]);
     expect(names).toContainEqual(["google_drive_trash_file", true]);
+  });
+
+  test("a hung Composio tool listing is evicted instead of poisoning later listings forever", async () => {
+    const w = await world();
+    await w.connect("ana@acme.com");
+    let calls = 0;
+    const flakyClient = {
+      ...w.fake.client,
+      listTools(toolkit: string, version: string) {
+        calls++;
+        if (calls === 1) return new Promise<ComposioTool[]>(() => {});
+        return w.fake.client.listTools(toolkit, version);
+      },
+    };
+    const composio = { client: flakyClient, listTimeoutMs: 50 };
+    const source = createConnectorToolSource({
+      ...w.deps,
+      composio,
+      connect: withComposio(w.deps.connect as never, composio),
+      listTimeoutMs: 30,
+    });
+    const ctx = await runOf(f);
+    expect(await source.tools(ctx)).toEqual([]);
+    expect(calls).toBe(1);
+
+    await Bun.sleep(80);
+    setSystemTime(new Date(Date.now() + EMPTY_RETRY_MS + 500));
+    const names = (await source.tools(ctx)).map((t) => t.name);
+    expect(calls).toBe(2);
+    expect(names).toContain("google_drive_find_file");
+  });
+
+  test("a Composio connection whose initial sync or suggestion step never ran still exposes its tools", async () => {
+    const w = await world();
+    // Case 1: completeOAuth stored the connection, but afterConnected never synced tools (0 custom_tools rows).
+    const started = await connectCustomServer(w.deps, f.owner.id, f.org.id, {
+      serverUrl: DRIVE,
+      returnTo: "/org/x/settings/connectors",
+    });
+    if (started.status !== "oauth") throw new Error("expected oauth");
+    const state = new URL(started.authorizeUrl).searchParams.get("state") ?? "";
+    const code = w.fake.state.links.at(-1)?.connectedAccountId ?? "";
+    w.fake.activate(code, "", null);
+    const { connection } = await completeOAuth(w.deps, { id: f.owner.id }, { state, code });
+    expect(await f.db.select().from(schema.customTools)).toEqual([]);
+
+    const source = createConnectorToolSource({ ...w.deps, artifacts: f.artifactDeps });
+    const ctx = await runOf(f);
+    const first = (await source.tools(ctx)).map((t) => [t.name, t.sensitive]);
+    expect(first).toContainEqual(["google_drive_find_file", false]);
+    expect(first).toContainEqual(["google_drive_create_folder", false]);
+    expect(first).toContainEqual(["google_drive_create_permission", true]);
+
+    // Case 2: syncCustomTools ran (rows exist with access = null), but acceptCustomSuggestion failed/never ran.
+    await f.db
+      .update(schema.customTools)
+      .set({ access: null })
+      .where(eq(schema.customTools.connectionId, connection.id));
+    const second = (await source.tools(ctx)).map((t) => t.name);
+    expect(second).toContain("google_drive_find_file");
+
+    // Security invariant: when an admin turns every tool off, they stay off.
+    await f.db
+      .update(schema.customTools)
+      .set({ access: "off" })
+      .where(eq(schema.customTools.connectionId, connection.id));
+    expect(await source.tools(ctx)).toEqual([]);
   });
 });

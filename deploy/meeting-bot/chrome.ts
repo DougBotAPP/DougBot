@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ACCOUNT_CHROME_FLAGS, keepAccount, lendAccount } from "./account";
 import { PULSE_ENV } from "./audio";
 
 /**
@@ -65,6 +66,7 @@ export function buildMeetingChromeFlags(opts: {
     "--proxy-bypass-list=<-loopback>",
     ...(opts.allowLocalUdpForTest ? [] : ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]),
     "--no-sandbox",
+    ...ACCOUNT_CHROME_FLAGS,
     "--disable-dev-shm-usage",
     "--use-fake-ui-for-media-stream",
     "--use-fake-device-for-media-stream",
@@ -216,7 +218,12 @@ export async function getProcessTreePssMb(rootPid: number): Promise<number> {
   return Math.round((totalPssKb / 1024) * 10) / 10;
 }
 
+/** How long Chrome gets to write its cookies and go before it is ended. */
+const CLOSE_MS = 5000;
+
 export interface BrowserHandle {
+  /** Whether it opened with the bot's own Google account. */
+  signedIn?: boolean;
   eval<T = unknown>(expression: string): Promise<T>;
   navigate(url: string): Promise<void>;
   reload(): Promise<void>;
@@ -250,6 +257,8 @@ export async function launchMeetingBrowser(opts: {
   pulseSink?: string;
   logoY4mPath?: string | null;
   preloadScript?: string;
+  /** The bot's Google sign-in, for a Meet call. A file that isn't there or has expired leaves the bot a guest. */
+  accountFile?: string;
   allowLocalUdpForTest?: boolean;
   /** Test-only: the page to answer a URL with, so a fixture runs at the platform's own address. Never in production. */
   fixturePages?: (url: string) => string | null;
@@ -274,6 +283,8 @@ export async function launchMeetingBrowser(opts: {
       protocol_handler: { excluded_schemes: { msteams: true, ms_teams: true } },
     }),
   );
+
+  const signedIn = opts.accountFile ? lendAccount(userDataDir, opts.accountFile) : false;
 
   const xvfb = Bun.spawn(["Xvfb", `:${opts.displayNum}`, "-screen", "0", "1280x720x24", "-nolisten", "tcp"], {
     stdout: "ignore",
@@ -355,6 +366,7 @@ export async function launchMeetingBrowser(opts: {
   await attach();
 
   return {
+    signedIn,
     async eval<T = unknown>(expression: string): Promise<T> {
       try {
         return await cdp!.eval<T>(expression);
@@ -376,13 +388,29 @@ export async function launchMeetingBrowser(opts: {
       return getProcessTreePssMb(chrome.pid);
     },
     async close() {
+      // Asked to close, Chrome writes its cookies down first. Told to end, it doesn't.
+      if (signedIn) {
+        await Promise.race([cdp?.send("Browser.close").catch(() => {}), Bun.sleep(CLOSE_MS)]);
+        await Promise.race([chrome.exited, Bun.sleep(CLOSE_MS)]);
+      }
       cdp?.close();
       try {
         chrome.kill();
+        await Promise.race([chrome.exited, Bun.sleep(CLOSE_MS)]);
+        if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
       } catch {}
       try {
         xvfb.kill();
       } catch {}
+      if (signedIn) {
+        try {
+          keepAccount(userDataDir, opts.accountFile);
+        } catch (error) {
+          console.error(
+            `meeting-bot: the account's sign-in wasn't kept (${(error as { code?: string }).code ?? "error"})`,
+          );
+        }
+      }
       await Bun.sleep(250);
       rmSync(userDataDir, { recursive: true, force: true });
     },

@@ -7,7 +7,7 @@ import type { ArtifactDetail, MediaApi, MediaModel } from "@dougbot/client";
 import { ptBR } from "@dougbot/i18n";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { onScreen, renderApp, screen, settle } from "./render";
 
 /** Mídia as the Zim Studio builds it (ADR doug-0011): the picker's line, the price on Gerar, the chat's caption. */
 
@@ -43,11 +43,11 @@ const SEEDREAM: MediaModel = {
 };
 
 const withMedia = (api: ReturnType<typeof createFakeApi>) => {
-  api.media = {
+  const media = {
     overview: async () => ({ balance: 5000, models: [SEEDREAM, MAGI], packs: [], canTopUp: false }),
     generations: async () => [],
   } as unknown as MediaApi;
-  return api;
+  return Object.assign(api, { media });
 };
 
 describe("the Mídia page", () => {
@@ -59,6 +59,48 @@ describe("the Mídia page", () => {
     expect(form?.textContent).toContain(ptBR.mediaGen.generateFor.replace("{{price}}", "33"));
     expect(document.querySelector(".media-form__count")?.textContent).toBe("0 de 4.000");
   });
+});
+
+test("the viewer brings the edit and the photo into Mídia for review, keeping the request out of the URL", async () => {
+  const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+  const api = withMedia(createFakeApi(state));
+  const file = await api.artifacts.upload(
+    ORG_ID,
+    new File([new Uint8Array([137, 80, 78, 71])], "capa.png", { type: "image/png" }),
+  );
+  // The media route accepts a Drive UUID, unlike the test store's short ids.
+  const id = "ad09055c-8497-4e31-bd88-d45e62ccf541";
+  const get = api.artifacts.get;
+  api.artifacts.get = async (org, key, version) => (key === id ? { ...file, id } : get(org, key, version));
+  const refs: string[] = [];
+  api.media.driveRef = async (_, key: string) => {
+    refs.push(key);
+    return { ref: "cover", kind: "image", name: "capa.png" };
+  };
+  state.messages.push({
+    id: "m-cover",
+    channelId: ENG_ID,
+    threadId: null,
+    author: { type: "agent", id: ATLAS_ID },
+    body: "Foto para a capa",
+    mentionedAgentIds: [],
+    agentRunId: "r-cover",
+    meta: { artifacts: [{ id, version: 1 }] },
+    createdAt: new Date().toISOString(),
+  });
+  const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  await settle(10);
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Abrir capa.png" })));
+  await settle(5);
+  const field = screen().getByRole("textbox", { name: ptBR.mediaGen.editRequest });
+  const prompt = "Troque o céu por um pôr do sol";
+  await act(async () => fireEvent.change(field, { target: { value: prompt } }));
+  await act(async () => fireEvent.submit(field.closest("form") as HTMLFormElement));
+  await settle(12);
+  expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/media`);
+  expect(router.state.location.href).not.toContain("Troque");
+  expect(document.querySelector<HTMLTextAreaElement>(".media-form textarea")?.value).toBe(prompt);
+  expect(refs).toEqual([id]);
 });
 
 describe("a generated picture in the chat", () => {
@@ -168,6 +210,55 @@ describe("a generated picture whose reply carries how it was made", () => {
 });
 
 describe("pictures a reply holds the place of", () => {
+  test("a pending video gallery keeps its shape and only the active slide draws waves", async () => {
+    const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+    const api = withMedia(createFakeApi(state));
+    const createdAt = new Date().toISOString();
+    api.media.generation = async (_org, id) => ({
+      id,
+      kind: "video",
+      model: MAGI.id,
+      prompt: "ondas do mar",
+      options: { aspect: "16:9", seconds: 5 },
+      credits: 530,
+      status: "running",
+      error: null,
+      userId: null,
+      agentId: ATLAS_ID,
+      artifactId: null,
+      createdAt,
+      finishedAt: null,
+    });
+    state.messages.push({
+      id: "m-videos",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Já comecei.",
+      mentionedAgentIds: [],
+      agentRunId: "r-videos",
+      meta: { generations: ["v-1", "v-2"].map((id) => ({ id, kind: "video", aspect: "16:9" })) },
+      createdAt,
+    });
+    const restore = onScreen(".gen-card__wait");
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+      await settle(12);
+    } finally {
+      restore();
+    }
+    const card = document.querySelector(".gen-card") as HTMLElement;
+    expect(card.style.getPropertyValue("--gen-ratio")).toBe(String(16 / 9));
+    const waits = card.querySelectorAll(".gen-card__wait");
+    expect(waits).toHaveLength(2);
+    expect(waits[0]?.textContent).toBe("Gerando seu vídeo");
+    const waves = () => Array.from(waits, (wait) => wait.querySelectorAll(".gen-card__wave").length);
+    expect(waves()).toEqual([2, 0]);
+    await act(async () => fireEvent.click(card.querySelector(".gen-card__arrow--next") as HTMLElement));
+    await settle(2);
+    expect(waves()).toEqual([0, 2]);
+  });
+
   test("several are one card: a gallery with its count and dots, the credits summed, the Doug while one is made", async () => {
     const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
     const api = withMedia(createFakeApi(state));
@@ -177,7 +268,7 @@ describe("pictures a reply holds the place of", () => {
       channelId: ENG_ID,
       content: { kind: "document", markdown: "-" },
     });
-    (api.media as unknown as { generation: MediaApi["generation"] }).generation = async (_org, id) => ({
+    api.media.generation = async (_org, id) => ({
       id,
       kind: "image",
       model: "seedream-5-5",

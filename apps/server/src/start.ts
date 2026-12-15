@@ -48,6 +48,7 @@ import {
   postgresJsNotifier,
   type WalletRelayClient,
   type WebPushSender,
+  withRelayedMeetings,
 } from "@dougbot/adapters";
 import {
   agentMailModeOf,
@@ -121,6 +122,7 @@ import {
   retireHostTokens,
   retireMillionSendMailboxes,
   SealedTextsNeedKeyError,
+  saveMissingTranscripts,
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
@@ -598,7 +600,8 @@ async function boot(
         : null,
     // External meeting bot (docs/adr/doug-0126-meeting-bot.md), behind `MEETING_BRIDGE_URL` + `MEETING_BRIDGE_KEY`, which
     // the compose file sets in every install (addendum 2026-12-10).
-    meeting: meetingBridgeOf(config, log),
+    // An installation also reaches DougBot's own bot through the relay (addendum 2026-12-15).
+    meeting: withRelayedMeetings(meetingBridgeOf(config, log), walletRelay),
     // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): the credit wallet signed straight with the Zim Mídia service's
     // address and secret (`direct`), else the same calls through DougBot's wallet relay (`relay`), else none.
     zimMedia:
@@ -1217,14 +1220,19 @@ async function boot(
     if (meetingPollRunning || stopping || hold.held()) return;
     meetingPollRunning = true;
     void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
-      waitSec: 15,
+      // Under the 10 s after which a bot image from before 2026-12-15 cut a pull with nothing to say.
+      waitSec: 8,
       isStopping: () => stopping || hold.held(),
     })
       // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
       // lead time, looked for every 30 s rather than on each 2 s pull.
-      .then(() => {
-        if (!adapters.meeting || stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
+      .then(async () => {
+        if (stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
         lastAutoJoinAt = Date.now();
+        await saveMissingTranscripts(engine.meetings).catch((error: unknown) =>
+          log.warn("saving missing transcripts failed", { error: String(error) }),
+        );
+        if (!adapters.meeting) return 0;
         return autoJoinDueMeetings(engine.meetingsHub);
       })
       .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))

@@ -1,3 +1,4 @@
+import { antigravityBaseModel } from "./plans";
 import type { ModelUsage } from "./types";
 
 /**
@@ -1025,6 +1026,14 @@ function withoutBracketSuffix(name: string): string {
 export function catalogModelOf(model: string | null | undefined): string | null {
   const base = model ? withoutBracketSuffix(model).replace(/-\d{8}$/, "") : model;
   return base && isKnownModel(base) ? base : null;
+}
+
+/**
+ * The catalog id whose list prices a plan's tokens are read at: `catalogModelOf`, else the same name without the
+ * thinking level the Antigravity CLI writes in it (`gemini-4-neon-high`), which the maker charges the same.
+ */
+export function listPriceModelOf(model: string | null | undefined): string | null {
+  return catalogModelOf(model) ?? (model ? catalogModelOf(antigravityBaseModel(model)) : null);
 }
 
 /** A model's prices, or a throw: we never make a call we can't price. */

@@ -42,24 +42,108 @@ import {
   Canvas,
   Circle,
   Group,
+  ImageFormat,
   LinearGradient,
   Path,
   RadialGradient,
   Rect,
+  type SkImage,
   Skia,
   type SkPath,
   type SkPathBuilder,
   usePathValue,
   vec,
 } from "@shopify/react-native-skia";
+import { Directory, File, Paths } from "expo-file-system";
+import { Image as ExpoImage } from "expo-image";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { SvgXml } from "react-native-svg";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import {
+  avatarBitmapKey,
+  avatarPixelSize,
+  cachedAvatarSource,
+  peekBotAvatarUri,
+  rasterizeBotAvatarUri,
+  setAvatarByteRasterizer,
+  setAvatarFileBackend,
+  setAvatarRasterizer,
+} from "./bot-bitmap-cache";
 import { type BotTier, botBudgetPriority, joinMobileBotBudget } from "./bot-budget";
+
 import { useBotClock } from "./bot-clock";
 import { useLivePaused } from "./live";
+
+function withRenderedSvgSnapshot<T>(xml: string, px: number, read: (snapshot: SkImage) => T): T | null {
+  const svg = Skia.SVG.MakeFromString(xml);
+  const surface = Skia.Surface.Make(px, px);
+  let snapshot: ReturnType<NonNullable<typeof surface>["makeImageSnapshot"]> | null = null;
+  try {
+    if (!svg || !surface) return null;
+    surface.getCanvas().drawSvg(svg, px, px);
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    return read(snapshot);
+  } finally {
+    snapshot?.dispose();
+    surface?.dispose();
+    svg?.dispose();
+  }
+}
+
+let avatarCacheDir: Directory | null = null;
+function ensureAvatarCacheDir(): Directory | null {
+  if (avatarCacheDir) return avatarCacheDir;
+  try {
+    const cacheRoot = Paths?.cache;
+    if (!cacheRoot) return null;
+    const dir = new Directory(cacheRoot, "bot-avatars");
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    avatarCacheDir = dir;
+    return dir;
+  } catch {
+    return null;
+  }
+}
+
+setAvatarFileBackend({
+  readUri: (fileName) => {
+    const dir = ensureAvatarCacheDir();
+    if (!dir) return null;
+    try {
+      const f = new File(dir, fileName);
+      return f.exists ? f.uri : null;
+    } catch {
+      return null;
+    }
+  },
+  writePng: (fileName, pngBytes) => {
+    const dir = ensureAvatarCacheDir();
+    if (!dir) return null;
+    try {
+      const f = new File(dir, fileName);
+      if (!f.exists) f.create({ intermediates: true, overwrite: true });
+      f.writeSync(pngBytes);
+      return f.uri;
+    } catch {
+      return null;
+    }
+  },
+});
+
+setAvatarByteRasterizer((xml, px) =>
+  withRenderedSvgSnapshot(xml, px, (snap) => {
+    const bytes = snap.encodeToBytes(ImageFormat.PNG, 100);
+    return bytes && bytes.length > 0 ? bytes : null;
+  }),
+);
+
+// Still avatars on Android are drawn once by Skia into a cached PNG and shown by one Image or native canvas.
+setAvatarRasterizer((xml, px) =>
+  withRenderedSvgSnapshot(xml, px, (snap) => snap.encodeToBase64(ImageFormat.PNG, 100) || null),
+);
 
 /** Below this size (inline mentions, tiny 14-18 pt receipts), bots stay crisp static kit SVGs. */
 export const MIN_LIVE_SIZE = 20;
@@ -78,7 +162,10 @@ function cachedPath(d: string): SkPath | null {
   const hit = pathCache.get(d);
   if (hit !== undefined) return hit;
   const parsed = Skia.Path.MakeFromSVGString(d);
-  if (pathCache.size >= 256) pathCache.clear();
+  if (pathCache.size >= 256) {
+    for (const old of pathCache.values()) old?.dispose();
+    pathCache.clear();
+  }
   pathCache.set(d, parsed);
   return parsed;
 }
@@ -95,11 +182,12 @@ function cachedKitSvg(
   omitEyes = false,
 ): string {
   const perto = spec.tipo === "cabeca" && size > 0 && size < PERTO_PX ? 1 : 0;
-  // On native, SvgXml scopes gradient ids per view; we still include `id` for web harness uniqueness.
-  const key = `${spec.nome}|${spec.cor}|${spec.olho}|${spec.acessorio ?? ""}|${spec.corpo.d.length}|${estado}|${perto}|${claro ? 1 : 0}|${chapado ? 1 : 0}|${omitEyes ? 1 : 0}|${id}`;
+  // On native, SvgXml & Skia isolate gradient ids per view/surface, so normalize `id` to share cached SVG strings across rows.
+  const scopeId = Platform.OS === "web" ? id : "n";
+  const key = `${spec.nome}|${spec.cor}|${spec.olho}|${spec.acessorio ?? ""}|${spec.corpo.d.length}|${estado}|${perto}|${claro ? 1 : 0}|${chapado ? 1 : 0}|${omitEyes ? 1 : 0}|${scopeId}`;
   const hit = svgCache.get(key);
   if (hit) return hit;
-  const xml = kitSvg(spec, { estado, size, claro, id, chapado, omitEyes });
+  const xml = kitSvg(spec, { estado, size, claro, id: scopeId, chapado, omitEyes });
   if (svgCache.size >= 512) svgCache.clear();
   svgCache.set(key, xml);
   return xml;
@@ -797,10 +885,93 @@ export const BotVivoMobile = memo(function BotVivoMobile({
     return <BotLiveLayer spec={spec} estado={estado} size={size} seed={seed} claro={claro} tier={activeTier} id={id} />;
   }
 
-  const xml = cachedKitSvg(spec, estado, size, claro, id, material === "chapado");
+  const chapado = material === "chapado";
+  if (Platform.OS === "android") {
+    // One Glide ImageView instead of 20 to 40 RNSVG views (and zero Fresco pool); check memory/disk before building XML.
+    const px = avatarPixelSize(size, PixelRatio.get());
+    const bitmapKey = avatarBitmapKey(spec, estado, px, claro, chapado);
+    let uri = peekBotAvatarUri(bitmapKey);
+    if (uri === undefined) {
+      const xml = cachedKitSvg(spec, estado, size, claro, id, chapado);
+      uri = rasterizeBotAvatarUri(bitmapKey, xml, px);
+    }
+    if (uri) {
+      return (
+        <View style={{ width: size, height: size }} pointerEvents="none">
+          <ExpoImage
+            source={cachedAvatarSource(uri)}
+            recyclingKey={bitmapKey}
+            cachePolicy="memory"
+            transition={0}
+            contentFit="contain"
+            style={{ width: size, height: size }}
+          />
+        </View>
+      );
+    }
+  }
+  const xml = cachedKitSvg(spec, estado, size, claro, id, chapado);
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <SvgXml xml={xml} width={size} height={size} />
     </View>
   );
 });
+
+const WARM_BATCH = 3;
+
+/**
+ * Pre-populates static Android bot bitmaps in small idle slices after interactions settle so the first scroll
+ * hits pre-rasterized Glide/LRU entries instead of drawing PNGs synchronously on the JS thread.
+ */
+export function warmBotAvatarBitmaps(specs: readonly KitFaceSpec[], size: number, claro: boolean): () => void {
+  if (Platform.OS !== "android" || specs.length === 0) return () => undefined;
+  const px = avatarPixelSize(size, PixelRatio.get());
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let index = 0;
+
+  const step = () => {
+    if (cancelled) return;
+    let drawn = 0;
+    while (index < specs.length && drawn < WARM_BATCH) {
+      const spec = specs[index++];
+      if (!spec) continue;
+      const key = avatarBitmapKey(spec, "ok", px, claro);
+      if (peekBotAvatarUri(key) !== undefined) continue;
+      const xml = cachedKitSvg(spec, "ok", size, claro, "warm");
+      rasterizeBotAvatarUri(key, xml, px);
+      drawn++;
+    }
+    if (!cancelled && index < specs.length) {
+      timer = setTimeout(step, 16);
+    }
+  };
+
+  timer = setTimeout(step, 120);
+  return () => {
+    cancelled = true;
+    if (timer !== null) clearTimeout(timer);
+  };
+}
+
+/**
+ * Resolves a local file (or fallback data) PNG URI for a still Android bot face, hitting memory & disk caches before
+ * touching Skia so recycled `AndroidChatRow` views draw it synchronously.
+ */
+export function resolveAndroidBotAvatarPath(
+  spec: KitFaceSpec,
+  estado: EstadoDoKit,
+  size: number,
+  claro: boolean,
+): string | null {
+  if (Platform.OS !== "android") return null;
+  const px = avatarPixelSize(size, PixelRatio.get());
+  const key = avatarBitmapKey(spec, estado, px, claro);
+  let uri = peekBotAvatarUri(key);
+  if (uri === undefined) {
+    const xml = cachedKitSvg(spec, estado, size, claro, "native-row");
+    uri = rasterizeBotAvatarUri(key, xml, px);
+  }
+  return uri;
+}

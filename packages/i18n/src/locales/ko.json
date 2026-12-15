@@ -22969,6 +22969,10 @@
     "viewerActions": "이미지 작업",
     "viewerVary": "변형",
     "viewerEdit": "편집",
+    "editRequest": "수정 사항을 설명하세요…",
+    "cropDownload": "자른 이미지 다운로드",
+    "cropPosition": "자르기 위치",
+    "cropFailed": "이미지를 자를 수 없습니다. 다시 시도하세요.",
     "viewerToVideo": "동영상으로 만들기",
     "viewerDetails": "세부 정보",
     "viewerHideDetails": "세부 정보 닫기",
@@ -25194,7 +25198,8 @@
       "url": "회의 링크(Google Meet 또는 Microsoft Teams)",
       "name": "회의 제목(선택)",
       "namePlaceholder": "예: 제품 싱크",
-      "submit": "회의 참여"
+      "submit": "회의 참여",
+      "viaDougBot": "이 통화에는 DougBot의 자체 봇이 들어가요. 오디오는 dougbot.app을 거쳐 여기로 오고 그곳에 저장되지 않아요."
     },
     "capture": {
       "action": "회의 녹음",
@@ -25221,6 +25226,7 @@
     },
     "card": {
       "leave": "회의 나가기",
+      "admitHint": "Meet이 봇에 거부만 표시할 수 있어요. 회의에 있는 사람이 옆의 ⋮ 메뉴를 열고 입장을 허용하면 돼요.",
       "noticeConfirmed": "채팅에서 안내를 확인했어요",
       "noticeWaiting": "채팅 안내를 기다리는 중이에요",
       "participants": "참여자: {{n}}",
@@ -25248,7 +25254,7 @@
     },
     "failure": {
       "captcha": "플랫폼에 CAPTCHA가 나왔고, 봇은 이를 절대 우회하지 않아요.",
-      "bot_blocked": "회의에 있는 사람이 요청을 보기 전에 플랫폼이 자동으로 봇을 거절했어요. 몇 분 기다린 뒤 다시 보내 주세요.",
+      "bot_blocked": "회의에 있는 사람이 요청을 보기 전에 플랫폼이 자동으로 봇을 거절했어요. 지금 다시 보내면 더 나빠져요. 내 브라우저에서 회의를 녹음해 주세요.",
       "signin_required": "회의에 들어가려면 로그인해야 해요.",
       "lobby_timeout": "대기실 시간이 다 됐어요(10분).",
       "denied": "주최자가 입장을 거절했어요.",
@@ -25272,6 +25278,8 @@
       "displayNameHint": "Teams에서 작동하도록 괄호 없이 써요.",
       "logo": "카메라에 DougBot 공식 로고 표시(1 FPS)",
       "logoHint": "게스트로 들어가도 통화 타일에 DougBot 공식 아이콘을 보여줘요.",
+      "relay": "Google Meet의 DougBot 봇",
+      "relayHint": "내 봇에 계정이 없으면 자체 Google 계정으로 들어가요. 오디오는 dougbot.app을 거치고 그곳에 저장되지 않아요.",
       "on": "켬",
       "off": "끔",
       "speech": "받아쓰기(STT)",

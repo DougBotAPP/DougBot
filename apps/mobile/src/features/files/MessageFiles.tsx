@@ -4,6 +4,7 @@ import { formatBytes, pictureRatio } from "@dougbot/client/lib/files";
 import { keepWhole } from "@dougbot/client/lib/format";
 import type { GenerationLook } from "@dougbot/client/lib/generation-look";
 import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
+import { GEN_EXPECTED_MS } from "@dougbot/ui/gen-reveal";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +23,6 @@ import { useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { AttachmentTile } from "./AttachmentTile";
 import { GenCard } from "./GenCard";
-import { IMAGE_EXPECTED_MS } from "./ImageMaking";
 import { ImageStack } from "./ImageStack";
 import {
   encodeFileList,
@@ -234,7 +234,7 @@ export function MessageFiles({
               kind: onlyMade.kind,
               state: "done",
               since: Date.parse(onlyMade.createdAt),
-              expectedMs: IMAGE_EXPECTED_MS,
+              expectedMs: GEN_EXPECTED_MS[onlyMade.kind],
               artifactId: only.file.id,
               version: only.detail?.shownVersion ?? only.file.version,
               facts: onlyMade,

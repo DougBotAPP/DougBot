@@ -85,6 +85,31 @@ describe("the picture viewer's zoom", () => {
     expect(bar.getByText("33%")).toBeTruthy();
   });
 
+  test("a narrower stage refits a fitted image and keeps an intentional zoom", async () => {
+    const original = globalThis.ResizeObserver;
+    let measure = () => {};
+    globalThis.ResizeObserver = class {
+      constructor(fn: () => void) {
+        measure = fn;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const { img, stage } = await show();
+      STAGE.w = 600;
+      await act(async () => measure());
+      expect(scaleOf(img)).toBeCloseTo(1 / 6);
+      key(stage, "1");
+      STAGE.w = 480;
+      await act(async () => measure());
+      expect(scaleOf(img)).toBe(1);
+    } finally {
+      globalThis.ResizeObserver = original;
+      STAGE.w = 1200;
+    }
+  });
+
   test("a click zooms to the real size at the pointer, a second one fits it back", async () => {
     const { img, stage, getByText } = await show();
     await act(async () => {

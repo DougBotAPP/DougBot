@@ -4,6 +4,7 @@ import {
   dougTeamTrouble,
   dougTextsState,
   isAgentesCloud,
+  readRemoteAndroidApk,
   serverLatest,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
@@ -59,7 +60,7 @@ const InstanceResponse = z
           "Where to get the iPhone app before the App Store lists it (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): the public TestFlight link and the code typed in TestFlight instead. Null: none to offer.",
       }),
     androidApk: z.string().nullable().openapi({
-      example: "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk",
+      example: "https://baixar.dougbot.app/doug-android.apk",
       description:
         "Where to download the Android app as an APK before Google Play lists it (`ANDROID_APK_URL`). Null: none to offer.",
     }),
@@ -240,5 +241,49 @@ export function registerServerLatest(api: OpenAPIHono, deps: AppDeps, options: {
     // Every server asks once a day: an hour in caches is plenty fresh.
     c.header("cache-control", "public, max-age=3600");
     return c.json(latest, 200);
+  });
+}
+
+const AndroidLatestSchema = z
+  .object({
+    url: z.string(),
+    packageName: z.string(),
+    versionCode: z.number().int().positive(),
+    versionName: z.string(),
+    sizeBytes: z.number().int().nonnegative().nullable(),
+    updatedAt: z.string().nullable(),
+  })
+  .openapi("AndroidLatest");
+
+const androidLatestRoute = createRoute({
+  method: "get",
+  path: "/android/latest",
+  tags: ["System"],
+  summary: "The newest standalone Android APK build",
+  description:
+    "Public metadata of the APK offered via `ANDROID_APK_URL` (docs/adr/doug-0170-android-apk-in-app-update.md), read from the APK's AndroidManifest.xml without hardcoding build numbers. 404 when `ANDROID_APK_URL` is `off`.",
+  responses: {
+    200: { description: "OK", content: { "application/json": { schema: AndroidLatestSchema } } },
+    404: { description: "Android APK disabled" },
+    503: { description: "Android APK metadata unavailable" },
+  },
+});
+
+/** `GET /api/android/latest` (docs/adr/doug-0170-android-apk-in-app-update.md): standalone Android APK metadata. */
+export function registerAndroidLatest(api: OpenAPIHono, deps: AppDeps, options: { fetch?: typeof fetch } = {}) {
+  api.use("/android/latest", async (c, next) => {
+    await next();
+    c.res.headers.set("access-control-allow-origin", "*");
+  });
+  api.openapi(androidLatestRoute, async (c) => {
+    const apkUrl = deps.config.ANDROID_APK_URL;
+    if (apkUrl === "off") return c.json({ error: { code: "not_found", message: "Not found" } }, 404);
+    const release = await readRemoteAndroidApk({
+      url: apkUrl,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
+    if (!release) return c.json({ error: { code: "unavailable", message: "Android APK metadata unavailable" } }, 503);
+    c.header("cache-control", "public, max-age=300");
+    return c.json(release, 200);
   });
 }

@@ -322,6 +322,9 @@ services:
       PORT: "8092"
       MEETING_EGRESS_PROXY_URL: "http://meeting-egress:8091"
       MEETING_WORKER_ID: "${MEETING_WORKER_ID:-meeting-bot-1}"
+    volumes:
+      # The bot's own Google sign-in, when it has one (`meeting-bot-sign-in` below). Empty, it joins as a guest.
+      - meeting-account:/account
     networks: [meeting-media]
     shm_size: 512m
     cpus: "${MEETING_BOT_CPUS:-2}"
@@ -337,6 +340,32 @@ services:
     tmpfs:
       - /tmp:size=256m
       - /run/pulse:size=32m
+
+  meeting-bot-sign-in:
+    # A person signs the bot in to a Google account of its own, once (SELF_HOSTING.md, "The meeting bot"):
+    #   docker compose run --rm --service-ports meeting-bot-sign-in
+    # Runs only while that is done, and its page answers on this machine alone.
+    image: "${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}"
+    profiles: ["meeting-sign-in"]
+    command: ["bun", "sign-in.ts"]
+    environment:
+      SIGN_IN_PUBLIC_PORT: "${MEETING_SIGN_IN_PORT:-8093}"
+    ports:
+      - "127.0.0.1:${MEETING_SIGN_IN_PORT:-8093}:8093"
+    volumes:
+      - meeting-account:/account
+    networks: [meeting-egress-net]
+    shm_size: 512m
+    mem_limit: "${MEETING_BOT_MEMORY:-2g}"
+    memswap_limit: "${MEETING_BOT_MEMORY:-2g}"
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
 
   tailscale:
     image: tailscale/tailscale:v1.102.5@sha256:c507f3a2a6ab1cabd8d809b98edeb41edbd5c3fb6ad9632ffd098b4c7d0b4065
@@ -886,3 +915,4 @@ volumes:
   caddy-data:
   tailscale-state:
   updater-state:
+  meeting-account:

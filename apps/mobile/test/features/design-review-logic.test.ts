@@ -1,19 +1,29 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { VideoReviewNote } from "@dougbot/client";
 import {
+  canDownloadDesignSlide,
+  canDownloadDesignZip,
   clampStep,
   DESIGN_HERO_WIDTH,
   DESIGN_THUMB_WIDTH,
   designCoverUrl,
+  designDownloadFileName,
   designNotesOf,
   designPrefetchTargets,
   designSlideState,
+  designZipFileName,
+  designZipUrl,
   editable,
   openOn,
   pinNumbers,
   pinsOn,
+  replaceFileExtension,
   reviewThumbnailKind,
+  sniffImageFormat,
   sourceUrlOf,
+  videoDownloadFileName,
 } from "../../src/features/review/design-logic";
 
 const note = (over: Partial<VideoReviewNote>): VideoReviewNote => ({
@@ -153,5 +163,113 @@ describe("design review on the phone", () => {
     ]);
     // On v2 slide 1: v2p2 is missing so skipped; v1p1 is live; v3p1 is missing.
     expect(designPrefetchTargets(review, 2, 1)).toEqual([{ version: 1, page: 1 }]);
+  });
+
+  test("download availability distinguishes missing slides, single-slide, and multi-slide zips", () => {
+    expect(canDownloadDesignSlide(undefined, 1)).toBe(false);
+    expect(canDownloadDesignSlide({ pages: ["a1", "a2"], missingPages: [2] }, 1)).toBe(true);
+    expect(canDownloadDesignSlide({ pages: ["a1", "a2"], missingPages: [2] }, 2)).toBe(false);
+    expect(canDownloadDesignSlide({ pages: ["a1"], missingPages: [] }, 2)).toBe(false);
+
+    expect(canDownloadDesignZip(undefined)).toBe(false);
+    expect(canDownloadDesignZip({ pages: ["a1"], missingPages: [] })).toBe(false);
+    expect(canDownloadDesignZip({ pages: ["a1", "a2"], missingPages: [2] })).toBe(true);
+    expect(canDownloadDesignZip({ pages: ["a1", "a2"], missingPages: [1, 2] })).toBe(false);
+  });
+
+  test("download file names handle single slides, carousels, zips, videos, and unsafe characters", () => {
+    expect(designDownloadFileName("Banner Natal", 2, 1, 1)).toBe("Banner Natal V2.png");
+    expect(designDownloadFileName("Banner Natal", 2, 3, 5)).toBe("Banner Natal V2 3.png");
+    expect(designDownloadFileName("Capa: 10/12?", 1, 2, 3, "jpg")).toBe("Capa- 10-12- V1 2.jpg");
+    expect(designDownloadFileName("...", 1, 1, 1)).toBe("V1.png");
+    expect(designDownloadFileName("...", 1, 2, 3)).toBe("V1 2.png");
+
+    expect(designZipFileName("Carrossel: A/B", 3)).toBe("Carrossel- A-B V3.zip");
+    expect(videoDownloadFileName("Reels / Corte", 4)).toBe("Reels - Corte V4.mp4");
+  });
+
+  test("designZipUrl uses pagesZipUrl when present, derives from pageUrl fallback, and returns empty when unavailable", () => {
+    expect(
+      designZipUrl(
+        (orgId, reviewId, version, options) =>
+          `https://api.example/org/${orgId}/reviews/${reviewId}/v${version}/pages.zip?name=${encodeURIComponent(options?.name ?? "")}`,
+        undefined,
+        "o1",
+        "r1",
+        2,
+        "Post",
+      ),
+    ).toBe("https://api.example/org/o1/reviews/r1/v2/pages.zip?name=Post%20V2");
+
+    expect(
+      designZipUrl(
+        undefined,
+        (orgId, reviewId, version, page) =>
+          `https://api.example/org/${orgId}/video-reviews/${reviewId}/versions/${version}/pages/${page}`,
+        "o1",
+        "r1",
+        2,
+        "Post",
+      ),
+    ).toBe("https://api.example/org/o1/video-reviews/r1/versions/2/pages.zip?name=Post%20V2");
+
+    expect(
+      designZipUrl(
+        undefined,
+        (orgId, reviewId, version, page) =>
+          `https://api.example/org/${orgId}/video-reviews/${reviewId}/versions/${version}/pages/${page}?token=abc`,
+        "o1",
+        "r1",
+        1,
+        "Post V",
+      ),
+    ).toBe("https://api.example/org/o1/video-reviews/r1/versions/1/pages.zip?token=abc&name=Post%20V%20V1");
+
+    expect(designZipUrl(undefined, undefined, "o1", "r1", 1, "Post")).toBe("");
+    expect(designZipUrl(undefined, () => "", "o1", "r1", 1, "Post")).toBe("");
+  });
+
+  test("sniffImageFormat detects JPEG, WebP, PNG, and defaults unknown bytes to PNG", () => {
+    expect(sniffImageFormat(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toEqual({
+      ext: "jpg",
+      mime: "image/jpeg",
+    });
+    expect(sniffImageFormat(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))).toEqual({
+      ext: "webp",
+      mime: "image/webp",
+    });
+    expect(sniffImageFormat(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]))).toEqual({
+      ext: "png",
+      mime: "image/png",
+    });
+    expect(sniffImageFormat(new Uint8Array([1, 2, 3]))).toEqual({
+      ext: "png",
+      mime: "image/png",
+    });
+
+    expect(replaceFileExtension("Arte V1.png", "jpg")).toBe("Arte V1.jpg");
+    expect(replaceFileExtension("Arte.final.png", "webp")).toBe("Arte.final.webp");
+    expect(replaceFileExtension("SemExtensao", "png")).toBe("SemExtensao.png");
+  });
+
+  test("DesignReview and ReviewScreen wire direct downloads and Decided dock actions without boxShadow", () => {
+    const read = (rel: string) => readFileSync(join(import.meta.dir, "../../src/features/review", rel), "utf8");
+    const designReview = read("DesignReview.tsx");
+    const reviewScreen = read("ReviewScreen.tsx");
+    const decision = read("Decision.tsx");
+
+    for (const code of [designReview, reviewScreen]) {
+      expect(code).toContain("useReviewDownload");
+      expect(code).toContain("actions={headerActions}");
+      expect(code).toContain("<Decided review={review} version={version} actions={dockActions} />");
+    }
+    expect(designReview.match(/boxShadow/g) ?? []).toHaveLength(1); // Only the existing map pin shadow.
+    expect(reviewScreen).not.toContain("boxShadow");
+
+    const decidedFn = decision.slice(
+      decision.indexOf("export function Decided("),
+      decision.indexOf("export function Decision("),
+    );
+    expect(decidedFn).not.toContain("boxShadow");
   });
 });

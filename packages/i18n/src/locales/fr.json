@@ -24408,6 +24408,10 @@
     "viewerActions": "Actions sur l’image",
     "viewerVary": "Varier",
     "viewerEdit": "Modifier",
+    "editRequest": "Décrivez la modification…",
+    "cropDownload": "Télécharger le recadrage",
+    "cropPosition": "Position du recadrage",
+    "cropFailed": "Impossible de recadrer cette image. Réessayez.",
     "viewerToVideo": "En faire une vidéo",
     "viewerDetails": "Détails",
     "viewerHideDetails": "Fermer les détails",
@@ -26687,7 +26691,8 @@
       "url": "Lien de la réunion (Google Meet ou Microsoft Teams)",
       "name": "Titre de la réunion (facultatif)",
       "namePlaceholder": "Ex. : point produit",
-      "submit": "Rejoindre la réunion"
+      "submit": "Rejoindre la réunion",
+      "viaDougBot": "C’est le bot de DougBot lui-même qui rejoint cet appel. L’audio passe par dougbot.app avant d’arriver ici et n’y est pas conservé."
     },
     "capture": {
       "action": "Enregistrer la réunion",
@@ -26714,6 +26719,7 @@
     },
     "card": {
       "leave": "Quitter la réunion",
+      "admitHint": "Meet peut n’afficher que Refuser pour un bot. Une personne présente ouvre le menu ⋮ à côté et autorise l’entrée.",
       "noticeConfirmed": "Avis confirmé dans le chat",
       "noticeWaiting": "En attente de l’avis dans le chat",
       "participants": "Participants : {{n}}",
@@ -26741,7 +26747,7 @@
     },
     "failure": {
       "captcha": "La plateforme a affiché un CAPTCHA, et le bot ne les contourne jamais.",
-      "bot_blocked": "La plateforme a refusé le bot d’elle-même, avant que quelqu’un dans la réunion voie la demande. Attendez quelques minutes et renvoyez-le.",
+      "bot_blocked": "La plateforme a refusé le bot d’elle-même, avant que quelqu’un dans la réunion voie la demande. Le renvoyer maintenant aggrave les choses : enregistrez la réunion depuis votre navigateur.",
       "signin_required": "La réunion demande une connexion pour entrer.",
       "lobby_timeout": "Le temps d’attente en salle d’attente est écoulé (10 min).",
       "denied": "L’hôte a refusé l’entrée.",
@@ -26765,6 +26771,8 @@
       "displayNameHint": "Sans parenthèses, pour fonctionner avec Teams.",
       "logo": "Logo officiel de DougBot à la caméra (1 FPS)",
       "logoHint": "Affiche l’icône officielle de DougBot sur la vignette de l’appel, même lorsqu’il entre en invité.",
+      "relay": "Bot de DougBot sur Google Meet",
+      "relayHint": "Il rejoint avec son propre compte Google quand votre bot n’en a pas. L’audio passe par dougbot.app et n’y est pas conservé.",
       "on": "Activé",
       "off": "Désactivé",
       "speech": "Transcription vocale (STT)",
