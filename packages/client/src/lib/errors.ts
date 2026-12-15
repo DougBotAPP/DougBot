@@ -32,6 +32,17 @@ export const REAUTH_PASSWORD = "reauth.password";
  * takes `untranslatedText`; a guard test (`error-words.test.ts`) fails on a new code that isn't here or on its list.
  */
 const KNOWN = {
+  "artifact.too_many_files": "channel.tooManyFiles",
+  "scroll_test.full": "scrollTest.page.full",
+  "scroll_test.not_media": "scrollTest.errors.notMedia",
+  "scroll_test.offer_required": "scrollTest.errors.offerRequired",
+  "scroll_test.too_many": "scrollTest.errors.tooMany",
+  "panorama.photo": "creativeReview.panorama.failed",
+  "panorama.unavailable": "creativeReview.panorama.failed",
+  "local_app.slug_taken": "localApps.share.slugTaken",
+  "local_app.slug_invalid": "localApps.share.slugInvalid",
+  "local_app.scan_blocked": "localApps.share.scanBlockedText",
+  "local_app.warnings_required": "localApps.share.scanWarnTitle",
   // Live voice with GPT-Live (ADR doug-0006).
   "live_voice.off": "liveVoice.errors.off",
   "live_voice.key_invalid": "liveVoice.errors.keyInvalid",

@@ -580,8 +580,8 @@ describe("the shared folder (ADR 0115)", () => {
       "meu codigo do claude",
       shortLogin,
       "https://platform.claude.com/oauth/code/callback",
-      "sk-ant-api03-1234567890abcdef1234567890abcdef",
-      "sk-ant-oat01-1234567890abcdef1234567890abcdef",
+      `sk-ant-api03-${"x".repeat(32)}`,
+      `sk-ant-oat01-${"x".repeat(32)}`,
       "c0de#",
       "#t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0",
     ]) {

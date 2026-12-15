@@ -2518,10 +2518,9 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
         { machineId: "machine_2", name: "Servidor", online: true, paused: false, options: baseBrain.options },
       ],
     });
-    await renderApp(`/org/${ORG_ID}/settings/keys`, { api });
-    await settle(6);
-    await click(screen().getByRole("button", { name: "Conectar uma IA" }));
-    await settle(4);
+    // Open the agent's sign-in. Adding an unassigned account asks for its own destination first.
+    await renderApp(`/org/${ORG_ID}?connect=ai`, { api });
+    await settle(10);
     const dialog = screen().getByRole("dialog");
     const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
     expect(shownText(panel)).toContain("O MacBook está pausado agora.");

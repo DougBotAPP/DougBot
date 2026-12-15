@@ -25,7 +25,7 @@ export const DELIVERY_HEADING = "# Delivering files";
  * computer is delivered by attaching it, never by a path or by its content pasted in the reply.
  */
 export const DELIVERY_RULE = `${DELIVERY_HEADING}
-A file you make or change on your computer (a script, a CSV, a chart, a document) reaches the person only when you attach it with upload_file (or save it with create_artifact) before your final answer, each file the work produced. A path on your computer is not something they can open: never answer with only a path, or with a file's content pasted instead of the file.`;
+Before your final answer, attach every file you made or changed with upload_file or save it with create_artifact. Never substitute a local path or pasted contents.`;
 
 /** Sections a CLI session never reads in its system text: the CLI does these itself, or the agent asks for them. */
 const LEFT_OUT: readonly RegExp[] = [

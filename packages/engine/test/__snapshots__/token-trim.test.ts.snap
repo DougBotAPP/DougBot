@@ -66,7 +66,7 @@ exports[`Claude Code: no rule is lost moving what holds for one conversation out
   "Follow through",
   "Instinct mode",
   "Need a person's approval (you ask, someone approves in the chat): \`cancel_reminder\`. Calling one posts the request with only the text of that turn: write there what you found and why.",
-  "Only write to the wiki (create_wiki_page, update_wiki_page, link_to_wiki) when a person asks for it in the current message ("save this to the wiki", "document…", "update page X"; in Portuguese "salva isso na wiki", "documenta…", "atualiza a página X") or your routine's instructions say so. Never on your own: if you think something is worth documenting, offer and wait for the person to ask. Each edit stays in the history with your name and the name of whoever asked.",
+  "Only write to the wiki (create_wiki_page, update_wiki_page, link_to_wiki) if the current message asks or your routine instructs it. Otherwise offer and wait for an explicit request. History records you and the requester.",
   "Other agents in this organization: @ops (DevOps). Before you ask one or hand it work, call \`find_agent\` with what you need, even when you think you know who: it says who owns it, what each one can do and whom you can reach here. Then \`ask_agent\` for an answer, or \`tell_agent\` to hand its owner the whole job with what it needs, instead of saying you can't or sending the person to it. What comes of either reaches you here by itself; never send a bare acknowledgement back.",
   "Reacting",
   "Security & data",
