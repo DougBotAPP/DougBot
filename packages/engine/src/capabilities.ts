@@ -139,7 +139,9 @@ export function describeCapabilities(
   } else {
     // A CLI session's own list shows the tools it holds directly: here the rest, called through `tool_call`.
     lines.push(
-      compact ? "You can, besides the tools listed to you (these through tool_search and tool_call):" : "You can:",
+      compact
+        ? "You can, besides the tools listed to you (these through tool_search and tool_call, not ToolSearch):"
+        : "You can:",
     );
     // Tools on demand (ADR 0043): the run's other tools, behind `find_tools` / `use_tool`.
     const findTool = tools.find((t) => t.name === ON_DEMAND_FIND);
