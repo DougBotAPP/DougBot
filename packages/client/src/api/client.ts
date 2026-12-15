@@ -154,6 +154,7 @@ import type {
   AiCockpitSimulateResult,
   AiLimit,
   AiStatus,
+  AndroidLatest,
   ApiRule,
   AppConsent,
   AppConsentDecision,
@@ -908,6 +909,8 @@ export interface ApiClient {
   system: {
     health(): Promise<Health>;
     instance(): Promise<Instance>;
+    /** Newest standalone Android APK build from `ANDROID_APK_URL`, or `null` when unavailable (doug-0170). */
+    androidLatest?(): Promise<AndroidLatest | null>;
     /** The company details the legal pages fill in (`LEGAL_*`): public, nothing secret. */
     legal(): Promise<LegalFacts>;
     /** `null` unless I am the installation's owner (and not on DougBot itself). */
@@ -2390,6 +2393,8 @@ export interface ApiClient {
   dms: {
     /** My direct conversations, with unread counts. */
     list(orgId: string): Promise<DirectMessage[]>;
+    /** The agents I write to (the last 30 days): first the most, and first the latest; an older server has no such address. */
+    mostTalked(orgId: string): Promise<{ talked: string[]; recent: string[] }>;
     /**
      * The DM channel with a person or an agent, created on first use; `dm`: it as the list has it (none from an older
      * server, or while it isn't in the list yet).

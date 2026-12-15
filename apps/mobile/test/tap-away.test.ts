@@ -17,6 +17,6 @@ test("a drag (scrolling, swiping to reply) and a hold (a message's menu) leave t
 test("the conversation closes the keyboard on a tap, on the list and on the empty chat's greeting", async () => {
   const chat = await Bun.file(new URL("../src/features/chat/ChatScreen.tsx", import.meta.url)).text();
   expect(chat).toContain("const tapAway = useTapAway();");
-  expect(chat).toContain("onLayout={watchList} {...tapAway}>");
+  expect(chat).toMatch(/onLayout=\{watchList\}\s*\{\.\.\.tapAway\}/);
   expect(chat).toContain("<View style={StyleSheet.absoluteFill} {...tapAway}>");
 });

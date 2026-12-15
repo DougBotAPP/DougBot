@@ -106,6 +106,12 @@ const KEPT: Exception[] = [
     why: "the same, from a notification with no app screen (its own web address stays behind `webPathOpensHere`)",
   },
   {
+    file: "src/features/activity/DecisionDetailSheet.tsx",
+    snippet: "else if (web) sheet.close(() => openWebPath(web));",
+    rule: "openWebPath",
+    why: "the same address as its row's on ActivityScreen (handed down by it), from the decision's sheet",
+  },
+  {
     file: "src/features/island/NoticeIsland.tsx",
     snippet: "else if (web) openWebPath(web);",
     rule: "openWebPath",

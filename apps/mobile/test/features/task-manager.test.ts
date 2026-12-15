@@ -166,7 +166,7 @@ describe("one line a row", () => {
     expect(screen).toContain("{listed.map((m, i) => (");
     // Today's count is asked by this screen alone: an agent's tasks, a task and a DM's header count what ended.
     expect(screen).toContain("useTasksToday({ doneToday: true })");
-    for (const other of ["TaskScreen.tsx", "AgentTasksScreen.tsx", "AgentTasksButton.tsx"])
+    for (const other of ["TaskScreen.tsx", "AgentTasksScreen.tsx"])
       expect(read(other)).not.toContain("doneToday: true");
     expect(read("hooks.ts")).toContain("doneToday: options.doneToday ?? false,");
     expect(screen).toContain('<OneLine title={title} line={line} variant="subhead" />');
@@ -183,9 +183,7 @@ describe("one line a row", () => {
 
   test("its screen says it whole: the title and what it is about with no limit of lines, the state's words", () => {
     const page = read("TaskScreen.tsx");
-    expect(page).toMatch(
-      /label=\{title\}\s*labelLines=\{0\}\s*\{\.\.\.\(request \? \{ sub: request, subLines: 0 \} : \{\}\)\}/,
-    );
+    expect(page).toMatch(/label=\{title\}\s*labelLines=\{0\}\s*\{\.\.\.\(sub \? \{ sub, subLines: 0 \} : \{\}\)\}/);
     expect(page).toContain("state={<StateLine task={task} state={state} now={now} />}");
     // 0 lines is as many as the words need, and such a row puts its lead on the first line.
     const grouped = readFileSync(join(import.meta.dir, "../../src/ui/Grouped.tsx"), "utf8");

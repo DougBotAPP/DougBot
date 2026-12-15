@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, StyleSheet, type TextStyle, View } from "react-native";
 import { DB_FONTES } from "../brand/tokens";
 import { Icon } from "./Icon";
@@ -19,6 +19,16 @@ const DOT_GAP = 10;
 export const LIST_INSET = SIDE + LIST_AVATAR + GAP;
 
 const IOS = Platform.OS === "ios";
+const ANDROID = Platform.OS === "android";
+
+/**
+ * Android's own ripple under the finger, drawn by the system on the touch's first frame (the pressed fill waits for
+ * JavaScript, a beat late on a busy list). Inside the row's bounds, never over its words; the fill stays for iOS.
+ */
+export const LIST_RIPPLE = {
+  dark: { color: "rgba(255, 255, 255, 0.08)", foreground: false },
+  light: { color: "rgba(0, 0, 0, 0.06)", foreground: false },
+} as const;
 
 /**
  * A row's second line on the app's type ruler: the `small` variant (15/20 on iOS, the subhead; Android its 14/20 body
@@ -105,7 +115,7 @@ export const CONVO_MAX_SCALE = 2;
  * state on line 2, hairlines inset to the text column at 80, 76pt tall with a one-line preview. Unread: bold name,
  * darker time and preview. Conversas, Atividade and Agentes use it.
  */
-export function ListRow({
+export const ListRow = memo(function ListRow({
   leading,
   avatarBadge,
   title,
@@ -126,7 +136,7 @@ export function ListRow({
   smallTime = false,
   ...press
 }: ListRowProps) {
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
   const appScale = useTextScale();
   const convoPreview = useConvoPreview();
@@ -143,15 +153,17 @@ export function ListRow({
   const titleLine = compact
     ? textLineOf("title", convoScale, CONVO_NAME).height
     : textLineOf("title", fontScale).height;
+  const rowStyle = [
+    styles.row,
+    compact ? styles.compactRow : null,
+    background ? { backgroundColor: background } : null,
+  ];
   return (
     <Pressable
       {...press}
-      style={({ pressed }) => [
-        styles.row,
-        compact ? styles.compactRow : null,
-        background ? { backgroundColor: background } : null,
-        pressed && { backgroundColor: c.sunken },
-      ]}
+      {...(ANDROID ? { android_ripple: scheme === "dark" ? LIST_RIPPLE.dark : LIST_RIPPLE.light } : {})}
+      // On Android the native ripple draws press feedback directly; avoid allocating a per-press style callback.
+      style={ANDROID ? rowStyle : ({ pressed }) => [...rowStyle, pressed && { backgroundColor: c.sunken }]}
     >
       {/* A hairline between rows, inset to the words' column; a conversation's at its own column (16 + 56 + 12). */}
       {divider ? (
@@ -239,7 +251,7 @@ export function ListRow({
       {chevron ? <Icon name="right" size={15} color={c.faint} /> : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

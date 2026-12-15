@@ -39,6 +39,7 @@ import {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { haptics } from "../haptics";
 import { useReducedMotion, useTheme } from "../theme";
 import { DougEyes, useDougEyes } from "./DougFace";
 import { eyeInk, headArt } from "./doug-art";
@@ -62,6 +63,8 @@ export function useDougRefresh(control: ReactElement<RefreshControlProps> | unde
   const [doneAt, setDoneAt] = useState<number | null>(null);
   const was = useRef(refreshing);
   useEffect(() => {
+    // Android keeps the system's wheel: a tick as the reload ends is what tells the hand it's done.
+    if (was.current && !refreshing && Platform.OS === "android") haptics.selection();
     if (was.current && !refreshing && PULL_WITH_DOUG) {
       setDoneAt(Date.now());
       const t = setTimeout(() => setDoneAt(null), PULL_DONE_MS);
@@ -91,9 +94,11 @@ function headImage(dark: boolean, px: number): SkImage | null {
   const key = `${dark ? "d" : "l"}${px}`;
   if (heads.has(key)) return heads.get(key) ?? null;
   let image: SkImage | null = null;
+  let svg: ReturnType<typeof Skia.SVG.MakeFromString> = null;
+  let surface: ReturnType<typeof Skia.Surface.Make> = null;
   try {
-    const svg = Skia.SVG.MakeFromString(headArt(dark).replace(/^<svg /, `<svg width="${px}" height="${px}" `));
-    const surface = Skia.Surface.Make(px, px);
+    svg = Skia.SVG.MakeFromString(headArt(dark).replace(/^<svg /, `<svg width="${px}" height="${px}" `));
+    surface = Skia.Surface.Make(px, px);
     if (svg && surface) {
       surface.getCanvas().drawSvg(svg, px, px);
       surface.flush();
@@ -101,6 +106,9 @@ function headImage(dark: boolean, px: number): SkImage | null {
     }
   } catch {
     image = null;
+  } finally {
+    surface?.dispose();
+    svg?.dispose();
   }
   heads.set(key, image);
   return image;
