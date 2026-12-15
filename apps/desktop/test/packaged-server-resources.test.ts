@@ -134,9 +134,23 @@ describe("packaged server node_modules resources", () => {
 
   test("every desktop build checks voice pointing and clicking with the fetched native sidecar", () => {
     const workflow = Bun.YAML.parse(readFileSync(join(REPO, ".github/workflows/desktop.yml"), "utf8")) as {
-      jobs: Record<string, { steps: { run?: string }[] }>;
+      jobs: Record<
+        string,
+        {
+          steps: { run?: string }[];
+          needs?: string[];
+          if?: string;
+          strategy?: { matrix: { include: { arch: string; triple: string }[] } };
+        }
+      >;
     };
-    for (const platform of ["linux", "windows", "macos"]) {
+    const targets = (job: string) =>
+      workflow.jobs[job]?.strategy?.matrix.include.map(({ arch, triple }) => [arch, triple]);
+    expect(targets("linux-native")).toEqual(targets("linux"));
+    expect(workflow.jobs["linux-native"]?.if).toBe(workflow.jobs.linux?.if);
+    expect(workflow.jobs.publish?.needs).toContain("linux-native");
+    expect(workflow.jobs.linux?.steps.some((step) => step.run?.includes("fetch-agent-desktop.ts"))).toBe(true);
+    for (const platform of ["linux-native", "windows", "macos"]) {
       const scripts = workflow.jobs[platform]?.steps.map((step) => step.run ?? "").join("\n") ?? "";
       const fetched = scripts.indexOf("fetch-agent-desktop.ts");
       expect(fetched).toBeGreaterThan(-1);
