@@ -61,6 +61,48 @@ describe("the Mídia page", () => {
   });
 });
 
+test("the viewer brings the edit and the photo into Mídia for review, keeping the request out of the URL", async () => {
+  const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+  const api = withMedia(createFakeApi(state));
+  const file = await api.artifacts.upload(
+    ORG_ID,
+    new File([new Uint8Array([137, 80, 78, 71])], "capa.png", { type: "image/png" }),
+  );
+  // The media route accepts a Drive UUID, unlike the test store's short ids.
+  const id = "ad09055c-8497-4e31-bd88-d45e62ccf541";
+  const get = api.artifacts.get;
+  api.artifacts.get = async (org, key, version) => (key === id ? { ...file, id } : get(org, key, version));
+  const refs: string[] = [];
+  api.media.driveRef = async (_, key: string) => {
+    refs.push(key);
+    return { ref: "cover", kind: "image", name: "capa.png" };
+  };
+  state.messages.push({
+    id: "m-cover",
+    channelId: ENG_ID,
+    threadId: null,
+    author: { type: "agent", id: ATLAS_ID },
+    body: "Foto para a capa",
+    mentionedAgentIds: [],
+    agentRunId: "r-cover",
+    meta: { artifacts: [{ id, version: 1 }] },
+    createdAt: new Date().toISOString(),
+  });
+  const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  await settle(10);
+  await act(async () => fireEvent.click(screen().getByRole("button", { name: "Abrir capa.png" })));
+  await settle(5);
+  const field = screen().getByRole("textbox", { name: ptBR.mediaGen.editRequest });
+  const prompt = "Troque o céu por um pôr do sol";
+  await act(async () => fireEvent.change(field, { target: { value: prompt } }));
+  await act(async () => fireEvent.submit(field.closest("form") as HTMLFormElement));
+  await settle(12);
+  expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/media`);
+  expect(router.state.location.href).not.toContain("Troque");
+  expect(document.querySelector<HTMLTextAreaElement>(".media-form textarea")?.value).toBe(prompt);
+  expect(refs).toEqual([id]);
+});
+
 describe("a generated picture in the chat", () => {
   test("shows its model, how it was made and its price, and opens Mídia with it as a reference", async () => {
     const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });

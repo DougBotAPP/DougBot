@@ -4314,7 +4314,11 @@ function ChannelView({
                                     {chrome.locked} {chrome.lockedAction}
                                   </p>
                                 )}
-                                <ComposerUsage channelId={channel.id} threadId={thread?.id} />
+                                <ComposerUsage
+                                  channelId={channel.id}
+                                  threadId={thread?.id}
+                                  agentId={commandAgent?.id}
+                                />
                               </>
                             )}
                           </div>
