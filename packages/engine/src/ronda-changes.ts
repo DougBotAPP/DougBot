@@ -122,90 +122,105 @@ export async function rondaChanges(
   const sources = input.sources ?? undefined;
   const sectors = sources?.sectors;
 
-  const [conversations, tasks, kanban, whatsapp, calendar, portal, failed, approvals, routineTrouble, incidents, mail] =
-    await Promise.all([
-      sectorEnabled(sectors, "conversations", "chat")
-        ? conversationChanges(db, {
-            orgId,
-            agentId,
-            personId,
-            since,
-            now,
-            channelIds: sources?.channels,
-          })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "tasks", "issues")
-        ? taskChanges(db, {
-            orgId,
-            agentId,
-            personId,
-            since,
-            criticalSince,
-            now,
-            humanStalledMs: input.humanStalledMs,
-          })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "kanban", "boards")
-        ? kanbanChanges(db, {
-            orgId,
-            personId,
-            since,
-            criticalSince,
-            now,
-            boardIds: sources?.boards,
-            staleHours: input.kanbanStaleHours,
-          })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "whatsapp")
-        ? whatsappChanges(db, {
-            orgId,
-            personId,
-            membership,
-            since,
-            criticalSince,
-            now,
-            accountIds: sources?.whatsappAccounts,
-            unansweredMs: input.whatsappUnansweredMs,
-          })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "calendar", "agenda")
-        ? calendarChanges(db, {
-            orgId,
-            agentId,
-            personId,
-            since,
-            criticalSince,
-            now,
-            googleCalendar: input.googleCalendar,
-          })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "portal", "review")
-        ? portalChanges(db, {
-            orgId,
-            since,
-            criticalSince,
-            now,
-          })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "runs", "routines")
-        ? failedRuns(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "approvals", "proposals")
-        ? forgottenApprovals(db, { orgId, personId, since, criticalSince, now })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "runs", "routines")
-        ? routineFailures(db, { orgId, agentId, personId, since: criticalSince ?? since, now })
-        : Promise.resolve(nothing),
-      sectorEnabled(sectors, "runs", "routines")
-        ? openTeamIncidents(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
-        : Promise.resolve(nothing),
-      input.mail && sectorEnabled(sectors, "mail", "email")
-        ? rondaMail(
-            { ...input.mail, db },
-            { orgId, agentId, personId, since: criticalSince ?? since, now, mailAccountIds: sources?.mailAccounts },
-          )
-        : Promise.resolve(nothing),
-    ]);
+  const [
+    conversations,
+    tasks,
+    kanban,
+    whatsapp,
+    calendar,
+    portal,
+    failed,
+    approvals,
+    routineTrouble,
+    incidents,
+    mail,
+    friction,
+  ] = await Promise.all([
+    sectorEnabled(sectors, "conversations", "chat")
+      ? conversationChanges(db, {
+          orgId,
+          agentId,
+          personId,
+          since,
+          now,
+          channelIds: sources?.channels,
+        })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "tasks", "issues")
+      ? taskChanges(db, {
+          orgId,
+          agentId,
+          personId,
+          since,
+          criticalSince,
+          now,
+          humanStalledMs: input.humanStalledMs,
+        })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "kanban", "boards")
+      ? kanbanChanges(db, {
+          orgId,
+          personId,
+          since,
+          criticalSince,
+          now,
+          boardIds: sources?.boards,
+          staleHours: input.kanbanStaleHours,
+        })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "whatsapp")
+      ? whatsappChanges(db, {
+          orgId,
+          personId,
+          membership,
+          since,
+          criticalSince,
+          now,
+          accountIds: sources?.whatsappAccounts,
+          unansweredMs: input.whatsappUnansweredMs,
+        })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "calendar", "agenda")
+      ? calendarChanges(db, {
+          orgId,
+          agentId,
+          personId,
+          since,
+          criticalSince,
+          now,
+          googleCalendar: input.googleCalendar,
+        })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "portal", "review")
+      ? portalChanges(db, {
+          orgId,
+          since,
+          criticalSince,
+          now,
+        })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "runs", "routines")
+      ? failedRuns(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "approvals", "proposals")
+      ? forgottenApprovals(db, { orgId, personId, since, criticalSince, now })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "runs", "routines")
+      ? routineFailures(db, { orgId, agentId, personId, since: criticalSince ?? since, now })
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "runs", "routines")
+      ? openTeamIncidents(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
+      : Promise.resolve(nothing),
+    input.mail && sectorEnabled(sectors, "mail", "email")
+      ? rondaMail(
+          { ...input.mail, db },
+          { orgId, agentId, personId, since: criticalSince ?? since, now, mailAccountIds: sources?.mailAccounts },
+        )
+      : Promise.resolve(nothing),
+    sectorEnabled(sectors, "friction", "runs", "routines", "kanban", "boards", "tasks", "issues")
+      ? frictionSignals(db, { orgId, agentId, personId, now, staleHours: input.kanbanStaleHours })
+      : Promise.resolve(nothing),
+  ]);
   const parts = [
     mail,
     conversations,
@@ -218,6 +233,7 @@ export async function rondaChanges(
     approvals,
     routineTrouble,
     incidents,
+    friction,
   ];
   return {
     count: parts.reduce((n, p) => n + p.count, 0),
@@ -971,6 +987,89 @@ async function openTeamIncidents(
     count,
     headline: `${count} open team incidents`,
     text: section("Open team incidents & stalled runs (>20m):", lines),
+  };
+}
+
+/**
+ * Zero-LLM operational friction sensor: detects recurring patterns worth a structural/organizational fix
+ * (routines failing repeatedly in the last 7 days, Kanban lists accumulating multiple stale cards) rather than
+ * single transient events.
+ */
+async function frictionSignals(
+  db: Database,
+  q: { orgId: string; agentId: string; personId: string; now: Date; staleHours?: number },
+): Promise<Part> {
+  const weekAgo = new Date(q.now.getTime() - RONDA_MAX_WINDOW_MS);
+  const staleHours = q.staleHours ?? RONDA_KANBAN_STALE_HOURS;
+  const staleCutoff = new Date(q.now.getTime() - staleHours * 3_600_000);
+  const lines: string[] = [];
+
+  const failedRows = await db
+    .select({ name: routines.name, target: routines.target, code: routineRuns.code })
+    .from(routineRuns)
+    .innerJoin(routines, eq(routines.id, routineRuns.routineId))
+    .where(
+      and(
+        eq(routineRuns.orgId, q.orgId),
+        eq(routineRuns.status, "failed"),
+        gte(routineRuns.finishedAt, weekAgo),
+        lt(routineRuns.finishedAt, q.now),
+        isNull(routines.deletedAt),
+        or(eq(routines.agentId, q.agentId), eq(routines.createdByUserId, q.personId)),
+      ),
+    );
+  const recurringFailures = new Map<string, { n: number; code: string | null }>();
+  for (const r of failedRows) {
+    if (isRondaTarget(r.target)) continue;
+    const prev = recurringFailures.get(r.name) ?? { n: 0, code: null };
+    recurringFailures.set(r.name, { n: prev.n + 1, code: r.code ?? prev.code });
+  }
+  for (const [name, info] of recurringFailures) {
+    if (info.n >= 2) {
+      lines.push(
+        `- Recurring routine failure: «${line(name)}» failed ${info.n} times in the last 7 days${info.code ? ` (${info.code})` : ""} — investigate root cause or propose fixing/pausing it.`,
+      );
+    }
+  }
+
+  try {
+    const bottlenecks = rowsOf<{ board: string; list: string; channel_id: string | null; n: number }>(
+      await db.execute(sql`
+        select b.name as board, l.name as list, (to_jsonb(b)->>'channel_id')::uuid as channel_id, count(*)::int as n
+        from kanban_cards c
+        join kanban_lists l on l.id = c.list_id and l.org_id = c.org_id
+        join kanban_boards b on b.id = c.board_id and b.org_id = c.org_id
+        where c.org_id = ${q.orgId}::uuid
+          and c.archived_at is null
+          and coalesce(
+            (to_jsonb(c)->>'stage_entered_at')::timestamptz,
+            c.updated_at
+          ) < ${staleCutoff.toISOString()}::timestamptz
+        group by b.id, b.name, l.id, l.name
+        having count(*) >= 2
+        order by count(*) desc
+        limit 4`),
+    );
+    const chIds = bottlenecks.map((b) => b.channel_id).filter((id): id is string => id !== null);
+    const readable = chIds.length > 0 ? await readsOrMayJoin(db, q.orgId, q.personId, chIds) : new Set<string>();
+    for (const b of bottlenecks) {
+      if (b.channel_id && !readable.has(b.channel_id)) continue;
+      lines.push(
+        `- Board bottleneck: "${line(b.board)}" → "${line(b.list)}" has ${b.n} cards stalled past ${staleHours}h — consider proposing a reorganization, reassignment, or follow-up.`,
+      );
+    }
+  } catch {
+    // Boards tables or optional columns absent in minimal test schemas.
+  }
+
+  if (lines.length === 0) return nothing;
+  return {
+    count: lines.length,
+    headline: `${lines.length} operational friction signals`,
+    text: section(
+      "Operational friction & bottlenecks (propose a concrete process, routine or organization fix via `hand_off` `proposals`):",
+      lines,
+    ),
   };
 }
 

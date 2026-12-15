@@ -66,3 +66,13 @@ Every proposal card also includes an **Agora não** (`dismiss_proposal`) button 
 
 - `asksGatedAction` no longer false-positives when an agent asks leave only to **draft or prepare** an email or post (`DRAFT_ONLY_ASK` without `HARD_GATED_ASK`), while keeping the gate on any question about sending, publishing, paying, or deleting.
 - `sweepInstinctCheckIns` now follows up on open proposal cards (unacted `block_actions` or `meta.proactiveProposals`) and explicit awaiting-confirmation commitments in addition to questions ending with `?`, with a configurable `maxPerDay` cap (default 2/day/person) and daily tracking via `instinctCheckInRows` in `autonomy-report.ts`.
+
+## Addendum (2026-12-15): Project Manager Ronda, File Delivery, Open Loops & Friction Sensor
+
+To move Doug and specialist rondas from passive executors to autonomous project managers across all connected apps and workspace operations:
+
+1. **Routine file/attachment delivery (`hand-off.ts`)**: `hand_off` accepts `artifact_ids` (up to 10) to promote by-product files created during the same run inside the routine's private room (e.g. downloaded email attachments, exports, PDFs) into `brief.deliverTo.channelId` so they arrive directly attached on the DM message.
+2. **Universal 1-click `action` proposal (`hand-off.ts`, `learned-words.ts`, `sector-cards/cards.ts`)**: `RoutineProposal` adds `kind: "action"` (`propose_action`) with `instruction` and optional `action_label`, allowing 1-click approval cards for any connected-app, Drive, routine, or organizational action (executed under the clicking person's authority through `replyToBlock` and `ToolGateway`).
+3. **Open commitments in the ronda judge (`ronda.ts`)**: `openCommitments` loads active org/agent/person memories (`open_question`, `decision`, `note`, `fact` with empty `channelIds`) and passes them as `open_commitments` to `worthARun`, preventing subtle signals that resolve or threaten open loops from being filtered out as `ronda_quiet`.
+4. **Zero-LLM operational friction sensor (`ronda-changes.ts`)**: `frictionSignals` detects recurring routine failures (`>= 2` in 7 days) and Kanban board list bottlenecks (`>= 2` cards stalled past `staleHours`, scoped by `readsOrMayJoin`) so rondas proactively suggest organizational and process fixes.
+5. **DM-first Project Manager posture (`context.ts`, `right-hand-ronda.ts`)**: `buildRoutineContext` separates proactive rondas from silent alert-only routines (removing the "never a chat message" constraint on rondas), and `rightHandRondaBrief` / `specialistRondaBrief` instruct agents to cross-reference open loops, chase stalled work, deliver verified files, and propose concrete improvements.

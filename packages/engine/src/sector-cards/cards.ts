@@ -373,7 +373,7 @@ export async function runBlockAct(
       await acceptRoutineOffer(deps, userId, orgId, row.payload);
     } else if (row.kind === "skip_routine" || row.kind === "dismiss_proposal") {
       // "Agora não" / "Dispensar": nothing to run, the choice is made.
-    } else if (row.kind === "ask_agent" || row.kind === "propose_draft_message") {
+    } else if (row.kind === "ask_agent" || row.kind === "propose_draft_message" || row.kind === "propose_action") {
       const text = typeof row.payload.text === "string" ? row.payload.text : "";
       const m = await replyToBlock(deps, userId, orgId, artifactId, { text });
       messageId = m.id;

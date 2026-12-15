@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel } from "@dougbot/providers";
 import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
@@ -535,6 +535,38 @@ async function lastCompletedStart(db: Database, routineId: string, currentRunId:
   return until && !Number.isNaN(until.getTime()) ? until : null;
 }
 
+/**
+ * Active open loops, commitments and key notes in memory for this agent and person, passed to `worthARun` so the
+ * judge recognizes when an incoming email, message, file or board update resolves or threatens something open.
+ */
+async function openCommitments(db: Database, orgId: string, agentId: string, personId: string): Promise<string> {
+  const { contextItems } = schema;
+  const rows = await db
+    .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
+        inArray(contextItems.kind, ["open_question", "decision", "note", "fact"]),
+        sql`cardinality(${contextItems.channelIds}) = 0`,
+        or(eq(contextItems.agentId, agentId), isNull(contextItems.agentId)),
+        or(
+          eq(contextItems.scopeType, "org"),
+          eq(contextItems.scopeType, "agent"),
+          and(eq(contextItems.scopeType, "person"), eq(contextItems.scopeId, personId)),
+        ),
+      ),
+    )
+    .orderBy(desc(contextItems.pinned), desc(contextItems.updatedAt))
+    .limit(12);
+  if (rows.length === 0) return "";
+  return rows
+    .map((r) => `- [${r.kind}] ${r.title ? `${r.title}: ` : ""}${cutText(r.content.replace(/\s+/g, " "), 220)}`)
+    .join("\n");
+}
+
 /** The last thing a ronda told people (its record), for the judge not to spend a run on news already given. */
 async function lastRecord(db: Database, routineId: string): Promise<string> {
   const [last] = await db
@@ -653,7 +685,14 @@ export async function rondaGate(
     (changes.count === 0
       ? RONDA_NOTHING
       : deps.judge &&
-          !(await worthARun(deps.judge, input, changes, await lastRecord(deps.db, input.routine.id), threshold))
+          !(await worthARun(
+            deps.judge,
+            input,
+            changes,
+            await lastRecord(deps.db, input.routine.id),
+            await openCommitments(deps.db, input.routine.orgId, input.agent.id, input.personId),
+            threshold,
+          ))
         ? RONDA_QUIET
         : null);
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until`.
@@ -676,6 +715,7 @@ async function worthARun(
   },
   changes: RondaChanges,
   record: string,
+  commitments: string,
   threshold = RONDA_WORTH_THRESHOLD,
 ): Promise<boolean> {
   try {
@@ -691,17 +731,18 @@ async function worthARun(
           instructions: cutText(input.agent.instructions, 1500),
         },
         changes: cutText(changes.text, 6000),
+        ...(commitments ? { open_commitments: cutText(commitments, 2000) } : {}),
         last_ronda_record: cutText(record, 1500),
       },
       questions: {
         worth: {
           type: "noul",
           instructions:
-            "`agent` makes rounds of its workspace on its own, as an owner would, with nobody asking. `changes` is what happened since its last round. Is there something in `changes` that this agent, given its role and instructions, should act on now or bring to the person's attention (something broke or failed, work is stuck or late, a decision waits too long, a request or an opportunity in the conversations that fits its role)? `last_ronda_record` is what it already found or reported last time: the same thing again is not new.",
+            "`agent` acts as a proactive project manager making rounds of its workspace on its own, with nobody asking. `changes` is what happened since its last round. `open_commitments` (when present) are active open loops, promises, deadlines and notes from memory. Is there something in `changes` that this agent, given its role, instructions and `open_commitments`, should act on now, cross-reference, follow up on, or bring to the person's attention (an expected email/file/attachment arrived, something resolves or threatens an open commitment or deadline, something broke or keeps failing, operational friction or bottleneck, work is stuck or late, a decision waits too long, or an opportunity)? `last_ronda_record` is what it already found or reported last time: the same thing again is not new.",
           criteria: {
-            true: "Something fits this agent's role and deserves action or the person's attention now: a failure to look into, stuck or late work it can move, a decision waiting too long, a request, a problem or an opportunity in the conversations that is its business.",
+            true: "Something fits this agent's role or `open_commitments` and deserves action, verification, follow-up, or the person's attention now: an expected deliverable/file/reply arrived, an open commitment or deadline is affected, recurring friction or bottleneck, a failure to look into, stuck or late work it can move, a decision waiting too long, or a request/opportunity.",
             false:
-              "Routine noise or someone else's business: chatter, thanks, work moving normally, things done, matters outside its role, or only what its last round already handled.",
+              "Routine noise or someone else's business: newsletters, chatter, thanks, work moving normally, things done with no follow-up needed, matters outside its role, or only what its last round already handled.",
           },
         },
       },
