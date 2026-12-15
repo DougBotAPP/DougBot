@@ -49,6 +49,8 @@ const labels = {
 export interface MeetPage {
   language?: keyof typeof labels;
   formMs?: number;
+  /** Signed in: the account's own name, no name field, and "Join now" where the room takes it without asking. */
+  account?: "asks" | "joins";
   guestPrompt?: "beforeName" | "withName";
   onLoad?: "blocked" | "captcha" | "signin" | "unknown";
   reply?: "admit" | "deny" | "noAnswer" | "blocked" | "pending";
@@ -286,6 +288,14 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
   function form() {
     toggle("microphone", label.mic);
     toggle("camera", label.camera);
+    if (scenario.account) {
+      state.name = "Account";
+      button("Switch account", () => state.wrongClicks.push("Switch account")).textContent = "Switch account";
+      const join = scenario.account === "joins" ? "Join now" : label.ask;
+      button(join, () => (scenario.account === "joins" ? admit() : ask())).textContent = join;
+      button("Other ways to join", () => state.wrongClicks.push("Other ways")).textContent = "Other ways to join";
+      return;
+    }
     const input = document.createElement("input");
     input.type = "text";
     input.ariaLabel = label.name;

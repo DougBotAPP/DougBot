@@ -64,9 +64,33 @@ html:not([data-pointer]) .gen-card__open:focus-visible {
   border-radius: 0;
   box-shadow: none;
 }
-/* The wait and the arrival: canvases over the slide, their cells square. */
+/* Let the light run to the edge of just this slide, behind the Doug and its words. */
+.gen-card__wait {
+  overflow: hidden;
+  background: #101316;
+}
+.gen-card__wave {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--wave-width);
+  max-width: none;
+  height: auto;
+}
+.gen-card__eyes {
+  position: absolute;
+  box-sizing: border-box;
+  width: calc(8 * var(--cell));
+  height: calc(4 * var(--cell));
+  border-inline: calc(2 * var(--cell)) solid white;
+}
+.gen-card__doug {
+  background: radial-gradient(ellipse at center, #101316 10%, rgb(16 19 22 / 86%) 32%, transparent 73%);
+}
+
 .gen-card__wait,
-.gen-card__wait canvas,
+.gen-card__doug,
 .gen-card__arrival {
   position: absolute;
   inset: 0;
@@ -74,7 +98,7 @@ html:not([data-pointer]) .gen-card__open:focus-visible {
   width: 100%;
   height: 100%;
 }
-.gen-card__wait canvas,
+.gen-card__doug,
 .gen-card__arrival {
   image-rendering: pixelated;
 }

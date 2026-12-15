@@ -200,6 +200,10 @@ const IMAGE_NOUN =
   /^(?:imagem|imagens|img|foto|fotos|fotografia|figura|figurinha|ilustra[cç][aã]o|ilustra[cç][oõ]es|arte|artes|logo|logos|logotipo|logomarca|banner|banners|thumbnail|thumb|capa|capas|desenho|desenhos|wallpaper|avatar|[ií]cone|poster|p[oô]ster|mockup|meme|image|images|picture|pictures|pic|photo|photos|illustration|drawing|artwork|cover|icon|sticker)$/iu;
 /** Verbs that are a picture by themselves ("desenha um gato"). */
 const IMAGE_VERB = word("desenh(?:a|e|ar)|draw|paint");
+/** Only verbs that make or edit a video. Renaming or deleting one never starts a generation. */
+const VIDEO_VERB = word(
+  "cri(?:a|e|ar)|fa(?:z|zer|ça|ca)|mont(?:a|e|ar)|ger(?:a|e|ar)|produz(?:a|ir)?|edit(?:a|e|ar)?|create|make|generate",
+);
 /** A make or change verb ("gera", "cria", "edita", "troca"), whose object may be a picture. */
 const MAKE_OR_CHANGE = VERBS.filter(([kind]) => kind === "make" || kind === "change").map(([, verb]) => verb);
 /** Words between a verb and its object that say nothing of what it is. */
@@ -209,18 +213,14 @@ const FILLERS = new Set(
   ),
 );
 
-/**
- * Whether a message asks for a picture to be made or changed ("gera uma imagem de…", "cria um logo", "desenha um
- * gato", "troca o fundo dessa foto"), read in code from its words in no time: the conversation shows the picture's
- * wait (`GenCard`) as the agent starts, not once it calls its image tool, seconds later (docs/adr/doug-0011-media-
- * generation.md, addendum 2026-12-10). A make or change verb counts when a picture is among the next two words that
- * say something; a question or a request to read or fetch one never does.
- */
-export function asksForImage(body: string): boolean {
+/** Show a wait as soon as a generation is requested, before the first tool call. A video must be
+ * the direct object ("gera dois vídeos", not "cria um roteiro para vídeo"). Keep the image event
+ * understood by older clients. See docs/adr/doug-0011-media-generation.md. */
+export function generationHint(body: string): { image: true } | { video: true } | undefined {
   const kind = ackKind(body);
-  if (kind !== "make" && kind !== "change" && kind !== "general") return false;
+  if (kind !== "make" && kind !== "change" && kind !== "general") return;
   const text = body.replace(/@[a-z0-9_-]+/gi, " ").toLowerCase();
-  if (IMAGE_VERB.test(text)) return true;
+  if (IMAGE_VERB.test(text)) return { image: true };
   for (const verb of MAKE_OR_CHANGE) {
     const all = new RegExp(verb.source, "giu");
     for (const m of text.matchAll(all)) {
@@ -228,11 +228,19 @@ export function asksForImage(body: string): boolean {
         .slice((m.index ?? 0) + m[0].length)
         .split(/[^\p{L}\p{N}]+/u)
         .filter((w) => w && !FILLERS.has(w))
-        .slice(0, 2);
-      if (after.some((w) => IMAGE_NOUN.test(w))) return true;
+        .slice(0, 3);
+      const object = /^(?:\d+|dois|três|two|three)$/.test(after[0] ?? "") ? 1 : 0;
+      if (
+        /^v[ií]deos?$/.test(after[object] ?? "") &&
+        VIDEO_VERB.test(m[0]) &&
+        !/^(?:scripts?|prompts?|outlines?|captions?|titles?|descriptions?|thumbnails?|summar(?:y|ies))$/.test(
+          after[object + 1] ?? "",
+        )
+      )
+        return { video: true };
+      if (after.slice(0, 2).some((w) => IMAGE_NOUN.test(w))) return { image: true };
     }
   }
-  return false;
 }
 
 /** Short lines a person would say in a chat, one list per kind of request; none promises how it ends. */
