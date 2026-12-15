@@ -5,6 +5,7 @@ import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { accessSql, howToSql } from "./context/items";
+import { memoryReferences, memoryTerms, recallRank, referenceOrder } from "./context/second-brain";
 import { nextCronTime } from "./cron";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -546,10 +547,22 @@ async function lastCompleted(db: Database, routineId: string, currentRunId: stri
  * Active open loops, commitments and key notes in memory for this agent and person, passed to `worthARun` so the
  * judge recognizes when an incoming email, message, file or board update resolves or threatens something open.
  */
-async function openCommitments(db: Database, orgId: string, agentId: string, personId: string): Promise<string> {
+async function openCommitments(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  personId: string,
+  query: string,
+  evidence: string,
+) {
   const { contextItems } = schema;
   const rows = await db
-    .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
+    .select({
+      id: contextItems.id,
+      kind: contextItems.kind,
+      title: contextItems.title,
+      content: sql<string>`left(${contextItems.content}, 1200)`,
+    })
     .from(contextItems)
     .where(
       and(
@@ -557,6 +570,7 @@ async function openCommitments(db: Database, orgId: string, agentId: string, per
         eq(contextItems.status, "active"),
         isNull(contextItems.supersededBy),
         eq(contextItems.disputed, false),
+        eq(contextItems.trust, "high"),
         sql`not ${accessSql()} and not ${howToSql()}`,
         inArray(contextItems.kind, ["open_question", "decision", "note", "fact"]),
         sql`cardinality(${contextItems.channelIds}) = 0`,
@@ -568,11 +582,32 @@ async function openCommitments(db: Database, orgId: string, agentId: string, per
         ),
       ),
     )
-    .orderBy(desc(sql`${contextItems.kind} = 'open_question'`), desc(contextItems.pinned), desc(contextItems.updatedAt))
-    .limit(12);
-  if (rows.length === 0) return "";
-  return cutText(
-    rows
+    .orderBy(
+      ...referenceOrder(query),
+      desc(sql`${contextItems.kind} = 'open_question'`),
+      desc(contextItems.pinned),
+      desc(contextItems.updatedAt),
+    )
+    .limit(query ? 192 : 12);
+  if (rows.length === 0) return { text: "", matched: false };
+  const ranked = recallRank(
+    rows.map((r) => ({ id: r.id, title: r.title, body: r.content })),
+    query,
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const incoming = memoryTerms(evidence).refs;
+  const open = rows.filter((r) => r.kind === "open_question");
+  const links = incoming.flatMap((ref) => {
+    const candidates = open.filter((r) => memoryReferences(`${r.title} ${r.content}`).includes(ref));
+    return candidates.length === 1 && candidates[0] && ranked.includes(candidates[0].id) ? candidates : [];
+  });
+  // Reserve half the list for open work even when incoming mail matches many notes.
+  const relevant = new Set([...links.slice(0, 3).map((r) => r.id), ...ranked]);
+  const order = new Set([...[...relevant].slice(0, 6), ...byId.keys()]);
+  const text = cutText(
+    [...order]
+      .slice(0, 12)
+      .flatMap((id) => byId.get(id) ?? [])
       .map(
         (r) =>
           `- [${r.kind}] ${cutText(maskCredentials([r.title, r.content].filter(Boolean).join(": ")).replace(/\s+/g, " "), 280)}`,
@@ -580,6 +615,7 @@ async function openCommitments(db: Database, orgId: string, agentId: string, per
       .join("\n"),
     2000,
   );
+  return { text, matched: links.length > 0 };
 }
 
 /** `since`: where the slot's window started (what "arrived" means for the right hand's cards). */
@@ -696,15 +732,29 @@ export async function rondaGate(
     sources: proactivity.sources,
   });
   const review = reviewChecks(sameScope ? previous.event?.checks : [], now, changes.evidence ?? changes.text);
-  const forced =
+  const scheduled =
     input.run.trigger === "manual" ||
     opening ||
     review.due.length > 0 ||
     (proactivity.level !== "conservative" &&
       (review.hits.length > 0 ||
         ((changes.urgent || changes.matchedWork) && (isRightHand(input.agent) || proactivity.level === "autonomous"))));
-  const commitments =
-    forced || changes.count ? await openCommitments(deps.db, input.routine.orgId, input.agent.id, input.personId) : "";
+  const { text: commitments, matched } =
+    scheduled || changes.count
+      ? await openCommitments(
+          deps.db,
+          input.routine.orgId,
+          input.agent.id,
+          input.personId,
+          [changes.text, review.text].filter(Boolean).join("\n"),
+          changes.evidence ?? "",
+        )
+      : { text: "", matched: false };
+  const forced =
+    scheduled ||
+    (matched &&
+      proactivity.level !== "conservative" &&
+      (isRightHand(input.agent) || proactivity.level === "autonomous"));
   const quiet = forced
     ? null
     : changes.count === 0

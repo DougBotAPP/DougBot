@@ -254,6 +254,7 @@ import { afterTurnDone, learnTags, reportLearnFailure } from "./context/learn";
 import { flushHeldNotices, memoryReviewSettingsOf, recordReviewTurn } from "./context/memory-review";
 import { rulesForRun } from "./context/rules";
 import { memoryArmOf } from "./context/scorecard";
+import { rondaRecall } from "./context/second-brain";
 import { pendingSkillSuggestionNote, type SkillSuggestionMeta } from "./context/skill-suggestion";
 import {
   type ContextDeps,
@@ -3163,6 +3164,11 @@ async function executeRunInner(
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
     const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
+    const brief = run.background ? routineBriefOf(trigger?.meta) : null;
+    const rondaText =
+      brief && contextDeps && !appRun
+        ? rondaRecall(db, run.orgId, run.id, brief.routineRunId).catch(() => "")
+        : Promise.resolve("");
     const readsWiki = tools.some((t) => t.name === "read_wiki_page") && !viaRoutine && !appRun;
     const personBehind = () => authority().then((a) => a.personId);
     // Limited to some GitHub repositories: which ones, and where to start.
@@ -3284,8 +3290,10 @@ async function executeRunInner(
         ? // A person's own message already names who is behind the run: no read for it.
           (trigger?.authorUserId ? Promise.resolve(trigger.authorUserId) : personBehind().catch(() => null))
             .then((personId) =>
-              prof.time("memory", () =>
+              prof.time("memory", async () =>
                 retrieveForRun(contextDeps, {
+                  rondaText: await rondaText,
+                  activity: granted.some((t) => t.name === "search_context" && !t.connectionId),
                   orgId: run.orgId,
                   agentId: agent.id,
                   channelId: run.channelId,
