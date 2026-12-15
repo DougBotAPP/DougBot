@@ -16238,9 +16238,12 @@
       "line": {
         "env": "이 서버의 설정에서 지정됨(`GITHUB_APP_ID`).",
         "invalid": "이 서버가 저장된 앱을 열 수 없어요. 제거하고 다시 만드세요.",
-        "events": "에이전트가 GitHub에서 일어나는 일을 받을 수 있도록 앱에서 다음 이벤트를 체크하세요: {{events}}."
+        "events": "에이전트가 GitHub에서 일어나는 일을 받을 수 있도록 앱에서 다음 이벤트를 체크하세요: {{events}}.",
+        "logo": "앱에 로고가 없으면 에이전트의 풀 리퀘스트에 내 사진이 표시돼요. 로고를 다운로드해서 GitHub에 올리세요."
       },
       "events": "이벤트 체크하기",
+      "logoDownload": "로고 다운로드",
+      "logoUpload": "GitHub에 올리기",
       "open": "GitHub에서 열기",
       "remove": "앱 제거",
       "removeTitle": "이 서버의 GitHub 앱을 제거할까요?",

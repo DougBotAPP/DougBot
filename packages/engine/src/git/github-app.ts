@@ -246,15 +246,34 @@ export async function appRegistration(app: GitHubAppConfig, http: GitHubHttp) {
   const res = await http.fetch(`${http.apiUrl}/app`, { headers: appHeaders(app) }).catch(() => null);
   const body = (res?.ok ? await res.json().catch(() => null) : null) as {
     slug?: unknown;
+    html_url?: unknown;
     events?: unknown;
     owner?: { login?: unknown; type?: unknown } | null;
   } | null;
   if (!body || !Array.isArray(body.events)) return null;
   return {
     slug: typeof body.slug === "string" ? body.slug : (app.slug ?? ""),
+    htmlUrl: typeof body.html_url === "string" ? body.html_url : null,
     events: body.events.filter((e): e is string => typeof e === "string"),
     owner: typeof body.owner?.login === "string" ? { login: body.owner.login, type: String(body.owner.type) } : null,
   };
+}
+
+export type GitHubAppRegistration = NonNullable<Awaited<ReturnType<typeof appRegistration>>>;
+
+/**
+ * Whether the app has a logo of its own on GitHub: until one is uploaded, its bot wears its owner's photo (an account's
+ * avatar, `/u/<id>`, where an app's own is `/in/<app id>`). Null when GitHub didn't say.
+ */
+export async function appHasLogo(slug: string, http: GitHubHttp): Promise<boolean | null> {
+  const res = await http
+    .fetch(`${http.apiUrl}/users/${encodeURIComponent(`${slug}[bot]`)}`, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "DougBot" },
+    })
+    .catch(() => null);
+  const body = (res?.ok ? await res.json().catch(() => null) : null) as { avatar_url?: unknown } | null;
+  const path = /^https:\/\/[^/]+\/(u|in)\/\d+/.exec(typeof body?.avatar_url === "string" ? body.avatar_url : "");
+  return path ? path[1] === "in" : null;
 }
 
 export interface InstallationFacts {

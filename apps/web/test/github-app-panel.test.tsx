@@ -278,6 +278,27 @@ describe("Conectores › App do GitHub deste servidor (its owner, off agentes.ch
     expect(within(card()).getByRole("button", { name: "Criar o app no GitHub" })).toBeTruthy();
   });
 
+  test("no logo on GitHub: ours to download and the page where it goes, gone once it has one", async () => {
+    const setup: GitHubAppSetup = {
+      source: "settings",
+      slug: "agentes-chat-example",
+      htmlUrl: "https://github.com/apps/agentes-chat-example",
+      state: "ok",
+      canCreate: false,
+      logo: { url: "https://github.com/settings/apps/agentes-chat-example" },
+    };
+    await go(seedState({ githubApp: { installable: true, installations: [], setup } }));
+    expect(card().textContent).toContain("mostram a sua foto até o app ter um logo");
+    const ours = within(card()).getByRole("link", { name: "Baixar o logo" });
+    expect(ours.getAttribute("href")).toBe("/icon-512.png");
+    expect(ours.hasAttribute("download")).toBe(true);
+    const upload = within(card()).getByRole("link", { name: "Colocar no GitHub" });
+    expect(upload.getAttribute("href")).toBe(setup.logo?.url ?? "");
+    cleanup();
+    await go(seedState({ githubApp: { installable: true, installations: [], setup: { ...setup, logo: undefined } } }));
+    expect(within(card()).queryByRole("link", { name: "Baixar o logo" })).toBeNull();
+  });
+
   test("from the server's settings: said where, nothing to change here; one it can't open says the way out", async () => {
     const env: GitHubAppSetup = { source: "env", slug: "agentes-chat", htmlUrl: null, state: "ok", canCreate: false };
     await go(seedState({ githubApp: { installable: true, installations: [], setup: env } }));
@@ -314,6 +335,7 @@ describe("worst case (break-ui)", () => {
             htmlUrl: "https://github.com/apps/agentes-chat-a-very-long-host-name",
             state: "invalid",
             canCreate: false,
+            logo: { url: "https://github.com/settings/apps/agentes-chat-a-very-long-host-name" },
           },
         },
       }),

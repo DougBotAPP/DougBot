@@ -36,6 +36,9 @@ import { useOrg } from "@/components/org-context";
 import { navigateAway } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 
+/** The Doug as GitHub takes an app's logo: a square PNG under 1 MB. */
+const APP_LOGO = "/icon-512.png";
+
 /** Where GitHub sends the person back: the install's and the manifest's returns land on Conectores. */
 const connectorsPath = (orgId: string) => `/org/${orgId}/settings/connectors`;
 
@@ -199,7 +202,8 @@ function RemoveInstallationDialog({
  * Settings → Conectores, for the server's pinned owner only (the API answers `setup: null` to everyone else and on
  * DougBot): this server's GitHub App. None yet: Criar o app no GitHub sends GitHub the manifest, which makes the
  * app under their account and comes back here. Made here: its name, its page and Remover o app. From `GITHUB_APP_*`:
- * read-only, and it says where it is set.
+ * read-only, and it says where it is set. While the app has no logo on GitHub (which takes one by hand only), a row with
+ * ours to download and the page where it goes.
  */
 export function GitHubAppServerCard() {
   const { t } = useTranslation();
@@ -274,6 +278,23 @@ export function GitHubAppServerCard() {
                 )}
               </span>
             )}
+          </div>
+        )}
+        {setup.logo && (
+          <div className="ac-list__row ac-actline">
+            <span className="small muted">{t("githubApp.server.line.logo")}</span>
+            <span className="ac-acts">
+              <Button asChild size="sm">
+                <a href={APP_LOGO} download="dougbot.png">
+                  {t("githubApp.server.logoDownload")}
+                </a>
+              </Button>
+              <Button asChild size="sm">
+                <a href={setup.logo.url} target="_blank" rel="noopener noreferrer">
+                  {t("githubApp.server.logoUpload")}
+                </a>
+              </Button>
+            </span>
           </div>
         )}
       </List>
