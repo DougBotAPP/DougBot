@@ -91,6 +91,7 @@ import { rightHandPrompt, rightHandTools } from "./right-hand-prompt";
 import { rightHandRondaBrief, specialistRondaBrief } from "./right-hand-ronda";
 import { seatState } from "./right-hand-seats";
 import { isRondaTarget, RONDA_EVENT, type RondaSources, rondaEventText } from "./ronda-changes";
+import { checkBrief } from "./ronda-checks";
 import {
   isRoutineRoomKey,
   type RoutineBrief,
@@ -1857,6 +1858,7 @@ async function routineContext(
       .select({
         at: routineRuns.at,
         status: routineRuns.status,
+        checkScope: sql<string | null>`${routineRuns.event}->>'checkScope'`,
         summary: routineRuns.summary,
         agentId: agentRuns.agentId,
         startedAt: agentRuns.createdAt,
@@ -1925,7 +1927,12 @@ async function routineContext(
       .map((p) => `- ${p.id}: ${p.title}`)
       .join("\n");
   // Another agent's record is not this agent's memory of the routine: dropped when the agent changed.
-  const record = last && (last.agentId === null || last.agentId === run.agentId) ? last : null;
+  const record =
+    last &&
+    (last.agentId === null || last.agentId === run.agentId) &&
+    (!last.checkScope || last.checkScope === current?.event?.checkScope)
+      ? last
+      : null;
   // A person ran it now and it never ran before (one made on connecting an app starts so, ADR 0242): they wait to see
   // what it does, so this run speaks even when nothing is news.
   const speaks = brief.report === "always" || (brief.trigger === "manual" && !last);
@@ -1974,9 +1981,11 @@ async function routineContext(
         )}`
       : "Nothing of this routine is open on Início now.",
     `When it speaks: ${
-      speaks
-        ? `${brief.report === "always" ? "every run" : "this run"}. Call hand_off once, even when nothing changed, with \`message\` (when nothing changed, say so in a line) and the \`alerts\` as they are now. If you end without it, your final record is handed to you in ${place} instead, to tell the people from.`
-        : "only when what needs a person changed: call hand_off once with the new `alerts` list. When its instructions ask for a message every time (a greeting, a digest, a reminder), give `message` too. Otherwise just finish: nothing is posted and what is open stays open. What is open already, or what you reported before (your last record), is not news."
+      row && isRondaTarget(row.target) && !speaks
+        ? "Only for a new finding or decision. Use hand_off once with message, alerts or private checks as needed. Otherwise finish quietly."
+        : speaks
+          ? `${brief.report === "always" ? "every run" : "this run"}. Call hand_off once, even when nothing changed, with \`message\` (when nothing changed, say so in a line) and the \`alerts\` as they are now. If you end without it, your final record is handed to you in ${place} instead, to tell the people from.`
+          : "only when what needs a person changed: call hand_off once with the new `alerts` list. When its instructions ask for a message every time (a greeting, a digest, a reminder), give `message` too. Otherwise just finish: nothing is posted and what is open stays open. What is open already, or what you reported before (your last record), is not news."
     }`,
     `What hand_off's message posts: as-is, as your own message in ${place}. Write the message itself, to the people, in their language: what its instructions ask them to be told (the greeting, the digest, the reminder, or what you found, why it matters and what you recommend or already did). Never talk about this routine or its runs (that it ran, that it is the first run, that there is nothing earlier to compare with) and never bring in matters from other conversations its instructions don't ask for. Set wake_me only when what you found needs you to act or decide in ${place} (its instructions say so, or there is work you can only do there): then your message is a note to yourself there, and you tell the people when you wake.`,
     brief.toDrive
@@ -2002,6 +2011,7 @@ async function routineContext(
       ? webhookEventText(event)
       : event?.type === RONDA_EVENT
         ? [
+            checkBrief(event),
             rondaEventText(event),
             // The right hand runs the operation with its person (ADR 9005 §5), outside the data envelope;
             // specialist agents get their role-aware proactive brief (ADR doug-0089).

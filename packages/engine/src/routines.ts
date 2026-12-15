@@ -123,6 +123,7 @@ import {
 import { providerFailure } from "./runs";
 import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type ScheduleOrOnceParse } from "./schedule";
 import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
+import { calendarReader } from "./sector-cards/google-calendar";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
 import { alwaysAsks } from "./tools/gateway";
 import { checkUsageCap } from "./usage-caps";
@@ -2889,6 +2890,27 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       {
         db,
         judge: deps.context ? judgeOf(deps.context) : null,
+        googleCalendar: async (_db, orgId, _personId, from, to) => {
+          const reader =
+            deps.sectorCards?.calendar !== undefined
+              ? deps.sectorCards.calendar
+              : await calendarReader(deps.connectors ?? deps.sectorCards?.connectors, orgId, agent.id);
+          const events = reader ? await reader(new Date(from), new Date(to)) : [];
+          return {
+            connected: !!reader,
+            events: events.flatMap((e) =>
+              e.start
+                ? [
+                    {
+                      title: e.title,
+                      startAt: e.start.toISOString(),
+                      endAt: e.end?.toISOString(),
+                    },
+                  ]
+                : [],
+            ),
+          };
+        },
         mail: deps.keyWrappers
           ? {
               keyWrappers: deps.keyWrappers,
@@ -2904,7 +2926,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     // The right hand's cards (docs/adr/doug-0020-doug-sector-cards.md): the day's brief at the opening, else what
     // arrived and needs the person. In code, before the gate's verdict: a quiet slot still brings a lead that came in.
     const shown =
-      deps.sectorCards && isRightHand(agent)
+      deps.sectorCards && isRightHand(agent) && !("skip" in ronda && ronda.disabled)
         ? await deliverSectorCards(deps.sectorCards, {
             orgId: routine.orgId,
             agentId: agent.id,
@@ -2912,6 +2934,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
             channelId: deliverTo.channelId,
             opening: !("skip" in ronda) && ronda.opening,
             since: ronda.since,
+            sources: ronda.sources,
           })
         : [];
     if ("skip" in ronda) return skip(ronda.skip);
@@ -2940,7 +2963,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     deliverTo,
     ...(target.type === "artifact" ? { toDrive: true } : {}),
     access: routineAccessOf(routine.access),
-    report: routineReportOf(routine.report),
+    report: opening ? "always" : routineReportOf(routine.report),
     trigger: run.trigger,
     dueAt: run.at.toISOString(),
     ...(widget ? { widget } : {}),

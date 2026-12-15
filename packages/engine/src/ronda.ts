@@ -4,7 +4,9 @@ import { isCustomModel, isKnownModel } from "@dougbot/providers";
 import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { accessSql, howToSql } from "./context/items";
 import { nextCronTime } from "./cron";
+import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
 import { cutText } from "./format";
@@ -13,6 +15,7 @@ import type { MailDeps } from "./mail/accounts";
 import { requireActiveMembership } from "./organizations";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
 import {
+  type GoogleCalendarReader,
   isRondaTarget,
   RONDA_EVENT,
   type RondaChanges,
@@ -20,6 +23,8 @@ import {
   rondaChanges,
   rondaEvent,
 } from "./ronda-changes";
+import { reviewChecks } from "./ronda-checks";
+import { maskCredentials } from "./tool-detail";
 
 const { agents, routines, routineRuns } = schema;
 
@@ -180,9 +185,7 @@ function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: Ro
   const level: ProactivityLevel =
     schedule === "off"
       ? "off"
-      : typeof rawLevel === "string" &&
-          (PROACTIVITY_LEVELS as readonly string[]).includes(rawLevel) &&
-          rawLevel !== "off"
+      : typeof rawLevel === "string" && (PROACTIVITY_LEVELS as readonly string[]).includes(rawLevel)
         ? (rawLevel as ProactivityLevel)
         : "active";
   return {
@@ -224,12 +227,12 @@ export async function getRonda(db: Database, actorId: string, orgId: string, age
     nextRunAt: row?.active && row.nextRunAt ? row.nextRunAt.toISOString() : null,
     model: rondaModelOf(row?.target).model ?? null,
     level: proactivity.level,
-    sources: proactivity.sources,
+    sources: row && row.createdByUserId !== actorId ? {} : proactivity.sources,
     recent: recent.map((r) => ({
       at: r.at.toISOString(),
       status: r.status,
       code: r.code,
-      summary: cutText(r.summary, 400),
+      summary: row?.createdByUserId === actorId ? cutText(r.summary, 400) : "",
     })),
   };
 }
@@ -517,9 +520,9 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
  * critical stateful items (overdue/due-soon/stale tasks & cards, unanswered WhatsApp, upcoming calendar, portal
  * adjustments) remain inside the resilient window until a ronda actually runs on them.
  */
-async function lastCompletedStart(db: Database, routineId: string, currentRunId: string): Promise<Date | null> {
+async function lastCompleted(db: Database, routineId: string, currentRunId: string) {
   const [last] = await db
-    .select({ until: sql<string | null>`${routineRuns.event} ->> 'until'` })
+    .select({ event: routineRuns.event, summary: routineRuns.summary })
     .from(routineRuns)
     .where(
       and(
@@ -531,8 +534,12 @@ async function lastCompletedStart(db: Database, routineId: string, currentRunId:
     )
     .orderBy(desc(sql`${routineRuns.event} ->> 'until'`))
     .limit(1);
-  const until = last?.until ? new Date(last.until) : null;
-  return until && !Number.isNaN(until.getTime()) ? until : null;
+  const until = typeof last?.event?.until === "string" ? new Date(last.event.until) : null;
+  return {
+    event: last?.event,
+    summary: last?.summary ?? "",
+    at: until && Number.isFinite(until.getTime()) ? until : null,
+  };
 }
 
 /**
@@ -549,39 +556,36 @@ async function openCommitments(db: Database, orgId: string, agentId: string, per
         eq(contextItems.orgId, orgId),
         eq(contextItems.status, "active"),
         isNull(contextItems.supersededBy),
+        eq(contextItems.disputed, false),
+        sql`not ${accessSql()} and not ${howToSql()}`,
         inArray(contextItems.kind, ["open_question", "decision", "note", "fact"]),
         sql`cardinality(${contextItems.channelIds}) = 0`,
         or(eq(contextItems.agentId, agentId), isNull(contextItems.agentId)),
         or(
           eq(contextItems.scopeType, "org"),
-          eq(contextItems.scopeType, "agent"),
+          and(eq(contextItems.scopeType, "agent"), eq(contextItems.agentId, agentId)),
           and(eq(contextItems.scopeType, "person"), eq(contextItems.scopeId, personId)),
         ),
       ),
     )
-    .orderBy(desc(contextItems.pinned), desc(contextItems.updatedAt))
+    .orderBy(desc(sql`${contextItems.kind} = 'open_question'`), desc(contextItems.pinned), desc(contextItems.updatedAt))
     .limit(12);
   if (rows.length === 0) return "";
-  return rows
-    .map((r) => `- [${r.kind}] ${r.title ? `${r.title}: ` : ""}${cutText(r.content.replace(/\s+/g, " "), 220)}`)
-    .join("\n");
-}
-
-/** The last thing a ronda told people (its record), for the judge not to spend a run on news already given. */
-async function lastRecord(db: Database, routineId: string): Promise<string> {
-  const [last] = await db
-    .select({ summary: routineRuns.summary })
-    .from(routineRuns)
-    .where(and(eq(routineRuns.routineId, routineId), inArray(routineRuns.status, ["reported", "silent"])))
-    .orderBy(desc(routineRuns.at))
-    .limit(1);
-  return last?.summary ?? "";
+  return cutText(
+    rows
+      .map(
+        (r) =>
+          `- [${r.kind}] ${cutText(maskCredentials([r.title, r.content].filter(Boolean).join(": ")).replace(/\s+/g, " "), 280)}`,
+      )
+      .join("\n"),
+    2000,
+  );
 }
 
 /** `since`: where the slot's window started (what "arrived" means for the right hand's cards). */
 export type RondaGate =
-  | { skip: typeof RONDA_NOTHING | typeof RONDA_QUIET; since: Date }
-  | { event: Record<string, unknown>; opening: boolean; since: Date };
+  | { skip: typeof RONDA_NOTHING | typeof RONDA_QUIET; since: Date; sources?: RondaSources; disabled?: boolean }
+  | { event: Record<string, unknown>; opening: boolean; since: Date; sources: RondaSources };
 
 /** The calendar day of `at` in `zone` (`2026-11-17`). */
 const dayIn = (at: Date, zone: string) => {
@@ -616,6 +620,7 @@ async function opensTheDay(
         eq(routineRuns.routineId, routine.id),
         sql`${routineRuns.id} <> ${run.id}::uuid`,
         sql`${routineRuns.event} ->> 'opening' = 'true'`,
+        inArray(routineRuns.status, ["reported", "silent"]),
       ),
     )
     .orderBy(desc(routineRuns.at))
@@ -632,7 +637,13 @@ async function opensTheDay(
  * start: a ronda that saw changes should not go silent because a cheap call failed.
  */
 export async function rondaGate(
-  deps: { db: Database; judge?: Judge | null; now?: Date; mail?: Omit<MailDeps, "db"> | null },
+  deps: {
+    db: Database;
+    judge?: Judge | null;
+    now?: Date;
+    googleCalendar?: GoogleCalendarReader;
+    mail?: Omit<MailDeps, "db"> | null;
+  },
   input: {
     routine: Pick<RoutineRow, "id" | "orgId" | "target"> & Partial<Pick<RoutineRow, "timezone" | "proactivity">>;
     run: { id: string; trigger: string };
@@ -649,9 +660,9 @@ export async function rondaGate(
   },
 ): Promise<RondaGate> {
   const now = deps.now ?? new Date();
-  const [since, lastCompletedAt, agentProRow] = await Promise.all([
+  const [since, previous, agentProRow] = await Promise.all([
     windowStart(deps.db, input.routine.id, now, input.run.id),
-    lastCompletedStart(deps.db, input.routine.id, input.run.id),
+    lastCompleted(deps.db, input.routine.id, input.run.id),
     input.agent.proactivity !== undefined
       ? Promise.resolve({ proactivity: input.agent.proactivity })
       : deps.db
@@ -662,48 +673,73 @@ export async function rondaGate(
   ]);
   const proactivity = resolveProactivity(agentProRow?.proactivity, input.routine.proactivity, "daily");
   if (proactivity.level === "off" && input.run.trigger !== "manual") {
-    return { skip: RONDA_NOTHING, since };
+    return { skip: RONDA_NOTHING, since, disabled: true };
   }
   const threshold = worthThresholdOf(proactivity.level);
+  // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
+  const opening =
+    isRightHand(input.agent) &&
+    (await opensTheDay(deps.db, { id: input.routine.id, timezone: input.routine.timezone ?? null }, input.run, now));
+  const checkScope = sha256(JSON.stringify([input.agent.id, input.personId, proactivity.sources]));
+  const sameScope = previous.event?.checkScope === checkScope;
   const changes = await rondaChanges(deps.db, {
     orgId: input.routine.orgId,
     agentId: input.agent.id,
     personId: input.personId,
     since,
-    lastCompletedAt,
+    lastCompletedAt: previous.at,
     now,
+    opening,
+    googleCalendar: deps.googleCalendar,
+    previousMeetings: sameScope ? previous.event?.meetings : undefined,
     mail: deps.mail,
     sources: proactivity.sources,
   });
-  // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
-  const opening =
-    isRightHand(input.agent) &&
-    (await opensTheDay(deps.db, { id: input.routine.id, timezone: input.routine.timezone ?? null }, input.run, now));
-  const asked = input.run.trigger === "manual" || opening;
-  const quiet =
-    !asked &&
-    (changes.count === 0
+  const review = reviewChecks(sameScope ? previous.event?.checks : [], now, changes.evidence ?? changes.text);
+  const forced =
+    input.run.trigger === "manual" ||
+    opening ||
+    review.due.length > 0 ||
+    (proactivity.level !== "conservative" &&
+      (review.hits.length > 0 ||
+        ((changes.urgent || changes.matchedWork) && (isRightHand(input.agent) || proactivity.level === "autonomous"))));
+  const commitments =
+    forced || changes.count ? await openCommitments(deps.db, input.routine.orgId, input.agent.id, input.personId) : "";
+  const quiet = forced
+    ? null
+    : changes.count === 0
       ? RONDA_NOTHING
       : deps.judge &&
           !(await worthARun(
             deps.judge,
             input,
             changes,
-            await lastRecord(deps.db, input.routine.id),
-            await openCommitments(deps.db, input.routine.orgId, input.agent.id, input.personId),
+            sameScope ? previous.summary : "",
+            [review.text, commitments].filter(Boolean).join("\n"),
             threshold,
           ))
         ? RONDA_QUIET
-        : null);
+        : null;
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until`.
   const event = {
     ...rondaEvent(changes, since, now),
+    ...(quiet
+      ? {}
+      : {
+          checkScope,
+          checks: review.checks,
+          ...(review.text ? { review: review.text } : {}),
+          ...(commitments ? { commitments } : {}),
+          ...(changes.meetings ? { meetings: changes.meetings } : {}),
+        }),
     level: proactivity.level,
     ...(Object.keys(proactivity.sources).length > 0 ? { sources: proactivity.sources } : {}),
     ...(opening ? { opening: true } : {}),
   };
   await deps.db.update(routineRuns).set({ event }).where(eq(routineRuns.id, input.run.id));
-  return quiet ? { skip: quiet, since } : { event, opening, since };
+  return quiet
+    ? { skip: quiet, since, sources: proactivity.sources }
+    : { event, opening, since, sources: proactivity.sources };
 }
 
 /** The judge's read (§3): is there something here this agent should act on or bring to the person? */
@@ -730,7 +766,7 @@ async function worthARun(
           role: input.agent.role,
           instructions: cutText(input.agent.instructions, 1500),
         },
-        changes: cutText(changes.text, 6000),
+        changes: changes.judgeText ?? cutText(changes.text, 6000),
         ...(commitments ? { open_commitments: cutText(commitments, 2000) } : {}),
         last_ronda_record: cutText(record, 1500),
       },

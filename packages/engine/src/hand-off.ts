@@ -24,6 +24,7 @@ import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } fro
 import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
+import { amendChecks, CHECKS_PROPERTY } from "./ronda-checks";
 import type { RoutineBrief } from "./routine-brief";
 import { endedItsRoutine, personCanPost, tellRoutineFinished } from "./routine-state";
 import { goalOf } from "./run-goal";
@@ -616,7 +617,10 @@ export async function deliverRoutineReport(
         isNull(routineRuns.finishedAt),
       ),
     )
-    .returning({ id: routineRuns.id });
+    .returning({
+      id: routineRuns.id,
+      urgent: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'urgent' = 'true'`,
+    });
   if (!open) return null;
   const relays = await runReadOutsideById(tx, run.orgId, run.id);
   // A routine's report is what its people read of the run: it says which pages hid instructions from it.
@@ -675,7 +679,12 @@ export async function deliverRoutineReport(
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone, carries a
     // GIF, carries files, or carries structured proposals/report is a message of its own.
     const today =
-      input.gif || input.proposals?.length || input.report || files.length > 0 || parseMentionHandles(text).length > 0
+      open.urgent ||
+      input.gif ||
+      input.proposals?.length ||
+      input.report ||
+      files.length > 0 ||
+      parseMentionHandles(text).length > 0
         ? null
         : await postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length });
     if (today) {
@@ -905,6 +914,7 @@ function proposalBlockSpec(proposal: RoutineProposal): {
     approveLabel = proposal.actionLabel ?? "Aprovar e fazer";
     approvedNote = "Aprovação enviada para o agente.";
     kind = "propose_action";
+    parts.push({ type: "copy", label: "Instrução para o agente", text: proposal.instruction });
     payload = {
       title: proposal.title,
       text: proposal.instruction,
@@ -1409,6 +1419,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         report: REPORT_PROPERTY,
         proposals: PROPOSALS_PROPERTY,
         artifact_ids: ARTIFACT_IDS_PROPERTY,
+        checks: CHECKS_PROPERTY,
       },
       additionalProperties: false,
     },
@@ -1426,7 +1437,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
       const parsedAlerts = routineAlertsOf(input.alerts);
       if ("error" in parsedAlerts) return { content: parsedAlerts.error, isError: true };
       const alerts = parsedAlerts.alerts;
-      if (!text && alerts === undefined)
+      if (!text && alerts === undefined && input.checks === undefined)
         return {
           content:
             "Give `alerts`: everything that needs a person now ([] once nothing does). A `message` only when its instructions ask for one in the chat.",
@@ -1461,7 +1472,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           isError: true,
         };
       }
-      const held = await holdUntried(deps, ctx, text || alertsDetail(alerts));
+      const held = (text || alerts) && (await holdUntried(deps, ctx, text || alertsDetail(alerts)));
       if (held) return { content: held, data: { held: true } };
       // Searched outside the transaction below: the provider may take seconds, and the run's row stays locked there.
       let gif: GifMedia | null = null;
@@ -1469,6 +1480,27 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         const found = await handOffGif(deps.gif, ctx, input.gif);
         if ("error" in found) return { content: found.error, isError: true };
         gif = found.gif;
+      }
+      // Validate before creating buttons. Only a successful hand-off commits the edits under the run lock.
+      let changes: { id: string; patch: ReturnType<typeof amendChecks> } | undefined;
+      if (input.checks !== undefined) {
+        const current = await routineBriefOfRun(ctx.db, ctx);
+        if (!current) return { isError: true, content: "Only a ronda can manage checks." };
+        const [slot] = await ctx.db
+          .select({ event: routineRuns.event, id: routineRuns.id })
+          .from(routineRuns)
+          .where(
+            and(
+              eq(routineRuns.id, current.routineRunId),
+              eq(routineRuns.agentRunId, ctx.runId),
+              eq(routineRuns.orgId, ctx.orgId),
+            ),
+          );
+        if (slot?.event?.type !== "ronda.changes" || !slot.event.checkScope)
+          return { isError: true, content: "Only a ronda can manage checks." };
+        const result = amendChecks(slot.event.checks, input.checks, new Date());
+        if (result.error) return { isError: true, content: result.error };
+        changes = { id: slot.id, patch: result };
       }
       const proposalArtifacts = proposals.length > 0 ? await buildProposalArtifacts(deps, ctx, proposals) : [];
       const handed = await ctx.db.transaction(async (tx) => {
@@ -1482,16 +1514,20 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         if (run.status !== "running") return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         const brief = await routineBriefOfRun(tx, run);
         if (!brief) return { refused: `Nothing was delivered: ${BLOCKED.handoff_blocked}. Finish now.` };
-        const [already] = await tx
-          .select({ id: routineRuns.id })
+        const [slot] = await tx
+          .select({
+            status: routineRuns.status,
+            opening: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'opening' = 'true'`,
+          })
           .from(routineRuns)
-          .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.status, "reported")));
-        if (already) {
+          .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.orgId, run.orgId)));
+        if (slot?.status === "reported") {
           return {
             refused:
               "You already handed off this run's message; it was delivered and can't be changed. Finish now: nothing else is posted.",
           };
         }
+        if (slot?.opening && !text) return { refused: "Include the morning briefing in message." };
         const block = await routineDeliveryBlock(tx, brief);
         if (block) {
           const unheard = (await blockRoutineRun(tx, brief, run.orgId, block))
@@ -1499,10 +1535,25 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
             : null;
           return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.`, unheard };
         }
-        // Only what needs a person, and nothing in the chat: the run is reported, its record the alerts.
+        if (changes && changes.id !== brief.routineRunId) return { refused: "Check changes belong to another run." };
+        const saveChecks = async () => {
+          if (!changes) return;
+          await tx
+            .update(routineRuns)
+            .set({
+              event: sql`${routineRuns.event} || ${JSON.stringify(changes.patch)}::jsonb`,
+            })
+            .where(eq(routineRuns.id, brief.routineRunId));
+        };
         if (!text) {
-          const settled = await reportRoutineRunQuietly(tx, brief, run.orgId, alertsDetail(alerts));
+          const settled = await reportRoutineRunQuietly(
+            tx,
+            brief,
+            run.orgId,
+            alertsDetail(alerts) || "Updated private follow-ups.",
+          );
           if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+          await saveChecks();
           return { quiet: true as const, routineId: brief.routineId };
         }
         const report = routineReportParts(input.report);
@@ -1518,6 +1569,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           artifactIds,
         });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+        await saveChecks();
         return { delivered, routineId: brief.routineId };
       });
       if ("refused" in handed) {

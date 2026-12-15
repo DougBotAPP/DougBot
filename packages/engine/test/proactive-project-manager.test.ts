@@ -7,6 +7,7 @@ import {
   createFileArtifact,
   createRoutine,
   drainOutbox,
+  getArtifact,
   rondaChanges,
   rondaGate,
   runBlockAct,
@@ -28,7 +29,7 @@ afterEach(async () => {
 const deps = () => ({ db: f.db, pubsub: f.pubsub });
 
 describe("Doug as proactive Project Manager across all actions", () => {
-  test("hand_off delivers by-product files (e.g. downloaded email PDFs) to the DM and executes universal 1-click action proposals", async () => {
+  test("hand_off delivers files and approving a proposal passes its displayed instruction to the agent", async () => {
     f = await setup();
     const ronda = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
     const routineId = ronda.routineId;
@@ -196,6 +197,13 @@ describe("Doug as proactive Project Manager across all actions", () => {
         ),
       );
     expect(actRow?.kind).toBe("propose_action");
+    const card = await getArtifact(
+      { db: f.db, pubsub: f.pubsub, blobs },
+      { type: "person", userId: f.owner.id },
+      f.org.id,
+      proposalCard.id,
+    );
+    expect(JSON.stringify(card.content)).toContain(String(actRow?.payload.text));
 
     const acted = await runBlockAct(
       { db: f.db, pubsub: f.pubsub, blobs },

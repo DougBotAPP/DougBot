@@ -16,6 +16,7 @@ import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
 import { isRightHand, isRightHandId, rightHandReader } from "../right-hand";
+import type { RondaSources } from "../ronda-changes";
 import type { ToolDefinition, ToolSource } from "../tools/types";
 import { setWhatsAppChatAgent } from "../whatsapp/agent";
 import { type CalendarReader, calendarConnection, calendarReader } from "./google-calendar";
@@ -215,10 +216,30 @@ async function shownToday(db: Database, orgId: string, agentId: string, channelI
  */
 export async function deliverSectorCards(
   deps: SectorCardDeps,
-  input: { orgId: string; agentId: string; personId: string; channelId: string; opening: boolean; since: Date },
+  input: {
+    orgId: string;
+    agentId: string;
+    personId: string;
+    channelId: string;
+    opening: boolean;
+    since: Date;
+    sources?: RondaSources;
+  },
 ): Promise<Sector[]> {
   try {
-    const q = await inputFor(deps, { ...input, withCalendar: input.opening });
+    const sectors = input.sources?.sectors?.map((s) => s.toLowerCase());
+    const watched = SECTORS.filter((s) => {
+      // The WhatsApp card covers the whole account set. A narrower watch gets only its scoped signals.
+      if (s === "whatsapp" && input.sources?.whatsappAccounts?.length) return false;
+      return (
+        !sectors?.length ||
+        sectors.includes(s) ||
+        (s === "calendar" && sectors.includes("agenda")) ||
+        (s === "tasks" && sectors.includes("issues"))
+      );
+    });
+    if (!watched.length) return [];
+    const q = await inputFor(deps, { ...input, withCalendar: input.opening && watched.includes("calendar") });
     const day = sectorDay(q.now, q.zone);
     const shown = await shownToday(
       deps.db,
@@ -230,7 +251,7 @@ export async function deliverSectorCards(
     );
     const fresh = (c: SectorCard) => !shown.keys.get(c.sector)?.has(c.key);
     if (input.opening && !shown.brief) {
-      const cards = (await readSectors(q)).filter(fresh);
+      const cards = (await readSectors(q, watched)).filter(fresh);
       if (cards.length === 0) return [];
       await postSectorCards(deps, { ...input, body: q.words.briefToday, cards, why: "brief", day, notify: true });
       return cards.map((c) => c.sector);
@@ -239,7 +260,7 @@ export async function deliverSectorCards(
     const cards = (
       await readSectors(
         q,
-        SECTORS.filter((s) => s !== "calendar"),
+        watched.filter((s) => s !== "calendar"),
       )
     ).filter((c) => c.urgent && fresh(c));
     if (cards.length === 0) return [];
