@@ -1,0 +1,367 @@
+/*
+ * A published app's outer page (docs/adr/doug-0191-published-apps.md). It loads alone, for people with no account, so
+ * the few values it uses of the product's are written here: the kit's heights, steps, corners and colours.
+ */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
+:root {
+  color-scheme: light;
+  --bg: #f6f7f4;
+  --raised: #ffffff;
+  --ink: #0a0a0a;
+  --soft: #565a52;
+  --line: #d6dad0;
+  --plate: #e9ece4;
+  --plate-on: #dde1d6;
+  --main: #9cfa05;
+  --main-on: #8be204;
+  --main-ink: #0a0a0a;
+  --bad: #b3261e;
+  --focus: #3f6600;
+  font:
+    16px / 24px "Inter Variable",
+    Inter,
+    system-ui,
+    sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0c0d0c;
+    --raised: #161716;
+    --ink: #ededed;
+    --soft: #a3a39e;
+    --line: #2c2e2b;
+    --plate: #222421;
+    --plate-on: #2d302b;
+    --bad: #ff8a80;
+    --focus: #9cfa05;
+  }
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.sh-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex: none;
+  padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+}
+.sh-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.sh-name h1 {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 24px;
+}
+.sh-badge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--plate);
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sh-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.sh-acts--end {
+  justify-content: flex-end;
+}
+
+.sh-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--plate);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sh-btn:hover {
+  background: var(--plate-on);
+}
+.sh-btn--main {
+  background: var(--main);
+  color: var(--main-ink);
+}
+.sh-btn--main:hover {
+  background: var(--main-on);
+}
+.sh-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.sh-btn--wide,
+.sh-dialog .sh-acts .sh-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 12px;
+}
+.sh-btn--wide {
+  width: 100%;
+}
+.sh-btn:focus-visible,
+.sh-close:focus-visible,
+.sh-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* A finger's target is 44 high, the plate stays as drawn. */
+@media (pointer: coarse) {
+  .sh-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  .sh-btn--wide::after,
+  .sh-dialog .sh-acts .sh-btn::after {
+    inset: -2px 0;
+  }
+}
+
+.sh-app {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.sh-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.sh-waiting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg);
+}
+.sh-tray {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px max(16px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.sh-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  max-width: 100%;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--raised);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+}
+
+.sh-account {
+  inset: 56px max(16px, env(safe-area-inset-right)) auto auto;
+  width: min(280px, calc(100vw - 32px));
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.35);
+}
+.sh-account .sh-btn {
+  margin-top: 12px;
+}
+
+.sh-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 392px);
+  margin: auto;
+  padding: 24px 16px;
+}
+.sh-gate h1 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  text-wrap: balance;
+}
+.sh-soft {
+  color: var(--soft);
+}
+.sh-error {
+  color: var(--bad);
+}
+.sh-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sh-gate .sh-ways {
+  margin-top: 16px;
+}
+.sh-or {
+  color: var(--soft);
+  text-align: center;
+}
+.sh-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sh-form label,
+.sh-dialog label {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.sh-form .sh-btn--wide,
+.sh-form .sh-acts {
+  margin-top: 12px;
+}
+.sh-form .sh-soft {
+  margin-bottom: 12px;
+}
+.sh-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  line-height: 24px;
+}
+.sh-input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.sh-input--code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+textarea.sh-input {
+  resize: vertical;
+}
+
+.sh-dialog {
+  flex-direction: column;
+  gap: 12px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--raised);
+  color: var(--ink);
+}
+.sh-dialog[open] {
+  display: flex;
+}
+.sh-dialog > * {
+  flex-shrink: 0;
+}
+.sh-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.sh-dialog .sh-input {
+  background: var(--bg);
+}
+.sh-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sh-dialog h2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 32px;
+}
+.sh-close {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 24px;
+  line-height: 32px;
+  cursor: pointer;
+}
+.sh-close:hover {
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .sh-close::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}

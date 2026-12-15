@@ -7,6 +7,7 @@ const APP_ENTRY = /apps[\\/]web[\\/]src[\\/]main\.tsx$/;
 const PAGES: readonly { html: string; app: boolean }[] = [
   { html: "index.html", app: true },
   { html: "screen.html", app: false },
+  { html: "app-shell.html", app: false },
 ];
 
 export type IntegrityChunk = {
