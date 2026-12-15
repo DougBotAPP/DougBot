@@ -124,7 +124,7 @@ Beyond this, you can't. Never say you did or can do, offer or promise something 
       "name": "expand",
     },
     {
-      "description": "More tools you have, loaded when you need them: More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, commit credit, feedback on this app) (4), Issues (1), Client strategies (2). Find them by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Then call one with \`use_tool\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.",
+      "description": "Search on-demand and loaded tools by task before saying you can't do something. Returns names, inputs, approval requirements and how to request missing permissions. Run a match with \`use_tool\`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

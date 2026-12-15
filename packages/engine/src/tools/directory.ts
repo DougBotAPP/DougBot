@@ -624,8 +624,8 @@ export const listsEveryTool = (ctx: { loadedGroups?: readonly string[] | null })
 /**
  * The directory of a run's tools not loaded yet: `find_tools` searches them
  * (BM25, no model call) and `use_tool` runs one by its name, through the
- * gateway like any direct call. Its description names every group, so the
- * model knows what it can reach. The search ranks the run's `loaded` tools
+ * gateway like any direct call. describeCapabilities lists the groups and
+ * counts once in the system prompt. The search ranks the run's `loaded` tools
  * too: a model that searches for a tool it already has is told to call it,
  * never ahead of a better match. And the `blocked` ones: a missing permission
  * then reads as one, not as a missing capability.
@@ -639,7 +639,6 @@ function onDemandTools(
   every?: string[],
 ): ToolDefinition[] {
   const groups = deferrableGroups(tools);
-  const areas = groups.map((g) => `${g.label} (${g.tools.length})`);
   const label = "other";
   // Its search lists a person's own connection's tools (only ever in that person's runs): its call is theirs to read.
   const personal = [...tools, ...loaded].find((t) => t.ownerUserId)?.ownerUserId;
@@ -647,7 +646,7 @@ function onDemandTools(
     name: ON_DEMAND_FIND,
     description: every
       ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : `More tools you have, loaded when you need them: ${areas.join(", ")}. Find them by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Then call one with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`,
+      : `Search on-demand and loaded tools by task before saying you can't do something. Returns names, inputs, approval requirements and how to request missing permissions. Run a match with \`${ON_DEMAND_USE}\`.`,
     inputSchema: {
       type: "object",
       properties: {
