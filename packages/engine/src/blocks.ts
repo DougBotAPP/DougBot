@@ -1,4 +1,4 @@
-import type { PubSub } from "@dougbot/adapters";
+import { type PubSub, StorageError } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
 import { type BlockSpec, parseBlockSpec, specActs } from "@dougbot/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
@@ -733,6 +733,8 @@ const MAX_PAGE_CARDS = 40;
 const MAX_PAGE_FILES = 40;
 /** The most approval cards one page brings, the newest first. */
 const MAX_PAGE_APPROVALS = 40;
+/** How long a page of messages waits for its cards' content. */
+const CARDS_WAIT_MS = 3_000;
 
 export interface MessageCards {
   artifacts: ArtifactDetailView[];
@@ -757,6 +759,7 @@ export async function messageCards(
   userId: string,
   orgId: string,
   messages: { meta?: Record<string, unknown> | null }[],
+  options: { waitMs?: number } = {},
 ): Promise<MessageCards> {
   const shown = new Map<string, { id: string; version?: number }>();
   const approvalIds: string[] = [];
@@ -802,21 +805,46 @@ export async function messageCards(
   const refs = [...shown.values()];
   const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
   const files = refs.filter((r) => kinds.get(r.id) === "file").slice(0, MAX_PAGE_FILES);
-  const [approvalViews] = await Promise.all([
-    approvalsRead,
-    ...[...cards.slice(0, MAX_PAGE_CARDS), ...files].map(async ({ id, version }) => {
-      try {
-        const a = await getArtifact(deps, { type: "person", userId }, orgId, id, version);
-        if (a.kind === "poll") out.polls.push(await getPoll(deps, userId, orgId, id));
-        if (a.kind === "choices") out.choices.push(await getChoices(deps, userId, orgId, id));
-        if (a.kind === "block") out.blocks.push(await getBlockState(deps, userId, orgId, id, a.shownVersion));
-        out.artifacts.push(a);
-      } catch (err) {
-        // Not readable by this person, or gone: its card loads on its own and says so.
-        if (!(err instanceof NotFoundError || err instanceof ForbiddenError)) throw err;
-      }
-    }),
-  ]);
-  out.approvals = approvalViews;
-  return out;
+  const read = async ({ id, version }: { id: string; version?: number }) => {
+    const a = await getArtifact(deps, { type: "person", userId }, orgId, id, version);
+    return {
+      artifact: a,
+      poll: a.kind === "poll" ? await getPoll(deps, userId, orgId, id) : null,
+      choices: a.kind === "choices" ? await getChoices(deps, userId, orgId, id) : null,
+      block: a.kind === "block" ? await getBlockState(deps, userId, orgId, id, a.shownVersion) : null,
+    };
+  };
+  // The conversation never waits on the storage of its files: a card it doesn't give in time, or can't, is left out
+  // and loads on its own, which says so.
+  let giveUp: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    giveUp = setTimeout(() => resolve(null), options.waitMs ?? CARDS_WAIT_MS);
+  });
+  try {
+    const [approvalViews, ...found] = await Promise.all([
+      approvalsRead,
+      ...[...cards.slice(0, MAX_PAGE_CARDS), ...files].map((ref) =>
+        Promise.race([
+          read(ref).catch((err) => {
+            // Not readable by this person, gone, or its storage is down.
+            if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof StorageError)
+              return null;
+            throw err;
+          }),
+          late,
+        ]),
+      ),
+    ]);
+    for (const card of found) {
+      if (!card) continue;
+      out.artifacts.push(card.artifact);
+      if (card.poll) out.polls.push(card.poll);
+      if (card.choices) out.choices.push(card.choices);
+      if (card.block) out.blocks.push(card.block);
+    }
+    out.approvals = approvalViews;
+    return out;
+  } finally {
+    clearTimeout(giveUp);
+  }
 }
