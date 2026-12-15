@@ -394,24 +394,24 @@ const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n))
 export function panoramaGeometry(aspect: number, slides: number, slideRatio: number, offset: number): PanoramaGeometry {
   const together = slides * slideRatio;
   const at = clamp01(offset);
-  let window: PanoramaRect;
+  let crop: PanoramaRect;
   let axis: PanoramaGeometry["axis"] = null;
   if (aspect >= together) {
     const w = together / aspect;
-    window = { x: (1 - w) * at, y: 0, w, h: 1 };
+    crop = { x: (1 - w) * at, y: 0, w, h: 1 };
     if (w < 0.999) axis = "x";
   } else {
     const h = aspect / together;
-    window = { x: 0, y: (1 - h) * at, w: 1, h };
+    crop = { x: 0, y: (1 - h) * at, w: 1, h };
     if (h < 0.999) axis = "y";
   }
   const frames = Array.from({ length: slides }, (_, i) => ({
-    x: window.x + (window.w * i) / slides,
-    y: window.y,
-    w: window.w / slides,
-    h: window.h,
+    x: crop.x + (crop.w * i) / slides,
+    y: crop.y,
+    w: crop.w / slides,
+    h: crop.h,
   }));
-  return { axis, window, frames };
+  return { axis, window: crop, frames };
 }
 
 /**
@@ -425,11 +425,11 @@ export function panoramaPixels(
   slideRatio: number,
   offset: number,
 ): PanoramaRect[] {
-  const { window } = panoramaGeometry(width / height, slides, slideRatio, offset);
-  const left = window.x * width;
-  const span = window.w * width;
-  const y = Math.round(window.y * height);
-  const h = Math.max(1, Math.min(height - y, Math.round(window.h * height)));
+  const { window: crop } = panoramaGeometry(width / height, slides, slideRatio, offset);
+  const left = crop.x * width;
+  const span = crop.w * width;
+  const y = Math.round(crop.y * height);
+  const h = Math.max(1, Math.min(height - y, Math.round(crop.h * height)));
   const edge = (i: number) => Math.min(width, Math.max(0, Math.round(left + (span * i) / slides)));
   return Array.from({ length: slides }, (_, i) => ({ x: edge(i), y, w: Math.max(1, edge(i + 1) - edge(i)), h }));
 }
