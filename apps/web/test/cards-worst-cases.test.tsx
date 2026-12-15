@@ -111,7 +111,7 @@ describe("a request card at its worst", () => {
   });
 });
 
-/** The seed's request in #eng as one that offers Aprovar sempre: three buttons and the time left in its footer. */
+/** The seed's request in #eng as one that offers Aprovar sempre: four approval buttons in its footer. */
 function always(state = worst("pending")) {
   const first = state.approvals[0];
   if (!first) throw new Error("no approval");
@@ -149,15 +149,21 @@ describe("an email to an address that never breaks on its own", () => {
 });
 
 describe("a request card's footer in long languages", () => {
-  test("three buttons and the time left, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
+  test("four approval buttons, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
     const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(always()) });
     await settle(4);
     const foot = () => document.querySelector('.rq[data-ask-kind="approval"] .rq__foot');
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(foot()?.querySelectorAll(":scope > .ac-btn.ac-btn--sm")).toHaveLength(4);
+    expect(Array.from(foot()?.querySelectorAll(":scope > .ac-btn") ?? [], (button) => button.textContent)).toEqual([
+      "Aprovar",
+      "Pedir alterações",
+      "Recusar",
+      "Aprovar sempre",
+    ]);
     await showIn(services, "de");
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(foot()?.querySelectorAll(":scope > .ac-btn.ac-btn--sm")).toHaveLength(4);
     await showIn(services, "ja");
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(foot()?.querySelectorAll(":scope > .ac-btn.ac-btn--sm")).toHaveLength(4);
   });
 });
 

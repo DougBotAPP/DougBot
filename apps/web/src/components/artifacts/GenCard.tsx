@@ -227,11 +227,11 @@ function Foot({
   return (
     <figcaption className="gen-card__foot">
       {progress}
-      <span className="gen-card__face" aria-hidden="true">
-        <ModelMark id={facts.model} label={label ?? ""} />
-      </span>
       <span className="gen-card__lines">
-        {label ? <span className="gen-card__model">{label}</span> : !models && <Skeleton shape="line" width={96} />}
+        <span className="gen-card__model ac-iconline">
+          <ModelMark id={facts.model} label={label ?? ""} />
+          {label ?? (!models && <Skeleton shape="line" width={96} />)}
+        </span>
         <span className="gen-card__facts">{line.join(" · ")}</span>
       </span>
       <span className="gen-card__cost">

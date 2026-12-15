@@ -676,6 +676,7 @@ html:not([data-pointer]) .vlt-drop__area:focus-visible {
 /* Under a closed request card: "Sent, but not saved to the Vault", with Retry while the value is kept (ADR 0144). */
 .vlt-save__failed {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -683,4 +684,5 @@ html:not([data-pointer]) .vlt-drop__area:focus-visible {
 }
 .vlt-save__failed > .rq__note {
   margin: 0;
+  flex: 1 1 14rem;
 }

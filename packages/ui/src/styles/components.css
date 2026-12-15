@@ -5036,6 +5036,12 @@ html:not([data-pointer]) .ac-token__remove:focus-visible {
   font-size: 12px;
   color: var(--ink-muted);
 }
+.ac-suggest--commands .ac-suggest__note {
+  display: inline-block;
+  vertical-align: top;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 
 /* Switch (on/off): ink when on, never a status color */
 .ac-switch {
@@ -9072,6 +9078,7 @@ html:not([data-pointer]) .ac-gifs__cell:focus-visible {
 }
 .ac-stickers__cell {
   display: grid;
+  overflow: clip;
   place-items: center;
   aspect-ratio: 1;
   box-sizing: border-box;
@@ -14007,6 +14014,13 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+.ac-foldrow__head:not(:has(> .ac-mediarow__face)) {
+  --mediarow-face: 20px;
+  column-gap: 0;
+}
+.ac-foldrow__head:not(:has(> .ac-mediarow__face)) > :is(.ac-mediarow__end, .ac-foldrow__chevron) {
+  margin-inline-start: var(--space-2);
 }
 .ac-foldrow__head:hover {
   background: var(--plate-soft);
