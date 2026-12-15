@@ -25197,6 +25197,31 @@ export const enRest = {
       namePlaceholder: "E.g. Product sync",
       submit: "Join meeting",
     },
+    /** A meeting recorded by the person's browser, with no bot in the room. */
+    capture: {
+      action: "Record meeting",
+      text: "DougBot hears the meeting's tab and your microphone. Nobody joins the room.",
+      noticeLabel: "Notice for the meeting's chat",
+      notice:
+        "I'm recording and transcribing this meeting with DougBot to write the minutes. If you'd rather I stopped, just say so.",
+      pick: "In the window that opens, pick the meeting's tab and leave its audio on.",
+      submit: "Copy notice and record",
+      defaultTitle: "Meeting of {{when}}",
+      unsupported: "Open DougBot in Chrome or Edge on a computer, at an https address.",
+      noAudio: "The tab came without audio. Pick the meeting's tab and turn its audio on in the same window.",
+      noSpeech: "Transcription isn't set up yet in Settings › Voice.",
+      recording: "Recording",
+      saving: "Saving the recording",
+      waiting: "No answer from the server. The recording goes on in this computer.",
+      paste: "Notice copied. Paste it in the meeting's chat.",
+      micOn: "Microphone on",
+      micOff: "Microphone off",
+      noMic: "Without your microphone",
+      stop: "Stop recording",
+      done: "Recording ended. The minutes will arrive in the conversation.",
+      over: "The recording was ended. The minutes will arrive in the conversation.",
+      origin: "Recorded in the browser",
+    } as unknown as LooseWords,
     card: {
       leave: "Leave meeting",
       noticeConfirmed: "Notice confirmed in the chat",
@@ -25227,7 +25252,8 @@ export const enRest = {
     },
     failure: {
       captcha: "The platform showed a CAPTCHA, and the bot never gets around one.",
-      bot_blocked: "The meeting's policy blocked outside bots.",
+      bot_blocked:
+        "The platform refused the bot by itself, before anyone in the meeting saw the request. Wait a few minutes and send it again.",
       signin_required: "The meeting asks for a sign-in to join.",
       lobby_timeout: "Time ran out in the waiting room (10 min).",
       denied: "The host turned the entry down.",

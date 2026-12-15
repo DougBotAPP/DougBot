@@ -37,6 +37,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
 import { MeetingJoinDialog } from "@/meetings/MeetingJoinDialog";
 import { useOrg } from "./org-context";
 
@@ -70,13 +71,14 @@ export function ConversationPill({
   const toast = useToast();
   const start = useStartSession(org.id, channelId);
   const current = useCurrentSession(org.id, sessions ? channelId : null);
-  const [open, setOpen] = useState<"sessions" | "me" | "other" | "meeting" | null>(null);
-  const meetingAvailable = useQuery({
+  const [open, setOpen] = useState<"sessions" | "me" | "other" | "meeting" | "capture" | null>(null);
+  const meetings = useQuery({
     queryKey: ["meetings", org.id, "status"],
     enabled: phoneCalls && Boolean(api.meetings),
     queryFn: () => api.meetings!.status(org.id),
     staleTime: 60_000,
-  }).data?.available;
+  }).data;
+  const meetingAvailable = meetings?.available;
   // Empty while nothing was said since it started: the conversation's own messages say so the moment one arrives (the
   // sessions list is read once and kept a while), so the pencil comes back without a reload.
   const loaded = useMessages(org.id, channelId).data;
@@ -133,7 +135,12 @@ export function ConversationPill({
             </MenuItem>
             {meetingAvailable && (
               <MenuItem icon="sound" onSelect={() => setOpen("meeting")}>
-                Entrar em reunião (Meet / Teams)
+                {t("meetings.settings.join")}
+              </MenuItem>
+            )}
+            {meetings?.speechAvailable && (
+              <MenuItem icon="mic" onSelect={() => setOpen("capture")}>
+                {t("meetings.capture.action")}
               </MenuItem>
             )}
           </>
@@ -148,6 +155,7 @@ export function ConversationPill({
       {phoneCalls && meetingAvailable && open === "meeting" && (
         <MeetingJoinDialog channelId={channelId} onClose={() => setOpen(null)} />
       )}
+      {phoneCalls && open === "capture" && <MeetingCaptureDialog channelId={channelId} onClose={() => setOpen(null)} />}
     </div>
   );
 }

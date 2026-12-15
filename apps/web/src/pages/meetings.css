@@ -46,6 +46,32 @@
   background: var(--danger);
 }
 
+/* "Gravar reunião": the words for the meeting's chat, and the bar while it records. */
+.mh-capnotice {
+  display: grid;
+  gap: var(--space-1);
+}
+.mh-capnotice__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.mh-capnotice > p {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  color: var(--ink);
+}
+.mh-capstep {
+  margin: 0;
+  color: var(--muted);
+}
+.mh-capbar__time {
+  color: inherit;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Próximas: the calendars, the rule and the days. */
 .mh-upcoming {
   display: grid;

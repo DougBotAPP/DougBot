@@ -7,6 +7,8 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { platformName } from "./hub-format";
+import { MeetingCaptureDialog } from "./MeetingCaptureDialog";
 import { meetingFailureText, meetingStatusText } from "./words";
 
 /**
@@ -30,6 +32,7 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
   const { org } = useOrg();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
 
   const queryKey = ["meeting", org.id, card.meeting.sessionId];
   const { data: session } = useQuery({
@@ -51,7 +54,8 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
 
   const status = session?.status ?? "joining";
   const active = !TERMINAL.has(status);
-  const platformLabel = card.meeting.platform === "microsoft_teams" ? "Microsoft Teams" : "Google Meet";
+  const recorded = card.meeting.platform === "computer";
+  const platformLabel = platformName(t, card.meeting.platform);
   const took = session && session.durationSeconds > 0 ? formatDuration(t, session.durationSeconds * 1000) : null;
   const segments = session?.recentSegments ?? [];
   const participants = session?.participants ?? [];
@@ -65,23 +69,25 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
         <div className="vd-callcard__text">
           <b>{card.meeting.title || `${card.meeting.displayName} · ${platformLabel}`}</b>
           <small>
-            {meetingStatusText(t, status)}
+            {recorded && status === "leaving" ? t("meetings.capture.saving") : meetingStatusText(t, status)}
             {took ? ` · ${took}` : ""}
-            {` · ${card.meeting.urlLabel}`}
+            {` · ${recorded ? platformLabel : card.meeting.urlLabel}`}
           </small>
         </div>
         {active && (
           <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
-            {t("meetings.card.leave")}
+            {t(recorded ? "meetings.capture.stop" : "meetings.card.leave")}
           </Button>
         )}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-        <Chip tone={session?.transparencyPostedAt ? "done" : "neutral"}>
-          {session?.transparencyPostedAt ? t("meetings.card.noticeConfirmed") : t("meetings.card.noticeWaiting")}
-        </Chip>
-        {participants.length > 0 && (
+        {!recorded && (
+          <Chip tone={session?.transparencyPostedAt ? "done" : "neutral"}>
+            {session?.transparencyPostedAt ? t("meetings.card.noticeConfirmed") : t("meetings.card.noticeWaiting")}
+          </Chip>
+        )}
+        {!recorded && participants.length > 0 && (
           <Chip tone="neutral">{t("meetings.card.participants", { n: participants.length })}</Chip>
         )}
         {session?.egressMode === "fixed_ip" && <Chip tone="neutral">{t("meetings.card.fixedIp")}</Chip>}
@@ -97,6 +103,15 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
       {session?.failureReason && (
         <small style={{ display: "block", marginTop: 6 }}>{meetingFailureText(t, session.failureReason)}</small>
       )}
+      {/* The bot can't get in: the person's own browser always can. */}
+      {!recorded && status === "failed" && (
+        <div style={{ marginTop: 8 }}>
+          <Button size="sm" icon="mic" onClick={() => setRecording(true)}>
+            {t("meetings.capture.action")}
+          </Button>
+        </div>
+      )}
+      {recording && <MeetingCaptureDialog channelId={session?.channelId} onClose={() => setRecording(false)} />}
 
       {session?.transcriptArtifactId && (
         <div style={{ marginTop: 8 }}>

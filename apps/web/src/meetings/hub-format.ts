@@ -1,4 +1,9 @@
-import type { MeetingCalendarProvider, MeetingSummaryTemplateId, UpcomingMeetingItem } from "@dougbot/client";
+import type {
+  MeetingCalendarProvider,
+  MeetingPlatformId,
+  MeetingSummaryTemplateId,
+  UpcomingMeetingItem,
+} from "@dougbot/client";
 import type { TFunction } from "i18next";
 
 /** Words and formats shared by the Meetings hub's tabs (docs/adr/doug-0127-meetings-hub.md). */
@@ -9,10 +14,11 @@ export function providerName(t: TFunction, provider: MeetingCalendarProvider): s
   return t("meetings.hub.internalCalendar");
 }
 
-export const PLATFORM_NAMES: Record<"google_meet" | "microsoft_teams", string> = {
-  google_meet: "Google Meet",
-  microsoft_teams: "Microsoft Teams",
-};
+/** Where a meeting was heard: the platform the bot joined, or the browser of a person in it. */
+export function platformName(t: TFunction, platform: MeetingPlatformId): string {
+  if (platform === "computer") return t("meetings.capture.origin");
+  return platform === "microsoft_teams" ? "Microsoft Teams" : "Google Meet";
+}
 
 export const AUTO_JOIN_MODES = ["manual", "ask_before", "auto_external", "auto_all"] as const;
 

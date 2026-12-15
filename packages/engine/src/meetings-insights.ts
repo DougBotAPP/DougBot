@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { MEETING_TERMINAL_STATES, type MeetingPlatform } from "@dougbot/adapters";
+import { MEETING_TERMINAL_STATES, type MeetingSessionPlatform } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -972,7 +972,7 @@ async function stillVisible(
 export interface MeetingHistoryHit {
   sessionId: string;
   sessionTitle: string;
-  platform: MeetingPlatform;
+  platform: MeetingSessionPlatform;
   endedAt: string | null;
   seq: number;
   startMs: number;
@@ -984,7 +984,7 @@ export interface MeetingHistoryHit {
 
 export interface MeetingHistorySearchInput {
   query: string;
-  platform?: MeetingPlatform;
+  platform?: MeetingSessionPlatform;
   speaker?: string;
   days?: number;
   limit?: number;
@@ -1176,7 +1176,7 @@ export async function searchMeetingHistory(
     hits.push({
       sessionId: r.sessionId,
       sessionTitle: r.title || r.urlLabel,
-      platform: r.platform as MeetingPlatform,
+      platform: r.platform as MeetingSessionPlatform,
       endedAt: (r.endedAt ?? null)?.toISOString() ?? null,
       seq: r.seq,
       startMs: r.startMs,
@@ -1213,7 +1213,7 @@ export async function searchMeetingHistory(
     hits.push({
       sessionId: row.id,
       sessionTitle: row.title || row.urlLabel,
-      platform: row.platform as MeetingPlatform,
+      platform: row.platform as MeetingSessionPlatform,
       endedAt: row.endedAt?.toISOString() ?? null,
       seq: seg.seq,
       startMs: seg.startMs,
@@ -1252,7 +1252,7 @@ export interface MeetingHistoryCitation {
   index: number;
   sessionId: string;
   sessionTitle: string;
-  platform: MeetingPlatform;
+  platform: MeetingSessionPlatform;
   endedAt: string | null;
   seq: number;
   startMs: number;
@@ -1291,7 +1291,7 @@ export async function askMeetingsHistory(
   deps: Pick<MeetingDeps, "db" | "completeSummary" | "now" | "log">,
   userId: string,
   orgId: string,
-  input: { question: string; days?: number; platform?: MeetingPlatform },
+  input: { question: string; days?: number; platform?: MeetingSessionPlatform },
 ): Promise<MeetingHistoryAnswer> {
   const question = clean(input.question, 500);
   if (!question) throw new ValidationError("Ask a question");

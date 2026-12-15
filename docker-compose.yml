@@ -668,21 +668,48 @@ configs:
       }
 
       # Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
+      meeting_services() { docker compose config --services | grep -xE 'meeting-bot|meeting-egress' || true; }
+
+      # The bot's image has bun and no wget: bun asks its /health.
+      meeting_busy() {
+        case $$(docker compose exec -T meeting-bot bun -e "fetch('http://127.0.0.1:8092/health', { signal: AbortSignal.timeout(3000) }).then(async (r) => console.log(await r.text()), () => {})" 2>/dev/null </dev/null) in
+        *'"busy":true'*) return 0 ;;
+        esac
+        return 1
+      }
+
+      # `up` alone starts the image already here, so a new one is pulled first. What a call put off, or what failed, stays
+      # written down for the next look.
       update_meetings() {
-        meeting_svcs=$$(docker compose config --services | grep -xE 'meeting-bot|meeting-egress' || true)
+        meeting_svcs=$$(meeting_services)
         if [ -z "$$meeting_svcs" ]; then return 0; fi
-        if docker compose ps --quiet meeting-bot 2>/dev/null | grep -q .; then
-          bot_health=$$(docker compose exec -T meeting-bot sh -c 'wget -q -T 3 -O - http://127.0.0.1:8092/health 2>/dev/null || true' 2>/dev/null || true)
-          case $$bot_health in
-          *'"busy":true'*)
-            say "meeting-bot is in a call: skipping sidecar update until idle"
-            return 0
-            ;;
-          esac
+        : >"$$STATE/meetings"
+        # shellcheck disable=SC2086 # one word per service
+        docker compose pull --quiet $$meeting_svcs >/dev/null 2>&1 || true
+        if meeting_busy; then
+          say "meeting-bot is in a call: its update waits until the call ends"
+          return 0
         fi
         # shellcheck disable=SC2086 # one word per service
-        docker compose up --detach --no-deps $$meeting_svcs >/dev/null 2>&1 ||
+        if docker compose up --detach --no-deps $$meeting_svcs >/dev/null 2>&1; then
+          rm -f "$$STATE/meetings"
+        else
           say "meeting sidecars didn't update; the app stays on the new version"
+        fi
+      }
+
+      # Their images go out on their own, some minutes after the app's: every look checks them too, and leaves alone the
+      # ones somebody stopped.
+      check_meetings() {
+        for svc in $$(meeting_services); do
+          sidecar=$$(docker compose ps --quiet "$$svc" 2>/dev/null)
+          if [ -z "$$sidecar" ]; then continue; fi
+          sidecar_ref=$$(docker inspect --format '{{.Config.Image}}' "$$sidecar" 2>/dev/null) || continue
+          docker pull --quiet "$$sidecar_ref" >/dev/null 2>&1 || true
+          sidecar_new=$$(docker image inspect --format '{{.Id}}' "$$sidecar_ref" 2>/dev/null) || continue
+          if [ "$$(docker inspect --format '{{.Image}}' "$$sidecar" 2>/dev/null)" != "$$sidecar_new" ]; then : >"$$STATE/meetings"; fi
+        done
+        if [ -e "$$STATE/meetings" ]; then update_meetings; fi
       }
 
       # The app is back once /api/health answers; announced, it says `restart: ready` once nothing long runs there.
@@ -811,7 +838,10 @@ configs:
           return
         fi
         new=$$(docker image inspect --format '{{.Id}}' "$$REF") || return
-        if [ "$$new" = "$$running" ]; then return; fi
+        if [ "$$new" = "$$running" ]; then
+          check_meetings
+          return
+        fi
         if [ -f "$$STATE/skip" ] && [ "$$(cat "$$STATE/skip")" = "$$new" ]; then return; fi
         update "$$container" "$$running" "$$new"
       }

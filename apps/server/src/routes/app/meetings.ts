@@ -1,5 +1,7 @@
+import { MEETING_SESSION_PLATFORMS } from "@dougbot/adapters";
 import {
   askMeetingsHistory,
+  CAPTURE_MAX_PIECE_BYTES,
   cancelScheduledMeeting,
   generateMeetingFollowUp,
   generateMeetingStructuredSummary,
@@ -8,6 +10,7 @@ import {
   getMeetingsInsights,
   getUpcomingMeetingBriefing,
   joinScheduledMeeting,
+  keepCapturedMeeting,
   leaveMeetingSession,
   listMeetingLibrary,
   listMeetingSessions,
@@ -23,6 +26,7 @@ import {
   searchMeetingHistory,
   sendMeetingActionItemToProject,
   setScheduledEventAutoJoin,
+  startCapturedMeeting,
   startMeetingSession,
   syncUpcomingMeetings,
   updateMeetingHubRules,
@@ -102,6 +106,9 @@ const StructuredSummarySchema = z.object({
   ),
 });
 
+/** A bot's call, or a meeting recorded by a person's browser. */
+const PlatformEnum = z.enum(MEETING_SESSION_PLATFORMS);
+
 const SessionSchema = z.object({
   id: z.uuid(),
   orgId: z.uuid(),
@@ -109,7 +116,7 @@ const SessionSchema = z.object({
   threadId: z.uuid().nullable(),
   cardMessageId: z.uuid().nullable(),
   transcriptArtifactId: z.uuid().nullable(),
-  platform: z.enum(["google_meet", "microsoft_teams"]),
+  platform: PlatformEnum,
   urlLabel: z.string(),
   title: z.string(),
   displayName: z.string(),
@@ -222,6 +229,55 @@ const joinRoute = createRoute({
   },
 });
 
+const captureRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/capture",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: OrgParams,
+    body: body(
+      z.object({
+        title: z.string().min(1).max(120),
+        channelId: z.uuid().optional(),
+        threadId: z.uuid().optional(),
+      }),
+    ),
+  },
+  responses: { 200: json(SessionSchema, "A recording from this person's browser, started"), ...errors },
+});
+
+const capturePieceRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/capture",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: SessionParams,
+    body: body(
+      z.object({
+        elapsedMs: z.number().int().min(0).max(86_400_000),
+        piece: z
+          .object({
+            seq: z.number().int().min(1).max(100_000),
+            from: z.enum(["me", "meeting"]),
+            startMs: z.number().int().min(0).max(86_400_000),
+            /** Base64 of a 16-bit mono WAV at 16 kHz. */
+            audio: z
+              .string()
+              .min(1)
+              .max(Math.ceil(CAPTURE_MAX_PIECE_BYTES / 3) * 4),
+          })
+          .optional(),
+      }),
+    ),
+  },
+  responses: {
+    200: json(z.object({ segment: SegmentSchema.nullable() }), "The recording goes on; what the piece said, if any"),
+    ...errors,
+  },
+});
+
 const getRoute = createRoute({
   method: "get",
   path: "/organizations/{orgId}/meetings/{sessionId}",
@@ -310,7 +366,7 @@ const UpcomingListSchema = z.object({
 const LibraryItemSchema = z.object({
   id: z.uuid(),
   title: z.string(),
-  platform: z.enum(["google_meet", "microsoft_teams"]),
+  platform: PlatformEnum,
   urlLabel: z.string(),
   status: z.string(),
   failureReason: z.string().nullable(),
@@ -461,7 +517,7 @@ const libraryRoute = createRoute({
     params: OrgParams,
     query: z.object({
       q: z.string().max(200).optional(),
-      platform: z.enum(["google_meet", "microsoft_teams"]).optional(),
+      platform: PlatformEnum.optional(),
       limit: z.coerce.number().int().min(1).max(200).optional(),
     }),
   },
@@ -555,8 +611,6 @@ const followUpRoute = createRoute({
 });
 
 // ─── Search, questions and insights across meetings (doug-0127 phase 3) ─────────
-
-const PlatformEnum = z.enum(["google_meet", "microsoft_teams"]);
 
 const HistoryHitSchema = z.object({
   sessionId: z.uuid(),
@@ -846,6 +900,26 @@ export function meetingRoutes(deps: AppDeps) {
       source: "ui",
     });
     return c.json(result, 200);
+  });
+
+  router.openapi(captureRoute, async (c) => {
+    const { orgId } = c.req.valid("param");
+    return c.json(
+      await startCapturedMeeting(meetingDeps(), { orgId, userId: c.get("user").id, ...c.req.valid("json") }),
+      200,
+    );
+  });
+
+  router.openapi(capturePieceRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    const { elapsedMs, piece } = c.req.valid("json");
+    return c.json(
+      await keepCapturedMeeting(meetingDeps(), c.get("user").id, orgId, sessionId, {
+        elapsedMs,
+        piece: piece && { ...piece, audio: new Uint8Array(Buffer.from(piece.audio, "base64")) },
+      }),
+      200,
+    );
   });
 
   router.openapi(getRoute, async (c) => {
