@@ -25,7 +25,6 @@ html:not([data-pointer]) .usage-line:focus-visible {
 /* The message box and, outside its round end, the session's use: the box gives up that much width. A box grown tall by
    its text keeps the button level with its last row, where its own buttons are. */
 .composer-line {
-  container: composer-line / inline-size;
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
@@ -38,7 +37,6 @@ html:not([data-pointer]) .usage-line:focus-visible {
   --composer-row: 50px;
   display: flex;
   flex: none;
-  gap: var(--space-2);
   margin-block-end: calc((var(--composer-row) - var(--control-h-sm)) / 2);
   border-radius: var(--radius-full);
   color: var(--vd-accent);
@@ -47,44 +45,8 @@ html:not([data-pointer]) .usage-line:focus-visible {
 .ac-composer[data-trailing]:not([data-sendable]) ~ .composer-usage__trigger.ac-btn {
   --composer-row: 58px;
 }
-.composer-usage__trigger.ac-btn:not(.ac-btn--icon) {
-  padding-inline: var(--space-2);
-}
-.composer-usage__context {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-.composer-usage__life {
-  width: 40px;
-  height: var(--space-2);
-  background: color-mix(in srgb, var(--ink) 18%, transparent);
-  mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 5px);
-}
-.composer-usage__life > span {
-  display: block;
-  min-width: 2px;
-  height: 100%;
-  background: var(--vd-accent);
-}
-/* A narrow box (a phone, a thread's panel, beside a docked pane) keeps its room for words: the share alone, small,
-   under the icon, its bar left to the wide ones. */
-@container composer-line (max-width: 639px) {
-  .composer-usage__trigger.ac-btn:not(.ac-btn--icon) {
-    flex-direction: column-reverse;
-    gap: 0;
-    width: 40px;
-    height: 40px;
-    margin-block-end: calc((var(--composer-row) - 40px) / 2);
-    padding: 0;
-    border-radius: var(--control-r-md);
-  }
-  .composer-usage__life {
-    display: none;
-  }
+/* A phone's box takes the whole row while it records. */
+@media (max-width: 760px) {
   .ac-composer[data-voice] ~ .composer-usage__trigger {
     display: none;
   }

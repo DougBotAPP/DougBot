@@ -1,6 +1,6 @@
 import type { ConversationContextStatus, UsageSummary } from "@dougbot/client";
 import { useContextStatus, useConversationUsage } from "@dougbot/client";
-import { formatInt, formatPercent, formatTokensShort } from "@dougbot/client/lib/format";
+import { formatInt, formatTokensShort } from "@dougbot/client/lib/format";
 import { formatUsageUsd, usageDetail, usageHasData, usageLine, usageMoney } from "@dougbot/client/lib/usage";
 import { Button, cx, Icon, Popover, Tip } from "@dougbot/ui";
 import { useRef, useState } from "react";
@@ -208,8 +208,8 @@ function contextWindow(session?: ConversationContextStatus["session"]) {
   const { usedTokens: used, effectiveWindowTokens: limit } = session;
   if (used == null || !Number.isFinite(used) || used < 0) return null;
   if (limit == null || !Number.isFinite(limit) || limit <= 0) return null;
-  const fill = Math.min(100, (used / limit) * 100);
-  return { used, limit, fill, percent: fill < 1 ? fill : Math.round(fill) };
+  const percent = Math.min(100, (used / limit) * 100);
+  return { used, limit, percent: percent < 1 ? percent : Math.round(percent) };
 }
 
 export function ComposerUsage({
@@ -269,20 +269,12 @@ export function ComposerUsage({
           ref={button}
           size="sm"
           variant="ghost"
-          iconOnly={!context}
+          iconOnly
           className={cx("composer-usage__trigger", className)}
           aria-label={session}
           aria-description={description}
           title={description ?? session}
         >
-          {context && (
-            <span className="composer-usage__context" aria-hidden="true">
-              <span className="composer-usage__life">
-                {context.fill > 0 && <span style={{ width: `${context.fill}%` }} />}
-              </span>
-              {formatPercent(locale, context.percent)}
-            </span>
-          )}
           <Icon name="chart" />
         </Button>
       }
