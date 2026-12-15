@@ -12166,6 +12166,78 @@
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
   },
+  "origin.chat": {
+    "value": "Also in this conversation"
+  },
+  "origin.document": {
+    "value": "Found in a document"
+  },
+  "origin.web": {
+    "value": "Found online"
+  },
+  "origin.integration": {
+    "value": "Integration result"
+  },
+  "origin.memory": {
+    "value": "Found in memory"
+  },
+  "origin.inference": {
+    "value": "AI inference"
+  },
+  "origin.unknown": {
+    "value": "No source identified"
+  },
+  "origin.page": {
+    "value": "Page {{page}}"
+  },
+  "rewrite.edited": {
+    "value": "Edited"
+  },
+  "printPrivacy.title": {
+    "value": "Review image"
+  },
+  "printPrivacy.hint": {
+    "value": "Tap the image to blur another area. Check the result before continuing."
+  },
+  "printPrivacy.unavailable": {
+    "value": "Automatic detection unavailable. Check the image before continuing."
+  },
+  "printPrivacy.failed": {
+    "value": "Could not blur the image. Go back and try again."
+  },
+  "printPrivacy.original": {
+    "value": "Use original"
+  },
+  "printPrivacy.copy": {
+    "value": "Use blurred copy"
+  },
+  "printPrivacy.compare": {
+    "value": "View original"
+  },
+  "printPrivacy.preview": {
+    "value": "View blur"
+  },
+  "printPrivacy.name": {
+    "value": "Name"
+  },
+  "printPrivacy.avatar": {
+    "value": "Profile photo"
+  },
+  "printPrivacy.contact": {
+    "value": "Contact or ID"
+  },
+  "printPrivacy.address": {
+    "value": "Address"
+  },
+  "printPrivacy.number": {
+    "value": "Number or amount"
+  },
+  "printPrivacy.manual": {
+    "value": "Marked area"
+  },
+  "printPrivacy.scan": {
+    "value": "Checking on this device…"
+  },
   "dougTeam.away.title": {
     "value": "Doug Team without the house material"
   },
@@ -61282,6 +61354,42 @@
   },
   "portalHome.noMatch": {
     "value": "Nothing found for “{{query}}”"
+  },
+  "decisionsPage.quick.enter": {
+    "value": "I have 90 seconds"
+  },
+  "decisionsPage.quick.title": {
+    "value": "Quick decisions"
+  },
+  "decisionsPage.quick.time": {
+    "value": "How much time do you have?"
+  },
+  "decisionsPage.quick.meeting": {
+    "value": "Your meeting starts at {{time}}."
+  },
+  "decisionsPage.quick.selection": {
+    "value": "Picked {{total}} of {{waiting}} · Agents involved: {{agents}}"
+  },
+  "decisionsPage.quick.estimate": {
+    "value": "About {{time}}"
+  },
+  "decisionsPage.quick.none": {
+    "value": "These decisions need more time. Try a longer round."
+  },
+  "decisionsPage.quick.skip": {
+    "value": "Decide later"
+  },
+  "decisionsPage.quick.back": {
+    "value": "Revisit skipped item"
+  },
+  "decisionsPage.quick.stop": {
+    "value": "Stop here"
+  },
+  "decisionsPage.quick.summary": {
+    "value": "Decisions made: {{done}} · Left for later: {{left}}"
+  },
+  "decisionsPage.quick.kept": {
+    "value": "Anything you didn’t decide stays on your list."
   },
   "decisionsPage.filters": {
     "value": "Show"

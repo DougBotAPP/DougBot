@@ -4974,6 +4974,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "También en esta conversación",
+    "document": "Encontrado en el documento",
+    "web": "Encontrado en internet",
+    "integration": "Resultado de la integración",
+    "memory": "Encontrado en la memoria",
+    "inference": "Inferencia de la IA",
+    "unknown": "Sin fuente identificada",
+    "page": "Página {{page}}"
+  },
+  "rewrite": {
+    "edited": "Editado"
+  },
+  "printPrivacy": {
+    "title": "Revisar imagen",
+    "hint": "Toca la imagen para difuminar otra zona. Revisa el resultado antes de continuar.",
+    "unavailable": "No se pudo detectar el texto. Revisa la imagen antes de continuar.",
+    "failed": "No se pudo difuminar la imagen. Vuelve a intentarlo.",
+    "original": "Usar original",
+    "copy": "Usar copia difuminada",
+    "compare": "Ver original",
+    "preview": "Ver desenfoque",
+    "name": "Nombre",
+    "avatar": "Foto de perfil",
+    "contact": "Contacto o documento",
+    "address": "Dirección",
+    "number": "Número o importe",
+    "manual": "Zona marcada",
+    "scan": "Comprobando en el dispositivo…"
+  },
   "dougTeam": {
     "away": {
       "title": "Equipo Doug sin el material de la casa",
@@ -25919,6 +25949,20 @@
     "noMatch": "No se encontró nada para “{{query}}”"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "Tengo 90 segundos",
+      "title": "Decisiones rápidas",
+      "time": "¿Cuánto tiempo tienes?",
+      "meeting": "Tu reunión empieza a las {{time}}.",
+      "selection": "Selección: {{total}} de {{waiting}} · Agentes implicados: {{agents}}",
+      "estimate": "Unos {{time}}",
+      "none": "Estas decisiones necesitan más tiempo. Prueba una ronda más larga.",
+      "skip": "Decidir después",
+      "back": "Revisar la que omití",
+      "stop": "Terminar aquí",
+      "summary": "Decisiones tomadas: {{done}} · Para después: {{left}}",
+      "kept": "Lo que no decidas seguirá en tu lista."
+    },
     "filters": "Mostrar",
     "filter": {
       "all": "Todo",

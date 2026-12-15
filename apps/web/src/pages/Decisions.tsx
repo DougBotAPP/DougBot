@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import { QuickDecisions } from "@/components/QuickDecisions";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import "./decisions.css";
@@ -52,6 +53,7 @@ export function DecisionsHead({
           </button>
         ))}
       </div>
+      {filter === "all" && !query.trim() && <QuickDecisions />}
       <div className="dc-head__end">
         <SearchField
           size="sm"

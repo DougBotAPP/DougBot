@@ -1,0 +1,140 @@
+.sb-opening {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.sb-opening__main {
+  display: grid;
+  grid-template-columns: min(39%, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+.sb-opening__screen {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  container-type: inline-size;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  background: #171718;
+  color: white;
+  font: inherit;
+}
+.sb-opening__screen video,
+.sb-opening__screen::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sb-opening__screen::after {
+  content: "";
+  background: linear-gradient(#0009, transparent 70%, #0009);
+}
+.sb-opening__caption,
+.sb-opening__time {
+  position: absolute;
+  z-index: 1;
+  inset-inline: var(--space-2);
+  text-shadow: 0 1px 4px #000b;
+  font-weight: 700;
+}
+.sb-opening__caption {
+  top: 13%;
+  text-wrap: balance;
+  font-size: clamp(12px, 12cqw, 21px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  max-height: 68%;
+  overflow: hidden;
+}
+.sb-opening__time {
+  display: flex;
+  align-items: center;
+  bottom: var(--space-2);
+  font-size: 12px;
+  gap: var(--space-1);
+}
+.sb-opening__angles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.sb-opening__angles .spec-block__hook-opt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sb-opening__track,
+.sb-opening__info,
+.sb-opening__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.sb-opening__info {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sb-opening__track {
+  gap: var(--space-1);
+}
+.sb-opening__track button {
+  flex-basis: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: min(18%, 4rem);
+  min-height: var(--touch-target);
+  overflow: hidden;
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--control-r-sm);
+  background: var(--sunken);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.sb-opening__track button[aria-current],
+.sb-opening__track button:hover {
+  background: color-mix(in srgb, var(--block-accent) 15%, var(--sunken));
+  color: var(--ink);
+}
+.sb-opening__track span {
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sb-opening__track i {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--space-1);
+  background: var(--vd-accent, var(--block-accent-ink));
+  transform-origin: left center;
+}
+.sb-opening__controls {
+  flex-wrap: wrap;
+  padding-block: var(--space-1);
+}
+.sb-opening button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@container (max-width: 24rem) {
+  .sb-opening__main {
+    gap: var(--space-2);
+    align-items: start;
+  }
+  .sb-opening__angles .spec-block__hook-opt {
+    padding: var(--space-2);
+  }
+}

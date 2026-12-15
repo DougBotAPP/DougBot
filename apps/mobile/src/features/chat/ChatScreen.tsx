@@ -82,14 +82,17 @@ import { isMediaAfterReply, isMediaAlone, mediaTabsOf, messageMediaOf, textOrMed
 import { isEventLine } from "@dougbot/client/lib/notices";
 import { can } from "@dougbot/client/lib/permissions";
 import { pinsIn } from "@dougbot/client/lib/pins";
+import { printCandidate } from "@dougbot/client/lib/print-privacy";
 import { localMeta } from "@dougbot/client/lib/reply";
 import { silentWorkAnchor } from "@dougbot/client/lib/reply-details";
 import { retryAnswer } from "@dougbot/client/lib/retry-answer";
+import { editing, useRewriteRows } from "@dougbot/client/lib/rewrite";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { lastPostedId } from "@dougbot/client/lib/timeline";
+import { usePrintQueue } from "@dougbot/client/lib/use-print-review";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
@@ -288,6 +291,7 @@ import { NoAiBanner } from "./NoAiBanner";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
 import { atConversationStart, olderStep } from "./older-pages";
 import { PinnedLines, PinsSheet } from "./PinsSheet";
+import { PrintReview } from "./PrintReview";
 import { PickContext, type PickOffer } from "./pick-context";
 import { usePullInfo } from "./pull-info";
 import { QuoteBar } from "./QuoteLine";
@@ -833,7 +837,9 @@ function Chat({
   );
   // The messages' rows, built again only when the messages (or the thread's head) change: an agent's run events, many a
   // second while it works, touch only the live rows after them.
-  const messageRows = useMemo<Row[]>(() => {
+  const [seek, setSeek] = useState<string | null>(focusId);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const originalRows = useMemo<Row[]>(() => {
     const withRelays = (rows: Row[]): Row[] =>
       relays.relays.size === 0 && relays.standIns.size === 0
         ? rows
@@ -892,13 +898,16 @@ function Chat({
       superseded.has(m.id) || Boolean(m.threadId) || folded(m) || (silentWorkAnchor(org, m) && !linkThreads.has(m.id));
     return withRelays(buildRows(list, hidden));
   }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t, org, linkThreads]);
+  const messageRows = useRewriteRows(originalRows, seek ?? flashId ?? focusId);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());
   const drafts = useMemo<Row[]>(() => {
     const last = messageRows.findLast((r) => r.kind === "message");
     const above = last?.kind === "message" ? last.message : null;
+    const posted = messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : []));
     return runs.flatMap((run) => {
+      if (editing(posted, run.agentId, run.triggerMessageId)) return [];
       const message = draftMessageOf(run, isThread ? threadId : null);
       if (!message) return [];
       draftedRuns.current.add(run.runId);
@@ -1820,6 +1829,7 @@ function Chat({
   // send uploads them and sends everything as one message. A thumbnail dims while its upload runs; one that fails
   // stays, marked, and the caption comes back to the field, so nothing typed is lost.
   const [pending, setPending] = useState<PendingFile[]>([]);
+  const prints = usePrintQueue<PendingFile>(JSON.stringify([orgId, channelId, threadId]));
   const [captionBack, setCaptionBack] = useState<{ text: string; at: number; join?: boolean } | null>(null);
   const addPending = (files: { uri: string; name: string; type: string }[]) => {
     if (files.length === 0) return;
@@ -1853,8 +1863,29 @@ function Chat({
   };
   /** Uploads what waits above the field; null when one failed (they stay, the failed ones marked). */
   const uploadPending = async (files: PendingFile[]): Promise<ArtifactRef[] | null> => {
+    const approved: PendingFile[] = [];
+    const discardCopies = () => {
+      approved.forEach((item, index) => {
+        if (item.uri === files[index]?.uri) return;
+        try {
+          new File(item.uri).delete();
+        } catch {}
+      });
+    };
+    for (const file of files) {
+      const checked = printCandidate(file) ? await prints.review(file) : file;
+      if (!checked) {
+        discardCopies();
+        setPending((now) =>
+          now.map((item) => (files.some((picked) => picked.id === item.id) ? { ...item, state: "waiting" } : item)),
+        );
+        return null;
+      }
+      approved.push(checked);
+    }
     setPending((now) => now.map((f): PendingFile => ({ ...f, state: "sending" })));
-    const results = await Promise.allSettled(files.map(uploadOne));
+    const results = await Promise.allSettled(approved.map(uploadOne));
+    discardCopies();
     const failed = new Set(files.filter((_, i) => results[i]?.status === "rejected").map((f) => f.id));
     if (failed.size > 0) {
       // Nothing goes half sent: the ones that failed stay marked.
@@ -2052,8 +2083,7 @@ function Chat({
   const rowsRef = useRef<Row[]>([]);
   // Going to a message (a pin, `?m=`): found among the rows, or older pages loaded until it is (at most
   // `SEEK_MAX_PAGES`); then scrolled to and lit for a moment.
-  const [seek, setSeek] = useState<string | null>(focusId);
-  const [flashId, setFlashId] = useState<string | null>(null);
+
   const seekPages = useRef(0);
   const seekPressed = useRef(false);
   const seekReady = isThread ? threadMessages.isSuccess && !threadMessages.isPlaceholderData : top.isSuccess;
@@ -2908,7 +2938,9 @@ function Chat({
                 reply whose words were drawn as they were written takes their place still. */}
               <Animated.View
                 entering={
-                  freshRow(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
+                  !item.message.rewrite && freshRow(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "")
+                    ? ENTER
+                    : undefined
                 }
                 style={item.message.id === flashId ? { backgroundColor: c.sunken } : undefined}
               >
@@ -3761,6 +3793,7 @@ function Chat({
     <AskStoreProvider store={asks}>
       <WorkLineContext.Provider value={workLine}>
         <AskProbes messages={shownMessages} />
+        {prints.current ? <PrintReview key={prints.current.id} request={prints.current} /> : null}
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
           {/* The redesign's stage under everything: its soft lights, no texture. */}
           <ChatBackdrop accent={accent} />

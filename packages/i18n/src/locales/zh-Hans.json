@@ -4583,6 +4583,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "也出现在此对话中",
+    "document": "在文档中找到",
+    "web": "在网上找到",
+    "integration": "集成结果",
+    "memory": "在记忆中找到",
+    "inference": "AI 推断",
+    "unknown": "未确定来源",
+    "page": "页码 {{page}}"
+  },
+  "rewrite": {
+    "edited": "已编辑"
+  },
+  "printPrivacy": {
+    "title": "检查图片",
+    "hint": "轻点图片可模糊其他区域。请先确认效果再继续。",
+    "unavailable": "自动检测不可用，请检查图片后再继续。",
+    "failed": "无法模糊图片，请返回重试。",
+    "original": "使用原图",
+    "copy": "使用模糊处理后的副本",
+    "compare": "查看原图",
+    "preview": "查看模糊效果",
+    "name": "姓名",
+    "avatar": "头像",
+    "contact": "联系方式或证件",
+    "address": "地址",
+    "number": "号码或金额",
+    "manual": "标记区域",
+    "scan": "正在设备上检查…"
+  },
   "dougTeam": {
     "away": {
       "title": "Doug 团队缺少内置资料",
@@ -24737,6 +24767,20 @@
     "noMatch": "没有找到与“{{query}}”相关的内容"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "我有 90 秒",
+      "title": "快速决策",
+      "time": "你有多少时间？",
+      "meeting": "你的会议将在 {{time}} 开始。",
+      "selection": "从 {{waiting}} 个待办事项中选出 {{total}} 个 · 涉及 {{agents}} 个智能体",
+      "estimate": "约 {{time}}",
+      "none": "这些决策需要更多时间。请选择更长的时段。",
+      "skip": "稍后决定",
+      "back": "回看跳过的事项",
+      "stop": "到此结束",
+      "summary": "已决定：{{done}} · 留待稍后：{{left}}",
+      "kept": "尚未决定的事项会保留在列表中。"
+    },
     "filters": "显示",
     "filter": {
       "all": "全部",

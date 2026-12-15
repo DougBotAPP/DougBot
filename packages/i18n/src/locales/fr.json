@@ -4984,6 +4984,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Aussi dans cette conversation",
+    "document": "Trouvé dans le document",
+    "web": "Trouvé sur Internet",
+    "integration": "Résultat de l’intégration",
+    "memory": "Trouvé en mémoire",
+    "inference": "Déduction de l’IA",
+    "unknown": "Aucune source identifiée",
+    "page": "À la page {{page}}"
+  },
+  "rewrite": {
+    "edited": "Modifié"
+  },
+  "printPrivacy": {
+    "title": "Vérifier l’image",
+    "hint": "Touchez l’image pour flouter une autre zone. Vérifiez le résultat avant de continuer.",
+    "unavailable": "Détection automatique indisponible. Vérifiez l’image avant de continuer.",
+    "failed": "Impossible de flouter l’image. Revenez en arrière et réessayez.",
+    "original": "Utiliser l’original",
+    "copy": "Utiliser la copie floutée",
+    "compare": "Voir l’original",
+    "preview": "Voir le flou",
+    "name": "Nom",
+    "avatar": "Photo de profil",
+    "contact": "Coordonnées ou pièce d’identité",
+    "address": "Adresse",
+    "number": "Numéro ou montant",
+    "manual": "Zone marquée",
+    "scan": "Vérification sur l’appareil…"
+  },
   "dougTeam": {
     "away": {
       "title": "L'équipe Doug sans le matériel de la maison",
@@ -26052,6 +26082,20 @@
     "noMatch": "Rien trouvé pour « {{query}} »"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "J’ai 90 secondes",
+      "title": "Décisions rapides",
+      "time": "De combien de temps disposez-vous ?",
+      "meeting": "Votre réunion commence à {{time}}.",
+      "selection": "Sélection : {{total}} sur {{waiting}} · Agents concernés : {{agents}}",
+      "estimate": "Environ {{time}}",
+      "none": "Ces décisions demandent plus de temps. Essayez une durée plus longue.",
+      "skip": "Décider plus tard",
+      "back": "Revoir la demande passée",
+      "stop": "Arrêter ici",
+      "summary": "Décisions prises : {{done}} · Pour plus tard : {{left}}",
+      "kept": "Ce que vous n’avez pas décidé reste dans votre liste."
+    },
     "filters": "Afficher",
     "filter": {
       "all": "Tout",

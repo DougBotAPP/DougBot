@@ -4807,6 +4807,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Auch in diesem Gespräch",
+    "document": "Im Dokument gefunden",
+    "web": "Im Internet gefunden",
+    "integration": "Integrationsergebnis",
+    "memory": "Im Gedächtnis gefunden",
+    "inference": "KI-Schlussfolgerung",
+    "unknown": "Keine Quelle ermittelt",
+    "page": "Seite {{page}}"
+  },
+  "rewrite": {
+    "edited": "Bearbeitet"
+  },
+  "printPrivacy": {
+    "title": "Bild prüfen",
+    "hint": "Tippe auf das Bild, um weitere Stellen weichzuzeichnen. Prüfe das Ergebnis.",
+    "unavailable": "Automatische Erkennung nicht verfügbar. Prüfe das Bild vor dem Fortfahren.",
+    "failed": "Weichzeichnen fehlgeschlagen. Gehe zurück und versuche es erneut.",
+    "original": "Original verwenden",
+    "copy": "Weichgezeichnete Kopie verwenden",
+    "compare": "Original ansehen",
+    "preview": "Unschärfe ansehen",
+    "name": "Personenname",
+    "avatar": "Profilbild",
+    "contact": "Kontakt oder Ausweis",
+    "address": "Adresse",
+    "number": "Nummer oder Betrag",
+    "manual": "Markierter Bereich",
+    "scan": "Prüfung auf diesem Gerät…"
+  },
   "dougTeam": {
     "away": {
       "title": "Doug-Team ohne das Material des Hauses",
@@ -25283,6 +25313,20 @@
     "noMatch": "Nichts gefunden für „{{query}}“"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "Ich habe 90 Sekunden",
+      "title": "Schnelle Entscheidungen",
+      "time": "Wie viel Zeit hast du?",
+      "meeting": "Deine Besprechung beginnt um {{time}} Uhr.",
+      "selection": "Auswahl: {{total}} von {{waiting}} · Beteiligte Agenten: {{agents}}",
+      "estimate": "Etwa {{time}}",
+      "none": "Diese Entscheidungen brauchen mehr Zeit. Wähle eine längere Runde.",
+      "skip": "Später entscheiden",
+      "back": "Übersprungenes ansehen",
+      "stop": "Hier aufhören",
+      "summary": "Entschieden: {{done}} · Für später: {{left}}",
+      "kept": "Was du nicht entschieden hast, bleibt in deiner Liste."
+    },
     "filters": "Anzeigen",
     "filter": {
       "all": "Alles",

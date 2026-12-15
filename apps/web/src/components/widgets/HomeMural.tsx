@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { QuickDecisions } from "@/components/QuickDecisions";
 import { useOpenParam } from "@/lib/open-param";
 import { BoardActionsPill } from "./parts";
 import { BoardTile, type TileOrganize, WidgetBoard } from "./WidgetBoard";
@@ -55,6 +56,7 @@ export function HomeMural({ orgId, waiting, working }: { orgId: string; waiting:
   const count = home.chosenId ? (chosen?.widgets.length ?? 0) : own.widgets.length;
   const tile = (it: MuralTile) => (organize: TileOrganize | null) => (
     <BoardTile title={it.title} count={it.count} action={it.action} horizon={it.horizon} organize={organize}>
+      {it === waiting && !organize && <QuickDecisions />}
       {it.body}
     </BoardTile>
   );

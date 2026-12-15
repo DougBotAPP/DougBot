@@ -4569,6 +4569,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "この会話にもあります",
+    "document": "文書内で確認",
+    "web": "ウェブで確認",
+    "integration": "連携結果",
+    "memory": "メモリ内で確認",
+    "inference": "AI の推論",
+    "unknown": "出典不明",
+    "page": "ページ {{page}}"
+  },
+  "rewrite": {
+    "edited": "編集済み"
+  },
+  "printPrivacy": {
+    "title": "画像を確認",
+    "hint": "画像をタップすると別の部分をぼかせます。結果を確認してください。",
+    "unavailable": "自動検出が使えません。続行する前に画像を確認してください。",
+    "failed": "ぼかしを適用できませんでした。戻って再試行してください。",
+    "original": "元の画像を使う",
+    "copy": "ぼかしたコピーを使う",
+    "compare": "元の画像を見る",
+    "preview": "ぼかしを見る",
+    "name": "名前",
+    "avatar": "プロフィール写真",
+    "contact": "連絡先または身分証",
+    "address": "住所",
+    "number": "番号または金額",
+    "manual": "選択範囲",
+    "scan": "端末で確認中…"
+  },
   "dougTeam": {
     "away": {
       "title": "Doug チームの標準資料がありません",
@@ -24567,6 +24597,20 @@
     "noMatch": "「{{query}}」に一致するものはありません"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "90秒で決める",
+      "title": "すばやく決める",
+      "time": "どのくらい時間がありますか？",
+      "meeting": "会議は{{time}}に始まります。",
+      "selection": "保留中の{{waiting}}件から{{total}}件を選択 · 関係するエージェント：{{agents}}",
+      "estimate": "約{{time}}",
+      "none": "もう少し時間が必要です。長めの時間を選んでください。",
+      "skip": "後で決める",
+      "back": "飛ばした項目に戻る",
+      "stop": "ここで終わる",
+      "summary": "決定済み：{{done}}件 · 後で決める項目：{{left}}件",
+      "kept": "未決定の項目はリストに残ります。"
+    },
     "filters": "表示",
     "filter": {
       "all": "すべて",

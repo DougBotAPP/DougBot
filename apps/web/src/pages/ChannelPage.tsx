@@ -186,6 +186,7 @@ import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages
 import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
+import { printCandidate } from "@dougbot/client/lib/print-privacy";
 import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
 import { retryWords } from "@dougbot/client/lib/provider-retry";
 import { reachHandoffs, reachOf } from "@dougbot/client/lib/reach";
@@ -201,6 +202,7 @@ import {
   silentWorkAnchor,
 } from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
+import { editing, useRewriteFrame, useRewriteRows } from "@dougbot/client/lib/rewrite";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
@@ -223,6 +225,7 @@ import {
 } from "@dougbot/client/lib/threads";
 import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@dougbot/client/lib/timeline";
 import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
+import { usePrintQueue } from "@dougbot/client/lib/use-print-review";
 import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
@@ -318,6 +321,7 @@ import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { FactSource } from "@/chat/FactSource";
 import { GenerationsInReply } from "@/chat/GenerationsInReply";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
@@ -418,6 +422,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { PageBar, PageRefLine, ScreenRefLine } from "@/components/PageBits";
 import { AuthorStatus } from "@/components/Presence";
+import { PrintReview } from "@/components/PrintReview";
 import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { ProfileTrigger } from "@/components/ProfileTrigger";
 import { ProofLine } from "@/components/ProofLine";
@@ -3035,6 +3040,7 @@ function ChannelView({
   // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them. Those already
   // in the Drive and not sent come back after a reload, for a day (`readDraftAttachments`); their thumbnails don't.
   const filesDraftKey = draftKeyOf(channel.id, thread?.id);
+  const prints = usePrintQueue<File>(filesDraftKey);
   const [files, setFiles] = useState<PendingFile[]>(() =>
     readDraftAttachments(me.user.id, filesDraftKey).map((a) => ({
       key: `draft-${a.id}`,
@@ -3118,21 +3124,32 @@ function ChannelView({
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const preview = previewKind(file.type) === "image" ? (objectUrls.create(file) ?? undefined) : undefined;
-      if (preview) previews.current.add(preview);
+      const needsReview = printCandidate(file);
       setFiles((prev) => [
         ...prev,
         {
           key,
-          file,
           name: file.name,
           icon: fileIcon(file.name, file.type),
           size: file.size,
-          preview,
           status: "uploading",
         },
       ]);
-      jobs.push(uploadAttachment(key, file));
+      const attach = (approved: File | null) => {
+        if (!approved) {
+          setFiles((previous) => previous.filter((item) => item.key !== key));
+          return false;
+        }
+        const preview = previewKind(approved.type) === "image" ? (objectUrls.create(approved) ?? undefined) : undefined;
+        if (preview) previews.current.add(preview);
+        setFiles((previous) =>
+          previous.map((item) =>
+            item.key === key ? { ...item, file: approved, name: approved.name, size: approved.size, preview } : item,
+          ),
+        );
+        return uploadAttachment(key, approved);
+      };
+      jobs.push(needsReview ? prints.review(file).then(attach) : Promise.resolve(attach(file)));
     }
     composer.current?.focus();
     return jobs;
@@ -3247,6 +3264,7 @@ function ChannelView({
     const finalizeSend = (
       extraArtifact?: { id: string; version: number; title: string },
       annotatedPage?: typeof pendingAnnotated,
+      omitPage = false,
     ) => {
       toBottom(true);
       setDraft("");
@@ -3265,7 +3283,7 @@ function ChannelView({
       }
       // Annotated page (extension or Agent Browser) takes precedence over plain beside page.
       if (annotatedPage) {
-        meta.page = annotatedPage.page;
+        if (!omitPage) meta.page = annotatedPage.page;
         dropPendingAnnotatedPage();
         dropBesidePage();
       } else if (besidePage.status === "ready" && besidePage.page) {
@@ -3283,10 +3301,16 @@ function ChannelView({
       const captured = pendingAnnotated;
       if (captured.screenshot) {
         setSendingAnnotated(true);
-        void api.artifacts
-          .upload(org.id, captured.screenshot, { channelId: channel.id })
-          .then((saved) => {
-            finalizeSend({ id: saved.id, version: saved.version, title: saved.title }, captured);
+        void prints
+          .review(captured.screenshot)
+          .then(async (approved) => {
+            if (!approved) return;
+            const saved = await api.artifacts.upload(org.id, approved, { channelId: channel.id });
+            finalizeSend(
+              { id: saved.id, version: saved.version, title: saved.title },
+              captured,
+              approved !== captured.screenshot,
+            );
           })
           .catch((error) => {
             uploadFailed(error);
@@ -3734,6 +3758,7 @@ function ChannelView({
       : undefined;
   return (
     <SecondaryReadyContext.Provider value={secondaryReady}>
+      {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
       <PushAskContext.Provider value={pushAsk}>
         {/* A thread inside the panel opens profiles in its channel's panel, not inside itself. */}
         <AgentPanelContext.Provider value={chrome?.panel ? outerPanel : openAgentPanel}>
@@ -4735,7 +4760,7 @@ const INITIAL_WINDOW = 10;
 const WINDOW_STEP = 20;
 
 const Timeline = memo(function Timeline({
-  items,
+  items: originalItems,
   ready,
   slots,
   runKeys,
@@ -4793,6 +4818,7 @@ const Timeline = memo(function Timeline({
   progressive?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const items = useRewriteRows(originalItems, focusMessageId);
   const initialWindow = !progressive
     ? Number.POSITIVE_INFINITY
     : !(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT &&
@@ -5068,6 +5094,7 @@ const Timeline = memo(function Timeline({
       <RunBlock
         key={slot.key}
         runId={slot.runId}
+        editOf={editing(shownMessages, slot.agentId) ? shownMessages.at(-1)?.id : undefined}
         grouped={false}
         entering={blockEnters.current.get(slot.key) ?? false}
         modelLabels={modelLabels}
@@ -5126,7 +5153,7 @@ const Timeline = memo(function Timeline({
       rows.push(special);
       continue;
     }
-    const entering = initial !== null && entersWithMotion(item.key, m.createdAt, initial, mountedAt);
+    const entering = !m.rewrite && initial !== null && entersWithMotion(item.key, m.createdAt, initial, mountedAt);
     const blockKey = m.agentRunId && blockRows.get(m.agentRunId) === item.key ? runKeys.get(m.agentRunId) : undefined;
     rows.push(
       blockKey && m.agentRunId ? (
@@ -5266,12 +5293,14 @@ function liveMessageOf(r: LiveRun): MessageType {
  * drew slides in like any new row. Subscribed by run id, so a run's events re-render only this block.
  */
 function RunBlock({
+  editOf,
   runId,
   message,
   grouped,
   ...rest
 }: {
   runId: string;
+  editOf?: string;
   message?: MessageType;
   channelName?: string;
   grouped: boolean;
@@ -5318,11 +5347,15 @@ function RunBlock({
   return (
     <TimelineMessage
       message={shown}
-      live={live ?? null}
+      live={
+        live && editOf && (!live.triggerMessageId || live.triggerMessageId === editOf)
+          ? { ...live, draft: undefined }
+          : (live ?? null)
+      }
       seenLive={message ? last.current : undefined}
       grouped={together}
       {...rest}
-      entering={rest.entering || Boolean(message && !wasDrawn.current)}
+      entering={rest.entering || Boolean(message && !message.rewrite && !wasDrawn.current)}
     />
   );
 }
@@ -7272,26 +7305,28 @@ const TimelineRow = memo(function TimelineRow({
                     </Suspense>
                   )}
                   {(!decided || body.trim()) && (
-                    <ClippedBody lead={talk?.lead} whole={Boolean(answers)}>
-                      {(clip, lead) => (
-                        <MessageBody
-                          className={clip}
-                          body={lead ?? body}
-                          resolveMention={dir.mentionName}
-                          mentionTone={dir.mentionTone}
-                          renderMention={renderMention}
-                          wikiLink={wikiLink}
-                          channelRefs={channelRefsOf(m.meta)}
-                          accent={chartColorOf(agent)}
-                          answers={answers}
-                          pinFrom={
-                            m.author.type === "agent" && m.author.id && !m.local && !readOnly
-                              ? { messageId: m.id, agentId: m.author.id }
-                              : null
-                          }
-                        />
-                      )}
-                    </ClippedBody>
+                    <RewriteText key={m.id} message={m}>
+                      <ClippedBody lead={talk?.lead} whole={Boolean(answers)}>
+                        {(clip, lead) => (
+                          <MessageBody
+                            className={clip}
+                            body={lead ?? body}
+                            resolveMention={dir.mentionName}
+                            mentionTone={dir.mentionTone}
+                            renderMention={renderMention}
+                            wikiLink={wikiLink}
+                            channelRefs={channelRefsOf(m.meta)}
+                            accent={chartColorOf(agent)}
+                            answers={answers}
+                            pinFrom={
+                              m.author.type === "agent" && m.author.id && !m.local && !readOnly
+                                ? { messageId: m.id, agentId: m.author.id }
+                                : null
+                            }
+                          />
+                        )}
+                      </ClippedBody>
+                    </RewriteText>
                   )}
                 </MessageText>
               )}
@@ -8577,4 +8612,59 @@ function AddToChannelOffer({ channelId, agentId, onDone }: { channelId: string; 
 /** Doug: the composer names a group by its shown name when it has one ("Café Aurora"), else by `#name` as before. */
 function composerName(c: { name: string; displayName?: string | null }) {
   return c.displayName?.trim() ? channelTitle(c) : `#${c.name}`;
+}
+
+function RewriteText({ message, children }: { message: MessageType; children: ReactNode }) {
+  const content =
+    message.author.type === "agent" && message.agentRunId ? (
+      <FactSource message={message}>{children}</FactSource>
+    ) : (
+      children
+    );
+  return message.rewrite ? <Revision message={message}>{content}</Revision> : content;
+}
+function Revision({ message, children }: { message: MessageType; children: ReactNode }) {
+  const { t } = useTranslation();
+  const frame = useRewriteFrame(message, usePrefersReducedMotion());
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(-1);
+  return (
+    <>
+      {frame ? (
+        <>
+          <span className="ac-visually-hidden">{message.body}</span>
+          <span aria-hidden="true" style={{ whiteSpace: "pre-wrap" }}>
+            {frame.left}
+            <span style={{ background: "Highlight", color: "HighlightText" }}>{frame.marked}</span>▏{frame.right}
+          </span>
+        </>
+      ) : (
+        children
+      )}
+      <div>
+        <button type="button" className="ac-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t("rewrite.edited")} · {message.rewrite?.versions.length}
+        </button>
+        {open &&
+          message.rewrite?.versions
+            .slice()
+            .reverse()
+            .map(({ id, body: text }, index) => (
+              <blockquote key={id} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {text}
+                <div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="copy"
+                    onClick={() => void copyText(text, () => setCopied(index))}
+                  >
+                    {t(copied === index ? "common.copied" : "common.copy")}
+                  </Button>
+                </div>
+              </blockquote>
+            ))}
+      </div>
+    </>
+  );
 }

@@ -1016,6 +1016,9 @@ export function artifactRoutes(deps: AppDeps) {
           z.object({
             text: z.string().min(1).max(BLOCK_REPLY_CHARS),
             clientId: z.string().max(64).nullable().optional(),
+            opening: z
+              .object({ version: z.number().int().positive(), index: z.number().int().nonnegative() })
+              .optional(),
           }),
         ),
       },

@@ -65,6 +65,7 @@ import {
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
+import { useRewriteFrame } from "@dougbot/client/lib/rewrite";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
@@ -87,6 +88,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
+import { copyText as copyRevision } from "@/features/shared/parts";
 import { WhatsAppMark } from "@/features/whatsapp/look";
 import { STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
@@ -144,6 +146,7 @@ import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
+import { FactSource } from "./FactSource";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
 import { HouseAwayLine } from "./HouseAwayLine";
@@ -1041,7 +1044,7 @@ function RowBody({
       room={theirRoom}
     />
   );
-  const words = deviceWait ? (
+  const normalWords = deviceWait ? (
     <DeviceWait message={m} fallback={messageWords} />
   ) : brainWait ? (
     <BrainWait message={m} fallback={messageWords} />
@@ -1054,6 +1057,21 @@ function RowBody({
       {saying(body)}
     </ClippedMessage>
   ) : null;
+  const sourced =
+    isAgent && m.agentRunId && normalWords ? (
+      <FactSource key={m.id} message={m}>
+        {normalWords}
+      </FactSource>
+    ) : (
+      normalWords
+    );
+  const words = m.rewrite ? (
+    <Revision key={m.id} message={m}>
+      {sourced}
+    </Revision>
+  ) : (
+    sourced
+  );
   // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
   // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
   // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
@@ -1891,3 +1909,52 @@ const styles = StyleSheet.create({
 
 /** Taps on the name line's small words and chips (16 to 20 points tall) reach 44 points without spreading them. */
 const NAME_LINE_SLOP = { top: 14, bottom: 14, left: 6, right: 6 };
+
+function Revision({ message, children }: { message: Message; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const frame = useRewriteFrame(message, useReducedMotion());
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(-1);
+  return (
+    <View>
+      {frame ? (
+        <Text accessibilityLabel={message.body}>
+          {frame.left}
+          <Text style={{ backgroundColor: c.ink, color: c.bg }}>{frame.marked}</Text>▏{frame.right}
+        </Text>
+      ) : (
+        children
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        hitSlop={8}
+      >
+        <Text variant="caption" tone="muted">
+          {t("rewrite.edited")} · {message.rewrite?.versions.length}
+        </Text>
+      </Pressable>
+      {open &&
+        message.rewrite?.versions
+          .slice()
+          .reverse()
+          .map(({ id, body: text }, index) => (
+            <View key={id}>
+              <Text selectable>{text}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  void copyRevision(text).then((ok) => {
+                    if (ok) setCopied(index);
+                  })
+                }
+              >
+                <Text variant="caption">{t(copied === index ? "common.copied" : "common.copy")}</Text>
+              </Pressable>
+            </View>
+          ))}
+    </View>
+  );
+}

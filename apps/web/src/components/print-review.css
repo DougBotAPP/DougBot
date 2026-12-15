@@ -1,0 +1,27 @@
+.print-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.print-review__mark {
+  align-self: center;
+  cursor: crosshair;
+  background: none;
+  padding: 0;
+  border: none;
+  max-width: 100%;
+  flex: none;
+}
+.print-review__mark img {
+  display: block;
+  max-width: 100%;
+  max-height: 40dvh;
+  border-radius: var(--radius-md);
+}
+.print-review__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}

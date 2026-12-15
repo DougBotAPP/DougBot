@@ -1,3 +1,4 @@
+import type { OpeningPick } from "@dougbot/ui/blocks/spec";
 import {
   hashKey,
   type InfiniteData,
@@ -2028,6 +2029,7 @@ const orNothing = <T>(ask: Promise<T>): Promise<T | null> =>
 export const useMessageCard = (orgId: string, messageId: string) => {
   const api = useApi();
   return useQuery({
+    enabled: Boolean(messageId),
     queryKey: keys.messageCard(orgId, messageId),
     queryFn: () => orNothing(api.chat.messageCard(orgId, messageId)),
     staleTime: 60_000,
@@ -4741,8 +4743,8 @@ export const useKeepBlock = (orgId: string, id: string) => {
 export const useBlockReply = (orgId: string, id: string) => {
   const api = useApi();
   return useMutation({
-    mutationFn: ({ text, clientId }: { text: string; clientId: string }) =>
-      api.artifacts.reply(orgId, id, text, clientId),
+    mutationFn: ({ text, clientId, opening }: { text: string; clientId: string; opening?: OpeningPick }) =>
+      api.artifacts.reply(orgId, id, text, clientId, opening),
   });
 };
 

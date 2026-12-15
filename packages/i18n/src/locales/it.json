@@ -5006,6 +5006,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Anche in questa conversazione",
+    "document": "Trovato nel documento",
+    "web": "Trovato su Internet",
+    "integration": "Risultato dell’integrazione",
+    "memory": "Trovato in memoria",
+    "inference": "Deduzione dell’IA",
+    "unknown": "Nessuna fonte identificata",
+    "page": "Pagina {{page}}"
+  },
+  "rewrite": {
+    "edited": "Modificato"
+  },
+  "printPrivacy": {
+    "title": "Verifica immagine",
+    "hint": "Tocca l’immagine per sfocare un’altra area. Verifica il risultato prima di continuare.",
+    "unavailable": "Rilevamento automatico non disponibile. Controlla l’immagine prima di continuare.",
+    "failed": "Impossibile sfocare l’immagine. Torna indietro e riprova.",
+    "original": "Usa originale",
+    "copy": "Usa copia sfocata",
+    "compare": "Vedi originale",
+    "preview": "Vedi sfocatura",
+    "name": "Nome",
+    "avatar": "Foto del profilo",
+    "contact": "Contatto o documento",
+    "address": "Indirizzo",
+    "number": "Numero o importo",
+    "manual": "Area selezionata",
+    "scan": "Verifica sul dispositivo…"
+  },
   "dougTeam": {
     "away": {
       "title": "Squadra Doug senza il materiale della casa",
@@ -26063,6 +26093,20 @@
     "noMatch": "Niente trovato per “{{query}}”"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "Ho 90 secondi",
+      "title": "Decisioni rapide",
+      "time": "Quanto tempo hai?",
+      "meeting": "La riunione inizia alle {{time}}.",
+      "selection": "Selezione: {{total}} su {{waiting}} · Agenti coinvolti: {{agents}}",
+      "estimate": "Circa {{time}}",
+      "none": "Queste decisioni richiedono più tempo. Prova una sessione più lunga.",
+      "skip": "Decidi più tardi",
+      "back": "Rivedi la richiesta saltata",
+      "stop": "Fermati qui",
+      "summary": "Decisioni prese: {{done}} · Per dopo: {{left}}",
+      "kept": "Ciò che non hai deciso rimane nella lista."
+    },
     "filters": "Mostra",
     "filter": {
       "all": "Tutto",

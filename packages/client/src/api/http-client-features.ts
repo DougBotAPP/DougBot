@@ -2352,9 +2352,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       conversation: (orgId, id) =>
         request<FileConversationRef>(`${org(orgId)}/artifacts/${enc(id)}/conversation`, { method: "POST" }),
       keep: (orgId, id) => request<Artifact>(`${org(orgId)}/artifacts/${enc(id)}/keep`, { method: "POST" }),
-      reply: (orgId, id, text, clientId) =>
+      reply: (orgId, id, text, clientId, opening) =>
         request<{ id: string }>(`${org(orgId)}/artifacts/${enc(id)}/reply`, {
-          json: { text, clientId },
+          json: { text, clientId, opening },
         }),
       blockState: (orgId, id, version) =>
         request<BlockState>(`${org(orgId)}/blocks/${enc(id)}/state`, { query: { version } }),

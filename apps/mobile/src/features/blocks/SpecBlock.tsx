@@ -50,6 +50,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { openLink } from "@/lib/open-link";
@@ -68,7 +69,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { accentInk } from "@/ui/palette";
-import { CARD_PAD } from "@/ui/rhythm";
+import { CARD_PAD, TOUCH } from "@/ui/rhythm";
 import { useTheme } from "@/ui/theme";
 import { ChartView } from "../chat/ChartCard";
 import { keepSize, keptHeightAfter, keptSize, PAST_RULE } from "../chat/kept-sizes";
@@ -79,6 +80,7 @@ import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { BlockPipeline } from "./BlockPipeline";
 import { INLINE_HEIGHT } from "./logic";
+import { OpeningStudio } from "./OpeningStudio";
 import { PieceViewer } from "./PieceViewer";
 import { AgendaPart, SourcePart } from "./SectorParts";
 import {
@@ -130,7 +132,7 @@ const Copy = createContext<{
 });
 
 /** A button's message to the agent; `approves` marks an approval of the work without reading its words. */
-type SayFn = (key: string, text: string, label?: string, approves?: boolean) => void;
+type SayFn = (key: string, text: string, label?: string, approves?: boolean, openingIndex?: number) => void;
 
 /**
  * A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step,
@@ -267,6 +269,11 @@ export function SpecBlock({
   }
 
   const tall = !screen && height > INLINE_HEIGHT;
+  const { next, reset } = view.scenarios ?? {};
+  const applyScenario = (patch: Record<string, number>) => {
+    tapHaptic();
+    values.set(patch);
+  };
   // Cut at the card's height, or under the cap before the first measure: a text there reads no taller than its room,
   // so a measure taken then only ever raises the height kept (`keptHeightAfter`). Kept as measured, a block with one
   // long text read short cut, showed whole, read tall and was cut again, on every layout. Opened, it has no cap at all.
@@ -294,7 +301,7 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves) => {
+  const say: SayFn = async (key, text, label, approves, openingIndex) => {
     if (reply.isPending || saying.current) return;
     tapHaptic();
     // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
@@ -309,7 +316,11 @@ export function SpecBlock({
       }
     }
     reply.mutate(
-      { text, clientId: randomUUID() },
+      {
+        text,
+        clientId: randomUUID(),
+        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
+      },
       {
         onSuccess: () => {
           const next = new Set(said).add(key);
@@ -371,7 +382,7 @@ export function SpecBlock({
     <View>
       <View style={capped ? (tall ? styles.cut : styles.unmeasured) : undefined}>
         <View
-          style={styles.body}
+          style={[styles.body, view.scenarios && styles.simulator]}
           onLayout={(e: LayoutChangeEvent) => {
             // Under the cut a clamped text fills its room, so a reading below the cut is the parts' whole height.
             const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, INLINE_HEIGHT);
@@ -408,6 +419,20 @@ export function SpecBlock({
       {tall && !open ? (
         <View style={styles.more}>
           <Button variant="ghost" size="sm" icon="down" label={t("channel.long.more")} onPress={openWhole} />
+        </View>
+      ) : null}
+      {view.scenarios ? (
+        <View style={[styles.foot, styles.ends, { borderTopColor: c.line2 }]}>
+          <Button
+            size="sm"
+            variant="ghost"
+            label={view.scenarios.resetLabel}
+            disabled={!reset}
+            onPress={() => reset && applyScenario(reset)}
+          />
+          {next ? (
+            <Button size="sm" variant="primary" label={next.label} onPress={() => applyScenario(next.set)} />
+          ) : null}
         </View>
       ) : null}
       {view.send ? (
@@ -508,13 +533,85 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
           ))}
         </View>
       );
-    case "slider":
+    case "slider": {
+      const picture = p.pictogram;
+      if (picture) {
+        const change = (amount: number) => {
+          tapHaptic();
+          set(amount);
+        };
+        return (
+          <View>
+            <View style={styles.counter}>
+              <Text variant="footnote" tone="muted" style={[styles.flex, styles.semi]}>
+                {p.label}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="−"
+                hint={p.label}
+                disabled={!p.value}
+                onPress={() => change(p.value - 1)}
+              />
+              <Text variant="footnote" style={styles.number} accessibilityLiveRegion="polite">
+                {p.shown} / {p.max}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="+"
+                hint={p.label}
+                disabled={p.value === p.max}
+                onPress={() => change(p.value + 1)}
+              />
+            </View>
+            <View style={[styles.marks, { backgroundColor: alpha(copy.accent, 0.08) }]}>
+              {picture.marks.map((mark) => (
+                <Pressable
+                  key={mark.position}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.label}: ${mark.position}`}
+                  accessibilityState={{ selected: mark.filled }}
+                  style={styles.markButton}
+                  onPress={() => change(mark.target)}
+                >
+                  <Svg
+                    width={24}
+                    height={24}
+                    viewBox="0 0 24 24"
+                    stroke={mark.filled ? copy.accentInk : c.faint}
+                    strokeWidth={1.6}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill="none"
+                  >
+                    <Path d={picture.body} fill={mark.filled ? copy.accent : "none"} />
+                    {picture.detail ? <Path d={picture.detail} /> : null}
+                  </Svg>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        );
+      }
       return (
         <View>
           <Label text={p.label} value={p.shown} />
           <Slider part={p} onChange={set} />
+          {p.ends ? (
+            <View style={styles.ends}>
+              <Text variant="caption" tone="muted">
+                {p.ends[0]}
+              </Text>
+              <Text variant="caption" tone="muted">
+                {p.ends[1]}
+              </Text>
+            </View>
+          ) : null}
         </View>
       );
+    }
     case "choice":
       return (
         <View>
@@ -1736,6 +1833,21 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
     }
     values.set(patch);
   };
+  if (p.items[0]?.cuts) {
+    return (
+      <OpeningStudio
+        part={p}
+        busy={copy.busy}
+        said={copy.said}
+        onUse={(key, text, index) => {
+          const item = p.items[index];
+          if (!item) return;
+          pickHook(item.text);
+          copy.say(key, text, undefined, false, index);
+        }}
+      />
+    );
+  }
   return (
     <View style={styles.hooksWrap}>
       <View style={styles.hooksHead}>
@@ -2251,6 +2363,7 @@ const BIG_PAD = CARD_PAD + 4;
 
 const styles = StyleSheet.create({
   body: { gap: 14, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
+  simulator: { gap: 8 },
   cut: { height: INLINE_HEIGHT, overflow: "hidden" },
   unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 56 },
@@ -2267,6 +2380,10 @@ const styles = StyleSheet.create({
   list: { gap: 2 },
   listRow: { flexDirection: "row", gap: 8 },
   label: { flexDirection: "row", alignItems: "baseline", gap: 12, marginBottom: 6 },
+  counter: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 4 },
+  marks: { flexDirection: "row", flexWrap: "wrap", borderRadius: 12 },
+  markButton: { width: "16.66%", minWidth: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  ends: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
   slider: { height: 36, justifyContent: "center" },
   rail: { position: "absolute", left: 0, height: 6, borderRadius: 999, right: 0 },
   thumb: {

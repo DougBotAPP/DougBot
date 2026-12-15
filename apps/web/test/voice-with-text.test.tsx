@@ -53,6 +53,8 @@ describe("a voice note with typed text and files", () => {
     const file = new File([new Uint8Array([137, 80, 78, 71])], "tela.png", { type: "image/png" });
     await act(async () => fireEvent.change(input, { target: { files: [file] } }));
     await settle(4);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Usar original" })));
+    await settle(4);
     expect(document.querySelector(".ac-composer__file")?.textContent).toContain("tela.png");
     await act(async () => {
       fireEvent.pointerDown(screen().getByRole("button", { name: "Gravar áudio" }), { button: 0 });

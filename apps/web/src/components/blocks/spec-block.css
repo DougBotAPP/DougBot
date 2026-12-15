@@ -71,6 +71,73 @@
 .spec-block__slider {
   display: block;
 }
+.spec-block[data-simulator] {
+  gap: var(--space-2);
+}
+.spec-block__counter {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.spec-block__counter .spec-block__label,
+.spec-block__stepper,
+.spec-block__ends {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.spec-block__stepper {
+  color: var(--ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.spec-block__stepper .ac-btn {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  font-size: 18px;
+}
+.spec-block__ends {
+  color: var(--muted);
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.spec-block__marks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--control-h-md), 100%), 1fr));
+  border-radius: var(--radius-btn);
+  background: color-mix(in srgb, var(--block-accent) 8%, var(--sunken));
+}
+.spec-block__marks button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  height: var(--control-h-md);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--faint);
+}
+.spec-block__marks button[aria-pressed="true"] {
+  color: var(--block-accent-ink);
+}
+.spec-block__marks button:hover {
+  background: color-mix(in srgb, var(--block-accent) 20%, transparent);
+}
+.spec-block__marks button:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.spec-block__actions.spec-block__scenarios {
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-2);
+}
+.spec-block__actions.spec-block__scenarios > .ac-btn {
+  min-height: var(--control-h-sm);
+  overflow-wrap: anywhere;
+}
 .spec-block__slider input[type="range"] {
   --p: 50%;
   appearance: none;

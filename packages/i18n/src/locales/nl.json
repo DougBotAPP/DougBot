@@ -4820,6 +4820,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Ook in dit gesprek",
+    "document": "Gevonden in document",
+    "web": "Online gevonden",
+    "integration": "Integratieresultaat",
+    "memory": "Gevonden in geheugen",
+    "inference": "AI-gevolgtrekking",
+    "unknown": "Geen bron gevonden",
+    "page": "Pagina {{page}}"
+  },
+  "rewrite": {
+    "edited": "Bewerkt"
+  },
+  "printPrivacy": {
+    "title": "Afbeelding controleren",
+    "hint": "Tik op de afbeelding om een ander deel te vervagen. Controleer het resultaat.",
+    "unavailable": "Automatische detectie niet beschikbaar. Controleer de afbeelding voordat je doorgaat.",
+    "failed": "Vervagen mislukt. Ga terug en probeer het opnieuw.",
+    "original": "Origineel gebruiken",
+    "copy": "Vervaagde kopie gebruiken",
+    "compare": "Origineel bekijken",
+    "preview": "Vervaging bekijken",
+    "name": "Naam",
+    "avatar": "Profielfoto",
+    "contact": "Contact of identiteitsbewijs",
+    "address": "Adres",
+    "number": "Nummer of bedrag",
+    "manual": "Gemarkeerd gebied",
+    "scan": "Controleren op dit apparaat…"
+  },
   "dougTeam": {
     "away": {
       "title": "Doug-team zonder het materiaal van het huis",
@@ -25451,6 +25481,20 @@
     "noMatch": "Niets gevonden voor „{{query}}”"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "Ik heb 90 seconden",
+      "title": "Snelle beslissingen",
+      "time": "Hoeveel tijd heb je?",
+      "meeting": "Je vergadering begint om {{time}}.",
+      "selection": "Gekozen: {{total}} van {{waiting}} · Betrokken agenten: {{agents}}",
+      "estimate": "Ongeveer {{time}}",
+      "none": "Deze beslissingen kosten meer tijd. Kies een langere ronde.",
+      "skip": "Later beslissen",
+      "back": "Overgeslagen item bekijken",
+      "stop": "Hier stoppen",
+      "summary": "Besloten: {{done}} · Voor later: {{left}}",
+      "kept": "Wat je niet hebt besloten, blijft op je lijst staan."
+    },
     "filters": "Tonen",
     "filter": {
       "all": "Alles",

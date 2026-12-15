@@ -3,6 +3,34 @@ import { aiGovPtBR } from "./ai-gov";
 import type { LocaleStrings } from "./plurals";
 
 export const ptBRRest = {
+  origin: {
+    chat: "Também nesta conversa",
+    document: "Encontrado no documento",
+    web: "Encontrado na internet",
+    integration: "Resultado da integração",
+    memory: "Encontrado na memória",
+    inference: "Inferência da IA",
+    unknown: "Sem fonte identificada",
+    page: "Página {{page}}",
+  },
+  rewrite: { edited: "Editado" },
+  printPrivacy: {
+    title: "Revisar imagem",
+    hint: "Toque na imagem para desfocar outra área. Confira o resultado antes de continuar.",
+    unavailable: "Leitura automática indisponível. Confira a imagem antes de continuar.",
+    failed: "Não foi possível aplicar o desfoque. Volte e tente de novo.",
+    original: "Usar original",
+    copy: "Usar cópia desfocada",
+    compare: "Ver original",
+    preview: "Ver desfoque",
+    name: "Nome",
+    avatar: "Foto de perfil",
+    contact: "Contato ou documento",
+    address: "Endereço",
+    number: "Número ou valor",
+    manual: "Área marcada",
+    scan: "Verificando no dispositivo…",
+  },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
     /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
@@ -24327,6 +24355,20 @@ export const ptBRRest = {
   // Decisões as the mock: chips, search, rows, the clients' change requests and the team's ideas
   // (docs/adr/doug-0055-redesign-vidro.md §9).
   decisionsPage: {
+    quick: {
+      enter: "Tenho 90 segundos",
+      title: "Decisões rápidas",
+      time: "Quanto tempo você tem?",
+      meeting: "Sua reunião começa às {{time}}.",
+      selection: "Separei {{total}} de {{waiting}} pendências · Agentes envolvidos: {{agents}}",
+      estimate: "Cerca de {{time}}",
+      none: "Essas decisões precisam de mais tempo. Tente uma rodada maior.",
+      skip: "Decidir depois",
+      back: "Rever a que pulei",
+      stop: "Parar por aqui",
+      summary: "Decisões tomadas: {{done}} · Para depois: {{left}}",
+      kept: "O que você não decidiu continua na lista.",
+    },
     filters: "Mostrar",
     filter: {
       all: "Tudo",

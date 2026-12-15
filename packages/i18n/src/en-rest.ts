@@ -2,6 +2,34 @@ import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
 
 export const enRest = {
+  origin: {
+    chat: "Also in this conversation",
+    document: "Found in a document",
+    web: "Found online",
+    integration: "Integration result",
+    memory: "Found in memory",
+    inference: "AI inference",
+    unknown: "No source identified",
+    page: "Page {{page}}",
+  } as LooseWords,
+  rewrite: { edited: "Edited" },
+  printPrivacy: {
+    title: "Review image",
+    hint: "Tap the image to blur another area. Check the result before continuing.",
+    unavailable: "Automatic detection unavailable. Check the image before continuing.",
+    failed: "Could not blur the image. Go back and try again.",
+    original: "Use original",
+    copy: "Use blurred copy",
+    compare: "View original",
+    preview: "View blur",
+    name: "Name",
+    avatar: "Profile photo",
+    contact: "Contact or ID",
+    address: "Address",
+    number: "Number or amount",
+    manual: "Marked area",
+    scan: "Checking on this device…",
+  } as LooseWords,
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
     /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
@@ -24545,6 +24573,20 @@ export const enRest = {
   // Decisões as the mock: chips, search, rows, the clients' change requests and the team's ideas
   // (docs/adr/doug-0055-redesign-vidro.md §9).
   decisionsPage: {
+    quick: {
+      enter: "I have 90 seconds",
+      title: "Quick decisions",
+      time: "How much time do you have?",
+      meeting: "Your meeting starts at {{time}}.",
+      selection: "Picked {{total}} of {{waiting}} · Agents involved: {{agents}}",
+      estimate: "About {{time}}",
+      none: "These decisions need more time. Try a longer round.",
+      skip: "Decide later",
+      back: "Revisit skipped item",
+      stop: "Stop here",
+      summary: "Decisions made: {{done}} · Left for later: {{left}}",
+      kept: "Anything you didn’t decide stays on your list.",
+    } as LooseWords,
     filters: "Show",
     filter: {
       all: "All",

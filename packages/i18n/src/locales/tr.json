@@ -4784,6 +4784,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Bu konuşmada da var",
+    "document": "Belgede bulundu",
+    "web": "İnternette bulundu",
+    "integration": "Entegrasyon sonucu",
+    "memory": "Bellekte bulundu",
+    "inference": "Yapay zekâ çıkarımı",
+    "unknown": "Kaynak belirlenemedi",
+    "page": "Sayfa {{page}}"
+  },
+  "rewrite": {
+    "edited": "Düzenlendi"
+  },
+  "printPrivacy": {
+    "title": "Görseli incele",
+    "hint": "Başka bir alanı bulanıklaştırmak için görsele dokun. Devam etmeden önce sonucu kontrol et.",
+    "unavailable": "Otomatik algılama kullanılamıyor. Devam etmeden önce görseli kontrol et.",
+    "failed": "Görsel bulanıklaştırılamadı. Geri dönüp tekrar dene.",
+    "original": "Orijinali kullan",
+    "copy": "Bulanık kopyayı kullan",
+    "compare": "Orijinali gör",
+    "preview": "Bulanıklığı gör",
+    "name": "Ad",
+    "avatar": "Profil fotoğrafı",
+    "contact": "İletişim veya kimlik",
+    "address": "Adres",
+    "number": "Numara veya tutar",
+    "manual": "İşaretli alan",
+    "scan": "Cihazda kontrol ediliyor…"
+  },
   "dougTeam": {
     "away": {
       "title": "Doug Ekibi kurum malzemesi olmadan",
@@ -25213,6 +25243,20 @@
     "noMatch": "“{{query}}” için bir şey bulunamadı"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "90 saniyem var",
+      "title": "Hızlı kararlar",
+      "time": "Ne kadar zamanın var?",
+      "meeting": "Toplantın saat {{time}} itibarıyla başlıyor.",
+      "selection": "Bekleyen {{waiting}} işten {{total}} tanesi seçildi · İlgili ajan sayısı: {{agents}}",
+      "estimate": "Yaklaşık {{time}}",
+      "none": "Bu kararlar daha fazla zaman gerektiriyor. Daha uzun bir tur seç.",
+      "skip": "Sonra karar ver",
+      "back": "Atladığıma dön",
+      "stop": "Burada bitir",
+      "summary": "Verilen kararlar: {{done}} · Sonraya kalanlar: {{left}}",
+      "kept": "Karar vermediğin konular listende kalır."
+    },
     "filters": "Göster",
     "filter": {
       "all": "Tümü",

@@ -1,0 +1,32 @@
+.fact-word {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  padding: 0;
+  border: none;
+  text-align: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted var(--ink-3);
+  text-underline-offset: 0.18em;
+  user-select: text;
+}
+.fact-word:hover,
+.fact-word:focus-visible {
+  text-decoration-color: currentColor;
+}
+.fact-detail {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-3);
+  border-inline-start: 2px solid var(--ink-3);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.fact-detail > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

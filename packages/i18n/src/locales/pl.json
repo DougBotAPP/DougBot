@@ -5227,6 +5227,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Również w tej rozmowie",
+    "document": "Znaleziono w dokumencie",
+    "web": "Znaleziono w internecie",
+    "integration": "Wynik integracji",
+    "memory": "Znaleziono w pamięci",
+    "inference": "Wniosek AI",
+    "unknown": "Nie ustalono źródła",
+    "page": "Strona {{page}}"
+  },
+  "rewrite": {
+    "edited": "Edytowano"
+  },
+  "printPrivacy": {
+    "title": "Sprawdź obraz",
+    "hint": "Dotknij obrazu, aby rozmyć inny obszar. Sprawdź wynik przed kontynuowaniem.",
+    "unavailable": "Automatyczne wykrywanie niedostępne. Sprawdź obraz przed kontynuowaniem.",
+    "failed": "Nie udało się rozmyć obrazu. Wróć i spróbuj ponownie.",
+    "original": "Użyj oryginału",
+    "copy": "Użyj rozmytej kopii",
+    "compare": "Pokaż oryginał",
+    "preview": "Pokaż rozmycie",
+    "name": "Imię i nazwisko",
+    "avatar": "Zdjęcie profilowe",
+    "contact": "Kontakt lub dokument",
+    "address": "Adres",
+    "number": "Numer lub kwota",
+    "manual": "Zaznaczony obszar",
+    "scan": "Sprawdzanie na urządzeniu…"
+  },
   "dougTeam": {
     "away": {
       "title": "Zespół Douga bez materiałów domu",
@@ -26713,6 +26743,20 @@
     "noMatch": "Nic nie znaleziono dla „{{query}}”"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "Mam 90 sekund",
+      "title": "Szybkie decyzje",
+      "time": "Ile masz czasu?",
+      "meeting": "Spotkanie zaczyna się o {{time}}.",
+      "selection": "Wybrano {{total}} z {{waiting}} · Liczba zaangażowanych agentów: {{agents}}",
+      "estimate": "Około {{time}}",
+      "none": "Te decyzje wymagają więcej czasu. Wybierz dłuższą rundę.",
+      "skip": "Zdecyduj później",
+      "back": "Wróć do pominiętej sprawy",
+      "stop": "Zakończ tutaj",
+      "summary": "Podjęte decyzje: {{done}} · Na później: {{left}}",
+      "kept": "Sprawy bez decyzji pozostają na liście."
+    },
     "filters": "Pokaż",
     "filter": {
       "all": "Wszystko",

@@ -1,5 +1,6 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type { OpeningPick } from "@dougbot/ui/blocks/spec";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
@@ -3013,7 +3014,7 @@ export interface ApiClient {
     /** Keeps a block in the Drive (ADR 0113). */
     keep(orgId: string, id: string): Promise<Artifact>;
     /** Sends what a person picked in a block to the agent that made it, as their own message. */
-    reply(orgId: string, id: string, text: string, clientId: string): Promise<{ id: string }>;
+    reply(orgId: string, id: string, text: string, clientId: string, opening?: OpeningPick): Promise<{ id: string }>;
     /** A card's button that runs on the server (`act`), once (doug-0020). */
     blockAct(orgId: string, id: string, act: string): Promise<{ act: string; done: true; messageId: string | null }>;
     /** A block's state, the same for everyone (ADR 0113). */

@@ -4592,6 +4592,36 @@
       }
     }
   },
+  "origin": {
+    "chat": "Juga dalam percakapan ini",
+    "document": "Ditemukan di dokumen",
+    "web": "Ditemukan di internet",
+    "integration": "Hasil integrasi",
+    "memory": "Ditemukan di memori",
+    "inference": "Inferensi AI",
+    "unknown": "Sumber tidak diketahui",
+    "page": "Halaman {{page}}"
+  },
+  "rewrite": {
+    "edited": "Diedit"
+  },
+  "printPrivacy": {
+    "title": "Periksa gambar",
+    "hint": "Ketuk gambar untuk memburamkan area lain. Periksa hasilnya sebelum melanjutkan.",
+    "unavailable": "Deteksi otomatis tidak tersedia. Periksa gambar sebelum melanjutkan.",
+    "failed": "Gambar tidak dapat diburamkan. Kembali dan coba lagi.",
+    "original": "Gunakan gambar asli",
+    "copy": "Gunakan salinan buram",
+    "compare": "Lihat gambar asli",
+    "preview": "Lihat efek buram",
+    "name": "Nama",
+    "avatar": "Foto profil",
+    "contact": "Kontak atau identitas",
+    "address": "Alamat",
+    "number": "Nomor atau jumlah",
+    "manual": "Area yang ditandai",
+    "scan": "Memeriksa di perangkat…"
+  },
   "dougTeam": {
     "away": {
       "title": "Tim Doug tanpa materi bawaan",
@@ -24668,6 +24698,20 @@
     "noMatch": "Tidak ada hasil untuk “{{query}}”"
   },
   "decisionsPage": {
+    "quick": {
+      "enter": "Saya punya 90 detik",
+      "title": "Keputusan cepat",
+      "time": "Berapa waktu yang kamu punya?",
+      "meeting": "Rapatmu dimulai pukul {{time}}.",
+      "selection": "Dipilih {{total}} dari {{waiting}} · Agen yang terlibat: {{agents}}",
+      "estimate": "Sekitar {{time}}",
+      "none": "Keputusan ini perlu waktu lebih lama. Coba sesi yang lebih panjang.",
+      "skip": "Putuskan nanti",
+      "back": "Lihat lagi yang dilewati",
+      "stop": "Berhenti di sini",
+      "summary": "Sudah diputuskan: {{done}} · Untuk nanti: {{left}}",
+      "kept": "Yang belum kamu putuskan tetap ada di daftar."
+    },
     "filters": "Tampilkan",
     "filter": {
       "all": "Semua",

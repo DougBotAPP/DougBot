@@ -2117,6 +2117,8 @@ export interface MachineLink {
 }
 
 export interface Message {
+  /** Client-only projection of consecutive copy revisions in the chat. */
+  rewrite?: { versions: { id: string; body: string }[]; animate: boolean };
   id: string;
   channelId: string;
   threadId: string | null;
@@ -8886,6 +8888,7 @@ export interface NotificationSource {
   topicId?: string;
   approvalId?: string;
   questionId?: string;
+  runId?: string;
   missionId?: string;
   routineId?: string;
   /** `skill_update`: the skill. */

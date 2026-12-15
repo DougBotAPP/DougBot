@@ -58,6 +58,7 @@ import { agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { clearAiLimit, noteAiLimit } from "./ai-limits";
 import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-status";
 import { answerMeta, runAnswerCards } from "./answer-cards";
+import { type Evidence, matchOrigins, memoryEvidence, readEvidence } from "./answer-origins";
 import { markNotRun, notRunAfter, notRunText } from "./approval-order";
 import { deciderName, publishApproval } from "./approvals";
 import { asRunWork } from "./audit-chain";
@@ -2946,6 +2947,7 @@ async function executeRunInner(
    * Posts as the agent where it replies, at the end of the conversation (what it writes shows whole there, once: none of
    * it went out live, ADR 0010). `note`: a line the server writes about the run (not its words).
    */
+  const evidence: Evidence[] = [];
   const post = async (
     tx: Executor,
     threadId: string | null,
@@ -3050,6 +3052,10 @@ async function executeRunInner(
     }
     // Without the house's material (doug-0136): the server's own mark, since the model may not say it.
     const withoutHouse = note ? {} : await houseAwayMark(tx, agent, run.channelId, threadId);
+    const origins =
+      note || !said.trim()
+        ? []
+        : matchOrigins(said, [...(tools.length ? await readEvidence(tx, run) : []), ...evidence]);
     const m = await postAgentMessage(
       tx,
       run,
@@ -3066,6 +3072,7 @@ async function executeRunInner(
         ...(proof && proof.items.length > 0 ? { proof: proof.items } : {}),
         ...(answer?.cards.length ? { cards: answer.cards } : {}),
         ...(answer?.sources.length ? { sources: answer.sources } : {}),
+        ...(origins.length ? { origins } : {}),
         ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
       },
@@ -3325,6 +3332,9 @@ async function executeRunInner(
       prof.time("rules", () => rulesForRun(db, run, agent)).catch(() => ({ text: "", itemIds: [] as string[] })),
     ]);
     await prof.time("judging", async () => judging);
+    for (const entry of context.readMessages?.slice(-60).reverse() ?? [])
+      evidence.push({ origin: { kind: "chat", id: entry.id }, text: entry.text });
+    evidence.push(...memoryEvidence(memory.text));
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];

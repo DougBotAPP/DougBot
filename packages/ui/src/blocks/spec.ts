@@ -51,12 +51,32 @@ export {
 export const BLOCK_FORMATS = ["brl", "mil", "pct", "int", "number"] as const;
 export type BlockFormat = (typeof BLOCK_FORMATS)[number];
 
+const PICTOGRAMS = {
+  cup: {
+    body: "M3 8h14v4a7 7 0 0 1-14 0Z",
+    detail: "M17 9h2a3 3 0 0 1 0 6h-2.7M3 21h15M7 5c1-1-1-2 0-3m5 3c1-1-1-2 0-3",
+  },
+  person: {
+    body: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0Z",
+    detail: "",
+  },
+  box: {
+    body: "M3 7l9-4 9 4v10l-9 4-9-4Z",
+    detail: "M3 7l9 4 9-4m-9 4v10M7.5 5l9 4v4",
+  },
+};
+
+type Pictogram = keyof typeof PICTOGRAMS;
+type Scenario = { label: string; set: Record<string, number> };
+type SliderPart = Extract<BlockPart, { type: "slider" }>;
+
 export const BLOCK_LIMITS = {
   parts: 120,
   depth: 5,
   options: 12,
   items: 40,
   buttons: 6,
+  scenarios: 3,
   columns: 8,
   rows: 200,
   compute: 40,
@@ -77,6 +97,9 @@ export const BLOCK_LIMITS = {
   ideas: 12,
   /** Hook angles to switch live on a creative piece (`hooks`). */
   hooks: 5,
+  openingCuts: 5,
+  openingSources: 5,
+  openingMs: 15_000,
   /** Days and posts in a weekly planner + 3x3 feed preview (`schedule_grid`). */
   scheduleDays: 7,
   scheduleItems: 12,
@@ -119,6 +142,7 @@ export type BlockPart = PartBase &
         min: number;
         max: number;
         step?: number;
+        pictogram?: Pictogram;
         value?: number;
         format?: BlockFormat;
         unit?: string;
@@ -420,6 +444,27 @@ export interface HookOption {
   angle: string;
   text: string;
   recommended?: boolean;
+  cuts?: OpeningCut[];
+}
+
+export interface OpeningCut {
+  artifactId: string;
+  version: number;
+  sourceInMs: number;
+  sourceOutMs: number;
+  label: string;
+  zoom: number;
+  caption?: string;
+}
+
+export interface OpeningPick {
+  version: number;
+  index: number;
+}
+
+export function videoHooks(spec: BlockSpec) {
+  const part = spec.parts.find((part) => part.type === "hooks" && part.items[0]?.cuts);
+  return part?.type === "hooks" ? part : undefined;
 }
 
 /** Sparse per-slide edits stored in shared block state when `slides.editable` is true. */
@@ -960,6 +1005,7 @@ export interface BlockSpec {
   state?: Record<string, Value>;
   /** Values that follow from the others, in order: each formula reads the ones above it. */
   compute?: Record<string, string>;
+  whatIf?: Scenario[];
   parts: BlockPart[];
   send?: BlockSend;
 }
@@ -1032,9 +1078,11 @@ export function parseBlockSpec(raw: unknown): BlockSpec {
 /** Collects names and formulas while it cleans a spec, then checks every formula reads only known names. */
 class Checker {
   private parts = 0;
+  private hasOpenings = false;
   /** Whether a button holds a server action: its block keeps `ACTED_STATE`. */
   acts = false;
   private inputs = new Map<string, string>();
+  private sliders = new Map<string, SliderPart>();
   private implicit = new Set<string>();
   private formulas: { at: string; expr: Expr; extra?: ReadonlySet<string> }[] = [];
 
@@ -1054,6 +1102,7 @@ class Checker {
     for (const k of Object.keys(state ?? {})) declare(k, "state");
     if (!Array.isArray(raw.parts) || raw.parts.length === 0) throw new BlockSpecError("parts must be a list of parts");
     out.parts = this.partList(raw.parts, "parts", 1);
+    if (raw.whatIf !== undefined) out.whatIf = this.scenarios(raw.whatIf);
     for (const [name, at] of this.inputs) {
       if (declared.has(name)) throw new BlockSpecError(`${at}: the name "${name}" is used twice`);
       declared.add(name);
@@ -1173,6 +1222,59 @@ class Checker {
     return v;
   }
 
+  private openingCuts(raw: unknown, at: string, hook: string): OpeningCut[] {
+    if (!Array.isArray(raw) || !raw.length || raw.length > BLOCK_LIMITS.openingCuts)
+      throw new BlockSpecError(`${at} must list 1 to ${BLOCK_LIMITS.openingCuts} cuts`);
+    if (hook.length > 96) throw new BlockSpecError(`${at}: keep the video hook under 97 characters`);
+    let duration = 0;
+    return raw.map((cut, index) => {
+      const where = `${at}[${index}]`;
+      if (!isObject(cut)) throw new BlockSpecError(`${where} must be a video cut`);
+      const artifactId = this.text(cut.artifactId, `${where}.artifactId`, 36);
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(artifactId))
+        throw new BlockSpecError(`${where}.artifactId must be an uploaded video's id`);
+      const version = this.number(cut.version ?? 1, `${where}.version`);
+      const sourceInMs = this.number(cut.sourceInMs, `${where}.sourceInMs`);
+      const sourceOutMs = this.number(cut.sourceOutMs, `${where}.sourceOutMs`);
+      const zoom = this.number(cut.zoom ?? 1, `${where}.zoom`);
+      const label = this.text(cut.label, `${where}.label`, 28).trim();
+      if (!label || !Number.isInteger(version) || version < 1 || version > 2_147_483_647 || zoom < 1 || zoom > 2)
+        throw new BlockSpecError(`${where} needs a label, a positive version and zoom between 1 and 2`);
+      duration += sourceOutMs - sourceInMs;
+      if (
+        !Number.isInteger(sourceInMs) ||
+        !Number.isInteger(sourceOutMs) ||
+        sourceInMs < 0 ||
+        sourceOutMs > 21_600_000 ||
+        sourceOutMs - sourceInMs < 250 ||
+        duration > BLOCK_LIMITS.openingMs
+      )
+        throw new BlockSpecError(`${where}: use source milliseconds, 250 ms minimum per cut and 15 s per opening`);
+      const caption = index === 0 ? hook : this.text(cut.caption, `${where}.caption`, 96, false)?.trim();
+      return { artifactId, version, sourceInMs, sourceOutMs, label, zoom, ...(caption ? { caption } : {}) };
+    });
+  }
+
+  private scenarios(raw: unknown): Scenario[] {
+    if (!Array.isArray(raw) || !raw.length || raw.length > BLOCK_LIMITS.scenarios)
+      throw new BlockSpecError(`whatIf must list 1 to ${BLOCK_LIMITS.scenarios} scenarios`);
+    return raw.map((item, index) => {
+      const at = `whatIf[${index}]`;
+      if (!isObject(item) || !isObject(item.set) || !Object.keys(item.set).length)
+        throw new BlockSpecError(`${at} needs {label, set: {slider: number}}`);
+      const set: Record<string, number> = {};
+      for (const [name, rawValue] of Object.entries(item.set)) {
+        const slider = this.sliders.get(name);
+        if (!slider) throw new BlockSpecError(`${at}.set.${name} must name a slider`);
+        const value = this.number(rawValue, `${at}.set.${name}`);
+        if (value !== clampStep(value, slider.min, slider.max, slider.step))
+          throw new BlockSpecError(`${at}.set.${name} must match the slider's range and step`);
+        set[name] = value;
+      }
+      return { label: this.text(item.label, `${at}.label`, 40), set };
+    });
+  }
+
   private partList(raw: unknown, at: string, depth: number): BlockPart[] {
     if (!Array.isArray(raw)) throw new BlockSpecError(`${at} must be a list of parts`);
     if (depth > BLOCK_LIMITS.depth) throw new BlockSpecError(`${at}: parts are nested too deep`);
@@ -1212,7 +1314,7 @@ class Checker {
         const step = raw.step === undefined ? undefined : this.number(raw.step, `${at}.step`);
         if (step !== undefined && step <= 0) throw new BlockSpecError(`${at}.step must be more than 0`);
         const value = raw.value === undefined ? undefined : this.number(raw.value, `${at}.value`);
-        return {
+        const slider: SliderPart = {
           ...base,
           type,
           name,
@@ -1223,6 +1325,15 @@ class Checker {
           ...(value !== undefined ? { value } : {}),
           ...this.formatAndUnit(raw, at),
         };
+        if (raw.pictogram !== undefined) {
+          if (typeof raw.pictogram !== "string" || !Object.hasOwn(PICTOGRAMS, raw.pictogram))
+            throw new BlockSpecError(`${at}.pictogram must be cup, person or box`);
+          if (min !== 0 || !Number.isInteger(max) || max > 12 || (step ?? 1) !== 1)
+            throw new BlockSpecError(`${at}.pictogram needs min 0, integer max up to 12 and step 1`);
+          slider.pictogram = raw.pictogram as Pictogram;
+        }
+        this.sliders.set(name, slider);
+        return slider;
       }
       case "choice": {
         const name = this.name(raw.name, `${at}.name`);
@@ -1414,8 +1525,19 @@ class Checker {
           seen.add(text);
           if (x.recommended !== undefined && typeof x.recommended !== "boolean")
             throw new BlockSpecError(`${where}.recommended must be true or false`);
-          return { angle, text, ...(x.recommended === true ? { recommended: true } : {}) };
+          const cuts = x.cuts === undefined ? undefined : this.openingCuts(x.cuts, `${where}.cuts`, text);
+          return { angle, text, ...(x.recommended === true ? { recommended: true } : {}), ...(cuts ? { cuts } : {}) };
         });
+        if (items.some((item) => item.cuts)) {
+          if (this.hasOpenings || depth !== 1 || items.some((item) => !item.cuts))
+            throw new BlockSpecError(`${at}: use one top-level video hook picker with cuts on every option`);
+          this.hasOpenings = true;
+          const sources = new Set(
+            items.flatMap((item) => item.cuts?.map((cut) => `${cut.artifactId}@${cut.version}`) ?? []),
+          );
+          if (sources.size > L.openingSources)
+            throw new BlockSpecError(`${at}: use at most ${L.openingSources} videos`);
+        }
         return {
           ...base,
           type,
@@ -2319,6 +2441,8 @@ export type BlockViewPart = { key: string } & (
       step: number;
       value: number;
       shown: string;
+      pictogram?: { body: string; detail: string; marks: { position: number; filled: boolean; target: number }[] };
+      ends?: [string, string];
     }
   | { kind: "choice"; name: string; label: string; options: string[]; value: string | null }
   | {
@@ -2375,6 +2499,7 @@ export type BlockViewPart = { key: string } & (
         letter: string;
         angle: string;
         text: string;
+        cuts?: OpeningCut[];
         recommended: boolean;
         selected: boolean;
         voters: StudioVoter[];
@@ -2782,6 +2907,7 @@ export interface BlockViewButton {
 
 export interface BlockView {
   parts: BlockViewPart[];
+  scenarios?: { next?: Scenario; reset: Record<string, number> | null; resetLabel: string };
   send: { label: string; text: string; ready: boolean; hint: string } | null;
   /** Every value the block holds now: data, state, inputs and what follows from them (what the agent reads too). */
   values: Record<string, Value>;
@@ -2846,15 +2972,32 @@ function resolveScopeBuilder(p: PartOf<"scope_builder">, state: Record<string, u
   return { stateKey, selectedIds, picked, subtotal, costTotal, selectedCount: selectedIds.length };
 }
 
-function seedDerivedInputs(parts: BlockPart[], state: Record<string, unknown>, values: Record<string, Value>) {
+function sliderStart(slider: SliderPart) {
+  return clampStep(slider.value ?? slider.min, slider.min, slider.max, slider.step);
+}
+
+function seedDerivedInputs(
+  parts: BlockPart[],
+  state: Record<string, unknown>,
+  values: Record<string, Value>,
+  reset?: Record<string, number>,
+) {
   for (const p of parts) {
+    if (p.type === "slider" && (reset || p.pictogram)) {
+      const value = clampStep(toNumber(values[p.name]), p.min, p.max, p.step);
+      values[p.name] = value;
+      if (reset) {
+        const start = sliderStart(p);
+        if (value !== start) reset[p.name] = start;
+      }
+    }
     if (p.type === "scope_builder") {
       const r = resolveScopeBuilder(p, state);
       values[p.name] = r.subtotal;
       values[`${p.name}_count`] = r.selectedCount;
       if (p.costName) values[p.costName] = r.costTotal;
     }
-    if ("parts" in p && p.parts) seedDerivedInputs(p.parts, state, values);
+    if ("parts" in p && p.parts) seedDerivedInputs(p.parts, state, values, reset);
   }
 }
 
@@ -2873,7 +3016,7 @@ export function compileBlock(spec: BlockSpec): CompiledBlock {
   const defaults: Record<string, Value> = { ...(spec.state ?? {}) };
   const walk = (parts: BlockPart[]) => {
     for (const p of parts) {
-      if (p.type === "slider") defaults[p.name] = clampStep(p.value ?? p.min, p.min, p.max, p.step);
+      if (p.type === "slider") defaults[p.name] = sliderStart(p);
       else if (p.type === "choice") defaults[p.name] = p.value === undefined ? (p.options[0] ?? null) : p.value;
       else if (p.type === "hooks")
         defaults[p.name] = p.items.find((x) => x.recommended)?.text ?? p.items[0]?.text ?? "";
@@ -2933,7 +3076,8 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
     const v = Object.hasOwn(state, k) ? (state[k] as Value) : start;
     values[k] = v === undefined ? null : v;
   }
-  seedDerivedInputs(spec.parts, state, values);
+  const reset: Record<string, number> | undefined = spec.whatIf ? {} : undefined;
+  seedDerivedInputs(spec.parts, state, values, reset);
   const scope = (n: string) => (Object.hasOwn(values, n) ? values[n] : undefined);
   const read = (src: Formula, at: string): Value => {
     try {
@@ -2987,7 +3131,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         return { key, kind: "list", items: p.items.map(fill) };
       case "slider": {
         const value = clampStep(toNumber(values[p.name]), p.min, p.max, p.step);
-        return {
+        const slider: Extract<BlockViewPart, { kind: "slider" }> = {
           key,
           kind: "slider",
           name: p.name,
@@ -2998,6 +3142,21 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           value,
           shown: formatBlockValue(value, p.format, p.unit, words),
         };
+        if (p.pictogram) {
+          slider.pictogram = {
+            ...PICTOGRAMS[p.pictogram],
+            marks: Array.from({ length: p.max }, (_, index) => {
+              const position = index + 1;
+              return { position, filled: position <= value, target: position === value ? index : position };
+            }),
+          };
+        } else if (spec.whatIf) {
+          slider.ends = [
+            formatBlockValue(p.min, p.format, p.unit, words),
+            formatBlockValue(p.max, p.format, p.unit, words),
+          ];
+        }
+        return slider;
       }
       case "choice": {
         const v = values[p.name];
@@ -3177,6 +3336,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
             letter,
             angle: x.angle,
             text: x.text,
+            ...(x.cuts ? { cuts: x.cuts } : {}),
             recommended: x.recommended === true,
             selected: x.text === active,
             voters,
@@ -3949,6 +4109,15 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
   };
 
   const shown = parts(spec.parts, "parts");
+  let scenarios: BlockView["scenarios"];
+  if (spec.whatIf && reset) {
+    const matches = (scenario: Scenario) =>
+      Object.entries(scenario.set).every(([name, value]) => values[name] === value);
+    const start = spec.whatIf.findIndex(matches) + 1;
+    const next = [...spec.whatIf.slice(start), ...spec.whatIf.slice(0, start)].find((scenario) => !matches(scenario));
+    const changed = Object.keys(reset).length > 0;
+    if (changed || next) scenarios = { next, resetLabel: studio.reset, reset: changed ? reset : null };
+  }
   // The only button showing is the block's main action, as in the kit.
   const allButtons: BlockViewButton[] = [];
   const gather = (list: BlockViewPart[]) => {
@@ -3973,7 +4142,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
     const ready = (spec.send.needs ?? []).every((n) => truthy(values[n])) && text !== "";
     send = { label: spec.send.label, text, ready, hint: ready ? "" : (spec.send.hint ?? "") };
   }
-  return { parts: shown, send, values, errors };
+  return { parts: shown, send, values, errors, ...(scenarios ? { scenarios } : {}) };
 }
 
 /**
@@ -4041,6 +4210,7 @@ export function specActs(spec: BlockSpec): string[] {
 /** The words a block shows, as plain text: what search finds when a person keeps it in the Drive. */
 export function blockSpecText(spec: BlockSpec): string {
   const out: string[] = [];
+  for (const scenario of spec.whatIf ?? []) out.push(scenario.label);
   const walk = (parts: BlockPart[]) => {
     for (const p of parts) {
       if ("label" in p && typeof p.label === "string") out.push(p.label);
@@ -4052,7 +4222,14 @@ export function blockSpecText(spec: BlockSpec): string {
       if (p.type === "table") out.push(...p.columns.map((c) => c.label));
       if (p.type === "actions") out.push(...p.buttons.map((b) => b.label));
       if (p.type === "tags") out.push(...p.items);
-      if (p.type === "hooks") for (const x of p.items) out.push(x.angle, x.text);
+      if (p.type === "hooks")
+        for (const item of p.items) {
+          out.push(item.angle, item.text);
+          for (const cut of item.cuts ?? []) {
+            out.push(cut.label);
+            if (cut.caption && cut.caption !== item.text) out.push(cut.caption);
+          }
+        }
       if (p.type === "ideas") {
         if (p.note) out.push(p.note);
         for (const x of p.items)
