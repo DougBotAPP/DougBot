@@ -613,6 +613,7 @@ import { waitsOnTakeover } from "./waits";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
+import { workStatusReply } from "./work-status";
 import { movedNote, queuedNote, workMayStart, workStartsNote } from "./work-tools";
 import {
   dropWorkNotices,
@@ -2493,6 +2494,45 @@ async function executeRunInner(
   const planned = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
   // A retry on another model or account (`retryRun`): that choice thinks for this run only.
   const agent = withRetryChoice(planned, transcript?.retryWith);
+  if (
+    fresh &&
+    needsContext &&
+    agent &&
+    !agent.archivedAt &&
+    channelRow?.kind === "dm" &&
+    run.trigger === "dm" &&
+    !run.workId &&
+    !run.background &&
+    !run.replyInThread &&
+    topTrigger
+  ) {
+    const answer = await workStatusReply(db, run, topTrigger);
+    if (answer) {
+      const posted = await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({ id: agentRuns.id })
+          .from(agentRuns)
+          .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")))
+          .for("update");
+        if (!current) return null;
+        const message = await postAgentMessage(tx, run, replyThreadId, answer, {
+          workStatusMs: Math.max(0, Date.now() - topTrigger.createdAt.getTime()),
+        });
+        await addRunStep(tx, run, "message", { messageId: message.id, workStatus: true });
+        const done = await transitionRun(tx, run.id, "running", "done", { replyMessageId: message.id, error: null });
+        if (!done) throw new PermanentJobError("run changed state while executing");
+        return message;
+      });
+      if (!posted) return;
+      finishedTriggerMeta = topTrigger.meta;
+      deps.onTiming?.("trigger_to_claim_ms", claimedAt - topTrigger.createdAt.getTime(), { runId: run.id });
+      await publishMessageCreated(deps.pubsub, messageView(posted));
+      await publishChannelEvent(deps.pubsub, event("done"));
+      await finished("done");
+      await redispatchPending("done");
+      return;
+    }
+  }
   // Claude Code defers our tools itself (its ToolSearch): a new run lists every tool the agent has, the same in every
   // run, instead of the groups a judge picks, so its cached prefix holds across runs and sessions (ADR 0043).
   if (needsContext && deps.toolsOnDemand && agent && brainOf(agent.brain) === "claude_code") {

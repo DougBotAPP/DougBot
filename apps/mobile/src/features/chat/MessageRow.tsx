@@ -71,7 +71,7 @@ import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appAuthor, appVia, fromWhatsApp } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
-import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
+import { type ReplyStop, showsActivity, splitCanceled, statusReplyTime } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
@@ -329,6 +329,7 @@ function RowBody({
   const c = useColors();
   const when = useWhen();
   const isAgent = m.author.type === "agent";
+  const responseTime = statusReplyTime(t, m);
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
   const accent = agent ? botColor(agentLook(agent)) : undefined;
   const color = agentLook(agent).color;
@@ -1127,6 +1128,14 @@ function RowBody({
         ) : null}
         <View style={[styles.body, { gap: rhythm.part }]}>
           <RowPartContext.Provider value={cardTop}>
+            {responseTime && nameOrWords ? (
+              <View style={styles.statusReply}>
+                <Icon name="bolt" size={14} color={c.greenText} />
+                <Text variant="caption" style={{ color: c.greenText }}>
+                  {responseTime}
+                </Text>
+              </View>
+            ) : null}
             {nameOrWords ? (
               <View>
                 {inBubble ? (
@@ -1761,6 +1770,7 @@ const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBotto
 };
 
 const styles = StyleSheet.create({
+  statusReply: { flexDirection: "row", alignItems: "center", gap: 4 },
   // Readable turns: more room between turns, a quieter name and time.
   msg: {
     flexDirection: "row",

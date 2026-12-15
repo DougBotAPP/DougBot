@@ -328,6 +328,14 @@ export function formatDuration(t: TFunction, ms: number) {
   return s < 60 ? t("chat.work.seconds", { n: s }) : workDuration(t, ms);
 }
 
+export function statusReplyTime(t: TFunction, message: Message) {
+  const elapsed = message.meta?.workStatusMs;
+  if (message.author.type !== "agent" || typeof elapsed !== "number" || !Number.isFinite(elapsed) || elapsed < 0)
+    return null;
+  const duration = elapsed < 1000 ? `< ${formatDuration(t, 1000)}` : formatDuration(t, elapsed);
+  return `${t("receipts.status.handled")} · ${duration}`;
+}
+
 /** The pieces of the header: "4 passos", "himetrica e Drive", "12 s". */
 export function workHeader(t: TFunction, w: { steps: number; connectors: string[]; durationMs: number | null }) {
   return {

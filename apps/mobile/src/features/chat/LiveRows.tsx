@@ -1,4 +1,4 @@
-import { elapsedClock, type LiveRun, type TypingWho, usesBrowser, type WorkView } from "@dougbot/client";
+import { elapsedClock, type LiveRun, type TypingWho, usesBrowser } from "@dougbot/client";
 import {
   type ActivityEntry,
   activitySentence,
@@ -70,7 +70,6 @@ import {
 import { StepsSheet } from "./StepsSheet";
 import type { PlanStep } from "./steps-timeline";
 import { WaitMark } from "./WaitMark";
-import { CalmWorkTask } from "./WorkLine";
 
 /** The runs at work in their browser, one per agent: each gets its browser card. */
 export function browsingRuns(runs: LiveRun[]): LiveRun[] {
@@ -107,9 +106,6 @@ export function WorkingLine({
   onIdea,
   plans,
   inline = false,
-  busy = false,
-  busyAgentId = null,
-  busyWork = null,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -141,11 +137,6 @@ export function WorkingLine({
   >;
   /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
   inline?: boolean;
-  /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
-  busy?: boolean;
-  busyAgentId?: string | null;
-  /** That long work: calm chat's line says the task it is on (`CalmWorkTask`, ADR 0121 addendum 2026-12-11). */
-  busyWork?: WorkView | null;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -167,11 +158,10 @@ export function WorkingLine({
   const [stepsOf, setStepsOf] = useState<string | null>(null);
   // Calm chat's collapsible live reasoning + steps disclosure (docs/adr/doug-0046, addendum 2026-12-13).
   const [calmOpen, setCalmOpen] = useState(false);
-  const botId = lead?.id ?? busyAgentId ?? null;
-  const task = busyWork && busyWork.agentId === botId ? busyWork : null;
-  if (org && calmChat(org) && (agents.length > 0 || busy)) {
+  const botId = lead?.id ?? null;
+  if (org && calmChat(org) && agents.length > 0) {
     const liveRun = runs.find((r) => r.agentId === botId) ?? runs[0];
-    const summary = !task && liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now) : null;
+    const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now) : null;
     const livePlan = liveRun?.plan ?? [];
     return (
       <View style={inline ? styles.inline : styles.dock}>
@@ -182,16 +172,14 @@ export function WorkingLine({
         >
           <View
             style={styles.calmBubble}
-            accessible={!task && !summary?.hasDetails}
-            accessibilityRole={!task && !summary?.hasDetails ? "text" : undefined}
+            accessible={!summary?.hasDetails}
+            accessibilityRole={!summary?.hasDetails ? "text" : undefined}
             accessibilityLiveRegion="polite"
-            accessibilityLabel={!task && !summary?.hasDetails ? (summary?.headline ?? t("channel.writing")) : undefined}
+            accessibilityLabel={!summary?.hasDetails ? (summary?.headline ?? t("channel.writing")) : undefined}
           >
             <HoppingBot agentId={botId} />
             <TypingDots color={c.greenText} calm />
-            {task ? (
-              <CalmWorkTask work={task} />
-            ) : summary ? (
+            {summary ? (
               summary.hasDetails ? (
                 <Pressable
                   onPress={() => {

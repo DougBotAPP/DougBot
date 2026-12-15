@@ -312,10 +312,6 @@ describe("worst case", () => {
   });
 });
 
-/*
- * Calm chat's working line names the task its long work is on, and once the person wrote while it works, a new ask can
- * go to a tab of its own (ADR 0121 addendum 2026-12-11): no "Isso vai levar um tempo…" line in the conversation.
- */
 describe("a long work at it in a DM with tabs", () => {
   const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
   const work = (channelId: string): WorkView => ({
@@ -375,27 +371,100 @@ describe("a long work at it in a DM with tabs", () => {
     if (wroteSince) state.messages.push(msg("again", 1, { body: "e faz também a legenda do outro vídeo" }));
   };
 
-  test("the dots say the task, its #N and Parar; the server's line draws no row", async () => {
-    await open(ADA_ID, seedSessions(), prepare(false));
-    expect(document.querySelector('[data-message-id="anchor"]')).toBeNull();
-    const line = document.querySelector(".calm-typing") as HTMLElement;
-    expect(line.querySelector(".calm-work__text")?.textContent).toBe(
-      "Trabalhando em Subir a versão empilhada · há 6 min",
-    );
-    expect(within(line).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
-    expect(document.querySelector(".calm-work--ask")).toBeNull();
+  test("a status reply times only its own turn, alongside the background clock", async () => {
+    await open(ADA_ID, seedSessions(), (seed, channelId) => {
+      prepare(true)(seed, channelId);
+      const last = seed.messages.at(-1) as Message;
+      last.body = "Já terminou?";
+      seed.messages.push({
+        ...last,
+        id: "status",
+        createdAt: minutesAgo(0),
+        author: { type: "agent", id: ADA_ID },
+        agentRunId: "r-status",
+        body: "Trabalhando em segundo plano.",
+        meta: { workStatusMs: 375 },
+      });
+    });
+    expect(document.querySelector(".work-reply-time")?.textContent).toBe("Respondeu · < 1 s");
+    expect(document.querySelector(".calm-work__clock")?.textContent).toContain("6 min");
   });
 
-  test("once the person wrote while it works, a new ask can go to a new tab", async () => {
+  test("a silent anchor gets a single strip, not a typing indicator", async () => {
+    await open(ADA_ID, seedSessions(), prepare(false));
+    expect(document.querySelector('[data-message-id="anchor"]')).toBeNull();
+    expect(document.querySelector(".calm-typing")).toBeNull();
+    expect(
+      screen().getByRole("button", { name: "Ver passos: Subir a versão empilhada · Em segundo plano · 6 min" }),
+    ).toBeTruthy();
+  });
+
+  test("a silent work with no title, plan or issue still names the background clock", async () => {
+    await open(ADA_ID, seedSessions(), (seed, channelId) => {
+      prepare(true)(seed, channelId);
+      const task = seed.messages.find((message) => message.id === "anchor")?.longWork;
+      if (!task) throw new Error("missing task");
+      task.title = "";
+      task.issue = null;
+    });
+    expect(screen().getByRole("button", { name: "Ver passos: Trabalhando em segundo plano · 6 min" })).toBeTruthy();
+    expect(document.querySelector(".calm-typing")).toBeNull();
+  });
+
+  test("no false queue promise after a new ask, the normal plus still creates a tab", async () => {
     const { server } = await open(ADA_ID, seedSessions(), prepare(true));
-    const ask = document.querySelector(".calm-work--ask") as HTMLElement;
-    expect(ask.textContent).toContain("Pedido novo? Fica para depois desta, ou");
-    await press(within(ask).getByRole("button", { name: "Abrir nova aba" }));
-    // A new tab in front, the work's tab kept beside it (its title is the sessions' clock's business).
+    expect(document.body.textContent).not.toContain("Fica para depois desta");
+    const previous = clock;
+    clock = Date.now();
+    await press(plus("Ada"));
+    clock = previous;
     expect(server.calls.start).toBe(1);
     expect(tabs()).toHaveLength(2);
     expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement?.tagName).toBe("TEXTAREA");
+    expect(document.querySelector(".calm-work")).toBeNull();
+  });
+
+  test("two runs of the same agent: the foreground keeps its own activity, the strip stops only its run", async () => {
+    const { state, view } = await open(ADA_ID, seedSessions(), (seed, channelId) => {
+      prepare(true)(seed, channelId);
+      const anchor = seed.messages.find((message) => message.id === "anchor");
+      if (anchor?.longWork) anchor.longWork.requestedByUserId = seed.me?.user.id ?? null;
+    });
+    const socket = view.sockets.last();
+    const channelId = state.messages.find((message) => message.id === "anchor")?.channelId as string;
+    await act(async () => socket.open());
+    await settle(4);
+    for (const runId of ["r-up", "r-new"]) {
+      await act(async () =>
+        socket.push({
+          type: "event",
+          channelId,
+          event: {
+            type: "agent.run",
+            runId,
+            agentId: ADA_ID,
+            channelId,
+            status: "running",
+            threadId: null,
+            startedAt: minutesAgo(runId === "r-up" ? 6 : 0),
+          },
+        }),
+      );
+    }
+    await settle(10);
+    const live = document.querySelector(".calm-typing") as HTMLElement;
+    expect(live.textContent).not.toContain("6 min");
+    expect(live.querySelector(".calm-typing__phrase")).toBeTruthy();
+    expect(live.querySelectorAll("button.stop-run")).toHaveLength(1);
+    await press(screen().getByRole("button", { name: "Parar trabalho: Subir a versão empilhada" }));
+    expect(state.calls.filter((call) => call.method === "agents.cancelRun").map((call) => call.args[1])).toEqual([
+      "r-up",
+    ]);
+    await press(within(live).getByRole("button", { name: "Parar" }));
+    expect(state.calls.filter((call) => call.method === "agents.cancelRun").map((call) => call.args[1])).toEqual([
+      "r-up",
+      "r-new",
+    ]);
   });
 });
 
