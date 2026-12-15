@@ -351,7 +351,7 @@ export function AuthPage({
     // An account added beside another (ADR 0183): the browser's other tabs were the other one's.
     if (adding) announceAccountChange();
     qc.clear();
-    if (to.startsWith("/api/")) return window.location.assign(to);
+    if (to.startsWith("/api/") || to.startsWith("/douggy-widgets/")) return window.location.assign(to);
     const me = /^\/org\/[^/?#]+/.test(to) ? await qc.ensureQueryData(meQuery(api)).catch(() => null) : null;
     await navigate({ href: resolvePostAuthRedirect(me, to) });
   };

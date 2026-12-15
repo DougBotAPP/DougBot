@@ -27,7 +27,10 @@ export const Route = createFileRoute("/login")({
     // An OAuth callback that waited for a sign-in (under /api/) is the server's: a full load.
     if (me && !search.add) {
       const href = resolvePostAuthRedirect(me, search.redirect);
-      throw redirect({ href, reloadDocument: href.startsWith("/api/") });
+      throw redirect({
+        href,
+        reloadDocument: href.startsWith("/api/") || href.startsWith("/douggy-widgets/"),
+      });
     }
     // Signed out, with another of the browser's accounts still in (ADR 0183): the app opens as that one. The page
     // is loading again by then, so this one waits.

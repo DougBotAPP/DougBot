@@ -1,0 +1,27 @@
+/* Room for longer translations: never cut a label or push the layout sideways. */
+html[data-locale]:not([data-locale="pt-BR"]) .dw-btn,
+html[data-locale]:not([data-locale="pt-BR"]) .wz-btn,
+html[data-locale]:not([data-locale="pt-BR"]) .chip,
+html[data-locale]:not([data-locale="pt-BR"]) .quick,
+html[data-locale]:not([data-locale="pt-BR"]) .side__link,
+html[data-locale]:not([data-locale="pt-BR"]) .pmenu__item {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+html[data-locale]:not([data-locale="pt-BR"]) .chip { min-height: 28px; }
+html[data-locale]:not([data-locale="pt-BR"]) .dw-btn--sm { min-height: 44px; }
+html[data-locale]:not([data-locale="pt-BR"]) .h1,
+html[data-locale]:not([data-locale="pt-BR"]) .h2,
+html[data-locale]:not([data-locale="pt-BR"]) .h3,
+html[data-locale]:not([data-locale="pt-BR"]) .lede,
+html[data-locale]:not([data-locale="pt-BR"]) .side__note,
+html[data-locale]:not([data-locale="pt-BR"]) .wcard__top,
+html[data-locale]:not([data-locale="pt-BR"]) .wz-head { overflow-wrap: anywhere; }
+html[data-locale]:not([data-locale="pt-BR"]) .tplgrid,
+html[data-locale]:not([data-locale="pt-BR"]) .stategrid,
+html[data-locale]:not([data-locale="pt-BR"]) .wlist { min-width: 0; }

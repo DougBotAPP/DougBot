@@ -381,6 +381,7 @@ export * from "./history/queries";
 export * from "./history/tools";
 export * from "./history/visual-page-text";
 export * from "./history/work-steps";
+export * from "./home-widgets";
 export * from "./host-computer";
 export * from "./house-ai";
 export * from "./id-refs";

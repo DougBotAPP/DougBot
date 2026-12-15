@@ -22,6 +22,7 @@ export const RAIL_PAGES = [
   "meetings",
   "dashboards",
   "localApps",
+  "widgets",
   "media",
 ] as const;
 export type RailPage = (typeof RAIL_PAGES)[number];

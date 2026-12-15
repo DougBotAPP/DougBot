@@ -8,8 +8,8 @@ const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
 const zstd = promisify(zstdCompress);
 const ZSTD_BUILD_LEVEL = 17;
-/** Bound concurrent compression workers so zstd + brotli never spike RAM on large builds. */
-const PRECOMPRESS_CONCURRENCY = 4;
+/** One file at a time: zstd level 17 + brotli max on the big locale chunks can exhaust a 15 GB host when run in parallel. */
+const PRECOMPRESS_CONCURRENCY = 1;
 
 /** Text the server may send compressed. Source maps stay as they are: only developer tools ask for them. */
 export const COMPRESSED = /\.(?:js|mjs|css|html|svg|json|txt|xml|webmanifest)$/;

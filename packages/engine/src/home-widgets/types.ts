@@ -1,0 +1,186 @@
+import type { PubSub } from "@dougbot/adapters";
+import type { Database } from "@dougbot/db";
+import type {
+  HomeWidgetManifest,
+  HomeWidgetPlatform,
+  HomeWidgetSchedule,
+  HomeWidgetSpec,
+} from "@dougbot/ui/home-widgets";
+
+export type { HomeWidgetManifest, HomeWidgetSchedule, HomeWidgetSpec };
+
+export const HOME_WIDGET_ERRORS = {
+  notFound: "home_widget.not_found",
+  forbidden: "home_widget.forbidden",
+  limit: "home_widget.limit",
+  invalidSpec: "home_widget.invalid_spec",
+  invalidState: "home_widget.invalid_state",
+  permissionRequired: "home_widget.permission_required",
+  questionLimit: "home_widget.question_limit",
+  budget: "home_widget.budget_exceeded",
+  approvalRequired: "home_widget.approval_required",
+  tokenInvalid: "home_widget.token_invalid",
+  rateLimited: "home_widget.rate_limited",
+  confirmationRequired: "home_widget.confirmation_required",
+  tooLarge: "home_widget.too_large",
+  disabled: "home_widgets.off",
+} as const;
+
+export const HOME_WIDGET_LOG = {
+  stateOpDedup: "home_widget.state_op_dedup",
+  stateSync: "home_widget.state_sync",
+  validationError: "home_widget.validation_error",
+  limitHit: "home_widget.limit_hit",
+  actionRefused: "home_widget.action_refused",
+  widgetDeleted: "home_widget.widget_deleted",
+  offlineCacheRead: "home_widget.offline_cache_read",
+} as const;
+
+export interface HomeWidgetLogEvent {
+  event: string;
+  requestId?: string;
+  widgetId?: string;
+  orgId?: string;
+  installId?: string;
+  errorCode?: string;
+  latencyMs?: number;
+  [key: string]: unknown;
+}
+
+export type HomeWidgetLogger = (event: HomeWidgetLogEvent) => void;
+
+export interface HomeWidgetDeps {
+  db: Database;
+  pubsub?: PubSub;
+  now?: () => Date;
+  log?: HomeWidgetLogger;
+}
+
+export interface HomeWidgetInput {
+  template?: string;
+  title?: string;
+  icon?: string;
+  spec?: unknown;
+  prompt?: string;
+  schedule?: string;
+  note?: string;
+  platform?: HomeWidgetPlatform;
+  agentId?: string | null;
+  runId?: string | null;
+}
+
+export interface HomeWidgetSpecInput {
+  spec: unknown;
+  prompt?: string;
+  schedule?: string;
+  note?: string;
+  title?: string;
+  icon?: string;
+}
+
+export interface HomeWidgetHistoryItem {
+  rev: number;
+  at: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface HomeWidgetInstallView {
+  id: string;
+  deviceId: string;
+  platform: string;
+  appVersion: string | null;
+  osVersion: string | null;
+  sizePref: string | null;
+  themePref: string | null;
+  tokenHint: string;
+  permissionRev: number;
+  lastSeenAt: string | null;
+  lastSnapshotAt: string | null;
+  removedAt: string | null;
+  revokedAt: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface HomeWidgetRoutineView {
+  schedule: HomeWidgetSchedule;
+  nextRunAt: string | null;
+  pausedReason: string | null;
+  lastRunAt: string | null;
+  lastStatus: string | null;
+  lastFailureCode: string | null;
+}
+
+export interface HomeWidgetPendingView {
+  spec: HomeWidgetSpec;
+  manifest: HomeWidgetManifest;
+  prompt: string;
+  note: string;
+}
+
+export interface HomeWidgetAnswerView {
+  text: string;
+  at: string;
+  expiresAt: string;
+}
+
+export interface HomeWidgetView {
+  id: string;
+  orgId: string;
+  ownerUserId: string;
+  title: string;
+  name: string;
+  icon: string;
+  prompt: string;
+  spec: HomeWidgetSpec;
+  specRev: number;
+  rev: number;
+  manifest: HomeWidgetManifest;
+  data: Record<string, unknown>;
+  summary: string;
+  sources: string[];
+  status: string;
+  failureCode: string | null;
+  failureDetail: string | null;
+  schedule: HomeWidgetSchedule;
+  permission: string;
+  permissionRev: number;
+  permissionRequired: boolean;
+  permissionHash: string | null;
+  pending: HomeWidgetPendingView | null;
+  example: boolean;
+  state: Record<string, unknown>;
+  stateRev: number;
+  questionCount: number;
+  questionLimit: number;
+  answer: HomeWidgetAnswerView | null;
+  history: HomeWidgetHistoryItem[];
+  installations: HomeWidgetInstallView[];
+  routine: HomeWidgetRoutineView | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HomeWidgetSnapshot {
+  id: string;
+  title: string;
+  specRev: number;
+  manifestRev: number;
+  permissionRev: number;
+  status: string;
+  titleText: string;
+  spec: HomeWidgetSpec;
+  data: Record<string, unknown>;
+  stateSchema: HomeWidgetSpec["stateSchema"];
+  state: Record<string, unknown>;
+  stateRev: number;
+  summary: string;
+  updatedAt: string;
+  refreshAfter: string;
+  answer: { text: string; at: string; expiresAt: string } | null;
+  theme: "dark" | "light";
+  permission: string;
+  permissionRequired: boolean;
+  locked: boolean;
+}
