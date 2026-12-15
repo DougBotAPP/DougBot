@@ -117,7 +117,7 @@ function checkPrecompressedCopies(distDir: string, relPath: string, rawBytes: Bu
 /**
  * Verifies a built `apps/web/dist` directory on disk, independent of Vite plugins, so broken HTML
  * (missing module scripts, missing stylesheets, missing asset references, stale precompressed HTML,
- * import cycles back to an entry chunk, or `/screen.html` pulling in the main web app) fails the build
+ * import cycles back to an entry chunk, or a small page pulling in the main web app) fails the build
  * before packaging.
  */
 export function checkWebDist(distDir: string): string[] {
@@ -125,6 +125,8 @@ export function checkWebDist(distDir: string): string[] {
   const pages: ReadonlyArray<{ html: string; app: boolean }> = [
     { html: "index.html", app: true },
     { html: "screen.html", app: false },
+    // A published app's outer page (docs/adr/doug-0191-published-apps.md): opened by people with no account.
+    { html: "app-shell.html", app: false },
   ];
 
   for (const page of pages) {

@@ -154,6 +154,7 @@ import {
 } from "@dougbot/modules";
 import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers";
 import { createApp } from "./app";
+import { createAppsSite } from "./apps-site";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
 import {
@@ -1119,6 +1120,13 @@ async function boot(
     ...(walletRelayVoice ? { walletRelayVoice } : {}),
     typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
   });
+  const appsSite = createAppsSite({
+    db: database.db,
+    config,
+    adapters,
+    webDir: existsSync(webDir) ? webDir : undefined,
+    log,
+  });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly
     ? new Set([`127.0.0.1:${config.PORT}`, `localhost:${config.PORT}`, publicUrl.host])
@@ -1158,6 +1166,9 @@ async function boot(
         // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
         maxRequestBodySize: SERVER_BODY_BYTES,
         fetch: (req, srv) => {
+          // A published app's address (docs/adr/doug-0191-published-apps.md): all of it answered there, so no route, page
+          // or socket of the workspace is ever at it.
+          if (appsSite.ownsHost(req)) return appsSite.fetch(req);
           // A conversation's file of up to 2 GB or a portal send streaming a large video can outlast the idle limit.
           const pathname = new URL(req.url).pathname;
           if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {

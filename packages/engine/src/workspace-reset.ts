@@ -152,7 +152,7 @@ export const RESET_KEEPS_JOBS = [
  * Tenant tables whose rows stay as tombstones: agents (`eraseAgent`: usage and audit name them, and their usage
  * cascades from them) and the right hand's places on computers (marked removed, so the computer drops their files).
  */
-export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
+export const RESET_TOMBSTONES = ["agents", "right_hand_seats", "instance_app_slugs"] as const;
 
 /**
  * Tenant tables a reset empties. `messages` goes through its channels (no index of it starts with `org_id`), first
@@ -354,6 +354,16 @@ export const RESET_ERASES = [
   "marketplace_installs",
   "marketplace_listings",
   // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md): states & versions first.
+  "local_app_sessions",
+  "local_app_users",
+  "local_app_invites",
+  "local_app_access",
+  "local_app_bindings",
+  "local_app_errors",
+  "local_app_records",
+  "local_app_collections",
+  "local_app_sites",
+  "local_app_releases",
   "local_app_states",
   "local_app_versions",
   "local_app_removed_starters",
@@ -502,6 +512,8 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
         ),
       );
     // ponytail: one transaction for every table but the messages' bulk; batch others if a reset outlives the job's lease.
+    await tx.execute(sql`UPDATE instance_app_slugs SET org_id = NULL, app_id = NULL,
+      status = 'retired', retired_at = COALESCE(retired_at, now()) WHERE org_id = ${orgId}`);
     for (const table of RESET_ERASES) {
       if (table === "messages") {
         await tx.execute(

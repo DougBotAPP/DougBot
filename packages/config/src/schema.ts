@@ -2240,10 +2240,42 @@ export const envVars = {
     section: "Operator",
   },
   LOCAL_APPS: {
-    schema: z.stringbool().default(false),
+    schema: z.stringbool().default(true),
     description:
-      "Off by default. Lets workspace members save HTML pages and HTML Live Blocks as installable Mini-Apps, run workspace starter apps, and call server-gated state/connector RPCs (docs/adr/doug-0133-mini-apps.md). Turn on only where you want installable Mini-Apps available.",
+      "On by default. Lets workspace members create, preview, and publish HTML DougBot Apps, run workspace starter apps, and call server-gated RPCs (docs/adr/doug-0133-mini-apps.md, docs/adr/doug-0191-published-apps.md). Set `LOCAL_APPS=false` to turn off.",
     section: "Operator",
+  },
+  APPS_HOSTING: {
+    schema: z.stringbool().default(true),
+    description:
+      "On by default, and nothing is served until a person publishes an app. `false` turns published apps off at once, everywhere: their own addresses, `/a/<name>` on this server, and the certificate check (docs/adr/doug-0191-published-apps.md).",
+    section: "Operator",
+  },
+  APPS_DOMAIN: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .transform((v) => v.replace(/^\*\./, "").replace(/\.$/, ""))
+      .optional(),
+    description:
+      "The domain published apps get their own addresses under, `https://<name>.<domain>` (for example `example.net`), with a wildcard DNS record and certificate pointing at this server (`deploy/apps-domain`). Best a registered domain of its own. Never `PUBLIC_URL`'s host, nor a name above or under it. Unset: apps are served at `<PUBLIC_URL>/a/<name>`.",
+    section: "Operator",
+  },
+  APPS_HOST_PREFIX: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9][a-z0-9-]{0,15}$/,
+        "must be 1-16 lowercase letters, digits or hyphens, starting with a letter or digit",
+      )
+      .optional(),
+    description:
+      "Optional subdomain label prefix for published apps when sharing `APPS_DOMAIN` (`https://<prefix><name>.<domain>`, for example `app-`), so app names sit under a distinct prefix under one wildcard certificate without colliding with another service on the same zone. Unset (default): `https://<name>.<domain>`.",
+    section: "Operator",
+    example: "app-",
   },
   MACHINE_PROVISIONING: {
     schema: z.enum(["off", "external", "server"]).default("off"),

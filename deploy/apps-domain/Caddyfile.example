@@ -1,0 +1,23 @@
+# Published apps at their own addresses on a server whose HTTPS is Caddy's (docs/adr/doug-0191-published-apps.md).
+# Copy it beside docker-compose.yml as apps.Caddyfile, write your apps' domain in place of example.net, and follow
+# README.md, "With Caddy". DougBot's own address stays in the compose file's Caddyfile, imported below.
+{
+	# Caddy has a certificate made the first time an address is opened. It asks DougBot first, which says yes only for
+	# an app that is published and open now: without this, anyone could use up the certificate limit with made-up names.
+	on_demand_tls {
+		ask http://dougbot:3000/_doug/tls-ask
+	}
+}
+
+import /etc/caddy/Caddyfile
+
+*.example.net {
+	tls {
+		on_demand
+	}
+	# Host goes on as it came: DougBot finds the app by it. X-Forwarded-For is the client's alone.
+	reverse_proxy dougbot:3000 {
+		# The apps' live updates are one long answer each.
+		flush_interval -1
+	}
+}

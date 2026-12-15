@@ -68,8 +68,8 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
-import { syncLocalAppFromArtifact } from "./local-apps/sync";
-import { validateUses } from "./local-apps/types";
+import { syncLocalAppInTransaction } from "./local-apps/sync";
+import { LOCAL_APP_HTML_MAX_BYTES, validateUses } from "./local-apps/types";
 import { cachedPicture, isRasterPicture, makePicture, type PictureSize, picturesRedraw } from "./picture";
 import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } from "./review-files";
 
@@ -325,7 +325,7 @@ export interface ArtifactDeps {
 export const ARTIFACT_LIMITS = {
   titleChars: 200,
   documentBytes: 1_000_000,
-  htmlBytes: 2_000_000,
+  htmlBytes: LOCAL_APP_HTML_MAX_BYTES,
   /** A block is short by design (ADR 0113): the kit does the work and the data goes in it. */
   blockBytes: 200_000,
   pollOptions: 8,
@@ -1677,13 +1677,17 @@ export async function updateArtifact(
   if (input.baseVersion !== undefined && input.baseVersion !== current.currentVersion) {
     throw new ConflictError("Someone saved a newer version. Reload and try again.");
   }
+  let appChanged = false;
   const { artifact, version } = await insertVersion(deps, actor, orgId, current, {
+    inTx: async (tx) => {
+      appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, current.currentVersion + 1, content);
+    },
     stored: encode(content),
     excerpt: excerptOf(content),
     note: input.note,
     title: input.title,
   });
-  await syncLocalAppFromArtifact(deps.db, deps.pubsub, orgId, artifactId, version, content).catch(() => {});
+  if (appChanged) await publishListChanged(deps.pubsub, orgId, "local_apps");
   return detail(artifact, version, content);
 }
 
