@@ -7,7 +7,7 @@ import {
   callLogo,
   foldSteps,
   formatLineTime,
-  makingImage,
+  makingMedia,
   oneCall,
   quietLine,
   quietWork,
@@ -846,31 +846,48 @@ describe("a lone quick read that only fed the answer shows no card", () => {
     expect(saved && quietLine(saved)).toBe(true);
   });
 
-  test("while it makes a picture its live run says so (`makingImage`), until another step replaces it", () => {
-    expect(makingImage({ step: { tool: "image_generation" } })).toBe(true);
-    expect(makingImage({ step: { tool: "shell" } })).toBe(false);
-    expect(makingImage({ step: { said: "Vou desenhar" } })).toBe(false);
-    expect(makingImage({})).toBe(false);
+  test("while it makes a picture its live run says so (`makingMedia`), until another step replaces it", () => {
+    expect(makingMedia({ step: { tool: "image_generation" } })).toBe("image");
+    expect(makingMedia({ step: { tool: "shell" } })).toBeNull();
+    expect(makingMedia({ step: { said: "Vou desenhar" } })).toBeNull();
+    expect(makingMedia({})).toBeNull();
     // Ours onto a canvas (ADR 0197): while its call runs, on any brain; its end (`tool` null) ends it.
-    expect(makingImage({ tool: "generate_image" })).toBe(true);
-    expect(makingImage({ tool: "mcp__agentes__generate_image" })).toBe(true);
+    expect(makingMedia({ tool: "generate_image" })).toBe("image");
+    expect(makingMedia({ tool: "mcp__agentes__generate_image" })).toBe("image");
     // A connected app's image tool too (Zim Studio, another app's `…_generate_image`).
-    expect(makingImage({ tool: "mcp__higgsfield__generate_image" })).toBe(true);
-    expect(makingImage({ tool: "zim_studio_gerar_imagem" })).toBe(true);
-    expect(makingImage({ tool: "zim_studio_editar_imagem" })).toBe(true);
-    expect(makingImage({ tool: "zim_studio_consultar_imagens" })).toBe(false);
-    expect(makingImage({ tool: "read_artifact" })).toBe(false);
-    expect(makingImage({ tool: null })).toBe(false);
+    expect(makingMedia({ tool: "mcp__higgsfield__generate_image" })).toBe("image");
+    expect(makingMedia({ tool: "zim_studio_gerar_imagem" })).toBe("image");
+    expect(makingMedia({ tool: "zim_studio_editar_imagem" })).toBe("image");
+    expect(makingMedia({ tool: "zim_studio_consultar_imagens" })).toBeNull();
+    expect(makingMedia({ tool: "read_artifact" })).toBeNull();
+    expect(makingMedia({ tool: null })).toBeNull();
+  });
+
+  test("a video shows from the request or the tool itself, through checks and until the reply", () => {
+    const draft = { key: "a", text: "Qual formato?" };
+    expect(makingMedia({ mediaAsked: "video", tool: "read_artifact" })).toBe("video");
+    expect(makingMedia({ mediaAsked: "video", draft })).toBeNull();
+    expect(makingMedia({ step: { tool: "video_generation" } })).toBe("video");
+    for (const tool of ["generate_video", "mcp__agentes__generate_video", "zim_studio_gerar_video"]) {
+      expect(makingMedia({ tool, draft, mediaAsked: "image" })).toBe("video");
+    }
+    expect(makingMedia({ tool: "zim_studio_consultar_video" })).toBeNull();
+    const work = [call("1", "generate_image"), call("2", "generate_video")];
+    expect(makingMedia({ tool: "read_artifact", work })).toBe("video");
+    expect(makingMedia({ work, draft })).toBeNull();
+    for (const end of [{ failed: true }, { held: true }]) {
+      expect(makingMedia({ mediaAsked: "video", work: [call("1", "generate_video", end)] })).toBeNull();
+    }
   });
 
   test("a request for a picture shows its wait from the run's start, until the agent writes words of its own", () => {
     // Asked for a picture (`agent.thinking`'s `image`): from the start, while it reads its reference first.
-    expect(makingImage({ imageAsked: true })).toBe(true);
-    expect(makingImage({ imageAsked: true, tool: "read_artifact" })).toBe(true);
+    expect(makingMedia({ mediaAsked: "image" })).toBe("image");
+    expect(makingMedia({ mediaAsked: "image", tool: "read_artifact" })).toBe("image");
     // It wrote a question back, or its reply: the wait goes.
-    expect(makingImage({ imageAsked: true, draft: { key: "a", text: "Qual estilo você prefere?" } })).toBe(false);
+    expect(makingMedia({ mediaAsked: "image", draft: { key: "a", text: "Qual estilo você prefere?" } })).toBeNull();
     // Its image tool running keeps it under its words.
-    expect(makingImage({ tool: "generate_image", draft: { key: "a", text: "Já vai." } })).toBe(true);
+    expect(makingMedia({ tool: "generate_image", draft: { key: "a", text: "Já vai." } })).toBe("image");
     // An image tool called before, while it checks on the picture with another tool.
     const called = [
       {
@@ -882,8 +899,8 @@ describe("a lone quick read that only fed the answer shows no card", () => {
         code: null,
         output: [],
       },
-    ] as unknown as NonNullable<Parameters<typeof makingImage>[0]["work"]>;
-    expect(makingImage({ tool: "zim_studio_consultar_geracao", work: called })).toBe(true);
+    ] as unknown as NonNullable<Parameters<typeof makingMedia>[0]["work"]>;
+    expect(makingMedia({ tool: "zim_studio_consultar_geracao", work: called })).toBe("image");
   });
 
   test("saved: the run's lone call is quiet by meta.work; calls another card shows are left out of the count", () => {

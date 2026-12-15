@@ -3,11 +3,11 @@ import { generationLookOf, useArtifact } from "@dougbot/client";
 import { filesShown } from "@dougbot/client/lib/artifacts";
 import { offersOptions, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
 import { Button, Icon } from "@dougbot/ui";
+import { GEN_EXPECTED_MS } from "@dougbot/ui/gen-reveal";
 import { createContext, lazy, Suspense, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageSet, useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { GenCard } from "@/components/artifacts/GenCard";
-import { IMAGE_EXPECTED_MS } from "@/components/artifacts/ImageMaking";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 
@@ -60,7 +60,7 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
                 kind: made.kind,
                 state: "done",
                 since: Date.parse(made.createdAt),
-                expectedMs: IMAGE_EXPECTED_MS,
+                expectedMs: GEN_EXPECTED_MS[made.kind],
                 artifactId: lone.id,
                 version: lone.version ?? 1,
                 facts: made,

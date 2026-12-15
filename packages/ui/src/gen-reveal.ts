@@ -1,6 +1,8 @@
+export { WAVE_HEIGHT, WAVE_MS, WAVE_WIDTH, waveEyes, wavePixels, wavePose, waveSize } from "./gen-wave";
+
 /**
  * A generated picture's wait and arrival (docs/adr/doug-0011-media-generation.md, addendum 2026-12-08), pure, for the
- * web's canvas and the phone alike: the Doug in pixels on a grid of cells, its square filling with lime while the
+ * web's canvas and the phone alike: the Doug in pixels on a grid of cells, lit in lime above a wave while the
  * picture is made, the words "GERANDO SUA IMAGEM" in a pixel font under it, and the picture arriving in four ordered
  * dither passes (two tones, four greys, a short palette, a finer one) before the photo itself.
  *
@@ -8,8 +10,11 @@
  * in pixels, so it reads as the same grid the picture then arrives on.
  */
 
+/** Approximate durations used by the thin progress bar in live and saved replies. */
+export const GEN_EXPECTED_MS = { image: 25_000, video: 180_000 } as const;
+
 /** Tones the scene paints with: each app maps them to its colors (`GEN_TONES`). */
-export type GenTone = "halo" | "lime" | "limeDim" | "head" | "eye" | "words";
+export type GenTone = "halo" | "lime" | "head" | "words";
 /** Paints one cell: x, y, width and height in the canvas's own pixels. */
 export type GenPaint = (tone: GenTone, x: number, y: number, w: number, h: number) => void;
 
@@ -17,9 +22,7 @@ export type GenPaint = (tone: GenTone, x: number, y: number, w: number, h: numbe
 export const GEN_TONES: Record<GenTone, string> = {
   halo: "rgba(223,229,234,0.32)",
   lime: "#9cfa05",
-  limeDim: "rgba(156,250,5,0.22)",
   head: "#0d0d0f",
-  eye: "#ffffff",
   words: "rgba(223,229,234,0.92)",
 };
 /** The card's ground behind the picture, and the light line a sweeping pass draws on its edge. */
@@ -73,9 +76,6 @@ export function dougCells(kind: "l" | "h" | "e"): [number, number][] {
   });
   return out;
 }
-
-/** A shut eye is its middle row alone. */
-export const DOUG_SHUT_ROW = 12;
 
 /** A 5×7 pixel font: capitals, the marks other languages put over or under them, and a few signs. */
 const FONT: Record<string, readonly string[]> = {
@@ -168,9 +168,6 @@ const MARKS: Record<string, readonly [number, number][]> = {
 
 /** Letters 6 font pixels apart: 5 of the letter and 1 of air. */
 export const GEN_ADVANCE = 6;
-/** The signs a letter shows while it comes in. */
-const SCRAMBLE = "#%&*+=?/<>";
-
 function glyphCells(rows: readonly string[]): [number, number][] {
   const out: [number, number][] = [];
   rows.forEach((row, j) => {
@@ -178,7 +175,6 @@ function glyphCells(rows: readonly string[]): [number, number][] {
   });
   return out;
 }
-const SCRAMBLE_CELLS = [...SCRAMBLE].map((c) => glyphCells(FONT[c] ?? []));
 const DOT_CELLS = glyphCells(FONT["."] ?? []);
 
 /** One letter of the words: its cells, or none for a space. */
@@ -216,24 +212,6 @@ export function pixelWordsWidth(words: readonly PixelChar[]): number {
   return (words.length + 3) * GEN_ADVANCE - 1;
 }
 
-/** When a letter has come in: they arrive one after another from the left in their first 0.7 s. */
-const SETTLE_S = 0.7;
-const LETTER_S = 0.12;
-
-/** The letters as they show at `t` seconds: each one's cells, scrambled while it comes in, then the dots counting. */
-export function wordsAt(words: readonly PixelChar[], t: number): PixelChar[] {
-  const shown = words.map((cells, i) => {
-    if (cells.length === 0) return cells;
-    const at = (i / words.length) * SETTLE_S;
-    if (t >= at + LETTER_S) return cells;
-    if (t < at) return [];
-    return SCRAMBLE_CELLS[Math.floor((t * 30 + i * 7) % SCRAMBLE_CELLS.length)] ?? cells;
-  });
-  const dots = t < SETTLE_S + LETTER_S ? 0 : 1 + (Math.floor((t - SETTLE_S) / 0.4) % 3);
-  for (let k = 0; k < dots; k++) shown.push(DOT_CELLS);
-  return shown;
-}
-
 /** The Doug's size and the words' type, in screen points, on a card of `GEN_SCENE_FULL` points or more. */
 export const GEN_SCENE = {
   /** One cell of the Doug. */
@@ -267,75 +245,43 @@ export function dougPlace(width: number, height: number, unit: number) {
   const size = DOUG_CELLS * cell;
   const x = Math.round((width - size) / 2);
   const y = Math.round(height * GEN_SCENE.middle - size / 2);
-  return { cell, size, x, y, wordsY: y + size + Math.round(GEN_SCENE.wordsGap * unit) };
+  // Two 2×4 eyes in the 8×4 box marked with e's in DOUG_PIXELS.
+  const eyes = { left: x + 7 * cell, top: y + 11 * cell, cell };
+  return { cell, size, x, y, eyes, wordsY: y + size + Math.round(GEN_SCENE.wordsGap * unit) };
 }
 
-/** How far the lime has risen at `t` seconds: from the foot over about four seconds, then again. */
-export function limeFill(t: number): number {
-  return ((t % 4.2) / 4.2) * 1.15;
-}
-/** Whether the Doug blinks at `t` seconds (140 ms every 2.8 s), and where it looks (a cell left, middle, right). */
-export function dougEyesAt(t: number): { blink: boolean; look: number } {
-  return { blink: t % 2.8 > 2.66, look: [0, -1, 0, 1][Math.floor(t / 1.4) % 4] ?? 0 };
-}
-
-/**
- * One frame of the wait at `t` seconds, through `paint`: a halo of dots breathing around the Doug, its square filling
- * with lime from the foot (its edge dithered), its head, the words coming in under it, and its eyes blinking and
- * looking side to side. The ground is the caller's.
- */
+/** Static foreground. Keep the eyes separate so a glance never redraws the mark or its caption. */
 export function paintWaiting(
   paint: GenPaint,
-  o: { t: number; width: number; height: number; unit: number; words: readonly PixelChar[] | null },
-): void {
-  const { t, width, height, unit } = o;
-  const n = DOUG_CELLS;
-  const { cell, x: ox, y: oy, wordsY } = dougPlace(width, height, unit);
-  // The halo: dots on the Doug's own grid, densest beside it.
-  const cols = Math.ceil(width / cell);
-  const rows = Math.ceil(height / cell);
-  const gx = ox % cell;
-  const gy = oy % cell;
-  const dot = Math.max(2, cell * 0.34);
-  const half = n * cell * 0.5;
-  const reach = 0.9 + 0.2 * Math.sin(t * 1.6);
-  for (let j = -1; j < rows; j++)
-    for (let i = -1; i < cols; i++) {
-      const px = gx + i * cell;
-      const py = gy + j * cell;
-      const dx = (px + cell / 2 - (ox + half)) / half;
-      const dy = (py + cell / 2 - (oy + half)) / half;
-      const dd = Math.sqrt(dx * dx + dy * dy);
-      if (dd < 1.02) continue;
-      const f = Math.max(0, 1 - (dd - 1) / reach) * 0.7;
-      if (f > bayer(i + 64, j + 64)) paint("halo", px + (cell - dot) / 2, py + (cell - dot) / 2, dot, dot);
-    }
-  const fill = limeFill(t);
-  for (let j = 0; j < n; j++) {
-    const row = DOUG_PIXELS[j] ?? "";
-    for (let i = 0; i < n; i++) {
-      const v = row[i];
-      if (v === "l") {
-        const up = 1 - j / (n - 1);
-        paint((fill - up) * 6 > bayer(i, j) ? "lime" : "limeDim", ox + i * cell, oy + j * cell, cell, cell);
-      } else if (v === "h" || v === "e") paint("head", ox + i * cell, oy + j * cell, cell, cell);
+  o: { width: number; height: number; unit: number; words: readonly PixelChar[] | null },
+) {
+  const { width, height, unit } = o;
+  const { cell, x, y, eyes, wordsY } = dougPlace(width, height, unit);
+  const half = DOUG_CELLS / 2;
+  const dot = Math.max(1, cell * 0.35);
+  // Only visit the halo, independent of the size and pixel density of the card.
+  for (let j = -DOUG_CELLS; j < DOUG_CELLS; j++) {
+    for (let i = -DOUG_CELLS; i < DOUG_CELLS; i++) {
+      const d = Math.hypot(i + 0.5, j + 0.5) / half;
+      if (d >= 1.02 && (2 - d) * 0.68 > bayer(i, j))
+        paint("halo", x + (i + half + 0.5) * cell - dot / 2, y + (j + half + 0.5) * cell - dot / 2, dot, dot);
     }
   }
+  DOUG_PIXELS.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] !== ".") paint(row[i] === "l" ? "lime" : "head", x + i * cell, y + j * cell, cell, cell);
+    }
+  });
   if (o.words) {
-    const px = GEN_SCENE.fontPx * unit;
-    const x0 = Math.round((width - pixelWordsWidth(o.words) * px) / 2);
-    // A hair under the pixel, so the letters read as cells, as the Doug does.
-    const s = Math.max(1, px - 0.5);
-    wordsAt(o.words, t).forEach((cells, k) => {
-      for (const [i, j] of cells) paint("words", x0 + (k * GEN_ADVANCE + i) * px, wordsY + j * px, s, s);
+    const cols = pixelWordsWidth(o.words);
+    const px = Math.min(GEN_SCENE.fontPx * unit, (width * 0.85) / cols);
+    const start = (width - cols * px) / 2;
+    const s = Math.max(1, px - 0.32);
+    [...o.words, DOT_CELLS, DOT_CELLS, DOT_CELLS].forEach((cells, k) => {
+      for (const [i, j] of cells) paint("words", start + (k * GEN_ADVANCE + i) * px, wordsY + j * px, s, s);
     });
   }
-  const { blink, look } = dougEyesAt(t);
-  for (let j = 0; j < n; j++) {
-    if (blink && j !== DOUG_SHUT_ROW) continue;
-    const row = DOUG_PIXELS[j] ?? "";
-    for (let i = 0; i < n; i++) if (row[i] === "e") paint("eye", ox + (i + look) * cell, oy + j * cell, cell, cell);
-  }
+  return eyes;
 }
 
 /** The four passes before the photo, each in cells half the last one's size (columns across the picture). */

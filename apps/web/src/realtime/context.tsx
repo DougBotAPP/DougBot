@@ -208,7 +208,7 @@ function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState
     a.provisional !== b.provisional ||
     a.triggerMessageId !== b.triggerMessageId ||
     a.steerNow !== b.steerNow ||
-    a.imageAsked !== b.imageAsked
+    a.mediaAsked !== b.mediaAsked
   );
 }
 

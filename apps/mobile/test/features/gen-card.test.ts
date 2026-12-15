@@ -28,6 +28,8 @@ test("a reply's generations show in the conversation, and a lone generated pictu
   expect(read("src/features/chat/logic.ts")).toContain("generationLookOf(");
   // Light motion only: loops from `useLoop`, no frame clock, no shader (docs/adr/doug-0147, addendum 2026-12-07).
   const card = read("src/features/files/GenCard.tsx");
-  expect(card).toContain("useLoop(");
+  expect(card.match(/useLoop\(/g)).toHaveLength(1);
+  expect(card).toContain("useViewability(");
+  expect(card).toContain("useLoop(WAVE_MS, visible)");
   expect(card).not.toMatch(/useFrameCallback|RuntimeEffect|Shader|withRepeat\(/);
 });
