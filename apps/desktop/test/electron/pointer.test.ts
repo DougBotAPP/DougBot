@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { provideApi } from "../../electron/main/api";
+import { configurePaths } from "../../electron/main/paths";
 import {
   chatUrlFor,
   HOLD_ACTIVATE_MS,
@@ -295,6 +299,8 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
   });
 
   test("installShortcuts registers Alt+Space and Alt+Shift+Space and uninstalls cleanly", () => {
+    const home = mkdtempSync(join(tmpdir(), "dougbot-pointer-"));
+    configurePaths({ home, env: {} });
     const registered: string[] = [];
     const unregistered: string[] = [];
     provideApi({
@@ -309,14 +315,17 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
       } as unknown as Electron.GlobalShortcut,
     });
 
-    installShortcuts();
-    expect(shortcutsEnabled()).toBe(true);
-    expect(registered).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
-
-    setShortcutsEnabled(false);
-    expect(shortcutsEnabled()).toBe(false);
-    expect(unregistered).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
-
-    uninstallShortcuts();
+    try {
+      installShortcuts();
+      expect(shortcutsEnabled()).toBe(true);
+      expect(registered).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
+      setShortcutsEnabled(false);
+      expect(shortcutsEnabled()).toBe(false);
+      expect(unregistered).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
+      uninstallShortcuts();
+    } finally {
+      configurePaths(null);
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

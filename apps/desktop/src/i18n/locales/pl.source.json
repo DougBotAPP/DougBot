@@ -1748,6 +1748,45 @@
   "notch.agentsWord": {
     "value": "agents"
   },
+  "prefs.pointer.title": {
+    "value": "Point at the screen"
+  },
+  "prefs.pointer.hint": {
+    "value": "You can also hold the right {{key}} key to point. {{quick}} opens quick ask."
+  },
+  "prefs.pointer.hintLinux": {
+    "value": "Use the shortcut to select an item or area in another app."
+  },
+  "prefs.pointer.edit": {
+    "value": "Change shortcut: {{keys}}"
+  },
+  "prefs.pointer.test": {
+    "value": "Test"
+  },
+  "prefs.pointer.dialog": {
+    "value": "Shortcut for pointing"
+  },
+  "prefs.pointer.record": {
+    "value": "Press the new shortcut"
+  },
+  "prefs.pointer.help": {
+    "value": "Use a combination like {{example}} or a function key like F8."
+  },
+  "prefs.pointer.verify": {
+    "value": "Press the shortcut above to test it here."
+  },
+  "prefs.pointer.success": {
+    "value": "Shortcut works!"
+  },
+  "prefs.pointer.unavailable": {
+    "value": "Shortcut unavailable. Try another combination."
+  },
+  "prefs.pointer.restore": {
+    "value": "Restore default"
+  },
+  "prefs.pointer.space": {
+    "value": "Space"
+  },
   "prefs.nav.label": {
     "value": "Sections"
   },

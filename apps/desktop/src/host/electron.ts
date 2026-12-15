@@ -1,4 +1,5 @@
 import { checkServer } from "@dougbot/client/lib/server";
+import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
 import type { Candidate } from "../control/first-run";
 import type {
   KeepRunning,
@@ -204,8 +205,11 @@ export function createElectronHost(): Host {
     pointerOpenChat: (server, orgId, agentId, channelId, path) =>
       invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId, path: path ?? null }),
     pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
-    setPointerShortcuts: (on) => invoke<void>("pointer_shortcuts_set", { on }),
-    pointerShortcuts: () => invoke<boolean>("pointer_shortcuts_get"),
+    setPointerShortcuts: (on, accelerator) =>
+      invoke<PointerShortcutSettings>("pointer_shortcuts_set", { on, accelerator }),
+    pointerShortcuts: () => invoke<PointerShortcutSettings>("pointer_shortcuts_get"),
+    previewPointerShortcut: (accelerator) => invoke<boolean>("pointer_shortcut_preview", { accelerator }),
+    onPointerShortcut: (cb) => subscribe<string>("pointer://shortcut", cb),
     onPointerOpen: (cb) => {
       stopBuffering?.();
       stopBuffering = undefined;

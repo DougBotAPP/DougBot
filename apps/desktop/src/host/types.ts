@@ -1,5 +1,6 @@
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import type { ServerCheck } from "@dougbot/client/lib/server";
+import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
 import type { HelloLine } from "../control/client";
 import type { Candidate } from "../control/first-run";
 import type {
@@ -525,10 +526,10 @@ export interface Host {
   ): Promise<void>;
   /** Opens the floating overlay from another window (Preferences / Popover). */
   pointerOpen(mode: PointerOpenMode): Promise<void>;
-  /** Enables or disables the global shortcuts (`Alt+Space`, `Alt+Shift+Space`). */
-  setPointerShortcuts(on: boolean): Promise<void>;
-  /** Whether the global shortcuts are currently enabled. */
-  pointerShortcuts(): Promise<boolean>;
+  setPointerShortcuts(on: boolean, accelerator?: string): Promise<PointerShortcutSettings>;
+  pointerShortcuts(): Promise<PointerShortcutSettings>;
+  previewPointerShortcut(accelerator: string | null): Promise<boolean>;
+  onPointerShortcut(cb: (accelerator: string) => void): () => void;
   /** Fires when the main process opens the floating overlay in `pointing` or `quick` mode. */
   onPointerOpen(cb: (payload: PointerOpenPayload) => void): () => void;
 }

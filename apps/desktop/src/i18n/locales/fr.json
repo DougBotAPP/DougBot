@@ -689,6 +689,21 @@
     "online": "En ligne"
   },
   "prefs": {
+    "pointer": {
+      "title": "Pointer à l’écran",
+      "hint": "Vous pouvez aussi maintenir la touche {{key}} de droite pour pointer. {{quick}} ouvre la question rapide.",
+      "hintLinux": "Utilisez le raccourci pour sélectionner un élément ou une zone dans une autre application.",
+      "edit": "Modifier le raccourci : {{keys}}",
+      "test": "Tester",
+      "dialog": "Raccourci pour pointer à l’écran",
+      "record": "Appuyez sur les touches du nouveau raccourci",
+      "help": "Utilisez une combinaison comme {{example}} ou une touche de fonction comme F8.",
+      "verify": "Appuyez sur les touches ci-dessus pour tester le raccourci ici.",
+      "success": "Le raccourci fonctionne !",
+      "unavailable": "Raccourci indisponible. Essayez une autre combinaison.",
+      "restore": "Par défaut",
+      "space": "Espace"
+    },
     "nav": {
       "label": "Sections",
       "general": "Général",

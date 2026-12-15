@@ -125,8 +125,6 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "update_install",
     "app_update_found",
     "pointer_open",
-    "pointer_shortcuts_set",
-    "pointer_shortcuts_get",
   ],
   prefs: [
     "runners_list",
@@ -186,6 +184,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "pointer_open",
     "pointer_shortcuts_set",
     "pointer_shortcuts_get",
+    "pointer_shortcut_preview",
   ],
   welcome: [
     "runners_list",
@@ -277,6 +276,7 @@ export const APP_EVENTS: readonly string[] = [
   "local-server://reach",
   "host://new",
   "pointer://open",
+  "pointer://shortcut",
 ];
 
 /** Channels the preloads and the main process agree on. */

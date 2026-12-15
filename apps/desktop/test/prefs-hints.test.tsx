@@ -17,6 +17,7 @@ import { Prefs } from "../src/windows/Prefs";
 import { Advanced } from "../src/windows/prefs/Advanced";
 import { Folders } from "../src/windows/prefs/Folders";
 import { General } from "../src/windows/prefs/General";
+import { PointerShortcutRow } from "../src/windows/prefs/PointerShortcutRow";
 import { Servers } from "../src/windows/prefs/Servers";
 import { Tools } from "../src/windows/prefs/Tools";
 import { Updates } from "../src/windows/prefs/Updates";
@@ -97,6 +98,83 @@ const expectFailureInDialog = (dialog: HTMLElement, line: string) => {
   expect(document.querySelector(".dk-toast")?.textContent).toBe("");
 };
 
+describe("Preferences: shortcut for pointing at the screen", () => {
+  const control = (root: HTMLElement) => root.querySelector<HTMLButtonElement>("#pointer-shortcuts");
+  const ready = (root: HTMLElement) => control(root)?.getAttribute("aria-checked") === "true";
+  const recorder = () => document.querySelector<HTMLButtonElement>(".dk-shortcut-recorder");
+  const press = async (input: KeyboardEventInit) => {
+    for (const type of ["keydown", "keyup"]) {
+      await act(async () => {
+        recorder()?.dispatchEvent(new KeyboardEvent(type, { ...input, bubbles: true, cancelable: true }));
+      });
+    }
+  };
+
+  test("Option + R is tested by the global callback, not by typing the symbol, before and after saving", () =>
+    pane("selfhost", <PointerShortcutRow />, ready, async (root, host) => {
+      let nativePress: ((accelerator: string) => void) | undefined;
+      host.onPointerShortcut = (callback) => {
+        nativePress = callback;
+        return () => {
+          nativePress = undefined;
+        };
+      };
+      const optionR = { code: "KeyR", key: "®", altKey: true };
+      await act(async () => buttonIn(root, "Option + Shift + Space")?.click());
+      await press(optionR);
+      expect(recorder()?.textContent).toBe("OptionR");
+      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
+      await press(optionR);
+      await act(async () => nativePress?.("Alt+Space"));
+      expect(recorder()?.dataset.phase).toBe("ready");
+      await act(async () => nativePress?.("Alt+R"));
+      expect(document.getElementById("pointer-shortcut-status")?.textContent).toBe("Shortcut works!");
+      await act(async () => buttonIn(document, "Save")?.click());
+      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+R");
+      expect(buttonIn(root, "Option + R")).toBeDefined();
+      expect(nativePress).toBeUndefined();
+      await act(async () => buttonIn(root, "Test")?.click());
+      await act(async () => nativePress?.("Alt+R"));
+      expect(recorder()?.dataset.phase).toBe("tested");
+      await act(async () => buttonIn(document, "Restore default")?.click());
+      await act(async () => buttonIn(document, "Save")?.click());
+      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
+    }));
+
+  test("Windows: rejects typing, reserved and busy keys, retries, and discards a test on blur", () =>
+    pane("windows", <PointerShortcutRow />, ready, async (root, host) => {
+      const preview = host.previewPointerShortcut;
+      const requested: (string | null)[] = [];
+      host.previewPointerShortcut = async (accelerator) => {
+        requested.push(accelerator);
+        return accelerator !== "Alt+T" && preview(accelerator);
+      };
+      await act(async () => buttonIn(root, "Alt + Shift + Space")?.click());
+      await press({ key: "r", code: "KeyR" });
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain("Shortcut unavailable");
+      await press({ key: " ", code: "Space", altKey: true });
+      expect(recorder()?.dataset.phase).toBe("unavailable");
+      for (const attempt of [1, 2]) {
+        await press({ key: "t", code: "KeyT", altKey: true });
+        expect(requested.filter((key) => key === "Alt+T")).toHaveLength(attempt);
+        expect(recorder()?.dataset.phase).toBe("unavailable");
+        expect(buttonIn(document, "Save")?.disabled).toBe(true);
+      }
+      await press({ key: "F8", code: "F8" });
+      await press({ key: "F8", code: "F8" });
+      expect(recorder()?.dataset.phase).toBe("tested");
+      await act(async () => {
+        window.dispatchEvent(new Event("blur"));
+      });
+      expect(recorder()).toBeNull();
+      expect(requested.at(-1)).toBeNull();
+      expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
+      await act(async () => control(root)?.click());
+      expect((await host.pointerShortcuts()).on).toBe(false);
+      expect(buttonIn(root, "Test")?.disabled).toBe(true);
+    }));
+});
+
 describe("Preferences: a setting's explanation behind its ⓘ", () => {
   test("General: no lead, and each behavior on one line, its ⓘ where it has something to say", () =>
     pane(
@@ -123,8 +201,8 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
             line: null,
           },
           {
-            title: "Apontar na tela",
-            hint: "Segure ⌥ direita para apontar (cursor verde) · ⌥Space abre o DougBot flutuante.",
+            title: "Point at the screen",
+            hint: "You can also hold the right Option key to point. Option + Space opens quick ask.",
             line: null,
           },
           { title: "Show in the menu bar", hint: null, switch: null, line: null },

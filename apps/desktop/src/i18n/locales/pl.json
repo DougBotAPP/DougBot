@@ -694,6 +694,21 @@
     "online": "Połączono"
   },
   "prefs": {
+    "pointer": {
+      "title": "Wskaż na ekranie",
+      "hint": "Aby wskazać element, możesz też przytrzymać prawy klawisz {{key}}. Skrót {{quick}} otwiera szybkie pytanie.",
+      "hintLinux": "Użyj skrótu, aby zaznaczyć element lub obszar w innej aplikacji.",
+      "edit": "Zmień skrót: {{keys}}",
+      "test": "Sprawdź",
+      "dialog": "Skrót do wskazywania na ekranie",
+      "record": "Naciśnij nowy skrót",
+      "help": "Użyj kombinacji takiej jak {{example}} lub klawisza funkcyjnego, np. F8.",
+      "verify": "Naciśnij powyższy skrót, aby go tutaj sprawdzić.",
+      "success": "Skrót działa!",
+      "unavailable": "Skrót niedostępny. Wypróbuj inną kombinację.",
+      "restore": "Przywróć domyślny",
+      "space": "Spacja"
+    },
     "nav": {
       "label": "Sekcje",
       "general": "Ogólne",
