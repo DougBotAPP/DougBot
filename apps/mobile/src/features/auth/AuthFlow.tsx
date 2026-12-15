@@ -11,6 +11,7 @@ import {
   webmailOf,
 } from "@dougbot/client/lib/text";
 import { DOWNLOAD_URL } from "@dougbot/i18n/docs";
+import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
@@ -24,6 +25,8 @@ import { openLink } from "@/lib/open-link";
 import { serverUrl, setServer, useServer, useServerToReturn } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { signUpHere } from "@/lib/store";
+import { suggestPhoneLanguage } from "@/providers/i18n";
+import { useSession } from "@/providers/session";
 import { AuthField } from "@/ui/auth/AuthField";
 import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
@@ -57,8 +60,7 @@ import { firstSignInStep, leavingServer, movedServer } from "./where";
 
 /**
  * Sign in and sign up in one flow (like the web's `AuthPage`); on DougBot's own server it only signs in
- * (`signUpInApp`). Entrar leads with "Escanear QR code" (the computer's
- * code brings the right server and signs in), "Entrar com e-mail" under it. From the e-mail on: the e-mail
+ * (`signUpInApp`). From the e-mail on: the e-mail
  * first, then the one next step the server says it needs (the password, the provider the account signs
  * in with, or the name and a new password). "Esqueci a senha" happens in place. The keyboard stays up from the
  * first step to the last and its return key is the action; the e-mail being answered for is the subtitle of the
@@ -75,6 +77,7 @@ const OFFLINE_RETRY_MS = 5000;
 const OFFLINE_LINE = { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 8 } as const;
 
 type Step =
+  | "google"
   | "where"
   | "email"
   | "password"
@@ -90,6 +93,7 @@ type Step =
 
 /** Where the back button goes from each step (`null`: leave the screen, if there is somewhere to go). */
 const BACK: Record<Step, Step | null> = {
+  google: null,
   where: null,
   email: null,
   password: "email",
@@ -136,8 +140,8 @@ export function AuthFlow({
   const config = useAuthConfig();
   // Where an invitation opened before this sign-in leads (its workspace, by its token), read once.
   const [waiting] = useState(pendingInvite);
-  // Entrar leads with the first question, the QR code and then DougBot Cloud; read once, so the e-mail reached from them
-  // goes back to them.
+  const { choosingServer, setChoosingServer } = useSession();
+  useEffect(() => () => setChoosingServer(false), [setChoosingServer]);
   const [opening] = useState(() =>
     firstSignInStep({
       start,
@@ -145,10 +149,14 @@ export function AuthFlow({
       invitation: waiting !== null,
       viaEmail,
       moved: movedServer(serverUrl()),
+      googleFirst: Platform.OS === "ios" && serverUrl() === CLOUD_SERVER && !access,
     }),
   );
   const server = useServer();
   const [step, setStep] = useState<Step>(opening);
+  useEffect(() => {
+    if (server === CLOUD_SERVER && !choosingServer) void suggestPhoneLanguage();
+  }, [server, choosingServer]);
   // How this phone signed in last, read once: the e-mail's Continuar carries "Último usado" as a provider's button does.
   const [lastWay] = useState(lastSignIn);
   const [email, setEmail] = useState(initialEmail ?? readValueSync(LAST_EMAIL) ?? "");
@@ -413,6 +421,7 @@ export function AuthFlow({
   // Steps without a subtitle: their field and buttons say it (the new password's meter gives the minimum).
   const who = email.trim();
   const bubble: Record<Step, [string, string?]> = {
+    google: [t("auth.signIn"), t("mobile.auth.where.tagline")],
     where: [t("mobile.auth.where.title")],
     email:
       start === "up" && makesAccounts
@@ -457,9 +466,11 @@ export function AuthFlow({
   const backTo =
     (step === "forgot" || step === "forgotHere") && !options?.password
       ? "email"
-      : opening === "where" && step === "email"
+      : opening !== "email" && step === "email"
         ? "where"
-        : BACK[step];
+        : opening === "google" && step === "where" && !choosingServer
+          ? "google"
+          : BACK[step];
 
   // Another server set from the question or from "no account here" (the address screen, the QR code): the e-mail
   // next, on that server.
@@ -473,6 +484,7 @@ export function AuthFlow({
 
   /** An account on DougBot Cloud: the e-mail next (on it already, as the build's own; moved to it otherwise). */
   const signInOnDougBot = () => {
+    if (choosingServer) return setChoosingServer(false);
     if (serverUrl() !== CLOUD_SERVER) {
       leavingServer(serverUrl());
       void setServer(CLOUD_SERVER);
@@ -513,7 +525,7 @@ export function AuthFlow({
   const mail = webmailOf(email);
 
   const terms =
-    (step === "email" || step === "name" || step === "newPassword") && termsUrl && privacyUrl ? (
+    (step === "google" || step === "email" || step === "name" || step === "newPassword") && termsUrl && privacyUrl ? (
       <Terms termsUrl={termsUrl} privacyUrl={privacyUrl} />
     ) : null;
 
@@ -553,18 +565,56 @@ export function AuthFlow({
         )
       }
     >
+      {!choosingServer && (step === "google" || step === "where" || step === "email") && (
+        <AuthLink
+          label={`${t("mobile.me.language")} · ${localeInfo(isAppLocale(i18n.language) ? i18n.language : "en").native}`}
+          onPress={() => router.push("/(auth)/language")}
+        />
+      )}
+      {step === "google" ? (
+        <Locked when={pending} style={{ gap: 8 }}>
+          {allProviders.includes("google") ? (
+            <SocialButtons
+              providers={["google"]}
+              onBrowserStart={() => {
+                setPending(true);
+                setChoosingServer(true);
+              }}
+              onSignedIn={() => {
+                setPending(false);
+                go("where");
+              }}
+              onError={(message) => {
+                setPending(false);
+                setChoosingServer(false);
+                go("where");
+                setError(message);
+              }}
+            />
+          ) : null}
+          <Button variant="secondary" wide label={t("mobile.auth.server.down.switchServer")} onPress={switchServer} />
+          <Quiet label={t("mobile.auth.qr.email")} onPress={() => go("email")} />
+          <Quiet label={t("mobile.auth.qr.scan")} onPress={scanOwn} />
+        </Locked>
+      ) : null}
       {step === "where" ? (
         <WhereChoice
+          signedIn={choosingServer}
           current={ownNow}
           onContinue={() => go("email")}
           onScan={scanOwn}
           onAddress={typeOwn}
-          onOther={scanOwn}
+          onOther={typeOwn}
           onGet={getOwn}
           onCloud={signInOnDougBot}
         />
       ) : null}
 
+      {step === "email" && !onCloud && Platform.OS === "ios" && allProviders.includes("google") ? (
+        <Locked when={pending} keepKeyboard>
+          <SocialButtons providers={["google"]} onError={socialRefused} earlyAccess={access} />
+        </Locked>
+      ) : null}
       {/* On the Cloud, who it is for before the e-mail is typed; an invitation's sign-in already has its place. */}
       {step === "email" && onCloud && !purpose ? <CloudNotice /> : null}
       {step === "email" || step === "forgot" ? (
@@ -701,7 +751,11 @@ export function AuthFlow({
 
       {step === "email" ? (
         <Locked when={pending} keepKeyboard style={{ paddingTop: 8 }}>
-          <SocialButtons providers={allProviders} onError={socialRefused} earlyAccess={access} />
+          <SocialButtons
+            providers={!onCloud && Platform.OS === "ios" ? allProviders.filter((p) => p !== "google") : allProviders}
+            onError={socialRefused}
+            earlyAccess={access}
+          />
         </Locked>
       ) : null}
 

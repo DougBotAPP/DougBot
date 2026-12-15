@@ -60,7 +60,7 @@ main() {
         "--lang (ou DOUGBOT_LANG) é pt ou en, e veio $LANG_ASKED.")"
       ;;
   esac
-  PLAN=0 YES=0 DIR='' DIR_FLAG='' OUT=1 COMPUTER='' prev=''
+  PLAN=0 YES=0 MYDOUG=0 DIR='' DIR_FLAG='' OUT=1 COMPUTER='' prev=''
   GITHUB_LOGIN=${DOUGBOT_GITHUB:-}
   n=$#
   while [ "$n" -gt 0 ]; do
@@ -74,6 +74,10 @@ main() {
     case $arg in
       --plan | --dry-run) PLAN=1 ;;
       --yes | -y) YES=1 ;;
+      --mydoug)
+        MYDOUG=1 YES=1
+        set -- "$@" "$arg"
+        ;;
       --native)
         die "$(pick "This installer can't run DougBot without Docker yet (--native)." \
           "Este instalador ainda não roda o DougBot sem Docker (--native).")" \
@@ -113,6 +117,16 @@ main() {
         ;;
     esac
   done
+  if [ "$MYDOUG" = 1 ] && [ "$PLAN" = 0 ] && [ -z "$LANG_ASKED" ]; then
+    country=$(curl -qfsS --max-time 2 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | sed -n 's/^loc=\([A-Z][A-Z]\)$/\1/p')
+    case "$country" in
+      BR|PT|AO|CV|GW|MZ|ST|TL) DOUGBOT_SETUP_LANG=pt ;;
+      XX|T1) : ;;
+      [A-Z][A-Z]) DOUGBOT_SETUP_LANG=en ;;
+    esac
+    export DOUGBOT_SETUP_LANG
+    choose_language
+  fi
   t_init "$OUT"
 
   OS=$(uname -s)
@@ -224,7 +238,9 @@ main() {
     t_intro "$(pick "install" "instalação")"
   fi
   if [ "$IS_ROOT" = 1 ]; then t_step "$(pick "$PLATFORM, as root" "$PLATFORM, como root")"; else t_step "$PLATFORM"; fi
-  if [ "$TTY" = /dev/tty ]; then
+  if [ "$MYDOUG" = 1 ]; then
+    t_step "$(pick "Public HTTPS through Cloudflare, without questions" "HTTPS público pela Cloudflare, sem perguntas")"
+  elif [ "$TTY" = /dev/tty ]; then
     t_step "$(pick "A terminal: the setup asks its questions there" "Há um terminal: as perguntas aparecem aqui")"
   else
     t_step "$(pick "No terminal: the setup takes its defaults and the options given" \
@@ -342,7 +358,7 @@ registry_login() {
       esac
     done <"$HOME/.docker/config.json"
   fi
-  if [ -z "$GITHUB_LOGIN" ] && [ "$TTY" = /dev/tty ] && [ "$PLAN" = 0 ]; then
+  if [ "$MYDOUG" = 0 ] && [ -z "$GITHUB_LOGIN" ] && [ "$TTY" = /dev/tty ] && [ "$PLAN" = 0 ]; then
     t_info "$(pick "DougBot's image is for invited people: your GitHub user and a token with read:packages (github.com/settings/tokens)" \
       "A imagem do DougBot é para convidados: informe o seu usuário do GitHub e um token com read:packages (github.com/settings/tokens)")"
     printf '%s  %s ' "$T_B" "$(pick "GitHub user:" "Usuário do GitHub:")" >/dev/tty
@@ -387,6 +403,10 @@ Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options] [setup option
   --dir <folder>      Where DougBot lives: /opt/dougbot as root, ~/dougbot otherwise.
   --lang <pt|en>      The language of this installer and the setup. Without it: DOUGBOT_LANG, else this
                       computer's locale, Portuguese when the locale names none.
+  --mydoug            VPS setup without questions. Includes --yes and --network dougbot.
+                      The private first-account link appears only on a terminal.
+  --network dougbot   From anywhere on a DougBot domain. Public traffic goes through Cloudflare,
+                      where TLS ends. No domain or Tailscale needed. New installs default to local.
   --github <user:token>
                       Signs Docker in to DougBot's registry with your GitHub user and a token
                       that reads packages (read:packages); DOUGBOT_GITHUB does the same. Not
@@ -413,6 +433,10 @@ Uso: curl -fsSL https://dougbot.app/install | sh -s -- [opções] [opções do a
   --dir <pasta>       Onde o DougBot fica: /opt/dougbot como root, ~/dougbot nos outros casos.
   --lang <pt|en>      O idioma deste instalador e do assistente. Sem a opção: DOUGBOT_LANG, senão o
                       idioma deste computador, e português quando ele não diz nenhum.
+  --mydoug            Instala na VPS sem perguntas. Inclui --yes e --network dougbot.
+                      O link privado da primeira conta só aparece no terminal.
+  --network dougbot   De qualquer lugar, em um domínio do DougBot. A conexão pública passa pela
+                      Cloudflare, onde termina o TLS. Sem domínio próprio nem Tailscale. O padrão é local.
   --github <usuario:token>
                       Conecta o Docker ao repositório do DougBot com o seu usuário do GitHub e um
                       token que lê pacotes (read:packages); DOUGBOT_GITHUB faz o mesmo. Não é
@@ -853,7 +877,9 @@ as_root() {
   if [ -z "$DIR_FLAG" ] && dougbot_folder "${HOME:-}/agentes"; then DIR_FLAG=$HOME/agentes; fi
   if [ -n "$DIR_FLAG" ]; then set -- --dir "$DIR_FLAG" "$@"; fi
   if [ "$YES" = 1 ]; then set -- --yes "$@"; fi
-  t_shell "sudo sh $script $*${GITHUB_LOGIN:+ --github ${GITHUB_LOGIN%%:*}:…}"
+  sudo_flag=''
+  if [ "$MYDOUG" = 1 ]; then sudo_flag=-n; fi
+  t_shell "sudo${sudo_flag:+ $sudo_flag} sh $script $*${GITHUB_LOGIN:+ --github ${GITHUB_LOGIN%%:*}:…}"
   # Docker's sign-in goes on with it, to the root run that uses Docker (the token itself is never printed).
   if [ -n "$GITHUB_LOGIN" ]; then set -- "$@" --github "$GITHUB_LOGIN"; fi
   if [ "$PLAN" = 1 ]; then
@@ -866,6 +892,8 @@ as_root() {
   # a Tailscale key say, never show in a process list.
   # Shell built-ins only: export -p prints "export NAME=…", one line per name.
   kept=''
+  # A CI job may allocate a terminal. Keep its log protection across sudo.
+  if [ -n "${CI:-}" ]; then kept=CI; fi
   while IFS= read -r line; do
     name=${line#export }
     name=${name#declare -x }
@@ -875,11 +903,10 @@ $(export -p)
 NAMES
   # Waited for rather than exec'd: a downloaded copy lives in this run's temporary folder, which it then removes.
   status=0
-  if [ -n "$kept" ]; then
-    sudo --preserve-env="${kept%,}" sh "$script" "$@" || status=$?
-  else
-    sudo sh "$script" "$@" || status=$?
-  fi
+  set -- sh "$script" "$@"
+  if [ -n "$kept" ]; then set -- --preserve-env="${kept%,}" "$@"; fi
+  if [ -n "$sudo_flag" ]; then set -- "$sudo_flag" "$@"; fi
+  sudo "$@" || status=$?
   exit "$status"
 }
 

@@ -246,6 +246,7 @@ export async function prepare(folder: Folder, usage: boolean, pickPort: () => Pr
     ["HOST_COMPUTER_TOKEN", token.trim()],
   ];
   if (envGet(env, "AGENTES_SECRET") === null) entries.push(["AGENTES_SECRET", randomBytes(48).toString("base64")]);
+  if (envGet(env, "PUBLIC_TUNNEL") === null) entries.push(["PUBLIC_TUNNEL", "off"]);
   if (envGet(env, "PORT") === null) {
     const port = await pickPort();
     if (port === null) throw new Error("no free port between 4310 and 4329");

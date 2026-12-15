@@ -702,6 +702,7 @@ jobs:
         run: |
           APP=$(ls -d apps/desktop/release/mac-arm64/*.app | head -1)
           RES="$APP/Contents/Resources"
+          bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner" "$RES"
           bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner" "$RES" "$APP/Contents/MacOS/DougBot"
 
       - name: Verify the unpacked Mac archive, signature, ticket and launch
@@ -968,6 +969,7 @@ jobs:
       - name: Sign in, reopen, hold Right Alt and select two regions in Notepad
         run: |
           RES="apps/desktop/release/win-unpacked/resources"
+          bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner.exe" "$RES"
           bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner.exe" "$RES" \
             apps/desktop/release/win-unpacked/DougBot.exe --pointer
 

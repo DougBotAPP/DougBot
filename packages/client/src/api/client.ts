@@ -1097,6 +1097,7 @@ export interface ApiClient {
   };
   account: {
     authConfig(): Promise<AuthConfig>;
+    reserveTunnelAlias(label: string): Promise<{ url: string }>;
     /**
      * Whether the e-mail has an account and how it signs in (rate limited: `rate_limited` 429). `access`: the
      * early-access link's token, when the page has one. `humanCheck`: the bot check's token, when the server has one

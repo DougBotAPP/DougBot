@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useNow } from "@/components/missions/MissionBits";
-import { OpenPrefsButton } from "@/components/ThisMac";
+import { RemoteAccessHelp } from "@/components/ThisMac";
 import { inDesktopApp } from "@/lib/desktop";
 
 /** A new code this long before the one on screen expires, so a scan never meets an expired one. */
@@ -73,14 +73,7 @@ function PhoneCode() {
     return (
       <div className="stack-4" style={{ gap: 12 }}>
         <Alert>{t("openOnPhone.localOnly")}</Alert>
-        {inDesktopApp() ? (
-          <div className="ac-actline">
-            <span className="small muted">{t("openOnPhone.localOnlyHere")}</span>
-            <OpenPrefsButton tab="servers">{t("machines.thisMac.openServers")}</OpenPrefsButton>
-          </div>
-        ) : (
-          <span className="small muted">{t("openOnPhone.localOnlyHow")}</span>
-        )}
+        <RemoteAccessHelp />
       </div>
     );
 

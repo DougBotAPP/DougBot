@@ -9,43 +9,34 @@ import { offersDougWorkspace } from "../../src/lib/new-workspace";
 
 const source = (file: string) => readFileSync(join(import.meta.dir, "../..", file), "utf8");
 
-/**
- * DougBot is launched self-hosted (docs/adr/doug-0060-animations.md, addenda 2026-12-05, 2026-12-06 and 2026-12-07):
- * the first question puts the QR code first, the one way into one's own server from here, and DougBot Cloud under it,
- * which only signs in who was invited there and the companies the DougBot team set up.
- */
 describe("Where is your DougBot? on the phone", () => {
   const choice = source("src/features/auth/WhereChoice.tsx");
   const flow = source("src/features/auth/AuthFlow.tsx");
 
-  test("the QR code first, the main button, before any e-mail or Google button", () => {
+  test("Google keeps the iPhone on the choice until the person selects Cloud or their own server", () => {
+    expect(flow).toContain('providers={["google"]}');
+    expect(flow).toContain("setChoosingServer(true)");
+    expect(flow).toContain("if (choosingServer) return setChoosingServer(false)");
+    expect(flow).toContain('t("mobile.auth.qr.email")');
+    expect(choice).toContain('label={t("mobile.auth.where.own")} onPress={onAddress}');
+    expect(choice).toContain('signedIn ? "mobile.auth.where.cloud" : "mobile.auth.where.cloudSignIn"');
     expect(choice).toContain('label={t("mobile.auth.qr.scan")}');
     expect(choice).toContain("onPress={onScan}");
-    // The scan is the only main button with no server set, and it comes before the Cloud's.
-    const scan = choice.indexOf('label={t("mobile.auth.qr.scan")}');
-    expect(choice.lastIndexOf('variant="primary"', scan)).toBeGreaterThan(choice.indexOf("current ? ("));
-    expect(scan).toBeLessThan(choice.indexOf('t("mobile.auth.where.cloudSignIn")'));
-    // The first question shows no sign-in of its own: the e-mail and Google come once a server is chosen.
-    expect(choice).not.toMatch(/SocialButtons|AuthField/);
   });
 
-  test("DougBot Cloud is the quieter answer and says who it is for", () => {
-    expect(choice).toContain(
-      '<Button variant="secondary" wide label={t("mobile.auth.where.cloudSignIn")} onPress={onCloud} />',
-    );
+  test("DougBot Cloud says who it is for before sign-in", () => {
     expect(choice).toContain('{t("mobile.auth.where.cloudFor")}');
     expect(choice).not.toMatch(/mobile\.auth\.where\.(recommended|perk)|hosting\.recommended/);
     expect(mobilePtBR.auth.where.cloudFor).toContain("convidado");
     expect(mobileEn.auth.where.cloudFor).toContain("invited");
   });
 
-  test("where the code is and the address wait behind one line, the download page under everything", () => {
+  test("where the code is waits behind one line, the download page under everything", () => {
     expect(choice).toContain('{t("mobile.auth.where.findQr")}');
     expect(choice).toContain("accessibilityState={{ expanded: found }}");
     expect(choice).toContain(
       't("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })',
     );
-    expect(choice).toContain('<AuthLink label={t("mobile.auth.scan.typeAddress")} onPress={onAddress} />');
     // Someone with neither (a curious download from a store) goes to the download page, to run their own.
     expect(choice).toContain(
       '<AuthLink lead={t("mobile.auth.where.neither")} label={t("auth.flow.getServer")} onPress={onGet} />',
@@ -102,7 +93,14 @@ describe("Where is your DougBot? on the phone", () => {
 describe("where Entrar opens", () => {
   const plain = { start: "in", invitation: false, viaEmail: false } as const;
 
-  test("every sign-in asks where first: the two doors, never the e-mail on a server nobody chose", () => {
+  test("Google first on a fresh iPhone, preserving a known destination", () => {
+    const phone = { ...plain, googleFirst: true };
+    expect(firstSignInStep(phone)).toBe("google");
+    for (const route of [{ moved: true }, { invitation: true }, { viaEmail: true }, { email: "ada@example.com" }])
+      expect(firstSignInStep({ ...phone, ...route })).toBe("email");
+  });
+
+  test("other sign-ins ask where first", () => {
     expect(firstSignInStep(plain)).toBe("where");
     expect(firstSignInStep({ ...plain, email: "" })).toBe("where");
   });

@@ -116,6 +116,12 @@ describe("the onboarding's rail (ADR 0162, four steps since docs/adr/doug-0042-o
     // "Connect later" ("ai"): on to the people; the invitations sent ("team"): it opens.
     expect(railState({ ...base, funnel: { thinks: false, passed: "ai" } }).at).toBe("people");
     expect(railState({ ...base, funnel: { thinks: false, passed: "team" } }).at).toBe("open");
+    expect(railState({ ...base, funnel: { ...funnel, localOnly: true } })).toMatchObject({
+      steps: ["name", "team", "ai"],
+      at: "ai",
+    });
+    expect(railState({ ...base, funnel: { ...funnel, localOnly: true, passed: "ai" } }).at).toBe("open");
+    expect(railState({ ...base, funnel: { ...funnel, localOnly: true, thinks: true } }).at).toBe("open");
     // The team step left with no agents ("agents") answers it.
     expect(railState({ ...base, team: 0, funnel: { thinks: false, passed: "agents" } }).at).toBe("ai");
     expect(railState({ ...base, team: 0 }).at).toBe("team");

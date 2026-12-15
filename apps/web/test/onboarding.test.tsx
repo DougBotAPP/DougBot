@@ -214,6 +214,33 @@ describe("Pessoal or Profissional", () => {
     expect(landed(router)).toMatch(new RegExp(`^/org/[^/]+/dm/agent/${LODI_ID}$`));
   });
 
+  test("only the owner's explicit choice publishes a name, and a collision lets them edit and retry", async () => {
+    const state = newcomer();
+    state.authConfig = { tunnelDomain: "mydoug.app" };
+    const api = createFakeApi(state);
+    const reserve = api.account.reserveTunnelAlias;
+    api.account.reserveTunnelAlias = async (label) => {
+      if (label === "estudio-aurora") throw new ApiError(409, "tunnel.taken", "Taken");
+      return reserve(label);
+    };
+    await renderApp("/onboarding", { api });
+    await settle(10);
+    await type("Nome do workspace", "Estúdio Aurora");
+    const input = document.querySelector<HTMLInputElement>("#frun-shortcut");
+    expect(input?.value).toBe("estudio-aurora");
+    expect(calls(state, "account.reserveTunnelAlias")).toHaveLength(0);
+    await click(button("Reservar"));
+    expect(document.body.textContent).toContain("Esse nome já está em uso");
+    await act(async () => fireEvent.change(input as Element, { target: { value: "aurora-design" } }));
+    await click(button("Reservar"));
+    expect(document.querySelector("a[href='https://aurora-design.mydoug.app']")).not.toBeNull();
+    await click(button(/Profissional/), 8);
+    expect(calls(state, "orgs.create")).toHaveLength(0);
+    await click(button("Loja online"));
+    await click(button("Avançar"), 20);
+    expect(heading()).toBe(PICK);
+  });
+
   test("Profissional: the company makes it with its context; a ready-made team in one tap; then the AI and the people", async () => {
     const state = newcomer();
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
@@ -254,6 +281,72 @@ describe("Pessoal or Profissional", () => {
     await click(button("Pular"), 30);
     expect(calls(state, "orgs.saveOnboarding").at(-1)?.args[1]).toEqual({ finished: true });
     expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
+  });
+
+  test("a local installation goes straight from the AI to Doug without offering an unreachable invitation", async () => {
+    const state = settingUp({ context: "Loja online.", step: "agents" });
+    state.authConfig = { localOnly: true, passwordReset: false };
+    const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(16);
+    expect(heading()).toBe(AI);
+    expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 4 de 4");
+    await click(button("Conectar depois"), 30);
+    expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
+    expect(calls(state, "orgs.saveOnboarding").at(-1)?.args[1]).toEqual({ finished: true });
+    expect(calls(state, "invites.createLink")).toHaveLength(0);
+  });
+
+  test("unconfirmed access skips optional invitations without blocking the workspace", async () => {
+    const state = settingUp({ context: "Loja online.", step: "ai" });
+    const api = createFakeApi(state);
+    api.account.authConfig = async () => {
+      throw new ApiError(503, "unavailable", "Unavailable");
+    };
+    const { router } = await renderApp("/onboarding", { api });
+    await settle(30);
+    expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
+    expect(calls(state, "invites.createLink")).toHaveLength(0);
+  });
+
+  test("a reachable self-host without email still offers the invitation link", async () => {
+    const state = settingUp({ context: "Loja online.", step: "ai" });
+    state.authConfig = { passwordReset: false };
+    state.instance = { url: "https://studio.example.com", cloud: false, publicTunnel: { status: "ready" } };
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(16);
+    expect(heading()).toBe(PEOPLE);
+    expect(button("Criar link")).toBeTruthy();
+  });
+
+  test("inspecting a lead lists the specialists without selecting them or changing who will be added", async () => {
+    const state = settingUp({ context: "Loja online.", step: "workspace" });
+    state.dougTemplate = { ...DOUG, present: ["sony"] };
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(20);
+    const choices = () =>
+      [...document.querySelectorAll(".frun__pick")].map((card) => card.getAttribute("aria-pressed"));
+    await click(button("Desmarcar todos"));
+    expect(choices()).toEqual(["false", "false", "true"]);
+    const details = button("Sobre MARK");
+    expect(details.textContent).toContain("+1");
+    await click(details);
+    const panel = screen().getByRole("dialog", { name: "MARK" });
+    expect(panel.textContent).toContain("MARK cuida de tráfego.");
+    expect(panel.textContent).toContain("Vem com 1 especialista do time dele");
+    expect(panel.querySelectorAll("li")).toHaveLength(1);
+    expect(panel.querySelector("li b")?.textContent).toBe("Copywriter");
+    expect(panel.querySelector("li")?.textContent).toContain("Copy");
+    snapshot();
+    await click(button("Fechar"));
+    expect(choices()).toEqual(["false", "false", "true"]);
+    expect(calls(state, "agents.applyTeamTemplate")).toEqual([]);
+    await click(button("Sobre SONY"));
+    expect(screen().getByRole("dialog").textContent).toContain("SONY cuida de vídeo.");
+    expect(screen().getByRole("dialog").querySelector("ul")).toBeNull();
+    await click(button("Fechar"));
+    await click(button("Marcar todos"));
+    await click(button("Criar com 3 agentes"), 30);
+    expect(calls(state, "agents.applyTeamTemplate")[0]?.args[3]).toEqual(["doug", "rosa", "mark", "copywriter"]);
   });
 
   test("the Doug team away: its card stands where the team would, and no team takes its place unsaid", async () => {

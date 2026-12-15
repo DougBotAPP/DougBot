@@ -203,6 +203,11 @@
     "addCloud": "在 DougBot 创建工作区"
   },
   "start": {
+    "browser": "在浏览器中完成 Google 注册",
+    "google": "通过 Google 注册并发布到 mydoug.app",
+    "local": "使用本地账号",
+    "publish": "登录 Google 前，你的 DougBot 将通过 Cloudflare 开放互联网访问，由 Cloudflare 处理 HTTPS。",
+    "googleFailed": "无法在 mydoug.app 打开 Google 注册页面。请重试或使用本地账号。",
     "title": "组建你的 AI 团队。",
     "lead": "你的智能体在这台 {{device}} 上免费工作，只要它开着。",
     "haveServerAsk": "已经有服务器了？"
@@ -281,7 +286,7 @@
     "email": "你的邮箱",
     "emailNeeded": "请填写你的邮箱，例如 ana@example.com。",
     "reach": "从你的手机和队友那里访问",
-    "reachText": "使用 Tailscale，一个属于你设备的私有网络：你的手机和你邀请的人都会加入，其他人无法访问 DougBot。",
+    "reachText": "选择连接方式，然后开启访问。如需更改地址，请先关闭访问。",
     "reachOff": "Tailscale 未连接。",
     "reachOffTerminal": "Tailscale 未连接。请在终端中连接：",
     "reachTray": "Tailscale 未连接。请通过时钟旁的图标连接。",
@@ -291,7 +296,8 @@
       "sharing": "正在请求 Tailscale 共享…",
       "approve": "Tailscale 要求在你的网络中开启 HTTPS。请在它的页面上开启：其余步骤会自动完成。",
       "restarting": "正在新地址重启 DougBot…",
-      "signingIn": "正在新地址重新登录…"
+      "signingIn": "正在新地址重新登录…",
+      "tunnel": "正在检查 DougBot 的 HTTPS 地址…"
     },
     "approveOpen": "打开 Tailscale 页面",
     "approveStop": "停止等待",
@@ -326,10 +332,14 @@
       "https": "你的 Tailscale 网络未开启 HTTPS",
       "serve": "这台 {{device}} 上的 Tailscale 无法共享",
       "operator": "Tailscale 需要先获得你的许可",
-      "stopped": "你停止了等待开启 HTTPS",
+      "stopped": "你已停止等待地址",
       "start": "DougBot 在新地址上没有再次响应",
       "notConnected": "这台 {{device}} 上的 Tailscale 未连接",
-      "back": "关闭来自你设备的访问后，这台 {{device}} 上的 DougBot 没有再次响应。"
+      "back": "关闭来自你设备的访问后，这台 {{device}} 上的 DougBot 没有再次响应。",
+      "unavailable": "DougBot 地址没有响应。请检查连接后重试。",
+      "capacity": "目前没有可用的 DougBot 地址。请稍后重试。",
+      "suspended": "DougBot 已暂停使用此地址。请联系支持团队。",
+      "owner_required": "请先在这台电脑上创建服务器所有者账号，再开启访问。"
     },
     "serveFix": "请从 tailscale.com 安装 Tailscale。",
     "connectTray": "从时钟旁的图标连接它。",
@@ -347,7 +357,11 @@
     "notRunningText": "它通过终端安装在 {{path}} 中。要启动它，请在终端中运行下面的命令，然后重试：",
     "running": "DougBot 已在这台 {{device}} 上运行",
     "runningText": "这个应用正在运行它。打开它来登录。",
-    "openIt": "打开它"
+    "openIt": "打开它",
+    "managed": "从任何地方访问 · DougBot 域名",
+    "managedText": "无需 Tailscale 或自己的域名。连接通过 Cloudflare，由它处理 HTTPS。",
+    "privateNetwork": "仅限我的 Tailscale 网络",
+    "privateNetworkText": "通信只在你的设备之间进行。每台设备都需要 Tailscale。"
   },
   "link": {
     "question": "在应用中打开这个工作区？",
@@ -395,7 +409,8 @@
     "signedOutDone": "你已退出 {{host}}",
     "removeFromApp": "从此应用中移除",
     "newsOne": "1 条新通知",
-    "newsMany": "{{n}} 条新通知"
+    "newsMany": "{{n}} 条新通知",
+    "hereManaged": "在本机运行 · DougBot 域名"
   },
   "server": {
     "title": "这台 {{device}} 上的 DougBot",
@@ -505,7 +520,9 @@
     "keepAwake": "运行时不睡眠",
     "keepAwakeText": "DougBot 在这里运行时,这台{{device}}会保持唤醒。启动 DougBot 就能让它保持唤醒。",
     "keepOn": "已完成",
-    "keepOff": "尚未设置"
+    "keepOff": "尚未设置",
+    "fromAnywhere": "运行中 · 可从任何地方访问",
+    "tunnelDown": "运行中 · DougBot 地址不可用"
   },
   "moveToApps": {
     "title": "将 DougBot 移到“应用程序”？",

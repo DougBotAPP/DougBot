@@ -113,6 +113,67 @@ test("Preferences › Servers: the server on the Tailscale network by Tailscale'
     },
   ));
 
+const qrButton = (el: HTMLElement) =>
+  [...el.querySelectorAll("button")].find((button) => button.textContent === "Show QR code");
+
+test("Preferences › Servers: opt in without Tailscale, then open the phone QR at the verified address", async () => {
+  const host = createFakeHost("prefs", "here", { here: { tailscale: "missing", pace: 20 } });
+  let tailnetReads = 0;
+  host.tailscale = async () => {
+    tailnetReads++;
+    return { state: "missing" };
+  };
+  await servers(host, qrButton, async (el, opened) => {
+    expect(qrButton(el)?.disabled).toBe(true);
+    expect(el.textContent).toContain("No Tailscale or domain of your own needed");
+    expect(el.textContent).toContain("Cloudflare, which handles HTTPS");
+    const toggle = el.querySelector<HTMLButtonElement>("#here-reach");
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+    await act(async () => toggle?.click());
+    expect(toggle?.closest(".dk-crow")?.querySelector(".dk-crow__text")?.textContent).toContain(
+      "Checking the DougBot HTTPS address",
+    );
+    expect(qrButton(el)?.disabled).toBe(true);
+    expect(el.textContent).not.toContain("https://ana.doug.example");
+    await until(() => qrButton(el)?.disabled === false);
+    expect(el.textContent).toContain("https://ana.doug.example");
+    expect(el.textContent).not.toContain("on your Tailscale network");
+    await act(async () => qrButton(el)?.click());
+    expect(opened).toEqual(["https://ana.doug.example/?open=phone"]);
+    expect((await host.servers()).current).toBe("https://ana.doug.example");
+    expect(tailnetReads).toBe(0);
+  });
+});
+
+test("Preferences › Servers: a managed outage hides the saved address and keeps switch-off available", async () => {
+  const host = createFakeHost("prefs", "here", { here: { reach: "managed", publicTunnel: "suspended" } });
+  await servers(host, qrButton, (el) => {
+    expect(el.textContent).toContain("DougBot suspended this address");
+    expect(el.textContent).not.toContain("https://ana.doug.example");
+    expect(qrButton(el)?.disabled).toBe(true);
+    expect(el.querySelector<HTMLButtonElement>("#here-reach")?.disabled).toBe(false);
+  });
+});
+
+test("Preferences › Servers: a full relay leaves access off with a Tailscale option", async () => {
+  const host = createFakeHost("prefs", "here", { here: { fail: "reach", reason: "capacity", pace: 10 } });
+  await servers(host, qrButton, async (el) => {
+    const toggle = el.querySelector<HTMLButtonElement>("#here-reach");
+    await act(async () => toggle?.click());
+    await until(() => el.textContent?.includes("No DougBot addresses are available"));
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+    expect(qrButton(el)?.disabled).toBe(true);
+    expect(toggle?.closest(".dk-crow")?.querySelector('.dk-crow__text [role="alert"]')?.textContent).toContain(
+      "No DougBot addresses are available",
+    );
+    const tailnet = el.querySelector<HTMLButtonElement>('[role="radio"][value="tailscale"]');
+    expect(tailnet?.disabled).toBe(false);
+    await act(async () => tailnet?.click());
+    expect(el.textContent).not.toContain("No DougBot addresses are available");
+    expect((await host.servers()).current).toBe("http://127.0.0.1:4310");
+  });
+});
+
 test("Preferences › Servers: the server here leads to Jev's key in its Settings, with no state of its own", async () => {
   const jev = (el: HTMLElement) =>
     [...el.querySelectorAll(".dk-crow")].find((row) => row.querySelector(".dk-crow__title")?.textContent === "Jev");

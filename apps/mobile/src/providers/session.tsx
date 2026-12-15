@@ -5,6 +5,9 @@ import { type authClient, readCookie } from "@/lib/auth";
 import { accountTwin, forgetAccount, markSignedIn, markSignedOut, rememberAccount, setServer } from "@/lib/server";
 
 export interface SessionState {
+  /** Keep the sign-in navigator mounted while the iPhone asks where to go after Google. */
+  choosingServer: boolean;
+  setChoosingServer: (choosing: boolean) => void;
   /** Signed in (a session from the server or SecureStore's cache). */
   signedIn: boolean;
   /** Still checking (first launch, no cache yet). */
@@ -33,6 +36,7 @@ export function SessionProvider({
   children: ReactNode;
 }) {
   const session = auth.useSession();
+  const [choosingServer, setChoosingServer] = useState(false);
   const queryClient = useQueryClient();
   const user = session.data?.user ?? null;
   const signedIn = Boolean(user);
@@ -106,11 +110,13 @@ export function SessionProvider({
   const value = useMemo<SessionState>(
     () => ({
       signedIn,
+      choosingServer,
+      setChoosingServer,
       pending: !answered && !user,
       user: user ? { id: user.id, name: user.name, email: user.email } : null,
       refresh: () => session.refetch(),
     }),
-    [signedIn, answered, user, session.refetch],
+    [signedIn, choosingServer, answered, user, session.refetch],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

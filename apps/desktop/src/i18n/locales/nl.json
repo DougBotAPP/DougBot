@@ -206,6 +206,11 @@
     "addCloud": "Een werkruimte maken bij DougBot"
   },
   "start": {
+    "browser": "Voltooi de Google-registratie in je browser",
+    "google": "Via Google registreren en op mydoug.app delen",
+    "local": "Een lokaal account gebruiken",
+    "publish": "Voordat je inlogt met Google, wordt je DougBot online bereikbaar via Cloudflare, dat HTTPS verzorgt.",
+    "googleFailed": "Registreren via Google op mydoug.app lukt niet. Probeer het opnieuw of gebruik een lokaal account.",
     "title": "Stel je AI-team samen.",
     "lead": "Je agents werken op deze {{device}}, gratis, zolang hij aan staat.",
     "haveServerAsk": "Heb je al een server?"
@@ -284,7 +289,7 @@
     "email": "Je e-mail",
     "emailNeeded": "Schrijf je e-mailadres, zoals ana@example.com.",
     "reach": "Bereik het vanaf je telefoon en je teamgenoten",
-    "reachText": "Met Tailscale, een privénetwerk voor je apparaten: je telefoon en de mensen die je uitnodigt komen erin, en verder kan niemand DougBot bereiken.",
+    "reachText": "Kies hoe je verbinding maakt en schakel toegang in. Schakel toegang eerst uit om het adres te wijzigen.",
     "reachOff": "Tailscale is niet verbonden.",
     "reachOffTerminal": "Tailscale is niet verbonden. Verbind het in de terminal:",
     "reachTray": "Tailscale is niet verbonden. Verbind het via het pictogram naast de klok.",
@@ -294,7 +299,8 @@
       "sharing": "Tailscale vragen om het te delen…",
       "approve": "Tailscale vraagt om HTTPS aan te zetten in je netwerk. Zet het aan op de pagina ervan: de rest gaat vanzelf.",
       "restarting": "DougBot opnieuw starten op het nieuwe adres…",
-      "signingIn": "Opnieuw inloggen op het nieuwe adres…"
+      "signingIn": "Opnieuw inloggen op het nieuwe adres…",
+      "tunnel": "Het HTTPS-adres van DougBot wordt gecontroleerd…"
     },
     "approveOpen": "De pagina van Tailscale openen",
     "approveStop": "Stoppen met wachten",
@@ -329,10 +335,14 @@
       "https": "HTTPS staat uit op je Tailscale-netwerk",
       "serve": "Tailscale op deze {{device}} kan het niet delen",
       "operator": "Tailscale heeft eerst je toestemming nodig",
-      "stopped": "je bent gestopt met wachten tot HTTPS aan ging",
+      "stopped": "je bent gestopt met wachten op het adres",
       "start": "DougBot reageerde niet meer op het nieuwe adres",
       "notConnected": "Tailscale is niet verbonden op deze {{device}}",
-      "back": "DougBot reageerde niet opnieuw op deze {{device}} nadat toegang vanaf je apparaten was uitgezet."
+      "back": "DougBot reageerde niet opnieuw op deze {{device}} nadat toegang vanaf je apparaten was uitgezet.",
+      "unavailable": "Het DougBot-adres reageert niet. Controleer je verbinding en probeer het opnieuw.",
+      "capacity": "Er zijn nu geen DougBot-adressen beschikbaar. Probeer het later opnieuw.",
+      "suspended": "DougBot heeft dit adres geblokkeerd. Neem contact op met de klantenservice.",
+      "owner_required": "Maak op deze computer het account van de eigenaar van de server aan voordat je toegang inschakelt."
     },
     "serveFix": "Installeer Tailscale via tailscale.com.",
     "connectTray": "Verbind het via het pictogram bij de klok.",
@@ -350,7 +360,11 @@
     "notRunningText": "Het is geïnstalleerd via de terminal, in {{path}}. Voer dit uit in de terminal om het te starten en probeer het dan opnieuw:",
     "running": "DougBot draait al op deze {{device}}",
     "runningText": "Deze app draait het. Open het om in te loggen.",
-    "openIt": "Openen"
+    "openIt": "Openen",
+    "managed": "Overal · DougBot-domein",
+    "managedText": "Geen Tailscale of eigen domein nodig. De verbinding loopt via Cloudflare, dat HTTPS verzorgt.",
+    "privateNetwork": "Alleen op mijn Tailscale-netwerk",
+    "privateNetworkText": "De verbinding blijft tussen je apparaten. Elk apparaat heeft Tailscale nodig."
   },
   "link": {
     "question": "Deze workspace openen in de app?",
@@ -399,7 +413,8 @@
     "signedOutDone": "Je bent afgemeld bij {{host}}",
     "removeFromApp": "Uit deze app verwijderen",
     "newsOne": "1 nieuwe melding",
-    "newsMany": "{{n}} nieuwe meldingen"
+    "newsMany": "{{n}} nieuwe meldingen",
+    "hereManaged": "Draait hier · DougBot-domein"
   },
   "server": {
     "title": "DougBot op deze {{device}}",
@@ -509,7 +524,9 @@
     "keepAwake": "Slaapt niet zolang hij serveert",
     "keepAwakeText": "Deze {{device}} blijft wakker zolang DougBot hier draait. Start DougBot om hem wakker te houden.",
     "keepOn": "Klaar",
-    "keepOff": "Nog niet"
+    "keepOff": "Nog niet",
+    "fromAnywhere": "Actief · overal bereikbaar",
+    "tunnelDown": "Actief · DougBot-adres niet beschikbaar"
   },
   "moveToApps": {
     "title": "DougBot naar Apps verplaatsen?",

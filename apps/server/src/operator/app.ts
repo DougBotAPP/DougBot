@@ -20,6 +20,7 @@ import { registerOperatorOrgs } from "./orgs";
 import { registerOperatorPeople } from "./people";
 import { registerOperatorRuns } from "./runs";
 import { registerOperatorStanding } from "./standing";
+import { registerOperatorTunnels } from "./tunnels";
 import { registerOperatorWorkspace } from "./workspace";
 
 /** Versioned because its caller deploys apart from this server (ADR 0056 §3). */
@@ -94,6 +95,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorWorkspace(api, deps);
   registerOperatorPeople(api, deps);
   registerOperatorComposioRelay(api, deps);
+  if (deps.config.TUNNEL_RELAY_SERVE === "on") registerOperatorTunnels(api, deps);
   api.doc31("/openapi.json", {
     openapi: "3.1.0",
     info: {

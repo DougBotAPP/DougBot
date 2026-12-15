@@ -376,6 +376,9 @@ export interface AuthConfig {
   firstRun: boolean;
   /** No account yet, and the first one only through the owner link (`/owner#claim=…`; absent: false). */
   ownerClaim?: boolean;
+  ownerGoogle?: boolean;
+  tunnelDomain?: string;
+  localOnly?: boolean;
   /** "Esqueci a senha" can send its e-mail. */
   passwordReset?: boolean;
   /** The app's service in the server's compose file, for the commands run there; null or absent: not known. */
@@ -511,6 +514,7 @@ export interface Instance {
   signup: "open" | "invite";
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
+  publicTunnel?: { status: "starting" | "ready" | "unavailable" | "capacity" | "suspended" | "owner_required" };
   /**
    * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
    * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its

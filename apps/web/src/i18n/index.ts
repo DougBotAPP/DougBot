@@ -1,3 +1,4 @@
+import { locateLanguage } from "@dougbot/client/lib/country-locale";
 import { type LocaleState, useLocaleSync } from "@dougbot/client/lib/locale-sync";
 import { resources } from "@dougbot/i18n";
 import { BRAND_NAME, brandName, brandTree } from "@dougbot/i18n/brand";
@@ -36,6 +37,31 @@ const STORAGE_KEY = "agentes.locale";
 const PENDING_KEY = "agentes.locale.pending";
 /** The landing's language switch (DougBot), shared with the app's host. */
 const LANDING_COOKIE = "agentes_locale";
+const COUNTRY_LANGUAGE = "dougbot.session.language";
+
+function suggestedLanguage() {
+  try {
+    const language = sessionStorage.getItem(COUNTRY_LANGUAGE);
+    if (isAppLocale(language)) return language;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function suggestBrowserLanguage(instance: I18n) {
+  const eligible = () => !readLocaleState().stored && !cookieValue(document.cookie, LANDING_COOKIE);
+  if (window.location.protocol !== "https:" || !eligible() || suggestedLanguage()) return;
+  const own = !["dougbot.app", "agentes.chat"].includes(window.location.hostname);
+  const language = await locateLanguage(detectedLocale(), fetch, own);
+  if (!eligible()) return;
+  if (language !== instance.language) setLocale(language, instance);
+  try {
+    sessionStorage.setItem(COUNTRY_LANGUAGE, language);
+  } catch {
+    return;
+  }
+}
 
 function browserLanguages(): readonly string[] {
   if (typeof navigator === "undefined") return [];
@@ -85,8 +111,8 @@ export function savedLocale(
 ): LocaleCode {
   const { stored } = readLocaleState();
   if (stored && stored !== "auto") return stored;
-  if (stored === "auto") return detectedLocale(languages);
-  return appLocale([cookieValue(cookie, LANDING_COOKIE)]) ?? detectedLocale(languages);
+  if (stored === "auto") return suggestedLanguage() ?? detectedLocale(languages);
+  return appLocale([cookieValue(cookie, LANDING_COOKIE)]) ?? suggestedLanguage() ?? detectedLocale(languages);
 }
 
 const retryOnce = <T>(load: () => Promise<T>) => load().catch(() => load());
@@ -176,6 +202,9 @@ export function setLocale(code: LocaleCode, instance: I18n = i18n) {
 
 /** The person's pick in a language picker, kept on this browser (to send at the next sign-in when signed out). */
 export function chooseLocale(choice: AppLocale | "auto", instance: I18n, signedIn: boolean): AppLocale {
+  try {
+    sessionStorage.removeItem(COUNTRY_LANGUAGE);
+  } catch {}
   const code = choice === "auto" ? detectedLocale() : choice;
   rememberLocale(choice, !signedIn);
   setLocale(code, instance);
@@ -193,7 +222,7 @@ export function useServerLocale(user: { id: string; locale?: string | null; loca
   useLocaleSync({
     user,
     read: readLocaleState,
-    detected: () => detectedLocale(),
+    detected: () => suggestedLanguage() ?? detectedLocale(),
     apply: (code, store) => {
       rememberLocale(store, false);
       if (code !== instance.language) setLocale(code, instance);

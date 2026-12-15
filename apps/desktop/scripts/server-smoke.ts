@@ -1,13 +1,14 @@
 /**
  * Runs the server here the way the desktop app does (`electron/main/local-server.ts`), before the build ships:
- * the runner binary acting as Bun (`BUN_BE_BUN=1`) on the bundled `server/native.js`, with only the variables
- * the app passes, in a new data folder. It must answer `/api/health` as its own `server.json` names it, then
+ * the runner binary acting as Bun (`BUN_BE_BUN=1`) on the bundled `server/native.js`, with an unreachable
+ * address relay. It must answer `/api/health`, let the owner sign in locally without exposing public signup, then
  * stop by itself, with exit 0, once its stdin closes (`--until-stdin-ends`, how the app stops it on Windows).
  *
  *   bun apps/desktop/scripts/server-smoke.ts <runner binary> <native folder>
  *
  * Run by the Desktop workflow on macOS, Windows and Linux. A missing or degraded memory probe fails the build.
  */
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -47,8 +48,17 @@ const KEPT = [
 ];
 // Empty HOME / BUN_INSTALL + `--install=disable` ensure Bun never masks missing `server/node_modules` via global cache or npm.
 const serverHome = mkdtempSync(join(tmpdir(), "agentes-smoke-home-"));
+const ownerKey = randomBytes(32).toString("base64url");
 const env: Record<string, string> = {
   BUN_BE_BUN: "1",
+  WALLET_RELAY_URL: "off",
+  TELEMETRY: "off",
+  PUSH_SENDER: "off",
+  DOUG_TEAM_TEXTS: "off",
+  PUBLIC_TUNNEL: "on",
+  TUNNEL_RELAY_URL: "https://127.0.0.1:1",
+  PUBLIC_URL: "https://previous.teams.example",
+  OWNER_KEY_SHA256: createHash("sha256").update(ownerKey).digest("hex"),
   HOME: serverHome,
   USERPROFILE: serverHome,
   BUN_INSTALL: join(serverHome, ".bun"),
@@ -105,9 +115,63 @@ while (!url) {
 }
 console.log(`server smoke: QMD verified, answered at ${url} in ${Math.round((Date.now() - started) / 1000)} s`);
 
+async function checkFallback(origin: string) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) fail("the fallback must stay on loopback");
+  const instance = (await (await fetch(`${origin}/api/instance`)).json()) as {
+    url: string;
+    publicTunnel?: { status: string };
+  };
+  if (instance.url !== origin || instance.publicTunnel?.status !== "unavailable") fail("wrong fallback address");
+  const auth = (await (await fetch(`${origin}/api/app/auth-config`)).json()) as {
+    googleRelay: boolean;
+    localOnly?: boolean;
+    signupOpen: boolean;
+    firstRun: boolean;
+  };
+  if (auth.googleRelay !== false || auth.signupOpen !== false || auth.firstRun !== false) fail("unsafe fallback login");
+  if (!auth.localOnly) fail("fallback would offer an unreachable invitation");
+  const email = "owner@example.test";
+  const opened = await fetch(`${origin}/api/auth/owner-key`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key: ownerKey, name: "Owner", email }),
+    redirect: "error",
+  });
+  if (!opened.ok) fail(`owner key: ${opened.status}`);
+  const { token, userId } = (await opened.json()) as { token: string; userId: string };
+  const handover = () =>
+    fetch(`${origin}/api/auth/sign-in/one-time-token`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ token }),
+      redirect: "error",
+    });
+  const response = await handover();
+  const cookie = response.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .join("; ");
+  if (!response.ok || !cookie || cookie.includes("__Host-")) fail("local session missing or still HTTPS-only");
+  const me = await fetch(`${origin}/api/app/me`, { headers: { cookie }, redirect: "error" });
+  const { user } = (await me.json()) as { user?: { email: string; id: string } };
+  if (!me.ok || !userId || user?.id !== userId || user.email !== email) fail("wrong owner after fallback");
+  if ((await handover()).ok) fail("a one-time handover worked twice");
+  const pairing = await fetch(`${origin}/api/app/phone-sign-in`, {
+    method: "POST",
+    headers: { cookie, origin, "content-type": "application/json" },
+    body: "{}",
+    redirect: "error",
+  });
+  const answer = (await pairing.json()) as { error?: { code: string }; token?: string };
+  if (pairing.status !== 409 || answer.error?.code !== "phone.local_only" || answer.token) fail("unsafe local pairing");
+  console.log("server smoke: local fallback, owner sign-in, single use and pairing guard verified");
+}
+await checkFallback(url).catch(() => fail("could not check the owner's local session"));
+
 server.stdin.end();
-const code = await Promise.race([server.exited, Bun.sleep(STOP_MS).then(() => null)]);
-if (code === null) fail(`it didn't stop within ${STOP_MS / 1000} s of its stdin closing`);
+const deadline = setTimeout(() => fail(`it didn't stop within ${STOP_MS / 1000} s of its stdin closing`), STOP_MS);
+const code = await server.exited;
+clearTimeout(deadline);
 if (code !== 0) fail(`it stopped with exit ${code}`);
 if (existsSync(join(data, "server.json"))) fail("it left server.json behind");
 console.log("server smoke: stopped when its stdin closed");

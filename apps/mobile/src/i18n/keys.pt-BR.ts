@@ -43,9 +43,9 @@ export const mobilePtBR = {
       change: "Trocar",
       /** The question is the title; the keyboard's return key ("ir") is the action. */
       title: "Onde fica o seu DougBot?",
-      subtitle: "O endereço que o time abre no navegador.",
+      subtitle: "Digite só o nome antes de .mydoug.app ou o endereço completo do servidor.",
       label: "Endereço do servidor",
-      placeholder: "time.suaequipe.com",
+      placeholder: "equipe.mydoug.app",
       use: "Usar este servidor",
       checking: "Conferindo…",
       scan: "Escanear QR code",
@@ -60,7 +60,7 @@ export const mobilePtBR = {
       footOn: "Entrando em {{host}}",
       footSwitch: "Trocar",
       now: "Agora em {{host}}",
-      invalid: "Confira o endereço, algo como time.suaequipe.com.",
+      invalid: "Confira o endereço, algo como equipe.mydoug.app.",
       unreachable: "Não conseguimos falar com {{host}}. Confira o endereço e a internet, e tente de novo.",
       unreachableTailscale:
         "Não conseguimos falar com {{host}}. Ele está no Tailscale: abra o app do Tailscale, conecte e tente de novo. Já está conectado? O computador do servidor pode estar dormindo ou com o app fechado.",

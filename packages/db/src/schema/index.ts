@@ -56,6 +56,7 @@ export * from "./storage";
 export * from "./team-actions";
 export * from "./telemetry";
 export * from "./tenancy";
+export * from "./tunnel";
 export * from "./vault";
 export * from "./video-reviews";
 export * from "./voice";

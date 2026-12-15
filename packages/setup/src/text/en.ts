@@ -33,7 +33,8 @@ export const en = {
     unexpected: (message: string) => `${message}. Run with --help for the options.`,
     lang: "--lang is pt or en.",
     langEnv: "DOUGBOT_LANG is pt or en.",
-    network: "--network is tailscale, domain or local.",
+    mydoug: "--mydoug only works with --network dougbot.",
+    network: "--network is dougbot, domain, tailscale or local.",
     email: "--email is skip, smtp or api.",
     computer: "--computer is yes or no.",
     computerCommands: "--computer-commands is yes or no.",
@@ -60,12 +61,15 @@ It asks only for what it needs and fills in only what's missing, so running it a
 
   --lang <pt|en>                      The language it speaks. Without it: DOUGBOT_LANG, else this
                                       computer's locale, Portuguese when the locale names none.
-  --network <tailscale|domain|local>  How people reach it. local (the default): http://localhost, on
-                                      this machine only (on a server, through an SSH tunnel). tailscale:
-                                      private HTTPS on your tailnet, no domain or open port. domain: a
-                                      public domain with Caddy on ports 80 and 443. Without it, what .env
-                                      already says stays (a PUBLIC_URL of your own, nginx or a tunnel,
-                                      too); with only --tailscale-key, tailscale.
+  --mydoug                            Set up with --network dougbot without questions.
+  --network <dougbot|domain|tailscale|local>
+                                      dougbot: public HTTPS on a DougBot domain. Traffic passes through
+                                      Cloudflare, which terminates TLS. No domain or Tailscale needed.
+                                      domain: your own domain with Caddy on ports 80 and 443.
+                                      tailscale: private HTTPS on your tailnet, no open port.
+                                      local (the default): this machine only (on a server, use SSH).
+                                      Omit to keep the current address, including your own proxy.
+                                      With only --tailscale-key, a new install uses tailscale.
   --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
   --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${tag})
   --hostname <name>                   The server's name on the tailnet (default ${hostname})
@@ -99,10 +103,12 @@ It asks only for what it needs and fills in only what's missing, so running it a
   --timeout <seconds>                 How long each wait may take (default 300)
   --tailscale-status <file|->         Finish from \`tailscale status --json\` (setup inside the image)
   --dry-run                           Print the plan and change nothing
-  --json                              No questions. The result as JSON on stdout, progress on stderr
+  --json                              No questions. The result as JSON on stdout, progress on stderr.
+                                      For a new DougBot domain, ownerLinkFile points to the private
+                                      first-account link, never included in the output itself.
   -h, --help
 
-Every option can come from the environment too: DOUGBOT_SETUP_<OPTION>, like
+Except for --mydoug, you can also set options with DOUGBOT_SETUP_<OPTION>, like
 DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
 stdin, and an empty line or the end of the input takes the default.
 
@@ -511,7 +517,7 @@ Guide: ${guide}`,
     phone: (phoneApp: string, scan: string) =>
       `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${scan}.`,
     localTunnel: (command: string) => `On a server, open it from your computer through an SSH tunnel:\n$ ${command}`,
-    localPhone: "To get in from your phone, run the setup again and choose Tailscale or a domain.",
+    localPhone: "For phone access, run the setup again and choose a DougBot domain, your own domain or Tailscale.",
   },
 
   /** The plan: what `--dry-run` prints. */
@@ -528,6 +534,10 @@ Guide: ${guide}`,
     envKeepAdd: (names: string) => `.env: keep it and add only what's missing (${names})`,
     envCreate: (names: string) => `.env: create it, readable by you only, with ${names} generated`,
     and: " and ",
+    publicTunnel: "network: PUBLIC_TUNNEL=on, public HTTPS on a DougBot domain via Cloudflare (TLS ends there)",
+    claimIfNeeded: "owner: if needed, make a private first-account link and save only its SHA-256 in .env",
+    startTunnel:
+      "start: docker compose up -d, wait for the server to verify HTTPS, then save its address in PUBLIC_URL",
     tailscale: (hostname: string) => `network: Tailscale, COMPOSE_PROFILES=tailscale, device name ${hostname}`,
     tailscaleGiven: "Tailscale: join the tailnet with the key given",
     tailscaleEnv: "Tailscale: join the tailnet with the key in .env",
@@ -618,8 +628,10 @@ Guide: ${guide}`,
     envWritten: (keys: string) => `.env: ${keys} (readable by you only)`,
     envKept: ".env kept as it was (readable by you only)",
     reach: "How will people reach this instance?",
-    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port",
-    reachDomain: "A public domain, with HTTPS on ports 80 and 443",
+    reachDougbot:
+      "From anywhere · DougBot domain. No domain or Tailscale needed. Public traffic passes through Cloudflare, where TLS ends.",
+    reachTailscale: "Tailscale: private HTTPS between your devices, no domain or open port",
+    reachDomain: "Your own domain, with HTTPS on ports 80 and 443",
     reachLocal: "This machine only (http://localhost)",
     reachProxy: (url: string) => `Keep ${url}: your own proxy or tunnel`,
     domainMissing: "A public domain is needed.",
@@ -678,6 +690,29 @@ Guide: ${guide}`,
     appNote: "Open the App link where the DougBot app is installed, or point your phone's camera here.",
     afterwards: "Afterwards",
     now: "Do this now",
+  },
+
+  publicTunnel: {
+    waiting: "Waiting for DougBot to verify the public HTTPS address",
+    unavailable:
+      "DougBot couldn't verify the public address. Check the server's outbound connection and image version.",
+    capacity: "DougBot has no public addresses available right now. Try again later.",
+    suspended: "This installation's public address is suspended. Contact DougBot support.",
+    owner_required: "Create the owner's account privately first, or supply --owner-claim with the token's SHA-256.",
+    timeout: "The public address wasn't verified in time. Try again with a longer --timeout.",
+    fix: "Run the setup again with --network dougbot, --network tailscale for private access, or --network local for this machine only.",
+    restoring: "Restoring the previous address, or this machine only for a new server",
+    restored: "DougBot is running without the new address",
+    restoreFailed:
+      "Couldn't confirm the previous address. Run docker compose up -d in this directory and check docker compose logs.",
+    canceled: "The previous settings are back in .env. To check the server, run docker compose ps.",
+    finish: (command: string) =>
+      `On the Docker host, run the setup in this directory to verify HTTPS, save the address and get the private owner link if needed:\n$ ${command}`,
+    owner: "Private link for the first account only. Don't share this link or include it in logs.",
+    register:
+      "Open the private link, sign in with Google or use a password, then choose your server name in the browser.",
+    ownerFile: (file: string) =>
+      `Open the private owner link saved in ${file} on this server. Don't share it. Delete the file after creating your account.`,
   },
 
   domain: {

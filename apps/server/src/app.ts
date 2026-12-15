@@ -153,6 +153,7 @@ import { marketplaceFeedRoutes } from "./routes/marketplace-feed";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
+import { tunnelRelayRoutes } from "./routes/tunnel-relay";
 import { registerWaitlist } from "./routes/waitlist";
 import { walletRelayRoutes } from "./routes/wallet-relay";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
@@ -293,6 +294,12 @@ export function createApp(options: AppOptions) {
       sourceDownload: sourceOffer?.url ?? null,
     };
     registerInstance(api, deps, version, sourceOffer?.url);
+    if (deps.config.TUNNEL_RELAY_SERVE === "on") {
+      api.route(
+        "/tunnel-relay/v1",
+        tunnelRelayRoutes({ db: deps.db, config: deps.config, rateLimiter: deps.adapters.rateLimiter, log }),
+      );
+    }
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerAndroidLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
@@ -656,7 +663,10 @@ export function createApp(options: AppOptions) {
   // (`http/read-cache.ts`). Last before the routes: the headers above are set on a kept answer as on a fresh one.
   if (options.services && options.services.config.READ_CACHE === "on") {
     const readCache = createReadCache({ auth: options.services.auth, pubsub: options.services.adapters.pubsub });
-    app.use("/api/*", readCache.middleware);
+    const liveTunnel = options.services.publicTunnelStatus;
+    app.use("/api/*", (context, next) =>
+      liveTunnel && context.req.path === "/api/instance" ? next() : readCache.middleware(context, next),
+    );
   }
   app.route("/api", api);
   if (options.services) {

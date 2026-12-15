@@ -14,6 +14,7 @@ export function createFakeAuth(
     requestCode?: string | null;
     oneTime?: AuthResult;
     claim?: AuthResult;
+    ownerGoogle?: AuthResult;
     verification?: AuthResult;
     updateName?: AuthResult;
     onSignIn?: () => void;
@@ -87,6 +88,10 @@ export function createFakeAuth(
     ownerClaim: async (input) => {
       calls.push({ method: "ownerClaim", args: [input] });
       return options.claim ?? { ok: true };
+    },
+    ownerGoogle: async (token) => {
+      calls.push({ method: "ownerGoogle", args: [token] });
+      return options.ownerGoogle ?? { ok: true };
     },
   };
   return { auth, calls };

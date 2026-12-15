@@ -2936,6 +2936,11 @@ export const ptBRRest = {
       proText: "Sua empresa, sua equipe e os agentes.",
       companyTitle: "Sua empresa.",
       companyLead: "O Doug lê isso antes de montar o time.",
+      shortcut: "Atalho público (opcional)",
+      reserve: "Reservar",
+      shortcutHint: "Um nome permanente para o DougBot. Seu endereço atual continua funcionando.",
+      taken: "Esse nome já está em uso. Escolha outro.",
+      unavailable: "Não foi possível confirmar. Tente de novo ou avance sem o atalho.",
       name: "Nome da empresa",
       templateTitle: "Escolha um time pronto.",
       templateLead: "Agentes que já sabem o ofício. Você muda tudo depois.",
@@ -3863,7 +3868,7 @@ export const ptBRRest = {
       phoneNoIos: "Este servidor ainda não oferece o app para iPhone. Use o DougBot aqui no navegador.",
       phoneServer: "Depois abra o DougBot, toque em “Tenho meu próprio servidor” e digite <0>{{host}}</0>.",
       phoneNeedsHttps:
-        "O app do celular só conecta por HTTPS, e este servidor ainda não tem um endereço HTTPS. Peça a quem cuida dele para rodar o instalador de novo e escolher Tailscale ou um domínio.",
+        "O app do celular precisa de HTTPS. Peça a quem cuida deste servidor para ativar o domínio do DougBot ou configurar outro endereço HTTPS.",
       phoneBrowser: "Usar no navegador",
       phoneComputer: "Procurando o app de computador? Abra esta página no computador.",
       system: "Sistema",
@@ -4117,11 +4122,11 @@ export const ptBRRest = {
     failed: "Não deu para gerar o código.",
     localOnly: "Este servidor só abre no computador onde ele roda, então o celular não chega a ele.",
     localOnlyHow:
-      "Instalado num servidor? Rode o instalador de novo e escolha Tailscale ou um domínio. Dentro do app do DougBot? Ligue Acessar pelo celular e pela equipe em Preferências › Servidores. Depois volte aqui.",
-    localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois volte aqui.",
+      "Na VPS, rode o instalador de novo com --network dougbot. No app para computador, ative o domínio do DougBot em Preferências › Servidores. Depois abra o endereço HTTPS confirmado e volte aqui.",
+    localOnlyHere: "Escolha “De qualquer lugar · domínio do DougBot” e ligue o acesso. Depois volte aqui.",
     needsHttps: "O celular precisa de um endereço HTTPS, e este servidor está em {{host}}, sem HTTPS.",
     needsHttpsHow:
-      "No servidor, rode o instalador de novo e escolha Tailscale (privado, sem precisar de domínio) ou um domínio seu. Depois abra o DougBot no endereço novo e volte aqui.",
+      "No servidor, rode o instalador de novo com --network dougbot ou configure outro endereço HTTPS. Abra o endereço confirmado e volte aqui.",
   },
   team: {
     title: "Equipe",
@@ -9032,6 +9037,7 @@ export const ptBRRest = {
     // workspace's first agent asking each one in its bubble; the link on a screen of its own.
     dialog: {
       title: "Convidar para a {{org}}",
+      localOnly: "Este endereço só abre neste computador. Para convidar pessoas, ative o acesso remoto.",
       titlePersonal: "Convidar alguém para o seu workspace",
       emails: "E-mails",
       moreEmails: "Mais e-mails…",

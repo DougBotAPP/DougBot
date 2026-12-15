@@ -394,6 +394,42 @@ describe("the invite dialog, one screen", () => {
     );
   });
 
+  test("unconfirmed access waits for a retry before making or copying an invitation", async () => {
+    const state = withSupport();
+    state.authConfig = { localOnly: true, passwordReset: false };
+    state.inviteLinks = [link({ id: "link-plain" })];
+    const api = createFakeApi(state);
+    const read = api.account.authConfig;
+    let attempts = 0;
+    api.account.authConfig = async () => {
+      if (++attempts > 10) return read();
+      throw new NetworkError(new Error("offline"));
+    };
+    await members(state, "invites", api);
+    expect(screen().queryByRole("button", { name: "Copiar link de convite" })).toBeNull();
+    expect(screen().queryAllByRole("button", { name: "Copiar link" })).toHaveLength(0);
+    await openInvite();
+    api.account.authConfig = read;
+    await click(within(dialog()).getByRole("button", { name: "Tentar de novo" }));
+    await settle(6);
+    expect(dialog().textContent).toContain("--network dougbot");
+    expect(state.calls.filter((call) => call.method === "invites.createLink")).toHaveLength(0);
+  });
+
+  test("local fallback offers setup instead of minting, copying or renewing loopback invitations", async () => {
+    const state = withSupport();
+    state.authConfig = { localOnly: true, passwordReset: false };
+    state.inviteLinks = [link({ id: "link-plain" })];
+    state.invitations.push(invitation({ id: "waiting", email: "rafael@example.test" }));
+    await members(state, "invites");
+    expect(screen().queryByRole("button", { name: "Copiar link de convite" })).toBeNull();
+    expect(screen().queryAllByRole("button", { name: "Copiar link" })).toHaveLength(0);
+    await openInvite();
+    expect(dialog().textContent).toContain("--network dougbot");
+    expect(within(dialog()).queryByLabelText("Link")).toBeNull();
+    expect(state.calls.filter((call) => call.method === "invites.createLink")).toHaveLength(0);
+  });
+
   test("Link: the workspace's link at the defaults, renewed; any choice empties it until Criar link makes one", async () => {
     const state = withSupport();
     state.inviteLinks = [link({ id: "link-plain" })];

@@ -17,8 +17,7 @@ import { until } from "./until";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const REACH_TEXT =
-  "With Tailscale, a private network for your devices: your phone and the people you invite join it, and nobody else can reach DougBot.";
+const REACH_TEXT = "Choose how to connect, then turn on access. To change the address, turn access off first.";
 const USAGE_TEXT =
   "Counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites.";
 
@@ -89,6 +88,12 @@ const viaAdd = (host: FakeHost) => {
   host.welcomeMode = async () => "add";
 };
 
+async function chooseTailnet(el: HTMLElement) {
+  const option = () => el.querySelector<HTMLButtonElement>('[role="radio"][value="tailscale"]');
+  await until(option);
+  await act(async () => option()?.click());
+}
+
 /** Each switch row of the card: its label, its ⓘ, the hint that describes the switch, and the line under it. */
 function switchRows(el: HTMLElement) {
   return [...el.querySelectorAll(".dk-card > .dk-crow")].map((row) => {
@@ -106,6 +111,53 @@ function switchRows(el: HTMLElement) {
 }
 
 describe("The first screen (doug-0154)", () => {
+  for (const platform of ["first", "windows", "linux"] as const) {
+    test(`Google publishes before owner registration, without collecting local credentials (${platform})`, () =>
+      firstRun(
+        platform,
+        async ({ el, host, press, until }) => {
+          await until(() => el.querySelector("form.dk-fr__here"));
+          expect(el.querySelector(".dk-fr__who")).toBeNull();
+          expect(el.querySelector(".dk-fr__language")?.textContent).toContain("English");
+          expect(el.textContent).toContain("Cloudflare");
+          const calls: unknown[] = [];
+          const install = host.installLocalServer;
+          host.installLocalServer = async (choice) => {
+            calls.push(choice);
+            await install(choice);
+          };
+          host.chooseServer = async (server, page) => {
+            calls.push([server, page]);
+          };
+          expect(calls).toEqual([]);
+          await press("Sign up with Google and publish on mydoug.app");
+          await until(() => calls.length === 2);
+          expect(calls).toEqual([
+            { google: true, reach: "managed", usage: true },
+            ["https://ana.doug.example", "/desktop/handover#token=fake"],
+          ]);
+          expect(el.textContent).toContain("Finish signing up with Google in your browser");
+          expect(await host.localServer()).toMatchObject({ publicTunnel: "ready", owner: true });
+        },
+        { here: { pace: 10 } },
+      ));
+  }
+
+  test("a failed Google publication offers local setup without a public address", () =>
+    firstRun(
+      "first",
+      async ({ el, host, press, until, button }) => {
+        await until(() => button("Registrar com Google"));
+        await press("Registrar com Google");
+        await until(() => button("Usar conta local"));
+        expect(el.textContent).toContain("Não foi possível abrir o cadastro");
+        await press("Usar conta local");
+        expect(el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("false");
+        expect((await host.localServer()).owner).toBe(false);
+      },
+      { lang: "pt-BR", here: { pace: 10, fail: "reach" } },
+    ));
+
   test("a new team here at once: the title, one sentence, the two fields, usage, Start, and the other ways under it", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
@@ -118,14 +170,18 @@ describe("The first screen (doug-0154)", () => {
         expect(el.querySelector('[role="radio"]')).toBeNull();
         expect(el.querySelector(".dk-fr__back")).toBeNull();
         expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("mac");
+        await press("Use a local account");
         const form = el.querySelector("form.dk-fr__here") as HTMLElement;
         expect([...form.querySelectorAll(".ac-field label")].map((l) => l.textContent)).toEqual([
           "Your name",
           "Your email",
         ]);
-        // Reach from the phone asks for Tailscale: Preferences' alone, never the first screen's.
-        expect(el.querySelector("#here-reach")).toBeNull();
-        expect(switchRows(el).map((r) => r.label)).toEqual(["Send anonymous usage statistics to DougBot"]);
+        expect(el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("false");
+        expect(switchRows(el).map((row) => row.label)).toEqual([
+          "From anywhere · DougBot domain",
+          "Send anonymous usage statistics to DougBot",
+        ]);
+        expect(switchRows(el)[0]?.hint).toContain("Cloudflare, which handles HTTPS");
         expect(button("Start")?.getAttribute("type")).toBe("submit");
         expect(el.querySelector(".dk-choose__more")?.textContent).toBe("Have a server already? Sign in by its address");
         await press("I already have an account on dougbot.app");
@@ -173,7 +229,6 @@ describe("Run DougBot on this Mac", () => {
         await until(() => el.querySelector("h1")?.textContent === "Add a workspace");
         await press("Install my own, free");
         await press("Get this Mac ready");
-        // Tailscale connected: the reach row has nothing under its label.
         await until(() => el.querySelector("form.dk-fr__here") && switchRows(el)[0]?.line === null);
         const form = el.querySelector("form.dk-fr__here") as HTMLElement;
         expect(el.querySelector("h1")?.textContent).toBe("Let's get this Mac ready");
@@ -322,12 +377,13 @@ describe("Run DougBot on this Mac", () => {
       expect(el.querySelector(".dk-lead")?.textContent).toBe("This app runs it. Open it to sign in.");
     }));
 
-  test("without Tailscale the switch can't be used, and one line says why, with what fixes it", async () => {
+  test("only the Tailscale option needs Tailscale, with what fixes it on each platform", async () => {
     await firstRun(
       "first",
       async ({ el, press, until, tailscale }) => {
         await press("Install my own, free");
         await press("Get this Mac ready");
+        await chooseTailnet(el);
         await until(() => switchRows(el)[0]?.line?.startsWith("Needs"));
         const [reach] = switchRows(el);
         expect(reach?.line).toBe("Needs Tailscale, which is free. Get Tailscale");
@@ -343,6 +399,7 @@ describe("Run DougBot on this Mac", () => {
       async ({ el, press, until, tailscale }) => {
         await press("Install my own, free");
         await press("Get this Mac ready");
+        await chooseTailnet(el);
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         expect(switchRows(el)[0]?.line).toBe("Tailscale isn't connected. Open Tailscale");
         await press("Open Tailscale");
@@ -355,6 +412,7 @@ describe("Run DougBot on this Mac", () => {
       async ({ el, press, until }) => {
         await press("On this computer");
         await press("Get this computer ready");
+        await chooseTailnet(el);
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         const row = el.querySelector(".dk-card > .dk-crow");
         expect(row?.querySelector("small")?.textContent?.trim()).toBe(
@@ -371,6 +429,7 @@ describe("Run DougBot on this Mac", () => {
       async ({ el, press, until }) => {
         await press("Install my own, free");
         await press("Get this Mac ready");
+        await chooseTailnet(el);
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         const row = el.querySelector(".dk-card > .dk-crow");
         expect(row?.querySelector("small")?.textContent?.trim()).toBe(
@@ -392,6 +451,7 @@ describe("Run DougBot on this Mac", () => {
       async ({ el, press, until }) => {
         await press("Install my own, free");
         await press("Get this PC ready");
+        await chooseTailnet(el);
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         const line = el.querySelector(".dk-card > .dk-crow small");
         expect(line?.textContent).toBe("Tailscale isn't connected. Connect it from its icon by the clock.");
@@ -412,6 +472,8 @@ describe("Run here, while Tailscale is read", () => {
         await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => el.querySelector("form.dk-fr__here"));
+        expect(answers).toHaveLength(0);
+        await chooseTailnet(el);
         expect(switchRows(el)[0]?.line).toBe("Checking whether Tailscale is connected…");
         expect(el.textContent).not.toContain("Needs Tailscale");
         expect(el.querySelector("#here-reach")?.hasAttribute("disabled")).toBe(true);
@@ -585,6 +647,8 @@ const pressEscape = () =>
 /** The first screen's form with an email typed in, then Start (in the window's language). */
 async function startSetup({ el, press, until }: ReturnType<typeof screenOf>, words = { start: "Start" }) {
   await until(() => el.querySelector("form.dk-fr__here"));
+  if (!el.querySelector('input[type="email"]'))
+    await press(words.start === "Começar" ? "Usar conta local" : "Use a local account");
   await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
   await press(words.start);
   await until(() => el.querySelector(".dk-fr__setup"));
@@ -595,6 +659,109 @@ const stepOf = (el: HTMLElement, name: string) =>
 const runButtons = (el: HTMLElement) => [...el.querySelectorAll(".dk-fr__runacts button")].map((b) => b.textContent);
 
 describe("Setting it up here", () => {
+  test("the first launch stays local, even with no Tailscale installed", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        await startSetup(screen);
+        await until(() => screen.el.querySelector('.dk-fr__steps > li:last-child[data-state="done"]'));
+        expect(await screen.host.localServer()).toMatchObject({
+          reach: false,
+          publicTunnel: null,
+          publicUrl: "http://127.0.0.1:4310",
+        });
+      },
+      { here: { pace: 10, tailscale: "missing" } },
+    ));
+
+  test("the first screen can share the server through DougBot without opening preferences or Tailscale", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        await screen.press("Usar conta local");
+        await until(() => screen.el.querySelector("#here-reach"));
+        expect(switchRows(screen.el)[0]?.label).toBe("De qualquer lugar · domínio do DougBot");
+        expect(switchRows(screen.el)[0]?.line).toContain("Cloudflare");
+        await act(async () => screen.el.querySelector<HTMLButtonElement>("#here-reach")?.click());
+        expect(screen.el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("true");
+        await startSetup(screen, { start: "Começar" });
+        await until(() => screen.el.querySelector('.dk-fr__steps > li:last-child[data-state="done"]'));
+        expect(await screen.host.localServer()).toMatchObject({ reach: true, publicTunnel: "ready" });
+        expect(screen.tailscale).toEqual([]);
+      },
+      { lang: "pt-BR", here: { pace: 10, tailscale: "missing" } },
+    ));
+
+  test("when the DougBot address fails, the owner sees what still works before continuing locally", async () => {
+    const closed: string[] = [];
+    await firstRun(
+      "first",
+      async (screen) => {
+        const { el, host, press } = screen;
+        await press("Usar conta local");
+        await until(() => el.querySelector("#here-reach"));
+        await act(async () => el.querySelector<HTMLButtonElement>("#here-reach")?.click());
+        await startSetup(screen, { start: "Começar" });
+        await until(() => screen.button("Usar só neste Mac"));
+        expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("O DougBot já roda neste Mac");
+        expect(el.querySelector('[role="alert"]')?.textContent).toContain("O endereço do DougBot não respondeu.");
+        expect(el.textContent).not.toContain("Tailscale");
+        expect(await host.localServer()).toMatchObject({ reach: false, publicTunnel: null, owner: true, run: true });
+        expect(closed).toEqual([]);
+        await press("Usar só neste Mac");
+        expect(closed).toEqual(["welcome"]);
+      },
+      {
+        lang: "pt-BR",
+        here: { fail: "reach", reason: "unavailable", pace: 10, tailscale: "missing" },
+        host: (host) => {
+          host.hideWindow = async (name) => void closed.push(name);
+        },
+      },
+    );
+  });
+
+  test("a deliberate opt-in from Add a workspace gets a DougBot address without Tailscale", async () => {
+    let tailnetReads = 0;
+    await firstRun(
+      "first",
+      async (screen) => {
+        const { el, press, host } = screen;
+        await press("Install my own, free");
+        await press("Get this Mac ready");
+        await until(() => el.querySelector("#here-reach"));
+        const options = [...el.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+        expect(options.map((button) => [button.value, button.getAttribute("aria-checked")])).toEqual([
+          ["managed", "true"],
+          ["tailscale", "false"],
+        ]);
+        expect(options[0]?.textContent).toContain("From anywhere · DougBot domain");
+        expect(options[0]?.textContent).toContain("Cloudflare, which handles HTTPS");
+        const toggle = el.querySelector<HTMLButtonElement>("#here-reach");
+        expect(toggle?.getAttribute("aria-checked")).toBe("false");
+        await act(async () => toggle?.click());
+        await startSetup(screen);
+        await until(() => stepOf(el, "Turning on access from your phone")?.dataset.state === "done");
+        expect(await host.localServer()).toMatchObject({
+          reach: true,
+          publicTunnel: "ready",
+          publicUrl: "https://ana.doug.example",
+        });
+        expect(tailnetReads).toBe(0);
+      },
+      {
+        here: { pace: 10, tailscale: "missing" },
+        host: (host) => {
+          viaAdd(host);
+          host.tailscale = async () => {
+            tailnetReads++;
+            return { state: "missing" };
+          };
+        },
+      },
+    );
+  });
+
   test("in the window's middle: the computer, the title, the steps, the bar, and Cancel", () =>
     firstRun(
       "first",
@@ -728,6 +895,7 @@ describe("Setting it up here", () => {
           const { el, until, button, press } = screen;
           await press("Install my own, free");
           await press("Get this Mac ready");
+          await chooseTailnet(el);
           await until(() => el.querySelector("#here-reach:not([disabled])"));
           await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
           await act(async () => (el.querySelector("#here-reach") as HTMLElement).click());
@@ -783,6 +951,7 @@ describe("Setting it up here", () => {
         async ({ el, until, button, press }) => {
           await press("Install my own, free");
           await press("Get this Mac ready");
+          await chooseTailnet(el);
           await until(() => el.querySelector("#here-reach:not([disabled])"));
           await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
           await act(async () => (el.querySelector("#here-reach") as HTMLElement).click());
@@ -912,6 +1081,7 @@ describe("Setting it up here", () => {
       "first",
       async (screen) => {
         const { el, until, press, button, host } = screen;
+        await press("Use a local account");
         // As `startSetup`, but its first step fails at once: the question replaces the steps.
         await until(() => el.querySelector("form.dk-fr__here"));
         await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
