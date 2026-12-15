@@ -115,7 +115,7 @@ export function Targeting({
     const flush = async () => {
       if (!active || busy || !queued || start.current) return;
       const delay = nextAt - performance.now();
-      if (delay > 0) {
+      if (delay > 0 && !pending.current) {
         timer ??= setTimeout(() => {
           timer = undefined;
           void flush();
@@ -125,8 +125,8 @@ export function Targeting({
       const point = queued;
       queued = null;
       busy = true;
-      nextAt = performance.now() + 70;
-      const hit = await host.pointerHit(point.x, point.y).catch(() => null);
+      nextAt = performance.now() + (host.platform === "windows" ? 32 : 20);
+      const hit = await host.pointerHit(point.x, point.y, point === pending.current?.point).catch(() => null);
       busy = false;
       if (!active || start.current) return;
       const click = pending.current;
@@ -141,8 +141,12 @@ export function Targeting({
       if (click) {
         if (point === click.point) {
           pending.current = null;
-          resolvePick(hit && contains(hit.rect, point) ? hit : null, click.more);
-          if (click.more) queued = cursor.current;
+          const current = hit && contains(hit.rect, point) ? hit : null;
+          resolvePick(current, click.more);
+          if (click.more) {
+            if (point.x === cursor.current.x && point.y === cursor.current.y) onHover(current);
+            else queued = cursor.current;
+          }
         }
       } else if (foreground) {
         onHover(hit);
@@ -183,9 +187,14 @@ export function Targeting({
         !start.current &&
         !pending.current &&
         (pins.length || (hover && contains(hover.rect, cursor.current)))
-      )
-        onPick(pins.length ? null : hover, false);
-      else if ((event.key === "Backspace" || event.key === "Delete") && pins.length) onUndo();
+      ) {
+        if (pins.length) onPick(null, false);
+        else {
+          const point = { ...cursor.current };
+          pending.current = { point, more: false };
+          locate.current(point);
+        }
+      } else if ((event.key === "Backspace" || event.key === "Delete") && pins.length) onUndo();
       else return;
       event.preventDefault();
     };
@@ -211,14 +220,18 @@ export function Targeting({
     const hit = hover && contains(hover.rect, start.current) ? hover : null;
     start.current = null;
     setDrag(null);
-    const selected = rect
-      ? { app: hit?.app || (pt ? "Tela" : "Screen"), rect, label: pt ? "Área selecionada" : "Selected area" }
-      : hit;
-    if (!selected) {
+    position(point);
+    if (!rect) {
       pending.current = { point, more: event.shiftKey };
       locate.current(point);
       return;
     }
+    const selected = {
+      app: hit?.app || (pt ? "Tela" : "Screen"),
+      role: "region",
+      rect,
+      label: pt ? "Área selecionada" : "Selected area",
+    };
     onPick(selected, event.shiftKey);
     if (event.shiftKey) locate.current(point);
   };

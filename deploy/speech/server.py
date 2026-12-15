@@ -91,6 +91,10 @@ class Models:
     recording alone gets them all, recordings at once share them."""
 
     def __init__(self, threads):
+        # Match the container when running directly. NumPy reads these on first
+        # import and otherwise competes with the ONNX pool for every short clip.
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
         import numpy as np
         import onnx_asr
         import onnxruntime as rt
@@ -108,7 +112,8 @@ class Models:
             "nemo-parakeet-tdt-0.6b-v3", f"{MODELS}/parakeet", quantization="int8", sess_options=options, providers=cpu
         )
         self.features = WhisperPreprocessorNumpy("whisper80")
-        self.encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model_int8.onnx", options, providers=cpu)
+        self.encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model.onnx", options, providers=cpu)
+        self.short_encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model_int8.onnx", options, providers=cpu)
         self.decoder = rt.InferenceSession(f"{MODELS}/whisper/decoder_model_int8.onnx", options, providers=cpu)
         with open(f"{MODELS}/whisper/added_tokens.json", encoding="utf-8") as file:
             tokens = json.load(file)
@@ -120,6 +125,7 @@ class Models:
         # A second of silence through both: a model that doesn't load or run stops the server here, not a recording.
         silence = np.zeros(RATE, np.float32)
         self.guess(silence)
+        self.guess(np.zeros(2 * RATE, np.float32))
         self.words(silence)
 
     decode = staticmethod(decode)
@@ -132,7 +138,8 @@ class Models:
         np = self.np
         clip = samples[None, : 30 * RATE]
         features, _ = self.features(clip, np.array([clip.shape[1]]))
-        (hidden,) = self.encoder.run(["last_hidden_state"], {"input_features": features})
+        encoder = self.short_encoder if clip.shape[1] < 2 * RATE else self.encoder
+        (hidden,) = encoder.run(["last_hidden_state"], {"input_features": features})
         start = np.array([[self.start]], np.int64)
         (logits,) = self.decoder.run(["logits"], {"input_ids": start, "encoder_hidden_states": hidden})
         scores = logits[0, -1, self.ids].astype(np.float64)
@@ -181,6 +188,26 @@ class Speech:
         self.gate = gate
         self.language_min = language_min
         self.key = key
+
+    def point(self, pcm):
+        """Short 24 kHz mono PCM16 from a pinned call. No queue, file decoder or language probe."""
+        if not pcm or len(pcm) % 6 or len(pcm) > 8 * 48000:
+            return failure(400, "bad_pcm", "Expected up to eight seconds in complete sample triples")
+        if self.models is None or not self.gate.slots.acquire(blocking=False):
+            return failure(503, "busy", "No worker available")
+        try:
+            import numpy as np
+
+            # Area resampling: two 16 kHz sample intervals cover three 24 kHz input samples.
+            triples = np.frombuffer(pcm, dtype="<i2").astype(np.float32).reshape(-1, 3)
+            samples = ((2 * triples[:, ::2] + triples[:, 1:2]) / (3 * 32768.0)).reshape(-1)
+            text = "" if self.models.silent(samples) else self.models.words(samples)
+            return 200, {"text": text}
+        except Exception as error:
+            log(event="point_failed", error=type(error).__name__)
+            return failure(500, "failed", "Recognition failed")
+        finally:
+            self.gate.leave()
 
     def transcribe(self, audio):
         asked = time.monotonic()
@@ -246,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         speech = self.server.speech
-        if self.path not in ("/v1/audio/transcriptions", "/v1/warm"):
+        if self.path not in ("/v1/audio/transcriptions", "/v1/warm", "/v1/audio/point"):
             return self.send(*failure(404, "not_found", "Not found"))
         given = self.headers.get("Authorization", "").encode("latin-1")
         if speech.key and not hmac.compare_digest(given, f"Bearer {speech.key}".encode()):
@@ -257,6 +284,17 @@ class Handler(BaseHTTPRequestHandler):
         length = self.headers.get("Content-Length", "")
         if not length.isdigit():
             return self.send(*failure(411, "length_required", "Send the body with its Content-Length"))
+        if self.path == "/v1/audio/point":
+            if self.headers.get("Content-Type") != "application/octet-stream" or int(length) > 8 * 48000:
+                return self.send(*failure(400, "bad_pcm", "Expected a short PCM block"))
+            pcm = self.rfile.read(int(length))
+            if len(pcm) != int(length):
+                return self.send(*failure(400, "bad_pcm", "Incomplete recording"))
+            try:
+                return self.send(*speech.point(pcm))
+            except (BrokenPipeError, ConnectionResetError):
+                # New speech invalidated a speculative recognition.
+                return
         if int(length) > MAX_BODY:
             return self.send(*failure(413, "too_large", "The recording is too large"))
         fields = form_fields(self.headers.get("Content-Type", ""), self.rfile.read(int(length)))

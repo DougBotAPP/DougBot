@@ -314,13 +314,25 @@ export async function steeredByOthers(db: Executor, orgId: string, forUserId: st
         ),
       ),
     );
+  const channels = [...new Set([...runs, ...asked].map((r) => r.channelId))];
+  return steeredInChannels(db, orgId, forUserId, runIds, channels, since);
+}
+
+export async function steeredInChannels(
+  db: Executor,
+  orgId: string,
+  forUserId: string,
+  runIds: string[],
+  channels: string[],
+  since: Date,
+) {
   const written = await db
     .select({ id: messages.id, authorType: messages.authorType, authorUserId: messages.authorUserId })
     .from(messages)
     .where(
       and(
         eq(messages.orgId, orgId),
-        inArray(messages.channelId, [...new Set([...runs, ...asked].map((r) => r.channelId))]),
+        inArray(messages.channelId, channels),
         gte(messages.createdAt, since),
         sql`${messages.meta} -> 'steeredRunIds' ?| ${`{${runIds.join(",")}}`}::text[]`,
       ),

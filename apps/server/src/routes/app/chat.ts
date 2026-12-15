@@ -19,6 +19,7 @@ import {
   MAX_MESSAGE_LENGTH,
   MEDIA_REFUSALS,
   type MessageView,
+  messageApprovals,
   messageCard,
   messageCards,
   openConsultationsIn,
@@ -27,7 +28,6 @@ import {
   postPersonMessage,
   type RunConsultation,
   requireChannelAccess,
-  SCREEN_LIMITS,
   STICKER_MOODS,
   setFileComment,
   ValidationError,
@@ -51,6 +51,7 @@ import {
   security,
 } from "./context";
 import { Channel, LiveSelection, Message, PendingReturn } from "./schemas";
+import { ScreenRefInput } from "./screen-ref";
 
 const tags = ["Chat"];
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
@@ -686,6 +687,10 @@ export function chatRoutes(deps: AppDeps) {
         params: ChannelParams,
         query: z.object({
           threadId: z.uuid().optional(),
+          approvalSince: z.iso.datetime().optional().openapi({
+            description:
+              "With include=approvals alone, retain messages at or after this time within the selected page.",
+          }),
           before: z.iso.datetime().optional().openapi({ description: "Page backwards from this time." }),
           after: z.iso
             .datetime()
@@ -694,7 +699,7 @@ export function chatRoutes(deps: AppDeps) {
           limit: z.coerce.number().int().min(1).max(200).optional(),
           include: z.string().optional().openapi({
             description:
-              "`replies`: add reply count, last activity and the latest replies per thread. `cards`: add `cards`, what the messages' live blocks, votes, question cards, attached files and approval cards show, so they draw whole at once.",
+              "`approvals`: only the approvals on this page. `replies`: add reply count, last activity and the latest replies per thread. `cards`: add `cards`, what the messages' live blocks, votes, question cards, attached files and approval cards show, so they draw whole at once.",
           }),
         }),
       },
@@ -716,7 +721,7 @@ export function chatRoutes(deps: AppDeps) {
               .optional()
               .openapi({
                 description:
-                  "With `include=cards`: each card on these messages at the version it shows, with its state, the details of the files they attach (in `artifacts`, as `GET …/artifacts/{artifactId}` answers them, the newest 40) and the approvals their cards ask for (cards the reader can't see are left out).",
+                  "With `include=approvals`, just approvals and empty lists for the other cards. With `include=cards`: each card on these messages at the version it shows, with its state, the details of the files they attach (in `artifacts`, as `GET …/artifacts/{artifactId}` answers them, the newest 40) and the approvals their cards ask for (cards the reader can't see are left out).",
               }),
           }),
         ),
@@ -736,6 +741,16 @@ export function chatRoutes(deps: AppDeps) {
         includeReplies: include.includes("replies"),
       });
       const artifacts = deps.extras?.artifacts;
+      if (include.includes("approvals") && !include.includes("cards")) {
+        // Keep newest-first pagination and leave the shared channel cache intact.
+        const since = q.approvalSince ? Date.parse(q.approvalSince) : undefined;
+        const recent = since === undefined ? messages : messages.filter((m) => Date.parse(m.createdAt) >= since);
+        const approvals = await messageApprovals(db, userId, orgId, recent);
+        return c.json(
+          { messages: recent, cards: { approvals, artifacts: [], blocks: [], polls: [], choices: [] } },
+          200,
+        );
+      }
       if (!include.includes("cards") || !artifacts) return c.json({ messages }, 200);
       const cards = await messageCards(artifacts, userId, orgId, messages);
       if (cards.artifacts.length === 0) return c.json({ messages, cards }, 200);
@@ -939,84 +954,10 @@ export function chatRoutes(deps: AppDeps) {
               description:
                 "The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09), only with `fromBrowser`: stored as `meta.qa`, the agent tests what the message names in that browser and ends with a report.",
             }),
-            screen: z
-              .object({
-                app: z.string().min(1).max(SCREEN_LIMITS.app),
-                bundleId: z.string().max(SCREEN_LIMITS.bundleId).optional(),
-                windowTitle: z
-                  .string()
-                  .max(SCREEN_LIMITS.windowTitle * 2)
-                  .optional(),
-                role: z.string().max(SCREEN_LIMITS.role).optional(),
-                label: z
-                  .string()
-                  .max(SCREEN_LIMITS.label * 2)
-                  .optional(),
-                text: z
-                  .string()
-                  .max(SCREEN_LIMITS.text * 2)
-                  .optional(),
-                selection: z
-                  .string()
-                  .max(SCREEN_LIMITS.selection * 2)
-                  .optional(),
-                surroundingText: z
-                  .string()
-                  .max(SCREEN_LIMITS.surroundingText * 2)
-                  .optional(),
-                rect: z
-                  .object({
-                    x: z.number().finite(),
-                    y: z.number().finite(),
-                    width: z.number().finite().positive(),
-                    height: z.number().finite().positive(),
-                  })
-                  .optional(),
-                items: z
-                  .array(
-                    z.object({
-                      app: z.string().min(1).max(SCREEN_LIMITS.app),
-                      bundleId: z.string().max(SCREEN_LIMITS.bundleId).optional(),
-                      windowTitle: z
-                        .string()
-                        .max(SCREEN_LIMITS.windowTitle * 2)
-                        .optional(),
-                      role: z.string().max(SCREEN_LIMITS.role).optional(),
-                      label: z
-                        .string()
-                        .max(SCREEN_LIMITS.label * 2)
-                        .optional(),
-                      text: z
-                        .string()
-                        .max(SCREEN_LIMITS.text * 2)
-                        .optional(),
-                      selection: z
-                        .string()
-                        .max(SCREEN_LIMITS.selection * 2)
-                        .optional(),
-                      surroundingText: z
-                        .string()
-                        .max(SCREEN_LIMITS.surroundingText * 2)
-                        .optional(),
-                      rect: z
-                        .object({
-                          x: z.number().finite(),
-                          y: z.number().finite(),
-                          width: z.number().finite().positive(),
-                          height: z.number().finite().positive(),
-                        })
-                        .optional(),
-                    }),
-                  )
-                  .max(SCREEN_LIMITS.maxItems)
-                  .optional(),
-              })
-              .nullable()
-              .optional()
-              .openapi({
-                description:
-                  "An element or region on the person's screen pointed at from the desktop floating overlay. Stored as `meta.screen` and handed to the agent inside `<external_data>`.",
-              }),
+            screen: ScreenRefInput.nullish().openapi({
+              description:
+                "An element or region on the person's screen pointed at from the desktop floating overlay. Stored as `meta.screen` and handed to the agent inside `<external_data>`.",
+            }),
           }),
         ),
       },

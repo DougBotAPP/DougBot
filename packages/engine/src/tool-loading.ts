@@ -31,10 +31,10 @@ export interface ToolGroupChoice {
   /** Each group's probability; empty when the judge didn't answer. */
   scores: Record<string, number>;
   /**
-   * "judge", or why it fell back to the core tools and `keep` ("timeout", "error", "none"), or "small_talk": a
+   * "desktop" for direct voice control, "judge", or why it fell back to the core tools and `keep` ("timeout", "error", "none"), or "small_talk": a
    * greeting or thanks, not asked (`isSmallTalk`).
    */
-  source: "judge" | "timeout" | "error" | "none" | "small_talk";
+  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "desktop";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }

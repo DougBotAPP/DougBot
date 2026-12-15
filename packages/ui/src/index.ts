@@ -234,6 +234,7 @@ export {
   DougWalker,
 } from "./components/DougScenes";
 export { DougStage } from "./components/DougStage";
+export { DougVoiceHalo, type DougVoiceHaloProps } from "./components/DougVoiceHalo";
 export { drawEffort, EffortPixels, type EffortStep } from "./components/EffortPixels";
 export { drawEffortBar, EffortSlider, type EffortSliderStep } from "./components/EffortSlider";
 export {

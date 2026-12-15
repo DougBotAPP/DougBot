@@ -6,7 +6,19 @@ import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { playSound } from "@dougbot/client/lib/sounds";
-import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
+import {
+  Avatar,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  DougMark,
+  DougVoiceHalo,
+  Icon,
+  Textarea,
+  useNow,
+} from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -21,7 +33,7 @@ import { CaptionsIcon, HandsetIcon, MicOffIcon } from "./icons";
 import { ListenCall } from "./listen";
 import { VoicePreview } from "./preview";
 import { type Caption, RoomCall, type Who } from "./room";
-import { VoiceWave } from "./VoiceWave";
+import { useVoiceMotion, VoiceWave } from "./VoiceWave";
 import "./live-voice.css";
 
 /*
@@ -231,33 +243,34 @@ function elapsed(since: string | undefined, now: number) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-function useNow(ms = 1000) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
-
-/** Writes how loud `who` is into the tile's `--lv-level` each frame: the glow follows the voice without re-renders. */
-function useGlow(call: RoomCall | ListenCall | AgentCall, who: Who | null) {
+function useGlow(call: RoomCall | ListenCall | AgentCall, who: Who | null, halo = false) {
   const ref = useRef<HTMLDivElement>(null);
+  const [power, setPower] = useState(0);
+  const motion = useVoiceMotion();
   useEffect(() => {
-    let frame = 0;
+    const room = call instanceof RoomCall;
+    if (!who || motion === "hidden" || (motion === "still" && !room)) return;
+    const el = ref.current;
+    let previous = -1;
     const tick = () => {
-      const level = who ? (call instanceof RoomCall ? call.level(who) : call.loudness()) : 0;
-      const el = ref.current;
-      if (el) {
-        el.style.setProperty("--lv-level", level.toFixed(3));
-        el.toggleAttribute("data-speaking", level > 0.08);
-      }
-      frame = requestAnimationFrame(tick);
+      const sample = room ? call.level(who) : call.loudness(halo);
+      const level = Math.round(sample * 100) / 100;
+      if (level === previous) return;
+      previous = level;
+      if (room) el?.toggleAttribute("data-speaking", level > 0.08);
+      if (motion === "still") return;
+      if (halo) setPower(level);
+      else el?.style.setProperty("--lv-level", String(level));
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [call, who]);
-  return ref;
+    tick();
+    const timer = setInterval(tick, motion === "still" ? 200 : 40);
+    return () => {
+      clearInterval(timer);
+      el?.style.removeProperty("--lv-level");
+      el?.removeAttribute("data-speaking");
+    };
+  }, [call, who, halo, motion]);
+  return { ref, power: motion === "live" && who ? power : 0 };
 }
 
 function RoomStage({
@@ -279,7 +292,7 @@ function RoomStage({
   const dir = useDirectory(org.id);
   const live = useLiveVoiceActions();
   const state = useCall(call);
-  const now = useNow();
+  const now = useNow(state.phase === "live" ? 1000 : false);
   const [captionsOn, setCaptionsOn] = useState(true);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -367,7 +380,7 @@ function RoomStage({
     <div className="lv-stage" role="dialog" aria-modal="true" aria-label={t("liveVoice.room.title")}>
       <header className="lv-top">
         <span className="lv-top__title">
-          {title || t("liveVoice.room.title")}
+          <span className="lv-top__name">{title || t("liveVoice.room.title")}</span>
           <span className="lv-top__time">{elapsed(room?.startedAt, now)}</span>
         </span>
         <span className="lv-top__acts">
@@ -431,6 +444,7 @@ function RoomStage({
             holder={state.holder === agent.id}
             working={state.working[agent.id]}
             voice={host ? state.agentVoices[agent.id] : undefined}
+            doug={isRightHand(agent)}
             face={<AgentAvatar agentId={agent.id} name={agent.name} size="xl" />}
             onGive={() => call.give(state.holder === agent.id ? null : agent.id)}
             onRemove={() => void call.removeAgent(agent.id).catch(() => {})}
@@ -545,6 +559,7 @@ function Tile({
   name,
   role,
   face,
+  doug,
   muted,
   holder,
   working,
@@ -557,6 +572,7 @@ function Tile({
   name: string;
   role?: string;
   face: ReactNode;
+  doug?: boolean;
   muted?: boolean;
   holder?: boolean;
   /** Working on something asked during the call. */
@@ -566,10 +582,17 @@ function Tile({
   onRemove?: () => void;
 }) {
   const { t } = useTranslation();
-  const ref = useGlow(call, who);
+  const active = !muted && voice !== "connecting" && voice !== "failed";
+  const { ref, power } = useGlow(call, active ? who : null, doug);
   return (
     <div ref={ref} className="lv-tile" data-holder={holder || undefined} data-voice={voice}>
-      <div className="lv-tile__face">{face}</div>
+      {doug ? (
+        <DougVoiceHalo active={active} level={power}>
+          <DougMark />
+        </DougVoiceHalo>
+      ) : (
+        <div className="lv-tile__face">{face}</div>
+      )}
       <div className="lv-tile__name">
         {muted && (
           <span className="lv-tile__muted" role="img" aria-label={t("liveVoice.room.muted")}>
@@ -616,7 +639,8 @@ function Tile({
 function ListenBar({ session, onClose }: { session: ListenSession; onClose: () => void }) {
   const { t } = useTranslation();
   const state = useSyncExternalStore(session.call.subscribe, session.call.getState);
-  const ref = useGlow(session.call, "agent:listen");
+  const done = state.phase === "failed" || state.phase === "ended";
+  const { ref } = useGlow(session.call, done ? null : "agent:listen");
   useEffect(() => {
     if (state.phase !== "ended") return;
     const timer = setTimeout(onClose, 1200);
@@ -642,8 +666,8 @@ function ListenBar({ session, onClose }: { session: ListenSession; onClose: () =
         )}
       </div>
       <span className="lv-listen__text">{line}</span>
-      <VoiceWave read={session.call.spectrum} pitch={5} className="lv-wave--bar" />
-      {state.phase !== "failed" && state.phase !== "ended" && !state.asking && (
+      {!done && <VoiceWave read={session.call.spectrum} pitch={5} className="lv-wave--bar" />}
+      {!done && !state.asking && (
         <Button size="sm" variant="ghost" icon="mic" onClick={() => void session.call.ask()}>
           {t("liveVoice.listen.ask")}
         </Button>
@@ -652,7 +676,7 @@ function ListenBar({ session, onClose }: { session: ListenSession; onClose: () =
         size="sm"
         variant="ghost"
         iconOnly
-        icon={state.phase === "failed" || state.phase === "ended" ? "close" : "stop"}
+        icon={done ? "close" : "stop"}
         aria-label={t("liveVoice.listen.stop")}
         onClick={() => {
           void session.call.stop();
@@ -1009,6 +1033,31 @@ export function StartCallDialog({
 
 // ── A call with one agent ─────────────────────────────────────────────────────
 
+function AgentCallFace({
+  call,
+  active,
+  doug,
+  agentId,
+  name,
+}: {
+  call: AgentCall;
+  active: boolean;
+  doug: boolean;
+  agentId: string;
+  name: string;
+}) {
+  const { ref, power } = useGlow(call, active ? "agent:call" : null, doug);
+  return doug ? (
+    <DougVoiceHalo active={active} level={power}>
+      <DougMark size={32} />
+    </DougVoiceHalo>
+  ) : (
+    <div ref={ref} className="lv-callbar__face">
+      <AgentAvatar agentId={agentId} name={name} size="sm" />
+    </div>
+  );
+}
+
 /**
  * The call bar of a call with one agent: small, at the top, so the conversation stays in sight
  * and shows the agent's work while the person talks. The agent's face lights with its voice; the latest words show
@@ -1019,10 +1068,10 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const state = useSyncExternalStore(call.subscribe, call.getState);
-  const ref = useGlow(call, "agent:call");
-  const now = useNow();
+  const now = useNow(state.phase === "live" ? 1000 : false);
   const float = useFloatDrag<HTMLElement>("dougbot.callbar.offset");
   const agent = dir.agentById.get(agentId);
+  const doug = isRightHand(agent);
   const name = agent?.name ?? "";
   useEffect(() => {
     if (state.phase !== "ended") return;
@@ -1051,13 +1100,11 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
       {...float.handlers}
       aria-label={t("liveVoice.agentCall.title", { name })}
     >
-      {!done && <VoiceWave read={call.spectrum} pitch={5} className="lv-wave--bar" />}
-      <div ref={ref} className="lv-callbar__face">
-        <AgentAvatar agentId={agentId} name={name} size="sm" />
-      </div>
+      {!done && !doug && <VoiceWave read={call.spectrum} pitch={5} className="lv-wave--bar" />}
+      <AgentCallFace call={call} active={state.phase === "live"} doug={doug} agentId={agentId} name={name} />
       <div className="lv-callbar__text">
         <span className="lv-callbar__name">
-          {name}
+          <span className="lv-callbar__agent">{name}</span>
           {state.phase === "live" && (
             <span className="lv-callbar__time">{elapsed(new Date(state.startedAt).toISOString(), now)}</span>
           )}

@@ -173,7 +173,7 @@ export async function createTestServer(
      */
     emailDelivers?: boolean;
     /** Queued jobs run as soon as something wakes the workers, as in a started server; without it, on `drain()`. */
-    workers?: boolean;
+    workers?: boolean | (() => void);
     /**
      * A client's customizations (ADR doug-0032), as `start.ts` reads them at boot (`overridesOf(await loadClient(code))`);
      * absent: a server with none, as without `DOUG_CLIENT_CODE`.
@@ -312,7 +312,11 @@ export async function createTestServer(
       adapters,
       firecrawlLocal: options.firecrawlLocal ?? null,
       personalComputer: options.personalComputer ?? false,
-      ...(options.workers ? { wakeWorkers: () => void drainOutbox(db, handlers) } : {}),
+      ...(options.workers
+        ? {
+            wakeWorkers: typeof options.workers === "function" ? options.workers : () => void drainOutbox(db, handlers),
+          }
+        : {}),
       extras: {
         pushRelaySender: phones?.pushRelaySender,
         http: options.http,

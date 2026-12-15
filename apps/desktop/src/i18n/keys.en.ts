@@ -137,6 +137,7 @@ export const desktopEn = {
     resume: "Resume the agents",
     /** The tray's Stop on one agent using the screen or a browser here (Windows, Linux). */
     stopUse: "Stop {{agent}} from using this computer",
+    stopUnconfirmed: "Couldn’t confirm the stop. Control may still be active.",
     anAgent: "an agent",
     /** The popover's row for one agent using the screen or a browser here (protocol 80 on), with its Stop. */
     computerUse: {
@@ -147,7 +148,7 @@ export const desktopEn = {
     },
     apps: {
       title: "{{agent}} is using {{app}}",
-      detail: "Your mouse and keyboard stay yours",
+      detail: "Approved actions can move your pointer",
       stop: "Stop",
       stopped: "{{agent}} stopped using your apps",
     },
@@ -710,6 +711,11 @@ export const desktopEn = {
     browserDesc: "Opens websites for the agents in a browser of their own, without your logins.",
     browserLogins:
       "Logins an agent makes stay on this {{device}}, in its folder. Use only test accounts or the agent's own.",
+    appsName: "App control",
+    appsDesc:
+      "Agents with permission can use accessibility features to read text and controls in your apps. You approve each action separately. App control must also be enabled on the server.",
+    appsAsk: "Turn on app control for {{org}}?",
+    appsAndScreen: "App and screen control",
     macAutomationName: "macOS automation",
     macAutomationDesc: "Lets agents open apps, run Shortcuts, read the clipboard and run approved AppleScript.",
     macDesktopName: "Screen control",

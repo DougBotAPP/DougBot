@@ -1630,7 +1630,11 @@ export async function postPersonMessage(
    * reading it: a review's decision, which every member makes (docs/adr/doug-0014-review-for-everyone.md). Never from
    * a request. Default: checked here.
    */
-  options: { place?: Awaited<ReturnType<typeof requireChannelAccess>> } = {},
+  options: {
+    place?: Awaited<ReturnType<typeof requireChannelAccess>>;
+    /** Bind a live command to the durable message before publishing any chat events. */
+    onCommitted?: (messageId: string) => void;
+  } = {},
 ): Promise<MessageView> {
   // One access check (membership + channel) instead of two round trips. It reads a workspace being deleted; posting
   // there is refused here too, for what posts without the API (a voice note's job).
@@ -1744,6 +1748,7 @@ export async function postPersonMessage(
   );
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);
+  options.onCommitted?.(message.id);
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
   if (cachesEnabled() && !message.threadId) {
     const isPlainTopLevel =

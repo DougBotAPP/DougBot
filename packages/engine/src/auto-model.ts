@@ -47,10 +47,10 @@ export interface AutoChoice {
   /** One line, for the run's `context` step. */
   reason: string;
   /**
-   * "judge", or why it is medium/medium ("timeout", "error", "none": no judge, "kept": resumed without one), or
+   * "desktop" for direct voice control, "judge", or why it is medium/medium ("timeout", "error", "none": no judge, "kept": resumed without one), or
    * "small_talk": a greeting or thanks, small and low without asking (`isSmallTalk`).
    */
-  source: "judge" | "timeout" | "error" | "none" | "kept" | "small_talk";
+  source: "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "desktop";
 }
 
 /** Kept on the transcript: the choice and the API model it mapped to (stable if the keys change mid-run). */
@@ -106,6 +106,7 @@ export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "
     error: "The judge failed",
     none: "No judge on this server",
     kept: "Resumed without a choice",
+    desktop: "Direct voice control already selected the desktop tool",
   };
   return { tier: "medium", effort: "medium", reason: `${why[source]}: medium tier, medium effort.`, source };
 }

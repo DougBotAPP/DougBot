@@ -11,6 +11,7 @@ import {
   MAC_ASKED_PREF,
   MAC_PERMISSIONS,
   type MacPermission,
+  permissionOn,
   readGrants,
   viaSettings,
   withAsked,
@@ -34,6 +35,70 @@ export interface MacGrants {
   pending: MacPermission | null;
   /** Allow (the system's prompt) the first time, System Settings once it was asked, and always for Full Disk Access. */
   ask: (p: MacPermission) => Promise<void>;
+}
+
+async function askGrant(host: Host, permission: MacPermission, grant: Grants[MacPermission]) {
+  const { version } = await host.appInfo();
+  writePref(MAC_ASKED_PREF, withAsked(readPref<Asked | null>(MAC_ASKED_PREF, null), version, permission));
+  // Screen Recording always through the app's ask: it clears a grant left by an earlier build before the pane.
+  if (permission === "screen") await host.requestScreenAccess();
+  else if (viaSettings(permission, grant)) await host.openPrivacy(permission);
+  else await host.askLocalNetwork();
+}
+
+export function MissingControlGrant({ permission }: { permission: "accessibility" | "screen" }) {
+  const host = useHost();
+  const toast = useToast();
+  const { t } = useTranslation();
+  const [missing, setMissing] = useState(false);
+  const [pending, run] = usePending<MacPermission>();
+  const sequence = useRef(0);
+  const active = useRef(false);
+  const check = useCallback(async () => {
+    if (!active.current) return;
+    const request = ++sequence.current;
+    const granted = await permissionOn(host, permission).catch(() => null);
+    if (request === sequence.current && granted !== null) setMissing(!granted);
+  }, [host, permission]);
+  useEffect(() => {
+    active.current = true;
+    void check();
+    window.addEventListener("focus", check);
+    return () => {
+      active.current = false;
+      sequence.current++;
+      window.removeEventListener("focus", check);
+    };
+  }, [check]);
+  if (!missing) return null;
+  const title = t("desktop.permissionAsk.title", { permission: t(`desktop.prepare.${permission}`) });
+  const action = t(permission === "screen" ? "desktop.pair.allow" : "desktop.prepare.openSettings");
+  return (
+    <PrefRow
+      title={title}
+      desc={t(`desktop.permissionAsk.why.${permission}`)}
+      end={
+        <Button
+          size="sm"
+          aria-label={`${action} · ${title}`}
+          loading={pending !== null}
+          onClick={() =>
+            void run(permission, async () => {
+              try {
+                if (permission === "screen") await host.setSetupState({ step: "prefs" }).catch(() => {});
+                await askGrant(host, permission, "ask");
+              } catch {
+                toast(t("desktop.common.error"), "alert");
+              }
+              await check();
+            })
+          }
+        >
+          {action}
+        </Button>
+      }
+    />
+  );
 }
 
 /**
@@ -73,12 +138,7 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
     run(p, async () => {
       try {
         if (p === "screen" || p === "disk") await beforeQuit?.();
-        const { version } = await host.appInfo();
-        writePref(MAC_ASKED_PREF, withAsked(readPref<Asked | null>(MAC_ASKED_PREF, null), version, p));
-        // Screen Recording always through the app's ask: it clears a grant left by an earlier build before the pane.
-        if (p === "screen") await host.requestScreenAccess();
-        else if (viaSettings(p, grants?.[p] ?? "ask")) await host.openPrivacy(p);
-        else await host.askLocalNetwork();
+        await askGrant(host, p, grants?.[p] ?? "ask");
       } catch {
         toast(t("desktop.common.error"), "alert");
       }

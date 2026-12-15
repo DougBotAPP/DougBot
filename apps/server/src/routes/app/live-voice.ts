@@ -17,6 +17,7 @@ import {
   phoneLineView,
   pickLiveSpeaker,
   pingLiveRoom,
+  prepareLiveCommand,
   relayLiveSignal,
   removeAgentFromLiveRoom,
   removeLiveVoiceKey,
@@ -25,6 +26,7 @@ import {
   saveLiveVoiceKey,
   savePhoneLine,
   setLiveFloor,
+  setLiveSessionScreen,
   setLiveVoiceEngine,
   setLiveVoiceMonthlyCredits,
   setPhoneEngine,
@@ -33,11 +35,13 @@ import {
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { ScreenRefInput } from "./screen-ref";
 
 const tags = ["Live voice"];
 
 const KEY_WRITES = { limit: 10, windowMs: 60_000 };
 const SESSIONS = { limit: 40, windowMs: 60_000 };
+const SCREEN_UPDATES = { limit: 15, windowMs: 60_000 };
 /** WebRTC's offers, answers and candidates while people connect, and every line said. */
 const SIGNALS = { limit: 600, windowMs: 60_000 };
 
@@ -402,6 +406,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(
           z.object({
             kind: z.enum(["call", "agent", "listen", "sample"]),
+            surface: z.literal("pointer").optional(),
             sdp: Sdp.nullish(),
             transports: z
               .array(z.enum(["webrtc", "relay"]))
@@ -427,6 +432,68 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
+      tags,
+      security,
+      summary: "Replace the screen pins on your active agent call, or clear them with null",
+      description:
+        "Only the caller can replace this context. Send screen pins as untrusted context, or screen null with focusApp to pin only an application name. Send screen null alone to clear both. Surrounding text is discarded. Neither choice authorizes actions.",
+      request: {
+        params: SessionParams,
+        body: body(z.object({ screen: ScreenRefInput.nullable(), focusApp: z.string().min(1).max(64).optional() })),
+      },
+      responses: {
+        200: json(z.object({ ok: z.literal(true), focusApp: z.string().optional() })),
+        ...errors,
+        ...tooMany,
+      },
+    }),
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const { screen, focusApp } = c.req.valid("json");
+      const user = c.get("user");
+      if ((screen || focusApp) && !(await allowed(`live-voice-screen:${user.id}`, SCREEN_UPDATES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      await setLiveSessionScreen(live(), user.id, orgId, sessionId, screen, focusApp);
+      return c.json({ ok: true as const, ...(focusApp ? { focusApp } : {}) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/command",
+      tags,
+      security,
+      summary: "Submit one reviewed command for the pinned app in your private agent call",
+      description:
+        "Requires a connected agent call. Reuse the request ID for retries. A command never approves a desktop action.",
+      request: {
+        params: SessionParams,
+        body: body(
+          z
+            .object({
+              requestId: z.string().uuid(),
+              focusApp: z.string().min(1).max(64),
+              text: z.string().trim().min(1).max(200),
+            })
+            .strict(),
+        ),
+      },
+      responses: { 200: json(z.object({ ok: z.literal(true) })), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed(`live-voice-command:${user.id}`, SCREEN_UPDATES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      await prepareLiveCommand(live(), user.id, orgId, sessionId, c.req.valid("json"));
+      return c.json({ ok: true as const }, 200);
+    },
+  );
   app.openapi(
     createRoute({
       method: "post",

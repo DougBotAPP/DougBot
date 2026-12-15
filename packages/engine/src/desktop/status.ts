@@ -1,4 +1,4 @@
-import { DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters";
+import { APPS_WAYLAND_OPT_IN, DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import type { MachineCaller, MachineStatus } from "../machine-hub";
@@ -34,6 +34,14 @@ export type AgentDesktopUseStatus =
       detail: string | null;
     };
 
+export const appsOptedIn = (status: MachineStatus) =>
+  status.executors.apps?.available === true &&
+  (status.executors.apps.code === "apps_opted_in" ||
+    (status.os === "linux" && status.executors.apps.code === APPS_WAYLAND_OPT_IN));
+
+export const isPersonalMac = (machine: { os: string; kind?: string }) =>
+  machine.os === "darwin" && (machine.kind === "connected" || machine.kind === "host");
+
 /**
  * Whether `machineId` can serve desktop use right now:
  * - Linux (ADR 0062 §3): protocol >= 21, `desktop` and `commands` switches on, `desktopUse.available`.
@@ -54,12 +62,23 @@ export async function machineDesktopUseStatus(
   });
   if (!machineId || !hub) return none("no_machine");
   const status = await hub.status(machineId);
-  if (!status || status.orgId !== orgId) return none("machine_removed", machineId);
-  const isConnectedMac = status.os === "darwin" && status.kind === "connected";
-  const minProtocol = isConnectedMac ? MAC_DESKTOP_PROTOCOL : DESKTOP_USE_PROTOCOL;
+  if (!status || status.id !== machineId || status.orgId !== orgId) return none("machine_removed", machineId);
+  const mac = status.os === "darwin";
+  if (
+    mac &&
+    (!isPersonalMac(status) ||
+      status.mode === "system" ||
+      status.executors.mode === "system" ||
+      status.pairedByUserId === null ||
+      status.paused ||
+      !status.online ||
+      (status.kind === "host" && status.executors.desktopUse?.code !== "personal_desktop_opted_in"))
+  )
+    return none("not_ready", machineId, status.name);
+  const minProtocol = mac ? MAC_DESKTOP_PROTOCOL : DESKTOP_USE_PROTOCOL;
   if (status.protocol < minProtocol) return none("outdated", machineId, status.name);
   if (!status.access?.tools.desktop) return none("switched_off", machineId, status.name);
-  if (!isConnectedMac && !status.access.tools.commands) return none("commands_off", machineId, status.name);
+  if (!mac && !status.access.tools.commands) return none("commands_off", machineId, status.name);
   const info = status.executors.desktopUse;
   if (!info) return none("not_reported", machineId, status.name);
   if (!info.available) {

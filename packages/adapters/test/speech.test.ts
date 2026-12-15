@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { cleanTerms, createSpeechEngine, SpeechError, type SpeechFetch, silentWav } from "../src/speech";
+import {
+  cleanTerms,
+  createPointRecognizer,
+  createSpeechEngine,
+  SpeechError,
+  type SpeechFetch,
+  silentWav,
+} from "../src/speech";
 
 type Call = { url: string; init?: RequestInit };
 
@@ -210,4 +217,33 @@ describe("errors", () => {
 test("cleanTerms drops repeats, long phrases and refused characters", () => {
   expect(cleanTerms(["Ada", "ada", "x", "a b c d e f g", "<Theo>"], 10, 6)).toEqual(["Ada", "Theo"]);
   expect(cleanTerms(["Ada", "Theo", "Lia"], 2, 6)).toEqual(["Ada", "Theo"]);
+});
+
+test("the optional point recognizer sends PCM only to its own server, without following redirects", async () => {
+  const f = fake(
+    Response.json({ text: "  Aponte em Salvar. " }),
+    new Response("", { status: 503 }),
+    Response.json({ text: "a".repeat(201) }),
+  );
+  const recognize = createPointRecognizer("http://speech:8000/v1/", "token", f.fetch);
+  const c = new AbortController();
+  const pcm = new Uint8Array(960);
+  expect(await recognize("workspace", pcm, c.signal)).toBe("Aponte em Salvar.");
+  expect(f.calls[0]).toMatchObject({
+    url: "http://speech:8000/v1/audio/point",
+    init: {
+      redirect: "error",
+      method: "POST",
+      headers: {
+        authorization: "Bearer token",
+        "x-agentes-org": "workspace",
+        "content-type": "application/octet-stream",
+      },
+    },
+  });
+  expect(f.calls[0]?.init?.body).toEqual(pcm);
+  expect(await recognize("workspace", pcm, c.signal)).toBe("");
+  expect(await recognize("workspace", pcm, c.signal)).toBe("");
+  c.abort();
+  expect(f.calls[0]?.init?.signal?.aborted).toBe(true);
 });

@@ -188,6 +188,7 @@ export function nativeSidecars(
   const exists = sources.exists ?? existsSync;
   const p = platform === "win32" ? win32 : { join };
   env.FIRECRAWL_LOCAL ??= "on";
+  if (env.INSTALL_MODE === "desktop") env.PERSON_APPS_ENABLED ??= "true";
   if (platform === "win32") env.SERVER_BROWSER_DIR ??= p.join(sources.tmp ?? os.tmpdir(), "dougbot-browser");
   const dirs = sidecarDirs({
     platform,

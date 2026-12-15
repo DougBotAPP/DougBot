@@ -3,17 +3,34 @@ import { Button, Icon, type IconName, matchesWords, SearchSelect, Spinner, Tip }
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
-import type { PointerMessage, PointerOpenPayload, PointerTargets, ScreenHitTarget } from "../host/types";
-import { Activity, Conversation, type SentTurn } from "../pointer/Conversation";
+import { usePref } from "../hooks";
+import type {
+  PointerMessage,
+  PointerOpenPayload,
+  PointerPollResult,
+  PointerTargets,
+  ScreenHitTarget,
+} from "../host/types";
+import { Conversation, PointDestination, type SentTurn } from "../pointer/Conversation";
+import { CallBar, type ControlNotice, canFocusApp, useLiveVoice, VoiceFace } from "../pointer/LiveVoice";
 import { dismiss, usePanelMotion } from "../pointer/motion";
+import { Review, useReview } from "../pointer/Review";
 import { MAX_PINS, type Pin } from "../pointer/selection";
 import { suggestAgentForScreen } from "../pointer/suggest-agent";
 import { Face, PinnedFrames, sameHit, Targeting } from "../pointer/Targeting";
 import { useDictation } from "../pointer/use-dictation";
+import { BrandFace } from "../ui/bits";
 import "../pointer/pointer.css";
 
 const MAX_LENGTH = 4000;
-const QUICK: [IconName, string, string][] = [
+const QUICK_CARD_CHECK_MS = 150;
+const READY_READ_GRACE_MS = 80;
+const MODES: [IconName, string, string][] = [
+  ["pointerTool", "Me mostra", "Show me"],
+  ["play", "Faça por mim", "Do it for me"],
+];
+const QUICK: typeof MODES = [
+  ...MODES,
   ["list", "Resumir", "Summarize"],
   ["question", "Explicar", "Explain"],
   ["clock", "O que mudou?", "What changed?"],
@@ -29,7 +46,8 @@ function Pins({ pt, pins, remove }: { pt: boolean; pins: Pin[]; remove: (pin: Pi
   return (
     <div className="pt-pins" data-multi={pins.length > 1 || undefined}>
       {pins.map((pin, index) => {
-        const { app, selection, label, text, windowTitle } = pin.hit;
+        const { selection, label, text, windowTitle } = pin.hit;
+        const app = pin.hit.app;
         const content = (selection || label || text || windowTitle || "").trim();
         const detail = content.split("\n", 1)[0]?.trim();
         const description = detail && detail !== app ? `${app}: ${content.slice(0, 140).replace(/\s+/g, " ")}` : app;
@@ -65,8 +83,11 @@ export function Pointer() {
   const sequence = useRef(0);
   useLayoutEffect(() => {
     const unsubscribe = host.onPointerOpen(({ mode, cursor }) => setSession({ id: ++sequence.current, mode, cursor }));
-    const hidden = () => {
-      if (document.hidden && !host.fake) setSession(null);
+    const hidden = async () => {
+      if (!document.hidden || host.fake) return;
+      const current = sequence.current;
+      if (host.platform === "linux" && (await host.pointerVisible().catch(() => false))) return;
+      if (current === sequence.current && document.hidden) setSession(null);
     };
     document.addEventListener("visibilitychange", hidden);
     return () => {
@@ -115,24 +136,77 @@ function PointerSession({
   const [chosen, setChosen] = useState<string>();
   const [preview, setPreview] = useState<string>();
   const [draft, setDraft] = useState("");
+  const [expandedPin, setExpandedPin] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [channel, setChannel] = useState<string | null>(null);
   const [since, setSince] = useState<string>();
   const [messages, setMessages] = useState<PointerMessage[]>([]);
+  const [pointCard, setPointCard] = useState<PointerPollResult["point"]>();
+  const [decidingPoint, setDecidingPoint] = useState(false);
+  const [notice, setNotice] = useState<ControlNotice>();
   const [working, setWorking] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const turns = useRef(new Map<string, SentTurn>());
   const input = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const chat = messages.length > 0;
-  const { panel, grip, cancelMove } = usePanelMotion(pointing, pins);
+  const refreshPoint = useRef<((source: "push" | "fallback", approvalId?: string) => void) | null>(null);
+  const live = useLiveVoice(
+    pt,
+    setError,
+    (id) => {
+      setChannel(id);
+      setSince((date) => date ?? new Date().toISOString());
+    },
+    () => refreshPoint.current?.("push"),
+    (selection) => setPins((items) => items.filter((pin) => !selection.includes(pin))),
+  );
+  const calling = !!live.state;
+  const waitingForAction = notice?.status === "waiting" && notice.session === live.call?.sessionId;
+
+  useEffect(() => {
+    if (!calling || pointCard || notice?.status !== "finding" || notice.session !== live.call?.sessionId) return;
+    // One early authenticated read if the relay notification is lost. Never resubmit the command.
+    const timer = setTimeout(() => refreshPoint.current?.("fallback"), QUICK_CARD_CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [calling, pointCard, notice, live.call]);
+
+  useEffect(() => {
+    if (!notice) return;
+    if (!calling || notice.session !== live.call?.sessionId || pointCard) {
+      setNotice(undefined);
+      return;
+    }
+    if (notice.draft && (notice.draft.app !== live.focusApp || notice.status === "unconfirmed")) {
+      setNotice({ ...notice, draft: undefined });
+      return;
+    }
+    const finding = notice.status === "finding";
+    if (finding && live.state?.unavailableCommand === notice.token) {
+      setNotice({ ...notice, status: "unavailable" });
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        setNotice((current) =>
+          current !== notice ? current : waitingForAction || finding ? { ...notice, status: "unconfirmed" } : undefined,
+        );
+      },
+      waitingForAction || finding
+        ? 8000
+        : notice.status === "unconfirmed" || notice.status === "unavailable"
+          ? 5500
+          : 2600,
+    );
+    return () => clearTimeout(timer);
+  }, [notice, calling, live.call, live.focusApp, live.state?.unavailableCommand, pointCard, waitingForAction]);
 
   useEffect(() => {
     if (targets) return;
     let active = true;
     void host
-      .pointerTargets()
+      .pointerTargets(mode === "automatic")
       .then((result) => {
         if (active) setTargets(result);
       })
@@ -142,7 +216,7 @@ function PointerSession({
     return () => {
       active = false;
     };
-  }, [host, targets]);
+  }, [host, targets, mode]);
 
   const options = useMemo(
     () =>
@@ -182,7 +256,80 @@ function PointerSession({
   const destination = current
     ? { server: current.workspace.server, orgId: current.workspace.orgId, agentId: current.agent.id }
     : null;
+  const review = useReview(pt, pins, destination, setError);
+  const launched = useRef(false);
+  // Restore the full picker after a hands-free call without changing the
+  // conversation if the chosen agent vanished while the call was open.
+  useEffect(() => {
+    if (!targets?.partial || calling || !launched.current) return;
+    let active = true;
+    void host
+      .pointerTargets()
+      .then((all) => {
+        if (
+          active &&
+          all.workspaces.some((w) => w.agents.some((a) => JSON.stringify([w.server, w.orgId, a.id]) === chosen))
+        )
+          setTargets(all);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [host, targets, calling, chosen]);
+  const [launch, setLaunch] = useState<{ call: NonNullable<typeof live.call>; app: string }>();
+  useEffect(() => {
+    if (mode !== "automatic" || !initial || launched.current) return;
+    launched.current = true;
+    const { workspace, agent, value } =
+      options.find((option) => option.workspace === initial.workspace && option.agent.isRightHand) ?? initial;
+    setChosen(value);
+    const call = live.start({ server: workspace.server, orgId: workspace.orgId, agentId: agent.id });
+    if (!call) return;
+    void host
+      .pointerHit(cursor.x, cursor.y, true)
+      .catch(() => null)
+      .then((hit) => {
+        const app = (hit?.controlApp ?? hit?.app ?? "").trim();
+        setLaunch({ call, app });
+      });
+  }, [mode, initial, options, host, cursor, live]);
+  useEffect(() => {
+    if (!launch) return;
+    if (launch.call !== live.call) return setLaunch(undefined);
+    if (live.state?.phase !== "live" || !live.call.sessionId) return;
+    setLaunch(undefined);
+    if (live.focusApp || !live.state.micOn || live.updating || pins.length || pointing) return;
+    if (canFocusApp(launch.app)) void live.share([], launch.app, true);
+    else setError(pt ? "Aponte para um app para ativar o automático." : "Point at an app to enable automatic control.");
+  }, [launch, live, pins.length, pointing, pt]);
+  const [docked, setDocked] = usePref("pointer.sidebar", false);
+  const [room, setRoom] = useState(() => window.innerWidth >= 600 && window.innerHeight >= 480);
+  useLayoutEffect(() => {
+    const resize = () => setRoom(window.innerWidth >= 600 && window.innerHeight >= 480);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const sidebar = room && docked === true && !calling;
+  const layoutLabel = sidebar
+    ? pt
+      ? "Voltar ao painel flutuante"
+      : "Float chat"
+    : targets?.wayland
+      ? pt
+        ? "Abrir conversa lateral"
+        : "Open side panel"
+      : pt
+        ? "Fixar conversa à direita"
+        : "Dock chat on the right";
+  const { panel, grip, cancelMove } = usePanelMotion(
+    pointing,
+    pins,
+    sidebar || calling || chat || review.current ? host.pointerPanel : undefined,
+    sidebar,
+  );
   const focus = () => input.current?.focus({ preventScroll: true });
+  const dictated = useRef(false);
   const voice = useDictation(
     destination && { ...destination, channelId: channel },
     pt,
@@ -191,47 +338,206 @@ function PointerSession({
         setChosen(current?.value);
         setChannel(channelId);
       }
+      dictated.current = true;
       setDraft((value) => [value.trim(), text].filter(Boolean).join(" "));
     },
     setError,
   );
   const dictating = voice.state !== "idle";
   const recording = voice.state === "recording";
-  const busy = sending || dictating;
+  const quickDictation = !!(
+    !sidebar &&
+    dictating &&
+    !pointCard &&
+    !chat &&
+    !pins.length &&
+    !error &&
+    current?.agent.isRightHand
+  );
+  const busy = sending || dictating || calling || review.capturing;
+  const showPrompt = targets?.wayland
+    ? pt
+      ? "Me guia pelo nome dos controles, sem clicar, para"
+      : "Guide me by control name, without clicking, to"
+    : pt
+      ? "Me mostra com o mouse, sem clicar, como"
+      : "Show me with the mouse, without clicking, how to";
+  const doPrompt = pt ? "Faça por mim:" : "Do this for me:";
+  const needsReview = review.required && !review.current;
+  const incomplete = (text: string) => !text || text === showPrompt || text === doPrompt;
   const tooLong = draft.length > MAX_LENGTH && Array.from(draft.trim()).length > MAX_LENGTH;
   const disconnected = targets && !current;
 
   useLayoutEffect(() => {
-    if (!pointing && !dictating && !sending) input.current?.focus({ preventScroll: true });
-  }, [pointing, dictating, sending]);
+    if (pointing || busy || !input.current) return;
+    input.current.focus({ preventScroll: true });
+    if (dictated.current) {
+      dictated.current = false;
+      const end = input.current.value.length;
+      input.current.setSelectionRange(end, end);
+    }
+  }, [pointing, busy]);
 
+  const stillReady = useEffectEvent((approvalId: string) => live.ready === approvalId);
   useEffect(() => {
-    if (!channel || !since || !selected || sending) return;
+    if (!channel || !since || !selected || sending || decidingPoint) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
+    let attempts = 0;
+    let revision = 0;
+    let refreshStarted: number | undefined;
+    let refreshRequested = false;
+    let expectedCard: string | undefined;
+    const poll = async (source: "push" | "fallback" | "background" = "background", approvalId?: string) => {
+      if (refreshStarted !== undefined) {
+        if (source === "push") refreshRequested = true;
+        if (approvalId) {
+          expectedCard = approvalId;
+          // Give a healthy in-flight read time to return the card. If it
+          // stalls, supersede it once, without retrying the decision.
+          const elapsed = performance.now() - refreshStarted;
+          clearTimeout(timer);
+          timer = setTimeout(
+            () => {
+              if (!active || expectedCard !== approvalId || !stillReady(approvalId)) return;
+              refreshStarted = undefined;
+              refreshRequested = false;
+              expectedCard = undefined;
+              void poll("push");
+            },
+            Math.max(0, READY_READ_GRACE_MS - elapsed),
+          );
+        }
+        return;
+      }
+      const currentPoll = ++revision;
+      refreshStarted = source === "push" ? performance.now() : undefined;
+      clearTimeout(timer);
       const { workspace, agent } = selected;
       const result = await host
-        .pointerPoll(workspace.server, workspace.orgId, channel, agent.id, since)
+        .pointerPoll(
+          workspace.server,
+          workspace.orgId,
+          channel,
+          agent.id,
+          since,
+          calling ? (source !== "background" || waitingForAction ? "point" : "voice") : undefined,
+        )
         .catch(() => null);
-      if (!active) return;
+      if (!active || currentPoll !== revision) return;
+      clearTimeout(timer);
+      refreshStarted = undefined;
+      // Ready may have raced an older push. Only repeat the read if it missed
+      // that card or another change invalidated the response in flight.
+      const missed = expectedCard && stillReady(expectedCard) && result?.point?.approvalId !== expectedCard;
+      expectedCard = undefined;
+      if (refreshRequested || missed) {
+        refreshRequested = false;
+        void poll("push");
+        return;
+      }
+      setPointCard((previous) => (previous?.token === result?.point?.token ? previous : result?.point));
+      const outcome = result?.outcome;
+      if (outcome && waitingForAction)
+        setNotice((current) =>
+          current?.token === outcome.token && current.status === "waiting"
+            ? { ...current, status: outcome.status }
+            : current,
+        );
       if (result?.messages.length) {
         setMessages(result.messages);
         setWorking(result.working);
         setStatus(result.statusText);
       }
-      timer = setTimeout(poll, result?.working ? 650 : 2000);
+      attempts++;
+      timer = setTimeout(poll, attempts < 3 && result ? 300 : result?.working ? 650 : calling && result ? 950 : 2000);
     };
+    refreshPoint.current = poll;
     void poll();
     return () => {
       active = false;
+      refreshPoint.current = null;
       clearTimeout(timer);
     };
-  }, [host, channel, since, selected, sending]);
+  }, [host, channel, since, selected, sending, calling, decidingPoint, waitingForAction]);
+
+  // A ready signal can arrive without the channel refresh. Start an authenticated read
+  // immediately, unless a push is already fetching the same card.
+  const readReadyCard = useEffectEvent((approvalId: string) => {
+    if (pointCard?.approvalId !== approvalId) refreshPoint.current?.("fallback", approvalId);
+  });
+  useEffect(() => {
+    if (live.ready) readReadyCard(live.ready);
+  }, [live.ready]);
+
+  useEffect(() => {
+    if (!pointCard) return;
+    const expiry = setTimeout(() => setPointCard(undefined), Math.max(0, pointCard.until - Date.now()));
+    return () => clearTimeout(expiry);
+  }, [pointCard]);
+
+  const decidePoint = async (decision: "approve" | "refuse") => {
+    if (!pointCard || decidingPoint || pointCard.until <= Date.now()) return;
+    setDecidingPoint(true);
+    setError(null);
+    const session = live.call?.sessionId;
+    const target = pointCard.click?.button ?? /"([^"]+)"$/u.exec(pointCard.label)?.[1];
+    const report = (status: ControlNotice["status"]) => {
+      if (session) setNotice({ session, token: pointCard.token, click: !!pointCard.click, target, status });
+    };
+    try {
+      if (pointCard.click) await host.pointerDecideClick(pointCard.token, decision);
+      else await host.pointerDecidePoint(pointCard.token, decision);
+      report(decision === "approve" ? "waiting" : "refused");
+    } catch {
+      if (session) report("unconfirmed");
+      else
+        setError(
+          pt
+            ? "Não consegui confirmar. Confira a conversa antes de tentar de novo."
+            : "Couldn’t confirm. Check the conversation before trying again.",
+        );
+    } finally {
+      setPointCard(undefined);
+      setDecidingPoint(false);
+    }
+  };
+
+  const automaticDecision = useEffectEvent(() => {
+    if (!pointCard || pointCard.approvalId !== live.ready) return;
+    live.consume();
+    if (
+      !live.autoApp ||
+      live.autoApp !== live.focusApp ||
+      (!pointCard.click && pointCard.label.split(" · ")[1] !== live.autoApp) ||
+      !live.state?.micOn ||
+      live.state.phase !== "live" ||
+      live.updating ||
+      pointing ||
+      pins.length ||
+      sending ||
+      dictating
+    )
+      return;
+    // A destructive or unknown button stays on the review card, even during hands-free navigation.
+    if (
+      pointCard.click &&
+      (pointCard.click.app !== live.autoApp ||
+        !/^(?:voltar|avançar|anterior|próxim[oa]|ver detalhes|pesquisar|buscar|filtrar|expandir|recolher|back|forward|next|previous|view details|search|filter|expand|collapse)$/iu.test(
+          pointCard.click.button,
+        ))
+    )
+      return;
+    void decidePoint("approve");
+  });
+  useEffect(() => {
+    if (pointCard && live.ready && !decidingPoint) automaticDecision();
+  }, [pointCard, live.ready, decidingPoint]);
 
   const choose = (value: string) => {
     setChosen(value);
     if (value !== selected?.value) {
+      setPointCard(undefined);
       setError(null);
       setChannel(null);
       setSince(undefined);
@@ -243,6 +549,7 @@ function PointerSession({
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   };
   const close = () => {
+    if (calling) live.stop();
     if (dictating) voice.cancel();
     dismiss(root.current, onClose);
   };
@@ -256,10 +563,12 @@ function PointerSession({
       return;
     event.preventDefault();
     if (cancelMove()) return;
-    if (dictating) voice.cancel();
+    if (calling) live.stop();
+    else if (dictating) voice.cancel();
     else close();
   });
   const outside = useEffectEvent((event: PointerEvent) => {
+    if (sidebar || calling || chat || review.current || review.capturing) return;
     if (event.button === 0 && event.target === root.current && !panel.current?.querySelector('[aria-expanded="true"]'))
       close();
   });
@@ -294,18 +603,24 @@ function PointerSession({
     else setPins(selected);
   };
   const cycle = (step: number) => {
-    if (!current || options.length < 2) return;
+    if (calling || !current || options.length < 2) return;
     const next = options[(options.indexOf(current) + step + options.length) % options.length];
     if (next) setPreview(next.value);
   };
   const submit = async (prompt = draft) => {
     const text = prompt.trim();
-    if (!text || busy || !destination || !current || Array.from(text).length > MAX_LENGTH) return;
+    if (incomplete(text) || busy || !destination || !current || Array.from(text).length > MAX_LENGTH) return;
+    if (needsReview) {
+      setDraft(prompt);
+      await review.capture();
+      return;
+    }
     const selection = pins.map((pin) => pin.hit);
     const screen = selection[0] ?? null;
     const key = `pending-${++sequence.current}`;
     const turn = { pins: selection, key };
     turns.current.set(key, turn);
+    setPointCard(undefined);
     setChosen(current.value);
     setSending(true);
     setError(null);
@@ -331,7 +646,7 @@ function PointerSession({
         text,
         screen,
         pins: selection.length > 1 ? selection : null,
-        captureRect: screen?.rect ?? null,
+        reviewId: review.current?.id ?? null,
       });
       turns.current.delete(key);
       turns.current.set(result.messageId, turn);
@@ -359,7 +674,9 @@ function PointerSession({
   };
   const handoff = async () => {
     if (!destination || !channel || !current) return;
-    const latest = messages.findLast((message) => message.authorType === "agent" && message.body.trim());
+    const latest = messages.findLast(
+      (message) => message.authorType === "agent" && !message.control && message.body.trim(),
+    );
     const context = messages.findLast((message) => message.screen);
     const result = await host
       .pointerHandoffNotch({
@@ -389,8 +706,12 @@ function PointerSession({
           ? "Pergunte sobre isso…"
           : "Ask about this…"
         : pt
-          ? "Escreva aqui…"
-          : "Write a message…";
+          ? sidebar
+            ? "Escreva aqui…"
+            : "O que você quer fazer?"
+          : sidebar
+            ? "Ask a question…"
+            : "What would you like to do?";
   const addLabel = pins.length
     ? pt
       ? "Adicionar seleção"
@@ -400,12 +721,54 @@ function PointerSession({
       : "Point at screen";
   const micLabel = recording ? (pt ? "Parar e transcrever" : "Stop and transcribe") : pt ? "Ditar por voz" : "Dictate";
   const remove = (pin: Pin) => {
+    if (live.updating || review.capturing || sending) return;
+    if (live.shared.includes(pin)) void live.share([]);
     setPins((items) => items.filter((item) => item !== pin));
     focus();
   };
 
+  const approvalTitle = pointCard?.click
+    ? pt
+      ? "Clicar neste botão?"
+      : "Click this button?"
+    : pt
+      ? "Apontar sem clicar?"
+      : "Point without clicking?";
+  const approval = pointCard && !sending && !dictating && (
+    <section
+      key={pointCard.token}
+      className="pt-confirm"
+      data-click={pointCard.click ? true : undefined}
+      aria-live="polite"
+      aria-label={
+        pointCard.click
+          ? pt
+            ? "Confirmar clique"
+            : "Confirm click"
+          : pt
+            ? "Confirmar movimento"
+            : "Confirm pointer movement"
+      }
+    >
+      {!calling && (
+        <strong>
+          <Icon name={pointCard.click ? "pointerTool" : "fullscreen"} size={18} />
+          {approvalTitle}
+        </strong>
+      )}
+      <PointDestination card={pointCard} pt={pt} />
+      <div>
+        <Button size="sm" variant="ghost" disabled={decidingPoint} onClick={() => void decidePoint("refuse")}>
+          {pt ? "Recusar" : "Refuse"}
+        </Button>
+        <Button size="sm" variant="primary" disabled={decidingPoint} onClick={() => void decidePoint("approve")}>
+          {pointCard.click ? (pt ? "Clicar uma vez" : "Click once") : pt ? "Apontar uma vez" : "Point once"}
+        </Button>
+      </div>
+    </section>
+  );
   return (
-    <div className="pt-root" ref={root}>
+    <div className="pt-root" ref={root} data-capturing={review.capturing || undefined}>
       {!sending && <PinnedFrames pins={pins} pointing={pointing} />}
       {pointing ? (
         <Targeting
@@ -422,77 +785,159 @@ function PointerSession({
           onCancel={() => (prior.current ? finish(prior.current, true) : close())}
         />
       ) : (
-        <div className="pt-panel" ref={panel} role="dialog" aria-label={name} data-chat={chat || undefined}>
+        <div
+          className="pt-panel"
+          ref={panel}
+          role="dialog"
+          aria-label={name}
+          data-side={sidebar || undefined}
+          data-chat={chat || undefined}
+          data-live={calling || undefined}
+          data-dictation={quickDictation || undefined}
+          data-wayland={targets?.wayland || undefined}
+          data-quick={
+            quickDictation ||
+            (!sidebar && !pointCard && !calling && !dictating && !chat && !pins.length && !error && !disconnected) ||
+            undefined
+          }
+        >
           <div className="pt-glass" />
-          <div className="pt-header" data-flow="head">
-            <SearchSelect
-              className="pt-agents"
-              disabled={busy || options.length < 2}
-              value={current?.value}
-              options={options}
-              aria-label={`${pt ? "Trocar agente" : "Switch agent"}: ${name}`}
-              labels={
-                pt
-                  ? {
-                      search: "Buscar agente",
-                      searchPlaceholder: "Nome ou workspace",
-                      list: "Agentes",
-                      noResults: "Nenhum agente encontrado",
-                    }
-                  : {
-                      search: "Find agent",
-                      searchPlaceholder: "Name or workspace",
-                      list: "Agents",
-                      noResults: "No agents found",
-                    }
-              }
-              matches={(option, query) =>
-                matchesWords([option.label, option.description, option.group].join(" "), query)
-              }
-              renderValue={() => (
-                <span className="pt-identity" key={current?.value}>
-                  <Face agent={current?.agent} />
-                  <b>{name}</b>
-                  {suggestion && (
-                    <span className="pt-auto">
-                      <Icon name="sparkle" size={14} />
-                      Auto
-                    </span>
-                  )}
-                </span>
+          {!calling && (
+            <div className="pt-header" data-flow="head">
+              <SearchSelect
+                className="pt-agents"
+                disabled={busy || options.length < 2}
+                value={current?.value}
+                options={options}
+                aria-label={`${pt ? "Trocar agente" : "Switch agent"}: ${name}`}
+                labels={
+                  pt
+                    ? {
+                        search: "Buscar agente",
+                        searchPlaceholder: "Nome ou workspace",
+                        list: "Agentes",
+                        noResults: "Nenhum agente encontrado",
+                      }
+                    : {
+                        search: "Find agent",
+                        searchPlaceholder: "Name or workspace",
+                        list: "Agents",
+                        noResults: "No agents found",
+                      }
+                }
+                matches={(option, query) =>
+                  matchesWords([option.label, option.description, option.group].join(" "), query)
+                }
+                renderValue={() => (
+                  <span className="pt-identity" key={current?.value}>
+                    {!chat && !pins.length && !dictating && current?.agent.isRightHand ? (
+                      <BrandFace size="md" />
+                    ) : (
+                      (!dictating || !current?.agent.isRightHand) && <Face agent={current?.agent} />
+                    )}
+                    <b>{name}</b>
+                    {suggestion && (
+                      <span className="pt-auto">
+                        <Icon name="sparkle" size={14} />
+                        Auto
+                      </span>
+                    )}
+                  </span>
+                )}
+                onValueChange={choose}
+              />
+              {sidebar ? (
+                targets?.wayland ? (
+                  <span className="pt-grip" title={pt ? "Arraste para mover a conversa" : "Drag to move chat"} />
+                ) : (
+                  <span className="pt-spacer" />
+                )
+              ) : (
+                <button type="button" className="pt-grip" aria-label={pt ? "Mover painel" : "Move panel"} {...grip} />
               )}
-              onValueChange={choose}
-            />
-            <button type="button" className="pt-grip" aria-label={pt ? "Mover painel" : "Move panel"} {...grip} />
-            {!chat && pins.length === 1 && <Pins pt={pt} pins={pins} remove={remove} />}
-            {chat && channel && (
-              <>
-                {host.platform === "mac" && (
+              {room && !dictating && (
+                <Tip button look="ac-tip--title" tip={layoutLabel}>
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon="shrink"
-                    className="pt-notch"
-                    disabled={busy}
-                    aria-label={pt ? "Continuar no Notch" : "Continue in Notch"}
-                    onClick={() => void handoff()}
+                    className="pt-layout"
+                    icon="sidebar"
+                    aria-label={layoutLabel}
+                    aria-pressed={sidebar}
+                    onClick={() => {
+                      setDocked(!sidebar);
+                      focus();
+                    }}
+                  />
+                </Tip>
+              )}
+              {!sidebar && !chat && pins.length === 1 && <Pins pt={pt} pins={pins} remove={remove} />}
+              {!dictating && (
+                <Tip button look="ac-tip--title" tip={pt ? "Conversar por voz" : "Talk live"}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="pt-call"
+                    icon="waveform"
+                    aria-label={pt ? "Conversar por voz" : "Talk live"}
+                    disabled={busy || !current}
+                    onClick={() => {
+                      if (!destination || !current) return;
+                      review.clear();
+                      setChosen(current.value);
+                      live.start(destination);
+                    }}
                   >
-                    Notch
+                    {!chat && !pins.length && (pt ? "Voz" : "Voice")}
                   </Button>
-                )}
+                </Tip>
+              )}
+              {chat && channel && (
+                <>
+                  {host.platform === "mac" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="shrink"
+                      className="pt-notch"
+                      title={pt ? "Continuar no Notch" : "Continue in Notch"}
+                      disabled={busy}
+                      aria-label={pt ? "Continuar no Notch" : "Continue in Notch"}
+                      onClick={() => void handoff()}
+                    >
+                      {!sidebar && "Notch"}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="external"
+                    disabled={busy}
+                    aria-label={pt ? "Abrir no DougBot" : "Open in DougBot"}
+                    onClick={() => openChat()}
+                  />
+                </>
+              )}
+              {!quickDictation && (
                 <Button
+                  className="pt-close"
                   variant="ghost"
                   size="sm"
-                  icon="external"
-                  disabled={busy}
-                  aria-label={pt ? "Abrir no DougBot" : "Open in DougBot"}
-                  onClick={() => openChat()}
+                  icon="close"
+                  aria-label={pt ? "Fechar" : "Close"}
+                  onClick={close}
                 />
-              </>
-            )}
-            <Button variant="ghost" size="sm" icon="close" aria-label={pt ? "Fechar" : "Close"} onClick={close} />
-          </div>
-          {chat && destination && (
+              )}
+            </div>
+          )}
+          {sidebar && !chat && !pointCard && !dictating && (
+            <div className="pt-welcome">
+              {current?.agent.isRightHand ? <BrandFace size="md" /> : <Face agent={current?.agent} />}
+              <strong>{pt ? "No que posso ajudar?" : "How can I help?"}</strong>
+              <span>{pt ? "Selecione algo na tela ou escreva aqui." : "Select something on screen or type here."}</span>
+            </div>
+          )}
+          {!calling && chat && destination && (
             <Conversation
               {...destination}
               messages={messages}
@@ -505,8 +950,11 @@ function PointerSession({
             />
           )}
           <div className="pt-foot" data-flow="dock">
-            {!sending && (pins.length > 1 || (chat && pins.length === 1)) && (
+            {!calling && !sending && (pins.length > 1 || ((sidebar || chat) && pins.length === 1)) && (
               <Pins pt={pt} pins={pins} remove={remove} />
+            )}
+            {!!pins.length && !calling && !dictating && !sending && (
+              <Review pt={pt} pins={pins} review={review} enabled={!!current} />
             )}
             {(error || disconnected || tooLong) && (
               <div role="alert" className="pt-error">
@@ -533,109 +981,189 @@ function PointerSession({
                 )}
               </div>
             )}
-            <div className="pt-dock">
-              {dictating ? (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="close"
-                    aria-label={pt ? "Cancelar ditado" : "Cancel dictation"}
-                    onClick={voice.cancel}
-                  />
-                  <div className="pt-voice" role="status">
-                    {recording ? (
-                      <>
-                        <Activity voice />
-                        {pt ? "Ouvindo…" : "Listening…"}
-                        <time>{voice.time}</time>
-                      </>
-                    ) : (
-                      <>
-                        <Spinner size={14} />
-                        {voice.state === "starting"
-                          ? pt
-                            ? "Abrindo microfone…"
-                            : "Starting mic…"
-                          : pt
-                            ? "Transcrevendo…"
-                            : "Transcribing…"}
-                      </>
+            {calling ? (
+              <CallBar
+                notice={notice}
+                onPrepared={setNotice}
+                approval={approval ? { title: approvalTitle, body: approval } : undefined}
+                voice={live}
+                grip={grip}
+                name={name}
+                pt={pt}
+                pins={pins}
+                remove={remove}
+                onPoint={() => {
+                  prior.current = pins;
+                  setPins([]);
+                  setOrigin(cursor);
+                  setError(null);
+                  setPointing(true);
+                }}
+              />
+            ) : (
+              <div className="pt-dock" {...voice.capture}>
+                {dictating ? (
+                  <>
+                    {quickDictation && (
+                      <div className="pt-dictation-icon">
+                        <Icon name="mic" size={16} />
+                      </div>
                     )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={pins.length ? "plus" : "pointerTool"}
-                    aria-label={addLabel}
-                    disabled={sending || pins.length === MAX_PINS}
-                    onClick={(event) => {
-                      prior.current = pins;
-                      setOrigin(event.detail ? { x: event.clientX, y: event.clientY } : cursor);
-                      setError(null);
-                      setPointing(true);
-                    }}
-                  />
-                  <textarea
-                    rows={1}
-                    className="pt-input"
-                    ref={input}
-                    value={draft}
-                    placeholder={placeholder}
-                    readOnly={sending}
-                    aria-label={pt ? "Mensagem" : "Message"}
-                    onChange={(event) => setDraft(event.currentTarget.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-                      event.preventDefault();
-                      void submit();
-                    }}
-                  />
-                </>
-              )}
-              {(!dictating || recording) && (
-                <Button
-                  variant={recording ? "primary" : "ghost"}
-                  size="sm"
-                  icon={recording ? "stop" : "mic"}
-                  aria-label={micLabel}
-                  disabled={sending || !current}
-                  onClick={() => void voice.toggle()}
-                />
-              )}
-              {!dictating && (
-                <Button
-                  className="pt-send"
-                  size="sm"
-                  variant="primary"
-                  icon="send"
-                  aria-label={pt ? "Enviar" : "Send"}
-                  loading={sending || !targets}
-                  disabled={!current || !draft.trim() || tooLong}
-                  onClick={() => void submit()}
-                />
-              )}
-            </div>
-            {!chat && !!pins.length && !draft.trim() && !dictating && !disconnected && (
-              <div className="pt-quick-row">
-                {(pins.length > 1 ? MULTI : QUICK).map(([icon, portuguese, english]) => {
-                  const prompt = pt ? portuguese : english;
-                  return (
                     <Button
-                      key={icon}
                       variant="ghost"
                       size="sm"
-                      icon={icon}
-                      disabled={!current}
-                      onClick={() => void submit(prompt)}
-                    >
-                      {prompt}
-                    </Button>
-                  );
-                })}
+                      icon="close"
+                      aria-label={pt ? "Cancelar ditado" : "Cancel dictation"}
+                      className={quickDictation ? "pt-close" : undefined}
+                      onClick={voice.cancel}
+                    />
+                    <div className="pt-voice" role="status">
+                      {recording ? (
+                        <>
+                          <VoiceFace stream={voice.stream} history={quickDictation} />
+                          <span>
+                            {voice.held
+                              ? pt
+                                ? "Solte para revisar"
+                                : "Release to review"
+                              : pt
+                                ? "Ouvindo…"
+                                : "Listening…"}
+                          </span>
+                          <time>{voice.time}</time>
+                        </>
+                      ) : (
+                        <>
+                          {quickDictation ? <BrandFace size="md" /> : <Spinner size={14} />}
+                          <span>
+                            {voice.state === "starting"
+                              ? pt
+                                ? "Abrindo microfone…"
+                                : "Starting mic…"
+                              : pt
+                                ? "Transcrevendo…"
+                                : "Transcribing…"}
+                          </span>
+                          {quickDictation && <Spinner size={14} />}
+                        </>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="pt-add"
+                      icon={pins.length ? "plus" : "crop"}
+                      aria-label={addLabel}
+                      disabled={busy || pins.length === MAX_PINS}
+                      onClick={(event) => {
+                        prior.current = pins;
+                        setOrigin(event.detail ? { x: event.clientX, y: event.clientY } : cursor);
+                        setError(null);
+                        setPointing(true);
+                      }}
+                    />
+                    <textarea
+                      rows={1}
+                      onPointerDown={(event) => {
+                        if (sidebar && !targets?.wayland && host.platform === "linux" && event.button === 0)
+                          void host.pointerFocus().catch(() => {});
+                      }}
+                      className="pt-input"
+                      ref={input}
+                      value={draft}
+                      placeholder={placeholder}
+                      readOnly={sending}
+                      aria-label={pt ? "Mensagem" : "Message"}
+                      onChange={(event) => setDraft(event.currentTarget.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        void submit();
+                      }}
+                    />
+                  </>
+                )}
+                {(!dictating || recording) && (
+                  <Button
+                    className="pt-mic"
+                    variant={recording ? "primary" : "ghost"}
+                    size="sm"
+                    icon={recording ? "stop" : "mic"}
+                    aria-label={micLabel}
+                    title={
+                      recording
+                        ? micLabel
+                        : pt
+                          ? "Segure para ditar ou clique para gravar"
+                          : "Hold to dictate or click to record"
+                    }
+                    onPointerDown={voice.pressMic}
+                    disabled={sending || review.capturing || !current}
+                    onClick={() => void voice.toggle()}
+                  />
+                )}
+                {!dictating && (
+                  <Button
+                    className="pt-send"
+                    size="sm"
+                    variant="primary"
+                    icon={needsReview ? "eye" : "send"}
+                    aria-label={
+                      needsReview ? (pt ? "Revisar antes de enviar" : "Review before sending") : pt ? "Enviar" : "Send"
+                    }
+                    loading={sending || !targets || review.capturing}
+                    disabled={!current || incomplete(draft.trim()) || tooLong || review.capturing}
+                    onClick={() => void submit()}
+                  />
+                )}
+              </div>
+            )}
+            {!calling && approval}
+            {!pointCard && !chat && !draft.trim() && !busy && !disconnected && (
+              <div className="pt-quick-row">
+                {(pins.length > 1 ? MULTI : pins.length && expandedPin === pins[0]?.id ? QUICK : MODES).map(
+                  ([icon, portuguese, english]) => {
+                    const prompt =
+                      targets?.wayland && icon === "pointerTool"
+                        ? pt
+                          ? "Me guia"
+                          : "Guide me"
+                        : pt
+                          ? portuguese
+                          : english;
+                    return (
+                      <Button
+                        key={icon}
+                        variant="ghost"
+                        size="sm"
+                        icon={icon}
+                        aria-label={prompt}
+                        disabled={!current}
+                        onClick={() => {
+                          if (icon === "pointerTool" || icon === "play") {
+                            setDraft(`${icon === "pointerTool" ? showPrompt : doPrompt} `);
+                            focus();
+                          } else void submit(prompt);
+                        }}
+                      >
+                        {prompt}
+                      </Button>
+                    );
+                  },
+                )}
+                {pins.length === 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={expandedPin === pins[0]?.id ? "close" : "more"}
+                    aria-label={pt ? "Mais ações" : "More actions"}
+                    aria-pressed={expandedPin === pins[0]?.id}
+                    onClick={() => setExpandedPin(expandedPin === pins[0]?.id ? null : (pins[0]?.id ?? null))}
+                  />
+                )}
               </div>
             )}
           </div>

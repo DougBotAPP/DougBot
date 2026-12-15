@@ -421,6 +421,18 @@ export const extraIcons = {
     ["rect", { x: "7.5", y: "3", width: "5", height: "9", rx: "2.5" }],
     ["path", { d: "M4.8 9.8a5.2 5.2 0 0 0 10.4 0M10 15v2.5" }],
   ],
+  micOff: [
+    ["path", { d: "M3 3l14 14M7.5 7.5v2a2.5 2.5 0 0 0 4 2M8 4a2.5 2.5 0 0 1 4.5 1.5V8" }],
+    ["path", { d: "M4.8 9.8a5.2 5.2 0 0 0 8.6 3.9M15 11.2l.2-1.4M10 15v2.5" }],
+  ],
+  hangUp: [
+    [
+      "path",
+      {
+        d: "M2 11a11 11 0 0 1 16 0v2a1 1 0 0 1-1.3 1l-3.1-1a1 1 0 0 1-.7-1v-1.4a9 9 0 0 0-5.8 0V12a1 1 0 0 1-.7 1l-3.1 1A1 1 0 0 1 2 13Z",
+      },
+    ],
+  ],
   /** A voice message's words, opened on demand. */
   note: [["path", { d: "M4.5 6h11M4.5 10h11M4.5 14h6.5" }]],
   /** "Ver de novo": a video that ended. */

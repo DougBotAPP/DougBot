@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   createFakeErrorReporter,
+  createMemoryPubSub,
   MACHINE_PROTOCOL_VERSION,
   orgTopic,
   RUNNER_STOPPED_CLOSE,
@@ -673,6 +674,75 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
       access: { tools: { claude: true, commands: true } },
     });
     expect(woke).toEqual([paired.machineId]);
+  });
+
+  test("personal control replaces only its two snapshots in order, without restarting work", async () => {
+    f = await setup({ machines: true });
+    const hub = f.machineHub as MachineHub;
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    const enabled = {
+      apps: { available: true, code: "apps_opted_in" },
+      desktopUse: { available: true, code: "personal_desktop_opted_in" },
+    };
+    const paused = {
+      apps: { available: false, code: "apps_paused" },
+      desktopUse: { available: false, reason: "Paused" },
+    };
+    await runner.hello(paired.token, {
+      ...enabled,
+      executors: { codex: { version: "0.80.0" } },
+      terminal: { available: true },
+      browser: { available: true, chrome: "Chrome" },
+      access: { folders: [], tools: { claude: false, codex: true, commands: false, desktop: true } },
+    });
+    const before = await hub.status(paired.machineId);
+    if (!before) throw new Error("Expected the connected machine");
+    const woke: string[] = [];
+    hub.setMissionHooks({ online: async (id) => void woke.push(id) });
+    const events: unknown[] = [];
+    f.pubsub.subscribe(orgTopic(f.org.id), (event) => events.push(event.event));
+    const type = "personalControl.changed";
+    await runner.frame({ type, ...paused, mode: "system", executors: { codex: {} }, access: {} });
+    expect(await hub.status(paired.machineId)).toEqual({ ...before, executors: { ...before.executors, ...paused } });
+    expect(events).toContainEqual({ type: "machine.updated", machineId: paired.machineId, executors: true });
+    await runner.frame({ type, apps: enabled.apps });
+    expect((await hub.status(paired.machineId))?.executors.apps).toEqual(paused.apps);
+    await Promise.all([
+      runner.frame({ type, ...enabled }),
+      runner.frame({ type, ...paused }),
+      runner.frame({ type, ...enabled, apps: paused.apps }),
+    ]);
+    expect((await hub.status(paired.machineId))?.executors).toEqual({ ...before.executors, apps: paused.apps });
+    expect(woke).toEqual([]);
+    expect(runner.closed()).toBeNull();
+  });
+
+  test("personal control never survives a replacement that did not opt in or overwrites another replica", async () => {
+    f = await setup({ machines: true });
+    const hub = f.machineHub as MachineHub;
+    const paired = await pair();
+    const old = fakeRunner(hub, { dead: true });
+    const enabled = {
+      apps: { available: true, code: "apps_opted_in" },
+      desktopUse: { available: true, code: "personal_desktop_opted_in" },
+    };
+    const update = { type: "personalControl.changed", ...enabled };
+    await old.hello(paired.token, { ...enabled, executors: { codex: { version: "0.80.0" } } });
+    const current = fakeRunner(hub);
+    await current.hello(paired.token);
+    await old.frame(update);
+    const status = await hub.status(paired.machineId);
+    expect(status?.executors.codex).toEqual({ version: "0.80.0" });
+    expect(status?.executors.apps).toBeUndefined();
+    expect(status?.executors.desktopUse).toBeUndefined();
+    const other = createMachineHub({ db: f.db, pubsub: createMemoryPubSub(), replicaId: "replica-b" });
+    hubs.push(other);
+    const off = { apps: { available: false }, desktopUse: { available: false } };
+    await fakeRunner(other).hello(paired.token, off);
+    expect(current.closed()).toBeNull();
+    await current.frame(update);
+    expect((await other.status(paired.machineId))?.executors).toMatchObject(off);
   });
 
   test("CLIs found mid-session replace the hello's (the browser and the rest stay) and wake what waited", async () => {

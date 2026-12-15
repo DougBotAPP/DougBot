@@ -344,6 +344,7 @@ export async function setup(
     errors: options.errors,
   });
   const search = createPostgresSearchResolver(db);
+  const fakeJudge = createFakeJudge(options.judge);
   const context: ContextDeps = {
     db,
     gateway,
@@ -351,7 +352,7 @@ export async function setup(
     summaryModel: "claude-haiku-5-5",
     pubsub,
     reflect: { everyMessages: 1000, idleMinutes: 120, maxPerThread: 5 },
-    judge: createFakeJudge(options.judge),
+    judge: fakeJudge,
     schedules: createFakeScheduleReader({ ...TEST_SCHEDULES, ...options.schedules }),
   };
   // Platform storage in memory; org buckets on a fake S3 server at s3.example.com (DNS faked: public IP).
@@ -509,6 +510,7 @@ export async function setup(
     gateway,
     tools,
     context,
+    judgeCalls: fakeJudge.calls,
     search,
     embeddings,
     handlers,

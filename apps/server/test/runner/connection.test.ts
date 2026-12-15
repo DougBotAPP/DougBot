@@ -151,6 +151,76 @@ test("hello first, ping → pong, request → result, refused → stops with exi
   expect(sockets.length).toBe(1);
 });
 
+test("personal control sends the latest change after welcome and leaves running requests alone", async () => {
+  let release = () => {};
+  let started = false;
+  const { sockets, connection } = setup({
+    handler: (_context, _request, scope) =>
+      new Promise((resolve, reject) => {
+        started = true;
+        release = () => resolve({ done: true });
+        scope.signal.addEventListener("abort", () => reject(new RunnerError("internal", "Canceled")));
+      }),
+  });
+  const done = connection.run();
+  const socket = sock(sockets, 0);
+  socket.handlers.onOpen();
+  await waitFor(() => socket.sent.length === 1);
+  const paused = {
+    type: "personalControl.changed" as const,
+    apps: { available: false, code: "apps_paused" },
+    desktopUse: { available: false, reason: "Paused" },
+  };
+  const resumed = {
+    type: "personalControl.changed" as const,
+    apps: { available: true, code: "apps_opted_in" },
+    desktopUse: { available: true, code: "personal_desktop_opted_in" },
+  };
+  expect(connection.send(resumed)).toBe(true);
+  expect(connection.send(paused)).toBe(true);
+  expect(connection.online).toBe(false);
+  expect(connection.send({ type: "pong", at: 2 })).toBe(false);
+  expect(socket.sent).toHaveLength(1);
+  socket.frame({ type: "welcome", machineId: "m1", name: "Box", heartbeatMs: 25_000 });
+  expect(socket.sent.slice(1)).toEqual([paused]);
+  socket.frame({ type: "request", id: "work", op: "list", path: "", depth: 1 });
+  await waitFor(() => started);
+  const extra = { ...resumed, apps: { ...resumed.apps, paths: ["private"] }, executors: { codex: {} } };
+  expect(connection.send(extra)).toBe(true);
+  expect(socket.sent.at(-1)).toEqual(resumed);
+  release();
+  await waitFor(() => socket.sent.some((frame) => frame.id === "work"));
+  expect(socket.sent.at(-1)).toEqual({ type: "result", id: "work", ok: true, data: { done: true } });
+  expect(socket.closed).toBe(false);
+  expect(sockets).toHaveLength(1);
+  connection.stop();
+  await done;
+});
+
+test("a new hello supersedes personal control changes queued for a lost handshake", async () => {
+  const { sockets, connection } = setup();
+  const enabled = {
+    type: "personalControl.changed" as const,
+    apps: { available: true },
+    desktopUse: { available: true },
+  };
+  expect(connection.send(enabled)).toBe(false);
+  const done = connection.run();
+  const first = sock(sockets, 0);
+  first.handlers.onOpen();
+  await waitFor(() => first.sent.length === 1);
+  expect(connection.send(enabled)).toBe(true);
+  connection.reconnect();
+  await waitFor(() => sockets.length === 2);
+  const next = sock(sockets, 1);
+  next.handlers.onOpen();
+  await waitFor(() => next.sent.length === 1);
+  next.frame({ type: "welcome", machineId: "m1", name: "Box", heartbeatMs: 25_000 });
+  expect(next.sent.map((frame) => frame.type)).toEqual(["hello"]);
+  connection.stop();
+  await done;
+});
+
 test("protocol 22: a new load summary rides on the next pong, once, and again on a new session", async () => {
   let load: MachineLoad | null = null;
   const { sockets, connection } = setup({ load: () => load });
@@ -417,6 +487,30 @@ test("a browser command is logged when it ends, with how long it took and what i
   expect(lines[2]).toBe("list .");
   expect(lines[3]).toMatch(/^\[dev\] browser\.batch open \d+ms \(worker 1\.2 s, install 28\.1 s, launch 1\.4 s\)$/);
   expect(lines[4]).toMatch(/^\[dev\] browser\.warm \(desktop\) \d+ms \(desktop 2\.3 s, launch 1\.4 s\)$/);
+});
+
+test("apps.run replies before writing its timed log line", async () => {
+  const order: string[] = [];
+  const ws = tempDir();
+  dirs.push(ws);
+  const runner = new RequestRunner(
+    { workspaceReal: ws, exec: true, token: "agm_x" },
+    (frame) => {
+      if (frame.type === "result") order.push(`reply:${frame.id}`);
+    },
+    (line) => order.push(`log:${line}`),
+    async (_ctx, req) =>
+      req.op === "apps.run" && req.command === "hover"
+        ? { ok: false, error: { code: "STALE_REF", message: "stale" } }
+        : { ok: true, data: { snapshot_id: "s1" } },
+  );
+  const agent = { id: "01a142cb-489d-7000-87a3-efb5adb382ca", handle: "dev" };
+  await runner.start("snap", { op: "apps.run", agent, command: "snapshot", args: ["--app", "Mail"] });
+  await runner.start("hov", { op: "apps.run", agent, command: "hover", args: ["@s1:e1"] });
+  expect(order[0]).toBe("reply:snap");
+  expect(order[1]).toMatch(/^log:\[dev\] apps\.run \d+ms$/);
+  expect(order[2]).toBe("reply:hov");
+  expect(order[3]).toMatch(/^log:\[dev\] apps\.run \d+ms \(failed\)$/);
 });
 
 test("requests run concurrently up to the ceiling; beyond it the runner answers busy (never to a person's view); cancel aborts", async () => {

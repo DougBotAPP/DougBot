@@ -134,10 +134,11 @@
     "pauseHintServer": "Quello che è già in corso finisce normalmente. Il server resta attivo.",
     "resume": "Riprendi gli agenti",
     "stopUse": "Impedisci a {{agent}} di usare questo computer",
+    "stopUnconfirmed": "Impossibile confermare l’arresto. Il controllo potrebbe essere ancora attivo.",
     "anAgent": "un agente",
     "apps": {
       "title": "{{agent}} sta usando {{app}}",
-      "detail": "Mouse e tastiera restano tuoi",
+      "detail": "Le azioni approvate possono spostare il puntatore",
       "stop": "Ferma",
       "stopped": "{{agent}} ha smesso di usare le tue app"
     },
@@ -621,6 +622,10 @@
     "browserName": "Browser",
     "browserDesc": "Apre siti web per gli agenti in un browser tutto loro, senza i tuoi accessi.",
     "browserLogins": "Gli accessi fatti da un agente restano su questo {{device}}, nella sua cartella. Usa solo account di prova o quelli dell'agente.",
+    "appsName": "Controllo delle app",
+    "appsDesc": "Gli agenti autorizzati possono usare le funzioni di accessibilità per leggere il testo e i controlli delle tue app. Approvi ogni azione separatamente. Il controllo delle app deve essere attivo anche sul server.",
+    "appsAsk": "Attivare il controllo delle app per {{org}}?",
+    "appsAndScreen": "Controllo delle app e dello schermo",
     "macAutomationName": "Automazione macOS",
     "macAutomationDesc": "Consente agli agenti di aprire app, eseguire Comandi Rapidi, leggere gli appunti ed eseguire AppleScript approvati.",
     "macDesktopName": "Controllo schermo",

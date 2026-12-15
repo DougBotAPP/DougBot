@@ -156,4 +156,10 @@ test("GET …/messages?after= pages forward ascending and ?include=cards returns
   expect(body.cards?.polls.length).toBeGreaterThanOrEqual(1);
   expect(body.cards?.approvals?.length).toBeGreaterThanOrEqual(1);
   expect(body.cards?.approvals?.[0]?.status).toBe("pending");
+  const controls = await owner(`${base}/channels/${channelId}/messages?include=approvals`);
+  expect(controls.status).toBe(200);
+  expect(await controls.json()).toEqual({
+    messages: body.messages,
+    cards: { approvals: body.cards?.approvals, artifacts: [], choices: [], polls: [], blocks: [] },
+  });
 });

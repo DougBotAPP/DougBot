@@ -70,7 +70,9 @@ export default defineConfig({
       sourcemap: false,
       // The windows' app (index.html) and the main window's cover (cover.html), on its own: small, and it opens
       // without the rest.
-      rollupOptions: { input: { main: resolve("index.html"), cover: resolve("cover.html") } },
+      rollupOptions: {
+        input: { main: resolve("index.html"), cover: resolve("cover.html"), point: resolve("point.html") },
+      },
     },
   },
 });

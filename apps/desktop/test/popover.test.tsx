@@ -84,6 +84,45 @@ const banners = (el: HTMLElement) =>
     actions: [...banner.querySelectorAll(".dk-banner__acts button")].map((b) => b.textContent),
   }));
 
+test("app control labels distinguish app-only access from stopping both apps and the Mac screen", () =>
+  withMenu(async (element, store) => {
+    const home = pairedHomes(store.getSnapshot())[0];
+    if (!home) throw new Error("missing test workspace");
+    await act(async () => {
+      await store.request(home.homeId, { type: "tools.set", tool: "desktop", on: false });
+      await store.request(home.homeId, { type: "apps.configure", on: true });
+    });
+    await until(() => banners(element).some(({ title }) => title === "App control"));
+    await act(async () => {
+      await store.request(home.homeId, { type: "desktop.stop" });
+    });
+    await until(() => banners(element).some(({ title }) => title === "App control · Paused"));
+    await act(async () => {
+      await store.request(home.homeId, { type: "desktop.resume" });
+      await store.request(home.homeId, { type: "tools.set", tool: "desktop", on: true });
+      await store.request(home.homeId, { type: "desktop.stop" });
+    });
+    await until(() => banners(element).some(({ title }) => title === "App and screen control · Paused"));
+  }));
+
+test("screen control has its own local resume and stays stopped across a global resume", () =>
+  withMenu(async (element, store) => {
+    const home = pairedHomes(store.getSnapshot())[0];
+    if (!home) throw new Error("missing test workspace");
+    await act(async () => {
+      await store.request(home.homeId, { type: "tools.set", tool: "desktop", on: true });
+      await store.request(home.homeId, { type: "desktop.stop" });
+      await store.request(home.homeId, { type: "resume" });
+    });
+    const banner = () =>
+      [...element.querySelectorAll(".dk-banner")].find((item) => item.textContent?.includes("Screen control · Paused"));
+    await until(banner);
+    expect(store.getSnapshot().homes.find((item) => item.homeId === home.homeId)?.status?.macDesktopPaused).toBe(true);
+    await act(async () => banner()?.querySelector("button")?.click());
+    await until(() => !banner());
+    expect(store.getSnapshot().homes.find((item) => item.homeId === home.homeId)?.status?.macDesktopPaused).toBe(false);
+  }));
+
 test("the menu bar menu: what goes on here scrolls, and Open, Preferences and Quit stay below it", () =>
   withMenu((el) => {
     const body = el.querySelector(".dk-pop__body");
@@ -168,6 +207,39 @@ test("an agent using the person's apps shows in Now with a Stop button", async (
     await until(() => runner.apps.length === 0);
   }, host);
 });
+
+for (const kind of ["apps", "computerUse"]) {
+  test(`${kind} refuses to announce success when the stop wasn't confirmed`, async () => {
+    const host = createFakeHost("popover", "here");
+    await withMenu(async (el, store) => {
+      const runner = [...host.runners.values()][0];
+      const agent = store.getSnapshot().homes[0]?.status?.agents[0];
+      if (!agent || !runner) throw new Error("seed agent");
+      const handle = runner.handle.bind(runner);
+      runner.handle = (line) => {
+        const request = JSON.parse(line);
+        if (request.type === `${kind}.stop`) request.agentId = "gone";
+        handle(JSON.stringify(request));
+      };
+      await act(async () => {
+        if (kind === "apps") runner.apps = [{ agentId: agent.id, app: "Mail", actedAt: new Date().toISOString() }];
+        else {
+          runner.protocol = 80;
+          runner.computerUse = [{ agentId: agent.id, using: ["computer"], usingAt: new Date().toISOString() }];
+          runner.sayHello();
+        }
+        runner.setPermissions([]);
+      });
+      const label = kind === "apps" ? "Stop" : `Stop ${agent.name} from using this computer`;
+      const button = () => el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      await until(button);
+      await act(async () => button()?.click());
+      await until(() => document.body.textContent?.includes("Control may still be active"));
+      expect(document.body.textContent).not.toContain(`${agent.name} stopped using`);
+      expect(button()?.disabled).toBe(false);
+    }, host);
+  });
+}
 
 test("protocol 80: each agent using this computer shows with its own Stop, and the pause stays", async () => {
   const host = createFakeHost("popover", "here");

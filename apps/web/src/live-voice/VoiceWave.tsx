@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { onSight, sight, useMatchMedia } from "@dougbot/ui";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { type Rgb, rgbOf, WAVE_BANDS, WavePainter } from "./voice-wave";
 
 /** The Doug's green and the text's white, if the identity's tokens can't be read. */
@@ -8,7 +9,12 @@ const INK: Rgb = [237, 237, 237];
 /** Fills one's own voice's bands into `me` and everyone else's into `them` (both zeroed first), 0 to 1. */
 export type ReadSpectrum = (me: Float32Array, them: Float32Array) => void;
 
-const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export function useVoiceMotion() {
+  const reduced = useMatchMedia("(prefers-reduced-motion: reduce)");
+  const attention = useSyncExternalStore(onSight, sight);
+  if (attention === "hidden" || attention === "away") return "hidden";
+  return reduced ? "still" : "live";
+}
 
 /**
  * The voice wave along a call's bottom edge (`voice-wave.ts`): two canvases the size of the box, the crisp dots and their
@@ -16,6 +22,7 @@ const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-redu
  * call's words and controls say the same.
  */
 export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum; pitch?: number; className?: string }) {
+  const motion = useVoiceMotion();
   const box = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLCanvasElement>(null);
   const glowRef = useRef<HTMLCanvasElement>(null);
@@ -23,6 +30,7 @@ export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum;
   readRef.current = read;
 
   useEffect(() => {
+    if (motion === "hidden") return;
     const el = box.current;
     const dots = dotsRef.current?.getContext("2d");
     const glow = glowRef.current?.getContext("2d") ?? null;
@@ -31,7 +39,7 @@ export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum;
     const me = new Float32Array(WAVE_BANDS);
     const them = new Float32Array(WAVE_BANDS);
     const size = { width: 0, height: 0, ratio: 1 };
-    const look = { pitch, off: "rgb(255 255 255 / 0.08)", them: DOUG_GREEN, me: INK, still: calm() };
+    const look = { pitch, off: "rgb(255 255 255 / 0.08)", them: DOUG_GREEN, me: INK, still: motion === "still" };
     const fit = () => {
       size.width = el.clientWidth;
       size.height = el.clientHeight;
@@ -45,6 +53,7 @@ export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum;
       look.off = css.getPropertyValue("--lv-wave-off").trim() || look.off;
       look.them = rgbOf(css.getPropertyValue("--lv-wave-them")) ?? DOUG_GREEN;
       look.me = rgbOf(css.getPropertyValue("--lv-wave-me")) ?? INK;
+      if (look.still) painter.paint(dots, glow, size, me, them, look, 0);
     };
     fit();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
@@ -57,12 +66,12 @@ export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum;
       if (size.width > 0 && size.height > 0) painter.paint(dots, glow, size, me, them, look, time);
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
+    if (!look.still) frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [pitch]);
+  }, [pitch, motion]);
 
   return (
     <div ref={box} className={className ? `lv-wave ${className}` : "lv-wave"} aria-hidden="true">

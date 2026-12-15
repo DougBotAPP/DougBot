@@ -132,10 +132,11 @@
     "pauseHintServer": "Was schon läuft, endet normal. Der Server bleibt online.",
     "resume": "Agenten fortsetzen",
     "stopUse": "Nutzung dieses Computers durch {{agent}} beenden",
+    "stopUnconfirmed": "Der Stopp wurde nicht bestätigt. Die Steuerung ist möglicherweise noch aktiv.",
     "anAgent": "ein Agent",
     "apps": {
       "title": "{{agent}} benutzt {{app}}",
-      "detail": "Maus und Tastatur bleiben bei dir",
+      "detail": "Freigegebene Aktionen können den Mauszeiger bewegen",
       "stop": "Stoppen",
       "stopped": "{{agent}} benutzt deine Apps nicht mehr"
     },
@@ -617,6 +618,10 @@
     "browserName": "Browser",
     "browserDesc": "Öffnet Websites für die Agenten in einem eigenen Browser, ohne deine Anmeldungen.",
     "browserLogins": "Anmeldungen eines Agenten bleiben auf diesem {{device}}, in seinem Ordner. Nutze nur Testkonten oder die eigenen Konten des Agenten.",
+    "appsName": "App-Steuerung",
+    "appsDesc": "Agenten mit der nötigen Berechtigung können über die Bedienungshilfen Texte und Bedienelemente in deinen Apps auslesen. Du gibst jede Aktion einzeln frei. Die App-Steuerung muss auch auf dem Server aktiviert sein.",
+    "appsAsk": "App-Steuerung für {{org}} einschalten?",
+    "appsAndScreen": "App- und Bildschirmsteuerung",
     "macAutomationName": "macOS-Automatisierung",
     "macAutomationDesc": "Lässt Agenten Apps öffnen, Kurzbefehle ausführen, die Zwischenablage lesen und freigegebenes AppleScript ausführen.",
     "macDesktopName": "Bildschirmsteuerung",

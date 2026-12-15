@@ -57,6 +57,7 @@ export interface VoiceDeps {
   pubsub: PubSub;
   blobs: BlobStoreResolver;
   engines: () => SpeechEngine[];
+  dictationFallback?: { after: SpeechEngine; engine: SpeechEngine };
   limits: VoiceLimits | null;
   /** Days a recording is kept (`VOICE_RETENTION_DAYS`); 0: forever. */
   retentionDays: number;
@@ -245,8 +246,12 @@ export async function dictateVoice(
   const durationMs = Math.round(input.durationMs);
   const noEngine = () => new ValidationError("No engine could make out the words now", "voice.no_engine");
   // Words nobody could make out cost the person nothing: only words handed back count.
+  const engines = [...deps.engines()];
+  const fallback = deps.dictationFallback;
+  const after = fallback ? engines.indexOf(fallback.after) : -1;
+  if (fallback && after >= 0) engines.splice(after + 1, 0, fallback.engine);
   const words = await firstWords(
-    deps.engines(),
+    engines,
     {
       audio: input.audio,
       contentType,

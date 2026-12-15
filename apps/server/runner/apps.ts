@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   AGENT_DESKTOP_SHA256,
@@ -13,51 +13,46 @@ import {
   type AppsRunReply,
   agentDesktopUrl,
   isAppsCommand,
+  isProtectedAppElement,
   type OsPermission,
   type RunnerTerminalInfo,
 } from "@dougbot/adapters/machine-protocol";
 import type { ControlAppUse } from "@dougbot/adapters/runner-control";
 import { RunnerError } from "./errors";
+import { killTree } from "./exec";
+import { LinuxAppIdentity, type NativeIdentity, nativeControls } from "./linux-app-identity";
 import { spawn } from "./spawn";
 
 /**
  * The person's own apps, for agents (ADR 0258): the pinned `agent-desktop` CLI reads an app's accessibility tree
- * and acts on its elements by ref through the accessibility API, so the person's pointer and keyboard stay theirs.
+ * and acts on its elements by ref through the accessibility API.
  * Agents never reach the CLI: the server sends one command at a time (`apps.run`) and this adds the flags that
  * matter and refuses the rest:
  *
- * - Only `APPS_COMMANDS`, only the flags in `FLAGS`: never `--headed` (real input), coordinates, `--force`, a window
+ * - Only `APPS_COMMANDS`, only the flags in `FLAGS`: never caller-supplied `--headed`, coordinates, `--force`, a window
  *   by id, `--activate`, sessions, the clipboard.
  * - DougBot (and agentes.chat) is never read or acted on (an agent must never click its own approval): an app named so
  *   is refused, and so is the person's web browser, where DougBot runs signed in as them (agents browse in their own
  *   browser). A snapshot of either is dropped, and so is one whose window shows DougBot or agentes.chat.
  * - A ref acts only when this agent's own snapshot of an allowed app gave it.
  * - Text to type goes on the CLI's stdin, never in its arguments. Nothing it prints is logged.
- * - Each agent has a state root of its own (its snapshots), under the runner's home.
+ * - Each agent has a private state root for its snapshots, on session tmpfs where available.
  * - Binary: the desktop app's sidecar next to the runner (signed with the app, so macOS credits Accessibility to
  *   DougBot), else the pinned release archive in `<runner home>/bin/`, checked against its SHA-256 first.
  */
 
-/** Flags a command may carry, and what follows each: a value, a ref of the agent's, or nothing. */
-const FLAGS: Readonly<Record<string, "value" | "ref" | "bare">> = {
-  "--app": "value",
-  "--role": "value",
-  "--name": "value",
-  "--value": "value",
-  "--text": "value",
-  "--exact": "bare",
-  "--root": "ref",
-  "--surface": "value",
-  "--first": "bare",
-  "--limit": "value",
-  "-i": "bare",
-  "--compact": "bare",
-  "--skeleton": "bare",
-  "--max-depth": "value",
-  "--property": "value",
-  "--direction": "value",
-  "--amount": "value",
+const FLAGS: Partial<Record<AppsCommand, readonly string[]>> = {
+  "list-apps": ["--app"],
+  "list-windows": ["--app"],
+  snapshot: ["--app", "--root", "--surface", "-i", "--compact", "--skeleton", "--max-depth"],
+  find: ["--app", "--root", "--surface", "--role", "--name", "--value", "--text", "--exact", "--first", "--limit"],
+  get: ["--property"],
+  is: ["--property"],
+  scroll: ["--direction", "--amount"],
+  press: ["--app"],
 };
+const BARE_FLAGS = new Set(["-i", "--compact", "--skeleton", "--exact", "--first"]);
+const APP_SURFACES = new Set(["window", "focused", "menu", "menubar", "sheet", "popover", "alert", "toolbar"]);
 
 /** What each command takes before its flags: a ref, an app's name, or a word (an option, a key). */
 const POSITIONAL: Readonly<Record<AppsCommand, readonly ("ref" | "app" | "word")[]>> = {
@@ -67,6 +62,7 @@ const POSITIONAL: Readonly<Record<AppsCommand, readonly ("ref" | "app" | "word")
   find: [],
   get: ["ref"],
   is: ["ref"],
+  hover: ["ref"],
   click: ["ref"],
   "double-click": ["ref"],
   "right-click": ["ref"],
@@ -102,11 +98,12 @@ const OURS = /dougbot|agentes/i;
  * can't tell it apart.
  */
 const BROWSERS =
-  /chrome|chromium|safari|firefox|microsoft edge|msedge|edgemac|\bbrave\b|\bopera\b|vivaldi|\barc\b|thebrowser|\borion\b|zen browser|app\.zen|duckduckgo|yandex|tor browser|waterfox|librewolf|floorp|thorium|sidekick|sigmaos|epiphany|falkon|midori|konqueror|\bcomet\b|chatgpt atlas|iexplore|internet explorer/i;
+  /chrome|chromium|safari|firefox|microsoft[ .-]*edge|\bedge\b|msedge|edgemac|\bbrave\b|\bopera\b|vivaldi|\barc\b|thebrowser|\borion\b|zen browser|app\.zen|duckduckgo|yandex|tor browser|waterfox|librewolf|floorp|thorium|sidekick|sigmaos|epiphany|falkon|midori|konqueror|\bcomet\b|chatgpt atlas|iexplore|internet explorer/i;
 /** A window showing our web app where its title still names us (the default tab title, a page's own). */
 const OUR_WINDOW = /dougbot|agentes\.chat/i;
 const REF = /^@([a-z0-9]{1,40}):e\d{1,6}$/;
 const ACT_TIMEOUT_MS = 60_000;
+const POINT_TIMEOUT_MS = 1000;
 /** `launch` waits up to 30 s for the app on its own. */
 const LAUNCH_TIMEOUT_MS = 45_000;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
@@ -160,7 +157,7 @@ export function unpackTarGzCommand(
 }
 
 export interface AppControlOptions {
-  /** The runner's home: `bin/` for the download, `apps/<agent>/` for each agent's snapshots. */
+  /** The runner's home: `bin/` for the download, `apps/<agent>/` when session storage is unavailable. */
   home: string;
   log: (line: string) => void;
   /** Each agent works as its own OS user here: the person's session isn't theirs to drive. */
@@ -171,6 +168,7 @@ export interface AppControlOptions {
   accessibility?: () => Promise<boolean | null>;
   /** The apps in use changed (the menu bar's line). */
   onChange?: () => void;
+  onPointed?: (target?: { x: number; y: number; width?: number; height?: number }) => void;
   /** Tests: how to start `agent-desktop` (default: the sidecar or the downloaded binary). */
   command?: string[];
   /** The runner's executable (the sidecar sits next to it). */
@@ -182,24 +180,72 @@ export interface AppControlOptions {
   now?: () => number;
 }
 
+type PointFrames = Map<string, { x: number; y: number; width: number; height: number }>;
+
 interface AgentState {
-  /** Snapshot id -> the app it read, newest last. */
-  snapshots: Map<string, string>;
+  storage?: Promise<string>;
+  storageDir?: string;
+  stop: AbortController;
+  revision: number;
+  point?: { snapshot: string; expires: number; frames: PointFrames };
+  snapshots: Map<
+    string,
+    {
+      app: string;
+      refs: Map<string, string | undefined>;
+      controls?: Map<string, NativeIdentity>;
+      windowKey?: string;
+      window?: { id: string; title: string };
+    }
+  >;
   use?: { app: string; at: number };
-  stoppedUntil?: number;
+}
+
+const stopped = () =>
+  new RunnerError(
+    "not_allowed",
+    "The person at this computer stopped you from using their apps. Don't try again unless they ask you to.",
+  );
+
+function interruption(signal: AbortSignal) {
+  return signal.reason instanceof RunnerError ? signal.reason : new RunnerError("internal", "Canceled");
+}
+
+function checkActive(signal: AbortSignal) {
+  if (signal.aborted) throw interruption(signal);
+}
+
+function interruptible<T>(work: Promise<T>, signal: AbortSignal, cancel?: () => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      cancel?.();
+      reject(interruption(signal));
+    };
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
 }
 
 export class AppControl {
+  private readonly identities?: LinuxAppIdentity;
   private readonly agents = new Map<string, AgentState>();
+  private readonly stoppedUntil = new Map<string, number>();
   private readonly platform: string;
   private readonly now: () => number;
   private binary: string | null = null;
-  private ready: Promise<string> | null = null;
+  private ready: { controller: AbortController; binary: Promise<string>; waiting: number } | null = null;
   private failure: { reason: string; at: number } | null = null;
 
   constructor(private readonly opts: AppControlOptions) {
     this.platform = opts.platform ?? process.platform;
     this.now = opts.now ?? Date.now;
+    if (this.platform === "linux" && !opts.systemMode) this.identities = new LinuxAppIdentity(opts.env ?? process.env);
+  }
+
+  get wayland() {
+    const env = this.opts.env ?? process.env;
+    return this.platform === "linux" && (!!env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === "wayland");
   }
 
   /** `hello.apps`: whether agents can use the person's apps here (cheap: nothing is started). */
@@ -236,12 +282,20 @@ export class AppControl {
 
   /** The menu bar's Stop: the agent's commands in the person's apps are refused for a while. */
   stop(agentId: string): { stopped: boolean } {
-    const s = this.state(agentId);
-    const was = s.use !== undefined;
-    s.stoppedUntil = this.now() + APPS_STOP_MS;
-    s.use = undefined;
-    if (was) this.opts.onChange?.();
+    this.stoppedUntil.set(agentId, this.now() + APPS_STOP_MS);
+    const state = this.agents.get(agentId);
+    this.agents.delete(agentId);
+    state?.stop.abort(stopped());
+    if (state?.use) this.opts.onChange?.();
     return { stopped: true };
+  }
+
+  stopAll(): void {
+    const states = [...this.agents.values()];
+    this.agents.clear();
+    this.identities?.dispose();
+    for (const state of states) state.stop.abort(stopped());
+    if (states.some((state) => state.use)) this.opts.onChange?.();
   }
 
   /** `apps.run`: one command for `agent`, after the checks. A failure the CLI reports is an answer, not a throw. */
@@ -250,38 +304,158 @@ export class AppControl {
     req: { command: unknown; args: unknown; text?: unknown },
     signal?: AbortSignal,
   ): Promise<AppsRunReply> {
+    if (signal) checkActive(signal);
+    const agentId = agent.id;
+    if (typeof agentId !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(agentId)) {
+      throw new RunnerError("bad_request", "agent.id is invalid");
+    }
+    if (this.now() < (this.stoppedUntil.get(agentId) ?? 0)) throw stopped();
+    this.stoppedUntil.delete(agentId);
     const info = this.info();
     if (!info.available) throw new RunnerError("unsupported", info.reason ?? "Agents can't use apps here");
-    const s = this.state(agent.id);
-    if (s.stoppedUntil && this.now() < s.stoppedUntil) {
-      throw new RunnerError(
-        "not_allowed",
-        "The person at this computer stopped you from using their apps. Don't try again unless they ask you to.",
-      );
+    const s = this.state(agentId);
+    const active = signal ? AbortSignal.any([signal, s.stop.signal]) : s.stop.signal;
+    const { command, args, text, app, root } = this.checked(s, req);
+    const point = command === "hover" ? s.point : undefined;
+    if (
+      command === "hover" &&
+      (!point || point.expires <= this.now() || point.snapshot !== REF.exec(args[0] ?? "")?.[1])
+    ) {
+      throw new RunnerError("not_allowed", "Read the app again before pointing to a control.");
     }
-    const { command, args, text, app } = this.checked(s, req);
+    const reading = command === "snapshot" || command === "find";
+    if (!READS.has(command) || reading) {
+      delete s.point;
+      s.revision++;
+    }
+    if (point && this.wayland)
+      return {
+        ok: false,
+        error: {
+          code: "ACTION_NOT_SUPPORTED",
+          message: "Wayland does not allow this pointer movement. Describe the control without clicking.",
+          retry: "unsafe",
+        },
+      };
+    const revision = s.revision;
     const argv = [command, ...args, ...(text !== undefined ? ["--stdin"] : [])];
-    const bin = await this.ensureReady();
-    const state = path.join(this.opts.home, "apps", agent.id.replace(/[^A-Za-z0-9-]/g, ""));
-    await mkdir(state, { recursive: true, mode: 0o700 });
+    if (command === "snapshot" && this.opts.onPointed && !this.wayland) argv.push("--include-bounds");
+    if (point) argv.push("--headed", "--timeout-ms", this.platform === "linux" ? "0" : String(POINT_TIMEOUT_MS));
+    else if (!READS.has(command) && POSITIONAL[command][0] === "ref") argv.push("--timeout-ms", "0");
+    const prepareIdentity = (command === "snapshot" && !root) || command === "list-apps" || command === "list-windows";
+    // Yield even with a warm binary so a concurrent snapshot can supersede this point before spawn.
+    const bin = await this.ensureReady(active);
+    checkActive(active);
+    if (prepareIdentity) this.identities?.prepare();
+    const state = s.storageDir ?? (await interruptible(this.storageFor(s, agentId), active));
+    checkActive(active);
     if (!READS.has(command) && app) this.used(s, app);
+    if (app && !READS.has(command) && POSITIONAL[command][0] === "ref") {
+      const snapshot = REF.exec(args[0] ?? "")?.[1];
+      const saved = snapshot ? s.snapshots.get(snapshot) : undefined;
+      if (!snapshot || !saved?.refs.has(args[0] ?? "")) throw new RunnerError("not_allowed", "Read the app again.");
+      const expected = saved.window;
+      if (expected) {
+        const ref = args[0] ?? "";
+        const identity = saved.controls?.get(ref);
+        let verified = false;
+        if (identity) {
+          const current = await this.identities?.probe(app, expected, [{ ...identity, ref }], active);
+          checkActive(active);
+          verified = current?.controls.get(ref)?.key === identity.key;
+        } else if (saved.windowKey) {
+          const current = await this.identities?.probe(app, expected, [], active);
+          checkActive(active);
+          verified = current?.windowKey === saved.windowKey;
+        } else {
+          const probe = await this.spawn(
+            [...bin, "list-windows", "--app", app],
+            { AGENT_DESKTOP_HOME: state },
+            undefined,
+            POINT_TIMEOUT_MS,
+            active,
+          );
+          checkActive(active);
+          const response = parseEnvelope(probe.stdout, probe.code, "list-windows");
+          const data = response.ok ? response.data : null;
+          const windows = isRecord(data) ? data.windows : data;
+          const matches = Array.isArray(windows)
+            ? windows.filter((entry) => isRecord(entry) && entry.id === expected.id)
+            : [];
+          const current = matches[0];
+          verified =
+            matches.length === 1 &&
+            isRecord(current) &&
+            current.minimized !== true &&
+            current.visible !== false &&
+            this.matchesTarget(current, app) &&
+            current.title === expected.title;
+        }
+        if (!verified || revision !== s.revision || saved !== s.snapshots.get(snapshot)) {
+          if (saved === s.snapshots.get(snapshot)) s.snapshots.delete(snapshot);
+          return {
+            ok: false,
+            error: {
+              code: "STALE_REF",
+              message: "The original window could not be verified. Read the app again.",
+              retry: "unsafe",
+            },
+          };
+        }
+      }
+    }
+    if (point && (point.expires <= this.now() || revision !== s.revision))
+      throw new RunnerError("not_allowed", "Read the app again before pointing.");
     const out = await this.spawn(
       [...bin, ...argv],
       { AGENT_DESKTOP_HOME: state },
       text,
-      command === "launch" ? LAUNCH_TIMEOUT_MS : ACT_TIMEOUT_MS,
-      signal,
+      point ? POINT_TIMEOUT_MS + 500 : command === "launch" ? LAUNCH_TIMEOUT_MS : ACT_TIMEOUT_MS,
+      active,
     );
-    const reply = parseEnvelope(out.stdout, out.code);
+    checkActive(active);
+    const reply = parseEnvelope(out.stdout, out.code, command);
     if (!reply.ok) {
       if (reply.error.code === "PERM_DENIED") {
-        const accessOn = await this.opts.accessibility?.().catch(() => null);
-        if (accessOn !== true) this.opts.needs?.("accessibility", `agent-desktop ${command}`, agent.id);
+        const accessOn = this.opts.accessibility
+          ? await interruptible(
+              this.opts.accessibility().catch(() => null),
+              active,
+            )
+          : null;
+        checkActive(active);
+        if (accessOn !== true) this.opts.needs?.("accessibility", `agent-desktop ${command}`, agentId);
       }
       return reply;
     }
     if (command === "list-apps" || command === "list-windows") return filterOwnEntries(reply, command);
-    if (command === "snapshot" || command === "find") return this.keepSnapshot(s, reply, app);
+    if (reading) {
+      if (revision !== s.revision)
+        throw new RunnerError("not_allowed", "The app was used again during this read. Read it again.");
+      return this.keepSnapshot(s, reply, command, active, state, app, root);
+    }
+    if (!isRecord(reply.data) || !this.matchesTarget(reply.data, app)) return invalidReply();
+    if (POSITIONAL[command][0] === "ref") {
+      const target = isRecord(reply.data.target) ? reply.data.target : {};
+      for (const ref of [reply.data.ref, reply.data.ref_id, target.ref, target.ref_id]) {
+        if (typeof ref === "string" && ref.startsWith("@") && ref !== args[0]) return invalidReply();
+      }
+    }
+    if (point && revision === s.revision) {
+      const { x, y } = reply.data;
+      const frame = point.frames.get(args[0] ?? "");
+      this.opts.onPointed?.(
+        typeof x === "number" && typeof y === "number" && Number.isFinite(x) && Number.isFinite(y)
+          ? {
+              x: Math.round(x),
+              y: Math.round(y),
+              ...(frame && Math.hypot(frame.x - x, frame.y - y) <= 1.5
+                ? { width: frame.width, height: frame.height }
+                : {}),
+            }
+          : undefined,
+      );
+    }
     return reply;
   }
 
@@ -308,27 +482,62 @@ export class AppControl {
       throw new RunnerError("bad_request", "`type` and `set-value` need `text`");
     }
     let app: string | undefined;
+    let root: string | undefined;
     const positional = POSITIONAL[command];
-    for (const [i, kind] of positional.entries()) {
-      const a = args[i];
-      if (a === undefined || a.startsWith("-")) throw new RunnerError("bad_request", `${command} needs its ${kind}`);
-      if (kind === "ref") app = this.refApp(s, a);
-      if (kind === "app") app = this.allowedApp(a);
+    for (const [index, kind] of positional.entries()) {
+      const value = args[index];
+      if (!value?.trim() || value.trimStart().startsWith("-")) {
+        throw new RunnerError("bad_request", `${command} needs its ${kind}`);
+      }
+      if (kind === "ref") app = this.refApp(s, value);
+      if (kind === "app") app = this.allowedApp(value);
     }
-    for (let i = positional.length; i < args.length; i++) {
-      const flag = args[i] as string;
-      const kind = FLAGS[flag];
-      if (!kind) throw new RunnerError("not_allowed", `${flag} isn't allowed here`);
-      if (kind === "bare") continue;
-      const value = args[++i];
-      if (value === undefined) throw new RunnerError("bad_request", `${flag} needs a value`);
-      if (kind === "ref") this.refApp(s, value);
+    const seen = new Set<string>();
+    for (let index = positional.length; index < args.length; index++) {
+      const flag = args[index] as string;
+      if (!FLAGS[command]?.includes(flag) || seen.has(flag)) {
+        throw new RunnerError("not_allowed", `${flag} isn't allowed here`);
+      }
+      seen.add(flag);
+      if (BARE_FLAGS.has(flag)) continue;
+      const value = args[++index];
+      if (!value?.trim()) throw new RunnerError("bad_request", `${flag} needs a value`);
+      if (value.trimStart().startsWith("-")) throw new RunnerError("not_allowed", `${flag} cannot take another flag`);
       if (flag === "--app") app = this.allowedApp(value);
+      if (flag === "--root") root = value;
+      if (flag === "--surface" && !APP_SURFACES.has(value)) {
+        throw new RunnerError("not_allowed", "Only a surface of the named app may be read");
+      }
+      if (flag === "--direction" && !["up", "down", "left", "right"].includes(value)) {
+        throw new RunnerError("bad_request", "Unknown scroll direction");
+      }
+      if (flag === "--amount" && !/^([1-9]|[1-4]\d|50)$/.test(value)) {
+        throw new RunnerError("bad_request", "Scroll amount must be between 1 and 50");
+      }
     }
-    if (NEEDS_APP.has(command) && !args.includes("--app")) {
+    if (NEEDS_APP.has(command) && !app) {
       throw new RunnerError("bad_request", `${command} needs --app: the app to read or act in`);
     }
-    return { command, args, text, app };
+    if (root && (seen.has("--surface") || !app || !this.sameApp(this.refApp(s, root), app))) {
+      throw new RunnerError("not_allowed", "The root must be a ref from the named app, without another surface");
+    }
+    return { command, args, text, app, root };
+  }
+
+  private sameApp(first: string, second: string): boolean {
+    const key = (name: string) => (this.platform === "win32" ? name.replace(/\.exe$/i, "") : name).toLowerCase();
+    return key(first) === key(second);
+  }
+
+  private matchesTarget(data: Record<string, unknown>, app?: string): boolean {
+    for (const target of [data, data.window, data.target]) {
+      if (!isRecord(target)) continue;
+      if (blockedApp(target)) return false;
+      for (const name of [target.app, target.app_name]) {
+        if (name != null && (typeof name !== "string" || !app || !this.sameApp(name, app))) return false;
+      }
+    }
+    return !isRecord(data.window) || !ourWindow(data.window.title);
   }
 
   private allowedApp(name: string): string {
@@ -340,50 +549,152 @@ export class AppControl {
       );
     }
     // A path would start any program: commands are run_code's.
-    if (/[/\\]/.test(name)) throw new RunnerError("not_allowed", "Name the app as list-apps does, not a path");
+    if (name !== name.trim() || /[/\\:\p{Cc}]/u.test(name)) {
+      throw new RunnerError("not_allowed", "Name the app as list-apps does, not a path");
+    }
     return name;
   }
 
   /** The app of the snapshot `ref` came from; refused unless this agent's own snapshot gave it. */
   private refApp(s: AgentState, ref: string): string {
     const snapshot = REF.exec(ref)?.[1];
-    const app = snapshot ? s.snapshots.get(snapshot) : undefined;
-    if (!app) {
+    const saved = snapshot ? s.snapshots.get(snapshot) : undefined;
+    if (!saved?.refs.has(ref)) {
       throw new RunnerError(
         "not_allowed",
         `${ref} isn't from one of your snapshots here: take a snapshot of the app and use its refs`,
       );
     }
-    return app;
+    return saved.app;
   }
 
   /** A snapshot of an allowed app: its refs may act. One of DougBot (or a window showing it) never leaves. */
-  private keepSnapshot(s: AgentState, reply: Extract<AppsRunReply, { ok: true }>, asked?: string): AppsRunReply {
-    const data = isRecord(reply.data) ? reply.data : {};
-    const app = typeof data.app === "string" ? data.app : asked;
-    if ((app && (OURS.test(app) || BROWSERS.test(app))) || windowTitles(data).some((t) => OUR_WINDOW.test(t))) {
+  private async keepSnapshot(
+    state: AgentState,
+    reply: Extract<AppsRunReply, { ok: true }>,
+    command: "snapshot" | "find",
+    active: AbortSignal,
+    stateDir: string,
+    app?: string,
+    root?: string,
+  ): Promise<AppsRunReply> {
+    const data = reply.data;
+    if (!app || !isRecord(data) || typeof data.snapshot_id !== "string" || !/^[a-z0-9]{1,40}$/.test(data.snapshot_id)) {
+      return invalidReply();
+    }
+    const id = data.snapshot_id;
+    const previous = state.snapshots.get(id);
+    state.snapshots.delete(id);
+    const frames: PointFrames = new Map();
+    const issued = snapshotRefs(data, command, id, frames, root);
+    if (
+      !issued ||
+      !this.matchesTarget(data, app) ||
+      (command === "snapshot" && typeof data.app !== "string") ||
+      (previous && !this.sameApp(previous.app, app))
+    ) {
       return {
         ok: false,
         error: {
           code: "NOT_ALLOWED",
-          message: "That window is DougBot itself, which agents never use",
+          message: "That window isn't a permitted target of this app read",
           retry: "safe",
         },
       };
     }
-    const id = typeof data.snapshot_id === "string" ? data.snapshot_id : null;
-    if (id && app) {
-      s.snapshots.delete(id);
-      s.snapshots.set(id, app);
-      while (s.snapshots.size > SNAPSHOTS_KEPT) s.snapshots.delete(s.snapshots.keys().next().value as string);
+    let refs = issued;
+    if (root && previous) {
+      if (!previous.refs.has(root)) return invalidReply();
+      refs = new Map();
+      const replaced = new Set([root]);
+      for (const [ref, parent] of previous.refs) {
+        if (command === "snapshot" && parent && replaced.has(parent)) replaced.add(ref);
+        else refs.set(ref, parent);
+      }
+      for (const [ref, parent] of issued) if (!refs.has(ref)) refs.set(ref, parent);
+    }
+    if (refs.size) {
+      const window =
+        isRecord(data.window) &&
+        typeof data.window.id === "string" &&
+        data.window.id &&
+        typeof data.window.title === "string"
+          ? { id: data.window.id, title: data.window.title }
+          : undefined;
+      if (
+        root &&
+        previous?.window &&
+        window &&
+        (window.id !== previous.window.id || window.title !== previous.window.title)
+      )
+        return invalidReply();
+      const revision = state.revision;
+      let controls = root ? previous?.controls : undefined;
+      let windowKey = root ? previous?.windowKey : undefined;
+      if (window && command === "snapshot" && !root && this.identities) {
+        const refPaths = await readRefPaths(stateDir, id);
+        checkActive(active);
+        const probed = await this.identities.probe(app, window, nativeControls(data.tree, refPaths), active);
+        controls = probed.controls;
+        windowKey = probed.windowKey;
+      }
+      checkActive(active);
+      if (state.revision !== revision)
+        throw new RunnerError("not_allowed", "The app changed during verification. Read it again.");
+      state.snapshots.set(id, {
+        app,
+        refs,
+        controls,
+        windowKey,
+        window: window ?? (root ? previous?.window : undefined),
+      });
+      state.point = { frames, snapshot: id, expires: this.now() + APPS_LIMITS.pointMs };
+      while (state.snapshots.size > SNAPSHOTS_KEPT) {
+        state.snapshots.delete(state.snapshots.keys().next().value as string);
+      }
     }
     return reply;
+  }
+
+  private storageFor(s: AgentState, agentId: string): Promise<string> {
+    if (!s.storage) {
+      s.storage = this.storage(agentId, s.stop.signal)
+        .then((dir) => {
+          s.storageDir = dir;
+          return dir;
+        })
+        .catch((error) => {
+          s.storage = undefined;
+          throw error;
+        });
+    }
+    return s.storage;
+  }
+
+  private async storage(agentId: string, stopped: AbortSignal) {
+    const runtime = (this.opts.env ?? process.env).XDG_RUNTIME_DIR;
+    if (this.platform === "linux" && process.platform === "linux" && runtime && path.isAbsolute(runtime)) {
+      const directory = await privateRuntimeStorage(runtime);
+      if (directory) {
+        const cleanup = () => {
+          void rm(directory, { recursive: true, force: true, maxRetries: 3 }).catch(() =>
+            this.opts.log("Could not remove temporary app references"),
+          );
+        };
+        if (stopped.aborted) cleanup();
+        else stopped.addEventListener("abort", cleanup, { once: true });
+        return directory;
+      }
+    }
+    const directory = path.join(this.opts.home, "apps", agentId);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    return directory;
   }
 
   private state(agentId: string): AgentState {
     let s = this.agents.get(agentId);
     if (!s) {
-      s = { snapshots: new Map() };
+      s = { snapshots: new Map(), stop: new AbortController(), revision: 0 };
       this.agents.set(agentId, s);
     }
     return s;
@@ -403,18 +714,39 @@ export class AppControl {
     return existsSync(file) ? file : null;
   }
 
-  private ensureReady(): Promise<string[]> {
-    if (this.opts.command) return Promise.resolve(this.opts.command);
-    const recent = this.recentFailure();
-    if (recent) return Promise.reject(new RunnerError("unsupported", recent.reason));
-    this.ready ??= this.prepare().finally(() => {
-      this.ready = null;
-    });
-    return this.ready.then((bin) => [bin]);
+  private readyBinary(): string[] | null {
+    if (this.opts.command) return this.opts.command;
+    if (this.binary) return [this.binary];
+    const here = this.bundled();
+    if (here) {
+      this.binary = here;
+      return [here];
+    }
+    return null;
   }
 
-  private async prepare(): Promise<string> {
-    if (this.binary) return this.binary;
+  private async ensureReady(signal: AbortSignal): Promise<string[]> {
+    const readyBin = this.readyBinary();
+    if (readyBin) return readyBin;
+    if (!this.ready) {
+      const controller = new AbortController();
+      const binary = this.prepare(controller.signal).finally(() => {
+        if (this.ready?.controller === controller) this.ready = null;
+      });
+      this.ready = { controller, binary, waiting: 0 };
+    }
+    const ready = this.ready;
+    ready.waiting++;
+    const bin = await interruptible(ready.binary, signal, () => {
+      if (--ready.waiting === 0 && this.ready === ready) {
+        this.ready = null;
+        ready.controller.abort();
+      }
+    });
+    return [bin];
+  }
+
+  private async prepare(signal: AbortSignal): Promise<string> {
     const here = this.bundled();
     if (here) {
       this.binary = here;
@@ -425,12 +757,13 @@ export class AppControl {
     const dir = path.join(this.opts.home, "bin", `agent-desktop-${AGENT_DESKTOP_VERSION}`);
     const file = path.join(dir, exeName(this.platform));
     // The folder appears only by a rename after the archive matched its hash and unpacked.
-    if (!existsSync(file)) await this.download(target, dir);
+    if (!existsSync(file)) await this.download(target, dir, signal);
+    checkActive(signal);
     this.binary = file;
     return file;
   }
 
-  private async download(target: AgentDesktopTarget, dir: string) {
+  private async download(target: AgentDesktopTarget, dir: string, signal: AbortSignal) {
     const url = agentDesktopUrl(target);
     const want = AGENT_DESKTOP_SHA256[target];
     this.opts.log(`downloading agent-desktop ${AGENT_DESKTOP_VERSION} (${target})`);
@@ -438,36 +771,33 @@ export class AppControl {
     try {
       const res = await (this.opts.fetch ?? fetch)(url, {
         redirect: "follow",
-        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       bytes = Buffer.from(await res.arrayBuffer());
     } catch (err) {
+      checkActive(signal);
       throw this.fail(`Couldn't download agent-desktop: ${err instanceof Error ? err.message : String(err)}`);
     }
+    checkActive(signal);
     if (createHash("sha256").update(bytes).digest("hex") !== want) {
       throw this.fail("The agent-desktop download didn't match its checksum, so it was not used");
     }
-    const staging = `${dir}.${process.pid}.tmp`;
-    await rm(staging, { recursive: true, force: true });
-    await mkdir(staging, { recursive: true, mode: 0o700 });
+    await mkdir(path.dirname(dir), { recursive: true, mode: 0o700 });
+    const staging = await mkdtemp(`${dir}.`);
     try {
+      checkActive(signal);
       const archive = path.join(staging, "agent-desktop.tar.gz");
       await writeFile(archive, bytes);
       const cmd = unpackTarGzCommand(archive, staging, this.platform, this.opts.env);
-      const unpacked = await this.spawn(
-        [cmd.file, ...cmd.args],
-        {},
-        undefined,
-        DOWNLOAD_TIMEOUT_MS,
-        undefined,
-        cmd.cwd,
-      );
+      const unpacked = await this.spawn([cmd.file, ...cmd.args], {}, undefined, DOWNLOAD_TIMEOUT_MS, signal, cmd.cwd);
       if (unpacked.code !== 0) throw new Error(`tar exited with ${unpacked.code}`);
       await rm(archive, { force: true });
+      checkActive(signal);
       await rename(staging, dir);
     } catch (err) {
       await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+      checkActive(signal);
       throw this.fail(`Couldn't unpack agent-desktop: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
@@ -489,104 +819,228 @@ export class AppControl {
     env: Record<string, string>,
     text: string | undefined,
     timeoutMs: number,
-    signal?: AbortSignal,
+    signal: AbortSignal,
     cwd?: string,
   ): Promise<{ stdout: string; code: number | null }> {
+    checkActive(signal);
     const [file, ...args] = argv as [string, ...string[]];
     return new Promise((resolve, reject) => {
       const child = spawn(file, args, {
         ...(cwd ? { cwd } : {}),
         env: { ...withoutOwnVars(this.opts.env ?? process.env), ...env },
-        stdio: ["pipe", "pipe", "ignore"],
+        stdio: [text !== undefined ? "pipe" : "ignore", "pipe", "ignore"],
+        detached: true,
         windowsHide: true,
       });
       const chunks: Buffer[] = [];
       let size = 0;
-      const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
-      const abort = () => child.kill("SIGKILL");
-      signal?.addEventListener("abort", abort, { once: true });
-      child.stdout.on("data", (c: Buffer) => {
-        size += c.length;
-        if (size <= MAX_OUTPUT) chunks.push(c);
-        else child.kill("SIGKILL");
+      let done = false;
+      const finish = () => {
+        done = true;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+      };
+      const abort = () => {
+        if (done) return;
+        finish();
+        killTree(child, "SIGKILL");
+        if (signal.aborted) reject(interruption(signal));
+        else resolve({ stdout: "", code: null });
+      };
+      const timer = setTimeout(abort, timeoutMs);
+      signal.addEventListener("abort", abort, { once: true });
+      child.stdout?.on("data", (chunk: Buffer) => {
+        if (done) return;
+        size += chunk.length;
+        if (size <= MAX_OUTPUT) chunks.push(chunk);
+        else abort();
       });
       // Through EventEmitter: some @types/node versions lose ChildProcess's event methods.
       const events = child as unknown as EventEmitter;
       events.on("error", (err: Error) => {
-        clearTimeout(timer);
+        if (done) return;
+        finish();
         reject(new RunnerError("unsupported", `agent-desktop didn't start: ${err.message}`.slice(0, 400)));
       });
       events.on("close", (code: number | null) => {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", abort);
+        if (done) return;
+        finish();
         resolve({ stdout: Buffer.concat(chunks).toString("utf8"), code });
       });
-      child.stdin.on("error", () => undefined);
-      child.stdin.end(text ?? "");
+      if (text !== undefined) {
+        child.stdin?.on("error", () => undefined);
+        if (signal.aborted) abort();
+        else child.stdin?.end(text);
+      } else if (signal.aborted) {
+        abort();
+      }
     });
   }
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+/** Reads exact native child-index paths written by `agent-desktop` for this snapshot, when present. */
+async function readRefPaths(stateDir: string, snapshotId: string): Promise<Map<string, number[]> | undefined> {
+  const file = path.join(stateDir, "snapshots", snapshotId, "refmap.json");
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > 2 * 1024 * 1024) return undefined;
+    const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+    if (!isRecord(parsed) || !isRecord(parsed.inner)) return undefined;
+    const out = new Map<string, number[]>();
+    for (const [key, entry] of Object.entries(parsed.inner)) {
+      if (!/^@e\d{1,6}$/.test(key) || !isRecord(entry) || !Array.isArray(entry.path)) continue;
+      if (entry.path.length > 10 || !entry.path.every((step) => Number.isSafeInteger(step) && step >= 0)) continue;
+      out.set(`@${snapshotId}:${key.slice(1)}`, entry.path as number[]);
+    }
+    return out.size ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The driver synchronizes every reference map. On Linux the login session can keep them on private tmpfs. */
+async function privateRuntimeStorage(runtime: string) {
+  try {
+    const directory = path.resolve(runtime);
+    const info = await lstat(directory);
+    if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o777) !== 0o700) return null;
+    if ((await realpath(directory)) !== directory) return null;
+    const volume = await statfs(directory);
+    const tmpfsMagic = 0x01021994;
+    if (volume.type !== tmpfsMagic || volume.bavail * volume.bsize < 64 * 1024 * 1024) return null;
+    return await mkdtemp(path.join(directory, "doug-apps-"));
+  } catch {
+    return null;
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const invalidReply = (): AppsRunReply => ({
+  ok: false,
+  error: { code: "INTERNAL", message: "agent-desktop returned an unexpected answer" },
+});
+
+const ourWindow = (title: unknown) => typeof title === "string" && OUR_WINDOW.test(title);
+
+function blockedApp(entry: Record<string, unknown>, name?: unknown) {
+  return [name, entry.app, entry.app_name, entry.bundle_id, entry.executable].some(
+    (field) => typeof field === "string" && (OURS.test(field) || BROWSERS.test(field)),
+  );
+}
 
 /** Keeps DougBot (and any window showing it) out of `list-apps` and `list-windows` replies too. */
 function filterOwnEntries(
   reply: Extract<AppsRunReply, { ok: true }>,
   command: "list-apps" | "list-windows",
 ): AppsRunReply {
-  if (!isRecord(reply.data)) return reply;
   const key = command === "list-apps" ? "apps" : "windows";
-  const items = reply.data[key];
-  if (!Array.isArray(items)) return reply;
-  const isOwn = (entry: unknown) => {
-    if (!isRecord(entry)) return false;
-    for (const field of [entry.name, entry.app, entry.bundle_id, entry.title]) {
-      if (typeof field === "string" && (OURS.test(field) || OUR_WINDOW.test(field))) return true;
-    }
-    return false;
-  };
-  return { ok: true, data: { ...reply.data, [key]: items.filter((entry) => !isOwn(entry)) } };
+  const items = isRecord(reply.data) ? reply.data[key] : reply.data;
+  if (!Array.isArray(items)) return invalidReply();
+  const allowed: Record<string, unknown>[] = [];
+  for (const entry of items) {
+    if (!isRecord(entry) || blockedApp(entry, entry.name) || ourWindow(entry.title)) continue;
+    const name = key === "apps" ? entry.name : (entry.app_name ?? entry.app);
+    if (typeof name !== "string" || !name.trim()) continue;
+    allowed.push(key === "windows" ? { ...entry, app: name } : entry);
+  }
+  return { ok: true, data: { [key]: allowed } };
 }
 
-/**
- * The window titles a read names: a snapshot's `window` and its tree's window root, and each `find` match's path
- * (`window:<title>`, its only mention of the window).
- */
-function windowTitles(data: Record<string, unknown>): string[] {
-  const out: string[] = [];
-  if (isRecord(data.window) && typeof data.window.title === "string") out.push(data.window.title);
-  if (isRecord(data.tree) && data.tree.role === "window" && typeof data.tree.name === "string")
-    out.push(data.tree.name);
-  const matches = Array.isArray(data.matches) ? data.matches : isRecord(data.match) ? [data.match] : [];
-  for (const m of matches) {
-    if (!isRecord(m) || !Array.isArray(m.path)) continue;
-    for (const step of m.path) if (typeof step === "string" && step.startsWith("window:")) out.push(step.slice(7));
+function snapshotRefs(
+  data: Record<string, unknown>,
+  command: "snapshot" | "find",
+  id: string,
+  frames: PointFrames,
+  root?: string,
+) {
+  const refs = new Map<string, string | undefined>();
+  const pending: { node: unknown; parent?: string }[] = [];
+  if (command === "snapshot") {
+    if (data.matches || data.match) return null;
+    pending.push({ node: data.tree, parent: root });
+  } else {
+    if (data.tree || (data.matches && data.match)) return null;
+    if (Array.isArray(data.matches)) {
+      for (const node of data.matches) pending.push({ node, parent: root });
+    } else if (isRecord(data.match)) pending.push({ node: data.match, parent: root });
+    else if (data.match !== null) return null;
   }
-  return out;
+  while (pending.length) {
+    const item = pending.pop();
+    if (!item || !isRecord(item.node)) return null;
+    const { node } = item;
+    if (typeof node.role !== "string" || blockedApp(node) || isProtectedAppElement(node)) return null;
+    if (node.role.toLowerCase() === "window" && ourWindow(node.name)) return null;
+    if (Array.isArray(node.path)) {
+      for (const step of node.path) {
+        if (typeof step === "string" && /^window:/i.test(step) && ourWindow(step)) return null;
+      }
+    }
+    let parent = item.parent;
+    const ref = node.ref_id;
+    const rect = node.bounds;
+    delete node.bounds;
+    if (ref != null) {
+      if (typeof ref !== "string" || REF.exec(ref)?.[1] !== id || refs.has(ref)) return null;
+      if (isRecord(rect)) {
+        const { x, y, width, height } = rect;
+        if (
+          typeof x === "number" &&
+          typeof y === "number" &&
+          Number.isFinite(x) &&
+          Number.isFinite(y) &&
+          typeof width === "number" &&
+          width > 0 &&
+          width <= 4096 &&
+          typeof height === "number" &&
+          height > 0 &&
+          height <= 2048
+        ) {
+          frames.set(ref, { x: x + width / 2, y: y + height / 2, width, height });
+        }
+      }
+      refs.set(ref, parent);
+      parent = ref;
+    }
+    if (command === "snapshot" && Array.isArray(node.children)) {
+      for (const child of node.children) pending.push({ node: child, parent });
+    }
+  }
+  return refs;
 }
 
 /** The CLI's own variables (a session, an agent id, another state root, a helper) come only from here. */
 const withoutOwnVars = (env: NodeJS.ProcessEnv) =>
   Object.fromEntries(Object.entries(env).filter(([k]) => !k.toUpperCase().startsWith("AGENT_DESKTOP_")));
 
-/** `agent-desktop`'s one JSON envelope (its last line), or a failure built from its exit. */
-export function parseEnvelope(stdout: string, code: number | null): AppsRunReply {
-  const line = stdout.trim().split("\n").at(-1) ?? "";
-  let v: unknown;
+export function parseEnvelope(stdout: string, code: number | null, command?: AppsCommand): AppsRunReply {
+  let envelope: unknown;
   try {
-    v = JSON.parse(line);
+    envelope = JSON.parse(command ? stdout : (stdout.trim().split("\n").at(-1) ?? ""));
   } catch {
     return { ok: false, error: { code: "INTERNAL", message: `agent-desktop exited with ${code} and no answer` } };
   }
-  if (isRecord(v) && v.ok === true) return { ok: true, data: v.data ?? null };
-  const e = isRecord(v) && isRecord(v.error) ? v.error : {};
-  const d = isRecord(e.disposition) ? e.disposition.retry : undefined;
+  if (
+    !isRecord(envelope) ||
+    code === null ||
+    (command && (envelope.command !== command || envelope.version !== "2.6"))
+  ) {
+    return invalidReply();
+  }
+  if (envelope.ok === true && code === 0 && "data" in envelope && !("error" in envelope)) {
+    return { ok: true, data: envelope.data };
+  }
+  if (code === 0 || envelope.ok !== false || !isRecord(envelope.error) || "data" in envelope) return invalidReply();
+  const error = envelope.error;
+  const retry = isRecord(error.disposition) ? error.disposition.retry : undefined;
   return {
     ok: false,
     error: {
-      code: typeof e.code === "string" ? e.code.slice(0, 40) : "INTERNAL",
-      message: typeof e.message === "string" ? e.message.slice(0, 1000) : "agent-desktop failed",
-      ...(d === "safe" || d === "unsafe" || d === "unknown" ? { retry: d } : {}),
+      code: typeof error.code === "string" ? error.code.slice(0, 40) : "INTERNAL",
+      message: typeof error.message === "string" ? error.message.slice(0, 1000) : "agent-desktop failed",
+      ...(retry === "safe" || retry === "unsafe" || retry === "unknown" ? { retry } : {}),
     },
   };
 }

@@ -11,9 +11,9 @@ Parakeet TDT 0.6B v3, speech to text, by NVIDIA
 
 Whisper tiny, the spoken language's guess, by OpenAI
   https://github.com/openai/whisper
-  Exported to ONNX, with int8 weights, by the ONNX Community on Hugging Face,
+  Exported to ONNX, with float32 and int8 weights, by the ONNX Community on Hugging Face,
   https://huggingface.co/onnx-community/whisper-tiny (revision ff4177021cc41f7db950912b73ea4fdf7d01d8e7).
-  The files: onnx/encoder_model_int8.onnx, onnx/decoder_model_int8.onnx and added_tokens.json.
+  The files: onnx/encoder_model.onnx, onnx/encoder_model_int8.onnx, onnx/decoder_model_int8.onnx and added_tokens.json.
   License: MIT, as follows.
 
   MIT License

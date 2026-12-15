@@ -30,6 +30,47 @@ const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.cont
 
 const WHY = "I need a person's answer before I go on: this decides what I change next.";
 
+test("a single personal approval stays visible to its owner beyond the list page", async () => {
+  f = await setup();
+  const now = Date.now();
+  const rows = Array.from({ length: 501 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+    threadRootId: crypto.randomUUID(),
+    ownerUserId: f.owner.id,
+    approvers: {
+      personal: true,
+      required: true,
+      userIds: [f.owner.id],
+      label: "Owner",
+      requestedBy: f.owner.id,
+      requesterDecides: true,
+    },
+    tool: "apps_act",
+    toolUseId: String(index),
+    title: "Point",
+    scope: "desktop:use",
+    params: { do: "point" },
+    actionHash: String(index),
+    createdAt: new Date(now - 501 + index),
+    expiresAt: new Date(now + 60000),
+  }));
+  await f.db.insert(schema.approvals).values(rows);
+  const first = rows[0];
+  if (!first) throw new Error("Missing first approval");
+  const detail = await getApproval(f.db, f.owner.id, f.org.id, first.id);
+  expect(detail.id).toBe(first.id);
+  expect(detail.canDecide).toBe(true);
+  expect(detail.trail).toEqual([]);
+  await f.db
+    .update(schema.approvals)
+    .set({ channelId: crypto.randomUUID(), approvers: { ...first.approvers, userIds: ["someone-else"] } })
+    .where(eq(schema.approvals.id, first.id));
+  await expect(getApproval(f.db, f.owner.id, f.org.id, first.id)).rejects.toThrow("Approval not found");
+});
+
 /** Asks for the browser for "open the site"; says what came back. */
 const reply = (req: ModelRequest) => {
   const last = lastText(req);

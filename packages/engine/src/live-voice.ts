@@ -1,4 +1,4 @@
-import { type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
+import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import {
   CREDIT_NANO_USD,
@@ -39,12 +39,28 @@ import { zoneOf } from "./context";
 import { teamMemoryForPrompt } from "./context/tools";
 import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
 import { openSecret, sealSecret } from "./crypto";
+import { type PointRecognizer, pointSpeech } from "./desktop/point-speech";
+import {
+  ambiguousDesktopAction,
+  anticipatedDesktopPoint,
+  declinedDesktopAction,
+  desktopCommandTopic,
+  spokenDesktopCommand,
+  validVoiceApp,
+} from "./desktop/spoken-control";
+import { personAgentDmKey } from "./dms";
 import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
 import { geminiSession } from "./live-voice-gemini";
-import { type HouseSessionSetup, houseOpening, houseSession, type LiveDialectEvent } from "./live-voice-house";
+import {
+  type HouseSessionSetup,
+  houseOpening,
+  houseSession,
+  type LiveDialectCommand,
+  type LiveDialectEvent,
+} from "./live-voice-house";
 import {
   agentCallInstructions,
   type ChatLine,
@@ -53,6 +69,7 @@ import {
   listenInstructions,
   sampleInstructions,
   type VoiceAgent,
+  voiceScreenNote,
 } from "./live-voice-prompt";
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
@@ -62,6 +79,7 @@ import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
 import { isTerminal } from "./runs";
+import { cleanScreenRef, type ScreenRef, type ScreenRefInput } from "./screen-ref";
 import { monthStartUtc } from "./usage";
 import type { WalletCharges } from "./wallet/charges";
 import type { DougWallet } from "./wallet/doug-wallet";
@@ -183,6 +201,7 @@ export interface LiveVoiceDeps {
    * socket to the model opens. Absent: calls use the workspace's GPT-Live key only.
    */
   house?: HouseVoiceDeps | null;
+  recognizePoint?: PointRecognizer;
   /** Gemini Live (docs/adr/doug-0157-gemini-live-voice.md); absent: no Gemini Live on this server. */
   gemini?: GeminiVoiceDeps | null;
   /** GPT-Live paid by the wallet (docs/adr/doug-0135-doug-wallet.md §8.3); absent: only keys of the workspace's own. */
@@ -194,6 +213,7 @@ export interface LiveVoiceDeps {
   sharedOpenAiKey?: () => Promise<{ key: string; hint: string } | null>;
   /** One structured call to the workspace's small model, through the Model Gateway (`kind: router`); absent: names alone decide turns. */
   pickWithSmallModel?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
+  wakeWorkers?: () => void;
   /** Posts the room's notes as a person's message (`postPersonMessage`), with the files attached to it. */
   postMessage?: (
     userId: string,
@@ -202,6 +222,7 @@ export interface LiveVoiceDeps {
     body: string,
     meta: Record<string, unknown>,
     attachments?: string[],
+    onCommitted?: (messageId: string) => void,
   ) => Promise<{ id: string }>;
   /** Where a long call's whole transcript is saved as a file. Absent: the message holds all it can. */
   artifacts?: ArtifactDeps;
@@ -463,19 +484,13 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
   return s?.engine === "house" || s?.engine === "gpt-live" || s?.engine === "gemini" ? s.engine : null;
 }
 
-/**
- * The voice calls use here: the one picked; with none picked, GPT-Live where the workspace has a key of its own (it
- * pays nothing for it, and a key of one's own comes before the wallet: docs/adr/doug-0135-doug-wallet.md §1), else the
- * house voice where this server has it, else GPT-Live. A server that gains the house voice never moves a workspace
- * that brought its own key onto credits.
- */
+/** A saved GPT-Live key pays for GPT-Live when selected. The default is wallet-funded Qwen where served. */
 export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine> {
   const chosen = await chosenEngineOf(deps, orgId);
   // Gemini Live is only ever picked, never the default; on a server that no longer offers it, the default applies.
   if (chosen === "gemini" && deps.gemini) return "gemini";
   if (chosen === "gpt-live" || !(await houseHere(deps))) return "gpt-live";
-  if (chosen === "house") return "house";
-  return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
+  return "house";
 }
 
 /** Credits the voices took from the wallet this month: the house voice and wallet-paid GPT-Live (their one limit). */
@@ -746,9 +761,14 @@ async function gptLiveWalletSeconds(
 // ─── Sessions ────────────────────────────────────────────────────────────────
 
 interface Watch {
+  spokenTarget?: (trigger: string) => string | undefined;
+  whenQuiet?: (send: () => void) => void;
+  stopPointUpdates?: () => void;
   socket: SidebandSocket | null;
   seconds: number | null;
   timers: ReturnType<typeof setTimeout>[];
+  setScreen?: (screen: ScreenRef | null, focusApp?: string) => void;
+  command?: (requestId: string, app: string, text: string) => Promise<void>;
   /** Runs once when the session ends (a call with one agent: its summary). */
   onEnd?: () => Promise<void>;
   /** Gemini Live: what the model reported it cost, and whether the session ever started. */
@@ -771,6 +791,7 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   const watch = watching.get(id);
   watching.delete(id);
   if (watch) {
+    watch.stopPointUpdates?.();
     for (const t of watch.timers) {
       clearTimeout(t);
       clearInterval(t as unknown as ReturnType<typeof setInterval>);
@@ -1015,8 +1036,14 @@ function watchSession(
 ) {
   const watch: Watch = { socket: null, seconds: null, timers: [] };
   watching.set(id, watch);
+  const closeNow = () => {
+    delete watch.setScreen;
+    watch.socket?.send(JSON.stringify({ type: "session.close" }));
+  };
   const call = brain ? agentCall(deps, id, brain, (event) => watch.socket?.send(JSON.stringify(event))) : null;
   if (call && brain) {
+    watch.setScreen = call.setScreen;
+    watch.command = call.command;
     const startedAt = Date.now();
     watch.onEnd = () => {
       logTimings(deps, id, "gpt-live", call.timings());
@@ -1038,11 +1065,10 @@ function watchSession(
     );
     const idle = setInterval(() => {
       call.tellTime();
-      if (call.idleFor() > AGENT_CALL_IDLE_MS) watch.socket?.send(JSON.stringify({ type: "session.close" }));
+      if (call.idleFor() > AGENT_CALL_IDLE_MS) closeNow();
     }, 30_000);
     watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
   }
-  const closeNow = () => watch.socket?.send(JSON.stringify({ type: "session.close" }));
   // At its limit OpenAI is asked to close it; if nothing answers, the clock settles it.
   watch.timers.push(unref(setTimeout(closeNow, maxSeconds * 1000)));
   watch.timers.push(unref(setTimeout(() => void settle(deps, id, "limit").catch(() => {}), (maxSeconds + 30) * 1000)));
@@ -1063,6 +1089,7 @@ function watchSession(
       },
       close() {
         // The session may still run in the browser: what OpenAI counted so far, and the clock after it.
+        delete watch.setScreen;
         watch.socket = null;
       },
     });
@@ -1278,6 +1305,7 @@ async function recentLines(
 
 export interface StartLiveSession {
   kind: "call" | "agent" | "listen" | "sample";
+  surface?: "pointer";
   /** The app's WebRTC offer, for GPT-Live. Without one, a workspace on GPT-Live answers `{ transport: "offer" }`. */
   sdp?: string | null;
   /**
@@ -1519,6 +1547,7 @@ async function openLiveSession(
       setup: {
         instructions,
         voice: houseVoice,
+        pointer: input.kind === "agent" && input.surface === "pointer",
         language: input.language ?? null,
         delegate: input.kind === "agent" || input.kind === "call",
         speakFirst: input.kind !== "call",
@@ -1585,6 +1614,63 @@ async function openLiveSession(
   };
 }
 
+async function activeAgentWatch(deps: LiveVoiceDeps, userId: string, orgId: string, id: string) {
+  const [row] = await deps.db
+    .select({ channelId: liveVoiceSessions.channelId, agentId: liveVoiceSessions.agentId })
+    .from(liveVoiceSessions)
+    .where(
+      and(
+        eq(liveVoiceSessions.id, id),
+        eq(liveVoiceSessions.orgId, orgId),
+        eq(liveVoiceSessions.userId, userId),
+        eq(liveVoiceSessions.kind, "agent"),
+        isNull(liveVoiceSessions.endedAt),
+      ),
+    );
+  if (!row?.channelId) throw new NotFoundError("Active agent call not found");
+  const { channel } = await requireChannelAccess(deps.db, userId, orgId, row.channelId);
+  const watch = watching.get(id);
+  if (!watch?.socket || !watch.setScreen) throw new ConflictError("The call is not connected");
+  return {
+    watch,
+    privateCall: !!row.agentId && channel.kind === "dm" && channel.dmKey === personAgentDmKey(userId, row.agentId),
+  };
+}
+
+export async function prepareLiveCommand(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  id: string,
+  input: { requestId: string; focusApp: string; text: string },
+) {
+  const { watch, privateCall } = await activeAgentWatch(deps, userId, orgId, id);
+  if (!privateCall) throw new ForbiddenError("Desktop commands require your private call with this agent");
+  if (!watch.setScreen || !watch.command || watching.get(id) !== watch)
+    throw new ConflictError("The call is not connected");
+  await watch.command(input.requestId, input.focusApp, input.text.trim());
+}
+
+export async function setLiveSessionScreen(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  id: string,
+  input: ScreenRefInput | null,
+  focusApp?: string,
+) {
+  const { watch } = await activeAgentWatch(deps, userId, orgId, id);
+  if (!watch.setScreen || watching.get(id) !== watch) throw new ConflictError("The call is not connected");
+  if (focusApp !== undefined && (input !== null || !validVoiceApp(focusApp)))
+    throw new ValidationError("Select one application by name without screen text.", "live_voice.invalid_app");
+  const screen = input === null ? null : cleanScreenRef(input);
+  if (screen) {
+    delete screen.surroundingText;
+    for (const pin of screen.items ?? []) delete pin.surroundingText;
+  }
+  watch.setScreen(screen, focusApp);
+}
+
 /** The app ended a session: OpenAI is asked to close it, and the server settles it once it says so (or soon after). */
 export async function endLiveSession(deps: LiveVoiceDeps, userId: string, orgId: string, id: string) {
   const [row] = await deps.db
@@ -1595,6 +1681,7 @@ export async function endLiveSession(deps: LiveVoiceDeps, userId: string, orgId:
   if (row.endedAt) return;
   const watch = watching.get(id);
   if (watch?.socket) {
+    delete watch.setScreen;
     watch.socket.send(JSON.stringify({ type: "session.close" }));
     watch.timers.push(unref(setTimeout(() => void settle(deps, id, "ended").catch(() => {}), 15_000)));
     return;
@@ -2478,6 +2565,8 @@ interface AgentBrain {
 type LiveServerEvent = {
   type?: string;
   delta?: string;
+  /** `session.input_transcript.final`: the person's whole turn, once its transcription is final. */
+  transcript?: string;
   delegation?: { id?: string; target?: string; request?: string };
 };
 
@@ -2487,7 +2576,22 @@ type LiveServerEvent = {
  * agent works on it like any other, with its tools, and the chat shows it. Its answer goes back to the voice to be
  * told. All of it on the server's sideband: the app only carries the audio.
  */
-function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, send: (event: object) => void) {
+export function agentCall(
+  deps: LiveVoiceDeps,
+  sessionId: string,
+  brain: AgentBrain,
+  send: (event: LiveDialectCommand, noteRole?: "user") => void,
+  house?: {
+    pointer?: boolean;
+    desktopSubmitted: (id: string, replaced?: boolean) => void;
+    clarifyCommand: () => void;
+  },
+) {
+  let screen: ScreenRef | null | undefined;
+  let focus: string | undefined;
+  let selectionRevision = 0;
+  let speechRevision = 0;
+  let spokenTrigger: string | undefined;
   // What the person said since the last ask, a piece per turn of theirs (`askOf` takes the latest).
   let heard: string[] = [];
   let saidSince = "";
@@ -2507,17 +2611,156 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
   const replyMs: number[] = [];
   const delegations: { ask: number; answer: number }[] = [];
   let waitingReply = false;
+  let speechTurn = 0;
+  let replacement: { turn: number; app: string } | undefined;
+  let transcribedTurn = -1;
+  const transcriptWaiters = new Set<() => void>();
+  // A turn whose words already went to the agent (by its delegation or ahead of it): never posted twice.
+  let claimedTurn = -1;
+  let vetoedTurn = -1;
+  // An unequivocal point sent on the final transcript, before the voice's response ended; its delegation only acks it.
+  let anticipated: { turn: number; posted: Promise<void> } | undefined;
+
+  const postDesktop = async (ask: string, app: string | undefined, turn: number) => {
+    if (!deps.postMessage) return;
+    // A worker can consume the committed run while chat delivery is still
+    // pending. Register once, even if the ready event consumes it before return.
+    let bound = false;
+    const bind = (id: string) => {
+      if (bound) return;
+      bound = true;
+      if (
+        turn === speechTurn &&
+        speechRevision === selectionRevision &&
+        vetoedTurn !== turn &&
+        replacement?.turn !== turn
+      )
+        spokenTrigger = id;
+    };
+    const posted = await deps.postMessage(
+      brain.userId,
+      brain.orgId,
+      brain.channelId,
+      askThatFits(ask),
+      {
+        via: "call",
+        liveSessionId: sessionId,
+        desktopUtterance: true,
+        ...(app ? { desktopFocus: app } : {}),
+      },
+      undefined,
+      app ? bind : undefined,
+    );
+    // Adapters without a commit hook can only bind on return.
+    if (app) bind(posted.id);
+    deps.wakeWorkers?.();
+  };
+
+  /**
+   * The final transcript of a turn on the floating pointer: an unequivocal point on the pinned app goes now, without
+   * waiting for the voice's `response.done`. Same message, meta and review as through the delegation; clicks, anything
+   * corrected or conditional, a changed pin and a turn already handed over keep the usual way.
+   */
+  const anticipate = (transcript: string, local = false) => {
+    const turn = speechTurn;
+    const app = focus;
+    const ask = local ? transcript : heard.at(-1)?.trim();
+    if (
+      !house?.pointer ||
+      !deps.postMessage ||
+      !app ||
+      screen ||
+      turn <= 0 ||
+      (local ? transcribedTurn === turn : transcribedTurn !== turn) ||
+      speechRevision !== selectionRevision ||
+      replacement?.turn === turn ||
+      claimedTurn === turn ||
+      vetoedTurn === turn ||
+      !ask ||
+      ask !== transcript ||
+      !watching.get(sessionId)?.setScreen ||
+      !anticipatedDesktopPoint(ask, app)
+    )
+      return;
+    claimedTurn = turn;
+    const posted = postDesktop(ask, app, turn);
+    anticipated = { turn, posted };
+    // A provider tool call can precede both transcripts. A local point already
+    // owns this turn, so the only outstanding work is to confirm its post.
+    if (local) for (const ready of transcriptWaiters) ready();
+    lastActivity = Date.now();
+    posted.catch(() => deps.log?.warn("live voice: early desktop point failed", { sessionId }));
+    return true;
+  };
+
+  const hear = (delta: string) => {
+    if (
+      house?.pointer &&
+      focus &&
+      !screen &&
+      speechTurn > 0 &&
+      transcribedTurn !== speechTurn &&
+      speechRevision === selectionRevision &&
+      replacement?.turn !== speechTurn &&
+      ambiguousDesktopAction(delta) &&
+      !declinedDesktopAction(delta)
+    )
+      house.clarifyCommand();
+    // A turn of its own after the voice really answered (a short "uhum" while they talk is not an answer).
+    const last = heard.at(-1);
+    if (last === undefined || house || (saidSince.trim() && (/[.?!…]\s*$/.test(last) || saidSince.trim().length >= 20)))
+      heard = [...heard, delta].slice(-MAX_HEARD_TURNS);
+    else heard[heard.length - 1] = last + delta;
+    saidSince = "";
+    add("person", delta);
+    lastActivity = Date.now();
+    lastHeardAt = Date.now();
+    transcribedTurn = speechTurn;
+    for (const ready of transcriptWaiters) ready();
+    waitingReply = true;
+  };
 
   const askAgent = async (delegationId: string, request: string) => {
     const began = Date.now();
-    // GPT-Live's last words of the ask arrive just after the delegation: until they stop coming, 0.7 s at most. The
-    // house voice says itself what was asked: nothing to wait for.
-    if (!request)
+    const pinned = screen;
+    const requireTranscript = pinned !== undefined || house?.pointer === true;
+    const turn = speechTurn;
+    if (house) {
+      if ((!request || requireTranscript) && transcribedTurn !== turn && anticipated?.turn !== turn) {
+        await new Promise<void>((resolve) => {
+          const ready = () => {
+            clearTimeout(timeout);
+            transcriptWaiters.delete(ready);
+            resolve();
+          };
+          const timeout = setTimeout(ready, 1200);
+          transcriptWaiters.add(ready);
+        });
+      }
+      if (!watching.has(sessionId)) return;
+      if (turn !== speechTurn) {
+        if (house.pointer) house.desktopSubmitted(delegationId, true);
+        return;
+      }
+    } else if (!request || (requireTranscript && !heard.length))
       while (Date.now() - began < ASK_WAIT_MS && Date.now() - Math.max(lastHeardAt, began) < ASK_QUIET_MS)
         await new Promise((done) => setTimeout(done, 50));
-    const ask = askOf(heard) || request;
+    if (requireTranscript && !watching.get(sessionId)?.setScreen) return;
+    if (house?.pointer && anticipated?.turn === turn) {
+      // Already sent on the final transcript: the delegation only reports it, whichever came first.
+      const { posted } = anticipated;
+      heard = [];
+      saidSince = "";
+      await posted;
+      house.desktopSubmitted(delegationId);
+      return;
+    }
+    const current = !house || transcribedTurn === turn;
+    const spoken = house?.pointer ? heard.at(-1)?.trim() : askOf(heard);
+    const ask = (current ? spoken : "") || (requireTranscript ? "" : request);
     heard = [];
     saidSince = "";
+    if (house?.pointer) claimedTurn = turn;
     if (!ask) {
       send({
         type: "session.instructions.append",
@@ -2527,11 +2770,41 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
       return;
     }
     if (!deps.postMessage) return;
+    if (house?.pointer && replacement?.turn === turn && spokenDesktopCommand(ask, replacement.app)) {
+      house.desktopSubmitted(delegationId, true);
+      return;
+    }
+    const declined = house?.pointer && (vetoedTurn === turn || declinedDesktopAction(ask));
+    if (declined || (house?.pointer && ambiguousDesktopAction(ask))) {
+      send({
+        type: "session.instructions.append",
+        delegation_id: delegationId,
+        content: declined
+          ? "The person declined this action. Nothing was requested. Acknowledge briefly without calling a tool."
+          : "The transcript conflicts about clicking. Nothing was requested. Ask for a new instruction naming the button and one action, point or click. Do not call a tool now.",
+      });
+      return;
+    }
     const since = new Date(Date.now() - 1000);
+    const app = focus;
+    const desktopUtterance =
+      house?.pointer &&
+      current &&
+      spoken === ask &&
+      speechRevision === selectionRevision &&
+      !screen &&
+      spokenDesktopCommand(ask, app);
+    if (desktopUtterance && house) {
+      await postDesktop(ask, app, turn);
+      house.desktopSubmitted(delegationId);
+      return;
+    }
     const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
+      ...(pinned && pinned === screen ? { screen: pinned } : {}),
     });
+    deps.wakeWorkers?.();
     const asked = Date.now();
     const answer = await agentAnswer(deps, brain, posted.id, since, () =>
       send({ type: "session.thinking.append", delegation_id: delegationId, content: "Still working on it." }),
@@ -2546,7 +2819,65 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     });
   };
 
+  const commands = new Map<string, { app: string; text: string; posted: Promise<void> }>();
   return {
+    async command(requestId: string, app: string, text: string) {
+      if (!deps.postMessage || !focus || focus !== app || screen) throw new ConflictError("Pin the application first");
+      const previous = commands.get(requestId);
+      if (previous) {
+        if (previous.app !== app || previous.text !== text) throw new ConflictError("Command already submitted");
+        return previous.posted;
+      }
+      if (commands.size >= 256) throw new ConflictError("Call command limit reached");
+      const action = spokenDesktopCommand(text, app);
+      if (!action || action.app !== app || declinedDesktopAction(text) || ambiguousDesktopAction(text))
+        throw new ValidationError("Give one clear point or click command.", "live_voice.invalid_command");
+      if (house?.pointer && speechTurn > 0) {
+        replacement = { turn: speechTurn, app };
+        spokenTrigger = undefined;
+      }
+      const posted = deps
+        .postMessage(brain.userId, brain.orgId, brain.channelId, text, {
+          via: "call",
+          liveSessionId: sessionId,
+          desktopUtterance: true,
+          desktopRequestId: requestId,
+          desktopFocus: app,
+        })
+        .then(() => deps.wakeWorkers?.());
+      commands.set(requestId, { app, text, posted });
+      lastActivity = Date.now();
+      return posted;
+    },
+    localPoint(text: string) {
+      if (declinedDesktopAction(text) || ambiguousDesktopAction(text)) {
+        // A provider that missed the negation cannot turn it back into an affirmative command.
+        vetoedTurn = speechTurn;
+        return;
+      }
+      if (!anticipate(text, true)) return;
+      const turn = speechTurn;
+      return () => {
+        if (speechTurn !== turn || speechRevision !== selectionRevision) return false;
+        vetoedTurn = turn;
+        spokenTrigger = undefined;
+        return true;
+      };
+    },
+    spokenTarget(trigger: string) {
+      if (!trigger || trigger !== spokenTrigger) return;
+      spokenTrigger = undefined;
+      return focus;
+    },
+    setScreen(next: ScreenRef | null, focusApp?: string) {
+      spokenTrigger = undefined;
+      if (!next && !screen && !focusApp && !focus) return;
+      const note = focusApp ? voiceScreenNote({ app: focusApp }) : voiceScreenNote(next);
+      send({ type: "session.thinking.append", delegation_id: null, content: note }, "user");
+      selectionRevision++;
+      focus = focusApp;
+      screen = next;
+    },
     idleFor: () => Date.now() - lastActivity,
     lines: () => said.map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text),
     /** Nobody spoke yet: GPT-Live may wait for a sound before its first words. */
@@ -2564,17 +2895,20 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     /** The call's steps, in numbers: the person's last word to the voice's first, and each delegation's. */
     timings: () => ({ replyMs: [...replyMs], delegations: [...delegations] }),
     event(e: LiveServerEvent) {
-      if (e.type === "session.input_transcript.delta" && e.delta) {
-        // A turn of its own after the voice really answered (a short "uhum" while they talk is not an answer).
-        const last = heard.at(-1);
-        if (last === undefined || (saidSince.trim() && (/[.?!…]\s*$/.test(last) || saidSince.trim().length >= 20)))
-          heard = [...heard, e.delta].slice(-MAX_HEARD_TURNS);
-        else heard[heard.length - 1] = last + e.delta;
-        saidSince = "";
-        add("person", e.delta);
-        lastActivity = Date.now();
-        lastHeardAt = Date.now();
-        waitingReply = true;
+      if (house && e.type === "session.speech.started") {
+        spokenTrigger = undefined;
+        speechTurn++;
+        speechRevision = selectionRevision;
+        for (const ready of transcriptWaiters) ready();
+      }
+      if (e.type === "session.input_transcript.delta" && e.delta) hear(e.delta);
+      if (e.type === "session.input_transcript.final" && house) {
+        const transcript = e.transcript?.trim();
+        if (transcript) {
+          // The final alone also counts as the turn's words, when no delta of this turn came before it.
+          if (transcribedTurn !== speechTurn) hear(`${transcript} `);
+          anticipate(transcript);
+        }
       }
       if (e.type === "session.output_transcript.delta") {
         if (e.delta) {
@@ -2622,14 +2956,27 @@ export function askOf(turns: string[]): string {
   return last.length < 24 && said.length > 1 ? `${said.at(-2)} ${last}` : last;
 }
 
+// Audio already forwarded when a speech-start arrives, measured from the provider's
+// reported onset. This includes its detection window and is not network RTT.
+type PointerTimings = {
+  starts: number;
+  clockedStarts: number;
+  lastStartLagMs: number;
+  maxStartLagMs: number;
+  localPoints: number;
+  replayedStarts: number;
+};
+
 /** A call's speed, in numbers only, for the server's log (never what was said). */
 function logTimings(
   deps: LiveVoiceDeps,
   sessionId: string,
   engine: LiveVoiceEngine,
   t: { replyMs: number[]; delegations: { ask: number; answer: number }[] },
+  pointer?: PointerTimings,
 ) {
-  if (t.replyMs.length || t.delegations.length) deps.log?.info("live voice: call timings", { sessionId, engine, ...t });
+  if (t.replyMs.length || t.delegations.length || pointer?.starts)
+    deps.log?.info("live voice: call timings", { sessionId, engine, ...t, ...(pointer ? { pointer } : {}) });
 }
 
 interface CallLine {
@@ -3033,6 +3380,62 @@ export interface RelayClient {
   close(): void;
 }
 
+function watchPointCards(
+  deps: LiveVoiceDeps,
+  brain: AgentBrain | null,
+  client: RelayClient,
+  watch: Watch,
+  sessionId: string,
+) {
+  if (!brain || !deps.pubsub) return;
+  const stopCommands = deps.pubsub.subscribe(desktopCommandTopic(sessionId), (event) => {
+    if (
+      !watch.setScreen ||
+      (event.type !== "desktop.unavailable" && event.type !== "desktop.ready") ||
+      event.owner !== brain.userId ||
+      event.channelId !== brain.channelId ||
+      event.agentId !== brain.agentId
+    )
+      return;
+    if (event.type === "desktop.ready") {
+      if (typeof event.trigger !== "string" || typeof event.approvalId !== "string") return;
+      const app = watch.spokenTarget?.(event.trigger);
+      if (app) {
+        const send = () =>
+          client.text(JSON.stringify({ type: "session.point.ready", app, approvalId: event.approvalId }));
+        if (watch.whenQuiet) watch.whenQuiet(send);
+        else send();
+      }
+      return;
+    }
+    if (typeof event.requestId !== "string" || !/^[a-f0-9-]{36}$/iu.test(event.requestId)) return;
+    client.text(JSON.stringify({ type: "session.command.unavailable", requestId: event.requestId }));
+  });
+  const stopApprovals = deps.pubsub.subscribe(channelTopic(brain.channelId), (event) => {
+    if (
+      !watch.setScreen ||
+      event.channelId !== brain.channelId ||
+      (event.type !== "approval.created" && event.type !== "approval.decided")
+    )
+      return;
+    const approval = event.approval as
+      | { agentId?: string; ownerUserId?: string; tool?: string; params?: { do?: string } }
+      | undefined;
+    if (
+      approval?.agentId !== brain.agentId ||
+      approval.ownerUserId !== brain.userId ||
+      approval.tool !== "apps_act" ||
+      (approval.params?.do !== "point" && approval.params?.do !== "click")
+    )
+      return;
+    client.text(JSON.stringify({ type: "session.point.changed" }));
+  });
+  watch.stopPointUpdates = () => {
+    stopApprovals();
+    stopCommands();
+  };
+}
+
 /**
  * The app opened its relay socket with a ticket: the model's socket opens with the server's key, and the session runs
  * here until either side closes. What the app sends: JSON commands (GPT-Live's dialect) and its microphone as binary
@@ -3067,27 +3470,183 @@ export function openHouseRelay(
 
   // The model's socket opened with the session (`warmModel`); one that dropped meanwhile opens again.
   const warm = pending.warm && !pending.warm.closed() ? pending.warm : null;
-  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event as never)) : null;
+  const call = brain
+    ? agentCall(deps, id, brain, (event, role) => session.command(event, role), {
+        pointer: setup.pointer,
+        desktopSubmitted: (callId, replaced) => session.desktopSubmitted(callId, replaced),
+        clarifyCommand: () => {
+          if (!ended) client.text(JSON.stringify({ type: "session.command.ambiguous" }));
+        },
+      })
+    : null;
+  watchPointCards(deps, brain, client, watch, id);
+  // The provider may be several sentences behind the microphone. Only use independent local turns
+  // after it has supplied a sample clock, except for a first pin spanning all audible input.
+  // Replayed starts in handled audio must never arm the desktop again, even for a different control.
+  let pinned: string | undefined;
+  let clocked = false;
+  let pristine = true;
+  let firstPin = false;
+  let awaitingFirstStart = false;
+  let listening = false;
+  let delayed = false;
+  let bytes = 0;
+  let handledThrough = -1;
+  const pointer =
+    setup.pointer && call
+      ? { starts: 0, clockedStarts: 0, lastStartLagMs: 0, maxStartLagMs: 0, localPoints: 0, replayedStarts: 0 }
+      : undefined;
+  const audioMs = (pending = 0) => ((bytes - pending) * 500) / HOUSE_VOICE_SAMPLE_RATE;
+  const points =
+    setup.pointer && call && deps.recognizePoint && /^(?:pt|en)(?:[-_]|$)/iu.test(setup.language ?? "")
+      ? pointSpeech(orgId, deps.recognizePoint, (words) => {
+          if (ended || !pinned || session.muted()) return;
+          if (!listening) {
+            if (!clocked && !firstPin) return;
+            const initial = firstPin;
+            firstPin = false;
+            if (declinedDesktopAction(words) || ambiguousDesktopAction(words)) {
+              awaitingFirstStart = initial;
+              handledThrough = audioMs();
+              return;
+            }
+            if (!anticipatedDesktopPoint(words, pinned)) return;
+            awaitingFirstStart = initial;
+            // The provider still owns the preceding item. Its final transcript
+            // and tool call cannot belong to this locally opened turn.
+            delayed = true;
+            const start = { type: "session.speech.started" };
+            call.event(start);
+            client.text(JSON.stringify(start));
+          }
+          const revoke = call.localPoint(words);
+          if (!revoke) return;
+          if (pointer) pointer.localPoints++;
+          // A caption for the caller only. It is neither the provider transcript
+          // nor a signal that the desktop may act.
+          client.text(JSON.stringify({ type: "session.point.caption", delta: words }));
+          handledThrough = audioMs();
+          listening = false;
+          return () => {
+            if (!ended && revoke()) client.text(JSON.stringify({ type: "session.point.cancelled" }));
+          };
+        })
+      : undefined;
   const session = houseSession(
     setup,
     {
       upstream: (event) => upstream?.send(JSON.stringify(event)),
-      event: (event: LiveDialectEvent) => {
+      event: (event: LiveDialectEvent, startMs) => {
+        if (event.type === "session.speech.started" && pointer) {
+          const timestamp = typeof startMs === "number" && Number.isFinite(startMs) && startMs >= 0;
+          pointer.starts++;
+          const sentMs = audioMs(buffered?.pcm.byteLength);
+          if (timestamp && startMs <= sentMs) {
+            pointer.clockedStarts++;
+            pointer.lastStartLagMs = Math.round(sentMs - startMs);
+            pointer.maxStartLagMs = Math.max(pointer.maxStartLagMs, pointer.lastStartLagMs);
+          }
+          const initial = firstPin;
+          firstPin = pristine = false;
+          // The first remote start without a timestamp must be treated as the
+          // replay. Only a timestamp can enable further independent turns.
+          const replay = awaitingFirstStart;
+          awaitingFirstStart = false;
+          delayed = handledThrough >= 0 && (timestamp ? startMs < handledThrough : clocked || replay);
+          if (delayed) {
+            if (replay && timestamp) clocked = true;
+            pointer.replayedStarts++;
+            return;
+          }
+          clocked = timestamp;
+          listening = !!pinned && !session.muted();
+          if (listening) points?.start(clocked || initial);
+        }
+        if (delayed && event.type === "session.delegation.created" && event.delegation) {
+          session.desktopSubmitted(event.delegation.id, true);
+          return;
+        }
+        if (call && event.type === "session.started") {
+          watch.setScreen = (screen, app) => {
+            points?.reset();
+            listening = false;
+            pinned = screen ? undefined : app;
+            firstPin = pristine && !!pinned && !session.muted();
+            pristine = false;
+            call.setScreen(screen, app);
+            if (pinned && !session.muted()) {
+              if (clocked) points?.listen(true);
+              else points?.prime(firstPin);
+            }
+          };
+          watch.spokenTarget = call.spokenTarget;
+          watch.whenQuiet = points?.whenQuiet;
+          watch.command = (...args) => {
+            firstPin = pristine = false;
+            points?.reset();
+            if (clocked && pinned && !session.muted()) points?.listen(true);
+            return call.command(...args);
+          };
+        }
+        // A local turn already stopped playback in the app. Late provider chunks
+        // must not restart that reply or overwrite the new command's caption.
+        if (
+          delayed &&
+          (event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta")
+        )
+          return;
         if (!ended) client.text(JSON.stringify(event));
+        if (event.type === "session.input_transcript.delta") {
+          if (listening) {
+            points?.reset();
+            if (clocked && pinned && !session.muted()) points?.listen();
+          }
+          listening = false;
+        }
         call?.event(event);
         if (event.type === "session.closed") finish(event.reason ?? "closed");
       },
+      finalInput(transcript) {
+        if (!ended && !delayed) call?.event({ type: "session.input_transcript.final", transcript });
+      },
       audio: (pcm) => {
-        if (!ended) client.binary(pcm);
+        if (!ended && !delayed) client.binary(pcm);
       },
     },
     { begun: Boolean(warm) },
   );
+  // Keep the 20 ms clock for local recognition without doubling the provider's
+  // usual 25 audio messages per second. Bound the wait if a second packet stalls.
+  const halfPacket = (HOUSE_VOICE_SAMPLE_RATE * 2) / 50;
+  let buffered: { pcm: Buffer; timer: ReturnType<typeof setTimeout> } | undefined;
+  function flushAudio(next?: Uint8Array) {
+    if (!buffered) return;
+    const { pcm, timer } = buffered;
+    buffered = undefined;
+    clearTimeout(timer);
+    if (!ended) session.audioIn(next ? Buffer.concat([pcm, next]) : pcm);
+  }
+  function microphone(data: Uint8Array) {
+    if (!points || data.byteLength !== halfPacket) {
+      flushAudio();
+      session.audioIn(data);
+      return;
+    }
+    if (buffered) flushAudio(data);
+    else buffered = { pcm: Buffer.from(data), timer: setTimeout(flushAudio, 35) };
+  }
   // Through DougBot's wallet relay (no key here), the relay bills a call's muted spans as this site does only when it
   // is told of them: the microphone's mute and unmute go to it too, never to the model (docs/adr/doug-0135-doug-wallet.md
   // §8.2).
   const relayed = !house.apiKey;
   const command = (c: { type?: unknown }) => {
+    flushAudio();
+    if (c.type === "session.input_audio.mute") {
+      firstPin = pristine = false;
+      listening = false;
+      points?.reset();
+    }
+    if (c.type === "session.input_audio.unmute" && session.muted() && clocked && pinned) points?.listen(true);
     session.command(c as never);
     const told = relayMuteFrame(relayed, kind, c);
     if (told) upstream?.send(told);
@@ -3114,7 +3673,7 @@ export function openHouseRelay(
   if (call && brain) {
     const startedAt = Date.now();
     watch.onEnd = () => {
-      logTimings(deps, id, "house", call.timings());
+      logTimings(deps, id, "house", call.timings(), pointer);
       return postCallSummary(deps, brain, id, call.lines(), startedAt);
     };
     const idle = setInterval(() => {
@@ -3128,6 +3687,8 @@ export function openHouseRelay(
     if (ended) return;
     tick();
     ended = true;
+    flushAudio();
+    points?.reset();
     const seconds = watch.seconds;
     try {
       upstream?.close();
@@ -3182,7 +3743,20 @@ export function openHouseRelay(
         try {
           command(JSON.parse(data));
         } catch {}
-      } else session.audioIn(data);
+      } else {
+        if (!session.started() || session.muted() || session.closed()) return;
+        // A microphone can send silence while the desktop pins its app. Don't
+        // accept a suffix if even one earlier sample exceeded the quiet floor.
+        if (points && pristine) {
+          if (data.byteLength % 2) pristine = false;
+          const pcm = new DataView(data.buffer, data.byteOffset, data.byteLength);
+          for (let i = 0; pristine && i < data.byteLength; i += 2)
+            if (Math.abs(pcm.getInt16(i, true)) > 70) pristine = false;
+        }
+        if (pointer) bytes += data.byteLength;
+        microphone(data);
+        if (pinned) points?.push(data);
+      }
     },
     /** The app's socket closed. */
     close() {
@@ -3215,12 +3789,18 @@ function openGeminiRelay(deps: LiveVoiceDeps, pending: PendingRelay, client: Rel
   const watch: Watch = { socket: null, seconds: 0, timers: [] };
   watching.set(id, watch);
 
-  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event as never)) : null;
+  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event)) : null;
+  watchPointCards(deps, brain, client, watch, id);
   const session = geminiSession(
     { ...setup, model: gemini.model },
     {
       upstream: (message) => upstream?.send(JSON.stringify(message)),
       event: (event: LiveDialectEvent) => {
+        if (call && event.type === "session.started") {
+          watch.setScreen = call.setScreen;
+          watch.spokenTarget = call.spokenTarget;
+          watch.command = call.command;
+        }
         if (!ended) client.text(JSON.stringify(event));
         call?.event(event);
         if (event.type === "session.closed") finish(event.reason ?? "closed");

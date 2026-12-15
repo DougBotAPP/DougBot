@@ -1344,6 +1344,33 @@ export const envVars = {
     section: "Chat",
     secret: true,
   },
+  LOCAL_DICTATION_FALLBACK_URL: {
+    schema: z.url().optional(),
+    description:
+      "Optional second OpenAI-compatible speech server for editable dictation only. Follows the environment's local engine if it fails or takes too long. Receives the recording and workspace hints. Does not apply to voice messages, meetings or an owner's replacement local engine.",
+    section: "Chat",
+    example: "http://whisper:8000/v1",
+  },
+  LOCAL_DICTATION_FALLBACK_MODEL: {
+    schema: z.string().optional(),
+    description: "Model on the second dictation server (default whisper-1).",
+    section: "Chat",
+  },
+  LOCAL_DICTATION_FALLBACK_API_KEY: {
+    schema: z.string().optional(),
+    description: "Bearer key for the second dictation server. The first server's key is never forwarded.",
+    section: "Chat",
+    secret: true,
+  },
+  LOCAL_SPEECH_POINTER: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Enable short microphone clips from pinned Portuguese and English Qwen Pointer calls on your own Parakeet service at LOCAL_SPEECH_URL/audio/point. Only pointing can use the local transcript. Requires the bundled speech service.",
+    section: "Chat",
+  },
   LOCAL_SPEECH_WARM: {
     schema: z
       .stringbool()
@@ -2051,7 +2078,7 @@ export const envVars = {
   PERSON_APPS_ENABLED: {
     schema: z.stringbool().default(false),
     description:
-      "Off by default. Lets agents with Desktop (`desktop:use`) and Run code inspect and operate apps on a person's connected computer via `agent-desktop` (ADR 0258: `apps_list`, `apps_read`, `apps_act`). While off, those tools are not offered and no agent can drive the person's desktop apps.",
+      "Offers `apps_list`, `apps_read` and `apps_act` to agents with Desktop and Run code. Off by default except on the server embedded in the desktop app. The computer's owner must still opt in locally per workspace and approve each action. Set false to disable these tools even in the desktop app (ADR doug-0191).",
     section: "Sandbox",
   },
   OPERATOR_API_TOKEN: {

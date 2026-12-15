@@ -527,6 +527,7 @@ function ax(): AxRuntime | null {
 
     const attrNames = [
       "AXRole",
+      "AXSubrole",
       "AXTitle",
       "AXDescription",
       "AXValue",
@@ -654,14 +655,24 @@ function findWindowPidAt(rt: AxRuntime, x: number, y: number, excludePid: number
   }
 }
 
-function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScreenElement | null {
+export function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScreenElement | null {
   const appInfo = rt.runningApp(pid);
   if (!appInfo) return null;
 
   // Walk up to 3 parents if the leaf element has no readable text (e.g. an icon inside a Calendar event or Slack row).
   let current = el;
   const ownedParents: unknown[] = [];
+  const parentOf = (element: unknown) => {
+    const out: unknown[] = [null];
+    if (rt.copyAttributeValue(element, rt.attrs.AXParent, out) !== 0 || !out[0]) return null;
+    ownedParents.push(out[0]);
+    return out[0];
+  };
+  const protectedField = (element: unknown) => readAxString(rt, element, "AXSubrole", 128) === "AXSecureTextField";
   try {
+    if (protectedField(current)) return null;
+    let parent = parentOf(current);
+    if (parent && protectedField(parent)) return null;
     let rect = readAxRect(rt, current);
     let role = readAxString(rt, current, "AXRole", 128);
     let title = readAxString(rt, current, "AXTitle", 1024);
@@ -671,13 +682,12 @@ function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScr
     let help = readAxString(rt, current, "AXHelp", 1024);
 
     for (let depth = 0; depth < 3 && !title && !description && !value && !selection && !help; depth += 1) {
-      const parentOut: unknown[] = [null];
-      if (rt.copyAttributeValue(current, rt.attrs.AXParent, parentOut) !== 0 || !parentOut[0]) break;
-      const parent = parentOut[0];
-      ownedParents.push(parent);
+      if (!parent) break;
       const pRect = readAxRect(rt, parent);
       if (!pRect || pRect.width > 960 || pRect.height > 480) break;
       current = parent;
+      parent = parentOf(current);
+      if (parent && protectedField(parent)) return null;
       rect = pRect;
       role = readAxString(rt, current, "AXRole", 128);
       title = readAxString(rt, current, "AXTitle", 1024);
@@ -700,17 +710,12 @@ function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScr
     }
 
     let surroundingText: string | undefined;
-    const parentOut: unknown[] = [null];
-    if (rt.copyAttributeValue(current, rt.attrs.AXParent, parentOut) === 0 && parentOut[0]) {
-      try {
-        const pVal =
-          readAxString(rt, parentOut[0], "AXValue", 4096) ??
-          readAxString(rt, parentOut[0], "AXTitle", 1024) ??
-          readAxString(rt, parentOut[0], "AXDescription", 1024);
-        if (pVal && pVal !== value && pVal !== title) surroundingText = pVal;
-      } finally {
-        rt.cfRelease(parentOut[0]);
-      }
+    if (parent) {
+      const pVal =
+        readAxString(rt, parent, "AXValue", 4096) ??
+        readAxString(rt, parent, "AXTitle", 1024) ??
+        readAxString(rt, parent, "AXDescription", 1024);
+      if (pVal && pVal !== value && pVal !== title) surroundingText = pVal;
     }
 
     const label = title || description || help;

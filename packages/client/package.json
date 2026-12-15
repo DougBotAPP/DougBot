@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./boot": "./src/boot.ts",
+    "./browser/voice/*": "./browser/voice/*.ts",
     "./core-queries": "./src/api/core-queries.ts",
     "./desktop": "./src/desktop/index.ts",
     "./desktop/protocol": "./src/desktop/protocol.ts",

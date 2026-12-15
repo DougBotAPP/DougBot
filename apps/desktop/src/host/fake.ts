@@ -296,7 +296,7 @@ export function createFakeHost(
       screen?: { app: string; label?: string; text?: string } | null;
     }>
   >();
-  let fakePointerShortcuts = { on: true, accelerator: SHORTCUT_POINT, registered: true };
+  let fakePointerShortcuts = { on: true, accelerator: SHORTCUT_POINT, registered: true, stopRegistered: true };
   let preview: string | null = null;
   const thisMacListeners = new Set<(id: number, request: ThisMacRequest) => void>();
   const thisMacReplies = new Map<number, (reply: { ok: boolean; data: unknown }) => void>();
@@ -945,7 +945,26 @@ export function createFakeHost(
       return null;
     },
     pointerHide: async () => {},
+    pointerVisible: async () => true,
+    pointerFocus: async () => {},
     pointerLocked: async () => {},
+    pointerReview: async ({ rects, previous }) => {
+      const sample =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+      return {
+        id: crypto.randomUUID(),
+        expires: Date.now() + 120000,
+        items: rects.map(() => ({ before: sample, ...(previous ? { after: sample, changed: 0 } : {}) })),
+      };
+    },
+    pointerDiscard: async () => {},
+    pointerLiveStart: async () => {
+      throw new Error("offline");
+    },
+    pointerLiveScreen: async () => {},
+    pointerLiveCommand: async () => true,
+    pointerLiveEnd: async () => {},
+    pointerPanel: async () => {},
     pointerTargets: async () => ({
       workspaces: [
         {
@@ -1025,6 +1044,13 @@ export function createFakeHost(
       title: input.title,
       path: `/org/${input.orgId}/issues/42`,
     }),
+    pointerDecideClick: async () => {
+      throw new Error("point_expired");
+    },
+    pointerCancelDecision: async () => {},
+    pointerDecidePoint: async () => {
+      throw new Error("point_expired");
+    },
     pointerPoll: async (_server, _orgId, channelId) => {
       const msgs = fakePointerMessages.get(channelId) ?? [];
       const working = msgs.at(-1)?.authorType === "person";
@@ -1040,7 +1066,7 @@ export function createFakeHost(
       for (const l of devListeners) l();
     },
     setPointerShortcuts: async (on, accelerator = fakePointerShortcuts.accelerator) => {
-      fakePointerShortcuts = { on, accelerator, registered: on };
+      fakePointerShortcuts = { ...fakePointerShortcuts, on, accelerator, registered: on };
       return fakePointerShortcuts;
     },
     pointerShortcuts: async () => fakePointerShortcuts,

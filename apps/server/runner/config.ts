@@ -55,6 +55,7 @@ export interface RunnerConfig {
    * host`). `pair`, `update` and `service install` refuse here.
    */
   managedBy?: "desktop" | "host";
+  personalApps?: "on" | "paused";
   /** Protocol 9: paused by the owner; `until` null means until resumed. Absent: not paused. */
   paused?: { until: string | null; by?: string };
   /** Protocol 10: folders and tools allowed on this machine (absent: derived from `exec`). */
@@ -265,6 +266,7 @@ export function normalizeStored(raw: Record<string, unknown>): StoredConfig {
     ...(positive(raw.brainMaxProcesses) ? { brainMaxProcesses: positive(raw.brainMaxProcesses) } : {}),
     ...(typeof raw.keepAwakeOnAc === "boolean" ? { keepAwakeOnAc: raw.keepAwakeOnAc } : {}),
     ...(raw.managedBy === "desktop" || raw.managedBy === "host" ? { managedBy: raw.managedBy } : {}),
+    ...(raw.personalApps === "on" || raw.personalApps === "paused" ? { personalApps: raw.personalApps } : {}),
     ...(paused ? { paused } : {}),
     ...(access ? { access } : {}),
     ...(text(raw.orgId, 100) ? { orgId: text(raw.orgId, 100) } : {}),

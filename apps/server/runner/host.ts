@@ -393,6 +393,9 @@ export class HostComputer {
           }),
       ...(uids ? { mode: "system" as const, agentUidRange: uids } : {}),
     };
+    if (prev.server !== next.server || prev.machineId !== next.machineId || prev.orgId !== next.orgId || uids) {
+      delete next.personalApps;
+    }
     if (serializeConfig(next) !== serializeConfig(prev)) writeConfig(next, home);
     return true;
   }

@@ -73,8 +73,11 @@ the minutes DeepInfra is busy.
 **The language comes from the audio.** The apps send their interface language, and someone with the app in English may
 speak Portuguese. Engines that detect the language themselves (Groq, DeepInfra, OpenAI, AssemblyAI, ElevenLabs and our
 own server) no longer get it: Whisper takes `language` as an order, so the words came out wrong or translated. Soniox
-still gets it, as `language_hints`, which is a hint. Our server never reads it: Whisper tiny guesses the language from
-the first 30 s, and when the shares of Parakeet's 25 European languages add up to `SPEECH_LANGUAGE_MIN` (0.7) or
+still gets it, as `language_hints`, which is a hint. Our server ignores it. Whisper tiny guesses the language from
+the first 30 s. Its float32 encoder reduces unnecessary handoffs of short Portuguese sentences to a slower
+transcriber. Below two seconds we keep the int8 encoder because float32 admitted isolated stop commands that
+Parakeet misheard. Only one encoder runs per request. The decoder stays int8 in both cases.
+When the shares of Parakeet's 25 European languages add up to `SPEECH_LANGUAGE_MIN` (0.7) or
 more, Parakeet transcribes; it detects which of them by itself. Anything else, or a guess that unsure, answers 422
 `unsupported_language`, which the adapter reads as `refused`: the next engine tries at once, in the same attempt, and
 with no next engine the message goes out as audio with no words, as for any refusal. A recording with no signal at all
