@@ -25183,10 +25183,10 @@
     "value": "push to {{branch}} in {{repo}}"
   },
   "approval.always.done": {
-    "value": "Approved. {{name}} won't ask for this again."
+    "value": "{{name}} has permission"
   },
-  "approval.always.undoHere": {
-    "value": "To undo it, go to Tools and access, on {{name}}'s page."
+  "approval.always.repeat": {
+    "value": "Can repeat this action without asking for approval."
   },
   "approval.always.open": {
     "value": "Open"

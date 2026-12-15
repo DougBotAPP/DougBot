@@ -304,8 +304,6 @@
     "refused": "Ditolak",
     "refusedSubF": "{{name}} akan ingat lain kali.",
     "refusedSubM": "{{name}} akan ingat lain kali.",
-    "alwaysUndoF": "Untuk membatalkannya, buka profilnya, di Selalu disetujui.",
-    "alwaysUndoM": "Untuk membatalkannya, buka profilnya, di Selalu disetujui.",
     "via": "Melalui",
     "why": "{{name}} pernah bilang: “{{text}}”",
     "saidText": "“{{text}}”",

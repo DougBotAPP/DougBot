@@ -324,8 +324,6 @@ export const featureKeysPtBR = {
     refused: "Recusado",
     refusedSubF: "A {{name}} vai lembrar disso da próxima vez.",
     refusedSubM: "O {{name}} vai lembrar disso da próxima vez.",
-    alwaysUndoF: "Para desfazer, abra o perfil dela, em Aprovado sempre.",
-    alwaysUndoM: "Para desfazer, abra o perfil dele, em Aprovado sempre.",
     via: "Por onde",
     why: "{{name}} disse antes: “{{text}}”",
     saidText: "“{{text}}”",

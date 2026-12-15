@@ -710,12 +710,6 @@
   "approval.refusedSubM": {
     "value": "{{name}} will remember next time."
   },
-  "approval.alwaysUndoF": {
-    "value": "To undo it, open her profile, in Always approved."
-  },
-  "approval.alwaysUndoM": {
-    "value": "To undo it, open his profile, in Always approved."
-  },
   "approval.via": {
     "value": "Through"
   },

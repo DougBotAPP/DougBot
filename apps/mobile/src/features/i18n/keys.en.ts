@@ -326,8 +326,6 @@ export const featureKeysEn = {
     refused: "Declined",
     refusedSubF: "{{name}} will remember next time.",
     refusedSubM: "{{name}} will remember next time.",
-    alwaysUndoF: "To undo it, open her profile, in Always approved.",
-    alwaysUndoM: "To undo it, open his profile, in Always approved.",
     via: "Through",
     why: "{{name}} said before: “{{text}}”",
     saidText: "“{{text}}”",

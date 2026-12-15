@@ -6118,9 +6118,8 @@ export const ptBRRest = {
       /** A remembered SQL reads rule in Tools and access. */
       readsRule: "Leituras de {{tool}}",
       pushTo: "enviar para {{branch}} em {{repo}}",
-      done: "Aprovado. {{name}} não pede mais para isso.",
-      undoHere: "Para desfazer, vá em Ferramentas e acesso, na página do {{name}}.",
-      undoHere_female: "Para desfazer, vá em Ferramentas e acesso, na página da {{name}}.",
+      done: "{{name}} recebeu permissão",
+      repeat: "Pode repetir esta ação sem pedir aprovação.",
       open: "Abrir",
       routine: "Sempre nesta tarefa que se repete",
       thisRoutine: "Esta tarefa que se repete",

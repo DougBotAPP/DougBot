@@ -162,17 +162,24 @@ describe("Aprovar sempre on the phone", () => {
     expect(approvalRuleWords(pt, { tool: "query", action: "sql-read:", toolLabel: "Query" })).toBe("Leituras de Query");
   });
 
-  test("its toast: it won't ask again, and where to undo it, in both languages", async () => {
+  test("the receipt shows the agent and opens that agent's permissions only on tap", async () => {
     const pt = await translator("pt-BR");
-    expect(approveAlwaysToast(pt, "Ada")).toEqual({
-      title: "Aprovado. Ada não pede mais para isso.",
-      subtitle: "Para desfazer, abra o perfil dela, em Aprovado sempre.",
-    });
-    expect(approveAlwaysToast(pt, "Theo").subtitle).toBe("Para desfazer, abra o perfil dele, em Aprovado sempre.");
-    expect(approveAlwaysToast(await translator("en"), "Ada")).toEqual({
-      title: "Approved. Ada won't ask for this again.",
-      subtitle: "To undo it, open her profile, in Always approved.",
-    });
+    const opened: string[] = [];
+    const open = (id: string) => opened.push(id);
+    const receipt = approveAlwaysToast(pt, offered, { name: "JUNIN", photo: "/agent.png" }, open);
+    expect(receipt.title).toBe("JUNIN recebeu permissão");
+    expect(receipt.subtitle).toBe("Pode repetir esta ação sem pedir aprovação.");
+    expect(receipt.agent?.photo).toBe("/agent.png");
+    expect(receipt.action?.label).toBe("Ferramentas e acesso");
+    expect(receipt.action?.agentLink).toEqual({ icon: "key", color: "#60A5FA" });
+    expect(opened).toEqual([]);
+    receipt.action?.onPress();
+    expect(opened).toEqual([offered.agentId]);
+    const english = approveAlwaysToast(await translator("en"), offered, { name: "Ada" }, open);
+    expect(english.title).toBe("Ada has permission");
+    expect(english.subtitle).toBe("Can repeat this action without asking for approval.");
+    expect(english.action?.label).toBe("Tools and access");
+    expect(approveAlwaysToast(pt, offered, undefined, open).title).toBe("Agente recebeu permissão");
   });
 
   test('"Sempre nesta tarefa que se repete": the routine won\'t ask, and the place to undo it is its settings', async () => {
@@ -186,7 +193,7 @@ describe("Aprovar sempre on the phone", () => {
     expect(approveAlwaysOffered(routine)).toBe(true);
     expect(approveAlwaysLabel(pt, routine)).toBe("Sempre nesta tarefa que se repete");
     expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Para desfazer: nas configurações dela.");
-    expect(approveAlwaysToast(pt, "Ada", "Resumo da semana")).toEqual({
+    expect(approveAlwaysToast(pt, routine, { name: "Ada" }, () => {})).toEqual({
       title: "Aprovado. Resumo da semana não pede mais para isso.",
       subtitle: "Para desfazer, vá nas configurações da tarefa que se repete.",
     });

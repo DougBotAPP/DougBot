@@ -318,8 +318,6 @@
     "refused": "Rechazado",
     "refusedSubF": "{{name}} lo tendrá en cuenta la próxima vez.",
     "refusedSubM": "{{name}} lo tendrá en cuenta la próxima vez.",
-    "alwaysUndoF": "Para deshacerlo, abre su perfil, en Siempre aprobado.",
-    "alwaysUndoM": "Para deshacerlo, abre su perfil, en Siempre aprobado.",
     "via": "A través de",
     "why": "{{name}} dijo antes: “{{text}}”",
     "saidText": "“{{text}}”",

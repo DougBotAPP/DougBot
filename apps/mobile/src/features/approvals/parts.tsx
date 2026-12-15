@@ -15,13 +15,7 @@ import {
   approvalWarning,
   whereOnCard,
 } from "@dougbot/client/lib/approval-review";
-import {
-  alwaysRoutineName,
-  approvalDoing,
-  approvalLetter,
-  approvalLetterTo,
-  approvalTitle,
-} from "@dougbot/client/lib/approval-words";
+import { approvalDoing, approvalLetter, approvalLetterTo, approvalTitle } from "@dougbot/client/lib/approval-words";
 import { fromServer, itemName } from "@dougbot/client/lib/connected";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { connectorName } from "@dougbot/client/lib/scopes";
@@ -36,6 +30,7 @@ import { Button, Chip, haptics, type IconName, LineIcon, Text, useTheme, useToas
 import { useInfoHint } from "@/ui/InfoHint";
 import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
+import { openAgentPermissions } from "../agents/elsewhere";
 import { calmCardSurface } from "../chat/bubble-glass";
 import { parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
@@ -186,7 +181,7 @@ export function useApproveNow(a: Approval, onApproved?: () => void) {
           onApproved?.();
           toast({
             ...(always
-              ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
+              ? approveAlwaysToast(t, a, dir.agentById.get(a.agentId), openAgentPermissions)
               : {
                   title: t("mobile.approval.approved"),
                   subtitle: a.runAt
