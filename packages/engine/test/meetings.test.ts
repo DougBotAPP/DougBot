@@ -22,6 +22,7 @@ import {
   type SpeechSettings,
   sanitizeMeetingDisplayName,
   sanitizeMeetingParticipantName,
+  saveMissingTranscripts,
   startMeetingSession,
   stopOrgActiveMeetings,
   unaskedAtNever,
@@ -425,6 +426,55 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     expect(bridge.cleanupCalls).toHaveLength(1);
     bridge.startSession = startSession;
     expect((await startMeetingSession(deps, input)).deduplicated).toBe(false);
+  });
+
+  test("asked to leave, the bot is told again on every pull until it is out", async () => {
+    const { ws, bridge, deps } = await setup([silentEngine]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    const leave = bridge.leave;
+    bridge.leave = async () => {
+      throw new MeetingBridgeError("unavailable", "blip");
+    };
+    await leaveMeetingSession(deps, ws.user.id, ws.org.id, session.id);
+    bridge.leave = leave;
+    await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+    expect((await getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id)).status).toBe("ended");
+  });
+
+  test("a transcript the storage didn't take is saved later, once", async () => {
+    const { ws, bridge, deps } = await setup([
+      { ...silentEngine, file: async () => ({ text: "o lançamento é sexta" }) },
+    ]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    bridge.pushEvent(session.id, {
+      kind: "audio_ready",
+      startMs: 0,
+      endMs: 4000,
+      durationMs: 4000,
+      contentType: "audio/webm",
+      speakers: [],
+      confidence: "low",
+      audio: new Uint8Array(4),
+    });
+    bridge.pushEvent(session.id, { kind: "ended", durationSeconds: 60 });
+    await pollDueMeetingSessions({ ...deps, artifacts: {} as never }, "p", { waitSec: 0 });
+    const view = () => getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id);
+    expect(await view()).toMatchObject({ status: "ended", transcriptArtifactId: null });
+    expect(await saveMissingTranscripts(deps)).toBe(1);
+    expect((await view()).transcriptArtifactId).toBeTruthy();
+    expect(await saveMissingTranscripts(deps)).toBe(0);
   });
 
   test("a session the server never got to send ends by itself", async () => {

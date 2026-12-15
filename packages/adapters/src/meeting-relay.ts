@@ -22,6 +22,11 @@ export const isRelayedMeeting = (workerUrl: string | null | undefined) => Boolea
 /** Waits between the tries of a piece of audio: the relay is across the internet, and a piece lost is words lost. */
 const AUDIO_TRY_MS = [500, 2000];
 
+const OFFERED_WAIT_MS = 4000;
+
+/** Where a workspace's calls are read when DougBot's bot runs them. */
+export const relayedMeetingAddress = (orgId: string) => `${RELAY_SCHEME}${orgId}`;
+
 export function withRelayedMeetings(
   own: MeetingBridge | null,
   client: Pick<WalletRelayClient, "request" | "services" | "available"> | null,
@@ -33,7 +38,12 @@ export function withRelayedMeetings(
   async function offered() {
     // Never waits for a relay that is away: it is asked behind the scenes.
     if (!client!.available()) return false;
-    return (await client!.services())?.capabilities?.meetings === true;
+    // A screen waits on this: an answer that takes longer counts for the next time it is asked.
+    const services = await Promise.race([
+      client!.services().catch(() => null),
+      new Promise<null>((done) => setTimeout(() => done(null), OFFERED_WAIT_MS)),
+    ]);
+    return services?.capabilities?.meetings === true;
   }
 
   async function call(org: string, path: string, init: WalletRelayRequest = {}): Promise<Response> {
@@ -103,7 +113,7 @@ export function withRelayedMeetings(
         return {
           // One per call: an installation's workspaces may each have one going, and a worker holds one at a time.
           workerId: `dougbot.app/${session.sessionId}`,
-          workerUrl: `${RELAY_SCHEME}${route.orgId}`,
+          workerUrl: relayedMeetingAddress(route.orgId),
           bootId: body.bootId,
           state: body.state,
         };

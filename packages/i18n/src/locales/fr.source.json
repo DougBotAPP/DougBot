@@ -62723,6 +62723,9 @@
   "meetings.card.leave": {
     "value": "Leave meeting"
   },
+  "meetings.card.admitHint": {
+    "value": "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in."
+  },
   "meetings.card.noticeConfirmed": {
     "value": "Notice confirmed in the chat"
   },

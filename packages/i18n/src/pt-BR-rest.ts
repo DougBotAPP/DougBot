@@ -25012,6 +25012,8 @@ export const ptBRRest = {
     },
     card: {
       leave: "Sair da reunião",
+      admitHint:
+        "O Meet pode mostrar só Negar para um bot. Quem está na sala abre o menu ⋮ ao lado dele e permite a entrada.",
       noticeConfirmed: "Aviso confirmado no chat",
       noticeWaiting: "Aguardando aviso no chat",
       participants: "Participantes: {{n}}",

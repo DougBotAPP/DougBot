@@ -133,6 +133,8 @@ export interface MeetingRoute {
   orgId: string;
   /** Whether this workspace lets a Google Meet call go through DougBot's site. */
   relay: boolean;
+  /** Only a worker that holds a Google sign-in will do: a guest is what the caller already has. */
+  signedIn?: boolean;
 }
 
 export interface MeetingStartResult {
@@ -251,7 +253,7 @@ export function createHttpMeetingBridge(options: {
       return results.filter((r): r is MeetingWorkerHealth => r !== null);
     },
 
-    async startSession(tunnel, session) {
+    async startSession(tunnel, session, route) {
       if (urls.length === 0) {
         throw new MeetingBridgeError("unavailable", "No meeting worker configured.");
       }
@@ -268,6 +270,11 @@ export function createHttpMeetingBridge(options: {
       }
 
       let sawBusy = false;
+      if (route?.signedIn) {
+        const signedIn = candidates.filter((p) => p.health!.account);
+        if (signedIn.length < candidates.length) sawBusy = true;
+        candidates.splice(0, candidates.length, ...signedIn);
+      }
       let sawProtocolMismatch = false;
       for (const candidate of candidates) {
         const h = candidate.health!;
