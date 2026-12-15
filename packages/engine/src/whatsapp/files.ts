@@ -399,7 +399,15 @@ export async function deliverWhatsAppFile(
   deps: WhatsAppHearDeps,
   account: WhatsAppAccountRow,
   chat: ChatRef & Partial<Pick<typeof schema.whatsappChats.$inferSelect, "group" | "name" | "personAt">>,
-  file: { bytes: Uint8Array; mimeType: string; fileName: string; caption?: string; voice?: boolean },
+  file: {
+    bytes: Uint8Array;
+    mimeType: string;
+    fileName: string;
+    caption?: string;
+    voice?: boolean;
+    replyTo?: string | null;
+    mentions?: string[];
+  },
   by: { agentId?: string; userId?: string },
 ): Promise<{ id: string; kind: WhatsAppFileKind; at: Date }> {
   if (file.bytes.byteLength === 0) throw new ValidationError("the file is empty");
@@ -432,6 +440,8 @@ export async function deliverWhatsAppFile(
       const kind = ready.kind;
       const fileName = renamed(safeName, ready.ext);
       const caption = kind === "audio" ? "" : (file.caption ?? "").trim().slice(0, WHATSAPP_CAPTION_MAX);
+      const replyTo = file.replyTo ?? null;
+      const mentions = kind !== "audio" && file.mentions?.length ? file.mentions : undefined;
       const token = await accountToken(deps, account);
       const gateway = gatewayForAccount(deps, account);
       const sent = await inSendTurn(account, chat.jid, () =>
@@ -442,6 +452,8 @@ export async function deliverWhatsAppFile(
           mimeType: ready.mimeType,
           fileName,
           ...(caption ? { caption } : {}),
+          ...(replyTo ? { replyTo } : {}),
+          ...(mentions?.length ? { mentions } : {}),
           ...(ready.gif ? { gif: true } : {}),
           ...(file.voice ? { voice: true } : {}),
         }),
@@ -464,7 +476,8 @@ export async function deliverWhatsAppFile(
         at: sent.at,
         kind,
         text: caption,
-        replyTo: null,
+        replyTo,
+        ...(mentions?.length ? { mentions } : {}),
         media: sentMedia(audioOut.raw, ready.mimeType, kind === "document" ? fileName : null, audioOut.seconds),
         raw: audioOut.raw,
       };
@@ -473,7 +486,10 @@ export async function deliverWhatsAppFile(
       if (!stored.fresh) {
         const [updated] = await deps.db
           .update(schema.whatsappMessages)
-          .set(by.agentId ? { sentByAgentId: by.agentId } : { sentByUserId: by.userId ?? null })
+          .set({
+            ...(by.agentId ? { sentByAgentId: by.agentId } : { sentByUserId: by.userId ?? null }),
+            ...(mentions?.length ? { mentions } : {}),
+          })
           .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)))
           .returning({ id: schema.whatsappMessages.id });
         messageId ??= updated?.id ?? null;
@@ -507,7 +523,15 @@ export async function sendWhatsAppArtifact(
   deps: WhatsAppHearDeps & { artifacts?: ArtifactDeps },
   account: WhatsAppAccountRow,
   chat: ChatRef & Partial<Pick<typeof schema.whatsappChats.$inferSelect, "group" | "name" | "personAt">>,
-  input: { artifactId: string; actor: ArtifactActor; caption?: string; voice?: boolean; orgId?: string },
+  input: {
+    artifactId: string;
+    actor: ArtifactActor;
+    caption?: string;
+    voice?: boolean;
+    orgId?: string;
+    replyTo?: string | null;
+    mentions?: string[];
+  },
   by: { agentId?: string; userId?: string },
 ) {
   if (!deps.artifacts) throw new ValidationError("files can't be sent from this server");
@@ -538,6 +562,8 @@ export async function sendWhatsAppArtifact(
       mimeType: file.contentType,
       fileName: file.filename,
       ...(input.caption ? { caption: input.caption } : {}),
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      ...(input.mentions?.length ? { mentions: input.mentions } : {}),
       ...(artifactGoesAsVoice(file.contentType, input.voice) ? { voice: true } : {}),
     },
     by,

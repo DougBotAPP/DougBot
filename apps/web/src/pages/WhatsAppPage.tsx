@@ -1,16 +1,24 @@
 import {
+  type Artifact,
   useApi,
+  useArtifacts,
+  useHandoffWhatsAppChat,
   useReadWhatsAppChat,
   useRetryWhatsAppMessage,
   useSendWhatsApp,
+  useSendWhatsAppDriveFile,
   useSendWhatsAppFile,
+  useSendWhatsAppMessageFile,
   useSendWhatsAppSticker,
+  useSuggestWhatsAppReply,
   useTranscribeWhatsAppMessage,
   useUnshareWhatsAppAccount,
   useUpdateWhatsApp,
   useWhatsApp,
+  useWhatsAppAccountFiles,
   useWhatsAppChatAgent,
   useWhatsAppChats,
+  useWhatsAppGroupInfo,
   useWhatsAppLinkCode,
   useWhatsAppMessages,
   useWhatsAppOlderHistory,
@@ -18,17 +26,19 @@ import {
   useWhatsAppStickers,
   useWhatsAppTyping,
   type WhatsAppAccount,
+  type WhatsAppAccountFile,
   type WhatsAppChat,
   type WhatsAppChatFilter,
   type WhatsAppMessage,
+  type WhatsAppMessageMention,
   type WhatsAppMessagePix,
   whatsappFileUrl,
   whatsappPhotoUrl,
   whatsappThumbUrl,
 } from "@dougbot/client";
+import { canTalk } from "@dougbot/client/lib/audience";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
-import { linkParts } from "@dougbot/client/lib/text-links";
 import { documentAsMedia, mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import {
@@ -37,6 +47,8 @@ import {
   Chip,
   Composer,
   ComposerFile,
+  type ComposerMentions,
+  type ComposerSuggestion,
   type ComposerVoice,
   CountBadge,
   DayDivider,
@@ -46,6 +58,7 @@ import {
   EmptyState,
   GroupHeading,
   Icon,
+  type IconName,
   Menu,
   MenuItem,
   MenuRadioGroup,
@@ -56,8 +69,9 @@ import {
   SwapLabel,
   type VoiceNotice,
 } from "@dougbot/ui";
-import { type DragEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { WhatsAppCrmPanel } from "@/components/kanban/WhatsAppCrmPanel";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -68,6 +82,14 @@ import { useComposerExtras } from "@/components/whatsapp/ComposerExtras";
 import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
 import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
 import { useGroupAutopilot } from "@/components/whatsapp/GroupAutopilotPanel";
+import {
+  bubbleSegments,
+  compileWhatsAppMentions,
+  jidUserOf,
+  type PickedWhatsAppMention,
+  resolveMentionText,
+  type WhatsAppParticipantCandidate,
+} from "@/components/whatsapp/mentions";
 import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
 import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
@@ -318,12 +340,67 @@ function StickerTab({
   );
 }
 
-/** A file waiting in the composer to be sent. */
-interface Pending {
-  key: string;
-  file: File;
-  /** A picture's local address, for its thumbnail. */
-  preview?: string;
+/** A file waiting in the composer to be sent: a local upload, a workspace Drive/chat file, or a WhatsApp attachment. */
+type Pending =
+  | {
+      kind: "local";
+      key: string;
+      file: File;
+      /** A picture's local address, for its thumbnail. */
+      preview?: string;
+    }
+  | {
+      kind: "drive";
+      key: string;
+      artifactId: string;
+      name: string;
+      icon: IconName;
+      detail?: string;
+    }
+  | {
+      kind: "whatsapp";
+      key: string;
+      sourceMessageId: string;
+      name: string;
+      icon: IconName;
+      detail?: string;
+    };
+
+/** Internal team call triggered by @mentioning an agent or colleague in the WhatsApp composer (never sent externally). */
+type ComposerTarget =
+  | { kind: "agent"; id: string; name: string; handle: string }
+  | { kind: "person"; userId: string; name: string; handle: string; image?: string | null };
+
+const fold = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+function artifactFileIcon(kind: Artifact["kind"]): IconName {
+  switch (kind) {
+    case "document":
+      return "document";
+    case "table":
+    case "spreadsheet":
+      return "spreadsheet";
+    case "slides":
+      return "slides";
+    case "canvas":
+      return "canvas";
+    case "diagram":
+      return "diagram";
+    case "diff":
+      return "code";
+    case "html":
+      return "page";
+    default:
+      return "file";
+  }
+}
+
+function waAttachmentIcon(kind: WhatsAppAccountFile["kind"]): IconName {
+  return KIND_ICONS[kind] ?? "file";
 }
 /** What the server takes, and how many go in one send. */
 const FILE_MAX = 32 * 1024 * 1024;
@@ -517,6 +594,8 @@ function Viewer({
   thumbUrlOf,
   onShow,
   onClose,
+  participants,
+  ownPhones,
   w,
 }: {
   items: WhatsAppMessage[];
@@ -525,6 +604,8 @@ function Viewer({
   thumbUrlOf: (m: WhatsAppMessage) => string;
   onShow: (messageId: string) => void;
   onClose: () => void;
+  participants?: readonly WhatsAppParticipantCandidate[];
+  ownPhones?: readonly string[];
   w: WhatsAppWords;
 }) {
   const found = items.findIndex((m) => m.id === messageId);
@@ -585,7 +666,7 @@ function Viewer({
         </div>
         {item.body && (
           <div className="wa-view__caption">
-            <BubbleText text={item.body} />
+            <BubbleText text={item.body} mentions={item.mentions} participants={participants} ownPhones={ownPhones} />
           </div>
         )}
       </DialogBody>
@@ -626,6 +707,8 @@ function Bubble({
   firstOfRun,
   answered,
   author,
+  participants,
+  ownPhones,
   w,
 }: {
   message: WhatsAppMessage;
@@ -641,6 +724,8 @@ function Bubble({
   firstOfRun: boolean;
   answered: WhatsAppMessage | undefined;
   author: string | undefined;
+  participants?: readonly WhatsAppParticipantCandidate[];
+  ownPhones?: readonly string[];
   w: WhatsAppWords;
 }) {
   const { i18n } = useTranslation();
@@ -672,7 +757,11 @@ function Bubble({
         {group && !message.fromMe && firstOfRun && (
           <span className="wa-bubble__who">{message.senderName || showPhone(message.senderPhone) || w.unknown}</span>
         )}
-        {answered && <span className="wa-bubble__reply">{preview(answered.kind, answered.body, w)}</span>}
+        {answered && (
+          <span className="wa-bubble__reply">
+            {preview(answered.kind, resolveMentionText(answered.body, answered.mentions, participants, ownPhones), w)}
+          </span>
+        )}
         {message.pix && <PixCard pix={message.pix} w={w} />}
         {!message.pix && file && message.media && (
           <FileView
@@ -694,7 +783,15 @@ function Bubble({
           </span>
         )}
         {message.kind === "deleted" && <span className="wa-bubble__gone">{w.kind.deleted}</span>}
-        {words && <BubbleText text={message.body} room={timeOnLine} />}
+        {words && (
+          <BubbleText
+            text={message.body}
+            mentions={message.mentions}
+            participants={participants}
+            ownPhones={ownPhones}
+            room={timeOnLine}
+          />
+        )}
         {failed && (
           <div className="wa-msg__failed" role="alert">
             <span className="wa-msg__failed-text">
@@ -762,7 +859,7 @@ function Conversation({
   w: WhatsAppWords;
 }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const api = useApi();
   const dir = useDirectory(org.id);
   const query = useWhatsAppMessages(org.id, account.id, chatId);
@@ -772,12 +869,18 @@ function Conversation({
   const read = useReadWhatsAppChat(org.id, account.id);
   const retryMessage = useRetryWhatsAppMessage(org.id, account.id);
   const transcribeMessage = useTranscribeWhatsAppMessage(org.id, account.id);
+  const suggestReply = useSuggestWhatsAppReply(org.id, account.id);
+  const handoffChat = useHandoffWhatsAppChat(org.id, account.id);
   const say = useWhatsAppError();
   const toast = useToast();
   const sendFile = useSendWhatsAppFile(org.id, account.id);
+  const sendDriveFile = useSendWhatsAppDriveFile(org.id, account.id);
+  const sendMessageFile = useSendWhatsAppMessageFile(org.id, account.id);
   const sendSticker = useSendWhatsAppSticker(org.id, account.id);
   const emoji = useEmojiLabels();
   const [files, setFiles] = useState<Pending[]>([]);
+  const [pickedMentions, setPickedMentions] = useState<PickedWhatsAppMention[]>([]);
+  const [target, setTarget] = useState<ComposerTarget | null>(null);
   const [sending, setSending] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [quote, setQuote] = useState<WhatsAppMessage | null>(null);
@@ -785,6 +888,10 @@ function Conversation({
   const box = useRef<HTMLTextAreaElement>(null);
   const canRetry = Boolean(api.whatsapp?.retryMessage);
   const canTranscribe = Boolean(api.whatsapp?.transcribeMessage);
+  const canDriveFiles = Boolean(api.whatsapp?.sendDriveFile && api.artifacts?.page);
+  const canWaFiles = Boolean(api.whatsapp?.accountFiles && api.whatsapp?.sendMessageFile);
+  const canCallAgent = Boolean(api.whatsapp?.suggestReply);
+  const canHandoff = Boolean(api.whatsapp?.handoff);
   /** Meta's Cloud API takes no message back, sends none of these stickers and has no phone to ask for older ones. */
   const onMeta = account.provider === "meta";
   const quickReplies = useWhatsAppQuickReplies(
@@ -798,18 +905,27 @@ function Conversation({
     setFiles((list) =>
       [
         ...list,
-        ...fit.map((file) => ({
-          key: `${file.name}:${file.size}:${file.lastModified}:${Math.random()}`,
-          file,
-          preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
-        })),
+        ...fit.map(
+          (file): Pending => ({
+            kind: "local",
+            key: `${file.name}:${file.size}:${file.lastModified}:${Math.random()}`,
+            file,
+            preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
+          }),
+        ),
       ].slice(0, FILES_MAX),
     );
   };
+  const attachRemoteFile = useCallback((item: Extract<Pending, { kind: "drive" | "whatsapp" }>) => {
+    setFiles((list) => {
+      if (list.some((existing) => existing.key === item.key)) return list;
+      return [...list, item].slice(0, FILES_MAX);
+    });
+  }, []);
   const dropFile = (key: string) =>
     setFiles((list) => {
       const gone = list.find((f) => f.key === key);
-      if (gone?.preview) URL.revokeObjectURL(gone.preview);
+      if (gone?.kind === "local" && gone.preview) URL.revokeObjectURL(gone.preview);
       return list.filter((f) => f.key !== key);
     });
   const typing = useWhatsAppTyping(org.id, account.id, chatId);
@@ -872,43 +988,431 @@ function Conversation({
   }, [unread, chatId, markRead]);
 
   const connected = account.status === "connected";
+  const groupInfo = useWhatsAppGroupInfo(org.id, chat?.group ? chatId : null, Boolean(chat?.group && connected));
+  // Live server-side file search when typing [[query or @query so large workspaces (>50 files) are fully searchable.
+  const activeFileQuery = useMemo(() => {
+    const linkMatch = /\[\[([^\]\n[]{2,80})$/.exec(text);
+    if (linkMatch?.[1]) return linkMatch[1].trim();
+    const atMatch = /(?:^|[\s(])@([\p{L}\p{N}_-]{2,32})$/u.exec(text);
+    return atMatch?.[1]?.trim() ?? "";
+  }, [text]);
+  const [debouncedFileQ, setDebouncedFileQ] = useState("");
+  useEffect(() => {
+    if (!activeFileQuery) {
+      setDebouncedFileQ("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedFileQ(activeFileQuery), 200);
+    return () => window.clearTimeout(timer);
+  }, [activeFileQuery]);
+  const driveFilesQuery = useArtifacts(org.id, {}, connected && canDriveFiles);
+  const driveSearchFilters = useMemo(() => (debouncedFileQ ? { q: debouncedFileQ } : {}), [debouncedFileQ]);
+  const driveSearchQuery = useArtifacts(
+    org.id,
+    driveSearchFilters,
+    connected && canDriveFiles && debouncedFileQ.length >= 2,
+  );
+  const waFilesQuery = useWhatsAppAccountFiles(org.id, account.id, {
+    limit: 60,
+    enabled: connected && canWaFiles,
+  });
+  const waFilesSearchQuery = useWhatsAppAccountFiles(org.id, account.id, {
+    q: debouncedFileQ,
+    limit: 40,
+    enabled: connected && canWaFiles && debouncedFileQ.length >= 2,
+  });
+
+  // Group participants for @ autocomplete and bubble mention name resolution: gateway list enriched with senders seen here.
+  const participants = useMemo<WhatsAppParticipantCandidate[]>(() => {
+    if (!chat?.group) return [];
+    const byJid = new Map<string, WhatsAppParticipantCandidate>();
+    for (const p of groupInfo.data?.participants ?? []) {
+      const name = p.name || p.member?.name || "";
+      byJid.set(p.jid, {
+        jid: p.jid,
+        lid: p.lid,
+        phone: p.phone,
+        name,
+        isAdmin: p.isAdmin || p.isSuperAdmin,
+      });
+    }
+    for (const m of messages) {
+      if (m.fromMe || !m.senderPhone) continue;
+      const jid = `${m.senderPhone}@s.whatsapp.net`;
+      const existing = byJid.get(jid);
+      if (existing) {
+        if (!existing.name && m.senderName) existing.name = m.senderName;
+      } else {
+        byJid.set(jid, { jid, phone: m.senderPhone, name: m.senderName });
+      }
+    }
+    return [...byJid.values()];
+  }, [chat?.group, groupInfo.data?.participants, messages]);
+
+  const ownPhones = useMemo(() => (account.phone ? [account.phone] : []), [account.phone]);
+
+  // Unified searchable workspace files (Drive + Doug chat attachments) and WhatsApp conversation attachments.
+  const searchableFiles = useMemo(() => {
+    type Entry = {
+      key: string;
+      label: string;
+      description: string;
+      icon: IconName;
+      hay: string;
+      pending: Extract<Pending, { kind: "drive" | "whatsapp" }>;
+    };
+    const entries: Entry[] = [];
+    const seenKeys = new Set<string>();
+    if (canDriveFiles) {
+      const mergedDrive = [...(driveSearchQuery.artifacts ?? []), ...(driveFilesQuery.artifacts ?? [])];
+      for (const art of mergedDrive) {
+        if (art.kind === "block" || art.kind === "poll" || art.kind === "choices") continue;
+        const key = `wa-drive:${art.id}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const icon = artifactFileIcon(art.kind);
+        const label = art.title || w.doc.file;
+        const detail = clockAt(i18n.language, art.updatedAt);
+        entries.push({
+          key,
+          label,
+          description: `${w.mentions.driveSource} · ${detail}`,
+          icon,
+          hay: fold(label),
+          pending: {
+            kind: "drive",
+            key: `drive:${art.id}`,
+            artifactId: art.id,
+            name: label,
+            icon,
+            detail: w.mentions.driveSource,
+          },
+        });
+      }
+    }
+    if (canWaFiles) {
+      const mergedWa = [...(waFilesSearchQuery.data?.items ?? []), ...(waFilesQuery.data?.items ?? [])];
+      for (const item of mergedWa) {
+        const key = `wa-msgfile:${item.messageId}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const icon = waAttachmentIcon(item.kind);
+        const label = item.fileName || item.caption || kindName(item.kind, w);
+        const source = w.mentions.chatSource(item.chatName);
+        entries.push({
+          key,
+          label,
+          description: `${source} · ${clockAt(i18n.language, item.at)}`,
+          icon,
+          hay: fold(`${label} ${item.caption} ${item.chatName} ${item.mimeType}`),
+          pending: {
+            kind: "whatsapp",
+            key: `wa:${item.messageId}`,
+            sourceMessageId: item.messageId,
+            name: label,
+            icon,
+            detail: source,
+          },
+        });
+      }
+    }
+    return entries;
+  }, [
+    canDriveFiles,
+    canWaFiles,
+    driveFilesQuery.artifacts,
+    driveSearchQuery.artifacts,
+    waFilesQuery.data?.items,
+    waFilesSearchQuery.data?.items,
+    i18n.language,
+    w,
+  ]);
+
+  const fileSuggestions = useCallback(
+    (queryText: string, limit: number, group?: string): ComposerSuggestion[] => {
+      const q = fold(queryText.trim());
+      return searchableFiles
+        .filter((entry) => !q || entry.hay.includes(q))
+        .slice(0, limit)
+        .map((entry) => ({
+          key: entry.key,
+          insert: entry.label,
+          label: entry.label,
+          description: entry.description,
+          leading: <Icon name={entry.icon} size={16} />,
+          group,
+          consume: true,
+        }));
+    },
+    [searchableFiles],
+  );
+
+  const fileByKey = useMemo(() => new Map(searchableFiles.map((e) => [e.key, e.pending])), [searchableFiles]);
+
+  const mentionsConfig = useMemo<ComposerMentions | undefined>(() => {
+    if (!connected) return undefined;
+    const participantMap = new Map<string, WhatsAppParticipantCandidate>();
+    const agentMap = new Map(dir.agents.filter(canTalk).map((a) => [`wa-agent:${a.id}`, a]));
+    const memberMap = new Map(
+      dir.members.filter((m) => m.userId !== me.user.id).map((m) => [`wa-member:${m.userId}`, m]),
+    );
+    for (const p of participants) participantMap.set(`wa-p:${p.jid}`, p);
+
+    return {
+      listLabel: w.mentions.listLabel,
+      search: (queryText: string): ComposerSuggestion[] => {
+        const q = fold(queryText.trim());
+        const out: ComposerSuggestion[] = [];
+
+        if (chat?.group && participants.length > 0) {
+          const ownJid = account.phone ? `${account.phone}@s.whatsapp.net` : null;
+          const groupRows = participants
+            .filter((p) => !ownJid || p.jid !== ownJid)
+            .map((p) => {
+              const phoneText = p.phone ? showPhone(p.phone) : "";
+              const label = p.name || phoneText || jidUserOf(p.jid);
+              const desc = [p.name && phoneText ? phoneText : null, p.isAdmin ? w.mentions.admin : null]
+                .filter(Boolean)
+                .join(" · ");
+              const hay = fold(`${p.name} ${p.phone ?? ""} ${phoneText} ${jidUserOf(p.jid)}`);
+              const rank = fold(label).startsWith(q) || (p.phone?.startsWith(q) ?? false) ? 0 : 1;
+              return { p, label, desc, hay, rank };
+            })
+            .filter((row) => !q || row.hay.includes(q))
+            .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label))
+            .slice(0, 40);
+          for (const row of groupRows) {
+            out.push({
+              key: `wa-p:${row.p.jid}`,
+              insert: row.label,
+              label: row.label,
+              description: row.desc || undefined,
+              leading: <Avatar kind="person" size="sm" name={row.label} />,
+              group: w.mentions.participants,
+            });
+          }
+        }
+
+        if (canCallAgent) {
+          const agentRows = [...agentMap.values()]
+            .map((a) => ({
+              a,
+              hay: fold(`${a.name} ${a.handle} ${a.role ?? ""}`),
+              rank: fold(a.name).startsWith(q) || fold(a.handle).startsWith(q) ? 0 : 1,
+            }))
+            .filter((row) => !q || row.hay.includes(q))
+            .sort((a, b) => a.rank - b.rank || a.a.name.localeCompare(b.a.name))
+            .slice(0, 20);
+          for (const { a } of agentRows) {
+            out.push({
+              key: `wa-agent:${a.id}`,
+              insert: a.handle,
+              label: a.name,
+              description: [`@${a.handle}`, a.role ? t("issues.agentRole", { role: a.role }) : null]
+                .filter(Boolean)
+                .join(" · "),
+              leading: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
+              group: w.mentions.agents,
+              consume: true,
+            });
+          }
+        }
+
+        if (canHandoff) {
+          const onNumber = new Set(account.people);
+          const memberRows = [...memberMap.values()]
+            .filter((m) => onNumber.has(m.userId) || account.manage)
+            .map((m) => ({
+              m,
+              here: onNumber.has(m.userId),
+              hay: fold(`${m.name} ${m.handle} ${m.email}`),
+              rank: fold(m.name).startsWith(q) || fold(m.handle).startsWith(q) ? 0 : 1,
+            }))
+            .filter((row) => !q || row.hay.includes(q))
+            .sort((a, b) => Number(b.here) - Number(a.here) || a.rank - b.rank || a.m.name.localeCompare(b.m.name))
+            .slice(0, 20);
+          for (const { m, here } of memberRows) {
+            out.push({
+              key: `wa-member:${m.userId}`,
+              insert: m.handle,
+              label: m.name,
+              description: `@${m.handle}`,
+              leading: <Avatar kind="person" size="sm" name={m.name} imageUrl={m.image} />,
+              note: here ? undefined : w.mentions.notOnNumber,
+              group: w.mentions.team,
+              consume: true,
+            });
+          }
+        }
+
+        if (canDriveFiles || canWaFiles) {
+          out.push(...fileSuggestions(queryText, q ? 20 : 8, w.mentions.files));
+        }
+
+        return out;
+      },
+      onPick: (item: ComposerSuggestion) => {
+        const participant = participantMap.get(item.key);
+        if (participant) {
+          setPickedMentions((prev) =>
+            prev.some((p) => p.token === item.insert && p.jid === participant.jid)
+              ? prev
+              : [...prev, { token: item.insert, jid: participant.jid }],
+          );
+          return;
+        }
+        const pickedAgent = agentMap.get(item.key);
+        if (pickedAgent) {
+          setTarget({ kind: "agent", id: pickedAgent.id, name: pickedAgent.name, handle: pickedAgent.handle });
+          typing.stopped();
+          return;
+        }
+        const pickedMember = memberMap.get(item.key);
+        if (pickedMember) {
+          setTarget({
+            kind: "person",
+            userId: pickedMember.userId,
+            name: pickedMember.name,
+            handle: pickedMember.handle,
+            image: pickedMember.image,
+          });
+          typing.stopped();
+          return;
+        }
+        const pickedFile = fileByKey.get(item.key);
+        if (pickedFile) {
+          attachRemoteFile(pickedFile);
+        }
+      },
+    };
+  }, [
+    connected,
+    dir.agents,
+    dir.members,
+    me.user.id,
+    participants,
+    chat?.group,
+    account.phone,
+    account.people,
+    account.manage,
+    canCallAgent,
+    canHandoff,
+    canDriveFiles,
+    canWaFiles,
+    fileSuggestions,
+    fileByKey,
+    attachRemoteFile,
+    typing,
+    t,
+    w,
+  ]);
+
+  const linksConfig = useMemo<ComposerMentions | undefined>(() => {
+    if (!connected || (!canDriveFiles && !canWaFiles)) return undefined;
+    return {
+      listLabel: w.mentions.filesListLabel,
+      search: (queryText: string) => fileSuggestions(queryText, 30),
+      onPick: (item: ComposerSuggestion) => {
+        const pickedFile = fileByKey.get(item.key);
+        if (pickedFile) attachRemoteFile(pickedFile);
+      },
+    };
+  }, [connected, canDriveFiles, canWaFiles, w.mentions.filesListLabel, fileSuggestions, fileByKey, attachRemoteFile]);
+
   /** The files go one after the other, the words as the first one's caption; with no file, the words alone. */
   const submit = async (body: string) => {
-    if (sending || !connected || (!body && files.length === 0)) return;
+    if (sending || !connected) return;
+    if (target) {
+      setSending(true);
+      try {
+        if (target.kind === "agent") {
+          await suggestReply.mutateAsync({
+            chatId,
+            kind: "reply",
+            direction: body.trim() || undefined,
+            save: true,
+            agentId: target.id,
+          });
+          toast.show(w.mentions.askAgentDone(target.name));
+        } else {
+          await handoffChat.mutateAsync({
+            chatId,
+            toUserId: target.userId,
+            note: body.trim() || undefined,
+          });
+          toast.show(w.mentions.handoffDone(target.name));
+        }
+        setTarget(null);
+        onTextChange("");
+        setPickedMentions([]);
+      } catch (e) {
+        toast.show(say(e), "error");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    if (!body && files.length === 0) return;
     // Enter on a shortcut writes its reply, to be read and sent: the customer never gets "/price".
     const typed = files.length === 0 ? quickReplyFor(body, quickReplies.data?.replies ?? [], account.id) : null;
     if (typed) {
       onTextChange(fillQuickReply(typed.body, chat));
       return;
     }
+    const compiled = chat?.group
+      ? compileWhatsAppMentions(body, pickedMentions, participants)
+      : { text: body, mentions: [] };
     setSending(true);
     try {
       if (files.length === 0) {
         const res = await send.mutateAsync({
           chatId,
-          text: body,
+          text: compiled.text,
           replyToId: quote?.id ?? null,
+          ...(compiled.mentions.length > 0 ? { mentions: compiled.mentions } : {}),
           ...(canRetry ? { keepFailed: true } : {}),
         });
         if (res?.failed) toast.show(res.error || w.message.failed, "error");
       } else {
-        let caption = body;
+        let caption = compiled.text;
         let replyToId = quote?.id ?? null;
+        let mentions = compiled.mentions;
         for (const pending of files) {
-          await sendFile.mutateAsync({
-            chatId,
-            file: pending.file,
-            fileName: pending.file.name,
-            caption,
-            replyToId,
-          });
+          if (pending.kind === "local") {
+            await sendFile.mutateAsync({
+              chatId,
+              file: pending.file,
+              fileName: pending.file.name,
+              caption,
+              replyToId,
+              ...(mentions.length > 0 ? { mentions } : {}),
+            });
+          } else if (pending.kind === "drive") {
+            await sendDriveFile.mutateAsync({
+              chatId,
+              artifactId: pending.artifactId,
+              ...(caption ? { caption } : {}),
+              replyToId,
+              ...(mentions.length > 0 ? { mentions } : {}),
+            });
+          } else {
+            await sendMessageFile.mutateAsync({
+              chatId,
+              sourceMessageId: pending.sourceMessageId,
+              ...(caption ? { caption } : {}),
+              replyToId,
+              ...(mentions.length > 0 ? { mentions } : {}),
+            });
+          }
           caption = "";
           replyToId = null;
+          mentions = [];
           setQuote(null);
           dropFile(pending.key);
         }
       }
       onTextChange("");
+      setPickedMentions([]);
       setQuote(null);
       typing.stopped();
     } catch (e) {
@@ -1307,6 +1811,8 @@ function Conversation({
                             ? dir.memberById.get(message.sentByUserId)?.name
                             : undefined
                       }
+                      participants={participants}
+                      ownPhones={ownPhones}
                       w={w}
                     />
                   </div>
@@ -1362,15 +1868,26 @@ function Conversation({
             value={text}
             onChange={(value) => {
               onTextChange(value);
-              // The other side sees "typing…" while there are words here, as in WhatsApp's own apps.
-              if (value.trim()) typing.typing();
+              if (!value) setPickedMentions([]);
+              // The other side sees "typing…" while there are words here, as in WhatsApp's own apps (not for internal team/agent calls).
+              if (!target && value.trim()) typing.typing();
               else typing.stopped();
             }}
             onSend={(body) => void submit(body)}
             label={w.composer.placeholder}
-            placeholder={connected ? w.composer.placeholder : w.composer.offline}
+            placeholder={
+              !connected
+                ? w.composer.offline
+                : target?.kind === "agent"
+                  ? w.mentions.askAgentPlaceholder(target.name)
+                  : target?.kind === "person"
+                    ? w.mentions.handoffPlaceholder(target.name)
+                    : w.composer.placeholder
+            }
             sendLabel={w.composer.send}
             attachLabel={w.composer.attach}
+            mentions={mentionsConfig}
+            links={linksConfig}
             plusItems={extras.plusItems}
             tool={extras.tool}
             onFiles={connected ? addFiles : undefined}
@@ -1398,37 +1915,81 @@ function Conversation({
             }
             voice={voice}
             disabled={!connected}
-            canSendEmpty={files.length > 0}
+            canSendEmpty={files.length > 0 || target !== null}
             sendBlocked={sending}
             header={
-              quote ? (
-                <div className="wa-quote">
-                  <Icon name="reply" size={16} />
-                  <span className="wa-quote__words">{preview(quote.kind, quote.body, w)}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon="close"
-                    aria-label={w.cancelReply}
-                    onClick={() => setQuote(null)}
-                  />
+              target || quote ? (
+                <div className="wa-composer-head">
+                  {target && (
+                    <div className="wa-target" data-kind={target.kind}>
+                      {target.kind === "agent" ? (
+                        <AgentAvatar agentId={target.id} size="sm" name={target.name} />
+                      ) : (
+                        <Avatar kind="person" size="sm" name={target.name} imageUrl={target.image} />
+                      )}
+                      <span className="wa-target__label">
+                        {target.kind === "agent"
+                          ? w.mentions.askAgent(target.name)
+                          : w.mentions.handoffPerson(target.name)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        icon="close"
+                        aria-label={w.mentions.cancelCall}
+                        onClick={() => setTarget(null)}
+                      />
+                    </div>
+                  )}
+                  {quote && !target && (
+                    <div className="wa-quote">
+                      <Icon name="reply" size={16} />
+                      <span className="wa-quote__words">
+                        {preview(
+                          quote.kind,
+                          resolveMentionText(quote.body, quote.mentions, participants, ownPhones),
+                          w,
+                        )}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        icon="close"
+                        aria-label={w.cancelReply}
+                        onClick={() => setQuote(null)}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : undefined
             }
             attachments={
               files.length > 0
-                ? files.map((pending) => (
-                    <ComposerFile
-                      key={pending.key}
-                      name={pending.file.name}
-                      preview={pending.preview}
-                      detail={formatBytes(i18n.language, pending.file.size)}
-                      status={sending ? "uploading" : "done"}
-                      removeLabel={w.removeFile(pending.file.name)}
-                      onRemove={() => dropFile(pending.key)}
-                    />
-                  ))
+                ? files.map((pending) =>
+                    pending.kind === "local" ? (
+                      <ComposerFile
+                        key={pending.key}
+                        name={pending.file.name}
+                        preview={pending.preview}
+                        detail={formatBytes(i18n.language, pending.file.size)}
+                        status={sending ? "uploading" : "done"}
+                        removeLabel={w.removeFile(pending.file.name)}
+                        onRemove={() => dropFile(pending.key)}
+                      />
+                    ) : (
+                      <ComposerFile
+                        key={pending.key}
+                        name={pending.name}
+                        icon={pending.icon}
+                        detail={pending.detail}
+                        status={sending ? "uploading" : "done"}
+                        removeLabel={w.removeFile(pending.name)}
+                        onRemove={() => dropFile(pending.key)}
+                      />
+                    ),
+                  )
                 : undefined
             }
           />
@@ -1448,6 +2009,8 @@ function Conversation({
             thumbUrlOf={(m) => whatsappThumbUrl(org.id, account.id, m.id)}
             onShow={setViewingId}
             onClose={() => setViewingId(null)}
+            participants={participants}
+            ownPhones={ownPhones}
             w={w}
           />
         )}
@@ -2037,15 +2600,30 @@ export function WhatsAppPage({
 }
 
 /**
- * A message's words with the addresses in it as links, opened in a new tab (the same rule as the phone's). `room`: a
+ * A message's words with links and highlighted @mentions (resolved to contact/profile names when known). `room`: a
  * bubble whose time may share the words' last line keeps the time's room after them (`placeTimes` sizes it).
  */
-function BubbleText({ text, room }: { text: string; room?: boolean }) {
-  const parts = useMemo(() => linkParts(text), [text]);
+function BubbleText({
+  text,
+  mentions,
+  participants,
+  ownPhones,
+  room,
+}: {
+  text: string;
+  mentions?: readonly WhatsAppMessageMention[];
+  participants?: readonly WhatsAppParticipantCandidate[];
+  ownPhones?: readonly string[];
+  room?: boolean;
+}) {
+  const parts = useMemo(
+    () => bubbleSegments(text, mentions, participants, ownPhones),
+    [text, mentions, participants, ownPhones],
+  );
   return (
     <span className="wa-bubble__text">
       {parts.map((part, i) =>
-        part.href ? (
+        part.kind === "link" ? (
           <a
             // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text, by position
             key={i}
@@ -2056,6 +2634,15 @@ function BubbleText({ text, room }: { text: string; room?: boolean }) {
           >
             {part.text}
           </a>
+        ) : part.kind === "mention" ? (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text, by position
+            key={i}
+            className={part.isMe ? "ac-mention ac-mention--me wa-mention" : "ac-mention ac-mention--person wa-mention"}
+            data-me={part.isMe || undefined}
+          >
+            {part.text}
+          </span>
         ) : (
           part.text
         ),

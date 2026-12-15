@@ -498,7 +498,13 @@ html:not([data-pointer]) .wa-chat:focus-visible {
   padding: var(--space-3) var(--page-x) var(--space-4);
   border-block-start: 1px solid var(--line);
 }
-/* The message being answered, above the words. */
+/* The message being answered, or an internal team/agent call, above the words. */
+.wa-composer-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
 .wa-quote {
   display: flex;
   align-items: center;
@@ -510,6 +516,25 @@ html:not([data-pointer]) .wa-chat:focus-visible {
 .wa-quote__words {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wa-target {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--plate);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.wa-target__label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -801,6 +826,22 @@ a.wa-bubble__file {
 .wa-bubble__text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* @mentions inside WhatsApp bubbles: distinct on both incoming and outgoing plates, with higher contrast when mentioning this number. */
+.wa-mention {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--agent) 18%, transparent);
+}
+.wa-msg[data-mine="true"] .wa-mention {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.wa-mention[data-me="true"] {
+  color: var(--attention);
+  background: color-mix(in srgb, var(--attention) 18%, transparent);
 }
 .wa-bubble__meta {
   display: flex;

@@ -329,6 +329,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "mentions" text[]`,
   // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "suggestion" jsonb`,

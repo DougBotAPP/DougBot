@@ -60,6 +60,7 @@ import type {
 import type { WalletHistory, WalletView } from "../wallet/types";
 import type {
   WhatsAppAccount,
+  WhatsAppAccountFile,
   WhatsAppAccountShares,
   WhatsAppBrain,
   WhatsAppChat,
@@ -1548,6 +1549,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (input.voice) form.append("voice", "true");
         if (input.asDocument) form.append("as", "document");
         if (input.replyToId) form.append("replyToId", input.replyToId);
+        if (input.mentions?.length) form.append("mentions", JSON.stringify(input.mentions));
         form.append("file", input.file, input.fileName);
         return files.upload<WhatsAppFileSent>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/files`,
@@ -1693,6 +1695,23 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       sendDriveFile: (orgId, accountId, chatId, input) =>
         request<{ chatId: string; kind: "image" | "video" | "audio" | "document"; messageId: string | null }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/drive-file`,
+          { json: input },
+        ),
+      accountFiles: (orgId, accountId, options) =>
+        request<{ items: WhatsAppAccountFile[] }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/files`, {
+          query:
+            options?.q || options?.limit
+              ? { ...(options.q ? { q: options.q } : {}), ...(options.limit ? { limit: String(options.limit) } : {}) }
+              : undefined,
+        }),
+      sendMessageFile: (orgId, accountId, chatId, input) =>
+        request<WhatsAppFileSent>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/message-file`,
+          { json: input },
+        ),
+      handoff: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; toUserId: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/handoff`,
           { json: input },
         ),
       sendVoiceText: (orgId, accountId, chatId, input) =>

@@ -365,6 +365,10 @@ export const keys = {
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "details"] as const,
   whatsappChatMedia: (orgId: string, accountId: string, chatId: string, tab: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "media", tab] as const,
+  whatsappAccountFiles: (orgId: string, accountId: string, q = "") =>
+    q
+      ? (["org", orgId, "whatsapp", accountId, "files", q] as const)
+      : (["org", orgId, "whatsapp", accountId, "files"] as const),
   whatsappQuickReplies: (orgId: string, accountId?: string | null) =>
     ["org", orgId, "whatsapp", "quick-replies", accountId ?? "all"] as const,
   /** Everything of the Vault (ADR 0144), the prefix `vault.changed` refreshes. */

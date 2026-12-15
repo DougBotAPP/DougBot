@@ -68,6 +68,7 @@ import type {
 import type { WalletApi } from "../wallet/types";
 import type {
   WhatsAppAccount,
+  WhatsAppAccountFile,
   WhatsAppAccountPatch,
   WhatsAppAccountShares,
   WhatsAppBrain,
@@ -3769,7 +3770,7 @@ export interface ApiClient {
       orgId: string,
       accountId: string,
       chatId: string,
-      input: { kind: "reply" | "followup"; direction?: string; save?: boolean },
+      input: { kind: "reply" | "followup"; direction?: string; save?: boolean; agentId?: string },
     ): Promise<{ text: string; suggestion?: WhatsAppChatSuggestion }>;
     /** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
     sendSuggestion?(
@@ -3800,8 +3801,28 @@ export interface ApiClient {
       orgId: string,
       accountId: string,
       chatId: string,
-      input: { artifactId: string; caption?: string },
+      input: { artifactId: string; caption?: string; replyToId?: string | null; mentions?: string[] },
     ): Promise<{ chatId: string; kind: "image" | "video" | "audio" | "document"; messageId: string | null }>;
+    /** Recent file attachments across this number's conversations. */
+    accountFiles?(
+      orgId: string,
+      accountId: string,
+      options?: { q?: string; limit?: number },
+    ): Promise<{ items: WhatsAppAccountFile[] }>;
+    /** Re-sends an attachment from another WhatsApp message on this number. */
+    sendMessageFile?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { sourceMessageId: string; caption?: string; replyToId?: string | null; mentions?: string[] },
+    ): Promise<WhatsAppFileSent>;
+    /** Hands a conversation to a workspace colleague (sends nothing to WhatsApp). */
+    handoff?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { toUserId: string; note?: string },
+    ): Promise<{ chatId: string; toUserId: string }>;
     /** Synthesizes text as a voice message and sends it into the conversation. */
     sendVoiceText?(
       orgId: string,
