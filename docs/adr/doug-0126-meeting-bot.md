@@ -250,6 +250,11 @@ the same calls. So the gate is for guests, and the bot may now have an account o
 - **Only cookies stay** (`account.ts`): one file, 0600, in the volume `meeting-account`. Each Meet call copies it into
   that call's throwaway profile, and copies back what Google renewed. A profile that ended signed out never replaces a
   good sign-in, and one that expired leaves the bot a guest. Teams never sees it.
+- **The browser itself never signs in** (`ACCOUNT_CHROME_FLAGS`, in the sign-in and in every call). A Chromium has no
+  Google API keys, so it takes the account it finds in its cookies for a broken one and, opened a second time, signs it
+  out at Google. The first account kept on a server lasted until its first call. With `--allow-browser-signin=false` the
+  same cookies opened call after call. Meet also passes through Google's sign-in page on its way to a call, so that page
+  is a refusal only once it stays (`signInMs`).
 - **Still no disguise** (§3 stands). It is an account that says what it is, admitted as any account is: at once where it
   belongs to the room's organization or was invited, otherwise by someone in the call. Nothing about the browser changes.
 - **One account per server**, as there is one bot. The bot's browser runs without Chrome's sandbox (§2), so a page that
@@ -262,3 +267,7 @@ the same calls. So the gate is for guests, and the bot may now have an account o
 
 `account.test.ts` signs in by hand on a page standing for Google's, at Google's address, in a real Chrome, and opens two
 calls with what was kept.
+
+Measured the same day from the server whose guests were all refused, in new rooms with the host admitting by hand: the
+signed-in bot got in on every try, in 5 to 13 seconds, and what was said came back as text. Leaving now waits for the
+page to be out of the call, since a browser closed on the click stays on everyone's screen for a minute more.

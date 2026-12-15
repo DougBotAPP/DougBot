@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keepAccount, lendAccount } from "./account";
+import { ACCOUNT_CHROME_FLAGS, keepAccount, lendAccount } from "./account";
 import { PULSE_ENV } from "./audio";
 
 /**
@@ -66,8 +66,7 @@ export function buildMeetingChromeFlags(opts: {
     "--proxy-bypass-list=<-loopback>",
     ...(opts.allowLocalUdpForTest ? [] : ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]),
     "--no-sandbox",
-    // One way of keeping cookies wherever it runs, so a sign-in made in one container opens in the next.
-    "--password-store=basic",
+    ...ACCOUNT_CHROME_FLAGS,
     "--disable-dev-shm-usage",
     "--use-fake-ui-for-media-stream",
     "--use-fake-device-for-media-stream",
