@@ -415,6 +415,8 @@ export function General() {
                 options={[
                   { value: "bar", label: t("desktop.prefs.general.islandSpotBar") },
                   { value: "below", label: t("desktop.prefs.general.islandSpotBelow") },
+                  { value: "left", label: t("desktop.prefs.general.islandSpotLeft") },
+                  { value: "right", label: t("desktop.prefs.general.islandSpotRight") },
                 ]}
               />
             }

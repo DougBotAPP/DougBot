@@ -13,7 +13,7 @@ one short line per change, starting with `- `. A `min-version: x.y.z` line makes
 
 ## 0.8.46
 
-- On a Mac without a notch, the agents now show inside the menu bar, so they no longer cover your windows' tabs. To have them below it again, go to Preferences › General › Position at the top of the screen.
+- On a Mac without a notch, the agents now show inside the menu bar, so they no longer cover your windows' tabs. To move them below it, or to the left or right side of the screen, go to Preferences › General › Position on the screen.
 
 ## 0.8.45
 

@@ -837,10 +837,12 @@ export const desktopEn = {
       keepAwakeDesc: "Keeps this {{device}} awake while connected to power. On battery it sleeps as usual.",
       notchTitle: "Show the agents in the notch",
       notchDesc:
-        "Who is working shows around the camera or, on a Mac without a notch, at the top of the screen. It also tells you when an agent uses the computer or the browser.",
-      islandSpotTitle: "Position at the top of the screen",
+        "Who is working shows around the camera or, on a Mac without a notch, at the edge of the screen. It also tells you when an agent uses the computer or the browser.",
+      islandSpotTitle: "Position on the screen",
       islandSpotBar: "In the menu bar",
       islandSpotBelow: "Below the menu bar",
+      islandSpotLeft: "On the left side",
+      islandSpotRight: "On the right side",
       /** Linux: draw the window without the graphics card. */
       compatTitle: "Compatibility mode",
       compatDesc:

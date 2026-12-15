@@ -204,8 +204,8 @@ export interface IslandRosterAgent {
   link: string;
 }
 
-/** Where the island goes on a screen without a notch: in the menu bar, or under it. */
-export type IslandSpot = "bar" | "below";
+/** Where the island goes on a screen without a notch: in the menu bar, under it, or on a side of the screen. */
+export type IslandSpot = "bar" | "below" | "left" | "right";
 
 /** The MacBook's notch or dynamic island pill, in points. */
 export interface NotchInfo {
@@ -214,6 +214,8 @@ export interface NotchInfo {
   mode?: "notch" | "island";
   /** An island in the menu bar: it hangs from the top of the screen, as tall as the bar. */
   inBar?: boolean;
+  /** An island on a side of the screen: it stands against that edge and opens inwards. */
+  edge?: "left" | "right";
 }
 
 export interface AppInfo {

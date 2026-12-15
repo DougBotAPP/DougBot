@@ -204,7 +204,7 @@ describe("lab Dynamic Island spring motion", () => {
 
 describe("multi-display Dynamic Island placement", () => {
   /** What the island is told on a Mac whose screen has no notch. */
-  async function islandOn(workAreaY: number, spot?: "bar" | "below") {
+  async function islandOn(workAreaY: number, spot?: "bar" | "below" | "left" | "right") {
     const EventEmitter = require("node:events").EventEmitter as typeof import("node:events").EventEmitter;
     const { provideApi } = require("../electron/main/api") as typeof import("../electron/main/api");
     const { configurePaths } = require("../electron/main/paths") as typeof import("../electron/main/paths");
@@ -239,6 +239,11 @@ describe("multi-display Dynamic Island placement", () => {
 
   test("chosen below the menu bar, it is the floating pill", async () => {
     expect(await islandOn(25, "below")).toEqual({ width: 192, height: 32, mode: "island" });
+  });
+
+  test("chosen on a side, it is a narrow tab against that edge", async () => {
+    expect(await islandOn(25, "left")).toEqual({ width: 34, height: 64, mode: "island", edge: "left" });
+    expect(await islandOn(25, "right")).toEqual({ width: 34, height: 64, mode: "island", edge: "right" });
   });
 });
 

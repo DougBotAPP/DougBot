@@ -539,6 +539,39 @@ describe("the notch's island follows the screens even from a start with no notch
     }
   });
 
+  test("no notch: on a side the island stands against the edge, beside the Dock, and opens without moving", async () => {
+    configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
+    FakeWindow.made = [];
+    // The Dock on the left, 70 wide.
+    const workArea = { x: 70, y: 25, width: 1850, height: 1055 };
+    const screen = Object.assign(new EventEmitter(), {
+      getPrimaryDisplay: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea }),
+    });
+    provideApi({ BrowserWindow: FakeWindow as never, screen: screen as never });
+    notch.resetNotch();
+    notch.provideNative({ findNotch: () => null });
+    try {
+      await notch.setEnabled(true, "left");
+      const win = FakeWindow.made[0];
+      if (!win) throw new Error("expected notch window");
+      const { width, height } = notch.WINDOW_SIZE;
+      const y = Math.round(25 + (1055 - height) / 2);
+      expect(win.bounds).toEqual({ x: 70, y, width, height: 98 });
+      await notch.setInteractive(true, false, true);
+      expect(win.bounds).toEqual({ x: 70, y, width, height });
+
+      await notch.setEnabled(true, "right");
+      expect(win.bounds).toEqual({ x: 1920 - width, y, width, height });
+      expect(await notch.info()).toEqual({ width: 34, height: 64, mode: "island", edge: "right" });
+      // Placed by size, it keeps its edge too.
+      await notch.place(34, 64);
+      expect(win.bounds).toEqual({ x: 1920 - 34, y, width: 34, height: 64 });
+      expect(FakeWindow.made).toHaveLength(1);
+    } finally {
+      notch.resetNotch();
+    }
+  });
+
   test("place() uses native Electron setBounds + showInactive, caches findNotch(), and invalidates on display changes", async () => {
     configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
     FakeWindow.made = [];

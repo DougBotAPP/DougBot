@@ -799,10 +799,12 @@ export const desktopPtBR = {
         "Mantém este {{device}} acordado enquanto estiver na tomada. Na bateria ele entra em repouso normalmente.",
       notchTitle: "Mostrar os agentes no notch",
       notchDesc:
-        "Quem está trabalhando aparece em volta da câmera ou, em Macs sem notch, no alto da tela. Também avisa quando um agente usa o computador ou o navegador.",
-      islandSpotTitle: "Posição no alto da tela",
+        "Quem está trabalhando aparece em volta da câmera ou, em Macs sem notch, na borda da tela. Também avisa quando um agente usa o computador ou o navegador.",
+      islandSpotTitle: "Posição na tela",
       islandSpotBar: "Na barra de menus",
       islandSpotBelow: "Abaixo da barra de menus",
+      islandSpotLeft: "Na lateral esquerda",
+      islandSpotRight: "Na lateral direita",
       compatTitle: "Modo compatível",
       compatDesc:
         "Desenha a janela sem a placa de vídeo. É mais lento, mas funciona em qualquer computador. Use se a janela ficar preta, cortada ou travada.",

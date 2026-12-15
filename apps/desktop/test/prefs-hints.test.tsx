@@ -220,9 +220,9 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
           },
           {
             title: "Show the agents in the notch",
-            hint: "Who is working shows around the camera or, on a Mac without a notch, at the top of the screen. It also tells you when an agent uses the computer or the browser.",
+            hint: "Who is working shows around the camera or, on a Mac without a notch, at the edge of the screen. It also tells you when an agent uses the computer or the browser.",
             switch:
-              "Who is working shows around the camera or, on a Mac without a notch, at the top of the screen. It also tells you when an agent uses the computer or the browser.",
+              "Who is working shows around the camera or, on a Mac without a notch, at the edge of the screen. It also tells you when an agent uses the computer or the browser.",
             line: null,
           },
         ]);
@@ -240,7 +240,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
     ));
 
   test("General: a screen without a notch has where the island goes, in the menu bar until chosen; with a notch it doesn't ask", async () => {
-    const title = "Position at the top of the screen";
+    const title = "Position on the screen";
     await pane(
       "selfhost",
       <General />,

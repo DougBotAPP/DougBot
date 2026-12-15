@@ -233,11 +233,12 @@ const FAKE_ISLAND_FAILED = {
 
 /** A 14" MacBook Pro's notch. */
 const FAKE_NOTCH = { width: 186, height: 32 };
-/** `?spot=bar|below`: a Mac without a notch, its island in the menu bar or under it. */
+/** `?spot=bar|below|left|right`: a Mac without a notch, its island in the menu bar, under it or on a side. */
 const fakeNotch = (): NotchInfo => {
   const spot = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("spot");
   if (spot === "bar") return { width: 192, height: 25, mode: "island", inBar: true };
   if (spot === "below") return { width: 192, height: 32, mode: "island" };
+  if (spot === "left" || spot === "right") return { width: 34, height: 64, mode: "island", edge: spot };
   return FAKE_NOTCH;
 };
 /** A claim link as the setup prints it, for the `link` scenario. */

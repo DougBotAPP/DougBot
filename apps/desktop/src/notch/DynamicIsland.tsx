@@ -65,6 +65,8 @@ export interface DynamicIslandProps {
   displayMode?: DynamicIslandDisplayMode | undefined;
   /** An island in the menu bar: flat against the top of the screen, with the notch's shoulders. */
   inBar?: boolean | undefined;
+  /** An island on a side of the screen: a narrow tab against that edge, which opens inwards. */
+  edge?: "left" | "right" | undefined;
   notchSize?: DynamicIslandNotchSize | undefined;
   usingComputer?: boolean | undefined;
   ariaLive?: "off" | "polite" | "assertive" | undefined;
@@ -144,6 +146,7 @@ export function DynamicIsland({
   compactContentFollowsResize = true,
   displayMode = "notch",
   inBar = false,
+  edge,
   notchSize,
   usingComputer,
   ariaLive,
@@ -342,7 +345,7 @@ export function DynamicIsland({
 
   // Smooth spring size & silhouette morphing.
   const heightScale = compactHeightScale({ compactHeight, notchSize });
-  const targetSilhouette = islandSilhouetteTarget(state, displayMode, inBar, heightScale);
+  const targetSilhouette = islandSilhouetteTarget(state, displayMode, inBar, edge !== undefined, heightScale);
   const sharedLeadingEnabled = Boolean(sharedMotion?.leading);
   const targetSharedLeading = sharedLeadingTarget(
     state,
@@ -812,6 +815,7 @@ export function DynamicIsland({
     className,
     displayMode === "island" ? "dynamic-island-external" : undefined,
     displayMode === "island" && inBar ? "dynamic-island-in-bar" : undefined,
+    displayMode === "island" && edge ? `dynamic-island-edge dynamic-island-edge-${edge}` : undefined,
   ]
     .filter(Boolean)
     .join(" ");
@@ -946,6 +950,7 @@ function islandSilhouetteTarget(
   state: DynamicIslandViewState,
   displayMode: DynamicIslandDisplayMode,
   inBar: boolean,
+  onEdge: boolean,
   compactScale: number,
 ): IslandSilhouetteGeometry {
   if (displayMode === "island" && inBar) {
@@ -953,6 +958,7 @@ function islandSilhouetteTarget(
   }
   if (displayMode === "island") {
     if (state === "expanded") return { topRadius: 0, bottomRadius: 0, capsuleRadius: 24 };
+    if (onEdge) return { topRadius: 0, bottomRadius: 0, capsuleRadius: 14 };
     return { topRadius: 0, bottomRadius: 0, capsuleRadius: 16 * compactScale };
   }
   if (state === "expanded") return { topRadius: 19, bottomRadius: 24 };
