@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["VoiceRelayModule"]
+  },
+  "android": {
+    "modules": ["app.dougbot.voicerelay.VoiceRelayModule"]
+  }
+}

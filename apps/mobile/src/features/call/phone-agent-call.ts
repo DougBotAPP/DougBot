@@ -1,14 +1,17 @@
 import type { ApiClient } from "@dougbot/client";
 import { type MediaStream, mediaDevices } from "react-native-webrtc";
+import { readCookie } from "@/lib/auth";
+import { serverUrl } from "@/lib/server";
 import { callActive } from "./active";
-import { PhoneLeg } from "./leg";
+import { openPhoneVoiceLeg, type PhoneVoiceLeg } from "./leg";
 import { type CallLine, withLine } from "./logic";
 import { type CallRoute, setCallRoute, startCallAudio, stopCallAudio } from "./route";
 
 /**
- * A call with one agent from its DM, on the phone (ADR doug-0006, as the web's `AgentCall`): the microphone and the
- * agent's voice go between the phone and OpenAI; the server hands what is asked to the agent in its conversation and
- * gives its answer back to the voice. This side carries the audio, the captions and where the sound goes.
+ * A call with one agent from its DM, on the phone (ADR doug-0006, doug-0036, doug-0157):
+ * opens on the workspace's configured voice engine — GPT-Live over WebRTC, or Gemini Live / the house voice
+ * through the server's PCM16 relay (`VoiceRelay`). The server hands what is asked to the agent in its
+ * conversation and gives its answer back to the voice; this side carries the audio, captions and route.
  */
 
 export interface PhoneAgentCallState {
@@ -24,7 +27,7 @@ export interface PhoneAgentCallState {
   startedAt: number;
   /** It handed work to the agent and the answer has not been told yet. */
   working: boolean;
-  /** Why it ended on its own ("connection_lost", what OpenAI said); null while on, or ended by the person. */
+  /** Why it ended on its own ("connection_lost", what the model said); null while on, or ended by the person. */
   closedBy: string | null;
 }
 
@@ -32,7 +35,6 @@ export interface PhoneAgentCallState {
 const FILLER_MS = 5000;
 const CAPTION_IDLE_MS = 4200;
 const LEVEL_MS = 250;
-const HUSH_MS = 1200;
 
 export class PhoneAgentCall {
   private state: PhoneAgentCallState = {
@@ -50,10 +52,10 @@ export class PhoneAgentCall {
   private workingSince = 0;
   private listeners = new Set<() => void>();
   private mic: MediaStream | null = null;
-  private leg: PhoneLeg | null = null;
+  private webRtcAudioStarted = false;
+  private leg: PhoneVoiceLeg | null = null;
   private done = false;
   private captionIdle: ReturnType<typeof setTimeout> | null = null;
-  private hushed: ReturnType<typeof setTimeout> | null = null;
   private levels: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -63,6 +65,8 @@ export class PhoneAgentCall {
       agentId: string;
       channelId: string;
       language: string;
+      serverUrl?: string;
+      cookie?: () => Promise<string>;
       rules?: string;
     },
   ) {}
@@ -87,27 +91,38 @@ export class PhoneAgentCall {
 
   async start() {
     try {
-      this.mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
-      const track = this.mic.getAudioTracks()[0];
-      if (!track) throw new Error("no microphone");
       callActive.set(true);
+      const cookie = await (this.o.cookie ? this.o.cookie() : readCookie()).catch(() => "");
       if (this.done) return this.cleanup();
-      startCallAudio(this.state.route);
-      this.leg = await PhoneLeg.open(
-        track,
-        (sdp) =>
-          this.o.api.liveVoice.startSession(this.o.orgId, {
+      this.leg = await openPhoneVoiceLeg({
+        serverUrl: this.o.serverUrl ?? serverUrl(),
+        cookie,
+        route: this.state.route,
+        openWebRtcMic: async () => {
+          this.mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
+          const track = this.mic.getAudioTracks()[0];
+          if (!track) throw new Error("no microphone");
+          if (this.done) {
+            for (const t of this.mic.getTracks()) t.stop();
+            throw new Error("ended");
+          }
+          track.enabled = this.state.micOn;
+          startCallAudio(this.state.route);
+          this.webRtcAudioStarted = true;
+          return track;
+        },
+        start: (extra) =>
+          this.o.api.liveVoice.startVoice(this.o.orgId, {
+            ...extra,
             kind: "agent",
-            sdp,
             agentId: this.o.agentId,
             channelId: this.o.channelId,
             language: this.o.language,
           }),
-        {
+        handlers: {
           event: (e) => {
             if (e.type === "session.started") this.set({ phase: "live", startedAt: Date.now() });
             if (e.type === "session.output_transcript.delta" && e.delta) {
-              this.stillTalking();
               if (this.state.working && Date.now() - this.workingSince > FILLER_MS) this.set({ working: false });
               this.caption("agent", e.delta);
             }
@@ -117,17 +132,24 @@ export class PhoneAgentCall {
             }
             if (e.type === "session.input_transcript.delta" && e.delta) this.caption("me", e.delta);
           },
+          level: (level) => {
+            if (this.done) return;
+            const v = level > this.state.level ? level : this.state.level * 0.6;
+            if (Math.abs(v - this.state.level) > 0.04 || (level === 0 && this.state.level !== 0))
+              this.set({ level: level === 0 ? 0 : v });
+          },
           closed: (reason) => {
             if (!this.done) this.set({ closedBy: reason });
             void this.stop();
           },
-          // The server takes what it delegates, on its sideband.
+          // The server takes what it delegates, on its sideband or relay.
           delegation: () => {},
         },
-      );
+      });
+      if (!this.state.micOn) this.leg.setMic(false);
       if (this.o.rules) this.leg.instruct(this.o.rules);
       if (this.done) void this.leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
-      else this.levels = setInterval(() => void this.readLevel(), LEVEL_MS);
+      else if (this.leg.pc) this.levels = setInterval(() => void this.readLevel(), LEVEL_MS);
     } catch (error) {
       this.set({ phase: "failed", error });
       this.cleanup();
@@ -170,33 +192,18 @@ export class PhoneAgentCall {
 
   setMic(on: boolean) {
     for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = on;
+    this.leg?.setMic(on);
     this.set({ micOn: on });
   }
 
-  /**
-   * "Parar": the agent's voice goes silent here at once and it is told to stop. Its sound comes back once what it was
-   * saying has ended (no words for `HUSH_MS`), so its next answer is heard.
-   */
+  /** "Parar": the agent's voice goes silent here at once and it is told to stop. */
   hush() {
-    const track = this.leg?.voiceTrack;
-    if (!track) return;
-    track.enabled = false;
-    this.leg?.instruct("The person pressed stop. Stop talking now, say nothing about it, and listen.");
-    this.stillTalking(true);
-  }
-
-  private stillTalking(start = false) {
-    if (!start && !this.hushed) return;
-    if (this.hushed) clearTimeout(this.hushed);
-    this.hushed = setTimeout(() => {
-      this.hushed = null;
-      const track = this.leg?.voiceTrack;
-      if (track && !this.done) track.enabled = true;
-    }, HUSH_MS);
+    this.leg?.hush();
   }
 
   setRoute(route: CallRoute) {
-    setCallRoute(route);
+    if (this.webRtcAudioStarted) setCallRoute(route);
+    this.leg?.setRoute(route);
     this.set({ route });
   }
 
@@ -211,11 +218,13 @@ export class PhoneAgentCall {
   private cleanup() {
     this.done = true;
     if (this.captionIdle) clearTimeout(this.captionIdle);
-    if (this.hushed) clearTimeout(this.hushed);
     if (this.levels) clearInterval(this.levels);
     for (const t of this.mic?.getTracks() ?? []) t.stop();
     this.mic?.release();
-    stopCallAudio();
+    if (this.webRtcAudioStarted) {
+      stopCallAudio();
+      this.webRtcAudioStarted = false;
+    }
     callActive.set(false);
   }
 }

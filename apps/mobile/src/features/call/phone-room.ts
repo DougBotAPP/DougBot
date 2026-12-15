@@ -2,8 +2,10 @@ import type { ApiClient, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from 
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { LiveHost, type Who, whoOf } from "@dougbot/client/lib/live-host";
 import { type MediaStream, type MediaStreamTrack, mediaDevices, RTCPeerConnection } from "react-native-webrtc";
+import { readCookie } from "@/lib/auth";
+import { serverUrl } from "@/lib/server";
 import { callActive } from "./active";
-import { PhoneLeg } from "./leg";
+import { openPhoneVoiceLeg, type PhoneVoiceLeg } from "./leg";
 import { levelsFromStats, TALKING_LEVEL } from "./logic";
 import { type CallRoute, setCallRoute, startCallAudio, stopCallAudio } from "./route";
 
@@ -83,7 +85,7 @@ export class PhoneRoom {
   private agentStreams = new Map<string, string>();
   /** Remote audio tracks by id: whose voice each one is. */
   private tracks = new Map<string, Who>();
-  private legs = new Map<string, PhoneLeg>();
+  private legs = new Map<string, PhoneVoiceLeg>();
   private host: LiveHost | null = null;
   private hosting = false;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -101,6 +103,8 @@ export class PhoneRoom {
       agents: FloorAgent[];
       connection: RealtimeConnection | null;
       language: string;
+      serverUrl?: string;
+      cookie?: () => Promise<string>;
       personName: (userId: string) => string | undefined;
     },
   ) {}
@@ -212,12 +216,14 @@ export class PhoneRoom {
   toggleMic() {
     const on = !this.state.micOn;
     for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = on;
+    for (const leg of this.legs.values()) leg.setMic(on);
     this.set({ micOn: on });
   }
 
   /** "Modo telefone" (the earpiece) or "viva voz" (the loudspeaker). */
   setRoute(route: CallRoute) {
     setCallRoute(route);
+    for (const leg of this.legs.values()) leg.setRoute(route);
     this.set({ route });
   }
 
@@ -467,7 +473,7 @@ export class PhoneRoom {
       leg: (id) => this.legs.get(id) ?? null,
       live: (id) => this.state.agentVoices[id] === "live",
       gate: (holder) => {
-        for (const [id, leg] of this.legs) if (leg.voiceTrack) leg.voiceTrack.enabled = id === holder;
+        for (const [id, leg] of this.legs) leg.setOutputMuted(id !== holder);
       },
       peopleTalking: () => (this.state.levels[`person:${this.o.me}`] ?? 0) > TALKING_LEVEL,
       // The agents here hear this phone's microphone only.
@@ -539,17 +545,22 @@ export class PhoneRoom {
     const room = this.state.room;
     if (!room) return;
     try {
-      const leg = await PhoneLeg.open(
-        track,
-        (sdp) =>
-          this.o.api.liveVoice.startSession(this.o.orgId, {
+      const cookie = await (this.o.cookie ? this.o.cookie() : readCookie()).catch(() => "");
+      const leg = await openPhoneVoiceLeg({
+        serverUrl: this.o.serverUrl ?? serverUrl(),
+        cookie,
+        route: this.state.route,
+        outputMuted: this.host?.holder !== agentId,
+        openWebRtcMic: async () => track,
+        start: (extra) =>
+          this.o.api.liveVoice.startVoice(this.o.orgId, {
+            ...extra,
             kind: "call",
-            sdp,
             roomId: room.id,
             agentId,
             language: this.o.language,
           }),
-        {
+        handlers: {
           event: (e) => this.host?.voiceEvent(agentId, e),
           voice: (t) => {
             t.enabled = this.host?.holder === agentId;
@@ -558,11 +569,12 @@ export class PhoneRoom {
           closed: () => this.setVoice(agentId, "failed"),
           delegation: (id) => this.host?.delegated(agentId, id),
         },
-      );
+      });
       if (this.torn || !this.hosting || !this.state.room?.agentIds.includes(agentId)) {
         void leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
         return;
       }
+      if (!this.state.micOn) leg.setMic(false);
       this.legs.set(agentId, leg);
       this.setVoice(agentId, "live");
       this.host?.voiceOpened(agentId);
@@ -614,7 +626,10 @@ export class PhoneRoom {
   private async readLevels() {
     if (this.torn) return;
     const reports: Record<string, unknown>[] = [];
-    const pcs = [...[...this.peers.values()].map((p) => p.pc), ...[...this.legs.values()].map((l) => l.pc)];
+    const pcs = [
+      ...[...this.peers.values()].map((p) => p.pc),
+      ...[...this.legs.values()].flatMap((l) => (l.pc ? [l.pc] : [])),
+    ];
     await Promise.all(
       pcs.map(async (pc) => {
         try {
@@ -624,6 +639,7 @@ export class PhoneRoom {
       }),
     );
     const levels = levelsFromStats(reports, (id) => this.tracks.get(id) ?? null, `person:${this.o.me}`);
+    for (const [id, leg] of this.legs) if (!leg.pc && leg.level > 0) levels.set(`agent:${id}`, leg.level);
     if (!this.state.micOn) levels.set(`person:${this.o.me}`, 0);
     const next: Partial<Record<Who, number>> = {};
     let changed = false;

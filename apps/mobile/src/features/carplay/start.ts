@@ -5,6 +5,7 @@ import { createApi } from "@/lib/api";
 import { readCookie } from "@/lib/auth";
 import { chooseOrg, openOrgs } from "@/lib/org-choice";
 import { orgValueName, placeKey } from "@/lib/server";
+import { serverOf } from "@/lib/server-choice";
 import { readValue } from "@/lib/storage";
 import { setupI18n } from "@/providers/i18n";
 import { callActive, carCall } from "../call/active";
@@ -52,6 +53,7 @@ export function startCar() {
       return { agents, chosen: lead ? entry(lead) : null };
     },
     async call(agent, rules) {
+      const place = placeKey();
       const { channelId } = await api().dms.open(agent.orgId, { agentId: agent.id });
       const call = new PhoneAgentCall({
         api: api(),
@@ -59,6 +61,8 @@ export function startCar() {
         agentId: agent.id,
         channelId,
         language: speechLanguage(i18n.language),
+        serverUrl: serverOf(place),
+        cookie: () => readCookie(place),
         rules,
       });
       call.setRoute("car");

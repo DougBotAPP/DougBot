@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Agent, LiveVoiceRoom } from "@dougbot/client";
+import type { Agent, HouseLiveSession, LiveSession, LiveSessionStart, LiveVoiceRoom } from "@dougbot/client";
+import {
+  negotiatePhoneVoiceLeg,
+  PhoneRelayLeg,
+  RELAY_TICKET_KEPT_MS,
+  relaySocketUrl,
+  type VoiceLegBase,
+  type VoiceRelayNative,
+  type VoiceRelayOpenOptions,
+} from "../../src/features/call/leg-relay";
 import {
   type CallAudioDriver,
   callBarRoom,
@@ -352,5 +361,295 @@ describe("conversation controls: person-to-person calls stay, agent-only actions
     const viewSrc = readFileSync(resolve(import.meta.dir, "../../src/features/call/AgentCallView.tsx"), "utf8");
     expect(viewSrc).toContain("failed ? undefined : { color:");
     expect(viewSrc).not.toContain("{ color: failed ? undefined");
+  });
+});
+
+function createFakeVoiceRelay() {
+  const opened: VoiceRelayOpenOptions[] = [];
+  const sent: { id: string; text: string }[] = [];
+  const micMuted: { id: string; muted: boolean }[] = [];
+  const outputMuted: { id: string; muted: boolean }[] = [];
+  const routes: string[] = [];
+  const hushed: string[] = [];
+  const closed: string[] = [];
+  const listeners = {
+    onEvent: new Set<(e: { id: string; data: string }) => void>(),
+    onLevel: new Set<(e: { id: string; level: number }) => void>(),
+    onClosed: new Set<(e: { id: string; reason: string }) => void>(),
+  };
+  const native: VoiceRelayNative = {
+    open: async (opts) => {
+      opened.push(opts);
+    },
+    send: (id, text) => {
+      sent.push({ id, text });
+    },
+    setMicMuted: (id, muted) => {
+      micMuted.push({ id, muted });
+    },
+    setOutputMuted: (id, muted) => {
+      outputMuted.push({ id, muted });
+    },
+    setRoute: (route) => {
+      routes.push(route);
+    },
+    hush: (id) => {
+      hushed.push(id);
+    },
+    close: async (id) => {
+      closed.push(id);
+    },
+    addListener(eventName, listener) {
+      const set = listeners[eventName] as Set<typeof listener>;
+      set.add(listener);
+      return { remove: () => void set.delete(listener) };
+    },
+  };
+  const emitEvent = (id: string, event: Record<string, unknown>) => {
+    const data = JSON.stringify(event);
+    for (const fn of listeners.onEvent) fn({ id, data });
+  };
+  const emitLevel = (id: string, level: number) => {
+    for (const fn of listeners.onLevel) fn({ id, level });
+  };
+  const emitClosed = (id: string, reason: string) => {
+    for (const fn of listeners.onClosed) fn({ id, reason });
+  };
+  return {
+    native,
+    opened,
+    sent,
+    micMuted,
+    outputMuted,
+    routes,
+    hushed,
+    closed,
+    emitEvent,
+    emitLevel,
+    emitClosed,
+    listenerCounts: () => ({
+      event: listeners.onEvent.size,
+      level: listeners.onLevel.size,
+      closed: listeners.onClosed.size,
+    }),
+  };
+}
+
+describe("live voice relay transport on the phone (Gemini Live, house voice & GPT-Live)", () => {
+  test("relaySocketUrl converts HTTP/HTTPS self-host and local server URLs to WS/WSS with encoded ticket", () => {
+    expect(relaySocketUrl("https://self.example/", "/api/live-voice/relay", "tk+1/2=3")).toBe(
+      "wss://self.example/api/live-voice/relay?ticket=tk%2B1%2F2%3D3&early=1",
+    );
+    expect(relaySocketUrl("http://127.0.0.1:4310", "api/live-voice/relay", "abc")).toBe(
+      "ws://127.0.0.1:4310/api/live-voice/relay?ticket=abc&early=1",
+    );
+  });
+
+  test("negotiatePhoneVoiceLeg opens PhoneRelayLeg for Gemini Live (16 kHz in / 24 kHz out) without touching WebRTC", async () => {
+    const fake = createFakeVoiceRelay();
+    let webrtcCalled = false;
+    const askedTransports: (string[] | null | undefined)[] = [];
+    const events: string[] = [];
+    const levels: number[] = [];
+    const delegations: string[] = [];
+    let closedReason: string | null = null;
+
+    const geminiSession: HouseLiveSession = {
+      transport: "relay",
+      id: "sess-gemini-1",
+      ticket: "ticket-gemini",
+      path: "/api/live-voice/relay",
+      engine: "gemini",
+      sampleRate: 24_000,
+      inputSampleRate: 16_000,
+      voice: "Puck",
+      maxSeconds: 1800,
+      minSeconds: 0,
+    };
+
+    const leg = await negotiatePhoneVoiceLeg({
+      native: fake.native,
+      serverUrl: "https://selfhost.example",
+      cookie: "better-auth.session_token=abc",
+      route: "earpiece",
+      checkPermission: async () => true,
+      start: async (extra) => {
+        askedTransports.push(extra.transports);
+        return geminiSession;
+      },
+      openWebRtc: async () => {
+        webrtcCalled = true;
+        throw new Error("should not open WebRTC");
+      },
+      handlers: {
+        event: (e) => events.push(e.type),
+        level: (v) => levels.push(v),
+        delegation: (id) => delegations.push(id),
+        closed: (r) => {
+          closedReason = r;
+        },
+      },
+    });
+
+    expect(webrtcCalled).toBe(false);
+    expect(leg).toBeInstanceOf(PhoneRelayLeg);
+    expect(askedTransports).toEqual([["relay", "webrtc"]]);
+    expect(fake.opened).toEqual([
+      {
+        id: "sess-gemini-1",
+        url: "wss://selfhost.example/api/live-voice/relay?ticket=ticket-gemini&early=1",
+        sampleRate: 24_000,
+        inputSampleRate: 16_000,
+        cookie: "better-auth.session_token=abc",
+        route: "earpiece",
+        micMuted: true,
+        outputMuted: false,
+      },
+    ]);
+
+    // Commands queued before session.started flush once started, and mic unmutes then.
+    leg.instruct("Fale curto.");
+    expect(fake.sent).toEqual([]);
+    fake.emitEvent("sess-gemini-1", { type: "session.started" });
+    expect(fake.micMuted.at(-1)).toEqual({ id: "sess-gemini-1", muted: false });
+    expect(fake.sent.map((s) => JSON.parse(s.text).type)).toEqual(["session.instructions.append"]);
+
+    // Barge-in flushes playback; delegation forwards to host; level updates.
+    fake.emitEvent("sess-gemini-1", { type: "session.speech.started" });
+    expect(fake.hushed).toEqual(["sess-gemini-1"]);
+    fake.emitEvent("sess-gemini-1", { type: "session.delegation.created", delegation: { id: "del-1" } });
+    expect(delegations).toEqual(["del-1"]);
+    fake.emitLevel("sess-gemini-1", 0.72);
+    expect(levels).toEqual([0.72]);
+    expect(leg.level).toBe(0.72);
+
+    // Controls: mute, hear, output mute, route, hush.
+    leg.setMic(false);
+    expect(fake.micMuted.at(-1)).toEqual({ id: "sess-gemini-1", muted: true });
+    leg.setMic(true);
+    leg.hear(false);
+    expect(fake.micMuted.at(-1)).toEqual({ id: "sess-gemini-1", muted: true });
+    expect(JSON.parse(fake.sent.at(-1)?.text ?? "{}")).toEqual({ type: "session.input_audio.mute" });
+    leg.setOutputMuted(true);
+    expect(fake.outputMuted).toEqual([{ id: "sess-gemini-1", muted: true }]);
+    leg.setRoute("speaker");
+    expect(fake.routes).toEqual(["speaker"]);
+    leg.hush();
+    expect(fake.hushed).toEqual(["sess-gemini-1", "sess-gemini-1"]);
+
+    // Graceful close sends session.close, settles on session.closed, detaches listeners, and calls endSession.
+    const ended: string[] = [];
+    const closing = leg.close(async (id) => {
+      ended.push(id);
+    });
+    expect(JSON.parse(fake.sent.at(-1)?.text ?? "{}")).toEqual({ type: "session.close" });
+    fake.emitEvent("sess-gemini-1", { type: "session.closed", reason: "ended" });
+    await closing;
+    expect(closedReason).toBe("ended");
+    expect(fake.closed).toEqual(["sess-gemini-1"]);
+    expect(ended).toEqual(["sess-gemini-1"]);
+    expect(fake.listenerCounts()).toEqual({ event: 0, level: 0, closed: 0 });
+    expect(events).toContain("session.started");
+  });
+
+  test("negotiatePhoneVoiceLeg opens WebRTC when server answers offer (GPT-Live) or native relay is absent", async () => {
+    const fake = createFakeVoiceRelay();
+    const calls: unknown[] = [];
+    const fakeRtcLeg: VoiceLegBase = {
+      session: {
+        transport: "webrtc",
+        id: "sess-gpt-1",
+        sdp: "v=0\r\nanswer",
+        voice: "marin",
+        maxSeconds: 1800,
+        minSeconds: 60,
+      } satisfies LiveSession,
+      level: 0,
+      hear() {},
+      instruct() {},
+      note() {},
+      answer() {},
+      setMic() {},
+      setOutputMuted() {},
+      setRoute() {},
+      hush() {},
+      async close() {},
+    };
+
+    const leg = await negotiatePhoneVoiceLeg({
+      native: fake.native,
+      serverUrl: "https://selfhost.example",
+      route: "earpiece",
+      checkPermission: async () => true,
+      start: async (extra): Promise<LiveSessionStart> => {
+        calls.push(extra);
+        if (!extra.sdp) return { transport: "offer" };
+        return fakeRtcLeg.session as LiveSession;
+      },
+      openWebRtc: async (startOffer) => {
+        const res = await startOffer("v=0\r\noffer");
+        expect(res.sdp).toBe("v=0\r\nanswer");
+        return fakeRtcLeg;
+      },
+      handlers: {},
+    });
+
+    expect(leg).toBe(fakeRtcLeg);
+    expect(fake.opened).toEqual([]);
+    expect(calls).toEqual([{ transports: ["relay", "webrtc"] }, { sdp: "v=0\r\noffer", transports: ["webrtc"] }]);
+
+    // Older binary with native=null skips relay negotiation and opens WebRTC directly.
+    calls.length = 0;
+    const legacyLeg = await negotiatePhoneVoiceLeg({
+      native: null,
+      serverUrl: "https://selfhost.example",
+      route: "earpiece",
+      checkPermission: async () => true,
+      start: async (extra): Promise<LiveSessionStart> => {
+        calls.push(extra);
+        return fakeRtcLeg.session as LiveSession;
+      },
+      openWebRtc: async (startOffer) => {
+        await startOffer("v=0\r\nlegacy");
+        return fakeRtcLeg;
+      },
+      handlers: {},
+    });
+    expect(legacyLeg).toBe(fakeRtcLeg);
+    expect(calls).toEqual([{ sdp: "v=0\r\nlegacy", transports: ["webrtc"] }]);
+  });
+
+  test("negotiatePhoneVoiceLeg refreshes an expired relay ticket after a slow mic permission prompt", async () => {
+    const fake = createFakeVoiceRelay();
+    let clock = 1_000;
+    let count = 0;
+    await negotiatePhoneVoiceLeg({
+      native: fake.native,
+      serverUrl: "https://selfhost.example",
+      route: "earpiece",
+      now: () => clock,
+      checkPermission: async () => {
+        clock += RELAY_TICKET_KEPT_MS + 5_000;
+        return true;
+      },
+      start: async () => ({
+        transport: "relay",
+        id: `sess-${++count}`,
+        ticket: `ticket-${count}`,
+        path: "/api/live-voice/relay",
+        engine: "house",
+        sampleRate: 24_000,
+        voice: "Chelsie",
+        maxSeconds: 1800,
+        minSeconds: 0,
+      }),
+      openWebRtc: async () => {
+        throw new Error("should not open WebRTC");
+      },
+      handlers: {},
+    });
+    expect(count).toBe(2);
+    expect(fake.opened[0]?.url).toContain("ticket=ticket-2");
+    expect(fake.opened[0]?.inputSampleRate).toBe(24_000);
   });
 });

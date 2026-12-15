@@ -31,6 +31,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note, OpenPage, PasteField, Step, StepsCard } from "../ai/parts";
+import { relaySupported } from "../call/relay-native";
 import { AgentFace } from "../shared/Face";
 import { useColors, useErrorToast, useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -190,18 +191,18 @@ export function VoiceSettingsScreen() {
   };
 
   const geminiPaidBy = view.gemini?.paidBy ?? "none";
-  const geminiHint = t("common.joinSentences", {
-    a: t(
-      geminiPaidBy === "own"
-        ? "liveVoice.settings.geminiOwn"
-        : geminiPaidBy === "platform"
-          ? "liveVoice.settings.geminiPlatform"
-          : geminiPaidBy === "wallet"
-            ? "liveVoice.settings.geminiWallet"
-            : "liveVoice.settings.geminiNoKey",
-    ),
-    b: t("liveVoice.settings.geminiPhone"),
-  });
+  const geminiMain = t(
+    geminiPaidBy === "own"
+      ? "liveVoice.settings.geminiOwn"
+      : geminiPaidBy === "platform"
+        ? "liveVoice.settings.geminiPlatform"
+        : geminiPaidBy === "wallet"
+          ? "liveVoice.settings.geminiWallet"
+          : "liveVoice.settings.geminiNoKey",
+  );
+  const geminiHint = relaySupported()
+    ? geminiMain
+    : t("common.joinSentences", { a: geminiMain, b: t("liveVoice.settings.geminiPhone") });
   const houseHint =
     view.house?.balance == null
       ? t("liveVoice.settings.houseNoWallet", { perMinute: view.house?.perMinute ?? 0 })
