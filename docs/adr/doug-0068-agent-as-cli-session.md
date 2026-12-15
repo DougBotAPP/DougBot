@@ -533,3 +533,29 @@ the 68 after 05:20 on 2026-12-06 searched, all on their first call, for `hand_of
 the mail tools. `hand_off`, `create_issue` and `update_issue`, listed directly in a CLI session (`DIRECT_TOOLS`), are
 always loaded now. No vain search happened (`toolHunt.vain` 0 in every run): the "hunt" counted before was the key
 `transcript.toolHunt`, which every API run with tool calls writes.
+
+## Addendum 2026-12-15: a ToolSearch that misses says where the tool is
+
+**Context.** A session on Claude Code has two searches. Ours, `tool_search` (§4), reads every tool of the run. Claude
+Code's own `ToolSearch` reads only what the bridge listed, so a connected app's tool, kept behind `tool_call`, is never
+there. An agent with Slack and Google Drive connected and allowed searched with `ToolSearch`, read "No matching deferred
+tools found" and told the person it had neither (issue #685). In this instance's own transcripts 88 such searches came
+back empty, most of them `select:` with the exact name of a connector's tool; most agents then found our search, some gave
+up. With words it is worse: "slack list messages" matched `vault_list`.
+
+**Decision.** The runner registers a `PostToolUse` hook on `ToolSearch` in the `initialize` it sends each Claude Code as
+it starts (`startControl` in `apps/server/runner/brain.ts`), and answers it over the same control protocol
+(`apps/server/runner/tool-search.ts`): an empty answer, a `select:` with names missing or, in a CLI session, any search by
+words gets one line naming the exact next call (`tool_describe` with those names, or `tool_search` with those words; in
+a run that isn't a CLI session, `find_tools`). No shell runs, so it is the same on every system, and it holds in the
+`chat` and delegated modes too, where every other control request stays refused and `disableAllHooks` is set. A CLI that
+refuses `initialize` works as before, without the hook. "# What you can do" and the notice of an app just connected name
+the right search as well, for computers whose runner hasn't updated yet.
+
+**Not done.** Listing the connectors' tools to Claude Code as deferred: their names would be in every session (what
+the addendum of 2026-12-05 cut), and where Claude Code turns ToolSearch off (some models, a plan on another address) every
+schema would come with them.
+
+**Measured** with Claude Code 2.1.346: the same time to `init` (0.22 s and 0.23 s) and the same input tokens with and
+without the hook; after an empty `select:mcp__agentes__slack_send_message` the next calls were `tool_describe` and
+`tool_call`, in a work turn and in a chat one.

@@ -75,6 +75,7 @@ import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToo
 import { agentWorkspace } from "../../runner/paths";
 import { secretsEnvHash } from "../../runner/secrets";
 import { claudeSessionFile } from "../../runner/tasks";
+import { controlHooks } from "../../runner/tool-search";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
@@ -3095,6 +3096,32 @@ test("delegated: its tool lock takes ToolSearch and our bridge, nothing else", (
   expect(chatToolsBreach(init(["ToolSearch", "Read"]))).toContain("Read");
 });
 
+test.if(posix)(
+  "a ToolSearch that misses a connected app's tool is told where it is, in every mode (#685)",
+  async () => {
+    process.env.FAKE_CLAUDE_EXTRA_TOOL = "mcp__agentes__tool_search";
+    const ask = "HUNT select:mcp__agentes__slack_send_message";
+    const said = 'mcp__agentes__tool_describe {"names":["slack_send_message"]}';
+    const text = (events: WireBrainEvent[]) => events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("");
+    try {
+      const own = setup();
+      expect(text((await own.turn(1, ask)).events)).toContain(said);
+      // Kept alive: the next turn's search is answered too.
+      expect(text((await own.turn(2, ask)).events)).toContain(said);
+      expect(own.spawns()).toHaveLength(1);
+      expect(text((await setup().turn(1, ask, { permissions: { mode: "chat" } })).events)).toContain(said);
+      // Delegated: every other control request stays refused, ours is answered.
+      const lines: string[] = [];
+      const s = delegatedSetup();
+      (s.m as unknown as { log: (l: string) => void }).log = (l) => lines.push(l);
+      expect(text((await s.turn(1, ask)).events)).toContain(said);
+      expect(lines.join("\n")).not.toContain("refused the CLI's control_request");
+    } finally {
+      delete process.env.FAKE_CLAUDE_EXTRA_TOOL;
+    }
+  },
+);
+
 test.if(posix)("delegated: root refuses what the CLI asks on stdout, and the turn goes on", async () => {
   const lines: string[] = [];
   const s = delegatedSetup();
@@ -3483,7 +3510,7 @@ test.if(posix)(
         .split("\n")
         .map((l) => JSON.parse(l) as { pid: number; request: Record<string, unknown> });
       expect(controls.map((c) => c.request)).toEqual([
-        { subtype: "initialize" },
+        { subtype: "initialize", hooks: controlHooks() },
         { subtype: "set_model", model: "opus" },
         { subtype: "apply_flag_settings", settings: { effortLevel: "high" } },
         { subtype: "apply_flag_settings", settings: { effortLevel: null } },
@@ -3887,7 +3914,7 @@ test.if(posix)(
         .split("\n")
         .map((l) => JSON.parse(l) as { request: Record<string, unknown> });
       expect(controls.map((c) => c.request)).toEqual([
-        { subtype: "initialize" },
+        { subtype: "initialize", hooks: controlHooks() },
         { subtype: "apply_flag_settings", settings: { fastMode: true } },
         { subtype: "apply_flag_settings", settings: { fastMode: false } },
       ]);

@@ -235,6 +235,8 @@ const queue = [];
 let wake = null;
 let closed = false;
 let controlAnswer = null;
+/** The hooks the runner registered with `initialize`. */
+let hooks = null;
 let interrupted = false;
 let wakeInterrupt = null;
 const rl = createInterface({ input: process.stdin });
@@ -704,6 +706,27 @@ async function answer(line) {
       message: { content: [{ type: "tool_result", tool_use_id: "p1", content: "ok" }] },
       parent_tool_use_id: null,
     });
+  } else if (prompt.startsWith("HUNT ")) {
+    // "HUNT <query>": Claude Code's own ToolSearch finds nothing; the runner's hook on it answers, as 2.1.346 asks it.
+    const query = prompt.slice("HUNT ".length);
+    controlAnswer = null;
+    for (const callback_id of hooks?.PostToolUse?.find((h) => h.matcher === "ToolSearch")?.hookCallbackIds ?? []) {
+      out({
+        type: "control_request",
+        request_id: `hook-${turns}`,
+        request: {
+          subtype: "hook_callback",
+          callback_id,
+          input: {
+            hook_event_name: "PostToolUse",
+            tool_name: "ToolSearch",
+            tool_input: { query, max_results: 5 },
+            tool_response: { matches: [], query, total_deferred_tools: 2 },
+          },
+        },
+      });
+      for (let i = 0; i < 50 && !controlAnswer; i++) await waitForLine(100);
+    }
   } else if (prompt.includes("TOOL")) {
     out({
       type: "assistant",
@@ -738,13 +761,15 @@ async function answer(line) {
       prompt.includes("ECHOSHAPE") ||
       prompt.includes("ECHOLONGSHAPE")
         ? said.join("")
-        : prompt.includes("ASKCONTROL")
-          ? `control ${controlAnswer?.subtype}: ${controlAnswer?.error}`
-          : prompt.includes("FASTSTATE")
-            ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"} fast=${currentFastMode}`
-            : prompt.includes("STATE")
-              ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"}`
-              : `echo ${turns}: ${prompt}${steered}`,
+        : prompt.startsWith("HUNT ")
+          ? `hint: ${controlAnswer?.response?.hookSpecificOutput?.additionalContext ?? "none"}`
+          : prompt.includes("ASKCONTROL")
+            ? `control ${controlAnswer?.subtype}: ${controlAnswer?.error}`
+            : prompt.includes("FASTSTATE")
+              ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"} fast=${currentFastMode}`
+              : prompt.includes("STATE")
+                ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"}`
+                : `echo ${turns}: ${prompt}${steered}`,
     usage: { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 1, output_tokens: 7 },
     modelUsage: {
       [currentModel]: {
@@ -779,6 +804,7 @@ function answerControl(req) {
   if (req.request?.subtype === "initialize") {
     if (liveMode === "init_hang") return;
     if (liveMode === "init_error") return reply("error", { error: "initialize unsupported" });
+    hooks = req.request.hooks ?? null;
     return reply("success", { response: { commands: [] } });
   }
   if (req.request?.subtype === "set_model") {
