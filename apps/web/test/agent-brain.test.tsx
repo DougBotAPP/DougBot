@@ -149,7 +149,7 @@ describe("Quem pensa: a coding plan's models", () => {
     await onPlan("opencode", { model: "deepseek-v4.1-flash", effectiveModel: "deepseek-v4.1-flash", effort: "max" });
     expect(brainCell()).toEqual({
       label: "Pensa com OpenCode Go",
-      value: "DeepSeek V4.1 Flash · esforço máximo",
+      value: "DeepSeek V4.1 Flash 1214 · esforço máximo",
       sub: undefined,
     });
     expect(sentence().querySelector(".ac-brand[data-mark='opencode']")).not.toBeNull();

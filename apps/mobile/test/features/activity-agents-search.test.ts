@@ -71,11 +71,12 @@ describe("Atividade", () => {
     expect(screen).not.toContain('t("mobile.activityNow.needsYou")');
   });
 
-  test("a pending admin change can be decided in the waiting row without opening the sender's DM", () => {
+  test("the waiting row renders exactly one card for a pending admin change", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
-    const row = screen.slice(screen.indexOf("function DecisionView("), screen.indexOf("</DecisionRow>"));
+    const start = screen.indexOf("<DecisionRow", screen.indexOf("function DecisionView("));
+    const row = screen.slice(start, screen.indexOf("</DecisionRow>", start));
     expect(row).toContain('n.kind === "change_request"');
-    expect(row).toContain("<ChangeRequestCard n={n} />");
+    expect(row.match(/<ChangeRequestCard\b/g)).toHaveLength(1);
   });
 
   test("the waiting filter shows only what waits", () => {

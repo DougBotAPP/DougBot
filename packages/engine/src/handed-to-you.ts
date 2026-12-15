@@ -1,4 +1,5 @@
-import { type Executor, rowsOf, sql } from "@dougbot/db";
+import { type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { hasOrgResource } from "./cache";
 import { cutText } from "./format";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { neutralizeUntrusted } from "./untrusted";
@@ -36,6 +37,15 @@ export async function handedToYou(
   input: { orgId: string; agentId: string; runId: string; personId: string },
   now = new Date(),
 ): Promise<string[]> {
+  const any = await hasOrgResource(input.orgId, "consultations", async () => {
+    const [row] = await db
+      .select({ id: schema.agentConsultations.id })
+      .from(schema.agentConsultations)
+      .where(eq(schema.agentConsultations.orgId, input.orgId))
+      .limit(1);
+    return Boolean(row);
+  });
+  if (!any) return [];
   const rows = rowsOf<Row>(
     await db.execute(sql`select c.created_at, c.kind, c.status, c.question, c.answer, c.answered_at, a.handle,
         tr.status as target_run_status, tr.created_at as target_run_started

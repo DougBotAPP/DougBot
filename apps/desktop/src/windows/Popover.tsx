@@ -37,7 +37,7 @@ import { COMPUTER_USE_POLL_MS, computerUseView, sameComputerUse, speaksComputerU
 import { MENU_BAR_PREF, menuBarShown } from "../control/dock";
 import { hereBanner, hereLine, isHereServer, type LocalServerStatus } from "../control/local-server";
 import { menuLabels } from "../control/menu-labels";
-import { NOTCH_PREF, notchDefault } from "../control/notch";
+import { ISLAND_SPOT_PREF, NOTCH_PREF, notchDefault } from "../control/notch";
 import { SITE_NOTIFY_PREF } from "../control/notify";
 import { nextOffer, PAIR_OFFER_PREF, PAIR_OFFERED_PREF, targetKey } from "../control/pair";
 import { combinedPause, extendPause, type PauseChoice, pauseUntil } from "../control/pause";
@@ -48,7 +48,7 @@ import { answerThisMac, type PrefsTab, whenHostHomeReady } from "../control/this
 import { isOnline, macStateOf, trayStateOf } from "../control/tray";
 import { AUTO_UPDATE_PREF, autoUpdateOn, installNight } from "../control/version";
 import { agentOf, readPref, useLocalServer, useOnShown, usePending, useUpdateCheck, writePref } from "../hooks";
-import type { BadgeCounts } from "../host/types";
+import type { BadgeCounts, IslandSpot } from "../host/types";
 import { AgentFace, Banner, BrandFace, Count, HelpLink, MacPortrait, MenuRow, OrgTile, Spinner } from "../ui/bits";
 import { CopyDetails } from "../ui/here";
 import { needsPrepare } from "../ui/permissions";
@@ -182,7 +182,8 @@ export function Popover() {
   // The notch window lives only while it's on (Preferências → Geral; on by default on a Mac): this window
   // starts with the app.
   useEffect(() => {
-    if (readPref(NOTCH_PREF, notchDefault(host.platform))) void host.setNotch(true).catch(() => {});
+    if (readPref(NOTCH_PREF, notchDefault(host.platform)))
+      void host.setNotch(true, readPref<IslandSpot>(ISLAND_SPOT_PREF, "bar")).catch(() => {});
   }, [host]);
 
   // An agent asking for help in its browser: a macOS notification, if the person turned it on

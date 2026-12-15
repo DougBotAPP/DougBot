@@ -8,6 +8,7 @@ import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
+import { caches } from "./cache";
 import { loadEndpointModels } from "./endpoints";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
@@ -232,6 +233,8 @@ export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
 /** Whether `agentId` is the workspace's right hand, for a caller that holds only its id. */
 export function isRightHandId(db: Executor, orgId: string, agentId: string): Promise<boolean> {
   return onceInListing(`right-hand:${orgId}:${agentId}`, async () => {
+    const cached = caches.agents.get(`${orgId}:${agentId}`) as { builtin?: string | null } | null | undefined;
+    if (cached !== undefined) return isRightHand(cached ?? undefined);
     const [row] = await db
       .select({ builtin: agents.builtin })
       .from(agents)

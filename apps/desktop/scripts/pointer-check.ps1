@@ -1,3 +1,4 @@
+param([switch]$Shortcut, [switch]$OverEditor)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable runner required' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -7,6 +8,24 @@ public static class PointerKeys {
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, uint extra);
 }
 '@
+if ($Shortcut) {
+  if ($OverEditor) {
+    $editor = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    $shell = New-Object -ComObject WScript.Shell
+    if (!$editor -or !$shell.AppActivate([int]$editor.Id)) { throw 'No Notepad' }
+    Start-Sleep -Milliseconds 500
+  }
+  try {
+    [PointerKeys]::keybd_event(0xA4, 0x38, 0, 0)
+    Start-Sleep -Milliseconds 100
+    [PointerKeys]::keybd_event(0x52, 0x13, 0, 0)
+    Start-Sleep -Milliseconds 100
+  } finally {
+    [PointerKeys]::keybd_event(0x52, 0x13, 2, 0)
+    [PointerKeys]::keybd_event(0xA4, 0x38, 2, 0)
+  }
+  exit 0
+}
 Start-Process notepad.exe -ArgumentList "Agenda.txt" -WindowStyle Maximized
 Start-Sleep -Seconds 2
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

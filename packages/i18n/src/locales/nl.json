@@ -16957,9 +16957,12 @@
       "line": {
         "env": "Ingesteld in de instellingen van deze server (`GITHUB_APP_ID`).",
         "invalid": "Deze server kan de opgeslagen app niet openen. Verwijder hem en maak hem opnieuw.",
-        "events": "Vink deze events aan in de app, zodat agents horen wat er op GitHub gebeurt: {{events}}."
+        "events": "Vink deze events aan in de app, zodat agents horen wat er op GitHub gebeurt: {{events}}.",
+        "logo": "De pull requests van agents tonen je foto zolang de app geen logo heeft. Download het onze en upload het op GitHub."
       },
       "events": "Events aanvinken",
+      "logoDownload": "Logo downloaden",
+      "logoUpload": "Uploaden op GitHub",
       "open": "Openen op GitHub",
       "remove": "De app verwijderen",
       "removeTitle": "De GitHub-app van deze server verwijderen?",
@@ -25469,7 +25472,19 @@
       "connect": "Koppelen",
       "see": "Bekijken",
       "fold": "Sluiten",
-      "portal": "Naar het portaal sturen"
+      "portal": "Naar het portaal sturen",
+      "reviewSpend": "Uitgave bekijken",
+      "reviewRequests": "Verzoeken bekijken",
+      "reviewChange": "Wijziging bekijken",
+      "reviewLimit": "Limiet bekijken",
+      "reviewAction": "Actie bekijken",
+      "sign": "Ondertekenen",
+      "requestChanges": "Wijzigingen vragen",
+      "openConversation": "Gesprek openen",
+      "openTask": "Taak #{{number}} openen",
+      "openMission": "Missie openen",
+      "refuse": "Afwijzen",
+      "details": "Gegevens"
     },
     "changes": {
       "title": "Wijzigingsverzoeken van klanten",
@@ -25488,7 +25503,40 @@
       "accepted": "Geaccepteerd.",
       "makeRoutine": "Routine maken",
       "routineMade": "Routine gemaakt.",
-      "openTip": "Het hele voorstel bekijken"
+      "openTip": "Het hele voorstel bekijken",
+      "refuse": "Afwijzen",
+      "refused": "Afgewezen."
+    },
+    "need": {
+      "approve": "Goedkeuring nodig",
+      "spend": "Uitgave bekijken",
+      "portal": "Naar portaal sturen",
+      "answer": "Antwoord nodig",
+      "sign": "Handtekening nodig",
+      "connect": "Koppeling nodig",
+      "secret": "Geheim nodig",
+      "browser": "Scherm overnemen",
+      "change": "Wijziging bekijken",
+      "limit": "Limiet bekijken",
+      "join": "Toegang goedkeuren",
+      "publish": "Dashboard publiceren",
+      "review": "Beoordeling nodig"
+    },
+    "requestChanges": {
+      "title": "Wat moet de agent aanpassen voordat hij het opnieuw probeert?",
+      "placeholder": "Beschrijf de gewenste wijzigingen…",
+      "submit": "Wijzigingen sturen",
+      "sent": "Wijzigingen gevraagd.",
+      "prefix": "Gevraagde wijzigingen"
+    },
+    "detail": {
+      "title": "Beslissing",
+      "context": "Toelichting",
+      "requestedBy": "Aangevraagd door",
+      "relatedTask": "Gekoppelde taak",
+      "conversation": "Gekoppeld gesprek",
+      "actionRequired": "Vereiste actie",
+      "noDestination": "Los deze beslissing op met de acties hierboven."
     }
   },
   "calibration": {
@@ -26040,6 +26088,29 @@
       "namePlaceholder": "Bijv. productoverleg",
       "submit": "Vergadering betreden"
     },
+    "capture": {
+      "action": "Vergadering opnemen",
+      "text": "DougBot hoort het tabblad van de vergadering en je microfoon. Niemand komt de ruimte binnen.",
+      "noticeLabel": "Melding voor de chat van de vergadering",
+      "notice": "Ik neem deze vergadering op en transcribeer haar met DougBot voor de notulen. Zeg het gerust als ik moet stoppen.",
+      "pick": "Kies in het venster dat opent het tabblad van de vergadering en laat het geluid aan.",
+      "submit": "Melding kopiëren en opnemen",
+      "defaultTitle": "Vergadering van {{when}}",
+      "unsupported": "Open DougBot in Chrome of Edge op een computer, op een https-adres.",
+      "noAudio": "Het tabblad kwam zonder geluid. Kies het tabblad van de vergadering en zet het geluid aan in hetzelfde venster.",
+      "noSpeech": "Transcriptie is nog niet ingesteld in Instellingen › Stem.",
+      "recording": "Opname loopt",
+      "saving": "Opname wordt bewaard",
+      "waiting": "Geen antwoord van de server. De opname loopt door op deze computer.",
+      "paste": "Melding gekopieerd. Plak haar in de chat van de vergadering.",
+      "micOn": "Microfoon aan",
+      "micOff": "Microfoon uit",
+      "noMic": "Zonder je microfoon",
+      "stop": "Opname stoppen",
+      "done": "Opname beëindigd. De notulen komen in het gesprek.",
+      "over": "De opname is beëindigd. De notulen komen in het gesprek.",
+      "origin": "Opgenomen in de browser"
+    },
     "card": {
       "leave": "Vergadering verlaten",
       "noticeConfirmed": "Melding in de chat bevestigd",
@@ -26069,7 +26140,7 @@
     },
     "failure": {
       "captcha": "Het platform toonde een CAPTCHA, en de bot omzeilt die nooit.",
-      "bot_blocked": "Het beleid van de vergadering blokkeerde externe bots.",
+      "bot_blocked": "Het platform heeft de bot zelf geweigerd, voordat iemand in de vergadering het verzoek zag. Wacht een paar minuten en stuur hem opnieuw.",
       "signin_required": "De vergadering vraagt om in te loggen.",
       "lobby_timeout": "De tijd in de wachtruimte is om (10 min).",
       "denied": "De host heeft de toegang geweigerd.",
@@ -27706,6 +27777,27 @@
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
       "stuck": "Ik liep vast en stopte voordat ik klaar was."
+    },
+    "consultTree": {
+      "title": "Overdrachtsketen",
+      "handoffs_one": "{{count}} overdracht",
+      "handoffs_other": "{{count}} overdrachten",
+      "expand": "Overdrachtsketen tonen",
+      "collapse": "Overdrachtsketen verbergen",
+      "purpose": "Doel",
+      "result": "Uitkomst",
+      "progress": "Bezig ({{count}} ber.)",
+      "openConversation": "Volledig gesprek openen",
+      "tokens": "{{count}} tokens",
+      "statusRunning": "Actief",
+      "statusWaiting": "Wachtend",
+      "statusDone": "Klaar",
+      "statusFailed": "Mislukt",
+      "statusExpired": "Geen antwoord",
+      "nestedCount_one": "+{{count}} genest",
+      "nestedCount_other": "+{{count}} genest",
+      "taskTitle": "Agent-overdrachten",
+      "emptyTask": "Geen agent-overdrachten bij deze taak."
     }
   },
   "contextMenu": {

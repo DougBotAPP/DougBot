@@ -114,6 +114,9 @@ export async function endChannelWork(deps: AgentDeletionDeps, actorId: string, o
   const { db } = deps;
   caches.channels.delete(`${orgId}:${channelId}`);
   caches.channelMembers.delete(`${orgId}:${channelId}`);
+  caches.channelPins.delete(`${orgId}:${channelId}`);
+  caches.channelOverrides.delete(`${orgId}:${channelId}`);
+  caches.channelOverrides.delete(`${orgId}:all`);
   await deleteChannelRoutines(deps, actorId, orgId, channelId);
   const live = await db
     .select()

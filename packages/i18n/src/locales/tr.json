@@ -16781,9 +16781,12 @@
       "line": {
         "env": "Bu sunucunun ayarlarında tanımlı (`GITHUB_APP_ID`).",
         "invalid": "Bu sunucu kayıtlı uygulamayı açamıyor. Kaldırıp yeniden oluşturun.",
-        "events": "Ajanların GitHub'da olanları duyması için uygulamada şu olayları işaretleyin: {{events}}."
+        "events": "Ajanların GitHub'da olanları duyması için uygulamada şu olayları işaretleyin: {{events}}.",
+        "logo": "Uygulamanın logosu olana kadar ajanların pull request'lerinde sizin fotoğrafınız görünür. Bizimkini indirip GitHub'a yükleyin."
       },
       "events": "Olayları işaretleyin",
+      "logoDownload": "Logoyu indir",
+      "logoUpload": "GitHub'a yükle",
       "open": "GitHub'da aç",
       "remove": "Uygulamayı kaldır",
       "removeTitle": "Bu sunucunun GitHub uygulaması kaldırılsın mı?",
@@ -25231,7 +25234,19 @@
       "connect": "Bağla",
       "see": "Gör",
       "fold": "Kapat",
-      "portal": "Portala gönder"
+      "portal": "Portala gönder",
+      "reviewSpend": "Harcamayı incele",
+      "reviewRequests": "İstekleri incele",
+      "reviewChange": "Değişikliği incele",
+      "reviewLimit": "Limiti incele",
+      "reviewAction": "İşlemi incele",
+      "sign": "İmzala",
+      "requestChanges": "Değişiklik iste",
+      "openConversation": "Sohbeti aç",
+      "openTask": "#{{number}} görevini aç",
+      "openMission": "Görevi aç",
+      "refuse": "Reddet",
+      "details": "Ayrıntılar"
     },
     "changes": {
       "title": "Müşterilerin değişiklik istekleri",
@@ -25250,7 +25265,40 @@
       "accepted": "Kabul edildi.",
       "makeRoutine": "Rutin oluştur",
       "routineMade": "Rutin oluşturuldu.",
-      "openTip": "Önerinin tamamını gör"
+      "openTip": "Önerinin tamamını gör",
+      "refuse": "Reddet",
+      "refused": "Reddedildi."
+    },
+    "need": {
+      "approve": "Onay gerekiyor",
+      "spend": "Harcamayı incele",
+      "portal": "Portala gönder",
+      "answer": "Yanıt gerekiyor",
+      "sign": "İmza gerekiyor",
+      "connect": "Bağlantı gerekiyor",
+      "secret": "Gizli bilgi gerekiyor",
+      "browser": "Ekranı devral",
+      "change": "Değişikliği incele",
+      "limit": "Limiti incele",
+      "join": "Erişimi onayla",
+      "publish": "Panoyu yayınla",
+      "review": "İnceleme gerekiyor"
+    },
+    "requestChanges": {
+      "title": "Ajan tekrar denemeden önce neyi düzeltmeli?",
+      "placeholder": "İstediğiniz değişiklikleri yazın…",
+      "submit": "Değişiklikleri gönder",
+      "sent": "Değişiklik istendi.",
+      "prefix": "İstenen değişiklikler"
+    },
+    "detail": {
+      "title": "Karar",
+      "context": "Bağlam",
+      "requestedBy": "İsteyen",
+      "relatedTask": "İlgili görev",
+      "conversation": "İlgili sohbet",
+      "actionRequired": "Gerekli işlem",
+      "noDestination": "Bu kararı yukarıdaki işlemlerle tamamlayın."
     }
   },
   "calibration": {
@@ -25802,6 +25850,29 @@
       "namePlaceholder": "Örn. ürün eşgüdümü",
       "submit": "Toplantıya katılın"
     },
+    "capture": {
+      "action": "Toplantıyı kaydet",
+      "text": "DougBot toplantı sekmesini ve mikrofonunu duyar. Odaya kimse katılmaz.",
+      "noticeLabel": "Toplantı sohbeti için bildirim",
+      "notice": "Toplantı notlarını hazırlamak için bu toplantıyı DougBot ile kaydediyor ve yazıya döküyorum. Durmamı istersen söylemen yeterli.",
+      "pick": "Açılan pencerede toplantı sekmesini seç ve sesini açık bırak.",
+      "submit": "Bildirimi kopyala ve kaydet",
+      "defaultTitle": "{{when}} toplantısı",
+      "unsupported": "DougBot'u bilgisayarda Chrome veya Edge ile, https adresinden aç.",
+      "noAudio": "Sekme sessiz geldi. Aynı pencerede toplantı sekmesini seç ve sesini aç.",
+      "noSpeech": "Yazıya dökme, Ayarlar › Ses bölümünde henüz kurulmadı.",
+      "recording": "Kaydediliyor",
+      "saving": "Kayıt saklanıyor",
+      "waiting": "Sunucu yanıt vermiyor. Kayıt bu bilgisayarda sürüyor.",
+      "paste": "Bildirim kopyalandı. Toplantı sohbetine yapıştır.",
+      "micOn": "Mikrofon açık",
+      "micOff": "Mikrofon kapalı",
+      "noMic": "Mikrofonun olmadan",
+      "stop": "Kaydı durdur",
+      "done": "Kayıt bitti. Toplantı notları sohbete gelecek.",
+      "over": "Kayıt sonlandırıldı. Toplantı notları sohbete gelecek.",
+      "origin": "Tarayıcıda kaydedildi"
+    },
     "card": {
       "leave": "Toplantıdan ayrılın",
       "noticeConfirmed": "Duyuru sohbette onaylandı",
@@ -25831,7 +25902,7 @@
     },
     "failure": {
       "captcha": "Platform bir CAPTCHA gösterdi ve bot bunu asla aşmaz.",
-      "bot_blocked": "Toplantının kuralı harici botları engelledi.",
+      "bot_blocked": "Platform, toplantıdaki kimse isteği görmeden botu kendiliğinden reddetti. Birkaç dakika bekleyip yeniden gönder.",
       "signin_required": "Toplantıya katılmak için oturum açmak gerekiyor.",
       "lobby_timeout": "Bekleme odasındaki süre doldu (10 dk).",
       "denied": "Toplantı sahibi girişi reddetti.",
@@ -27456,6 +27527,27 @@
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
       "stuck": "Takıldım ve bitirmeden durdum."
+    },
+    "consultTree": {
+      "title": "Devir zinciri",
+      "handoffs_one": "{{count}} devir",
+      "handoffs_other": "{{count}} devir",
+      "expand": "Devir zincirini göster",
+      "collapse": "Devir zincirini gizle",
+      "purpose": "Amaç",
+      "result": "Sonuç",
+      "progress": "Sürüyor ({{count}} ileti)",
+      "openConversation": "Tam sohbeti aç",
+      "tokens": "{{count}} belirteç",
+      "statusRunning": "Çalışıyor",
+      "statusWaiting": "Bekliyor",
+      "statusDone": "Tamamlandı",
+      "statusFailed": "Başarısız",
+      "statusExpired": "Yanıt yok",
+      "nestedCount_one": "+{{count}} alt devir",
+      "nestedCount_other": "+{{count}} alt devir",
+      "taskTitle": "Ajan devirleri",
+      "emptyTask": "Bu görevde ajan devri yok."
     }
   },
   "contextMenu": {

@@ -475,8 +475,6 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
       keys.invitations(orgId),
     ])
       void qc.invalidateQueries({ queryKey: key });
-    // A person's name, handle or photo: each channel's members column (`roster`) names them.
-    void qc.invalidateQueries({ predicate: (q) => q.queryKey[1] === orgId && q.queryKey[4] === "roster" });
     const agents = (event as { agents?: unknown }).agents;
     if (Array.isArray(agents) && agents.length) {
       for (const id of agents.filter((a): a is string => typeof a === "string")) {
@@ -562,14 +560,14 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   }
   // Someone changed their availability or line, or an agent its line (ADR 0084): the lists follow.
   if (event.type === "member.status") {
-    void qc.invalidateQueries({ queryKey: keys.people(orgId) });
+    readList(qc, `${orgId}:people`, { queryKey: keys.people(orgId) });
     return true;
   }
   // An agent's run started, parked, came back or ended: its face and line follow, and so does "Trabalhando agora"
   // (work handed off in two agents' DM reaches no conversation's events).
   if (event.type === "agent.status") {
-    void qc.invalidateQueries({ queryKey: keys.agentStatus(orgId) });
-    void qc.invalidateQueries({ queryKey: keys.working(orgId) });
+    readList(qc, `${orgId}:agent-status`, { queryKey: keys.agentStatus(orgId) });
+    readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
     return true;
   }
   // A routine's run was queued, started or ended, or a routine was made, changed or deleted: Rotinas follows.

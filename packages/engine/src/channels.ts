@@ -16,7 +16,14 @@ import {
 } from "@dougbot/db";
 import { resolveChannelAgentAsks } from "./admin-asks";
 import { managesAgent, REACH_COLUMNS } from "./audience";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
+import {
+  getChannelCached,
+  getChannelMembersCached,
+  getChannelOverridesCached,
+  getOrgChannelOverridesCached,
+  overridesForMember,
+} from "./channel-cache";
 import { endOfCategory, requireCategoryInOrg } from "./channel-categories";
 import { demoteChannelAgentPolicies } from "./channel-policies";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -43,11 +50,8 @@ import {
   requirePermission,
 } from "./organizations";
 import {
-  type ChannelKey,
-  channelMaySql,
   channelOverridesSql,
   channelPermissions,
-  maySql,
   memberKeysSql,
   memberRankSql,
   parseOverrides,
@@ -358,7 +362,17 @@ const uuidArray = (v: string[] | string | null) =>
  * query (a lateral read per channel on `(channel_id, created_at)`).
  */
 export async function listChannels(db: Database, userId: string, orgId: string): Promise<ChannelListItem[]> {
-  await requirePermission(db, userId, orgId, "read");
+  const membership = await requirePermission(db, userId, orgId, "read");
+  const isAdmin = can(membership, "administrator");
+  const canManageWorkspace = can(membership, "manage_channels");
+  const roleIdSet = new Set(membership.roleIds);
+  const audienceMatchSql =
+    membership.roleIds.length > 0
+      ? sql`(c.visibility = 'private' and cardinality(c.audience_role_ids) > 0 and c.audience_role_ids && array[${sql.join(
+          membership.roleIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}]::uuid[])`
+      : sql`false`;
   // Message `u` I haven't read in channel `c`: not mine, landed after my read (or my joining), a thread's reply only in
   // one I follow or that mentions me, and haven't read there.
   const u = { createdAt: sql`u.created_at`, id: sql`u.id` };
@@ -372,22 +386,19 @@ export async function listChannels(db: Database, userId: string, orgId: string):
     -- Nor one more unread (ADR 0091): it is silent.
     and u.meta->>'mediaAfter' is null
     and not ${silentAutoWorkSql(sql`u.meta`)}`;
-  const rows = rowsOf<ChannelListRow>(
-    await db.execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
+  const [rows, overridesByChannel] = await Promise.all([
+    db
+      .execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
         c.lead_mode, c.lead_agent_id, c.isolated, c.browser_mode, c.browser_agent_id,
         c.created_by_user_id, c.created_at,
         c.category_id, c.position, c.reply_in_threads,
         (cm.id is not null) as is_member,
-        (cm.id is null and c.visibility <> 'public' and not ${channelAudienceSql("c", sql`${userId}`)}) as seen_as_admin,
+        (cm.id is null and c.visibility <> 'public' and not ${audienceMatchSql}) as seen_as_admin,
         coalesce(un.n, 0) as unread_count, coalesce(un.m, 0) as mention_count,
         coalesce(cr.muted, false) as muted, coalesce(cr.last_read_at, cm.created_at) as last_read_at,
         lm.id as last_id, lm.body as last_body, lm.meta as last_meta, lm.created_at as last_at, lm.author_type as last_author_type,
         lm.author_user_id as last_user_id, lm.author_agent_id as last_agent_id,
-        coalesce(lu.name, la.name, lm.meta -> 'app' ->> 'name') as last_author_name,
-        ${channelCanSql(orgId, userId, "post")} as can_post,
-        ${channelCanSql(orgId, userId, "talk_to_agents")} as can_call,
-        (${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "manage_channels")} or (cm.id is not null
-          and (c.created_by_user_id = ${userId} or ${channelCanSql(orgId, userId, "manage_channels")}))) as can_manage
+        coalesce(lu.name, la.name, lm.meta -> 'app' ->> 'name') as last_author_name
       from ${channels} c
       left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${userId}
       left join ${schema.channelReads} cr on cr.channel_id = c.id and cr.user_id = ${userId}
@@ -414,13 +425,18 @@ export async function listChannels(db: Database, userId: string, orgId: string):
             where ${unread} and ${userId} = any(u.mentioned_user_ids) limit ${MAX_CHANNEL_UNREAD}) y) as m
       ) un on true
       where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind = 'channel'
-        and (c.visibility = 'public' or cm.id is not null or ${channelAudienceSql("c", sql`${userId}`)}
-          or ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")})
-      order by c.position asc, c.name asc`),
-  );
+        and (c.visibility = 'public' or cm.id is not null or ${audienceMatchSql} or ${isAdmin})
+      order by c.position asc, c.name asc`)
+      .then((res) => rowsOf<ChannelListRow>(res)),
+    isAdmin ? Promise.resolve(new Map()) : getOrgChannelOverridesCached(db, orgId),
+  ]);
   return rows.map((r) => {
     const stored = r.last_meta;
     const lastMeta: Record<string, unknown> | null = typeof stored === "string" ? JSON.parse(stored) : stored;
+    const isMember = r.is_member === true;
+    const effective = isAdmin
+      ? membership.permissions
+      : channelPermissions(membership.permissions, overridesForMember(overridesByChannel.get(r.id), userId, roleIdSet));
     return {
       id: r.id,
       orgId: r.org_id,
@@ -440,13 +456,18 @@ export async function listChannels(db: Database, userId: string, orgId: string):
       categoryId: r.category_id,
       position: Number(r.position),
       replyInThreads: r.reply_in_threads === true || r.reply_in_threads === "t",
-      isMember: r.is_member === true,
+      isMember,
       seenAsAdmin: r.seen_as_admin === true,
       unreadCount: Number(r.unread_count ?? 0),
       mentionCount: Number(r.mention_count ?? 0),
       lastReadAt: r.last_read_at ? asDate(r.last_read_at) : null,
       muted: r.muted === true,
-      can: { post: r.can_post === true, callAgents: r.can_call === true, manage: r.can_manage === true },
+      can: {
+        post: effective.has("post"),
+        callAgents: effective.has("talk_to_agents"),
+        manage:
+          canManageWorkspace || (isMember && (r.created_by_user_id === userId || effective.has("manage_channels"))),
+      },
       lastMessage:
         r.last_id && r.last_at && r.last_author_type
           ? {
@@ -494,7 +515,8 @@ export async function channelCard(
   orgId: string,
   channelId: string,
 ): Promise<ChannelCard> {
-  await requirePermission(db, userId, orgId, "read");
+  const membership = await requirePermission(db, userId, orgId, "read");
+  const isAdmin = can(membership, "administrator");
   const [row] = rowsOf<{
     id: string;
     name: string;
@@ -506,13 +528,11 @@ export async function channelCard(
     archived: boolean;
     is_member: boolean;
     by_role: boolean;
-    admin: boolean;
     people: number | string;
     agents: number | string;
   }>(
     await db.execute(sql`select c.id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
         (c.archived_at is not null) as archived, ${channelAudienceSql("c", sql`${userId}`)} as by_role,
-        ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")} as admin,
         exists (select 1 from ${channelMembers} m where m.channel_id = c.id and m.user_id = ${userId}) as is_member,
         (select count(*) from ${channelMembers} m where m.channel_id = c.id and m.user_id is not null) as people,
         (select count(*) from ${channelMembers} m join ${agents} a on a.id = m.agent_id
@@ -520,7 +540,7 @@ export async function channelCard(
       from ${channels} c
       where c.id = ${channelId}::uuid and c.org_id = ${orgId}::uuid and c.kind = 'channel'`),
   );
-  if (!row || (row.visibility === "private" && row.is_member !== true && row.by_role !== true && row.admin !== true))
+  if (!row || (row.visibility === "private" && row.is_member !== true && row.by_role !== true && !isAdmin))
     throw new NotFoundError("Channel not found");
   return {
     id: row.id,
@@ -649,6 +669,33 @@ export async function readableChannelIds(
  * without joining it but never someone else's DM (ADR 0151).
  */
 export async function requireChannelAccess(db: Database, userId: string, orgId: string, channelId: string) {
+  // Fast cached path when per-process caches are enabled (outside transactions): composes already-cached org
+  // membership, channel row, channel members, and channel overrides (0 SQL queries on warm hit).
+  if (cachesEnabled() && !("rollback" in db)) {
+    const [workspace, channel] = await Promise.all([
+      getMembership(db, userId, orgId),
+      getChannelCached(db, orgId, channelId),
+    ]);
+    if (!workspace) throw new ForbiddenError("You are not a member of this organization");
+    const closed = readRefusal(workspace.standing);
+    if (closed) throw closed;
+    if (!channel || channel.archivedAt) throw new NotFoundError("Channel not found");
+    const isAdmin = workspace.permissions.has("administrator");
+    const reads =
+      channel.kind === "task" || channel.kind === "file"
+        ? await readsConversation(db, channel.kind, channelId, userId)
+        : (channel.kind === "channel" && isAdmin) ||
+          (await getChannelMembersCached(db, orgId, channelId)).some((m) => m.userId === userId);
+    if (!reads) throw new ForbiddenError("Join this channel first");
+    if (isAdmin) return { channel, membership: workspace, workspace };
+    const overrideRows = await getChannelOverridesCached(db, orgId, channelId);
+    const applied = overridesForMember(overrideRows, userId, new Set(workspace.roleIds));
+    const membership =
+      applied.length === 0
+        ? workspace
+        : { ...workspace, permissions: channelPermissions(workspace.permissions, applied) };
+    return { channel, membership, workspace };
+  }
   // One round trip: membership of the org, the channel, and membership of the channel. A task's or a live file's
   // conversation takes a second one (`readsConversation`): their rules in this statement would cost every other
   // channel on each read, set up and never run (some 120 subplans, about twice the time of the rest of it).
@@ -803,10 +850,6 @@ export async function managesChannel(
     channelPermissions(membership.permissions, parseOverrides(row.overrides)).has("manage_channels")
   );
 }
-
-/** `channelMaySql` for one channel and person, for the channel list's `can`. */
-const channelCanSql = (orgId: string, userId: string, key: ChannelKey) =>
-  channelMaySql(sql`${orgId}::uuid`, sql`c.id`, sql`${userId}::text`, key);
 
 /**
  * Where `actorId` may put an agent of theirs (or one they manage, `managesAgent`) or take it out (ADR 0085 §5): a

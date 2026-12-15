@@ -226,8 +226,8 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     idle = null;
   };
 
-  /** Serializes only queries whose state object changed since the last snapshot write. */
-  const serialize = (who: string): string => {
+  /** Serializes only queries whose state object changed since the last snapshot write. Returns null when unchanged. */
+  const serialize = (who: string): string | null => {
     const picked = pickSnapshotQueries(qc.getQueryCache().getAll());
     const parts: string[] = [];
     const next = new Map<string, { state: unknown; json: string }>();
@@ -242,6 +242,7 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
         changed.set(q.queryHash, q.state);
       }
     }
+    if (changed.size === 0 && next.size === written.size && written.size > 0 && owner === who) return null;
     if (changed.size > 0) {
       const state = dehydrate(qc, {
         shouldDehydrateQuery: (q) => changed.has(q.queryHash),
@@ -266,8 +267,9 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     // have ended since.
     if (me.user.deletion) return wipe();
     const who = me.user.id;
-    owner = who;
     const text = serialize(who);
+    owner = who;
+    if (text === null) return;
     const at = wipes;
     await storage.write(text).catch(() => {});
     // Signed out while it was being written: nothing of that person stays.

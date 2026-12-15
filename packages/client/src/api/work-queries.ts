@@ -124,6 +124,16 @@ export const useIssueActivity = (orgId: string, id: string | undefined) => {
   });
 };
 
+export const useIssueConsultations = (orgId: string, id: string | undefined) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.issueConsultations(orgId, id ?? ""),
+    queryFn: () => (api.issues.consultations ? api.issues.consultations(orgId, id ?? "") : Promise.resolve([])),
+    enabled: Boolean(id && api.issues.consultations),
+    refetchInterval: (q) => (q.state.data?.some((c) => c.status === "open") ? 10_000 : false),
+  });
+};
+
 /**
  * A live event while a task is open: a comment or an event on it (`issue.comment`) goes into its activity once, and
  * an event also refreshes the task itself (status, assignee, a linked PR). `false`: not about this task.

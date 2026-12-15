@@ -6,6 +6,8 @@ import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals"
 import { agentManagerIds } from "./audience";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
+import { caches, cachesEnabled } from "./cache";
+import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 import { readableChannelIds } from "./channels";
 import { followThread, threadFollowChoices } from "./follows";
 import { type Assignee, assigneesOfIssue } from "./issue-assignees";
@@ -28,6 +30,7 @@ import {
   retargetNotifications,
   unaskedGroup,
 } from "./notifications";
+import { getMembership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
@@ -57,6 +60,7 @@ const {
   machines,
   approvals,
   notifications,
+  agentRuns,
 } = schema;
 
 type ApprovalRow = typeof schema.approvals.$inferSelect;
@@ -97,6 +101,24 @@ async function inChannel(
         .where(eq(channels.id, channelId))
     )[0];
   if (!where) return [];
+  if (cachesEnabled() && !("rollback" in deps.db) && (where.kind === "dm" || where.kind === "channel")) {
+    const members = await getChannelMembersCached(deps.db, where.orgId, channelId);
+    const memberSet = new Set<string>();
+    for (const m of members) if (m.userId) memberSet.add(m.userId);
+    const allowed: string[] = [];
+    const unchecked: string[] = [];
+    for (const id of ids) {
+      if (memberSet.has(id)) allowed.push(id);
+      else if (where.kind === "channel") unchecked.push(id);
+    }
+    if (unchecked.length > 0) {
+      const checks = await Promise.all(unchecked.map((id) => getMembership(deps.db, id, where.orgId)));
+      for (let i = 0; i < unchecked.length; i++) {
+        if (checks[i]?.permissions.has("administrator")) allowed.push(unchecked[i] as string);
+      }
+    }
+    return allowed;
+  }
   // Only its kind's rule is in the statement (a channel's kind never changes): the rules of every kind together made
   // one Postgres planned again on each call. Administrators read a channel (ADR 0151); a live file's conversation
   // (ADR 0199) has no people in it: whoever reads the file is there.
@@ -177,10 +199,17 @@ export const quietForPeople = (meta: Record<string, unknown>) =>
  */
 export async function notifyMessage(deps: NotificationDeps, orgId: string, messageId: string) {
   const { db } = deps;
-  const [message] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+  const cachedMessage = cachesEnabled()
+    ? (caches.recentMessages.get(`${orgId}:${messageId}`) as typeof messages.$inferSelect | undefined)
+    : undefined;
+  const message =
+    cachedMessage ??
+    (
+      await db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
+    )[0];
   if (!message || message.deletedAt) return;
   const meta = message.meta;
   if (meta.questionId || meta.approvalId || meta.secretRequestId) return;
@@ -188,10 +217,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   if (isMediaAfterReply(meta)) return;
   // Only for its agent, or never news; a long work's progress line (ADR 0121); the line before slow work (ADR 0207).
   if (quietForPeople(meta)) return;
-  const [channel] = await db
-    .select({ kind: channels.kind, name: channels.name, visibility: channels.visibility })
-    .from(channels)
-    .where(and(eq(channels.id, message.channelId), eq(channels.orgId, orgId)));
+  const channel = await getChannelCached(db, orgId, message.channelId);
   if (!channel) return;
   const here = { kind: channel.kind, orgId };
   // A task's conversation (ADR 0145): whoever sees the task, as its comments did.
@@ -516,9 +542,9 @@ const approvalGroupKey = (approval: Pick<ApprovalRow, "id" | "messageId">) =>
   approval.messageId ? `approval-card:${approval.messageId}` : `approval:${approval.id}`;
 
 export async function notifyApproval(deps: NotificationDeps, approval: ApprovalRow, deciders: string[]) {
-  const [[channel], cardThreads, [first]] = await Promise.all([
+  const [[channel], cardThreads, [first], [linkedIssue]] = await Promise.all([
     deps.db
-      .select({ kind: channels.kind, name: channels.name })
+      .select({ kind: channels.kind, name: channels.name, visibility: channels.visibility })
       .from(channels)
       .where(eq(channels.id, approval.channelId)),
     approvalCardThreads(deps.db, [approval]),
@@ -536,7 +562,19 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
           .orderBy(asc(approvals.createdAt))
           .limit(1)
       : Promise.resolve([]),
+    approval.runId
+      ? deps.db
+          .select({ id: issues.id, number: issues.number, restricted: issues.restricted })
+          .from(agentRuns)
+          .innerJoin(issues, and(eq(issues.orgId, approval.orgId), eq(issues.id, agentRuns.issueId)))
+          .where(and(eq(agentRuns.orgId, approval.orgId), eq(agentRuns.id, approval.runId)))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
+  const issue =
+    linkedIssue && !linkedIssue.restricted && channel?.kind !== "dm" && channel?.visibility !== "private"
+      ? linkedIssue
+      : null;
   // Where its card is (the main timeline has no thread).
   const threadId = cardThreads.get(approval.id) ?? null;
   if (threadId) await followThread(deps.db, approval.orgId, approval.channelId, threadId, deciders).catch(() => {});
@@ -551,9 +589,11 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
       // The card's oldest waiting request: the notification opens the card, which lists the rest.
       approvalId: first?.id ?? approval.id,
       channelId: approval.channelId,
+      ...(channel?.kind === "dm" ? { dmId: approval.channelId } : {}),
       ...(threadId ? { threadId } : {}),
       ...(approval.messageId ? { messageId: approval.messageId } : {}),
       ...(approval.missionId ? { missionId: approval.missionId } : {}),
+      ...(issue ? { issueId: issue.id, issueNumber: issue.number } : {}),
       ...(channel?.kind === "channel" ? { label: channel.name } : {}),
     },
     latest: approvalLatest(approval),
@@ -562,6 +602,7 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
 
 const approvalLatest = (approval: ApprovalRow) => ({
   title: notificationSnippet(approvalActionTitle(approval), 200),
+  detail: notificationSnippet(approval.detail, 200),
   text: notificationSnippet(approval.why, 200),
   origin: approvalOriginOf(approval.origin) ?? undefined,
   expiresAt: approval.expiresAt.toISOString(),

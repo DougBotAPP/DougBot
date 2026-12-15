@@ -440,6 +440,28 @@
   color: var(--muted);
   white-space: pre-line;
 }
+.rq-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.rq-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.rq-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .rq__more {
   flex: none;
   display: inline-flex;

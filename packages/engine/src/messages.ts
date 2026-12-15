@@ -22,11 +22,19 @@ import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { CHANNEL_REF } from "@dougbot/ui/channel-refs";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
-import { type AgentActionView, actionsFor } from "./agent-actions";
+import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
 import { audienceSql, notifyBlocked } from "./audience";
 import { assertNoBlockInDm } from "./block-checks";
+import {
+  caches,
+  cachesEnabled,
+  invalidateChannelLatest,
+  markOrgResource,
+  markRunsStarted,
+  rememberChannelLatestOrg,
+} from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -51,7 +59,7 @@ import { PLATFORM_CAP } from "./limits";
 import { OPEN_COMMENT } from "./live/comments";
 import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveRefOf } from "./live/conversation";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
-import { type MessageMemory, memoriesFor } from "./message-memories";
+import type { MessageMemory } from "./message-memories";
 import { readableBody, voiceOf } from "./message-preview";
 import { isAutoMovedWork, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can } from "./organizations";
@@ -350,10 +358,16 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
   );
   const steeredById = new Map(steeredRuns.map((r) => [r.id, r]));
   const answeredByQuestion = new Map(answeredRuns.map((r) => [r.questionId, r]));
+  const runsByTrigger = new Map<string, typeof runs>();
+  for (const r of runs) {
+    const bucket = runsByTrigger.get(r.triggerMessageId);
+    if (bucket) bucket.push(r);
+    else runsByTrigger.set(r.triggerMessageId, [r]);
+  }
   for (const m of list) {
     const answered = answeredByQuestion.get(questionOf(m) ?? "");
     const all = [
-      ...runs.filter((r) => r.triggerMessageId === m.id),
+      ...(runsByTrigger.get(m.id) ?? []),
       ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
       ...(answered ? [answered] : []),
     ];
@@ -1446,9 +1460,21 @@ export async function insertMessageWithRuns(
   if (body.includes("[[")) {
     await syncWikiLinks(tx, input.orgId, { type: "message", id: message.id, channelId: input.channelId }, body);
   }
+  const createdRuns = parseJson(row.runs, [] as { id: string; agentId: string; replyInThread: boolean }[]);
+  if (cachesEnabled() && !("rollback" in tx)) {
+    caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
+    if (message.meta.readOutside === true) markOrgResource(message.orgId, "readOutsideMessages");
+    if (message.body.includes("card=")) markOrgResource(message.orgId, "portalCardLinks");
+    if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
+      markOrgResource(message.orgId, "followUps");
+    }
+    for (const r of createdRuns) {
+      caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
+    }
+  }
   return {
     message,
-    runs: parseJson(row.runs, []),
+    runs: createdRuns,
     blocked: parseJson(row.blocked ?? null, [] as string[]),
     steered: parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]),
     answered: parseJson<{ id: string | null; agentId: string } | null>(row.answered ?? null, null),
@@ -1513,7 +1539,7 @@ async function markOpenedByReply(db: Database, reply: Message, userId: string): 
  */
 async function resendView(deps: { db: Database; pubsub: PubSub }, orgId: string, message: Message) {
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
-  await publishMessageCreated(deps.pubsub, view);
+  await publishMessageCreated(deps.pubsub, view, { orgId });
   return view;
 }
 
@@ -1717,9 +1743,28 @@ export async function postPersonMessage(
     { startRuns: true, kind: channel.kind },
   );
   if (duplicate) return resendView(deps, orgId, message);
+  markRunsStarted(message.id);
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
+  if (cachesEnabled() && !message.threadId) {
+    const isPlainTopLevel =
+      !addressees &&
+      message.meta.mentionsEveryone !== true &&
+      runs.length === 0 &&
+      blocked.length === 0 &&
+      steered.length === 0 &&
+      !answered &&
+      message.mentionedAgentIds.length === 0 &&
+      !message.meta.replyTo &&
+      !message.body.includes("[[") &&
+      fileIdsOf(message.meta).length === 0;
+    if (isPlainTopLevel) {
+      appendChannelLatestView(orgId, channelId, view);
+    } else {
+      invalidateChannelLatest(orgId, channelId);
+    }
+  }
   // Right after the commit, before any routing: the sender's optimistic copy reconciles by `clientId`.
-  await publishMessageCreated(deps.pubsub, view);
+  await publishMessageCreated(deps.pubsub, view, { orgId });
   // One decision per message: the named agents' when there are several, else the mention of everyone's.
   const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
   if (decision) await recordAddressees(deps.db, message, decision);
@@ -2158,23 +2203,25 @@ export async function attachmentRefsFor(db: Database, userId: string, orgId: str
   });
 }
 
-/** Reactions on these messages, grouped like `listReactions`. */
-async function reactionsFor(db: Database, orgId: string, ids: string[]): Promise<Map<string, ReactionCount[]>> {
-  const out = new Map<string, ReactionCount[]>();
-  if (ids.length === 0) return out;
-  const r = schema.messageReactions;
-  const rows = await db
-    .select({ messageId: r.messageId, reaction: r.reaction, userId: r.userId, agentId: r.agentId })
-    .from(r)
-    .where(and(eq(r.orgId, orgId), inArray(r.messageId, ids)))
-    .orderBy(asc(r.createdAt));
-  const byMessage = new Map<string, typeof rows>();
-  for (const row of rows) byMessage.set(row.messageId, [...(byMessage.get(row.messageId) ?? []), row]);
-  for (const [id, list] of byMessage) out.set(id, groupReactions(list));
-  return out;
+const CHANNEL_LATEST_WINDOW = 100;
+
+interface ChannelLatestPage {
+  views: MessageView[];
+  complete: boolean;
 }
 
 export async function getMessage(db: Executor, orgId: string, messageId: string): Promise<Message | null> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const key = `${orgId}:${messageId}`;
+    const hit = caches.recentMessages.get(key) as Message | undefined;
+    if (hit) return hit;
+    const [row] = await db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
+    if (row) caches.recentMessages.set(key, row);
+    return row ?? null;
+  }
   const [row] = await db
     .select()
     .from(messages)
@@ -2187,6 +2234,24 @@ export async function getMessage(db: Executor, orgId: string, messageId: string)
  * messages, newest page first (returned oldest → newest). With `threadId`:
  * the thread root and its replies.
  */
+/** Appends a plain top-level message view into the cached latest page (when warm) instead of evicting it. */
+export function appendChannelLatestView(orgId: string, channelId: string, view: MessageView): void {
+  if (!cachesEnabled()) return;
+  const key = `${orgId}:${channelId}`;
+  const kept = caches.channelLatest.get(key) as ChannelLatestPage | undefined;
+  if (!kept) return;
+  const last = kept.views[kept.views.length - 1];
+  if (last && last.id === view.id) return;
+  const next =
+    kept.views.length >= CHANNEL_LATEST_WINDOW
+      ? [...kept.views.slice(kept.views.length - CHANNEL_LATEST_WINDOW + 1), view]
+      : [...kept.views, view];
+  caches.channelLatest.updateAndNotify(key, {
+    views: next,
+    complete: kept.complete && next.length < CHANNEL_LATEST_WINDOW,
+  });
+}
+
 export async function listMessages(
   db: Database,
   userId: string,
@@ -2196,6 +2261,38 @@ export async function listMessages(
 ): Promise<MessageView[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
   const limit = Math.min(options.limit ?? 50, 200);
+  if (
+    cachesEnabled() &&
+    !("rollback" in db) &&
+    !options.threadId &&
+    !options.before &&
+    !options.after &&
+    !options.includeReplies &&
+    limit <= CHANNEL_LATEST_WINDOW
+  ) {
+    const key = `${orgId}:${channelId}`;
+    rememberChannelLatestOrg(orgId, channelId);
+    const page = (await caches.channelLatest.getOrLoad(key, async () => {
+      const rows = (
+        await db
+          .select()
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, orgId),
+              eq(messages.channelId, channelId),
+              isNull(messages.deletedAt),
+              isNull(messages.threadId),
+            ),
+          )
+          .orderBy(desc(messages.createdAt), desc(messages.id))
+          .limit(CHANNEL_LATEST_WINDOW)
+      ).reverse();
+      const views = await withReceipts(db, orgId, rows);
+      return { views, complete: rows.length < CHANNEL_LATEST_WINDOW } satisfies ChannelLatestPage;
+    })) as ChannelLatestPage;
+    return page.views.length <= limit ? page.views : page.views.slice(page.views.length - limit);
+  }
   const scope = and(eq(messages.orgId, orgId), eq(messages.channelId, channelId), isNull(messages.deletedAt));
   if (options.threadId) {
     const root = await getMessage(db, orgId, options.threadId);
@@ -2234,61 +2331,80 @@ export async function listMessages(
         .limit(limit)
     ).reverse();
   }
-  const views = await withReceipts(db, orgId, rows);
-  return options.includeReplies ? withReplies(db, orgId, views) : views;
+  if (options.includeReplies) return listWithRepliesBatched(db, orgId, rows);
+  return withReceipts(db, orgId, rows);
 }
 
-/** How many replies each thread has, when the last came, and the last three (with usage). */
-async function withReplies(db: Database, orgId: string, roots: MessageView[]): Promise<MessageView[]> {
+/**
+ * Loads thread reply counts + up to 3 latest replies per root and enriches BOTH roots and latest replies in ONE
+ * batched `withReceipts` pass (instead of calling `withReceipts` twice).
+ */
+async function listWithRepliesBatched(db: Database, orgId: string, roots: Message[]): Promise<MessageView[]> {
+  if (roots.length === 0) return [];
   const ids = roots.map((r) => r.id);
-  if (ids.length === 0) return roots;
-  const counts = await db
-    .select({
-      threadId: messages.threadId,
-      n: sql<number>`count(*)::int`,
-      last: sql<string>`max(${messages.createdAt})`,
-    })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        inArray(messages.threadId, ids),
-        isNull(messages.deletedAt),
-        // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
-        sql`${messages.meta}->>'mediaAfter' is null`,
-        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
-        sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-      ),
-    )
-    .groupBy(messages.threadId);
-  const recent = await db
-    .select()
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        inArray(messages.threadId, ids),
-        isNull(messages.deletedAt),
-        sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
-      ),
-    )
-    .orderBy(desc(messages.createdAt), desc(messages.id))
-    .limit(Math.min(600, ids.length * 20));
+  const idArray = `{${ids.join(",")}}`;
+  const [counts, recent] = await Promise.all([
+    db
+      .select({
+        threadId: messages.threadId,
+        n: sql<number>`count(*)::int`,
+        last: sql<string>`max(${messages.createdAt})`,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          sql`${messages.threadId} = any(${idArray}::uuid[])`,
+          isNull(messages.deletedAt),
+          // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
+          sql`${messages.meta}->>'mediaAfter' is null`,
+          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
+          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        ),
+      )
+      .groupBy(messages.threadId),
+    db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          sql`${messages.threadId} = any(${idArray}::uuid[])`,
+          isNull(messages.deletedAt),
+          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+          sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
+        ),
+      )
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(Math.min(600, ids.length * 20)),
+  ]);
   const latestByThread = new Map<string, Message[]>();
+  const allReplies: Message[] = [];
   for (const m of recent) {
-    const list = latestByThread.get(m.threadId ?? "") ?? [];
-    if (list.length < 3) list.push(m);
-    latestByThread.set(m.threadId ?? "", list);
+    const key = m.threadId ?? "";
+    let list = latestByThread.get(key);
+    if (!list) {
+      list = [];
+      latestByThread.set(key, list);
+    }
+    if (list.length < 3) {
+      list.push(m);
+      allReplies.push(m);
+    }
   }
-  const latestViews = await withReceipts(db, orgId, [...latestByThread.values()].flat());
-  const viewById = new Map(latestViews.map((v) => [v.id, v]));
+  const combinedViews = await withReceipts(db, orgId, allReplies.length > 0 ? [...roots, ...allReplies] : roots);
+  const rootViews = combinedViews.slice(0, roots.length);
+  const replyViewById = new Map<string, MessageView>();
+  for (let i = roots.length; i < combinedViews.length; i++) {
+    const v = combinedViews[i];
+    if (v) replyViewById.set(v.id, v);
+  }
   const countBy = new Map(counts.map((c) => [c.threadId ?? "", c]));
-  return roots.map((r) => {
+  return rootViews.map((r) => {
     const c = countBy.get(r.id);
     const latest = (latestByThread.get(r.id) ?? [])
       .reverse()
-      .flatMap((m) => (viewById.has(m.id) ? [viewById.get(m.id) as MessageView] : []));
+      .flatMap((m) => (replyViewById.has(m.id) ? [replyViewById.get(m.id) as MessageView] : []));
     return {
       ...r,
       replies: { count: c?.n ?? 0, lastAt: c?.last ? new Date(c.last).toISOString() : null, latest },
@@ -2296,43 +2412,27 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
   });
 }
 
-/** Tokens of the runs that wrote these agent messages. */
-async function usageFor(db: Database, orgId: string, list: Message[]) {
-  const runIds = [...new Set(list.flatMap((m) => (m.authorType === "agent" && m.agentRunId ? [m.agentRunId] : [])))];
-  const out = new Map<string, MessageUsage>();
-  if (runIds.length === 0) return out;
-  const u = schema.usageRecords;
-  const rows = await db
-    .select({
-      runId: u.runId,
-      model: sql<string>`max(${u.model})`,
-      input: sql<number>`coalesce(sum(${u.inputTokens} + ${u.cacheReadTokens} + ${u.cacheWriteTokens}), 0)::int`,
-      output: sql<number>`coalesce(sum(${u.outputTokens}), 0)::int`,
-    })
-    .from(u)
-    .where(
-      and(
-        eq(u.orgId, orgId),
-        inArray(u.runId, runIds),
-        eq(u.kind, "agent"),
-        sql`${u.provider} <> ${WEB_USAGE_PROVIDER}`,
-      ),
-    )
-    .groupBy(u.runId);
-  for (const r of rows) {
-    if (!r.runId) continue;
-    out.set(r.runId, {
-      model: r.model,
-      inputTokens: Number(r.input),
-      outputTokens: Number(r.output),
-    });
-  }
-  return out;
-}
-
-/** Which of these messages are pinned (one indexed read per channel of the list). */
+/** Which of these messages are pinned (cached per channel via `caches.channelPins`, invalidated on pin/unpin). */
 async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<Set<string>> {
   if (list.length === 0) return new Set();
+  const channelIds = [...new Set(list.map((m) => m.channelId))];
+  if (cachesEnabled()) {
+    const sets = await Promise.all(
+      channelIds.map((channelId) =>
+        caches.channelPins.getOrLoad(`${orgId}:${channelId}`, async () => {
+          const rows = await db
+            .select({ messageId: schema.messagePins.messageId })
+            .from(schema.messagePins)
+            .where(and(eq(schema.messagePins.orgId, orgId), eq(schema.messagePins.channelId, channelId)));
+          return new Set(rows.map((r) => r.messageId));
+        }),
+      ),
+    );
+    if (sets.length === 1) return sets[0] as Set<string>;
+    const merged = new Set<string>();
+    for (const s of sets) for (const id of s) merged.add(id);
+    return merged;
+  }
   const p = schema.messagePins;
   const rows = await db
     .select({ messageId: p.messageId })
@@ -2340,14 +2440,241 @@ async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<S
     .where(
       and(
         eq(p.orgId, orgId),
-        inArray(p.channelId, [...new Set(list.map((m) => m.channelId))]),
-        inArray(
-          p.messageId,
-          list.map((m) => m.id),
-        ),
+        sql`${p.channelId} = any(${`{${channelIds.join(",")}}`}::uuid[])`,
+        sql`${p.messageId} = any(${`{${list.map((m) => m.id).join(",")}}`}::uuid[])`,
       ),
     );
   return new Set(rows.map((r) => r.messageId));
+}
+
+interface MessageExtrasPayload {
+  decisions: {
+    messageId: string;
+    candidates: { agentId: string; score: number }[];
+    error: string | null;
+    strategy: string;
+    selected: string[];
+  }[];
+  runs: {
+    id: string;
+    triggerMessageId: string;
+    agentId: string;
+    status: string;
+    error: string | null;
+    outage: boolean;
+    quota: { until?: string } | null;
+    computer: "queued" | "away" | "line" | null;
+    usage: "plan" | "budget" | null;
+    passed: boolean;
+  }[];
+  steeredRuns: {
+    id: string;
+    triggerMessageId: string;
+    agentId: string;
+    status: string;
+    error: string | null;
+    outage: boolean;
+    quota: { until?: string } | null;
+    computer: "queued" | "away" | "line" | null;
+    usage: "plan" | "budget" | null;
+    passed: boolean;
+  }[];
+  answeredRuns: {
+    questionId: string;
+    id: string;
+    triggerMessageId: string;
+    agentId: string;
+    status: string;
+    error: string | null;
+    outage: boolean;
+    quota: { until?: string } | null;
+    computer: "queued" | "away" | "line" | null;
+    usage: "plan" | "budget" | null;
+    passed: boolean;
+  }[];
+  usage: { runId: string; model: string; input: number; output: number }[];
+  reactions: { messageId: string; reaction: string; userId: string | null; agentId: string | null }[];
+  memories: {
+    id: string;
+    agentId: string;
+    kind: string;
+    content: string;
+    sourceIds: string[];
+    channelIds: string[];
+    createdAt: string;
+  }[];
+  actions: (typeof schema.agentActions.$inferSelect & {
+    createdAt: string;
+    undoableUntil: string;
+    undoneAt: string | null;
+    redoneAt: string | null;
+  })[];
+}
+
+/**
+ * Loads all per-page message enrichments (routing decisions, runs, steered/answered runs, usage, reactions,
+ * memories, and agent actions) in ONE fixed-arity prepared SQL statement instead of 6–8 separate variable-arity queries.
+ */
+async function loadMessageExtras(
+  db: Database,
+  orgId: string,
+  allIds: string[],
+  receiptIds: string[],
+  steeredIds: string[],
+  questionIds: string[],
+  runIds: string[],
+  personIds: string[],
+  agentMessageIds: string[],
+): Promise<MessageExtrasPayload> {
+  const arr = (ids: string[]) => `{${ids.join(",")}}`;
+  const [row] = rowsOf<{ extras: MessageExtrasPayload }>(
+    await db.execute(sql`select json_build_object(
+      'decisions', coalesce((
+        select json_agg(json_build_object(
+          'messageId', d.message_id,
+          'candidates', d.candidates,
+          'error', d.error,
+          'strategy', d.strategy,
+          'selected', d.selected_agent_ids
+        ))
+        from ${schema.routingDecisions} d
+        where d.org_id = ${orgId}::uuid and d.message_id = any(${arr(receiptIds)}::uuid[])
+      ), '[]'::json),
+      'runs', coalesce((
+        select json_agg(json_build_object(
+          'id', agent_runs.id,
+          'triggerMessageId', agent_runs.trigger_message_id,
+          'agentId', agent_runs.agent_id,
+          'status', agent_runs.status,
+          'error', agent_runs.error,
+          'outage', ${outageParkedSql},
+          'quota', ${outageQuotaSql},
+          'computer', ${computerWaitSql},
+          'usage', ${usageWaitSql},
+          'passed', ${passedSql}
+        ))
+        from ${schema.agentRuns} agent_runs
+        where agent_runs.org_id = ${orgId}::uuid and agent_runs.trigger_message_id = any(${arr(receiptIds)}::uuid[])
+      ), '[]'::json),
+      'steeredRuns', coalesce((
+        select json_agg(json_build_object(
+          'id', agent_runs.id,
+          'triggerMessageId', agent_runs.trigger_message_id,
+          'agentId', agent_runs.agent_id,
+          'status', agent_runs.status,
+          'error', agent_runs.error,
+          'outage', ${outageParkedSql},
+          'quota', ${outageQuotaSql},
+          'computer', ${computerWaitSql},
+          'usage', ${usageWaitSql},
+          'passed', ${passedSql}
+        ))
+        from ${schema.agentRuns} agent_runs
+        where agent_runs.org_id = ${orgId}::uuid and agent_runs.id = any(${arr(steeredIds)}::uuid[])
+      ), '[]'::json),
+      'answeredRuns', coalesce((
+        select json_agg(json_build_object(
+          'questionId', q.id,
+          'id', agent_runs.id,
+          'triggerMessageId', agent_runs.trigger_message_id,
+          'agentId', agent_runs.agent_id,
+          'status', agent_runs.status,
+          'error', agent_runs.error,
+          'outage', ${outageParkedSql},
+          'quota', ${outageQuotaSql},
+          'computer', ${computerWaitSql},
+          'usage', ${usageWaitSql},
+          'passed', ${passedSql}
+        ))
+        from ${agentQuestions} q
+        inner join ${schema.agentRuns} agent_runs on agent_runs.id = q.run_id
+        where q.org_id = ${orgId}::uuid and q.id = any(${arr(questionIds)}::uuid[])
+      ), '[]'::json),
+      'usage', coalesce((
+        select json_agg(json_build_object(
+          'runId', u.run_id,
+          'model', u.model,
+          'input', u.input,
+          'output', u.output
+        ))
+        from (
+          select u.run_id,
+            max(u.model) as model,
+            coalesce(sum(u.input_tokens + u.cache_read_tokens + u.cache_write_tokens), 0)::int as input,
+            coalesce(sum(u.output_tokens), 0)::int as output
+          from ${schema.usageRecords} u
+          where u.org_id = ${orgId}::uuid
+            and u.run_id = any(${arr(runIds)}::uuid[])
+            and u.kind = 'agent'
+            and u.provider <> ${WEB_USAGE_PROVIDER}
+          group by u.run_id
+        ) u
+      ), '[]'::json),
+      'reactions', coalesce((
+        select json_agg(json_build_object(
+          'messageId', r.message_id,
+          'reaction', r.reaction,
+          'userId', r.user_id,
+          'agentId', r.agent_id
+        ) order by r.created_at asc)
+        from ${schema.messageReactions} r
+        where r.org_id = ${orgId}::uuid and r.message_id = any(${arr(allIds)}::uuid[])
+      ), '[]'::json),
+      'memories', coalesce((
+        select json_agg(json_build_object(
+          'id', ci.id,
+          'agentId', ci.agent_id,
+          'kind', ci.kind,
+          'content', ci.content,
+          'sourceIds', ci.source_ids,
+          'channelIds', ci.channel_ids,
+          'createdAt', ci.created_at
+        ) order by ci.created_at asc)
+        from ${schema.contextItems} ci
+        where ci.org_id = ${orgId}::uuid
+          and ci.status = 'active'
+          and ci.agent_id is not null
+          and ci.superseded_by is null
+          and ci.created_by_kind <> 'agent'
+          and ci.kind in ('fact', 'preference', 'decision', 'note', 'lesson')
+          and ci.source_ids && ${arr(personIds)}::uuid[]
+      ), '[]'::json),
+      'actions', coalesce((
+        select json_agg(json_build_object(
+          'id', aa.id,
+          'orgId', aa.org_id,
+          'runId', aa.run_id,
+          'agentId', aa.agent_id,
+          'messageId', aa.message_id,
+          'requestedByUserId', aa.requested_by_user_id,
+          'kind', aa.kind,
+          'targetType', aa.target_type,
+          'targetId', aa.target_id,
+          'target', aa.target,
+          'params', aa.params,
+          'createdAt', aa.created_at,
+          'undoableUntil', aa.undoable_until,
+          'undoneAt', aa.undone_at,
+          'undoneByUserId', aa.undone_by_user_id,
+          'redoneAt', aa.redone_at
+        ) order by aa.created_at asc, aa.id asc)
+        from ${schema.agentActions} aa
+        where aa.org_id = ${orgId}::uuid and aa.message_id = any(${arr(agentMessageIds)}::uuid[])
+      ), '[]'::json)
+    ) as extras`),
+  );
+  return (
+    row?.extras ?? {
+      decisions: [],
+      runs: [],
+      steeredRuns: [],
+      answeredRuns: [],
+      usage: [],
+      reactions: [],
+      memories: [],
+      actions: [],
+    }
+  );
 }
 
 const longWorkOf = (m: Message, works: Map<string, WorkView>) => {
@@ -2361,29 +2688,167 @@ export const withMessageDetails = (db: Database, orgId: string, list: Message[])
 
 /** Messages as the apps read them (receipts and the rest), for a list read elsewhere (a session's view). */
 export async function withReceipts(db: Database, orgId: string, list: Message[]): Promise<MessageView[]> {
-  const agentMessageIds = list.flatMap((m) => (m.authorType === "agent" ? [m.id] : []));
-  const workIds = list.flatMap((m) => {
-    const id = (m.meta.longWork as { id?: unknown } | undefined)?.id;
-    return typeof id === "string" ? [id] : [];
-  });
-  const [receipts, usage, reactions, memories, pinned, actions, works] = await Promise.all([
-    // A person's message, and an agent's that mentions agents (whom it handed work to, ADR 0089).
-    receiptsFor(
+  if (list.length === 0) return [];
+  const allIds: string[] = [];
+  const receiptMessages: Message[] = [];
+  const receiptIds: string[] = [];
+  const steeredSet = new Set<string>();
+  const questionSet = new Set<string>();
+  const runIdSet = new Set<string>();
+  const personById = new Map<string, Message>();
+  const agentMessageIds: string[] = [];
+  const workIds: string[] = [];
+
+  const steeredOf = (m: Message) =>
+    Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.filter((v): v is string => typeof v === "string") : [];
+  const questionOf = (m: Message) => (typeof m.meta.answersQuestionId === "string" ? m.meta.answersQuestionId : null);
+
+  for (const m of list) {
+    allIds.push(m.id);
+    if (m.authorType === "person" || m.authorType === "app" || m.mentionedAgentIds.length > 0) {
+      receiptMessages.push(m);
+      receiptIds.push(m.id);
+      for (const id of steeredOf(m)) steeredSet.add(id);
+      const q = questionOf(m);
+      if (q) questionSet.add(q);
+    }
+    if (m.authorType === "agent") {
+      agentMessageIds.push(m.id);
+      if (m.agentRunId) runIdSet.add(m.agentRunId);
+    } else if (m.authorType === "person") {
+      personById.set(m.id, m);
+    }
+    const workId = (m.meta.longWork as { id?: unknown } | undefined)?.id;
+    if (typeof workId === "string") workIds.push(workId);
+  }
+
+  const [extras, pinned, works] = await Promise.all([
+    loadMessageExtras(
       db,
       orgId,
-      list.filter((m) => m.authorType === "person" || m.authorType === "app" || m.mentionedAgentIds.length > 0),
+      allIds,
+      receiptIds,
+      [...steeredSet],
+      [...questionSet],
+      [...runIdSet],
+      [...personById.keys()],
+      agentMessageIds,
     ),
-    usageFor(db, orgId, list),
-    reactionsFor(
-      db,
-      orgId,
-      list.map((m) => m.id),
-    ),
-    memoriesFor(db, orgId, list),
     pinnedOf(db, orgId, list),
-    actionsFor(db, orgId, agentMessageIds),
     workIds.length ? workViews(db, orgId, workIds) : Promise.resolve(new Map<string, WorkView>()),
   ]);
+
+  const seen = new Map(extras.decisions.map((d) => [d.messageId, (d.candidates ?? []).map((c) => c.agentId)]));
+  const noAi = new Set(extras.decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
+  const capped = new Set(extras.decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
+  const strategyOf = new Map(extras.decisions.map((d) => [d.messageId, d.strategy]));
+  const handedOff = new Map(
+    extras.decisions.filter((d) => d.strategy.startsWith("mention-")).map((d) => [d.messageId, d.selected ?? []]),
+  );
+  const steeredById = new Map(extras.steeredRuns.map((r) => [r.id, r]));
+  const answeredByQuestion = new Map(extras.answeredRuns.map((r) => [r.questionId, r]));
+  const runsByTrigger = new Map<string, typeof extras.runs>();
+  for (const r of extras.runs) {
+    const bucket = runsByTrigger.get(r.triggerMessageId);
+    if (bucket) bucket.push(r);
+    else runsByTrigger.set(r.triggerMessageId, [r]);
+  }
+  const receipts = new Map<string, Receipts>();
+  for (const m of receiptMessages) {
+    const answered = answeredByQuestion.get(questionOf(m) ?? "");
+    const all = [
+      ...(runsByTrigger.get(m.id) ?? []),
+      ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
+      ...(answered ? [answered] : []),
+    ];
+    const mine = all.filter((r, i) => all.findIndex((o) => o.agentId === r.agentId) === i);
+    const picked = new Set(mine.map((r) => r.agentId));
+    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])];
+    const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
+    const referenced = (
+      selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
+    ).filter((id) => !picked.has(id));
+    receipts.set(m.id, {
+      seenBy,
+      pickedBy: [...picked],
+      handled: mine.map((r) => ({
+        agentId: r.agentId,
+        runId: r.id,
+        status:
+          r.computer === "queued" ? ("waiting_input" as const) : (r.status as Receipts["handled"][number]["status"]),
+        ...(r.error === NO_AI ? { reason: NO_AI } : {}),
+        ...(r.status === "failed" && r.error !== NO_AI ? runErrorDetail(r.error) : {}),
+        ...(r.outage ? { outage: true as const } : {}),
+        ...(r.quota ? { quota: r.quota } : {}),
+        ...(r.computer ? { computer: r.computer } : {}),
+        ...(r.usage ? { usage: r.usage } : {}),
+        ...(r.passed ? { passed: true as const } : {}),
+      })),
+      blocked:
+        m.authorType === "person"
+          ? m.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
+          : [],
+      ...(referenced.length > 0 ? { referenced } : {}),
+      ...(noAi.has(m.id) ? { noAi: true as const } : {}),
+      ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),
+      ...(capped.has(m.id) ? { platformCap: true as const } : {}),
+      ...decisionOf(strategyOf.get(m.id), m.authorUserId),
+    });
+  }
+
+  const usage = new Map<string, MessageUsage>();
+  for (const r of extras.usage) {
+    if (!r.runId) continue;
+    usage.set(r.runId, { model: r.model, inputTokens: Number(r.input), outputTokens: Number(r.output) });
+  }
+
+  const reactions = new Map<string, ReactionCount[]>();
+  if (extras.reactions.length > 0) {
+    const byMessage = new Map<string, typeof extras.reactions>();
+    for (const r of extras.reactions) {
+      const bucket = byMessage.get(r.messageId);
+      if (bucket) bucket.push(r);
+      else byMessage.set(r.messageId, [r]);
+    }
+    for (const [id, rows] of byMessage) reactions.set(id, groupReactions(rows));
+  }
+
+  const memories = new Map<string, MessageMemory[]>();
+  for (const row of extras.memories) {
+    const iso = new Date(row.createdAt).toISOString();
+    for (const sourceId of row.sourceIds ?? []) {
+      const m = personById.get(sourceId);
+      if (!m || !row.agentId || !(row.channelIds ?? []).every((c) => c === m.channelId)) continue;
+      const view: MessageMemory = {
+        id: row.id,
+        agentId: row.agentId,
+        kind: row.kind as MessageMemory["kind"],
+        text: row.content,
+        createdAt: iso,
+      };
+      const existing = memories.get(m.id);
+      if (existing) existing.push(view);
+      else memories.set(m.id, [view]);
+    }
+  }
+
+  const actions = new Map<string, AgentActionView[]>();
+  for (const r of extras.actions) {
+    if (!r.messageId) continue;
+    const view = actionView({
+      ...r,
+      before: null,
+      after: null,
+      createdAt: new Date(r.createdAt),
+      undoableUntil: new Date(r.undoableUntil),
+      undoneAt: r.undoneAt ? new Date(r.undoneAt) : null,
+      redoneAt: r.redoneAt ? new Date(r.redoneAt) : null,
+    });
+    const bucket = actions.get(r.messageId);
+    if (bucket) bucket.push(view);
+    else actions.set(r.messageId, [view]);
+  }
+
   const views = list.map((m) => {
     const runUsage = m.agentRunId ? usage.get(m.agentRunId) : undefined;
     const reacted = reactions.get(m.id);
@@ -2398,7 +2863,32 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
       ...longWorkOf(m, works),
     };
   });
-  return withGoneQuotes(db, orgId, await withDeletedArtifacts(db, orgId, await withWikiLinks(db, orgId, views)));
+
+  // Run independent post-enrichments in parallel when applicable (each short-circuits with 0 SQL when not needed).
+  const hasWiki = views.some((v) => v.body.includes("[["));
+  const hasArtifacts = views.some((v) => fileIdsOf(v.meta).length > 0);
+  const hasQuotes = views.some((v) => Boolean((v.meta.replyTo as ReplyRef | undefined)?.messageId));
+  if (!hasWiki && !hasArtifacts && !hasQuotes) return views;
+  if ([hasWiki, hasArtifacts, hasQuotes].filter(Boolean).length === 1) {
+    if (hasWiki) return withWikiLinks(db, orgId, views);
+    if (hasArtifacts) return withDeletedArtifacts(db, orgId, views);
+    return withGoneQuotes(db, orgId, views);
+  }
+  const [wikiViews, artifactViews, quoteViews] = await Promise.all([
+    hasWiki ? withWikiLinks(db, orgId, views) : Promise.resolve(views),
+    hasArtifacts ? withDeletedArtifacts(db, orgId, views) : Promise.resolve(views),
+    hasQuotes ? withGoneQuotes(db, orgId, views) : Promise.resolve(views),
+  ]);
+  return views.map((v, i) => {
+    const w = wikiViews[i];
+    const a = artifactViews[i];
+    const q = quoteViews[i];
+    let meta = v.meta;
+    if (w && w.meta !== v.meta) meta = { ...meta, wikiLinks: w.meta.wikiLinks };
+    if (a && a.meta !== v.meta) meta = { ...meta, artifacts: a.meta.artifacts };
+    if (q && q.meta !== v.meta) meta = { ...meta, replyTo: q.meta.replyTo };
+    return meta === v.meta ? v : { ...v, meta };
+  });
 }
 
 /** A quote of a message deleted since keeps only that: the words saved with it go when the original does. */

@@ -15,6 +15,8 @@ export type LiveConsultStatus = "asking" | ConsultationStatus;
 
 export interface LiveConsult {
   runId: string;
+  /** Consultation id when supplied by the server, allowing parallel live delegations per run. */
+  consultationId?: string;
   /** The agent that asked. */
   agentId: string;
   /** The agent it asked. */
@@ -35,8 +37,23 @@ export interface LiveConsult {
   woke?: boolean;
 }
 
-/** By the asking run's id. */
+/** Keyed per active handoff (supports parallel delegations from the same `runId`). */
 export type ConsultsState = Record<string, LiveConsult>;
+
+const findKey = (state: ConsultsState, runId: string, consultedAgentId: string, consultationId?: string) => {
+  if (consultationId && state[consultationId]) return consultationId;
+  const matched = Object.entries(state).find(
+    ([, c]) =>
+      c.runId === runId &&
+      ((consultationId && c.consultationId === consultationId) ||
+        (!consultationId && c.consultedAgentId === consultedAgentId) ||
+        (!c.consultationId && c.consultedAgentId === consultedAgentId)),
+  );
+  if (matched) return matched[0];
+  // First consultation for a run uses `runId` directly; parallel siblings get their own distinct key.
+  if (!state[runId]) return runId;
+  return consultationId ? consultationId : `${runId}:${consultedAgentId}`;
+};
 
 /**
  * A question still "out" this long since the last word of it missed its event: the server gives a question more
@@ -46,15 +63,20 @@ export const CONSULT_ASKING_MAX_MS = 20 * 60_000;
 /** "Infra respondeu. Dev está escrevendo…" until the first words; gone if nothing came for this long. */
 export const CONSULT_BACK_MAX_MS = 3 * 60_000;
 
-const drop = (state: ConsultsState, runId: string) => {
-  if (!state[runId]) return state;
-  const { [runId]: _gone, ...rest } = state;
+const drop = (state: ConsultsState, key: string) => {
+  if (!state[key]) return state;
+  const { [key]: _gone, ...rest } = state;
   return rest;
 };
 
-/** Drops the entry once the question is back (the run moved on: it writes, calls another tool, waits). */
-const dropIfBack = (state: ConsultsState, runId: string) =>
-  state[runId] && state[runId].status !== "asking" ? drop(state, runId) : state;
+/** Drops entries for `runId` once their question is back (the run moved on: it writes, calls another tool, waits). */
+const dropIfBack = (state: ConsultsState, runId: string) => {
+  let next = state;
+  for (const [key, c] of Object.entries(state)) {
+    if (c.runId === runId && c.status !== "asking") next = drop(next, key);
+  }
+  return next;
+};
 
 /**
  * The answer came back as a notice that woke another run of the asker (the asking run had ended):
@@ -62,10 +84,11 @@ const dropIfBack = (state: ConsultsState, runId: string) =>
  */
 const dropBackOf = (state: ConsultsState, agentId: unknown, channelId: unknown) => {
   if (typeof agentId !== "string" || typeof channelId !== "string") return state;
-  const gone = Object.values(state).filter(
-    (c) => c.status !== "asking" && c.agentId === agentId && c.channelId === channelId,
-  );
-  return gone.reduce((s, c) => drop(s, c.runId), state);
+  let next = state;
+  for (const [key, c] of Object.entries(state)) {
+    if (c.status !== "asking" && c.agentId === agentId && c.channelId === channelId) next = drop(next, key);
+  }
+  return next;
 };
 
 export function applyConsultEvent(
@@ -77,6 +100,7 @@ export function applyConsultEvent(
   const e = event as unknown as {
     type: string;
     runId?: unknown;
+    consultationId?: unknown;
     status?: unknown;
     tool?: unknown;
     agentId?: unknown;
@@ -85,10 +109,12 @@ export function applyConsultEvent(
   switch (e.type) {
     case "agent.consulting": {
       const ev = event as Extract<ChannelEvent, { type: "agent.consulting" }>;
+      const key = findKey(state, ev.runId, ev.consultedAgentId, ev.consultationId);
       return {
         ...state,
-        [ev.runId]: {
+        [key]: {
           runId: ev.runId,
+          ...(ev.consultationId ? { consultationId: ev.consultationId } : {}),
           agentId: ev.agentId,
           consultedAgentId: ev.consultedAgentId,
           channelId: ev.channelId,
@@ -102,11 +128,13 @@ export function applyConsultEvent(
     }
     case "agent.consulted": {
       const ev = event as Extract<ChannelEvent, { type: "agent.consulted" }>;
-      const before = state[ev.runId];
+      const key = findKey(state, ev.runId, ev.consultedAgentId, ev.consultationId);
+      const before = state[key];
       return {
         ...state,
-        [ev.runId]: {
+        [key]: {
           runId: ev.runId,
+          ...(ev.consultationId ? { consultationId: ev.consultationId } : {}),
           agentId: ev.agentId,
           consultedAgentId: ev.consultedAgentId,
           channelId: ev.channelId,
@@ -120,16 +148,35 @@ export function applyConsultEvent(
     }
     // Still out, and its colleague still at it: the line stays.
     case "agent.consultation": {
-      const before = typeof e.runId === "string" ? state[e.runId] : undefined;
-      return before?.status === "asking" ? { ...state, [before.runId]: { ...before, at: now } } : state;
+      if (typeof e.runId !== "string") return state;
+      let changed = false;
+      const next: ConsultsState = { ...state };
+      for (const [key, before] of Object.entries(state)) {
+        const match =
+          typeof e.consultationId === "string" && before.consultationId
+            ? before.consultationId === e.consultationId
+            : before.runId === e.runId;
+        if (match && before.status === "asking") {
+          next[key] = { ...before, at: now };
+          changed = true;
+        }
+      }
+      return changed ? next : state;
     }
     // A person wrote and the asking run reads it now: the question is still out, but its agent is at work.
     case "agent.run.wait_message": {
-      const before = typeof e.runId === "string" ? state[e.runId] : undefined;
+      if (typeof e.runId !== "string") return state;
       const woke = (event as { outcome?: unknown }).outcome === "woke";
-      return before?.status === "asking" && woke && !before.woke
-        ? { ...state, [before.runId]: { ...before, woke: true } }
-        : state;
+      if (!woke) return state;
+      let changed = false;
+      const next: ConsultsState = { ...state };
+      for (const [key, before] of Object.entries(state)) {
+        if (before.runId === e.runId && before.status === "asking" && !before.woke) {
+          next[key] = { ...before, woke: true };
+          changed = true;
+        }
+      }
+      return changed ? next : state;
     }
     case "message.created": {
       const message = (event as Extract<ChannelEvent, { type: "message.created" }>).message;
@@ -179,16 +226,18 @@ export function reconcileConsults(
   now = Date.now(),
 ): ConsultsState {
   const out: ConsultsState = {};
-  for (const [runId, c] of Object.entries(state)) {
+  for (const [key, c] of Object.entries(state)) {
     const gone = c.channelId === channelId && c.status === "asking" && c.at < askedAt;
-    if (!gone || open.some((o) => o.runId === runId)) out[runId] = c;
+    if (!gone || open.some((o) => o.runId === c.runId && o.consultedAgentId === c.consultedAgentId)) out[key] = c;
   }
   for (const o of open) {
-    const known = out[o.runId];
+    const key = findKey(out, o.runId, o.consultedAgentId);
+    const known = out[key];
     if (known && known.status !== "asking") continue;
     const since = Date.parse(o.since);
-    out[o.runId] = {
+    out[key] = {
       runId: o.runId,
+      ...(known?.consultationId ? { consultationId: known.consultationId } : {}),
       agentId: o.agentId,
       consultedAgentId: o.consultedAgentId,
       channelId: o.channelId,

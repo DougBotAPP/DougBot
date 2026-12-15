@@ -100,13 +100,15 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
           const type = res.headers.get("content-type") ?? "";
           if (!type.includes("json")) {
             await res.body?.cancel();
-            return [part, { status: res.status, body: null }] as const;
+            return [part, res.status, "null"] as const;
           }
-          const body: unknown = await res.json();
-          return [part, { status: res.status, body }] as const;
+          // Stitch the raw JSON text each sub-route already serialized instead of parsing 13 JSON payloads only to
+          // re-serialize them back into one response.
+          const raw = await res.text();
+          return [part, res.status, raw.length > 0 ? raw : "null"] as const;
         } catch (error) {
           deps.log?.warn("boot part failed", { part, error });
-          return [part, { status: 500, body: null }] as const;
+          return [part, 500, "null"] as const;
         }
       };
       // The membership and the parts side by side: each part checks the membership itself, so nothing it says
@@ -117,8 +119,8 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
       ]);
       // One refusal for who isn't in the workspace, rather than one per part.
       if (!member) return apiError(c, 404, "not_found", "Organization not found");
-      const parts = Object.fromEntries(answers);
-      return c.json({ parts }, 200);
+      const stitched = `{"parts":{${answers.map(([part, status, raw]) => `${JSON.stringify(part)}:{"status":${status},"body":${raw}}`).join(",")}}}`;
+      return c.body(stitched, 200, { "content-type": "application/json; charset=UTF-8" }) as never;
     },
   );
   return app;

@@ -1,7 +1,9 @@
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { DmPage } from "@/pages/DmPage";
+import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
 /** Direct message with an agent (sidebar "Agentes"). */
 export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
@@ -21,6 +23,9 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
   },
   component: function AgentDm() {
     const { agentId } = Route.useParams();
+    useEffect(() => {
+      requestRealtime();
+    }, []);
     return <DmPage key={agentId} target={{ agentId }} focusMessageId={Route.useSearch().m} />;
   },
 });

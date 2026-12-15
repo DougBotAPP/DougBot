@@ -22,6 +22,7 @@ stub(
   "docker",
   `#!/usr/bin/env bash
 state=$STUB_STATE
+all=$*
 printf '%s\\n' "\${DOUGBOT_IMAGE:+DOUGBOT_IMAGE=$DOUGBOT_IMAGE }docker $*" >>"$state/calls"
 printf '%s %s\\n' "$PWD" "\${COMPOSE_FILE:-}" >"$state/where"
 val() { cat "$state/$1" 2>/dev/null; }
@@ -29,12 +30,18 @@ case "$*" in
 *'"com.docker.compose.project"'*) echo dougbot ;;
 *'"com.docker.compose.project.working_dir"'*) echo "\${STUB_LABEL_DIR:-$STUB_WORK}" ;;
 *'"com.docker.compose.project.config_files"'*) echo "\${STUB_LABEL_FILES:-$STUB_WORK/docker-compose.yml}" ;;
+"inspect --format {{.Config.Image}} meet-"*) echo "ghcr.io/dougbotapp/\${all##*meet-}:latest" ;;
 *'.Config.Image'*) echo docker:cli ;;
 *'.Mounts'*) echo /var/run/docker.sock ;;
-"compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\nwhatsapp-db\\nwhatsapp\\n' ;;
+"compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\nwhatsapp-db\\nwhatsapp\\n'; val meeting_services ;;
 "compose config --quiet") exit "$(val config_fails || echo 0)" ;;
 "compose ps --quiet dougbot") echo app1 ;;
 "inspect --format {{.Image}} app1") val running ;;
+"compose ps --quiet meeting-"*) [[ -f $state/meetings_stopped ]] || echo "meet-\${all##* }" ;;
+"inspect --format {{.Image}} meet-"*) val meeting_running ;;
+"image inspect --format {{.Id}} "*/meeting-*) val meeting_latest ;;
+"compose exec -T meeting-bot bun "*) printf '{"busy":%s}' "$(val meeting_busy || echo false)" ;;
+"compose up --detach --no-deps meeting"*) exit "$(val meeting_fails || echo 0)" ;;
 "pull --quiet "*) exit "$(val pull_fails || echo 0)" ;;
 "image inspect --format {{.Id}} "*) val latest ;;
 "compose run --rm --no-deps -T dougbot migrate") exit "$(val migrate_fails || echo 0)" ;;
@@ -271,6 +278,64 @@ describe("deploy/updater/update.sh", () => {
     // `:edge` follows too.
     rmSync(join(state, "calls"), { force: true });
     expect(run({ UPDATER_IMAGE: "ghcr.io/dougbotapp/dougbot:edge" }).calls).toContain("pull");
+  });
+
+  describe("the meeting bot", () => {
+    const UP = "docker compose up --detach --no-deps meeting-egress meeting-bot";
+    const PULL = "docker compose pull --quiet meeting-egress meeting-bot";
+    beforeEach(() => {
+      writeFileSync(join(state, "meeting_services"), "meeting-egress\nmeeting-bot\n");
+      writeFileSync(join(state, "meeting_running"), `${OLD}\n`);
+      writeFileSync(join(state, "meeting_latest"), `${OLD}\n`);
+    });
+
+    test("its images are pulled before they start, after the app", () => {
+      const { calls } = run();
+      const order = [" --wait --wait-timeout 150 ", PULL, "compose exec -T meeting-bot bun", UP].map((line) =>
+        calls.indexOf(line),
+      );
+      expect(order.every((at) => at >= 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      // The image has no wget: asked with it, a call in progress read as idle.
+      expect(calls).not.toContain("wget");
+    });
+
+    test("a call in progress is never cut, and the update comes once it ends", () => {
+      writeFileSync(join(state, "meeting_busy"), "true");
+      const first = run();
+      expect(first.calls).not.toContain(UP);
+      expect(first.out).toContain("waits until the call ends");
+      writeFileSync(join(state, "running"), `${NEW}\n`);
+      writeFileSync(join(state, "meeting_busy"), "false");
+      expect(run().calls).toContain(UP);
+      rmSync(join(state, "calls"));
+      expect(run().calls).not.toContain(UP);
+    });
+
+    test("an image of it published after the app's is taken at the next look", () => {
+      writeFileSync(join(state, "latest"), `${OLD}\n`);
+      expect(run().calls).not.toContain(UP);
+      writeFileSync(join(state, "meeting_latest"), `${NEW}\n`);
+      expect(run().calls).toContain(UP);
+    });
+
+    test("one that doesn't start is tried again and never takes the app back", () => {
+      writeFileSync(join(state, "meeting_fails"), "1");
+      const { out } = run();
+      expect(out).toContain("updated to 222222222222");
+      expect(existsSync(skip())).toBe(false);
+      writeFileSync(join(state, "running"), `${NEW}\n`);
+      rmSync(join(state, "meeting_fails"));
+      rmSync(join(state, "calls"));
+      expect(run().calls).toContain(UP);
+    });
+
+    test("stopped by a person, it stays stopped", () => {
+      writeFileSync(join(state, "latest"), `${OLD}\n`);
+      writeFileSync(join(state, "meeting_latest"), `${NEW}\n`);
+      writeFileSync(join(state, "meetings_stopped"), "");
+      expect(run().calls).not.toContain(UP);
+    });
   });
 
   test("the registry unreachable: tried again later, nothing touched", () => {

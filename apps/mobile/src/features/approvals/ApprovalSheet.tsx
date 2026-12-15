@@ -3,6 +3,7 @@ import { editableOf } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
 import { approvalLeadRest } from "@dougbot/client/lib/approval-lead";
 import { aheadEndLine, alwaysRoutineName, approvalWaitsFor } from "@dougbot/client/lib/approval-words";
+import { formatChangeRequestReason } from "@dougbot/client/lib/decisions";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useState } from "react";
@@ -24,6 +25,7 @@ import {
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { withOpacity } from "../chat/turn";
+import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
@@ -79,7 +81,9 @@ export function ApprovalSheet({
   const channels = useChannels(orgId);
   const decide = useDecideApproval(orgId);
   const cancelAhead = useCancelAhead();
-  const [refusing, setRefusing] = useState(startRefusing);
+  const [mode, setMode] = useState<"idle" | "refuse" | "changes">(startRefusing ? "refuse" : "idle");
+  const refusing = mode !== "idle";
+  const askingChanges = mode === "changes";
   const [reason, setReason] = useState("");
   const [always, setAlways] = useState(false);
   const a = approval.data;
@@ -94,12 +98,18 @@ export function ApprovalSheet({
   /** `withAlways`: "Aprovar sempre", this one and the agent's next ones of its kind. */
   const done = (decision: "approve" | "refuse", withAlways = false) => {
     if (!a) return;
+    const refusalReason =
+      decision === "refuse"
+        ? askingChanges
+          ? formatChangeRequestReason(t("decisionsPage.requestChanges.prefix"), reason)
+          : reason.trim() || undefined
+        : undefined;
     decide.mutate(
       {
         id: a.id,
         decision,
         ...(withAlways ? { always: true } : {}),
-        ...(decision === "refuse" && reason.trim() ? { reason: reason.trim() } : {}),
+        ...(refusalReason ? { reason: refusalReason } : {}),
       },
       {
         onSuccess: () => {
@@ -108,7 +118,12 @@ export function ApprovalSheet({
             ...(withAlways
               ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
               : {
-                  title: decision === "approve" ? t("mobile.approval.approved") : t("mobile.approval.refused"),
+                  title:
+                    decision === "approve"
+                      ? t("mobile.approval.approved")
+                      : askingChanges
+                        ? t("decisionsPage.requestChanges.sent")
+                        : t("mobile.approval.refused"),
                   subtitle:
                     decision === "approve"
                       ? runAt
@@ -158,14 +173,22 @@ export function ApprovalSheet({
       <>
         {top}
         <Text variant="small" tone="muted">
-          {t("mobile.approval.refuseTitle")}
+          {askingChanges ? t("decisionsPage.requestChanges.title") : t("mobile.approval.refuseTitle")}
         </Text>
         <Locked when={decide.isPending}>
           <TextArea
             value={reason}
             onChangeText={setReason}
-            placeholder={t(`mobile.approval.whyPlaceholder${g}`, { name })}
-            accessibilityLabel={t(`mobile.approval.whyPlaceholder${g}`, { name })}
+            placeholder={
+              askingChanges
+                ? t("decisionsPage.requestChanges.placeholder")
+                : t(`mobile.approval.whyPlaceholder${g}`, { name })
+            }
+            accessibilityLabel={
+              askingChanges
+                ? t("decisionsPage.requestChanges.placeholder")
+                : t(`mobile.approval.whyPlaceholder${g}`, { name })
+            }
             autoFocus
           />
         </Locked>
@@ -176,14 +199,15 @@ export function ApprovalSheet({
               wide
               label={t("mobile.common.back")}
               disabled={decide.isPending}
-              onPress={() => setRefusing(false)}
+              onPress={() => setMode("idle")}
             />
           </View>
           <View style={styles.half}>
             <Button
               variant="primary"
               wide
-              label={t("mobile.approval.refuse")}
+              label={askingChanges ? t("decisionsPage.requestChanges.submit") : t("mobile.approval.refuse")}
+              disabled={askingChanges && !reason.trim()}
               loading={decide.isPending}
               onPress={() => done("refuse")}
             />
@@ -236,9 +260,46 @@ export function ApprovalSheet({
             </GroupedList>
           </View>
         ) : null}
-        {/* The values it runs with, where it came from and who may decide: one tap away, on a screen of their own. */}
+        {/* Direct links to the related task, conversation and request details. */}
         <GroupedList>
+          {a.issue ? (
+            <GroupedRow
+              key="issue"
+              icon="issue"
+              label={`#${a.issue.number} ${a.issue.title}`}
+              chevron
+              onPress={() => {
+                onClose();
+                router.push(`/issues/${a.issue?.number}`);
+              }}
+            />
+          ) : null}
+          {a.missionId ? (
+            <GroupedRow
+              key="mission"
+              icon="flag"
+              label={t("decisionsPage.act.openMission")}
+              chevron
+              onPress={() => {
+                onClose();
+                router.push(`/mission/${a.missionId}`);
+              }}
+            />
+          ) : null}
+          {a.channelId ? (
+            <GroupedRow
+              key="conversation"
+              icon="chat"
+              label={t("decisionsPage.act.openConversation")}
+              chevron
+              onPress={() => {
+                onClose();
+                router.push(chatHref(a.channelId, a.threadId ?? null, a.messageId ?? null));
+              }}
+            />
+          ) : null}
           <GroupedRow
+            key="details"
             label={t("approval.requestDetails")}
             chevron
             onPress={() => router.push(`/approval-details/${a.id}`)}
@@ -246,7 +307,7 @@ export function ApprovalSheet({
         </GroupedList>
         {pending ? (
           a.canDecide ? (
-            // Side by side, each half the row; for a high risk the slide takes a row of its own, over Recusar.
+            // Side by side, each half the row; for a high risk the slide takes a row of its own, over Request changes & Refuse.
             high ? (
               <View style={styles.stacked}>
                 <SlideButton
@@ -255,41 +316,63 @@ export function ApprovalSheet({
                   disabled={draft.blocked}
                   onConfirm={() => done("approve", always)}
                 />
+                <View style={styles.pair}>
+                  <View style={styles.half}>
+                    <Button
+                      variant="secondary"
+                      wide
+                      label={t("decisionsPage.act.requestChanges")}
+                      disabled={decide.isPending}
+                      onPress={() => setMode("changes")}
+                    />
+                  </View>
+                  <View style={styles.half}>
+                    <Button
+                      variant="secondary"
+                      wide
+                      label={t("mobile.approval.refuse")}
+                      disabled={decide.isPending}
+                      onPress={() => setMode("refuse")}
+                    />
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.stacked}>
+                <View style={styles.pair}>
+                  <View style={styles.half}>
+                    <Button
+                      variant="secondary"
+                      wide
+                      label={t("mobile.approval.refuse")}
+                      disabled={decide.isPending}
+                      onPress={() => setMode("refuse")}
+                    />
+                  </View>
+                  <View style={styles.half}>
+                    <Button
+                      variant="primary"
+                      wide
+                      label={
+                        draft.edited
+                          ? draft.label
+                          : approvalAction(a) === "draft"
+                            ? t("approval.approve.draft")
+                            : t("mobile.approval.approve")
+                      }
+                      disabled={draft.blocked}
+                      loading={decide.isPending}
+                      onPress={() => done("approve", always)}
+                    />
+                  </View>
+                </View>
                 <Button
                   variant="secondary"
                   wide
-                  label={t("mobile.approval.refuse")}
+                  label={t("decisionsPage.act.requestChanges")}
                   disabled={decide.isPending}
-                  onPress={() => setRefusing(true)}
+                  onPress={() => setMode("changes")}
                 />
-              </View>
-            ) : (
-              <View style={styles.pair}>
-                <View style={styles.half}>
-                  <Button
-                    variant="secondary"
-                    wide
-                    label={t("mobile.approval.refuse")}
-                    disabled={decide.isPending}
-                    onPress={() => setRefusing(true)}
-                  />
-                </View>
-                <View style={styles.half}>
-                  <Button
-                    variant="primary"
-                    wide
-                    label={
-                      draft.edited
-                        ? draft.label
-                        : approvalAction(a) === "draft"
-                          ? t("approval.approve.draft")
-                          : t("mobile.approval.approve")
-                    }
-                    disabled={draft.blocked}
-                    loading={decide.isPending}
-                    onPress={() => done("approve", always)}
-                  />
-                </View>
               </View>
             )
           ) : (

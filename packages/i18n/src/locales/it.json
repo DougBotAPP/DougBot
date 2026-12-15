@@ -17452,9 +17452,12 @@
       "line": {
         "env": "Impostata nelle impostazioni di questo server (`GITHUB_APP_ID`).",
         "invalid": "Questo server non riesce ad aprire l'app salvata. Rimuovila e creala di nuovo.",
-        "events": "Perché gli agenti sentano cosa succede su GitHub, spunta questi eventi nell'app: {{events}}."
+        "events": "Perché gli agenti sentano cosa succede su GitHub, spunta questi eventi nell'app: {{events}}.",
+        "logo": "Le pull request degli agenti mostrano la tua foto finché l'app non ha un logo. Scarica il nostro e caricalo su GitHub."
       },
       "events": "Spunta gli eventi",
+      "logoDownload": "Scarica il logo",
+      "logoUpload": "Caricalo su GitHub",
       "open": "Apri su GitHub",
       "remove": "Rimuovi l'app",
       "removeTitle": "Rimuovere l'app GitHub di questo server?",
@@ -26081,7 +26084,19 @@
       "connect": "Collega",
       "see": "Vedi",
       "fold": "Chiudi",
-      "portal": "Invia al portale"
+      "portal": "Invia al portale",
+      "reviewSpend": "Rivedi spesa",
+      "reviewRequests": "Rivedi richieste",
+      "reviewChange": "Rivedi modifica",
+      "reviewLimit": "Rivedi limite",
+      "reviewAction": "Rivedi azione",
+      "sign": "Firma",
+      "requestChanges": "Richiedi modifiche",
+      "openConversation": "Apri conversazione",
+      "openTask": "Apri attività #{{number}}",
+      "openMission": "Apri missione",
+      "refuse": "Rifiuta",
+      "details": "Dettagli"
     },
     "changes": {
       "title": "Richieste di modifica dei clienti",
@@ -26100,7 +26115,40 @@
       "accepted": "Accettata.",
       "makeRoutine": "Crea routine",
       "routineMade": "Routine creata.",
-      "openTip": "Vedi tutta la proposta"
+      "openTip": "Vedi tutta la proposta",
+      "refuse": "Rifiuta",
+      "refused": "Rifiutato."
+    },
+    "need": {
+      "approve": "Serve approvazione",
+      "spend": "Rivedi spesa",
+      "portal": "Invia al portale",
+      "answer": "Serve risposta",
+      "sign": "Serve firma",
+      "connect": "Serve connessione",
+      "secret": "Inserisci segreto",
+      "browser": "Intervieni sullo schermo",
+      "change": "Rivedi modifica",
+      "limit": "Rivedi limite",
+      "join": "Approva accesso",
+      "publish": "Pubblica dashboard",
+      "review": "Serve revisione"
+    },
+    "requestChanges": {
+      "title": "Cosa deve modificare l'agente prima di riprovare?",
+      "placeholder": "Descrivi le modifiche richieste…",
+      "submit": "Invia modifiche",
+      "sent": "Modifiche richieste.",
+      "prefix": "Modifiche richieste"
+    },
+    "detail": {
+      "title": "Decisione",
+      "context": "Contesto",
+      "requestedBy": "Richiesto da",
+      "relatedTask": "Attività collegata",
+      "conversation": "Conversazione collegata",
+      "actionRequired": "Azione richiesta",
+      "noDestination": "Risolvi questa decisione con le azioni qui sopra."
     }
   },
   "calibration": {
@@ -26652,6 +26700,29 @@
       "namePlaceholder": "Es.: sync di prodotto",
       "submit": "Entra nella riunione"
     },
+    "capture": {
+      "action": "Registra riunione",
+      "text": "DougBot ascolta la scheda della riunione e il tuo microfono. Nessuno entra nella stanza.",
+      "noticeLabel": "Avviso per la chat della riunione",
+      "notice": "Sto registrando e trascrivendo questa riunione con DougBot per fare il verbale. Se preferisci che smetta, dimmelo.",
+      "pick": "Nella finestra che si apre, scegli la scheda della riunione e lascia attivo il suo audio.",
+      "submit": "Copia l'avviso e registra",
+      "defaultTitle": "Riunione del {{when}}",
+      "unsupported": "Apri DougBot in Chrome o Edge su un computer, a un indirizzo https.",
+      "noAudio": "La scheda è arrivata senza audio. Scegli la scheda della riunione e attiva il suo audio nella stessa finestra.",
+      "noSpeech": "La trascrizione non è ancora configurata in Impostazioni › Voce.",
+      "recording": "Registrazione in corso",
+      "saving": "Salvataggio della registrazione",
+      "waiting": "Il server non risponde. La registrazione continua su questo computer.",
+      "paste": "Avviso copiato. Incollalo nella chat della riunione.",
+      "micOn": "Microfono acceso",
+      "micOff": "Microfono spento",
+      "noMic": "Senza il tuo microfono",
+      "stop": "Ferma registrazione",
+      "done": "Registrazione terminata. Il verbale arriverà nella conversazione.",
+      "over": "La registrazione è stata terminata. Il verbale arriverà nella conversazione.",
+      "origin": "Registrata nel browser"
+    },
     "card": {
       "leave": "Esci dalla riunione",
       "noticeConfirmed": "Avviso confermato in chat",
@@ -26681,7 +26752,7 @@
     },
     "failure": {
       "captcha": "La piattaforma ha mostrato un CAPTCHA, e il bot non li aggira mai.",
-      "bot_blocked": "La regola della riunione ha bloccato i bot esterni.",
+      "bot_blocked": "La piattaforma ha rifiutato il bot da sola, prima che qualcuno nella riunione vedesse la richiesta. Aspetta qualche minuto e invialo di nuovo.",
       "signin_required": "La riunione richiede l’accesso per entrare.",
       "lobby_timeout": "Tempo scaduto in sala d’attesa (10 min).",
       "denied": "L’organizzatore ha rifiutato l’ingresso.",
@@ -28361,6 +28432,27 @@
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
       "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
+    },
+    "consultTree": {
+      "title": "Catena di delega",
+      "handoffs_one": "{{count}} delega",
+      "handoffs_other": "{{count}} deleghe",
+      "expand": "Mostra catena di delega",
+      "collapse": "Nascondi catena di delega",
+      "purpose": "Scopo",
+      "result": "Risultato",
+      "progress": "In corso ({{count}} msg)",
+      "openConversation": "Apri conversazione completa",
+      "tokens": "{{count}} token",
+      "statusRunning": "In esecuzione",
+      "statusWaiting": "In attesa",
+      "statusDone": "Completato",
+      "statusFailed": "Fallito",
+      "statusExpired": "Nessuna risposta",
+      "nestedCount_one": "+{{count}} annidata",
+      "nestedCount_other": "+{{count}} annidate",
+      "taskTitle": "Deleghe tra agenti",
+      "emptyTask": "Nessuna delega tra agenti su questa attività."
     }
   },
   "contextMenu": {

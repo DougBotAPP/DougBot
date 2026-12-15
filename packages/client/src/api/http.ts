@@ -234,8 +234,24 @@ export function createRequester(options: TransportOptions = {}) {
     }
     // Only reads: a write cut short may still have happened on the server.
     const deadline = method === "GET" ? new AbortController() : null;
-    const timer = deadline ? setTimeout(() => deadline.abort(), readTimeoutMs) : null;
-    const signal = deadline?.signal ?? options.signal;
+    let timedOut = false;
+    const timer = deadline
+      ? setTimeout(() => {
+          timedOut = true;
+          deadline.abort();
+        }, readTimeoutMs)
+      : null;
+    const callerSignal = options.signal;
+    let onCallerAbort: (() => void) | null = null;
+    if (deadline && callerSignal) {
+      if (callerSignal.aborted) {
+        deadline.abort(callerSignal.reason);
+      } else {
+        onCallerAbort = () => deadline.abort(callerSignal.reason);
+        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+      }
+    }
+    const signal = deadline?.signal ?? callerSignal;
     try {
       if (deadline && options.askAgainAfterMs?.length)
         return await firstAnswer(
@@ -263,11 +279,12 @@ export function createRequester(options: TransportOptions = {}) {
             });
       return await parseResponse<T>(res);
     } catch (error) {
-      if (deadline?.signal.aborted && !(error instanceof ApiError || error instanceof NetworkError))
+      if (timedOut && deadline?.signal.aborted && !(error instanceof ApiError || error instanceof NetworkError))
         throw new NetworkError(error);
       throw error;
     } finally {
       if (timer) clearTimeout(timer);
+      if (callerSignal && onCallerAbort) callerSignal.removeEventListener("abort", onCallerAbort);
     }
   };
 }

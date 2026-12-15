@@ -1,0 +1,94 @@
+.dk-crow__end:has(.dk-shortcut-actions) {
+  max-width: 100%;
+}
+
+.dk-shortcut-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dk-shortcut-actions > .ac-btn:first-child {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-h-sm);
+  padding-block: var(--space-1);
+}
+
+.dk-shortcut-actions > .ac-btn:first-child .ac-btn__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ac-btn.dk-shortcut-recorder {
+  height: auto;
+  min-height: calc(2 * var(--control-h-md));
+  flex-wrap: wrap;
+  white-space: normal;
+  padding: var(--space-4);
+  gap: var(--space-2);
+  background: var(--plate-soft);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  transition:
+    background var(--dur-base) var(--out),
+    box-shadow var(--dur-base) var(--out);
+}
+
+.ac-btn.dk-shortcut-recorder:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ac-btn.dk-shortcut-recorder .ac-kbd {
+  display: inline-flex;
+  flex: none;
+  height: var(--control-h-sm);
+  min-width: var(--control-h-sm);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--control-fs-md);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--e1), var(--top);
+  opacity: 1;
+}
+
+.dk-shortcut-recorder[data-phase="tested"] {
+  background: color-mix(in srgb, var(--ok) 10%, var(--raised));
+  color: var(--ok);
+}
+
+.dk-shortcut-status {
+  min-height: 2lh;
+  align-content: center;
+  font-size: var(--control-fs-sm);
+  color: var(--muted);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.dk-shortcut-status[role="alert"] {
+  color: var(--danger);
+}
+
+.dk-shortcut-status[data-phase="tested"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dk-shortcut-recorder .ac-kbd,
+  .dk-shortcut-recorder[data-phase="tested"] svg {
+    animation: dk-key-in var(--dur-base) var(--spring);
+  }
+}
+
+@keyframes dk-key-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-1)) scale(0.94);
+  }
+}

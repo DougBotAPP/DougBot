@@ -240,6 +240,18 @@ html:not([data-pointer]) .ni__pill:focus-visible {
   padding: 12px 12px 14px;
   animation: ni-fade 0.3s both;
 }
+.ni__item:nth-child(2) {
+  animation-delay: 25ms;
+}
+.ni__item:nth-child(3) {
+  animation-delay: 50ms;
+}
+.ni__item:nth-child(4) {
+  animation-delay: 75ms;
+}
+.ni__item:nth-child(n + 5) {
+  animation-delay: 100ms;
+}
 .ni__item + .ni__item {
   box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -386,6 +398,22 @@ html:not([data-pointer]) .ni__choice:focus-visible {
     font-size: 16px;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .ni__pill,
+  .ni__see.ac-btn,
+  .ni__choice {
+    transition: transform var(--dur-fast) var(--spring);
+  }
+  .ni__pill:active {
+    transform: scale(0.985);
+  }
+  .ni__see.ac-btn:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+  .ni__choice:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .ni,
   .ni--leaving,
@@ -394,5 +422,10 @@ html:not([data-pointer]) .ni__choice:focus-visible {
   .ni__see.ac-btn,
   .ni__item {
     animation: none;
+  }
+  .ni__pill,
+  .ni__see.ac-btn,
+  .ni__choice {
+    transition: none;
   }
 }

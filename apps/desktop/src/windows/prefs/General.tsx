@@ -5,16 +5,18 @@ import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import { BROWSER_NOTIFY_PREF } from "../../control/browser";
 import { MENU_BAR_PREF, menuBarShown } from "../../control/dock";
-import { NOTCH_PREF, notchDefault } from "../../control/notch";
+import { ISLAND_SPOT_PREF, NOTCH_PREF, notchDefault } from "../../control/notch";
 import { SITE_NOTIFY_PREF } from "../../control/notify";
 import { unpairedWorkspaces } from "../../control/pair";
 import { type Home, orgName, pairedHomes } from "../../control/store";
 import { macStateOf } from "../../control/tray";
 import { useLocalServer, usePref, useWorkspaces } from "../../hooks";
+import type { IslandSpot } from "../../host/types";
 import { detectedLocale, LOCALE_PREF, locales, switchDesktopLocale } from "../../i18n/runtime";
 import { MacPortrait } from "../../ui/bits";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
+import { PointerShortcutRow } from "./PointerShortcutRow";
 import { ThisMacCards } from "./ThisMac";
 
 export function General() {
@@ -42,13 +44,20 @@ export function General() {
   const [notifyBrowser, setNotifyBrowser] = usePref(BROWSER_NOTIFY_PREF, false);
   // On by default on a Mac (the window only exists while it's on).
   const [notch, setNotch] = usePref(NOTCH_PREF, notchDefault(host.platform));
-  const [pointerOn, setPointerOn] = useState(true);
+  const [spot, setSpot] = usePref<IslandSpot>(ISLAND_SPOT_PREF, "bar");
+  // The choice only means something on a screen without a notch; read again when a screen may have changed.
+  const [island, setIsland] = useState(false);
   useEffect(() => {
-    void host
-      .pointerShortcuts()
-      .then((on) => setPointerOn(on))
-      .catch(() => {});
-  }, [host]);
+    if (!mac) return;
+    const ask = () =>
+      void host
+        .notchInfo()
+        .then((info) => setIsland(info?.mode === "island"))
+        .catch(() => {});
+    ask();
+    window.addEventListener("focus", ask);
+    return () => window.removeEventListener("focus", ask);
+  }, [host, mac]);
   const [menuBar, setMenuBar] = usePref<boolean | null>(MENU_BAR_PREF, null);
   const [language, setLanguage] = usePref<AppLocale | "auto">(LOCALE_PREF, "auto");
   const [leaving, setLeaving] = useState<Home | null>(null);
@@ -313,37 +322,7 @@ export function General() {
             />
           </>
         )}
-        <PrefRow
-          title="Apontar na tela"
-          hint={hintFor(
-            t,
-            "Apontar na tela",
-            mac
-              ? "Segure ⌥ direita para apontar (cursor verde) · ⌥Space abre o DougBot flutuante."
-              : "Segure Alt direita para apontar (cursor verde) · Alt+Space abre o DougBot flutuante.",
-          )}
-          htmlFor="pointer-shortcuts"
-          end={
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => void host.pointerOpen("pointing").catch(() => {})}
-              >
-                Testar
-              </Button>
-              <Switch
-                id="pointer-shortcuts"
-                checked={pointerOn}
-                onCheckedChange={(on) => {
-                  setPointerOn(on);
-                  void host.setPointerShortcuts(on).catch(() => {});
-                }}
-              />
-            </div>
-          }
-        />
+        <PointerShortcutRow />
         {mac && (
           <PrefRow
             title={t("desktop.prefs.general.menuBarTitle")}
@@ -407,11 +386,40 @@ export function General() {
                 checked={notch}
                 onCheckedChange={(on) => {
                   setNotch(on);
-                  host.setNotch(on).catch(() => {
+                  host.setNotch(on, spot).catch(() => {
                     setNotch(!on);
                     toast(t("desktop.common.error"), "alert");
                   });
                 }}
+              />
+            }
+          />
+        )}
+        {mac && notch && island && (
+          <PrefRow
+            title={t("desktop.prefs.general.islandSpotTitle")}
+            hint={hintFor(t, t("desktop.prefs.general.islandSpotTitle"), t("desktop.prefs.general.islandSpotDesc"))}
+            htmlFor="island-spot"
+            end={
+              <Select
+                id="island-spot"
+                aria-describedby="island-spot-hint"
+                size="sm"
+                align="end"
+                value={spot}
+                onValueChange={(next) => {
+                  setSpot(next);
+                  host.setNotch(true, next).catch(() => {
+                    setSpot(spot);
+                    toast(t("desktop.common.error"), "alert");
+                  });
+                }}
+                options={[
+                  { value: "bar", label: t("desktop.prefs.general.islandSpotBar") },
+                  { value: "below", label: t("desktop.prefs.general.islandSpotBelow") },
+                  { value: "left", label: t("desktop.prefs.general.islandSpotLeft") },
+                  { value: "right", label: t("desktop.prefs.general.islandSpotRight") },
+                ]}
               />
             }
           />

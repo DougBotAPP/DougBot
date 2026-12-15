@@ -3,6 +3,7 @@ import {
   cleanOutside,
   MEETING_TERMINAL_STATES,
   type MeetingPlatform,
+  type MeetingSessionPlatform,
   type MeetingSessionState,
 } from "@dougbot/adapters";
 import {
@@ -1996,7 +1997,7 @@ export function createMeetingHubToolSource(deps: MeetingHubDeps | null): ToolSou
 export interface MeetingLibraryItem {
   id: string;
   title: string;
-  platform: MeetingPlatform;
+  platform: MeetingSessionPlatform;
   urlLabel: string;
   status: MeetingSessionState;
   failureReason: string | null;
@@ -2018,7 +2019,7 @@ export async function listMeetingLibrary(
   deps: Pick<MeetingHubDeps, "db">,
   userId: string,
   orgId: string,
-  options: { q?: string; platform?: MeetingPlatform; limit?: number } = {},
+  options: { q?: string; platform?: MeetingSessionPlatform; limit?: number } = {},
 ): Promise<{ sessions: MeetingLibraryItem[]; totals: { meetings: number; minutes: number } }> {
   await requireMember(deps.db, userId, orgId);
   const channels = await userVisibleChannels(deps.db, orgId, userId, { archived: true });
@@ -2053,7 +2054,7 @@ export async function listMeetingLibrary(
     sessions: rows.map(({ row, segmentCount }) => ({
       id: row.id,
       title: row.title,
-      platform: row.platform as MeetingPlatform,
+      platform: row.platform as MeetingSessionPlatform,
       urlLabel: row.urlLabel,
       status: row.status as MeetingSessionState,
       failureReason: row.failureReason,

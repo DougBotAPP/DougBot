@@ -684,6 +684,21 @@
     "online": "Çevrimiçi"
   },
   "prefs": {
+    "pointer": {
+      "title": "Ekranda işaretle",
+      "hint": "İşaretlemek için sağ {{key}} tuşunu da basılı tutabilirsiniz. {{quick}} hızlı soruyu açar.",
+      "hintLinux": "Başka bir uygulamada bir öğe veya alan seçmek için kısayolu kullanın.",
+      "edit": "Kısayolu değiştir: {{keys}}",
+      "test": "Dene",
+      "dialog": "Ekranda işaretleme kısayolu",
+      "record": "Yeni kısayola basın",
+      "help": "{{example}} gibi bir tuş birleşimi veya F8 gibi bir işlev tuşu kullanın.",
+      "verify": "Burada denemek için yukarıdaki kısayola basın.",
+      "success": "Kısayol çalışıyor!",
+      "unavailable": "Kısayol kullanılamıyor. Başka bir tuş birleşimi deneyin.",
+      "restore": "Varsayılana dön",
+      "space": "Boşluk"
+    },
     "nav": {
       "label": "Bölümler",
       "general": "Genel",
@@ -727,7 +742,13 @@
       "keepAwakeTitle": "Şarjdayken uykuya geçmeyi önle",
       "keepAwakeDesc": "Güce bağlıyken bu {{device}} cihazını uyanık tutar. Pildeyken normal şekilde uyur.",
       "notchTitle": "Ajanları çentikte göster",
-      "notchDesc": "Çentikli MacBook'larda: çalışanlar kameranın çevresinde görünür ve bir ajan bilgisayarı ya da tarayıcıyı kullandığında haber verir.",
+      "notchDesc": "Çalışanlar kameranın çevresinde, çentiği olmayan bir Mac'te ise ekranın kenarında görünür. Bir ajan bilgisayarı ya da tarayıcıyı kullandığında da haber verir.",
+      "islandSpotTitle": "Ekrandaki konum",
+      "islandSpotDesc": "Yan kenarlarda yalnızca sizin için bir şey olduğunda görünür.",
+      "islandSpotBar": "Menü çubuğunda",
+      "islandSpotBelow": "Menü çubuğunun altında",
+      "islandSpotLeft": "Sol kenarda",
+      "islandSpotRight": "Sağ kenarda",
       "compatTitle": "Uyumluluk modu",
       "compatDesc": "Pencereyi ekran kartı olmadan çizer. Daha yavaştır ama her bilgisayarda çalışır. Pencere kararırsa, kesik görünürse veya donarsa kullanın.",
       "compatReopen": "Uygulama yeniden açıldığında geçerli olur.",

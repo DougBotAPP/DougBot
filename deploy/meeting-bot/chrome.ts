@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PULSE_ENV } from "./audio";
 
 /**
  * Chromium launcher & CDP client for `meeting-bot` (docs/adr/doug-0126-meeting-bot.md).
@@ -42,6 +43,12 @@ export function isAllowedNavigationUrl(
   return ALLOWED_PLATFORM_HOSTS[platform].some((re) => re.test(u.hostname));
 }
 
+/**
+ * The language the platforms' pages are read in. Chrome ignored `--lang=pt-BR` in the container (no such system locale)
+ * and Meet came in English anyway; asking for it makes the labels the drivers match the same on every server.
+ */
+export const MEETING_PAGE_LANG = "en-US";
+
 export function buildMeetingChromeFlags(opts: {
   userDataDir: string;
   debugPort: number;
@@ -68,7 +75,7 @@ export function buildMeetingChromeFlags(opts: {
     "--no-default-browser-check",
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
-    `--lang=${opts.lang ?? "pt-BR"}`,
+    `--lang=${opts.lang ?? MEETING_PAGE_LANG}`,
     "--window-size=1280,720",
     "about:blank",
   ];
@@ -82,6 +89,9 @@ export function buildMeetingChromeFlags(opts: {
   }
   return flags;
 }
+
+/** Longer than any page script the drivers run. */
+const CDP_TIMEOUT_MS = 30_000;
 
 export class CdpClient {
   private ws: WebSocket;
@@ -109,6 +119,13 @@ export class CdpClient {
         for (const fn of this.listeners.get(msg.method) ?? []) fn(msg.params);
       }
     });
+    // A page or a Chrome that goes away never answers: what was waiting on it fails now, or the bot stays busy for good.
+    ws.addEventListener("close", () => this.fail());
+  }
+
+  private fail() {
+    for (const p of this.pending.values()) p.reject(new Error("CDP closed"));
+    this.pending.clear();
   }
 
   static async connect(wsUrl: string): Promise<CdpClient> {
@@ -123,7 +140,21 @@ export class CdpClient {
   send<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const id = ++this.id;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      if (this.ws.readyState !== WebSocket.OPEN) return reject(new Error("CDP closed"));
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout: ${method}`));
+      }, CDP_TIMEOUT_MS);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v as T);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -153,6 +184,7 @@ export class CdpClient {
     try {
       this.ws.close();
     } catch {}
+    this.fail();
   }
 }
 
@@ -219,6 +251,8 @@ export async function launchMeetingBrowser(opts: {
   logoY4mPath?: string | null;
   preloadScript?: string;
   allowLocalUdpForTest?: boolean;
+  /** Test-only: the page to answer a URL with, so a fixture runs at the platform's own address. Never in production. */
+  fixturePages?: (url: string) => string | null;
 }): Promise<BrowserHandle> {
   const userDataDir = mkdtempSync(join(tmpdir(), "dougbot-meeting-"));
   const defaultProfile = join(userDataDir, "Default");
@@ -235,6 +269,7 @@ export async function launchMeetingBrowser(opts: {
               nonproxied_udp_enabled: false,
             },
           }),
+      intl: { accept_languages: `${MEETING_PAGE_LANG},en`, selected_languages: `${MEETING_PAGE_LANG},en` },
       download: { prompt_for_download: false, directory_upgrade: false },
       protocol_handler: { excluded_schemes: { msteams: true, ms_teams: true } },
     }),
@@ -260,10 +295,10 @@ export async function launchMeetingBrowser(opts: {
       PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
       HOME: userDataDir,
       DISPLAY: `:${opts.displayNum}`,
-      LANG: "pt_BR.UTF-8",
+      LANG: "C.UTF-8",
       XDG_CONFIG_HOME: join(userDataDir, "config"),
       XDG_CACHE_HOME: join(userDataDir, "cache"),
-      ...(opts.pulseSink ? { PULSE_SINK: opts.pulseSink } : {}),
+      ...(opts.pulseSink ? { ...PULSE_ENV, PULSE_SINK: opts.pulseSink } : {}),
     },
     stdout: "ignore",
     stderr: "ignore",
@@ -279,23 +314,36 @@ export async function launchMeetingBrowser(opts: {
     await client.send("Network.enable");
     await client.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
     await client.send("Fetch.enable", { handleAuthRequests: true });
+    // A request the page gave up on meanwhile has no answer to take: nothing to do about it, and nothing to crash for.
+    const answer = (method: string, params: Record<string, unknown>) =>
+      void client.send(method, params).catch(() => {});
     client.on("Fetch.authRequired", (params) => {
       const p = params as { requestId: string; authChallenge?: { source?: string } };
       if (p.authChallenge?.source === "Proxy") {
-        void client.send("Fetch.continueWithAuth", {
+        answer("Fetch.continueWithAuth", {
           requestId: p.requestId,
           authChallengeResponse: { response: "ProvideCredentials", username: opts.proxyUser, password: opts.proxyPass },
         });
       } else {
-        void client.send("Fetch.continueWithAuth", {
+        answer("Fetch.continueWithAuth", {
           requestId: p.requestId,
           authChallengeResponse: { response: "CancelAuth" },
         });
       }
     });
     client.on("Fetch.requestPaused", (params) => {
-      const p = params as { requestId: string };
-      void client.send("Fetch.continueRequest", { requestId: p.requestId });
+      const p = params as { requestId: string; request: { url: string } };
+      if (opts.fixturePages) {
+        const page = opts.fixturePages(p.request.url);
+        answer("Fetch.fulfillRequest", {
+          requestId: p.requestId,
+          responseCode: page === null ? 404 : 200,
+          responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }],
+          body: Buffer.from(page ?? "").toString("base64"),
+        });
+        return;
+      }
+      answer("Fetch.continueRequest", { requestId: p.requestId });
     });
     if (opts.preloadScript) {
       await client.send("Page.addScriptToEvaluateOnNewDocument", { source: opts.preloadScript });

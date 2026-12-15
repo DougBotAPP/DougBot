@@ -16344,9 +16344,12 @@
       "line": {
         "env": "Diatur di pengaturan server ini (`GITHUB_APP_ID`).",
         "invalid": "Server ini tidak bisa membuka aplikasi yang tersimpan. Hapus lalu buat lagi.",
-        "events": "Agar agen mendengar apa yang terjadi di GitHub, centang event berikut di aplikasi: {{events}}."
+        "events": "Agar agen mendengar apa yang terjadi di GitHub, centang event berikut di aplikasi: {{events}}.",
+        "logo": "Pull request agen menampilkan foto Anda sampai aplikasi punya logo. Unduh logo kami dan unggah di GitHub."
       },
       "events": "Centang event",
+      "logoDownload": "Unduh logo",
+      "logoUpload": "Unggah di GitHub",
       "open": "Buka di GitHub",
       "remove": "Hapus aplikasi",
       "removeTitle": "Hapus aplikasi GitHub server ini?",
@@ -24686,7 +24689,19 @@
       "connect": "Hubungkan",
       "see": "Lihat",
       "fold": "Tutup",
-      "portal": "Kirim ke portal"
+      "portal": "Kirim ke portal",
+      "reviewSpend": "Tinjau biaya",
+      "reviewRequests": "Tinjau permintaan",
+      "reviewChange": "Tinjau perubahan",
+      "reviewLimit": "Tinjau batas",
+      "reviewAction": "Tinjau tindakan",
+      "sign": "Tanda tangani",
+      "requestChanges": "Minta perubahan",
+      "openConversation": "Buka percakapan",
+      "openTask": "Buka tugas #{{number}}",
+      "openMission": "Buka misi",
+      "refuse": "Tolak",
+      "details": "Rincian"
     },
     "changes": {
       "title": "Permintaan revisi dari klien",
@@ -24705,7 +24720,40 @@
       "accepted": "Diterima.",
       "makeRoutine": "Buat rutinitas",
       "routineMade": "Rutinitas dibuat.",
-      "openTip": "Lihat usulan lengkapnya"
+      "openTip": "Lihat usulan lengkapnya",
+      "refuse": "Tolak",
+      "refused": "Ditolak."
+    },
+    "need": {
+      "approve": "Perlu persetujuan",
+      "spend": "Tinjau biaya",
+      "portal": "Kirim ke portal",
+      "answer": "Perlu jawaban",
+      "sign": "Perlu tanda tangan",
+      "connect": "Perlu koneksi",
+      "secret": "Perlu rahasia",
+      "browser": "Ambil alih layar",
+      "change": "Tinjau perubahan",
+      "limit": "Tinjau batas",
+      "join": "Setujui akses",
+      "publish": "Terbitkan dasbor",
+      "review": "Perlu ditinjau"
+    },
+    "requestChanges": {
+      "title": "Apa yang harus disesuaikan agen sebelum mencoba lagi?",
+      "placeholder": "Jelaskan perubahan yang diminta…",
+      "submit": "Kirim perubahan",
+      "sent": "Perubahan diminta.",
+      "prefix": "Perubahan diminta"
+    },
+    "detail": {
+      "title": "Keputusan",
+      "context": "Konteks",
+      "requestedBy": "Diminta oleh",
+      "relatedTask": "Tugas terkait",
+      "conversation": "Percakapan terkait",
+      "actionRequired": "Tindakan diperlukan",
+      "noDestination": "Selesaikan keputusan ini dengan tindakan di atas."
     }
   },
   "calibration": {
@@ -25257,6 +25305,29 @@
       "namePlaceholder": "Mis. sinkronisasi produk",
       "submit": "Gabung rapat"
     },
+    "capture": {
+      "action": "Rekam rapat",
+      "text": "DougBot mendengar tab rapat dan mikrofon Anda. Tidak ada yang masuk ke ruang rapat.",
+      "noticeLabel": "Pemberitahuan untuk chat rapat",
+      "notice": "Saya merekam dan mentranskripsikan rapat ini dengan DougBot untuk membuat notulen. Jika ingin saya berhenti, beri tahu saja.",
+      "pick": "Di jendela yang terbuka, pilih tab rapat dan biarkan audionya aktif.",
+      "submit": "Salin pemberitahuan dan rekam",
+      "defaultTitle": "Rapat {{when}}",
+      "unsupported": "Buka DougBot di Chrome atau Edge di komputer, pada alamat https.",
+      "noAudio": "Tab datang tanpa audio. Pilih tab rapat dan aktifkan audionya di jendela yang sama.",
+      "noSpeech": "Transkripsi belum disiapkan di Pengaturan › Suara.",
+      "recording": "Merekam",
+      "saving": "Menyimpan rekaman",
+      "waiting": "Server tidak menjawab. Rekaman berlanjut di komputer ini.",
+      "paste": "Pemberitahuan disalin. Tempelkan di chat rapat.",
+      "micOn": "Mikrofon aktif",
+      "micOff": "Mikrofon nonaktif",
+      "noMic": "Tanpa mikrofon Anda",
+      "stop": "Hentikan rekaman",
+      "done": "Rekaman selesai. Notulen akan tiba di percakapan.",
+      "over": "Rekaman dihentikan. Notulen akan tiba di percakapan.",
+      "origin": "Direkam di browser"
+    },
     "card": {
       "leave": "Keluar dari rapat",
       "noticeConfirmed": "Pemberitahuan terkonfirmasi di chat",
@@ -25286,7 +25357,7 @@
     },
     "failure": {
       "captcha": "Platform menampilkan CAPTCHA, dan bot tidak pernah mengakalinya.",
-      "bot_blocked": "Kebijakan rapat memblokir bot eksternal.",
+      "bot_blocked": "Platform menolak bot dengan sendirinya sebelum ada orang di rapat yang melihat permintaannya. Tunggu beberapa menit lalu kirim lagi.",
       "signin_required": "Rapat meminta masuk dengan akun untuk bergabung.",
       "lobby_timeout": "Waktu di ruang tunggu habis (10 mnt).",
       "denied": "Tuan rumah menolak masuk.",
@@ -26869,6 +26940,25 @@
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
       "stuck": "Aku macet dan berhenti sebelum selesai."
+    },
+    "consultTree": {
+      "title": "Rantai delegasi",
+      "handoffs_other": "{{count}} delegasi",
+      "expand": "Tampilkan rantai delegasi",
+      "collapse": "Sembunyikan rantai delegasi",
+      "purpose": "Tujuan",
+      "result": "Hasil",
+      "progress": "Berjalan ({{count}} pesan)",
+      "openConversation": "Buka percakapan lengkap",
+      "tokens": "{{count}} token",
+      "statusRunning": "Berjalan",
+      "statusWaiting": "Menunggu",
+      "statusDone": "Selesai",
+      "statusFailed": "Gagal",
+      "statusExpired": "Tanpa balasan",
+      "nestedCount_other": "+{{count}} bersarang",
+      "taskTitle": "Delegasi antar agen",
+      "emptyTask": "Belum ada delegasi antar agen pada tugas ini."
     }
   },
   "contextMenu": {

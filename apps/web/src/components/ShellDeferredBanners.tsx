@@ -12,11 +12,13 @@ import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { HoldBanner, UpdatingBanner } from "@/components/Standing";
 import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
 import { useFollowPickedAgent } from "@/hooks/useFollowPickedAgent";
+import { CaptureBar } from "@/meetings/CaptureBar";
 
 /** Secondary workspace status banners mounted lazily after first paint. */
 export function ShellTopBanners() {
   return (
     <>
+      <CaptureBar />
       <UpdatingBanner />
       <ServerOutdatedBanner />
       <MacAppOutdatedBanner />
