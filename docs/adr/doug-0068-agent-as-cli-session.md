@@ -599,3 +599,7 @@ in Portuguese reached the right tool.
 
 **Not done.** Searching by meaning (embeddings): the hard paraphrases are what it would add, at the cost of a call a
 search.
+
+The same tool of two accounts of one app (`photos_3_get_posts`, `photos_get_posts`) is never offered as "the exact
+name" of the other: an account that stopped working had its calls pointed at somebody else's (`otherAccount` in
+`tools/directory.ts`). The error says it is another account.

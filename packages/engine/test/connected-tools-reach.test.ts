@@ -17,6 +17,7 @@ import {
   type ToolReload,
   unwrapToolCall,
 } from "../src";
+import { resolveCall } from "../src/tools/directory";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -345,4 +346,23 @@ test("a word is found in Portuguese, in camelCase and inside an app's two-part n
   expect(first("hubspot")).toBe("crm_createDeal");
   // A word every object answers to is a word like any other.
   expect(first("constructor deal")).toBe("crm_createDeal");
+});
+
+test("a tool of an account that stopped working is never answered with the same tool of another account", () => {
+  const tool = (name: string) => [name, named(name, "Reads posts.")] as const;
+  const call = (name: string, names: string[]) => {
+    const all = new Map(names.map(tool));
+    const said = resolveCall([...all.values()], all, { name, input: {} });
+    return "error" in said ? said.error : said.call.name;
+  };
+  const asked = call("photos_3_get_posts", ["photos_get_posts"]);
+  expect(asked).not.toContain("The exact name is");
+  expect(asked).toBe(
+    "Unknown tool photos_3_get_posts. photos_get_posts is the same tool of another account: never use it in this one's place unless that account is the one asked for.",
+  );
+  expect(call("photos_get_posts", ["photos_2_get_posts", "photos_4_get_posts"])).toContain(
+    "photos_2_get_posts, photos_4_get_posts are the same tool of other accounts",
+  );
+  // A word that isn't an account's number is still a slip put right.
+  expect(call("photos_get_posts", ["photos_app_get_posts"])).toContain("The exact name is photos_app_get_posts.");
 });
