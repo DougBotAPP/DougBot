@@ -64394,20 +64394,14 @@
   "voice.recording": {
     "value": "Recording audio"
   },
+  "voice.finish": {
+    "value": "Finish recording"
+  },
   "voice.discard": {
     "value": "Delete recording"
   },
   "voice.stopListening": {
     "value": "Stop listening"
-  },
-  "voice.keys": {
-    "value": "Enter sends · Esc deletes"
-  },
-  "voice.keysHold": {
-    "value": "Release to send · Esc deletes"
-  },
-  "voice.keysPaused": {
-    "value": "Paused · Space listens · Enter sends · Esc deletes"
   },
   "voice.askDiscard": {
     "value": "Delete the audio? Your text stays."

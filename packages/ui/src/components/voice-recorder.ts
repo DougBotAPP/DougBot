@@ -256,7 +256,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
   const current = useRef<Recording | null>(null);
   const opening = useRef(false);
   const released = useRef(false);
-  /** Dropped while the microphone was still opening (another conversation, the composer gone): nothing to keep. */
+  /** Dropped while the microphone was opening or finishing: nothing to keep. */
   const dropped = useRef(false);
   const latest = useRef(options);
   latest.current = options;
@@ -277,6 +277,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     const silent = Math.max(0, ...rec.levels) < SILENCE;
     const take = await rec.finish();
     idle();
+    if (dropped.current) return;
     if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
     else if (silent) latest.current?.onNotice("silent");
     else latest.current?.onTake(take);
@@ -286,7 +287,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     (say: boolean) => {
       const rec = current.current;
       if (!rec) {
-        if (opening.current) dropped.current = true;
+        dropped.current = true;
         return;
       }
       rec.cancel();
@@ -458,6 +459,10 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     () => ({
       onPointerDown: (e: React.PointerEvent) => {
         if (e.button !== 0 || current.current || opening.current) return;
+        const microphone = e.currentTarget;
+        const preventRetargetedClick = (event: Event) => event.preventDefault();
+        if (e.pointerType === "touch")
+          microphone.addEventListener("touchend", preventRetargetedClick, { passive: false, once: true });
         let holding = false;
         pressTimer.current = setTimeout(() => {
           holding = true;
@@ -475,6 +480,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
         const cancel = () => {
           window.removeEventListener("pointerup", up);
           window.removeEventListener("pointercancel", cancel);
+          microphone.removeEventListener("touchend", preventRetargetedClick);
           if (pressTimer.current) clearTimeout(pressTimer.current);
           if (holding) {
             released.current = true;

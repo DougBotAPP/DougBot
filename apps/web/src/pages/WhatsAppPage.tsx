@@ -99,6 +99,7 @@ import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/w
 import { useDirectory } from "@/hooks/useDirectory";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
+import { voiceLabels } from "@/lib/voice-labels";
 import "./whatsapp.css";
 
 /** What a conversation is called: the name WhatsApp told, else its number, else what kind it is. */
@@ -1443,23 +1444,7 @@ function Conversation({
             t(notice === "blocked" ? "voice.blockedWeb" : `voice.${notice}`),
             notice === "deleted" ? undefined : "error",
           ),
-        labels: {
-          record: t("voice.record"),
-          recording: t("voice.recording"),
-          pause: t("voice.pause"),
-          resume: t("voice.resume"),
-          discard: t("voice.discard"),
-          send: t("voice.send"),
-          listen: t("voice.listen"),
-          stopListening: t("voice.stopListening"),
-          keys: t("voice.keys"),
-          keysHold: t("voice.keysHold"),
-          keysPaused: t("voice.keysPaused"),
-          left: (seconds) => t("voice.left", { seconds }),
-          askDiscard: t("voice.askDiscard"),
-          askDelete: t("voice.askDelete"),
-          askKeep: t("voice.askKeep"),
-        },
+        labels: voiceLabels(t),
       }
     : undefined;
   /** A file dragged over the conversation, anywhere in it, is one to send. */

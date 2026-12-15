@@ -157,15 +157,12 @@ message's preview carries no `voice` and no `mediaKind`, and its quote no `media
 part isn't set apart. Its lists show the typed text, since the server sends them no voice marker for such a message.
 A take with nothing said posts its audio with the typed text as its body, which an older app shows in the transcript.
 
-**The composer.** A take is a row in the composer's file strip, above the text, the strip's whole width: play or the
-red dot, the time, the wave, the keys line and delete at its end. The text field, attach, emoji, paste, drag and drop
-and the pills stay usable during a take, and a take may start with files already attached. Its keys (Space listens,
-Enter sends, Esc deletes) stay the recorder's except while the focus is in the field with text in it: there Enter sends
-everything and Space types a space. Esc never drops both: with nothing typed it deletes the take as before; with text,
-the take's row asks in place ("Delete the audio? Your text stays.", Delete, Keep, Enter keeps), never a dialog. The
-keys line shows only while the keys are the take's. Uploads still running hold the send, as for a typed message. A
-key an input method composes is never the take's. A pasted API key in the typed text stays in the box for the key
-check while the take goes with the files.
+**The web composer.** Recording temporarily replaces the input row. Finish, Enter, releasing a hold or reaching the
+time limit closes the microphone and stages the audio locally, never sending it. The regular input returns with its
+draft and files, and a playable, removable audio attachment above it. Only Send or a new Enter in the field sends
+everything. Uploads still running hold the send, not the recording. Esc removes the take, asking first if there is
+text; it never clears the text. A key an input method composes is never the take's. A pasted API key in the typed
+text stays in the box for the key check while the take goes with the files.
 
 **The phone.** The same model. Hands free or paused, the take's row (the time or play, the wave, pause, and delete at
 its end) sits above the field in the field's own capsule, and the field and the "+" stay usable under it. The mic shows

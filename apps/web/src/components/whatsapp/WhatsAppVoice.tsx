@@ -2,6 +2,7 @@ import type { WhatsAppMessage } from "@dougbot/client";
 import { VoicePlayer } from "@dougbot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { voicePlayerLabels } from "@/lib/voice-labels";
 import { setVoiceSpeed, useVoiceSpeed } from "@/lib/voice-speed";
 
 /** A voice message WhatsApp gave no bars for: an even line the progress runs along (no invented shape). */
@@ -50,17 +51,7 @@ export function WhatsAppVoice({ message, url, onGone }: { message: WhatsAppMessa
       durationMs={known || read || 1000}
       speed={speed}
       onSpeed={setVoiceSpeed}
-      labels={{
-        play: t("voice.play"),
-        pause: t("voice.pausePlay"),
-        seek: t("voice.seek"),
-        speed: (s) => t("voice.speedAt", { speed: s }),
-        expired: t("voice.expired"),
-        showText: t("voice.showText"),
-        hideText: t("voice.hideText"),
-        cantPlay: t("voice.cantPlay"),
-        retry: t("common.retry"),
-      }}
+      labels={voicePlayerLabels(t)}
     />
   );
 }
