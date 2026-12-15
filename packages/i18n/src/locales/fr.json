@@ -21443,12 +21443,16 @@
       "title": "L'ordinateur utilisé par chaque agent",
       "empty": "Aucun agent pour l'instant.",
       "pick": "Ordinateur de {{name}}",
+      "all": "Appliquer à tous",
       "state": {
         "online": "en ligne",
         "paused": "en pause",
         "offline": "hors ligne"
       },
-      "saved": "{{name}} utilise désormais {{computer}}."
+      "saved": "{{name}} utilise désormais {{computer}}.",
+      "savedAll_one": "{{count}} agent utilise maintenant {{computer}}.",
+      "savedAll_other": "{{count}} agents utilisent maintenant {{computer}}.",
+      "allAlready": "Tous les agents utilisent déjà {{computer}}."
     },
     "about": "À propos de cet ordinateur",
     "how": "Comment fonctionnent les ordinateurs",

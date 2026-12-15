@@ -413,7 +413,36 @@ describe("Configurações → Dispositivos (self-host)", () => {
     await settle(8);
     const card = screen().getByRole("region", { name: "Qual computador cada agente usa" });
     expect(within(card).queryByRole("combobox")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Aplicar a todos" })).toBeNull();
     expect(card.textContent).toContain("Nenhum computador");
+  });
+
+  test("which computer each agent uses: Apply to all assigns every remaining agent to one computer at once", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const machines = fakeMachinesOf.get(api);
+    const srv = machines?.pair({ name: "Servidor de produção da equipe principal", os: "linux" }) as Machine;
+    await renderApp(`/org/${ORG_ID}/settings/computers`, { api });
+    await settle(8);
+    const card = screen().getByRole("region", { name: "Qual computador cada agente usa" });
+    const bulkBtn = within(card).getByRole("button", { name: "Aplicar a todos" });
+    bulkBtn.focus();
+    await act(async () => fireEvent.keyDown(bulkBtn, { key: "Enter" }));
+    await act(async () =>
+      fireEvent.click(screen().getByRole("menuitem", { name: /^Servidor de produção da equipe principal/ })),
+    );
+    await settle(8);
+    expect(state.calls.find((c) => c.method === "sandbox.setTargets")?.args).toEqual([
+      ORG_ID,
+      srv.id,
+      expect.arrayContaining([ADA_ID]),
+    ]);
+    expect(document.body.textContent).toMatch(/agentes agora usam Servidor de produção da equipe principal\./);
+    expect(within(card).getByRole("combobox", { name: "Computador de Ada" }).textContent).toContain(
+      "Servidor de produção da equipe principal",
+    );
+    // All agents are now on the only computer, so the bulk button hides until another computer or agent is added.
+    expect(within(card).queryByRole("button", { name: "Aplicar a todos" })).toBeNull();
   });
 
   test("download: Another computer offers the app for the system this page is open on, the other two in a small menu", async () => {

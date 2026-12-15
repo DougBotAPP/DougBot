@@ -18591,8 +18591,12 @@ export const ptBRRest = {
       title: "Qual computador cada agente usa",
       empty: "Nenhum agente ainda.",
       pick: "Computador de {{name}}",
+      all: "Aplicar a todos",
       state: { online: "online", paused: "pausado", offline: "offline" },
       saved: "{{name}} agora usa {{computer}}.",
+      savedAll_one: "1 agente agora usa {{computer}}.",
+      savedAll_other: "{{count}} agentes agora usam {{computer}}.",
+      allAlready: "Todos os agentes já usam {{computer}}.",
     },
     /** The workspace computer's page ends with its help page's link. */
     about: "Sobre este computador",

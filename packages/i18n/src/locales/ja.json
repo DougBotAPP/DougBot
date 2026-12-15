@@ -20161,12 +20161,15 @@
       "title": "各エージェントが使うコンピューター",
       "empty": "エージェントはまだいません。",
       "pick": "{{name}}のコンピューター",
+      "all": "すべてに適用",
       "state": {
         "online": "オンライン",
         "paused": "一時停止中",
         "offline": "オフライン"
       },
-      "saved": "{{name}}は{{computer}}を使うようになりました。"
+      "saved": "{{name}}は{{computer}}を使うようになりました。",
+      "savedAll_other": "{{count}}人のエージェントが{{computer}}を使うようになりました。",
+      "allAlready": "すべてのエージェントがすでに{{computer}}を使っています。"
     },
     "about": "このコンピューターについて",
     "how": "コンピューターのしくみ",

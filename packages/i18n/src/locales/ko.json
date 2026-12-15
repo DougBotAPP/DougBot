@@ -20153,12 +20153,15 @@
       "title": "에이전트별 사용 컴퓨터",
       "empty": "아직 에이전트가 없어요.",
       "pick": "{{name}}의 컴퓨터",
+      "all": "모두에 적용",
       "state": {
         "online": "온라인",
         "paused": "일시 중지됨",
         "offline": "오프라인"
       },
-      "saved": "이제 {{name}}은(는) {{computer}}을(를) 사용해요."
+      "saved": "이제 {{name}}은(는) {{computer}}을(를) 사용해요.",
+      "savedAll_other": "에이전트 {{count}}개가 이제 {{computer}}을(를) 사용합니다.",
+      "allAlready": "모든 에이전트가 이미 {{computer}}을(를) 사용하고 있습니다."
     },
     "about": "이 컴퓨터에 대해 알아보기",
     "how": "컴퓨터 작동 방식",

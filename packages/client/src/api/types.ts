@@ -6410,6 +6410,13 @@ export interface AgentComputer {
 /** No computer, or a machine someone connected with the runner. */
 export type ComputerTarget = { kind: "none" } | { kind: "machine"; machineId: string; name: string; online: boolean };
 
+/** `PUT …/agents/computer/target`: result of assigning many agents to one computer at once. */
+export interface BulkComputerTargetResult {
+  target: ComputerTarget;
+  updated: string[];
+  unchanged: string[];
+}
+
 export type MachineOs = "linux" | "darwin" | "windows" | "other";
 
 /** `connected`: a person paired it; `host`: the server's own; `managed`: the workspace's own (ADR 0056 §10). */

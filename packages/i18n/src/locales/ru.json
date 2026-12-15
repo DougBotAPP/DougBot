@@ -22024,12 +22024,18 @@
       "title": "Какой компьютер использует каждый агент",
       "empty": "Агентов пока нет.",
       "pick": "Компьютер для {{name}}",
+      "all": "Применить ко всем",
       "state": {
         "online": "в сети",
         "paused": "на паузе",
         "offline": "не в сети"
       },
-      "saved": "Теперь {{name}} использует {{computer}}."
+      "saved": "Теперь {{name}} использует {{computer}}.",
+      "savedAll_one": "{{count}} агент теперь использует {{computer}}.",
+      "savedAll_few": "{{count}} агента теперь используют {{computer}}.",
+      "savedAll_many": "{{count}} агентов теперь используют {{computer}}.",
+      "savedAll_other": "{{count}} агентов теперь используют {{computer}}.",
+      "allAlready": "Все агенты уже используют {{computer}}."
     },
     "about": "Об этом компьютере",
     "how": "Как работают компьютеры",

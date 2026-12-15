@@ -385,6 +385,7 @@ function AppStack() {
       <Stack.Screen name="settings/computers/rename" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/computers/folder" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/computers/agent" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/computers/all" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/governance" options={{ ...pushed, ...scrollUnder }} />

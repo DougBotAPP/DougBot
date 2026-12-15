@@ -58,6 +58,7 @@ import {
   restoreHostComputer,
   safeEqual,
   setAgentComputerTarget,
+  setAgentsComputerTarget,
   setCalibrationArea,
   setMachineMcpEnabled,
   setMachinePause,
@@ -1565,6 +1566,40 @@ export function machineAppRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, machineId } = c.req.valid("param");
       const result = await moveAgentsFromMachine(outageDeps(), c.get("user").id, orgId, machineId, c.req.valid("json"));
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/computer/target",
+      tags,
+      security,
+      summary: "Point all eligible agents (or the named subset) at one connected computer, or at none with null",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            machineId: z.uuid().nullable(),
+            agentIds: z.array(z.uuid()).min(1).max(200).optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            target: ComputerTarget,
+            updated: z.array(z.uuid()),
+            unchanged: z.array(z.uuid()),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const result = await setAgentsComputerTarget({ db, pubsub }, c.get("user").id, orgId, c.req.valid("json"));
       return c.json(result, 200);
     },
   );

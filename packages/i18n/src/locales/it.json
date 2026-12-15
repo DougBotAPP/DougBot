@@ -21459,12 +21459,16 @@
       "title": "Quale computer usa ogni agente",
       "empty": "Ancora nessun agente.",
       "pick": "Computer di {{name}}",
+      "all": "Applica a tutti",
       "state": {
         "online": "online",
         "paused": "in pausa",
         "offline": "offline"
       },
-      "saved": "Ora {{name}} usa {{computer}}."
+      "saved": "Ora {{name}} usa {{computer}}.",
+      "savedAll_one": "1 agente ora usa {{computer}}.",
+      "savedAll_other": "{{count}} agenti ora usano {{computer}}.",
+      "allAlready": "Tutti gli agenti usano già {{computer}}."
     },
     "about": "Informazioni su questo computer",
     "how": "Come funzionano i computer",
