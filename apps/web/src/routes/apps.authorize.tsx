@@ -12,6 +12,7 @@ interface AppsAuthorizeSearch {
   name?: string;
   returnUrl?: string;
   state?: string;
+  challenge?: string;
   code_challenge?: string;
   auto?: string;
 }
@@ -54,6 +55,7 @@ export const Route = createFileRoute("/apps/authorize")({
         ? { returnUrl: search.redirect_uri.slice(0, 512) }
         : {}),
     ...(typeof search.state === "string" && search.state ? { state: search.state.slice(0, 256) } : {}),
+    ...(typeof search.challenge === "string" && search.challenge ? { challenge: search.challenge.slice(0, 256) } : {}),
     ...(typeof search.code_challenge === "string" && search.code_challenge
       ? { code_challenge: search.code_challenge.slice(0, 256) }
       : {}),
@@ -71,21 +73,22 @@ function AppsAuthorizePage() {
   const authConfig = useAuthConfig().data;
   const [busy, setBusy] = useState(false);
 
-  const safeCallback = isSafeCallbackUrl(search.returnUrl, authConfig?.appsDomain);
-  const valid = Boolean(safeCallback && search.state && search.code_challenge && (search.slug || search.appId));
+  const effectiveChallenge = search.challenge ?? search.code_challenge;
+  const safeCallback = search.returnUrl ? isSafeCallbackUrl(search.returnUrl, authConfig?.appsDomain) : null;
+  const hasBadReturnUrl = Boolean(search.returnUrl && !safeCallback);
+  const valid = Boolean(!hasBadReturnUrl && search.state && effectiveChallenge && (search.slug || search.appId));
 
   const proceed = useCallback(() => {
-    if (!safeCallback || !search.state || !search.code_challenge) return;
+    if (!valid || !search.state || !effectiveChallenge) return;
     setBusy(true);
     const params = new URLSearchParams({
-      returnUrl: safeCallback.toString(),
       state: search.state,
-      code_challenge: search.code_challenge,
+      challenge: effectiveChallenge,
       ...(search.appId ? { appId: search.appId } : {}),
       ...(search.slug ? { slug: search.slug } : {}),
     });
-    window.location.assign(`/api/apps-auth/authorize?${params.toString()}`);
-  }, [safeCallback, search.appId, search.code_challenge, search.slug, search.state]);
+    window.location.assign(`/api/app/local-apps/sso?${params.toString()}`);
+  }, [valid, effectiveChallenge, search.appId, search.slug, search.state]);
 
   useEffect(() => {
     if (valid && search.auto === "1") {

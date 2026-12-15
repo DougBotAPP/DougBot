@@ -417,7 +417,7 @@ describe("LocalAppView runtime & Electron desktop bridge", () => {
 
 describe("Slice C hosted apps UI: inline preview card, building state, share dialog, inspector, authorize & worst cases", () => {
   test("renders AppPreviewCard inline in chat when ArtifactRef carries localAppId and opens Share dialog", async () => {
-    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "mydoug.app" } });
+    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
     const api = createFakeApi(state);
     const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
     const { app } = await api.localApps.save(ORG_ID, {
@@ -490,7 +490,7 @@ describe("Slice C hosted apps UI: inline preview card, building state, share dia
   });
 
   test("LocalAppView opens AppDataInspector across Data, Users, Releases, and Diagnostics tabs with worst-case long data", async () => {
-    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "mydoug.app" } });
+    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
     const api = createFakeApi(state);
     const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
     const { app } = await api.localApps.save(ORG_ID, {
@@ -613,16 +613,24 @@ describe("Slice C hosted apps UI: inline preview card, building state, share dia
   });
 
   test("renders /apps/authorize teammate PKCE confirmation screen and rejects invalid returnUrl", async () => {
-    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "mydoug.app" } });
+    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
     const api = createFakeApi(state);
 
     await renderApp(
-      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&code_challenge=c456&returnUrl=https%3A%2F%2Fsales-app.mydoug.app%2F_doug%2Fauth%2Fcallback",
+      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&challenge=c456",
       { api },
     );
     await settle(8);
     expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
     expect(screen().getByRole("button", { name: "Continuar para o app" })).toBeTruthy();
+    cleanup();
+
+    await renderApp(
+      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&code_challenge=c456&returnUrl=https%3A%2F%2Fsales-app.example.net%2F_doug%2Fauth%2Fcallback",
+      { api },
+    );
+    await settle(8);
+    expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
     cleanup();
 
     await renderApp(

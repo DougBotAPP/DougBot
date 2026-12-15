@@ -43,7 +43,7 @@ Build interactive, self-contained HTML apps (up to 2 MB) with inline CSS and Jav
 
 ## Rules & Security
 - Inline all CSS and JS in one HTML document. External \`<script src>\`, \`<link rel="stylesheet">\`, \`@import\`, \`eval\`, \`new Function\`, \`document.write\`, \`document.cookie\`, \`parent.location\`, password/card inputs, and hardcoded credentials are blocked.
-- Pinned bundled libraries: declare \`"libs": ["three", "chart"]\` in \`manifest\` to load Three.js or Chart.js from the host (never CDN scripts).
+- Pinned bundled libraries: declare \`"libs": ["three", "chart"]\` in \`manifest\` to load Three.js or Chart.js from the host (never CDN scripts), and use the globals \`THREE\` and \`Chart\` without \`import\` statements (the publish scanner blocks imports).
 - Publishing is human-only: draft and iterate with \`create_app\`, \`write_app\`, \`edit_app\`, and \`read_app\`, then present the inline preview card so the user can review and click **Publish**.
 
 ## Manifest (version 1)
@@ -84,11 +84,11 @@ Build interactive, self-contained HTML apps (up to 2 MB) with inline CSS and Jav
   - \`.update(id, data, ifVersion)\` -> updated record
   - \`.delete(id, ifVersion?)\` -> \`{ deleted: true }\`
   - \`.aggregate({ op: "count"|"sum"|"avg"|"min"|"max", field?, groupBy?, filters? })\` -> \`{ value, groups? }\`
-  - \`.subscribe(fn)\` -> unsubscribe function
-- \`window.doug.auth\`: \`.me()\`, \`.signIn()\`, \`.signOut()\`
+  - \`.onChange(fn)\` -> unsubscribe function
+- \`window.doug.auth\`: \`.user()\`, \`.signIn()\`, \`.signOut()\`, \`.onChange(fn)\`
 - \`window.doug.route\`: \`.get()\`, \`.set(path)\`, \`.push(path)\`, \`.replace(path)\`, \`.onChange(fn)\`
 - \`window.doug.download(filename, content, mimeType?)\`: safe client file download
-- \`window.doug.agent\`: \`.trigger(actionName)\` (fires a declared bound routine), \`.propose(text)\` (drafts a message in chat)
+- \`window.doug.agent\`: \`.trigger(actionName)\` (fires a declared bound routine; payloads are ignored on published apps so agents read records as untrusted data), \`.propose({ text, recordId? })\` (opens an editable prompt in host UI)
 - \`window.doug.theme\` (\`"light" | "dark"\`), \`window.doug.onTheme(fn)\`, \`window.doug.locale\`, \`window.doug.appId\``;
 
 export interface LocalAppsToolsDeps {

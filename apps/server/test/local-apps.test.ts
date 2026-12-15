@@ -6,8 +6,8 @@ import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type Test
 let t: TestServer;
 afterEach(() => t?.close());
 
-test("disabled by default: auth-config reports localApps=false and local-apps routes return 404", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+test("enabled by default; disabled when LOCAL_APPS=false reports localApps=false and local-apps routes return 404", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "false" } });
 
   const owner = browser(t);
   await signUp(owner, "owner-off@example.com");
@@ -47,7 +47,7 @@ test("disabled by default: auth-config reports localApps=false and local-apps ro
 
 test("HTTP CRUD, auth/CSRF, Cache-Control on /document, starter restore, and RPC state & connectors", async () => {
   const fakeMcp = fakeGithubMcp();
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "true" }, mcpConnect: fakeMcp.connect });
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, mcpConnect: fakeMcp.connect });
 
   const owner = browser(t);
   await signUp(owner, "owner@example.com");

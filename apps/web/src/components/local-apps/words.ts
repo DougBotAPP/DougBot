@@ -113,6 +113,6 @@ export function appLiveUrl(slug: string, appsDomain?: string | null): string {
       .replace(/\/+$/, "");
     return `https://${clean}.${domain}`;
   }
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://mydoug.app";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://example.net";
   return `${origin}/a/${clean}`;
 }

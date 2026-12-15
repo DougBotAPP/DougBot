@@ -431,7 +431,7 @@ export interface AuthConfig {
   localApps?: boolean;
   /** Hosted DougBot Apps publishing is turned on (`APPS_HOSTING`); absent defaults to true when localApps is on. */
   appsHosting?: boolean;
-  /** Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `mydoug.app`); null when served under `/a/<slug>`. */
+  /** Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `example.net`); null when served under `/a/<slug>`. */
   appsDomain?: string | null;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests

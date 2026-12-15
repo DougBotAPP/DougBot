@@ -8,4 +8,5 @@ export * from "./service";
 export * from "./site-auth";
 export * from "./starters";
 export * from "./sync";
+export * from "./tools";
 export * from "./types";
