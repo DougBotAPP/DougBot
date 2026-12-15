@@ -125,7 +125,8 @@ describe("the swap", () => {
 
   test("it is never a receipt too", async () => {
     await open({ actions: [swap()] }, (s) => {
-      if (s.me) s.me.user.chatPrefs = { ...s.me.user.chatPrefs, advanced: true } as never;
+      const org = s.me?.organizations[0];
+      if (org) org.chatPrefs = { ...org.chatPrefs, advanced: true };
     });
     expect(card("Estratégia trocada: Padaria Sol")).toBeTruthy();
     expect(screen().queryByRole("group", { name: "Mudanças de Ada" })).toBeNull();
