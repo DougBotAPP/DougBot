@@ -14,7 +14,7 @@ import type {
   WhatsAppSendInput,
 } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { bubbleSegments, compileWhatsAppMentions } from "@/components/whatsapp/mentions";
+import { bubbleSegments, compileWhatsAppMentions, resolveMentionText } from "@/components/whatsapp/mentions";
 import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -189,6 +189,27 @@ describe("pure mention helpers", () => {
       { kind: "text", text: " veja " },
       { kind: "link", text: "https://example.com/@user", href: "https://example.com/@user" },
     ]);
+  });
+
+  test("handles special characters in names, LID-only participants, and resolves mention quotes", () => {
+    const lidJid = "123456789012345@lid";
+    const compiled = compileWhatsAppMentions(
+      "Fala @João (Vendas) e @Ana [Ops]!",
+      [
+        { token: "João (Vendas)", jid: JOAO_JID },
+        { token: "Ana [Ops]", jid: lidJid },
+      ],
+      [{ jid: lidJid, lid: lidJid, phone: null, name: "Ana [Ops]" }],
+    );
+    expect(compiled.text).toBe("Fala @5511999998888 e @123456789012345!");
+    expect(compiled.mentions).toEqual([JOAO_JID, lidJid]);
+
+    const readable = resolveMentionText(
+      "Oi @5511999998888 e @123456789012345, fechamos?",
+      [{ jid: JOAO_JID, phone: "5511999998888", name: "João (Vendas)", isMe: false }],
+      [{ jid: lidJid, lid: lidJid, phone: null, name: "Ana [Ops]" }],
+    );
+    expect(readable).toBe("Oi @João (Vendas) e @Ana [Ops], fechamos?");
   });
 });
 

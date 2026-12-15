@@ -1439,7 +1439,7 @@ export async function deleteWhatsAppMessage(
   await gatewayForAccount(deps, account).revoke(await accountToken(deps, account), { chat: jid, id: row.waId });
   await deps.db
     .update(schema.whatsappMessages)
-    .set({ kind: "deleted", body: "", media: null, raw: null, replyToWaId: null, reactions: null })
+    .set({ kind: "deleted", body: "", media: null, raw: null, replyToWaId: null, reactions: null, mentions: null })
     .where(eq(schema.whatsappMessages.id, row.id));
   // The list's line follows when it was the conversation's latest message.
   await deps.db

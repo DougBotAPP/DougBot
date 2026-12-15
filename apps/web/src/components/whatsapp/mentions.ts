@@ -187,3 +187,16 @@ export function bubbleSegments(
 
   return segments;
 }
+
+/** Plain text with any known `@digits` mentions replaced by their readable `@Nome` (for reply quotes and previews). */
+export function resolveMentionText(
+  text: string,
+  mentions: readonly WhatsAppMessageMention[] | undefined,
+  participants: readonly WhatsAppParticipantCandidate[] = [],
+  ownPhones: readonly string[] = [],
+): string {
+  if (!text?.includes("@")) return text;
+  return bubbleSegments(text, mentions, participants, ownPhones)
+    .map((seg) => seg.text)
+    .join("");
+}

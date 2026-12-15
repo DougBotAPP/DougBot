@@ -87,6 +87,7 @@ import {
   compileWhatsAppMentions,
   jidUserOf,
   type PickedWhatsAppMention,
+  resolveMentionText,
   type WhatsAppParticipantCandidate,
 } from "@/components/whatsapp/mentions";
 import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
@@ -756,7 +757,11 @@ function Bubble({
         {group && !message.fromMe && firstOfRun && (
           <span className="wa-bubble__who">{message.senderName || showPhone(message.senderPhone) || w.unknown}</span>
         )}
-        {answered && <span className="wa-bubble__reply">{preview(answered.kind, answered.body, w)}</span>}
+        {answered && (
+          <span className="wa-bubble__reply">
+            {preview(answered.kind, resolveMentionText(answered.body, answered.mentions, participants, ownPhones), w)}
+          </span>
+        )}
         {message.pix && <PixCard pix={message.pix} w={w} />}
         {!message.pix && file && message.media && (
           <FileView
@@ -1940,7 +1945,13 @@ function Conversation({
                   {quote && !target && (
                     <div className="wa-quote">
                       <Icon name="reply" size={16} />
-                      <span className="wa-quote__words">{preview(quote.kind, quote.body, w)}</span>
+                      <span className="wa-quote__words">
+                        {preview(
+                          quote.kind,
+                          resolveMentionText(quote.body, quote.mentions, participants, ownPhones),
+                          w,
+                        )}
+                      </span>
                       <Button
                         variant="ghost"
                         size="sm"
