@@ -26086,7 +26086,8 @@
       "url": "Vergaderlink (Google Meet of Microsoft Teams)",
       "name": "Titel van de vergadering (optioneel)",
       "namePlaceholder": "Bijv. productoverleg",
-      "submit": "Vergadering betreden"
+      "submit": "Vergadering betreden",
+      "viaDougBot": "De eigen bot van DougBot neemt deel aan dit gesprek. Het geluid gaat via dougbot.app hierheen en wordt daar niet bewaard."
     },
     "capture": {
       "action": "Vergadering opnemen",
@@ -26164,6 +26165,8 @@
       "displayNameHint": "Zonder haakjes, zodat het met Teams werkt.",
       "logo": "Officieel DougBot-logo op de camera (1 FPS)",
       "logoHint": "Toont het officiële DougBot-pictogram op de tegel van het gesprek, ook als het als gast binnenkomt.",
+      "relay": "Bot van DougBot in Google Meet",
+      "relayHint": "Neemt deel met een eigen Google-account als je eigen bot er geen heeft. Het geluid gaat via dougbot.app en wordt daar niet bewaard.",
       "on": "Aan",
       "off": "Uit",
       "speech": "Transcriptie (STT)",

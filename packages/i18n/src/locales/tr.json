@@ -25848,7 +25848,8 @@
       "url": "Toplantı bağlantısı (Google Meet veya Microsoft Teams)",
       "name": "Toplantı başlığı (isteğe bağlı)",
       "namePlaceholder": "Örn. ürün eşgüdümü",
-      "submit": "Toplantıya katılın"
+      "submit": "Toplantıya katılın",
+      "viaDougBot": "Bu aramaya DougBot’un kendi botu katılıyor. Ses buraya dougbot.app üzerinden gelir ve orada saklanmaz."
     },
     "capture": {
       "action": "Toplantıyı kaydet",
@@ -25926,6 +25927,8 @@
       "displayNameHint": "Teams ile çalışması için parantezsiz.",
       "logo": "Kamerada resmi DougBot logosu (1 FPS)",
       "logoHint": "Misafir olarak katılsa bile aramanın kutusunda resmi DougBot simgesini gösterir.",
+      "relay": "Google Meet’te DougBot’un botu",
+      "relayHint": "Kendi botunuzun hesabı yoksa kendi Google hesabıyla katılır. Ses dougbot.app üzerinden geçer ve orada saklanmaz.",
       "on": "Açık",
       "off": "Kapalı",
       "speech": "Yazıya dökme (STT)",

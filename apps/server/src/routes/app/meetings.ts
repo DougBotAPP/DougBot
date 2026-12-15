@@ -152,6 +152,7 @@ const SettingsSchema = z.object({
   }),
   displayName: z.string(),
   useLogoCamera: z.boolean(),
+  relay: z.object({ on: z.boolean(), next: z.boolean() }).nullable(),
   canConfigure: z.boolean(),
 });
 
@@ -183,6 +184,7 @@ const updateSettingsRoute = createRoute({
           .optional(),
         displayName: z.string().min(2).max(48).optional(),
         useLogoCamera: z.boolean().optional(),
+        relay: z.boolean().optional(),
       }),
     ),
   },
