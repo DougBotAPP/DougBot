@@ -17981,9 +17981,12 @@
       "line": {
         "env": "Ustawiona w ustawieniach tego serwera (`GITHUB_APP_ID`).",
         "invalid": "Ten serwer nie może otworzyć zapisanej aplikacji. Usuń ją i utwórz ponownie.",
-        "events": "Aby agenci słyszeli, co dzieje się w GitHub, zaznacz w aplikacji te zdarzenia: {{events}}."
+        "events": "Aby agenci słyszeli, co dzieje się w GitHub, zaznacz w aplikacji te zdarzenia: {{events}}.",
+        "logo": "Pull requesty agentów pokazują Twoje zdjęcie, dopóki aplikacja nie ma logo. Pobierz nasze i prześlij je w GitHub."
       },
       "events": "Zaznacz zdarzenia",
+      "logoDownload": "Pobierz logo",
+      "logoUpload": "Prześlij w GitHub",
       "open": "Otwórz w GitHub",
       "remove": "Usuń aplikację",
       "removeTitle": "Usunąć aplikację GitHub tego serwera?",

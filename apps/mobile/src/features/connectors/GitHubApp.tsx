@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
+import { shareAppLogo } from "../files/source";
 import { chooseAction, confirmAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
@@ -181,17 +182,20 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
   };
   const state = setup ? (setup.state === "ok" ? "on" : setup.state) : null;
   const eventsUrl = setup?.events?.url;
+  const logoUrl = setup?.logo?.url;
   // What the owner still ticks on GitHub for agents to hear it comes first: it is the one thing to do here.
   const serverNote = !setup
     ? null
     : (missingEventsText(t, setup) ??
-      (setup.canCreate
-        ? t("githubApp.server.without")
-        : setup.source === "env"
-          ? t("githubApp.server.line.env")
-          : setup.state === "invalid"
-            ? t("githubApp.server.line.invalid")
-            : t("githubApp.server.lead")));
+      (logoUrl
+        ? t("githubApp.server.line.logo")
+        : setup.canCreate
+          ? t("githubApp.server.without")
+          : setup.source === "env"
+            ? t("githubApp.server.line.env")
+            : setup.state === "invalid"
+              ? t("githubApp.server.line.invalid")
+              : t("githubApp.server.lead")));
 
   return (
     <>
@@ -254,6 +258,18 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
             ) : null}
             {eventsUrl ? (
               <GroupedRow icon="globe" label={t("githubApp.server.events")} onPress={() => openLink(eventsUrl)} />
+            ) : null}
+            {logoUrl ? (
+              <GroupedRow
+                icon="download"
+                label={t("githubApp.server.logoDownload")}
+                onPress={() =>
+                  void shareAppLogo().catch(() => toast({ title: t("mobile.files.downloadFailed"), icon: "x" }))
+                }
+              />
+            ) : null}
+            {logoUrl ? (
+              <GroupedRow icon="globe" label={t("githubApp.server.logoUpload")} onPress={() => openLink(logoUrl)} />
             ) : null}
             {setup.source === "settings" ? (
               <GroupedRow

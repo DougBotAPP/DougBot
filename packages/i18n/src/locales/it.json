@@ -17452,9 +17452,12 @@
       "line": {
         "env": "Impostata nelle impostazioni di questo server (`GITHUB_APP_ID`).",
         "invalid": "Questo server non riesce ad aprire l'app salvata. Rimuovila e creala di nuovo.",
-        "events": "Perché gli agenti sentano cosa succede su GitHub, spunta questi eventi nell'app: {{events}}."
+        "events": "Perché gli agenti sentano cosa succede su GitHub, spunta questi eventi nell'app: {{events}}.",
+        "logo": "Le pull request degli agenti mostrano la tua foto finché l'app non ha un logo. Scarica il nostro e caricalo su GitHub."
       },
       "events": "Spunta gli eventi",
+      "logoDownload": "Scarica il logo",
+      "logoUpload": "Caricalo su GitHub",
       "open": "Apri su GitHub",
       "remove": "Rimuovi l'app",
       "removeTitle": "Rimuovere l'app GitHub di questo server?",

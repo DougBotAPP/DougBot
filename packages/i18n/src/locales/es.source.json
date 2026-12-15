@@ -40786,8 +40786,17 @@
   "githubApp.server.line.events": {
     "value": "For agents to hear what happens on GitHub, tick these events on the app: {{events}}."
   },
+  "githubApp.server.line.logo": {
+    "value": "Agents' pull requests show your photo until the app has a logo. Download ours and upload it on GitHub."
+  },
   "githubApp.server.events": {
     "value": "Tick the events"
+  },
+  "githubApp.server.logoDownload": {
+    "value": "Download the logo"
+  },
+  "githubApp.server.logoUpload": {
+    "value": "Upload it on GitHub"
   },
   "githubApp.server.open": {
     "value": "Open on GitHub"
