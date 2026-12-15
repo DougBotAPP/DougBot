@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -215,43 +215,63 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
   const settings = `window.__dougbotElectron.invoke('pointer_shortcuts_get')`;
   if (typeof (await evaluate(prefs, settings)) === "boolean") return;
   const expectPrefs = async (condition: string, message: string) => {
-    if (!(await until(async () => (await evaluate(prefs, condition)) === true))) throw new Error(message);
+    if (await until(async () => (await evaluate(prefs, condition)) === true)) return;
+    const state = await evaluate(
+      prefs,
+      `[document.hasFocus(), document.activeElement?.className, document.querySelector('.dk-shortcut-recorder')?.dataset.phase, document.querySelector('.dk-shortcut-recorder')?.textContent]`,
+    );
+    throw new Error(`${message}: ${JSON.stringify(state)}`);
   };
   const pressShortcut = async (overEditor = false) => {
-    const command =
+    const args =
       process.platform === "darwin"
         ? [
-            "osascript",
             ...(overEditor ? ["-e", 'tell application "TextEdit" to activate', "-e", "delay 0.5"] : []),
             "-e",
-            'tell application "System Events" to keystroke "r" using option down',
+            'tell application "System Events" to key code 15 using option down',
           ]
         : [
-            "powershell.exe",
             "-NoProfile",
-            "-Command",
-            [
-              "$ErrorActionPreference = 'Stop'",
-              "Add-Type -AssemblyName System.Windows.Forms",
-              ...(overEditor
-                ? [
-                    "$editor = Get-Process notepad | Where-Object MainWindowHandle | Select-Object -First 1",
-                    "if (!(New-Object -ComObject WScript.Shell).AppActivate([int]$editor.Id)) { throw 'No Notepad' }",
-                    "Start-Sleep -Milliseconds 500",
-                  ]
-                : []),
-              "[System.Windows.Forms.SendKeys]::SendWait('%r')",
-            ].join("; "),
+            "-File",
+            join(import.meta.dir, "pointer-check.ps1"),
+            "-Shortcut",
+            ...(overEditor ? ["-OverEditor"] : []),
           ];
-    const input = Bun.spawn(command, { stderr: "inherit" });
-    if ((await input.exited) !== 0) throw new Error("Could not press Option/Alt + R");
+    const input = spawnSync(process.platform === "darwin" ? "osascript" : "powershell.exe", args, {
+      windowsHide: true,
+      stdio: "inherit",
+      timeout: 15000,
+    });
+    if (input.status !== 0) throw new Error("Could not press Option/Alt + R");
   };
   const edit = `document.querySelector('.dk-shortcut-actions button:enabled')`;
   const field = `document.querySelector('.dk-shortcut-recorder')`;
   await expectPrefs(`document.hasFocus() && !!${edit}`, "Shortcut editor unavailable");
   await evaluate(prefs, `${edit}.click()`);
   await expectPrefs(`document.activeElement === ${field} && ${field}?.dataset.phase === 'ready'`, "No recorder focus");
-  await pressShortcut();
+  if (process.platform === "win32") {
+    const keyboard = new WebSocket(prefs.webSocketDebuggerUrl);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        keyboard.onopen = () => resolve();
+        keyboard.onerror = () => reject(new Error("Cannot connect to Preferences"));
+      });
+      for (const [index, type] of ["rawKeyDown", "keyUp"].entries()) {
+        keyboard.send(
+          JSON.stringify({
+            id: index + 1,
+            method: "Input.dispatchKeyEvent",
+            params: { type, code: "KeyR", key: "r", windowsVirtualKeyCode: 82, modifiers: 1 },
+          }),
+        );
+      }
+      await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
+    } finally {
+      keyboard.close();
+    }
+  } else {
+    await pressShortcut();
+  }
   await expectPrefs(`!!${field}?.querySelector('kbd') && ${field}.dataset.phase === 'ready'`, "Key not recorded");
   await pressShortcut();
   await expectPrefs(`${field}?.dataset.phase === 'tested'`, "No registered shortcut callback in Preferences");
