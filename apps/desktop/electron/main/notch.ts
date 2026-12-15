@@ -1,6 +1,6 @@
 /**
- * The notch: a transparent floating `type: "panel"` window over the MacBook's camera housing (or top-center pill on
- * displays without a camera notch) that shows what the agents are doing and lets the person answer inline without
+ * The notch: a transparent floating `type: "panel"` window over the MacBook's camera housing (or, on displays without a
+ * camera notch, at the top center: in the menu bar, or floating below it when the person chose that) that shows what the agents are doing and lets the person answer inline without
  * activating DougBot or stealing focus from the app in front.
  * On by default on a Mac (Preferences → General): the window only exists while it's on. It stays at a compact height
  * with click-through forwarding disabled while the cursor is outside (via `PointerForwardingGate`), expands its bounds
@@ -33,6 +33,9 @@ const HAPTIC_COOLDOWN_MS = 60;
 const DEFAULT_ISLAND_NOTCH_WIDTH = 192;
 const DEFAULT_ISLAND_NOTCH_HEIGHT = 32;
 const ISLAND_TOP_INSET = 8;
+/** The menu bar's height where none shows (it hides itself), and the heights a bar can have. */
+const MENU_BAR_HEIGHT = 24;
+const MENU_BAR_MAX_HEIGHT = 40;
 /** @deprecated Kept for callers/tests inspecting compact default bounds. */
 export const SIZE = { width: WINDOW_SIZE.width, height: COMPACT_MIN_HEIGHT } as const;
 /** The event the page listens to when the screens change. */
@@ -42,25 +45,28 @@ export const HOVER_RESET_EVENT = "notch://hover-reset";
 
 export type NotchDisplayMode = "notch" | "island";
 
+/** Where the island goes on a display without a notch: in the menu bar (the default), or under it. */
+export type IslandSpot = "bar" | "below";
+
 /** The notch's size in points (it varies by model and with the menu bar's height), plus display presentation mode. */
 export interface NotchInfo {
   width: number;
   height: number;
   mode: NotchDisplayMode;
+  /** An island in the menu bar: it hangs from the top of the screen, as tall as the bar. */
+  inBar?: boolean;
 }
 
-export interface Placement {
+export interface Placement extends NotchInfo {
   screen: Rect;
   top: number;
-  width: number;
-  height: number;
-  mode: NotchDisplayMode;
 }
 
 let win: BrowserWindow | null = null;
 let stopWatching: (() => void) | null = null;
 /** The island is on (Preferences): its window is made whenever a display is ready, now or later. */
 let wanted = false;
+let spot: IslandSpot = "bar";
 let cachedNotch: Notch | null | undefined;
 let cachedPlacement: Placement | null | undefined;
 let interactive = false;
@@ -146,6 +152,19 @@ async function readNotch(): Promise<Notch | null> {
   return cachedNotch;
 }
 
+/** The menu bar's height on `display`: what the work area leaves above it. */
+function menuBarHeight(display: { bounds: Rect; workArea: Rect }): number {
+  const height = Math.round(display.workArea.y - display.bounds.y);
+  return height > 0 ? Math.min(MENU_BAR_MAX_HEIGHT, Math.max(MENU_BAR_HEIGHT, height)) : MENU_BAR_HEIGHT;
+}
+
+const infoOf = (found: Placement): NotchInfo => ({
+  width: found.width,
+  height: found.height,
+  mode: found.mode,
+  ...(found.inBar ? { inBar: true } : {}),
+});
+
 async function resolvePlacement(): Promise<Placement | null> {
   if (cachedPlacement !== undefined) return cachedPlacement;
   const notch = await readNotch();
@@ -162,10 +181,11 @@ async function resolvePlacement(): Promise<Placement | null> {
     if (primary && Number.isFinite(primary.bounds?.width) && Number.isFinite(primary.workArea?.y)) {
       cachedPlacement = {
         screen: primary.bounds,
-        top: Math.round(primary.workArea.y + ISLAND_TOP_INSET),
         width: DEFAULT_ISLAND_NOTCH_WIDTH,
-        height: DEFAULT_ISLAND_NOTCH_HEIGHT,
         mode: "island",
+        ...(spot === "bar"
+          ? { top: Math.round(primary.bounds.y), height: menuBarHeight(primary), inBar: true }
+          : { top: Math.round(primary.workArea.y + ISLAND_TOP_INSET), height: DEFAULT_ISLAND_NOTCH_HEIGHT }),
       };
       return cachedPlacement;
     }
@@ -179,6 +199,20 @@ async function resolvePlacement(): Promise<Placement | null> {
 function invalidateNotch(): void {
   cachedNotch = undefined;
   cachedPlacement = undefined;
+}
+
+/** Puts the window that exists where the display says now; with no display, it hides. */
+async function replace(existing: BrowserWindow): Promise<void> {
+  const next = await resolvePlacement();
+  if (existing.isDestroyed() || window() !== existing) return;
+  if (next) {
+    applyNotchBounds(existing, boundsFor(next, interactive || expanded || collapseTimer !== null));
+    if (!existing.isVisible()) existing.showInactive();
+    pointerGate?.sync();
+  } else if (existing.isVisible()) {
+    existing.hide();
+    pointerGate?.sync();
+  }
 }
 
 /**
@@ -200,19 +234,7 @@ function watchScreens(): void {
         if (!existing) {
           void makeWindow().catch(() => {});
         } else {
-          void resolvePlacement()
-            .then((next) => {
-              if (existing.isDestroyed() || window() !== existing) return;
-              if (next) {
-                applyNotchBounds(existing, boundsFor(next, interactive || expanded || collapseTimer !== null));
-                if (!existing.isVisible()) existing.showInactive();
-                pointerGate?.sync();
-              } else if (existing.isVisible()) {
-                existing.hide();
-                pointerGate?.sync();
-              }
-            })
-            .catch(() => {});
+          void replace(existing).catch(() => {});
         }
       }
       emitTo(LABEL, SCREEN_EVENT, null);
@@ -231,9 +253,13 @@ function watchScreens(): void {
 /**
  * Turns the island on or off. On: the screens are watched from now on, and the window is made once a display is available
  * (now, or when one is plugged in or the lid opens). Off: the window goes and the screens are no longer watched.
+ * `where` is the person's choice for a display without a notch; a window that is already up moves there.
  */
-export async function setEnabled(on: boolean): Promise<void> {
+export async function setEnabled(on: boolean, where: IslandSpot = "bar"): Promise<void> {
   wanted = on;
+  const moved = spot !== where;
+  spot = where;
+  if (moved) cachedPlacement = undefined;
   if (!on) {
     cancelCollapse();
     disposePointerGate();
@@ -247,7 +273,14 @@ export async function setEnabled(on: boolean): Promise<void> {
     return;
   }
   if (!isMac()) return;
+  // Read while nothing watched the screens, the geometry may be of a display that is gone.
+  if (!stopWatching) invalidateNotch();
   watchScreens();
+  const existing = window();
+  if (existing && moved) {
+    await replace(existing);
+    emitTo(LABEL, SCREEN_EVENT, null);
+  }
   await makeWindow();
 }
 
@@ -443,7 +476,7 @@ export async function setInteractive(on: boolean, keyboard = false, isExpanded =
 export async function info(): Promise<NotchInfo | null> {
   if (!isMac()) return null;
   const found = await resolvePlacement();
-  return found ? { width: found.width, height: found.height, mode: found.mode } : null;
+  return found ? infoOf(found) : null;
 }
 
 /** Places the window, `width` × `height` points, centered on the notch and hanging from the top of its screen; a zero size (or no display) hides it. Returns the geometry it was placed on. */
@@ -473,7 +506,7 @@ export async function place(width: number, height: number): Promise<NotchInfo | 
     found.hide();
     pointerGate?.sync();
   }
-  return placement ? { width: placement.width, height: placement.height, mode: placement.mode } : null;
+  return placement ? infoOf(placement) : null;
 }
 
 /** A light tap of the trackpad, throttled so simultaneous hover/click transitions never double-buzz. */
@@ -487,10 +520,11 @@ export async function haptic(): Promise<void> {
 
 /** Registers the notch's commands. */
 export function registerCommands(): void {
-  register("notch_set", (args) => setEnabled(args.on === true));
-  register("notch_info", async () => {
+  register("notch_set", (args) => setEnabled(args.on === true, args.spot === "below" ? "below" : "bar"));
+  register("notch_info", async (_args, { label }) => {
     const found = await info();
-    onLoaded?.();
+    // Preferences asks it too, only to know whether this screen has a notch.
+    if (label === LABEL) onLoaded?.();
     return found;
   });
   register("notch_place", (args) => place(Number(args.width), Number(args.height)));
@@ -511,6 +545,7 @@ export function resetNotch(): void {
   stopWatching = null;
   win = null;
   wanted = false;
+  spot = "bar";
   native = null;
   cachedNotch = undefined;
   cachedPlacement = undefined;

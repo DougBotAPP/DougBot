@@ -220,9 +220,9 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
           },
           {
             title: "Show the agents in the notch",
-            hint: "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser.",
+            hint: "Who is working shows around the camera or, on a Mac without a notch, at the top of the screen. It also tells you when an agent uses the computer or the browser.",
             switch:
-              "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser.",
+              "Who is working shows around the camera or, on a Mac without a notch, at the top of the screen. It also tells you when an agent uses the computer or the browser.",
             line: null,
           },
         ]);
@@ -238,6 +238,30 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         expect(el.textContent).not.toContain("Each one has its own folders and tasks");
       },
     ));
+
+  test("General: a screen without a notch has where the island goes, in the menu bar until chosen; with a notch it doesn't ask", async () => {
+    const title = "Position at the top of the screen";
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, title),
+      (el) => {
+        expect(row(el, title)).toEqual({ title, hint: null, line: null });
+        expect(el.querySelector("#island-spot")?.textContent).toBe("In the menu bar");
+      },
+      {
+        host: (host) => {
+          host.notchInfo = async () => ({ width: 192, height: 25, mode: "island", inBar: true });
+        },
+      },
+    );
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, "Show the agents in the notch"),
+      (el) => expect(row(el, title)).toBeFalsy(),
+    );
+  });
 
   test("Servers: what the usage switch sends and that changing it restarts DougBot sit behind its ⓘ", () =>
     pane(

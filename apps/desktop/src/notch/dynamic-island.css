@@ -896,13 +896,13 @@ body[data-window="notch"] #root {
   --dynamic-island-expanded-width: 552px;
 }
 
-.dynamic-island-external .dynamic-island-shoulder,
-.dynamic-island-external .dynamic-island-silhouette-body,
+.dynamic-island-external:not(.dynamic-island-in-bar) .dynamic-island-shoulder,
+.dynamic-island-external:not(.dynamic-island-in-bar) .dynamic-island-silhouette-body,
 .dynamic-island-external .dynamic-island-notch-safe-zone {
   display: none;
 }
 
-.dynamic-island-external .dynamic-island-silhouette {
+.dynamic-island-external:not(.dynamic-island-in-bar) .dynamic-island-silhouette {
   border: 1px solid var(--di-rim);
   border-radius: var(--dynamic-island-external-compact-radius);
   background: var(--di-bg);
@@ -956,6 +956,21 @@ body[data-window="notch"] #root {
 .dynamic-island-external.dynamic-island-status .dynamic-island-ear-trailing {
   padding-right: 0;
   padding-left: 0;
+}
+
+/* In the menu bar: the pill's content, the notch's shape hanging from the top of the screen. */
+.dynamic-island-external.dynamic-island-in-bar {
+  --dynamic-island-bottom-radius: 10px;
+  --dynamic-island-external-inline-inset: 12px;
+  padding-top: 0;
+}
+
+.dynamic-island-external.dynamic-island-in-bar[data-layout-state="expanded"] {
+  --dynamic-island-bottom-radius: 24px;
+}
+
+.dynamic-island-external.dynamic-island-in-bar.dynamic-island-panel-wide {
+  --dynamic-island-expanded-width: 590px;
 }
 
 /* Idle Logo & Animated Greeting Emoji */
@@ -1538,6 +1553,14 @@ body[data-window="notch"] #root {
 .dynamic-island-external.dougbot-dynamic-island .dynamic-island-panel[data-phase="exiting"],
 .dynamic-island-external.dougbot-dynamic-island .dynamic-island-panel[data-phase="leaving"] {
   padding: 14px 20px 20px;
+}
+
+.dynamic-island-external.dynamic-island-in-bar .dynamic-island-panel,
+.dynamic-island-external.dynamic-island-in-bar.dougbot-dynamic-island[data-layout-state="expanded"]
+  .dynamic-island-panel,
+.dynamic-island-external.dynamic-island-in-bar.dougbot-dynamic-island .dynamic-island-panel[data-phase="exiting"],
+.dynamic-island-external.dynamic-island-in-bar.dougbot-dynamic-island .dynamic-island-panel[data-phase="leaving"] {
+  padding-inline: calc(var(--dynamic-island-expanded-shoulder-size) + 20px);
 }
 
 .dougbot-dynamic-island.dynamic-island-working[data-layout-state="expanded"] .dynamic-island-panel,

@@ -5,12 +5,13 @@ import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import { BROWSER_NOTIFY_PREF } from "../../control/browser";
 import { MENU_BAR_PREF, menuBarShown } from "../../control/dock";
-import { NOTCH_PREF, notchDefault } from "../../control/notch";
+import { ISLAND_SPOT_PREF, NOTCH_PREF, notchDefault } from "../../control/notch";
 import { SITE_NOTIFY_PREF } from "../../control/notify";
 import { unpairedWorkspaces } from "../../control/pair";
 import { type Home, orgName, pairedHomes } from "../../control/store";
 import { macStateOf } from "../../control/tray";
 import { useLocalServer, usePref, useWorkspaces } from "../../hooks";
+import type { IslandSpot } from "../../host/types";
 import { detectedLocale, LOCALE_PREF, locales, switchDesktopLocale } from "../../i18n/runtime";
 import { MacPortrait } from "../../ui/bits";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
@@ -43,6 +44,20 @@ export function General() {
   const [notifyBrowser, setNotifyBrowser] = usePref(BROWSER_NOTIFY_PREF, false);
   // On by default on a Mac (the window only exists while it's on).
   const [notch, setNotch] = usePref(NOTCH_PREF, notchDefault(host.platform));
+  const [spot, setSpot] = usePref<IslandSpot>(ISLAND_SPOT_PREF, "bar");
+  // The choice only means something on a screen without a notch; read again when a screen may have changed.
+  const [island, setIsland] = useState(false);
+  useEffect(() => {
+    if (!mac) return;
+    const ask = () =>
+      void host
+        .notchInfo()
+        .then((info) => setIsland(info?.mode === "island"))
+        .catch(() => {});
+    ask();
+    window.addEventListener("focus", ask);
+    return () => window.removeEventListener("focus", ask);
+  }, [host, mac]);
   const [menuBar, setMenuBar] = usePref<boolean | null>(MENU_BAR_PREF, null);
   const [language, setLanguage] = usePref<AppLocale | "auto">(LOCALE_PREF, "auto");
   const [leaving, setLeaving] = useState<Home | null>(null);
@@ -371,11 +386,36 @@ export function General() {
                 checked={notch}
                 onCheckedChange={(on) => {
                   setNotch(on);
-                  host.setNotch(on).catch(() => {
+                  host.setNotch(on, spot).catch(() => {
                     setNotch(!on);
                     toast(t("desktop.common.error"), "alert");
                   });
                 }}
+              />
+            }
+          />
+        )}
+        {mac && notch && island && (
+          <PrefRow
+            title={t("desktop.prefs.general.islandSpotTitle")}
+            htmlFor="island-spot"
+            end={
+              <Select
+                id="island-spot"
+                size="sm"
+                align="end"
+                value={spot}
+                onValueChange={(next) => {
+                  setSpot(next);
+                  host.setNotch(true, next).catch(() => {
+                    setSpot(spot);
+                    toast(t("desktop.common.error"), "alert");
+                  });
+                }}
+                options={[
+                  { value: "bar", label: t("desktop.prefs.general.islandSpotBar") },
+                  { value: "below", label: t("desktop.prefs.general.islandSpotBelow") },
+                ]}
               />
             }
           />

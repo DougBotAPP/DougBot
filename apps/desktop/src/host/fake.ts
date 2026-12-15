@@ -52,6 +52,7 @@ import type {
   Host,
   IslandRosterAgent,
   IslandWorkingAgent,
+  NotchInfo,
   RunnerInfo,
   RunnerStateChange,
   WindowName,
@@ -232,6 +233,13 @@ const FAKE_ISLAND_FAILED = {
 
 /** A 14" MacBook Pro's notch. */
 const FAKE_NOTCH = { width: 186, height: 32 };
+/** `?spot=bar|below`: a Mac without a notch, its island in the menu bar or under it. */
+const fakeNotch = (): NotchInfo => {
+  const spot = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("spot");
+  if (spot === "bar") return { width: 192, height: 25, mode: "island", inBar: true };
+  if (spot === "below") return { width: 192, height: 32, mode: "island" };
+  return FAKE_NOTCH;
+};
 /** A claim link as the setup prints it, for the `link` scenario. */
 const CLAIM_LINK = `agenteschat://connect?server=${encodeURIComponent(FAKE_SERVER)}&claim=b3duZXItY2xhaW0tYWJjZGVmZ2hpamtsbW5vcHFy`;
 
@@ -661,11 +669,11 @@ export function createFakeHost(
       progressListeners.add(cb);
       return () => progressListeners.delete(cb);
     },
-    setNotch: async (on) => {
-      console.info("[fake] notch:", on ? "on" : "off");
+    setNotch: async (on, spot) => {
+      console.info("[fake] notch:", on ? "on" : "off", spot);
     },
-    notchInfo: async () => FAKE_NOTCH,
-    notchPlace: async () => FAKE_NOTCH,
+    notchInfo: async () => fakeNotch(),
+    notchPlace: async () => fakeNotch(),
     notchHaptic: async () => {},
     notchInteractive: async () => {},
     notchOpenApp: async () => {

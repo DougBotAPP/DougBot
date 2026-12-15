@@ -501,6 +501,44 @@ describe("the notch's island follows the screens even from a start with no notch
     }
   });
 
+  test("no notch: the island hangs from the top of the screen in the menu bar, and moves below it when chosen", async () => {
+    configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
+    FakeWindow.made = [];
+    let bar = 25;
+    const screen = Object.assign(new EventEmitter(), {
+      getPrimaryDisplay: () => ({
+        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        workArea: { x: 0, y: bar, width: 1920, height: 1080 - bar },
+      }),
+    });
+    provideApi({ BrowserWindow: FakeWindow as never, screen: screen as never });
+    notch.resetNotch();
+    notch.provideNative({ findNotch: () => null });
+    try {
+      await notch.setEnabled(true);
+      const win = FakeWindow.made[0];
+      if (!win) throw new Error("expected notch window");
+      const x = Math.round((1920 - notch.WINDOW_SIZE.width) / 2);
+      expect(win.bounds).toEqual({ x, y: 0, width: notch.WINDOW_SIZE.width, height: notch.COMPACT_MIN_HEIGHT });
+
+      // Chosen in Preferences: the window that is up moves, no second one is made, and back.
+      await notch.setEnabled(true, "below");
+      expect(win.bounds.y).toBe(33);
+      expect(await notch.info()).toEqual({ width: 192, height: 32, mode: "island" });
+      await notch.setEnabled(true, "bar");
+      expect(win.bounds.y).toBe(0);
+      expect(FakeWindow.made).toHaveLength(1);
+
+      // Another resolution, another bar: the island takes its height.
+      bar = 31;
+      screen.emit("display-metrics-changed");
+      await sleep(180);
+      expect(await notch.info()).toEqual({ width: 192, height: 31, mode: "island", inBar: true });
+    } finally {
+      notch.resetNotch();
+    }
+  });
+
   test("place() uses native Electron setBounds + showInactive, caches findNotch(), and invalidates on display changes", async () => {
     configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
     FakeWindow.made = [];

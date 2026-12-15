@@ -127,6 +127,10 @@ const ISLAND_COMPACT = {
   min: 212,
   max: 308,
   inlinePad: 16,
+  /** The name's `max-width` in `dynamic-island.css`: with no notch between them, a longer one reaches the badge. */
+  nameMax: 96,
+  /** In the menu bar, the two shoulders beside the content. */
+  shoulders: 12,
 } as const;
 
 const MAX_DISPLAY_WORKING = 3;
@@ -748,17 +752,19 @@ export function Notch() {
   );
 
   const displayMode = info?.mode ?? "notch";
+  const inBar = displayMode === "island" && info?.inBar === true;
   const nw = info?.width ?? 0;
   const nh = info?.height ?? 0;
   const compactWidth =
     info === null
       ? undefined
       : displayMode === "island"
-        ? compactLayoutPresentation.mode === "working"
-          ? WORKING_ISLAND_WIDTH
-          : compactLayoutPresentation.status
-            ? islandStatusWidth(compactLayoutPresentation.status)
-            : ISLAND_COMPACT.min
+        ? (inBar ? ISLAND_COMPACT.shoulders : 0) +
+          (compactLayoutPresentation.mode === "working"
+            ? WORKING_ISLAND_WIDTH
+            : compactLayoutPresentation.status
+              ? islandStatusWidth(compactLayoutPresentation.status)
+              : ISLAND_COMPACT.min)
         : compactLayoutPresentation.mode === "working"
           ? compactLayoutPresentation.status
             ? Math.max(statusWidth(nw, compactLayoutPresentation.status), nw + WORKING_NOTCH_EARS_WIDTH)
@@ -799,9 +805,9 @@ export function Notch() {
     const compactStatus = compactLayoutPresentation.status;
     if (!compactStatus || compactWidth === undefined) return {};
     const mode = displayMode === "island" ? "island" : "notch";
-    const baseW = SHARED_BASE_WIDTH[mode];
+    const baseW = SHARED_BASE_WIDTH[mode] + (inBar ? ISLAND_COMPACT.shoulders : 0);
     const delta = (baseW - compactWidth) / 2;
-    const yDelta = mode === "notch" && nh > 0 ? (nh - 32) / 2 : 0;
+    const yDelta = (mode === "notch" || inBar) && nh > 0 ? (nh - 32) / 2 : 0;
 
     if (compactLayoutPresentation.mode === "working") {
       return {
@@ -827,7 +833,7 @@ export function Notch() {
         y: STATUS_SHARED_TRAILING[mode].y + yDelta,
       },
     };
-  }, [compactLayoutPresentation.mode, compactLayoutPresentation.status, compactWidth, displayMode, nh]);
+  }, [compactLayoutPresentation.mode, compactLayoutPresentation.status, compactWidth, displayMode, inBar, nh]);
 
   return (
     <main className="dynamic-island-surface" data-theme="dark" aria-label={t("desktop.notch.label")}>
@@ -855,6 +861,7 @@ export function Notch() {
               }
               state={viewState}
               displayMode={displayMode}
+              inBar={inBar}
               notchSize={info}
               usingComputer={targetPresentation.usingComputer}
               extendedHoverArea
@@ -1895,7 +1902,7 @@ function splitAgentTitle(template: string): { before: string; after: string } {
 }
 
 function sameNotch(a: NotchInfo | null, b: NotchInfo | null): boolean {
-  return a?.width === b?.width && a?.height === b?.height && a?.mode === b?.mode;
+  return a?.width === b?.width && a?.height === b?.height && a?.mode === b?.mode && a?.inBar === b?.inBar;
 }
 
 function isTextField(target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement {
@@ -1913,7 +1920,7 @@ function textWidth(text: string): number {
 
 function islandStatusWidth(status: Pick<CompactStatus, "faces" | "name" | "label">): number {
   const lead = status.name
-    ? COMPACT.avatar + COMPACT.gap + Math.min(COMPACT.nameMax, Math.ceil(textWidth(status.name)))
+    ? COMPACT.avatar + COMPACT.gap + Math.min(ISLAND_COMPACT.nameMax, Math.ceil(textWidth(status.name)))
     : COMPACT.avatar + Math.max(0, status.faces.length - 1) * (COMPACT.avatar - COMPACT.overlap);
   const badge = Math.ceil(textWidth(status.label) + COMPACT.badgeChrome);
   return Math.min(Math.max(lead + badge + ISLAND_COMPACT.inlinePad + 16, ISLAND_COMPACT.min), ISLAND_COMPACT.max);
