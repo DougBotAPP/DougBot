@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -75,15 +77,48 @@ describe("VideoPlayer", () => {
     expect(failed).toBe(1);
   });
 
-  test("speed goes 1×, 1.5×, 2× and back", () => {
+  test("speed goes 1×, 1.5×, 2×, 0.5× and back, and a new version of the file keeps it", () => {
     player();
+    const video = document.querySelector("video") as HTMLVideoElement;
     const speed = () => screen.getByRole("button", { name: /^Velocidade/, hidden: true });
     expect(speed().textContent).toBe("1×");
     fireEvent.click(speed());
     expect(speed().textContent).toBe("1.5×");
+    expect([video.playbackRate, video.defaultPlaybackRate]).toEqual([1.5, 1.5]);
     fireEvent.click(speed());
+    expect(speed().textContent).toBe("2×");
+    fireEvent.click(speed());
+    expect(speed().textContent).toBe("0.5×");
     fireEvent.click(speed());
     expect(speed().textContent).toBe("1×");
+    expect(video.playbackRate).toBe(1);
+  });
+
+  test("a speed picked in the system's own controls shows on the button, whose next press is back to normal", () => {
+    player();
+    const video = document.querySelector("video") as HTMLVideoElement;
+    const speed = () => screen.getByRole("button", { name: /^Velocidade/, hidden: true });
+    video.playbackRate = 1.25;
+    fireEvent(video, new Event("ratechange"));
+    expect(speed().textContent).toBe("1.25×");
+    fireEvent.click(speed());
+    expect(speed().textContent).toBe("1×");
+  });
+
+  test("the speed is the last to leave a narrow bar: a tall generated video's card (264) keeps it", () => {
+    const css = readFileSync(join(import.meta.dir, "../src/styles/components.css"), "utf8");
+    const goneAt = (name: string) =>
+      Math.max(
+        0,
+        ...[...css.matchAll(/@container ac-video-bar \(max-width: (\d+)px\) \{([\s\S]*?)\n\}/g)]
+          .filter((m) => m[2]?.includes(`.ac-video__${name}`))
+          .map((m) => Number(m[1])),
+      );
+    // The card less the tile bar's 8 at each side and the bar's own 6 and 8 inside.
+    expect(goneAt("speed")).toBeGreaterThan(0);
+    expect(goneAt("speed")).toBeLessThan(264 - 16 - 14);
+    expect(goneAt("speed")).toBeLessThan(goneAt("time"));
+    expect(goneAt("time")).toBeLessThan(goneAt("sound"));
   });
 });
 

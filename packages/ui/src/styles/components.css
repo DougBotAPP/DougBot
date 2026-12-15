@@ -8385,6 +8385,7 @@ button.ac-voice__play:active {
   color: var(--muted);
 }
 .ac-video__speed {
+  position: relative;
   flex: none;
   height: 22px;
   padding: 0 6px;
@@ -8485,7 +8486,8 @@ button.ac-voice__play:active {
   display: none;
 }
 /* The bar fits the player's width, wherever it is (a chat column, a dialog, a phone): the timeline keeps its room and
-   the extras leave from the least needed, the total time, then the speed and the sound, then the clock. */
+   the extras leave from the least needed, the total time, then the sound, then the clock. The speed stays in a tall
+   generated video's card, the narrowest there is (264, a bar of 234 inside). */
 .ac-video__bar {
   container: ac-video-bar / inline-size;
 }
@@ -8495,14 +8497,26 @@ button.ac-voice__play:active {
   }
 }
 @container ac-video-bar (max-width: 280px) {
-  .ac-video__speed,
   .ac-video__sound {
     display: none;
   }
 }
-@container ac-video-bar (max-width: 200px) {
+@container ac-video-bar (max-width: 220px) {
   .ac-video__time {
     display: none;
+  }
+}
+@container ac-video-bar (max-width: 168px) {
+  .ac-video__speed {
+    display: none;
+  }
+}
+/* A finger's target grows past the small plate, up and down only: its neighbours keep theirs. */
+@media (pointer: coarse) {
+  .ac-video__speed::after {
+    content: "";
+    position: absolute;
+    inset: calc((22px - var(--touch-target)) / 2) 0;
   }
 }
 @media (hover: none) {
