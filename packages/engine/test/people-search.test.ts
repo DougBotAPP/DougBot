@@ -181,6 +181,9 @@ describe("cities as people say them", () => {
     expect(one("Palmas", "Paraná")).toEqual(["Palmas/PR"]);
     expect(one("Bom Jesus").length).toBeGreaterThan(2);
     expect(one("Cidade Que Não Existe")).toEqual([]);
+    // The register writes "Parati": both spellings are the same city.
+    expect([one("Paraty"), one("Parati", "RJ")]).toEqual([["Paraty/RJ"], ["Paraty/RJ"]]);
+    expect(findCity("Paraty")[0]?.registered).toBe("parati");
   });
 });
 
@@ -206,6 +209,7 @@ describe("the register", () => {
     const email = (e: string) => parseOpenCnpj(record(1, { email: e }))?.email;
     expect(email("CONTATO@FICTICIA1.COM.BR")).toBe("contato@ficticia1.com.br");
     expect(email("fiscal@contabilexemplo.com.br")).toBeNull();
+    expect(email("contato@exemplo.cnt.br")).toBeNull();
     expect(email("joana.pessoal@gmail.com")).toBeNull();
     expect(email("clinicaficticia@gmail.com")).toBe("clinicaficticia@gmail.com");
   });
@@ -552,6 +556,11 @@ describe("what comes from outside is bounded and checked", () => {
     expect(name("123.456.789-01")).toBeNull();
     expect(name("DRA JOANA SILVA ODONTOLOGIA")).toBeNull();
     expect(name("SORRISO 123.456.789-01")).toBe("Sorriso");
+    // The index has no way to reach anyone, not even one registered as a name.
+    for (const trade of ["JOANA@EXEMPLO.COM.BR", "(41) 99999-8888", "41 3333-4444"]) {
+      const company = project(record(1, { nome_fantasia: trade }) as unknown as RegisterRecord)?.company.name;
+      expect([trade, company]).toEqual([trade, "Empresa Inventada 1 Ltda"]);
+    }
     const at = (uf: string) => project(record(1, { uf }) as unknown as RegisterRecord);
     expect([at("../x"), at("EX"), at("pr")]).toEqual([null, null, null]);
   });

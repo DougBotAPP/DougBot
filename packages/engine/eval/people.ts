@@ -44,7 +44,10 @@ async function ask(url: string, init?: RequestInit): Promise<Response> {
   const range = /bytes=(\d+)-(\d+)/.exec(new Headers(init?.headers).get("range") ?? "");
   const file = Bun.file(path);
   return range
-    ? new Response(await file.slice(Number(range[1]), Number(range[2]) + 1).arrayBuffer(), { status: 206 })
+    ? new Response(await file.slice(Number(range[1]), Number(range[2]) + 1).arrayBuffer(), {
+        status: 206,
+        headers: { "content-range": `bytes ${range[1]}-${range[2]}/${file.size}` },
+      })
     : new Response(await file.arrayBuffer());
 }
 
@@ -77,6 +80,8 @@ for (const [activity, city, state] of ASKS) {
     site: having(/ {3}site: /),
   };
   if (blocks.length) sum.answered++;
+  // The index is what is measured: an answer without a total came from the register's own busy search.
+  if (blocks.length && out.data?.total == null) throw new Error("the index didn't answer");
   sum.companies += blocks.length;
   for (const key of Object.keys(got) as (keyof typeof got)[]) sum[key] += got[key];
   console.log(

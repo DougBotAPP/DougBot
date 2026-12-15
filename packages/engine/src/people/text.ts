@@ -24,6 +24,14 @@ export const withoutCpf = (name: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** A name for the index, which holds no way to reach anyone: some register a mailbox or a phone as their trade name. */
+export const nameAlone = (name: string): string =>
+  withoutCpf(name)
+    .replace(/\S+@\S+\.\w+/g, " ")
+    .replace(/(?:\(?\d{2}\)?[ .-]*)?(?:9[ .-]?)?\d{4}[ .-]\d{4}(?!\d)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /**
  * The trade name of someone who is their own business, or "" when it is missing or is the person's name: every word
  * of it theirs, or two of their names in it.

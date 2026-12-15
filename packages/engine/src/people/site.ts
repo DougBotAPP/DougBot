@@ -286,14 +286,22 @@ export function createSiteFinder(read: SiteReader) {
     const seen = kept.get(key);
     if (seen) return seen;
     if (none.get(key)) return null;
-    for (const host of [...(given ? [given] : []), ...candidatesFor(company)]) {
-      const address = /^https?:\/\//i.test(host) ? host : `https://${host}/`;
-      const page =
-        (await read(address, orgId, signal)) ??
-        (host === company.domain ? await read(`https://www.${host}/`, orgId, signal) : null);
+    // All asked at once and taken in order, the surest first; the rest are let go once one is proven.
+    const enough = new AbortController();
+    const stop = signal ? AbortSignal.any([signal, enough.signal]) : enough.signal;
+    const open = async (host: string) =>
+      (await read(/^https?:\/\//i.test(host) ? host : `https://${host}/`, orgId, stop)) ??
+      (host === company.domain ? await read(`https://www.${host}/`, orgId, stop) : null);
+    const pages = [...new Set([...(given ? [given] : []), ...candidatesFor(company)])].map((host) =>
+      open(host).catch(() => null),
+    );
+    for (const coming of pages) {
+      const page = await coming;
+      signal?.throwIfAborted();
       if (!page) continue;
       const proof = proofOf(page, company);
       if (!proof) continue;
+      enough.abort();
       const contacts = contactsOf(page);
       const hidden = [page.hidden];
       if (contacts.emails.length === 0 && contacts.pages.contact) {

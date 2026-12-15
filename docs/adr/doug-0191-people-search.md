@@ -84,7 +84,9 @@ addresses, and hidden instructions in them are reported as on any page (ADR 0117
    and §5, each failure said, the prompt still under its ceiling (`turns-eval.test.ts`).
 2. **Index.** The whole register, all states. Closed by `packages/engine/eval/people.ts`, which prints numbers only:
    how many searches found their activity, how long they took and how many companies came with an owner, a contact
-   and a site.
+   and a site. In December 2026: 12.2 million companies in 262 MB; 16 searches of 16 answered, half of them in 3.5
+   seconds or less and the slowest in 5.5, all the companies with an owner, 95% with an email and 55% with a proven
+   site. Through the register's own search the same asks gave 47% and 13%.
 3. **Publishing.** The files at `COMPANY_INDEX_URL`, remade each month. Nothing is deployed for it: an installation
    uses the index from its next search. `latest.json` goes up last, so a release is never seen half there.
 4. **Later, if the numbers ask for it.** Companies outside Brazil, and roles found beyond the web search.

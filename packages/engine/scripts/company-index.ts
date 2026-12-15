@@ -35,14 +35,14 @@ import {
 } from "../src/people/index-format";
 import { ownDomain } from "../src/people/mail-domains";
 import { stateOf } from "../src/people/places-br";
-import { nameCase, plain, tradeNameOnly, withoutCpf } from "../src/people/text";
+import { nameAlone, nameCase, plain, tradeNameOnly } from "../src/people/text";
 
 const SOURCE = "https://api.opencnpj.org/info";
 /** Where the file itself may come from: the answer that names it isn't trusted with more than that. */
 const FILE_HOST = "file.opencnpj.org";
 const STATES = 27;
-/** Fewer open companies than this in the whole country is a broken file, not a small month. */
-const COMPANIES_MIN = 15_000_000;
+/** Fewer than this in the whole country is a broken file, not a small month: 12.2 million were kept in December 2026. */
+const COMPANIES_MIN = 10_000_000;
 const HEADERS = { "user-agent": "DougBot/1.0 (+https://dougbot.app)" };
 
 interface Entry {
@@ -94,9 +94,10 @@ export function project(r: RegisterRecord): Projected | null {
   const kind = (r.codigo_natureza_juridica ?? "").replace(/\D/g, "");
   // 4xx-x: natural persons (rural producers, candidates).
   if (!cnpj || kind.startsWith("4")) return null;
-  const legal = withoutCpf(r.razao_social ?? "");
+  const legal = nameAlone(r.razao_social ?? "");
   const soleTrader = kind === "2135";
-  const trade = soleTrader ? tradeNameOnly(r.nome_fantasia ?? "", legal) : withoutCpf(r.nome_fantasia ?? "");
+  const given = nameAlone(r.nome_fantasia ?? "");
+  const trade = soleTrader ? tradeNameOnly(given, legal) : given;
   const name = plain(trade).length > 1 ? trade : soleTrader ? "" : legal;
   const cnae = Number(r.cnae_principal);
   if (!name || !Number.isInteger(cnae) || cnae <= 0) return null;
@@ -120,7 +121,7 @@ export function project(r: RegisterRecord): Projected | null {
       name: nameCase(name).slice(0, 120),
       opened,
       size,
-      district: nameCase(withoutCpf(r.bairro ?? "")).slice(0, 60),
+      district: nameCase(nameAlone(r.bairro ?? "")).slice(0, 60),
       // A person's own domain may be their name.
       domain: soleTrader ? "" : domain,
     },
@@ -405,12 +406,25 @@ async function main() {
   await Promise.all(jobs);
   for (const w of workers) w.terminate();
   if (done !== entries.length) throw new Error(`${done} of ${entries.length} parts were read`);
-  const files = readdirSync(tmp).sort();
+  writeRelease(out, tmp, { month, id, sample: sample > 0, companies });
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+/** The release's files out of the rows the workers left in `tmp`, put in place once all of them are made. */
+export function writeRelease(
+  out: string,
+  tmp: string,
+  { month, id, sample, companies }: { month: string; id: string; sample: boolean; companies: number },
+) {
+  const files = readdirSync(tmp)
+    .filter((f) => /^[A-Z]{2}\./.test(f))
+    .sort();
   const states = [...new Set(files.map((f) => f.slice(0, 2)))];
   if (!sample && (states.length !== STATES || companies < COMPANIES_MIN))
     throw new Error(`${companies} companies in ${states.length} states: the file is short`);
   const release = `${sample ? "sample-" : ""}${month}-${id}`;
   const made = join(tmp, "release");
+  rmSync(made, { recursive: true, force: true });
   mkdirSync(made);
   const byActivity = new Map<number, number>();
   for (const uf of states) {
@@ -438,7 +452,6 @@ async function main() {
   renameSync(made, join(out, release));
   writeFileSync(join(out, "activities.json"), JSON.stringify(Object.fromEntries(byActivity)));
   writeFileSync(join(out, "latest.json"), JSON.stringify({ format: INDEX_FORMAT, release, month }));
-  rmSync(tmp, { recursive: true, force: true });
   console.log(`${companies} companies, release ${release}`);
 }
 

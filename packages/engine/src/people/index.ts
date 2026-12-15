@@ -61,6 +61,8 @@ export interface PeopleToolDeps {
 }
 
 const BUDGET = { list: 10_000, one: 15_000 };
+/** How long a list waits for each company's site: past it, the register's contacts are the answer. */
+const LIST_SITE_MS = 3500;
 const LIMIT = { max: 15, usual: 8 };
 const LIST_CHARS = 9000;
 const ONE_CHARS = 6000;
@@ -279,10 +281,12 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     ctx: ToolContext,
     signal: AbortSignal,
     given?: string | null,
+    siteMs?: number,
   ): Promise<Found | null> => {
     const company = await register(cnpj, signal);
     if (!company) return null;
-    const site = company.active || given ? await findSite(company, ctx.orgId, signal, given).catch(() => null) : null;
+    const until = siteMs ? AbortSignal.any([signal, AbortSignal.timeout(siteMs)]) : signal;
+    const site = company.active || given ? await findSite(company, ctx.orgId, until, given).catch(() => null) : null;
     return { company, site };
   };
 
@@ -342,7 +346,7 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     let month: string | null = null;
     let candidates: IndexedCompany[];
     const indexed = await index.search(
-      { uf: city.uf, city: city.name, activities: codes, district, openedAfter },
+      { uf: city.uf, city: city.registered, activities: codes, district, openedAfter },
       signal,
     );
     if (indexed) {
@@ -362,12 +366,14 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     // Exactly the page's own: one that closed, moved or doesn't answer leaves its place empty, so no page repeats
     // another's companies or skips them.
     const picked = groups.slice(start, start + limit);
-    const looked = await Promise.all(picked.map((c) => look(c.cnpj, ctx, signal).catch(() => null)));
+    const looked = await Promise.all(
+      picked.map((c) => look(c.cnpj, ctx, signal, null, LIST_SITE_MS).catch(() => null)),
+    );
     const stands = (c: Company) =>
       c.active &&
       (!indexed ||
         (c.uf === city.uf &&
-          plain(c.city) === plain(city.name) &&
+          plain(c.city) === city.registered &&
           (c.activityCode === null || codes.includes(c.activityCode))));
     const found = looked
       .filter((f): f is Found => f !== null && stands(f.company))
@@ -417,8 +423,11 @@ export function createPeopleToolSource(deps: PeopleToolDeps = {}): ToolSource {
     if (city.length === 1) {
       const at = city[0] as City;
       const named =
-        (codes.length ? await index.named(name, { uf: at.uf, city: at.name, activities: codes }, signal) : null) ?? [];
-      const all = named.length > 0 ? named : ((await index.named(name, { uf: at.uf, city: at.name }, signal)) ?? []);
+        (codes.length
+          ? await index.named(name, { uf: at.uf, city: at.registered, activities: codes }, signal)
+          : null) ?? [];
+      const all =
+        named.length > 0 ? named : ((await index.named(name, { uf: at.uf, city: at.registered }, signal)) ?? []);
       if (all.length > 0) return onePerGroup(all).map((c) => c.cnpj);
     }
     const web = await deps.webSearch?.({ ...ctx, signal }, `${name} ${text(input.city)} CNPJ`, 8).catch(() => null);

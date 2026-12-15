@@ -2,9 +2,9 @@
 const PROVIDERS =
   /^(?:(?:gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|rocketmail|icloud|me|mac|aol|uol|bol|terra|ig|globo|globomail|r7|zipmail|oi|superig|veloxmail|brturbo|onda|sercomtel|netsite|pop|protonmail|proton|gmx|zoho|mail)\.(?:com|com\.br|net|net\.br|me|org|es|fr)|.*\.(?:gov|jus|leg|mp|mil)\.br)$/;
 
-/** An accountant's office signs many companies up with its own address. */
+/** An accountant's office signs many companies up with its own address; `.cnt.br` is the profession's own ending. */
 const ACCOUNTANTS =
-  /contab|contad|contab|assessor|escritorio|fiscal|tribut|despach|legaliza|consultoria|paralegal|cont(?:\.|$)/;
+  /contab|contad|audit|\.cnt\.br$|assessor|escritorio|fiscal|tribut|despach|legaliza|consultoria|paralegal|cont(?:\.|$)/;
 
 export const isMailProvider = (domain: string): boolean => PROVIDERS.test(domain.toLowerCase());
 
