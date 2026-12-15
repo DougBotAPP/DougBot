@@ -203,6 +203,11 @@
     "addCloud": "DougBot에 워크스페이스 만들기"
   },
   "start": {
+    "browser": "브라우저에서 Google 가입을 완료하세요",
+    "google": "Google로 가입하고 mydoug.app에 게시",
+    "local": "로컬 계정 사용",
+    "publish": "Google 로그인 전에 HTTPS를 처리하는 Cloudflare를 통해 인터넷에서 DougBot에 접속할 수 있게 됩니다.",
+    "googleFailed": "mydoug.app에서 Google 가입을 시작하지 못했습니다. 다시 시도하거나 로컬 계정을 사용하세요.",
     "title": "AI 팀을 만들어 보세요.",
     "lead": "에이전트는 이 {{device}}에서 무료로, 켜져 있는 동안 일해요.",
     "haveServerAsk": "이미 서버가 있나요?"
@@ -281,7 +286,7 @@
     "email": "내 이메일",
     "emailNeeded": "이메일을 입력해 주세요. 예: ana@example.com",
     "reach": "휴대폰과 팀원이 접속할 수 있게 하기",
-    "reachText": "내 기기들을 위한 사설 네트워크인 Tailscale을 사용해요. 내 휴대폰과 초대한 사람만 참여하고, 다른 누구도 DougBot에 접속할 수 없어요.",
+    "reachText": "연결 방법을 선택하고 접근을 켜세요. 주소를 바꾸려면 먼저 접근을 끄세요.",
     "reachOff": "Tailscale이 연결되어 있지 않아요.",
     "reachOffTerminal": "Tailscale이 연결되어 있지 않아요. 터미널에서 연결하세요:",
     "reachTray": "Tailscale이 연결되어 있지 않아요. 시계 옆 아이콘에서 연결하세요.",
@@ -291,7 +296,8 @@
       "sharing": "Tailscale에 공유를 요청하는 중…",
       "approve": "Tailscale이 네트워크에서 HTTPS를 켜 달라고 해요. Tailscale 페이지에서 켜 주세요. 나머지는 알아서 진행돼요.",
       "restarting": "새 주소로 DougBot을 다시 시작하는 중…",
-      "signingIn": "새 주소로 다시 로그인하는 중…"
+      "signingIn": "새 주소로 다시 로그인하는 중…",
+      "tunnel": "DougBot HTTPS 주소 확인 중…"
     },
     "approveOpen": "Tailscale 페이지 열기",
     "approveStop": "그만 기다리기",
@@ -326,10 +332,14 @@
       "https": "Tailscale 네트워크에서 HTTPS가 꺼져 있어요",
       "serve": "이 {{device}}의 Tailscale이 공유할 수 없어요",
       "operator": "Tailscale에 먼저 권한을 줘야 해요",
-      "stopped": "HTTPS가 켜지기를 기다리다 중단했어요",
+      "stopped": "주소를 기다리다 중지했어요",
       "start": "DougBot이 새 주소에서 다시 응답하지 않았어요",
       "notConnected": "이 {{device}}에서 Tailscale이 연결되어 있지 않아요",
-      "back": "기기에서의 접근을 끈 뒤 이 {{device}}에서 DougBot이 다시 응답하지 않았어요."
+      "back": "기기에서의 접근을 끈 뒤 이 {{device}}에서 DougBot이 다시 응답하지 않았어요.",
+      "unavailable": "DougBot 주소가 응답하지 않아요. 연결을 확인하고 다시 시도하세요.",
+      "capacity": "지금은 사용할 수 있는 DougBot 주소가 없어요. 나중에 다시 시도하세요.",
+      "suspended": "DougBot이 이 주소를 정지했어요. 지원팀에 문의하세요.",
+      "owner_required": "접근을 켜기 전에 이 컴퓨터에서 서버 소유자 계정을 만드세요."
     },
     "serveFix": "tailscale.com에서 Tailscale을 설치하세요.",
     "connectTray": "시계 옆 아이콘에서 연결하세요.",
@@ -347,7 +357,11 @@
     "notRunningText": "터미널에서 {{path}}에 설치됐어요. 시작하려면 터미널에서 이걸 실행한 다음 다시 시도하세요.",
     "running": "이 {{device}}에서 DougBot이 이미 실행 중이에요",
     "runningText": "이 앱이 실행하고 있어요. 열어서 로그인하세요.",
-    "openIt": "열기"
+    "openIt": "열기",
+    "managed": "어디서나 · DougBot 도메인",
+    "managedText": "Tailscale이나 개인 도메인이 필요 없어요. 연결은 Cloudflare를 거치며 Cloudflare가 HTTPS를 처리해요.",
+    "privateNetwork": "내 Tailscale 네트워크에서만",
+    "privateNetworkText": "내 기기 사이에서만 통신해요. 각 기기에 Tailscale이 필요해요."
   },
   "link": {
     "question": "이 워크스페이스를 앱에서 열까요?",
@@ -395,7 +409,8 @@
     "signedOutDone": "{{host}}에서 로그아웃했어요",
     "removeFromApp": "이 앱에서 제거",
     "newsOne": "새 알림 1개",
-    "newsMany": "새 알림 {{n}}개"
+    "newsMany": "새 알림 {{n}}개",
+    "hereManaged": "여기서 실행 중 · DougBot 도메인"
   },
   "server": {
     "title": "이 {{device}}의 DougBot",
@@ -505,7 +520,9 @@
     "keepAwake": "실행 중에는 잠자기 안 함",
     "keepAwakeText": "DougBot이 여기서 실행되는 동안 이 {{device}}는 깨어 있어요. DougBot을 시작하면 깨어 있어요.",
     "keepOn": "완료",
-    "keepOff": "아직 안 됨"
+    "keepOff": "아직 안 됨",
+    "fromAnywhere": "실행 중 · 어디서나 접근 가능",
+    "tunnelDown": "실행 중 · DougBot 주소 사용 불가"
   },
   "moveToApps": {
     "title": "DougBot을 응용 프로그램으로 옮길까요?",

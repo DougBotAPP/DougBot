@@ -67,4 +67,5 @@ export interface AuthClient {
   signInOneTime(token: string): Promise<AuthResult>;
   /** The installation's owner, from the installer's link (`/owner#claim=`): made once, then signed in. */
   ownerClaim(input: { token: string; name: string; email: string; password: string }): Promise<AuthResult>;
+  ownerGoogle(token: string): Promise<AuthResult>;
 }

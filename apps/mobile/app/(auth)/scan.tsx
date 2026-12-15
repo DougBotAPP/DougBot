@@ -1,5 +1,6 @@
-import { checkServer, needsHttps, parseConnectLink, serverHost } from "@dougbot/client/lib/server";
+import { needsHttps, parseConnectLink, serverHost } from "@dougbot/client/lib/server";
 import { skyHourOf, workspaceInk } from "@dougbot/ui/sky/workspace";
+import { fetch as expoFetch } from "expo/fetch";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { checkMobileServer } from "@/lib/mobile-server";
 import { ALLOW_HTTP } from "@/lib/server";
 import { AuthScaffold } from "@/ui/auth/AuthScaffold";
 import { Button } from "@/ui/Button";
@@ -94,7 +96,7 @@ export default function Scan() {
     if (!read) return;
     let alive = true;
     const started = Date.now();
-    void checkServer(read.server)
+    void checkMobileServer(read.server, expoFetch)
       .catch(() => null)
       .then(() => {
         if (!alive) return;

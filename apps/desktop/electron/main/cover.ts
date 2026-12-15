@@ -29,7 +29,7 @@ import { COVER_LABEL, type CoverLabel, coverLabelFor, windowIdOf } from "../shar
 import { api } from "./api";
 import { GPU_LOADED, GPU_LOADING, marker, PENDING_FILE } from "./graphics";
 import { register } from "./ipc";
-import { answersWithin, isHere } from "./local-server";
+import { answersWithin, isHere, waitingForTunnel } from "./local-server";
 import { currentServerWindow, serverWindowFor } from "./main-ref";
 import { appConfigDir, appLogDir, appRoot, inspectorBuild } from "./paths";
 import { appPage, SCHEME } from "./protocol";
@@ -229,6 +229,7 @@ export class CoverView {
    */
   private awaitingCommit = false;
   private view: WebContentsView | null = null;
+  private deferred: URL | null = null;
   private followSize: (() => void) | null = null;
 
   constructor(owner: CoverOwner) {
@@ -246,11 +247,19 @@ export class CoverView {
     return this.window()?.isFocused() ?? false;
   }
 
-  /** The site, from its server again (a first load that never arrived leaves nothing to reload). */
+  deferForTunnel(target: URL): boolean {
+    if (!waitingForTunnel(target.origin)) return false;
+    this.deferred = target;
+    return true;
+  }
+
   loadAgain(): void {
     const window = this.window();
     const target = this.owner.site();
-    if (window && target) void window.webContents.loadURL(target.href).catch(() => {});
+    if (!window || !target || waitingForTunnel(target.origin)) return;
+    const url = this.deferred?.origin === target.origin ? this.deferred : target;
+    this.deferred = null;
+    void window.webContents.loadURL(url.href).catch(() => {});
   }
 
   /** This window's site, once it painted its first screen (apps/web `pageReady`). */
@@ -720,6 +729,7 @@ export function registerCommands(details: () => string): void {
       // A first load that never arrived leaves nothing to reload: go to the server again.
       const target = cover.owner.site();
       if (!target) throw "no server chosen";
+      if (waitingForTunnel(target.origin)) return;
       const fresh = args.fresh === true;
       const why = typeof args.why === "string" && args.why.length <= 80 ? args.why : null;
       if (why) logLine(`${why}: loading again${fresh ? " with the web cache cleared" : ""}`);

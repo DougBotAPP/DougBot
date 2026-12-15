@@ -51,6 +51,7 @@ import {
   userServiceStatus,
 } from "../runner/service";
 import { createLogger } from "./logger";
+import { commandOrigin } from "./public-tunnel";
 import { EXIT_OTHER_BUILD, prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
 import { version } from "./version";
@@ -314,12 +315,13 @@ async function run(dir: string, untilStdinEnds = false): Promise<number> {
   teeLogs(files.log);
   const lock = lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
-  const { port, publicUrl } = await nativeEnv(dir);
+  const { port } = await nativeEnv(dir);
+  let publicUrl: string;
   if (Number.isInteger(port) && (await portTaken(port))) {
     return fail(EXIT.port, `Port ${port} is taken on this computer. Set another PORT in ${files.env}.`);
   }
   try {
-    await startServer({ edition: "selfhost", ownHostsOnly: true });
+    publicUrl = (await startServer({ edition: "selfhost", ownHostsOnly: true })).config.PUBLIC_URL;
   } catch (error) {
     if (error instanceof PgMajorMismatchError) return fail(EXIT.upgrade, error.message);
     if (error instanceof DatabaseInUseError) return fail(EXIT.locked, error.message);
@@ -461,7 +463,7 @@ async function passwordLink(dir: string, email: string): Promise<number> {
   const config = loadConfig();
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   try {
-    const link = await passwordLinkByEmail(database.db, config.PUBLIC_URL, email);
+    const link = await passwordLinkByEmail(database.db, await commandOrigin(database.db, config), email);
     if (!link) return fail(EXIT.error, passwordLinkNobody(email));
     console.log(link.url);
     console.error(passwordLinkNote(link, link.locale));

@@ -671,6 +671,9 @@
   "auth.owner.noLinkLead": {
     "value": "This page needs this server's owner link (it ends in #claim=…)."
   },
+  "auth.owner.retry": {
+    "value": "Open the private owner link again to retry with Google or create your account with an email and password."
+  },
   "auth.owner.wrongLink": {
     "value": "This link isn't this server's."
   },
@@ -18016,6 +18019,21 @@
   "onboarding.first.companyLead": {
     "value": "Doug reads this before building the team."
   },
+  "onboarding.first.shortcut": {
+    "value": "Public shortcut (optional)"
+  },
+  "onboarding.first.reserve": {
+    "value": "Reserve"
+  },
+  "onboarding.first.shortcutHint": {
+    "value": "One permanent name for DougBot. Your current address still works."
+  },
+  "onboarding.first.taken": {
+    "value": "That name is taken. Choose another."
+  },
+  "onboarding.first.unavailable": {
+    "value": "Could not confirm. Retry or continue without the shortcut."
+  },
   "onboarding.first.name": {
     "value": "Company name"
   },
@@ -20126,7 +20144,7 @@
     "value": "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>."
   },
   "install.page.phoneNeedsHttps": {
-    "value": "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain."
+    "value": "The phone app needs HTTPS. Ask whoever runs this server to turn on the DougBot domain or set up another HTTPS address."
   },
   "install.page.phoneBrowser": {
     "value": "Use it in the browser"
@@ -20780,16 +20798,16 @@
     "value": "This server only opens on the computer it runs on, so your phone can't reach it."
   },
   "openOnPhone.localOnlyHow": {
-    "value": "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here."
+    "value": "On a VPS, run the installer again with --network dougbot. In the desktop app, turn on the DougBot domain in Preferences › Servers. Then open the verified HTTPS address and come back here."
   },
   "openOnPhone.localOnlyHere": {
-    "value": "Turn on Reach it from your phone and teammates. Then come back here."
+    "value": "Choose “From anywhere · DougBot domain” and turn on access. Then come back here."
   },
   "openOnPhone.needsHttps": {
     "value": "Your phone needs an HTTPS address, and this server is at {{host}} without one."
   },
   "openOnPhone.needsHttpsHow": {
-    "value": "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here."
+    "value": "On the server, run the installer again with --network dougbot or set up another HTTPS address. Open the verified address and come back here."
   },
   "team.title": {
     "value": "Team"
@@ -31021,6 +31039,9 @@
   },
   "members.dialog.title": {
     "value": "Invite to {{org}}"
+  },
+  "members.dialog.localOnly": {
+    "value": "This address only works on this computer. Turn on remote access to invite people."
   },
   "members.dialog.titlePersonal": {
     "value": "Invite someone to your workspace"

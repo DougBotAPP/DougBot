@@ -62,6 +62,10 @@ const KEPT = [
 const serverHome = mkdtempSync(join(tmpdir(), "dougbot-login-server-home-"));
 const serverEnv: Record<string, string> = {
   BUN_BE_BUN: "1",
+  WALLET_RELAY_URL: "off",
+  TELEMETRY: "off",
+  PUSH_SENDER: "off",
+  DOUG_TEAM_TEXTS: "off",
   HOME: serverHome,
   USERPROFILE: serverHome,
   BUN_INSTALL: join(serverHome, ".bun"),

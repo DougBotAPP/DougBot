@@ -218,6 +218,12 @@ export const desktopPtBR = {
     addCloud: "Criar um workspace no DougBot",
   },
   start: {
+    browser: "Conclua o cadastro com Google no navegador",
+    google: "Registrar com Google e publicar em mydoug.app",
+    local: "Usar conta local",
+    publish:
+      "Antes do login com Google, o seu DougBot fica acessível pela internet via Cloudflare, que cuida do HTTPS.",
+    googleFailed: "Não foi possível abrir o cadastro com Google em mydoug.app. Tente de novo ou use uma conta local.",
     title: "Monte seu time de IA.",
     lead: "Seus agentes trabalham neste {{device}}, de graça, enquanto ele estiver ligado.",
     haveServerAsk: "Já tem um servidor?",
@@ -303,8 +309,12 @@ export const desktopPtBR = {
     email: "Seu e-mail",
     emailNeeded: "Escreva o seu e-mail, como ana@exemplo.com.",
     reach: "Acessar pelo celular e pela equipe",
-    reachText:
-      "Com o Tailscale, uma rede particular dos seus aparelhos: o seu celular e quem você convidar entram nela, e mais ninguém chega ao DougBot.",
+    reachText: "Escolha como se conectar e ligue o acesso. Para mudar o endereço, desligue o acesso primeiro.",
+    managed: "De qualquer lugar · domínio do DougBot",
+    managedText:
+      "Não precisa de Tailscale nem de domínio próprio. A conexão passa pela Cloudflare, que cuida do HTTPS.",
+    privateNetwork: "Só na minha rede Tailscale",
+    privateNetworkText: "A conexão fica entre os seus aparelhos. Cada um precisa do Tailscale.",
     reachOff: "O Tailscale não está conectado.",
     reachOffTerminal: "O Tailscale não está conectado. Conecte pelo terminal:",
     reachTray: "O Tailscale não está conectado. Conecte pelo ícone perto do relógio.",
@@ -312,6 +322,7 @@ export const desktopPtBR = {
     reachChecking: "Vendo se o Tailscale está conectado…",
     /** What turning access on or off is doing while it takes. */
     reachStage: {
+      tunnel: "Verificando o endereço HTTPS do DougBot…",
       sharing: "Pedindo ao Tailscale para compartilhar…",
       approve:
         "O Tailscale pede para ligar o HTTPS na sua rede. Ligue na página dele: o resto continua sozinho quando você ligar.",
@@ -350,10 +361,14 @@ export const desktopPtBR = {
       retry: "Tentar de novo nas Preferências",
     },
     reason: {
+      unavailable: "O endereço do DougBot não respondeu. Confira sua conexão e tente de novo.",
+      capacity: "Não há endereços do DougBot disponíveis agora. Tente mais tarde.",
+      suspended: "O DougBot suspendeu este endereço. Fale com o suporte.",
+      owner_required: "Crie a conta do dono do servidor neste computador antes de ligar o acesso.",
       https: "o HTTPS está desligado na sua rede do Tailscale",
       serve: "o Tailscale deste {{device}} não consegue compartilhar",
       operator: "o Tailscale precisa da sua permissão antes",
-      stopped: "você parou de esperar o HTTPS ser ligado",
+      stopped: "você parou de esperar pelo endereço",
       start: "o DougBot não voltou a responder no endereço novo",
       notConnected: "o Tailscale não está conectado neste {{device}}",
       /** Turning access off failed: a whole sentence (never after "didn't turn on"). */
@@ -406,6 +421,7 @@ export const desktopPtBR = {
     ownHere: "Seu servidor · neste {{device}}",
     hereOnly: "Roda aqui · só neste {{device}}",
     hereTailnet: "Roda aqui · na sua rede do Tailscale",
+    hereManaged: "Roda aqui · domínio do DougBot",
     open: "Abrir",
     openNow: "Aberto agora",
     openNewWindow: "Abrir em nova janela",
@@ -442,6 +458,8 @@ export const desktopPtBR = {
     restarting: "Reiniciando",
     onlyHere: "Rodando · só neste {{device}}",
     onTailnet: "Rodando · na sua rede do Tailscale",
+    fromAnywhere: "Rodando · acessível de qualquer lugar",
+    tunnelDown: "Rodando · endereço do DougBot indisponível",
     tailnetDown: "Rodando · o Tailscale não está conectado neste {{device}}",
     address: "Endereço",
     data: "Dados",

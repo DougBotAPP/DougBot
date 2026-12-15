@@ -38,9 +38,9 @@ export const mobileEn = {
       change: "Change",
       /** The question is the title; the keyboard's return key ("go") is the action. */
       title: "Where is your DougBot?",
-      subtitle: "The address your team opens in the browser.",
+      subtitle: "Enter just the name before .mydoug.app or the full server address.",
       label: "Server address",
-      placeholder: "team.yourteam.com",
+      placeholder: "my-studio.mydoug.app",
       use: "Use this server",
       checking: "Checking…",
       scan: "Scan QR code",
@@ -55,7 +55,7 @@ export const mobileEn = {
       footOn: "Signing in on {{host}}",
       footSwitch: "Change",
       now: "Now on {{host}}",
-      invalid: "Check the address, something like team.yourteam.com.",
+      invalid: "Check the address, something like studio.mydoug.app.",
       unreachable: "We can't reach {{host}}. Check the address and your connection, and try again.",
       unreachableTailscale:
         "We can't reach {{host}}. It's on Tailscale: open the Tailscale app, connect and try again. Connected already? The computer it runs on may be asleep, or its app closed.",

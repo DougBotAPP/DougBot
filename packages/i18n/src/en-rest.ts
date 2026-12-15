@@ -2919,6 +2919,11 @@ export const enRest = {
       proText: "Your company, your people and the agents.",
       companyTitle: "Your company.",
       companyLead: "Doug reads this before building the team.",
+      shortcut: "Public shortcut (optional)",
+      reserve: "Reserve",
+      shortcutHint: "One permanent name for DougBot. Your current address still works.",
+      taken: "That name is taken. Choose another.",
+      unavailable: "Could not confirm. Retry or continue without the shortcut.",
       name: "Company name",
       templateTitle: "Pick a ready-made team.",
       templateLead: "Agents that already know the job. You can change everything later.",
@@ -3913,7 +3918,7 @@ export const enRest = {
       /** "I have my own server" is the phone app's first screen's button (`mobile.auth.where.own`). */
       phoneServer: "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>.",
       phoneNeedsHttps:
-        "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain.",
+        "The phone app needs HTTPS. Ask whoever runs this server to turn on the DougBot domain or set up another HTTPS address.",
       phoneBrowser: "Use it in the browser",
       phoneComputer: "Looking for the computer app? Open this page on your computer.",
       system: "System",
@@ -4192,12 +4197,12 @@ export const enRest = {
     /** The desktop app's server with access from other devices off: no phone reaches it. */
     localOnly: "This server only opens on the computer it runs on, so your phone can't reach it.",
     localOnlyHow:
-      "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here.",
-    localOnlyHere: "Turn on Reach it from your phone and teammates. Then come back here.",
+      "On a VPS, run the installer again with --network dougbot. In the desktop app, turn on the DougBot domain in Preferences › Servers. Then open the verified HTTPS address and come back here.",
+    localOnlyHere: "Choose “From anywhere · DougBot domain” and turn on access. Then come back here.",
     /** A self-hosted server at a plain http address, or only on its own computer: the app takes https only. */
     needsHttps: "Your phone needs an HTTPS address, and this server is at {{host}} without one.",
     needsHttpsHow:
-      "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here.",
+      "On the server, run the installer again with --network dougbot or set up another HTTPS address. Open the verified address and come back here.",
   },
   team: {
     title: "Team",
@@ -9013,6 +9018,7 @@ export const enRest = {
     // workspace's first agent asking each one in its bubble; the link on a screen of its own.
     dialog: {
       title: "Invite to {{org}}",
+      localOnly: "This address only works on this computer. Turn on remote access to invite people.",
       // A personal workspace's words (ADR 0159): its name ("Personal") reads oddly in a sentence.
       titlePersonal: "Invite someone to your workspace",
       emails: "Emails",

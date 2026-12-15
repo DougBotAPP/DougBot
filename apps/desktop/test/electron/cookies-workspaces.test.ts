@@ -7,6 +7,7 @@ import {
   cookiesHeaderFor,
   dropForOrigin,
   isLoopbackHost,
+  sentTo,
   setCookieJar,
 } from "../../electron/main/cookies";
 import * as w from "../../electron/main/workspaces";
@@ -16,6 +17,27 @@ afterEach(() => setCookieJar(null));
 
 describe("the window's cookies a server gets", () => {
   const url = (u: string) => new URL(u);
+  test("a managed __Host- session belongs only to its exact HTTPS host", async () => {
+    const cookie = {
+      name: "__Host-better-auth.session_token",
+      value: "abc.def",
+      domain: "ana.doug.example",
+      path: "/",
+      secure: true,
+    };
+    const site = url("https://ana.doug.example/api/app/me");
+    setCookieJar({
+      get: async () => [cookie, { ...cookie, domain: ".doug.example", value: "parent" }],
+      remove: async () => {},
+    });
+    expect(await cookiesHeaderFor(site)).toBe(`${cookie.name}=abc.def`);
+    expect(await cookiesHeaderFor(url("https://other.doug.example"))).toBe("");
+    expect(sentTo(cookie, url("https://sub.ana.doug.example"))).toBe(false);
+    expect(sentTo(cookie, url("http://ana.doug.example"))).toBe(false);
+    expect(sentTo({ ...cookie, secure: false }, site)).toBe(false);
+    expect(sentTo({ ...cookie, path: "/api" }, site)).toBe(false);
+  });
+
   test("the browser's rule, enough for our servers", () => {
     // The server on this computer, by its IP address.
     expect(cookieFor("127.0.0.1", false, "/", url("http://127.0.0.1:4310"))).toBe(true);

@@ -68,11 +68,11 @@ import { multiSession } from "better-auth/plugins/multi-session";
 import { z } from "zod";
 import { listOf } from "./app-links";
 import { desktopSignIn, FRESH_SIGN_IN_MS } from "./desktop-sign-in";
-import { googleRelayOrigin, googleRelaySignIn } from "./google-relay-sign-in";
+import { googleRelayOrigin, googleRelaySignIn, managedOrigin } from "./google-relay-sign-in";
 import { humanCheckRefusal } from "./http/human-check";
 import { humanPassesFor } from "./http/human-pass";
 import type { Logger } from "./logger";
-import { ownerSignIn } from "./owner-claim";
+import { ownerSignIn, serverHasAccounts } from "./owner-claim";
 import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
 
 /**
@@ -201,6 +201,8 @@ export function createAuth(deps: {
       // Google through DougBot's site when this server has no Google client (docs/adr/doug-0061-google-relay.md).
       googleRelaySignIn({
         config,
+        db,
+        log,
         http: deps.http,
         errorPage: (error) => signInPageUrl(config.PUBLIC_URL, { error }),
         note: noteRelaySignIn,
@@ -363,6 +365,7 @@ export function createAuth(deps: {
         // The phone app trades once per sign-in through the browser.
         "/phone/redeem": { window: 60, max: 10 },
         "/owner-claim": { window: 60, max: 10 },
+        "/google-relay/owner": { window: 60, max: 10 },
         "/owner-key": { window: 60, max: 10 },
         // One per click on "Continue with Google", and its return (docs/adr/doug-0061-google-relay.md).
         "/google-relay/start": { window: 60, max: 20 },
@@ -371,6 +374,13 @@ export function createAuth(deps: {
     },
     advanced: {
       ipAddress: { trustedProxies: config.TRUSTED_PROXIES },
+      ...(managedOrigin(config)
+        ? {
+            cookiePrefix: "__Host-better-auth",
+            useSecureCookies: false,
+            defaultCookieAttributes: { secure: true, path: "/" },
+          }
+        : {}),
     },
     // Better Auth answers what its endpoints throw with a 500 of its own, so the app's onError never sees it: this
     // is that error's log line, and its report (ADR 0104). Its refusals (below 500) stay quiet, as before.
@@ -604,8 +614,8 @@ export function authHandler(auth: Auth, db: Database) {
         .select({ emailVerified: schema.users.emailVerified })
         .from(schema.users)
         .where(eq(schema.users.email, seen.email.toLowerCase()));
-      if (account && !account.emailVerified) back.searchParams.set("email", seen.email);
-      else back.searchParams.set("error", PROVIDER_EMAIL_UNVERIFIED);
+      if (!account || account.emailVerified) back.searchParams.set("error", PROVIDER_EMAIL_UNVERIFIED);
+      else if (back.pathname === "/login") back.searchParams.set("email", seen.email);
       const headers = new Headers(res.headers);
       headers.set("location", location.startsWith("/") ? `${back.pathname}${back.search}${back.hash}` : back.href);
       return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
@@ -635,6 +645,34 @@ const deviceCookieName = (sessionCookie: string, token: string) => `${sessionCoo
  */
 const deviceAccounts = {
   id: "device-accounts",
+  hooks: {
+    before: [
+      {
+        matcher: (ctx) => ctx.context.authCookies.sessionToken.name.startsWith("__Host-"),
+        handler: createAuthMiddleware(async (ctx) => {
+          const cookies = ctx.headers?.get("cookie");
+          if (!cookies?.includes("_multi-")) return;
+          const prefix = `${ctx.context.authCookies.sessionToken.name}_multi-`;
+          const allowed = cookies
+            .split(";")
+            .filter((pair) => !/^[^=]*_multi-/.test(pair) || pair.trimStart().startsWith(prefix));
+          return { context: { headers: new Headers({ cookie: allowed.join(";") }) } };
+        }),
+      },
+    ],
+    after: [
+      {
+        matcher: (ctx) => ctx.path === "/sign-out" && ctx.context.authCookies.sessionToken.name.startsWith("__Host-"),
+        handler: createAuthMiddleware(async (ctx) => {
+          const headers = ctx.context.responseHeaders;
+          if (!headers) return;
+          const cookies = headers.getSetCookie();
+          headers.delete("set-cookie");
+          for (const cookie of cookies) headers.append("set-cookie", cookie.replace(/^__host-/, "__Host-"));
+        }),
+      },
+    ],
+  },
   endpoints: {
     /**
      * Every session the browser holds gets its cookie again: the one in use that has none yet (signed in before a
@@ -812,8 +850,7 @@ function sessionCacheOf(auth: Auth): SessionCache {
 }
 
 /**
- * What names the request's session: its session cookies' values (`better-auth.session_token`, with or without
- * `__Secure-`), or a SHA-256 digest of the `Authorization` header when present.
+ * What names the request's session: its session cookies' values, or a SHA-256 digest of the `Authorization` header.
  */
 function sessionCacheKey(headers: Headers): string | null {
   const authz = headers.get("authorization");
@@ -1234,7 +1271,7 @@ function confirmationLanding(verifyUrl: string): string {
 export function signupPolicy(config: Config): SignupPolicy {
   return {
     allowSignup: config.ALLOW_SIGNUP,
-    ownerByLink: Boolean(config.OWNER_CLAIM_SHA256 || config.OWNER_KEY_SHA256),
+    ownerByLink: Boolean(config.OWNER_CLAIM_SHA256 || config.OWNER_KEY_SHA256 || managedOrigin(config)),
     hostComputer: Boolean(config.HOST_COMPUTER_TOKEN),
     bugDesk: Boolean(config.BUG_REPORTS_ORG_ID && config.BUG_REPORTS_AGENT_ID),
   };
@@ -1243,8 +1280,7 @@ export function signupPolicy(config: Config): SignupPolicy {
 export async function firstRun(db: Database, config: Config, users?: number) {
   if (signupPolicy(config).ownerByLink) return false;
   if (users !== undefined) return users === 0;
-  const [account] = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
-  return !account;
+  return !(await serverHasAccounts(db));
 }
 
 /**

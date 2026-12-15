@@ -59,6 +59,19 @@ describe("Abrir no celular", () => {
     expect(dialog.textContent).toContain("Quem escanear este código entra na sua conta.");
   });
 
+  test("a managed HTTPS address pairs directly without Tailscale", async () => {
+    const state = seedState();
+    state.phoneServer = "https://d-01234567890123456789.teams.example";
+    const dialog = await openPhoneDialog(state);
+    const qr = within(dialog).getByRole("img", { name: "QR code para entrar no app DougBot" });
+    const expected = encode(connectLink(state.phoneServer, { token: "tok-1" }), { ecc: "M", border: 2 });
+    expect(qr.querySelector("path")?.getAttribute("d")?.match(/M/g)?.length).toBe(
+      expected.data.flat().filter(Boolean).length,
+    );
+    expect(dialog.textContent).not.toContain("Tailscale");
+    expect(dialog.textContent).toContain("Quem escanear este código entra na sua conta.");
+  });
+
   test("on a tailnet, installing Tailscale comes before scanning", async () => {
     const state = seedState();
     state.phoneServer = "https://box.tail1234.ts.net";
@@ -97,6 +110,7 @@ describe("Abrir no celular", () => {
     expect(within(dialog).queryByRole("img", { name: "QR code para entrar no app DougBot" })).toBeNull();
     // In a browser, the same words as any address without HTTPS; the desktop app's switch is said inside it, below.
     expect(dialog.textContent).toContain("O celular precisa de um endereço HTTPS");
+    expect(dialog.textContent).toContain("--network dougbot");
     expect(within(dialog).queryByRole("button", { name: "Abrir Servidores" })).toBeNull();
     cleanup();
     // In the app that runs it, on that computer: the switch's tab one click away, its path gone from the words.
@@ -112,7 +126,8 @@ describe("Abrir no celular", () => {
     };
     try {
       const inApp = await openPhoneDialog(state);
-      expect(inApp.textContent).toContain("Ligue Acessar pelo celular e pela equipe. Depois volte aqui.");
+      expect(inApp.textContent).toContain("De qualquer lugar · domínio do DougBot");
+      expect(inApp.textContent).not.toContain("Tailscale");
       expect(inApp.textContent).not.toContain("Preferências");
       await click(within(inApp).getByRole("button", { name: "Abrir Servidores" }));
       expect(asked).toContainEqual({ kind: "prefs", tab: "servers" });
@@ -256,6 +271,7 @@ describe("the iPhone app through TestFlight", () => {
       const card = screen().getByRole("region", { name: "iPhone" });
       const last = within(card).getAllByRole("listitem")[2]?.textContent ?? "";
       expect(last).toContain("O celular precisa de um endereço HTTPS, e este servidor está em localhost:3000");
+      expect(last).toContain("--network dougbot");
       expect(card.textContent).not.toContain("escolha No seu servidor");
       expect(within(card).queryByRole("button", { name: "Parear celular" })).toBeNull();
     }));

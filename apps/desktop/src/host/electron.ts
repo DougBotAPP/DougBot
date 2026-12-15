@@ -168,7 +168,7 @@ export function createElectronHost(): Host {
     startLocalServer: () => invoke<void>("local_server_start"),
     stopLocalServer: (forget, minutes) => invoke<void>("local_server_stop", { forget, minutes: minutes ?? null }),
     restartLocalServer: () => invoke<void>("local_server_restart"),
-    setLocalReach: (on) => invoke<ReachResult>("local_server_reach", { on }),
+    setLocalReach: (reach) => invoke<ReachResult>("local_server_reach", { reach }),
     onLocalReach: (cb) => subscribe<ReachStage>("local-server://reach", cb),
     stopLocalReach: () => invoke<void>("local_server_reach_stop"),
     setLocalUsage: (on) => invoke<void>("local_server_usage", { on }),

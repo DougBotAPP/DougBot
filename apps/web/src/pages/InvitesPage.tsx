@@ -243,6 +243,7 @@ export function InviteActions() {
   const [copied, copy] = useCopied();
   // Nobody joins on a billing hold: the invite dialog says so, and a link would open on a refusal.
   const held = usePlanHold() !== null;
+  const config = useAuthConfig();
   const copyLink = async () => {
     const shown = links.data?.find((l) => l.url !== null && l.plain !== false)?.url;
     const url = shown ?? (await make.mutateAsync().catch(() => null))?.url;
@@ -254,7 +255,7 @@ export function InviteActions() {
   };
   return (
     <>
-      {!held && (
+      {!held && config.data && !config.data.localOnly && (
         <Button loading={make.isPending} onClick={copyAsked}>
           <SwapLabel
             icon="link"
@@ -539,6 +540,7 @@ const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) => b.cr
  */
 function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look }) {
   const { t, i18n } = useTranslation();
+  const config = useAuthConfig();
   const { org, me } = useOrg();
   const turnOff = useTurnOffInviteLink(org.id);
   const [copied, copy] = useCopied();
@@ -613,15 +615,17 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
                 </State>
               </Who>
               <span className="ac-mediarow__end ac-mediarow__end--wrap members-row__acts ac-acts">
-                <Button variant="ghost" size="sm" onClick={() => l.url && copy(l.id, l.url)}>
-                  <SwapLabel
-                    icon="copy"
-                    altIcon="check"
-                    label={t("members.copyLink")}
-                    alt={t("common.copied")}
-                    showAlt={copied === l.id}
-                  />
-                </Button>
+                {config.data && !config.data.localOnly && (
+                  <Button variant="ghost" size="sm" onClick={() => l.url && copy(l.id, l.url)}>
+                    <SwapLabel
+                      icon="copy"
+                      altIcon="check"
+                      label={t("members.copyLink")}
+                      alt={t("common.copied")}
+                      showAlt={copied === l.id}
+                    />
+                  </Button>
+                )}
                 <Menu
                   align="end"
                   label={more}
@@ -743,7 +747,9 @@ function EmailInvitations({
   const shown = useShown(rows);
   const date = (iso: string) => formatShortDate(i18n.language, iso);
   // A server that sends no email has nothing to send again: the link is copied instead (an older invitation gets one).
-  const emails = sendsEmail(useAuthConfig().data);
+  const config = useAuthConfig();
+  const canShare = config.data && !config.data.localOnly;
+  const emails = sendsEmail(config.data);
   const words = SENT_WORDS[emails ? "email" : "link"];
 
   const unhide = (id: string) =>
@@ -853,16 +859,18 @@ function EmailInvitations({
               <span className="ac-mediarow__end ac-mediarow__end--wrap members-row__acts ac-acts">
                 {off ? (
                   <>
-                    <Button size="sm" icon="refresh" loading={sending} onClick={() => sendAgain(inv, true)}>
-                      {t("members.invitations.renew")}
-                    </Button>
+                    {canShare && (
+                      <Button size="sm" icon="refresh" loading={sending} onClick={() => sendAgain(inv, true)}>
+                        {t("members.invitations.renew")}
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" disabled={sending} onClick={() => takeOff(inv, "dropped")}>
                       {t("members.invitations.drop")}
                     </Button>
                   </>
                 ) : (
                   <>
-                    {inv.url && (
+                    {canShare && inv.url && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -880,7 +888,7 @@ function EmailInvitations({
                         />
                       </Button>
                     )}
-                    {(emails || !inv.url) && (
+                    {canShare && (emails || !inv.url) && (
                       <Button
                         variant="ghost"
                         size="sm"

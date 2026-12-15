@@ -2104,6 +2104,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         localApps: false,
         ...state.authConfig,
       }),
+      reserveTunnelAlias: async (label) => {
+        log("account.reserveTunnelAlias", label);
+        return { url: `https://${label}.${state.authConfig?.tunnelDomain}` };
+      },
       signInOptions: async (input, humanCheck) => {
         if (humanCheck !== undefined) state.calls.push({ method: "account.signInOptions", args: [input, humanCheck] });
         return state.signInOptions ?? { account: false, password: false, providers: [], canSignUp: true };

@@ -29,6 +29,7 @@ function fakeClient(calls: string[]): AuthClient {
     desktopRedeem: async () => true,
     signInOneTime: record("signInOneTime"),
     ownerClaim: record("ownerClaim"),
+    ownerGoogle: record("ownerGoogle"),
   } as AuthClient;
 }
 

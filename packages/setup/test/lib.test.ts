@@ -57,6 +57,7 @@ import {
   memoryEntries,
   namesUpstreamImage,
   networkOf,
+  newOwnerClaim,
   nextSteps,
   normalizeDomain,
   OVERRIDE_MARK,
@@ -71,6 +72,7 @@ import {
   parseRequirements,
   plainStep,
   planSteps,
+  privateOwnerLink,
   privateStart,
   qrCode,
   quoteEnvValue,
@@ -103,6 +105,7 @@ import {
   telemetryOf,
   testflightOf,
   theEnd,
+  tunnelOrigin,
   upsertEnv,
   upstreamFolderProblem,
   versionAtLeast,
@@ -126,6 +129,11 @@ const notRoot = (dir: string) => ({
 
 describe("options", () => {
   const parse = (argv: string[], env: Record<string, string> = {}) => parseOptions(argv, env);
+  test("only the explicit --mydoug shortcut publishes without questions and conflicting networks fail", () => {
+    expect(parse(["--mydoug"])).toMatchObject({ options: { mydoug: true, network: "dougbot" } });
+    expect(parse([], { DOUGBOT_SETUP_MYDOUG: "1" })).toEqual(parse([]));
+    expect(parse(["--mydoug", "--network", "local"])).toMatchObject({ error: expect.stringContaining("--mydoug") });
+  });
 
   test("defaults: ask for what's missing, start, wait 5 minutes", () => {
     expect(parse([])).toEqual({
@@ -203,7 +211,7 @@ describe("options", () => {
   });
 
   test("a wrong value is refused before anything runs, with the option's name", () => {
-    expect(parse(["--network", "vpn"])).toEqual({ error: "--network is tailscale, domain or local." });
+    expect(parse(["--network", "vpn"])).toEqual({ error: "--network is dougbot, domain, tailscale or local." });
     expect(parse(["--email", "yes"])).toEqual({ error: "--email is skip, smtp or api." });
     expect(parse(["--computer", "on"])).toEqual({ error: "--computer is yes or no." });
     expect(parse(["--computer-commands", "maybe"])).toEqual({ error: "--computer-commands is yes or no." });
@@ -593,6 +601,55 @@ describe(".env", () => {
     // An address no profile manages: nginx, a tunnel, Tailscale on the host.
     expect(networkOf("PUBLIC_URL=https://chat.example.com\n")).toBe("proxy");
     expect(networkOf("PUBLIC_URL=https://box.tail1234.ts.net\n")).toBe("proxy");
+  });
+
+  test("a DougBot address is explicit, never inferred from a URL, and uses no Compose profile", () => {
+    expect(parseOptions([], { DOUGBOT_SETUP_NETWORK: "dougbot" })).toMatchObject({ options: { network: "dougbot" } });
+    const own =
+      "DOMAIN=chat.example.com\nPUBLIC_URL=https://chat.example.com\nCOMPOSE_PROFILES=backup,https\nHOST_PORT=3022\n";
+    const way = wayIn(own, "dougbot", null);
+    expect(way).toEqual({
+      profile: null,
+      entries: { DOMAIN: "", PUBLIC_TUNNEL: "on", PUBLIC_URL: "http://localhost:3022" },
+    });
+    const starting = upsertEnv(withNetworkProfile(own, way.profile), way.entries);
+    expect(networkOf(starting)).toBe("dougbot");
+    expect(envValue(starting, "COMPOSE_PROFILES")).toBe("backup");
+    const live = upsertEnv(starting, { PUBLIC_URL: "https://team.example.net" });
+    expect(wayIn(live, "dougbot", null).entries.PUBLIC_URL).toBeUndefined();
+    for (const other of ["local", "domain", "tailscale", "proxy"] as const) {
+      expect(wayIn(live, other, null).entries.PUBLIC_TUNNEL).toBe("off");
+    }
+  });
+
+  test("only a bare HTTPS origin can become a verified DougBot address", () => {
+    expect(tunnelOrigin("https://team.example.net")).toBe(true);
+    for (const url of [
+      undefined,
+      1,
+      "http://team.example.net",
+      "https://127.0.0.1",
+      "https://localhost",
+      "https://user@team.example.net",
+      "https://team.example.net:3000",
+      "https://team.example.net/other",
+      "https://team.example.net?user=foo",
+      "https://team.example.net#claim=foo",
+      "https://team.example.net\nX=1",
+    ]) {
+      expect(tunnelOrigin(url)).toBe(false);
+    }
+  });
+
+  test("owner links only follow the server whose hash they match", () => {
+    const first = newOwnerClaim();
+    const other = newOwnerClaim();
+    expect(first.hash).not.toBe(other.hash);
+    expect(first.path).toMatch(/^\/owner#claim=[\w-]{43}$/);
+    const url = "https://team.example.net";
+    expect(privateOwnerLink(first.path, first.hash, url)).toBe(url + first.path);
+    expect(privateOwnerLink(`https://old.example.net${first.path}\n`, first.hash, url)).toBe(url + first.path);
+    expect(privateOwnerLink(other.path, first.hash, url)).toBeNull();
   });
 
   test("a second run writes PUBLIC_URL only where the way in owns it", () => {
@@ -1428,7 +1485,7 @@ describe("the end", () => {
     expect(local).toEqual([
       "Open http://localhost:3001 and sign in.",
       "On a server, open it from your computer through an SSH tunnel:\n$ ssh -L 3001:localhost:3001 ana@203.0.113.7",
-      "To get in from your phone, run the setup again and choose Tailscale or a domain.",
+      "For phone access, run the setup again and choose a DougBot domain, your own domain or Tailscale.",
     ]);
     const proxy = nextSteps({
       network: "proxy",

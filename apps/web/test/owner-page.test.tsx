@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle } from "./render";
@@ -15,6 +16,7 @@ import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
+  storage.remove(STORAGE_KEYS.lastSignIn);
   window.history.replaceState(null, "", "/");
 });
 
@@ -23,10 +25,11 @@ const type = (el: Element, value: string) => act(async () => fireEvent.change(el
 const heading = () => screen().getByRole("heading").textContent;
 const CLAIM = "Qm9vd25lci1jbGFpbS10b2tlbi0wMTIzNDU2Nzg5";
 
-async function openOwnerLink(result?: Parameters<typeof createFakeAuth>[0]) {
-  window.history.replaceState(null, "", `/owner#claim=${CLAIM}`);
+async function openOwnerLink(result?: Parameters<typeof createFakeAuth>[0], ownerGoogle = false, auto = false) {
+  window.history.replaceState(null, "", `/owner#claim=${CLAIM}${auto ? "&google=1&lang=pt-BR" : ""}`);
   const signedIn = seedState().me;
-  const state = seedState({ me: null });
+  const authConfig = { ownerClaim: true, ownerGoogle, googleRelay: true, firstRun: false, signupOpen: false };
+  const state = seedState({ me: null, authConfig });
   const { auth, calls } = createFakeAuth(result);
   const claim = auth.ownerClaim;
   auth.ownerClaim = async (input) => {
@@ -47,10 +50,23 @@ async function fillOwnerForm() {
 }
 
 describe("the owner link", () => {
+  test("a desktop Google request starts once and leaves the form available after a failure", async () => {
+    const { calls } = await openOwnerLink({ ownerGoogle: { ok: false, status: 0, message: "" } }, true, true);
+    await settle(6);
+    expect(localStorage.getItem("agentes.locale")).toBe("pt-BR");
+    localStorage.removeItem("agentes.locale");
+    localStorage.removeItem("agentes.locale.pending");
+    expect(window.location.hash).toBe("");
+    expect(calls).toEqual([{ method: "ownerGoogle", args: [CLAIM] }]);
+    expect(screen().getByLabelText("Crie uma senha")).toBeTruthy();
+  });
+
   test("the claim leaves the address at once; the owner is made with a password, then the onboarding", async () => {
     const { calls, router } = await openOwnerLink();
     expect(window.location.hash).toBe("");
     expect(heading()).toBe("Configurar este servidor");
+    expect(document.querySelector(".auth__mark")).toBeTruthy();
+    expect(screen().queryByRole("button", { name: /Continuar com Google/ })).toBeNull();
     await fillOwnerForm();
     expect(calls.find((c) => c.method === "ownerClaim")?.args[0]).toEqual({
       token: CLAIM,
@@ -59,6 +75,28 @@ describe("the owner link", () => {
       password: "correct horse battery",
     });
     expect(router.state.location.pathname).toBe("/onboarding");
+  });
+
+  test("the private Google button uses the claim, not a regular sign-in or a URL", async () => {
+    const { calls } = await openOwnerLink(undefined, true);
+    expect(window.location.hash).toBe("");
+    expect(document.body.innerHTML).not.toContain(CLAIM);
+    expect(screen().getByLabelText("Crie uma senha")).toBeTruthy();
+    await click(screen().getByRole("button", { name: /Continuar com Google/ }));
+    expect(calls).toEqual([{ method: "ownerGoogle", args: [CLAIM] }]);
+  });
+
+  test("a relay outage leaves the password fallback available, and a wrong link explains the refusal", async () => {
+    const { router } = await openOwnerLink({ ownerGoogle: { ok: false, status: 0, message: "" } }, true);
+    await click(screen().getByRole("button", { name: /Continuar com Google/ }));
+    expect(screen().getByRole("alert").textContent).toContain("Sem conexão");
+    await fillOwnerForm();
+    expect(router.state.location.pathname).toBe("/onboarding");
+    cleanup();
+    await openOwnerLink({ ownerGoogle: { ok: false, status: 401, message: "" } }, true);
+    await click(screen().getByRole("button", { name: /Continuar com Google/ }));
+    expect(heading()).toBe("Este link não é deste servidor.");
+    expect(screen().queryByRole("textbox")).toBeNull();
   });
 
   test("a password equal to the name makes no owner: the password is cleared and the line says why", async () => {
@@ -75,9 +113,11 @@ describe("the owner link", () => {
   });
 
   test("without the claim it says where the link is", async () => {
-    await renderApp("/owner", { api: createFakeApi(seedState({ me: null })) });
+    const authConfig = { ownerClaim: true, ownerGoogle: true, googleRelay: true };
+    await renderApp("/owner", { api: createFakeApi(seedState({ me: null, authConfig })) });
     expect(heading()).toBe("Abra o link de dono deste servidor");
     expect(screen().queryByRole("textbox")).toBeNull();
+    expect(screen().queryByRole("button", { name: /Continuar com Google/ })).toBeNull();
   });
 
   test("another server's link, or a server that already has its owner", async () => {
@@ -93,6 +133,22 @@ describe("the owner link", () => {
 });
 
 describe("signing in", () => {
+  test("a refused Google return explains how to retry with the private link and a password", async () => {
+    for (const [reason, message] of [
+      ["access_denied", "O login foi cancelado."],
+      ["invalid_code", "Esse login demorou demais ou já foi usado. Tente de novo."],
+      ["server_error", "Algo deu errado do nosso lado. Tente de novo em instantes."],
+    ] as const) {
+      const authConfig = { ownerClaim: true, ownerGoogle: true, googleRelay: true, firstRun: false, signupOpen: false };
+      await renderApp(`/login?error=${reason}`, { api: createFakeApi(seedState({ me: null, authConfig })) });
+      expect(screen().getByRole("alert").textContent).toBe(message);
+      expect(screen().getByText(/Abra de novo o link privado.*e-mail e senha/)).toBeTruthy();
+      expect(screen().queryByRole("textbox")).toBeNull();
+      expect(screen().queryByRole("button", { name: /Continuar com Google/ })).toBeNull();
+      cleanup();
+    }
+  });
+
   test("a server waiting for its owner says how it gets one, with nothing to fill in", async () => {
     const api = createFakeApi(
       seedState({ me: null, authConfig: { ownerClaim: true, firstRun: false, signupOpen: false } }),

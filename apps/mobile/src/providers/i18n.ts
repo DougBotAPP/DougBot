@@ -1,3 +1,4 @@
+import { locateLanguage } from "@dougbot/client/lib/country-locale";
 import type { LocaleState } from "@dougbot/client/lib/locale-sync";
 import { type AppLocale, isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
@@ -33,8 +34,20 @@ const bundle = (code: AppLocale) =>
   withMobileKeys({ [code]: { translation: fillPluralGaps(code, SHARED[code]()) } }, { [code]: FEATURES[code] })[code] ??
   {};
 
-/** The phone's language mapped to ours (English when it is none the app speaks). */
+let initialLanguage: AppLocale | undefined;
+let lookup: Promise<AppLocale> | undefined;
+
+export async function suggestPhoneLanguage() {
+  if (readLocaleState().stored || initialLanguage) return;
+  lookup ??= locateLanguage(deviceLocale(), fetch);
+  const language = await lookup;
+  if (readLocaleState().stored) return;
+  initialLanguage = language;
+  if (i18n.language !== language) setLocale(language);
+}
+
 export function deviceLocale(): AppLocale {
+  if (initialLanguage) return initialLanguage;
   try {
     return pickLocale(getLocales().map((l) => l.languageTag));
   } catch {

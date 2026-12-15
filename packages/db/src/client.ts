@@ -130,6 +130,31 @@ ON CONFLICT DO NOTHING`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
+  `CREATE TABLE IF NOT EXISTS "tunnel_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "reserved_at" timestamp with time zone,
+    "suspended_at" timestamp with time zone,
+    "tunnel_id" uuid,
+    "last_connected_at" timestamp with time zone,
+    "checked_at" timestamp with time zone,
+    "busy_until" timestamp with time zone,
+    "deleting" boolean NOT NULL DEFAULT false
+  )`,
+  `ALTER TABLE "tunnel_relay_installations" ADD COLUMN IF NOT EXISTS "alias" text UNIQUE`,
+  `CREATE TABLE IF NOT EXISTS "instance_tunnel" (
+    "id" integer PRIMARY KEY NOT NULL DEFAULT 1,
+    "relay_url" text NOT NULL,
+    "instance_id" uuid NOT NULL,
+    "secret" text NOT NULL,
+    "public_url" text,
+    "tunnel_token" text,
+    "active" boolean NOT NULL DEFAULT false,
+    CONSTRAINT "instance_tunnel_one_row" CHECK ("id" = 1)
+  )`,
+  `ALTER TABLE "instance_tunnel" ADD COLUMN IF NOT EXISTS "local_fallback" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "instance_tunnel" ADD COLUMN IF NOT EXISTS "alias" text`,
   // A voice take from the DougBot panel keeps where it was said: its tab and session (docs/adr/doug-0079-person-browser.md,
   // addendum 2026-12-11), passed to its message once its words are read.
   `ALTER TABLE "voice_clips" ADD COLUMN IF NOT EXISTS "browser" jsonb`,

@@ -29,6 +29,7 @@ import { createMiddleware } from "hono/factory";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
 import { apiError, errorResponse, validationHook } from "../../http/errors";
 import type { Logger } from "../../logger";
+import type { TunnelStatus } from "../../tunnel-address";
 import type { AppExtras } from "./extras";
 
 export interface AppDeps {
@@ -46,6 +47,9 @@ export interface AppDeps {
    * listens on loopback (docs/adr/doug-0154-start-here.md). Its agents stop while that computer sleeps or is off.
    */
   personalComputer?: boolean;
+  publicTunnelStatus?: () => TunnelStatus;
+  publicTunnelAlias?: () => string | null;
+  reserveTunnelAlias?: (label: string) => Promise<"taken" | "unavailable" | "ready">;
   /** Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md); absent or null: none. */
   firecrawlLocal?: { readonly url: string } | null;
   /** This server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md); else null. */

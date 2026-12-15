@@ -27,15 +27,18 @@ import { CLOUD_SERVER, isLoopback, readInstance, type ServerCheck } from "@dougb
 import { pointShortcutFromKey, SHORTCUT_POINT, validPointShortcut } from "../../electron/shared/pointer-shortcut";
 import type { Candidate } from "../control/first-run";
 import {
+  isTunnelFailure,
   type LocalPhase,
   type LocalServerStatus,
   NO_SERVER,
+  type ReachChoice,
   type ReachStage,
   type ServeProblem,
   type SetupStep,
   type StepChange,
   setupSteps,
   type Tailnet,
+  type TunnelStatus,
 } from "../control/local-server";
 import type { LinkInfo } from "../control/pair";
 import type { MacPermission, SetupState } from "../control/permissions";
@@ -63,7 +66,8 @@ export const SCENARIOS: readonly Scenario[] = ["first", "windows", "linux", "clo
 /** The fake server here's options (`?phase=`, `?reach=1`, …, see above). */
 export interface HereOptions {
   phase?: LocalPhase;
-  reach?: boolean;
+  reach?: boolean | "managed";
+  publicTunnel?: TunnelStatus;
   back?: string | null;
   run?: boolean;
   /** False: it runs, but its owner deleted their account and nobody else has one. */
@@ -85,6 +89,8 @@ export interface HereOptions {
 
 const LOCAL_URL = "http://127.0.0.1:4310";
 const TAILNET_URL = "https://ana-mac.tail1234.ts.net";
+const MANAGED_URL = "https://ana.doug.example";
+const reachAddress = (reach: ReachChoice) => (reach === "managed" ? MANAGED_URL : reach ? TAILNET_URL : LOCAL_URL);
 const LOCAL_BUNDLE_VERSION = "0.8.5";
 const LOCAL_SERVER_VERSION = "0.1.1";
 
@@ -324,7 +330,8 @@ export function createFakeHost(
           phase: running ? (here.phase ?? (here.otherBuild ? "failing" : "running")) : "off",
           otherBuild: !!here.otherBuild,
           url: LOCAL_URL,
-          publicUrl: here.reach ? TAILNET_URL : LOCAL_URL,
+          publicUrl: reachAddress(here.reach === true ? "tailscale" : (here.reach ?? false)),
+          publicTunnel: here.reach === "managed" ? (here.publicTunnel ?? "ready") : null,
           reach: !!here.reach,
           installedVersion: LOCAL_BUNDLE_VERSION,
           serverVersion:
@@ -746,17 +753,25 @@ export function createFakeHost(
         cancelSetup = () => reject("cancelled");
       });
       cancelled.catch(() => {});
-      for (const step of setupSteps(choice.reach)) {
+      const failedReach = here.fail === "reach" || (choice.reach === "tailscale" && tailnet.state !== "on");
+      for (const step of setupSteps(!!choice.reach, choice.google)) {
         say({ step, state: "active" });
+        if (step === "reach" && choice.reach === "managed") sayReach({ stage: "tunnel" });
         await Promise.race([
           cancelled,
           here.hold === step ? new Promise(() => {}) : wait(here.pace ?? (step === "database" ? 1400 : 800)),
         ]);
-        if (step === "reach" && (here.fail === "reach" || tailnet.state !== "on")) {
+        if (step === "reach" && failedReach) {
+          if (choice.google) {
+            say({ step, state: "failed" });
+            throw new Error(step);
+          }
           const reason: ServeProblem =
-            here.reason === "operator" || here.reason === "serve"
-              ? { reason: here.reason }
-              : { reason: "https", url: null };
+            choice.reach === "managed"
+              ? { reason: isTunnelFailure(here.reason) ? here.reason : "unavailable" }
+              : here.reason === "operator" || here.reason === "serve"
+                ? { reason: here.reason }
+                : { reason: "https", url: null };
           say({ step, state: "warn", reason });
           continue;
         }
@@ -767,15 +782,16 @@ export function createFakeHost(
         }
         say({ step, state: "done" });
       }
-      const reach = choice.reach && tailnet.state === "on" && here.fail !== "reach";
+      const reach = failedReach ? false : choice.reach;
       setLocal({
         installed: "app",
         run: true,
         owner: true,
         phase: "running",
         url: LOCAL_URL,
-        publicUrl: reach ? TAILNET_URL : LOCAL_URL,
-        reach,
+        publicUrl: reachAddress(reach),
+        publicTunnel: reach === "managed" ? "ready" : null,
+        reach: !!reach,
         usage: choice.usage,
         installedVersion: LOCAL_BUNDLE_VERSION,
       });
@@ -816,25 +832,30 @@ export function createFakeHost(
       await wait(1200);
       setLocal({ phase: "running" });
     },
-    setLocalReach: async (on) => {
+    setLocalReach: async (reach) => {
       reachStopped = false;
-      if (on) sayReach({ stage: "sharing" });
-      await wait(900);
-      if (on && tailnet.state !== "on") return { ok: false, problem: { reason: "serve" } };
-      if (on && here.fail === "reach") {
+      if (reach) sayReach({ stage: reach === "managed" ? "tunnel" : "sharing" });
+      await wait(here.pace ?? 900);
+      if (reachStopped) return { ok: false, problem: { reason: "stopped" } };
+      if (reach === "managed" && here.fail === "reach") {
+        return { ok: false, problem: { reason: isTunnelFailure(here.reason) ? here.reason : "unavailable" } };
+      }
+      if (reach === "tailscale" && tailnet.state !== "on") return { ok: false, problem: { reason: "serve" } };
+      if (reach === "tailscale" && here.fail === "reach") {
         // Tailscale asks for HTTPS to be allowed and waits: until "Stop waiting", or a few seconds as if never allowed.
         sayReach({ stage: "approve", url: "https://login.tailscale.com/f/serve?node=fake" });
         for (let i = 0; i < 40 && !reachStopped; i++) await wait(100);
         return { ok: false, problem: reachStopped ? { reason: "stopped" } : { reason: "https", url: null } };
       }
-      sayReach({ stage: "restarting" });
+      if (reach !== "managed") sayReach({ stage: "restarting" });
       setLocal({ phase: "starting" });
-      await wait(900);
+      await wait(here.pace ?? 900);
       setLocal({ phase: "running" });
-      const url = on ? TAILNET_URL : LOCAL_URL;
+      if (reachStopped) return { ok: false, problem: { reason: "stopped" } };
+      const url = reachAddress(reach);
       list.servers = list.servers.map((s) => (s === local.publicUrl ? url : s));
       if (list.current === local.publicUrl) list.current = url;
-      setLocal({ reach: on, publicUrl: url });
+      setLocal({ reach: !!reach, publicTunnel: reach === "managed" ? "ready" : null, publicUrl: url });
       return { ok: true, url };
     },
     setLocalUsage: async (on) => {

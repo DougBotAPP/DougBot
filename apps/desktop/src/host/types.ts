@@ -7,6 +7,7 @@ import type {
   KeepRunning,
   LocalChoice,
   LocalServerStatus,
+  ReachChoice,
   ReachResult,
   ReachStage,
   StepChange,
@@ -436,11 +437,9 @@ export interface Host {
    */
   stopLocalServer(forget: boolean, minutes?: number): Promise<void>;
   restartLocalServer(): Promise<void>;
-  /** Reach from the person's other devices (Tailscale), on or off; the main window follows the address. */
-  setLocalReach(on: boolean): Promise<ReachResult>;
+  setLocalReach(reach: ReachChoice): Promise<ReachResult>;
   /** What `setLocalReach` is doing while it takes. */
   onLocalReach(cb: (stage: ReachStage) => void): () => void;
-  /** Stops waiting for HTTPS to be allowed in the tailnet (`setLocalReach` then answers `stopped`). */
   stopLocalReach(): Promise<void>;
   /** The usage-statistics switch (`TELEMETRY` in its settings; it starts again). */
   setLocalUsage(on: boolean): Promise<void>;

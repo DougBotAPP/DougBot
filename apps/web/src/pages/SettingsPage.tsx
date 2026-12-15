@@ -160,7 +160,7 @@ import {
  */
 export function SettingsPage(props: ComponentProps<typeof Settings>) {
   // What this server offers decides the sections (`allowed`): the page waits for it, so none moves in afterwards.
-  return useAuthConfig().isPending ? null : <Settings {...props} />;
+  return useAuthConfig().isFetched ? <Settings {...props} /> : null;
 }
 
 function Settings({

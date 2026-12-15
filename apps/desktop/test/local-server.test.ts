@@ -11,6 +11,8 @@ import {
   NO_SERVER,
   ownerless,
   REASON_TEXT,
+  reachChoice,
+  readyAddress,
   STEP_SLOW_MS,
   setupSteps,
   stepClock,
@@ -181,6 +183,27 @@ describe("which screen", () => {
 });
 
 describe("what the popover, the cover and Preferences say", () => {
+  test("a saved managed address needs fresh readiness, not a Tailscale check", () => {
+    const managed: LocalServerStatus = { ...reached, publicUrl: "https://ana.doug.example", publicTunnel: "ready" };
+    expect(reachChoice(running)).toBe(false);
+    expect(reachChoice(reached)).toBe("tailscale");
+    expect(reachChoice(managed)).toBe("managed");
+    expect(hereLine(managed)).toBe("desktop.server.fromAnywhere");
+    expect(readyAddress(managed)).toBe(managed.publicUrl);
+    expect(readyAddress({ ...managed, publicUrl: LOCAL })).toBeNull();
+    expect(readyAddress({ ...managed, phase: "stopped" })).toBeNull();
+    expect(coverHere(managed, managed.publicUrl, false)).toBe("tunnel");
+    expect(coverHere(managed, managed.publicUrl, true)).toBeNull();
+    for (const publicTunnel of ["starting", "unavailable", "capacity", "suspended", "owner_required"] as const) {
+      const pending = { ...managed, publicTunnel };
+      expect(readyAddress(pending)).toBeNull();
+      expect(hereLine(pending)).toBe(
+        publicTunnel === "starting" ? "desktop.here.reachStage.tunnel" : "desktop.server.tunnelDown",
+      );
+      expect(coverHere(pending, managed.publicUrl, true)).toBe("tunnel");
+    }
+  });
+
   test("its state in a few words", () => {
     expect(hereLine(running)).toBe("desktop.server.onlyHere");
     expect(hereLine(reached)).toBe("desktop.server.onTailnet");

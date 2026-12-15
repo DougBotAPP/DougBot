@@ -492,6 +492,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<CompanyRequestInvite>(`/api/app/companies/${id}/invite`, { method: "POST", json: {} }),
     } satisfies Partial<HttpApi["system"]>,
     account: {
+      reserveTunnelAlias: (label) => request<{ url: string }>("/api/app/account/tunnel-alias", { json: { label } }),
       phoneSignIn: () => request<PhoneSignIn>("/api/app/phone-sign-in", { json: {} }),
       addPassword: (password) => request<void>("/api/app/me/password", { json: { password } }),
       deletionPlan: () => request<AccountDeletionPlan>("/api/app/account/deletion"),

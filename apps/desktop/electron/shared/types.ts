@@ -4,6 +4,10 @@ export type LocalPhase = "off" | "starting" | "updating" | "running" | "stopped"
 
 export type Installed = "none" | "app" | "terminal";
 
+export type ReachChoice = false | "managed" | "tailscale";
+export type TunnelFailure = "unavailable" | "capacity" | "suspended" | "owner_required";
+export type TunnelStatus = "starting" | "ready" | TunnelFailure;
+
 export interface BackupFile {
   path: string;
   /** Milliseconds since 1970. */
@@ -26,6 +30,7 @@ export interface LocalServerStatus {
   url: string | null;
   publicUrl: string | null;
   reach: boolean;
+  publicTunnel: TunnelStatus | null;
   usage: boolean;
   installedVersion: string | null;
   serverVersion: string | null;
@@ -52,8 +57,8 @@ export interface KeepRunning {
 
 export type Tailnet = { state: "missing" } | { state: "off"; app: boolean } | { state: "on"; device: string };
 
-/** Why sharing the server here on the tailnet didn't work (`reason` is what the pages read). */
 export type ServeError =
+  | { reason: TunnelFailure }
   | { reason: "https"; url: string | null }
   | { reason: "operator" }
   | { reason: "serve" }
@@ -62,14 +67,18 @@ export type ServeError =
   | { reason: "start" }
   | { reason: "back" };
 
-export type ReachStage = { stage: "sharing" | "restarting" | "signingIn" } | { stage: "approve"; url: string };
+export type ReachStage =
+  | { stage: "tunnel" | "sharing" | "restarting" | "signingIn" }
+  | { stage: "approve"; url: string };
 
 export type ReachResult = { ok: true; url: string } | { ok: false; problem: ServeError };
 
 export interface LocalChoice {
+  language?: string;
+  google?: boolean;
   name?: string | null;
   email?: string | null;
-  reach: boolean;
+  reach: ReachChoice;
   usage: boolean;
 }
 

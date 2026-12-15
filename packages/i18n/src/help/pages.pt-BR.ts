@@ -65,8 +65,8 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "reach",
         heading: "Pelo celular e pela equipe",
         blocks: [
-          "**Acessar pelo celular e pela equipe** coloca o agentes.chat no Tailscale, uma rede particular dos seus aparelhos: o seu celular e quem você convidar entram nela, e mais ninguém chega ao agentes.chat. O Tailscale é grátis: https://tailscale.com/download. Com isso desligado, o agentes.chat funciona só neste computador.",
-          "Se este computador já compartilha outra coisa na porta 443 do Tailscale, o agentes.chat usa a 8443, e o endereço dele termina em `:8443`.",
+          "Na primeira tela, ligue **De qualquer lugar · domínio do DougBot** antes de apertar **Começar**. Também dá para ligar depois, em **Preferências\u00a0›\u00a0Servidores**. O servidor continua aqui e recebe um endereço público com HTTPS pela Cloudflare. Convide a equipe pelo workspace. Cada pessoa pode entrar com o Google, sem VPN. Com o acesso desligado, só este computador se conecta.",
+          "Prefere uma rede privada? Escolha **Só na minha rede Tailscale** e conecte cada aparelho ao [Tailscale](https://tailscale.com/download). Se a porta 443 já estiver em uso no Tailscale, o endereço termina em `:8443`.",
         ],
       },
       {
@@ -748,7 +748,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: [
               "Um servidor ou VPS com Linux de 64 bits, em x64 ou arm64. Para uma equipe pequena, 2 CPUs, 4 GB de memória e 20 GB de disco são um bom começo. Num Mac ou num PC, [o app roda o agentes.chat](/help/run-on-your-computer) sem Docker.",
               "Docker com Compose. No Linux, o instalador coloca os dois quando faltam, depois de perguntar.",
-              "Um jeito de chegar: uma conta grátis no Tailscale (particular, sem domínio e sem porta aberta) ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.",
+              "Para acessar de fora, escolha **De qualquer lugar · domínio do DougBot** (`--network dougbot`). A Cloudflare recebe a conexão HTTPS e encaminha os pedidos ao seu servidor. Não precisa comprar domínio nem abrir portas de entrada.",
             ],
           },
         ],
@@ -773,7 +773,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "**Tailscale**: HTTPS particular em `https://dougbot.<sua-tailnet>.ts.net`, só para os aparelhos da sua rede no Tailscale. Antes de instalar, ligue MagicDNS e HTTPS em https://console.tailscale.com/admin/dns. Depois a configuração mostra um link e um QR code para entrar no Tailscale e incluir o servidor.",
-              "**Um domínio público**: qualquer pessoa na internet abre, em `https://chat.example.com`, por exemplo. Aponte o domínio para o servidor e abra as portas 80 e 443. A configuração pega o certificado e renova sozinha, e pede para você criar a sua conta antes de o domínio entrar no ar.",
+              "**Domínio público**: use o endereço HTTPS que o DougBot verifica para você, sem Tailscale. Se preferir um domínio seu, aponte-o para o servidor e abra as portas 80 e 443. O instalador configura o certificado e pede que crie a conta antes de publicar o seu domínio.",
               "**Só esta máquina**, o padrão: `http://localhost:3000`, para experimentar no seu próprio computador, ou num servidor por um túnel SSH.",
             ],
           },
@@ -785,7 +785,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "owner",
         heading: "A sua conta",
         blocks: [
-          "Abra o endereço do servidor e crie a sua conta: a primeira conta vira a dona. Depois disso o cadastro fecha, e as pessoas entram por convite, em **Configurações\u00a0›\u00a0Membros\u00a0›\u00a0Convites**.",
+          "Com o domínio do DougBot, abra o link privado do dono em `.env.owner-link`, entre com o Google ou use e-mail e senha. Depois apague o arquivo. Nunca compartilhe esse link. A primeira conta vira a dona. Convide as outras pessoas em **Configurações\u00a0›\u00a0Membros\u00a0›\u00a0Convites**.",
           "No Tailscale, quem você convida também precisa estar na sua tailnet. Convide primeiro em https://console.tailscale.com/admin/users e depois no agentes.chat.",
         ],
       },

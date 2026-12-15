@@ -306,7 +306,7 @@ export function wireDownloads(target: import("electron").Session): void {
 
 // ───────────────────────────── what the page may ask ─────────────────────────────
 
-const PREF_TABS = ["folders", "tools", "updates"] as const;
+const PREF_TABS = ["folders", "tools", "updates", "servers"] as const;
 /** Organizations in the Go menu (⌘⌥1–9 for the first nine). */
 export const MAX_ORGS = 20;
 /** A notification's size, as a phone push's (apps/server push-messages.ts). */
@@ -799,6 +799,26 @@ const ignoreAbort = (error: unknown): void => {
 /** How a page opens: `newWindow` makes another window for it even when one shows its server already. */
 export interface OpenOptions {
   newWindow?: boolean;
+  keepWelcome?: boolean;
+}
+
+type SetupWindow = Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isMinimized"> &
+  Pick<NodeJS.EventEmitter, "once" | "removeListener">;
+
+export function revealAfterSetup(welcome: SetupWindow | null, reveal: () => void): void {
+  if (!welcome || welcome.isDestroyed() || !welcome.isVisible() || welcome.isMinimized()) {
+    reveal();
+    return;
+  }
+  const finish = () => {
+    welcome.removeListener("closed", finish);
+    welcome.removeListener("hide", finish);
+    welcome.removeListener("minimize", finish);
+    reveal();
+  };
+  welcome.once("closed", finish);
+  welcome.once("hide", finish);
+  welcome.once("minimize", finish);
 }
 
 /**
@@ -833,17 +853,23 @@ export async function showUrl(input: string | URL, options: OpenOptions = {}): P
   if (site()?.origin !== origin) servers.choose(origin);
   const existing = serverWindowForOrigin(origin);
   const plan = openPlan(url, existing?.serverOrigin ?? null, existing ? pageOfWindow(existing.window) : null, options);
+  const welcome = options.keepWelcome ? ui.windowOf("welcome") : null;
   if (plan.kind === "make" || !existing) {
-    make(url, origin);
+    make(url, origin, welcome);
     return;
   }
-  if (plan.load) {
+  const currentCover = cover.coverOf(existing.webContentsId);
+  if (currentCover?.deferForTunnel(url)) {
+    currentCover.show(0);
+  } else if (plan.load) {
     await existing.window.webContents.loadURL(url.href).catch(ignoreAbort);
   } else {
     const js = goInPage(url);
     if (js) void existing.window.webContents.executeJavaScript(js).catch(() => {});
   }
-  front(existing.window);
+  revealAfterSetup(welcome, () => {
+    if (!leaving && !existing.window.isDestroyed()) front(existing.window);
+  });
 }
 
 /** File › New window, and the site's own ask: another window on `server` (the one in front's when none is named). */
@@ -973,7 +999,7 @@ export async function open(url?: URL | null, options: OpenOptions = {}): Promise
 }
 
 /** A new window on `origin`, with its own cover over it, loading `start`. The first one is the first thing the app does once it is ready. */
-function make(start: URL, origin: string): void {
+function make(start: URL, origin: string, welcome: BrowserWindow | null = null): void {
   const { BrowserWindow, nativeTheme } = api();
   const dark = cover.savedTheme() ? cover.savedTheme() === "dark" : nativeTheme.shouldUseDarkColors;
   const saved = windowState.forServer(windowState.load(), origin);
@@ -1000,13 +1026,15 @@ function make(start: URL, origin: string): void {
   rememberOpen();
   // The server's page starts loading before anything else is made around it.
   // `making` holds across the navigation's own start (an event of its own, after this function ends) and goes with it.
-  state.making = true;
-  void contents
-    .loadURL(start.href)
-    .catch(() => {})
-    .finally(() => {
-      state.making = false;
-    });
+  if (!own.deferForTunnel(start)) {
+    state.making = true;
+    void contents
+      .loadURL(start.href)
+      .catch(() => {})
+      .finally(() => {
+        state.making = false;
+      });
+  }
   if (saved.zoom !== null) contents.setZoomFactor(menus.restoreZoom(saved.zoom, id));
   // A new window starts with the bundle's icon on Windows and Linux: the person's pick (ADR 0179).
   appIcon.show();
@@ -1018,7 +1046,7 @@ function make(start: URL, origin: string): void {
   }
   let revealed = false;
   const reveal = () => {
-    if (revealed || win.isDestroyed()) return;
+    if (revealed || leaving || win.isDestroyed()) return;
     revealed = true;
     if (saved.maximized) win.maximize();
     own.syncBounds();
@@ -1026,7 +1054,8 @@ function make(start: URL, origin: string): void {
     front(win);
     own.revealed();
   };
-  void coverReady.then(reveal, reveal);
+  const ready = () => revealAfterSetup(welcome, reveal);
+  void coverReady.then(ready, ready);
 }
 
 /** The servers some window shows, kept so the next start opens them all again (not while the app is leaving). */
