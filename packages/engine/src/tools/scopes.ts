@@ -300,11 +300,12 @@ export type AccessState = "granted" | "inherited" | "denied" | "off";
  */
 export function toolAccess(
   granted: Set<string>,
-  tool: { name: string; scope: string; connectionId?: string | null },
+  tool: { name: string; scope: string; connectionId?: string | null; sharedName?: string },
 ): AccessState {
   const conn = tool.connectionId ?? null;
-  if (granted.has(grantKey(conn, toolDenyScope(tool.name)))) return "denied";
-  if (granted.has(grantKey(conn, toolAllowScope(tool.name)))) return "granted";
+  const names = tool.sharedName ? [tool.name, tool.sharedName] : [tool.name];
+  if (names.some((name) => granted.has(grantKey(conn, toolDenyScope(name))))) return "denied";
+  if (names.some((name) => granted.has(grantKey(conn, toolAllowScope(name))))) return "granted";
   if (tool.scope === "" && !conn) return "inherited";
   const privateScope = isPrivateConnectorScope(tool.scope);
   if (conn && !privateScope && granted.has(grantKey(conn, CONNECTOR_ALL))) return "inherited";
@@ -340,7 +341,7 @@ export const isAllowed = (state: AccessState) => state === "granted" || state ==
 /** `toolAccess` with the tool it needs too (`ToolDefinition.needs`): the first not allowed decides, `of` says which. */
 export function accessWithNeeds(
   granted: Set<string>,
-  tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "needs">,
+  tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "needs" | "sharedName">,
 ) {
   const own = toolAccess(granted, tool);
   return tool.needs && isAllowed(own)

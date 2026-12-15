@@ -29,6 +29,7 @@ import {
 } from "./connections";
 import { reconnectTarget, storeCustomConnection } from "./custom";
 import type { McpConnect, McpSession, McpTool } from "./mcp";
+import { McpListTimeout } from "./mcp-recovery";
 import { oauthReturnTo } from "./oauth-return";
 import {
   type ComposioWay,
@@ -51,6 +52,8 @@ const { connectorConnections, oauthStates, composioUsage } = schema;
 /** Composio for connectors on this server: its client. */
 export interface ComposioConnectors {
   client: ComposioClient;
+  /** Tests: `COMPOSIO_LIST_TIMEOUT_MS`. */
+  listTimeoutMs?: number;
 }
 
 /** The preset and its Composio way a toolkit's address names, else null. */
@@ -62,23 +65,42 @@ export function composioServiceOf(
   return preset?.composio ? { preset, way: preset.composio } : null;
 }
 
+/** Longest wait for Composio to return a toolkit's schemas before evicting a stuck in-flight request. */
+export const COMPOSIO_LIST_TIMEOUT_MS = 20_000;
+
 // Every account of a toolkit has the same schemas at a version: listed once per client.
 const toolLists = new WeakMap<ComposioClient, Map<string, Promise<ComposioTool[]>>>();
 
-function toolsOf(client: ComposioClient, way: ComposioWay): Promise<ComposioTool[]> {
+function toolsOf(
+  client: ComposioClient,
+  way: ComposioWay,
+  timeoutMs = COMPOSIO_LIST_TIMEOUT_MS,
+): Promise<ComposioTool[]> {
   const lists = toolLists.get(client) ?? new Map<string, Promise<ComposioTool[]>>();
   toolLists.set(client, lists);
   const key = `${way.toolkit}@${way.version}`;
   let pending = lists.get(key);
   if (!pending) {
-    pending = client.listTools(way.toolkit, way.version).then((tools) => {
-      const mine = tools.filter((t) => way.actions.includes(t.slug));
-      // An empty answer may be a moment's glitch: listed again next time instead of kept.
-      if (mine.length === 0) lists.delete(key);
-      return mine;
+    const raw = client.listTools(way.toolkit, way.version);
+    raw.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new McpListTimeout(Math.max(1, Math.round(timeoutMs / 1000)))), timeoutMs);
     });
-    lists.set(key, pending);
-    pending.catch(() => lists.delete(key));
+    let entry: Promise<ComposioTool[]>;
+    entry = Promise.race([raw, timeout])
+      .then((tools) => {
+        const mine = tools.filter((t) => way.actions.includes(t.slug));
+        // An empty answer may be a moment's glitch: listed again next time instead of kept.
+        if (mine.length === 0 && lists.get(key) === entry) lists.delete(key);
+        return mine;
+      })
+      .finally(() => clearTimeout(timer));
+    lists.set(key, entry);
+    entry.catch(() => {
+      if (lists.get(key) === entry) lists.delete(key);
+    });
+    pending = entry;
   }
   return pending;
 }
@@ -112,11 +134,12 @@ export function composioSession(
   client: ComposioClient,
   service: { preset: McpPreset; way: ComposioWay },
   account: ComposioAccount,
+  listTimeoutMs?: number,
 ): McpSession {
   const { preset, way } = service;
   return {
     async listTools() {
-      return (await toolsOf(client, way)).map((t) => composioMcpTool(way, t));
+      return (await toolsOf(client, way, listTimeoutMs)).map((t) => composioMcpTool(way, t));
     },
     async callTool(name, args) {
       const slug = name === preset.account?.tool ? name : composioAction(way, name);
@@ -150,11 +173,16 @@ export function withComposio(connect: McpConnect, composio: ComposioConnectors |
     if (!composio || !service) throw new ComposioOffError();
     if (!connection.orgId || !connection.composioAccountId)
       throw new ComposioOffError("Not connected through Composio");
-    return composioSession(composio.client, service, {
-      connectedAccountId: connection.composioAccountId,
-      userId: composioUserId(connection.composioUserOrgId ?? connection.orgId, connection.ownerUserId),
-      toolkit: service.way.toolkit,
-    });
+    return composioSession(
+      composio.client,
+      service,
+      {
+        connectedAccountId: connection.composioAccountId,
+        userId: composioUserId(connection.composioUserOrgId ?? connection.orgId, connection.ownerUserId),
+        toolkit: service.way.toolkit,
+      },
+      composio.listTimeoutMs,
+    );
   };
 }
 
