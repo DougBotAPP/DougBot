@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
-import type { ComputerSetup, ComputerSetupStep, Edition, Machine } from "../api/types";
+import type { Agent, ComputerSetup, ComputerSetupStep, Edition, Machine } from "../api/types";
 import { type ComputerState, computerKind, machineTitle } from "./machines";
 
 /** "Pronto" stays this long before the step line goes away. */
@@ -363,4 +363,57 @@ export type NoComputer = "workspace" | "none";
 export function noComputerChoice(view: SetupView | null, current: boolean): NoComputer | null {
   if (setupPending(view)) return "workspace";
   return current ? "none" : null;
+}
+
+/**
+ * One option of the bulk picker in "Qual computador cada agente usa" (web and phone): a computer this person may
+ * assign to at least two agents at once, with all agents they may put on it and the subset not already there.
+ */
+export interface BulkComputerChoice {
+  machine: Machine;
+  eligibleIds: string[];
+  toMoveIds: string[];
+}
+
+export interface BulkComputerPlan {
+  choices: BulkComputerChoice[];
+  /** True when at least one offered computer would move at least one agent. */
+  canMove: boolean;
+}
+
+/**
+ * Which computers this person can assign to multiple agents at once, and which agents each would move. Mirrors the
+ * server's `setAgentsComputerTarget`: managers (`canManage`, or workspace `admin` when absent) pick any computer for
+ * agents they manage; owners pick computers they connected (or the workspace's own) for their own agents; the right
+ * hand is never given a computer.
+ */
+export function bulkComputerPlan(input: {
+  agents: readonly Pick<Agent, "id" | "ownerUserId" | "canManage" | "builtin">[];
+  meId: string | null;
+  admin: boolean;
+  machines: readonly Machine[];
+  setup: SetupView | null;
+}): BulkComputerPlan {
+  const machines = setupPending(input.setup) ? input.machines.filter((m) => m.kind !== "managed") : [...input.machines];
+  const assignable = input.agents.filter((a) => a.builtin !== "right_hand");
+  const currentOf = new Map<string, string>();
+  for (const m of machines) for (const a of m.agents) currentOf.set(a.id, m.id);
+  const mine = (id: string | null | undefined) => input.meId !== null && id === input.meId;
+  const choices: BulkComputerChoice[] = [];
+  for (const m of machines) {
+    const eligibleIds: string[] = [];
+    for (const a of assignable) {
+      const manages = a.canManage === true || (a.canManage === undefined && input.admin);
+      if (manages || (mine(a.ownerUserId) && (m.kind !== "connected" || mine(m.pairedBy?.id)))) {
+        eligibleIds.push(a.id);
+      }
+    }
+    if (eligibleIds.length < 2) continue;
+    choices.push({
+      machine: m,
+      eligibleIds,
+      toMoveIds: eligibleIds.filter((id) => currentOf.get(id) !== m.id),
+    });
+  }
+  return { choices, canMove: choices.some((c) => c.toMoveIds.length > 0) };
 }

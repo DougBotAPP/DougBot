@@ -1,6 +1,14 @@
 import type { Agent, ComputerTarget, Machine } from "@dougbot/client";
-import { useAgents, useComputer, useComputerSetup, useMachines, useSetComputerTarget } from "@dougbot/client";
 import {
+  useAgents,
+  useComputer,
+  useComputerSetup,
+  useMachines,
+  useSetComputerTarget,
+  useSetComputerTargets,
+} from "@dougbot/client";
+import {
+  bulkComputerPlan,
   type NoComputer,
   noComputerChoice,
   type SetupView,
@@ -15,6 +23,7 @@ import { computerKind, computerState, folderName, foldersOfAgent, machineTitle }
 import { can } from "@dougbot/client/lib/permissions";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
+  Button,
   Card,
   CardHeader,
   ComputerIcon,
@@ -22,6 +31,8 @@ import {
   Icon,
   InfoHint,
   List,
+  Menu,
+  MenuItem,
   Select,
   type SelectOption,
 } from "@dougbot/ui";
@@ -228,15 +239,73 @@ function AgentMachineFolders({ agent, machineId }: { agent: Agent; machineId: st
  */
 export function AgentComputersCard() {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
+  const toast = useToast();
   const admin = can(org, "configure");
   const agents = useAgents(org.id);
   const machines = useMachines(org.id);
   const noComputer = useNoComputer();
+  const setTargets = useSetComputerTargets(org.id);
   const list = agents.data ?? [];
+  const host = t("machines.host.label");
+  const bulk = bulkComputerPlan({
+    agents: list,
+    meId: me.user.id,
+    admin,
+    machines: machines.data ?? [],
+    setup: noComputer.setup,
+  });
   return (
     <Card aria-labelledby="sec-agent-computers">
-      <CardHeader id="sec-agent-computers" icon="agent" title={t("computers.agents.title")} />
+      <CardHeader
+        id="sec-agent-computers"
+        icon="agent"
+        title={t("computers.agents.title")}
+        action={
+          !agents.isLoading && !machines.isLoading && bulk.canMove ? (
+            <Menu
+              align="end"
+              label={t("computers.agents.all")}
+              trigger={
+                <Button size="sm" loading={setTargets.isPending} disabled={setTargets.isPending}>
+                  {t("computers.agents.all")}
+                  <Icon name="chevronDown" size={14} />
+                </Button>
+              }
+            >
+              {bulk.choices.map((choice) => {
+                const label = machineTitle(choice.machine, host);
+                const allHere = choice.toMoveIds.length === 0;
+                return (
+                  <MenuItem
+                    key={choice.machine.id}
+                    leading={<ComputerIcon kind={computerKind(choice.machine.os)} size={16} />}
+                    description={t(`computers.agents.state.${computerState(choice.machine)}`)}
+                    current={allHere}
+                    disabled={allHere || setTargets.isPending}
+                    onSelect={() => {
+                      setTargets.mutate(
+                        { machineId: choice.machine.id, agentIds: choice.toMoveIds },
+                        {
+                          onSuccess: ({ updated }) =>
+                            toast.show(
+                              updated.length > 0
+                                ? t("computers.agents.savedAll", { count: updated.length, computer: label })
+                                : t("computers.agents.allAlready", { computer: label }),
+                            ),
+                          onError: (e) => toast.show(errorText(t, e), "error"),
+                        },
+                      );
+                    }}
+                  >
+                    {label}
+                  </MenuItem>
+                );
+              })}
+            </Menu>
+          ) : undefined
+        }
+      />
       {agents.isLoading || machines.isLoading ? (
         <LoadingLine width={240} />
       ) : list.length === 0 ? (
@@ -250,6 +319,7 @@ export function AgentComputersCard() {
               admin={admin}
               machines={machines.data ?? []}
               noComputer={noComputer}
+              busy={setTargets.isPending}
             />
           ))}
         </List>
@@ -263,11 +333,13 @@ function AgentComputerRow({
   admin,
   machines: all,
   noComputer,
+  busy,
 }: {
   agent: Agent;
   admin: boolean;
   machines: Machine[];
   noComputer: ReturnType<typeof useNoComputer>;
+  busy: boolean;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -320,7 +392,7 @@ function AgentComputerRow({
           aria-label={t("computers.agents.pick", { name: agent.name })}
           value={value}
           options={options}
-          disabled={setTarget.isPending}
+          disabled={busy || setTarget.isPending}
           onValueChange={(v) => {
             if (v === value) return;
             setTarget.mutate(

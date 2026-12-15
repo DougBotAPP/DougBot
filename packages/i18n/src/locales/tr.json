@@ -20781,12 +20781,16 @@
       "title": "Her ajanın kullandığı bilgisayar",
       "empty": "Henüz ajan yok.",
       "pick": "Bilgisayar: {{name}}",
+      "all": "Tümüne uygula",
       "state": {
         "online": "çevrimiçi",
         "paused": "duraklatıldı",
         "offline": "çevrimdışı"
       },
-      "saved": "{{name}} artık {{computer}} kullanıyor."
+      "saved": "{{name}} artık {{computer}} kullanıyor.",
+      "savedAll_one": "1 ajan artık {{computer}} kullanıyor.",
+      "savedAll_other": "{{count}} ajan artık {{computer}} kullanıyor.",
+      "allAlready": "Tüm ajanlar zaten {{computer}} kullanıyor."
     },
     "about": "Bu bilgisayar hakkında",
     "how": "Bilgisayarlar nasıl çalışır",

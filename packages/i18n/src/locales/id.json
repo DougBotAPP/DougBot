@@ -20298,12 +20298,15 @@
       "title": "Komputer yang dipakai tiap agen",
       "empty": "Belum ada agen.",
       "pick": "Komputer {{name}}",
+      "all": "Terapkan ke semua",
       "state": {
         "online": "online",
         "paused": "dijeda",
         "offline": "offline"
       },
-      "saved": "{{name}} sekarang memakai {{computer}}."
+      "saved": "{{name}} sekarang memakai {{computer}}.",
+      "savedAll_other": "{{count}} agen sekarang memakai {{computer}}.",
+      "allAlready": "Semua agen sudah memakai {{computer}}."
     },
     "about": "Tentang komputer ini",
     "how": "Cara kerja komputer",

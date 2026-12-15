@@ -50767,6 +50767,9 @@
   "computers.agents.pick": {
     "value": "{{name}}'s computer"
   },
+  "computers.agents.all": {
+    "value": "Apply to all"
+  },
   "computers.agents.state.online": {
     "value": "online"
   },
@@ -50778,6 +50781,15 @@
   },
   "computers.agents.saved": {
     "value": "{{name}} now uses {{computer}}."
+  },
+  "computers.agents.savedAll": {
+    "value": {
+      "one": "1 agent now uses {{computer}}.",
+      "other": "{{count}} agents now use {{computer}}."
+    }
+  },
+  "computers.agents.allAlready": {
+    "value": "All agents already use {{computer}}."
   },
   "computers.about": {
     "value": "About this computer"

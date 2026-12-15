@@ -7,9 +7,10 @@ import {
   useHostComputerOn,
   useMachines,
   useSetComputerTarget,
+  useSetComputerTargets,
 } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { type NoComputer, setupView } from "@dougbot/client/lib/computer";
+import { type BulkComputerChoice, bulkComputerPlan, type NoComputer, setupView } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerState, machineTitle } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
@@ -129,6 +130,13 @@ export function AgentComputers() {
   const setupQ = useComputerSetup(orgId);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const list = agents.data ?? [];
+  const bulk = bulkComputerPlan({
+    agents: list,
+    meId,
+    admin: can(org, "configure"),
+    machines: machines.data ?? [],
+    setup,
+  });
   return (
     <>
       <GroupedHeader>{t("computers.agents.title")}</GroupedHeader>
@@ -138,6 +146,14 @@ export function AgentComputers() {
         <GroupedFooter>{t("computers.agents.empty")}</GroupedFooter>
       ) : (
         <GroupedList>
+          {bulk.canMove ? (
+            <GroupedRow
+              icon={computerIcon("other")}
+              label={t("computers.agents.all")}
+              chevron
+              onPress={() => router.push("/settings/computers/all")}
+            />
+          ) : null}
           {list.map((a) => {
             const pick = agentComputerPick({
               agent: a,
@@ -238,6 +254,77 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
           />
         ))}
       </GroupedList>
+    </SettingsPage>
+  );
+}
+
+/**
+ * "Aplicar a todos", pushed from "Qual computador cada agente usa": assigns every eligible agent to the picked
+ * computer in one request, then goes back with a toast.
+ */
+export function AllAgentsComputerScreen() {
+  const { t } = useTranslation();
+  const c = useColors();
+  const toast = useToast();
+  const { orgId, org } = useOrg();
+  const meId = useMeId();
+  const agents = useAgents(orgId);
+  const machines = useMachines(orgId);
+  const setupQ = useComputerSetup(orgId);
+  const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
+  const setTargets = useSetComputerTargets(orgId);
+  const host = t("machines.host.label");
+  const bulk = bulkComputerPlan({
+    agents: agents.data ?? [],
+    meId,
+    admin: can(org, "configure"),
+    machines: machines.data ?? [],
+    setup,
+  });
+  const choose = (choice: BulkComputerChoice) => {
+    const computer = machineTitle(choice.machine, host);
+    if (choice.toMoveIds.length === 0) {
+      goBack();
+      return;
+    }
+    setTargets.mutate(
+      { machineId: choice.machine.id, agentIds: choice.toMoveIds },
+      {
+        onSuccess: ({ updated }) => {
+          successHaptic();
+          toast({
+            title:
+              updated.length > 0
+                ? t("computers.agents.savedAll", { count: updated.length, computer })
+                : t("computers.agents.allAlready", { computer }),
+            icon: "check",
+          });
+          goBack();
+        },
+        onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
+      },
+    );
+  };
+  return (
+    <SettingsPage title={t("computers.agents.all")}>
+      <Gap />
+      {agents.isLoading || machines.isLoading ? (
+        <ActivityIndicator color={c.muted} style={styles.loading} />
+      ) : (
+        <GroupedList>
+          {bulk.choices.map((choice) => (
+            <GroupedRow
+              key={choice.machine.id}
+              icon={computerIcon(choice.machine.os)}
+              label={machineTitle(choice.machine, host)}
+              sub={t(`computers.agents.state.${computerState(choice.machine)}`)}
+              checked={choice.toMoveIds.length === 0}
+              disabled={setTargets.isPending}
+              onPress={() => choose(choice)}
+            />
+          ))}
+        </GroupedList>
+      )}
     </SettingsPage>
   );
 }

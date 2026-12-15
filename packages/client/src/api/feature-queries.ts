@@ -1512,6 +1512,24 @@ export function useSetComputerTarget(orgId: string) {
   });
 }
 
+/** One connected machine for many agents at once; each moved agent's computer view and the list follow. */
+export function useSetComputerTargets(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ machineId, agentIds }: { machineId: string | null; agentIds?: string[] }) =>
+      api.sandbox.setTargets(orgId, machineId, agentIds),
+    meta: { silent: true },
+    onSuccess: ({ target, updated }) => {
+      for (const agentId of updated) {
+        qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
+        void qc.invalidateQueries({ queryKey: keys.computer(orgId, agentId) });
+      }
+      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
+    },
+  });
+}
+
 // ── Connected computers ─────────────────────────────────────────────────────
 
 /** `pollMs`: also refetch this often (while waiting for a new machine to pair); events keep it live otherwise. */

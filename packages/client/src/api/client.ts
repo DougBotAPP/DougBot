@@ -204,6 +204,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BulkComputerTargetResult,
   BusyMessageMode,
   CalendarEvent,
   CalendarEventInput,
@@ -2066,6 +2067,8 @@ export interface ApiClient {
     computer(orgId: string, agentId: string): Promise<AgentComputer>;
     /** Which computer the agent uses: a connected machine, or `null` for none. */
     setTarget(orgId: string, agentId: string, machineId: string | null): Promise<ComputerTarget>;
+    /** Point all eligible agents (or the named subset) at one connected computer, or `null` for none. */
+    setTargets(orgId: string, machineId: string | null, agentIds?: string[]): Promise<BulkComputerTargetResult>;
   };
   /** Bring your own devices: computers people connect and the phones they reach, as agents' targets. */
   devices: {

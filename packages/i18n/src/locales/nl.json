@@ -20956,12 +20956,16 @@
       "title": "Welke computer elke agent gebruikt",
       "empty": "Nog geen agents.",
       "pick": "Computer van {{name}}",
+      "all": "Toepassen op alle",
       "state": {
         "online": "online",
         "paused": "gepauzeerd",
         "offline": "offline"
       },
-      "saved": "{{name}} gebruikt nu {{computer}}."
+      "saved": "{{name}} gebruikt nu {{computer}}.",
+      "savedAll_one": "1 agent gebruikt nu {{computer}}.",
+      "savedAll_other": "{{count}} agents gebruiken nu {{computer}}.",
+      "allAlready": "Alle agents gebruiken {{computer}} al."
     },
     "about": "Over deze computer",
     "how": "Zo werken computers",

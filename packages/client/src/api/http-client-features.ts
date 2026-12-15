@@ -151,6 +151,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BulkComputerTargetResult,
   BusyMessageMode,
   CalendarEvent,
   CalendarRange,
@@ -2054,6 +2055,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<ComputerTarget>(`${org(orgId)}/agents/${enc(agentId)}/computer/target`, {
           method: "PUT",
           json: { machineId },
+        }),
+      setTargets: (orgId, machineId, agentIds) =>
+        request<BulkComputerTargetResult>(`${org(orgId)}/agents/computer/target`, {
+          method: "PUT",
+          json: agentIds ? { machineId, agentIds } : { machineId },
         }),
     },
     devices: {

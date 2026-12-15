@@ -21412,12 +21412,16 @@
       "title": "Qué computadora usa cada agente",
       "empty": "Todavía no hay agentes.",
       "pick": "Computadora de {{name}}",
+      "all": "Aplicar a todos",
       "state": {
         "online": "en línea",
         "paused": "en pausa",
         "offline": "desconectada"
       },
-      "saved": "{{name}} ahora usa {{computer}}."
+      "saved": "{{name}} ahora usa {{computer}}.",
+      "savedAll_one": "1 agente ahora usa {{computer}}.",
+      "savedAll_other": "{{count}} agentes ahora usan {{computer}}.",
+      "allAlready": "Todos los agentes ya usan {{computer}}."
     },
     "about": "Acerca de esta computadora",
     "how": "Cómo funcionan las computadoras",

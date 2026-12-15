@@ -20311,12 +20311,15 @@
       "title": "每个智能体使用哪台电脑",
       "empty": "还没有智能体。",
       "pick": "{{name}} 的电脑",
+      "all": "应用到全部",
       "state": {
         "online": "在线",
         "paused": "已暂停",
         "offline": "离线"
       },
-      "saved": "{{name}} 现在使用 {{computer}}。"
+      "saved": "{{name}} 现在使用 {{computer}}。",
+      "savedAll_other": "{{count}} 个智能体已改用 {{computer}}。",
+      "allAlready": "所有智能体都已在使用 {{computer}}。"
     },
     "about": "关于这台电脑",
     "how": "电脑如何运作",

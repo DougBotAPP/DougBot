@@ -20844,12 +20844,16 @@
       "title": "Welchen Computer jeder Agent nutzt",
       "empty": "Noch keine Agenten.",
       "pick": "Computer von {{name}}",
+      "all": "Auf alle anwenden",
       "state": {
         "online": "online",
         "paused": "pausiert",
         "offline": "offline"
       },
-      "saved": "{{name}} nutzt jetzt {{computer}}."
+      "saved": "{{name}} nutzt jetzt {{computer}}.",
+      "savedAll_one": "1 Agent nutzt jetzt {{computer}}.",
+      "savedAll_other": "{{count}} Agents nutzen jetzt {{computer}}.",
+      "allAlready": "Alle Agents nutzen bereits {{computer}}."
     },
     "about": "Über diesen Computer",
     "how": "So funktionieren Computer",
