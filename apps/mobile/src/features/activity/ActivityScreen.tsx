@@ -73,7 +73,6 @@ import { useToSchedule } from "../portal/hooks";
 import { ScheduleOneSheet } from "../portal/ScheduleOneSheet";
 import { clearPresentedPushes } from "../push/stale";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
-import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
@@ -86,7 +85,7 @@ import { SmallSearchField } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { DecisionDetailSheet } from "./DecisionDetailSheet";
 import { DecisionRow } from "./DecisionRow";
-import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
+import { decisionCount, decisionSearch, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
@@ -162,10 +161,10 @@ function ActivityPage() {
   const chip: DecisionChip = view === "history" || view === "done" ? "all" : view;
   // Procurar in place: the decisions and the history whose words hold what is typed.
   const [query, setQuery] = useState("");
-  const said = (n: (typeof items)[number]) => matches(query, n.latest.title, n.latest.text, n.latest.quote);
   // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
   const asIs = !query.trim();
   const ideas = useProposals(orgId).data;
+  const said = useMemo(() => decisionSearch(query, ideas), [query, ideas]);
   const openIdeas = useMemo(() => (ideas ?? []).filter((p) => isOpen(p) && p.canDecide), [ideas]);
   const showsIdeasSection = asIs && view !== "done" && !lab && chip === "all" && openIdeas.length > 0;
   const listed = new Set(openIdeas.map((p) => p.id));
