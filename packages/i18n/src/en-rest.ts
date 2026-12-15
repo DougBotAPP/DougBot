@@ -25275,7 +25275,7 @@ export const enRest = {
       bridge_lost: "The connection with the meeting service was lost.",
       worker_lost: "The meeting worker restarted, so the minutes are partial.",
       limit: "The workspace's length limit or policy was reached.",
-    },
+    } as unknown as LooseWords,
     settings: {
       title: "Outside meetings (Google Meet & Teams)",
       free: "{{free}}/{{total}} free",
@@ -25304,7 +25304,7 @@ export const enRest = {
       active: "Active meetings ({{n}})",
       leave: "Leave",
       transcript: "Transcript →",
-    },
+    } as unknown as LooseWords,
     /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md): upcoming meetings, transcripts and minutes, insights. */
     hub: {
       title: "Meetings",
