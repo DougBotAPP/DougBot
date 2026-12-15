@@ -66208,6 +66208,24 @@
   "chat.work.step.checkingPurchase": {
     "value": "Checked a purchase"
   },
+  "chat.work.step.tracingChange": {
+    "value": "Checked what a change affects"
+  },
+  "chat.work.step.creatingApp": {
+    "value": "Created an app draft"
+  },
+  "chat.work.step.editingApp": {
+    "value": "Edited an app draft"
+  },
+  "chat.work.step.readingApp": {
+    "value": "Reviewed an app"
+  },
+  "chat.work.step.readingAppData": {
+    "value": "Read app data"
+  },
+  "chat.work.step.writingAppData": {
+    "value": "Saved app data"
+  },
   "chat.work.step.publishingMarketplace": {
     "value": "Published to the Marketplace"
   },
@@ -66636,6 +66654,24 @@
   },
   "chat.activity.checkingPurchase": {
     "value": "checking a purchase"
+  },
+  "chat.activity.tracingChange": {
+    "value": "checking what a change affects"
+  },
+  "chat.activity.creatingApp": {
+    "value": "creating an app draft"
+  },
+  "chat.activity.editingApp": {
+    "value": "editing an app draft"
+  },
+  "chat.activity.readingApp": {
+    "value": "reviewing an app"
+  },
+  "chat.activity.readingAppData": {
+    "value": "reading app data"
+  },
+  "chat.activity.writingAppData": {
+    "value": "saving app data"
   },
   "chat.activity.publishingMarketplace": {
     "value": "publishing to the Marketplace"

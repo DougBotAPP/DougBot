@@ -24,6 +24,12 @@ export type ActivityKind =
   | "readingIssues"
   | "readingDrive"
   | "writingDrive"
+  | "tracingChange"
+  | "creatingApp"
+  | "editingApp"
+  | "readingApp"
+  | "readingAppData"
+  | "writingAppData"
   | "searchingMemory"
   | "updatingMemory"
   | "checkingCalendar"
@@ -190,6 +196,13 @@ const BUILTIN: Record<string, ActivityKind> = {
   update_artifact: "writingDrive",
   file_artifacts: "writingDrive",
   drive_folder: "writingDrive",
+  trace_change: "tracingChange",
+  create_app: "creatingApp",
+  write_app: "editingApp",
+  edit_app: "editingApp",
+  read_app: "readingApp",
+  query_app_data: "readingAppData",
+  write_app_data: "writingAppData",
   // Media made with the workspace's credits (ADR doug-0011).
   generate_image: "creatingImage",
   generate_video: "creatingVideo",
