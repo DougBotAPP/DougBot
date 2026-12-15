@@ -743,7 +743,8 @@ function docOf(t: ToolDefinition, prefix: string) {
   const input = Object.entries(props)
     .map(([k, v]) => `${k} ${v?.description ?? ""}`)
     .join(" ");
-  return [...toolWords(name), ...toolWords(name), ...toolWords(t.description), ...toolWords(input)];
+  const said = toolWords(name);
+  return [...Array.from({ length: 3 }, () => said).flat(), ...toolWords(t.description), ...toolWords(input)];
 }
 
 /** BM25 ranking of the connector's tools for a query (best first, only tools that match). */
@@ -755,20 +756,25 @@ export function rankTools(tools: ToolDefinition[], prefix: string, query: string
   const vocabulary = new Set(docs.flat());
   const k1 = 1.2;
   const b = 0.75;
-  // Each term with the words it may be in a tool's other language: how rare all of them are, and the best one counts.
+  const rarity = (w: string) => {
+    const n = docs.filter((d) => d.includes(w)).length;
+    return Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
+  };
+  // Each term with the words it may be in a tool's other language, the best one counting: never for more than the term
+  // itself where the tools have it.
   const asked = terms.map((term) => {
-    const ways = waysToSay(term, vocabulary);
-    const n = docs.filter((d) => ways.some(({ w }) => d.includes(w))).length;
-    return { ways, idf: Math.log(1 + (docs.length - n + 0.5) / (n + 0.5)) };
+    const own = vocabulary.has(term) ? rarity(term) : Number.POSITIVE_INFINITY;
+    return waysToSay(term, vocabulary).map(({ w, share }) => ({ w, worth: share * Math.min(rarity(w), own) }));
   });
   const scored = docs.map((d, i) => {
     let score = 0;
-    for (const { ways, idf } of asked) {
-      const worth = ways.map(({ w, share }) => {
-        const tf = d.filter((x) => x === w).length;
-        return tf === 0 ? 0 : (share * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.length) / avg));
-      });
-      score += idf * Math.max(...worth);
+    for (const ways of asked) {
+      score += Math.max(
+        ...ways.map(({ w, worth }) => {
+          const tf = d.filter((x) => x === w).length;
+          return tf === 0 ? 0 : (worth * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.length) / avg));
+        }),
+      );
     }
     return { tool: tools[i] as ToolDefinition, score };
   });

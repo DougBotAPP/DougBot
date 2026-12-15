@@ -221,6 +221,8 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   chamada: ["call"],
   ligacao: ["call"],
   // English words for what a server may call otherwise.
+  web: ["website", "site"],
+  website: ["web", "site"],
   meeting: ["event", "calendar"],
   music: ["track", "recording", "song"],
   song: ["track", "recording", "music"],

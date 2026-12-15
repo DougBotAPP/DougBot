@@ -591,8 +591,8 @@ Nothing about permission changed: `tool_call` goes through the gateway's `invoke
 and policy.
 
 **Measured.** With this instance's 971 connected tools and 231 questions in both languages, the right tool is in the
-first five for 209 (107 before) in a CLI session and 208 (107 before) in the other runs' `find_tools`; the dictionary was
-tuned on 191 of them, and on the 40 hard paraphrases kept apart it went from 21 to 26 and from 25 to 27. Over real HTTP
+first five for 209 (107 before) in a CLI session and 207 (107 before) in the other runs' `find_tools`; the dictionary was
+tuned on 191 of them, and on the 40 hard paraphrases kept apart it went from 21 to 26 and from 25 to 29. Over real HTTP
 servers of 4, 40, 41 and 170 tools, every tool is found by the words of its name in either kind of run
 (`connected-tools-live.test.ts`). With Claude Code on its smallest model and a server of 170 tools, nine of nine requests
 in Portuguese reached the right tool.
