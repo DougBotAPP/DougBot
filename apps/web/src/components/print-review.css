@@ -36,7 +36,7 @@
 .print-review__mark:disabled {
   cursor: progress;
 }
-.print-review__mark:focus-visible {
+html:not([data-pointer]) .print-review__mark:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

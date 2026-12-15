@@ -88,7 +88,7 @@
 .voice-review__field:hover {
   box-shadow: inset 0 0 0 1px var(--ink-muted);
 }
-.voice-review__field:focus-visible {
+html:not([data-pointer]) .voice-review__field:focus-visible {
   outline: none;
   box-shadow:
     inset 0 0 0 1px var(--action),

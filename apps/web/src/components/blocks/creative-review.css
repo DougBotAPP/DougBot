@@ -190,7 +190,7 @@
   background: var(--ink);
   cursor: pointer;
 }
-.sb-cr__moment:focus-visible {
+html:not([data-pointer]) .sb-cr__moment:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -319,11 +319,9 @@
 .sb-cr__stage[data-dragging] .sb-cr__window {
   cursor: grabbing;
 }
-.sb-cr__window:focus-visible {
-  box-shadow:
-    0 0 0 2px #fff,
-    0 0 0 4px var(--focus-color),
-    0 0 0 9999px rgba(0, 0, 0, 0.5);
+html:not([data-pointer]) .sb-cr__window:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .sb-cr__cut {
   position: relative;
@@ -400,7 +398,7 @@
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
-.sb-cr__files a:focus-visible {
+html:not([data-pointer]) .sb-cr__files a:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

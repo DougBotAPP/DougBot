@@ -16,10 +16,10 @@
   user-select: text;
 }
 .fact-word:hover,
-.fact-word:focus-visible {
+html:not([data-pointer]) .fact-word:focus-visible {
   text-decoration-color: currentColor;
 }
-.fact-word:focus-visible {
+html:not([data-pointer]) .fact-word:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

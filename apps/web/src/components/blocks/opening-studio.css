@@ -206,7 +206,7 @@
     display: none;
   }
 }
-.sb-opening button:focus-visible {
+html:not([data-pointer]) .sb-opening button:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

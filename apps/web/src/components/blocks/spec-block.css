@@ -127,7 +127,7 @@
 .spec-block__marks button:hover {
   background: color-mix(in srgb, var(--block-accent) 20%, transparent);
 }
-.spec-block__marks button:focus-visible {
+html:not([data-pointer]) .spec-block__marks button:focus-visible {
   box-shadow: var(--focus-ring);
 }
 /* A simulator's foot: going back to the start quietly at the left, the next "what if" as the lead action at the

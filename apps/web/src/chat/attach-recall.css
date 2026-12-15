@@ -42,7 +42,7 @@
   overscroll-behavior: contain;
   scroll-behavior: smooth;
 }
-.attach-recall__list:focus-visible {
+html:not([data-pointer]) .attach-recall__list:focus-visible {
   outline: none;
   box-shadow: var(--overlay), var(--focus-ring);
 }
@@ -124,7 +124,7 @@
 .forgotten-attach__file:hover {
   background: var(--surface-sunken);
 }
-.forgotten-attach__file:focus-visible {
+html:not([data-pointer]) .forgotten-attach__file:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -15204,7 +15204,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   font: inherit;
   font-weight: 600;
 }
-.ac-list__row.jev__body {
+.jev__body:not(.ac-actrow) {
   flex-flow: column nowrap;
   align-items: stretch;
 }

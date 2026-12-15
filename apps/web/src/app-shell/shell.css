@@ -153,9 +153,9 @@ p {
 .sh-btn--wide {
   width: 100%;
 }
-.sh-btn:focus-visible,
-.sh-close:focus-visible,
-.sh-input:focus-visible {
+html:not([data-pointer]) .sh-btn:focus-visible,
+html:not([data-pointer]) .sh-close:focus-visible,
+html:not([data-pointer]) .sh-input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -313,7 +313,7 @@ textarea.sh-input {
   padding: 16px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 20px;
   background: var(--raised);
   color: var(--ink);
 }
