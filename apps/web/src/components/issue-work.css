@@ -116,4 +116,5 @@ html:not([data-pointer]) .iw-chip:focus-visible {
 }
 .iw-chip > .ac-chip {
   flex: none;
+  margin-inline-start: auto;
 }
