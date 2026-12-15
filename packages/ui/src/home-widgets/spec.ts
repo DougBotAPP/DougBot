@@ -35,7 +35,7 @@ export const HOME_WIDGET_LIMITS = {
 export const HOME_WIDGET_SIZES = ["s", "m", "l", "xl"] as const;
 export type HomeWidgetSize = (typeof HOME_WIDGET_SIZES)[number];
 
-export const HOME_WIDGET_PLATFORMS = ["ios", "android", "web"] as const;
+export const HOME_WIDGET_PLATFORMS = ["ios", "android", "web", "desktop"] as const;
 export type HomeWidgetPlatform = (typeof HOME_WIDGET_PLATFORMS)[number];
 
 export const HOME_WIDGET_SCHEDULES = ["quarter", "half", "hour", "day", "week", "manual"] as const;
@@ -547,7 +547,7 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
       raw.platforms.length === 0 ||
       raw.platforms.some((p) => !(HOME_WIDGET_PLATFORMS as readonly string[]).includes(String(p)))
     ) {
-      errors.push(issue("platforms", "invalid", "platforms must list ios, android or web"));
+      errors.push(issue("platforms", "invalid", "platforms must list ios, android, web or desktop"));
     } else {
       platforms = [...new Set(raw.platforms as HomeWidgetPlatform[])];
     }

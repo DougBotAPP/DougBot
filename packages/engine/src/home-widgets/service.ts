@@ -102,7 +102,9 @@ function scheduleOrThrow(raw: unknown, fallback: HomeWidgetSchedule): HomeWidget
 }
 
 function platformOrDefault(platform: unknown): HomeWidgetPlatform[] {
-  return platform === "ios" || platform === "android" || platform === "web" ? [platform] : ["ios", "android", "web"];
+  return platform === "ios" || platform === "android" || platform === "web" || platform === "desktop"
+    ? [platform]
+    : ["ios", "android", "web", "desktop"];
 }
 
 function withOverrides(
@@ -210,6 +212,42 @@ function answerOf(row: {
   return { text: row.answer, at: row.createdAt.toISOString(), expiresAt: row.answerExpiresAt.toISOString() };
 }
 
+/** Light display normalization for older example water widgets whose saved progress block still said 16 while the goal is 8. */
+function displaySpecOf(row: { example: boolean; spec: unknown }): HomeWidgetSpec {
+  const spec = row.spec as unknown as HomeWidgetSpec;
+  if (!row.example || spec.template !== "agua" || !Array.isArray(spec.blocks)) return spec;
+  let changed = false;
+  const blocks = spec.blocks.map((block) => {
+    if (block && block.type === "progress" && typeof block.max === "number" && block.max > 8) {
+      changed = true;
+      return { ...block, max: 8 };
+    }
+    return block;
+  });
+  return changed ? { ...spec, blocks } : spec;
+}
+
+function installViewOf(i: typeof homeWidgetInstalls.$inferSelect): HomeWidgetInstallView {
+  return {
+    id: i.id,
+    deviceId: i.deviceId,
+    platform: i.platform,
+    appVersion: i.appVersion,
+    osVersion: i.osVersion,
+    sizePref: i.sizePref,
+    themePref: i.themePref,
+    tokenHint: i.tokenHint,
+    permissionRev: i.permissionRev,
+    lastSeenAt: iso(i.lastSeenAt),
+    lastSnapshotAt: iso(i.lastSnapshotAt),
+    removedAt: iso(i.removedAt),
+    revokedAt: iso(i.revokedAt),
+    pausedAt: iso(i.pausedAt),
+    active: !i.removedAt && !i.revokedAt && !i.pausedAt,
+    createdAt: i.createdAt.toISOString(),
+  };
+}
+
 /** Batch-loads the parts every widget view carries. Constant queries, never one per widget. */
 async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSelect)[]): Promise<HomeWidgetView[]> {
   if (rows.length === 0) return [];
@@ -268,23 +306,7 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
   const installsBy = new Map<string, HomeWidgetInstallView[]>();
   for (const i of installs) {
     const list = installsBy.get(i.widgetId) ?? [];
-    list.push({
-      id: i.id,
-      deviceId: i.deviceId,
-      platform: i.platform,
-      appVersion: i.appVersion,
-      osVersion: i.osVersion,
-      sizePref: i.sizePref,
-      themePref: i.themePref,
-      tokenHint: i.tokenHint,
-      permissionRev: i.permissionRev,
-      lastSeenAt: iso(i.lastSeenAt),
-      lastSnapshotAt: iso(i.lastSnapshotAt),
-      removedAt: iso(i.removedAt),
-      revokedAt: iso(i.revokedAt),
-      active: !i.removedAt && !i.revokedAt,
-      createdAt: i.createdAt.toISOString(),
-    });
+    list.push(installViewOf(i));
     installsBy.set(i.widgetId, list);
   }
   const askCount = new Map<string, number>();
@@ -296,7 +318,7 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
       if (view) answerBy.set(a.widgetId, view);
     }
   return rows.map((row) => {
-    const spec = row.spec as unknown as HomeWidgetSpec;
+    const spec = displaySpecOf(row);
     const state = stateBy.get(row.id) ?? null;
     const manifest = row.manifest as HomeWidgetManifest;
     const routine = routineBy.get(row.id);
@@ -975,6 +997,7 @@ async function findInstallByToken(deps: HomeWidgetDeps, token: string) {
   }
   if (install.revokedAt || install.removedAt)
     throw new ForbiddenError("Installation revoked", HOME_WIDGET_ERRORS.tokenInvalid);
+  if (install.pausedAt) throw new ForbiddenError("Installation paused", HOME_WIDGET_ERRORS.tokenInvalid);
   const [widget] = await deps.db
     .select()
     .from(homeWidgets)
@@ -1001,7 +1024,9 @@ export async function createHomeWidgetInstallation(
   const deviceId = text(input.deviceId, 128);
   if (!deviceId)
     throw new ValidationError("deviceId is required", HOME_WIDGET_ERRORS.invalidSpec, { field: "deviceId" });
-  const platform = ["ios", "android", "web"].includes(String(input.platform)) ? String(input.platform) : "web";
+  const platform = ["ios", "android", "web", "desktop"].includes(String(input.platform))
+    ? String(input.platform)
+    : "web";
   const now = nowOf(deps);
   const token = generateToken();
   const [existing] = await deps.db
@@ -1029,6 +1054,7 @@ export async function createHomeWidgetInstallation(
         osVersion: input.osVersion ?? existing.osVersion,
         sizePref: input.sizePref ?? existing.sizePref,
         themePref: input.themePref ?? existing.themePref,
+        pausedAt: null,
         lastSeenAt: now,
       })
       .where(eq(homeWidgetInstalls.id, existing.id));
@@ -1073,26 +1099,7 @@ export async function createHomeWidgetInstallation(
   void row;
   const [saved] = await deps.db.select().from(homeWidgetInstalls).where(eq(homeWidgetInstalls.id, id));
   if (!saved) throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
-  return {
-    install: {
-      id: saved.id,
-      deviceId: saved.deviceId,
-      platform: saved.platform,
-      appVersion: saved.appVersion,
-      osVersion: saved.osVersion,
-      sizePref: saved.sizePref,
-      themePref: saved.themePref,
-      tokenHint: saved.tokenHint,
-      permissionRev: saved.permissionRev,
-      lastSeenAt: iso(saved.lastSeenAt),
-      lastSnapshotAt: iso(saved.lastSnapshotAt),
-      removedAt: iso(saved.removedAt),
-      revokedAt: iso(saved.revokedAt),
-      active: !saved.removedAt && !saved.revokedAt,
-      createdAt: saved.createdAt.toISOString(),
-    },
-    token: token.token,
-  };
+  return { install: installViewOf(saved), token: token.token };
 }
 
 export async function removeHomeWidgetInstallation(
@@ -1122,6 +1129,7 @@ export async function removeHomeWidgetInstallation(
         eq(homeWidgetInstalls.widgetId, widgetId),
         isNull(homeWidgetInstalls.removedAt),
         isNull(homeWidgetInstalls.revokedAt),
+        isNull(homeWidgetInstalls.pausedAt),
       ),
     );
   let routinePaused = false;
@@ -1144,6 +1152,80 @@ export async function removeHomeWidgetInstallation(
     outcome: "done",
   });
   return { removed: true, routinePaused };
+}
+
+/** Deactivates or reactivates one installation without losing its definition, state or token. Pauses the routine when no active installation remains, and resumes it when one comes back. */
+export async function setHomeWidgetInstallationPaused(
+  deps: HomeWidgetDeps,
+  userId: string,
+  orgId: string,
+  widgetId: string,
+  installId: string,
+  paused: boolean,
+): Promise<{ install: HomeWidgetInstallView; routinePaused: boolean; routineResumed: boolean }> {
+  const row = await ownedRow(deps, userId, orgId, widgetId);
+  const now = nowOf(deps);
+  const [found] = await deps.db
+    .select()
+    .from(homeWidgetInstalls)
+    .where(
+      and(
+        eq(homeWidgetInstalls.orgId, orgId),
+        eq(homeWidgetInstalls.widgetId, widgetId),
+        eq(homeWidgetInstalls.id, installId),
+      ),
+    );
+  if (!found || found.removedAt || found.revokedAt)
+    throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
+  await deps.db
+    .update(homeWidgetInstalls)
+    .set({ pausedAt: paused ? now : null, lastSeenAt: now })
+    .where(eq(homeWidgetInstalls.id, found.id));
+  let routinePaused = false;
+  let routineResumed = false;
+  const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId));
+  if (paused) {
+    const active = await deps.db
+      .select({ id: homeWidgetInstalls.id })
+      .from(homeWidgetInstalls)
+      .where(
+        and(
+          eq(homeWidgetInstalls.widgetId, widgetId),
+          isNull(homeWidgetInstalls.removedAt),
+          isNull(homeWidgetInstalls.revokedAt),
+          isNull(homeWidgetInstalls.pausedAt),
+        ),
+      );
+    if (active.length === 0 && routine) {
+      await deps.db
+        .update(homeWidgetRoutines)
+        .set({ pausedReason: "no_installs", updatedAt: now })
+        .where(eq(homeWidgetRoutines.widgetId, widgetId));
+      routinePaused = true;
+    }
+  } else if (routine && routine.pausedReason === "no_installs") {
+    const schedule = isHomeWidgetSchedule(row.schedule) ? row.schedule : "hour";
+    await deps.db
+      .update(homeWidgetRoutines)
+      .set({
+        pausedReason: null,
+        nextRunAt: homeWidgetScheduleMs(schedule, now),
+        updatedAt: now,
+      })
+      .where(eq(homeWidgetRoutines.widgetId, widgetId));
+    routineResumed = true;
+  }
+  await audit(deps, {
+    orgId,
+    userId,
+    action: paused ? "home_widget.install_paused" : "home_widget.install_resumed",
+    widgetId,
+    details: { installId, routinePaused, routineResumed },
+    outcome: "done",
+  });
+  const [saved] = await deps.db.select().from(homeWidgetInstalls).where(eq(homeWidgetInstalls.id, found.id));
+  if (!saved) throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
+  return { install: installViewOf(saved), routinePaused, routineResumed };
 }
 
 export async function rotateHomeWidgetInstallationToken(
@@ -1184,7 +1266,7 @@ export async function snapshotForToken(
 ): Promise<{ snapshot: HomeWidgetSnapshot; etag: string }> {
   const { install, widget } = await findInstallByToken(deps, token);
   const now = nowOf(deps);
-  const spec = widget.spec as unknown as HomeWidgetSpec;
+  const spec = displaySpecOf(widget);
   const manifest = widget.manifest as HomeWidgetManifest;
   const needsPerm = needsPermission(manifest);
   const granted = !needsPerm || widget.permission === "granted";
@@ -1203,6 +1285,18 @@ export async function snapshotForToken(
     .orderBy(desc(homeWidgetRequests.createdAt))
     .limit(1);
   const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widget.id));
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const asksToday = await deps.db
+    .select({ id: homeWidgetRequests.id })
+    .from(homeWidgetRequests)
+    .where(
+      and(
+        eq(homeWidgetRequests.widgetId, widget.id),
+        eq(homeWidgetRequests.kind, "ask"),
+        eq(homeWidgetRequests.installId, install.id),
+        sql`${homeWidgetRequests.createdAt} >= ${dayStart}`,
+      ),
+    );
   const schedule = isHomeWidgetSchedule(widget.schedule) ? widget.schedule : "manual";
   const refreshAfter =
     schedule === "manual"
@@ -1231,6 +1325,8 @@ export async function snapshotForToken(
     permission: widget.permission,
     permissionRequired: needsPerm,
     locked: options.locked === true,
+    questionCount: asksToday.length,
+    questionLimit: HOME_WIDGET_LIMITS.questionsPerDay,
   };
   if (byteLength(snapshot) > HOME_WIDGET_LIMITS.snapshotBytes) {
     snapshot.spec = { ...snapshot.spec, blocks: snapshot.spec.blocks?.slice(0, 12) };
@@ -1995,7 +2091,7 @@ export async function getHomeWidgetSnapshotForUser(
   widgetId: string,
 ): Promise<{ snapshot: HomeWidgetSnapshot; etag: string }> {
   const row = await ownedRow(deps, userId, orgId, widgetId);
-  const spec = row.spec as unknown as HomeWidgetSpec;
+  const spec = displaySpecOf(row);
   const state = await readState(deps, orgId, widgetId);
   const manifest = row.manifest as HomeWidgetManifest;
   const needsPerm = needsPermission(manifest);

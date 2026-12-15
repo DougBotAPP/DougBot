@@ -3206,11 +3206,13 @@ export const EXTRA_COLUMNS = [
     "last_snapshot_at" timestamp with time zone,
     "removed_at" timestamp with time zone,
     "revoked_at" timestamp with time zone,
+    "paused_at" timestamp with time zone,
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "home_widget_installs_token_hash" ON "home_widget_installs" ("token_hash")`,
   `CREATE INDEX IF NOT EXISTS "home_widget_installs_org_token_idx" ON "home_widget_installs" ("org_id", "token_hash")`,
   `CREATE INDEX IF NOT EXISTS "home_widget_installs_widget_idx" ON "home_widget_installs" ("org_id", "widget_id")`,
+  `ALTER TABLE "home_widget_installs" ADD COLUMN IF NOT EXISTS "paused_at" timestamp with time zone`,
   `CREATE TABLE IF NOT EXISTS "home_widget_requests" (
     "id" uuid PRIMARY KEY NOT NULL,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

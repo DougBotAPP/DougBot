@@ -32,6 +32,7 @@ import * as cover from "./cover";
 import { servedHere } from "./discover";
 import { forgetWindow, setBadge, setWindowBadge, totals } from "./dock";
 import { DOWNLOAD_TOKEN, downloadToastScript, keepDownload, revealDownload } from "./downloads";
+import * as homeWidgets from "./home-widgets";
 import * as hostSync from "./host-sync";
 import { goodId } from "./ids";
 import { register, respond } from "./ipc";
@@ -344,6 +345,11 @@ export function checked(raw: unknown): Request {
     if (!goodId(id)) throw "bad organization id";
     return id;
   };
+  const widget = (): string => {
+    const id = text("widgetId") ?? "";
+    if (!goodId(id)) throw "bad widget id";
+    return id;
+  };
   const server = (): string => {
     const s = text("server") ?? "";
     if (servers.originOf(s) !== s) throw "bad server";
@@ -558,6 +564,24 @@ export function checked(raw: unknown): Request {
         .slice(0, 500)
         .filter((id): id is string => typeof id === "string" && localApps.LOCAL_APP_ID.test(id));
       return { kind: "localAppCleanup", orgId, keepIds };
+    }
+    // Desktop widget surfaces (docs/adr/doug-0192-douggy-widgets-desktop.md): ids only, never paths or tokens.
+    case "homeWidgetList":
+      return { kind: "homeWidgetList", orgId: org() };
+    case "homeWidgetAddToDesktop":
+      return { kind: "homeWidgetAddToDesktop", orgId: org(), widgetId: widget() };
+    case "homeWidgetSetActive":
+      return { kind: "homeWidgetSetActive", orgId: org(), widgetId: widget(), active: raw.active === true };
+    case "homeWidgetRemoveFromDesktop":
+    case "homeWidgetDelete":
+    case "homeWidgetForget":
+      return { kind: text("kind") as string, orgId: org(), widgetId: widget() };
+    case "homeWidgetNotifyChange": {
+      const orgId = org();
+      const widgetId = text("widgetId");
+      if (widgetId === undefined || widgetId === "") return { kind: "homeWidgetNotifyChange", orgId };
+      if (!goodId(widgetId)) throw "bad widget id";
+      return { kind: "homeWidgetNotifyChange", orgId, widgetId };
     }
     default:
       throw "unknown request";
@@ -1436,6 +1460,7 @@ export interface BridgeActions {
   /** Downloads and installs it, then reopens: false when there is nothing newer after all. */
   installAppUpdate(): Promise<boolean>;
   localApp?(request: Request, origin: string): Promise<unknown>;
+  homeWidget?(request: Request, origin: string): Promise<unknown>;
 }
 
 const realActions: BridgeActions = {
@@ -1553,6 +1578,32 @@ const realActions: BridgeActions = {
         return localApps.listInstalledApps(orgId);
       case "localAppCleanup":
         return { removed: localApps.cleanupInstalledLocalApps(orgId, (request.keepIds as string[]) ?? []) };
+      default:
+        throw "unknown request";
+    }
+  },
+  homeWidget: async (request, origin) => {
+    const orgId = String(request.orgId ?? "");
+    const widgetId = typeof request.widgetId === "string" ? request.widgetId : "";
+    switch (request.kind) {
+      case "homeWidgetList":
+        return { widgets: homeWidgets.listDesktopWidgets(orgId) };
+      case "homeWidgetAddToDesktop":
+        return { widget: await homeWidgets.addToDesktop(origin, orgId, widgetId) };
+      case "homeWidgetSetActive":
+        return homeWidgets.setDesktopWidgetActive(origin, orgId, widgetId, request.active === true);
+      case "homeWidgetRemoveFromDesktop":
+        await homeWidgets.removeFromDesktop(origin, orgId, widgetId);
+        return {};
+      case "homeWidgetDelete":
+        await homeWidgets.deleteFromDesktop(origin, orgId, widgetId);
+        return {};
+      case "homeWidgetForget":
+        homeWidgets.forgetLocalWidget(origin, orgId, widgetId);
+        return {};
+      case "homeWidgetNotifyChange":
+        homeWidgets.notifyWidgetChangedFromPage(origin, orgId, widgetId || undefined);
+        return {};
       default:
         throw "unknown request";
     }
@@ -1702,6 +1753,14 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     case "localAppListInstalled":
     case "localAppCleanup":
       return (await env.actions.localApp?.(request, origin)) ?? {};
+    case "homeWidgetList":
+    case "homeWidgetAddToDesktop":
+    case "homeWidgetSetActive":
+    case "homeWidgetRemoveFromDesktop":
+    case "homeWidgetDelete":
+    case "homeWidgetForget":
+    case "homeWidgetNotifyChange":
+      return (await env.actions.homeWidget?.(request, origin)) ?? {};
     default:
       break;
   }

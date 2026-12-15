@@ -190,6 +190,8 @@ export const homeWidgetInstalls = pgTable(
     lastSnapshotAt: timestamp({ withTimezone: true }),
     removedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
+    /** Deactivated on its device: keeps definition/state and pauses the routine when it was the last active one. */
+    pausedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

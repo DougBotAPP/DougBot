@@ -99,6 +99,7 @@ export interface HomeWidgetInstallView {
   lastSnapshotAt: string | null;
   removedAt: string | null;
   revokedAt: string | null;
+  pausedAt: string | null;
   active: boolean;
   createdAt: string;
 }
@@ -185,4 +186,7 @@ export interface HomeWidgetSnapshot {
   permission: string;
   permissionRequired: boolean;
   locked: boolean;
+  /** Questions asked today in this scope (runtime snapshot). */
+  questionCount?: number;
+  questionLimit?: number;
 }

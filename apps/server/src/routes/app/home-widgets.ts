@@ -12,6 +12,7 @@ import {
   removeHomeWidgetInstallation,
   rotateHomeWidgetInstallationToken,
   runHomeWidgetActionForUser,
+  setHomeWidgetInstallationPaused,
   setHomeWidgetPermission,
   setHomeWidgetRoutinePaused,
   syncHomeWidgetStateForUser,
@@ -267,6 +268,25 @@ export function homeWidgetRoutes(deps: AppDeps) {
         orgIdOf(c),
         widgetIdOf(c),
         c.req.param("installId") ?? "",
+      );
+      return c.json(result);
+    }),
+  );
+
+  app.post("/organizations/:orgId/home-widgets/:widgetId/installs/:installId/pause", (c) =>
+    run(c, async () => {
+      if (!deps.config.HOME_WIDGETS) return off(c);
+      const body = await bodyOf(c);
+      if (typeof body.paused !== "boolean") {
+        return apiError(c, 400, "invalid_request", "paused must be a boolean");
+      }
+      const result = await setHomeWidgetInstallationPaused(
+        wd(),
+        userIdOf(c),
+        orgIdOf(c),
+        widgetIdOf(c),
+        c.req.param("installId") ?? "",
+        body.paused,
       );
       return c.json(result);
     }),

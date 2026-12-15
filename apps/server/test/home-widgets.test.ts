@@ -653,3 +653,112 @@ test("regressions: Habitos in gallery, ask over 500 rejected, weak ETag 304, rou
   expect(resolvedJson.widget.status).toBe("ok");
   expect(resolvedJson.widget.failureCode).toBeNull();
 });
+
+test("desktop installation can be paused and reactivated without losing state or token; routine pauses with the last active install", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const { owner, orgId } = await setup();
+  const created = await create(owner, orgId, "reuniao");
+  expect(created.status).toBe(201);
+  const widgetId = String(((await created.json()) as { widget: { id: string } }).widget.id);
+
+  const desktop = await owner(`${base(orgId)}/${widgetId}/installs`, {
+    json: { deviceId: "desktop-device-1", platform: "desktop" },
+  });
+  expect(desktop.status).toBe(201);
+  const desktopJson = (await desktop.json()) as {
+    token: string;
+    install: { id: string; platform: string; active: boolean };
+  };
+  expect(desktopJson.install.platform).toBe("desktop");
+  expect(desktopJson.install.active).toBe(true);
+  const android = await owner(`${base(orgId)}/${widgetId}/installs`, {
+    json: { deviceId: "android-device-1", platform: "android" },
+  });
+  expect(android.status).toBe(201);
+  const androidJson = (await android.json()) as { token: string; install: { id: string } };
+
+  const desktopToken = desktopJson.token;
+  const snapOk = await t.app.request(`/api/home-widgets/v1/${desktopToken}/snapshot`);
+  expect(snapOk.status).toBe(200);
+  const snapBody = (await snapOk.json()) as { questionCount: number; questionLimit: number };
+  expect(snapBody.questionCount).toBe(0);
+  expect(snapBody.questionLimit).toBe(30);
+
+  const pausedDesktop = await owner(`${base(orgId)}/${widgetId}/installs/${desktopJson.install.id}/pause`, {
+    json: { paused: true },
+  });
+  expect(pausedDesktop.status).toBe(200);
+  expect(await pausedDesktop.json()).toMatchObject({
+    install: { active: false },
+    routinePaused: false,
+    routineResumed: false,
+  });
+  expect((await owner(`${base(orgId)}/${widgetId}`)).status).toBe(200);
+  const activeView = (await (await owner(`${base(orgId)}/${widgetId}`)).json()) as {
+    widget: { routine: { pausedReason: string | null } };
+  };
+  expect(activeView.widget.routine.pausedReason).toBeNull();
+  // Paused installation refuses runtime use (401) while the other active installation keeps the routine alive.
+  expect((await t.app.request(`/api/home-widgets/v1/${desktopToken}/snapshot`)).status).toBe(401);
+
+  const pausedAndroid = await owner(`${base(orgId)}/${widgetId}/installs/${androidJson.install.id}/pause`, {
+    json: { paused: true },
+  });
+  expect(pausedAndroid.status).toBe(200);
+  expect(await pausedAndroid.json()).toMatchObject({ routinePaused: true, routineResumed: false });
+  const pausedView = (await (await owner(`${base(orgId)}/${widgetId}`)).json()) as {
+    widget: { routine: { pausedReason: string | null } };
+  };
+  expect(pausedView.widget.routine.pausedReason).toBe("no_installs");
+
+  const resumed = await owner(`${base(orgId)}/${widgetId}/installs/${desktopJson.install.id}/pause`, {
+    json: { paused: false },
+  });
+  expect(resumed.status).toBe(200);
+  expect(await resumed.json()).toMatchObject({
+    install: { active: true },
+    routinePaused: false,
+    routineResumed: true,
+  });
+  const resumedView = (await (await owner(`${base(orgId)}/${widgetId}`)).json()) as {
+    widget: {
+      routine: { pausedReason: string | null };
+      installations: Array<{ id: string; active: boolean; pausedAt: string | null }>;
+    };
+  };
+  expect(resumedView.widget.routine.pausedReason).toBeNull();
+  expect(resumedView.widget.installations.find((i) => i.id === desktopJson.install.id)).toMatchObject({
+    active: true,
+    pausedAt: null,
+  });
+  // Same token works again after reactivation.
+  expect((await t.app.request(`/api/home-widgets/v1/${desktopToken}/snapshot`)).status).toBe(200);
+});
+
+test("older example water widgets show progress max 8 on read", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const { owner, orgId } = await setup();
+  const created = await create(owner, orgId, "agua");
+  expect(created.status).toBe(201);
+  const widget = ((await created.json()) as { widget: { id: string; spec: Record<string, unknown> } }).widget;
+  const blocks = (widget.spec.blocks as Array<Record<string, unknown>>).map((b) =>
+    b.type === "progress" ? { ...b, max: 16 } : b,
+  );
+  await t.db
+    .update(schema.homeWidgets)
+    .set({ spec: { ...widget.spec, blocks } })
+    .where(and(eq(schema.homeWidgets.orgId, orgId), eq(schema.homeWidgets.id, widget.id)));
+  const view = (await (await owner(`${base(orgId)}/${widget.id}`)).json()) as {
+    widget: { spec: { blocks: Array<{ type: string; max?: number }> } };
+  };
+  const progress = view.widget.spec.blocks.find((b) => b.type === "progress");
+  expect(progress?.max).toBe(8);
+  const install = await owner(`${base(orgId)}/${widget.id}/installs`, {
+    json: { deviceId: "desktop-norm", platform: "desktop" },
+  });
+  const token = ((await install.json()) as { token: string }).token;
+  const snap = (await (await t.app.request(`/api/home-widgets/v1/${token}/snapshot`)).json()) as {
+    spec: { blocks: Array<{ type: string; max?: number }> };
+  };
+  expect(snap.spec.blocks.find((b) => b.type === "progress")?.max).toBe(8);
+});

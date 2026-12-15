@@ -8,6 +8,8 @@
   // ---------- ícones (grid 20/24, traço 1.6, pontas redondas) ----------
   const IC = {
     widgets: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
+    monitor: '<rect x="3" y="4.2" width="18" height="12.2" rx="2.4"/><path d="M8.4 20h7.2M12 16.4V20"/>',
+    play: '<path d="M8 5.4v13.2l10.4-6.6z"/>',
     home: '<path d="M4 10.6 12 4l8 6.6V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
     shield: '<path d="M12 3.6 18.5 6v5.4c0 3.8-2.6 6.6-6.5 8-3.9-1.4-6.5-4.2-6.5-8V6z"/><path d="m9 12 2.2 2.2L15.2 10"/>',
     alert: '<path d="M12 4.4 21 19.6H3z"/><path d="M12 9.6v4.4M12 16.8v.01"/>',
@@ -170,10 +172,72 @@
     retryAttempts: 0,
     cacheCorrupt: false,
     pollTimer: null,
-    bootError: ''
+    bootError: '',
+    desktop: false,
+    desktopWidgets: {},
+    desktopBusy: {}
   };
   function hwBase() { return '/api/app/organizations/' + encodeURIComponent(HW.orgId || '') + '/home-widgets'; }
   function hwKey(suffix) { return 'douggy:' + (HW.orgId || '') + ':' + (HW.userId || '') + ':' + suffix; }
+  function desktopBridge() {
+    return typeof window !== 'undefined' && !!(window.__agentesDesktop && window.__agentesDesktop.homeWidgets === true && window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+  }
+  function desktopShell() {
+    return typeof window !== 'undefined' && !!(window.__agentesDesktop && window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+  }
+  function announceDesktopPageReady() {
+    if (!desktopShell()) return;
+    try {
+      window.__TAURI_INTERNALS__.invoke('page_ready', { theme: store.theme === 'light' ? 'light' : 'dark' }).catch(function () {});
+    } catch (e) {}
+  }
+  function desktopInvoke(kind, args) {
+    if (!desktopBridge()) return Promise.reject(new Error('DougBot desktop indisponível'));
+    return window.__TAURI_INTERNALS__.invoke('this_mac', { request: Object.assign({ kind: kind }, args || {}) });
+  }
+  function desktopWidgetFor(id) { return (HW.desktopWidgets && HW.desktopWidgets[id]) || null; }
+  function refreshDesktopWidgets(forceRender) {
+    if (!desktopBridge() || !HW.orgId) { HW.desktopWidgets = {}; return Promise.resolve(); }
+    return desktopInvoke('homeWidgetList', { orgId: HW.orgId }).then(function (res) {
+      var list = (res && res.widgets) || [];
+      var map = {};
+      list.forEach(function (item) { if (item && item.widgetId) map[item.widgetId] = item; });
+      var changed = JSON.stringify(map) !== JSON.stringify(HW.desktopWidgets);
+      HW.desktopWidgets = map;
+      if (changed && HW.booted) render();
+      else if (changed && forceRender) render();
+    }).catch(function () {});
+  }
+  function notifyDesktopWidget(widgetId) {
+    if (!desktopBridge() || !HW.orgId || !widgetId) return;
+    try { desktopInvoke('homeWidgetNotifyChange', { orgId: HW.orgId, widgetId: widgetId }).catch(function () {}); } catch (e) {}
+  }
+  function forgetDesktopWidget(widgetId) {
+    if (!desktopBridge() || !HW.orgId || !widgetId) return;
+    try { desktopInvoke('homeWidgetForget', { orgId: HW.orgId, widgetId: widgetId }).catch(function () {}); } catch (e) {}
+  }
+  function desktopManageHTML(w) {
+    if (!desktopBridge()) return '';
+    var dw = desktopWidgetFor(w.id);
+    var busy = !!HW.desktopBusy[w.id];
+    var body;
+    if (dw) {
+      body = '<div class="chiprow"><span class="chip chip--ok">' + icon('monitor') + 'Na área de trabalho</span>' +
+        (dw.active ? '<span class="chip">' + icon('check') + 'Ativo</span>' : '<span class="chip chip--warn">' + icon('pause') + 'Desativado</span>') + '</div>' +
+        '<div class="added">' +
+          '<button type="button" class="dw-btn dw-btn--outline" data-act="dw-toggle" data-id="' + esc(w.id) + '" data-active="' + (dw.active ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + icon(dw.active ? 'pause' : 'play') + (dw.active ? 'Desativar' : 'Ativar') + '</button>' +
+          '<button type="button" class="dw-btn dw-btn--outline" data-act="dw-focus" data-id="' + esc(w.id) + '" data-active="' + (dw.active ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + icon('monitor') + 'Abrir no desktop</button>' +
+          '<button type="button" class="dw-btn dw-btn--ghost" data-act="dw-remove" data-id="' + esc(w.id) + '"' + (busy ? ' disabled' : '') + '>' + icon('x') + 'Remover da área de trabalho</button>' +
+        '</div>' +
+        '<p class="addbox__note">' + icon('info') + '<span>Fica na área de trabalho do DougBot e sincroniza com o chat. Desativar ou remover pausa a rotina quando for a última instalação ativa.</span></p>';
+    } else {
+      body = '<p class="addbox__note">' + icon('monitor') + '<span>Use este widget numa janela própria do DougBot no desktop, com estado sincronizado.</span></p>' +
+        '<div class="added"><button type="button" class="dw-btn dw-btn--primary" data-act="dw-add" data-id="' + esc(w.id) + '"' + (busy ? ' disabled' : '') + '>' + icon('monitor') + (busy ? 'Adicionando…' : 'Adicionar à área de trabalho') + '</button></div>';
+    }
+    return '<section class="homecard desktopcard" aria-label="Área de trabalho do computador">' +
+      '<div class="homecard__head"><span class="homecard__ico">' + icon('monitor') + '</span><div><h3 class="homecard__title">Área de trabalho do computador</h3><p class="homecard__sub">App DougBot no desktop · ' + (dw ? (dw.active ? 'ativo' : 'desativado') : 'não adicionado') + '</p></div><span class="scope-tag">Desktop</span></div>' +
+      body + '</section>';
+  }
   function readJSON(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -419,6 +483,10 @@
       askLoading: false
     };
     hydrateTemplate(w);
+    if (w.example && w.tpl === 'agua' && w.spec && Array.isArray(w.spec.blocks)) {
+      w.spec.blocks = w.spec.blocks.map(function (b) { return (b && b.type === 'progress' && typeof b.max === 'number' && b.max > 8) ? Object.assign({}, b, { max: 8 }) : b; });
+      w.blocks = deep(w.spec.blocks);
+    }
     store.perm[connector ? connector.id : w.id] = w.permission;
     store.questions[w.id] = w.questionCount;
     return w;
@@ -512,8 +580,8 @@
     if (!navigator.onLine || HW.offline) {
       return '<span class="w-sync w-sync--off"' + attr + '><span class="w-sync__txt">' + icon('wifioff') + 'Offline · último salvo</span>' + (q > 0 ? '<span class="w-queue">' + q + ' na fila</span>' : '') + '</span>';
     }
-    if (HW.syncing && q > 0) {
-      return '<div class="w-sync"' + attr + '><span class="w-sync__txt">' + icon('spin', 'spin') + 'Sincronizando ' + q + '…</span></div>';
+    if (q > 0) {
+      return '<div class="w-sync w-sync--off"' + attr + '><span class="w-sync__txt">' + icon('spin', 'spin') + 'Sincronizando ' + q + '…</span><span class="w-queue">' + q + ' na fila</span></div>';
     }
     return '<div class="w-sync"' + attr + '><span class="w-sync__txt">' + icon('check') + 'Sincronizado</span></div>';
   }
@@ -561,7 +629,9 @@
   function cacheState() {
     if (!HW.booted || HW.sessionExpired || !HW.orgId || !HW.userId) return;
     try {
-      writeJSON(hwKey('cache'), { at: Date.now(), widgets: store.widgets, convs: store.chat.convs });
+      writeJSON(hwKey('cache'), { at: Date.now(), widgets: store.widgets, convs: store.chat.convs, active: store.chat.active });
+      writeJSON(hwKey('convs'), store.chat.convs);
+      writeJSON(hwKey('activeConv'), store.chat.active || 'novo');
     } catch (e) {}
   }
 
@@ -586,6 +656,7 @@
     hydrateTemplate(w);
     store.questions[w.id] = w.questionCount;
     cacheState();
+    notifyDesktopWidget(w.id);
     refreshWidgets();
     updateQueuedBadges();
     if (parseHash().path === '/widgets' || parseHash().path === '/widget') render();
@@ -707,6 +778,7 @@
         queueOps(w, pendingOps);
       }
       cacheState();
+      notifyDesktopWidget(w.id);
       if (view.pending) showToast('Mudança amplia permissões · aguardando você permitir');
       return view;
     } catch (e) {
@@ -727,6 +799,7 @@
       var res = await api(hwBase() + '/' + w.id + '/permission', { method: 'POST', body: { action: action } });
       applyViewToExisting(w, res.widget);
       store.perm[w.connector ? w.connector.id : w.id] = w.permission;
+      notifyDesktopWidget(w.id);
       // refresh data after grant
       try {
         var list = await api(hwBase());
@@ -755,6 +828,7 @@
       w.askOpen = true;
       w.askLoading = false;
       cacheState();
+      notifyDesktopWidget(w.id);
       render();
       showToast('Pergunta respondida · ' + res.used + ' de ' + res.limit + ' hoje');
     } catch (e) {
@@ -781,6 +855,7 @@
       }
       if (res && res.dataPatch) { w.data = deep(res.dataPatch); hydrateTemplate(w); }
       if (res && res.state && typeof res.stateRev === 'number') applyCanonicalState(w, res.state, res.stateRev);
+      notifyDesktopWidget(w.id);
       showToast(res && res.message ? res.message : 'Ação concluída');
       await reconcileFromServer(true);
       render();
@@ -825,6 +900,7 @@
       if (document.hidden || HW.sessionExpired || HW.flagOff || !navigator.onLine || HW.syncing || queueTotal() > 0) return;
       if (parseHash().path.indexOf('/editor/') === 0) return;
       reconcileFromServer();
+      if (desktopBridge()) refreshDesktopWidgets();
     }, 5000);
   }
   async function reconcileFromServer(force) {
@@ -888,14 +964,19 @@
       return w;
     });
     var storedConvs = readJSON('douggy:' + HW.orgId + ':' + HW.userId + ':convs', null);
+    if (!storedConvs && cached.convs && typeof cached.convs === 'object') storedConvs = cached.convs;
     var convs = storedConvs && typeof storedConvs === 'object' ? storedConvs : seedConvs();
     if (!convs.novo) convs.novo = { id: 'novo', title: 'Nova conversa', msgs: [], widgetId: null, pending: null, building: null };
     normalizeConvs(convs, store.widgets);
-    store.chat.convs = convs; store.chat.active = 'novo';
+    store.chat.convs = convs;
+    var savedActiveOff = readJSON('douggy:' + HW.orgId + ':' + HW.userId + ':activeConv', 'novo');
+    store.chat.active = convs[savedActiveOff] ? savedActiveOff : 'novo';
     HW.booted = true;
     if (!location.hash) location.hash = '#/chat';
     store.lastHash = location.hash;
     render();
+    refreshDesktopWidgets();
+    requestAnimationFrame(function () { requestAnimationFrame(announceDesktopPageReady); });
     return true;
   }
 
@@ -1802,19 +1883,30 @@
         store.widgets = (data.widgets || []).map(mapView);
       }
       var storedConvs = readJSON(hwKey('convs'), null);
+      if (!storedConvs || typeof storedConvs !== 'object') {
+        var cachedBoot = readJSON(hwKey('cache'), null);
+        if (cachedBoot && cachedBoot.convs && typeof cachedBoot.convs === 'object') storedConvs = cachedBoot.convs;
+      }
       var convs = storedConvs && typeof storedConvs === 'object' ? storedConvs : seedConvs();
       if (!convs.novo) convs.novo = { id: 'novo', title: 'Nova conversa', msgs: [], widgetId: null, pending: null, building: null };
       normalizeConvs(convs, store.widgets);
       store.chat.convs = convs;
-      store.chat.active = 'novo';
+      var savedActive = readJSON(hwKey('activeConv'), 'novo');
+      store.chat.active = convs[savedActive] ? savedActive : 'novo';
       var pendingQ = queueList();
       if (HW.cacheCorrupt) showToast('Cache local estava corrompido; recarregado do servidor.');
       HW.booted = true;
-      if (!location.hash) location.hash = '#/chat';
+      if (!location.hash) {
+        var askedWidget = params.get('widget');
+        location.hash = askedWidget ? ('#/widget/' + encodeURIComponent(askedWidget)) : '#/chat';
+      }
       store.lastHash = location.hash;
       if (navigator.onLine && pendingQ.length > 0) flushQueue();
       render();
       startPolling();
+      HW.desktop = desktopBridge();
+      refreshDesktopWidgets();
+      requestAnimationFrame(function () { requestAnimationFrame(announceDesktopPageReady); });
     } catch (e) {
       if (e && e.unauthorized) return;
       if (e && e.network && loadCachedOffline()) return;
@@ -2175,6 +2267,9 @@
     if (off) {
       return '<div class="w-sync w-sync--off"><span class="w-sync__txt">' + icon('wifioff') + 'Offline · último salvo' + (w.kind === 'live' ? ' às 14:00' : '') + '</span>' + (q > 0 ? '<span class="w-queue">' + q + ' na fila</span>' : '') + '</div>';
     }
+    if (q > 0) {
+      return '<div class="w-sync w-sync--off"><span class="w-sync__txt">' + icon('spin', 'spin') + 'Sincronizando ' + q + '…</span><span class="w-queue">' + q + ' na fila</span></div>';
+    }
     return '<div class="w-sync"><span class="w-sync__txt">' + icon('check') + 'Sincronizado</span></div>';
   }
 
@@ -2528,7 +2623,7 @@
   function wzHabitos(w, size, inter) {
     var list = Array.isArray(w.habits) ? w.habits : [];
     var done = list.filter(function (h) { return h && h.done; }).length;
-    var max = size === 'p' ? 1 : size === 'm' ? 3 : list.length;
+    var max = size === 'p' ? 1 : list.length;
     var checks = list.slice(0, max).map(function (h, i) {
       var box = '<span class="wz-check__box">' + (h.done ? icon('check') : '') + '</span><span>' + esc(h.t) + '</span>';
       if (inter) return '<button type="button" class="wz-check' + (h.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + !!h.done + '" data-w-act="a-check" data-w-id="' + esc(w.id) + '" data-k="' + i + '">' + box + '</button>';
@@ -3087,6 +3182,10 @@
         out += '<p class="result__help">' + icon('check') + '<span>Pronto na web e no desktop.</span><span class="chip chip--ghost">' + icon('widgets') + 'Abra o cartão</span></p>';
       }
     }
+    if (desktopBridge()) {
+      var dwRes = desktopWidgetFor(w.id);
+      out += '<div class="ios-card desktop-result"><div class="ios-card__txt"><b>' + (dwRes ? 'Na área de trabalho' : 'Área de trabalho do computador') + '</b><span>' + (dwRes ? (dwRes.active ? 'Ativo neste computador' : 'Desativado neste computador') : 'Use o widget numa janela própria do DougBot.') + '</span></div><button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="' + (dwRes ? 'dw-focus' : 'dw-add') + '" data-id="' + esc(w.id) + '" data-active="' + (dwRes && dwRes.active ? '1' : '0') + '"' + (HW.desktopBusy[w.id] ? ' disabled' : '') + '>' + icon('monitor') + (dwRes ? (dwRes.active ? 'Abrir no desktop' : 'Ativar no desktop') : 'Adicionar à área de trabalho') + '</button></div>';
+    }
     return out + '</div>';
   }
 
@@ -3175,7 +3274,8 @@
       return '<section class="wsize" aria-label="Tamanho ' + s[1] + '"><h3 class="wsize__label">' + s[1] + '</h3><div class="wsize__wrap">' + wSlot(w, s[0], { interactive: true }) + '</div></section>';
     }).join('');
     var homesec = '<section class="homesec" aria-labelledby="home-h-' + esc(w.id) + '"><div class="homesec__head"><h3 class="h3" id="home-h-' + esc(w.id) + '">Adicionar à Tela de Início</h3><span class="chip chip--ghost">App · referência</span></div>' + androidCardHTML(w) + iosCardHTML(w) + '</section>';
-    var body = '<div class="wp-body">' + status + '<div class="wp-sizes">' + sizes + '</div>' + homesec + '</div>';
+    var desktopSec = desktopManageHTML(w);
+    var body = '<div class="wp-body">' + status + desktopSec + '<div class="wp-sizes">' + sizes + '</div>' + homesec + '</div>';
     var d = store.pageChange || '';
     var foot = '<div class="wp-foot">' +
       '<button type="button" class="dw-btn dw-btn--outline dw-btn--block" data-act="edit-visual" data-id="' + esc(w.id) + '">' + icon('pencil') + 'Editar visualmente</button>' +
@@ -3286,6 +3386,7 @@
       }
     }
     try { saveQueue(queueList().filter(function (it) { return it.widgetId !== w.id; })); } catch (e2) {}
+    forgetDesktopWidget(w.id);
     store.widgets = store.widgets.filter(function (x) { return x.id !== w.id; });
     if (store.editor.id === w.id) { store.editor.id = null; store.editor.draft = null; }
     conv.widgetId = null;
@@ -3704,16 +3805,30 @@
     else if (live) permChip = '<span class="chip chip--ok">' + icon('check') + 'Permissão concedida</span>';
     var failInfo = failureInfo(w);
     var failChip = failInfo ? '<span class="chip chip--warn">' + icon('alert') + esc(failInfo.title) + '</span>' : '';
+    var dwCard = desktopBridge() ? desktopWidgetFor(w.id) : null;
+    var busyCard = !!HW.desktopBusy[w.id];
+    var desktopActions = '';
+    if (desktopBridge()) {
+      if (dwCard) {
+        desktopActions = '<button type="button" class="dw-btn dw-btn--ghost dw-btn--sm" data-act="dw-toggle" data-id="' + esc(w.id) + '" data-active="' + (dwCard.active ? '1' : '0') + '"' + (busyCard ? ' disabled' : '') + '>' + icon(dwCard.active ? 'pause' : 'play') + (dwCard.active ? 'Desativar' : 'Ativar') + '</button>' +
+          '<button type="button" class="dw-btn dw-btn--ghost dw-btn--sm" data-act="dw-remove" data-id="' + esc(w.id) + '"' + (busyCard ? ' disabled' : '') + '>' + icon('x') + 'Remover da área de trabalho</button>';
+      } else {
+        desktopActions = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-add" data-id="' + esc(w.id) + '"' + (busyCard ? ' disabled' : '') + '>' + icon('monitor') + (busyCard ? 'Adicionando…' : 'Adicionar à área de trabalho') + '</button>';
+      }
+    }
+    var deleteAction = desktopBridge()
+      ? '<button type="button" class="dw-btn dw-btn--danger dw-btn--sm" data-act="ask-delete" data-id="' + esc(w.id) + '">' + icon('trash') + 'Apagar de vez</button>'
+      : '<button type="button" class="iconbtn iconbtn--danger" data-act="ask-delete" data-id="' + esc(w.id) + '" aria-label="Apagar ' + esc(w.name) + '">' + icon('trash') + '</button>';
     return '<article class="wcard wcard--r4" aria-labelledby="wn-' + esc(w.id) + '">' +
       '<div class="wcard__preview"><div class="wcard__stage">' + wSlot(w, 'p', { interactive: true }) + '</div></div>' +
       '<div class="wcard__body">' +
-        '<div class="wcard__top"><h3 class="h3" id="wn-' + esc(w.id) + '">' + esc(w.name) + '</h3><span class="chip chip--ghost">' + icon('info') + 'Exemplo</span></div>' +
+        '<div class="wcard__top"><h3 class="h3" id="wn-' + esc(w.id) + '">' + esc(w.name) + '</h3>' + (desktopBridge() && dwCard ? '<span class="chip chip--ok">' + icon('monitor') + (dwCard.active ? 'Na área de trabalho' : 'Desativado no desktop') + '</span>' : '<span class="chip chip--ghost">' + icon('info') + 'Exemplo</span>') + '</div>' +
         '<div class="wcard__chips">' + kindChip + permChip + failChip + '<span class="chip">' + icon('layers') + 'v' + w.rev + ' · ' + (w.history || []).length + '/20</span>' + (live && w.connector && w.connector.id !== 'reuniao' ? '<span class="chip chip--ghost">' + icon('sparkle') + '30/dia</span>' : '') + '</div>' +
         '<div class="wcard__actions">' +
           '<a class="dw-btn dw-btn--outline" href="#/widget/' + esc(w.id) + '">' + icon('eye') + 'Abrir página</a>' +
           (convForWidget(w.id) ? '<button type="button" class="dw-btn dw-btn--ghost" data-act="open-conv" data-id="' + esc(convForWidget(w.id).id) + '">' + icon('chat') + 'Conversa</button>' : '') +
           '<a class="dw-btn dw-btn--ghost" href="#/editor/' + esc(w.id) + '">' + icon('pencil') + 'Editar visualmente</a>' +
-          '<button type="button" class="iconbtn iconbtn--danger" data-act="ask-delete" data-id="' + esc(w.id) + '" aria-label="Apagar ' + esc(w.name) + '">' + icon('trash') + '</button>' +
+          desktopActions + deleteAction +
         '</div>' +
       '</div></article>';
   }
@@ -4659,6 +4774,7 @@
         store.editor.dirty = false;
         store.editor.saving = false;
         cacheState();
+        notifyDesktopWidget(ex.id);
         showToast(view2.pending ? 'Alteração salva · aguardando permissão para o novo escopo' : ('Versão ' + ex.rev + ' salva · estado preservado'));
         render();
       }
@@ -4999,6 +5115,35 @@
       return;
     }
     if (act === 'close-page') { go('#/chat?c=' + store.chat.active); return; }
+    if (act === 'dw-add' || act === 'dw-toggle' || act === 'dw-remove' || act === 'dw-focus') {
+      var dwid2 = el.dataset.id || '';
+      if (!dwid2 || HW.desktopBusy[dwid2]) return;
+      var dwNow = desktopWidgetFor(dwid2);
+      HW.desktopBusy[dwid2] = true;
+      if (HW.booted) render();
+      var dq;
+      if (act === 'dw-add' || act === 'dw-focus') {
+        if (act === 'dw-focus' && dwNow && !dwNow.active) dq = desktopInvoke('homeWidgetSetActive', { orgId: HW.orgId, widgetId: dwid2, active: true });
+        else dq = desktopInvoke('homeWidgetAddToDesktop', { orgId: HW.orgId, widgetId: dwid2 });
+      } else if (act === 'dw-toggle') {
+        dq = desktopInvoke('homeWidgetSetActive', { orgId: HW.orgId, widgetId: dwid2, active: el.dataset.active !== '1' });
+      } else {
+        dq = desktopInvoke('homeWidgetRemoveFromDesktop', { orgId: HW.orgId, widgetId: dwid2 });
+      }
+      dq.then(function (res2) {
+        if (act === 'dw-add' || act === 'dw-focus') showToast('Widget na área de trabalho');
+        else if (act === 'dw-toggle') {
+          var turnOn = el.dataset.active !== '1';
+          showToast(turnOn ? ('Widget ativado no desktop' + (res2 && res2.routineResumed ? ' · rotina retomada' : '')) : ('Widget desativado no desktop' + (res2 && res2.routinePaused ? ' · rotina pausada' : '')));
+        } else showToast('Removido da área de trabalho · definição e estado mantidos');
+      }).catch(function (err) {
+        showToast(err && err.message ? err.message : (typeof err === 'string' ? err : 'Não foi possível concluir'));
+      }).then(function () {
+        delete HW.desktopBusy[dwid2];
+        refreshDesktopWidgets(true).then(function () { if (HW.booted) render(); });
+      });
+      return;
+    }
     if (act === 'edit-visual') { store.menuOpen = false; go('#/editor/' + el.dataset.id); return; }
     if (act === 'open-perms') {
       store.menuOpen = false;
@@ -5029,7 +5174,7 @@
       if (!aw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(aw, 'grant', { close: inSheet }).then(function (view) {
         if (!view) return;
-        showToast('Permissão concedida para ' + (aw.name || (CONNECTORS[acid] ? CONNECTORS[acid].app : aw.connector.app)));
+        showToast('Permissão concedida para ' + (aw.name || (CONNECTORS[acid] ? CONNECTORS[acid].widget : 'widget')));
         if (inSheet) closePermit(); else { cacheState(); render(); }
       });
       return;
@@ -5040,7 +5185,7 @@
       if (!dw0) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(dw0, 'refuse').then(function (view) {
         if (!view) return;
-        showToast('Permissão recusada · o widget fica sem os dados de ' + (CONNECTORS[dcid] ? CONNECTORS[dcid].app : 'app'));
+        showToast('Permissão negada para ' + (dw0.name || (CONNECTORS[dcid] ? CONNECTORS[dcid].widget : 'widget')) + ' · dados de ' + (CONNECTORS[dcid] ? CONNECTORS[dcid].app : 'app') + ' ocultos');
         render();
       });
       return;
@@ -5051,7 +5196,7 @@
       if (!sw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(sw, 'grant').then(function (view) {
         if (!view) return;
-        showToast('Permissão concedida para ' + (sw.name || (CONNECTORS[sag] ? CONNECTORS[sag].app : sw.connector.app)));
+        showToast('Permissão concedida para ' + (sw.name || (CONNECTORS[sag] ? CONNECTORS[sag].widget : 'widget')));
         closePermit();
       });
       return;
@@ -5062,7 +5207,7 @@
       if (!rw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(rw, 'refuse').then(function (view) {
         if (!view) return;
-        showToast('Permissão recusada · o widget fica sem os dados de ' + (CONNECTORS[rcid] ? CONNECTORS[rcid].app : 'app'));
+        showToast('Permissão negada para ' + (rw.name || (CONNECTORS[rcid] ? CONNECTORS[rcid].widget : 'widget')) + ' · dados de ' + (CONNECTORS[rcid] ? CONNECTORS[rcid].app : 'app') + ' ocultos');
         closePermit();
       });
       return;
@@ -5073,7 +5218,7 @@
       if (!vw) { showToast('Widget não encontrado'); return; }
       setPermissionForWidget(vw, 'revoke').then(function (view) {
         if (!view) return;
-        showToast('Permissão revogada · o widget para de acessar ' + (CONNECTORS[vcid] ? CONNECTORS[vcid].app : 'app'));
+        showToast('Permissão revogada para ' + (vw.name || (CONNECTORS[vcid] ? CONNECTORS[vcid].widget : 'widget')) + ' · para de acessar ' + (CONNECTORS[vcid] ? CONNECTORS[vcid].app : 'app'));
         render();
       });
       return;
@@ -5093,7 +5238,7 @@
         try {
           var res = await api(hwBase() + '/' + rw.id + '/refresh', { method: 'POST', body: {} });
           if (res && res.widget) applyViewToExisting(rw, res.widget);
-          cacheState(); render();
+          cacheState(); notifyDesktopWidget(rw.id); render();
           showToast(res && res.result && res.result.status === 'ok' ? 'Widget atualizado' : 'Atualização solicitada');
           reconcileFromServer(true);
         } catch (e) {
@@ -5111,7 +5256,7 @@
         try {
           var res = await api(hwBase() + '/' + tw.id + '/routine', { method: 'POST', body: { action: raction } });
           if (res && res.widget) applyViewToExisting(tw, res.widget);
-          cacheState(); render();
+          cacheState(); notifyDesktopWidget(tw.id); render();
           showToast(raction === 'pause' ? 'Rotina pausada' : 'Rotina retomada');
         } catch (e) {
           if (e && e.unauthorized) return;
@@ -5146,6 +5291,7 @@
           if (!(e && e.status === 404)) { showToast(e && e.network ? 'Apagar precisa de internet' : (e.message || 'Não foi possível apagar')); return; }
         }
         try { var ql = queueList().filter(function (it) { return it.widgetId !== did; }); saveQueue(ql); } catch (e2) {}
+        forgetDesktopWidget(did);
         store.widgets = store.widgets.filter(function (x) { return x.id !== did; });
         if (store.editor.id === did) { store.editor.id = null; store.editor.draft = null; }
         if (dcv) { dcv.widgetId = null; dcv.msgs.push({ role: 'bot', type: 'text', text: 'Widget “' + (dw ? dw.name : '') + '” apagado. Você pode pedir outro quando quiser.' }); }
@@ -5519,5 +5665,12 @@
     }
   });
 
+  window.addEventListener('message', function (e) {
+    if (!e || !e.data || e.data.__dougbotDesktop !== true || e.data.type !== 'home-widgets-changed') return;
+    refreshDesktopWidgets();
+    if (HW.booted && navigator.onLine && !HW.sessionExpired && !HW.flagOff) reconcileFromServer(true);
+  });
+
+  HW.desktop = desktopBridge();
   bootFromServer();
 })();

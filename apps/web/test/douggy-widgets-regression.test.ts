@@ -431,3 +431,227 @@ test("M-1 needs_ai with no_computer shows the reason and Resolve in chat and wid
   );
   expect(appDocument.querySelector(".artpane .w-alert")!.textContent).toContain("Resolver");
 });
+
+test("R-1 conversations and active chat are persisted for reloads", async () => {
+  go("#/chat?c=c-reuniao");
+  await flushUntil(() => !!appDocument.querySelector(".artpane"));
+  const convs = JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:convs`) || "null") as Record<string, unknown> | null;
+  expect(convs).not.toBeNull();
+  expect(convs).toHaveProperty("c-reuniao");
+  expect(JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:activeConv`) || "null")).toBe("c-reuniao");
+  const cached = JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:cache`) || "{}") as {
+    active?: string;
+    convs?: Record<string, unknown>;
+  };
+  expect(cached.active).toBe("c-reuniao");
+  expect(cached.convs).toHaveProperty("c-reuniao");
+});
+
+test("R-2 permission toasts name the widget instead of only the connector", async () => {
+  const target = views.find((w) => w.id === "g-b")!;
+  target.permission = "pending";
+  target.status = "needs_ai";
+  target.failureCode = "permission";
+  go("#/chat?c=c-reuniao");
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!inlineCard("reuniao")?.querySelector('[data-act="perm-deny"]'));
+  click(inlineCard("reuniao")!.querySelector('[data-act="perm-deny"]'));
+  await flushUntil(() => views.find((w) => w.id === "g-b")!.permission === "refused");
+  await flushUntil(() => (appDocument.getElementById("toast")?.textContent ?? "").includes("Próxima reunião nova"));
+  const toast = appDocument.getElementById("toast")!.textContent ?? "";
+  expect(toast).toContain("Próxima reunião nova");
+  expect(toast).not.toContain("Permissão recusada · o widget");
+
+  target.permission = "pending";
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!inlineCard("reuniao")?.querySelector('[data-act="perm-allow"]'));
+  click(inlineCard("reuniao")!.querySelector('[data-act="perm-allow"]'));
+  await flushUntil(() => views.find((w) => w.id === "g-b")!.permission === "granted");
+  await flushUntil(() => (appDocument.getElementById("toast")?.textContent ?? "").includes("Próxima reunião nova"));
+  expect(appDocument.getElementById("toast")!.textContent).toContain("Próxima reunião nova");
+});
+
+test("R-3 pending queue during retry backoff never shows as synced", async () => {
+  stateFailures = 1;
+  const before = stateRetries;
+  go("#/widget/agua");
+  await flushUntil(() => !!appDocument.querySelector('[data-w-act="a-inc"]'));
+  click(appDocument.querySelector('[data-w-act="a-inc"]'));
+  await flushUntil(() =>
+    (appDocument.getElementById("toast")?.textContent ?? "").includes("Não foi possível atualizar"),
+  );
+  const badges = [...appDocument.querySelectorAll("[data-sync-badge]")];
+  expect(badges.length).toBeGreaterThan(0);
+  const text = badges.map((b) => b.textContent ?? "").join(" ");
+  expect(text).not.toContain("Sincronizado");
+  expect(text).toMatch(/Sincronizando|na fila/);
+  await flushUntil(() => stateRetries > before + 1, 4000);
+  await flushUntil(() => {
+    const raw = localStorage.getItem(`douggy:${ORG}:u1:queue`);
+    return raw === null || raw === "[]";
+  }, 2500);
+});
+
+test("R-5 Habits at size M shows all checks and a coherent counter", async () => {
+  const base = views.find((w) => w.id === "agua")!;
+  const habitos: View = {
+    ...base,
+    id: "hab",
+    title: "Hábitos",
+    name: "Hábitos",
+    icon: "checkbox",
+    spec: {
+      ...base.spec,
+      title: "Hábitos",
+      icon: "checkbox",
+      template: "habitos",
+      kind: "local",
+      stateSchema: { habits: { type: "list", initial: [], maxItems: 12, maxLength: 120 } },
+      actions: { reset: { kind: "reset", label: "Limpar checks de hoje" } },
+      blocks: [{ id: "t", type: "text", style: "title", text: "Hábitos de hoje" }],
+    },
+    state: {
+      habits: [
+        { t: "Beber 8 copos de água", done: false },
+        { t: "Alongar 5 min", done: false },
+        { t: "Caminhar 20 min", done: false },
+        { t: "Dormir 8 h", done: true },
+      ],
+    },
+    stateRev: 1,
+  };
+  views.push(habitos);
+  window.dispatchEvent(new Event("online"));
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  go("#/widget/hab");
+  await flushUntil(() => !!appDocument.querySelector(".artpane .wsize"));
+  const sections = [...appDocument.querySelectorAll(".artpane .wsize")];
+  const medium = sections.find((s) => s.querySelector(".wsize__label")?.textContent === "Médio");
+  expect(medium).toBeTruthy();
+  const checks = medium!.querySelectorAll("[data-w-act='a-check']");
+  expect(checks.length).toBe(4);
+  expect(medium!.textContent).toContain("1 / 4");
+  views.splice(views.indexOf(habitos), 1);
+});
+
+test("desktop bridge: add from chat, manage from page/list, live notify and forget on delete", async () => {
+  type DesktopList = Array<{
+    widgetId: string;
+    orgId: string;
+    active: boolean;
+    title: string;
+    icon: string;
+    size: string;
+    theme: string;
+  }>;
+  let desktopList: DesktopList = [];
+  const desktopCalls: Array<Record<string, unknown>> = [];
+  const win = window as unknown as Record<string, unknown>;
+  win.__agentesDesktop = { homeWidgets: true };
+  win.__TAURI_INTERNALS__ = {
+    invoke: async (cmd: string, args?: Record<string, unknown>) => {
+      expect(cmd).toBe("this_mac");
+      const request = (args?.request ?? {}) as Record<string, unknown>;
+      desktopCalls.push(request);
+      const kind = request.kind;
+      const widgetId = String(request.widgetId ?? "");
+      if (kind === "homeWidgetList") return { widgets: desktopList };
+      if (kind === "homeWidgetAddToDesktop") {
+        if (!desktopList.some((w) => w.widgetId === widgetId)) {
+          desktopList = [
+            ...desktopList,
+            {
+              widgetId,
+              orgId: ORG,
+              active: true,
+              title: "Próxima reunião nova",
+              icon: "calendar",
+              size: "m",
+              theme: "dark",
+            },
+          ];
+        }
+        return { widget: desktopList.find((w) => w.widgetId === widgetId) };
+      }
+      if (kind === "homeWidgetSetActive") {
+        const active = request.active === true;
+        desktopList = desktopList.map((w) => (w.widgetId === widgetId ? { ...w, active } : w));
+        return {
+          widget: desktopList.find((w) => w.widgetId === widgetId),
+          routinePaused: !active,
+          routineResumed: active,
+        };
+      }
+      if (kind === "homeWidgetRemoveFromDesktop" || kind === "homeWidgetForget") {
+        desktopList = desktopList.filter((w) => w.widgetId !== widgetId);
+        return {};
+      }
+      return {};
+    },
+  };
+  try {
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { __dougbotDesktop: true, type: "home-widgets-changed" } }),
+    );
+    await flushUntil(
+      () =>
+        !!appDocument.querySelector(".artpane [data-act='dw-add']") ||
+        !!appDocument.querySelector("[data-act='dw-add']"),
+    );
+    go("#/chat?c=c-reuniao");
+    await flushUntil(() => !!appDocument.querySelector(".result [data-act='dw-add']"));
+    click(appDocument.querySelector(".result [data-act='dw-add']"));
+    await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetAddToDesktop"));
+    expect(desktopCalls.find((c) => c.kind === "homeWidgetAddToDesktop")).toMatchObject({
+      orgId: ORG,
+      widgetId: "g-b",
+    });
+    await flushUntil(() => !!appDocument.querySelector(".result [data-act='dw-focus']"));
+
+    go("#/widget/g-b");
+    await flushUntil(() => !!appDocument.querySelector(".artpane [data-act='dw-toggle']"));
+    expect(appDocument.querySelector(".artpane [data-act='dw-toggle']")?.textContent).toContain("Desativar");
+    click(appDocument.querySelector(".artpane [data-act='dw-toggle']"));
+    await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetSetActive" && c.active === false));
+    await flushUntil(
+      () => appDocument.querySelector(".artpane [data-act='dw-toggle']")?.textContent?.includes("Ativar") ?? false,
+    );
+    expect(appDocument.getElementById("toast")?.textContent).toContain("rotina pausada");
+    click(appDocument.querySelector(".artpane [data-act='dw-toggle']"));
+    await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetSetActive" && c.active === true));
+    await flushUntil(
+      () => appDocument.querySelector(".artpane [data-act='dw-toggle']")?.textContent?.includes("Desativar") ?? false,
+    );
+
+    go("#/widgets");
+    await flushUntil(() => !!appDocument.querySelector(".wcard [data-act='dw-toggle']"));
+    expect(appDocument.querySelector(".wcard [data-act='dw-remove']")?.textContent).toContain(
+      "Remover da área de trabalho",
+    );
+    expect(appDocument.querySelector(".wcard [data-act='ask-delete']")?.textContent).toContain("Apagar de vez");
+    click(appDocument.querySelector(".wcard [data-act='dw-remove']"));
+    await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetRemoveFromDesktop"));
+    await flushUntil(() => !!appDocument.querySelector(".wcard [data-act='dw-add']"));
+
+    // A state change on the web tells the desktop surface to refresh at once.
+    go("#/widget/agua");
+    await flushUntil(() => !!appDocument.querySelector(".artpane [data-w-act='a-inc']"));
+    click(appDocument.querySelector(".artpane [data-w-act='a-inc']"));
+    await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetNotifyChange" && c.widgetId === "agua"));
+
+    // Deleting from the web forgets it on the desktop too.
+    go("#/widgets");
+    await flushUntil(() => !!appDocument.querySelector(".wcard [data-act='ask-delete']"));
+    click(appDocument.querySelector(".wcard [data-act='ask-delete']"));
+    await flushUntil(() => !!appDocument.querySelector("[data-act='delete-widget']"));
+    // Find the modal for the widget g-b? deleting agua removes agua; forget call with that id.
+    const modal = appDocument.querySelector(".modal [data-act='delete-widget']") as HTMLElement | null;
+    expect(modal).toBeTruthy();
+    const did = modal!.dataset.id ?? "";
+    click(modal);
+    await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetForget" && c.widgetId === did));
+  } finally {
+    delete win.__agentesDesktop;
+    delete win.__TAURI_INTERNALS__;
+  }
+});

@@ -10,6 +10,7 @@ import { bootInfo, precompute } from "./boot-info";
 import * as cover from "./cover";
 import { openUrl } from "./external";
 import * as graphics from "./graphics";
+import * as homeWidgets from "./home-widgets";
 import type { BootResult } from "./hooks";
 import { type AppHooks, registerHooks, type WindowName } from "./hooks";
 import { register } from "./ipc";
@@ -78,6 +79,7 @@ export function windowHooks(): Partial<AppHooks> {
       pointer.hide();
       ui.hideAll();
       localApps.closeAllLocalAppWindows();
+      homeWidgets.shutdownHomeWidgets();
     },
     details: graphics.details,
     welcomeHidden: ui.welcomeHidden,

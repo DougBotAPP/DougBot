@@ -63,6 +63,7 @@ if (info) {
       workspaces: true,
       appIcon: true,
       localApps: true,
+      homeWidgets: true,
       // Each server in a window of its own, side by side (docs/adr/doug-0156-desktop-multi-server-windows.md):
       // another server's workspace opens in its own window, and the page may ask for a new window.
       serverWindows: true,
@@ -78,6 +79,14 @@ if (info) {
       invoke,
     }),
   );
+  // A widget on the desktop changed (state, edit, delete): the page hears it and reloads at once.
+  ipcRenderer.on(CHANNELS.homeWidgetsChanged, () => {
+    try {
+      window.postMessage({ __dougbotDesktop: true, type: "home-widgets-changed" }, "*");
+    } catch {
+      // A page that is going away hears nothing.
+    }
+  });
   // The page's copy of each is frozen too: nothing the page runs can add to them or change them.
   try {
     contextBridge.executeInMainWorld({
