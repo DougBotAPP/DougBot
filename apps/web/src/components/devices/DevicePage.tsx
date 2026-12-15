@@ -41,6 +41,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentComputerList } from "@/components/AgentComputer";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MachineAccessCards, MachineAgents, MachineFactsExtra, MachinePage } from "@/components/Machines";
 import { PrefRow } from "@/components/NoticePrefs";
@@ -423,6 +424,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
           </p>
         ) : null}
         {machine && <MachineAgents machine={machine} />}
+        {machine && <AgentComputerList machineId={machine.id} />}
       </Card>
       {/* Who may change it: its owner and the admins. Everyone else reads. */}
       {!d.mayManage && <ReadOnlyNote userId={d.ownerUserId} />}

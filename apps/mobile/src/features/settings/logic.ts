@@ -1,5 +1,4 @@
 import type {
-  Agent,
   AgentAccess,
   Machine,
   MachineAccessReduce,
@@ -13,7 +12,7 @@ import type {
   StoragePlatform,
 } from "@dougbot/client";
 import { type AccessResource, resourcesOf } from "@dougbot/client/lib/access-levels";
-import { type NoComputer, noComputerChoice, type SetupView, setupPending } from "@dougbot/client/lib/computer";
+import type { NoComputer } from "@dougbot/client/lib/computer";
 import { clockAt, formatInt, formatPercent, relativeTime } from "@dougbot/client/lib/format";
 import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { folderName, hostDescKey, isPaused } from "@dougbot/client/lib/machines";
@@ -390,43 +389,6 @@ export function machineFacts(t: TFunction, locale: string, m: Machine, now = new
 /** The computers people connected with a code ("Outros computadores"): the server's and the workspace's own apart. */
 export const peoplesMachines = (list: readonly Machine[]) =>
   list.filter((m) => m.kind !== "managed" && m.kind !== "host");
-
-/** The pickers' value for "no computer" (`machineId` null), as on the web. */
-export const NO_COMPUTER = "none";
-
-export interface AgentComputerPick {
-  /** The computer the agent uses, or `NO_COMPUTER`. */
-  value: string;
-  /** What "no computer" stands for here; null: not offered. */
-  noComputer: NoComputer | null;
-  /** The computers this person may pick for it. */
-  choices: Machine[];
-  canPick: boolean;
-}
-
-/**
- * "Qual computador cada agente usa", for one agent: admins pick any computer; its owner, the ones they connected (the
- * server checks again). While the workspace's own computer is on its way, "no computer" stands for it.
- */
-export function agentComputerPick(input: {
-  agent: Pick<Agent, "id" | "ownerUserId">;
-  meId: string | null;
-  admin: boolean;
-  machines: readonly Machine[];
-  setup: SetupView | null;
-}): AgentComputerPick {
-  const machines = setupPending(input.setup) ? input.machines.filter((m) => m.kind !== "managed") : [...input.machines];
-  const current = machines.find((m) => m.agents.some((a) => a.id === input.agent.id));
-  const value = current?.id ?? NO_COMPUTER;
-  const mine = (id: string | null | undefined) => input.meId !== null && id === input.meId;
-  const choices = machines.filter((m) => input.admin || mine(m.pairedBy?.id) || m.id === value);
-  return {
-    value,
-    noComputer: noComputerChoice(input.setup, value === NO_COMPUTER),
-    choices,
-    canPick: (input.admin || mine(input.agent.ownerUserId)) && choices.length > 0,
-  };
-}
 
 /**
  * The "no computer" choice's name: the workspace's own computer on its way (`computerSetup.title`, with `org`), else

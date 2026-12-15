@@ -50,7 +50,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NO_COMPUTER, useNoComputer } from "@/components/AgentComputer";
+import { NO_COMPUTER, useAgentComputerChoices, useNoComputer } from "@/components/AgentComputer";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/ConnectAi";
@@ -162,6 +162,7 @@ export function WorkCard({
   const edition = useComputerEdition(org.id);
   const models = useModels();
   const work = useWork();
+  const computers = useAgentComputerChoices(agent, work.machineId);
   const connect = useConnectAi();
   const aiStatus = useAiStatus(org.id);
   // With no AI it thinks with nothing, whatever it is set to: the cell says so, as the badge by its name does.
@@ -245,9 +246,7 @@ export function WorkCard({
       <GroupHeading id="agp-ficha-work" title={t("agentPage.work.cell.label", g)} />
       <section className="agp-workcard agp-ficha__card" aria-labelledby="agp-ficha-work">
         {before}
-        {/* The Cloud's agents all work on the workspace's own computer, whose state the page's computer entry says:
-              nothing to pick, so no cell. */}
-        {!member && edition === "selfhost" && (
+        {!member && computers.show && (
           <Cell
             row
             icon={<Icon name={choice === "none" ? "dash" : "computer"} size={16} />}
@@ -513,16 +512,6 @@ export function WorkDialogs({
   return null;
 }
 
-/** The computers this person may give the agent (the server checks again). */
-function usePickable() {
-  const { me } = useOrg();
-  const { viewer } = useAgentEdit();
-  const work = useWork();
-  return (work.machines.data ?? []).filter(
-    (m) => viewer === "admin" || m.pairedBy?.id === me.user.id || m.id === work.machineId,
-  );
-}
-
 function Footer({
   note,
   disabled,
@@ -565,10 +554,9 @@ function ComputerForm({ onClose }: { onClose: () => void }) {
   const refresh = useRefresh();
   const { agent, g } = useAgentEdit();
   const work = useWork();
-  const pickable = usePickable();
+  const pickable = useAgentComputerChoices(agent, work.machineId).choices;
   const setTarget = useSetComputerTarget(org.id);
   const noComputer = useNoComputer();
-  const listed = noComputer.pending ? pickable.filter((m) => m.kind !== "managed") : pickable;
   const none = noComputer.choice(work.machineId === NO_COMPUTER);
   // The workspace's own computer on its way stands in for no computer: what it will be (every brain, the
   // browser) and when.
@@ -689,7 +677,7 @@ function ComputerForm({ onClose }: { onClose: () => void }) {
                     },
                   ]
                 : []),
-              ...listed.map((m) => ({
+              ...pickable.map((m) => ({
                 value: m.id,
                 leading: (
                   <span className="machine-row__pic">
@@ -757,7 +745,7 @@ function BrowserForm({ onClose }: { onClose: () => void }) {
   const refresh = useRefresh();
   const { agent, g, viewer } = useAgentEdit();
   const work = useWork();
-  const pickable = usePickable();
+  const pickable = useAgentComputerChoices(agent, work.machineId).choices;
   const setTarget = useSetComputerTarget(org.id);
   const saveSites = useUpdateAgentBrowserSettings(org.id, agent.id);
   const profileActions = useBrowserProfileMutations(org.id);
