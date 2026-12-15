@@ -63,6 +63,10 @@ export interface DynamicIslandProps {
   sharedMotion?: DynamicIslandSharedMotion;
   compactContentFollowsResize?: boolean;
   displayMode?: DynamicIslandDisplayMode | undefined;
+  /** An island in the menu bar: flat against the top of the screen, with the notch's shoulders. */
+  inBar?: boolean | undefined;
+  /** An island on a side of the screen: a narrow tab against that edge, which opens inwards. */
+  edge?: "left" | "right" | undefined;
   notchSize?: DynamicIslandNotchSize | undefined;
   usingComputer?: boolean | undefined;
   ariaLive?: "off" | "polite" | "assertive" | undefined;
@@ -141,6 +145,8 @@ export function DynamicIsland({
   sharedMotion,
   compactContentFollowsResize = true,
   displayMode = "notch",
+  inBar = false,
+  edge,
   notchSize,
   usingComputer,
   ariaLive,
@@ -339,7 +345,7 @@ export function DynamicIsland({
 
   // Smooth spring size & silhouette morphing.
   const heightScale = compactHeightScale({ compactHeight, notchSize });
-  const targetSilhouette = islandSilhouetteTarget(state, displayMode, heightScale);
+  const targetSilhouette = islandSilhouetteTarget(state, displayMode, inBar, edge !== undefined, heightScale);
   const sharedLeadingEnabled = Boolean(sharedMotion?.leading);
   const targetSharedLeading = sharedLeadingTarget(
     state,
@@ -804,7 +810,13 @@ export function DynamicIsland({
     ...(resolvedCompactHeight === undefined ? {} : { "--dynamic-island-notch-height": `${resolvedCompactHeight}px` }),
   } as CSSProperties;
 
-  const sectionClasses = ["dynamic-island", className, displayMode === "island" ? "dynamic-island-external" : undefined]
+  const sectionClasses = [
+    "dynamic-island",
+    className,
+    displayMode === "island" ? "dynamic-island-external" : undefined,
+    displayMode === "island" && inBar ? "dynamic-island-in-bar" : undefined,
+    displayMode === "island" && edge ? `dynamic-island-edge dynamic-island-edge-${edge}` : undefined,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -937,10 +949,16 @@ function compactHeightScale(props: {
 function islandSilhouetteTarget(
   state: DynamicIslandViewState,
   displayMode: DynamicIslandDisplayMode,
+  inBar: boolean,
+  onEdge: boolean,
   compactScale: number,
 ): IslandSilhouetteGeometry {
+  if (displayMode === "island" && inBar) {
+    return state === "expanded" ? { topRadius: 19, bottomRadius: 24 } : { topRadius: 6, bottomRadius: 10 };
+  }
   if (displayMode === "island") {
     if (state === "expanded") return { topRadius: 0, bottomRadius: 0, capsuleRadius: 24 };
+    if (onEdge) return { topRadius: 0, bottomRadius: 0, capsuleRadius: 14 };
     return { topRadius: 0, bottomRadius: 0, capsuleRadius: 16 * compactScale };
   }
   if (state === "expanded") return { topRadius: 19, bottomRadius: 24 };
