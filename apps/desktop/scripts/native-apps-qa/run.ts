@@ -111,7 +111,7 @@ export function fixtureCommand(weston?: string) {
       `<plist version="1.0"><dict>
       <key>CFBundleName</key><string>${title}</string>
       <key>CFBundlePackageType</key><string>APPL</string>
-      <key>CFBundleIdentifier</key><string>app.dougbot.${title}</string>
+      <key>CFBundleIdentifier</key><string>org.example.${title}</string>
       <key>CFBundleExecutable</key><string>${title}</string>
     </dict></plist>`,
     );

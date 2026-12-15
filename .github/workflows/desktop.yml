@@ -975,9 +975,9 @@ jobs:
         shell: bash
         run: |
           bun build scripts/native-apps-qa/voice-window.ts --target=node --external=electron --outfile=out/qa/voice-window.mjs
-          ./node_modules/.bin/electron ./out/qa/voice-window.mjs
-          ./node_modules/.bin/electron ./out/qa/voice-window.mjs --compact
-          ./node_modules/.bin/electron ./out/qa/voice-window.mjs --compact --automatic
+          ./node_modules/electron/dist/electron.exe ./out/qa/voice-window.mjs
+          ./node_modules/electron/dist/electron.exe ./out/qa/voice-window.mjs --compact
+          ./node_modules/electron/dist/electron.exe ./out/qa/voice-window.mjs --compact --automatic
 
       - name: Check the installer's signature
         if: ${{ steps.authenticode.outputs.signed == 'true' }}
@@ -1189,6 +1189,28 @@ jobs:
           bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice
           bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice-point
 
+      - name: Verify the voice panel and sidebar with Weston 13
+        working-directory: apps/desktop
+        run: |
+          sudo apt-get install -y -qq xdotool libasound2t64 libnss3 libgbm1 libxss1 libxtst6
+          bun scripts/install-electron.ts
+          bun run build
+          qa=$(mktemp -d)
+          bun build scripts/native-apps-qa/linux-call.ts --target=node --external=electron --outfile="$qa/call.mjs"
+          printf '[shell]\npanel-position=none\nlocking=false\n' >"$qa/weston.ini"
+          for shell in kiosk desktop; do
+            HOME="$qa" XDG_RUNTIME_DIR="$(mktemp -d)" WESTON_SHELL="$shell" xvfb-run -a -s "-screen 0 1120x700x24" dbus-run-session -- bash -ec '
+              openbox & sleep .5
+              options=()
+              if test "$WESTON_SHELL" = desktop; then options+=(--windowed); fi
+              weston --socket=doug-call --backend=x11-backend.so --shell="$WESTON_SHELL-shell.so" --fullscreen --width=1120 --height=700 --use-pixman --idle-time=0 --config="$HOME/weston.ini" &
+              for attempt in {1..50}; do test -S "$XDG_RUNTIME_DIR/doug-call" && break; sleep .1; done
+              test -S "$XDG_RUNTIME_DIR/doug-call"
+              export WAYLAND_DISPLAY=doug-call XDG_SESSION_TYPE=wayland
+              exec timeout 25 ./node_modules/.bin/electron --no-sandbox --disable-gpu --ozone-platform=wayland "$HOME/call.mjs" "${options[@]}"
+            '
+          done
+
   linux:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
@@ -1313,7 +1335,7 @@ jobs:
             -c.appImage.artifactName='${productName}_${version}_'"$PKG"'.${ext}' \
             -c.deb.artifactName='${productName}_${version}_'"$PKG"'.${ext}'
 
-      - name: Verify voice and chat on X11 and Wayland
+      - name: Verify voice and chat on X11
         working-directory: apps/desktop
         run: |
           qa=$(mktemp -d)
@@ -1328,20 +1350,6 @@ jobs:
             openbox & xcompmgr -n & sleep 1
             exec timeout 25 ./node_modules/.bin/electron --no-sandbox --disable-gpu "$HOME/call.mjs"
           '
-          printf '[shell]\npanel-position=none\nlocking=false\n' >"$qa/weston.ini"
-          for shell in kiosk desktop; do
-            HOME="$qa" XDG_RUNTIME_DIR="$(mktemp -d)" WESTON_SHELL="$shell" xvfb-run -a -s "-screen 0 1120x700x24" dbus-run-session -- bash -ec '
-              openbox & sleep .5
-              options=()
-              if test "$WESTON_SHELL" = desktop; then options+=(--windowed); fi
-              weston --socket=doug-call --backend=x11-backend.so --shell="$WESTON_SHELL-shell.so" --fullscreen --width=1120 --height=700 --use-pixman --idle-time=0 --config="$HOME/weston.ini" &
-              for attempt in {1..50}; do test -S "$XDG_RUNTIME_DIR/doug-call" && break; sleep .1; done
-              test -S "$XDG_RUNTIME_DIR/doug-call"
-              export WAYLAND_DISPLAY=doug-call XDG_SESSION_TYPE=wayland
-              exec timeout 25 ./node_modules/.bin/electron --no-sandbox --disable-gpu --ozone-platform=wayland "$HOME/call.mjs" "${options[@]}"
-            '
-          done
-
       - name: Name the build files and the checksums
         shell: bash
         run: |

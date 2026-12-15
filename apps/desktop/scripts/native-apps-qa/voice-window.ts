@@ -12,7 +12,15 @@ const compact = process.argv.includes("--compact");
 const automatic = process.argv.includes("--automatic");
 const width = compact ? 320 : 640;
 const home = mkdtempSync(join(tmpdir(), "doug-voice-"));
-process.on("exit", () => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
+process.on("exit", () => {
+  // On Windows Chromium can still own the profile lock during Electron shutdown.
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    if (process.platform !== "win32") throw error;
+    console.warn("Temporary voice profile still locked at shutdown");
+  }
+});
 assert(!process.env.ELECTRON_RENDERER_URL);
 app.setPath("userData", home);
 app.setPath("sessionData", home);
@@ -255,6 +263,7 @@ async function checkCorners() {
 }
 
 async function check() {
+  console.log("Starting voice QA", { compact, automatic });
   await app.whenReady();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -327,7 +336,10 @@ async function check() {
     console.log(name, rect.width, rect.height);
   };
   try {
-    if (compact) await checkCorners();
+    if (compact) {
+      console.log("Checking corner markers");
+      await checkCorners();
+    }
     await win.loadURL(appPage());
     await run(`localStorage.setItem("agentes.desktop.locale",JSON.stringify("${compact ? "pt-BR" : "en"}"))`);
     await win.loadURL(appPage());
