@@ -79,19 +79,23 @@ const limitsOf = (row: {
 
 /** The workspace's limits and when one last changed; none for an unknown id. */
 export async function getOrgLimits(db: Executor, orgId: string): Promise<OrgLimits & { updatedAt: Date | null }> {
-  const [row] = await db.select(LIMIT_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
-  return row
-    ? limitsOf(row)
-    : {
-        members: null,
-        membersMax: null,
-        payerUserId: null,
-        storageBytes: null,
-        uploadBytesPerDay: null,
-        platformUsdPerMonth: null,
-        connectorUsdPerMonth: null,
-        updatedAt: null,
-      };
+  const load = async () => {
+    const [row] = await db.select(LIMIT_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
+    return row
+      ? limitsOf(row)
+      : {
+          members: null,
+          membersMax: null,
+          payerUserId: null,
+          storageBytes: null,
+          uploadBytesPerDay: null,
+          platformUsdPerMonth: null,
+          connectorUsdPerMonth: null,
+          updatedAt: null,
+        };
+  };
+  if ("rollback" in db) return load();
+  return (await caches.orgLimits.getOrLoad(`${orgId}:limits`, load)) as OrgLimits & { updatedAt: Date | null };
 }
 
 /**
@@ -129,6 +133,7 @@ export async function setOrgLimits(
     .where(eq(organizations.id, orgId))
     .returning(LIMIT_COLUMNS);
   caches.platformSpend.delete(`${orgId}:`);
+  caches.orgLimits.delete(`${orgId}:limits`);
   return row ? limitsOf(row) : null;
 }
 

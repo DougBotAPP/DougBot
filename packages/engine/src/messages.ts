@@ -2178,6 +2178,23 @@ export async function attachmentRefsFor(db: Database, userId: string, orgId: str
       max: MAX_MESSAGE_ATTACHMENTS,
     });
   }
+  // Fast path for freshly uploaded files already in the per-process artifact & version caches (0 SQL queries).
+  if (cachesEnabled() && wanted.length > 0) {
+    const cachedOut: { id: string; version: number; title: string; width?: number; height?: number }[] = [];
+    for (const id of wanted) {
+      const a = caches.artifacts.get(`${orgId}:${id}`) as typeof schema.artifacts.$inferSelect | null | undefined;
+      if (!a || a.orgId !== orgId || a.deletedAt !== null) break;
+      const allowed = a.channelId === channelId || (a.createdByType === "person" && a.createdById === userId);
+      if (!allowed) break;
+      const v = caches.artifactVersions.get(`${orgId}:${id}:${a.currentVersion}`) as
+        | typeof schema.artifactVersions.$inferSelect
+        | null
+        | undefined;
+      if (!v) break;
+      cachedOut.push({ id: a.id, version: a.currentVersion, title: a.title, ...pictureSize(v) });
+    }
+    if (cachedOut.length === wanted.length) return cachedOut;
+  }
   const a = schema.artifacts;
   const v = schema.artifactVersions;
   const rows = await db

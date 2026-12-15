@@ -2,6 +2,7 @@ import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } f
 import type { ArtifactActor, ArtifactAuthor, ArtifactDeps } from "./artifacts";
 import { recordAudit } from "./audit";
 import { UUID } from "./authority";
+import { caches } from "./cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
 import { can, requireActiveMembership } from "./organizations";
@@ -389,8 +390,9 @@ export async function deleteFolder(
       target: { type: "drive_folder", id: folderId },
       details: { name: folder.name, files: files.length, folders: children.length },
     });
-    return { files: files.length, folders: children.length };
+    return { files: files.length, folders: children.length, movedIds: files.map((f) => f.id) };
   });
+  for (const id of out.movedIds) caches.artifacts.delete(`${orgId}:${id}`);
   await publishListChanged(deps.pubsub, orgId, "artifacts");
-  return out;
+  return { files: out.files, folders: out.folders };
 }
