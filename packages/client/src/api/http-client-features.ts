@@ -1378,6 +1378,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         return request(`${org(orgId)}/meetings${suffix}`);
       },
       join: (orgId, input) => request(`${org(orgId)}/meetings/join`, { json: input }),
+      capture: (orgId, input) => request(`${org(orgId)}/meetings/capture`, { json: input }),
+      capturePiece: (orgId, sessionId, input) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/capture`, { json: input }),
       get: (orgId, sessionId, limit) =>
         request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
       leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),

@@ -25412,6 +25412,29 @@
       "namePlaceholder": "例如：产品同步会",
       "submit": "加入会议"
     },
+    "capture": {
+      "action": "录制会议",
+      "text": "DougBot 会听取会议标签页和你的麦克风。没有人加入会议室。",
+      "noticeLabel": "会议聊天中的告知",
+      "notice": "我正在用 DougBot 录制并转写本次会议，以便整理纪要。如果你希望我停止，请告诉我。",
+      "pick": "在打开的窗口中选择会议标签页，并保持其音频开启。",
+      "submit": "复制告知并录制",
+      "defaultTitle": "{{when}} 的会议",
+      "unsupported": "请在电脑的 Chrome 或 Edge 中通过 https 地址打开 DougBot。",
+      "noAudio": "该标签页没有音频。请在同一窗口中选择会议标签页并开启其音频。",
+      "noSpeech": "尚未在“设置 › 语音”中设置转写。",
+      "recording": "正在录制",
+      "saving": "正在保存录音",
+      "waiting": "服务器没有响应。录制仍在这台电脑上继续。",
+      "paste": "告知已复制。请粘贴到会议聊天中。",
+      "micOn": "麦克风已开启",
+      "micOff": "麦克风已关闭",
+      "noMic": "未包含你的麦克风",
+      "stop": "停止录制",
+      "done": "录制已结束。会议纪要将发送到对话中。",
+      "over": "录制已被结束。会议纪要将发送到对话中。",
+      "origin": "在浏览器中录制"
+    },
     "card": {
       "leave": "离开会议",
       "noticeConfirmed": "聊天中的告知已确认",
@@ -25441,7 +25464,7 @@
     },
     "failure": {
       "captcha": "平台显示了 CAPTCHA，机器人绝不会绕过它。",
-      "bot_blocked": "会议政策阻止了外部机器人。",
+      "bot_blocked": "会议中的人还没看到请求，平台就自动拒绝了机器人。请等几分钟后再发送一次。",
       "signin_required": "加入这场会议需要登录。",
       "lobby_timeout": "等候室超时（10 分钟）。",
       "denied": "主持人拒绝了入会。",
