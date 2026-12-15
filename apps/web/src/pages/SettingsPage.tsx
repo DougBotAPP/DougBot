@@ -1340,6 +1340,7 @@ export function KeyDialog({
 function UsageSection() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const [computerId, setComputerId] = useState("all");
   const usesApi = useWorkspaceUsesApi(org.id);
   const allowed = can(org, "view_usage") && usesApi;
   const report = useUsageReport(org.id, allowed);
@@ -1362,8 +1363,8 @@ function UsageSection() {
       </Card>
       <WalletEntryCard />
       <CostBreakdownCard />
-      <PlanUsageCards />
-      <AccountSlotsCard />
+      <PlanUsageCards machineId={computerId === "all" ? undefined : computerId} />
+      <AccountSlotsCard computerId={computerId} onComputerChange={setComputerId} />
       <WorkspaceUsageCapsCard />
       {composio.data && showsComposioUsage(composio.data) && (
         <Card>

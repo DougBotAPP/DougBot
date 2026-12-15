@@ -1,7 +1,6 @@
 import type { AiAccounts as AiAccountsView } from "@dougbot/client";
-import { keys, useAiAccounts, useAiStatus, useApi, useMachines } from "@dougbot/client";
+import { keys, useAiAccounts, useApi, useMachines } from "@dougbot/client";
 import {
-  agentsToGive,
   endsOnClaude,
   groupPlans,
   identityUnknown,
@@ -10,29 +9,17 @@ import {
   stuckAtLimit,
   unusedCopies,
 } from "@dougbot/client/lib/ai-accounts";
+import { canAssignAccount } from "@dougbot/client/lib/ai-cockpit";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { joinNames } from "@dougbot/client/lib/format";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { agentAi, aiStateOf } from "@dougbot/client/lib/no-ai";
 import { isPlanId, planOf, signInProviderOf } from "@dougbot/client/lib/plans";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  Field,
-  Input,
-  Locked,
-  Menu,
-  MenuItem,
-  SettingNote,
-} from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked, SettingNote } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
-import { useDirectory } from "@/hooks/useDirectory";
 import { openWaitingPopup } from "@/lib/popup";
 import { useToast } from "@/lib/toast";
 import { AddAccount } from "./AddAccountFlow";
@@ -126,14 +113,14 @@ export function AccountActions({
   reconnectShown?: boolean;
 }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
+  const { org } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   const ai = useAiAccounts(org.id);
   const machines = useMachines(org.id);
-  const dir = useDirectory(org.id);
-  const status = useAiStatus(org.id);
+  const connectAi = useConnectAi();
+  const hold = usePlanHold();
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const account = groupPlans(ai.data?.accounts ?? []).find((g) =>
@@ -149,28 +136,7 @@ export function AccountActions({
   const machine = machines.data?.find((m) => m.id === a.machineId);
   const computer = computerNameOf(t, org.name, a.computer, isPersonal(org));
 
-  // One more of the person's agents thinks with an account made for all of them there: no sign-in.
-  const giveTo = async (agent: { id: string; name: string }) => {
-    setBusy(true);
-    try {
-      await api.agents.setBrain(org.id, agent.id, { brain: a.kind, account: a.id });
-      toast.show(t("aiAccounts.done.savedAgent", { agent: agent.name, label: a.label }));
-      refetch();
-      for (const key of [keys.agents(org.id), keys.aiStatus(org.id), keys.agentBrain(org.id, agent.id)])
-        void qc.invalidateQueries({ queryKey: key });
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const give = agentsToGive({
-    account: a,
-    agents: dir.agents,
-    machine,
-    viewerId: me.user.id,
-    onKey: (id) => agentAi(dir.agentById.get(id), aiStateOf(status.data, id)) === "key",
-  });
+  const assignable = logins.find(canAssignAccount);
 
   // Every login of the account goes; `copies`: only those that think for no agent, each a sign-in made again.
   const remove = async (gone: Row[], done: string) => {
@@ -235,27 +201,14 @@ export function AccountActions({
         <SettingNote icon="repeat">{t("aiAccounts.page.copies", { count: copies.length })}</SettingNote>
       )}
       <div className="ac-acts ai-accounts__acts">
-        {give.length === 1 && give[0] ? (
-          <Button variant="link" disabled={busy} onClick={() => give[0] && void giveTo(give[0])}>
-            {t("aiAccounts.page.useFor", agentGrammar(give[0].name))}
+        {connectAi && !hold && assignable && (
+          <Button
+            variant="link"
+            disabled={busy}
+            onClick={() => connectAi.open({ addAccount: { machineId, assign: assignable } })}
+          >
+            {t("aiCockpit.assignment.assignAccount")}
           </Button>
-        ) : (
-          give.length > 1 && (
-            <Menu
-              label={t("aiAccounts.page.useForMenu")}
-              trigger={
-                <Button variant="link" disabled={busy}>
-                  {t("aiAccounts.page.useForMenu")}
-                </Button>
-              }
-            >
-              {give.map((g) => (
-                <MenuItem key={g.id} onSelect={() => void giveTo(g)}>
-                  {g.name}
-                </MenuItem>
-              ))}
-            </Menu>
-          )
         )}
         {plan && a.status === "active" && (
           <Button variant="link" disabled={busy} onClick={() => setOpen({ type: "all", account })}>
