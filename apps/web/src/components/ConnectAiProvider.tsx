@@ -1,4 +1,4 @@
-import type { ConnectIntent } from "@dougbot/client";
+import type { AiAccounts, ConnectIntent } from "@dougbot/client";
 import { useApi } from "@dougbot/client/boot";
 import type { AiChoice, PlanChoice } from "@dougbot/client/lib/no-ai";
 import {
@@ -22,6 +22,7 @@ const LazyConnectAiDialog = lazy(() => import("./ai/ConnectAiModal").then((m) =>
 const LazyConnectDialog = lazy(() => import("./devices/ConnectDialog").then((m) => ({ default: m.ConnectDialog })));
 
 export interface ConnectAiRequest {
+  addAccount?: { machineId?: string; assign?: AiAccounts["accounts"][number] };
   /** The step the message asked for (Jev); `any`, `task` or none: the first step. */
   intent?: ConnectIntent;
   /** The plan it opens on, over `intent`: a card's Sign in again, on the agent's own plan (a coding plan's too). */

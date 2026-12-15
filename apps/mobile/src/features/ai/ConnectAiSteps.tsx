@@ -1,4 +1,12 @@
-import type { BrainScope, Credential, Edition, Machine, MachineAccount, MachineAccountKind } from "@dougbot/client";
+import type {
+  AiAccounts,
+  BrainScope,
+  Credential,
+  Edition,
+  Machine,
+  MachineAccount,
+  MachineAccountKind,
+} from "@dougbot/client";
 import {
   keys,
   useAgentBrain,
@@ -12,6 +20,7 @@ import {
   useMachines,
   useModels,
 } from "@dougbot/client";
+import { useAccountDestination } from "@dougbot/client/lib/account-assignment";
 import {
   accountTitle,
   type ExistingAi,
@@ -198,11 +207,12 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
 export type PlanGates = ReturnType<typeof usePlanGates>;
 
 /** `usePlanGates` for a person who owns no agent yet: each plan's gate on the computer it would sign in on. */
-export function useGatesWithoutAgent(orgId: string, on: boolean) {
+export function useGatesWithoutAgent(orgId: string, on: boolean, fresh = false) {
   const { org } = useAiOrg();
   const ai = useAiAccounts(orgId, on);
   const machines = useMachines(orgId, on);
   const setupQ = useComputerSetup(orgId, on);
+  const place = useAccountDestination(ai.data?.computers, fresh);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const at = (choice: PlanChoice) =>
@@ -210,11 +220,18 @@ export function useGatesWithoutAgent(orgId: string, on: boolean) {
       choice,
       edition,
       setup,
-      computers: ai.data?.computers,
+      computers: place.scoped,
       machines: machines.data,
       standing: org?.standing,
     });
-  return { at, edition, accounts: ai.data?.accounts };
+  return {
+    at,
+    edition,
+    accounts: ai.data?.accounts,
+    ...place,
+    error: ai.error ?? setupQ.error,
+    retry: () => void Promise.all([ai.refetch(), setupQ.refetch()]),
+  };
 }
 
 type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
@@ -244,7 +261,8 @@ export interface ConnectAiFlowProps {
    * to, for the agents they create (`onAccount` once it's in).
    */
   bare?: boolean;
-  onAccount?: () => void;
+  addAccount?: boolean;
+  onAccount?: (account: AiAccounts["accounts"][number]) => void;
   /** Someone else's agent the sheet is for, to an admin: its owner's accounts shown locked, and the workspace's keys. */
   theirs?: { id: string; name: string };
   /** Only an admin adds an API key. */
@@ -294,7 +312,7 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
   const forAgent = agents.find((a) => a.id === agentId) ?? theirs;
   const [polls, setPolls] = useState(false);
   const gates = usePlanGates(orgId, forAgent?.id, polls ? PLAN_POLL_MS : false);
-  const bareGates = useGatesWithoutAgent(orgId, props.bare === true);
+  const bareGates = useGatesWithoutAgent(orgId, props.bare === true, props.addAccount);
   const machines = useMachines(orgId);
   const gateAt = (choice: PlanChoice) => (agentId !== undefined ? gates.gateOf(choice) : bareGates.at(choice).gate);
   const machineAt = (choice: PlanChoice) => {
@@ -327,7 +345,9 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
     if (onPlan && shown === "preparing") markWaited();
   }, [onPlan, shown, markWaited]);
   const dims = (choice: PlanChoice) =>
-    agentId !== undefined ? gateDims(gates.gateOf(choice)) : props.bare === true && gateDims(bareGates.at(choice).gate);
+    agentId !== undefined
+      ? gateDims(gates.gateOf(choice))
+      : props.bare === true && !bareGates.needsChoice && gateDims(bareGates.at(choice).gate);
   const go = (next: FlowView) => {
     // Another plan moves on to the next agent with no AI once this one thinks with a plan from here.
     if (next.page === "plan" && pickedAgent !== undefined && hasAi(pickedAgent)) setPickedAgent(undefined);
@@ -927,14 +947,52 @@ function PlanPage(
       {locked ? (
         <Note icon="lock">{locked}</Note>
       ) : props.bare ? (
-        <PlanWithoutAgent
-          choice={choice}
-          gates={props.bareGates}
-          mayAddKey={props.mayAddKey}
-          onKey={() => onView({ page: "key" })}
-          onComputer={props.onComputer}
-          onDone={() => props.onAccount?.()}
-        />
+        <View style={styles.gap}>
+          {props.addAccount && (props.bareGates.canChoose || props.bareGates.selected) ? (
+            <GroupedList>
+              <GroupedRow
+                icon="laptop"
+                label={props.bareGates.selected?.name ?? t("aiCockpit.assignment.chooseComputer")}
+                labelLines={0}
+                {...(props.bareGates.canChoose
+                  ? {
+                      chevron: true,
+                      onPress: () =>
+                        void pickOne({
+                          title: t("aiCockpit.assignment.chooseComputer"),
+                          value: props.bareGates.selected?.machineId,
+                          options: (props.bareGates.computers ?? []).map((item) => ({
+                            key: item.machineId,
+                            label: item.name,
+                          })),
+                        }).then((key) => {
+                          if (key) props.bareGates.setPicked(key);
+                        }),
+                    }
+                  : {})}
+              />
+            </GroupedList>
+          ) : null}
+          {props.addAccount && (props.bareGates.error || props.bareGates.missing) ? (
+            <>
+              <Note icon="x">
+                {t(props.bareGates.missing ? "aiCockpit.assignment.missingComputer" : "common.loadFailed")}
+              </Note>
+              <Button variant="secondary" label={t("common.retry")} onPress={props.bareGates.retry} />
+            </>
+          ) : props.bareGates.needsChoice ? null : (
+            <PlanWithoutAgent
+              key={props.bareGates.selected?.machineId}
+              choice={choice}
+              fresh={props.addAccount}
+              gates={props.bareGates}
+              mayAddKey={props.mayAddKey}
+              onKey={() => onView({ page: "key" })}
+              onComputer={props.onComputer}
+              onDone={props.onAccount}
+            />
+          )}
+        </View>
       ) : agent ? (
         <>
           <GroupedHeader>{t("connectAi.agent")}</GroupedHeader>
@@ -984,6 +1042,7 @@ function PlanWithoutAgent({
   mayAddKey,
   onKey,
   onComputer,
+  fresh = false,
   onDone,
 }: {
   choice: PlanChoice;
@@ -992,7 +1051,8 @@ function PlanWithoutAgent({
   mayAddKey: boolean;
   onKey: () => void;
   onComputer: () => void;
-  onDone: () => void;
+  fresh?: boolean;
+  onDone?: (account: AiAccounts["accounts"][number]) => void;
 }) {
   const { t } = useTranslation();
   const { orgId, org } = useAiOrg();
@@ -1001,10 +1061,15 @@ function PlanWithoutAgent({
   const [added, setAdded] = useState<MachineAccount | null>(null);
   const { gate, computer } = gates.at(choice);
   // An account of this plan they already have (their agents deleted) thinks for the next one: no second sign-in.
-  const has = added ?? freePlanAccount(gates.accounts, choice);
+  const has = added ?? (!fresh && freePlanAccount(gates.accounts, choice));
   const cloud = gates.edition === "cloud";
   const managed = machines.data?.find((m) => m.kind === "managed");
-  const name = cloud ? computerName(t, org?.name ?? "", managed, isPersonal(org)) : (computer?.name ?? "");
+  const name = cloud && !fresh ? computerName(t, org?.name ?? "", managed, isPersonal(org)) : (computer?.name ?? "");
+  const complete = (account: MachineAccount) => {
+    if (!computer) return;
+    setAdded(account);
+    onDone?.({ ...account, machineId: computer.machineId, computer: computer.name });
+  };
   const steps = gate.state === "ready" || gate.state === "preparing" || (gate.state === "offline" && signingIn);
   // Only whoever connected the computers there signs a plan in on them: a computer of their own is the way on.
   const elsewhere = gate.state === "locked" && !cloud;
@@ -1035,25 +1100,24 @@ function PlanWithoutAgent({
       {elsewhere && can(org, "pair_computers") ? (
         <Button variant="primary" wide label={t("connectAi.connectMine")} onPress={onComputer} />
       ) : null}
-      {(offersKeyNow(gate, holdText(t, org?.standing) !== null) || (elsewhere && mayAddKey)) && !signingIn ? (
+      {mayAddKey && (offersKeyNow(gate, holdText(t, org?.standing) !== null) || elsewhere) && !signingIn ? (
         <Button variant="ghost" wide label={t("connectAi.wait.useKey")} onPress={onKey} />
       ) : null}
       {steps ? (
         <AddAccount
           machineId={computer?.machineId ?? ""}
           kind={kindOf(choice)}
-          computer={cloud ? t("connectAi.theComputer") : name}
+          computer={cloud && !fresh ? t("connectAi.theComputer") : name}
+          fresh={fresh}
           {...(isPlanId(choice) ? { provider: choice } : {})}
           local={computer?.mine}
           ready={gate.state === "ready"}
-          onAdded={(a) => {
-            setAdded(a);
-            onDone();
-          }}
+          onAdded={complete}
+          onUse={fresh ? complete : undefined}
           onSigningIn={setSigningIn}
         />
       ) : null}
-      {steps ? <Note icon="info">{t("connectAi.forNewAgentsHint")}</Note> : null}
+      {steps && !fresh ? <Note icon="info">{t("connectAi.forNewAgentsHint")}</Note> : null}
     </View>
   );
 }

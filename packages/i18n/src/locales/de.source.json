@@ -26311,6 +26311,93 @@
   "aiCockpit.connectAccount": {
     "value": "Connect account"
   },
+  "aiCockpit.assignment.emptyHere": {
+    "value": "No accounts connected on {{computer}}."
+  },
+  "aiCockpit.assignment.connectFirst": {
+    "value": "Sign in to your account. Then choose which agents use it."
+  },
+  "aiCockpit.assignment.chooseComputer": {
+    "value": "Choose a computer"
+  },
+  "aiCockpit.assignment.missingComputer": {
+    "value": "The selected computer is no longer available. Refresh the list or choose another computer."
+  },
+  "aiCockpit.assignment.workspaceKey": {
+    "value": "API keys belong to the workspace, not to a specific computer."
+  },
+  "aiCockpit.assignment.connected": {
+    "value": "Account connected"
+  },
+  "aiCockpit.assignment.assignAccount": {
+    "value": "Assign account"
+  },
+  "aiCockpit.assignment.assignLabel": {
+    "value": "Assign {{label}} to agents"
+  },
+  "aiCockpit.assignment.assign": {
+    "value": "Assign"
+  },
+  "aiCockpit.assignment.assignOne": {
+    "value": "Which agent should use this account?"
+  },
+  "aiCockpit.assignment.assignMany": {
+    "value": "Which agents should use this account?"
+  },
+  "aiCockpit.assignment.pickAll": {
+    "value": "Select all"
+  },
+  "aiCockpit.assignment.clearAgents": {
+    "value": "Clear selection"
+  },
+  "aiCockpit.assignment.searchAgents": {
+    "value": "Search agents"
+  },
+  "aiCockpit.assignment.noMatches": {
+    "value": "No agents found. Try another name."
+  },
+  "aiCockpit.assignment.noAgentsHere": {
+    "value": "No other agents are available on this computer. You can assign this account later."
+  },
+  "aiCockpit.assignment.cannotAssign": {
+    "value": "We couldn't confirm whether agents can use this account. Check the connection and the account rules."
+  },
+  "aiCockpit.assignment.assignLater": {
+    "value": "You can also do this later. The account stays on this computer."
+  },
+  "aiCockpit.assignment.replaceChat": {
+    "value": "This account will replace the chat AI for the selected agents."
+  },
+  "aiCockpit.assignment.privatePlan": {
+    "value": "When switching from an API key to a plan, an agent starts replying only to you."
+  },
+  "aiCockpit.assignment.notNow": {
+    "value": "Not now"
+  },
+  "aiCockpit.assignment.assignLimit": {
+    "value": "You can assign this account to up to {{count}} agents at a time."
+  },
+  "aiCockpit.assignment.assignCount": {
+    "value": {
+      "one": "Assign to {{count}} agent",
+      "other": "Assign to {{count}} agents"
+    }
+  },
+  "aiCockpit.assignment.assigned": {
+    "value": {
+      "one": "Account assigned to {{count}} agent.",
+      "other": "Account assigned to {{count}} agents."
+    }
+  },
+  "aiCockpit.assignment.assignFailed": {
+    "value": "Couldn't assign this account to {{names}}. Try again."
+  },
+  "aiCockpit.assignment.usedBy": {
+    "value": "Used by {{names}}"
+  },
+  "aiCockpit.assignment.unassigned": {
+    "value": "No agents"
+  },
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
   },
@@ -26438,7 +26525,7 @@
     "value": "Queue end: waits for reset"
   },
   "aiCockpit.ladderEmpty": {
-    "value": "Connect an account to build your primary and reserve slots."
+    "value": "Connect your first account. You can add a backup later."
   },
   "aiCockpit.policySaved": {
     "value": "Account rules saved"

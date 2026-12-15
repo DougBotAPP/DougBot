@@ -1,0 +1,70 @@
+.account-destination,
+.account-impact {
+  overflow-wrap: anywhere;
+}
+
+.account-impact {
+  flex-basis: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.account-summary,
+.account-question,
+.account-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.account-question {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--space-1);
+}
+
+.account-agents {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-section);
+}
+
+.account-agent {
+  padding: var(--row-py) var(--space-3);
+  cursor: pointer;
+}
+
+.account-agent:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.account-agent:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.account-agent + .account-agent {
+  border-top: 1px solid var(--line);
+}
+
+.account-agent:hover {
+  background: var(--plate-soft);
+}
+
+.account-agent[data-selected="true"] {
+  background: var(--chosen-bg);
+}
+
+.account-agent:has(:focus-visible) {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.account-agent__name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}

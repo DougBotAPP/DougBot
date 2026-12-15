@@ -1,5 +1,6 @@
 import type { BrainScope, Credential, Edition, MachineAccount, MachineAccountKind } from "@dougbot/client";
 import { keys, useAgentBrain, useAiAccounts, useApi, useComputerSetup, useMachines, useModels } from "@dougbot/client";
+import { useAccountDestination } from "@dougbot/client/lib/account-assignment";
 import {
   type AccountChoice,
   accountAbout,
@@ -198,6 +199,7 @@ export function AiPicker({
   panel,
   have,
   keySelect,
+  beforeProvider,
   busy = false,
 }: {
   choice: AiChoice | null;
@@ -206,6 +208,7 @@ export function AiPicker({
   panel: ReactNode;
   have?: (panel: ReactNode) => ReactNode;
   keySelect?: ReactNode;
+  beforeProvider?: ReactNode;
   /** A key is saving: the choice waits for it. */
   busy?: boolean;
 }) {
@@ -228,6 +231,7 @@ export function AiPicker({
           { value: "key", label: t("connectAi.pay.key") },
         ]}
       />
+      {beforeProvider}
       {choice === "key" ? (
         keySelect
       ) : (
@@ -762,23 +766,31 @@ export interface PlanPanelProps {
 }
 
 /** `usePlanGates` for a person who owns no agent yet: each plan's gate on the computer it would sign in on. */
-export function useGatesWithoutAgent(orgId: string, on: boolean) {
+export function useGatesWithoutAgent(orgId: string, on: boolean, destination?: { machineId?: string }) {
   const { org } = useOrg();
   const ai = useAiAccounts(orgId, on);
   const machines = useMachines(orgId, on);
   const setupQ = useComputerSetup(orgId);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
+  const place = useAccountDestination(ai.data?.computers, Boolean(destination), destination?.machineId);
   const at = (choice: PlanChoice) =>
     planGateWithoutAgent({
       choice,
       edition,
       setup,
-      computers: ai.data?.computers,
+      computers: place.scoped,
       machines: machines.data,
       standing: org.standing,
     });
-  return { at, edition, accounts: ai.data?.accounts };
+  return {
+    at,
+    edition,
+    accounts: ai.data?.accounts,
+    ...place,
+    error: ai.error ?? setupQ.error,
+    retry: () => void Promise.all([ai.refetch(), setupQ.refetch()]),
+  };
 }
 
 export type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
@@ -794,6 +806,7 @@ export function PlanWithoutAgent({
   onKey,
   onComputer,
   pairsHere = false,
+  fresh = false,
   onDone,
 }: {
   choice: PlanChoice;
@@ -805,6 +818,7 @@ export function PlanWithoutAgent({
   onComputer?: () => void;
   /** `PlanPanelProps.pairsHere`. */
   pairsHere?: boolean;
+  fresh?: boolean;
   onDone: (account: MachineAccount) => void;
 }) {
   const { t } = useTranslation();
@@ -814,10 +828,11 @@ export function PlanWithoutAgent({
   const [added, setAdded] = useState<MachineAccount | null>(null);
   const { gate, computer } = gates.at(choice);
   // An account of this plan they already have (their agents deleted) thinks for the next one: no second sign-in.
-  const has = added ?? freePlanAccount(gates.accounts, choice);
+  const has = added ?? (!fresh && freePlanAccount(gates.accounts, choice));
   const title = planTitle(t, choice);
   const cloud = gates.edition === "cloud";
-  const name = cloud ? computerName(t, org.name, managedOf(machines.data), isPersonal(org)) : (computer?.name ?? "");
+  const name =
+    cloud && !fresh ? computerName(t, org.name, managedOf(machines.data), isPersonal(org)) : (computer?.name ?? "");
   const steps = gate.state === "ready" || gate.state === "preparing" || (gate.state === "offline" && signingIn);
   // Only whoever connected the computers there signs a plan in on them: a computer of their own is the way on.
   const elsewhere = gate.state === "locked" && !cloud;
@@ -849,7 +864,7 @@ export function PlanWithoutAgent({
             edition={gates.edition}
             said={false}
             signingIn={signingIn}
-            onKey={onKey}
+            onKey={mayAddKey ? onKey : undefined}
             onComputer={onComputer}
             pairsHere={pairsHere}
           />
@@ -871,7 +886,10 @@ export function PlanWithoutAgent({
             <AddAccount
               machineId={computer?.machineId ?? ""}
               kind={kindOf(choice)}
-              computer={cloud ? t("connectAi.theComputer") : name}
+              computer={cloud && !fresh ? t("connectAi.theComputer") : name}
+              fresh={fresh}
+              quiet={fresh}
+              onUse={fresh ? onDone : undefined}
               {...(isPlanId(choice) ? { provider: choice } : {})}
               local={computer?.mine}
               ready={gate.state === "ready"}
@@ -882,7 +900,7 @@ export function PlanWithoutAgent({
               onSigningIn={setSigningIn}
             />
           )}
-          {steps && <p className="small muted">{t("connectAi.forNewAgentsHint")}</p>}
+          {steps && !fresh && <p className="small muted">{t("connectAi.forNewAgentsHint")}</p>}
         </>
       )}
     </Card>
@@ -1639,7 +1657,7 @@ function GateWait({
   said: boolean;
   hostConnecting?: boolean;
   signingIn: boolean;
-  onKey: () => void;
+  onKey?: () => void;
   /** `PlanPanelProps.onComputer`. */
   onComputer?: () => void;
   /** `PlanPanelProps.pairsHere`. */
@@ -1651,11 +1669,12 @@ function GateWait({
   const machines = useMachines(org.id, edition !== null);
   const preparing = gate.state === "preparing" ? gate.view : null;
   const { eta, email } = useSetupWait(preparing, reader.held);
-  const keyButton = keyFitsPlan(kind) ? (
-    <Button size="sm" onClick={onKey}>
-      {t("connectAi.wait.useKey")}
-    </Button>
-  ) : null;
+  const keyButton =
+    onKey && keyFitsPlan(kind) ? (
+      <Button size="sm" onClick={onKey}>
+        {t("connectAi.wait.useKey")}
+      </Button>
+    ) : null;
   const useKey = keyButton && <span>{keyButton}</span>;
   const line = (lead: ReactNode, text: string) => (
     <p className="setup-line ac-iconline" role="status">
