@@ -100,6 +100,27 @@ test("the piece shows as its post: the client's profile, every slide in order, t
   );
 });
 
+test("a 9:16 piece is seen whole, in its own shape, never cut to the feed's 4:5", async () => {
+  await open(piece({ pageCount: 1 }));
+  const p = post("Norte Capital");
+  const load = async (width: number, height: number) => {
+    const img = p.querySelector<HTMLImageElement>(".ig-slide img");
+    if (!img) throw new Error("no slide");
+    Object.defineProperty(img, "naturalWidth", { value: width, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: height, configurable: true });
+    await act(async () => fireEvent.load(img));
+    return {
+      aspect: Number.parseFloat(p.querySelector<HTMLElement>(".ig-media")?.style.aspectRatio ?? ""),
+      tall: p.querySelector(".ig")?.classList.contains("ig--tall"),
+    };
+  };
+  expect(await load(720, 1280)).toEqual({ aspect: 9 / 16, tall: true });
+  expect(await load(720, 900)).toEqual({ aspect: 0.8, tall: false });
+  // A slide of another shape than the first is fitted in the frame: the sheet never crops one.
+  const sheet = await Bun.file(new URL("../src/components/instagram/instagram.css", import.meta.url)).text();
+  expect(sheet.match(/\.ig-slide video \{[^}]*object-fit: (\w+)/)?.[1]).toBe("contain");
+});
+
 test("a piece for nobody named is an Instagram user's post", async () => {
   await open(piece({ account: null, portal: null }));
   const p = post("Usuário do Instagram");

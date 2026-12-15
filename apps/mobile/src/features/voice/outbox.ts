@@ -1,5 +1,6 @@
 import { type ArtifactRef, keys, type Message } from "@dougbot/client";
 import { upsertMessage } from "@dougbot/client/lib/timeline";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { QueryClient } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
 import { authedFetch } from "@/lib/auth";
@@ -28,6 +29,11 @@ export interface VoiceSend {
   text?: string;
   /** Files sent with it, already uploaded. */
   artifacts?: ArtifactRef[];
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): the words read back and the facts put right; the corrected words
+   * become the message's text, with no second transcription.
+   */
+  review?: { said: string; fixes: VoiceFix[] };
   createdAt: string;
   /** The server it was recorded on: it goes there, with that server's session, whichever is open (ADR 0154). */
   server?: string;
@@ -136,6 +142,31 @@ async function upload(item: VoiceSend) {
   const verdict = uploadVerdict(res.status);
   if (verdict === "retry") note(item, `HTTP ${res.status}`);
   return verdict;
+}
+
+/**
+ * The words of a finished take, read before it goes (the voice eraser, ADR 0100's addendum of 2026-12-15): the
+ * server's dictation, which stores and posts nothing. Rejected when it couldn't read them.
+ */
+export async function dictateRecording(
+  uri: string,
+  input: { orgId: string; channelId: string; durationMs: number; language: string | null },
+): Promise<string> {
+  const form = new FormData();
+  const recording = new File(uri);
+  // Expo's FormData takes a part with `bytes()`, as `upload` sends it.
+  form.append("file", { name: "voice.m4a", type: "audio/mp4", bytes: () => recording.bytes() } as unknown as Blob);
+  form.append("durationMs", String(Math.max(1, Math.round(input.durationMs))));
+  if (input.language) form.append("language", input.language);
+  const place = placeKey();
+  const res = await authedFetch(
+    `${serverOf(place)}/api/app/organizations/${input.orgId}/channels/${input.channelId}/voice/dictate`,
+    { method: "POST", body: form },
+    place,
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as { text?: unknown };
+  return typeof body.text === "string" ? body.text : "";
 }
 
 /** Where an item's order matters: its conversation on its server (two conversations never wait on each other). */

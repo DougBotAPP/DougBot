@@ -514,7 +514,7 @@
   };
   /** What a toolbar's rows hold, each once: its search field, filters and toggles, a segmented control, buttons, selects. */
   const TOOL =
-    ".ac-searchfield,.ac-seg,.ac-filter,.ac-filtertoggle,.ac-select__trigger,.ac-btn,button,[role=button],input,select";
+    ".ac-searchfield,.ac-seg,.ac-filter,.ac-filtertoggle,.ac-select__trigger,.ac-btn,[data-drop-away],button,[role=button],input,select";
   const toolsOf = (bar) => {
     const all = [...bar.querySelectorAll(TOOL)].filter(
       (el) => seen(el) && !el.matches(".ac-searchfield__clear,.ac-filter__clear"),

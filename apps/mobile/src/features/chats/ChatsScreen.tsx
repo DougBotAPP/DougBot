@@ -60,10 +60,11 @@ import {
   FILTER_MARK,
   Filters,
   GroupedRow,
+  Icon,
   PULL_TINT,
   PullOrbit,
-  RoleMark,
   SCREEN_X,
+  SectorMark,
   SkeletonList,
   SwipeRow,
   TabFoot,
@@ -179,8 +180,6 @@ const BLUR_TARGETS = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 const NO_GROUPS: AgentGroup[] = [];
 /** A closed part's faces of who works in it: at most this many. */
 const PART_FACES = 3;
-/** A sector's mark beside its part's name. */
-const PART_MARK = 18;
 
 export function ChatsScreen() {
   return (
@@ -465,9 +464,7 @@ function Home() {
         count={rows.length}
         collapsed={!open}
         onToggle={() => partState.change((list) => togglePart(list, id, byDefault))}
-        {...(sector
-          ? { mark: <RoleMark color={sector.color ?? "graphite"} icon={sector.icon ?? "person"} size={PART_MARK} /> }
-          : {})}
+        mark={sector ? <SectorMark group={sector} /> : <Icon name="layers" />}
         menuDots={false}
         menu={{
           label: t("lab.folders.options", { name: title }),
@@ -506,7 +503,7 @@ function Home() {
           ...sectors.map((g) => ({
             key: sectorTab(g.id),
             label: g.name,
-            mark: <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={FILTER_MARK} />,
+            mark: <SectorMark group={g} size={FILTER_MARK} />,
           })),
           ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
         ]}

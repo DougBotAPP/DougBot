@@ -150,6 +150,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
   const tags: string[] = [];
   let accountHint: string | null = null;
   let reviewableTimeline = false;
+  let videoOpening = false;
   let adFormat = "";
   let postDraft = false;
   eachPart(spec.parts, (p) => {
@@ -163,6 +164,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
     )
       accountHint = p.account.trim();
     if (p.type === "timeline" && p.reviewable === true) reviewableTimeline = true;
+    if (p.type === "hooks" && p.items[0]?.cuts) videoOpening = true;
     if (p.type === "ad_preview" && !adFormat && p.format) adFormat = p.format;
   });
   const hints = plain([...tags, title ?? ""].join(" "));
@@ -177,7 +179,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
     const kind = CAROUSEL_WORDS.test(hints) ? "carousel" : "image";
     return result(kind, kind, "review");
   }
-  if (types.has("timeline")) return result("reel", "reel", reviewableTimeline ? "review" : "copy");
+  if (videoOpening || types.has("timeline")) return result("reel", "reel", reviewableTimeline ? "review" : "copy");
   if (types.has("slides")) return result("carousel", "carousel", "copy");
   if (types.has("ad_preview")) {
     const adHints = plain(`${adFormat} ${hints}`);

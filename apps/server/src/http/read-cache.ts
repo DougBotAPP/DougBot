@@ -33,7 +33,7 @@ const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 const utf8 = new TextDecoder();
 
 type Scope = "public" | "user" | "org";
-type OrgPartKind = "list" | "static" | "channel" | "reads";
+type OrgPartKind = "list" | "static" | "channel" | "reads" | "artifacts";
 interface Rule {
   scope: Scope;
   ttlMs: number;
@@ -80,15 +80,18 @@ const ORG_RULES = new Map<string, number>([
   ["me/sidebar/view", 30_000],
   ["connectors", 30_000],
   ["limits", 30_000],
+  ["artifacts", 15_000],
 ]);
 const MESSAGES_TTL_MS = 10_000;
 const READS_TTL_MS = 10_000;
+const ARTIFACT_DETAIL_TTL_MS = 15_000;
 /** Reads that list a workspace's channels: what they name tells which workspace a channel's events change. */
 const CHANNEL_LISTS = new Set(["channels", "dms"]);
 
 const ORG_PATH = /^\/api\/app\/organizations\/([^/]+)(?:\/(.*))?$/;
 const MESSAGES_PATH = /^channels\/([^/]+)\/messages$/;
 const READS_PATH = /^channels\/([^/]+)\/reads$/;
+const ARTIFACT_DETAIL_PATH = /^artifacts\/([0-9a-f-]{36})$/i;
 const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
 const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
@@ -118,7 +121,17 @@ export function readCacheRule(pathname: string): MatchedRule | null {
       ttlMs: ttl,
       orgId,
       part: rest,
-      partKind: ORG_LIST_PARTS.has(rest) ? "list" : "static",
+      partKind: rest === "artifacts" ? "artifacts" : ORG_LIST_PARTS.has(rest) ? "list" : "static",
+    };
+  }
+  const artifactDetail = ARTIFACT_DETAIL_PATH.exec(rest);
+  if (artifactDetail?.[1]) {
+    return {
+      scope: "org",
+      ttlMs: ARTIFACT_DETAIL_TTL_MS,
+      orgId,
+      part: rest,
+      partKind: "artifacts",
     };
   }
   const messages = MESSAGES_PATH.exec(rest);
@@ -233,6 +246,7 @@ export function createReadCache(options: ReadCacheOptions) {
   let publicEpoch = 0;
   const orgEpochs = new Map<string, number>();
   const orgListEpochs = new Map<string, number>();
+  const orgArtifactsEpochs = new Map<string, number>();
   const channelEpochs = new Map<string, number>();
   const channelReadEpochs = new Map<string, number>();
   const userEpochs = new Map<string, number>();
@@ -263,6 +277,7 @@ export function createReadCache(options: ReadCacheOptions) {
 
   function invalidateOrg(orgId: string) {
     bump(orgEpochs, orgId);
+    bump(orgArtifactsEpochs, orgId);
     for (const userId of orgPeople.get(orgId) ?? []) bump(userEpochs, userId);
     orgPeople.delete(orgId);
   }
@@ -338,6 +353,7 @@ export function createReadCache(options: ReadCacheOptions) {
       const orgId = topic.slice(4);
       if (type === "agent.status" || type.startsWith("run.")) {
         bump(orgListEpochs, orgId);
+        if (type.startsWith("run.")) bump(orgArtifactsEpochs, orgId);
         if (typeof record.channelId === "string") bump(channelEpochs, `${orgId}:${record.channelId}`);
         return;
       }
@@ -372,6 +388,12 @@ export function createReadCache(options: ReadCacheOptions) {
         !record.reason
       ) {
         return;
+      }
+      if (type.startsWith("artifact.")) {
+        const ch = topic.slice(8);
+        const resolvedOrg = typeof record.orgId === "string" ? record.orgId : channelOrgs.get(ch);
+        if (resolvedOrg) bump(orgArtifactsEpochs, resolvedOrg);
+        else globalListEpoch++;
       }
       return invalidateChannel(topic.slice(8), record.orgId);
     }
@@ -420,6 +442,10 @@ export function createReadCache(options: ReadCacheOptions) {
     if (rule.partKind === "reads" && rule.channelId) {
       const re = epochOf(channelReadEpochs, `${rule.orgId}:${rule.channelId}`);
       return `r|${globalEpoch}|${globalChannelEpoch}|${ue}|${oe}|${re}|${user.id}|${rule.orgId}|${tail}`;
+    }
+    if (rule.partKind === "artifacts") {
+      const ae = epochOf(orgArtifactsEpochs, rule.orgId);
+      return `a|${globalEpoch}|${globalListEpoch}|${ue}|${oe}|${ae}|${user.id}|${rule.orgId}|${tail}`;
     }
     if (rule.partKind === "list") {
       const le = epochOf(orgListEpochs, rule.orgId);

@@ -66,6 +66,14 @@ describe("repository client/person leak guard", () => {
     expect(hits).toEqual([]);
   }, 60_000);
 
+  test("the tunnel domain does not exempt a second name or a lookalike address", () => {
+    const domain = "mydoug.app";
+    const label = domain.split(".")[0] as string;
+    expect(namesIn("app.ts", domain)).toEqual([]);
+    expect(namesIn("app.ts", `${domain}.example`)).toContain(`1-gram:${nameHash(label)}`);
+    expect(namesIn("app.ts", `${domain} ${label}`)).toContain(`1-gram:${nameHash(label)}`);
+  });
+
   test("the synthetic self-test detects 1-gram, 2-gram, and 3-gram phrases across accents and punctuation", () => {
     const d1 = new Set([nameHash("acme")]);
     const dn = new Set([nameHash("acme labs"), nameHash("acme blue labs")]);

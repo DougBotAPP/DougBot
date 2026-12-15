@@ -1,11 +1,13 @@
 import type { Message, MessageVoice } from "@dougbot/client";
 import { VOICE_WAITING, voiceLocalUrl } from "@dougbot/client";
-import { voiceAudioGone, voiceAudioUrl, voiceExpired, voiceParts } from "@dougbot/client/lib/voice";
+import { voiceAudioGone, voiceAudioUrl, voiceExpired, voiceFixLine, voiceParts } from "@dougbot/client/lib/voice";
 import { Icon, VoicePlayer } from "@dougbot/ui";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { voicePlayerLabels } from "@/lib/voice-labels";
 import { setVoiceSpeed, useVoiceSpeed } from "@/lib/voice-speed";
+import "./voice-review.css";
 
 /**
  * A voice message (ADR 0100): the recording's player, with its words alone (the text typed beside it shows above it,
@@ -19,7 +21,9 @@ export function ChatVoice({ message, voice }: { message: Message; voice: Message
   const speed = useVoiceSpeed();
   const isGone = useCallback(() => (url ? voiceAudioGone(url) : Promise.resolve(false)), [url]);
   if (!url) return null;
-  return (
+  // The voice eraser (ADR 0100, addendum 2026-12-15): what its sender put right; the audio still says it as recorded.
+  const fixed = voiceFixLine(voice);
+  const player = (
     <VoicePlayer
       src={url}
       peaks={voice.peaks}
@@ -36,17 +40,17 @@ export function ChatVoice({ message, voice }: { message: Message; voice: Message
           </>
         ) : undefined
       }
-      labels={{
-        play: t("voice.play"),
-        pause: t("voice.pausePlay"),
-        seek: t("voice.seek"),
-        speed: (speed) => t("voice.speedAt", { speed }),
-        expired: t("voice.expired"),
-        showText: t("voice.showText"),
-        hideText: t("voice.hideText"),
-        cantPlay: t("voice.cantPlay"),
-        retry: t("common.retry"),
-      }}
+      labels={voicePlayerLabels(t)}
     />
+  );
+  if (!fixed) return player;
+  return (
+    <div className="chat-voice">
+      {player}
+      <p className="chat-voice__fixed" title={t("voiceReview.fixedHint")}>
+        <Icon name="edit" size={14} />
+        <span>{t("voiceReview.fixedLine", { fixes: fixed })}</span>
+      </p>
+    </div>
   );
 }

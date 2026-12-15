@@ -4,7 +4,9 @@ import {
   CLI_INSTALL_PROTOCOL,
   CLI_INSTALL_STATES,
   type CliInstall,
+  cliInstallsOn,
   type InstallableCli,
+  isInstallableCli,
   parseExecutors,
 } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
@@ -66,7 +68,7 @@ function installOf(r: { install?: unknown } | undefined, tool: InstallableCli): 
   const message = typeof f.message === "string" ? f.message.slice(0, CLI_ERROR_MAX) : "";
   const cause = CLI_INSTALL_CAUSES.find((c) => c === f.cause);
   return {
-    tool: f.tool === "claude" || f.tool === "codex" ? f.tool : tool,
+    tool: isInstallableCli(f.tool) ? f.tool : tool,
     state,
     ...(message ? { message } : {}),
     ...(state === "failed" && cause ? { cause } : {}),
@@ -95,6 +97,16 @@ export async function machineCliInstall(
       {
         ownerId: machine.pairedByUserId ?? null,
       },
+    );
+  }
+  const system = machine.executors?.mode === "system";
+  if (!cliInstallsOn({ protocol: machine.protocol, os: machine.os, system }).includes(tool)) {
+    // Nothing of it can be under way there; starting it needs a newer app (or has no installer on that system).
+    if (action !== "start") return { install: null };
+    throw new ValidationError(
+      "This computer can't install this program from here. Update the app on it, or install it there by hand.",
+      "machine.cli_outdated",
+      { name: machine.name },
     );
   }
   if (action === "start") {

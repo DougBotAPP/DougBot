@@ -206,13 +206,32 @@ describe("the agent's AI", () => {
     const read = (path: string) => Bun.file(new URL(`../../src/features/${path}`, import.meta.url).pathname).text();
     const [sheet, scene] = await Promise.all([read("ai/ConnectAi.tsx"), read("ai/ConnectScene.tsx")]);
     // Over the first page only: the steps after it keep the screen for their own fields.
-    expect(sheet).toContain('{view.page === "home" && !done ? <ConnectScene /> : null}');
+    expect(sheet).toContain('{!addingAccount && view.page === "home" && !done ? <ConnectScene /> : null}');
     // Decoration, as every sky is: asleep until an AI is there, hidden from screen readers.
     expect(scene).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants"');
     expect(scene).toContain('mode="sleep"');
     expect(scene).toContain("sceneTeam(agents, lead).slice(0, 2)");
     // No team yet: no trail ending in the air beside the computer.
     expect(scene).toContain("{team.length > 0 ? trail : null}");
+  });
+
+  test("account management signs in on the chosen computer before offering any agent", async () => {
+    const read = (file: string) => Bun.file(new URL(`../../src/features/ai/${file}.tsx`, import.meta.url)).text();
+    const [accounts, sheet, steps, assignment] = await Promise.all(
+      ["AiAccountsScreen", "ConnectAi", "ConnectAiSteps", "AccountAssignment"].map(read),
+    );
+    expect(accounts).toContain('openConnectAi({ addAccount: "1" })');
+    expect(accounts).toContain("openConnectAi({ assign: a.id })");
+    expect(accounts).not.toContain("api.agents.setBrain");
+    expect(sheet).toMatch(/addingAccount \|\| params.forNew === "1"\s*\? \[\]/);
+    expect(sheet).toContain("!addingAccount && bare");
+    expect(steps).toContain("computers: place.scoped");
+    expect(steps).toContain("props.bareGates.needsChoice ? null");
+    expect(steps).toContain("fresh={fresh}");
+    expect(sheet).toContain("setConnected(account)");
+    expect(assignment).toContain("useAccountAssignment(orgId, login");
+    expect(assignment).toContain("onPress={assignment.submit}");
+    expect(assignment).toContain("disabled={saving || !ids.length}");
   });
 
   test("under a hold, Uso's empty plans card says what comes first and invites no plan", async () => {
@@ -329,7 +348,7 @@ describe("the agent's AI", () => {
     expect(flow).toContain("onChangeText={take}");
     expect(flow).toContain("onPasted={take}");
     expect(flow).toMatch(
-      /key && !isSignInCode\(key, login\.url\) \? \(\s*<Note icon="x">\{t\("agentPage\.work\.brain\.add\.notCode"\)\}<\/Note>/,
+      /key && !looksLikeSignInCode\(key, login\.url\) \? \(\s*<Note icon="x">\{t\("agentPage\.work\.brain\.add\.notCode"\)\}<\/Note>/,
     );
     // Colar only while the field is empty, the text's edge then the same on both sides.
     expect(parts).toMatch(/const empty = !value\.trim\(\);/);

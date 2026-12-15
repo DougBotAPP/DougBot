@@ -106,6 +106,13 @@ export const formatShortDate = (locale: string, iso: string, year = false) =>
     )
     .join("");
 
+/** "2 de dezembro", "December 2", with the year only when it isn't this one. */
+export const formatDayMonth = (locale: string, iso: string, now = new Date()) => {
+  const date = new Date(iso);
+  const year = date.getFullYear() === now.getFullYear() ? {} : ({ year: "numeric" } as const);
+  return dateFormat(locale, { day: "numeric", month: "long", ...year }).format(date);
+};
+
 /** "outubro" */
 export const formatMonth = (locale: string, date: Date) => dateFormat(locale, { month: "long" }).format(date);
 

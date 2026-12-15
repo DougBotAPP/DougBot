@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { sha256 } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
 /**
@@ -14,6 +15,7 @@ afterEach(async () => {
 });
 
 const PASSWORD = "correct horse battery";
+const CLAIM = "test-private-owner-token-0123456789";
 
 interface Listed {
   accounts: {
@@ -49,6 +51,79 @@ async function twoAccounts() {
 }
 
 describe("accounts signed in on one browser", () => {
+  test("a managed server issues, renews and expires only host-bound sessions, including device accounts", async () => {
+    const origin = "https://ana.example";
+    const name = "__Host-better-auth.session_token";
+    t = await createTestServer({
+      env: { PUBLIC_URL: origin, PUBLIC_TUNNEL: "on", OWNER_CLAIM_SHA256: sha256(CLAIM), ALLOW_SIGNUP: "true" },
+    });
+    const web = browser(t);
+    const register = (email: string) =>
+      web("/api/auth/sign-up/email", { origin, json: { name: "Ana", email, password: PASSWORD } });
+    const hostCookies = (response: Response) => {
+      const cookies = response.headers.getSetCookie();
+      expect(cookies.length).toBeGreaterThan(0);
+      for (const cookie of cookies) {
+        expect(cookie).toStartWith("__Host-better-auth.");
+        expect(cookie).toContain("Path=/;");
+        expect(cookie).toContain("Secure");
+        expect(cookie).toContain("HttpOnly");
+        expect(cookie).not.toContain("Domain=");
+      }
+      return cookies;
+    };
+    const issued = hostCookies(
+      await web("/api/auth/owner-claim", {
+        origin,
+        json: { token: CLAIM, name: "Ana", email: "ana@example.com", password: PASSWORD },
+      }),
+    );
+    expect(issued.some((cookie) => cookie.startsWith(`${name}=`))).toBe(true);
+    expect(issued.some((cookie) => cookie.startsWith(`${name}_multi-`))).toBe(true);
+    const legacy = web.cookie().replaceAll("__Host-", "__Secure-");
+    const sibling = await t.app.request("/api/app/device-accounts", { headers: { cookie: legacy } });
+    expect(await sibling.json()).toMatchObject({ accounts: [] });
+    expect(sibling.headers.getSetCookie()).toEqual([]);
+    hostCookies(await register("bia@example.com"));
+    const renewed = await web("/api/app/device-accounts");
+    expect(hostCookies(renewed)).toHaveLength(2);
+    const { accounts } = (await renewed.json()) as Listed;
+    const ana = accounts.find((account) => account.user.email === "ana@example.com");
+    const moved = await web("/api/app/device-accounts/switch", { origin, json: { userId: ana?.user.id } });
+    expect(moved.status).toBe(204);
+    hostCookies(moved);
+    expect(await emailOf(web)).toBe("ana@example.com");
+    const left = hostCookies(await web("/api/app/device-accounts/sign-out", { origin, json: {} }));
+    expect(left.some((cookie) => cookie.startsWith(`${name}_multi-`) && cookie.includes("Max-Age=0"))).toBe(true);
+    expect(await emailOf(web)).toBe("bia@example.com");
+    const expired = hostCookies(await web("/api/auth/sign-out", { origin, json: {} }));
+    expect(expired.some((cookie) => cookie.startsWith(`${name}=;`))).toBe(true);
+    expect(expired.some((cookie) => cookie.startsWith(`${name}_multi-`))).toBe(true);
+    expect(expired.every((cookie) => cookie.includes("Max-Age=0"))).toBe(true);
+    expect(await emailOf(web)).toBeNull();
+  });
+
+  test("a managed account deletion clears the host cookie, and an ordinary HTTPS server keeps its secure prefix", async () => {
+    const origin = "https://ana.example";
+    for (const tunnel of ["on", "off"]) {
+      t = await createTestServer({
+        env: { PUBLIC_URL: origin, PUBLIC_TUNNEL: tunnel, OWNER_CLAIM_SHA256: sha256(CLAIM) },
+        emailDelivers: false,
+      });
+      const web = browser(t);
+      const account = await web("/api/auth/owner-claim", {
+        origin,
+        json: { token: CLAIM, name: "Ana", email: "ana@example.com", password: PASSWORD },
+      });
+      const name = `${tunnel === "on" ? "__Host-" : "__Secure-"}better-auth.session_token`;
+      expect(account.headers.getSetCookie().some((cookie) => cookie.startsWith(`${name}=`))).toBe(true);
+      const removed = await web("/api/app/account", { origin, method: "DELETE", json: { password: PASSWORD } });
+      expect(removed.status).toBe(204);
+      expect(removed.headers.getSetCookie()).toContain(`${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`);
+      if (tunnel === "on") await t.close();
+    }
+  });
+
   test("a second sign-in keeps the first; the list names both, its own first", async () => {
     const { b, orgId } = await twoAccounts();
     expect(await emailOf(b)).toBe("bia@example.com");

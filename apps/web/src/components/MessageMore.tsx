@@ -1,4 +1,5 @@
 import { type Message, useMe, usePinMessage, useTaskFromMessage } from "@dougbot/client";
+import { deliveryOf } from "@dougbot/client/lib/copy-craft";
 import { errorText } from "@dougbot/client/lib/errors";
 import { messagePath } from "@dougbot/client/lib/message-links";
 import { can } from "@dougbot/client/lib/permissions";
@@ -176,6 +177,7 @@ export function useMessageMenu(
     // A file with no words has no text to copy or save; a voice message only what was typed beside it.
     const text = listedText(message.body, message.meta);
     const words = text.trim() !== "";
+    const delivery = words && message.author.type === "agent" ? deliveryOf(text) : null;
     const pinned = Boolean(message.pinned);
     const pinEntry: MenuEntry | null =
       options.readOnly || !can(org, "post")
@@ -263,6 +265,18 @@ export function useMessageMenu(
         : []),
       { kind: "separator" },
       ...(words ? [copy(text, "copy-text", t("contextMenu.copyText"))] : []),
+      // An agent's delivery without its introduction and explanation (`deliveryOf`), beside the whole text.
+      ...(delivery
+        ? ([
+            {
+              kind: "item",
+              id: "copy-delivery",
+              label: t("copyCraft.copyDelivery"),
+              icon: "copy",
+              run: () => void copyText(delivery, () => toast.show(t("copyCraft.deliveryCopied"))),
+            },
+          ] satisfies MenuEntry[])
+        : []),
       copyLink,
       { kind: "separator" },
       ...(taskEntry ? [taskEntry] : []),

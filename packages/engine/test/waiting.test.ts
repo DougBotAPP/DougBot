@@ -63,7 +63,7 @@ test("an open question waits on the person it is for, and leaves the list once a
     kind: "agent_question",
     asker: { type: "agent", id: f.agent.id },
     question: "Qual ambiente?",
-    source: { channelId: f.general.id, questionId: q?.id, messageId: q?.messageId },
+    source: { channelId: f.general.id, questionId: q?.id, runId: q?.runId, messageId: q?.messageId },
   });
   expect(Date.parse(waiting.items[0]?.since ?? "")).toBeGreaterThanOrEqual(q?.createdAt.getTime() ?? Number.NaN);
 

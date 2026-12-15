@@ -4096,7 +4096,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   align-items: center;
   gap: 2px;
   padding: 0 4px;
-  vertical-align: bottom;
+  vertical-align: baseline;
   white-space: nowrap;
 }
 .message-ref .ac-icon {
@@ -4106,6 +4106,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   color: var(--ink-muted);
 }
 .message-ref--none {
+  gap: var(--icon-gap-sm);
   border-radius: var(--radius-cut);
   background: var(--surface-sunken);
   color: var(--ink-muted);
@@ -4209,6 +4210,9 @@ html:not([data-pointer]) .channel-ref:focus-visible {
  * scroll the words inside their box. Only a cut message is clipped: one that shows whole keeps whatever reaches past
  * its lines.
  */
+.msg-clip > p {
+  hyphens: auto;
+}
 .msg-clip--cut {
   max-height: 360px;
   overflow-y: clip;
@@ -9522,28 +9526,107 @@ a.machine-row__name:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.computers-assign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.computers-assign > .ac-btn {
+  justify-self: start;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  height: auto;
+  padding-block: var(--space-1);
+}
+.computers-assign > .ac-btn .ac-btn__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.computers-batch__targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--space-3);
+}
+.computers-batch__targets .ac-option,
+.computers-batch__agent {
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+.computers-batch__text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.computers-batch__text strong {
+  font-weight: 600;
+}
+.computers-batch__group {
+  display: grid;
+  gap: var(--space-2);
+}
+.computers-batch__tools,
+.computers-batch__retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  padding-inline: var(--space-4);
+}
+.computers-batch__tools label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-sm);
+  cursor: pointer;
+  font-weight: 600;
+}
+.computers-batch__retry,
+.computers-batch__note {
+  overflow-wrap: anywhere;
+}
 .computers-agent {
   flex-wrap: wrap;
 }
 .computers-agent__main {
   flex: 1 1 200px;
   min-width: 0;
-  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 24px;
+}
+.computers-assign .computers-agent__main {
+  flex-basis: 9rem;
 }
 .computers-agent__pick {
   flex: none;
-  min-width: 180px;
+  min-width: min(100%, 180px);
+  max-width: 100%;
 }
-.computers-agent__value {
-  display: inline-flex;
-  align-items: center;
+.computers-agent__pick.ac-select--sm .ac-select__trigger {
+  height: auto;
+  min-height: var(--control-h-sm);
+  padding-block: var(--space-1);
+}
+.computers-agent__pick .ac-select__value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.computers-agent__value.ac-iconline {
+  align-items: flex-start;
   gap: 6px;
+  line-height: 18px;
   min-width: 0;
   font-weight: 600;
 }
 .computers-agent__value--ro {
-  height: 30px;
-  padding: 0 10px 0 8px;
+  min-height: var(--control-h-sm);
+  overflow-wrap: anywhere;
+  padding-block: calc((var(--control-h-sm) - 18px) / 2);
+  padding-inline: var(--space-2) 10px;
   border-radius: var(--radius-full);
   background: var(--surface-sunken);
   color: var(--ink2);
@@ -13876,13 +13959,12 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
 .sidebar__section--group[data-open="false"] .sidebar__section-body > [data-live="true"] {
   display: flex;
 }
-/* A group stands apart from the agents above it; its mark in gray, as quiet as its name. */
 .sidebar:not([data-rail="true"]) .sidebar__section--group {
   margin-top: 8px;
 }
-.sidebar__section--group .sidebar__section-toggle > .ac-rolemark {
-  filter: grayscale(1);
-  opacity: 0.6;
+.sidebar__section--group .sidebar__section-toggle {
+  gap: var(--space-2);
+  min-height: calc(var(--control-icon-lg) + 2 * var(--row-py));
 }
 .sidebar__section-count {
   min-width: 24px;
@@ -14395,6 +14477,9 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   .sidebar-setup {
     grid-template-columns: auto 1fr auto;
     row-gap: 8px;
+  }
+  .sidebar-setup__moves:has(> [data-idle]):not(:has(> :not([data-idle]))) {
+    display: none;
   }
   .sidebar-setup__row > .ac-seg {
     grid-row: 2;
@@ -15123,8 +15208,8 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   font: inherit;
   font-weight: 600;
 }
-.jev__body {
-  flex-direction: column;
+.jev__body:not(.ac-actrow) {
+  flex-flow: column nowrap;
   align-items: stretch;
 }
 .jev__body > .ac-btn {
@@ -15893,11 +15978,23 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
 .rh-flat__list > .settings-row:first-child {
   border-top: 0;
 }
-/* A flat row's icon stands bare in the line: no plate, the same height so the label's centring holds. */
+/* A bare icon takes one line and stays beside the first line when the label wraps. */
 .rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
   width: 20px;
+  height: 22px;
   background: none;
   box-shadow: none;
+}
+@supports (top: 1lh) {
+  .rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
+    height: 1lh;
+  }
+}
+.rh-flat .settings-row--lead:has(> .settings-row__text > .settings-row__status:not(:empty)) > .settings-row__icon {
+  align-self: flex-start;
+}
+.rh-flat .settings-row--toggle:has(> .settings-row__value) > .settings-row__text {
+  padding-block: 0;
 }
 /* What a switch holds while it is on (the approvals' kinds, budget and guidance): under it, indented to its words. */
 .rh-flat__sub {

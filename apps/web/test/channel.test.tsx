@@ -136,7 +136,11 @@ describe("Grupo", () => {
     await ev({ type: "agent.run", ...run, status: "done" });
     await settle();
     expect(document.querySelector(".ac-msg--streaming")).toBeNull();
-    expect(screen().getByText("Os 401 no Sentry caíram de 312 para 4.")).toBeTruthy();
+    // Numbers in a reply are fact buttons, so the complete sentence spans several text nodes.
+    const final = screen().getByText(
+      (_, el) => el?.tagName === "P" && el.textContent === "Os 401 no Sentry caíram de 312 para 4.",
+    );
+    expect(Array.from(final.querySelectorAll(".fact-word"), (n) => n.textContent)).toEqual(["401", "312", "4"]);
   });
 
   /** Atlas's run in #engenharia failing with `failure` (the stored error and what the server derives from it). */

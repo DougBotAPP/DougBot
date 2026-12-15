@@ -32,6 +32,17 @@ export const REAUTH_PASSWORD = "reauth.password";
  * takes `untranslatedText`; a guard test (`error-words.test.ts`) fails on a new code that isn't here or on its list.
  */
 const KNOWN = {
+  "artifact.too_many_files": "channel.tooManyFiles",
+  "scroll_test.full": "scrollTest.page.full",
+  "scroll_test.not_media": "scrollTest.errors.notMedia",
+  "scroll_test.offer_required": "scrollTest.errors.offerRequired",
+  "scroll_test.too_many": "scrollTest.errors.tooMany",
+  "panorama.photo": "creativeReview.panorama.failed",
+  "panorama.unavailable": "creativeReview.panorama.failed",
+  "local_app.slug_taken": "localApps.share.slugTaken",
+  "local_app.slug_invalid": "localApps.share.slugInvalid",
+  "local_app.scan_blocked": "localApps.share.scanBlockedText",
+  "local_app.warnings_required": "localApps.share.scanWarnTitle",
   // Live voice with GPT-Live (ADR doug-0006).
   "live_voice.off": "liveVoice.errors.off",
   "live_voice.key_invalid": "liveVoice.errors.keyInvalid",
@@ -1074,6 +1085,14 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
   }
   // Own keys only: a code from an address (`/login?error=toString`) names no line of Object's.
   const key = Object.hasOwn(KNOWN, error.code) ? KNOWN[error.code as keyof typeof KNOWN] : undefined;
+  // Never leak raw `{{name}}` when a computer error arrives without its name (e.g. an older server or runner refusal).
+  if ((error.code === "machine.paused" || error.code === "machine.offline") && key) {
+    const name =
+      typeof error.params?.name === "string" && error.params.name.trim()
+        ? error.params.name
+        : t("errors.machine.thisComputer");
+    return t(key, { ...error.params, name });
+  }
   // The limit the server said (`maxMb`: an import's file keeps 50 MB), else a conversation's file's.
   if (key)
     return t(key, {

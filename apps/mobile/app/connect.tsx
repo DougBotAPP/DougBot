@@ -1,9 +1,11 @@
-import { checkServer, needsHttps, normalizeServer, type ServerCheck, serverHost } from "@dougbot/client/lib/server";
+import { needsHttps, type ServerCheck, serverHost } from "@dougbot/client/lib/server";
+import { fetch as expoFetch } from "expo/fetch";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Quiet } from "@/features/auth/AuthFlow";
 import { connectToServer, problemText } from "@/features/server";
+import { checkMobileServer, mobileAddress, tokenForServer } from "@/lib/mobile-server";
 import { ALLOW_HTTP, placeKey, serverUrl, signedInServers } from "@/lib/server";
 import { connectPlan, placeOn, serverOf } from "@/lib/server-choice";
 import { useSession } from "@/providers/session";
@@ -38,12 +40,13 @@ export default function Connect() {
   const session = useSession();
   const params = useLocalSearchParams<{ server?: string; token?: string }>();
   const address = typeof params.server === "string" ? params.server : "";
-  const server = normalizeServer(address, { allowHttp: ALLOW_HTTP });
+  const server = mobileAddress(address, ALLOW_HTTP, false);
   // A server the app refuses only for being plain http: said, with the next step, never "not a link".
   const httpHost = needsHttps(address, { allowHttp: ALLOW_HTTP });
-  const token = typeof params.token === "string" && params.token ? params.token : undefined;
+  const supplied = typeof params.token === "string" && params.token ? params.token : undefined;
   const [attempt, setAttempt] = useState(0);
   const [check, setCheck] = useState<ServerCheck | null>(null);
+  const token = tokenForServer(server, check?.server ?? server ?? "", supplied);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
   const [signingIn, setSigningIn] = useState(() => token !== undefined && followed === token);
@@ -55,7 +58,7 @@ export default function Connect() {
     if (!server) return;
     let alive = true;
     setCheck(null);
-    void checkServer(server).then((c) => {
+    void checkMobileServer(server, expoFetch).then((c) => {
       if (alive) setCheck(c);
     });
     return () => {

@@ -85,3 +85,13 @@ addendum (actions approved ahead) and doug-0128 (finite routines).
 - A one-off's recipient widens what that one run may reach; recurring routines, `schedule_reminder` and
   `schedule_action` keep their rules.
 - A paused WhatsApp one-off needs its message approved again when turned back on.
+
+## Conditional messages (2026-12-15)
+
+For a DougBot follow-up that should stop on a reply or attachment, keep the preview in
+`verifications` for two hours. Require the requester to confirm in the same conversation and thread
+after the preview. Consume the matching preview once, binding the text, time, destination and condition
+to that confirmation. Changing the destination requires a new preview.
+
+Before sending, recheck the expected person's messages. Any attachment from that person satisfies
+an attachment condition. This check makes no claim about the file's contents.

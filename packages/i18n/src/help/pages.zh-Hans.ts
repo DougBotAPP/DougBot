@@ -832,7 +832,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "升级",
         blocks: [
-          "在安装文件夹里运行：",
+          "在安装文件夹（以 root 安装时为 `/opt/dougbot`，否则为 `~/dougbot`）里运行：",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

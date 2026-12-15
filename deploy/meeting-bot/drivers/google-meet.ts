@@ -26,6 +26,8 @@ export interface MeetTimings {
   /** How long the pre-join form may take to be ready. */
   prejoinMs: number;
   pollMs: number;
+  /** How long Google's sign-in page may show: with an account, Meet passes through it and comes back. */
+  signInMs: number;
   /** How long the call's own screen must hold before the bot believes it was admitted. */
   settleMs: number;
   /**
@@ -40,6 +42,8 @@ export interface MeetTimings {
   /** How long the notice may take to show in the chat once sent. */
   confirmMs: number;
   noticeTries: number;
+  /** How long the bot waits to be out of the call once it pressed to leave. */
+  leaveMs: number;
   /** How long a notice on the screen is watched for a send error before it counts. */
   sendErrorMs: number;
 }
@@ -47,12 +51,14 @@ export interface MeetTimings {
 export const MEET_TIMINGS: MeetTimings = {
   prejoinMs: 60_000,
   pollMs: 1000,
+  signInMs: 15_000,
   settleMs: 1500,
   refusalRetryDelaysMs: [2000, 3000, 4000, 6000, 8000, 12_000, 20_000],
   throttledRetryDelaysMs: [30_000, 90_000, 180_000],
   chatMs: 20_000,
   confirmMs: 15_000,
   noticeTries: 3,
+  leaveMs: 5000,
   sendErrorMs: 3000,
 };
 
@@ -230,11 +236,18 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
   ): Promise<AskOutcome> {
     const until = Date.now() + t.prejoinMs;
     let asked = false;
+    let signInSince: number | null = null;
     while (Date.now() < until) {
       if (isCancelled()) return { ok: false, reason: "denied" };
       const now = await screenOf(browser);
+      if (now !== "signin") signInSince = null;
       if (now === "elsewhere") return { ok: false, reason: "platform_changed" };
-      if (now === "signin") return { ok: false, reason: "signin_required" };
+      if (now === "signin") {
+        signInSince ??= Date.now();
+        if (Date.now() - signInSince >= t.signInMs) return { ok: false, reason: "signin_required" };
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
       if (now === "captcha") return { ok: false, reason: "captcha" };
       if (now === "refused_by_person") return { ok: false, reason: "denied" };
       if (now === "refused_by_meet")
@@ -286,9 +299,11 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
   ): Promise<AskOutcome> {
     let inSince: number | null = null;
     let lostSince: number | null = null;
+    let signInSince: number | null = null;
     while (Date.now() < deadline) {
       if (isCancelled()) return { ok: false, reason: "denied" };
       const now = await screenOf(browser);
+      if (now !== "signin") signInSince = null;
       if (now === "in_call") {
         inSince ??= Date.now();
         if (Date.now() - inSince >= t.settleMs) {
@@ -300,7 +315,12 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
       }
       inSince = null;
       if (now === "elsewhere") return { ok: false, reason: "platform_changed" };
-      if (now === "signin") return { ok: false, reason: "signin_required" };
+      if (now === "signin") {
+        signInSince ??= Date.now();
+        if (Date.now() - signInSince >= t.signInMs) return { ok: false, reason: "signin_required" };
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
       if (now === "captcha") return { ok: false, reason: "captcha" };
       if (now === "refused_by_person") return { ok: false, reason: "denied" };
       if (now === "refused_by_meet") return { ok: false, reason: "bot_blocked", refusedByMeet: "asked" };
@@ -496,7 +516,15 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
     },
 
     async leaveCall(browser) {
-      await ask(browser, "const b = leaveButton(); if (b) b.click(); return true;");
+      const left = await ask<boolean>(browser, "const b = leaveButton(); if (b) b.click(); return !b;");
+      if (left !== false) return;
+      // A browser closed on the click never tells Meet it went: the bot stays on everyone's screen for a minute more.
+      const until = Date.now() + t.leaveMs;
+      while (Date.now() < until) {
+        await Bun.sleep(Math.min(200, t.pollMs));
+        if (await ask<boolean>(browser, "return !leaveButton();")) break;
+      }
+      await Bun.sleep(Math.min(700, t.pollMs));
     },
   };
 }

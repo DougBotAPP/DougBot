@@ -97,7 +97,7 @@ import {
   OPEN_LAYER,
   PixelSpinner,
   Popover,
-  RoleMark,
+  SectorMark,
   Skeleton,
   SkeletonGroup,
   selectionSkyUrl,
@@ -944,7 +944,7 @@ export function Sidebar() {
               key={group.id}
               id={`group:${group.id}`}
               label={group.name}
-              mark={<RoleMark color={group.color ?? "graphite"} icon={group.icon ?? "person"} size={16} />}
+              mark={<SectorMark group={group} />}
               sections={sections}
               defaultOpen={groupsOpen}
               className="sidebar__section--category sidebar__section--group"

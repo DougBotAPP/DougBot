@@ -17,7 +17,7 @@ import {
 import { setsCredential } from "@dougbot/ui/names";
 import { getAgent } from "../agents";
 import { agentIdsSeen, isPlaybook, readsPlaybook, seesAgentDetails } from "../audience";
-import { caches, rulesPresenceKey } from "../cache";
+import { caches, rulesPresenceKey, strategiesPresenceKey } from "../cache";
 import { isAgentOnlyDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type Judge, triesToChangePermissions } from "../judge";
@@ -25,6 +25,7 @@ import { can, getMembership, type Membership, requirePermission } from "../organ
 import { hasContact } from "../outside";
 import { enqueueIndex, userVisibleChannels } from "../search";
 import { type Plan, planConsolidation } from "./judgments";
+import { strategyFromContent } from "./strategy";
 
 const { agentActions, agents, contextItems, messages } = schema;
 
@@ -357,6 +358,8 @@ export interface NewContextItem {
   inclusion?: "essential" | "searchable" | null;
   /** Person-written or manually pinned/classified: protected from the background reviewer. */
   userControlled?: boolean;
+  /** It is a strategy (`strategy.ts`). */
+  strategy?: schema.StrategyFacts | null;
 }
 
 /** Inserts an item (content checked) and enqueues its indexing, in the caller's transaction. */
@@ -392,12 +395,14 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
       reach: input.reach ?? null,
       inclusion: input.inclusion ?? null,
       userControlled: input.userControlled ?? input.createdByKind === "person",
+      strategy: input.strategy ?? null,
     })
     .returning();
   if (!row) throw new Error("context item insert returned nothing");
   await enqueueIndex(tx, { orgId: input.orgId, kind: "context_item", sourceId: row.id });
   caches.contextPresence.delete(`${input.orgId}:`);
   if (row.kind === "rule" && row.agentId) caches.contextPresence.delete(rulesPresenceKey(row.orgId, row.agentId));
+  if (row.strategy) caches.contextPresence.delete(strategiesPresenceKey(row.orgId));
   return row;
 }
 
@@ -493,6 +498,8 @@ export async function consolidateItem(
           input.kind === "rule" ? eq(contextItems.createdById, input.createdById ?? "") : undefined,
           // One person's preference never merges into another's: it would read in that person's runs.
           input.scopeType === "person" ? eq(contextItems.scopeId, input.scopeId ?? "") : undefined,
+          // A strategy is replaced only by another (`saveStrategy`).
+          isNull(contextItems.strategy),
           or(eq(contextItems.subjectKey, subjectKey), sql`${contextItems.content} = ${input.content}`),
         ),
       )
@@ -855,6 +862,7 @@ export async function editContextItem(
         createdByKind: "person",
         // A rule holds by its giver (`rulesForPerson`): an owner's or admin's edit keeps it the giver's.
         createdById: item.kind === "rule" && item.createdByKind === "person" ? (item.createdById ?? actorId) : actorId,
+        strategy: item.strategy ? strategyFromContent(item.strategy, input.content ?? item.content) : null,
       }),
     );
   }

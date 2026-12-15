@@ -1,7 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { CliInstaller, type CliInstallerOptions, cliInstaller, gitBashPath } from "../../runner/cli-install";
+import { INSTALLABLE_CLIS } from "@dougbot/adapters/machine-protocol";
+import {
+  CliInstaller,
+  type CliInstallerOptions,
+  cliInstaller,
+  gitBashPath,
+  systemCliInstaller,
+} from "../../runner/cli-install";
 import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CODEX_RELEASES } from "../../runner/install-script";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
@@ -70,8 +78,28 @@ test("cancel stops it; anything but a known program is never started", async () 
   expect(installer.handle({ action: "cancel" }).install).toEqual({ tool: "claude", state: "canceled" });
 });
 
-test("root (system mode) and a system with no installer answer unsupported, running nothing", () => {
-  expect(make("exit 0", { uid: 0 }).installer.start("claude")).toEqual({ tool: "claude", state: "unsupported" });
+test("root (system mode) installs for every agent's user with this runner's own installer; only Linux has one", () => {
+  for (const tool of INSTALLABLE_CLIS) {
+    const plan = systemCliInstaller(tool, "linux");
+    expect(plan?.file).toBe("/bin/sh");
+    expect(plan?.args.slice(2)).toEqual(["install.sh", "--requirements", tool]);
+    // One argument holds the whole script: Linux takes none past 128 KiB.
+    expect(Buffer.byteLength(plan?.args[1] ?? "")).toBeLessThan(128 * 1024);
+  }
+  expect(systemCliInstaller("claude", "darwin")).toBeNull();
+});
+
+test("a service with no HOME gives root's to the installer, which reads it", async () => {
+  const { installer } = make('[ "$HOME" = /root ] || { echo "home: $HOME" >&2; exit 1; }', {
+    uid: 0,
+    env: { PATH: "/usr/bin:/bin" },
+  });
+  installer.start("opencode");
+  await waitFor(() => installer.state()?.state !== "running");
+  expect(installer.state()).toEqual({ tool: "opencode", state: "done" });
+});
+
+test("a system with no installer answers unsupported, running nothing", () => {
   const codexWindows = make("exit 0", { platform: "win32", installer: cliInstaller });
   expect(codexWindows.installer.start("codex")).toEqual({ tool: "codex", state: "unsupported" });
 });
@@ -91,7 +119,18 @@ test("the installers: the vendor's address over https as an argument, never part
   expect(win?.file).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
   expect(win?.args.at(-1)).toContain(`irm '${CLAUDE_INSTALL_PS1_URL}' | iex`);
   expect(CLAUDE_INSTALL_PS1_URL.startsWith("https://")).toBe(true);
-  expect(cliInstaller("codex", "win32", {})).toBeNull();
+  for (const tool of ["codex", "opencode", "antigravity"] as const) expect(cliInstaller(tool, "win32", {})).toBeNull();
+});
+
+test("OpenCode and the Antigravity CLI go to the person's ~/.local/bin, as arguments of scripts that parse", () => {
+  for (const [tool, exe] of [
+    ["opencode", "opencode"],
+    ["antigravity", "agy"],
+  ] as const) {
+    const plan = cliInstaller(tool, "linux", { HOME: "/home/ana" });
+    expect(plan?.args.at(-1)).toBe(`/home/ana/.local/bin/${exe}`);
+    expect(spawnSync("bash", ["-n", "-c", plan?.args[1] ?? ""]).status).toBe(0);
+  }
 });
 
 test("Git Bash: where CLAUDE_CODE_GIT_BASH_PATH points, beside git on the PATH, or Git for Windows' own folder", () => {

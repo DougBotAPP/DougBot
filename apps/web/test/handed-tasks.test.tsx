@@ -45,6 +45,15 @@ test("Doug's reply carries the task it handed on as a chip that opens the task's
     meta: {
       tasks: [
         { issueId: TASK, number: 131, title: "Campanha de Natal", agentId: ADA_ID, channelId: "c-task", rootId: ROOT },
+        // The status wraps on a narrow phone even when the directory has no agent for this task.
+        {
+          issueId: "other-task",
+          number: 132,
+          title: "Revisar a campanha",
+          agentId: "unlisted",
+          channelId: "c-other",
+          rootId: "other-root",
+        },
       ],
     },
     actions: [created],
@@ -59,6 +68,9 @@ test("Doug's reply carries the task it handed on as a chip that opens the task's
   const chip = screen().getByRole("link", { name: "Abrir a conversa da tarefa #131, Campanha de Natal" });
   expect(chip.textContent).toContain("#131");
   expect(chip.textContent).toContain("Ada");
+  const other = screen().getByRole("link", { name: "Abrir a conversa da tarefa #132, Revisar a campanha" });
+  expect(other.textContent).toContain("Em andamento");
+  expect(other.textContent).not.toContain("unlisted");
   // The task is its chip: no "created the task" receipt under it.
   expect(document.querySelector(".ag-rc")).toBeNull();
   const went: unknown[] = [];

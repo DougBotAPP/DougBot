@@ -4,6 +4,7 @@ import {
   type BlockSpec,
   BlockSpecError,
   blockSpecText,
+  classifyContentBlock,
   compileBlock,
   copyStudioWords,
   dryRunBlock,
@@ -98,6 +99,64 @@ const SIMULATOR: BlockSpec = {
   ],
   send: { label: "Usar este preço", text: "Usar {preco:brl}." },
 };
+
+describe("what-if blocks", () => {
+  const team = { type: "slider", name: "team", label: "Equipe", min: 0, max: 8, value: 3, pictogram: "person" };
+  const shifts = { type: "slider", name: "hours", label: "Horas", min: 2, max: 10, step: 2, value: 8, unit: "h" };
+  const parts = [team, { type: "row", parts: [shifts] }, { type: "field", name: "project", label: "Projeto" }];
+  const whatIf: BlockSpec["whatIf"] = [
+    { label: "Duas pessoas?", set: { team: 2 } },
+    { label: "Turno curto?", set: { team: 4, hours: 4 } },
+    { label: "Seis pessoas?", set: { team: 6 } },
+  ];
+
+  test("one tap advances between alternatives, with a single reset limited to changed sliders", () => {
+    const spec = parseBlockSpec({ parts, whatIf, compute: { capacity: "team*hours" } });
+    const compiled = compileBlock(spec);
+    const start = viewBlock(compiled, {}, words);
+    expect(start.values.capacity).toBe(24);
+    expect(start.scenarios).toMatchObject({ next: whatIf[0], reset: null });
+    expect(start.parts[1]).toMatchObject({ parts: [{ ends: ["2 h", "10 h"] }] });
+    const changed = viewBlock(compiled, { team: 2, project: "Aurora" }, words);
+    expect(changed.scenarios).toMatchObject({ next: whatIf[1], reset: { team: 3 } });
+    const short = viewBlock(compiled, { team: 4, hours: 4 }, words);
+    const controls = short.scenarios;
+    if (!controls) throw new Error("missing scenarios");
+    expect(controls.next).toEqual(whatIf[2]);
+    expect(controls.reset).toEqual({ team: 3, hours: 8 });
+    expect(short.send).toBeNull();
+    expect(viewBlock(compiled, { ...short.values, ...controls.reset }, words).values.capacity).toBe(24);
+    expect(blockSpecText(spec)).toContain("Turno curto?");
+  });
+
+  test("the tally, computed numbers and shared state agree even outside the range or off-step", () => {
+    const compiled = compileBlock(parseBlockSpec({ parts, whatIf, compute: { capacity: "team*hours" } }));
+    const view = viewBlock(compiled, { team: 99, hours: 5 }, words);
+    expect(view.values).toMatchObject({ team: 8, hours: 6, capacity: 48 });
+    const first = view.parts[0];
+    if (first?.kind !== "slider" || !first.pictogram) throw new Error("no counter");
+    expect(first.pictogram.marks).toHaveLength(8);
+    expect(first.pictogram.marks.at(-1)).toEqual({ position: 8, filled: true, target: 7 });
+    const single = viewBlock(compiled, { team: 1 }, words).parts[0];
+    if (single?.kind !== "slider" || !single.pictogram) throw new Error("no counter");
+    expect(single.pictogram.marks[0]?.target).toBe(0);
+    expect(single.pictogram.marks[1]).toEqual({ position: 2, filled: false, target: 2 });
+  });
+
+  test("presets can only update real sliders at allowed steps, never send a message or override data", () => {
+    for (const set of [{}, { project: 1 }, { cost: 0 }, { hours: 3 }, { team: 9 }, { team: Infinity }, { team: "2" }]) {
+      expect(() => parseBlockSpec({ data: { cost: 20 }, parts, whatIf: [{ label: "Test", set }] })).toThrow("whatIf");
+    }
+    for (const invalid of [[], true, [...whatIf, whatIf[0]]]) {
+      expect(() => parseBlockSpec({ parts, whatIf: invalid })).toThrow("whatIf");
+    }
+    const spec = parseBlockSpec({ parts, whatIf: [{ label: "Test", set: { team: 2 }, say: "post", act: "go" }] });
+    expect(spec.whatIf).toEqual([{ label: "Test", set: { team: 2 } }]);
+    for (const invalid of [{ min: 1 }, { max: 13 }, { max: 1.5 }, { step: 2 }, { pictogram: "toString" }]) {
+      expect(() => parseBlockSpec({ parts: [{ ...team, ...invalid }] })).toThrow("pictogram");
+    }
+  });
+});
 
 describe("a block's spec", () => {
   test("checks names and formulas up front, and says where something is wrong", () => {
@@ -481,6 +540,49 @@ describe("CHESS creative studio extensions (ADR doug-0138)", () => {
     expect(updated.developLabel).toBe("Desenvolver 1 pauta selecionada");
     expect(updated.developSay).toContain("20% OFF no primeiro copo");
     expect(blockSpecText(compiled.spec)).toContain("14 referências pesquisadas");
+  });
+
+  test("video hook cuts are bounded, ordered and bound to uploaded footage, not URLs", () => {
+    const first = {
+      artifactId: "252b4505-1688-4792-92e8-d68cd2405554",
+      sourceInMs: 300,
+      sourceOutMs: 1800,
+      label: "Gelo",
+    };
+    const last = { ...first, sourceInMs: 5500, sourceOutMs: 8000, label: "Leite", zoom: 1.5, caption: "É um latte" };
+    const picker = (cuts: unknown) => ({
+      type: "hooks",
+      name: "gancho",
+      items: [
+        { angle: "Pergunta", text: "Gelo?", cuts },
+        { angle: "Detalhe", text: "Caramelo?", cuts: [last, first] },
+      ],
+    });
+    const spec = parseBlockSpec({ parts: [picker([first, last])] });
+    expect(classifyContentBlock(spec).contentKind).toBe("reel");
+    expect(parseBlockSpec(spec)).toEqual(spec);
+    const view = viewBlock(compileBlock(spec), { gancho: "Caramelo?" }, words).parts[0];
+    if (view?.kind !== "hooks") throw new Error("missing hooks");
+    expect(view.items[1]?.selected).toBe(true);
+    expect(view.items[1]?.cuts).toEqual([
+      { ...last, version: 1, caption: "Caramelo?" },
+      { ...first, version: 1, zoom: 1 },
+    ]);
+    expect(blockSpecText(spec)).toContain("É um latte");
+    expect(blockSpecText(spec)).not.toContain(first.artifactId);
+    for (const invalid of [
+      undefined,
+      [],
+      Array(6).fill(first),
+      [{ ...first, artifactId: "https://bad.example/x.mp4" }],
+      [{ ...first, sourceInMs: -5 }],
+      [{ ...first, sourceOutMs: 300 }],
+      [{ ...first, zoom: 8 }],
+      [{ ...first, version: -1 }],
+      [first, { ...last, sourceOutMs: 20000 }],
+    ])
+      expect(() => parseBlockSpec({ parts: [picker(invalid)] })).toThrow(BlockSpecError);
+    expect(() => parseBlockSpec({ parts: [{ type: "more", parts: [picker([first])] }] })).toThrow(BlockSpecError);
   });
 
   const STUDIO_CAROUSEL = {

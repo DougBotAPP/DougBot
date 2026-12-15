@@ -45,8 +45,8 @@ const OWN_LIMIT = [
  */
 export const SERVER_BODY_BYTES = ARTIFACT_LIMITS.fileBytes + MULTIPART_SLACK_BYTES;
 
-/** A file sent to the Drive or a conversation, or a new version of one: the uploads that take up to 2 GB. */
-export const FILE_UPLOAD_PATH = /^\/api\/app\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files$/;
+/** A file (or batch of files) sent to the Drive or a conversation, or a new version of one: uploads up to 2 GB. */
+export const FILE_UPLOAD_PATH = /^\/api\/app\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files(\/batch)?$/;
 
 /** A post sent to the approval portal from the app: streams up to 512 MiB to the portal bridge before answering. */
 export const PORTAL_SEND_PATH = /^\/api\/app\/organizations\/[^/]+\/portal\/send$/;
@@ -61,6 +61,7 @@ const SKILL_ZIP_BYTES = SKILL_ZIP_BASE64_CHARS + MIB;
  * `/api/auth/` is left without a limit by how its path ends. A new route with a large JSON body gets a line here.
  */
 const LIMITS: [RegExp, number][] = [
+  [/^\/api\/tunnel-relay\//, KIB],
   // Signing in and up: read before anyone is known, and never more than a few fields.
   [/^\/api\/auth\//, 256 * KIB],
   [/\/organizations\/[^/]+\/skills\/import$/, SKILL_ZIP_BYTES],

@@ -12,7 +12,18 @@ import {
   supervisorOf,
 } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
-import { Button, CountChip, EmptyState, FilterToggle, HintLine, Icon, SearchField, Select, Toolbar } from "@dougbot/ui";
+import {
+  Button,
+  CountChip,
+  EmptyState,
+  FilterToggle,
+  HintLine,
+  Icon,
+  SearchField,
+  SectorMark,
+  Select,
+  Toolbar,
+} from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type DragEvent, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +33,7 @@ import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useWhen } from "@/pages/routines-helpers";
 import { useSetReportsTo } from "./ReportsTo";
-import { ChannelName, SectorMark, useTeamLookups } from "./shared";
+import { ChannelName, useTeamLookups } from "./shared";
 import {
   computeMapHighlight,
   type MapAgentAnchor,

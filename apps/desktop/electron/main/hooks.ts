@@ -26,7 +26,9 @@ export interface AppHooks {
    * The window on `url`'s server shows it (opening one first when none shows that server, or another one with
    * `newWindow`); the other servers' windows stay as they are.
    */
-  showUrl(url: string, options?: { newWindow?: boolean }): void | Promise<void>;
+  showUrl(url: string, options?: { newWindow?: boolean; keepWelcome?: boolean }): void | Promise<void>;
+  /** The verified owner link opens in the system browser, where Google permits sign-in. */
+  openOwnerLink(url: string): Promise<void>;
   /** The servers some window shows now. */
   openOrigins(): string[];
   /** A server's address `old` is known by `next` now: its windows are that server's still. */
@@ -74,6 +76,9 @@ const defaults: AppHooks = {
   resizePage: nothing,
   mainPageUrl: () => null,
   showUrl: nothing,
+  openOwnerLink: async () => {
+    throw new Error("no browser");
+  },
   openOrigins: () => [],
   serverMoved: nothing,
   serverRemoved: nothing,

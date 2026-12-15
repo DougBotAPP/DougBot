@@ -567,9 +567,12 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
         const sent = await inSendTurn(account, chat.jid, () =>
           gateway.sendText(token, { to: chat.jid, text, ...(mentions.length > 0 ? { mentions } : {}) }),
         );
-        const stored = await storeWhatsAppMessage(ctx.db, account, textMessage(account, chat, sent, text), {
-          agentId: ctx.agentId,
-        });
+        const stored = await storeWhatsAppMessage(
+          ctx.db,
+          account,
+          { ...textMessage(account, chat, sent, text), ...(mentions.length > 0 ? { mentions } : {}) },
+          { agentId: ctx.agentId },
+        );
         if (!stored.fresh) {
           // The gateway's own event came first and read as someone on the phone: it is this agent's.
           await ctx.db

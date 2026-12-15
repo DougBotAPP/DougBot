@@ -16,12 +16,14 @@ const input: DriverJoinInput = {
 const timings: MeetTimings = {
   prejoinMs: 1200,
   pollMs: 20,
+  signInMs: 700,
   settleMs: 80,
   refusalRetryDelaysMs: [60, 100],
   throttledRetryDelaysMs: [80],
   chatMs: 600,
   confirmMs: 500,
   noticeTries: 2,
+  leaveMs: 2000,
   sendErrorMs: 120,
 };
 const driver = createGoogleMeetDriver(timings);
@@ -44,6 +46,8 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
       fixturePages(url) {
         if (url.split("?")[0] === input.meetingUrl) return meetPage(page(++visits));
         if (url === "https://accounts.google.com/") return "<!doctype html><body>Sign in</body>";
+        if (url === "https://accounts.google.com/through")
+          return `<!doctype html><body><script>setTimeout(() => location.replace("${input.meetingUrl}"), 250)</script></body>`;
         return null;
       },
     });
@@ -205,6 +209,17 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
       expect(visits).toBe(1);
     });
   }
+
+  test("Google's sign-in page passed through on the way to the call is no refusal", async () => {
+    expect(await join((visit) => (visit === 1 ? { onLoad: "through" } : { account: "asks" }))).toEqual({ ok: true });
+    expect(visits).toBe(2);
+  });
+
+  test("leaving ends only once the page is out of the call", async () => {
+    await admitted({ leaveMs: 400 });
+    await driver.leaveCall(browser);
+    expect(await browser.eval("document.body.innerText")).toContain("You left the meeting");
+  });
 
   test("cancellation during the wait never opens the gate", async () => {
     expect(await join({ reply: "pending" }, {}, () => states.includes("in_lobby"))).toEqual({

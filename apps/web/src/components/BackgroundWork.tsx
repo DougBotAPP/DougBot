@@ -1,18 +1,30 @@
-import { type Issue, keys, type Message, useApprovals, useChannels, useMembers, type WorkView } from "@dougbot/client";
+import {
+  type Issue,
+  keys,
+  type Message,
+  TASK_MANAGER_POLL_MS,
+  useApprovals,
+  useChannels,
+  useMembers,
+  useTaskSteps,
+  type WorkView,
+} from "@dougbot/client";
 import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import {
+  compactWork,
   type WorkChatLineView,
   workChatLine,
   workIsOver,
+  workKeepsBusy,
   workLine,
   workLineText,
   workPlanProgress,
 } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
-import { Icon, Spinner, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, Icon, Spinner, Tip, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useContext, useState } from "react";
@@ -20,10 +32,13 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useChannelActions } from "@/components/channel-actions";
 import { useInPlace } from "@/components/InPlace";
+import { ErrorState } from "@/components/Loading";
 import { useNow } from "@/components/missions/mission-panel";
 import { useOrg } from "@/components/org-context";
 import { ProofLine } from "@/components/ProofLine";
+import { colorOf } from "@/components/Sky";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
+import { TaskStepsBlock } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useExpired } from "./RequestCard";
@@ -271,11 +286,8 @@ export function ActiveWorkStrip({
   works: readonly WorkView[];
   onJump?: (messageId: string) => void;
 }) {
-  const { org, me } = useOrg();
+  const { me } = useOrg();
   const [expanded, setExpanded] = useState(false);
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no bar over the composer, the
-  // dots under the last message say an agent is at work and its name opens what it does and its stop.
-  if (calmChat(org)) return null;
   const active = works
     .filter((w) => !workIsOver(w))
     .sort((a, b) => stripPriority(a, me.user.id) - stripPriority(b, me.user.id));
@@ -310,8 +322,20 @@ function ActiveWorkStripRow({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const { t, stop, ctx } = useWorkActions(work);
+  const actions = useWorkActions(work);
+  const { t, stop, ctx } = actions;
   const openTask = useOpenTask(work);
+  if (ctx.calm) {
+    return (
+      <CompactWorkRow work={work} actions={actions} onJump={onJump} openTask={openTask}>
+        {extraCount > 0 && (
+          <button type="button" className="active-work-strip__act" aria-expanded={expanded} onClick={onToggle}>
+            +{extraCount}
+          </button>
+        )}
+      </CompactWorkRow>
+    );
+  }
   const view = workChatLine(t, work, ctx);
   if (!view) return null;
   return (
@@ -354,64 +378,116 @@ function ActiveWorkStripRow({
   );
 }
 
-/**
- * Calm chat's working line names the task it is on (ADR 0121 addendum 2026-12-11): "Trabalhando em Subir a versão ·
- * 6 min", the task's #N and Parar, beside the dots under the last message. No message says it moved: the conversation's
- * tabs are where another ask goes. After the person wrote while it works, a new ask waits its turn here, or opens a tab
- * of its own (`onNewTab`, where the conversation has tabs).
- */
-export function CalmWorkTask({ work }: { work: WorkView }) {
-  const { t, stop, ctx } = useWorkActions(work);
-  const openTask = useOpenTask(work);
-  // The technical view's reading of the same work, for its clock, task and stop.
-  const view = workChatLine(t, work, { ...ctx, calm: false });
-  const title = work.title.trim();
-  // The title bold wherever the language puts it.
-  const [before = "", after = ""] = t("work.chat.doingTitled", { title: "\u0000" }).split("\u0000");
+function CompactWorkRow({
+  work,
+  actions,
+  onJump,
+  openTask,
+  children,
+}: {
+  work: WorkView;
+  actions: ReturnType<typeof useWorkActions>;
+  onJump?: (messageId: string) => void;
+  openTask: () => void;
+  children: React.ReactNode;
+}) {
+  const { t, stop, ctx, org, agent } = actions;
+  const [open, setOpen] = useState(false);
+  const view = compactWork(t, work, ctx);
+  const running = workKeepsBusy(work);
+  const steps = useTaskSteps(
+    org.id,
+    open && !work.plan.length ? work.runId : null,
+    open && running ? TASK_MANAGER_POLL_MS : false,
+  );
+  const questionId = work.state === "waiting_input" && work.question?.messageId;
+  const verb = questionId ? t("work.chat.seeInChat") : t("taskManager.actions.steps");
+  const label = [view.title, view.status, view.duration].filter(Boolean).join(" · ");
+  const stopId = view.stop?.runId;
   return (
-    <span className="calm-work">
-      <span className="calm-work__text">
-        {title ? (
-          <>
-            {before}
-            <strong>{title}</strong>
-            {after}
-          </>
-        ) : (
-          t("work.chat.doing")
-        )}
-        {view.meta ? <span className="calm-work__meta"> · {view.meta}</span> : null}
-      </span>
-      {view.task && (
-        <button type="button" className="work-chat-line__act" aria-label={view.task.ariaLabel} onClick={openTask}>
-          {view.task.label}
-        </button>
-      )}
-      {view.stop && (
+    <div className="active-work-strip__row calm-work" data-working={running || undefined}>
+      <Tip tip={label} look="ac-msg__tip" button>
         <button
           type="button"
-          className="work-chat-line__act work-chat-line__act--danger"
-          disabled={stop.isPending}
-          onClick={() => stop.mutate(view.stop?.runId as string)}
+          className="active-work-strip__main"
+          aria-label={`${verb}: ${label}`}
+          onClick={() => (questionId && onJump ? onJump(questionId) : setOpen(true))}
         >
-          {t("work.stop")}
+          <span className="calm-work__mark" aria-hidden="true">
+            <Icon name={running ? "folder" : "clock"} size={18} />
+          </span>
+          <span className="active-work-strip__text">{view.title}</span>
+          {view.status && <span className="calm-work__status">{view.status}</span>}
+          {view.duration && (
+            <span className="calm-work__clock">
+              <Icon name="clock" size={14} />
+              {view.duration}
+            </span>
+          )}
+          <span className="calm-work__action">
+            <span>{verb}</span>
+            <Icon name="chevronRight" size={14} />
+          </span>
         </button>
+      </Tip>
+      {children}
+      {stopId && (
+        <Tip tip={t("taskManager.actions.stopTask")} look="ac-msg__tip" button>
+          <button
+            type="button"
+            className="active-work-strip__act calm-work__stop"
+            aria-label={`${t("taskManager.actions.stopTask")}: ${view.title}`}
+            disabled={stop.isPending}
+            onClick={() => stop.mutate(stopId)}
+          >
+            <Icon name="stop" size={18} />
+          </button>
+        </Tip>
       )}
-    </span>
-  );
-}
-
-/** After the person wrote while it works: a new ask waits its turn, or opens a tab of its own. */
-export function CalmWorkAsk({ onNewTab }: { onNewTab: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <span className="calm-work calm-work--ask">
-      <span className="calm-work__text">{t("work.chat.askAfter")}</span>
-      <button type="button" className="work-chat-line__act work-chat-line__act--primary" onClick={onNewTab}>
-        <Icon name="plus" size={14} />
-        {t("work.chat.newTab")}
-      </button>
-    </span>
+      {open && (
+        <Dialog
+          open
+          onOpenChange={setOpen}
+          width={440}
+          title={view.title}
+          closeLabel={t("common.close")}
+          description={[ctx.agentName, view.status, view.duration].filter(Boolean).join(" · ")}
+        >
+          <DialogBody className="calm-work__details">
+            {work.state === "waiting_approval" && <WorkApproval work={work} />}
+            {work.lastUpdate && <p>{work.lastUpdate.text}</p>}
+            {work.plan.length ? (
+              <PlanSteps plan={work.plan} />
+            ) : steps.isLoading ? (
+              <Spinner size={16} />
+            ) : steps.isError && !steps.data ? (
+              <ErrorState error={steps.error} onRetry={() => void steps.refetch()} />
+            ) : steps.data?.steps.some((step) => step.kind === "tool_call") ? (
+              <TaskStepsBlock
+                steps={steps.data.steps}
+                run={steps.data.run}
+                working={running}
+                agentName={ctx.agentName}
+                color={colorOf(agent)}
+              />
+            ) : (
+              !work.lastUpdate && <p>{t("taskManager.panel.noSteps")}</p>
+            )}
+            {view.task && (
+              <Button
+                variant="link"
+                onClick={() => {
+                  setOpen(false);
+                  openTask();
+                }}
+              >
+                {view.task.ariaLabel}
+              </Button>
+            )}
+          </DialogBody>
+        </Dialog>
+      )}
+    </div>
   );
 }
 

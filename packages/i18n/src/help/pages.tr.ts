@@ -851,7 +851,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "Güncellemeler",
         blocks: [
-          "Kurulum klasöründe şunu çalıştırın:",
+          "Kurulum klasöründe (root olarak kurulduysa `/opt/dougbot`, değilse `~/dougbot`) şunu çalıştırın:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

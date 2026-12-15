@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { earlyAccessRequests, socialRefusalText, socialReturnText } from "@/features/auth/human-check";
 import { authClient, signInWithBrowser, signInWithGoogleRelay } from "@/lib/auth";
+import { placeKey } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { Button } from "../Button";
 import { Text } from "../Text";
@@ -79,6 +80,7 @@ export function SocialButtons({
   onError,
   callbackURL = "/",
   onSignedIn,
+  onBrowserStart,
   earlyAccess,
 }: {
   providers: SignInProvider[];
@@ -90,6 +92,7 @@ export function SocialButtons({
   callbackURL?: string;
   /** Signed in, for a screen that asked for a new sign-in while signed in already. */
   onSignedIn?: () => void;
+  onBrowserStart?: () => void;
   /** An early-access link's token, for the sign-up it opens (as the web's). */
   earlyAccess?: string;
 }) {
@@ -115,14 +118,16 @@ export function SocialButtons({
 
   const browser = async (provider: SignInProvider) => {
     setBusy(true);
+    const place = placeKey();
+    onBrowserStart?.();
     rememberSignIn(provider);
     try {
       // A refusal comes back to the app too, so the browser sheet closes on it.
       const res =
         provider === "google" && relay
-          ? await signInWithGoogleRelay({ callbackURL, access: earlyAccess })
-          : await signInWithBrowser({ ...requests.browser(provider, callbackURL), errorCallbackURL: "/" });
-      const signedIn = !res.error && Boolean((await authClient().getSession()).data);
+          ? await signInWithGoogleRelay({ callbackURL, access: earlyAccess }, place)
+          : await signInWithBrowser({ ...requests.browser(provider, callbackURL), errorCallbackURL: "/" }, place);
+      const signedIn = !res.error && Boolean((await authClient(place).getSession()).data);
       const said = socialReturnText(t, res, signedIn, emails);
       if (said) onError(said);
       else onSignedIn?.();

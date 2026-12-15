@@ -5,7 +5,7 @@
  */
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import type { LocalChoice } from "../shared/types";
+import type { LocalChoice, ReachChoice } from "../shared/types";
 import * as appUpdate from "./app-update";
 import { autostartEnabled, setAutostart } from "./autostart";
 import * as deepLink from "./deep-link";
@@ -31,6 +31,11 @@ import * as workspaces from "./workspaces";
 import { setWelcomeMode } from "./workspaces";
 
 type Args = Record<string, unknown>;
+
+function reachChoice(value: unknown): ReachChoice {
+  if (value === false || value === "managed" || value === "tailscale") return value;
+  throw "bad reach choice";
+}
 
 const text = (args: Args, key: string): string => {
   const value = args[key];
@@ -219,18 +224,15 @@ export function registerCommands(): void {
     "local_server_install",
     async (args) => {
       const choice = args.choice as LocalChoice | undefined;
-      if (
-        !choice ||
-        typeof choice !== "object" ||
-        typeof choice.reach !== "boolean" ||
-        typeof choice.usage !== "boolean"
-      ) {
+      if (!choice || typeof choice !== "object" || typeof choice.usage !== "boolean") {
         throw "bad name or email";
       }
       const normalized: LocalChoice = {
+        language: typeof choice.language === "string" ? choice.language : undefined,
+        google: choice.google === true,
         name: choice.name ?? null,
         email: choice.email ?? null,
-        reach: choice.reach,
+        reach: reachChoice(choice.reach),
         usage: choice.usage,
       };
       if (!local.validChoice(normalized)) throw "bad name or email";
@@ -259,7 +261,16 @@ export function registerCommands(): void {
   );
   register("local_server_erase", () => local.eraseFromWindow(), ["prefs"]);
   register("local_server_restart", () => local.restartFromWindow(), ["popover", "prefs"]);
-  register("local_server_reach", (args) => local.reachFromWindow(flag(args, "on")), ["prefs", "main-cover"]);
+  register("local_server_tunnel_retry", () => local.retryTunnelFromCover(), ["main-cover"]);
+  register(
+    "local_server_reach",
+    (args, { label }) => {
+      const reach = reachChoice(args.reach);
+      if (reach && label !== "prefs") throw "not allowed";
+      return local.reachFromWindow(reach);
+    },
+    ["prefs", "main-cover"],
+  );
   register("local_server_reach_stop", () => local.stopReach(), ["welcome", "prefs"]);
   register("local_server_usage", (args) => local.setUsage(flag(args, "on")), ["prefs"]);
   register("local_server_backup", () => local.backupFromWindow(), ["prefs"]);

@@ -2,10 +2,10 @@ import type { ArtifactDetail } from "@dougbot/client";
 import { useMediaOverview } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { keepWhole, relativeTime } from "@dougbot/client/lib/format";
-import { Button, cx, Dialog } from "@dougbot/ui";
+import { Button, cx, Dialog, DougFace, Input } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode, Ref, RefObject } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -14,8 +14,10 @@ import { useMediaOn } from "@/components/sidebar-setup-hooks";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
+import { PROMPT_MAX } from "@/pages/media/edit-request";
 import { ModelMark } from "@/pages/media/ModelMark";
 import { useAuthorName, type ViewerItem } from "./ArtifactViewer";
+import { PictureCrop } from "./PictureCrop";
 import "./lightbox.css";
 
 /** Where the details stop standing beside the picture and rise from the foot as a sheet. */
@@ -24,13 +26,8 @@ const SHEET_QUERY = "(max-width: 760px)";
 /** What Mídia makes of this picture: the same prompt again, a change asked in words, or a clip that starts on it. */
 export type MediaMake = "vary" | "edit" | "video";
 
-/**
- * A picture or a clip opened by itself, as a gallery shows it: the file whole on a ground made of its own colours,
- * who made it and when on top, a glass bar under it (Variar, Editar, Virar vídeo, ⓘ, Enviar, Baixar) and the other
- * pictures of its message or of Mídia as a strip. Nothing appears over the picture by itself: its zoom and lens wait
- * for the person (`ImageZoom`). ⓘ puts the details beside it (what was asked, the model, the format, the cost), from
- * the start where `details` asks, and as a sheet from the foot on a phone.
- */
+/** The gallery, shared by attachments and Mídia. On wide screens pictures have tools on the left
+ * and file actions above. Clips keep their player and the compact bar under it. */
 export function ImageLightbox({
   artifact: a,
   picture,
@@ -89,6 +86,12 @@ export function ImageLightbox({
   const mediaOn = useMediaOn();
   const sheet = useMatchMedia(SHEET_QUERY);
   const [infoOpen, setInfoOpen] = useState(startWithDetails && !sheet);
+  const [cropSource, setCropSource] = useState<string | null>(null);
+  const crop = picture !== null && cropSource === picture;
+  if (cropSource && !crop) setCropSource(null);
+  const wide = !video && !sheet;
+  const request = useRef<HTMLInputElement>(null);
+  const [reset, setReset] = useState(0);
   const g = a.generation ?? null;
   // The catalog only for the model's name: asked only for a file a generation made.
   const models = useMediaOverview(org.id, Boolean(g)).data?.models;
@@ -99,11 +102,12 @@ export function ImageLightbox({
   const author = a.createdBy;
   const name = authorName(author);
   // Mídia takes a picture as the next one's start: the same prompt again, a change in words, or a clip.
-  const make = (what: MediaMake) => {
+  const make = (what: MediaMake, prompt?: string) => {
     onClose();
     void navigate({
       to: "/org/$orgId/media",
       params: { orgId: org.id },
+      state: prompt ? { mediaEdit: prompt } : {},
       search: { ref: a.id, refKind: video ? "video" : "image", make: what },
     });
   };
@@ -133,13 +137,26 @@ export function ImageLightbox({
     <Dialog
       open
       bare
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => {
+        if (!o) {
+          if (crop) setCropSource(null);
+          else onClose();
+        }
+      }}
       title={a.title}
       closeLabel={t("artifacts.close")}
       className="lightbox"
     >
       {/* A gallery's dark room in either theme: a picture's colours read true on it. */}
-      <div className={cx("lightbox__frame", infoOpen && "lightbox__frame--info")} data-theme="dark">
+      <div
+        className={cx(
+          "lightbox__frame",
+          infoOpen && "lightbox__frame--info",
+          !video && "lightbox__frame--picture",
+          crop && "lightbox__frame--crop",
+        )}
+        data-theme="dark"
+      >
         {picture && (
           <div className="lightbox__ground" aria-hidden="true" style={{ backgroundImage: `url("${picture}")` }} />
         )}
@@ -168,7 +185,7 @@ export function ImageLightbox({
               className="lightbox__close"
               variant="ghost"
               iconOnly
-              icon="close"
+              icon={wide ? "arrowRight" : "close"}
               aria-label={t("artifacts.close")}
               title={t("artifacts.close")}
               onClick={onClose}
@@ -187,7 +204,17 @@ export function ImageLightbox({
                 onClick={() => onMove(-1)}
               />
             )}
-            {content}
+            <div key={reset} className="lightbox__canvas" inert={crop}>
+              {content}
+            </div>
+            {crop && (
+              <PictureCrop
+                src={picture}
+                id={a.id}
+                version={a.shownVersion}
+                name={a.content.kind === "file" ? a.content.name : a.title}
+              />
+            )}
             {next && (
               <Button
                 ref={nextRef}
@@ -203,44 +230,127 @@ export function ImageLightbox({
           </div>
           <footer className="lightbox__foot">
             <div className="lightbox__bar ac-acts" role="toolbar" aria-label={t("mediaGen.viewerActions")}>
-              {mediaOn && !video && (
-                <>
-                  {g && <Bar icon="shuffle" label={t("mediaGen.viewerVary")} onClick={() => make("vary")} />}
-                  <Bar icon="edit" label={t("mediaGen.viewerEdit")} onClick={() => make("edit")} />
-                  <Bar icon="video" label={t("mediaGen.viewerToVideo")} onClick={() => make("video")} />
-                </>
-              )}
-              {mediaOn && video && g && (
-                <Bar icon="sparkle" label={t("mediaGen.useInMedia")} onClick={() => make("edit")} />
-              )}
-              {onShare && (
+              <div className="lightbox__tools">
+                {picture && wide && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon="image"
+                    aria-label={t("mediaGen.image")}
+                    title={t("mediaGen.image")}
+                    aria-pressed={!crop && !infoOpen}
+                    onClick={() => {
+                      setCropSource(null);
+                      setInfoOpen(false);
+                      if (!crop && !infoOpen) setReset((n) => n + 1);
+                    }}
+                  />
+                )}
+                {mediaOn && !video && (
+                  <>
+                    {g && <Bar icon="shuffle" label={t("mediaGen.viewerVary")} onClick={() => make("vary")} />}
+                    <Bar
+                      icon="edit"
+                      label={t("mediaGen.viewerEdit")}
+                      onClick={() => {
+                        if (!wide) return make("edit");
+                        setCropSource(null);
+                        requestAnimationFrame(() => request.current?.focus());
+                      }}
+                    />
+                    <Bar icon="video" label={t("mediaGen.viewerToVideo")} onClick={() => make("video")} />
+                  </>
+                )}
+                {mediaOn && video && g && (
+                  <Bar icon="sparkle" label={t("mediaGen.useInMedia")} onClick={() => make("edit")} />
+                )}
+                {picture && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon="crop"
+                    aria-label={t("live.canvas.image.crop")}
+                    title={t("live.canvas.image.crop")}
+                    aria-pressed={crop}
+                    onClick={() => {
+                      setInfoOpen(false);
+                      setCropSource(crop ? null : picture);
+                    }}
+                  />
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
                   iconOnly
-                  icon="personAdd"
-                  aria-label={t("share.button")}
-                  title={t("share.button")}
-                  onClick={onShare}
+                  icon="info"
+                  aria-label={t("mediaGen.viewerDetails")}
+                  title={t("mediaGen.viewerDetails")}
+                  aria-pressed={infoOpen}
+                  onClick={() => {
+                    setCropSource(null);
+                    setInfoOpen(!infoOpen);
+                  }}
                 />
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                icon="info"
-                aria-label={t("mediaGen.viewerDetails")}
-                title={t("mediaGen.viewerDetails")}
-                aria-pressed={infoOpen}
-                onClick={() => setInfoOpen(!infoOpen)}
-              />
-              {more}
-              {!sheet && (
-                <Button size="sm" variant="primary" icon="download" onClick={onDownload}>
-                  {t("artifacts.download")}
-                </Button>
-              )}
+              </div>
+              <div className="lightbox__files">
+                {onShare && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon="personAdd"
+                    aria-label={t("share.button")}
+                    title={t("share.button")}
+                    onClick={onShare}
+                  />
+                )}
+                {!sheet && (
+                  <Button
+                    size="sm"
+                    variant={wide ? "ghost" : "primary"}
+                    icon="download"
+                    onClick={onDownload}
+                    iconOnly={wide}
+                    aria-label={t("artifacts.download")}
+                    title={t("artifacts.download")}
+                  >
+                    {t("artifacts.download")}
+                  </Button>
+                )}
+                {more}
+              </div>
             </div>
+            {wide && mediaOn && (
+              <form
+                className="lightbox__edit"
+                key={picture}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const prompt = request.current?.value.trim();
+                  if (prompt) make("edit", prompt);
+                }}
+              >
+                <DougFace art="head" dark size={26} face="lookRight" />
+                <Input
+                  ref={request}
+                  maxLength={PROMPT_MAX}
+                  required
+                  placeholder={t("mediaGen.editRequest")}
+                  aria-label={t("mediaGen.editRequest")}
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  iconOnly
+                  icon="arrowUp"
+                  title={t("mediaGen.useInMedia")}
+                  aria-label={t("mediaGen.useInMedia")}
+                />
+              </form>
+            )}
             {sheet && (
               <Button className="lightbox__download" variant="primary" icon="download" onClick={onDownload}>
                 {t("artifacts.download")}
@@ -339,7 +449,15 @@ function Bar({
   onClick: () => void;
 }) {
   return (
-    <Button size="sm" variant="ghost" icon={icon} className="lightbox__act" title={label} onClick={onClick}>
+    <Button
+      size="sm"
+      variant="ghost"
+      icon={icon}
+      className="lightbox__act"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
       <span className="lightbox__actlabel">{label}</span>
     </Button>
   );

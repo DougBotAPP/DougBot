@@ -236,6 +236,7 @@ export const COVER_COMMANDS: readonly string[] = [
   "local_server_status",
   "local_server_start",
   "local_server_reach",
+  "local_server_tunnel_retry",
   "local_server_diagnostics",
   "show_window",
   "tailscale_status",

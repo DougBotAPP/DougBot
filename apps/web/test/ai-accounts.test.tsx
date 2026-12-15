@@ -479,7 +479,7 @@ describe("IA e uso: a plan with a login per agent", () => {
     expect(screen().queryByRole("dialog")).toBeNull();
   });
 
-  test("an account for all of Walter's agents there: Use for Atlas too gives it, no sign-in; Disconnect says to revoke the token on Claude", async () => {
+  test("a shared account asks before giving it to Atlas, no sign-in; Disconnect says to revoke the token on Claude", async () => {
     const state = seedState();
     for (const a of state.agents) a.ownerUserId = "u-walter";
     state.aiStatus = { any: false, agents: [{ agentId: ATLAS_ID, state: "no_ai", reason: "no_key" }] };
@@ -501,14 +501,20 @@ describe("IA e uso: a plan with a login per agent", () => {
       shared: true,
     };
     machines?.setAiAccounts({ accounts: [all], computers: [MAC] });
+    state.aiCockpit = { ...(await api.agents.aiCockpit(ORG_ID)), accounts: [all], computers: [MAC] };
     await renderApp(`/org/${ORG_ID}/settings/keys`, { api });
     await settle(6);
     const row = await opened(rows()[0]);
     expect(row.querySelector(".plan-shares__row")?.textContent).toBe("Ada · usa agora");
-    await click(within(row).getByRole("button", { name: "Usar também para o Atlas" }));
+    await click(within(row).getByRole("button", { name: "Atribuir conta" }));
+    const assign = within(screen().getByRole("dialog", { name: "Atribuir conta" }));
+    expect(assign.queryByRole("checkbox", { name: /Ada/ })).toBeNull();
+    await click(assign.getByRole("checkbox", { name: /Atlas/ }));
+    expect(state.calls.some((call) => ["agents.setBrain", "agents.batchAiCockpit"].includes(call.method))).toBe(false);
+    await click(assign.getByRole("button", { name: "Atribuir a 1 agente" }));
     await settle(4);
-    expect(state.calls.filter((c) => c.method === "agents.setBrain").map((c) => c.args)).toEqual([
-      [ORG_ID, ATLAS_ID, { brain: "claude_code", account: "acct_all" }],
+    expect(state.calls.filter((call) => call.method === "agents.batchAiCockpit").map((call) => call.args)).toEqual([
+      [ORG_ID, { agentIds: [ATLAS_ID], patch: { chat: { brain: "claude_code", account: "acct_all" } } }],
     ]);
     expect(state.calls.some((c) => c.method === "machines.beginAccountLogin")).toBe(false);
     await click(within(row).getByRole("button", { name: "Desconectar" }));

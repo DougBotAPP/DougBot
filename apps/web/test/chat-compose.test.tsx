@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -7,6 +7,7 @@ import { localMeta, quoteExcerpt, replyOf } from "@dougbot/client/lib/reply";
 import { installTitleTips, TITLE_TIP_ID, TITLE_TIP_OPEN_MS } from "@dougbot/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { objectUrls } from "@/components/artifacts/FileView";
+import * as printImage from "@/lib/print-image";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { openMoreMenu, renderApp, screen, settle } from "./render";
 
@@ -253,6 +254,44 @@ describe("quotes", () => {
 });
 
 describe("attachments", () => {
+  test("the approved copy replaces the screenshot before the first upload", async () => {
+    const scan = spyOn(printImage, "scanPrint").mockResolvedValue({
+      aspect: 1,
+      masks: [{ kind: "name", left: 0, top: 0, right: 0.5, bottom: 0.1 }],
+    });
+    const copy = new File(["blurred"], "print.png", { type: "image/png" });
+    const blur = spyOn(printImage, "blurPrint").mockResolvedValue(copy);
+    try {
+      const { state } = await open();
+      const input = document.querySelector('.channel__composer input[type="file"]') as HTMLInputElement;
+      const image = new File(["private"], "screenshot.png", { type: "image/png" });
+      await act(async () => fireEvent.change(input, { target: { files: [image] } }));
+      await settle(4);
+      expect(state.calls.filter((call) => call.method === "artifacts.upload")).toHaveLength(0);
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Usar cópia desfocada" })));
+      await settle(4);
+      expect(state.calls.filter((call) => call.method === "artifacts.upload").map((call) => call.args[1])).toEqual([
+        "print.png",
+      ]);
+      expect(screen().getByRole("button", { name: "Remover print.png" })).toBeTruthy();
+    } finally {
+      scan.mockRestore();
+      blur.mockRestore();
+    }
+  });
+  test("canceling a screenshot review never uploads the original", async () => {
+    const { state } = await open();
+    const input = document.querySelector('.channel__composer input[type="file"]') as HTMLInputElement;
+    const image = new File(["private"], "screenshot.png", { type: "image/png" });
+    await act(async () => fireEvent.change(input, { target: { files: [image] } }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Revisar imagem" });
+    expect(state.calls.filter((call) => call.method === "artifacts.upload")).toHaveLength(0);
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" })));
+    await settle(4);
+    expect(state.calls.filter((call) => call.method === "artifacts.upload")).toHaveLength(0);
+    expect(document.querySelector(".ac-composer__file")).toBeNull();
+  });
   test("a picked file uploads to this channel, shows as a chip, and goes with the message", async () => {
     const { state } = await open();
     const input = document.querySelector('.channel__composer input[type="file"]') as HTMLInputElement;
@@ -290,6 +329,8 @@ describe("attachments", () => {
       ];
       Object.defineProperty(input, "files", { configurable: true, value: files });
       await act(async () => fireEvent.change(input));
+      await settle(4);
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Usar original" })));
       await settle(4);
       const tiles = document.querySelectorAll(".ac-composer__attachments > .ac-composer__file");
       expect(tiles).toHaveLength(2);

@@ -1046,7 +1046,11 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
           options={s.runsOn.map((x) => ({
             value: x.machineId,
             label: s.nameOf(x.name),
-            description: x.online ? t("agentPage.work.computer.online") : t("agentPage.work.computer.offline"),
+            description: !x.online
+              ? t("agentPage.work.computer.offline")
+              : x.paused
+                ? t("agentPage.work.computer.paused")
+                : t("agentPage.work.computer.online"),
           }))}
           value={machineValue}
           onChange={setMachinePick}

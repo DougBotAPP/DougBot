@@ -50,6 +50,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { openLink } from "@/lib/open-link";
@@ -68,7 +69,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { accentInk } from "@/ui/palette";
-import { CARD_PAD } from "@/ui/rhythm";
+import { CARD_PAD, TOUCH } from "@/ui/rhythm";
 import { useTheme } from "@/ui/theme";
 import { ChartView } from "../chat/ChartCard";
 import { keepSize, keptHeightAfter, keptSize, PAST_RULE } from "../chat/kept-sizes";
@@ -78,7 +79,10 @@ import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { BlockPipeline } from "./BlockPipeline";
+import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
+import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
 import { INLINE_HEIGHT } from "./logic";
+import { OpeningStudio } from "./OpeningStudio";
 import { PieceViewer } from "./PieceViewer";
 import { AgendaPart, SourcePart } from "./SectorParts";
 import {
@@ -130,7 +134,7 @@ const Copy = createContext<{
 });
 
 /** A button's message to the agent; `approves` marks an approval of the work without reading its words. */
-type SayFn = (key: string, text: string, label?: string, approves?: boolean) => void;
+type SayFn = (key: string, text: string, label?: string, approves?: boolean, openingIndex?: number) => void;
 
 /**
  * A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step,
@@ -145,6 +149,9 @@ function approving<T extends { say: SayFn }>(copy: T, key: string, label: string
 
 /** Live caption text from the block's first `copy` part so feed previews follow hook switches and edits. */
 const CopyCaption = createContext<string>("");
+
+/** Which block and version the parts belong to: a part that calls the server for its block (`panorama`) reads it. */
+const BlockId = createContext<{ id: string; version: number }>({ id: "", version: 0 });
 
 /** Current viewer identity for collaborative block voting and change attribution. */
 const CurrentUser = createContext<{ id: string; name: string } | null>(null);
@@ -212,6 +219,7 @@ export function SpecBlock({
     }),
   );
   const blockKey = `${id}@${version}`;
+  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
   const compiled = useMemo(() => {
     try {
       return compileBlock(parseBlockSpec(raw));
@@ -267,6 +275,11 @@ export function SpecBlock({
   }
 
   const tall = !screen && height > INLINE_HEIGHT;
+  const { next, reset } = view.scenarios ?? {};
+  const applyScenario = (patch: Record<string, number>) => {
+    tapHaptic();
+    values.set(patch);
+  };
   // Cut at the card's height, or under the cap before the first measure: a text there reads no taller than its room,
   // so a measure taken then only ever raises the height kept (`keptHeightAfter`). Kept as measured, a block with one
   // long text read short cut, showed whole, read tall and was cut again, on every layout. Opened, it has no cap at all.
@@ -294,7 +307,7 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves) => {
+  const say: SayFn = async (key, text, label, approves, openingIndex) => {
     if (reply.isPending || saying.current) return;
     tapHaptic();
     // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
@@ -309,7 +322,11 @@ export function SpecBlock({
       }
     }
     reply.mutate(
-      { text, clientId: randomUUID() },
+      {
+        text,
+        clientId: randomUUID(),
+        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
+      },
       {
         onSuccess: () => {
           const next = new Set(said).add(key);
@@ -371,7 +388,7 @@ export function SpecBlock({
     <View>
       <View style={capped ? (tall ? styles.cut : styles.unmeasured) : undefined}>
         <View
-          style={styles.body}
+          style={[styles.body, view.scenarios && styles.simulator]}
           onLayout={(e: LayoutChangeEvent) => {
             // Under the cut a clamped text fills its room, so a reading below the cut is the parts' whole height.
             const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, INLINE_HEIGHT);
@@ -396,7 +413,9 @@ export function SpecBlock({
           >
             <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
               <CopyCaption.Provider value={firstCopy}>
-                <Parts parts={view.parts} values={values} accent={accent} />
+                <BlockId.Provider value={blockIdentity}>
+                  <Parts parts={view.parts} values={values} accent={accent} />
+                </BlockId.Provider>
               </CopyCaption.Provider>
             </CurrentUser.Provider>
           </Copy.Provider>
@@ -408,6 +427,19 @@ export function SpecBlock({
       {tall && !open ? (
         <View style={styles.more}>
           <Button variant="ghost" size="sm" icon="down" label={t("channel.long.more")} onPress={openWhole} />
+        </View>
+      ) : null}
+      {view.scenarios ? (
+        <View style={[styles.foot, styles.scenarios, { borderTopColor: c.line2 }]}>
+          {/* Back to the start only once something changed (never a dead button); the next "what if" leads. */}
+          {reset ? (
+            <Button size="sm" variant="ghost" label={view.scenarios.resetLabel} onPress={() => applyScenario(reset)} />
+          ) : null}
+          {next ? (
+            <View style={styles.nextScenario}>
+              <Button size="sm" wide variant="primary" label={next.label} onPress={() => applyScenario(next.set)} />
+            </View>
+          ) : null}
         </View>
       ) : null}
       {view.send ? (
@@ -465,6 +497,7 @@ function Parts({ parts, values, accent }: { parts: BlockViewPart[]; values: Valu
 function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values; accent: AgentColorName }) {
   const c = useColors();
   const copy = useContext(Copy);
+  const block = useContext(BlockId);
   const { t } = useTranslation();
   const set = (raw: unknown) => {
     const name = "name" in p ? p.name : undefined;
@@ -508,13 +541,85 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
           ))}
         </View>
       );
-    case "slider":
+    case "slider": {
+      const picture = p.pictogram;
+      if (picture) {
+        const change = (amount: number) => {
+          tapHaptic();
+          set(amount);
+        };
+        return (
+          <View>
+            <View style={styles.counter}>
+              <Text variant="footnote" tone="muted" style={[styles.flex, styles.semi]}>
+                {p.label}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="−"
+                hint={p.label}
+                disabled={!p.value}
+                onPress={() => change(p.value - 1)}
+              />
+              <Text variant="footnote" style={styles.number} accessibilityLiveRegion="polite">
+                {p.shown} / {p.max}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="+"
+                hint={p.label}
+                disabled={p.value === p.max}
+                onPress={() => change(p.value + 1)}
+              />
+            </View>
+            <View style={[styles.marks, { backgroundColor: alpha(copy.accent, 0.08) }]}>
+              {picture.marks.map((mark) => (
+                <Pressable
+                  key={mark.position}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.label}: ${mark.position}`}
+                  accessibilityState={{ selected: mark.filled }}
+                  style={styles.markButton}
+                  onPress={() => change(mark.target)}
+                >
+                  <Svg
+                    width={24}
+                    height={24}
+                    viewBox="0 0 24 24"
+                    stroke={mark.filled ? copy.accentInk : c.faint}
+                    strokeWidth={1.6}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill="none"
+                  >
+                    <Path d={picture.body} fill={mark.filled ? copy.accent : "none"} />
+                    {picture.detail ? <Path d={picture.detail} /> : null}
+                  </Svg>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        );
+      }
       return (
         <View>
           <Label text={p.label} value={p.shown} />
           <Slider part={p} onChange={set} />
+          {p.ends ? (
+            <View style={styles.ends}>
+              <Text variant="caption" tone="muted">
+                {p.ends[0]}
+              </Text>
+              <Text variant="caption" tone="muted">
+                {p.ends[1]}
+              </Text>
+            </View>
+          ) : null}
         </View>
       );
+    }
     case "choice":
       return (
         <View>
@@ -813,6 +918,20 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
       return <ReferencesPart part={p} values={values} copy={copy} />;
     case "video_templates":
       return <VideoTemplates part={p} />;
+    case "comment_proof":
+      return <CommentProofPart part={p} values={values} copy={copy} />;
+    case "brand_swap":
+      return <BrandSwapPart part={p} values={values} copy={copy} />;
+    case "outtakes":
+      return <OuttakesPart part={p} values={values} copy={copy} />;
+    case "panorama":
+      return <PanoramaPart part={p} values={values} blockId={block.id} version={block.version} />;
+    case "impact_review":
+      return <ImpactReviewPart part={p} values={values} copy={copy} />;
+    case "art_xray":
+      return <ArtXrayPart part={p} values={values} copy={copy} />;
+    case "version_restore":
+      return <VersionRestorePart part={p} values={values} copy={copy} />;
   }
 }
 
@@ -1736,6 +1855,21 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
     }
     values.set(patch);
   };
+  if (p.items[0]?.cuts) {
+    return (
+      <OpeningStudio
+        part={p}
+        busy={copy.busy}
+        said={copy.said}
+        onUse={(key, text, index) => {
+          const item = p.items[index];
+          if (!item) return;
+          pickHook(item.text);
+          copy.say(key, text, undefined, false, index);
+        }}
+      />
+    );
+  }
   return (
     <View style={styles.hooksWrap}>
       <View style={styles.hooksHead}>
@@ -2251,6 +2385,9 @@ const BIG_PAD = CARD_PAD + 4;
 
 const styles = StyleSheet.create({
   body: { gap: 14, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
+  simulator: { gap: 8 },
+  scenarios: { flexDirection: "row", alignItems: "center", gap: 8 },
+  nextScenario: { flex: 1, minWidth: 0 },
   cut: { height: INLINE_HEIGHT, overflow: "hidden" },
   unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 56 },
@@ -2267,6 +2404,10 @@ const styles = StyleSheet.create({
   list: { gap: 2 },
   listRow: { flexDirection: "row", gap: 8 },
   label: { flexDirection: "row", alignItems: "baseline", gap: 12, marginBottom: 6 },
+  counter: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 4 },
+  marks: { flexDirection: "row", flexWrap: "wrap", borderRadius: 12 },
+  markButton: { width: "16.66%", minWidth: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  ends: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
   slider: { height: 36, justifyContent: "center" },
   rail: { position: "absolute", left: 0, height: 6, borderRadius: 999, right: 0 },
   thumb: {

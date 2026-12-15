@@ -304,8 +304,6 @@
     "refused": "거절됨",
     "refusedSubF": "{{name}}이(가) 다음에 기억할 거예요.",
     "refusedSubM": "{{name}}이(가) 다음에 기억할 거예요.",
-    "alwaysUndoF": "되돌리려면 프로필의 항상 승인됨에서 해제하세요.",
-    "alwaysUndoM": "되돌리려면 프로필의 항상 승인됨에서 해제하세요.",
     "via": "경유",
     "why": "{{name}}이(가) 전에 한 말: “{{text}}”",
     "saidText": "“{{text}}”",

@@ -62,6 +62,7 @@ import { createMachineSockets } from "../src/realtime/machines";
 import { createStreamSockets } from "../src/realtime/streams";
 import { createRealtime, type SocketData } from "../src/realtime/ws";
 import type { GoogleSignIn } from "../src/routes/google-relay";
+import type { TunnelStatus } from "../src/tunnel-address";
 
 export const ORIGIN = "http://localhost:3000";
 
@@ -147,6 +148,7 @@ export async function createTestServer(
     firecrawlLocal?: { url: string } | null;
     /** Booted as native mode is, inside a person's computer (doug-0154). */
     personalComputer?: boolean;
+    publicTunnelStatus?: () => TunnelStatus;
     /** GIF search (ADR 0091); absent = the fake provider (`createFakeGifs`), null = none, as without its key. */
     gifs?: GifProvider | null;
     /**
@@ -312,6 +314,7 @@ export async function createTestServer(
       adapters,
       firecrawlLocal: options.firecrawlLocal ?? null,
       personalComputer: options.personalComputer ?? false,
+      publicTunnelStatus: options.publicTunnelStatus,
       ...(options.workers ? { wakeWorkers: () => void drainOutbox(db, handlers) } : {}),
       extras: {
         pushRelaySender: phones?.pushRelaySender,

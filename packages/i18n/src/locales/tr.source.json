@@ -671,6 +671,9 @@
   "auth.owner.noLinkLead": {
     "value": "This page needs this server's owner link (it ends in #claim=…)."
   },
+  "auth.owner.retry": {
+    "value": "Open the private owner link again to retry with Google or create your account with an email and password."
+  },
   "auth.owner.wrongLink": {
     "value": "This link isn't this server's."
   },
@@ -18016,6 +18019,21 @@
   "onboarding.first.companyLead": {
     "value": "Doug reads this before building the team."
   },
+  "onboarding.first.shortcut": {
+    "value": "Public shortcut (optional)"
+  },
+  "onboarding.first.reserve": {
+    "value": "Reserve"
+  },
+  "onboarding.first.shortcutHint": {
+    "value": "One permanent name for DougBot. Your current address still works."
+  },
+  "onboarding.first.taken": {
+    "value": "That name is taken. Choose another."
+  },
+  "onboarding.first.unavailable": {
+    "value": "Could not confirm. Retry or continue without the shortcut."
+  },
   "onboarding.first.name": {
     "value": "Company name"
   },
@@ -20126,7 +20144,7 @@
     "value": "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>."
   },
   "install.page.phoneNeedsHttps": {
-    "value": "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain."
+    "value": "The phone app needs HTTPS. Ask whoever runs this server to turn on the DougBot domain or set up another HTTPS address."
   },
   "install.page.phoneBrowser": {
     "value": "Use it in the browser"
@@ -20780,16 +20798,16 @@
     "value": "This server only opens on the computer it runs on, so your phone can't reach it."
   },
   "openOnPhone.localOnlyHow": {
-    "value": "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here."
+    "value": "On a VPS, run the installer again with --network dougbot. In the desktop app, turn on the DougBot domain in Preferences › Servers. Then open the verified HTTPS address and come back here."
   },
   "openOnPhone.localOnlyHere": {
-    "value": "Turn on Reach it from your phone and teammates. Then come back here."
+    "value": "Choose “From anywhere · DougBot domain” and turn on access. Then come back here."
   },
   "openOnPhone.needsHttps": {
     "value": "Your phone needs an HTTPS address, and this server is at {{host}} without one."
   },
   "openOnPhone.needsHttpsHow": {
-    "value": "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here."
+    "value": "On the server, run the installer again with --network dougbot or set up another HTTPS address. Open the verified address and come back here."
   },
   "team.title": {
     "value": "Team"
@@ -21589,6 +21607,9 @@
   "connectAi.cli.outdated": {
     "value": "Update the agentes.chat app on {{computer}} to install from here."
   },
+  "connectAi.cli.serverCommand": {
+    "value": "Run this in {{computer}}'s terminal. On Linux, as root:"
+  },
   "connectAi.cli.asked": {
     "value": "Request sent. {{name}} gets a button to install it."
   },
@@ -21921,6 +21942,12 @@
   },
   "connectAi.wait.useKey": {
     "value": "Use an API key now"
+  },
+  "connectAi.wait.useComputer": {
+    "value": "Move to {{computer}}"
+  },
+  "connectAi.wait.switchComputer": {
+    "value": "Switch computer"
   },
   "connectAi.wait.connecting": {
     "value": "This server's computer connects within a minute. You sign in here as soon as it does."
@@ -23160,6 +23187,9 @@
   "agentActions.memory.forgotten": {
     "value": "Removed from <b>memory</b>: {{text}}"
   },
+  "agentActions.strategy.changed": {
+    "value": "Put <b>{{about}}'s strategy</b> in force: {{headline}}"
+  },
   "agentActions.routine.created": {
     "value": "Created the routine <b>{{name}}</b> · {{schedule}}"
   },
@@ -23531,6 +23561,81 @@
   },
   "agentActions.errors.generic": {
     "value": "Could not undo. Try again."
+  },
+  "strategyCard.changed": {
+    "value": "Strategy replaced"
+  },
+  "strategyCard.first": {
+    "value": "Strategy set"
+  },
+  "strategyCard.adjusted": {
+    "value": "Strategy adjusted"
+  },
+  "strategyCard.changedUndone": {
+    "value": "Swap undone"
+  },
+  "strategyCard.firstUndone": {
+    "value": "Strategy undone"
+  },
+  "strategyCard.left": {
+    "value": "Out, held since {{date}}"
+  },
+  "strategyCard.out": {
+    "value": "Out"
+  },
+  "strategyCard.now": {
+    "value": "In force now"
+  },
+  "strategyCard.nowSince": {
+    "value": "In force now, since {{date}}"
+  },
+  "strategyCard.until": {
+    "value": "Held until {{date}}"
+  },
+  "strategyCard.back": {
+    "value": "Back in force"
+  },
+  "strategyCard.span": {
+    "value": "{{from}} to {{to}}"
+  },
+  "strategyCard.reason": {
+    "value": "Reason: {{why}}"
+  },
+  "strategyCard.by": {
+    "value": "Decided by {{name}}"
+  },
+  "strategyCard.byYou": {
+    "value": "Decided by you"
+  },
+  "strategyCard.see": {
+    "value": "See what changes"
+  },
+  "strategyCard.details": {
+    "value": "See the details"
+  },
+  "strategyCard.close": {
+    "value": "Close"
+  },
+  "strategyCard.before": {
+    "value": "Before"
+  },
+  "strategyCard.after": {
+    "value": "Now"
+  },
+  "strategyCard.same": {
+    "value": "{{value}}, unchanged"
+  },
+  "strategyCard.wasNone": {
+    "value": "There was none"
+  },
+  "strategyCard.gone": {
+    "value": "Out"
+  },
+  "strategyCard.none": {
+    "value": "None in force now"
+  },
+  "strategyCard.redo": {
+    "value": "Redo"
   },
   "inlineProposal.group": {
     "value": "Change proposed by {{name}}"
@@ -25183,10 +25288,10 @@
     "value": "push to {{branch}} in {{repo}}"
   },
   "approval.always.done": {
-    "value": "Approved. {{name}} won't ask for this again."
+    "value": "{{name}} has permission"
   },
-  "approval.always.undoHere": {
-    "value": "To undo it, go to Tools and access, on {{name}}'s page."
+  "approval.always.repeat": {
+    "value": "Can repeat this action without asking for approval."
   },
   "approval.always.open": {
     "value": "Open"
@@ -26311,6 +26416,93 @@
   "aiCockpit.connectAccount": {
     "value": "Connect account"
   },
+  "aiCockpit.assignment.emptyHere": {
+    "value": "No accounts connected on {{computer}}."
+  },
+  "aiCockpit.assignment.connectFirst": {
+    "value": "Sign in to your account. Then choose which agents use it."
+  },
+  "aiCockpit.assignment.chooseComputer": {
+    "value": "Choose a computer"
+  },
+  "aiCockpit.assignment.missingComputer": {
+    "value": "The selected computer is no longer available. Refresh the list or choose another computer."
+  },
+  "aiCockpit.assignment.workspaceKey": {
+    "value": "API keys belong to the workspace, not to a specific computer."
+  },
+  "aiCockpit.assignment.connected": {
+    "value": "Account connected"
+  },
+  "aiCockpit.assignment.assignAccount": {
+    "value": "Assign account"
+  },
+  "aiCockpit.assignment.assignLabel": {
+    "value": "Assign {{label}} to agents"
+  },
+  "aiCockpit.assignment.assign": {
+    "value": "Assign"
+  },
+  "aiCockpit.assignment.assignOne": {
+    "value": "Which agent should use this account?"
+  },
+  "aiCockpit.assignment.assignMany": {
+    "value": "Which agents should use this account?"
+  },
+  "aiCockpit.assignment.pickAll": {
+    "value": "Select all"
+  },
+  "aiCockpit.assignment.clearAgents": {
+    "value": "Clear selection"
+  },
+  "aiCockpit.assignment.searchAgents": {
+    "value": "Search agents"
+  },
+  "aiCockpit.assignment.noMatches": {
+    "value": "No agents found. Try another name."
+  },
+  "aiCockpit.assignment.noAgentsHere": {
+    "value": "No other agents are available on this computer. You can assign this account later."
+  },
+  "aiCockpit.assignment.cannotAssign": {
+    "value": "We couldn't confirm whether agents can use this account. Check the connection and the account rules."
+  },
+  "aiCockpit.assignment.assignLater": {
+    "value": "You can also do this later. The account stays on this computer."
+  },
+  "aiCockpit.assignment.replaceChat": {
+    "value": "This account will replace the chat AI for the selected agents."
+  },
+  "aiCockpit.assignment.privatePlan": {
+    "value": "When switching from an API key to a plan, an agent starts replying only to you."
+  },
+  "aiCockpit.assignment.notNow": {
+    "value": "Not now"
+  },
+  "aiCockpit.assignment.assignLimit": {
+    "value": "You can assign this account to up to {{count}} agents at a time."
+  },
+  "aiCockpit.assignment.assignCount": {
+    "value": {
+      "one": "Assign to {{count}} agent",
+      "other": "Assign to {{count}} agents"
+    }
+  },
+  "aiCockpit.assignment.assigned": {
+    "value": {
+      "one": "Account assigned to {{count}} agent.",
+      "other": "Account assigned to {{count}} agents."
+    }
+  },
+  "aiCockpit.assignment.assignFailed": {
+    "value": "Couldn't assign this account to {{names}}. Try again."
+  },
+  "aiCockpit.assignment.usedBy": {
+    "value": "Used by {{names}}"
+  },
+  "aiCockpit.assignment.unassigned": {
+    "value": "No agents"
+  },
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
   },
@@ -26438,7 +26630,7 @@
     "value": "Queue end: waits for reset"
   },
   "aiCockpit.ladderEmpty": {
-    "value": "Connect an account to build your primary and reserve slots."
+    "value": "Connect your first account. You can add a backup later."
   },
   "aiCockpit.policySaved": {
     "value": "Account rules saved"
@@ -27444,6 +27636,9 @@
   },
   "agentPage.work.computer.online": {
     "value": "On"
+  },
+  "agentPage.work.computer.paused": {
+    "value": "Paused right now"
   },
   "agentPage.work.computer.offline": {
     "value": "Offline right now"
@@ -31021,6 +31216,9 @@
   },
   "members.dialog.title": {
     "value": "Invite to {{org}}"
+  },
+  "members.dialog.localOnly": {
+    "value": "This address only works on this computer. Turn on remote access to invite people."
   },
   "members.dialog.titlePersonal": {
     "value": "Invite someone to your workspace"
@@ -38972,6 +39170,9 @@
   },
   "brain.offline": {
     "value": "{{computer}} is offline right now."
+  },
+  "brain.paused": {
+    "value": "{{computer}} is paused right now."
   },
   "brain.modelLabel": {
     "value": "Model"
@@ -48191,6 +48392,9 @@
   "errors.machine.paused": {
     "value": "{{name}} is paused: nothing new starts on it until it's resumed."
   },
+  "errors.machine.thisComputer": {
+    "value": "This computer"
+  },
   "errors.machine.timeout": {
     "value": "The computer didn't answer in time. Try again."
   },
@@ -50665,6 +50869,9 @@
   "computers.agents.pick": {
     "value": "{{name}}'s computer"
   },
+  "computers.agents.all": {
+    "value": "Apply to all"
+  },
   "computers.agents.state.online": {
     "value": "online"
   },
@@ -50676,6 +50883,15 @@
   },
   "computers.agents.saved": {
     "value": "{{name}} now uses {{computer}}."
+  },
+  "computers.agents.savedAll": {
+    "value": {
+      "one": "1 agent now uses {{computer}}.",
+      "other": "{{count}} agents now use {{computer}}."
+    }
+  },
+  "computers.agents.allAlready": {
+    "value": "All agents already use {{computer}}."
   },
   "computers.about": {
     "value": "About this computer"
@@ -53178,6 +53394,18 @@
   },
   "builtinTools.save_how_to.description": {
     "value": "Saves how it did something that took figuring out, to reuse next time."
+  },
+  "builtinTools.set_strategy.label": {
+    "value": "Change the strategy"
+  },
+  "builtinTools.set_strategy.description": {
+    "value": "Puts the strategy a person decided in force and keeps the one before in its history."
+  },
+  "builtinTools.show_strategy.label": {
+    "value": "See the strategy"
+  },
+  "builtinTools.show_strategy.description": {
+    "value": "Shows the strategy in force and the ones before it."
   },
   "builtinTools.update_memory.label": {
     "value": "Update memory"
@@ -57148,6 +57376,18 @@
   },
   "mediaGen.viewerEdit": {
     "value": "Edit"
+  },
+  "mediaGen.editRequest": {
+    "value": "Describe your edit…"
+  },
+  "mediaGen.cropDownload": {
+    "value": "Download crop"
+  },
+  "mediaGen.cropPosition": {
+    "value": "Crop position"
+  },
+  "mediaGen.cropFailed": {
+    "value": "Couldn’t crop this image. Try again."
   },
   "mediaGen.viewerToVideo": {
     "value": "Make a video"
@@ -62654,6 +62894,9 @@
   "meetings.join.submit": {
     "value": "Join meeting"
   },
+  "meetings.join.viaDougBot": {
+    "value": "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there."
+  },
   "meetings.capture.action": {
     "value": "Record meeting"
   },
@@ -62719,6 +62962,9 @@
   },
   "meetings.card.leave": {
     "value": "Leave meeting"
+  },
+  "meetings.card.admitHint": {
+    "value": "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in."
   },
   "meetings.card.noticeConfirmed": {
     "value": "Notice confirmed in the chat"
@@ -62854,6 +63100,12 @@
   },
   "meetings.settings.logoHint": {
     "value": "Shows DougBot's official icon on the call's tile, even when it joins as a guest."
+  },
+  "meetings.settings.relay": {
+    "value": "DougBot's bot on Google Meet"
+  },
+  "meetings.settings.relayHint": {
+    "value": "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there."
   },
   "meetings.settings.on": {
     "value": "On"
@@ -64394,20 +64646,14 @@
   "voice.recording": {
     "value": "Recording audio"
   },
+  "voice.finish": {
+    "value": "Finish recording"
+  },
   "voice.discard": {
     "value": "Delete recording"
   },
   "voice.stopListening": {
     "value": "Stop listening"
-  },
-  "voice.keys": {
-    "value": "Enter sends · Esc deletes"
-  },
-  "voice.keysHold": {
-    "value": "Release to send · Esc deletes"
-  },
-  "voice.keysPaused": {
-    "value": "Paused · Space listens · Enter sends · Esc deletes"
   },
   "voice.askDiscard": {
     "value": "Delete the audio? Your text stays."
@@ -66001,6 +66247,24 @@
   "chat.work.step.checkingPurchase": {
     "value": "Checked a purchase"
   },
+  "chat.work.step.tracingChange": {
+    "value": "Checked what a change affects"
+  },
+  "chat.work.step.creatingApp": {
+    "value": "Created an app draft"
+  },
+  "chat.work.step.editingApp": {
+    "value": "Edited an app draft"
+  },
+  "chat.work.step.readingApp": {
+    "value": "Reviewed an app"
+  },
+  "chat.work.step.readingAppData": {
+    "value": "Read app data"
+  },
+  "chat.work.step.writingAppData": {
+    "value": "Saved app data"
+  },
   "chat.work.step.publishingMarketplace": {
     "value": "Published to the Marketplace"
   },
@@ -66429,6 +66693,24 @@
   },
   "chat.activity.checkingPurchase": {
     "value": "checking a purchase"
+  },
+  "chat.activity.tracingChange": {
+    "value": "checking what a change affects"
+  },
+  "chat.activity.creatingApp": {
+    "value": "creating an app draft"
+  },
+  "chat.activity.editingApp": {
+    "value": "editing an app draft"
+  },
+  "chat.activity.readingApp": {
+    "value": "reviewing an app"
+  },
+  "chat.activity.readingAppData": {
+    "value": "reading app data"
+  },
+  "chat.activity.writingAppData": {
+    "value": "saving app data"
   },
   "chat.activity.publishingMarketplace": {
     "value": "publishing to the Marketplace"
@@ -68048,10 +68330,10 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
+    "value": "In the server's terminal, paste the command below. It finds DougBot's folder by itself (`/opt/dougbot` when installed as root, `~/dougbot` otherwise). If it answers \"permission denied\", run `sudo -i` and paste it again."
   },
   "serverOutdated.runPinned": {
-    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
+    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). Pasted in its terminal, this finds DougBot's folder, takes that line out and updates. If it answers \"permission denied\", run `sudo -i` and paste it again:"
   },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."
@@ -70538,5 +70820,1663 @@
   },
   "runUsage.steps.errors": {
     "value": "Failed: {{n}}"
+  },
+  "localApps": {
+    "title": "Mini-apps",
+    "subtitle": "Custom interactive apps saved from chat pages and blocks",
+    "saveAsApp": "Save as app",
+    "saving": "Saving...",
+    "openApp": "Open app",
+    "openInWorkspace": "Open",
+    "openWindow": "Open in window",
+    "openChat": "Go to chat",
+    "back": "Back",
+    "rename": "Rename",
+    "renameHint": "Click to rename",
+    "saveName": "Save name",
+    "savedName": "Name updated",
+    "remove": "Remove",
+    "removed": "{{name}} removed",
+    "undo": "Undo",
+    "restored": "App restored",
+    "installApp": "Install app",
+    "uninstallApp": "Uninstall app",
+    "installed": "App installed in applications",
+    "uninstalled": "App uninstalled from applications",
+    "addToDesktop": "Add to Desktop",
+    "removeFromDesktop": "Remove from Desktop",
+    "addedToDesktop": "Shortcut added to Desktop",
+    "removedFromDesktop": "Shortcut removed from Desktop",
+    "search": "Search mini-apps",
+    "clearSearch": "Clear search",
+    "filterLabel": "Filter mini-apps",
+    "moreActions": "More actions",
+    "tabs": {
+      "all": "All",
+      "saved": "Saved",
+      "samples": "Samples"
+    },
+    "badges": {
+      "sample": "Sample",
+      "saved": "Saved",
+      "pinned": "Pinned",
+      "installed": "Installed",
+      "desktop": "Desktop"
+    },
+    "empty": {
+      "allTitle": "No mini-apps yet",
+      "allText": "Save any HTML page or interactive block from chat as its own app.",
+      "filteredTitle": "Nothing found",
+      "filteredText": "Try another word or clear the filters.",
+      "reset": "Clear filters"
+    },
+    "versions": {
+      "label": "Version",
+      "latest": "Latest",
+      "revision": "v{{rev}}",
+      "pin": "Pin this version",
+      "unpin": "Follow latest",
+      "pinnedToast": "Pinned to v{{rev}}",
+      "unpinnedToast": "Following latest version"
+    },
+    "connectors": {
+      "label": "{{count}} connectors",
+      "title": "Connected apps available",
+      "note": "Credentials stay on the DougBot server. Calls only run tools you authorized."
+    },
+    "frame": {
+      "loading": "Loading mini-app...",
+      "failed": "Could not load this mini-app.",
+      "sourceDeleted": "The original chat block was deleted, but this saved copy keeps running.",
+      "notFoundTitle": "Mini-app not found",
+      "notFoundText": "It may have been removed from this workspace.",
+      "backToApps": "See mini-apps",
+      "disabledTitle": "Mini-apps are turned off",
+      "disabledText": "Installable mini-apps are disabled."
+    },
+    "meta": {
+      "sample": "Workspace sample",
+      "count": "{{count}} mini-apps"
+    },
+    "card": {
+      "label": "Apps",
+      "building": "Building {{name}}...",
+      "buildingStepCreate": "Setting up app draft",
+      "buildingStepWrite": "Writing app code",
+      "buildingStepEdit": "Applying updates",
+      "draft": "Draft",
+      "draftReady": "Draft v{{rev}} ready",
+      "publicStatus": "Public · {{slug}}",
+      "workspaceStatus": "Workspace",
+      "invitedStatus": "Invited",
+      "pausedStatus": "Paused",
+      "publish": "Publish",
+      "publishVersion": "Publish v{{rev}}",
+      "openLive": "Open live",
+      "expand": "Open full view"
+    },
+    "view": {
+      "share": "Share",
+      "publish": "Publish",
+      "visibilityPrivate": "Private",
+      "visibilityWorkspace": "Workspace",
+      "visibilityInvited": "Invited",
+      "visibilityPublic": "Public",
+      "databaseUsers": "Database & Users",
+      "releasesRollback": "Releases & Rollback",
+      "securityCheck": "Security Check",
+      "bindingsRoutines": "Bindings & Routines",
+      "pauseSite": "Pause live site",
+      "resumeSite": "Resume live site",
+      "pausedToast": "Live site paused",
+      "resumedToast": "Live site resumed",
+      "deleteApp": "Delete app",
+      "switchVersion": "Switch version"
+    },
+    "share": {
+      "title": "Share {{name}}",
+      "subtitle": "Choose who can open this app and publish a live version.",
+      "teammatesTitle": "Share with teammates",
+      "teammatesDesc": "Workspace members can open this app with their DougBot account.",
+      "worldTitle": "Share with the world",
+      "worldDesc": "Publish on a public link so anyone can open this app.",
+      "invitedOption": "Invited people only",
+      "invitedDesc": "Only invited email addresses or domains can sign in.",
+      "teamAccessButton": "Manage team access",
+      "teamAccessTitle": "Team access",
+      "teamAccessSubtitle": "Choose which workspace people, roles, or channels can open this app.",
+      "teamAccessSaved": "Team access updated",
+      "urlLabel": "App address",
+      "slugPlaceholder": "my-app",
+      "slugChecking": "Checking address...",
+      "slugAvailable": "Address available",
+      "slugTaken": "This address is already taken",
+      "slugInvalid": "Use 3 to 40 lowercase letters, numbers, or hyphens",
+      "copyUrl": "Copy link",
+      "copiedUrl": "Link copied",
+      "openLive": "Open live",
+      "authPolicyLabel": "Sign-in policy",
+      "authOptional": "Optional sign-in",
+      "authRequired": "Sign-in required",
+      "anonInboxLabel": "Allow anonymous inbox submissions",
+      "anonInboxHint": "Visitors can submit new rows to inbox collections without signing in.",
+      "searchableLabel": "Allow search engine indexing",
+      "scanRunning": "Running security check...",
+      "scanPassed": "Security check passed",
+      "scanBlockedTitle": "Publishing blocked by security check",
+      "scanBlockedText": "Fix the blocked findings below before publishing this revision.",
+      "scanWarnTitle": "Review warnings before publishing",
+      "acknowledgeWarnings": "I reviewed these warnings and want to publish anyway",
+      "publishAction": "Publish",
+      "republishAction": "Publish v{{rev}}",
+      "publishing": "Publishing...",
+      "publishedToast": "App published",
+      "unpublishAction": "Unpublish",
+      "unpublishedToast": "App taken offline",
+      "hostingDisabled": "Hosted publishing is disabled."
+    },
+    "findings": {
+      "external_script": "External scripts are not allowed. Use bundled libraries.",
+      "external_stylesheet": "External stylesheets are not allowed. Inline styles instead.",
+      "external_request": "The app reaches the internet on its own, so it can't be published.",
+      "dynamic_code": "Dynamic code evaluation is disabled.",
+      "document_access": "Direct document writes and cookie access are disabled.",
+      "frame_navigation": "Navigating the parent window is disabled.",
+      "sensitive_input": "Password and payment card fields are not allowed.",
+      "obfuscated_script": "Encoded or obfuscated script code was detected.",
+      "workspace_connector": "Workspace connectors cannot be used on external apps.",
+      "undeclared_collection": "Declare every database collection in the app manifest.",
+      "undeclared_connector": "Declare every connector tool in the app manifest.",
+      "credential": "Possible secret or credential found in app source.",
+      "pii": "Possible personal data detected in a public app.",
+      "inbox": "Inbox collection accepts submissions from app visitors.",
+      "published": "Published collection is readable by anyone who can open the app.",
+      "external_url": "App references external links or images.",
+      "invalid_manifest": "The app manifest is invalid.",
+      "invalid_html": "The app page is empty or exceeds the size limit."
+    },
+    "inspector": {
+      "title": "App Inspector",
+      "tabData": "Data",
+      "tabUsers": "Users & Invites",
+      "tabReleases": "Releases",
+      "tabDiagnostics": "Diagnostics & Bindings",
+      "envDraft": "Draft",
+      "envLive": "Live",
+      "collectionLabel": "Collection",
+      "noCollections": "No database collections declared yet.",
+      "rowsCount": "{{count}} rows",
+      "exportCsv": "Export CSV",
+      "exportJson": "Export JSON",
+      "noRecords": "No records in this collection yet.",
+      "usersHeading": "Users",
+      "noUsers": "No users have opened this app yet.",
+      "invitesHeading": "Invites",
+      "invitePlaceholder": "person@company.com or company.com",
+      "inviteSend": "Create invite",
+      "inviteCreated": "Invite created",
+      "inviteCopyToken": "Copy invite link",
+      "inviteCopied": "Invite link copied",
+      "sessionsHeading": "Active sessions",
+      "noSessions": "No active sessions.",
+      "revokeSession": "Revoke",
+      "sessionRevoked": "Session revoked",
+      "noReleases": "No releases published yet.",
+      "releaseNumber": "Release #{{n}}",
+      "currentRelease": "Live now",
+      "rollback": "Rollback",
+      "rolledBackToast": "Rolled back to release #{{n}}",
+      "errorsHeading": "Runtime errors",
+      "noErrors": "No runtime errors recorded.",
+      "occurrences": "{{count}}x",
+      "fixWithAgent": "Fix with agent",
+      "fixPromptSent": "Sent error to chat for the agent to fix",
+      "fixPromptTemplate": "Please inspect app {{appId}} ({{name}}) with read_app, investigate this runtime error, and apply a fix with edit_app: {{message}}",
+      "bindingsHeading": "Routine bindings",
+      "noBindings": "No routine bindings configured yet.",
+      "bindingEnabled": "Active",
+      "bindingDisabled": "Paused",
+      "bindingToggle": "Toggle binding",
+      "presetPersonal": "Personal",
+      "presetShared": "Shared",
+      "presetPublished": "Published",
+      "presetInbox": "Inbox",
+      "presetTeam": "Team"
+    },
+    "authorize": {
+      "title": "Sign in to {{name}}",
+      "titleFallback": "Sign in to DougBot App",
+      "subtitle": "Confirm workspace access to continue to this app.",
+      "confirm": "Continue to app",
+      "cancel": "Cancel",
+      "redirecting": "Verifying your workspace access...",
+      "invalidRequest": "This sign-in link is missing required details or has expired.",
+      "backHome": "Back to DougBot"
+    }
+  },
+  "origin.chat": {
+    "value": "Also in this conversation"
+  },
+  "origin.document": {
+    "value": "Found in a document"
+  },
+  "origin.web": {
+    "value": "Found online"
+  },
+  "origin.integration": {
+    "value": "Integration result"
+  },
+  "origin.memory": {
+    "value": "Found in memory"
+  },
+  "origin.inference": {
+    "value": "AI inference"
+  },
+  "origin.unknown": {
+    "value": "No source identified"
+  },
+  "origin.page": {
+    "value": "Page {{page}}"
+  },
+  "rewrite.edited": {
+    "value": "Edited"
+  },
+  "printPrivacy.title": {
+    "value": "Review image"
+  },
+  "printPrivacy.hint": {
+    "value": "Tap the image to blur another area. Check the result before continuing."
+  },
+  "printPrivacy.unavailable": {
+    "value": "Automatic detection unavailable. Check the image before continuing."
+  },
+  "printPrivacy.failed": {
+    "value": "Could not blur the image. Go back and try again."
+  },
+  "printPrivacy.original": {
+    "value": "Use original"
+  },
+  "printPrivacy.copy": {
+    "value": "Use blurred copy"
+  },
+  "printPrivacy.compare": {
+    "value": "View original"
+  },
+  "printPrivacy.preview": {
+    "value": "View blur"
+  },
+  "printPrivacy.name": {
+    "value": "Name"
+  },
+  "printPrivacy.avatar": {
+    "value": "Profile photo"
+  },
+  "printPrivacy.contact": {
+    "value": "Contact or ID"
+  },
+  "printPrivacy.address": {
+    "value": "Address"
+  },
+  "printPrivacy.number": {
+    "value": "Number or amount"
+  },
+  "printPrivacy.manual": {
+    "value": "Marked area"
+  },
+  "printPrivacy.scan": {
+    "value": "Checking on this device…"
+  },
+  "decisionsPage.quick.enter": {
+    "value": "I have 90 seconds"
+  },
+  "decisionsPage.quick.title": {
+    "value": "Quick decisions"
+  },
+  "decisionsPage.quick.time": {
+    "value": "How much time do you have?"
+  },
+  "decisionsPage.quick.meeting": {
+    "value": "Your meeting starts at {{time}}."
+  },
+  "decisionsPage.quick.selection": {
+    "value": "Picked {{total}} of {{waiting}} · Agents involved: {{agents}}"
+  },
+  "decisionsPage.quick.estimate": {
+    "value": "About {{time}}"
+  },
+  "decisionsPage.quick.none": {
+    "value": "These decisions need more time. Try a longer round."
+  },
+  "decisionsPage.quick.skip": {
+    "value": "Decide later"
+  },
+  "decisionsPage.quick.back": {
+    "value": "Revisit skipped item"
+  },
+  "decisionsPage.quick.stop": {
+    "value": "Stop here"
+  },
+  "decisionsPage.quick.summary": {
+    "value": "Decisions made: {{done}} · Left for later: {{left}}"
+  },
+  "decisionsPage.quick.kept": {
+    "value": "Anything you didn’t decide stays on your list."
+  },
+  "deliveryKit.fallbackName": {
+    "value": "delivery"
+  },
+  "deliveryKit.folder": {
+    "value": "Approved deliveries"
+  },
+  "deliveryKit.approve": {
+    "value": "Approve"
+  },
+  "deliveryKit.approved": {
+    "value": "Approved"
+  },
+  "deliveryKit.approveVersion": {
+    "value": "Approve v{{version}}"
+  },
+  "deliveryKit.unapproveVersion": {
+    "value": "Remove approval of v{{version}}"
+  },
+  "deliveryKit.approvedBy": {
+    "value": "Approved by {{name}}"
+  },
+  "deliveryKit.approveFailed": {
+    "value": "Couldn't change the approval. Try again."
+  },
+  "deliveryKit.download": {
+    "value": "Download approved"
+  },
+  "deliveryKit.downloadCount": {
+    "value": {
+      "one": "Download {{count}} approved",
+      "other": "Download all {{count}} approved"
+    }
+  },
+  "deliveryKit.none": {
+    "value": "Approve a version of a delivery to download them all here at once."
+  },
+  "deliveryKit.preparing": {
+    "value": "Preparing {{done}} of {{total}}…"
+  },
+  "deliveryKit.saved": {
+    "value": {
+      "one": "{{count}} approved file saved",
+      "other": "{{count}} approved files saved, in order"
+    }
+  },
+  "deliveryKit.savedGallery": {
+    "value": {
+      "one": "{{count}} saved to your photos",
+      "other": "{{count}} saved to your photos, in order"
+    }
+  },
+  "deliveryKit.shareRest": {
+    "value": {
+      "one": "{{count}} more isn't a photo or video: share it to Files",
+      "other": "{{count}} more aren't photos or videos: share them to Files"
+    }
+  },
+  "deliveryKit.shareNext": {
+    "value": "Share next"
+  },
+  "deliveryKit.failed": {
+    "value": "Couldn't download the approved files. Try again."
+  },
+  "deliveryKit.partial": {
+    "value": "{{failed}} of {{total}} files couldn't be downloaded."
+  },
+  "deliveryKit.tooLarge": {
+    "value": "Too large for one ZIP: saving the files one by one."
+  },
+  "deliveryKit.galleryDenied": {
+    "value": "Allow DougBot to add to your photos to save them in order."
+  },
+  "deliveryKit.order": {
+    "value": "In delivery order"
+  },
+  "deliveryKit.qr.found": {
+    "value": "QR code"
+  },
+  "deliveryKit.qr.look": {
+    "value": "Read QR code"
+  },
+  "deliveryKit.qr.title": {
+    "value": "What this QR code holds"
+  },
+  "deliveryKit.qr.none": {
+    "value": "No QR code found in this picture."
+  },
+  "deliveryKit.qr.unsupported": {
+    "value": "This browser can't read QR codes. Open the picture on your phone."
+  },
+  "deliveryKit.qr.local": {
+    "value": "Read on this device. Nothing opens until you confirm."
+  },
+  "deliveryKit.qr.kind.link": {
+    "value": "Link"
+  },
+  "deliveryKit.qr.kind.email": {
+    "value": "E-mail"
+  },
+  "deliveryKit.qr.kind.phone": {
+    "value": "Phone"
+  },
+  "deliveryKit.qr.kind.sms": {
+    "value": "Text message"
+  },
+  "deliveryKit.qr.kind.wifi": {
+    "value": "Wi-Fi network"
+  },
+  "deliveryKit.qr.kind.pix": {
+    "value": "Pix code"
+  },
+  "deliveryKit.qr.kind.blocked": {
+    "value": "Blocked address"
+  },
+  "deliveryKit.qr.kind.text": {
+    "value": "Text"
+  },
+  "deliveryKit.qr.opensSite": {
+    "value": "Opens the site"
+  },
+  "deliveryKit.qr.open": {
+    "value": "Open link"
+  },
+  "deliveryKit.qr.openAnyway": {
+    "value": "Open anyway"
+  },
+  "deliveryKit.qr.call": {
+    "value": "Call"
+  },
+  "deliveryKit.qr.write": {
+    "value": "Write e-mail"
+  },
+  "deliveryKit.qr.sendSms": {
+    "value": "Send text"
+  },
+  "deliveryKit.qr.copy": {
+    "value": "Copy"
+  },
+  "deliveryKit.qr.copyPassword": {
+    "value": "Copy password"
+  },
+  "deliveryKit.qr.copyCode": {
+    "value": "Copy Pix code"
+  },
+  "deliveryKit.qr.copied": {
+    "value": "Copied"
+  },
+  "deliveryKit.qr.network": {
+    "value": "Network"
+  },
+  "deliveryKit.qr.password": {
+    "value": "Password"
+  },
+  "deliveryKit.qr.security": {
+    "value": "Security"
+  },
+  "deliveryKit.qr.hiddenNetwork": {
+    "value": "Hidden network"
+  },
+  "deliveryKit.qr.receiver": {
+    "value": "Receiver"
+  },
+  "deliveryKit.qr.amount": {
+    "value": "Amount"
+  },
+  "deliveryKit.qr.pixNote": {
+    "value": "Pay only in your bank's app, after checking the receiver."
+  },
+  "deliveryKit.qr.blockedNote": {
+    "value": "Addresses like this never open from a picture."
+  },
+  "deliveryKit.qr.confirmTitle": {
+    "value": "Open this link?"
+  },
+  "deliveryKit.qr.confirmBody": {
+    "value": "It opens outside DougBot, in your browser."
+  },
+  "deliveryKit.qr.warning.insecure": {
+    "value": "Not secure: the connection isn't encrypted."
+  },
+  "deliveryKit.qr.warning.ipAddress": {
+    "value": "A bare IP address instead of a site name."
+  },
+  "deliveryKit.qr.warning.lookalike": {
+    "value": "The name may imitate a known site."
+  },
+  "deliveryKit.qr.warning.credentials": {
+    "value": "The address hides the real site after an @."
+  },
+  "deliveryKit.qr.warning.shortener": {
+    "value": "A short link: where it goes is only known once it opens."
+  },
+  "deliveryKit.qr.warning.port": {
+    "value": "An unusual port."
+  },
+  "deliveryKit.qr.warning.hiddenCharacters": {
+    "value": "It has invisible characters."
+  },
+  "copyCraft.copyDelivery": {
+    "value": "Copy only the delivery"
+  },
+  "copyCraft.deliveryCopied": {
+    "value": "Copied without the AI's explanation"
+  },
+  "copyCraft.combine.open": {
+    "value": "Combine options"
+  },
+  "copyCraft.combine.title": {
+    "value": "Start of one, end of another"
+  },
+  "copyCraft.combine.hint": {
+    "value": "Tap a start and an end from different options."
+  },
+  "copyCraft.combine.start": {
+    "value": "Start"
+  },
+  "copyCraft.combine.end": {
+    "value": "End"
+  },
+  "copyCraft.combine.preview": {
+    "value": "Combined"
+  },
+  "copyCraft.combine.copy": {
+    "value": "Copy combination"
+  },
+  "copyCraft.combine.copied": {
+    "value": "Combination copied"
+  },
+  "copyCraft.combine.same": {
+    "value": "Same option: pick an end from another one."
+  },
+  "copyCraft.restore.title": {
+    "value": "What changed in this version"
+  },
+  "copyCraft.restore.hint": {
+    "value": "Undo just one detail. Every other edit stays."
+  },
+  "copyCraft.restore.gone": {
+    "value": "(removed)"
+  },
+  "copyCraft.restore.added": {
+    "value": "(new)"
+  },
+  "copyCraft.restore.ask": {
+    "value": "Ask for just this"
+  },
+  "copyCraft.restore.copyWith": {
+    "value": "Copy with this undone"
+  },
+  "copyCraft.restore.copied": {
+    "value": "Copied with that detail back"
+  },
+  "copyCraft.restore.asked": {
+    "value": "Sent. The new version shows here."
+  },
+  "copyCraft.restore.swap": {
+    "value": "Change “{{now}}” back to “{{before}}” and keep everything else as it is."
+  },
+  "copyCraft.restore.remove": {
+    "value": "Remove “{{now}}” and keep everything else as it is."
+  },
+  "copyCraft.restore.putBack": {
+    "value": "Change it back: put “{{before}}” in again and keep everything else as it is."
+  },
+  "copyCraft.standing.offer": {
+    "value": "Do it like this from now on"
+  },
+  "copyCraft.standing.title": {
+    "value": "Keep this correction?"
+  },
+  "copyCraft.standing.said": {
+    "value": "Your correction"
+  },
+  "copyCraft.standing.now": {
+    "value": "Just now"
+  },
+  "copyCraft.standing.nowHint": {
+    "value": "Only for this reply. Nothing is remembered."
+  },
+  "copyCraft.standing.conversation": {
+    "value": "In this conversation"
+  },
+  "copyCraft.standing.conversationHint": {
+    "value": "For this client or conversation. E.g. “no slang with Aurora”."
+  },
+  "copyCraft.standing.work": {
+    "value": "In every piece of this kind"
+  },
+  "copyCraft.standing.workHint": {
+    "value": "Everywhere you ask. E.g. “captions always end with a question”."
+  },
+  "copyCraft.standing.kind": {
+    "value": "Kind of work"
+  },
+  "copyCraft.standing.kinds.caption": {
+    "value": "Captions"
+  },
+  "copyCraft.standing.kinds.email": {
+    "value": "E-mails"
+  },
+  "copyCraft.standing.kinds.message": {
+    "value": "Messages"
+  },
+  "copyCraft.standing.kinds.post": {
+    "value": "Posts"
+  },
+  "copyCraft.standing.kinds.script": {
+    "value": "Scripts"
+  },
+  "copyCraft.standing.who": {
+    "value": "Holds for what you ask {{name}}."
+  },
+  "copyCraft.standing.save": {
+    "value": "Remember"
+  },
+  "copyCraft.standing.done": {
+    "value": "Done"
+  },
+  "copyCraft.standing.cancel": {
+    "value": "Cancel"
+  },
+  "copyCraft.standing.savedConversation": {
+    "value": "{{name}} will do it like this in this conversation."
+  },
+  "copyCraft.standing.savedWork": {
+    "value": "{{name}} will do it like this in {{kind}}."
+  },
+  "copyCraft.standing.keptHere.isolated": {
+    "value": "This conversation is isolated, so the rule stays here."
+  },
+  "copyCraft.standing.keptHere.names_entity": {
+    "value": "It names a client or brand, so the rule stays in this conversation."
+  },
+  "voiceReview.open": {
+    "value": "Review the words"
+  },
+  "voiceReview.title": {
+    "value": "Review before sending"
+  },
+  "voiceReview.intro": {
+    "value": "Fix only names, prices, dates, quantities and times. Everything else stays as you said it."
+  },
+  "voiceReview.reading": {
+    "value": "Reading your audio…"
+  },
+  "voiceReview.failed": {
+    "value": "Couldn't read the audio. You can send it as recorded."
+  },
+  "voiceReview.retry": {
+    "value": "Try again"
+  },
+  "voiceReview.nothingHeard": {
+    "value": "No words were heard in this audio."
+  },
+  "voiceReview.noFacts": {
+    "value": "Nothing here to fix: no names, prices, dates, quantities or times."
+  },
+  "voiceReview.field": {
+    "value": "{{kind}}, said {{said}}"
+  },
+  "voiceReview.wasSaid": {
+    "value": "Said: {{said}}"
+  },
+  "voiceReview.emptyField": {
+    "value": "Fill this in or undo it."
+  },
+  "voiceReview.undo": {
+    "value": "Undo"
+  },
+  "voiceReview.undoAll": {
+    "value": "Undo all fixes"
+  },
+  "voiceReview.kind.name": {
+    "value": "Name"
+  },
+  "voiceReview.kind.price": {
+    "value": "Price"
+  },
+  "voiceReview.kind.date": {
+    "value": "Date"
+  },
+  "voiceReview.kind.time": {
+    "value": "Time"
+  },
+  "voiceReview.kind.quantity": {
+    "value": "Quantity"
+  },
+  "voiceReview.changes": {
+    "value": "Fixes"
+  },
+  "voiceReview.noChanges": {
+    "value": "No fixes yet"
+  },
+  "voiceReview.sendAs": {
+    "value": "What goes"
+  },
+  "voiceReview.asAudio": {
+    "value": "Audio + corrected text"
+  },
+  "voiceReview.asAudioHint": {
+    "value": "The audio goes as recorded. The message's text, which agents read, is the corrected version."
+  },
+  "voiceReview.asText": {
+    "value": "Corrected text only"
+  },
+  "voiceReview.asTextHint": {
+    "value": "The audio is deleted. Only the corrected text is sent."
+  },
+  "voiceReview.sendAudio": {
+    "value": "Send audio"
+  },
+  "voiceReview.sendText": {
+    "value": "Send text only"
+  },
+  "voiceReview.sendAsRecorded": {
+    "value": "Send as recorded"
+  },
+  "voiceReview.discard": {
+    "value": "Delete audio"
+  },
+  "voiceReview.fixedLine": {
+    "value": "Corrected: {{fixes}}"
+  },
+  "voiceReview.fixedHint": {
+    "value": "The audio still says what was recorded. The text has the corrections."
+  },
+  "captureGuide.open": {
+    "value": "Camera"
+  },
+  "captureGuide.retake": {
+    "value": "Retake with this framing"
+  },
+  "captureGuide.close": {
+    "value": "Close the camera"
+  },
+  "captureGuide.photo": {
+    "value": "Photo"
+  },
+  "captureGuide.video": {
+    "value": "Video"
+  },
+  "captureGuide.shoot": {
+    "value": "Take photo"
+  },
+  "captureGuide.record": {
+    "value": "Start recording"
+  },
+  "captureGuide.stop": {
+    "value": "Stop recording"
+  },
+  "captureGuide.flip": {
+    "value": "Switch camera"
+  },
+  "captureGuide.guide": {
+    "value": "Guide"
+  },
+  "captureGuide.guideOn": {
+    "value": "Show the guide"
+  },
+  "captureGuide.guideOff": {
+    "value": "Hide the guide"
+  },
+  "captureGuide.fade": {
+    "value": "Guide at {{percent}}"
+  },
+  "captureGuide.pick": {
+    "value": "Choose a guide"
+  },
+  "captureGuide.pickLibrary": {
+    "value": "From your library"
+  },
+  "captureGuide.noGuide": {
+    "value": "No guide"
+  },
+  "captureGuide.hint": {
+    "value": "Line up with the faded picture. It doesn't go into the photo or video."
+  },
+  "captureGuide.loadFailed": {
+    "value": "Couldn't load the guide. You can still take it."
+  },
+  "captureGuide.noCamera": {
+    "value": "No camera access. Allow it in the phone's Settings."
+  },
+  "captureGuide.noMic": {
+    "value": "Recording without sound: allow the microphone in Settings."
+  },
+  "captureGuide.failed": {
+    "value": "Couldn't take it. Try again."
+  },
+  "captureGuide.recording": {
+    "value": "Recording {{time}}"
+  },
+  "impactReview.confirm": {
+    "value": "Confirm"
+  },
+  "impactReview.back": {
+    "value": "Back"
+  },
+  "impactReview.nothingSent": {
+    "value": "Nothing will be sent."
+  },
+  "impactReview.ref.file": {
+    "value": "file {{id}}"
+  },
+  "impactReview.ref.schedule": {
+    "value": "schedule {{id}}"
+  },
+  "impactReview.ref.sent": {
+    "value": "sent item {{id}}"
+  },
+  "impactReview.domino.label": {
+    "value": "What the change touches"
+  },
+  "impactReview.domino.change": {
+    "value": "{{from}} → {{to}}"
+  },
+  "impactReview.domino.status.draft": {
+    "value": "Draft"
+  },
+  "impactReview.domino.status.file": {
+    "value": "File"
+  },
+  "impactReview.domino.status.scheduled": {
+    "value": "Scheduled"
+  },
+  "impactReview.domino.status.scheduledAt": {
+    "value": "Goes out {{when}}"
+  },
+  "impactReview.domino.status.sent": {
+    "value": "Already sent"
+  },
+  "impactReview.domino.prepareCorrection": {
+    "value": "Prepare a correction"
+  },
+  "impactReview.domino.kept": {
+    "value": "{{title}} stays as it is"
+  },
+  "impactReview.domino.keptHint": {
+    "value": "Another event with the same value: left alone."
+  },
+  "impactReview.domino.correctionHint": {
+    "value": "Already out: only a correction is prepared, for you to approve before it goes."
+  },
+  "impactReview.domino.prepare": {
+    "value": {
+      "one": "Prepare {{count}} adjustment",
+      "other": "Prepare {{count}} adjustments"
+    }
+  },
+  "impactReview.domino.pickOne": {
+    "value": "Pick at least one"
+  },
+  "impactReview.domino.confirmLine": {
+    "value": {
+      "one": "{{count}} adjustment prepared for you to review. Nothing is sent.",
+      "other": "{{count}} adjustments prepared for you to review. Nothing is sent."
+    }
+  },
+  "impactReview.domino.confirmCorrections": {
+    "value": {
+      "one": "{{count}} correction of something already sent waits for your approval.",
+      "other": "{{count}} corrections of things already sent wait for your approval."
+    }
+  },
+  "impactReview.domino.sayHead": {
+    "value": "Prepare these adjustments for \"{{subject}}\" ({{from}} → {{to}}), and send nothing:"
+  },
+  "impactReview.domino.sayEdit": {
+    "value": "- {{title}} ({{ref}}): {{from}} → {{to}}"
+  },
+  "impactReview.domino.sayCorrection": {
+    "value": "- {{title}} ({{ref}}): already sent. Only prepare a correction for me to approve."
+  },
+  "impactReview.domino.sayLeft": {
+    "value": "Leave untouched: {{list}}."
+  },
+  "impactReview.domino.sayKept": {
+    "value": "Keep as it is (another event): {{list}}."
+  },
+  "impactReview.xray.label": {
+    "value": "Art X-ray"
+  },
+  "impactReview.xray.status.confirmed": {
+    "value": "Confirmed"
+  },
+  "impactReview.xray.status.calculated": {
+    "value": "Calculated"
+  },
+  "impactReview.xray.status.presumed": {
+    "value": "Presumed"
+  },
+  "impactReview.xray.status.contradictory": {
+    "value": "Contradicts"
+  },
+  "impactReview.xray.count": {
+    "value": "{{count}} {{status}}"
+  },
+  "impactReview.xray.calc": {
+    "value": "Calculated: {{calc}}"
+  },
+  "impactReview.xray.noSource": {
+    "value": "No source: an assumption."
+  },
+  "impactReview.xray.source": {
+    "value": "Source"
+  },
+  "impactReview.xray.fixTo": {
+    "value": "Fix to {{fix}}"
+  },
+  "impactReview.xray.spot": {
+    "value": "Show on the art"
+  },
+  "impactReview.xray.published": {
+    "value": "This piece is already out: nothing on it changes from here."
+  },
+  "impactReview.xray.fix": {
+    "value": {
+      "one": "Fix {{count}} in the draft",
+      "other": "Fix {{count}} in the draft"
+    }
+  },
+  "impactReview.xray.pickOne": {
+    "value": "Pick what to fix"
+  },
+  "impactReview.xray.confirmLine": {
+    "value": {
+      "one": "{{count}} claim fixed in a new version of the draft. Nothing is published or sent.",
+      "other": "{{count}} claims fixed in a new version of the draft. Nothing is published or sent."
+    }
+  },
+  "impactReview.xray.sayHead": {
+    "value": "In the draft ({{ref}}, v{{version}}), fix only this and keep everything else:"
+  },
+  "impactReview.xray.sayFix": {
+    "value": "- {{label}}: \"{{value}}\" → \"{{fix}}\""
+  },
+  "impactReview.xray.saySource": {
+    "value": " (source: {{source}})"
+  },
+  "impactReview.xray.sayEnd": {
+    "value": "Save it as a new version of the draft. Publish and send nothing."
+  },
+  "impactReview.restore.label": {
+    "value": "Put a detail back"
+  },
+  "impactReview.restore.now": {
+    "value": "Now · v{{version}}"
+  },
+  "impactReview.restore.was": {
+    "value": "In v{{version}}"
+  },
+  "impactReview.restore.keepsRest": {
+    "value": "Everything else stays as in v{{version}}."
+  },
+  "impactReview.restore.restore": {
+    "value": {
+      "one": "Put back {{count}} detail",
+      "other": "Put back {{count}} details"
+    }
+  },
+  "impactReview.restore.pickOne": {
+    "value": "Pick a detail"
+  },
+  "impactReview.restore.confirmLine": {
+    "value": "A new version is saved from v{{version}}. The earlier ones stay in the history."
+  },
+  "impactReview.restore.sayHead": {
+    "value": "In {{ref}} (v{{current}}), put back only:"
+  },
+  "impactReview.restore.sayItem": {
+    "value": "- {{label}} as it was in v{{from}}: \"{{was}}\" (now \"{{now}}\")"
+  },
+  "impactReview.restore.sayEnd": {
+    "value": "Keep everything else exactly as in v{{current}} and save it as a new version. Send nothing."
+  },
+  "creativeReview.comments.title": {
+    "value": "Comments that sell"
+  },
+  "creativeReview.comments.lead": {
+    "value": "Real words from customers, each turned into a copy argument. Pick the ones the copy will stand on."
+  },
+  "creativeReview.comments.said": {
+    "value": "What they said"
+  },
+  "creativeReview.comments.benefit": {
+    "value": "Benefit they found"
+  },
+  "creativeReview.comments.argument": {
+    "value": "Copy argument"
+  },
+  "creativeReview.comments.pick": {
+    "value": "Use this argument"
+  },
+  "creativeReview.comments.picked": {
+    "value": "Chosen"
+  },
+  "creativeReview.comments.count": {
+    "value": {
+      "one": "{{count}} argument chosen",
+      "other": "{{count}} arguments chosen"
+    }
+  },
+  "creativeReview.comments.none": {
+    "value": "Pick at least one argument"
+  },
+  "creativeReview.comments.send": {
+    "value": "Write the copy from these"
+  },
+  "creativeReview.comments.say": {
+    "value": "Write the copy from these real comments and their arguments:\n{{list}}"
+  },
+  "creativeReview.swap.title": {
+    "value": "Brand-swap test"
+  },
+  "creativeReview.swap.lead": {
+    "value": "If the line still reads true signed by a competitor, it says nothing only your brand can say."
+  },
+  "creativeReview.swap.original": {
+    "value": "As written"
+  },
+  "creativeReview.swap.swapped": {
+    "value": "Signed by {{rival}}"
+  },
+  "creativeReview.swap.generic": {
+    "value": "Generic: {{rival}} could sign it"
+  },
+  "creativeReview.swap.specific": {
+    "value": "Only {{brand}} can say this"
+  },
+  "creativeReview.swap.noMention": {
+    "value": "The brand isn't named in this copy"
+  },
+  "creativeReview.swap.differential": {
+    "value": "Differential"
+  },
+  "creativeReview.swap.ask": {
+    "value": "What can only {{brand}} say?"
+  },
+  "creativeReview.swap.placeholder": {
+    "value": "Example: the only clinic in town open on Sundays"
+  },
+  "creativeReview.swap.send": {
+    "value": "Rewrite from this differential"
+  },
+  "creativeReview.swap.say": {
+    "value": "Our differential: {{text}}. Rewrite the copy from it so a competitor couldn't sign it."
+  },
+  "creativeReview.swap.sayKeep": {
+    "value": "Rewrite the copy from the differential: {{text}}. A competitor shouldn't be able to sign it."
+  },
+  "creativeReview.outtakes.title": {
+    "value": "Behind the scenes"
+  },
+  "creativeReview.outtakes.lead": {
+    "value": "Spontaneous moments outside the planned take. Watch each one and approve it before it's used."
+  },
+  "creativeReview.outtakes.kind.laugh": {
+    "value": "Laugh"
+  },
+  "creativeReview.outtakes.kind.improv": {
+    "value": "Improvised line"
+  },
+  "creativeReview.outtakes.kind.slip": {
+    "value": "Slip"
+  },
+  "creativeReview.outtakes.kind.reaction": {
+    "value": "Reaction"
+  },
+  "creativeReview.outtakes.kind.aside": {
+    "value": "Aside"
+  },
+  "creativeReview.outtakes.heard": {
+    "value": "Heard in the footage"
+  },
+  "creativeReview.outtakes.play": {
+    "value": "Play the moment"
+  },
+  "creativeReview.outtakes.pause": {
+    "value": "Pause"
+  },
+  "creativeReview.outtakes.approve": {
+    "value": "Approve"
+  },
+  "creativeReview.outtakes.decline": {
+    "value": "Leave out"
+  },
+  "creativeReview.outtakes.approved": {
+    "value": "Approved"
+  },
+  "creativeReview.outtakes.declined": {
+    "value": "Left out"
+  },
+  "creativeReview.outtakes.undo": {
+    "value": "Change"
+  },
+  "creativeReview.outtakes.pending": {
+    "value": {
+      "one": "{{count}} moment to review",
+      "other": "{{count}} moments to review"
+    }
+  },
+  "creativeReview.outtakes.allReviewed": {
+    "value": "All moments reviewed"
+  },
+  "creativeReview.outtakes.failed": {
+    "value": "This video can't be played here"
+  },
+  "creativeReview.outtakes.send": {
+    "value": "Use the approved moments"
+  },
+  "creativeReview.outtakes.say": {
+    "value": "Use only these approved behind-the-scenes moments:\n{{list}}"
+  },
+  "creativeReview.outtakes.noneApproved": {
+    "value": "Approve a moment to use it"
+  },
+  "creativeReview.panorama.title": {
+    "value": "Continuous carousel"
+  },
+  "creativeReview.panorama.lead": {
+    "value": "One wide photo across the slides, joining as people swipe."
+  },
+  "creativeReview.panorama.drag": {
+    "value": "Drag the frame to choose what goes in"
+  },
+  "creativeReview.panorama.slides": {
+    "value": "Slides"
+  },
+  "creativeReview.panorama.slide": {
+    "value": "Slide {{n}}"
+  },
+  "creativeReview.panorama.ratio": {
+    "value": "Each slide {{ratio}}"
+  },
+  "creativeReview.panorama.export": {
+    "value": {
+      "one": "Export {{count}} slide",
+      "other": "Export {{count}} slides"
+    }
+  },
+  "creativeReview.panorama.exporting": {
+    "value": "Cutting the slides…"
+  },
+  "creativeReview.panorama.exported": {
+    "value": {
+      "one": "{{count}} slide ready, in order",
+      "other": "{{count}} slides ready, in order"
+    }
+  },
+  "creativeReview.panorama.again": {
+    "value": "Export again"
+  },
+  "creativeReview.panorama.open": {
+    "value": "Open slide {{n}}"
+  },
+  "creativeReview.panorama.failed": {
+    "value": "The slides couldn't be exported. Try again."
+  },
+  "creativeReview.panorama.loading": {
+    "value": "Loading the photo…"
+  },
+  "creativeReview.panorama.whole": {
+    "value": "The whole photo fits: nothing to drag"
+  },
+  "scrollTest.action": {
+    "value": "Test in a feed"
+  },
+  "scrollTest.actionHint": {
+    "value": "See if people stop on it and get the offer"
+  },
+  "scrollTest.title": {
+    "value": "Scroll test"
+  },
+  "scrollTest.lead": {
+    "value": "Put this piece in a short feed and ask real people what they remember and understood. You get a link to send yourself: nothing is sent for you."
+  },
+  "scrollTest.offer": {
+    "value": "What should people understand it offers?"
+  },
+  "scrollTest.offerHint": {
+    "value": "Only you see this. Whoever opens the link never does."
+  },
+  "scrollTest.offerPlaceholder": {
+    "value": "Example: 20% off the first month of the Pro plan"
+  },
+  "scrollTest.caption": {
+    "value": "Post text (optional)"
+  },
+  "scrollTest.captionHint": {
+    "value": "Shown under the piece, as a post's text."
+  },
+  "scrollTest.privacy": {
+    "value": "The link shows only this piece and the post text. Never the conversation, the file's name or what you wrote above."
+  },
+  "scrollTest.make": {
+    "value": "Make link"
+  },
+  "scrollTest.making": {
+    "value": "Making link…"
+  },
+  "scrollTest.copy": {
+    "value": "Copy link"
+  },
+  "scrollTest.copied": {
+    "value": "Link copied"
+  },
+  "scrollTest.share": {
+    "value": "Share"
+  },
+  "scrollTest.shareText": {
+    "value": "Can you help me with a one-minute test? Scroll the feed and answer three quick questions:"
+  },
+  "scrollTest.revoke": {
+    "value": "Revoke"
+  },
+  "scrollTest.revokeConfirm": {
+    "value": "Revoke this link? It stops opening right away. The answers stay here."
+  },
+  "scrollTest.revoked": {
+    "value": "Revoked"
+  },
+  "scrollTest.live": {
+    "value": "Open"
+  },
+  "scrollTest.links": {
+    "value": "Your links"
+  },
+  "scrollTest.newLink": {
+    "value": "New link"
+  },
+  "scrollTest.version": {
+    "value": "Version {{version}}"
+  },
+  "scrollTest.made": {
+    "value": "Made {{date}}"
+  },
+  "scrollTest.results": {
+    "value": "Results"
+  },
+  "scrollTest.back": {
+    "value": "Back"
+  },
+  "scrollTest.answers": {
+    "value": {
+      "one": "{{count}} answer",
+      "other": "{{count}} answers"
+    }
+  },
+  "scrollTest.none": {
+    "value": "No answers yet. Send the link to a few people: their answers show up here as they come in."
+  },
+  "scrollTest.few": {
+    "value": {
+      "one": "Only {{count}} answer so far: too few to read much into.",
+      "other": "Only {{count}} answers so far: too few to read much into."
+    }
+  },
+  "scrollTest.headline.recalled": {
+    "value": "remembered something before seeing it again"
+  },
+  "scrollTest.headline.seen": {
+    "value": "say they saw it"
+  },
+  "scrollTest.headline.understood": {
+    "value": "wrote what it offers"
+  },
+  "scrollTest.headline.dwell": {
+    "value": "median time on screen"
+  },
+  "scrollTest.headline.dwellNone": {
+    "value": "not measured"
+  },
+  "scrollTest.headline.seconds": {
+    "value": "{{seconds}} s"
+  },
+  "scrollTest.yourOffer": {
+    "value": "What you meant it to offer"
+  },
+  "scrollTest.compare": {
+    "value": "Read their words next to yours. Nothing here is estimated: these are the answers as people wrote them."
+  },
+  "scrollTest.table.recall": {
+    "value": "Remembered"
+  },
+  "scrollTest.table.seen": {
+    "value": "Saw it"
+  },
+  "scrollTest.table.understood": {
+    "value": "Understood it as"
+  },
+  "scrollTest.table.dwell": {
+    "value": "On screen"
+  },
+  "scrollTest.seen.yes": {
+    "value": "Yes"
+  },
+  "scrollTest.seen.no": {
+    "value": "No"
+  },
+  "scrollTest.seen.unsure": {
+    "value": "Not sure"
+  },
+  "scrollTest.nothingRemembered": {
+    "value": "Didn't remember any"
+  },
+  "scrollTest.didntGet": {
+    "value": "Didn't get it"
+  },
+  "scrollTest.notMeasured": {
+    "value": "not measured"
+  },
+  "scrollTest.errors.offerRequired": {
+    "value": "Write what the piece should offer."
+  },
+  "scrollTest.errors.notMedia": {
+    "value": "Only a picture or a video goes in a feed."
+  },
+  "scrollTest.errors.tooMany": {
+    "value": "This file already has {{limit}} open links of yours. Revoke one first."
+  },
+  "scrollTest.errors.failed": {
+    "value": "Couldn't make the link. Try again."
+  },
+  "scrollTest.errors.revokeFailed": {
+    "value": "Couldn't revoke the link. Try again."
+  },
+  "scrollTest.errors.load": {
+    "value": "Couldn't load the results."
+  },
+  "scrollTest.page.title": {
+    "value": "A one-minute feed test"
+  },
+  "scrollTest.page.intro": {
+    "value": "Scroll through this short feed as you normally would. Then answer three quick questions. No account needed."
+  },
+  "scrollTest.page.start": {
+    "value": "Start"
+  },
+  "scrollTest.page.feedHint": {
+    "value": "Scroll as you normally would"
+  },
+  "scrollTest.page.feedDone": {
+    "value": "I've reached the end"
+  },
+  "scrollTest.page.recall": {
+    "value": "Without scrolling back: what do you remember from the feed? Any post, brand or offer."
+  },
+  "scrollTest.page.recallPlaceholder": {
+    "value": "Whatever comes to mind"
+  },
+  "scrollTest.page.recallNone": {
+    "value": "I don't remember any"
+  },
+  "scrollTest.page.seenQ": {
+    "value": "Did you see this one in the feed?"
+  },
+  "scrollTest.page.understoodQ": {
+    "value": "In your own words: what is it offering?"
+  },
+  "scrollTest.page.understoodPlaceholder": {
+    "value": "What you understood"
+  },
+  "scrollTest.page.understoodNone": {
+    "value": "I didn't get it"
+  },
+  "scrollTest.page.next": {
+    "value": "Next"
+  },
+  "scrollTest.page.send": {
+    "value": "Send answers"
+  },
+  "scrollTest.page.sending": {
+    "value": "Sending…"
+  },
+  "scrollTest.page.done": {
+    "value": "Thanks! Your answers went to whoever sent you this link."
+  },
+  "scrollTest.page.already": {
+    "value": "You've already answered this one. Thanks!"
+  },
+  "scrollTest.page.gone": {
+    "value": "This link doesn't open anymore."
+  },
+  "scrollTest.page.goneHint": {
+    "value": "Whoever sent it may have closed the test."
+  },
+  "scrollTest.page.full": {
+    "value": "This test isn't taking more answers."
+  },
+  "scrollTest.page.failed": {
+    "value": "Couldn't send. Try again."
+  },
+  "scrollTest.page.loading": {
+    "value": "Loading the feed…"
+  },
+  "scrollTest.page.privacy": {
+    "value": "Your answers go only to whoever sent you the link, without your name."
+  },
+  "scrollTest.page.step": {
+    "value": "Question {{n}} of 3"
+  },
+  "scrollTest.page.posts.pieceName": {
+    "value": "Lily"
+  },
+  "scrollTest.page.posts.name0": {
+    "value": "Sarah"
+  },
+  "scrollTest.page.posts.text0": {
+    "value": "Morning run done, 5 km before the rain started."
+  },
+  "scrollTest.page.posts.name1": {
+    "value": "Coffee Corner"
+  },
+  "scrollTest.page.posts.text1": {
+    "value": "New batch of beans roasted today. The kitchen smells amazing."
+  },
+  "scrollTest.page.posts.name2": {
+    "value": "Mike"
+  },
+  "scrollTest.page.posts.text2": {
+    "value": "Does anyone have a good book for a long flight? Accepting suggestions."
+  },
+  "scrollTest.page.posts.name3": {
+    "value": "City Parks"
+  },
+  "scrollTest.page.posts.text3": {
+    "value": "The north trail is open again after the repairs. See you there this weekend."
+  },
+  "scrollTest.page.posts.name4": {
+    "value": "Emma"
+  },
+  "scrollTest.page.posts.text4": {
+    "value": "Finally finished painting the living room. Never again."
+  },
+  "scrollTest.page.posts.name5": {
+    "value": "Jake"
+  },
+  "scrollTest.page.posts.text5": {
+    "value": "Sunset from the office window today. Not a bad Tuesday."
+  },
+  "scrollTest.page.posts.name6": {
+    "value": "Olivia"
+  },
+  "scrollTest.page.posts.text6": {
+    "value": "Tried a new pasta recipe: lemon, garlic and a lot of pepper. Recommended."
+  },
+  "scrollTest.page.posts.name7": {
+    "value": "Tom"
+  },
+  "scrollTest.page.posts.text7": {
+    "value": "Three days until vacation and I'm already mentally on the beach."
+  },
+  "attachRecall.open": {
+    "value": "From this conversation"
+  },
+  "attachRecall.hint": {
+    "value": "Hold + and slide up to go back in time"
+  },
+  "attachRecall.listLabel": {
+    "value": "Earlier in this conversation"
+  },
+  "attachRecall.empty": {
+    "value": "Nothing to bring back yet"
+  },
+  "attachRecall.loading": {
+    "value": "Looking back…"
+  },
+  "attachRecall.release": {
+    "value": "Let go to add"
+  },
+  "attachRecall.cancel": {
+    "value": "Slide down to cancel"
+  },
+  "attachRecall.kind.photo": {
+    "value": "Photo"
+  },
+  "attachRecall.kind.video": {
+    "value": "Video"
+  },
+  "attachRecall.kind.text": {
+    "value": "Text"
+  },
+  "attachRecall.kind.document": {
+    "value": "Document"
+  },
+  "attachRecall.kind.message": {
+    "value": "Message"
+  },
+  "attachRecall.addedFile": {
+    "value": "{{name}} added again, nothing uploaded"
+  },
+  "attachRecall.addedText": {
+    "value": "Words added to your message"
+  },
+  "attachRecall.reused": {
+    "value": "{{name}} was already here: attached without uploading again"
+  },
+  "attachRecall.full": {
+    "value": "This message already has as many files as it can take"
+  },
+  "attachRecall.forgotten.title.photo": {
+    "value": "Forgot the photo?"
+  },
+  "attachRecall.forgotten.title.video": {
+    "value": "Forgot the video?"
+  },
+  "attachRecall.forgotten.title.document": {
+    "value": "Forgot the document?"
+  },
+  "attachRecall.forgotten.title.file": {
+    "value": "Forgot the attachment?"
+  },
+  "attachRecall.forgotten.body": {
+    "value": "Your message mentions a file but nothing is attached."
+  },
+  "attachRecall.forgotten.latestPhoto": {
+    "value": "Add my latest photo"
+  },
+  "attachRecall.forgotten.pick": {
+    "value": "Choose a file"
+  },
+  "attachRecall.forgotten.fromHere": {
+    "value": "From this conversation"
+  },
+  "attachRecall.forgotten.sendAnyway": {
+    "value": "Send anyway"
+  },
+  "attachRecall.forgotten.keep": {
+    "value": "Keep writing"
+  },
+  "promiseCheck.busy": {
+    "value": {
+      "one": "{{day}} you already have {{count}} commitment.",
+      "other": "{{day}} you already have {{count}} commitments."
+    }
+  },
+  "promiseCheck.meeting": {
+    "value": "You'll be in “{{title}}” until {{until}}."
+  },
+  "promiseCheck.meetingPrivate": {
+    "value": "You'll be in a meeting until {{until}}."
+  },
+  "promiseCheck.offer": {
+    "value": "Promise “{{when}}”"
+  },
+  "promiseCheck.offerHint": {
+    "value": "Changes only the deadline in your message"
+  },
+  "promiseCheck.noOffer": {
+    "value": "No quieter day this week."
+  },
+  "promiseCheck.dismiss": {
+    "value": "Keep it"
+  },
+  "promiseCheck.region": {
+    "value": "Before you promise"
+  },
+  "promiseCheck.links.region": {
+    "value": "Links as the recipient opens them"
+  },
+  "promiseCheck.links.test": {
+    "value": {
+      "one": "Test the link as the recipient",
+      "other": "Test the {{count}} links as the recipient"
+    }
+  },
+  "promiseCheck.links.testHint": {
+    "value": "Opened with none of your sign-ins, on public addresses only"
+  },
+  "promiseCheck.links.checking": {
+    "value": "Opening as the recipient…"
+  },
+  "promiseCheck.links.allOpen": {
+    "value": {
+      "one": "The link opens for whoever gets it.",
+      "other": "The {{count}} links open for whoever gets them."
+    }
+  },
+  "promiseCheck.links.asksAccess": {
+    "value": "{{site}} asks for access or a sign-in."
+  },
+  "promiseCheck.links.blocked": {
+    "value": {
+      "one": "{{count}} person here can't open this file.",
+      "other": "{{count}} people here can't open this file."
+    }
+  },
+  "promiseCheck.links.broken": {
+    "value": "{{site}} isn't there."
+  },
+  "promiseCheck.links.unchecked": {
+    "value": "Couldn't test {{site}}."
+  },
+  "promiseCheck.links.failed": {
+    "value": "Couldn't test the links. Try again."
+  },
+  "promiseCheck.links.retry": {
+    "value": "Test again"
+  },
+  "promiseCheck.selfCancel.chip": {
+    "value": "Cancels itself"
+  },
+  "promiseCheck.selfCancel.hint_reply": {
+    "value": "Goes only if they haven't answered by then"
+  },
+  "promiseCheck.selfCancel.hint_file": {
+    "value": "Goes only if they haven't sent a file by then"
+  },
+  "promiseCheck.selfCancel.cancelled": {
+    "value": "Cancelled by itself: they already answered"
+  },
+  "builtinTools.trace_change.label": {
+    "value": "Trace a change"
+  },
+  "builtinTools.trace_change.description": {
+    "value": "Finds where an old price or time is still used: files, schedules and what was already sent."
   }
 }

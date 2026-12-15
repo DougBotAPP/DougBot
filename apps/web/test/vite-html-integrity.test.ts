@@ -25,11 +25,19 @@ const INDEX_HEAD =
 const SCREEN_HTML =
   '<!doctype html><html><head><script type="module" crossorigin src="/assets/screen-3.js"></script></head></html>';
 
+const APP_SHELL_HTML =
+  '<!doctype html><html><head><script type="module" crossorigin src="/assets/app-shell-6.js"></script></head></html>';
+
 /** A build that starts: the shape the fixed chunk groups write. */
 const goodBundle = () =>
   bundleOf(
     asset("index.html", indexHtml(INDEX_HEAD)),
     asset("screen.html", SCREEN_HTML),
+    asset("app-shell.html", APP_SHELL_HTML),
+    chunk("assets/app-shell-6.js", {
+      entry: "/repo/apps/web/app-shell.html",
+      modules: ["/repo/apps/web/app-shell.html", "/repo/apps/web/src/app-shell/main.ts"],
+    }),
     chunk("assets/main-1.js", {
       entry: "/repo/apps/web/index.html",
       imports: ["assets/app-initial-2.js"],
@@ -161,7 +169,7 @@ test("screen.html needs its module script and its entry chunk", () => {
 
 test("a base other than / is read from the config", () => {
   const bundle = goodBundle();
-  for (const page of ["index.html", "screen.html"]) {
+  for (const page of ["index.html", "screen.html", "app-shell.html"]) {
     const a = bundle[page] as ReturnType<typeof asset>;
     bundle[page] = asset(page, a.source.replaceAll("/assets/", "/app/assets/"));
   }

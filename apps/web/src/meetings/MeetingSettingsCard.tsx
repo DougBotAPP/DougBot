@@ -131,6 +131,28 @@ export function MeetingSettingsCard() {
           />
         </div>
 
+        {settings.relay && (
+          <div
+            className="ac-list__row"
+            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+          >
+            <div>
+              <b>{t("meetings.settings.relay")}</b>
+              <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.relayHint")}</small>
+            </div>
+            <Segmented
+              label={t("meetings.settings.relay")}
+              value={settings.relay.on ? "on" : "off"}
+              disabled={!settings.canConfigure || update.isPending}
+              options={[
+                { value: "on", label: t("meetings.settings.on") },
+                { value: "off", label: t("meetings.settings.off") },
+              ]}
+              onValueChange={(v) => update.mutate({ relay: v === "on" })}
+            />
+          </div>
+        )}
+
         <div
           className="ac-list__row"
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
@@ -175,13 +197,13 @@ export function MeetingSettingsCard() {
 
         <div
           className="ac-list__row"
-          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+          style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}
         >
           <div>
             <b>{t("meetings.settings.platforms")}</b>
             <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.platformsHint")}</small>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <Button
               size="sm"
               variant={settings.platforms.google_meet ? "primary" : "ghost"}

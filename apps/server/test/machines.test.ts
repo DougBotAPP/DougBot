@@ -750,6 +750,16 @@ test("a coding CLI from the apps: anyone looks again; only whoever connected it 
   expect(status.status).toBe(200);
   expect(sent.at(-1)).toMatchObject({ op: "cli.install", action: "status", tool: "claude" });
 
+  // On Windows only Claude Code has an installer: the rest is refused here, and nothing reaches the computer.
+  expect(await listed(bia)).toMatchObject({ cliInstalls: ["claude"] });
+  const asked = sent.length;
+  const none = await orgApi(bia)(`${path}/cli-install`, { json: { tool: "opencode" } });
+  expect(none.status).toBe(400);
+  expect(((await none.json()) as { error: { code: string } }).error.code).toBe("machine.cli_outdated");
+  const nowhere = await orgApi(bia)(`${path}/cli-install?tool=antigravity`);
+  expect(await nowhere.json()).toEqual({ install: null });
+  expect(sent).toHaveLength(asked);
+
   // Anyone looks again: what the computer finds is stored at once, and Bia's row is answered.
   found = { claude: { version: "2.1.300 (Claude Code)" }, mode: "system", ownUsage: { claude: {} } };
   const checked = await orgApi(caio)(`${path}/clis/check`, { json: {} });
@@ -774,4 +784,52 @@ test("a coding CLI from the apps: anyone looks again; only whoever connected it 
   const outdated = await orgApi(bia)(`/machines/${old.machineId}/clis/check`, { json: {} });
   expect(outdated.status).toBe(400);
   expect(((await outdated.json()) as { error: { code: string } }).error.code).toBe("machine.cli_outdated");
+}, 30_000);
+
+test("bulk computer target route assigns all eligible agents at once", async () => {
+  const { owner, orgId } = await start();
+  const orgApi = (b: typeof owner) => (path: string, init?: Parameters<typeof owner>[1]) =>
+    b(`/api/app/organizations/${orgId}${path}`, init);
+  const member = await joinByInvitation(t, owner, orgId, "member-bulk@example.com");
+  const paired = await pairComputer(t, orgApi(owner), RUNNER, { name: "Servidor" });
+  const mkAgent = async (name: string, handle: string) => {
+    const res = await orgApi(owner)("/agents", { json: { name, handle } });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const a1 = await mkAgent("Rosa", "rosa");
+  const a2 = await mkAgent("Mark", "mark");
+
+  // Non-admin member without owned agents is refused.
+  expect(
+    (await orgApi(member)("/agents/computer/target", { method: "PUT", json: { machineId: paired.machineId } })).status,
+  ).toBe(403);
+
+  // Admin assigns all eligible agents in one request.
+  const first = await orgApi(owner)("/agents/computer/target", {
+    method: "PUT",
+    json: { machineId: paired.machineId },
+  });
+  expect(first.status).toBe(200);
+  const firstBody = (await first.json()) as {
+    target: { kind: string; machineId?: string };
+    updated: string[];
+    unchanged: string[];
+  };
+  expect(firstBody.target).toMatchObject({ kind: "machine", machineId: paired.machineId });
+  expect(firstBody.updated).toContain(a1);
+  expect(firstBody.updated).toContain(a2);
+  expect(firstBody.unchanged).toEqual([]);
+
+  // Repeating the same bulk assignment leaves all of them unchanged.
+  const second = await orgApi(owner)("/agents/computer/target", {
+    method: "PUT",
+    json: { machineId: paired.machineId, agentIds: [a1, a2] },
+  });
+  expect(second.status).toBe(200);
+  expect(await second.json()).toEqual({
+    target: expect.objectContaining({ kind: "machine", machineId: paired.machineId }),
+    updated: [],
+    unchanged: expect.arrayContaining([a1, a2]),
+  });
 }, 30_000);

@@ -22,6 +22,7 @@ import {
   walletRelayCredentials,
 } from "@dougbot/engine";
 import { createLogger } from "./logger";
+import { commandOrigin } from "./public-tunnel";
 import { installationKeyWrappers, prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
 
@@ -52,7 +53,7 @@ if (process.argv[2] === "password-link") {
   }
   const config = loadConfig();
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
-  const link = await passwordLinkByEmail(database.db, config.PUBLIC_URL, email);
+  const link = await passwordLinkByEmail(database.db, await commandOrigin(database.db, config), email);
   await database.close();
   if (!link) {
     process.stderr.write(`${passwordLinkNobody(email)}\n`);
@@ -79,6 +80,7 @@ if (process.argv[2] === "bug-invites") {
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   await prepareDatabase(database, createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT));
+  const origin = await commandOrigin(database.db, config);
   if (args.includes("--revoke")) {
     process.stderr.write(`Revoked ${await revokeBugInvites(database.db, desk)} unused invitations.\n`);
   }
@@ -88,8 +90,7 @@ if (process.argv[2] === "bug-invites") {
     Array.from({ length: count }, (_, i) => labels[i] ?? null),
   );
   await database.close();
-  for (const m of made)
-    process.stdout.write(`${bugInviteUrl(config.PUBLIC_URL, m.token)}${m.label ? `  ${m.label}` : ""}\n`);
+  for (const m of made) process.stdout.write(`${bugInviteUrl(origin, m.token)}${m.label ? `  ${m.label}` : ""}\n`);
   if (made.length > 0) process.stderr.write("Each works once, for one person, until revoked.\n");
   await new Promise((resolve) => process.stdout.write("", resolve));
   process.exit(0);

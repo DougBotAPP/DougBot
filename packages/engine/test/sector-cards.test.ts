@@ -36,6 +36,7 @@ const GOOGLE = {
   items: [
     {
       summary: "Call Café Aurora",
+      attendees: [{ self: false, responseStatus: "declined" }],
       start: { dateTime: "2026-11-19T13:00:00Z" },
       end: { dateTime: "2026-11-19T13:30:00Z" },
       hangoutLink: "https://meet.google.com/abc-defg-hij",
@@ -48,6 +49,11 @@ const GOOGLE = {
       location: "Escritório",
     },
     { summary: "Cancelada", status: "cancelled", start: { dateTime: "2026-11-19T15:00:00Z" } },
+    {
+      summary: "Recusada",
+      attendees: [{ self: true, responseStatus: "declined" }],
+      start: { dateTime: "2026-11-19T14:00:00Z" },
+    },
     { summary: "Feriado", start: { date: "2026-11-19" }, end: { date: "2026-11-20" } },
   ],
 };
@@ -206,6 +212,26 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
     await expect(
       setBlockState(w.deps, f.owner.id, f.org.id, id, { version: 1, values: { _acted: { reply: "done" } } }),
     ).rejects.toThrow("invalid name");
+  });
+
+  test("a scoped ronda only reads and posts cards within its watch", async () => {
+    const w = await workspace();
+    const input = {
+      orgId: f.org.id,
+      agentId: w.hand,
+      personId: f.owner.id,
+      channelId: w.dm.id,
+      since: new Date(NOW.getTime() - 3_600_000),
+      opening: true,
+    };
+    expect(
+      await deliverSectorCards(w.deps, {
+        ...input,
+        sources: { sectors: ["whatsapp"], whatsappAccounts: [w.account.id] },
+      }),
+    ).toEqual([]);
+    expect(w.reads).toHaveLength(0);
+    expect(await deliverSectorCards(w.deps, { ...input, sources: { sectors: ["agenda"] } })).toEqual(["calendar"]);
   });
 
   test("the day's brief at the opening ronda: each sector with something, once a day", async () => {

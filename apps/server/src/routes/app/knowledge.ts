@@ -16,8 +16,11 @@ import {
   listMessageReactions,
   memoryJudging,
   readableChannelIds,
+  rememberCorrection,
   removeReaction,
   requirePermission,
+  STANDING_SCOPES,
+  STANDING_WORK,
   searchForUser,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -560,6 +563,49 @@ export function knowledgeRoutes(deps: AppDeps) {
         c.req.valid("json").body,
       );
       return c.json(toItem(res.item), 201);
+    },
+  );
+
+  // "Faça assim daqui pra frente": a correction kept as a rule for this conversation or for one kind of work.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/messages/{messageId}/standing-correction",
+      tags,
+      security,
+      summary: "Keep a correction of an agent's written work for this conversation or one kind of work",
+      request: {
+        params: MessageParams,
+        body: body(
+          z.object({
+            body: z.string().min(1).max(2000),
+            scope: z.enum(STANDING_SCOPES),
+            work: z.enum(STANDING_WORK).nullish(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            ruleId: z.string(),
+            scope: z.enum(STANDING_SCOPES),
+            work: z.enum(STANDING_WORK).nullable(),
+            keptHere: z.enum(["isolated", "names_entity"]).nullable(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, messageId } = c.req.valid("param");
+      const kept = await rememberCorrection(
+        { db, judge: deps.extras?.context?.judge },
+        c.get("user").id,
+        orgId,
+        messageId,
+        c.req.valid("json"),
+      );
+      return c.json(kept, 200);
     },
   );
 

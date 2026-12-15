@@ -11,6 +11,7 @@ COPY . .
 # The commit's export for the source offer is read by its own stage below and never ships as it is.
 RUN rm -rf .source-offer \
  && bun install --frozen-lockfile \
+ && bun -e 'import { probeSecondBrain } from "./packages/engine/src/context/second-brain"; if (probeSecondBrain() !== "qmd") throw Error("QMD probe failed")' \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
@@ -88,6 +89,15 @@ RUN apt-get update \
  && echo "${sha}  /usr/local/bin/agent-browser" | sha256sum -c - \
  && chmod 755 /usr/local/bin/agent-browser
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) target=linux-amd64; sha=55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef ;; \
+      arm64) target=linux-arm64; sha=113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373 ;; \
+      *) echo "no cloudflared for this architecture" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/cloudflared \
+      "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-${target}" \
+ && echo "${sha}  /usr/local/bin/cloudflared" | sha256sum -c - \
+ && chmod 755 /usr/local/bin/cloudflared
 # Firecrawl Local and the Chromium it renders JavaScript pages with: no sandbox of Chrome's own, which needs the
 # capabilities the container drops. FIRECRAWL_LOCAL=off leaves it unused.
 COPY --from=firecrawl-local /usr/local/cargo/bin/firecrawl-local /usr/local/bin/firecrawl-local

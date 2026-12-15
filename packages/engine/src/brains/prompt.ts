@@ -6,7 +6,7 @@ import type { BrainTurn } from "./types";
  * a routine's time line); `thisTurnFound` is its end, what was found for the trigger (memory, wiki, recent actions).
  * Its system prompt holds only what doesn't change during its session.
  */
-export type ComputerTurn = BrainTurn & { thisTurn?: string; thisTurnFound?: string };
+export type ComputerTurn = BrainTurn & { thisTurn?: string; thisTurnFound?: string; thisTurnRecall?: string };
 
 /**
  * What a computer brain (Claude Code, Codex) reads this turn. Every turn starts

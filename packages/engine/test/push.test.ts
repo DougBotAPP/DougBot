@@ -514,9 +514,9 @@ describe("push delivery", () => {
     if (!approval) throw new Error("no approval");
     await notifyApproval(deps(), approval, [bia.id]);
     const [n] = await f.db.select().from(schema.notifications).where(eq(schema.notifications.userId, bia.id));
-    // The why instead of the raw detail; where it came from, for the card and the push.
     expect(n?.latest).toEqual({
       title: "Merge PR #42",
+      detail: approval.detail,
       text: "Os testes passaram e a correção do login é pequena.",
       origin,
       expiresAt: approval.expiresAt.toISOString(),

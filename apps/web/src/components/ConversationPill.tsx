@@ -36,6 +36,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeliveryKitMenuItem } from "@/components/artifacts/DeliveryKit";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
@@ -149,6 +150,8 @@ export function ConversationPill({
         )}
         {(sessions || phoneCalls) && more && <MenuSeparator />}
         {more}
+        {/* Every approved delivery of the conversation in one go (docs/adr/doug-0195-delivery-kit.md). */}
+        <DeliveryKitMenuItem channelId={channelId} separated={Boolean(sessions || phoneCalls || more)} />
       </Menu>
       {sessions && open === "sessions" && <SessionsDialog channelId={channelId} onClose={() => setOpen(null)} />}
       {phoneCalls && (open === "me" || open === "other") && (

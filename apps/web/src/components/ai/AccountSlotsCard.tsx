@@ -8,12 +8,14 @@ import type {
 import { keys, useAiAccounts, useApi, useSetAccountPolicy } from "@dougbot/client";
 import { breakableEmail, standInLevels, standInLevelText, stuckAtLimit } from "@dougbot/client/lib/ai-accounts";
 import {
+  canAssignAccount,
   ceilingReservedPercent,
   escalationLadderSteps,
   partitionAccountSlots,
   type SlottedAccount,
 } from "@dougbot/client/lib/ai-cockpit";
 import { errorText } from "@dougbot/client/lib/errors";
+import { namesText } from "@dougbot/client/lib/format";
 import {
   ANTIGRAVITY_MODELS,
   DEVIN_CLI_MODELS,
@@ -34,6 +36,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { accountName, accountOwner, brandOf, planMeterText } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
+import { usePlanHold } from "./plan-hold";
 import "./account-slots.css";
 
 type SlottedMachineAccount = MachineAccount & { machineId: string; computer: string };
@@ -109,9 +112,13 @@ function originLabel(t: TFunction, origin: AccountRunOrigin): string {
 export function AccountSlotsCard({
   data,
   modelOptionsByKind,
+  computerId = "all",
+  onComputerChange,
 }: {
   data?: Pick<AiCockpit, "accounts" | "computers">;
   modelOptionsByKind?: BrainModelChoiceList;
+  computerId?: string;
+  onComputerChange: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -121,10 +128,10 @@ export function AccountSlotsCard({
   const headingId = useId();
   const connectAi = useConnectAi();
   const mayConnect = useMayConnectAi();
+  const hold = usePlanHold();
   const accountsQuery = useAiAccounts(org.id, !data);
   const policyMutation = useSetAccountPolicy(org.id);
 
-  const [computerId, setComputerId] = useState<string>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
 
@@ -136,7 +143,10 @@ export function AccountSlotsCard({
 
   const allAccounts = resolved?.accounts ?? [];
   const computers = resolved?.computers ?? [];
-  const visible = computerId === "all" ? allAccounts : allAccounts.filter((a) => a.machineId === computerId);
+  const computer = computers.find((item) => item.machineId === computerId);
+  const missing = computerId !== "all" && !computer;
+  const visible =
+    computerId === "all" ? allAccounts : allAccounts.filter((account) => account.machineId === computerId);
   const partition = partitionAccountSlots(visible);
   const allQueuePartition = partitionAccountSlots(allAccounts);
   const myQueueSlots = allQueuePartition.queue.filter((s) => s.account.mine && s.account.movable !== false);
@@ -222,7 +232,14 @@ export function AccountSlotsCard({
     const currentCeiling = account.policy?.maxWindowPercent ?? null;
     const efforts = standInEfforts(account.kind);
     const modelOpts = reserveModelOptions(t, account, modelOptionsByKind);
-    const subParts = [brandOf(account), emailOrOwner, computers.length > 1 ? account.computer : null].filter(Boolean);
+    const subParts = [
+      brandOf(account),
+      emailOrOwner,
+      computers.length > 1 ? account.computer : null,
+      account.usedBy.length
+        ? t("aiCockpit.assignment.usedBy", { names: namesText(t, account.usedBy) })
+        : t("aiCockpit.assignment.unassigned"),
+    ].filter(Boolean);
 
     return (
       <li key={account.id} className="slots-item" data-account-id={account.id}>
@@ -261,6 +278,16 @@ export function AccountSlotsCard({
         )}
 
         <div className="slots-acts">
+          {connectAi && !hold && canAssignAccount(account) && (
+            <Button
+              size="sm"
+              disabled={busy}
+              aria-label={t("aiCockpit.assignment.assignLabel", { label })}
+              onClick={() => connectAi.open({ addAccount: { machineId: account.machineId, assign: account } })}
+            >
+              {t("aiCockpit.assignment.assign")}
+            </Button>
+          )}
           {inlineLevels.length > 0 && (
             <Select
               size="sm"
@@ -465,12 +492,13 @@ export function AccountSlotsCard({
         title={t("aiCockpit.slotsTitle")}
         action={
           <div className="slots-head-acts">
-            {computers.length > 1 && (
+            {(computers.length > 1 || missing) && (
               <Select
                 size="sm"
                 aria-label={t("aiCockpit.computerFilter")}
-                value={computerId}
-                onValueChange={setComputerId}
+                value={missing ? undefined : computerId}
+                placeholder={t("aiCockpit.assignment.chooseComputer")}
+                onValueChange={onComputerChange}
                 options={[
                   { value: "all", label: t("aiCockpit.allComputers") },
                   ...computers.map((c) => ({ value: c.machineId, label: c.name })),
@@ -478,7 +506,13 @@ export function AccountSlotsCard({
               />
             )}
             {mayConnect && connectAi && (
-              <Button size="sm" icon="plus" onClick={() => connectAi.open({})}>
+              <Button
+                size="sm"
+                icon="plus"
+                variant={partition.all.length ? "default" : "primary"}
+                disabled={missing}
+                onClick={() => connectAi.open({ addAccount: { machineId: computer?.machineId } })}
+              >
                 {t("aiCockpit.connectAccount")}
               </Button>
             )}
@@ -487,7 +521,13 @@ export function AccountSlotsCard({
       />
 
       {partition.all.length === 0 ? (
-        <p className="slots-empty">{t("aiCockpit.ladderEmpty")}</p>
+        <p className="slots-empty" role="status">
+          {missing
+            ? t("aiCockpit.assignment.missingComputer")
+            : computer
+              ? t("aiCockpit.assignment.emptyHere", { computer: computer.name })
+              : t("aiCockpit.ladderEmpty")}
+        </p>
       ) : (
         <ul className="slots-list">{partition.all.map(renderSlotRow)}</ul>
       )}

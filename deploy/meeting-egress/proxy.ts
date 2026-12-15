@@ -372,6 +372,8 @@ export async function startMeetingEgress(options: MeetingEgressOptions) {
   const controlServer = Bun.serve({
     hostname: options.controlHost ?? "0.0.0.0",
     port: options.controlPort ?? 0,
+    // Past the longest feed wait (25 s) and its own timeout to the bot: Bun's 10 s would cut a quiet call's pull.
+    idleTimeout: 60,
     async fetch(req) {
       if (!isAuthorizedControl(req.headers.get("authorization"))) {
         return Response.json({ error: "unauthorized" }, { status: 401 });

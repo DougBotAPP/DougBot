@@ -812,18 +812,23 @@ describe("the purge", () => {
       if (e.type === "machine.revoke") revoked.push(e.machineId);
     });
     await rowsPurgedByHand();
+    const slugs = schema.instanceAppSlugs;
+    await f.db.insert(slugs).values({ slug: "old-site", orgId: f.org.id, appId: "old-app" });
+    const claim = async () => (await f.db.select().from(slugs).where(eq(slugs.slug, "old-site")))[0];
     const github = await githubGrant();
     const deps = { db: f.db, pubsub: f.pubsub, connectors: github.deps };
     await scheduleDeletion(deletionDeps(), f.owner.id, f.org.id, "owner");
     const requestedAt = (await orgRow())?.deletionRequestedAt;
     expect(await purgeWorkspace(deps, f.org.id)).toBe(false);
     expect(await orgRow()).not.toBeNull();
+    expect(await claim()).toMatchObject({ orgId: f.org.id, appId: "old-app", status: "active", retiredAt: null });
     expect(github.revoked()).toEqual([]);
 
     await pastItsDate();
     expect(await purgeWorkspace(deps, f.org.id)).toBe(true);
     expect(await orgRow()).toBeNull();
     expect(await f.db.select().from(schema.channels)).toEqual([]);
+    expect(await claim()).toMatchObject({ orgId: null, appId: null, status: "retired", retiredAt: expect.any(Date) });
     for (const table of PURGED_BY_HAND) expect({ table, rows: await countOf(table) }).toEqual({ table, rows: 0 });
     expect(github.revoked()).toEqual(["https://api.github.com/applications/gh-client/token"]);
     expect(await feedOf("organization.deleted")).toMatchObject([
@@ -1142,7 +1147,7 @@ describe("the hourly sweep", () => {
 });
 
 describe("no orphans", () => {
-  test("every table with org_id goes with its workspace: a cascade on it, a chain of them on columns never null, or by hand", async () => {
+  test("every table with org_id is purged by cascade or by hand, or has an explicit retention rule", async () => {
     const { db, close } = await createTestDatabase();
     try {
       const tables = rowsOf<{ name: string }>(
@@ -1174,7 +1179,8 @@ describe("no orphans", () => {
         }
       }
       // Kept on purpose: the operator's feed (ADR 0056 §5), and the join codes' counts, gone after a day (ADR 0072).
-      const kept = ["operator_events", "organization_join_code_events"];
+      // Public addresses stay reserved without either owner id, checked in the purge above.
+      const kept = ["operator_events", "organization_join_code_events", "instance_app_slugs"];
       expect(tables.filter((t) => !gone.has(t)).sort()).toEqual([...PURGED_BY_HAND, ...kept].sort());
     } finally {
       await close();

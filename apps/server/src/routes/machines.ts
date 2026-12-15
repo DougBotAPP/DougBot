@@ -58,6 +58,7 @@ import {
   restoreHostComputer,
   safeEqual,
   setAgentComputerTarget,
+  setAgentsComputerTarget,
   setCalibrationArea,
   setMachineMcpEnabled,
   setMachinePause,
@@ -207,6 +208,10 @@ export const Machine = z
     cliInstall: z.boolean().openapi({
       description:
         "Its coding CLIs can be looked for again from here (`POST …/clis/check`) and installed by the person who paired it (`…/cli-install`); `false`: its app is too old, or it is the workspace's own computer.",
+    }),
+    cliInstalls: z.array(z.enum(INSTALLABLE_CLIS)).openapi({
+      description:
+        "The coding CLIs it installs from here, by its app, its system and its mode; empty on the workspace's own computer.",
     }),
     cliErrors: z.record(z.string(), z.string()).nullable().openapi({
       description:
@@ -811,7 +816,10 @@ export function machineAppRoutes(deps: AppDeps) {
     },
   );
 
-  const CliTool = z.enum(INSTALLABLE_CLIS).openapi({ description: "`claude` (Claude Code) or `codex` (Codex)." });
+  const CliTool = z.enum(INSTALLABLE_CLIS).openapi({
+    description:
+      "`claude` (Claude Code), `codex` (Codex), `opencode` (OpenCode) or `antigravity` (the Antigravity CLI, for Gemini plans).",
+  });
   const CliInstallView = z
     .object({
       install: z
@@ -1565,6 +1573,40 @@ export function machineAppRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, machineId } = c.req.valid("param");
       const result = await moveAgentsFromMachine(outageDeps(), c.get("user").id, orgId, machineId, c.req.valid("json"));
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/computer/target",
+      tags,
+      security,
+      summary: "Point all eligible agents (or the named subset) at one connected computer, or at none with null",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            machineId: z.uuid().nullable(),
+            agentIds: z.array(z.uuid()).min(1).max(200).optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            target: ComputerTarget,
+            updated: z.array(z.uuid()),
+            unchanged: z.array(z.uuid()),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const result = await setAgentsComputerTarget({ db, pubsub }, c.get("user").id, orgId, c.req.valid("json"));
       return c.json(result, 200);
     },
   );

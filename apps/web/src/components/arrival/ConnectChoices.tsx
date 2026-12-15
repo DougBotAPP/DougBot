@@ -1,7 +1,6 @@
-import { joinNames } from "@dougbot/client/lib/format";
 import { type AiChoice, PLAN_CHOICES, type PlanChoice, planLabel, planMark } from "@dougbot/client/lib/no-ai";
 import { Icon, ProviderLogo } from "@dougbot/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** The two plans most people have, on top; OpenCode's free models last, as the way in without a plan. */
@@ -15,13 +14,16 @@ const OTHERS = PLAN_CHOICES.filter((c) => !FIRST.includes(c) && c !== FREE);
  */
 export function ConnectChoices({
   onPick,
-  dims,
+  needsComputer,
+  assignComputer,
+  onComputer,
   mayAddKey,
   perAgent,
 }: {
   onPick: (choice: AiChoice) => void;
-  /** A plan that can't sign in now: its mark dims, and its steps say why. */
-  dims: (choice: PlanChoice) => boolean;
+  needsComputer: boolean;
+  assignComputer?: boolean;
+  onComputer?: () => void;
   mayAddKey: boolean;
   /**
    * For several agents: a plan that will ask for one login per agent there ends its card saying so, quietly, before
@@ -31,66 +33,88 @@ export function ConnectChoices({
 }) {
   const { t } = useTranslation();
   const [others, setOthers] = useState(false);
+  const plansId = useId();
   const card = (choice: AiChoice, lead: ReactNode, title: string, text: string, end?: ReactNode) => (
     <button key={choice} type="button" className="ac-option" onClick={() => onPick(choice)}>
       {lead}
       <span className="ac-option__text">
-        <span className="ac-option__title">{title}</span>
+        <span className="ac-option__head">
+          <span className="ac-option__title">{title}</span>
+          {end}
+        </span>
         <span className="ac-option__desc">{text}</span>
       </span>
-      {end ?? <Icon name="chevronRight" className="arrival-opts__end" />}
+      <Icon name="chevronRight" className="arrival-opts__end" />
     </button>
   );
-  const plan = (c: PlanChoice) =>
+  const plan = (choice: PlanChoice) =>
     card(
-      c,
-      <ProviderLogo id={planMark(c)} size="tile" off={dims(c)} />,
-      planLabel(t, c),
-      t(`connectAi.plan.${c}.tiers`),
-      perAgent?.(c) ? (
+      choice,
+      <ProviderLogo id={planMark(choice)} size="sm" />,
+      planLabel(t, choice),
+      t(`connectAi.plan.${choice}.tiers`),
+      perAgent?.(choice) ? (
         <span className="arrival-opts__tag arrival-opts__tag--quiet">{t("connectAi.team.perAgent")}</span>
       ) : undefined,
     );
   return (
-    <div className="arrival-opts">
+    <div className="arrival-opts arrival-opts--choices">
+      {needsComputer && (
+        <div className="arrival-opts__computer">
+          <span>{t("arrival.connect.computer")}</span>
+          {onComputer && (
+            <button type="button" className="ac-link" onClick={onComputer}>
+              {t(assignComputer ? "computers.agents.title" : "aiAccounts.connect.addComputer")}
+            </button>
+          )}
+        </div>
+      )}
+      <p className="arrival-opts__label">{t("arrival.connect.subscription")}</p>
       {FIRST.map(plan)}
-      {others ? (
-        OTHERS.map(plan)
-      ) : (
-        <button type="button" className="ac-option" aria-expanded={false} onClick={() => setOthers(true)}>
-          <span className="arrival-opts__tile arrival-opts__tile--four" aria-hidden="true">
-            {OTHERS.slice(0, 4).map((c) => (
-              <ProviderLogo key={c} id={planMark(c)} size="xs" />
-            ))}
+      <button
+        type="button"
+        className="ac-option"
+        aria-expanded={others}
+        aria-controls={plansId}
+        onClick={() => setOthers(!others)}
+      >
+        <span className="arrival-opts__tile arrival-opts__tile--four" aria-hidden="true">
+          {OTHERS.slice(0, 4).map((choice) => (
+            <ProviderLogo key={choice} id={planMark(choice)} size="xs" />
+          ))}
+        </span>
+        <span className="ac-option__text">
+          <span className="ac-option__title">{t("arrival.connect.others")}</span>
+          <span className="ac-option__desc">
+            {t("arrival.connect.morePlans", {
+              names: OTHERS.slice(0, 2)
+                .map((choice) => planLabel(t, choice))
+                .join(", "),
+              count: OTHERS.length - 2,
+            })}
           </span>
-          <span className="ac-option__text">
-            <span className="ac-option__title">{t("arrival.connect.others")}</span>
-            <span className="ac-option__desc">
-              {joinNames(
-                OTHERS.map((c) => planLabel(t, c)),
-                t,
-              )}
-            </span>
-          </span>
-          <Icon name="chevronDown" className="arrival-opts__end" />
-        </button>
+        </span>
+        <Icon name={others ? "chevronUp" : "chevronDown"} className="arrival-opts__end" />
+      </button>
+      <div id={plansId} className="arrival-opts__more" hidden={!others}>
+        {others && OTHERS.map(plan)}
+      </div>
+      <p className="arrival-opts__label">{t("arrival.connect.noPlan")}</p>
+      {card(
+        FREE,
+        <ProviderLogo id={planMark(FREE)} size="sm" />,
+        t("arrival.connect.free"),
+        t("arrival.connect.freeText"),
       )}
       {mayAddKey &&
         card(
           "key",
           <span className="arrival-opts__tile" aria-hidden="true">
-            <Icon name="key" />
+            <Icon name="key" size={16} />
           </span>,
           t("connectAi.key.title"),
-          t("connectAi.key.sub"),
+          t(needsComputer ? "arrival.connect.keyNow" : "arrival.connect.keyText"),
         )}
-      {card(
-        FREE,
-        <ProviderLogo id={planMark(FREE)} size="tile" off={dims(FREE)} />,
-        t("arrival.connect.free"),
-        t("arrival.connect.freeText"),
-        <span className="arrival-opts__tag">{t("arrival.connect.noPlan")}</span>,
-      )}
     </div>
   );
 }

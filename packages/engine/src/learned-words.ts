@@ -35,6 +35,7 @@ export const OFFER_ACT_KINDS = new Set([
   "propose_draft_message",
   "propose_move_kanban_card",
   "propose_create_task",
+  "propose_action",
   "dismiss_proposal",
   "whatsapp_is_me",
   "whatsapp_not_me",

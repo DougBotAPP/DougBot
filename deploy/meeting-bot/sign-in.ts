@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACCOUNT_FILE, cookiesOf, forgetAccount, holdsSignIn, keepAccount } from "./account";
+import { ACCOUNT_CHROME_FLAGS, ACCOUNT_FILE, cookiesOf, forgetAccount, holdsSignIn, keepAccount } from "./account";
 
 /**
  * Signing the bot in to its own Google account, once, by a person (docs/adr/doug-0126-meeting-bot.md, addendum
@@ -105,7 +105,7 @@ export async function startSignIn(
       [
         process.env.CHROME_BIN || "google-chrome",
         `--user-data-dir=${dir}`,
-        "--password-store=basic",
+        ...ACCOUNT_CHROME_FLAGS,
         "--no-sandbox",
         "--disable-dev-shm-usage",
         "--disable-notifications",

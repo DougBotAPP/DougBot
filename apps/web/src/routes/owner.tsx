@@ -11,7 +11,11 @@ export const Route = createFileRoute("/owner")({
   },
   component: function Owner() {
     // Once per visit: the fragment leaves the address as it is read.
-    const [claim] = useState(() => takeFragmentParam("claim"));
-    return <OwnerPage claim={claim} />;
+    const [link] = useState(() => ({
+      language: new URLSearchParams(window.location.hash.slice(1)).get("lang"),
+      startGoogle: new URLSearchParams(window.location.hash.slice(1)).get("google") === "1",
+      claim: takeFragmentParam("claim"),
+    }));
+    return <OwnerPage {...link} />;
   },
 });

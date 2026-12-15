@@ -157,6 +157,18 @@ export function OpenPrefsButton({ tab, children }: { tab: PrefsTab; children: st
   );
 }
 
+export function RemoteAccessHelp() {
+  const { t } = useTranslation();
+  return inDesktopApp() ? (
+    <div className="ac-actline">
+      <span className="small muted">{t("openOnPhone.localOnlyHere")}</span>
+      <OpenPrefsButton tab="servers">{t("machines.thisMac.openServers")}</OpenPrefsButton>
+    </div>
+  ) : (
+    <span className="small muted">{t("openOnPhone.localOnlyHow")}</span>
+  );
+}
+
 /** A tool switched off in this very Mac's Preferences, and the way there to turn it on. */
 export function ToolsOffHereNote() {
   const { t } = useTranslation();

@@ -98,9 +98,17 @@ describe("one-time sign-in for the phone", () => {
     expect((await trade("not-a-real-code")).status).toBe(401);
   });
 
-  test("a computer's own server at its own address: no code, since no phone could open it", async () => {
-    t = await createTestServer({ env: { INSTALL_MODE: "desktop" } });
+  const loopbackInstalls: Record<string, string>[] = [
+    { INSTALL_MODE: "desktop" },
+    { INSTALL_MODE: "native" },
+    { INSTALL_MODE: "docker", PUBLIC_TUNNEL: "on" },
+    { DOUG_COMPOSE_SERVICE: "dougbot" },
+    { PUBLIC_TUNNEL: "on" },
+  ];
+  test.each(loopbackInstalls)("no phone code on a loopback installation, including after fallback: %j", async (env) => {
+    t = await createTestServer({ env });
     const web = browser(t);
+    expect(await (await web("/api/app/auth-config")).json()).toMatchObject({ localOnly: true });
     await signUp(web, "ana@example.com");
     const res = await web("/api/app/phone-sign-in", { json: {} });
     expect(res.status).toBe(409);
@@ -129,7 +137,7 @@ describe("GET /api/instance", () => {
       // The iPhone app's public beta (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): its default.
       testflight: { code: "AEMk4kub", url: "https://testflight.apple.com/join/AEMk4kub" },
       // The Android APK before Google Play lists it (`ANDROID_APK_URL`): its default.
-      androidApk: "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk",
+      androidApk: "https://baixar.dougbot.app/doug-android.apk",
       signIn: { email: true, google: true, github: false, apple: false },
       // Nobody yet: the first account signs up.
       signup: "open",

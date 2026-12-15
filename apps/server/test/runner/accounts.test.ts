@@ -98,6 +98,11 @@ test("Claude Code's sign-in URL: escapes and the OSC 8 hyperlink stripped, only 
   expect(parseClaudeLoginUrl("visit: https://console.anthropic.com/oauth/authorize?x=1\n")).toBe(
     "https://console.anthropic.com/oauth/authorize?x=1",
   );
+  // Claude Code's short authorize links (no ?state= param, with or without login_hint).
+  const shortAuth = "https://claude.ai/oauth/authorize?z-t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0";
+  const shortEmail = `${shortAuth}&login_hint=ana%40acme.com`;
+  expect(parseClaudeLoginUrl(`If the browser didn't open, visit:\n${shortAuth}\nPaste code here > `)).toBe(shortAuth);
+  expect(parseClaudeLoginUrl(`visit:\n${shortEmail}\nPaste code here > `)).toBe(shortEmail);
 });
 
 test("Codex's device sign-in: the link and the one-time code, colors stripped, the code only when whole", () => {

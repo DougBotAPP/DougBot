@@ -25,7 +25,7 @@ aside .lab-prof {
 }
 .lab-prof__name-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   min-width: 0;
   max-width: 100%;
@@ -44,6 +44,7 @@ aside .lab-prof {
 }
 .lab-prof__edit {
   flex: none;
+  margin-block-start: calc(var(--cap-top) - var(--control-h-sm) / 2);
   color: var(--muted);
 }
 .lab-prof__edit:hover {
@@ -259,19 +260,34 @@ html:not([data-pointer]) .lab-prof__row:focus-visible {
   min-width: 0;
 }
 
-/* On the narrowest phones a long value goes under its label, both from the same edge. */
-@media (max-width: 360px) {
+/* A narrow panel gives the value its own line, starting under the label. */
+.lab-prof__rows,
+.lab-prof__adv {
+  container: profile-rows / inline-size;
+}
+@container profile-rows (max-width: 440px) {
   .lab-prof__row {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    row-gap: var(--space-1);
   }
-  .lab-prof__row:has(> .lab-prof__value) > .lab-prof__label {
-    flex: 1;
+  .lab-prof__row > :first-child {
+    align-self: flex-start;
+    translate: 0 calc(11px - 50%);
+  }
+  @supports (top: 1lh) {
+    .lab-prof__row > :first-child {
+      translate: 0 calc(0.5lh - 50%);
+    }
+  }
+  .lab-prof__row > .lab-prof__label {
     max-width: none;
+    overflow-wrap: anywhere;
   }
   .lab-prof__row > .lab-prof__value {
-    order: 1;
-    flex: 1 0 100%;
-    padding-inline-start: 30px;
+    grid-column: 2 / -1;
+    grid-row: 2;
     text-align: start;
   }
   .lab-prof__value-group {

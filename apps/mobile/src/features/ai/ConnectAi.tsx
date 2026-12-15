@@ -1,4 +1,5 @@
 import {
+  type AiAccounts,
   type ConnectIntent,
   type Credential,
   keys,
@@ -38,10 +39,11 @@ import { router } from "@/ui/navigation";
 import { useCreateAgent } from "../agents/elsewhere";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
+import { AccountAssignment } from "./AccountAssignment";
 import { ConnectAiFlow, viewOf } from "./ConnectAiSteps";
 import { ConnectScene } from "./ConnectScene";
 import type { FlowView } from "./logic";
-import { PlanHoldNote, usePlanHold } from "./parts";
+import { Note, PlanHoldNote, usePlanHold } from "./parts";
 
 /**
  * The first run's API key (the web's key panel, saved by the step's button): a pay-as-you-go key for the
@@ -169,13 +171,18 @@ export function ConnectAiSheet() {
     email?: string;
     ready?: string;
     forNew?: string;
+    addAccount?: string;
+    assign?: string;
   }>();
+  const addingAccount =
+    !params.agentId && params.forNew !== "1" && (params.addAccount === "1" || Boolean(params.assign));
   // An API key is the organization's (admins); a plan thinks only for its owner's agents (ADR 0059 §3).
   const mayAddKey = can(org, "manage_credentials");
   const hold = usePlanHold(orgId, org);
   // From the create-agent step: for the agent being made, never one I have.
   // The team's right hand thinks with each person's own AI (ADR 0137 §11): everyone's to connect for their DM.
-  const mine = params.forNew === "1" ? [] : dir.agents.filter((a) => a.ownerUserId === meId || isRightHand(a));
+  const mine =
+    addingAccount || params.forNew === "1" ? [] : dir.agents.filter((a) => a.ownerUserId === meId || isRightHand(a));
   const named = params.agentId ? [params.agentId] : null;
   const agents = (named ? mine.filter((a) => named.includes(a.id)) : mine).map((a) => ({ id: a.id, name: a.name }));
   // The agents a plan was connected for here: they think with it before the AI status says so.
@@ -211,9 +218,11 @@ export function ConnectAiSheet() {
   // No agent of theirs yet, and it isn't opened for someone else's: a plan signs in for the agents they create.
   const bare = !named && agents.length === 0;
   const [accountAdded, setAccountAdded] = useState(false);
+  const [connected, setConnected] = useState<AiAccounts["accounts"][number]>();
   // Or one of that plan they already have, which the plan's page says is connected.
   const ai = useAiAccounts(orgId, bare);
-  const planAccount = bare && view.page === "plan" ? freePlanAccount(ai.data?.accounts, view.choice) : undefined;
+  const planAccount =
+    !addingAccount && bare && view.page === "plan" ? freePlanAccount(ai.data?.accounts, view.choice) : undefined;
   const hasPlan = planAccount !== undefined;
   // That plan's next step is an agent that thinks with it, for whoever may make one (never over one being made).
   const makeWith = planAccount && params.forNew !== "1" && makesAgents(org) ? planAccount : undefined;
@@ -228,17 +237,40 @@ export function ConnectAiSheet() {
   // The bar's title and the way back come from the flow, page by page.
   const [chrome, setChrome] = useState<{ title: string; back: (() => void) | null }>({ title: "", back: null });
   const onChrome = useCallback((next: { title: string; back: (() => void) | null }) => setChrome(next), []);
-  const done = keySaved || linked.length > 0 || accountAdded || hasPlan;
+  const assigning = addingAccount && Boolean(connected || params.assign);
+  const done = keySaved || linked.length > 0 || accountAdded || hasPlan || assigning;
   // Past the first page, the native back (the button and the edge swipe) goes back inside the flow; once done,
   // back and "Pronto" leave it.
   usePreventRemove(chrome.back !== null && !done, () => chrome.back?.());
   const step = done ? STEPS : view.page === "home" ? 1 : 2;
   const subtitle = [t("mobile.ai.stepOf", { step, total: STEPS }), one?.name ?? null].filter(Boolean).join(" · ");
-  const ready = !hold && !dir.loading && !status.isPending;
+  const ready = !hold && (addingAccount || (!dir.loading && !status.isPending));
+  const title = t(addingAccount ? "aiCockpit.connectAccount" : "connectAi.title.any");
+  if (assigning && !hold) {
+    const account = connected ?? ai.data?.accounts.find((item) => item.id === params.assign && item.mine);
+    if (account) return <AccountAssignment account={account} justConnected={Boolean(connected)} onClose={close} />;
+    return (
+      <View style={[styles.screen, { backgroundColor: c.grouped }]}>
+        <PushedHeader title={t("aiCockpit.assignment.assignAccount")} solid={false} grouped />
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
+          {ai.isPending ? (
+            <ActivityIndicator color={c.faint} />
+          ) : (
+            <>
+              <Note icon="x" live>
+                {t("aiCockpit.assignment.cannotAssign")}
+              </Note>
+              <Button variant="secondary" label={t("common.retry")} onPress={() => void ai.refetch()} />
+            </>
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader
-        title={done ? t("connectAi.done") : chrome.title || t("connectAi.title.any")}
+        title={done ? t("connectAi.done") : chrome.title || title}
         subtitle={subtitle}
         solid={false}
         grouped
@@ -249,8 +281,12 @@ export function ConnectAiSheet() {
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
       >
-        {view.page === "home" && !done ? <ConnectScene /> : null}
-        {ready && view.page === "home" && !done ? (
+        {!addingAccount && view.page === "home" && !done ? <ConnectScene /> : null}
+        {ready && addingAccount && !done && (view.page === "home" || view.page === "key") ? (
+          <Text variant="body" style={styles.head}>
+            {t(view.page === "key" ? "aiCockpit.assignment.workspaceKey" : "aiCockpit.assignment.connectFirst")}
+          </Text>
+        ) : ready && view.page === "home" && !done ? (
           // The question the first page answers, then the ways under it.
           <View style={styles.head}>
             <Text variant="title2" accessibilityRole="header">
@@ -263,13 +299,13 @@ export function ConnectAiSheet() {
         ) : null}
         {hold ? (
           <PlanHoldNote org={org} />
-        ) : dir.loading || status.isPending ? (
+        ) : !ready ? (
           <ActivityIndicator color={c.faint} style={styles.loading} />
         ) : (
           <ConnectAiFlow
             view={view}
             onView={setView}
-            sheetTitle={t("connectAi.title.any")}
+            sheetTitle={title}
             onChrome={onChrome}
             agents={agents}
             hasAi={hasAi}
@@ -277,8 +313,12 @@ export function ConnectAiSheet() {
             {...(params.email ? { email: params.email } : {})}
             locked={locked}
             bare={bare}
-            onAccount={() => {
-              setAccountAdded(true);
+            addAccount={addingAccount}
+            onAccount={(account) => {
+              if (addingAccount) {
+                setConnected(account);
+                void qc.invalidateQueries({ queryKey: keys.planUsage(orgId) });
+              } else setAccountAdded(true);
               void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
               void qc.invalidateQueries({ queryKey: keys.brainMachines(orgId) });
               answer();

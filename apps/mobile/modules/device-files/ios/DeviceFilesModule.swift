@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import UIKit
+import Vision
 
 /// Baixar (src/features/files/device-files.ts): the system's "Save to Files" with a copy of the file, so the person
 /// picks the place (Downloads, this iPhone, iCloud Drive) and no permission is asked. Android's side saves to Downloads.
@@ -8,6 +9,19 @@ public class DeviceFilesModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("DeviceFiles")
+
+    AsyncFunction("printLines") { (url: URL) -> [[String: Any]] in
+      guard url.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
+      let request = VNRecognizeTextRequest()
+      request.recognitionLanguages = ["pt-BR", "en-US"]
+      try VNImageRequestHandler(url: url, options: [:]).perform([request])
+      return (request.results ?? []).compactMap { observation -> [String: Any]? in
+        guard let text = observation.topCandidates(1).first?.string else { return nil }
+        let bounds = observation.boundingBox
+        return ["text": text, "left": bounds.minX, "right": bounds.maxX,
+                "top": 1 - bounds.maxY, "bottom": 1 - bounds.minY]
+      }
+    }
 
     // True once saved, false when the person closed the picker. `name` and `mime` are Android's: iOS takes the name
     // and the type from the file itself.

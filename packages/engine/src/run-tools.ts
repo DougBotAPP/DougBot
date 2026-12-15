@@ -15,13 +15,16 @@ import {
   CATALOG_CALL,
   CATALOG_SEARCH,
   catalogList,
+  catalogNamesOf,
+  catalogQueriesOf,
   DISCOVERY_TOOLS,
   describeTools,
-  searchTools,
+  searchAnswer,
   unwrapToolCall,
   withToolGroup,
 } from "./cli-session/tool-catalog";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
+import { mergeStrategies, type StrategyView, strategiesOf } from "./context/strategy";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
@@ -57,6 +60,7 @@ import {
   CORE_GROUPS,
   directoryRole,
   HARNESS_PREFIX,
+  ON_DEMAND_FIND,
   ON_DEMAND_USE,
   resolveDirectoryTool,
   toolGroupKey,
@@ -181,6 +185,8 @@ export interface ToolSideEffects {
    * (`meta.hiddenInstructions`): hosts only, at most `HIDDEN_HOSTS_MAX`.
    */
   hiddenInstructions?: string[];
+  /** The strategies it showed (`show_strategy`, docs/adr/doug-0173-strategy-in-force.md), its reply's card (`meta.strategies`). */
+  strategies?: StrategyView[];
   /**
    * It posted a card, or made a change whose email didn't go: what the run posts is held to what really happened
    * (`holdUnmadeClaims`).
@@ -270,6 +276,8 @@ export type ArtifactLink = {
   height?: number;
   /** A connected app's view of a call (docs/adr/doug-0133-mcp-apps-inline-cards.md): a card, never a saved file. */
   app?: true;
+  /** An interactive DougBot App (`la_…`): chat renders an inline AppPreviewCard instead of a generic file tile. */
+  localAppId?: string;
   /** A generated picture or video (ADR doug-0011): how it was made, so its frame shows from the first paint. */
   generation?: GenerationLook;
 };
@@ -372,6 +380,8 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (goal) t.goal = goal;
   const hidden = hiddenHostsOf(data.hiddenInstructions);
   if (hidden.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hidden);
+  const strategies = strategiesOf(data.strategies);
+  if (strategies.length > 0) t.strategies = mergeStrategies(t.strategies, strategies);
   if (data.actionCard || data.mailNotOut === true) t.checkClaims = true;
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
@@ -400,6 +410,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.goal) t.goal = e.goal;
   if (e.checkClaims) t.checkClaims = true;
   if (e.hiddenInstructions?.length) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, e.hiddenInstructions);
+  if (e.strategies?.length) t.strategies = mergeStrategies(t.strategies, e.strategies);
 }
 
 const hasEffects = (e: ToolSideEffects) =>
@@ -422,7 +433,8 @@ const hasEffects = (e: ToolSideEffects) =>
       e.pick ||
       e.goal ||
       e.checkClaims ||
-      e.hiddenInstructions?.length,
+      e.hiddenInstructions?.length ||
+      e.strategies?.length,
   );
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
@@ -781,16 +793,29 @@ const loadedGroupsOf = (transcript: unknown): string[] | null => {
  * run may not use isn't listed, and every call is checked again.
  */
 export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
-  const all = await allBridgeTools(deps, id);
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
-  return !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId)) ? catalogList(all) : all;
+  if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
+    return catalogList((await allBridgeTools(deps, id, {})).tools);
+  }
+  return (await allBridgeTools(deps, id)).tools;
 }
 
-/** Every tool of a bridge identity, as `BrainTool[]` (`bridgeToolsFor` before a CLI session's catalog). */
-async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
-  if (!deps.tools) return [];
+/**
+ * Every tool of a bridge identity, as `BrainTool[]` (`bridgeToolsFor` before a CLI session's catalog). `catalog`: a CLI
+ * session's, each tool by its own name and never a connector's directory (its `tool_search` is the one search), with
+ * what the run lacks of what a search or a description `catalog` asks for (`ToolGateway.reach`).
+ */
+async function allBridgeTools(
+  deps: RunToolsDeps,
+  id: BridgeIdentity,
+  catalog?: { queries?: string[]; names?: string[]; limit?: number },
+): Promise<{ tools: BrainTool[]; notes: string[]; why: Map<string, string> }> {
+  const nothing = { notes: [], why: new Map<string, string>() };
+  if (!deps.tools) return { tools: [], ...nothing };
   const { ctx, run } = await locate(deps.db, id);
-  const tools = await deps.tools.list(ctx);
+  const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
+  const tools = asked?.tools ?? (await (catalog ? deps.tools.granted(ctx) : deps.tools.list(ctx)));
+  const lacks = asked ? { notes: asked.notes, why: asked.why } : nothing;
   // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
@@ -799,14 +824,20 @@ async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<B
   // Each with its group, for a CLI session's catalog (`withToolGroup`).
   const grouped = (t: ToolDefinition, tool: BrainTool) => withToolGroup(tool, toolGroupLabel(t));
   if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return ordered.map((t) =>
-      grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
-    );
+    return {
+      tools: ordered.map((t) =>
+        grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+      ),
+      ...lacks,
+    };
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
-  return ordered.map((t) =>
-    grouped(t, widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
-  );
+  return {
+    tools: ordered.map((t) =>
+      grouped(t, widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+    ),
+    ...lacks,
+  };
 }
 
 /** The gateway's own refusals, as codes (the gateway returns them as plain error text). */
@@ -863,11 +894,18 @@ export async function invokeToolForRun(
     if (call.name === CATALOG_CALL) {
       const inner = unwrapToolCall(input);
       if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
-      return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
+      // Other runs' search and way in, which nudges and older turns of the conversation name: here they are these two.
+      const name =
+        inner.name === ON_DEMAND_FIND ? CATALOG_SEARCH : inner.name === ON_DEMAND_USE ? CATALOG_CALL : inner.name;
+      return invokeToolForRun(deps, id, { id: call.id, name, input: inner.input });
     }
-    const all = await allBridgeTools(deps, id);
-    const found = call.name === CATALOG_SEARCH ? searchTools(all, input) : describeTools(all, input);
-    return { result: { content: JSON.stringify(found.length > 0 ? found : { found: [] }) } };
+    if (call.name === CATALOG_SEARCH) {
+      const { tools: all, notes } = await allBridgeTools(deps, id, { queries: catalogQueriesOf(input) });
+      return { result: { content: JSON.stringify(searchAnswer(all, input, notes)) } };
+    }
+    const { tools: all, why } = await allBridgeTools(deps, id, { names: catalogNamesOf(input) });
+    const read = describeTools(all, input, why);
+    return { result: { content: JSON.stringify(read.length > 0 ? read : { found: [] }) } };
   }
   const { ctx, run } = await locate(deps.db, id);
   const input = (

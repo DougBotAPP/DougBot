@@ -14,7 +14,18 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, EmptyState, Icon, IconButton, ListRow, SCREEN_X, SectionHeader, Text, weights } from "@/ui";
+import {
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  ListRow,
+  SCREEN_X,
+  SectionHeader,
+  SectorMark,
+  Text,
+  weights,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { TeamTemplatesSheet } from "../right-hand/TeamCard";
@@ -182,7 +193,7 @@ export function TeamScreen() {
             <ListRow
               key={s.key}
               divider={i > 0}
-              leading={<Tile icon="members" size={52} />}
+              leading={s.group ? <SectorMark group={s.group} size={52} /> : <Tile icon="members" size={52} />}
               title={s.title ?? ""}
               sub={who || t("team.sectors.nobody")}
               subLines={1}

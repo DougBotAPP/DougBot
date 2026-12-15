@@ -9,6 +9,14 @@ import { dirname, join } from "node:path";
  */
 export const ACCOUNT_FILE = process.env.MEETING_ACCOUNT_FILE || "/account/google";
 
+/**
+ * What every Chrome that holds the account is opened with, the sign-in's and the meetings'.
+ * - One way of keeping cookies wherever it runs, so a sign-in made in one container opens in the next.
+ * - The browser itself never signs in: a Chromium has no Google API keys, so it takes an account it finds in its cookies
+ *   for a broken one and, opened again, signs it out at Google, which ends the sign-in for good (2026-12-15).
+ */
+export const ACCOUNT_CHROME_FLAGS = ["--password-store=basic", "--allow-browser-signin=false"];
+
 /** Where Chromium on Linux keeps a profile's cookies. */
 export const cookiesOf = (userDataDir: string) => join(userDataDir, "Default", "Cookies");
 

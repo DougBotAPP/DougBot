@@ -202,3 +202,11 @@ something else while the agent works opens another tab, and the conversation sho
 - **Its words, where they still show** (the list's preview, a notification, an older app): "Trabalhando nisso. Te aviso aqui quando terminar." (`chat.body.work_auto_moved`), no time promised.
 - **The working line names the task**: beside calm chat's dots under the last message, "Trabalhando em *título* · há 6 min", the task's #N and Parar (`CalmWorkTask`, web `components/BackgroundWork.tsx` in `CalmTyping`, phone `features/chat/WorkLine.tsx` in `WorkingLine`). The dots read the works whose anchors draw no row too, so they never go quiet.
 - **A person who writes while it works** has their message reach the work as before (steer, doug-0091: answered or done after the task). Where the conversation has tabs (a DM with an agent in the lab's layout), the line adds "Pedido novo? Fica para depois desta, ou **Abrir nova aba**", which starts a new session (`CalmWorkAsk`). The phone has no tabs yet and shows the task line alone.
+
+## Addendum 2026-12-14: the work and the answer have separate clocks
+
+In calm chat an active work has one compact row above the composer. Its title, elapsed time, steps and stop belong to its run, not to the agent's next reply. This replaces the task in the typing line and the suggestion that a new request necessarily waits. The normal control for a new tab remains.
+
+For a narrow set of status-only questions typed in a one-to-one DM, the server can answer from that person's work in this session without calling the model or any tool. The reply reports its own elapsed time. Only a mail provider receipt confirms a send, not an approval, a completed step or the end of the task. The receipt alone does not establish which files went out.
+
+For replies to the same original email, overlapping runs of the same agent in the same conversation and mailbox check for an outstanding approval already granted and a competing send. A short transaction serializes the claim in the run history before contacting the provider. The claim links to the send record, not the message body. A failed send releases the claim; a request started after a confirmed send can follow up normally.

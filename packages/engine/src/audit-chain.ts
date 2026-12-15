@@ -1,7 +1,21 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, gt, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lte,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { type AuditEntry, recordAudit } from "./audit";
 import { caches, cachesEnabled } from "./cache";
 import { openSecret, sealSecret } from "./crypto";
@@ -299,6 +313,26 @@ export async function auditChainHead(tx: Executor, orgId: string): Promise<{ seq
     .where(and(eq(schema.auditLog.orgId, orgId), isNotNull(schema.auditLog.seq)))
     .orderBy(desc(schema.auditLog.seq))
     .limit(1);
+  return head?.seq && head.hash ? { seq: Number(head.seq), hash: head.hash } : null;
+}
+
+/** Takes the workspace's chain lock and reads its last chained row in a single round-trip. */
+export async function lockAndAuditChainHead(
+  tx: Executor,
+  orgId: string,
+): Promise<{ seq: number; hash: string } | null> {
+  const id = uuidCase(orgId);
+  const [head] = rowsOf<{ seq: string | number | null; hash: string | null }>(
+    await tx.execute(sql`with _lock as materialized (
+        select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${id}))
+      )
+      select h.seq, h.hash from _lock
+      left join lateral (
+        select seq, hash from audit_log
+        where org_id = ${id}::uuid and seq is not null
+        order by seq desc limit 1
+      ) h on true`),
+  );
   return head?.seq && head.hash ? { seq: Number(head.seq), hash: head.hash } : null;
 }
 

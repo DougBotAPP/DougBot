@@ -219,6 +219,10 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
         );
         if (patch.name) patchTargets(qc, orgId, machineId, { name: patch.name });
       }
+      if (paused) {
+        void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+        void qc.invalidateQueries({ predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
+      }
       // Nothing to patch, or `access: true` (it changed, and who may see it differs per person): refetch.
       if (Object.keys(patch).length === 0 || e.access === true || patch.egress) {
         void qc.invalidateQueries({ queryKey: list });

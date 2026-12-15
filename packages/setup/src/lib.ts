@@ -3,7 +3,7 @@
  * the plan and the next steps. Everything that touches the disk, Docker or the terminal is in cli.ts.
  */
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
@@ -26,7 +26,7 @@ export const ISSUES_URL = "https://github.com/DougBotAPP/dougbot/issues";
 export const DOWNLOAD_URL = "https://dougbot.app/download";
 export const TESTFLIGHT_URL = "https://testflight.apple.com/join/AEMk4kub";
 /** The Android app before Google Play lists it: the server's own default (`ANDROID_APK_URL`). */
-export const ANDROID_APK_URL = "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk";
+export const ANDROID_APK_URL = "https://baixar.dougbot.app/doug-android.apk";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
 export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
 /**
@@ -63,7 +63,7 @@ export const TS = {
   download: "https://tailscale.com/download",
 } as const;
 
-export const NETWORKS = ["tailscale", "domain", "local"] as const;
+export const NETWORKS = ["dougbot", "domain", "tailscale", "local"] as const;
 /** The ways in the setup sets up, or "proxy": a PUBLIC_URL of your own (nginx, a tunnel), which it keeps. */
 export type Network = (typeof NETWORKS)[number] | "proxy";
 export const EMAIL_CHOICES = ["skip", "smtp", "api"] as const;
@@ -84,6 +84,7 @@ export interface Problem {
 export interface Options {
   /** `--lang`: the language asked for by flag or DOUGBOT_SETUP_LANG (`detectLang` also reads the locale). */
   lang?: Lang;
+  mydoug?: boolean;
   network?: (typeof NETWORKS)[number];
   tailscaleKey?: string;
   tailscaleTag: string;
@@ -116,6 +117,7 @@ export interface Options {
 
 const OPTIONS = {
   lang: { type: "string" },
+  mydoug: { type: "boolean" },
   network: { type: "string" },
   "tailscale-key": { type: "string" },
   "tailscale-tag": { type: "string" },
@@ -144,7 +146,7 @@ const OPTIONS = {
 
 type OptionName = keyof typeof OPTIONS;
 
-/** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: every option can come from the environment too. */
+/** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: the shortcut --mydoug is command-line only. */
 export const envName = (option: string) => `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
 
 /** An option's variable, `DOUGBOT_SETUP_*`, or `AGENTES_SETUP_*` as scripts written before the DougBot name set it. */
@@ -175,7 +177,10 @@ export function parseOptions(
   if (lang === null) return { error: words.lang };
   const asked = askedLang(argv, env);
   if (asked !== undefined && !parseLang(asked)) return { error: words.langEnv };
-  const network = text("network");
+  // Publishing a server without asking requires the explicit shortcut on the command line.
+  const mydoug = values.mydoug === true;
+  const network = text("network") ?? (mydoug ? "dougbot" : undefined);
+  if (mydoug && network !== "dougbot") return { error: words.mydoug };
   if (network !== undefined && !isOneOf(network, NETWORKS)) return { error: words.network };
   const email = text("email");
   if (email !== undefined && !isOneOf(email, EMAIL_CHOICES)) return { error: words.email };
@@ -213,6 +218,7 @@ export function parseOptions(
   return {
     options: {
       ...(lang ? { lang } : {}),
+      ...(mydoug ? { mydoug } : {}),
       ...(network ? { network } : {}),
       ...optional("tailscaleKey", text("tailscale-key")),
       tailscaleTag: text("tailscale-tag") ?? DEFAULT_TAG,
@@ -517,6 +523,7 @@ const list = (value: string | null) =>
 
 /** How a .env says people reach the instance; null for a .env that says nothing yet. */
 export function networkOf(content: string | null): Network | null {
+  if (envValue(content, "PUBLIC_TUNNEL") === "on") return "dougbot";
   const profiles = list(envValue(content, "COMPOSE_PROFILES"));
   if (profiles.includes("tailscale")) return "tailscale";
   if (profiles.includes("https") || envValue(content, "DOMAIN")) return "domain";
@@ -525,6 +532,12 @@ export function networkOf(content: string | null): Network | null {
 }
 
 type Profile = "tailscale" | "https" | null;
+
+export function tunnelOrigin(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  const parsed = parseUrl(url);
+  return parsed?.protocol === "https:" && !parsed.port && parsed.origin === url && !domainProblem(parsed.hostname);
+}
 
 /**
  * What a run writes about the way in before anything starts: the .env lines (PUBLIC_URL only when it
@@ -539,16 +552,24 @@ export function wayIn(
 ): { entries: Record<string, string>; profile: Profile } {
   const now = envValue(content, "PUBLIC_URL");
   const local = `http://localhost:${envValue(content, "HOST_PORT") || "3000"}`;
+  const entries: Record<string, string> = {};
+  const managed = networkOf(content) === "dougbot";
+  if (network === "dougbot") entries.PUBLIC_TUNNEL = "on";
+  else if (managed) entries.PUBLIC_TUNNEL = "off";
   if (network === "domain") {
-    const live = now === `https://${domain}`;
+    const live = !managed && now === `https://${domain}`;
+    if (domain) entries.DOMAIN = domain;
+    if (!live && now !== local) entries.PUBLIC_URL = local;
     return {
-      entries: { ...(domain ? { DOMAIN: domain } : {}), ...(live || now === local ? {} : { PUBLIC_URL: local }) },
+      entries,
       profile: live ? "https" : null,
     };
   }
   // A DOMAIN left behind would take the next run back to the public domain.
-  const entries: Record<string, string> = envValue(content, "DOMAIN") ? { DOMAIN: "" } : {};
+  if (envValue(content, "DOMAIN")) entries.DOMAIN = "";
+  if (network === "dougbot" && !(managed && tunnelOrigin(now))) entries.PUBLIC_URL = local;
   if (network === "local" && !isLocalUrl(now)) entries.PUBLIC_URL = local;
+  if (network === "tailscale" && managed) entries.PUBLIC_URL = local;
   return { entries, profile: network === "tailscale" ? "tailscale" : null };
 }
 
@@ -956,7 +977,7 @@ export function certificateProblem(domain: string, why: CertificateFailure, addr
 }
 
 /** The .env lines of a way in. */
-const WAY_KEYS = ["PUBLIC_URL", "DOMAIN", "COMPOSE_PROFILES"] as const;
+const WAY_KEYS = ["PUBLIC_URL", "DOMAIN", "COMPOSE_PROFILES", "PUBLIC_TUNNEL"] as const;
 
 /**
  * The way people reached this server before a run, to put back when a new one doesn't come up: the .env lines about
@@ -965,7 +986,9 @@ const WAY_KEYS = ["PUBLIC_URL", "DOMAIN", "COMPOSE_PROFILES"] as const;
 export function wayBefore(content: string | null): Record<string, string> | null {
   const url = envValue(content, "PUBLIC_URL");
   if (!url || isLocalUrl(url)) return null;
-  return Object.fromEntries(WAY_KEYS.map((key) => [key, envValue(content, key) ?? ""]));
+  return Object.fromEntries(
+    WAY_KEYS.map((key) => [key, envValue(content, key) ?? (key === "PUBLIC_TUNNEL" ? "off" : "")]),
+  );
 }
 
 /** A port another program already listens on, and what to do about it. */
@@ -1113,6 +1136,20 @@ export function decideTelemetry(p: { flag?: OnOff; content: string | null; answe
 
 export const ownerClaimProblem = (value: string): string | null =>
   /^[0-9a-f]{64}$/i.test(value) ? null : t().answers.ownerClaim;
+
+export const OWNER_LINK_FILE = ".env.owner-link";
+
+const claimHash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export function newOwnerClaim() {
+  const token = randomBytes(32).toString("base64url");
+  return { hash: claimHash(token), path: `/owner#claim=${token}` };
+}
+
+export function privateOwnerLink(file: string | null, hash: string, url: string): string | null {
+  const match = /\/owner#claim=([\w-]{43})$/.exec(file?.trim() ?? "");
+  return match?.[1] && claimHash(match[1]) === hash ? `${url}${match[0]}` : null;
+}
 
 export const inviteProblem = (value: string): string | null =>
   /^[A-Za-z0-9_-]{8,64}$/.test(value) ? null : t().answers.invite;
@@ -1478,7 +1515,7 @@ export const computerCommand = (install: ComputerInstall) =>
 // ── What the agents need on this machine ───────────────────────────────────
 
 /** What the requirements step can install (the computers' installer's `--requirements`, ADR 0153 §6). */
-export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "box"] as const;
+export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "opencode", "antigravity", "box"] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
 /** `--requirements`: `all`, `none`, or a comma-separated list; null when it isn't one of those. */
@@ -1502,10 +1539,10 @@ export interface RequirementCheck {
 
 /**
  * What the agents need on this Linux machine and whether it's there, where the runner looks for each: the browser
- * (Google Chrome, or Chromium on ARM), the packages for their screens, Claude Code and Codex on an agent's PATH
- * (/usr/local/bin or /usr/bin), and, in simple mode only (system mode keeps each agent as a user of its own), the
+ * (Google Chrome, or Chromium on ARM), the packages for their screens, the coding CLIs on an agent's PATH
+ * (/usr/local/bin or /usr/bin; root's own home is none), and, in simple mode only (system mode keeps each agent as a user of its own), the
  * three tools the runner's box is made of: its coding CLIs then work with full access inside it, safely. On a Mac,
- * Claude Code and Codex alone, where the runner finds them there (`home`'s ~/.local/bin, where the installer puts
+ * the coding CLIs alone, where the runner finds them there (`home`'s ~/.local/bin, where the installer puts
  * them, or Homebrew's): the agents run as the person, with their browser.
  */
 export function checkRequirements(m: {
@@ -1538,6 +1575,18 @@ export function checkRequirements(m: {
         present: any(at("codex")),
         withComputer: false,
       },
+      {
+        id: "opencode",
+        label: words.opencode,
+        present: any(at("opencode")),
+        withComputer: false,
+      },
+      {
+        id: "antigravity",
+        label: words.antigravity,
+        present: any(at("agy")),
+        withComputer: false,
+      },
     ];
   }
   const arm = m.arch === "arm64";
@@ -1564,6 +1613,18 @@ export function checkRequirements(m: {
       id: "codex",
       label: words.codex,
       present: any(["/usr/local/bin/codex", "/usr/bin/codex"]),
+      withComputer: false,
+    },
+    {
+      id: "opencode",
+      label: words.opencode,
+      present: any(["/usr/local/bin/opencode", "/usr/bin/opencode"]),
+      withComputer: false,
+    },
+    {
+      id: "antigravity",
+      label: words.antigravity,
+      present: any(["/usr/local/bin/agy", "/usr/bin/agy"]),
       withComputer: false,
     },
     ...(m.simple
@@ -1917,6 +1978,7 @@ export function theEnd(p: {
   /** The Android app's APK (`androidApkOf`); null: none to offer. */
   androidApk?: string | null;
   claimed?: boolean;
+  ownerLinkFile?: string | null;
   /** What became of the agents' computer's box (`boxSaid`, box.ts): when it is off, why and what to type. */
   box?: { last: string | null; result: object } | null;
 }) {
@@ -1933,6 +1995,7 @@ export function theEnd(p: {
       testflight,
       androidApk: p.androidApk ?? null,
       claimed: p.claimed ?? false,
+      ownerLinkFile: p.ownerLinkFile,
     }),
     ...(p.box?.last ? [p.box.last] : []),
   ];
@@ -1948,6 +2011,7 @@ export function theEnd(p: {
       health: p.app?.health ?? null,
       ...(p.app?.dougTeam ? { dougTeam: p.app.dougTeam } : {}),
       ownerExists: p.app ? !p.app.firstRun : null,
+      ...(p.ownerLinkFile ? { ownerLinkFile: p.ownerLinkFile } : {}),
       appLink: link,
       phoneLink: link,
       desktopDownload: DOWNLOAD_URL,
@@ -2043,7 +2107,9 @@ export function planSteps(p: PlanInput): string[] {
         : words.envKeep
       : words.envCreate(p.newSecrets.join(words.and)),
   );
-  if (p.network === "tailscale") {
+  if (p.network === "dougbot") {
+    steps.push(words.publicTunnel);
+  } else if (p.network === "tailscale") {
     steps.push(words.tailscale(p.hostname));
     steps.push(
       {
@@ -2076,7 +2142,9 @@ export function planSteps(p: PlanInput): string[] {
     return steps;
   }
   if (p.stop) steps.push(words.stop(p.stop.join(" ")));
-  if (p.network === "tailscale") {
+  if (p.network === "dougbot") {
+    steps.push(words.startTunnel);
+  } else if (p.network === "tailscale") {
     steps.push(words.startTailscale, words.tailnetUrl, words.startCertificate);
   } else if (p.network === "domain" && p.publicUrl.now === `https://${p.domain}`) {
     steps.push(words.startDomain(String(p.domain)));
@@ -2111,6 +2179,7 @@ export function nextSteps(p: {
   androidApk?: string | null;
   /** OWNER_CLAIM_SHA256 is set: only the owner link makes the first account (doug-0055). */
   claimed?: boolean;
+  ownerLinkFile?: string | null;
 }): string[] {
   const words = t().next;
   const steps: string[] = [];
@@ -2122,21 +2191,22 @@ export function nextSteps(p: {
   ].filter(Boolean);
   const phoneApp = stores.length ? words.phoneAppFrom(stores.join("; ")) : words.phoneApp;
   const desktop = words.desktop(DOWNLOAD_URL);
+  const open = p.ownerLinkFile ? t().publicTunnel.ownerFile(p.ownerLinkFile) : words.open(p.url, account);
   if (p.network === "tailscale") {
     steps.push(words.tailnetComputer(TS.download, p.url, account));
     steps.push(words.tailnetPhone(TS.download, phoneApp, words.scan));
     steps.push(desktop);
     steps.push(words.tailnetPeople(TS.users, TS.machines));
     if (p.keyExpiry) steps.push(words.keyExpiry(TS.machines, p.keyExpiry.slice(0, 10)));
-  } else if (p.network === "domain" || p.network === "proxy") {
-    steps.push(words.open(p.url, account));
+  } else if (p.network === "domain" || p.network === "proxy" || p.network === "dougbot") {
+    steps.push(open);
     if (hasAppLink(p.url)) {
       steps.push(words.phone(phoneApp, words.scan));
       steps.push(desktop);
     }
   } else {
     const port = new URL(p.url).port || "80";
-    steps.push(words.open(p.url, account));
+    steps.push(open);
     steps.push(words.localTunnel(sshTunnel(port, p.ssh)));
     // A phone reaches only its own localhost: how to let it in, since this machine only is the default.
     steps.push(words.localPhone);

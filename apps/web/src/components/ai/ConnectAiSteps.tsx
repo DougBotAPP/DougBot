@@ -1,5 +1,15 @@
 import type { BrainScope, Credential, Edition, MachineAccount, MachineAccountKind } from "@dougbot/client";
-import { keys, useAgentBrain, useAiAccounts, useApi, useComputerSetup, useMachines, useModels } from "@dougbot/client";
+import {
+  keys,
+  useAgentBrain,
+  useAiAccounts,
+  useApi,
+  useComputerSetup,
+  useMachinePause,
+  useMachines,
+  useModels,
+} from "@dougbot/client";
+import { useAccountDestination } from "@dougbot/client/lib/account-assignment";
 import {
   type AccountChoice,
   accountAbout,
@@ -23,7 +33,7 @@ import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorText, holdText, keyRefusal } from "@dougbot/client/lib/errors";
 import { NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { brainTool, installableCli } from "@dougbot/client/lib/machines";
+import { brainTool, installableCli, isPaused, machineTitle } from "@dougbot/client/lib/machines";
 import {
   type AiChoice,
   ALL_AGENTS,
@@ -67,7 +77,7 @@ import {
   providerLabel,
   providerOf,
 } from "@dougbot/client/lib/providers";
-import { agentOnKey, rightHandOnKey, thinksWithLine } from "@dougbot/client/lib/right-hand";
+import { agentOnKey, isRightHand, rightHandOnKey, thinksWithLine } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   type AgentAppearance,
@@ -79,6 +89,8 @@ import {
   InfoHint,
   Input,
   Locked,
+  Menu,
+  MenuItem,
   OptionCard,
   ProviderLogo,
   Segmented,
@@ -126,6 +138,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const asks = agentId !== undefined;
   const brain = useAgentBrain(orgId, agentId ?? "", asks, poll);
   const ai = useAiAccounts(orgId, asks, poll);
+  const machines = useMachines(orgId, asks, poll);
   // Codex's own sign-in is known only by a usage read with it: looked up again here (it comes back as
   // `machine.updated`, or with the next poll), so a computer's own ChatGPT sign-in shows before any turn ran.
   useEffect(() => {
@@ -136,6 +149,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const view = brain.data;
   const row = ai.data?.computers.find((c) => c.machineId === view?.computer?.machineId);
+  const liveMachine = machines.data?.find((m) => m.id === view?.computer?.machineId);
   // Once ready, the workspace's computer is every agent's: a view from before that still has none is asked again
   // now with the accounts (a coding plan reads that computer's row there), not at their next poll. Until both
   // answers are in (`catchUp`, bounded), every plan reads as ready with its sign-in loading, as the rest of the page
@@ -170,6 +184,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
           // computer the person connected whether its own sign-in is there (`ownSignInFor`).
           brain: view && (ai.data || !(isPlanId(choice) || view.ownSignIn)) ? view : undefined,
           computer: row,
+          paused: liveMachine ? isPaused(liveMachine) : undefined,
           caughtUp: caught,
           standing: org.standing,
         });
@@ -198,6 +213,7 @@ export function AiPicker({
   panel,
   have,
   keySelect,
+  beforeProvider,
   busy = false,
 }: {
   choice: AiChoice | null;
@@ -206,6 +222,7 @@ export function AiPicker({
   panel: ReactNode;
   have?: (panel: ReactNode) => ReactNode;
   keySelect?: ReactNode;
+  beforeProvider?: ReactNode;
   /** A key is saving: the choice waits for it. */
   busy?: boolean;
 }) {
@@ -228,6 +245,7 @@ export function AiPicker({
           { value: "key", label: t("connectAi.pay.key") },
         ]}
       />
+      {beforeProvider}
       {choice === "key" ? (
         keySelect
       ) : (
@@ -762,23 +780,31 @@ export interface PlanPanelProps {
 }
 
 /** `usePlanGates` for a person who owns no agent yet: each plan's gate on the computer it would sign in on. */
-export function useGatesWithoutAgent(orgId: string, on: boolean) {
+export function useGatesWithoutAgent(orgId: string, on: boolean, destination?: { machineId?: string }) {
   const { org } = useOrg();
   const ai = useAiAccounts(orgId, on);
   const machines = useMachines(orgId, on);
   const setupQ = useComputerSetup(orgId);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
+  const place = useAccountDestination(ai.data?.computers, Boolean(destination), destination?.machineId);
   const at = (choice: PlanChoice) =>
     planGateWithoutAgent({
       choice,
       edition,
       setup,
-      computers: ai.data?.computers,
+      computers: place.scoped,
       machines: machines.data,
       standing: org.standing,
     });
-  return { at, edition, accounts: ai.data?.accounts };
+  return {
+    at,
+    edition,
+    accounts: ai.data?.accounts,
+    ...place,
+    error: ai.error ?? setupQ.error,
+    retry: () => void Promise.all([ai.refetch(), setupQ.refetch()]),
+  };
 }
 
 export type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
@@ -794,6 +820,7 @@ export function PlanWithoutAgent({
   onKey,
   onComputer,
   pairsHere = false,
+  fresh = false,
   onDone,
 }: {
   choice: PlanChoice;
@@ -805,6 +832,7 @@ export function PlanWithoutAgent({
   onComputer?: () => void;
   /** `PlanPanelProps.pairsHere`. */
   pairsHere?: boolean;
+  fresh?: boolean;
   onDone: (account: MachineAccount) => void;
 }) {
   const { t } = useTranslation();
@@ -814,10 +842,11 @@ export function PlanWithoutAgent({
   const [added, setAdded] = useState<MachineAccount | null>(null);
   const { gate, computer } = gates.at(choice);
   // An account of this plan they already have (their agents deleted) thinks for the next one: no second sign-in.
-  const has = added ?? freePlanAccount(gates.accounts, choice);
+  const has = added ?? (!fresh && freePlanAccount(gates.accounts, choice));
   const title = planTitle(t, choice);
   const cloud = gates.edition === "cloud";
-  const name = cloud ? computerName(t, org.name, managedOf(machines.data), isPersonal(org)) : (computer?.name ?? "");
+  const name =
+    cloud && !fresh ? computerName(t, org.name, managedOf(machines.data), isPersonal(org)) : (computer?.name ?? "");
   const steps = gate.state === "ready" || gate.state === "preparing" || (gate.state === "offline" && signingIn);
   // Only whoever connected the computers there signs a plan in on them: a computer of their own is the way on.
   const elsewhere = gate.state === "locked" && !cloud;
@@ -849,7 +878,7 @@ export function PlanWithoutAgent({
             edition={gates.edition}
             said={false}
             signingIn={signingIn}
-            onKey={onKey}
+            onKey={mayAddKey ? onKey : undefined}
             onComputer={onComputer}
             pairsHere={pairsHere}
           />
@@ -871,7 +900,10 @@ export function PlanWithoutAgent({
             <AddAccount
               machineId={computer?.machineId ?? ""}
               kind={kindOf(choice)}
-              computer={cloud ? t("connectAi.theComputer") : name}
+              computer={cloud && !fresh ? t("connectAi.theComputer") : name}
+              fresh={fresh}
+              quiet={fresh}
+              onUse={fresh ? onDone : undefined}
               {...(isPlanId(choice) ? { provider: choice } : {})}
               local={computer?.mine}
               ready={gate.state === "ready"}
@@ -882,7 +914,7 @@ export function PlanWithoutAgent({
               onSigningIn={setSigningIn}
             />
           )}
-          {steps && <p className="small muted">{t("connectAi.forNewAgentsHint")}</p>}
+          {steps && !fresh && <p className="small muted">{t("connectAi.forNewAgentsHint")}</p>}
         </>
       )}
     </Card>
@@ -1127,6 +1159,7 @@ function PlanSteps({
   const [endWhy, setEndWhy] = useState<string | null>(null);
   const [other, setOther] = useState(false);
   const [ownSaved, setOwnSaved] = useState(false);
+  const [movingComputer, setMovingComputer] = useState(false);
   // A sign-in begun here keeps its steps while its computer is offline: they say Reconnecting, and it goes on.
   const [signingIn, setSigningIn] = useState(false);
   const dir = useDirectory(org.id);
@@ -1358,6 +1391,41 @@ function PlanSteps({
       </>
     );
 
+  const movableIds = forWhom.filter((a) => !isRightHand(dir.agentById.get(a.id))).map((a) => a.id);
+  const hostLabel = t("machines.host.label");
+  // Online, unpaused computers the viewer may move these agents to (brain-ready ones first).
+  const alternatives =
+    movableIds.length > 0 && view?.computer
+      ? view.machines
+          .filter((m) => {
+            if (m.machineId === view.computer?.machineId || !m.online) return false;
+            const live = machines.data?.find((x) => x.id === m.machineId);
+            return live ? !isPaused(live) : m.paused !== true;
+          })
+          .sort(
+            (a, b) =>
+              Number(b.options.some((o) => o.kind === kind && o.available)) -
+              Number(a.options.some((o) => o.kind === kind && o.available)),
+          )
+          .map((m) => {
+            const live = machines.data?.find((x) => x.id === m.machineId);
+            return { id: m.machineId, name: live ? machineTitle(live, hostLabel) : m.name };
+          })
+      : [];
+  const switchComputer = async (targetMachineId: string) => {
+    if (movableIds.length === 0 || movingComputer) return;
+    setMovingComputer(true);
+    try {
+      for (const id of movableIds) await api.sandbox.setTarget(org.id, id, targetMachineId);
+      refresh(movableIds);
+      void qc.invalidateQueries({ queryKey: keys.computers(org.id) });
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+    } finally {
+      setMovingComputer(false);
+    }
+  };
+
   const wait = (
     <GateWait
       gate={gate}
@@ -1369,6 +1437,9 @@ function PlanSteps({
       said={said}
       hostConnecting={hostConnecting}
       signingIn={signingIn}
+      alternatives={alternatives}
+      movingComputer={movingComputer}
+      onSwitchComputer={(id) => void switchComputer(id)}
       onKey={onKey}
       onComputer={onComputer}
       pairsHere={pairsHere}
@@ -1624,6 +1695,9 @@ function GateWait({
   said,
   hostConnecting,
   signingIn,
+  alternatives = [],
+  movingComputer = false,
+  onSwitchComputer,
   onKey,
   onComputer,
   pairsHere = false,
@@ -1639,7 +1713,11 @@ function GateWait({
   said: boolean;
   hostConnecting?: boolean;
   signingIn: boolean;
-  onKey: () => void;
+  /** Other online, unpaused computers the agent(s) may move to right here when their current one is paused. */
+  alternatives?: { id: string; name: string }[];
+  movingComputer?: boolean;
+  onSwitchComputer?: (machineId: string) => void;
+  onKey?: () => void;
   /** `PlanPanelProps.onComputer`. */
   onComputer?: () => void;
   /** `PlanPanelProps.pairsHere`. */
@@ -1647,15 +1725,18 @@ function GateWait({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const toast = useToast();
   const reader = useWaitReader();
   const machines = useMachines(org.id, edition !== null);
+  const pause = useMachinePause(org.id);
   const preparing = gate.state === "preparing" ? gate.view : null;
   const { eta, email } = useSetupWait(preparing, reader.held);
-  const keyButton = keyFitsPlan(kind) ? (
-    <Button size="sm" onClick={onKey}>
-      {t("connectAi.wait.useKey")}
-    </Button>
-  ) : null;
+  const keyButton =
+    onKey && keyFitsPlan(kind) ? (
+      <Button size="sm" onClick={onKey}>
+        {t("connectAi.wait.useKey")}
+      </Button>
+    ) : null;
   const useKey = keyButton && <span>{keyButton}</span>;
   const line = (lead: ReactNode, text: string) => (
     <p className="setup-line ac-iconline" role="status">
@@ -1742,6 +1823,67 @@ function GateWait({
   ) {
     // A computer someone connected that hasn't the program, or has it and it won't start: install it from here.
     wait = <CliMissing machine={row} kind={kind} computer={computer} reason={gate.reason} useKey={keyButton} />;
+  } else if (why && gate.state === "paused" && !hold) {
+    const canResume = Boolean(row?.canManage && row.remotePause);
+    const [only] = alternatives;
+    const moveAction =
+      onSwitchComputer && alternatives.length === 1 && only ? (
+        <Button
+          size="sm"
+          variant="primary"
+          icon="computer"
+          loading={movingComputer}
+          disabled={pause.isPending}
+          onClick={() => onSwitchComputer(only.id)}
+        >
+          {t("connectAi.wait.useComputer", { computer: only.name })}
+        </Button>
+      ) : onSwitchComputer && alternatives.length > 1 ? (
+        <Menu
+          label={t("connectAi.wait.switchComputer")}
+          trigger={
+            <Button size="sm" variant="primary" icon="computer" loading={movingComputer} disabled={pause.isPending}>
+              {t("connectAi.wait.switchComputer")}
+            </Button>
+          }
+        >
+          {alternatives.map((alt) => (
+            <MenuItem key={alt.id} icon="computer" onSelect={() => onSwitchComputer(alt.id)}>
+              {alt.name}
+            </MenuItem>
+          ))}
+        </Menu>
+      ) : null;
+    const resumeAction =
+      canResume && row ? (
+        <Button
+          size="sm"
+          variant={moveAction ? "default" : "primary"}
+          icon="play"
+          loading={pause.isPending}
+          disabled={movingComputer}
+          onClick={() =>
+            pause.mutate(
+              { machineId: row.id, input: "resume" },
+              { onError: (err) => toast.show(errorText(t, err), "error") },
+            )
+          }
+        >
+          {t("machines.remotePause.resume")}
+        </Button>
+      ) : null;
+    wait = (
+      <>
+        <SettingNote icon="pause">{why.text}</SettingNote>
+        {(moveAction || resumeAction || keyButton) && (
+          <span className="ac-acts">
+            {moveAction}
+            {resumeAction}
+            {keyButton}
+          </span>
+        )}
+      </>
+    );
   } else if (why && !(gate.state === "offline" && signingIn)) {
     wait = (
       <>

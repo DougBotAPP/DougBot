@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { ACCOUNT_FILE } from "./account";
+import { ACCOUNT_FILE, holdsSignIn } from "./account";
 import { ensurePulseNullSink, SpeakerAudioCapturer } from "./audio";
 import { ensureDougBotLogoY4m } from "./avatar";
 import { SessionBuffer } from "./buffer";
@@ -416,6 +416,8 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
   return Bun.serve({
     hostname: process.env.HOST || "0.0.0.0",
     port,
+    // Past the longest feed wait (25 s): Bun's own 10 s cuts a pull of a quiet call, which reads as a bot gone.
+    idleTimeout: 60,
     async fetch(req) {
       const url = new URL(req.url);
 
@@ -427,6 +429,9 @@ export function startMeetingBotServer(port = Number(process.env.PORT || 8092)) {
           busy: active !== null,
           activeSessionId: active?.sessionId ?? null,
           platforms: ["google_meet", "microsoft_teams"],
+          // Whether Meet will see an account or a guest: what decides who answers for a call (the server's own bot or
+          // DougBot's), and what tells an operator that the sign-in is over.
+          account: holdsSignIn(ACCOUNT_FILE),
         });
       }
 

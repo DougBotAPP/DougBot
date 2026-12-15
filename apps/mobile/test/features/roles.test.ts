@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Channel, OrgRole, OrgRoles, Person } from "@dougbot/client";
 import { audiencePatch } from "@dougbot/client/lib/audience";
 import { COMPUTERS_ROW, giveRole, newRoleInput, roleLock } from "@dougbot/client/lib/roles";
+import { sectorMarkSvg } from "@dougbot/ui/brand/sector-marks";
 import { memberActions, withAddresses } from "../../src/features/members/logic";
 import {
   ADVANCED,
@@ -703,11 +704,12 @@ describe("The order (P2's Ordenar), people and new cargos", () => {
 });
 
 describe("RoleMark: the web's mark on the phone", () => {
-  test("the server's sixteen icons, Todos' and the owners' are all in the phone's set", () => {
+  test("every server icon has a distinct sector drawing and a role icon on the phone", () => {
     const engine = readFileSync(join(import.meta.dir, "../../../../packages/engine/src/permissions.ts"), "utf8");
     const list = engine.match(/ROLE_ICONS = \[([^\]]+)\]/)?.[1] ?? "";
     const icons = [...list.matchAll(/"(\w+)"/g)].map((m) => m[1] ?? "");
     expect(icons).toHaveLength(16);
+    expect(new Set(icons.map((icon) => sectorMarkSvg({ icon }))).size).toBe(icons.length);
     for (const name of [...icons, "audienceEveryone", "audienceOwner"]) expect(ICON_NAMES).toContain(name as never);
     expect(roleMarkIcon("pullRequest")).toBe("pullRequest");
     expect(roleMarkIcon("nope")).toBe("shield");

@@ -1,9 +1,10 @@
 import { everyoneWord, isEveryoneWord } from "@dougbot/client/lib/everyone";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
+import { FactContext, factParts } from "@dougbot/client/lib/origins";
 import { linkSite, type TableCellRead, tableColumnKinds } from "@dougbot/client/lib/table";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FlatList,
@@ -69,6 +70,28 @@ export function Spans({
   ink?: string | undefined;
 }) {
   const c = useColors();
+  const reader = useContext(FactContext);
+  const words = (text: string) =>
+    reader
+      ? factParts(text, reader.claims).map((p) => {
+          const f = p.fact;
+          return f ? (
+            <RNText
+              key={p.start}
+              accessibilityRole="button"
+              onPress={(e) => {
+                e.stopPropagation();
+                reader.select(f);
+              }}
+              style={{ textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: c.faint }}
+            >
+              {p.text}
+            </RNText>
+          ) : (
+            p.text
+          );
+        })
+      : text;
   // In a conversation, the size of code in its card (`chatCodeOf`), so inline and fenced code agree at every step.
   const sized = useRowLook().text;
   const codeSize = sized ? { fontSize: chatCodeOf(sized).fontSize } : undefined;
@@ -82,13 +105,13 @@ export function Spans({
           case "bold":
             return (
               <RNText key={key} style={styles.bold}>
-                {s.text}
+                {words(s.text)}
               </RNText>
             );
           case "italic":
             return (
               <RNText key={key} style={styles.italic}>
-                {s.text}
+                {words(s.text)}
               </RNText>
             );
           case "code":
@@ -150,7 +173,7 @@ export function Spans({
           case "mention":
             return <MentionText key={key} text={s.text} everyone={everyone} ink={ink} faceSize={faceSize} />;
           default:
-            return <RNText key={key}>{s.text}</RNText>;
+            return <RNText key={key}>{words(s.text)}</RNText>;
         }
       })}
     </>

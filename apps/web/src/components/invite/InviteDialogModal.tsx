@@ -42,7 +42,9 @@ import { OnlyYouNote } from "@/components/AgentAudience";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { MembersFull } from "@/components/Limits";
+import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { RemoteAccessHelp } from "@/components/ThisMac";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -85,7 +87,8 @@ export function InviteDialog({
   const again = useInviteDialog();
   const held = usePlanHold() !== null;
   // A server that sends no email invites through the link only.
-  const byLink = !sendsEmail(useAuthConfig().data);
+  const config = useAuthConfig();
+  const byLink = !sendsEmail(config.data);
   const [how, setHow] = useState<"mail" | "link">("mail");
   const mode = byLink ? "link" : how;
   const invitations = useAllInvitations(org.id);
@@ -220,7 +223,7 @@ export function InviteDialog({
     };
   });
 
-  if (held) {
+  if (held || !config.data || config.data.localOnly) {
     return (
       <Dialog
         open={open}
@@ -230,11 +233,22 @@ export function InviteDialog({
         width={480}
       >
         <DialogBody>
-          <p>{t("standing.billing.invites")}</p>
+          {held ? (
+            <p>{t("standing.billing.invites")}</p>
+          ) : config.isPending ? (
+            <LoadingLine width={320} />
+          ) : !config.data ? (
+            <ErrorState error={config.error} onRetry={() => void config.refetch()} />
+          ) : (
+            <div className="stack-4">
+              <p>{t("members.dialog.localOnly")}</p>
+              <RemoteAccessHelp />
+            </div>
+          )}
         </DialogBody>
         <DialogFooter>
           <Button onClick={onClose}>{t("common.close")}</Button>
-          {can(org, "manage_billing") && (
+          {held && can(org, "manage_billing") && (
             <BillingLinkButton orgId={org.id} from="hold" variant="primary">
               {t("standing.billing.cta.payment")}
             </BillingLinkButton>

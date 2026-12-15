@@ -20,7 +20,8 @@ describe("a card holds its task, never the conversation (docs/adr/doug-0152-task
     expect(bar.match(/t\("ask\.bar\.working", \{ count: working\.length \}\)/g)?.length).toBe(2);
     // Under the last message, the ask line and the work line are drawn side by side.
     expect(bar).toContain("askHere &&");
-    expect(bar).toContain("(working.length > 0 || (calm && (helped || longWorking))) &&");
+    expect(bar).toContain("(working.length > 0 || (calm && helped)) &&");
+    expect(bar).not.toContain("longWorking");
   });
 
   test("calm chat's question is answered on the card in words, and the hint says only a quote answers it", () => {

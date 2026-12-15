@@ -87,8 +87,10 @@ import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
 import { caches } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { forgetFreeLimits } from "./free-model-rotation";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import {
+  assertNotPaused,
   getMachine,
   MACHINE_CONTROL_TOPIC,
   MachineOfflineError,
@@ -1647,6 +1649,8 @@ export async function beginAccountLogin(
                 ? PLAN_KEYS_PROTOCOL
                 : ACCOUNTS_PROTOCOL,
   );
+  // Starting a sign-in is refused on a paused computer (runner `handleAccount`): fail early with the computer's name.
+  await assertNotPaused(deps.db, machine);
   // Once for every agent of its owner there, where the runner can (protocol 29; ChatGPT's 38, Gemini's 58).
   const shared = protocol >= sharedSignInProtocol(kind) && sharedSignIn(kind, provider);
   const again = accountId !== undefined;
@@ -1912,6 +1916,7 @@ async function signedInAgain(
 ): Promise<boolean> {
   const kind = kindOf(row);
   forgetPlanLimit(row.machineId, kind, row.id);
+  forgetFreeLimits(row.machineId, row.id);
   // Gemini's other model groups have a cache entry of their own (`ownPoolModel`): a Claude model stands for them.
   if (kind === "antigravity") forgetPlanLimit(row.machineId, kind, row.id, "claude");
   clearProviderFailure(accountFailureKey(row.machineId, kind, row.id));

@@ -304,8 +304,6 @@
     "refused": "已拒绝",
     "refusedSubF": "{{name}} 下次会记住。",
     "refusedSubM": "{{name}} 下次会记住。",
-    "alwaysUndoF": "如需撤销，请打开她的资料，在“始终批准”中操作。",
-    "alwaysUndoM": "如需撤销，请打开他的资料，在“始终批准”中操作。",
     "via": "通过",
     "why": "{{name}} 之前说过：“{{text}}”",
     "saidText": "“{{text}}”",

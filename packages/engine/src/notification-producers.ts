@@ -483,6 +483,7 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
       ...(channel?.kind === "dm" ? { dmId: q.channelId } : {}),
       ...(channel?.kind === "channel" ? { label: channel.name } : {}),
       questionId: q.id,
+      runId: q.runId,
     },
     latest: { text: notificationSnippet(q.text), suggestions: q.choices ?? undefined },
   });
@@ -2056,4 +2057,36 @@ export async function notifyWhatsAppNeedsPerson(
 /** Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more. */
 export async function resolveWhatsAppNeedsPerson(deps: NotificationDeps, orgId: string, chatId: string) {
   await resolveNotifications(deps, orgId, { groupKey: whatsappNeedsPersonGroup(chatId) });
+}
+
+/**
+ * A team member handed a WhatsApp conversation to a colleague (by mentioning them in the composer): opens the exact
+ * conversation for that person, with an optional short note.
+ */
+export async function notifyWhatsAppHandoff(
+  deps: NotificationDeps,
+  input: {
+    orgId: string;
+    accountId: string;
+    chatId: string;
+    chatName: string;
+    byUserId: string;
+    toUserId: string;
+    note?: string;
+  },
+) {
+  await notify(deps, {
+    orgId: input.orgId,
+    userIds: [input.toUserId],
+    kind: "whatsapp_needs_person",
+    groupKey: `${whatsappNeedsPersonGroup(input.chatId)}:${input.toUserId}`,
+    waiting: true,
+    actor: { type: "user", id: input.byUserId },
+    source: { accountId: input.accountId, chatId: input.chatId, label: input.chatName },
+    latest: {
+      title: input.chatName,
+      reason: "handoff",
+      ...(input.note ? { body: input.note.slice(0, 200) } : {}),
+    },
+  });
 }

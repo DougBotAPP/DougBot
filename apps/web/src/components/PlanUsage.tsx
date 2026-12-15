@@ -184,7 +184,7 @@ export function CostBreakdownCard() {
  * Configurações › IA e uso, "Contas": every plan account of the workspace as one row that opens. The API per agent is
  * `ApiCard`, its own card, only where the workspace bills per use.
  */
-export function PlanUsageCards() {
+export function PlanUsageCards({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -219,8 +219,9 @@ export function PlanUsageCards() {
   // One Grok login per agent is what connecting the same account for every agent left behind (issue #319): the batch
   // removal takes them all at once, and only ever the viewer's own.
   const grokLogins = removableLogins(mine.data?.accounts ?? [], "grok");
+  const connectRequest = machineId || (mine.data?.computers.length ?? 0) > 1 ? { addAccount: { machineId } } : {};
   const connect = connectAi && mayConnect && !hold && (
-    <Button size="sm" icon="plus" onClick={() => connectAi.open({})}>
+    <Button size="sm" icon="plus" onClick={() => connectAi.open(connectRequest)}>
       {t("aiAccounts.page.connect")}
     </Button>
   );
@@ -243,7 +244,7 @@ export function PlanUsageCards() {
           actions={
             connectAi &&
             mayConnect && (
-              <Button variant="primary" icon="plus" onClick={() => connectAi.open({})}>
+              <Button variant="primary" icon="plus" onClick={() => connectAi.open(connectRequest)}>
                 {t("aiAccounts.page.connect")}
               </Button>
             )

@@ -14,13 +14,14 @@ import {
   sortArtifacts,
 } from "@dougbot/client/lib/drive";
 import { PAGE_CSP } from "@dougbot/client/lib/isolated-page";
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { HTML_SANDBOX, HtmlFrame, withShim } from "@/components/artifacts/HtmlFrame";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
+import { ConversationPill } from "@/components/ConversationPill";
 import { Markdown, parseMarkdown } from "@/lib/markdown";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, renderPage, screen, settle, showIn } from "./render";
 
 const saved: { url: string; name: string }[] = [];
 const copied: string[] = [];
@@ -57,9 +58,43 @@ const pick = async (scope: HTMLElement, trigger: string | RegExp, item: string) 
     fireEvent.keyUp(button, { key: "Enter" });
   });
   await act(() => new Promise((r) => setTimeout(r, 0)));
-  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
+  await click(await within(screen().getByRole("menu")).findByRole("menuitem", { name: item }));
 };
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
+
+test("the conversation menu downloads the approved file version, even after a newer upload", async () => {
+  const api = createFakeApi(seedState());
+  const deliveredAt = "2026-12-01T10:00:00Z";
+  api.artifacts.approvedDeliveries = async () => ({
+    conversation: "Campanha",
+    items: [
+      {
+        artifactId: "logo",
+        title: "Logo",
+        kind: "file",
+        version: 2,
+        latest: 3,
+        fileName: "logo.png",
+        contentType: "image/png",
+        size: 3,
+        madeByAgent: true,
+        deliveredAt,
+        approvedAt: deliveredAt,
+        approvedBy: { id: "reviewer", name: "Ana" },
+        note: null,
+      },
+    ],
+  });
+  const downloads: unknown[][] = [];
+  api.artifacts.fileBlob = async (...args) => {
+    downloads.push(args);
+    return new Blob(["png"]);
+  };
+  await renderPage(<ConversationPill channelId={ENG_ID} sessions={false} phoneCalls={false} />, { api, org: true });
+  await pick(document.body, "Mais", "Baixar 1 aprovado");
+  await waitFor(() => expect(saved.map((file) => file.name)).toEqual(["Campanha.zip"]));
+  expect(downloads).toEqual([[ORG_ID, "logo", 2]]);
+});
 
 /** The seeded mock artifacts, by kind. */
 async function byKind(api: ApiClient) {
@@ -286,7 +321,7 @@ describe("artifact viewer", () => {
     await click(within(dialog).getByRole("button", { name: "Ordenar por Pedido" }));
     expect(firstColumn()[0]).toBe("Exportar em PDF");
     await pick(dialog, "Baixar", "Planilha (.csv)");
-    expect(saved[0]?.name).toBe("pedidos-mais-comuns-nos-reviews.csv");
+    expect(saved[0]?.name).toBe("Pedidos mais comuns nos reviews.csv");
     // The server converts (`GET …/artifacts/{id}/file?format=csv`).
     expect(saved[0]?.url).toBe(`/api/app/organizations/${ORG_ID}/artifacts/${a.table.id}/file?version=1&format=csv`);
   });
@@ -767,7 +802,7 @@ describe("Drive", () => {
     expect(copied[0]?.split("\n")).toHaveLength(2);
     await click(within(bar()).getByRole("button", { name: "Baixar" }));
     await settle(4);
-    expect(saved.map((s) => s.name).sort()).toEqual(["organograma-do-time.mmd", "pedidos-mais-comuns-nos-reviews.csv"]);
+    expect(saved.map((s) => s.name).sort()).toEqual(["Organograma do time.mmd", "Pedidos mais comuns nos reviews.csv"]);
 
     await click(within(bar()).getByRole("button", { name: "Mover para a lixeira" }));
     const confirm = screen().getByRole("dialog", { name: "Mover 2 arquivos para a lixeira?" });

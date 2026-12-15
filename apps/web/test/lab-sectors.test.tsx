@@ -144,6 +144,10 @@ describe("the team's sectors in the conversations", () => {
     expect(part("Criação").hasAttribute("data-open")).toBe(false);
     expect(part("Criação").querySelector(".lab-side__part-unread")?.textContent).toBe("1");
     expect(part("Criação").querySelector(".lab-side__part-faces")?.getAttribute("aria-label")).toBe("1 trabalhando");
+    await click(toggle.querySelector(".lab-side__part-unread") as HTMLElement);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await click(toggle.querySelector(".ac-sectormark") as HTMLElement);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     // Remembered for this person: the same list drawn again opens closed.
     cleanup();
     await go(scene());
@@ -166,6 +170,39 @@ describe("the team's sectors in the conversations", () => {
     expect(part("Atendimento").hasAttribute("data-open")).toBe(false);
     expect(part("Criação").hasAttribute("data-open")).toBe(false);
     expect(part("Outras conversas").hasAttribute("data-open")).toBe(true);
+  });
+
+  test("a closed sector keeps its own count separate from activity, even with a long name", async () => {
+    const state = scene({ big: true });
+    const longName = "Estratégia de produto e relacionamento com clientes internacionais";
+    state.agentGroups = [
+      {
+        id: "ads",
+        name: "trafego",
+        color: "green",
+        icon: "bolt",
+        agentIds: Array.from({ length: 8 }, (_, index) => id(20 + index)),
+      },
+      { id: "mkt", name: "marketing", color: "rose", icon: "bulb", agentIds: [ROSA, id(28)] },
+      { id: "ops", name: longName, color: "indigo", icon: "chart", agentIds: [SONY, MARK, KIARA, id(29)] },
+    ];
+    for (const status of state.agentStatuses ?? []) status.working = [SONY, MARK, KIARA].includes(status.agentId);
+    await go(state);
+    const marks = (selector: string) => all(`${selector} .ac-sectormark`).map((mark) => mark.getAttribute("src"));
+    const tabMarks = marks('[role="tab"]');
+    expect(new Set(tabMarks).size).toBe(3);
+    expect(marks(".lab-side__part-toggle")).toEqual(tabMarks);
+    expect(
+      all(".lab-side__part-count")
+        .slice(0, 3)
+        .map((count) => count.textContent),
+    ).toEqual(["8", "2", "4"]);
+    const sector = part(longName);
+    expect(sector.querySelector(".lab-side__part-name")?.textContent).toBe(longName);
+    expect(sector.querySelector(".lab-side__part-count")?.getAttribute("aria-label")).toBe("4 agentes");
+    expect(sector.querySelector(".lab-side__part-faces")?.getAttribute("aria-label")).toBe("3 trabalhando");
+    expect(sector.querySelector(".lab-side__part-unread")?.textContent).toBe("3");
+    expect(sector.querySelector(".lab-side__part-unread")?.getAttribute("aria-label")).toBe("3 mensagens não lidas");
   });
 
   test("with no sector the list stays one list", async () => {

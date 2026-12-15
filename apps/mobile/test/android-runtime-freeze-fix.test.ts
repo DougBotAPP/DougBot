@@ -14,6 +14,7 @@ mock.module("expo-secure-store", () => ({
 }));
 mock.module("expo-constants", () => ({ default: {} }));
 mock.module("react-native", () => ({
+  Platform: { OS: "android" },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
 }));
 mock.module("@/providers/org", () => ({ useOrg: () => ({ orgId: "o1" }) }));

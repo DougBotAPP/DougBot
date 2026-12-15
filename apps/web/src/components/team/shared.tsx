@@ -4,7 +4,7 @@ import { groupOf } from "@dougbot/client/lib/agent-groups";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { noSectorsCopy } from "@dougbot/client/lib/team-views";
-import { Button, EmptyState, Icon, PixelSpinner, RoleMark, spriteTone } from "@dougbot/ui";
+import { Button, EmptyState, Icon, PixelSpinner, spriteTone } from "@dougbot/ui";
 import { type CSSProperties, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { NoAiChip } from "@/components/NoAi";
@@ -32,11 +32,6 @@ export function useTeamLookups(groups: readonly AgentGroup[]) {
       isLodi: (a: Pick<TeamAgent, "id">) => a.id === lodi?.id,
     };
   }, [dir, channels, groups]);
-}
-
-/** A setor's mark: its color and icon. */
-export function SectorMark({ group, size = 16 }: { group: AgentGroup; size?: number }) {
-  return <RoleMark color={group.color ?? "graphite"} icon={group.icon ?? "person"} size={size} />;
 }
 
 /** No setor yet, on both views of them: the right hand waving over what they give, and the first one's button. */

@@ -290,6 +290,14 @@ jobs:
             apps/web/test/kanban.test.tsx
             apps/mobile/test/features/kanban.test.ts
             packages/engine/test/proactive-specialists.test.ts
+            packages/engine/test/proactive-project-manager.test.ts
+            packages/engine/test/ronda-follow-through.test.ts
+            packages/engine/test/second-brain.test.ts
+            packages/engine/test/second-brain-benchmark.test.ts
+            packages/engine/test/cli-session-turn-context.test.ts
+            packages/engine/test/cli-session-providers.test.ts
+            packages/engine/test/cli-session-weight.test.ts
+            apps/server/test/app.test.ts
           )
           echo "| Etapa | Resultado | Tempo |" > "$RUNNER_TEMP/portao/tabela.md"
           echo "|---|---|---|" >> "$RUNNER_TEMP/portao/tabela.md"
