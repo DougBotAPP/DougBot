@@ -32,6 +32,8 @@ describe("meeting-bot invariants (doug-0126)", () => {
     for (const forbidden of FORBIDDEN_CHROME_FLAGS) {
       expect(flags.some((f) => f.includes(forbidden))).toBe(false);
     }
+    // Without it a Chromium signs the bot's account out at Google the second time it opens.
+    expect(flags).toContain("--allow-browser-signin=false");
     expect(flags).toContain("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
     expect(flags).toContain("--use-file-for-fake-video-capture=/tmp/logo.y4m");
   });
