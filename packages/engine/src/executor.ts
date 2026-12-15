@@ -256,6 +256,7 @@ import { rulesForRun } from "./context/rules";
 import { memoryArmOf } from "./context/scorecard";
 import { recallWarning, rondaRecall } from "./context/second-brain";
 import { pendingSkillSuggestionNote, type SkillSuggestionMeta } from "./context/skill-suggestion";
+import { type StrategyView, strategiesForPrompt } from "./context/strategy";
 import {
   type ContextDeps,
   currentThreadSummary,
@@ -542,7 +543,7 @@ import {
   scrubSignIns,
 } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
-import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
+import { aboutStrategy, chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
 import {
   EVERY_TOOL,
   isCore,
@@ -554,6 +555,7 @@ import {
   ON_DEMAND_USE,
   presentTools,
   reachesTeammates,
+  STRATEGY_GROUP,
   toolGroupKey,
   turnMeans,
 } from "./tools/directory";
@@ -925,6 +927,8 @@ export interface Transcript {
    * a message: not yet on a posted message (`meta.hiddenInstructions`, the line under it).
    */
   hiddenInstructions?: string[];
+  /** The strategies it showed, not yet on a posted message (`meta.strategies`, their card). */
+  strategies?: StrategyView[];
   /** The line it told them on the way (`say_now`, ADR 0207), with where it called it: never its reply. */
   saidNow?: SaidNow[];
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
@@ -2674,7 +2678,11 @@ async function executeRunInner(
             // it (ADR 0196 §6, ADR 0199).
             carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
           ]);
-          const keep = live ? [...kept, LIVE_FILES_GROUP] : kept;
+          const keep = [
+            ...kept,
+            ...(live ? [LIVE_FILES_GROUP] : []),
+            ...(aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
+          ];
           // Small talk asks nothing: the core tools and the groups kept from the run before.
           const choice: ToolGroupChoice = smallTalk
             ? { groups: keep, scores: {}, source: "small_talk", kept: keep }
@@ -3271,7 +3279,7 @@ async function executeRunInner(
           })().catch(() => null)
         : Promise.resolve(null),
     ]);
-    const [context, memory, wikiPages, rules] = await Promise.all([
+    const [context, memory, wikiPages, rules, strategies] = await Promise.all([
       prof.time("context", () =>
         buildRunContext(db, run, agent, {
           maxMessages: deps.contextMessages,
@@ -3377,6 +3385,8 @@ async function executeRunInner(
             .catch(() => ({ text: "", pageIds: [] as string[], held: false }))
         : Promise.resolve({ text: "", pageIds: [] as string[], held: false }),
       prof.time("rules", () => rulesForRun(db, run, agent)).catch(() => ({ text: "", itemIds: [] as string[] })),
+      // What each client's work follows now (docs/adr/doug-0173-strategy-in-force.md), in every run, a routine's too.
+      prof.time("strategies", () => strategiesForPrompt(db, run)).catch(() => ({ text: "", itemIds: [] as string[] })),
     ]);
     await prof.time("judging", async () => judging);
     const issueId = context.issueId;
@@ -3439,6 +3449,12 @@ async function executeRunInner(
           lastShownAt: context.stats.lastShownAt,
         }),
       );
+    }
+    if (strategies.text) {
+      // Among the system's sections, so a CLI session that went on hears of a change (`planTurnContext`).
+      system.push({ text: strategies.text });
+      const ids = strategies.itemIds;
+      later(() => recordContextUse(db, run.orgId, run.id, ids, []));
     }
     // Per turn like memory: who the run acts for picks the rules, so they never move the cached prompt.
     if (rules.text) {
@@ -10560,11 +10576,13 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const textOnly = t.filesTextOnly === true;
   const toolOff = t.toolOff;
   const hidden = t.hiddenInstructions ?? [];
+  const strategies = t.strategies ?? [];
   if (
     !offer &&
     !textOnly &&
     !toolOff &&
     hidden.length === 0 &&
+    strategies.length === 0 &&
     updates.length === 0 &&
     files.length === 0 &&
     making.length === 0 &&
@@ -10588,7 +10606,9 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   t.filesTextOnly = undefined;
   t.toolOff = undefined;
   t.hiddenInstructions = undefined;
+  t.strategies = undefined;
   const meta: Record<string, unknown> = {};
+  if (strategies.length > 0) meta.strategies = strategies;
   if (hidden.length > 0) meta.hiddenInstructions = hidden;
   // Its reply carries the way out: another AI for this agent ("Trocar modelo" under it).
   if (textOnly) meta.filesTextOnly = true;

@@ -121,7 +121,15 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
   const active = await db
     .select()
     .from(contextItems)
-    .where(and(eq(contextItems.orgId, orgId), eq(contextItems.status, "active"), isNull(contextItems.supersededBy)))
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
+        // A strategy is replaced only by another (docs/adr/doug-0173-strategy-in-force.md).
+        isNull(contextItems.strategy),
+      ),
+    )
     .orderBy(asc(contextItems.createdAt));
   const groups = new Map<string, typeof active>();
   for (const item of active) {
@@ -333,6 +341,7 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
         eq(contextItems.orgId, orgId),
         eq(contextItems.status, "active"),
         isNull(contextItems.supersededBy),
+        isNull(contextItems.strategy),
         sql`${contextItems.updatedAt} >= ${since.toISOString()}::timestamptz`,
       ),
     )

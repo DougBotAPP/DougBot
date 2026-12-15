@@ -280,6 +280,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   forget: "updatingMemory",
   update_memory: "updatingMemory",
   save_how_to: "updatingMemory",
+  set_strategy: "updatingMemory",
+  show_strategy: "searchingMemory",
   propose_instruction_change: "updatingMemory",
   list_events: "checkingCalendar",
   find_free_time: "checkingCalendar",

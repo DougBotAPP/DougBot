@@ -1,6 +1,7 @@
 import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
 import type { LocaleStrings } from "./plurals";
+import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
@@ -5237,6 +5238,10 @@ export const ptBRRest = {
       updated: "Atualizei a <b>memória</b>: {{text}}",
       forgotten: "Tirei da <b>memória</b>: {{text}}",
     },
+    /** What a swapped strategy says outside its own card (`strategyCard`): "O que fez por você". */
+    strategy: {
+      changed: "Pus em vigor a <b>estratégia de {{about}}</b>: {{headline}}",
+    },
     routine: {
       created: "Criei a tarefa que se repete <b>{{name}}</b> · {{schedule}}",
       created_bare: "Criei a tarefa que se repete <b>{{name}}</b>",
@@ -5411,6 +5416,8 @@ export const ptBRRest = {
       generic: "Não deu para desfazer. Tente de novo.",
     },
   },
+  /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
+  strategyCard: strategyCardPtBR as LocaleStrings,
   inlineProposal: {
     group: "Proposta de mudança de {{name}}",
     groupMany: "Proposta de mudança de {{name}} para {{count}} agentes",
@@ -20163,6 +20170,14 @@ export const ptBRRest = {
     save_how_to: {
       label: "Guardar como fazer",
       description: "Guarda como fez algo que deu trabalho descobrir, para reaproveitar depois.",
+    },
+    set_strategy: {
+      label: "Trocar a estratégia",
+      description: "Põe em vigor a estratégia que uma pessoa decidiu e guarda a anterior no histórico.",
+    },
+    show_strategy: {
+      label: "Ver a estratégia",
+      description: "Mostra a estratégia que vale agora e as anteriores.",
     },
     update_memory: {
       label: "Atualizar memória",

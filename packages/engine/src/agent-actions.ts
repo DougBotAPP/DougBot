@@ -30,6 +30,8 @@ export const AGENT_ACTION_KINDS = [
   "memory.saved",
   "memory.updated",
   "memory.forgotten",
+  /** A strategy put in force (docs/adr/doug-0173-strategy-in-force.md): `params.change` is the swap its card draws. */
+  "strategy.changed",
   "routine.created",
   "routine.updated",
   "routine.deleted",
@@ -66,6 +68,7 @@ export const UNDOABLE_TOOLS = new Set([
   "link_to_wiki",
   "update_thread",
   "save_how_to",
+  "set_strategy",
   "update_skill",
   "create_skill",
 ]);
@@ -131,6 +134,8 @@ export interface ActionRecord {
   after?: Record<string, unknown> | null;
   /** Nothing undoes it: its receipt is plain history from the start. */
   final?: boolean;
+  /** How long Desfazer stays, where minutes are too short to notice (a strategy); unset: `UNDO_WINDOW_MS`. */
+  undoForMs?: number;
 }
 
 type Row = typeof agentActions.$inferSelect;
@@ -183,7 +188,7 @@ export async function recordAgentActions(
           after: r.after ?? null,
           // Several in one call keep their order.
           createdAt: new Date(now.getTime() + i),
-          undoableUntil: new Date(now.getTime() + i + (r.final ? 0 : UNDO_WINDOW_MS)),
+          undoableUntil: new Date(now.getTime() + i + (r.final ? 0 : (r.undoForMs ?? UNDO_WINDOW_MS))),
         };
       }),
     )
@@ -283,6 +288,11 @@ export function describeAction(a: Pick<AgentActionView, "kind" | "target" | "par
       return `changed a memory to "${String(p.text ?? "").slice(0, 120)}"`;
     case "memory.forgotten":
       return `forgot a memory: "${String(p.text ?? "").slice(0, 120)}"`;
+    case "strategy.changed": {
+      const change = p.change as { headline?: unknown; previous?: { headline?: unknown } | null } | undefined;
+      const before = change?.previous?.headline ? ` (it was "${String(change.previous.headline).slice(0, 120)}")` : "";
+      return `put in force for ${t.title ?? "a client"}: "${String(change?.headline ?? "").slice(0, 120)}"${before}`;
+    }
     case "routine.created":
       return `created the routine${title}`;
     case "routine.updated":

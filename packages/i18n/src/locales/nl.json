@@ -9526,6 +9526,9 @@
       "updated": "<b>Geheugen</b> bijgewerkt: {{text}}",
       "forgotten": "Uit <b>geheugen</b> verwijderd: {{text}}"
     },
+    "strategy": {
+      "changed": "<b>Strategie van {{about}}</b> in werking gesteld: {{headline}}"
+    },
     "routine": {
       "created": "Routine <b>{{name}}</b> aangemaakt · {{schedule}}",
       "created_bare": "Routine <b>{{name}}</b> aangemaakt",
@@ -9690,6 +9693,33 @@
       "target_gone": "Wat gewijzigd werd, bestaat niet meer.",
       "generic": "Ongedaan maken lukte niet. Probeer het opnieuw."
     }
+  },
+  "strategyCard": {
+    "changed": "Strategie vervangen",
+    "first": "Strategie bepaald",
+    "adjusted": "Strategie aangepast",
+    "changedUndone": "Wijziging ongedaan gemaakt",
+    "firstUndone": "Strategie ongedaan gemaakt",
+    "left": "Vervallen, gold sinds {{date}}",
+    "out": "Vervallen",
+    "now": "Geldt nu",
+    "nowSince": "Geldt nu, sinds {{date}}",
+    "until": "Gold tot {{date}}",
+    "back": "Geldt weer",
+    "span": "{{from}} tot {{to}}",
+    "reason": "Reden: {{why}}",
+    "by": "Besloten door {{name}}",
+    "byYou": "Besloten door jou",
+    "see": "Bekijk wat er verandert",
+    "details": "Bekijk details",
+    "close": "Sluiten",
+    "before": "Eerst",
+    "after": "Nu",
+    "same": "{{value}}, blijft gelijk",
+    "wasNone": "Was er niet",
+    "gone": "Vervallen",
+    "none": "Nu geldt er geen",
+    "redo": "Opnieuw doen"
   },
   "inlineProposal": {
     "group": "Wijziging voorgesteld door {{name}}",
@@ -22034,6 +22064,14 @@
     "save_how_to": {
       "label": "Werkwijze opslaan",
       "description": "Bewaart hoe iets lukte waar uitzoekwerk in zat, om het de volgende keer te hergebruiken."
+    },
+    "set_strategy": {
+      "label": "Strategie wijzigen",
+      "description": "Stelt de strategie in werking die iemand heeft besloten en bewaart de vorige in de geschiedenis."
+    },
+    "show_strategy": {
+      "label": "Strategie bekijken",
+      "description": "Toont de geldende strategie en de vorige."
     },
     "update_memory": {
       "label": "Geheugen bijwerken",

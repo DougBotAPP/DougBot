@@ -21,6 +21,7 @@ export const RECEIPT_ICONS: Record<AgentActionKind, IconName> = {
   "memory.saved": "brain",
   "memory.updated": "brain",
   "memory.forgotten": "brain",
+  "strategy.changed": "brain",
   "routine.created": "clock",
   "routine.updated": "clock",
   "routine.deleted": "clock",

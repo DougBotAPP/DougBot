@@ -237,6 +237,14 @@ export { probeSecondBrain } from "./context/second-brain";
 export * from "./context/skill-learning";
 export * from "./context/skill-rules";
 export * from "./context/skill-suggestion";
+export {
+  listStrategies,
+  type StrategyChange,
+  type StrategyPart,
+  type StrategyVersion,
+  type StrategyView,
+  strategiesOf,
+} from "./context/strategy";
 export * from "./context/summaries";
 export * from "./context/tools";
 export * from "./continue-run";

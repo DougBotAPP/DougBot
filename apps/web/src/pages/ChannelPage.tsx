@@ -442,6 +442,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import type { SlashEphemeralState } from "@/components/SlashCommandCard";
 import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
+import { StrategyCards } from "@/components/StrategyCards";
 import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { ToLatest } from "@/components/ToLatest";
 import { AgentTasksContext } from "@/components/tasks/agent-tasks-context";
@@ -7328,6 +7329,7 @@ const TimelineRow = memo(function TimelineRow({
                   </button>
                 </div>
               )}
+              {m.author.type === "agent" && !m.local && <StrategyCards message={m} />}
               {/* The team's record (receipts, checks, what it learned) is the technical view's. */}
               {!calm && m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
               {m.author.type === "agent" && !m.local && <HandedTaskChips message={m} />}

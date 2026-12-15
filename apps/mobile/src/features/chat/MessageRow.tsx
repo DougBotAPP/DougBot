@@ -192,6 +192,7 @@ import { WorkFold } from "./ReplyCard";
 import { RoutineReportCard } from "./RoutineReportCard";
 import { SecretCard } from "./SecretCard";
 import { ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
+import { StrategyCards } from "./StrategyCards";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { TeamChecks } from "./TeamChecks";
 import { SavedTools, TurnTools } from "./ToolCalls";
@@ -1228,6 +1229,7 @@ function RowBody({
                 limit={providerCut ? "failed" : atLimit ? (atLimit.stuck ? "stuck" : "steps") : undefined}
               />
             ) : null}
+            {isAgent ? <StrategyCards message={m} /> : null}
             {!calm && isAgent && m.actions?.length ? <Receipts message={m} onTap={onTap} onLongPress={press} /> : null}
             {isAgent ? <HandedTaskChips message={m} /> : null}
             {!calm && isAgent ? <TeamChecks message={m} /> : null}

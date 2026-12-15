@@ -52,7 +52,9 @@ export function AgentActionReceipts({ message }: { message: Message }) {
       !(onCard && a.kind === "agent.settings_changed") &&
       // A workspace change's card says what was applied and has its own Desfazer, as a settings card does.
       !(cardKind === "workspace_action" && a.kind === "workspace.changed") &&
-      !(a.kind === "issue.created" && handed.has(a.target.id)),
+      !(a.kind === "issue.created" && handed.has(a.target.id)) &&
+      // A swapped strategy has its own card, in every mode (`StrategyCards`).
+      a.kind !== "strategy.changed",
   );
   if (message.author.type !== "agent" || list.length === 0) return null;
   return <Receipts message={message} list={list} />;
@@ -65,6 +67,7 @@ export const RECEIPT_ICONS: Record<AgentAction["kind"], IconName> = {
   "memory.saved": "book",
   "memory.updated": "book",
   "memory.forgotten": "book",
+  "strategy.changed": "book",
   "routine.created": "routines",
   "routine.updated": "routines",
   "routine.deleted": "routines",

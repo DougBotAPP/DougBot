@@ -9467,6 +9467,9 @@
       "updated": "<b>Gedächtnis</b> aktualisiert: {{text}}",
       "forgotten": "Aus dem <b>Gedächtnis</b> entfernt: {{text}}"
     },
+    "strategy": {
+      "changed": "<b>Strategie für {{about}}</b> in Kraft gesetzt: {{headline}}"
+    },
     "routine": {
       "created": "Routine <b>{{name}}</b> erstellt · {{schedule}}",
       "created_bare": "Routine <b>{{name}}</b> erstellt",
@@ -9631,6 +9634,33 @@
       "target_gone": "Was geändert wurde, gibt es nicht mehr.",
       "generic": "Rückgängigmachen hat nicht geklappt. Versuch es noch einmal."
     }
+  },
+  "strategyCard": {
+    "changed": "Strategie ersetzt",
+    "first": "Strategie festgelegt",
+    "adjusted": "Strategie angepasst",
+    "changedUndone": "Wechsel rückgängig gemacht",
+    "firstUndone": "Strategie rückgängig gemacht",
+    "left": "Abgelöst, galt seit {{date}}",
+    "out": "Abgelöst",
+    "now": "Gilt jetzt",
+    "nowSince": "Gilt jetzt, seit {{date}}",
+    "until": "Galt bis {{date}}",
+    "back": "Gilt wieder",
+    "span": "{{from}} bis {{to}}",
+    "reason": "Grund: {{why}}",
+    "by": "Entschieden von {{name}}",
+    "byYou": "Von dir entschieden",
+    "see": "Änderungen ansehen",
+    "details": "Details ansehen",
+    "close": "Schließen",
+    "before": "Vorher",
+    "after": "Jetzt",
+    "same": "{{value}}, unverändert",
+    "wasNone": "Gab es nicht",
+    "gone": "Entfällt",
+    "none": "Zurzeit gilt keine",
+    "redo": "Wiederholen"
   },
   "inlineProposal": {
     "group": "Änderung vorgeschlagen von {{name}}",
@@ -21928,6 +21958,14 @@
     "save_how_to": {
       "label": "Anleitung speichern",
       "description": "Speichert, wie er etwas Kniffliges geschafft hat, um es beim nächsten Mal wiederzuverwenden."
+    },
+    "set_strategy": {
+      "label": "Strategie ändern",
+      "description": "Setzt die Strategie in Kraft, die eine Person beschlossen hat, und behält die vorherige im Verlauf."
+    },
+    "show_strategy": {
+      "label": "Strategie ansehen",
+      "description": "Zeigt die geltende Strategie und die früheren."
     },
     "update_memory": {
       "label": "Gedächtnis aktualisieren",

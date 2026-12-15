@@ -5,7 +5,7 @@ import { getAgent } from "./agents";
 import { editsAgent, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, strategiesPresenceKey } from "./cache";
 import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } from "./issues";
@@ -186,6 +186,7 @@ async function setMemory(
   });
   caches.contextPresence.delete(`${orgId}:`);
   caches.contextPresence.deletePrefix(`${orgId}:rules:`);
+  caches.contextPresence.delete(strategiesPresenceKey(orgId));
   for (const c of changes) {
     const item = await memoryItem(deps.db, orgId, c.id);
     if (item) await announceMessageMemories(deps, orgId, item).catch(() => {});
@@ -573,6 +574,8 @@ handlers["workspace.changed"] = (deps, a, userId, direction) =>
 
 handlers["issue.assigned"] = handlers["issue.updated"] as Handler;
 handlers["memory.updated"] = handlers["memory.saved"] as Handler;
+// The one before comes back in force, unless another took its place since.
+handlers["strategy.changed"] = handlers["memory.saved"] as Handler;
 
 // ── Undo, redo ───────────────────────────────────────────────────────────────
 

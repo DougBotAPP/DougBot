@@ -53,6 +53,7 @@ import {
   agentSearchChannels,
   agentVisibleChannels,
   indexSource,
+  injectableChannels,
   searchForUser,
   searchVisible,
 } from "../search";
@@ -98,6 +99,7 @@ import { learnTrust, ownWords } from "./learn";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { matchingActions, memoryReferences, recallRank, recallWarning, referenceOrder } from "./second-brain";
+import { createStrategyTools } from "./strategy-tools";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
 /**
@@ -875,6 +877,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const requester = await typedPersonBehindCall(ctx);
         const item = await changeableItem(ctx, str(input.item_id), requester);
         if (typeof item === "string") return { content: item, isError: true };
+        if (item.strategy)
+          return { content: "This is the strategy in force: change it with set_strategy.", isError: true };
         try {
           // A rule's giver (or owner, admin) on their own message (`changeableItem`): like `remember` kind rule.
           if (item.kind !== "rule") await checkPermissionText(judgeOf(deps), ctx.orgId, str(input.content));
@@ -1160,6 +1164,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       },
     },
   ];
+  tools.push(...createStrategyTools(deps, { vouchedText }));
   // A personal workspace (ADR 0159): the same memory, about one person and their life rather than a company.
   return { name: "context", tools: async (ctx) => inWorkspaceWords(ctx.db, ctx.orgId, tools, personalWords(tools)) };
 }
@@ -1750,11 +1755,6 @@ function proposalSummary(
     .join(", ");
 }
 
-/** Channels whose content may be injected into a run in `channelId`: that channel and public channels the agent is in. */
-async function injectableChannels(db: Database, orgId: string, agentId: string, channelId: string) {
-  return [...new Set([channelId, ...(await agentOwnChannels(db, orgId, agentId, channelId))])];
-}
-
 /** How many top hits bring their linked items along, and how many each brings. */
 const LINKED_FROM = 5;
 const LINKED_PER_HIT = 3;
@@ -1863,6 +1863,8 @@ export async function retrieveForRun(
     or(isNull(contextItems.agentId), eq(contextItems.agentId, input.agentId)),
     // Rules people gave come in whole, by whom the run acts for (`rulesForRun`), never cut by this budget.
     sql`${contextItems.kind} <> 'rule'`,
+    // What each client follows now is in every run's prompt already (`strategiesForPrompt`).
+    isNull(contextItems.strategy),
     // The team's own rules and preferences are in every run's cached prompt already (`teamMemoryForPrompt`).
     sql`not ${teamWideSql()}`,
     // A person's preferences reach only the runs they are behind.
@@ -2200,7 +2202,16 @@ export function pickDistinct(candidates: ContextItem[], known: string): ContextI
 }
 
 /** Tools whose calls say nothing about how a task was done. */
-const STEP_NOISE = ["search_context", "get_summary", "expand", "react", "ask_user", "say_now", "save_how_to"];
+const STEP_NOISE = [
+  "search_context",
+  "get_summary",
+  "expand",
+  "react",
+  "ask_user",
+  "say_now",
+  "save_how_to",
+  "show_strategy",
+];
 /** Words too common to tell one step from another (English and Portuguese). */
 const STEP_STOP_WORDS = new Set(
   "the and for from with that this you your what how com que para por uma dos das nos nas como sobre isso esse essa".split(

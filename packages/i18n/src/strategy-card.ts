@@ -1,0 +1,61 @@
+import type { LocaleStrings } from "./plurals";
+
+/**
+ * The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md): the swap, and what holds now. Loosely typed
+ * in `en` and `pt-BR`, as `ai-gov.ts` says.
+ */
+export const strategyCardEn = {
+  changed: "Strategy replaced",
+  first: "Strategy set",
+  adjusted: "Strategy adjusted",
+  changedUndone: "Swap undone",
+  firstUndone: "Strategy undone",
+  left: "Out, held since {{date}}",
+  out: "Out",
+  now: "In force now",
+  nowSince: "In force now, since {{date}}",
+  until: "Held until {{date}}",
+  back: "Back in force",
+  span: "{{from}} to {{to}}",
+  reason: "Reason: {{why}}",
+  by: "Decided by {{name}}",
+  byYou: "Decided by you",
+  see: "See what changes",
+  details: "See the details",
+  close: "Close",
+  before: "Before",
+  after: "Now",
+  same: "{{value}}, unchanged",
+  wasNone: "There was none",
+  gone: "Out",
+  none: "None in force now",
+  redo: "Redo",
+} satisfies LocaleStrings;
+
+export const strategyCardPtBR = {
+  changed: "Estratégia trocada",
+  first: "Estratégia definida",
+  adjusted: "Estratégia ajustada",
+  changedUndone: "Troca desfeita",
+  firstUndone: "Estratégia desfeita",
+  left: "Saiu, valia desde {{date}}",
+  out: "Saiu",
+  now: "Vale agora",
+  nowSince: "Vale agora, desde {{date}}",
+  until: "Valeu até {{date}}",
+  back: "Voltou a valer",
+  span: "{{from}} a {{to}}",
+  reason: "Motivo: {{why}}",
+  by: "Decidido por {{name}}",
+  byYou: "Decidido por você",
+  see: "Ver o que muda",
+  details: "Ver os detalhes",
+  close: "Fechar",
+  before: "Antes",
+  after: "Agora",
+  same: "{{value}}, continua igual",
+  wasNone: "Não tinha",
+  gone: "Saiu",
+  none: "Nenhuma em vigor agora",
+  redo: "Refazer",
+} satisfies LocaleStrings;

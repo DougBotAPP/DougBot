@@ -118,6 +118,7 @@ import type {
   SpeechKey,
   StoragePlatform,
   StorageUsage,
+  StrategyView,
   TaskManagerView,
   TaskSteps,
   TeamProposalCard,
@@ -436,6 +437,8 @@ export interface FakeState {
   /** The workspace's busy-message mode (docs/adr/doug-0091-steer-like-lab.md); unset: `steer`. */
   busyMessageMode?: "steer" | "queue";
   memories: Memory[];
+  /** Each client's strategy (docs/adr/doug-0173-strategy-in-force.md; default none). */
+  strategies?: StrategyView[];
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
   autoReply: Record<string, boolean>;
@@ -5191,6 +5194,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       confirm: async (orgId, id) => patchMemory(orgId, id, { confirmed: true }),
       listTeam: async () => state.memories.filter((m) => !m.agentId && !m.archived),
+      strategies: async () => state.strategies ?? [],
       makeTeam: async (orgId, id) => {
         log("memory.team", orgId, id);
         const m = state.memories.find((x) => x.id === id);

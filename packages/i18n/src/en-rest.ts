@@ -1,5 +1,6 @@
 import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
+import { strategyCardEn } from "./strategy-card";
 
 export const enRest = {
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
@@ -5338,6 +5339,10 @@ export const enRest = {
       updated: "Updated <b>memory</b>: {{text}}",
       forgotten: "Removed from <b>memory</b>: {{text}}",
     },
+    /** What a swapped strategy says outside its own card (`strategyCard`): "O que fez por você". */
+    strategy: {
+      changed: "Put <b>{{about}}'s strategy</b> in force: {{headline}}",
+    },
     routine: {
       created: "Created the recurring task <b>{{name}}</b> · {{schedule}}",
       created_bare: "Created the recurring task <b>{{name}}</b>",
@@ -5519,6 +5524,8 @@ export const enRest = {
       generic: "Could not undo. Try again.",
     },
   },
+  /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
+  strategyCard: strategyCardEn as LooseWords,
   inlineProposal: {
     group: "Change proposed by {{name}}",
     groupMany: "{{name}}'s change proposal for {{count}} agents",
@@ -20271,6 +20278,14 @@ export const enRest = {
     save_how_to: {
       label: "Save how-to",
       description: "Saves how it did something that took figuring out, to reuse next time.",
+    },
+    set_strategy: {
+      label: "Change the strategy",
+      description: "Puts the strategy a person decided in force and keeps the one before in its history.",
+    },
+    show_strategy: {
+      label: "See the strategy",
+      description: "Shows the strategy in force and the ones before it.",
     },
     update_memory: {
       label: "Update memory",

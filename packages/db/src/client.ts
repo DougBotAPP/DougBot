@@ -1950,6 +1950,9 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "skill_learning_mode" text`,
   `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "inclusion" text`,
   `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "user_controlled" boolean NOT NULL DEFAULT false`,
+  // The strategy in force per client (docs/adr/doug-0173-strategy-in-force.md).
+  `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "strategy" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "context_items_strategy_idx" ON "context_items" ("org_id", "subject_key") WHERE "strategy" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "memory_review_epoch" integer NOT NULL DEFAULT 0`,
   `ALTER TABLE "agent_skills" ADD COLUMN IF NOT EXISTS "installed_revision" integer`,
   `CREATE TABLE IF NOT EXISTS "memory_review_state" (

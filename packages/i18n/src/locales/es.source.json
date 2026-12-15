@@ -23166,6 +23166,9 @@
   "agentActions.memory.forgotten": {
     "value": "Removed from <b>memory</b>: {{text}}"
   },
+  "agentActions.strategy.changed": {
+    "value": "Put <b>{{about}}'s strategy</b> in force: {{headline}}"
+  },
   "agentActions.routine.created": {
     "value": "Created the routine <b>{{name}}</b> · {{schedule}}"
   },
@@ -23537,6 +23540,81 @@
   },
   "agentActions.errors.generic": {
     "value": "Could not undo. Try again."
+  },
+  "strategyCard.changed": {
+    "value": "Strategy replaced"
+  },
+  "strategyCard.first": {
+    "value": "Strategy set"
+  },
+  "strategyCard.adjusted": {
+    "value": "Strategy adjusted"
+  },
+  "strategyCard.changedUndone": {
+    "value": "Swap undone"
+  },
+  "strategyCard.firstUndone": {
+    "value": "Strategy undone"
+  },
+  "strategyCard.left": {
+    "value": "Out, held since {{date}}"
+  },
+  "strategyCard.out": {
+    "value": "Out"
+  },
+  "strategyCard.now": {
+    "value": "In force now"
+  },
+  "strategyCard.nowSince": {
+    "value": "In force now, since {{date}}"
+  },
+  "strategyCard.until": {
+    "value": "Held until {{date}}"
+  },
+  "strategyCard.back": {
+    "value": "Back in force"
+  },
+  "strategyCard.span": {
+    "value": "{{from}} to {{to}}"
+  },
+  "strategyCard.reason": {
+    "value": "Reason: {{why}}"
+  },
+  "strategyCard.by": {
+    "value": "Decided by {{name}}"
+  },
+  "strategyCard.byYou": {
+    "value": "Decided by you"
+  },
+  "strategyCard.see": {
+    "value": "See what changes"
+  },
+  "strategyCard.details": {
+    "value": "See the details"
+  },
+  "strategyCard.close": {
+    "value": "Close"
+  },
+  "strategyCard.before": {
+    "value": "Before"
+  },
+  "strategyCard.after": {
+    "value": "Now"
+  },
+  "strategyCard.same": {
+    "value": "{{value}}, unchanged"
+  },
+  "strategyCard.wasNone": {
+    "value": "There was none"
+  },
+  "strategyCard.gone": {
+    "value": "Out"
+  },
+  "strategyCard.none": {
+    "value": "None in force now"
+  },
+  "strategyCard.redo": {
+    "value": "Redo"
   },
   "inlineProposal.group": {
     "value": "Change proposed by {{name}}"
@@ -53268,6 +53346,18 @@
   },
   "builtinTools.save_how_to.description": {
     "value": "Saves how it did something that took figuring out, to reuse next time."
+  },
+  "builtinTools.set_strategy.label": {
+    "value": "Change the strategy"
+  },
+  "builtinTools.set_strategy.description": {
+    "value": "Puts the strategy a person decided in force and keeps the one before in its history."
+  },
+  "builtinTools.show_strategy.label": {
+    "value": "See the strategy"
+  },
+  "builtinTools.show_strategy.description": {
+    "value": "Shows the strategy in force and the ones before it."
   },
   "builtinTools.update_memory.label": {
     "value": "Update memory"

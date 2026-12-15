@@ -9149,6 +9149,9 @@
       "updated": "Memperbarui <b>memori</b>: {{text}}",
       "forgotten": "Dihapus dari <b>memori</b>: {{text}}"
     },
+    "strategy": {
+      "changed": "Memberlakukan <b>strategi {{about}}</b>: {{headline}}"
+    },
     "routine": {
       "created": "Membuat rutinitas <b>{{name}}</b> · {{schedule}}",
       "created_bare": "Membuat rutinitas <b>{{name}}</b>",
@@ -9312,6 +9315,33 @@
       "target_gone": "Yang diubah sudah tidak ada.",
       "generic": "Tidak bisa mengurungkan. Coba lagi."
     }
+  },
+  "strategyCard": {
+    "changed": "Strategi diganti",
+    "first": "Strategi ditetapkan",
+    "adjusted": "Strategi disesuaikan",
+    "changedUndone": "Penggantian dibatalkan",
+    "firstUndone": "Strategi dibatalkan",
+    "left": "Diganti, berlaku sejak {{date}}",
+    "out": "Diganti",
+    "now": "Berlaku sekarang",
+    "nowSince": "Berlaku sekarang, sejak {{date}}",
+    "until": "Berlaku sampai {{date}}",
+    "back": "Berlaku lagi",
+    "span": "{{from}} sampai {{to}}",
+    "reason": "Alasan: {{why}}",
+    "by": "Diputuskan oleh {{name}}",
+    "byYou": "Diputuskan oleh Anda",
+    "see": "Lihat yang berubah",
+    "details": "Lihat detail",
+    "close": "Tutup",
+    "before": "Sebelumnya",
+    "after": "Sekarang",
+    "same": "{{value}}, tetap sama",
+    "wasNone": "Belum ada",
+    "gone": "Dihapus",
+    "none": "Belum ada yang berlaku sekarang",
+    "redo": "Ulangi"
   },
   "inlineProposal": {
     "group": "Perubahan yang diusulkan {{name}}",
@@ -21369,6 +21399,14 @@
     "save_how_to": {
       "label": "Simpan cara melakukan",
       "description": "Menyimpan cara melakukan sesuatu yang perlu dicari tahu, untuk dipakai lagi lain kali."
+    },
+    "set_strategy": {
+      "label": "Ganti strategi",
+      "description": "Memberlakukan strategi yang diputuskan seseorang dan menyimpan yang sebelumnya di riwayat."
+    },
+    "show_strategy": {
+      "label": "Lihat strategi",
+      "description": "Menampilkan strategi yang berlaku dan yang sebelumnya."
     },
     "update_memory": {
       "label": "Perbarui memori",

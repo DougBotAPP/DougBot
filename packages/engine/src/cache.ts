@@ -294,6 +294,9 @@ export const caches = {
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */
 export const rulesPresenceKey = (orgId: string, agentId: string) => `${orgId}:rules:${agentId}`;
 
+/** `caches.contextPresence`'s key for whether a workspace holds a strategy in force (`strategiesForPrompt`). */
+export const strategiesPresenceKey = (orgId: string) => `${orgId}:strategies`;
+
 /**
  * Whether `orgId` has any row matching `probe` (for tables that are empty in most orgs).
  * Cached in `caches.orgResources` under `${orgId}:${resource}` with single-flight coalescing.

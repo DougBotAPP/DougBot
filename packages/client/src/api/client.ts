@@ -541,6 +541,7 @@ import type {
   StorageMigration,
   StorageSave,
   StorageTestResult,
+  StrategyView,
   SuggestedAi,
   TaskManagerView,
   TaskOutput,
@@ -2330,6 +2331,8 @@ export interface ApiClient {
     listAll(orgId: string): Promise<Memory[]>;
     /** Memória do time (ADR 0167): what people asked every agent to keep. */
     listTeam(orgId: string): Promise<Memory[]>;
+    /** Each client's strategy, in force and before (docs/adr/doug-0173-strategy-in-force.md); older servers: 404. */
+    strategies(orgId: string): Promise<StrategyView[]>;
     /** Tornar do time (ADR 0167): an agent's memory becomes the team's; its copies are archived. */
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
     /** Adds a workspace-wide team rule directly (`kind: "preference"`). */

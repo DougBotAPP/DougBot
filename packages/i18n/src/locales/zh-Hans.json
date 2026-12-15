@@ -9133,6 +9133,9 @@
       "updated": "已更新<b>记忆</b>：{{text}}",
       "forgotten": "已从<b>记忆</b>中移除：{{text}}"
     },
+    "strategy": {
+      "changed": "<b>{{about}}的策略</b>已生效：{{headline}}"
+    },
     "routine": {
       "created": "创建了例行工作 <b>{{name}}</b> · {{schedule}}",
       "created_bare": "创建了例行工作 <b>{{name}}</b>",
@@ -9296,6 +9299,33 @@
       "target_gone": "被修改的内容已不存在。",
       "generic": "无法撤销，请重试。"
     }
+  },
+  "strategyCard": {
+    "changed": "策略已更换",
+    "first": "策略已确定",
+    "adjusted": "策略已调整",
+    "changedUndone": "已撤销更换",
+    "firstUndone": "已撤销策略",
+    "left": "已停用，自{{date}}起生效",
+    "out": "已停用",
+    "now": "当前有效",
+    "nowSince": "自{{date}}起有效",
+    "until": "有效至{{date}}",
+    "back": "恢复生效",
+    "span": "{{from}}至{{to}}",
+    "reason": "原因：{{why}}",
+    "by": "由{{name}}决定",
+    "byYou": "由你决定",
+    "see": "查看变化",
+    "details": "查看详情",
+    "close": "关闭",
+    "before": "之前",
+    "after": "现在",
+    "same": "{{value}}，保持不变",
+    "wasNone": "原来没有",
+    "gone": "已移除",
+    "none": "目前没有生效的策略",
+    "redo": "重做"
   },
   "inlineProposal": {
     "group": "{{name}} 提出的修改",
@@ -21376,6 +21406,14 @@
     "save_how_to": {
       "label": "保存操作方法",
       "description": "保存摸索出来的做法，下次可以复用。"
+    },
+    "set_strategy": {
+      "label": "更换策略",
+      "description": "让某人决定的策略生效，并把之前的保留在历史中。"
+    },
+    "show_strategy": {
+      "label": "查看策略",
+      "description": "显示当前有效的策略和以前的策略。"
     },
     "update_memory": {
       "label": "更新记忆",
