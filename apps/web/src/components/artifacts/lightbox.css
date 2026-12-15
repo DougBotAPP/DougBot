@@ -441,7 +441,6 @@ html:not([data-pointer]) .lightbox__thumb:focus-visible {
 }
 .picture-crop .ac-btn {
   flex: none;
-  justify-content: flex-start;
   gap: var(--space-3);
   padding-inline: var(--space-4);
   background: var(--vd-pill);
