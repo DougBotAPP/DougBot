@@ -164,6 +164,8 @@ export function ArtifactViewer({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [role="slider"]'))
+        return;
       if (!viewerRef.current?.closest('[role="dialog"]')?.contains(e.target as Node)) return;
       e.preventDefault();
       moveRef.current(e.key === "ArrowRight" ? 1 : -1);
