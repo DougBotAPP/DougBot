@@ -639,6 +639,18 @@ export function ConnectAiDialog({
   // On the onboarding the pairing opens over this dialog too (and leaves for no page there, `stay`), for whoever may
   // pair a computer; the panel then says the step goes on by itself once it is in (`pairsHere`).
   const toComputers = settingUp && !can(org, "pair_computers") ? undefined : onPairComputer;
+  const assignComputer = others.length > 0 && machines.data?.some((machine) => machine.pairedBy?.id === me.user.id);
+  const choiceProps = {
+    mayAddKey,
+    needsComputer: gateOf("claude").state === "missing",
+    assignComputer,
+    onComputer:
+      assignComputer && connect
+        ? () => connect.pair({ step: "agents" })
+        : can(org, "pair_computers")
+          ? toComputers
+          : undefined,
+  };
   const keySelect = mayAddKey && !keySaved && (
     <ProviderKeySelect
       value={draft.provider}
@@ -1092,7 +1104,7 @@ export function ConnectAiDialog({
                 )}
               </>
             ) : (
-              <ConnectChoices mayAddKey={mayAddKey} dims={dims} perAgent={perAgent} onPick={(next) => pick(next)} />
+              <ConnectChoices {...choiceProps} perAgent={perAgent} onPick={(next) => pick(next)} />
             )}
           </div>
         )}
@@ -1310,7 +1322,7 @@ export function ConnectAiDialog({
                 )}
               </>
             ) : (
-              <ConnectChoices mayAddKey={mayAddKey} dims={dims} onPick={(next) => pick(next)} />
+              <ConnectChoices {...choiceProps} onPick={(next) => pick(next)} />
             )}
           </div>
         )}
@@ -1411,8 +1423,7 @@ export function ConnectAiDialog({
               </div>
             ) : (
               <ConnectChoices
-                mayAddKey={mayAddKey}
-                dims={(c) => (agents.length > 0 || bare) && gateDims(gateOf(c))}
+                {...choiceProps}
                 onPick={(next) => {
                   setPicked(next);
                   setLogin(null);

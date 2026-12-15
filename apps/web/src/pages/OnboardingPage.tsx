@@ -54,7 +54,7 @@ import { usePlanOffer } from "@/lib/plan-offer";
 import { returnPlace } from "@/lib/return-to";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { AiHost, AiStep } from "./onboarding/AiStep";
+import { AiHost, AiStep, FirstComputer } from "./onboarding/AiStep";
 import {
   BusinessChips,
   DougTeamPick,
@@ -632,6 +632,11 @@ export function OnboardingPage() {
             wide
             titleRef={titleRef}
           >
+            {mine && !picking && (
+              <AiHost org={mine} me={me.data}>
+                <FirstComputer />
+              </AiHost>
+            )}
             {gallery.isPending || (!personal && doug.isPending) ? (
               <p className="frun__note muted" role="status">
                 {t("common.loading")}

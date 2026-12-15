@@ -1,6 +1,7 @@
 import type { OrgSummary } from "@dougbot/client";
 import {
   useAgents,
+  useAssignComputerBatch,
   useAuthConfig,
   useComputerSetup,
   useHostComputer,
@@ -8,14 +9,25 @@ import {
   useMachines,
   useSetComputerTarget,
 } from "@dougbot/client";
-import { managesAgent } from "@dougbot/client/lib/audience";
-import { type NoComputer, setupView } from "@dougbot/client/lib/computer";
+import {
+  type AgentComputerPick,
+  agentComputerPick,
+  batchStillValid,
+  type ComputerBatch,
+  computerBatches,
+  computerEdition,
+  NO_COMPUTER,
+  type NoComputer,
+  setupView,
+} from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerState, machineTitle } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { helpUrl } from "@dougbot/client/lib/server";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
+import { useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
@@ -26,9 +38,10 @@ import { router } from "@/ui/navigation";
 import { computerIcon } from "../outages/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useMeId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { goBack, successHaptic } from "../shared/parts";
-import { type AgentComputerPick, agentComputerPick, NO_COMPUTER, noComputerKey } from "./logic";
-import { Gap, SettingsPage } from "./parts";
+import { noComputerKey } from "./logic";
+import { confirmAction, Gap, SettingsPage } from "./parts";
 
 /**
  * What "no computer" stands for, by name: the workspace's own computer on its way reads in its mode's words (a
@@ -128,30 +141,126 @@ export function AgentComputers() {
   const machines = useMachines(orgId);
   const setupQ = useComputerSetup(orgId);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
-  const list = agents.data ?? [];
+  const list = (agents.data ?? []).filter((agent) => !isRightHand(agent));
+  const rows = list.map((agent) => ({
+    agent,
+    pick: agentComputerPick({
+      agent,
+      meId,
+      administrator: can(org, "administrator"),
+      edition: computerEdition(setupQ.data),
+      machines: machines.data ?? [],
+      setup,
+    }),
+  }));
+  const batches = computerBatches(rows);
+  const save = useAssignComputerBatch(orgId, batches);
+  const latest = useRef({ orgId, batches });
+  latest.current = { orgId, batches };
+  const toast = useToast();
+  const assign = async (options: ComputerBatch[]) => {
+    const host = t("machines.host.label");
+    const id =
+      options.length === 1
+        ? options[0]?.machine.id
+        : await pickOne({
+            title: t("computers.batch.target"),
+            options: options.map(({ machine }) => ({
+              key: machine.id,
+              label: machineTitle(machine, host),
+              sub: t(`computers.agents.state.${computerState(machine)}`),
+              leading: { kind: "icon" as const, name: computerIcon(machine.os) },
+            })),
+          });
+    const batch = options.find(({ machine }) => machine.id === id);
+    if (!batch) return;
+    const computer = machineTitle(batch.machine, host);
+    confirmAction({
+      title: t("computers.batch.all"),
+      text: [
+        t("computers.batch.summary", { computer, count: batch.agents.length }),
+        batch.agents.map((agent) => agent.name).join(", "),
+        batch.agents.some((agent) => agent.from) ? t("computers.batch.warning") : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      action: t("computers.agents.assign"),
+      cancel: t("common.cancel"),
+      destructive: false,
+      onConfirm: () => {
+        const current = latest.current.batches.find((option) => option.machine.id === id);
+        if (orgId !== latest.current.orgId || !batchStillValid(batch, current)) {
+          toast({ title: t("computers.batch.changed"), icon: "x" });
+          return;
+        }
+        save.mutate(batch, {
+          onSuccess: (failed) => {
+            if (!failed.length) toast({ title: t("computers.batch.done", { computer }), icon: "check" });
+          },
+          onError: (error) => toast({ title: errorText(t, error), icon: "x" }),
+        });
+      },
+    });
+  };
   return (
     <>
       <GroupedHeader>{t("computers.agents.title")}</GroupedHeader>
       {agents.isLoading || machines.isLoading ? (
         <ActivityIndicator color={c.muted} style={styles.loading} />
       ) : list.length === 0 ? (
-        <GroupedFooter>{t("computers.agents.empty")}</GroupedFooter>
+        <GroupedFooter>
+          {agents.data?.[0]
+            ? t("computers.agents.rightHand", { name: agents.data[0].name })
+            : t("computers.agents.empty")}
+        </GroupedFooter>
       ) : (
         <GroupedList>
-          {list.map((a) => {
-            const pick = agentComputerPick({
-              agent: a,
-              meId,
-              admin: managesAgent(a),
-              machines: machines.data ?? [],
-              setup,
-            });
+          {batches.length > 0 && (
+            <GroupedRow
+              icon="laptop"
+              label={t("computers.batch.all")}
+              labelLines={2}
+              value={save.progress ?? undefined}
+              chevron={!save.isPending}
+              disabled={save.isPending}
+              onPress={() => void assign(batches)}
+            />
+          )}
+          {batches.some(
+            (batch) => batch.agents.some((agent) => agent.from) && batch.agents.some((agent) => !agent.from),
+          ) && (
+            <GroupedRow
+              icon="agent"
+              label={t("computers.batch.unassigned")}
+              labelLines={2}
+              chevron
+              disabled={save.isPending}
+              onPress={() =>
+                void assign(
+                  batches
+                    .map((batch) => ({ ...batch, agents: batch.agents.filter((agent) => !agent.from) }))
+                    .filter((batch) => batch.agents.length),
+                )
+              }
+            />
+          )}
+          {save.retryBatch && (
+            <GroupedRow
+              label={t("common.retry")}
+              sub={t("computers.batch.failed", { names: save.retryBatch.agents.map((agent) => agent.name).join(", ") })}
+              subLines={0}
+              chevron
+              onPress={() => save.retryBatch && void assign([save.retryBatch])}
+            />
+          )}
+          {rows.map(({ agent: a, pick }) => {
             return (
               <GroupedRow
                 key={a.id}
                 leading={<AgentFace agentId={a.id} size={30} live={false} />}
                 label={a.name}
                 value={choiceName(t, org ?? null, pick, pick.value)}
+                disabled={save.isPending}
                 chevron={pick.canPick}
                 {...(pick.canPick
                   ? {
@@ -191,12 +300,15 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
       </SettingsPage>
     );
   }
-  const pick = agentComputerPick({ agent, meId, admin: managesAgent(agent), machines: machines.data ?? [], setup });
-  const choose = (id: string) => {
-    if (id === pick.value) {
-      goBack();
-      return;
-    }
+  const pick = agentComputerPick({
+    agent,
+    meId,
+    administrator: can(org, "administrator"),
+    edition: computerEdition(setupQ.data),
+    machines: machines.data ?? [],
+    setup,
+  });
+  const save = (id: string) => {
     setTarget.mutate(
       { agentId, machineId: id === NO_COMPUTER ? null : id },
       {
@@ -212,6 +324,18 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
       },
     );
   };
+  const choose = (id: string) => {
+    if (id === pick.value) return goBack();
+    if (pick.value === NO_COMPUTER) return save(id);
+    confirmAction({
+      title: t("computers.agents.confirm", { name: agent.name, computer: choiceName(t, org, pick, id) }),
+      text: t("computers.agents.moveHint", { computer: choiceName(t, org, pick, pick.value) }),
+      action: t("computers.agents.move"),
+      cancel: t("common.cancel"),
+      destructive: false,
+      onConfirm: () => save(id),
+    });
+  };
   return (
     <SettingsPage title={t("computers.agents.pick", { name: agent.name })}>
       <Gap />
@@ -222,7 +346,7 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
             label={noComputerName(t, org, pick.noComputer)}
             sub={pick.noComputer === "workspace" && setup ? t(setup.chipKey) : t("computer.target.noneText")}
             checked={pick.value === NO_COMPUTER}
-            disabled={setTarget.isPending}
+            disabled={setTarget.isPending || !pick.canPick}
             onPress={() => choose(NO_COMPUTER)}
           />
         ) : null}
@@ -233,7 +357,7 @@ export function AgentComputerScreen({ agentId }: { agentId: string }) {
             label={machineTitle(m, t("machines.host.label"))}
             sub={t(`computers.agents.state.${computerState(m)}`)}
             checked={pick.value === m.id}
-            disabled={setTarget.isPending}
+            disabled={setTarget.isPending || !pick.canPick}
             onPress={() => choose(m.id)}
           />
         ))}

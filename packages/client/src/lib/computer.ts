@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next";
 import { useSyncExternalStore } from "react";
-import type { ComputerSetup, ComputerSetupStep, Edition, Machine } from "../api/types";
-import { type ComputerState, computerKind, machineTitle } from "./machines";
+import type { Agent, ComputerSetup, ComputerSetupStep, Edition, Machine } from "../api/types";
+import { managesAgent } from "./audience";
+import { type ComputerState, computerKind, computerState, machineTitle } from "./machines";
+import { isRightHand } from "./right-hand-id";
 
 /** "Pronto" stays this long before the step line goes away. */
 export const READY_FLASH_MS = 1500;
@@ -363,4 +365,82 @@ export type NoComputer = "workspace" | "none";
 export function noComputerChoice(view: SetupView | null, current: boolean): NoComputer | null {
   if (setupPending(view)) return "workspace";
   return current ? "none" : null;
+}
+
+export const NO_COMPUTER = "none";
+
+type ComputerAgent = Pick<Agent, "id" | "ownerUserId" | "canManage" | "builtin">;
+
+export const canChooseAgentComputer = (agent: ComputerAgent, meId: string | null) =>
+  meId !== null && !isRightHand(agent) && (managesAgent(agent) || agent.ownerUserId === meId);
+
+export function agentComputerPick(input: {
+  agent: ComputerAgent;
+  meId: string | null;
+  administrator: boolean;
+  edition: Edition | null;
+  machines: readonly Machine[];
+  setup: SetupView | null;
+  currentId?: string;
+}) {
+  const { agent, meId, administrator, setup } = input;
+  const value =
+    input.currentId ??
+    input.machines.find((machine) => machine.agents.some((member) => member.id === agent.id))?.id ??
+    NO_COMPUTER;
+  const noComputer = noComputerChoice(setup, value === NO_COMPUTER);
+  const editable = canChooseAgentComputer(agent, meId);
+  const choices = input.machines.filter((machine) => {
+    if (machine.id === value) return true;
+    if (!editable) return false;
+    if (machine.kind === "managed") return !setupPending(setup);
+    if (machine.kind === "host" || machine.pairedBy?.id === meId) return true;
+    return managesAgent(agent) && (input.edition === "selfhost" || administrator);
+  });
+  const canPick = editable && choices.length > 0;
+  return { value, noComputer, choices, canPick };
+}
+
+export type AgentComputerPick = ReturnType<typeof agentComputerPick>;
+
+export interface ComputerBatch {
+  machine: Machine;
+  agents: { id: string; name: string; from?: Machine }[];
+  eligible: number;
+}
+
+export function computerBatches(
+  rows: readonly { agent: Pick<Agent, "id" | "name">; pick: AgentComputerPick }[],
+  machineId?: string,
+) {
+  const targets = new Map<string, ComputerBatch>();
+  for (const { agent, pick } of rows) {
+    if (!pick.canPick) continue;
+    const from = pick.choices.find((machine) => machine.id === pick.value);
+    for (const machine of pick.choices) {
+      if (machineId && machine.id !== machineId) continue;
+      const batch: ComputerBatch = targets.get(machine.id) ?? { machine, agents: [], eligible: 0 };
+      targets.set(machine.id, batch);
+      batch.eligible++;
+      if (machine.id === pick.value) continue;
+      batch.agents.push({ id: agent.id, name: agent.name, from });
+    }
+  }
+  const rank = { online: 0, paused: 1, offline: 2 };
+  return [...targets.values()]
+    .filter((batch) => batch.eligible > 1 && batch.agents.length > 0)
+    .sort(
+      (left, right) =>
+        rank[computerState(left.machine)] - rank[computerState(right.machine)] ||
+        left.agents.length - right.agents.length,
+    );
+}
+
+export function batchStillValid(batch: ComputerBatch, current: ComputerBatch | undefined) {
+  if (!current || batch.machine.id !== current.machine.id || batch.machine.name !== current.machine.name) return false;
+  const available = new Map(current.agents.map((agent) => [agent.id, agent]));
+  return batch.agents.every((agent) => {
+    const next = available.get(agent.id);
+    return next && next.name === agent.name && next.from?.id === agent.from?.id;
+  });
 }

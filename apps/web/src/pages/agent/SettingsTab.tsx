@@ -11,7 +11,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AgentComputerPanel } from "@/components/AgentComputer";
+import { AgentComputerPanel, useAgentComputerChoices } from "@/components/AgentComputer";
 import { AgentEditorsDialog } from "@/components/AgentEditors";
 import {
   BudgetField,
@@ -28,7 +28,6 @@ import { AgentSecretsList } from "@/components/AgentSecrets";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
-import { useComputerEdition } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
   ADVANCED_SECTIONS,
@@ -219,8 +218,8 @@ export function SettingsTab({
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const edition = useComputerEdition(org.id);
   const { agent, g, viewer, draft, set, can, changes, ownerFirst, openWork } = useAgentEdit();
+  const computers = useAgentComputerChoices(agent);
   const admin = viewer === "admin";
   const groups = useAgentGroups(org.id).data ?? [];
   const inGroup = groupOf(groups, agent.id);
@@ -398,8 +397,7 @@ export function SettingsTab({
                 <AgentComputerPanel
                   agent={agent}
                   machineNote={
-                    // The Cloud's agents all work on the workspace's own computer: nothing to pick.
-                    can("machine") && edition === "selfhost" ? (
+                    can("machine") && computers.show ? (
                       <Button
                         size="sm"
                         icon="computer"

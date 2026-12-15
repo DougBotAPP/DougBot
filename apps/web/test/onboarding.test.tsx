@@ -10,7 +10,16 @@ import { browserTimezone } from "@dougbot/client/lib/routines";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { connectRequest } from "@/pages/onboarding/AiStep";
-import { createFakeApi, type FakeState, GENERAL_ID, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
+import {
+  createFakeApi,
+  type FakeState,
+  fakeMachinesOf,
+  GENERAL_ID,
+  LODI_ID,
+  ORG_ID,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle } from "./render";
 
@@ -318,6 +327,81 @@ describe("Pessoal or Profissional", () => {
 });
 
 describe("a workspace being set up resumes from its data", () => {
+  test("a new workspace offers my other computers without granting access or blocking Skip", async () => {
+    const state = settingUp({ personal: true });
+    const api = createFakeApi(state);
+    const source = {
+      id: "source-pc",
+      name: "Mac da Ana",
+      os: "darwin",
+      online: true,
+      orgId: "source",
+      orgName: "Estúdio",
+    };
+    api.machines.accountMachines = async (orgId) =>
+      orgId === ORG_ID
+        ? [
+            {
+              ...source,
+              id: "second",
+              name: `Notebook da Ana ${"Estúdio".repeat(10)}`,
+              state: "available",
+              online: false,
+            },
+            { ...source, state: "linked" },
+          ]
+        : [];
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    expect(heading()).toBe(TEMPLATES);
+    expect(button(/Mac da Ana.*Estúdio/)).toBeTruthy();
+    expect(screen().queryByRole("button", { name: /Notebook da Ana/ })).toBeNull();
+    snapshot();
+    await click(button(/Ver todos os computadores/));
+    expect(button(/Notebook da Ana.*desligado/)).toBeTruthy();
+    snapshot();
+    await click(button(/Ver menos/));
+    expect(screen().queryByRole("button", { name: /Notebook da Ana/ })).toBeNull();
+    await click(button(/Mac da Ana.*Estúdio/));
+    const dialog = screen().getByRole("dialog", { name: "Conectar Mac da Ana" });
+    expect(dialog.textContent).toContain("Ateliê Couto");
+    expect(dialog.textContent).toContain("Estúdio");
+    expect(dialog.textContent).not.toContain("terminal");
+    snapshot();
+    await click(button("Cancelar"));
+    await click(button(/Pular/), 24);
+    expect(heading()).toBe(AI);
+    expect(button(/Mac da Ana/)).toBeTruthy();
+    expect(calls(state, "machines.link")).toHaveLength(0);
+    expect(calls(state, "sandbox.setTarget")).toHaveLength(0);
+    snapshot();
+  });
+
+  test("a computer paired before picking the team can be assigned at the AI step without another pairing", async () => {
+    const state = settingUp({ personal: true, step: "agents" });
+    state.agents.push(...seedState().agents);
+    const api = createFakeApi(state);
+    const local = { id: "local-computer", name: "Studio", os: "darwin" as const, online: true };
+    fakeMachinesOf.get(api)?.pair({ ...local, kind: "connected" });
+    api.machines.accountMachines = async () => [
+      { ...local, state: "native", orgName: "Ateliê Couto", orgId: ORG_ID },
+      { ...local, id: "foreign", state: "available", orgName: "Estúdio", orgId: "source" },
+    ];
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    expect(heading()).toBe(AI);
+    expect(document.querySelector(".dv-known")).toBeNull();
+    expect(screen().queryByRole("button", { name: "Conectar um computador" })).toBeNull();
+    await click(button("Qual computador cada agente usa"), 10);
+    expect(screen().getByRole("dialog", { name: "Qual computador cada agente usa" })).toBeTruthy();
+    expect(screen().queryByRole("button", { name: /Outro computador/ })).toBeNull();
+    expect(screen().getByRole("combobox", { name: "Computador de Ada" })).toBeTruthy();
+    expect(screen().queryByRole("combobox", { name: "Computador de Doug" })).toBeNull();
+    expect(calls(state, "devices.createLink")).toHaveLength(0);
+    expect(calls(state, "sandbox.setTarget")).toHaveLength(0);
+    snapshot();
+  });
+
   test("no context yet: the company; its context saved: the teams; its team left: the AI", async () => {
     for (const [opts, at] of [
       [{}, COMPANY],

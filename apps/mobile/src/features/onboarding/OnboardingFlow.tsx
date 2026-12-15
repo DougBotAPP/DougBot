@@ -46,6 +46,7 @@ import { SkeletonList } from "@/ui/Skeleton";
 import { ToastHost, useToast } from "@/ui/Toast";
 import { confirmationSentTo, forgetConfirmationSent } from "../auth/confirmation";
 import { InviteCrew } from "../auth/invite-parts";
+import { AccountComputers } from "../devices/AccountComputers";
 import { chatHref } from "../links/logic";
 import { DeleteAccountScreen } from "../me/DeleteAccountScreen";
 import { chooseAction } from "../settings/parts";
@@ -526,6 +527,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
         </>
       ) : screen === "template" ? (
         <>
+          {mine && !pickList && <AccountComputers key={mine.id} org={mine} first />}
           {gallery.isLoading || (!personal && doug.isLoading) ? (
             <SkeletonList rows={3} />
           ) : pickList ? (
@@ -653,6 +655,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
         </>
       ) : screen === "ai" ? (
         <>
+          {mine && <AccountComputers key={mine.id} org={mine} first />}
           {failedLine}
           <Button
             variant="primary"

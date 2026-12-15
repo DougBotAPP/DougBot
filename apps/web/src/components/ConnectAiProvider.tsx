@@ -76,6 +76,7 @@ export type AnswerState = "pending" | "answering" | "still_missing";
 
 export interface ConnectAi {
   open(request: ConnectAiRequest): void;
+  pair(start: ConnectStart): void;
   /** "Responder agora" (`from`: the no-AI card or the person's message). */
   answer(from: string): Promise<void>;
   answered: Record<string, AnswerState>;
@@ -139,9 +140,8 @@ export function ConnectAiProvider({
     },
     [api, org.id, toast, t],
   );
-  const value = useMemo(() => ({ open, answer, answered }), [open, answer, answered]);
-  // A computer connected from a plan's panel, over this dialog: once it pairs, the panel signs the plan in there.
-  const [pairing, setPairing] = useState(false);
+  const [pairing, setPairing] = useState<ConnectStart | null>(null);
+  const value = useMemo(() => ({ open, answer, answered, pair: setPairing }), [open, answer, answered]);
   return (
     <ConnectAiContext.Provider value={value}>
       {children}
@@ -157,17 +157,17 @@ export function ConnectAiProvider({
               if (request.from) void answer(request.from);
               request.onConnected?.(choice);
             }}
-            onPairComputer={() => setPairing(true)}
+            onPairComputer={() => setPairing(PAIR_START)}
           />
         </Suspense>
       )}
       {pairing && (
         <Suspense fallback={null}>
-          <LazyConnectDialog start={PAIR_START} stay={settingUp} onClose={() => setPairing(false)} />
+          <LazyConnectDialog start={pairing} stay={settingUp} onClose={() => setPairing(null)} />
         </Suspense>
       )}
     </ConnectAiContext.Provider>
   );
 }
 
-const PAIR_START: ConnectStart = { step: "choose" };
+const PAIR_START: ConnectStart = { step: "choose", assign: true };

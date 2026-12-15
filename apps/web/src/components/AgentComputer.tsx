@@ -1,6 +1,11 @@
-import type { Agent, ComputerTarget, Machine } from "@dougbot/client";
+import type { Agent, ComputerTarget } from "@dougbot/client";
 import { useAgents, useComputer, useComputerSetup, useMachines, useSetComputerTarget } from "@dougbot/client";
 import {
+  type AgentComputerPick,
+  agentComputerPick,
+  canChooseAgentComputer,
+  computerBatches,
+  NO_COMPUTER,
   type NoComputer,
   noComputerChoice,
   type SetupView,
@@ -13,26 +18,31 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { computerKind, computerState, folderName, foldersOfAgent, machineTitle } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
+  Button,
   Card,
   CardHeader,
   ComputerIcon,
   ComputerPortrait,
+  Dialog,
+  DialogFooter,
   Icon,
   InfoHint,
   List,
   Select,
   type SelectOption,
 } from "@dougbot/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { LoadingLine } from "@/components/Loading";
+import { BulkComputer } from "@/components/computer/BulkComputer";
+import { ErrorState, LoadingLine } from "@/components/Loading";
 import { MachineChip } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ReconnectThisMacButton, useIsThisMac } from "@/components/ThisMac";
-import { SetupProgress } from "@/components/WorkspaceComputer";
+import { SetupProgress, useComputerEdition } from "@/components/WorkspaceComputer";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -69,7 +79,7 @@ function MachineTargetView({ target }: { target: Extract<ComputerTarget, { kind:
   );
 }
 
-export const NO_COMPUTER = "none";
+export { NO_COMPUTER };
 
 /**
  * The pickers' "no computer" option (`NO_COMPUTER`, `machineId` null) as it reads here (`noComputerChoice`): the
@@ -221,73 +231,136 @@ function AgentMachineFolders({ agent, machineId }: { agent: Agent; machineId: st
   );
 }
 
-/**
- * "Qual computador cada agente usa": every agent and its computer, changed here at once. The current one comes from
- * the computers list (each says which agents use it); none there means no computer. Admins pick any computer; an
- * agent's owner, the ones they connected (the server checks again).
- */
+export function useAgentComputerChoices(agent: Agent, currentId?: string) {
+  const { org, me } = useOrg();
+  const edition = useComputerEdition(org.id);
+  const machines = useMachines(org.id, canChooseAgentComputer(agent, me.user.id));
+  const { setup } = useNoComputer();
+  const pick = agentComputerPick({
+    agent,
+    meId: me.user.id,
+    administrator: can(org, "administrator"),
+    edition,
+    machines: machines.data ?? [],
+    setup,
+    currentId,
+  });
+  const show =
+    !isRightHand(agent) &&
+    (edition === "selfhost" ||
+      (edition === "cloud" && pick.canPick && pick.choices.some((machine) => machine.kind !== "managed")));
+  return { ...pick, show };
+}
+
 export function AgentComputersCard() {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const admin = can(org, "configure");
-  const agents = useAgents(org.id);
-  const machines = useMachines(org.id);
-  const noComputer = useNoComputer();
-  const list = agents.data ?? [];
+  const heading = useId();
   return (
-    <Card aria-labelledby="sec-agent-computers">
-      <CardHeader id="sec-agent-computers" icon="agent" title={t("computers.agents.title")} />
-      {agents.isLoading || machines.isLoading ? (
-        <LoadingLine width={240} />
-      ) : list.length === 0 ? (
-        <p className="small muted">{t("computers.agents.empty")}</p>
-      ) : (
-        <List aria-label={t("computers.agents.title")}>
-          {list.map((a) => (
-            <AgentComputerRow
-              key={a.id}
-              agent={a}
-              admin={admin}
-              machines={machines.data ?? []}
-              noComputer={noComputer}
-            />
-          ))}
-        </List>
-      )}
+    <Card aria-labelledby={heading}>
+      <CardHeader id={heading} icon="agent" title={t("computers.agents.title")} />
+      <AgentComputerList />
     </Card>
   );
 }
 
+function AssignAgents({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="computers-assign">
+      <Button
+        size="sm"
+        icon={open ? "chevronUp" : "agent"}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        {t("computers.agents.choose")}
+      </Button>
+      <div id={id} hidden={!open}>
+        {open && children}
+      </div>
+    </div>
+  );
+}
+
+export function AgentComputerList({ machineId }: { machineId?: string }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const agents = useAgents(org.id);
+  const machines = useMachines(org.id);
+  const edition = useComputerEdition(org.id);
+  const noComputer = useNoComputer();
+  if (agents.isLoading || machines.isLoading) return <LoadingLine width={240} />;
+  if (!agents.data || !machines.data) {
+    const failed = !agents.data ? agents : machines;
+    return <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />;
+  }
+  const list = agents.data.filter((agent) => !isRightHand(agent));
+  if (!list.length)
+    return (
+      <p className="small muted">
+        {agents.data[0] ? t("computers.agents.rightHand", { name: agents.data[0].name }) : t("computers.agents.empty")}
+      </p>
+    );
+  const rows = list
+    .map((agent) => ({
+      agent,
+      pick: agentComputerPick({
+        agent,
+        meId: me.user.id,
+        administrator: can(org, "administrator"),
+        edition,
+        machines: machines.data,
+        setup: noComputer.setup,
+      }),
+    }))
+    .filter(({ pick }) => !machineId || (pick.canPick && pick.choices.some((machine) => machine.id === machineId)));
+  if (!rows.length) return <p className="small muted">{t("computers.agents.unavailable")}</p>;
+  const content = (
+    <div className="computers-assign">
+      <BulkComputer
+        key={org.id}
+        batches={computerBatches(rows, machineId)}
+        emptyLabel={noComputer.label(noComputer.choice(true) ?? "none")}
+      />
+      <List aria-label={t("computers.agents.title")}>
+        {rows.map(({ agent, pick }) => (
+          <AgentComputerRow key={agent.id} agent={agent} pick={pick} machineId={machineId} noComputer={noComputer} />
+        ))}
+      </List>
+    </div>
+  );
+  return machineId ? <AssignAgents>{content}</AssignAgents> : content;
+}
+
 function AgentComputerRow({
   agent,
-  admin,
-  machines: all,
+  pick,
+  machineId,
   noComputer,
 }: {
   agent: Agent;
-  admin: boolean;
-  machines: Machine[];
+  pick: AgentComputerPick;
+  machineId?: string;
   noComputer: ReturnType<typeof useNoComputer>;
 }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
+  const { org } = useOrg();
   const toast = useToast();
   const setTarget = useSetComputerTarget(org.id);
-  const machines = noComputer.pending ? all.filter((m) => m.kind !== "managed") : all;
-  const current = machines.find((m) => m.agents.some((a) => a.id === agent.id));
-  const value = current?.id ?? NO_COMPUTER;
-  const none = noComputer.choice(value === NO_COMPUTER);
-  const choices = machines.filter((m) => admin || m.pairedBy?.id === me.user.id || m.id === value);
-  const canPick = (admin || agent.ownerUserId === me.user.id) && choices.length > 0;
+  const [moving, setMoving] = useState<string | null>(null);
+  const { value, noComputer: none, choices, canPick } = pick;
   const iconOf = (id: string) =>
     id === NO_COMPUTER && none ? (
       <NoComputerIcon choice={none} />
     ) : (
-      <ComputerIcon kind={computerKind(machines.find((m) => m.id === id)?.os)} size={16} />
+      <ComputerIcon kind={computerKind(choices.find((m) => m.id === id)?.os)} size={16} />
     );
   const host = t("machines.host.label");
   const nameOf = (id: string) => {
-    const m = machines.find((x) => x.id === id);
+    const m = choices.find((x) => x.id === id);
     return id === NO_COMPUTER ? noComputer.label(none ?? "none") : m ? machineTitle(m, host) : id;
   };
   const options: SelectOption[] = [
@@ -307,13 +380,47 @@ function AgentComputerRow({
       description: t(`computers.agents.state.${computerState(m)}`),
     })),
   ].map((o) => ({ ...o, leading: iconOf(o.value) }));
+  const save = (next: string) => {
+    setTarget.mutate(
+      { agentId: agent.id, machineId: next === NO_COMPUTER ? null : next },
+      {
+        onSuccess: () => {
+          setMoving(null);
+          toast.show(t("computers.agents.saved", { name: agent.name, computer: nameOf(next) }));
+        },
+        onError: (error) => toast.show(errorText(t, error), "error"),
+      },
+    );
+  };
+  const choose = (next: string) => {
+    if (next === value || !canPick) return;
+    if (value !== NO_COMPUTER) setMoving(next);
+    else save(next);
+  };
   return (
     <div className="ac-list__row computers-agent">
-      <AgentAvatar agentId={agent.id} size="sm" name={agent.name} />
-      <span className="list-col computers-agent__main">
-        <span style={{ fontWeight: 600 }}>{agent.name}</span>
+      <span className="ac-iconline computers-agent__main">
+        <AgentAvatar agentId={agent.id} size="sm" name={agent.name} />
+        <span className="stack-4">
+          <span style={{ fontWeight: 600 }}>{agent.name}</span>
+          {machineId && <span className="small muted">{nameOf(value)}</span>}
+        </span>
       </span>
-      {canPick ? (
+      {machineId ? (
+        machineId === value ? (
+          <Icon name="check" />
+        ) : (
+          <Button
+            size="sm"
+            disabled={setTarget.isPending}
+            loading={setTarget.isPending}
+            onClick={() => choose(machineId)}
+            aria-label={t("computers.agents.assignName", { name: agent.name, computer: nameOf(machineId) })}
+          >
+            {t(value === NO_COMPUTER ? "computers.agents.assign" : "computers.agents.move")}
+          </Button>
+        )
+      ) : canPick ? (
         <Select
           size="sm"
           className="computers-agent__pick"
@@ -321,28 +428,42 @@ function AgentComputerRow({
           value={value}
           options={options}
           disabled={setTarget.isPending}
-          onValueChange={(v) => {
-            if (v === value) return;
-            setTarget.mutate(
-              { agentId: agent.id, machineId: v === NO_COMPUTER ? null : v },
-              {
-                onSuccess: () => toast.show(t("computers.agents.saved", { name: agent.name, computer: nameOf(v) })),
-                onError: (e) => toast.show(errorText(t, e), "error"),
-              },
-            );
-          }}
+          onValueChange={choose}
           renderValue={(o) => (
-            <span className="computers-agent__value">
+            <span className="ac-iconline computers-agent__value">
               {o.leading}
               {o.label}
             </span>
           )}
         />
       ) : (
-        <span className="computers-agent__value computers-agent__value--ro">
+        <span className="ac-iconline computers-agent__value computers-agent__value--ro">
           {iconOf(value)}
           {nameOf(value)}
         </span>
+      )}
+      {moving && (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && setMoving(null)}
+          title={t("computers.agents.confirm", { name: agent.name, computer: nameOf(moving) })}
+          description={t("computers.agents.moveHint", { computer: nameOf(value) })}
+          closeLabel={t("common.close")}
+        >
+          <DialogFooter>
+            <Button onClick={() => setMoving(null)} disabled={setTarget.isPending}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              loading={setTarget.isPending}
+              disabled={setTarget.isPending || !canPick || !options.some((option) => option.value === moving)}
+              onClick={() => save(moving)}
+            >
+              {t("computers.agents.move")}
+            </Button>
+          </DialogFooter>
+        </Dialog>
       )}
     </div>
   );

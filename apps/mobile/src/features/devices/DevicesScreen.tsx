@@ -102,7 +102,7 @@ export function DevicesScreen() {
         </GroupedList>
         <HostComputerOff />
         <AgentComputers />
-        <AccountComputers />
+        {org && <AccountComputers org={org} />}
       </Locked>
       <Gap />
       <GroupedList>
