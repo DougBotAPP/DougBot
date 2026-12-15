@@ -4106,6 +4106,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   color: var(--ink-muted);
 }
 .message-ref--none {
+  gap: var(--icon-gap-sm);
   border-radius: var(--radius-cut);
   background: var(--surface-sunken);
   color: var(--ink-muted);
