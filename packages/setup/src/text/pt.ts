@@ -411,6 +411,8 @@ Guia: ${guide}`,
   requirements: {
     claude: "Claude Code (para agentes que pensam com um plano do Claude)",
     codex: "Codex (para agentes que pensam com um plano do ChatGPT)",
+    opencode: "OpenCode (para agentes que pensam com os modelos dele, inclusive os grátis)",
+    antigravity: "Antigravity CLI (para agentes que pensam com um plano do Gemini)",
     chromium: "Chromium (o navegador dos agentes; o Google não faz Chrome para Linux em ARM)",
     chrome: "Google Chrome (o navegador dos agentes)",
     desktop: "Uma tela para cada agente (Xtigervnc e XFCE, uns 300 MB)",

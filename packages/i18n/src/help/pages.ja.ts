@@ -848,7 +848,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "アップデート",
         blocks: [
-          "インストールフォルダーで次を実行します。",
+          "インストールフォルダー（root でインストールした場合は `/opt/dougbot`、それ以外は `~/dougbot`）で次を実行します。",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

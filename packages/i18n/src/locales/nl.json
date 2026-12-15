@@ -8835,6 +8835,7 @@
       "getGit": "Git for Windows downloaden",
       "cantStart": "{{program}} staat op {{computer}}, maar start niet: {{message}}",
       "outdated": "Werk de DougBot-app op {{computer}} bij om hiervandaan te installeren.",
+      "serverCommand": "Voer dit uit in de terminal van {{computer}}. Op Linux als root:",
       "asked": "Verzoek verstuurd. {{name}} krijgt een knop om het te installeren."
     },
     "titleFor": "Een AI koppelen voor {{name}}",
@@ -28354,8 +28355,8 @@
     "hide": "Voorlopig verbergen",
     "dialogTitle": "Deze server bijwerken",
     "fromTo": "Van {{from}} naar {{to}}",
-    "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), de opdracht hieronder uit. Zegt hij “permission denied”, zet dan `sudo` voor elke `docker compose`.",
-    "runPinned": "Deze server staat vast op een versie (`DOUGBOT_IMAGE` in .env). Zegt hij “permission denied”, zet dan `sudo` voor `sed` en voor elke `docker compose`. In de map van DougBot haalt dit die regel weg en werkt bij:",
+    "run": "Plak de opdracht hieronder in de terminal van de server. Hij vindt de map van DougBot zelf (`/opt/dougbot` als je als root installeerde, anders `~/dougbot`). Zegt hij “permission denied”, voer dan `sudo -i` uit en plak hem opnieuw.",
+    "runPinned": "Deze server staat vast op een versie (`DOUGBOT_IMAGE` in .env). Geplakt in de terminal van de server vindt dit de map van DougBot, haalt die regel weg en werkt bij. Zegt hij “permission denied”, voer dan `sudo -i` uit en plak het opnieuw:",
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
     "guide": "Volledige handleiding"

@@ -13,6 +13,7 @@ import {
   browserNoAnswerMessage,
   browserOffMessage,
   cliInstallFailure,
+  cliKind,
   cliOneClick,
   commandInReason,
   computerKind,
@@ -50,6 +51,7 @@ import {
   platformOf,
   profileRefusalLine,
   profileToolOff,
+  serverCliCommand,
   sharedFolderFacts,
   sharedFolderOf,
   shellQuote,
@@ -631,15 +633,22 @@ describe("one click where a tool is off (ADR 0036 §8)", () => {
   test("a coding CLI: whoever connected it installs it, anyone else asks, never where no installer runs", () => {
     const pc = { kind: "connected", pairedBy: bia, cliInstall: true, os: "windows", mode: "single" } as Pick<
       Machine,
-      "kind" | "pairedBy" | "cliInstall" | "os" | "mode"
+      "kind" | "pairedBy" | "cliInstall" | "cliInstalls" | "os" | "mode"
     >;
     expect(cliOneClick(pc, "u-bia", "claude")).toEqual({ kind: "allow" });
     expect(cliOneClick({ ...pc, cliInstall: false }, "u-bia", "claude")).toEqual({ kind: "outdated" });
     expect(cliOneClick(pc, "u-caio", "claude")).toEqual({ kind: "ask", ownerId: "u-bia", ownerName: "Bia Rocha" });
-    // OpenAI's Windows build has no installer of its own; root's agents get theirs from the computer's setup.
+    // OpenAI's Windows build has no installer of its own.
     expect(cliOneClick(pc, "u-bia", "codex")).toBeNull();
     expect(cliOneClick({ ...pc, os: "darwin" }, "u-bia", "codex")).toEqual({ kind: "allow" });
-    expect(cliOneClick({ ...pc, os: "linux", mode: "system" }, "u-bia", "claude")).toBeNull();
+    expect(cliOneClick({ ...pc, os: "linux", mode: "system" }, "u-bia", "claude")).toEqual({ kind: "outdated" });
+    // What the computer says it installs goes before the older rule.
+    const linux = { ...pc, os: "linux", cliInstalls: ["claude", "codex", "opencode", "antigravity"] } as typeof pc;
+    expect(cliOneClick(linux, "u-bia", "opencode")).toEqual({ kind: "allow" });
+    expect(cliOneClick({ ...linux, mode: "system" }, "u-bia", "antigravity")).toEqual({ kind: "allow" });
+    expect(cliOneClick({ ...linux, cliInstalls: ["claude", "codex"] }, "u-bia", "opencode")).toEqual({
+      kind: "outdated",
+    });
     expect(cliOneClick({ ...pc, kind: "managed" }, "u-bia", "claude")).toBeNull();
     expect(installableCli("claude_code")).toBe("claude");
     const words = { program: "Claude Code", computer: "PC" };
@@ -653,6 +662,32 @@ describe("one click where a tool is off (ADR 0036 §8)", () => {
       'connectAi.cli.failed {"computer":"PC","message":"curl: (6)"}',
     );
     expect(installableCli("cursor")).toBeNull();
+    for (const kind of ["claude_code", "codex", "opencode", "antigravity"]) {
+      const cli = installableCli(kind);
+      expect(cli && cliKind(cli)).toBe(kind as never);
+    }
+  });
+
+  test("the server's own computer with an older runner: a line for its terminal, to anyone, since no app updates it", () => {
+    const host = {
+      kind: "host",
+      pairedBy: bia,
+      cliInstall: true,
+      cliInstalls: ["claude", "codex"],
+      os: "linux",
+      mode: "single",
+    } as Pick<Machine, "kind" | "pairedBy" | "cliInstall" | "cliInstalls" | "os" | "mode">;
+    const at = "https://dougbot.example.com/";
+    for (const who of ["u-bia", "u-caio"]) {
+      const click = cliOneClick(host, who, "antigravity");
+      expect(click).toEqual({ kind: "outdated" });
+      expect(serverCliCommand(host, click, "antigravity", at)).toBe(
+        "curl -fsSL https://dougbot.example.com/api/machines/install.sh | sh -s -- --requirements antigravity",
+      );
+    }
+    // One that installs it from here needs no terminal, and a person's own computer updates its app.
+    expect(serverCliCommand(host, cliOneClick(host, "u-bia", "codex"), "codex", at)).toBeNull();
+    expect(serverCliCommand({ ...host, kind: "connected" }, { kind: "outdated" }, "opencode", at)).toBeNull();
   });
 
   test("Prefiro no Terminal: the same switches as one command, only for who turns them on, where there may be no app", () => {

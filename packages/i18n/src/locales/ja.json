@@ -8399,6 +8399,7 @@
       "getGit": "Git for Windows をダウンロード",
       "cantStart": "{{program}} は {{computer}} にありますが、起動しません: {{message}}",
       "outdated": "ここからインストールするには、{{computer}} の DougBot アプリを更新してください。",
+      "serverCommand": "{{computer}} のターミナルでこれを実行してください。Linux では root で実行します:",
       "asked": "依頼を送りました。{{name}} さんにインストールのボタンが届きます。"
     },
     "titleFor": "{{name}}のAIを接続",
@@ -27411,8 +27412,8 @@
     "hide": "今は非表示",
     "dialogTitle": "このサーバーを更新",
     "fromTo": "{{from}} から {{to}} へ",
-    "run": "サーバーの DougBot のフォルダー（docker-compose.yml と .env があるフォルダー）で、下のコマンドを実行してください。「permission denied」と出た場合は、各 `docker compose` の前に `sudo` を付けてください。",
-    "runPinned": "このサーバーは特定のバージョンに固定されています（.env の `DOUGBOT_IMAGE`）。「permission denied」と出た場合は、`sed` と各 `docker compose` の前に `sudo` を付けてください。DougBot のフォルダーで次を実行すると、その行を削除して更新します:",
+    "run": "サーバーのターミナルに下のコマンドを貼り付けてください。DougBot のフォルダー（root でインストールした場合は `/opt/dougbot`、それ以外は `~/dougbot`）は自動で見つかります。「permission denied」と出た場合は、`sudo -i` を実行してからもう一度貼り付けてください。",
+    "runPinned": "このサーバーは特定のバージョンに固定されています（.env の `DOUGBOT_IMAGE`）。サーバーのターミナルに貼り付けると、DougBot のフォルダーを見つけ、その行を削除して更新します。「permission denied」と出た場合は、`sudo -i` を実行してからもう一度貼り付けてください:",
     "kept": "設定は .env に残り、何も失われません。",
     "news": "新機能",
     "guide": "詳しいガイド"

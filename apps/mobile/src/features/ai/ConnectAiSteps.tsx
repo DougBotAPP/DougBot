@@ -44,6 +44,7 @@ import {
   installableCli,
   isPaused,
   machineTitle,
+  serverCliCommand,
 } from "@dougbot/client/lib/machines";
 import {
   type AiChoice,
@@ -87,6 +88,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
+import { serverUrl } from "@/lib/server";
 import { paysHere } from "@/lib/store";
 import {
   Button,
@@ -107,6 +109,7 @@ import { router } from "@/ui/navigation";
 import { SetupWait } from "../computer/SetupWait";
 import { ToolOffWayOut } from "../devices/ToolOneClick";
 import { SheetHeader } from "../new/parts";
+import { CommandBlock } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -708,9 +711,9 @@ function Hero({ mark, title, sub }: { mark: ReactNode; title: string; sub: strin
 }
 
 /**
- * The web's `CliMissing` on the phone: Claude Code or Codex isn't on a computer someone connected, or won't start
+ * The web's `CliMissing` on the phone: a coding CLI isn't on a computer someone connected, or won't start
  * there. Whoever connected it installs it from here (it runs on the computer), anyone else asks them, anyone looks
- * again. The page's own "Use an API key now" stays under it.
+ * again. The server's own computer with an older runner gets the line for its terminal. The page's own "Use an API key now" stays under it.
  */
 function CliMissingCard({
   machine,
@@ -742,6 +745,7 @@ function CliMissingCard({
     (install?.state === "failed" && install.cause === "git_missing") ||
     (broken === CLI_GIT_MISSING && install?.state !== "failed");
   const fail = (err: unknown) => toast({ title: errorText(t, err), icon: "x" });
+  const command = broken === null ? serverCliCommand(machine, oneClick, cli, serverUrl()) : null;
   const text = running
     ? t("connectAi.cli.installing", words)
     : gitMissing
@@ -756,7 +760,7 @@ function CliMissingCard({
             : oneClick?.kind === "outdated"
               ? t("common.joinSentences", {
                   a: t("connectAi.cli.missing", words),
-                  b: t("connectAi.cli.outdated", { computer }),
+                  b: t(command ? "connectAi.cli.serverCommand" : "connectAi.cli.outdated", { computer }),
                 })
               : t("connectAi.cli.missing", words)));
   const failedBefore = install?.state === "failed" || install?.state === "canceled";
@@ -770,6 +774,7 @@ function CliMissingCard({
     />
   ) : (
     <View style={styles.gap}>
+      {command ? <CommandBlock command={command} /> : null}
       {gitMissing ? <OpenPage href={GIT_FOR_WINDOWS_URL} label={t("connectAi.cli.getGit")} primary /> : null}
       {oneClick?.kind === "allow" && broken === null ? (
         <Button

@@ -31,7 +31,9 @@ export const plainRunWords = (words: string) => words.replaceAll("`", "");
 
 /** A docker-compose install updated as DougBot's guide says: for a server too old to say how itself. */
 export const COMPOSE_HOW_TO: UpdateHowTo = {
-  command: "docker compose pull && docker compose up -d",
+  // `UPDATE_COMMAND` of the engine: it finds the install's folder by itself.
+  command:
+    'cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format \'{{.Label "com.docker.compose.project.working_dir"}}\' | head -1)" && docker compose pull && docker compose up -d',
   guideUrl: appDocsUrl("install-on-a-server", "upgrades"),
 };
 

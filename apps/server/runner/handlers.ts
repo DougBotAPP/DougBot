@@ -931,7 +931,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   }
   if (req.op === "cli.install") {
     return (
-      (ctx.systemMode?.() ? undefined : ctx.cliInstall?.(req)) ?? {
+      ctx.cliInstall?.(req) ?? {
         install: req.tool ? { tool: req.tool, state: "unsupported" } : null,
       }
     );

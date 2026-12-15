@@ -750,6 +750,16 @@ test("a coding CLI from the apps: anyone looks again; only whoever connected it 
   expect(status.status).toBe(200);
   expect(sent.at(-1)).toMatchObject({ op: "cli.install", action: "status", tool: "claude" });
 
+  // On Windows only Claude Code has an installer: the rest is refused here, and nothing reaches the computer.
+  expect(await listed(bia)).toMatchObject({ cliInstalls: ["claude"] });
+  const asked = sent.length;
+  const none = await orgApi(bia)(`${path}/cli-install`, { json: { tool: "opencode" } });
+  expect(none.status).toBe(400);
+  expect(((await none.json()) as { error: { code: string } }).error.code).toBe("machine.cli_outdated");
+  const nowhere = await orgApi(bia)(`${path}/cli-install?tool=antigravity`);
+  expect(await nowhere.json()).toEqual({ install: null });
+  expect(sent).toHaveLength(asked);
+
   // Anyone looks again: what the computer finds is stored at once, and Bia's row is answered.
   found = { claude: { version: "2.1.300 (Claude Code)" }, mode: "system", ownUsage: { claude: {} } };
   const checked = await orgApi(caio)(`${path}/clis/check`, { json: {} });

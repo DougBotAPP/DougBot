@@ -841,7 +841,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "upgrades",
         heading: "Upgrades",
         blocks: [
-          "In the install folder, run:",
+          "In the install folder (`/opt/dougbot` when installed as root, `~/dougbot` otherwise), run:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

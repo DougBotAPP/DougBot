@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ServerUpdate, ServerUpdateNotice } from "@dougbot/client";
-import { howToAlert } from "@dougbot/client/lib/server-outdated";
+import { COMPOSE_HOW_TO, howToAlert } from "@dougbot/client/lib/server-outdated";
 import { type en, ptBR } from "@dougbot/i18n";
 import { resolveUpdateHero } from "../../src/features/chats/update-hero";
 
@@ -33,14 +33,14 @@ describe("Atualizar with no updater and no daily notice yet", () => {
   test("a server too old to say how: the compose command and the guide", () => {
     const how = press({ serverUpdate: behind() });
     expect(how.title).toBe(ptBR.serverOutdated.dialogTitle);
-    expect(how.message).toContain("\n\ndocker compose pull && docker compose up -d\n\n");
+    expect(how.message).toContain(`\n\n${COMPOSE_HOW_TO.command}\n\n`);
     expect(how.message).toContain(ptBR.serverOutdated.kept);
     expect(how.message).not.toContain("`");
     expect(how.guideUrl).toBe("https://dougbot.app/docs/install-on-a-server#upgrades");
   });
 
   test("the server's own answer wins: a held version gets the command that takes the pin out", () => {
-    const command = "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d";
+    const command = `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d`;
     const how = press({
       serverUpdate: behind({ howTo: { command, guideUrl: "https://example.org/guide", pinned: true } }),
     });

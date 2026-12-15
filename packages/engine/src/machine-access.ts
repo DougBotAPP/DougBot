@@ -3,6 +3,7 @@ import {
   ACCESS_LIMITS,
   ACCESS_PROTOCOL,
   grantedTo,
+  INSTALLABLE_CLIS,
   type OsPermission,
   type PermissionNeed,
   type PubSub,
@@ -127,7 +128,7 @@ export async function storeMachineExecutors(
   if (!row) return;
   await publishMachineUpdated(deps.pubsub, row.orgId, machineId, { executors: true });
   // A program installed, from the apps or by hand, answers whoever asked for it.
-  for (const tool of ["claude", "codex"] as const) {
+  for (const tool of INSTALLABLE_CLIS) {
     if (!executors[tool]) continue;
     await resolveNotifications(deps, row.orgId, {
       groupKey: cliRequestKey(machineId, tool),

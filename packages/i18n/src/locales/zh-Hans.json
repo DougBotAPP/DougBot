@@ -8457,6 +8457,7 @@
       "getGit": "下载 Git for Windows",
       "cantStart": "{{program}} 在 {{computer}} 上，但无法启动：{{message}}",
       "outdated": "更新 {{computer}} 上的 DougBot 应用，即可从这里安装。",
+      "serverCommand": "在 {{computer}} 的终端中运行此命令。在 Linux 上请以 root 身份运行：",
       "asked": "请求已发送。{{name}} 会收到一个安装按钮。"
     },
     "titleFor": "为 {{name}} 连接 AI",
@@ -27590,8 +27591,8 @@
     "hide": "暂时隐藏",
     "dialogTitle": "更新此服务器",
     "fromTo": "从 {{from}} 到 {{to}}",
-    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行下面的命令。如果提示“permission denied”，请在每条 `docker compose` 前加上 `sudo`。",
-    "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。如果提示“permission denied”，请在 `sed` 和每条 `docker compose` 前加上 `sudo`。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
+    "run": "在服务器的终端中粘贴下面的命令。它会自动找到 DougBot 的文件夹（以 root 安装时为 `/opt/dougbot`，否则为 `~/dougbot`）。如果提示“permission denied”，请运行 `sudo -i`，然后再粘贴一次。",
+    "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。在它的终端中粘贴以下命令，会找到 DougBot 的文件夹、删除该行并更新。如果提示“permission denied”，请运行 `sudo -i`，然后再粘贴一次：",
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
     "guide": "完整指南"

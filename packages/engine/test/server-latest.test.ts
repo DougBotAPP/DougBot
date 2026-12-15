@@ -47,7 +47,10 @@ test("an answer from elsewhere is read defensively", () => {
   const odd = readServerLatest({ commit: NEW, notes: [1, "ok"], howTo: { guideUrl: "javascript:alert(1)" } });
   expect(odd).toMatchObject({
     notes: ["ok"],
-    howTo: { guideUrl: "", command: "docker compose pull && docker compose up -d" },
+    howTo: {
+      guideUrl: "",
+      command: `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && docker compose pull && docker compose up -d`,
+    },
   });
 });
 
@@ -121,7 +124,7 @@ test("a server held on a version gets the command that takes its pin out, whatev
   ]) {
     expect((await notice(image))?.howTo).toEqual({
       guideUrl: latestBody.howTo.guideUrl,
-      command: "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d",
+      command: `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d`,
       pinned: true,
     });
   }
