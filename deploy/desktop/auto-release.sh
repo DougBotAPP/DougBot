@@ -30,9 +30,9 @@ export GIT_DIR
 [ -d "$GIT_DIR" ] || git init -q --bare "$GIT_DIR"
 git() { command git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 
-# 1. The site can append its build number to the short commit (2026.12.15-14d2b84-mydoug1).
+# 1. A site can append a numbered build label after the commit. Even a hex-like label isn't the revision.
 HEALTH=$(curl -fsS --max-time 20 "$SITE_URL/api/health")
-SHORT=$(printf '%s' "$HEALTH" | jq -r '.version // empty' | sed -nE 's/^.*-([0-9a-f]{7,40})(-mydoug[0-9]+)?$/\1/p')
+SHORT=$(printf '%s' "$HEALTH" | jq -r '.version // empty' | sed -nE 's/^[^-]+-([0-9a-f]{7,40})(-[a-z]+[0-9]+)?$/\1/p')
 [ -n "$SHORT" ] || { say "no commit in $SITE_URL/api/health: $HEALTH"; exit 1; }
 printf '%s' "$HEALTH" | jq -e '.status == "ok"' >/dev/null || { say "production isn't healthy: $HEALTH"; exit 0; }
 
