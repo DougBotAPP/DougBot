@@ -435,4 +435,15 @@
   .aip-sim__controls {
     grid-template-columns: minmax(0, 1fr);
   }
+  .aip-sim__action > .ac-btn {
+    width: 100%;
+  }
+  .aip-sim__step {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .aip-sim__step-status {
+    grid-column: 2;
+    justify-self: start;
+    white-space: normal;
+  }
 }

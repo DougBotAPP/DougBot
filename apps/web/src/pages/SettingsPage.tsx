@@ -163,7 +163,7 @@ export function SettingsPage(props: ComponentProps<typeof Settings>) {
   // What this server offers decides the sections (`allowed`): the page waits for it, so none moves in afterwards.
   const server = useAuthConfig();
   const { org } = useOrg();
-  if (server.isPending) return null;
+  if (!server.isFetched) return null;
   if (!props.section && selfHosted(server.data) && !org.deletion) return <SettingsFinder key={org.id} />;
   return <Settings {...props} />;
 }
@@ -1357,6 +1357,7 @@ export function KeyDialog({
 function UsageSection() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const [computerId, setComputerId] = useState("all");
   const usesApi = useWorkspaceUsesApi(org.id);
   const allowed = can(org, "view_usage") && usesApi;
   const report = useUsageReport(org.id, allowed);
@@ -1379,8 +1380,8 @@ function UsageSection() {
       </Card>
       <WalletEntryCard />
       <CostBreakdownCard />
-      <PlanUsageCards />
-      <AccountSlotsCard />
+      <PlanUsageCards machineId={computerId === "all" ? undefined : computerId} />
+      <AccountSlotsCard computerId={computerId} onComputerChange={setComputerId} />
       <WorkspaceUsageCapsCard />
       {composio.data && showsComposioUsage(composio.data) && (
         <Card>

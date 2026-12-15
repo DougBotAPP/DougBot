@@ -1,6 +1,7 @@
+import { nextVideoSpeed } from "@dougbot/ui/video-speed";
 import { useEventListener } from "expo";
 import { type VideoPlayer as Player, useVideoPlayer, VideoView } from "expo-video";
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -13,7 +14,7 @@ import {
 import { Glass, Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
-import { videoClock, videoHeight } from "./logic";
+import { applySpeed, VIDEO_SOUND_MIN_W, videoClock, videoHeight } from "./logic";
 
 /** The bar hides this long after the last touch, while it plays. */
 const IDLE_MS = 2500;
@@ -48,8 +49,8 @@ export interface VideoPlayerProps {
 
 /**
  * A video with the design system's controls (the web's `VideoPlayer`): stopped, its first frame with a play key and
- * its length in a small badge (no name over the picture, as a picture has none); playing, a glass bar over its foot (play, timeline, time, sound, full screen) that a tap
- * on the picture shows or hides. The volume is the phone's own buttons.
+ * its length in a small badge (no name over the picture, as a picture has none); playing, a glass bar over its foot (play, timeline, time, speed, sound, full screen) that
+ * a tap on the picture shows or hides. The volume is the phone's own buttons.
  */
 export function VideoPlayer({
   source,
@@ -60,7 +61,7 @@ export function VideoPlayer({
   onFailed,
   autoPlay = false,
 }: VideoPlayerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
   const view = useRef<VideoView>(null);
   const player = useVideoPlayer(source, (p) => {
@@ -76,6 +77,11 @@ export function VideoPlayer({
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
   const [shown, setShown] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const speedText = useMemo(
+    () => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(speed),
+    [i18n.language, speed],
+  );
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const wake = useCallback(() => {
@@ -97,6 +103,7 @@ export function VideoPlayer({
     setPlaying(isPlaying);
     if (isPlaying) {
       claim(player);
+      applySpeed(player, true, speed);
       setStarted(true);
       setEnded(false);
       wake();
@@ -108,6 +115,10 @@ export function VideoPlayer({
   });
   useEventListener(player, "timeUpdate", ({ currentTime }) => setTime(currentTime));
   useEventListener(player, "mutedChange", ({ muted: m }) => setMuted(m));
+  // Also picked in the system's own full-screen controls: the button says the same.
+  useEventListener(player, "playbackRateChange", ({ playbackRate }) => {
+    if (playbackRate > 0) setSpeed(playbackRate);
+  });
   useEventListener(player, "playToEnd", () => {
     setEnded(true);
     setShown(true);
@@ -214,14 +225,32 @@ export function VideoPlayer({
           <Text variant="footnote" tone="muted" style={styles.time}>
             {videoClock(time)}
           </Text>
-          <BarButton
-            icon={muted ? "mute" : "sound"}
-            label={muted ? t("mobile.files.video.unmute") : t("mobile.files.video.mute")}
+          <Pressable
             onPress={() => {
-              player.muted = !player.muted;
+              tapHaptic();
+              const next = nextVideoSpeed(speed);
+              setSpeed(next);
+              applySpeed(player, player.playing, next);
               wake();
             }}
-          />
+            accessibilityRole="button"
+            accessibilityLabel={t("files.video.speed", { speed: speedText })}
+            // 26 pt with 9 above and under: the 44 pt a finger needs.
+            hitSlop={{ top: 9, bottom: 9, left: 1, right: 1 }}
+            style={({ pressed }) => [styles.speed, { backgroundColor: c.plate }, pressed && styles.pressed]}
+          >
+            <Text variant="caption" style={[styles.speedText, { color: c.ink }]}>{`${speedText}×`}</Text>
+          </Pressable>
+          {inline && width < VIDEO_SOUND_MIN_W ? null : (
+            <BarButton
+              icon={muted ? "mute" : "sound"}
+              label={muted ? t("mobile.files.video.unmute") : t("mobile.files.video.mute")}
+              onPress={() => {
+                player.muted = !player.muted;
+                wake();
+              }}
+            />
+          )}
           <BarButton
             icon="fullscreen"
             label={t("mobile.files.video.fullscreen")}
@@ -377,6 +406,15 @@ const styles = StyleSheet.create({
   barInline: { left: 8, right: 8, bottom: 8, height: 40 },
   btn: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   time: { paddingHorizontal: 4, fontVariant: ["tabular-nums"] },
+  speed: {
+    minWidth: 40,
+    height: 26,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  speedText: { fontVariant: ["tabular-nums"], fontWeight: "700" },
   track: { flex: 1, height: 34, justifyContent: "center", marginHorizontal: 6 },
   line: { height: 4, borderRadius: 999, overflow: "hidden" },
   filled: { height: 4 },

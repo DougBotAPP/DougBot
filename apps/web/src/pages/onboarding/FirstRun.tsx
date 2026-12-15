@@ -7,7 +7,7 @@ import {
   dougPickHandles,
   dougPickList,
 } from "@dougbot/client/lib/team-plan";
-import { AgentSticker, Button, Chip, Icon, Select, Spinner, type StickerMood } from "@dougbot/ui";
+import { AgentSticker, Button, Chip, Dialog, DialogBody, Icon, Select, Spinner, type StickerMood } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -345,6 +345,9 @@ export function DougTeamPick({
   const list = dougPickList(doug, personal ? null : business);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(personal || current ? [] : list.checked));
   const free = list.members.filter((m) => !dougLeadHere(list, m.handle)).map((m) => m.handle);
+  const [inspecting, setInspecting] = useState<string | null>(null);
+  const detail = list.members.find((member) => member.handle === inspecting);
+  const specialists = detail ? (list.crew[detail.handle] ?? []) : [];
   const allOn = free.length > 0 && free.every((h) => checked.has(h));
   const toggle = (h: string) =>
     setChecked((now) => {
@@ -365,41 +368,53 @@ export function DougTeamPick({
           const on = here || checked.has(m.handle);
           const handle = examples.find((h) => h === m.handle);
           return (
-            <button
-              key={m.handle}
-              type="button"
-              className="frun__tpl frun__pick ac-mediarow"
-              aria-pressed={on}
-              data-here={here ? "" : undefined}
-              disabled={disabled || here}
-              onClick={() => toggle(m.handle)}
-            >
-              <span className="ac-mediarow__face">
-                <AgentAvatar name={m.name} agent={m} size="md" />
-              </span>
-              <span className="ac-mediarow__head">
-                <b>{shownName(m.name)}</b>
-                <span className="ac-mediarow__meta">{handle ? t(`onboarding.setup.roles.${handle}`) : m.role}</span>
-              </span>
-              <span className="ac-mediarow__end" aria-hidden="true">
-                <span className="frun__pick-mark">{on && <Icon name="check" size={14} />}</span>
-              </span>
-              <span className="ac-mediarow__body frun__pick-copy">
-                <span>{handle ? t(`onboarding.setup.examples.${handle}`) : m.line}</span>
-                {crew > 0 && <span className="frun__pick-extra">{t("onboarding.setup.crew", { count: crew })}</span>}
-                {here && <span className="frun__pick-extra">{t("onboarding.first.pickHere")}</span>}
-              </span>
-            </button>
+            <div className="frun__tpl frun__pick-row" key={m.handle}>
+              <button
+                type="button"
+                className="frun__pick ac-mediarow"
+                aria-pressed={on}
+                data-here={here ? "" : undefined}
+                disabled={disabled || here}
+                onClick={() => toggle(m.handle)}
+              >
+                <span className="ac-mediarow__face">
+                  <AgentAvatar name={m.name} agent={m} size="md" />
+                </span>
+                <span className="ac-mediarow__head">
+                  <b>{shownName(m.name)}</b>
+                  <span className="ac-mediarow__meta">{handle ? t(`onboarding.setup.roles.${handle}`) : m.role}</span>
+                </span>
+                <span className="ac-mediarow__end" aria-hidden="true">
+                  <span className="frun__pick-mark">{on && <Icon name="check" size={14} />}</span>
+                </span>
+                <span className="ac-mediarow__body frun__pick-copy">
+                  <span>{handle ? t(`onboarding.setup.examples.${handle}`) : m.line}</span>
+                  {crew > 0 && <span className="frun__pick-extra">{t("onboarding.setup.crew", { count: crew })}</span>}
+                  {here && <span className="frun__pick-extra">{t("onboarding.first.pickHere")}</span>}
+                </span>
+              </button>
+              <Button
+                variant="ghost"
+                icon="info"
+                className="frun__pick-info"
+                aria-label={t("common.about", { label: m.name })}
+                aria-haspopup="dialog"
+                disabled={disabled}
+                onClick={() => setInspecting(m.handle)}
+              >
+                {crew > 0 ? `+${crew}` : null}
+              </Button>
+            </div>
           );
         })}
-      </fieldset>
-      <div className="frun__footer">
-        {onBack && <BackButton onBack={onBack} disabled={disabled} />}
         {free.length > 1 && (
-          <Button variant="link" disabled={disabled} onClick={() => setChecked(new Set(allOn ? [] : free))}>
+          <Button variant="ghost" disabled={disabled} onClick={() => setChecked(new Set(allOn ? [] : free))}>
             {t(allOn ? "onboarding.first.pickClear" : "onboarding.first.pickAll")}
           </Button>
         )}
+      </fieldset>
+      <div className="frun__footer">
+        {onBack && <BackButton onBack={onBack} disabled={disabled} />}
         {current === 0 && added > 0 && (
           <Button variant="link" disabled={disabled} onClick={onAlone}>
             {t("onboarding.setup.alone")}
@@ -415,6 +430,38 @@ export function DougTeamPick({
           <Icon name="arrowRight" size={16} />
         </Button>
       </div>
+      {detail && (
+        <Dialog
+          open
+          title={detail.name}
+          subtitle={detail.role}
+          leading={<AgentAvatar name={detail.name} agent={detail} size="lg" />}
+          closeLabel={t("common.close")}
+          width={440}
+          onOpenChange={(open) => !open && setInspecting(null)}
+        >
+          <DialogBody className="frun__brief">
+            <p>{detail.line}</p>
+            {specialists.length > 0 && (
+              <>
+                <h3>{t("onboarding.first.pickCrew", { count: specialists.length })}</h3>
+                <ul>
+                  {specialists.map((member) => (
+                    <li className="ac-faceline" key={member.handle}>
+                      <AgentAvatar name={member.name} agent={member} size="md" />
+                      <span className="frun__tpl-text">
+                        <b className="ac-captop">{member.name}</b>
+                        <span>{member.role}</span>
+                      </span>
+                      {list.present.has(member.handle) && <Chip>{t("onboarding.first.pickHere")}</Chip>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </DialogBody>
+        </Dialog>
+      )}
     </>
   );
 }

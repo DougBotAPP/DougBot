@@ -118,6 +118,7 @@ import type {
   SpeechKey,
   StoragePlatform,
   StorageUsage,
+  StrategyView,
   TaskManagerView,
   TaskSteps,
   TeamProposalCard,
@@ -436,6 +437,8 @@ export interface FakeState {
   /** The workspace's busy-message mode (docs/adr/doug-0091-steer-like-lab.md); unset: `steer`. */
   busyMessageMode?: "steer" | "queue";
   memories: Memory[];
+  /** Each client's strategy (docs/adr/doug-0173-strategy-in-force.md; default none). */
+  strategies?: StrategyView[];
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
   autoReply: Record<string, boolean>;
@@ -1739,6 +1742,24 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       apply: async () => ({ calibration: null }),
       undo: async () => ({ calibration: null }),
     },
+    scrollTests: {
+      list: async () => [],
+      create: async () => {
+        throw new Error("Unexpected scroll test creation");
+      },
+      results: async () => {
+        throw new Error("Unexpected scroll test results");
+      },
+      revoke: async () => {
+        throw new Error("Unexpected scroll test revocation");
+      },
+    },
+    // Checks before sending: no conflict and every link opens, until a test says otherwise.
+    sendChecks: {
+      links: async (_orgId: string, _channelId: string, urls: string[]) =>
+        urls.map((url) => ({ url, verdict: "open" as const })),
+      promise: async () => ({ conflict: null, alternative: null }),
+    },
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
       instance: async () => ({
@@ -2104,6 +2125,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         localApps: false,
         ...state.authConfig,
       }),
+      reserveTunnelAlias: async (label) => {
+        log("account.reserveTunnelAlias", label);
+        return { url: `https://${label}.${state.authConfig?.tunnelDomain}` };
+      },
       signInOptions: async (input, humanCheck) => {
         if (humanCheck !== undefined) state.calls.push({ method: "account.signInOptions", args: [input, humanCheck] });
         return state.signInOptions ?? { account: false, password: false, providers: [], canSignUp: true };
@@ -3179,7 +3204,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const ids = input.agentIds ?? [];
         state.agentGroups = [
           ...(state.agentGroups ?? []).map((g) => ({ ...g, agentIds: g.agentIds.filter((id) => !ids.includes(id)) })),
-          { id: crypto.randomUUID(), name: input.name, agentIds: ids },
+          { id: crypto.randomUUID(), ...input, agentIds: ids },
         ];
         return structuredClone(state.agentGroups);
       },
@@ -4632,6 +4657,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       correct: async (orgId, messageId, body) => {
         log("chat.correct", orgId, messageId, body);
       },
+      keepCorrection: async (orgId, messageId, input) => {
+        log("chat.keepCorrection", orgId, messageId, input);
+        return { ruleId: `rule-${messageId}`, scope: input.scope, work: input.work ?? null, keptHere: null };
+      },
       setComment: async (orgId, messageId, state_) => {
         log("chat.setComment", orgId, messageId, state_);
         const message = state.messages.find((m) => m.id === messageId);
@@ -5191,6 +5220,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       confirm: async (orgId, id) => patchMemory(orgId, id, { confirmed: true }),
       listTeam: async () => state.memories.filter((m) => !m.agentId && !m.archived),
+      strategies: async () => state.strategies ?? [],
       makeTeam: async (orgId, id) => {
         log("memory.team", orgId, id);
         const m = state.memories.find((x) => x.id === id);

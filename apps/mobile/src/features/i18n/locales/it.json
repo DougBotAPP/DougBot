@@ -318,8 +318,6 @@
     "refused": "Rifiutato",
     "refusedSubF": "{{name}} se ne ricorderà la prossima volta.",
     "refusedSubM": "{{name}} se ne ricorderà la prossima volta.",
-    "alwaysUndoF": "Per annullarlo, apri il suo profilo, in Sempre approvati.",
-    "alwaysUndoM": "Per annullarlo, apri il suo profilo, in Sempre approvati.",
     "via": "Tramite",
     "why": "{{name}} ha detto prima: “{{text}}”",
     "saidText": "“{{text}}”",

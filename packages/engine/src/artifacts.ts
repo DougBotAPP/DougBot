@@ -26,15 +26,24 @@ import {
   sql,
 } from "@dougbot/db";
 import type { LiveMode } from "@dougbot/live/protocol";
-import { type BlockSpec, BlockSpecError, blockSpecText, dryRunBlock, parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import {
+  type BlockSpec,
+  BlockSpecError,
+  blockSpecText,
+  dryRunBlock,
+  parseBlockSpec,
+  videoHooks,
+} from "@dougbot/ui/blocks/spec";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
-import { recordAudit } from "./audit";
-import { actingFor } from "./audit-chain";
+import { recordAudit, recordAuditBatch } from "./audit";
+import { AUDIT_CHAIN_LOCK, actingFor, uuidCase } from "./audit-chain";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { rangePart } from "./byte-range";
+import { caches, cachesEnabled } from "./cache";
+import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 import { answersAgentsOnly, peopleSee } from "./consultations";
 import { isAgentOnlyDm, openDm } from "./dms";
 import { markdownToDocx } from "./docx";
@@ -45,6 +54,8 @@ import {
   lightKey,
   MODEL_FILE_READ_BYTES,
   type ModelFile,
+  PICTURE_SIZES,
+  pictureKey,
   postKey,
   previewKey,
   readForModel,
@@ -68,9 +79,17 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
-import { syncLocalAppFromArtifact } from "./local-apps/sync";
-import { validateUses } from "./local-apps/types";
-import { cachedPicture, isRasterPicture, makePicture, type PictureSize, picturesRedraw } from "./picture";
+import { syncLocalAppInTransaction } from "./local-apps/sync";
+import { LOCAL_APP_HTML_MAX_BYTES, validateUses } from "./local-apps/types";
+import {
+  cachedPicture,
+  isRasterPicture,
+  loadOrMakePicture,
+  type PictureSize,
+  picturesRedraw,
+  renderPicture,
+  schedulePictureWarm,
+} from "./picture";
 import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } from "./review-files";
 
 export { tableToCsv };
@@ -325,7 +344,7 @@ export interface ArtifactDeps {
 export const ARTIFACT_LIMITS = {
   titleChars: 200,
   documentBytes: 1_000_000,
-  htmlBytes: 2_000_000,
+  htmlBytes: LOCAL_APP_HTML_MAX_BYTES,
   /** A block is short by design (ADR 0113): the kit does the work and the data goes in it. */
   blockBytes: 200_000,
   pollOptions: 8,
@@ -876,6 +895,15 @@ async function personCanRead(db: Database, userId: string, orgId: string, a: Rea
 }
 
 /**
+ * Whether this person opens that file, by `personCanRead`: for a check made in someone else's place (a link about to
+ * be sent, `link-check.ts`). False for a file that isn't there.
+ */
+export async function personOpensArtifact(db: Database, userId: string, orgId: string, artifactId: string) {
+  const a = await loadArtifact(db, orgId, artifactId);
+  return a ? personCanRead(db, userId, orgId, a) : false;
+}
+
+/**
  * A file attached to team work (any review, workspace-open task, or non-finance portal card — active, archived or
  * deleted): every member of the workspace opens it, wherever its original conversation lives (`onTeamWork`).
  */
@@ -941,6 +969,25 @@ async function sharedWith(db: Database, userId: string, ids: string[]) {
  * channel, whoever sees the task of a task's conversation, whoever reads the file of a live file's conversation.
  */
 async function readsWhereItLives(db: Database, userId: string, orgId: string, channelId: string) {
+  if (cachesEnabled()) {
+    const ch = await getChannelCached(db, orgId, channelId);
+    if (!ch) return false;
+    if (ch.kind === "channel" && ch.visibility === "public") return true;
+    if (ch.kind === "channel" || ch.kind === "dm") {
+      const members = await getChannelMembersCached(db, orgId, channelId);
+      if (members.some((m) => m.userId === userId)) return true;
+      if (ch.kind === "dm") return false;
+      const membership = await getMembership(db, userId, orgId);
+      return membership ? can(membership, "administrator") : false;
+    }
+    // Task or live-file conversation: run only that kind's predicate instead of all four subqueries.
+    const check =
+      ch.kind === "task"
+        ? taskReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`)
+        : fileConversationReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`);
+    const [row] = rowsOf<{ yes: boolean | string }>(await db.execute(sql`select (${check}) as yes`));
+    return row?.yes === true || row?.yes === "t";
+  }
   const [row] = await db
     .select({
       visibility: channels.visibility,
@@ -1162,11 +1209,13 @@ const editableKind = (kind: ArtifactKind) => kind === "table" || kind === "file"
 async function loadArtifact(db: Database, orgId: string, id: string) {
   // A model can send any 36 characters: Postgres would answer with an error about the uuid type.
   if (!UUID.test(id)) return null;
-  const [a] = await db
-    .select()
-    .from(artifacts)
-    .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), isNull(artifacts.deletedAt)));
-  return a ?? null;
+  return (await caches.artifacts.getOrLoad(`${orgId}:${id}`, async () => {
+    const [a] = await db
+      .select()
+      .from(artifacts)
+      .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), isNull(artifacts.deletedAt)));
+    return a ?? null;
+  })) as ArtifactRow | null;
 }
 
 /**
@@ -1228,16 +1277,27 @@ async function writable(deps: ArtifactDeps, actor: ArtifactActor, orgId: string,
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 /**
- * An upload already on this server's disk, counted and hashed as it arrived: stored from there, so a file of up to
- * `ARTIFACT_LIMITS.fileBytes` never sits whole in memory.
+ * An upload counted and hashed as it arrived: kept in memory for typical chat attachments (`bytes`, avoiding temp
+ * dir/file syscalls) or spooled to disk (`path`) past the spool threshold so a file up to `ARTIFACT_LIMITS.fileBytes`
+ * never sits whole in memory.
  */
-export interface SpooledFile {
-  path: string;
-  size: number;
-  sha256: string;
-  /** Its first bytes (all of a small file): enough for a picture's size and a short text. */
-  head: Uint8Array;
-}
+export type SpooledFile =
+  | {
+      size: number;
+      sha256: string;
+      /** Its first bytes (all of a small file): enough for a picture's size and a short text. */
+      head: Uint8Array;
+      path: string;
+      bytes?: undefined;
+    }
+  | {
+      size: number;
+      sha256: string;
+      /** Its first bytes (all of a small file): enough for a picture's size and a short text. */
+      head: Uint8Array;
+      bytes: Uint8Array;
+      path?: undefined;
+    };
 
 /** What a version stores: the bytes (or a file on disk) and their type (and, for a `file`, its name). */
 interface Stored {
@@ -1258,7 +1318,8 @@ async function writeBlob(deps: ArtifactDeps, orgId: string, artifactId: string, 
   // A per-write suffix so two saves racing on the same version number never share a key: without it the
   // loser's put overwrites the winner's committed bytes, leaving the row's size and sha not matching disk.
   const key = `${location.prefix}artifacts/${artifactId}/v${version}-${Bun.randomUUIDv7()}`;
-  if (spooled) {
+  const inMemory = spooled ? (spooled.bytes ?? null) : (body as Uint8Array);
+  if (spooled && !spooled.bytes) {
     const { store } = location;
     if (store.putFile) {
       await store.putFile(key, spooled.path, { contentType, size: spooled.size, sha256: spooled.sha256 });
@@ -1276,19 +1337,31 @@ async function writeBlob(deps: ArtifactDeps, orgId: string, artifactId: string, 
       await store.put(key, new Uint8Array(await Bun.file(spooled.path).arrayBuffer()), { contentType });
     }
   } else {
-    await location.store.put(key, body as Uint8Array, { contentType });
+    const raw = inMemory as Uint8Array;
+    const most = location.store.maxObjectBytes;
+    if (spooled && most !== undefined && spooled.size > most) {
+      const maxMb = Math.floor(most / 1024 / 1024);
+      throw new ValidationError(
+        `the file is too large for this server's storage (max ${maxMb} MB): an admin can store files on disk (FILES_DIR) or in a bucket (S3_*) for files up to 2 GB`,
+        "artifact.file_too_large",
+        { maxMb },
+      );
+    }
+    await location.store.put(key, raw, { contentType });
   }
   // A picture keeps its size, so a conversation draws its box before it loads.
   const picture = spooled ? spooled.head : (body as Uint8Array);
   const size = stored.fileName !== undefined && stored.fileName !== null ? imageSize(picture) : null;
   return {
     storageConfigId: location.storageConfigId,
+    store: location.store,
     key,
     contentType,
     size: byteLength,
     sha: spooled ? spooled.sha256 : sha256Hex(body as Uint8Array),
     width: size?.width ?? null,
     height: size?.height ?? null,
+    inMemory,
   };
 }
 
@@ -1376,7 +1449,129 @@ async function insertArtifact(
   const sharing = input.sharing ?? (input.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE);
   const blob = await writeBlob(deps, orgId, id, 1, input.stored);
   const author = input.author ?? authorOf(actor);
-  const row = await db.transaction(async (tx) => {
+  const inDrive = input.inDrive ?? true;
+  const note = input.note?.trim().slice(0, 500) || null;
+  const runId = actor.type === "agent" ? (actor.runId ?? null) : null;
+  const versionId = Bun.randomUUIDv7();
+  const { row, versionRow: createdVersion } = await db.transaction(async (tx) => {
+    if (!input.inTx) {
+      // One statement: insert artifact, version 1, search outbox job, and acquire+read the org audit head.
+      const orgLower = uuidCase(orgId);
+      const userIdsLit = `{${sharing.userIds.map((u) => JSON.stringify(u)).join(",")}}`;
+      const roleIdsLit = `{${sharing.roleIds.join(",")}}`;
+      const outboxId = Bun.randomUUIDv7();
+      const indexPayload = JSON.stringify({ kind: "file", sourceId: id });
+      const [r] = rowsOf<{
+        created_at: Date | string;
+        updated_at: Date | string;
+        audit_seq: string | number | null;
+        audit_hash: string | null;
+      }>(
+        await tx.execute(sql`with ins_a as (
+            insert into ${artifacts} (
+              id, org_id, kind, title, channel_id, thread_id, untrusted, in_drive, excerpt,
+              share, share_user_ids, share_role_ids, current_version,
+              created_by_type, created_by_id, updated_by_type, updated_by_id
+            ) values (
+              ${id}::uuid, ${orgId}::uuid, ${input.kind}, ${input.title},
+              ${input.channelId}::uuid, ${input.threadId}::uuid, ${input.untrusted}, ${inDrive}, ${input.excerpt},
+              ${sharing.mode}, ${userIdsLit}::text[], ${roleIdsLit}::uuid[], 1,
+              ${author.type}, ${author.id}, ${author.type}, ${author.id}
+            ) returning id, created_at, updated_at
+          ), ins_v as (
+            insert into ${artifactVersions} (
+              id, org_id, artifact_id, version, storage_config_id, blob_key, content_type,
+              size, sha256, file_name, width, height, note, author_type, author_id, run_id
+            )
+            select
+              ${versionId}::uuid, ${orgId}::uuid, ins_a.id, 1, ${blob.storageConfigId}::uuid, ${blob.key},
+              ${blob.contentType}, ${blob.size}, ${blob.sha}, ${input.stored.fileName ?? null},
+              ${blob.width}, ${blob.height}, ${note}, ${author.type}, ${author.id}, ${runId}::uuid
+            from ins_a
+            returning created_at
+          )${
+            inDrive
+              ? sql`, ins_o as (
+            insert into ${schema.outbox} (id, org_id, kind, payload, next_attempt_at, max_attempts)
+            select ${outboxId}::uuid, ${orgId}::uuid, 'search.index', ${indexPayload}::jsonb, now(), 8
+            from ins_a
+            on conflict do nothing
+          )`
+              : sql``
+          }, _lock as materialized (
+            select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgLower}))
+          )
+          select ins_a.created_at, ins_a.updated_at, h.seq as audit_seq, h.hash as audit_hash
+          from ins_a
+          cross join _lock
+          left join lateral (
+            select seq, hash from ${schema.auditLog}
+            where org_id = ${orgLower}::uuid and seq is not null
+            order by seq desc limit 1
+          ) h on true`),
+      );
+      if (!r) throw new Error("artifact insert returned nothing");
+      const createdAt = r.created_at instanceof Date ? r.created_at : new Date(r.created_at);
+      const updatedAt = r.updated_at instanceof Date ? r.updated_at : new Date(r.updated_at);
+      const lockedHead = r.audit_seq && r.audit_hash ? { seq: Number(r.audit_seq), hash: r.audit_hash } : null;
+      await recordAudit(
+        tx,
+        {
+          orgId,
+          ...auditActor(authorOf(actor)),
+          action: "artifact.created",
+          target: { type: "artifact", id },
+          details: { kind: input.kind, version: 1, size: blob.size },
+        },
+        { lockedHead },
+      );
+      const a: ArtifactRow = {
+        id,
+        orgId,
+        kind: input.kind,
+        title: input.title,
+        channelId: input.channelId,
+        threadId: input.threadId,
+        untrusted: input.untrusted,
+        inDrive,
+        excerpt: input.excerpt,
+        share: sharing.mode,
+        shareUserIds: sharing.userIds,
+        shareRoleIds: sharing.roleIds,
+        currentVersion: 1,
+        conversationChannelId: null,
+        conversationRootId: null,
+        createdByType: author.type,
+        createdById: author.id,
+        updatedByType: author.type,
+        updatedById: author.id,
+        deletedAt: null,
+        folderId: null,
+        expiresAt: null,
+        createdAt,
+        updatedAt,
+      };
+      const v: VersionRow = {
+        id: versionId,
+        orgId,
+        artifactId: id,
+        version: 1,
+        storageConfigId: blob.storageConfigId,
+        blobKey: blob.key,
+        contentType: blob.contentType,
+        size: blob.size,
+        sha256: blob.sha,
+        fileName: input.stored.fileName ?? null,
+        width: blob.width,
+        height: blob.height,
+        note,
+        authorType: author.type,
+        authorId: author.id,
+        runId,
+        createdAt,
+      };
+      return { row: a, versionRow: v };
+    }
     const [a] = await tx
       .insert(artifacts)
       .values({
@@ -1387,7 +1582,7 @@ async function insertArtifact(
         channelId: input.channelId,
         threadId: input.threadId,
         untrusted: input.untrusted,
-        inDrive: input.inDrive ?? true,
+        inDrive,
         excerpt: input.excerpt,
         share: sharing.mode,
         shareUserIds: sharing.userIds,
@@ -1400,25 +1595,29 @@ async function insertArtifact(
       })
       .returning();
     if (!a) throw new Error("artifact insert returned nothing");
-    await tx.insert(artifactVersions).values({
-      orgId,
-      artifactId: id,
-      version: 1,
-      storageConfigId: blob.storageConfigId,
-      blobKey: blob.key,
-      contentType: blob.contentType,
-      size: blob.size,
-      sha256: blob.sha,
-      fileName: input.stored.fileName ?? null,
-      width: blob.width,
-      height: blob.height,
-      note: input.note?.trim().slice(0, 500) || null,
-      authorType: author.type,
-      authorId: author.id,
-      runId: actor.type === "agent" ? (actor.runId ?? null) : null,
-    });
-    await input.inTx?.(tx, a);
-    if (input.inDrive !== false) await enqueueIndex(tx, { orgId, kind: "file", sourceId: id });
+    const [v] = await tx
+      .insert(artifactVersions)
+      .values({
+        id: versionId,
+        orgId,
+        artifactId: id,
+        version: 1,
+        storageConfigId: blob.storageConfigId,
+        blobKey: blob.key,
+        contentType: blob.contentType,
+        size: blob.size,
+        sha256: blob.sha,
+        fileName: input.stored.fileName ?? null,
+        width: blob.width,
+        height: blob.height,
+        note,
+        authorType: author.type,
+        authorId: author.id,
+        runId,
+      })
+      .returning();
+    await input.inTx(tx, a);
+    if (inDrive) await enqueueIndex(tx, { orgId, kind: "file", sourceId: id });
     await recordAudit(tx, {
       orgId,
       ...auditActor(authorOf(actor)),
@@ -1426,13 +1625,19 @@ async function insertArtifact(
       target: { type: "artifact", id },
       details: { kind: input.kind, version: 1, size: blob.size },
     });
-    return a;
+    return { row: a, versionRow: v ?? null };
   });
-  const artifact = view(row, editableKind(row.kind));
-  if (row.channelId) {
-    await publishChannelEvent(deps.pubsub, { type: "artifact.created", channelId: row.channelId, artifact });
+  if (cachesEnabled()) {
+    caches.artifacts.updateAndNotify(`${orgId}:${row.id}`, row);
+    if (createdVersion) caches.artifactVersions.updateAndNotify(`${orgId}:${row.id}:1`, createdVersion);
   }
-  if (row.inDrive) await publishListChanged(deps.pubsub, orgId, "artifacts");
+  const artifact = view(row, editableKind(row.kind));
+  await Promise.all([
+    row.channelId
+      ? publishChannelEvent(deps.pubsub, { type: "artifact.created", channelId: row.channelId, artifact })
+      : Promise.resolve(),
+    row.inDrive ? publishListChanged(deps.pubsub, orgId, "artifacts") : Promise.resolve(),
+  ]);
   return { artifact, blob };
 }
 
@@ -1502,11 +1707,14 @@ export async function insertVersion(
     });
     return a;
   });
+  caches.artifacts.delete(`${orgId}:${artifactId}`);
   const artifact = view(row, editableKind(row.kind));
-  if (row.channelId) {
-    await publishChannelEvent(deps.pubsub, { type: "artifact.updated", channelId: row.channelId, artifact });
-  }
-  if (row.inDrive) await publishListChanged(deps.pubsub, orgId, "artifacts");
+  await Promise.all([
+    row.channelId
+      ? publishChannelEvent(deps.pubsub, { type: "artifact.updated", channelId: row.channelId, artifact })
+      : Promise.resolve(),
+    row.inDrive ? publishListChanged(deps.pubsub, orgId, "artifacts") : Promise.resolve(),
+  ]);
   return { artifact, blob, version };
 }
 
@@ -1533,6 +1741,8 @@ export async function createArtifact(
   if (raw.kind === "document") return createDocument(deps, actor, orgId, { ...input, markdown: documentMarkdown(raw) });
   const place = await placeFile(deps.db, actor, orgId, input);
   const content = validateContent(input.content);
+  if (content.kind === "block" && content.spec)
+    await checkOpeningFiles(deps, actor, orgId, place.channelId, content.spec);
   const { artifact } = await insertArtifact(deps, actor, orgId, {
     ...place,
     kind: content.kind,
@@ -1586,6 +1796,8 @@ export async function createConversationArtifact(
 ): Promise<ArtifactDetailView> {
   const place = await placeNew(deps.db, actor, orgId, input);
   const content = validateContent(input.content) as Extract<ArtifactContent, { kind: ConversationKind }>;
+  if (content.kind === "block" && content.spec)
+    await checkOpeningFiles(deps, actor, orgId, place.channelId, content.spec);
   const { artifact } = await insertArtifact(deps, actor, orgId, {
     ...place,
     kind: content.kind,
@@ -1641,6 +1853,7 @@ export async function keepBlock(deps: ArtifactDeps, userId: string, orgId: strin
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: artifactId });
     return a;
   });
+  caches.artifacts.delete(`${orgId}:${artifactId}`);
   const artifact = view(row, false);
   if (row.channelId) {
     await publishChannelEvent(deps.pubsub, { type: "artifact.updated", channelId: row.channelId, artifact });
@@ -1677,13 +1890,19 @@ export async function updateArtifact(
   if (input.baseVersion !== undefined && input.baseVersion !== current.currentVersion) {
     throw new ConflictError("Someone saved a newer version. Reload and try again.");
   }
+  let appChanged = false;
+  if (content.kind === "block" && content.spec)
+    await checkOpeningFiles(deps, actor, orgId, current.channelId, content.spec);
   const { artifact, version } = await insertVersion(deps, actor, orgId, current, {
+    inTx: async (tx) => {
+      appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, current.currentVersion + 1, content);
+    },
     stored: encode(content),
     excerpt: excerptOf(content),
     note: input.note,
     title: input.title,
   });
-  await syncLocalAppFromArtifact(deps.db, deps.pubsub, orgId, artifactId, version, content).catch(() => {});
+  if (appChanged) await publishListChanged(deps.pubsub, orgId, "local_apps");
   return detail(artifact, version, content);
 }
 
@@ -1748,7 +1967,295 @@ export async function createFileArtifact(
     note: input.note,
     author: input.author,
   });
+  if (cachesEnabled() && blob.inMemory && picturesRedraw(blob.contentType)) {
+    const picKey = `${artifact.id}:1:tile`;
+    const sidecar = pictureKey(blob.key, "tile");
+    schedulePictureWarm(picKey, { body: blob.inMemory, contentType: blob.contentType }, "tile", (pic) =>
+      blob.store.put(sidecar, pic.body, { contentType: pic.contentType }),
+    );
+  }
   return detail(artifact, 1, storedFileContent(file.name, blob, readableBytes(input)));
+}
+
+/** Maximum number of files accepted in a single batch upload (`createFileArtifactsBatch`). */
+export const UPLOAD_BATCH_MAX = 10;
+
+/**
+ * Stores several uploaded files in one place (`createFileArtifact` for a batch): one permission & storage check,
+ * parallel blob writes, one database transaction (1 CTE for all artifacts/versions/outbox + 1 multi-row audit insert)
+ * and one Drive list notification. Used when a person attaches multiple files to a chat message at once.
+ */
+export async function createFileArtifactsBatch(
+  deps: ArtifactDeps,
+  actor: Extract<ArtifactActor, { type: "person" }>,
+  orgId: string,
+  input: {
+    channelId?: string | null;
+    threadId?: string | null;
+    placed?: boolean;
+    files: ({ title?: string; name: string; contentType?: string | null } & FileBytes)[];
+  },
+): Promise<ArtifactDetailView[]> {
+  if (input.files.length === 0) throw new ValidationError("send at least one file", "artifact.file_required");
+  if (input.files.length > UPLOAD_BATCH_MAX) {
+    throw new ValidationError(`At most ${UPLOAD_BATCH_MAX} files per batch`, "artifact.too_many_files", {
+      max: UPLOAD_BATCH_MAX,
+    });
+  }
+  const first = input.files[0];
+  if (!first) throw new ValidationError("send at least one file", "artifact.file_required");
+  if (input.files.length === 1) {
+    return [
+      await createFileArtifact(deps, actor, orgId, {
+        ...first,
+        title: (first.title?.trim() || first.name).slice(0, ARTIFACT_LIMITS.titleChars),
+        channelId: input.channelId,
+        threadId: input.threadId,
+        placed: input.placed,
+      }),
+    ];
+  }
+  // Check membership, upload_files permission and channel access ONCE for the whole batch.
+  const place = await placeNew(deps.db, actor, orgId, {
+    title: (first.title?.trim() || first.name).slice(0, ARTIFACT_LIMITS.titleChars),
+    channelId: input.channelId,
+    threadId: input.threadId,
+    placed: input.placed,
+  });
+  const prepared = input.files.map((item) => {
+    const parsed = fileInput(item);
+    const title = (item.title?.trim() || parsed.name).slice(0, ARTIFACT_LIMITS.titleChars) || parsed.name;
+    const spooled = isSpooled(parsed.stored.body) ? parsed.stored.body : null;
+    const size = spooled ? spooled.size : (parsed.stored.body as Uint8Array).byteLength;
+    return { item, parsed, title, spooled, size, id: Bun.randomUUIDv7(), versionId: Bun.randomUUIDv7() };
+  });
+  const location = await deps.blobs.forOrg(orgId);
+  const totalBytes = prepared.reduce((sum, p) => sum + p.size, 0);
+  if (location.storageConfigId === null) await assertStorageRoom(deps.db, orgId, totalBytes);
+
+  // Write all blobs to storage in parallel.
+  const blobs = await Promise.all(
+    prepared.map(async (p) => {
+      const { body, contentType } = p.parsed.stored;
+      const key = `${location.prefix}artifacts/${p.id}/v1-${Bun.randomUUIDv7()}`;
+      const inMemory = p.spooled ? (p.spooled.bytes ?? null) : (body as Uint8Array);
+      if (p.spooled && !p.spooled.bytes) {
+        const { store } = location;
+        if (store.putFile) {
+          await store.putFile(key, p.spooled.path, { contentType, size: p.spooled.size, sha256: p.spooled.sha256 });
+        } else {
+          const most = store.maxObjectBytes ?? ARTIFACT_LIMITS.heldFileBytes;
+          if (p.spooled.size > most) {
+            const maxMb = Math.floor(most / 1024 / 1024);
+            throw new ValidationError(
+              `the file is too large for this server's storage (max ${maxMb} MB): an admin can store files on disk (FILES_DIR) or in a bucket (S3_*) for files up to 2 GB`,
+              "artifact.file_too_large",
+              { maxMb },
+            );
+          }
+          await store.put(key, new Uint8Array(await Bun.file(p.spooled.path).arrayBuffer()), { contentType });
+        }
+      } else {
+        const raw = inMemory as Uint8Array;
+        const most = location.store.maxObjectBytes;
+        if (p.spooled && most !== undefined && p.spooled.size > most) {
+          const maxMb = Math.floor(most / 1024 / 1024);
+          throw new ValidationError(
+            `the file is too large for this server's storage (max ${maxMb} MB): an admin can store files on disk (FILES_DIR) or in a bucket (S3_*) for files up to 2 GB`,
+            "artifact.file_too_large",
+            { maxMb },
+          );
+        }
+        await location.store.put(key, raw, { contentType });
+      }
+      const picture = p.spooled ? p.spooled.head : (body as Uint8Array);
+      const dims = imageSize(picture);
+      return {
+        storageConfigId: location.storageConfigId,
+        store: location.store,
+        key,
+        contentType,
+        size: p.size,
+        sha: p.spooled ? p.spooled.sha256 : sha256Hex(body as Uint8Array),
+        width: dims?.width ?? null,
+        height: dims?.height ?? null,
+        inMemory,
+      };
+    }),
+  );
+
+  const sharing = place.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE;
+  const author = authorOf(actor);
+  const orgLower = uuidCase(orgId);
+  const items = prepared.map((p, idx) => {
+    const b = blobs[idx];
+    if (!b) throw new Error("missing uploaded blob");
+    return { p, b };
+  });
+  const records = items.map(({ p, b }) => ({
+    id: p.id,
+    version_id: p.versionId,
+    outbox_id: Bun.randomUUIDv7(),
+    title: p.title,
+    excerpt: p.parsed.name,
+    blob_key: b.key,
+    content_type: b.contentType,
+    size: b.size,
+    sha256: b.sha,
+    file_name: p.parsed.name,
+    width: b.width,
+    height: b.height,
+    index_payload: { kind: "file", sourceId: p.id },
+  }));
+  const recordsJson = JSON.stringify(records);
+
+  const { rows, versionRows } = await deps.db.transaction(async (tx) => {
+    const [r] = rowsOf<{
+      created_at: Date | string;
+      audit_seq: string | number | null;
+      audit_hash: string | null;
+    }>(
+      await tx.execute(sql`with batch as (
+          select * from jsonb_to_recordset(${recordsJson}::jsonb) as x(
+            id uuid, version_id uuid, outbox_id uuid, title text, excerpt text,
+            blob_key text, content_type text, size int, sha256 text, file_name text,
+            width int, height int, index_payload jsonb
+          )
+        ), ins_a as (
+          insert into ${artifacts} (
+            id, org_id, kind, title, channel_id, thread_id, untrusted, in_drive, excerpt,
+            share, share_user_ids, share_role_ids, current_version,
+            created_by_type, created_by_id, updated_by_type, updated_by_id
+          )
+          select
+            b.id, ${orgId}::uuid, 'file', b.title, ${place.channelId}::uuid, ${place.threadId}::uuid,
+            true, true, b.excerpt, ${sharing.mode}, '{}'::text[], '{}'::uuid[], 1,
+            ${author.type}, ${author.id}, ${author.type}, ${author.id}
+          from batch b
+          returning created_at
+        ), ins_v as (
+          insert into ${artifactVersions} (
+            id, org_id, artifact_id, version, storage_config_id, blob_key, content_type,
+            size, sha256, file_name, width, height, note, author_type, author_id, run_id
+          )
+          select
+            b.version_id, ${orgId}::uuid, b.id, 1, ${location.storageConfigId}::uuid, b.blob_key,
+            b.content_type, b.size, b.sha256, b.file_name, b.width, b.height, null,
+            ${author.type}, ${author.id}, null::uuid
+          from batch b
+          returning id
+        ), ins_o as (
+          insert into ${schema.outbox} (id, org_id, kind, payload, next_attempt_at, max_attempts)
+          select b.outbox_id, ${orgId}::uuid, 'search.index', b.index_payload, now(), 8
+          from batch b
+          on conflict do nothing
+        ), _lock as materialized (
+          select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgLower}))
+        )
+        select (select min(created_at) from ins_a) as created_at, h.seq as audit_seq, h.hash as audit_hash
+        from _lock
+        left join lateral (
+          select seq, hash from ${schema.auditLog}
+          where org_id = ${orgLower}::uuid and seq is not null
+          order by seq desc limit 1
+        ) h on true`),
+    );
+    const createdAt = r?.created_at instanceof Date ? r.created_at : new Date(r?.created_at ?? Date.now());
+    const lockedHead = r?.audit_seq && r.audit_hash ? { seq: Number(r.audit_seq), hash: r.audit_hash } : null;
+    await recordAuditBatch(
+      tx,
+      orgId,
+      items.map(({ p, b }) => ({
+        ...auditActor(author),
+        action: "artifact.created",
+        target: { type: "artifact", id: p.id },
+        details: { kind: "file", version: 1, size: b.size },
+      })),
+      { lockedHead },
+    );
+    const createdRows: ArtifactRow[] = items.map(({ p }) => ({
+      id: p.id,
+      orgId,
+      kind: "file",
+      title: p.title,
+      channelId: place.channelId,
+      threadId: place.threadId,
+      untrusted: true,
+      inDrive: true,
+      excerpt: p.parsed.name,
+      share: sharing.mode,
+      shareUserIds: sharing.userIds,
+      shareRoleIds: sharing.roleIds,
+      currentVersion: 1,
+      conversationChannelId: null,
+      conversationRootId: null,
+      createdByType: author.type,
+      createdById: author.id,
+      updatedByType: author.type,
+      updatedById: author.id,
+      deletedAt: null,
+      folderId: null,
+      expiresAt: null,
+      createdAt,
+      updatedAt: createdAt,
+    }));
+    const createdVersions: VersionRow[] = items.map(({ p, b }) => ({
+      id: p.versionId,
+      orgId,
+      artifactId: p.id,
+      version: 1,
+      storageConfigId: b.storageConfigId,
+      blobKey: b.key,
+      contentType: b.contentType,
+      size: b.size,
+      sha256: b.sha,
+      fileName: p.parsed.name,
+      width: b.width,
+      height: b.height,
+      note: null,
+      authorType: author.type,
+      authorId: author.id,
+      runId: null,
+      createdAt,
+    }));
+    return { rows: createdRows, versionRows: createdVersions };
+  });
+
+  if (cachesEnabled()) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const v = versionRows[i];
+      if (!row || !v) continue;
+      caches.artifacts.updateAndNotify(`${orgId}:${row.id}`, row);
+      caches.artifactVersions.updateAndNotify(`${orgId}:${row.id}:1`, v);
+    }
+  }
+  const views = rows.map((row) => view(row, true));
+  const targetChannelId = place.channelId;
+  await Promise.all([
+    ...(targetChannelId
+      ? views.map((artifact) =>
+          publishChannelEvent(deps.pubsub, { type: "artifact.created", channelId: targetChannelId, artifact }),
+        )
+      : []),
+    publishListChanged(deps.pubsub, orgId, "artifacts"),
+  ]);
+  if (cachesEnabled()) {
+    for (const { p, b } of items) {
+      if (b.inMemory && picturesRedraw(b.contentType)) {
+        const picKey = `${p.id}:1:tile`;
+        const sidecar = pictureKey(b.key, "tile");
+        schedulePictureWarm(picKey, { body: b.inMemory, contentType: b.contentType }, "tile", (pic) =>
+          b.store.put(sidecar, pic.body, { contentType: pic.contentType }),
+        );
+      }
+    }
+  }
+  return items.map(({ p, b }, idx) => {
+    const v = views[idx];
+    if (!v) throw new Error("missing artifact view");
+    return detail(v, 1, storedFileContent(p.parsed.name, b, readableBytes(p.item)));
+  });
 }
 
 /** A new version of a `file` artifact from bytes (who may: like documents and tables). */
@@ -1786,6 +2293,13 @@ export async function addFileVersion(
     note: input.note,
     title: input.title,
   });
+  if (cachesEnabled() && blob.inMemory && picturesRedraw(blob.contentType)) {
+    const picKey = `${artifact.id}:${version}:tile`;
+    const sidecar = pictureKey(blob.key, "tile");
+    schedulePictureWarm(picKey, { body: blob.inMemory, contentType: blob.contentType }, "tile", (pic) =>
+      blob.store.put(sidecar, pic.body, { contentType: pic.contentType }),
+    );
+  }
   return detail(artifact, version, storedFileContent(file.name, blob, readableBytes(input)));
 }
 
@@ -1866,6 +2380,7 @@ export async function moveToSharedDrive(
     });
     return moved;
   });
+  caches.artifacts.delete(`${orgId}:${a.id}`);
   const artifact = view(row, editableKind(row.kind));
   await publishChannelEvent(deps.pubsub, { type: "artifact.updated", channelId: a.channelId, artifact });
   await publishListChanged(deps.pubsub, orgId, "artifacts");
@@ -1973,15 +2488,50 @@ export function filesOfRun(db: Executor, orgId: string, runId: string, channelId
     );
 }
 
+async function checkOpeningFiles(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  channelId: string | null,
+  spec: BlockSpec,
+) {
+  const hooks = videoHooks(spec);
+  if (!hooks) return;
+  const sources = new Map(
+    hooks.items.flatMap((item) => item.cuts ?? []).map((cut) => [`${cut.artifactId}@${cut.version}`, cut]),
+  );
+  await Promise.all(
+    Array.from(sources.values(), async (cut) => {
+      const file = await readable(deps, actor, orgId, cut.artifactId);
+      if (
+        !channelId ||
+        file.channelId !== channelId ||
+        file.kind !== "file" ||
+        thumbKindOf((await versionRow(deps.db, file, cut.version)).contentType) !== "video"
+      ) {
+        throw new ValidationError("Opening cuts must use videos uploaded to this conversation", "block.spec");
+      }
+    }),
+  );
+}
+
 async function versionRow(db: Database, a: ArtifactRow, version?: number) {
   const wanted = version ?? a.currentVersion;
   // A link's `?version=abc` names no version: Postgres would fail on it, a failure of ours to whoever opened it.
-  const [v] = Number.isSafeInteger(wanted)
-    ? await db
+  if (!Number.isSafeInteger(wanted)) {
+    throw new NotFoundError("Version not found", "artifact.version_not_found", { latest: a.currentVersion });
+  }
+  const v = (await caches.artifactVersions.getOrLoad(
+    `${a.orgId}:${a.id}:${wanted}`,
+    async () => {
+      const [row] = await db
         .select()
         .from(artifactVersions)
-        .where(and(eq(artifactVersions.artifactId, a.id), eq(artifactVersions.version, wanted)))
-    : [];
+        .where(and(eq(artifactVersions.artifactId, a.id), eq(artifactVersions.version, wanted)));
+      return row ?? null;
+    },
+    (row) => row !== null,
+  )) as VersionRow | null;
   if (!v) throw new NotFoundError("Version not found", "artifact.version_not_found", { latest: a.currentVersion });
   return v;
 }
@@ -2297,9 +2847,16 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
   let dm: AgentsDmReads | null = null;
   let ownRoom: SQL | undefined;
   // What a file's sharing adds (ADR 0157).
-  let widened: SQL;
+  let widened: SQL | undefined;
   // The Drive's own files they read where they live (ADR 0157, amendment 2026-11-17).
   let drive: SQL | undefined;
+  let visibilityClause: SQL | undefined;
+  let teamWork: Awaited<ReturnType<typeof teamWorkScope>> = {
+    files: new Set<string>(),
+    conversations: new Set<string>(),
+  };
+  let knownReadableChannelId: string | undefined;
+
   if (actor.type === "agent") {
     widened = runSharedSql(filters.requesterUserId ?? null, actor.channelId);
     drive = or(
@@ -2319,26 +2876,48 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
         (await readsWhereItLives(db, filters.requesterUserId, orgId, actor.channelId));
       visible = [...new Set([...visible, ...shared, ...(here ? [actor.channelId] : [])])];
     }
+    teamWork = await teamWorkScope(db, orgId);
+    visibilityClause = or(
+      and(isNull(artifacts.channelId), drive),
+      visible.length > 0 ? inArray(artifacts.channelId, visible) : undefined,
+      ownRoom,
+      widened,
+      teamWorkAttachmentSql(teamWork),
+    );
+  } else if (filters.channelId) {
+    // Single-channel listing (a chat's files): check whether the person reads this channel directly. When they do,
+    // every file in it is already visible — skipping the org-wide channel scan and 9-table `teamWorkScope`.
+    if (await readsWhereItLives(db, actor.userId, orgId, filters.channelId)) {
+      visible = [filters.channelId];
+      knownReadableChannelId = filters.channelId;
+      visibilityClause = undefined;
+    } else {
+      visible = [];
+      widened = fileSharedSql(sql`${actor.userId}::text`);
+      teamWork = await teamWorkScope(db, orgId);
+      visibilityClause = or(widened, teamWorkAttachmentSql(teamWork));
+    }
   } else {
-    visible = await personReadableChannels(db, actor.userId, orgId);
+    [visible, teamWork] = await Promise.all([
+      personReadableChannels(db, actor.userId, orgId),
+      teamWorkScope(db, orgId),
+    ]);
     widened = fileSharedSql(sql`${actor.userId}::text`);
     drive = driveKeeperSql(sql`${actor.userId}::text`);
+    visibilityClause = or(
+      and(isNull(artifacts.channelId), drive),
+      visible.length > 0 ? inArray(artifacts.channelId, visible) : undefined,
+      widened,
+      teamWorkAttachmentSql(teamWork),
+    );
   }
-  // What the team's own work carries, read once and handed to the statement as a set (never a check per file).
-  const teamWork = await teamWorkScope(db, orgId);
   const q = filters.q?.trim();
   const madeBy = (a: ArtifactAuthor) => and(eq(artifacts.createdByType, a.type), eq(artifacts.createdById, a.id));
   const where = and(
     eq(artifacts.orgId, orgId),
     isNull(artifacts.deletedAt),
     eq(artifacts.inDrive, true),
-    or(
-      and(isNull(artifacts.channelId), drive),
-      visible.length > 0 ? inArray(artifacts.channelId, visible) : undefined,
-      ownRoom,
-      widened,
-      teamWorkAttachmentSql(teamWork),
-    ),
+    visibilityClause,
     filters.channelId ? eq(artifacts.channelId, filters.channelId) : undefined,
     filters.channelIds?.length ? inArray(artifacts.channelId, filters.channelIds) : undefined,
     filters.since ? gte(artifacts.updatedAt, filters.since) : undefined,
@@ -2361,7 +2940,7 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
       ? sql`(${artifacts.title} ilike ${`%${q}%`} or ${artifacts.excerpt} ilike ${`%${q}%`} or exists (select 1 from ${channels} where ${channels.id} = ${artifacts.channelId} and ${channels.kind} = 'channel' and ${channels.name} ilike ${`%${q}%`}))`
       : undefined,
   );
-  return { where, dm, visible, teamWork };
+  return { where, dm, visible, teamWork, knownReadableChannelId };
 }
 
 /** `ArtifactFilters.folder` as SQL: one folder, or a folder and every folder under it (a recursive walk down). */
@@ -2444,6 +3023,75 @@ export async function countArtifacts(
     .where(where)
     .groupBy(artifacts.kind);
   return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
+}
+
+/**
+ * One page of Drive or chat files for a person (`GET …/artifacts`), sharing one `artifactScope` across the page,
+ * its person facts and (on the first page) its per-kind counts. When the first unfiltered page already holds every
+ * matching file, counts are tallied in memory with zero extra queries.
+ */
+export async function listArtifactsPage(
+  db: Database,
+  userId: string,
+  orgId: string,
+  filters: ArtifactFilters & { limit: number; offset: number; sort?: ArtifactSort; includeCounts: boolean },
+): Promise<{
+  artifacts: (ArtifactView & PersonArtifactFacts)[];
+  nextCursor: string | null;
+  counts?: Partial<Record<ArtifactKind, number>>;
+}> {
+  const scope = await artifactScope(db, { type: "person", userId }, orgId, filters);
+  const order =
+    filters.sort === "name"
+      ? [sql`lower(${artifacts.title})`]
+      : filters.sort === "kind"
+        ? [sql`array_position(${`{${KIND_ORDER.join(",")}}`}::text[], ${artifacts.kind}::text) nulls last`]
+        : [];
+  const hasKindFilter = Boolean(filters.kind || filters.kinds?.length);
+  const needSeparateCount = filters.includeCounts && (filters.offset > 0 || hasKindFilter);
+  const pageQuery = db
+    .select()
+    .from(artifacts)
+    .where(and(scope.where, kindsSql(filters)))
+    .orderBy(...order, desc(artifacts.updatedAt), desc(artifacts.id))
+    .limit(Math.min(ARTIFACT_PAGE_MAX + 1, filters.limit + 1))
+    .offset(filters.offset);
+  const countQuery = needSeparateCount
+    ? db
+        .select({ kind: artifacts.kind, n: sql<number>`count(*)::int` })
+        .from(artifacts)
+        .where(scope.where)
+        .groupBy(artifacts.kind)
+    : null;
+  const [rows, countRows] = await Promise.all([pageQuery, countQuery]);
+  const hasMore = rows.length > filters.limit;
+  const page = rows.slice(0, filters.limit).map((a) => view(a, editableKind(a.kind)));
+  const needDeferredCount = filters.includeCounts && !needSeparateCount && hasMore;
+  const [enriched, deferredCounts] = await Promise.all([
+    withPersonFacts(db, userId, orgId, page, { knownReadableChannelId: scope.knownReadableChannelId }),
+    needDeferredCount
+      ? db
+          .select({ kind: artifacts.kind, n: sql<number>`count(*)::int` })
+          .from(artifacts)
+          .where(scope.where)
+          .groupBy(artifacts.kind)
+      : Promise.resolve(null),
+  ]);
+  let counts: Partial<Record<ArtifactKind, number>> | undefined;
+  if (filters.includeCounts) {
+    const rawCounts = countRows ?? deferredCounts;
+    if (rawCounts) {
+      counts = Object.fromEntries(rawCounts.map((r) => [r.kind, r.n]));
+    } else {
+      counts = {};
+      for (const a of page) counts[a.kind] = (counts[a.kind] ?? 0) + 1;
+    }
+  }
+  return {
+    artifacts: enriched,
+    nextCursor: hasMore ? String(filters.offset + filters.limit) : null,
+    ...(counts !== undefined ? { counts } : {}),
+  };
 }
 
 /** The zone names Postgres knows (`pg_timezone_names`), read once per process. */
@@ -2726,6 +3374,7 @@ export async function surfaceRoomFiles(db: Database) {
         details: { fromChannelId: a.roomId, toChannelId: dm.id, personId: person },
       });
     });
+    caches.artifacts.delete(`${a.orgId}:${a.id}`);
     moved++;
   }
   return moved;
@@ -2745,9 +3394,10 @@ type Ownable = Pick<ArtifactRow, "id" | "createdByType" | "createdById">;
  * admins always.
  */
 async function deletableIds(db: Database, userId: string, orgId: string, list: Ownable[]): Promise<Set<string>> {
+  const out = new Set(list.filter((a) => a.createdByType === "person" && a.createdById === userId).map((a) => a.id));
+  if (out.size === list.length) return out;
   const membership = await requireActiveMembership(db, userId, orgId);
   if (can(membership, "configure")) return new Set(list.map((a) => a.id));
-  const out = new Set(list.filter((a) => a.createdByType === "person" && a.createdById === userId).map((a) => a.id));
   const byAgent = list.filter((a) => a.createdByType === "agent");
   if (byAgent.length === 0) return out;
   const [owned, asked] = await Promise.all([
@@ -2821,14 +3471,30 @@ export interface PersonArtifactFacts {
   conversation: FileConversationSummary | null;
 }
 
-export async function withPersonFacts<T extends Pick<ArtifactView, "id" | "channelId" | "createdBy" | "inDrive">>(
+export async function withPersonFacts<
+  T extends Pick<ArtifactView, "id" | "channelId" | "createdBy" | "inDrive"> & { kind?: ArtifactKind },
+>(
   db: Database,
   userId: string,
   orgId: string,
   list: T[],
+  options: { knownReadableChannelId?: string } = {},
 ): Promise<(T & PersonArtifactFacts)[]> {
   if (list.length === 0) return [];
   const channelIds = [...new Set(list.flatMap((a) => (a.channelId ? [a.channelId] : [])))];
+  // Only live artifact kinds (`spreadsheet`, `slides`, `canvas`, `document`) can ever own a file conversation.
+  const liveIds = list.filter((a) => a.kind === undefined || isLiveArtifactKind(a.kind)).map((a) => a.id);
+  const loadChannels = async () => {
+    if (channelIds.length === 0) return [];
+    if (cachesEnabled() && channelIds.length <= 20) {
+      const rows = await Promise.all(channelIds.map((id) => getChannelCached(db, orgId, id)));
+      return rows.flatMap((c) => (c ? [{ id: c.id, kind: c.kind, name: c.name, visibility: c.visibility }] : []));
+    }
+    return db
+      .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
+      .from(channels)
+      .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)));
+  };
   const [deletable, chans, conversations] = await Promise.all([
     deletableIds(
       db,
@@ -2836,17 +3502,8 @@ export async function withPersonFacts<T extends Pick<ArtifactView, "id" | "chann
       orgId,
       list.map((a) => ({ id: a.id, createdByType: a.createdBy.type, createdById: a.createdBy.id })),
     ),
-    channelIds.length
-      ? db
-          .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
-          .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
-      : Promise.resolve([]),
-    fileConversationSummaries(
-      db,
-      orgId,
-      list.map((a) => a.id),
-    ),
+    loadChannels(),
+    liveIds.length > 0 ? fileConversationSummaries(db, orgId, liveIds) : Promise.resolve(new Map()),
   ]);
   const dmIds = chans.filter((c) => c.kind === "dm").map((c) => c.id);
   const dmMembers = dmIds.length
@@ -2892,7 +3549,22 @@ export async function withPersonFacts<T extends Pick<ArtifactView, "id" | "chann
   const admin = list.some((a) => a.inDrive && !a.channelId && !mine(a)) && (await sharedByRole(db, userId, orgId, []));
   const keeps = (a: T) => mine(a) || admin;
   const closed = new Set(chans.filter((c) => c.kind !== "channel" || c.visibility !== "public").map((c) => c.id));
-  const readsThere = closed.size ? new Set(await personReadableChannels(db, userId, orgId)) : closed;
+  let readsThere: Set<string>;
+  if (closed.size === 0) {
+    readsThere = closed;
+  } else if (closed.size === 1 && options.knownReadableChannelId && closed.has(options.knownReadableChannelId)) {
+    readsThere = new Set([options.knownReadableChannelId]);
+  } else if (closed.size <= 5) {
+    // Check only the few private/DM channels present instead of scanning every channel in the workspace.
+    const checked = await Promise.all(
+      [...closed].map(async (id) =>
+        id === options.knownReadableChannelId || (await readsWhereItLives(db, userId, orgId, id)) ? id : null,
+      ),
+    );
+    readsThere = new Set(checked.filter((id): id is string => id !== null));
+  } else {
+    readsThere = new Set(await personReadableChannels(db, userId, orgId));
+  }
   // Shared with them from a conversation they don't read (ADR 0157): what's said is never "you and …", and there's no
   // way into it.
   const outside = (id: string) => closed.has(id) && !readsThere.has(id);
@@ -3032,6 +3704,7 @@ export async function setFileSharing(
     });
     return saved;
   });
+  caches.artifacts.delete(`${orgId}:${a.id}`);
   const artifact = view(row, editableKind(row.kind));
   if (a.channelId) {
     await publishChannelEvent(deps.pubsub, { type: "artifact.updated", channelId: a.channelId, artifact });
@@ -3104,6 +3777,7 @@ export async function trashRows(
     if (ids.size > 0) await archiveReviewsForRemovedArtifacts(tx, orgId, [...ids], actor);
     return ids;
   });
+  for (const id of moved) caches.artifacts.delete(`${orgId}:${id}`);
   for (const a of list) {
     if (a.channelId && moved.has(a.id)) {
       await publishChannelEvent(deps.pubsub, { type: "artifact.deleted", channelId: a.channelId, artifactId: a.id });
@@ -3223,6 +3897,7 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
     return updated;
   });
   if (!row) throw new NotFoundError("Artifact not found", "artifact.not_found");
+  caches.artifacts.delete(`${orgId}:${row.id}`);
   await publishListChanged(deps.pubsub, orgId, "artifacts");
   return view(row, true);
 }
@@ -3238,7 +3913,11 @@ async function dropVersions(deps: ArtifactDeps, list: { version: VersionRow; org
     for (const w of DESIGN_PREVIEW_WIDTHS) {
       await store?.delete(previewKey(v.blobKey, w)).catch(() => undefined);
     }
+    for (const s of PICTURE_SIZES) {
+      await store?.delete(pictureKey(v.blobKey, s)).catch(() => undefined);
+    }
     await deps.db.delete(artifactVersions).where(eq(artifactVersions.id, v.id));
+    caches.artifactVersions.delete(`${orgId}:${v.artifactId}:${v.version}`);
   }
   return list.length;
 }
@@ -3325,6 +4004,7 @@ export async function purgeArtifactNow(deps: ArtifactDeps, userId: string, orgId
     .innerJoin(artifacts, eq(artifacts.id, artifactVersions.artifactId))
     .where(eq(artifactVersions.artifactId, a.id));
   await dropVersions(deps, versions);
+  caches.artifacts.delete(`${orgId}:${a.id}`);
   if (isLiveArtifactKind(a.kind)) await dropLiveContent(deps, orgId, a.id);
   await publishListChanged(deps.pubsub, orgId, "artifacts");
 }
@@ -4005,6 +4685,7 @@ export async function renameLiveFile(
     });
     return saved;
   });
+  caches.artifacts.delete(`${orgId}:${fileId}`);
   const artifact = view(row, editableKind(row.kind));
   if (row.channelId) {
     await publishChannelEvent(deps.pubsub, { type: "artifact.updated", channelId: row.channelId, artifact });
@@ -4067,6 +4748,7 @@ export async function touchLiveArtifact(
     if (saved && retext) await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     return saved;
   });
+  if (row) caches.artifacts.delete(`${orgId}:${fileId}`);
   if (!row || !bump) return;
   const artifact = view(row, editableKind(row.kind));
   if (row.channelId) {
@@ -4123,7 +4805,9 @@ async function dropLiveContent(deps: ArtifactDeps, orgId: string, fileId: string
 
 /**
  * An uploaded picture's light copy (`picture.ts`): a conversation's tile or the viewer, read by whoever reads the
- * file. A GIF, or a picture that can't be read, comes back as the original bytes.
+ * file. Checks memory first, then the sidecar preview kept beside the version's blob, and only reads + encodes the
+ * original on the first cold miss (persisting the sidecar for future restarts). A GIF, or a picture that can't be
+ * read, comes back as the original bytes.
  */
 export async function artifactPicture(
   deps: ArtifactDeps,
@@ -4131,7 +4815,7 @@ export async function artifactPicture(
   orgId: string,
   artifactId: string,
   options: { version?: number; size: PictureSize },
-): Promise<{ body: Uint8Array; contentType: string; filename: string }> {
+): Promise<{ body: Uint8Array; contentType: string; filename: string; version: number }> {
   const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
   const v = await versionRow(deps.db, a, options.version);
   const filename = v.fileName ?? fileName(a, v.version, "bin");
@@ -4141,11 +4825,30 @@ export async function artifactPicture(
     throw new ValidationError("Only uploaded pictures have a light copy", "artifact.not_picture");
   const key = `${a.id}:${v.version}:${options.size}`;
   const hit = cachedPicture(key);
-  if (hit) return { ...hit, filename };
+  if (hit) return { ...hit, filename, version: v.version };
+  if (!picturesRedraw(contentType)) {
+    const object = await readVersion(deps, a, v);
+    return { body: object.body, contentType, filename, version: v.version };
+  }
+  const sidecar = pictureKey(v.blobKey, options.size);
+  const rendered = await loadOrMakePicture(key, async () => {
+    const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
+    const stored = await store.get(sidecar).catch(() => null);
+    if (stored) return { body: stored.body, contentType: stored.contentType };
+    const object = await store.get(v.blobKey);
+    if (!object) throw new NotFoundError("The stored file is missing");
+    const original = { body: object.body, contentType };
+    const out = await renderPicture(original, options.size);
+    if (!out) return null;
+    if (out !== original) {
+      void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);
+    }
+    return out;
+  });
+  if (rendered) return { ...rendered, filename, version: v.version };
+  // Unreadable/corrupt picture bytes: send the original as is (tile falls back to its icon).
   const object = await readVersion(deps, a, v);
-  const original = { body: object.body, contentType };
-  if (!picturesRedraw(contentType)) return { ...original, filename };
-  return { ...((await makePicture(key, original, options.size)) ?? original), filename };
+  return { body: object.body, contentType, filename, version: v.version };
 }
 
 /** A file's kind for a thumbnail: a picture is redrawn, a video gives its first frame, anything else none. */
@@ -4177,11 +4880,28 @@ export async function artifactThumbnail(
   const key = `${a.id}:${v.version}:${size}`;
   const hit = cachedPicture(key);
   if (hit) return hit;
-  const object = await readVersion(deps, a, v);
-  if (kind === "picture") return makePicture(key, { body: object.body, contentType }, size);
-  const glance = await deps.glance?.(object.body, { frames: 1 }).catch(() => null);
-  const frame = glance?.frames[0];
-  return frame ? makePicture(key, { body: frame, contentType: "image/jpeg" }, size) : null;
+  const sidecar = pictureKey(v.blobKey, size);
+  return loadOrMakePicture(key, async () => {
+    const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
+    const stored = await store.get(sidecar).catch(() => null);
+    if (stored) return { body: stored.body, contentType: stored.contentType };
+    const object = await store.get(v.blobKey);
+    if (!object) throw new NotFoundError("The stored file is missing");
+    if (kind === "picture") {
+      const original = { body: object.body, contentType };
+      const out = await renderPicture(original, size);
+      if (out && out !== original) {
+        void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);
+      }
+      return out;
+    }
+    const glance = await deps.glance?.(object.body, { frames: 1 }).catch(() => null);
+    const frame = glance?.frames[0];
+    if (!frame) return null;
+    const out = await renderPicture({ body: frame, contentType: "image/jpeg" }, size);
+    if (out) void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);
+    return out;
+  });
 }
 
 /**
@@ -4285,6 +5005,7 @@ export async function fileArtifacts(
     }
     return out;
   });
+  for (const a of moved) caches.artifacts.delete(`${orgId}:${a.id}`);
   await publishListChanged(deps.pubsub, orgId, "artifacts");
   return moved.map((a) => view(a, actor.type === "person" && editableKind(a.kind)));
 }
@@ -4310,6 +5031,7 @@ export async function setDraft(
     .where(and(eq(artifacts.id, a.id), isNull(artifacts.deletedAt)))
     .returning();
   if (!row) throw new NotFoundError("Artifact not found", "artifact.not_found");
+  caches.artifacts.delete(`${orgId}:${a.id}`);
   if (!draft && a.expiresAt) {
     await recordAudit(deps.db, {
       orgId,

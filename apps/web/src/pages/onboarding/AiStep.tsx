@@ -1,4 +1,12 @@
-import { type Agent, type AiStatus, type Me, type OrgSummary, useComputerSetup } from "@dougbot/client";
+import {
+  type Agent,
+  type AiStatus,
+  type Me,
+  type OrgSummary,
+  useAccountMachines,
+  useComputerSetup,
+} from "@dougbot/client";
+import { canChooseAgentComputer } from "@dougbot/client/lib/computer";
 import {
   type AiChoice,
   aiStateOf,
@@ -12,19 +20,16 @@ import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Icon, ProviderLogo } from "@dougbot/ui";
-import { lazy, type ReactNode, type Ref, Suspense, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { usePlanGates } from "@/components/ai/ConnectAiSteps";
 import { ConnectAiProvider, type ConnectAiRequest, useConnectAi } from "@/components/ConnectAi";
+import { KnownComputers } from "@/components/devices/KnownComputers";
 import { OrgProvider, useOrg } from "@/components/org-context";
 import { BackButton, FirstRunStep, FirstRunTeam } from "./FirstRun";
 import "./ai-step.css";
 
-const PairComputer = lazy(() =>
-  import("@/components/devices/ConnectDialog").then((m) => ({ default: m.ConnectDialog })),
-);
-const PAIR_START = { step: "choose" } as const;
 const morePlans = PLAN_CHOICES.filter((p) => p !== "claude" && p !== "chatgpt");
 
 /*
@@ -62,6 +67,11 @@ export function connectRequest(choice: AiChoice, agentIds: readonly string[]): C
   const [first, ...rest] = agentIds;
   if (first === undefined || rest.length > 0) return { agentIds: [...agentIds], start: choice };
   return { agentId: first, start: choice };
+}
+
+export function FirstComputer() {
+  const connect = useConnectAi();
+  return <KnownComputers first onPick={(existing) => connect?.pair({ step: "computer", existing })} />;
 }
 
 /**
@@ -105,21 +115,24 @@ export function AiStep({
   onEnter: () => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const connect = useConnectAi();
+  const mayPair = can(org, "pair_computers");
+  const account = useAccountMachines(orgId, !done && mayPair);
   const ids = agents.map((a) => a.id);
-  // A plan's tile dims while it can't sign in (no computer yet, or the Cloud's still being prepared after paying):
-  // read again while the choices show, the computer's setup too (the dialog reads the same), so they light up alone.
   // Read for the first agent other than the right hand, which never has a computer (ADR 0160 addendum), as the
   // dialog reads it; the right hand alone reads its own.
   const reader = agents.find((a) => !isRightHand(a)) ?? agents[0];
   const poll = done ? false : GATES_POLL_MS;
   const gates = usePlanGates(orgId, reader?.id, poll);
   useComputerSetup(orgId, true, poll);
-  const [pairing, setPairing] = useState(false);
   const [more, setMore] = useState(false);
   const keyAllowed = can(org, "manage_credentials");
-  const pairAllowed = can(org, "pair_computers");
+  const assign =
+    mayPair &&
+    account.data?.some((machine) => machine.state === "native") &&
+    agents.some((agent) => canChooseAgentComputer(agent, me.user.id));
+  const openComputers = () => connect?.pair(assign ? { step: "agents" } : { step: "choose", assign: true });
   const missing = gates.edition === "selfhost" && gates.gateOf("claude").state === "missing";
   const computer = gates.view?.computer;
   if (done)
@@ -165,7 +178,7 @@ export function AiStep({
       className="ac-option ac-mediarow"
       type="button"
       disabled={leaving}
-      onClick={() => (id === "pair" ? setPairing(true) : choose(id))}
+      onClick={() => (id === "pair" ? openComputers() : choose(id))}
     >
       <span className="ac-mediarow__face">{mark}</span>
       <span className="ac-mediarow__head ac-option__title">{title}</span>
@@ -202,6 +215,13 @@ export function AiStep({
     >
       <div className="frun__wide">
         <div className="onb-ai__choices">
+          {assign ? (
+            <Button icon="computer" onClick={openComputers}>
+              {t("computers.agents.title")}
+            </Button>
+          ) : (
+            <FirstComputer />
+          )}
           {computer && (
             <div className="onb-ai__row onb-ai__computer">
               <Icon name="computer" />
@@ -224,7 +244,7 @@ export function AiStep({
               t("onboarding.setup.apiCost"),
             )}
           {missing ? (
-            pairAllowed ? (
+            assign ? null : mayPair ? (
               option(
                 "pair",
                 <span className="onb-ai__mark">
@@ -253,18 +273,6 @@ export function AiStep({
             {t("onboarding.flow.ai.later")}
           </Button>
         </div>
-        {pairAllowed && pairing && (
-          <Suspense fallback={null}>
-            <PairComputer
-              start={PAIR_START}
-              stay
-              onClose={() => {
-                setPairing(false);
-                gates.retry();
-              }}
-            />
-          </Suspense>
-        )}
       </div>
     </FirstRunStep>
   );

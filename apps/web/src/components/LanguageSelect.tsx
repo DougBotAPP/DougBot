@@ -23,11 +23,10 @@ export function LanguageSelect({
   align?: "start" | "end";
 }) {
   const { t, i18n } = useTranslation();
-  const [choice, setChoice] = useState<AppLocale>(() => {
-    const { stored } = readLocaleState();
-    if (stored && stored !== "auto") return stored;
-    return isAppLocale(i18n.language) ? i18n.language : detectedLocale();
-  });
+  const [picked, setChoice] = useState<AppLocale | null>(null);
+  const { stored } = readLocaleState();
+  const choice =
+    picked ?? (stored && stored !== "auto" ? stored : isAppLocale(i18n.language) ? i18n.language : detectedLocale());
   return (
     <Select
       id={id}

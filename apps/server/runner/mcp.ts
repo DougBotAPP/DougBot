@@ -854,6 +854,8 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   "update_memory",
   "forget",
   "save_how_to",
+  "set_strategy",
+  "show_strategy",
   "search_context",
   "load_skill",
   "update_skill",

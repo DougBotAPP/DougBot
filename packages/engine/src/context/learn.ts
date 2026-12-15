@@ -200,7 +200,14 @@ export async function ownWords(
 // ── At turn end ──────────────────────────────────────────────────────────────
 
 /** Tool calls that already wrote memory: the run kept what it learned itself. */
-const WROTE_MEMORY = new Set(["remember", "save_how_to", "update_memory", "update_skill", "create_skill"]);
+const WROTE_MEMORY = new Set([
+  "remember",
+  "save_how_to",
+  "set_strategy",
+  "update_memory",
+  "update_skill",
+  "create_skill",
+]);
 /** Tool calls that write a skill. */
 const SKILL_WRITES = new Set(["update_skill", "create_skill"]);
 

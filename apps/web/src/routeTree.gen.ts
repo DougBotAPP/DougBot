@@ -30,6 +30,7 @@ import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AppsAuthorizeRouteImport } from './routes/apps.authorize'
 import { Route as DesktopConnectorRouteImport } from './routes/desktop.connector'
 import { Route as DesktopHandoverRouteImport } from './routes/desktop.handover'
 import { Route as DesktopSignInRouteImport } from './routes/desktop.sign-in'
@@ -37,6 +38,7 @@ import { Route as DesktopSignedInRouteImport } from './routes/desktop.signed-in'
 import { Route as DevGalleryRouteImport } from './routes/dev.gallery'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
+import { Route as FTokenRouteImport } from './routes/f.$token'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as MarketplaceIndexRouteImport } from './routes/marketplace.index'
 import { Route as MarketplaceItemIdRouteImport } from './routes/marketplace.$itemId'
@@ -203,6 +205,11 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppsAuthorizeRoute = AppsAuthorizeRouteImport.update({
+  id: '/apps/authorize',
+  path: '/apps/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DesktopConnectorRoute = DesktopConnectorRouteImport.update({
   id: '/desktop/connector',
   path: '/desktop/connector',
@@ -236,6 +243,11 @@ const DocsIndexRoute = DocsIndexRouteImport.update({
 const DocsSlugRoute = DocsSlugRouteImport.update({
   id: '/docs/$slug',
   path: '/docs/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FTokenRoute = FTokenRouteImport.update({
+  id: '/f/$token',
+  path: '/f/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
@@ -570,12 +582,14 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
+  '/apps/authorize': typeof AppsAuthorizeRoute
   '/desktop/connector': typeof DesktopConnectorRoute
   '/desktop/handover': typeof DesktopHandoverRoute
   '/desktop/sign-in': typeof DesktopSignInRoute
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/f/$token': typeof FTokenRoute
   '/invite/$token': typeof InviteTokenRoute
   '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
@@ -660,12 +674,14 @@ export interface FileRoutesByTo {
   '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
+  '/apps/authorize': typeof AppsAuthorizeRoute
   '/desktop/connector': typeof DesktopConnectorRoute
   '/desktop/handover': typeof DesktopHandoverRoute
   '/desktop/sign-in': typeof DesktopSignInRoute
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/f/$token': typeof FTokenRoute
   '/invite/$token': typeof InviteTokenRoute
   '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/p/$token': typeof PTokenRoute
@@ -750,12 +766,14 @@ export interface FileRoutesById {
   '/support': typeof SupportRoute
   '/termos': typeof TermosRoute
   '/terms': typeof TermsRoute
+  '/apps/authorize': typeof AppsAuthorizeRoute
   '/desktop/connector': typeof DesktopConnectorRoute
   '/desktop/handover': typeof DesktopHandoverRoute
   '/desktop/sign-in': typeof DesktopSignInRoute
   '/desktop/signed-in': typeof DesktopSignedInRoute
   '/dev/gallery': typeof DevGalleryRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/f/$token': typeof FTokenRoute
   '/invite/$token': typeof InviteTokenRoute
   '/marketplace/$itemId': typeof MarketplaceItemIdRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
@@ -842,12 +860,14 @@ export interface FileRouteTypes {
     | '/support'
     | '/termos'
     | '/terms'
+    | '/apps/authorize'
     | '/desktop/connector'
     | '/desktop/handover'
     | '/desktop/sign-in'
     | '/desktop/signed-in'
     | '/dev/gallery'
     | '/docs/$slug'
+    | '/f/$token'
     | '/invite/$token'
     | '/marketplace/$itemId'
     | '/org/$orgId'
@@ -932,12 +952,14 @@ export interface FileRouteTypes {
     | '/support'
     | '/termos'
     | '/terms'
+    | '/apps/authorize'
     | '/desktop/connector'
     | '/desktop/handover'
     | '/desktop/sign-in'
     | '/desktop/signed-in'
     | '/dev/gallery'
     | '/docs/$slug'
+    | '/f/$token'
     | '/invite/$token'
     | '/marketplace/$itemId'
     | '/p/$token'
@@ -1021,12 +1043,14 @@ export interface FileRouteTypes {
     | '/support'
     | '/termos'
     | '/terms'
+    | '/apps/authorize'
     | '/desktop/connector'
     | '/desktop/handover'
     | '/desktop/sign-in'
     | '/desktop/signed-in'
     | '/dev/gallery'
     | '/docs/$slug'
+    | '/f/$token'
     | '/invite/$token'
     | '/marketplace/$itemId'
     | '/org/$orgId'
@@ -1112,12 +1136,14 @@ export interface RootRouteChildren {
   SupportRoute: typeof SupportRoute
   TermosRoute: typeof TermosRoute
   TermsRoute: typeof TermsRoute
+  AppsAuthorizeRoute: typeof AppsAuthorizeRoute
   DesktopConnectorRoute: typeof DesktopConnectorRoute
   DesktopHandoverRoute: typeof DesktopHandoverRoute
   DesktopSignInRoute: typeof DesktopSignInRoute
   DesktopSignedInRoute: typeof DesktopSignedInRoute
   DevGalleryRoute: typeof DevGalleryRoute
   DocsSlugRoute: typeof DocsSlugRoute
+  FTokenRoute: typeof FTokenRoute
   InviteTokenRoute: typeof InviteTokenRoute
   MarketplaceItemIdRoute: typeof MarketplaceItemIdRoute
   OrgOrgIdRoute: typeof OrgOrgIdRouteWithChildren
@@ -1278,6 +1304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/apps/authorize': {
+      id: '/apps/authorize'
+      path: '/apps/authorize'
+      fullPath: '/apps/authorize'
+      preLoaderRoute: typeof AppsAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/desktop/connector': {
       id: '/desktop/connector'
       path: '/desktop/connector'
@@ -1325,6 +1358,13 @@ declare module '@tanstack/react-router' {
       path: '/docs/$slug'
       fullPath: '/docs/$slug'
       preLoaderRoute: typeof DocsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/f/$token': {
+      id: '/f/$token'
+      path: '/f/$token'
+      fullPath: '/f/$token'
+      preLoaderRoute: typeof FTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite/$token': {
@@ -1890,12 +1930,14 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRoute: SupportRoute,
   TermosRoute: TermosRoute,
   TermsRoute: TermsRoute,
+  AppsAuthorizeRoute: AppsAuthorizeRoute,
   DesktopConnectorRoute: DesktopConnectorRoute,
   DesktopHandoverRoute: DesktopHandoverRoute,
   DesktopSignInRoute: DesktopSignInRoute,
   DesktopSignedInRoute: DesktopSignedInRoute,
   DevGalleryRoute: DevGalleryRoute,
   DocsSlugRoute: DocsSlugRoute,
+  FTokenRoute: FTokenRoute,
   InviteTokenRoute: InviteTokenRoute,
   MarketplaceItemIdRoute: MarketplaceItemIdRoute,
   OrgOrgIdRoute: OrgOrgIdRouteWithChildren,

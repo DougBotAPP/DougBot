@@ -3,6 +3,7 @@
  * the registry, where a page opens, each window's own route, sessions, badge, notifications, frames and menus.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ import {
   serverWindowForOrigin,
   setServerOrigin,
 } from "../../electron/main/main-ref";
-import { type Caller, checked, openPlan, routeNow, thisMac } from "../../electron/main/main-window";
+import { type Caller, checked, openPlan, revealAfterSetup, routeNow, thisMac } from "../../electron/main/main-window";
 import { contextTemplate, resetMenus, serversMenu, setChooser } from "../../electron/main/menus";
 import { configurePaths } from "../../electron/main/paths";
 import * as servers from "../../electron/main/servers";
@@ -70,6 +71,37 @@ afterEach(() => {
 });
 
 describe("the open server windows", () => {
+  test("the server never covers a setup warning and appears exactly once when it is dismissed", () => {
+    for (const event of ["hide", "closed", "minimize"]) {
+      const welcome = Object.assign(new EventEmitter(), {
+        isDestroyed: () => false,
+        isVisible: () => true,
+        isMinimized: () => false,
+      });
+      let shown = 0;
+      revealAfterSetup(welcome, () => shown++);
+      expect(shown).toBe(0);
+      welcome.emit(event);
+      welcome.emit("closed");
+      expect(shown).toBe(1);
+      expect(welcome.eventNames()).toEqual([]);
+    }
+  });
+
+  test("a successful setup or a warning already dismissed before the cover loads never delays the server", () => {
+    for (const state of ["absent", "gone", "hidden", "minimized"]) {
+      const welcome = Object.assign(new EventEmitter(), {
+        isDestroyed: () => state === "gone",
+        isVisible: () => state !== "hidden",
+        isMinimized: () => state === "minimized",
+      });
+      let shown = 0;
+      revealAfterSetup(state === "absent" ? null : welcome, () => shown++);
+      expect(shown).toBe(1);
+      expect(welcome.eventNames()).toEqual([]);
+    }
+  });
+
   test("two servers, each in a window of its own, found by origin and by page", () => {
     open(11, CLOUD);
     open(12, OWN);

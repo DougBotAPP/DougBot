@@ -1258,6 +1258,15 @@ function RoutineRow({
               {t("routines.onceChip")}
             </Chip>
           )}
+          {r.target.type === "conversation" && r.target.cancelIf && (
+            <Chip
+              icon="check"
+              className="routine-row__chip"
+              title={t(`promiseCheck.selfCancel.hint_${r.target.cancelIf.waitFor}`)}
+            >
+              {t("promiseCheck.selfCancel.chip")}
+            </Chip>
+          )}
           {ownAiSummary && (
             <Chip icon="sparkle" className="routine-row__chip">
               {t("routines.ai.ownChip", { model: ownAiSummary.label })}

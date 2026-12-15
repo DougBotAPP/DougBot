@@ -157,6 +157,11 @@ html:not([data-pointer]) .vr-card:focus-visible {
 .vr-post .ig {
   max-width: none;
 }
+/* A 9:16 piece is shown whole: narrower, so all of it fits the conversation's height. Over the client page's own
+   `.ig.ig--tall`, whichever sheet loads first. */
+.vr-post .ig.ig--tall {
+  max-width: 300px;
+}
 .vr-post__slide {
   display: block;
   width: 100%;

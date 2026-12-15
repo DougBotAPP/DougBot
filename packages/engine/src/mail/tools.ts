@@ -34,6 +34,7 @@ import {
 import { draftCard, mailBodyStart, sendCard, unreadOriginal } from "./card";
 import { agentMailPolicies, type MailPolicy } from "./policies";
 import type { MailPreview } from "./preview";
+import { claimReply, releaseFailedReply, replyConflict, replyInProgress } from "./reply-claim";
 import {
   addressDomain,
   cutBody,
@@ -639,6 +640,8 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           const read = await checkMessage(ctx.db, str(input.message_id));
           if (!read.ok) return read;
         }
+        if (verb === "reply" && (await replyInProgress(ctx, account.id, str(input.message_id))))
+          return { ok: false, message: replyConflict };
         const p = plan(verb, input);
         if (!p) return { ok: false, message: "Could not read the original message." };
         const recipients = [...p.to, ...p.cc, ...p.bcc];
@@ -696,9 +699,17 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             ...(verb === "forward" ? { forwardOf: str(input.message_id) } : {}),
             ...(attached.length > 0 ? { attachments: attached } : {}),
           };
-          const sent = await withMailbox(ctx.db, account, (provider) => provider.send(mail));
+          const sendId = Bun.randomUUIDv7();
+          const protect = verb === "reply" && ctx.runId;
+          if (protect && !(await claimReply(ctx, account.id, str(input.message_id), sendId)))
+            return { content: replyConflict, isError: true };
+          const sent = await withMailbox(ctx.db, account, (provider) => provider.send(mail)).catch(async (error) => {
+            if (protect) await releaseFailedReply(ctx, sendId);
+            throw error;
+          });
           const recipients = [...p.to, ...p.cc, ...p.bcc];
           await ctx.db.insert(mailSends).values({
+            id: sendId,
             orgId: ctx.orgId,
             agentId: ctx.agentId,
             accountId: account.id,

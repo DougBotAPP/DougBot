@@ -98,9 +98,17 @@ describe("one-time sign-in for the phone", () => {
     expect((await trade("not-a-real-code")).status).toBe(401);
   });
 
-  test("a computer's own server at its own address: no code, since no phone could open it", async () => {
-    t = await createTestServer({ env: { INSTALL_MODE: "desktop" } });
+  const loopbackInstalls: Record<string, string>[] = [
+    { INSTALL_MODE: "desktop" },
+    { INSTALL_MODE: "native" },
+    { INSTALL_MODE: "docker", PUBLIC_TUNNEL: "on" },
+    { DOUG_COMPOSE_SERVICE: "dougbot" },
+    { PUBLIC_TUNNEL: "on" },
+  ];
+  test.each(loopbackInstalls)("no phone code on a loopback installation, including after fallback: %j", async (env) => {
+    t = await createTestServer({ env });
     const web = browser(t);
+    expect(await (await web("/api/app/auth-config")).json()).toMatchObject({ localOnly: true });
     await signUp(web, "ana@example.com");
     const res = await web("/api/app/phone-sign-in", { json: {} });
     expect(res.status).toBe(409);

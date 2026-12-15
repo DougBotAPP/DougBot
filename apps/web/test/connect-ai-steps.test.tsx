@@ -2471,4 +2471,82 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     expect(shownText(panel)).toContain("Código enviado. O MacBook está terminando de entrar.");
     expect(calls(state, "machines.beginAccountLogin")).toHaveLength(1);
   });
+
+  test("a paused computer blocks sign-in with its name and offers moving to another online computer or resuming", async () => {
+    const SERVER: AiComputer = { ...MAC, machineId: "machine_2", name: "Servidor", mine: true, paused: false };
+    const PAUSED_MAC: AiComputer = { ...MAC, paused: true };
+    const state = seedState();
+    const ada = state.agents[0];
+    if (ada) ada.ownerUserId = "u-walter";
+    const api = createFakeApi(state);
+    const machines = fakeMachinesOf.get(api);
+    machines?.pair({
+      id: "machine_1",
+      name: "MacBook",
+      online: true,
+      paused: { until: null },
+      canManage: true,
+      remotePause: true,
+      agents: ada ? [{ id: ada.id, name: ada.name, handle: ada.handle }] : [],
+    });
+    machines?.pair({
+      id: "machine_2",
+      name: "Servidor",
+      online: true,
+      paused: null,
+      canManage: true,
+      remotePause: true,
+      agents: [],
+    });
+    machines?.setAiAccounts({ accounts: [], computers: [PAUSED_MAC, SERVER] });
+    let currentMachine = "machine_1";
+    const realSetTarget = api.sandbox.setTarget;
+    api.sandbox.setTarget = async (orgId, agentId, machineId) => {
+      if (machineId) currentMachine = machineId;
+      return realSetTarget(orgId, agentId, machineId);
+    };
+    const baseBrain = fakeAgentBrain(ADA_ID);
+    api.agents.brain = async () => ({
+      ...baseBrain,
+      ownSignIn: false,
+      computer:
+        currentMachine === "machine_1"
+          ? { machineId: "machine_1", name: "MacBook", online: true, paused: true }
+          : { machineId: "machine_2", name: "Servidor", online: true, paused: false },
+      machines: [
+        { machineId: "machine_1", name: "MacBook", online: true, paused: true, options: baseBrain.options },
+        { machineId: "machine_2", name: "Servidor", online: true, paused: false, options: baseBrain.options },
+      ],
+    });
+    // Open the agent's sign-in. Adding an unassigned account asks for its own destination first.
+    await renderApp(`/org/${ORG_ID}?connect=ai`, { api });
+    await settle(10);
+    const dialog = screen().getByRole("dialog");
+    const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
+    expect(shownText(panel)).toContain("O MacBook está pausado agora.");
+    expect(shownText(panel)).not.toContain("{{name}}");
+    expect(within(panel).queryByRole("button", { name: "Entrar com Claude" })).toBeNull();
+    // Both ways out are right there: move to the online unpaused server, or resume the MacBook.
+    expect(within(panel).getByRole("button", { name: "Retomar" })).toBeTruthy();
+    await click(within(panel).getByRole("button", { name: "Mover para Servidor" }));
+    await settle(6);
+    expect(calls(state, "sandbox.setTarget")).toMatchObject([{ args: [ORG_ID, ADA_ID, "machine_2"] }]);
+    expect(within(panel).getByRole("button", { name: "Entrar com Claude" })).toBeTruthy();
+  });
+
+  test("a lone paused computer offers Resuming right in place so sign-in opens immediately after", async () => {
+    const PAUSED_MAC: AiComputer = { ...MAC, paused: true };
+    const { state, dialog } = await connect({
+      computers: [PAUSED_MAC],
+      machine: { paused: { until: null }, canManage: true, remotePause: true },
+      brain: { computer: { machineId: "machine_1", name: "MacBook", online: true, paused: true } },
+    });
+    const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
+    expect(shownText(panel)).toContain("O MacBook está pausado agora.");
+    expect(within(panel).queryByRole("button", { name: "Entrar com Claude" })).toBeNull();
+    await click(within(panel).getByRole("button", { name: "Retomar" }));
+    await settle(6);
+    expect(calls(state, "machines.setPause")).toMatchObject([{ args: [ORG_ID, "machine_1", "resume"] }]);
+    expect(within(panel).getByRole("button", { name: "Entrar com Claude" })).toBeTruthy();
+  });
 });

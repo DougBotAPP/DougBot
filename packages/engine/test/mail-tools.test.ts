@@ -341,6 +341,92 @@ test("a reply draft that asks shows the email it saves and the message it answer
   ).toMatchObject({ output: { isError: true } });
 });
 
+test("parallel turns can only reply once to an original email, not even with different wording", async () => {
+  m = await mailSetup();
+  const account = await imapAccount(m);
+  await giveMail(m, account.id, "read_write", { sendWithoutAsking: true, allowedRecipients: ["@acme.com"] });
+  for (const id of ["original", "other"])
+    m.box.add({ id, from: { address: "ana@acme.com" }, subject: "Question", date: daysAgo(1) });
+  const first = await runContext(m.f);
+  const second = await runContext(m.f);
+  const reply = (ctx: typeof first, body: string, messageId = "original") =>
+    m.tools.invoke(ctx, {
+      name: "mail_support_reply",
+      toolUseId: Bun.randomUUIDv7(),
+      input: { message_id: messageId, body, why: "The customer asked a question and the person asked me to answer." },
+    });
+  const attempts = await Promise.all([reply(first, "First"), reply(second, "Another version")]);
+  expect(attempts.filter((attempt) => attempt.type === "result" && attempt.output.isError)).toHaveLength(1);
+  expect(m.box.state.sent).toHaveLength(1);
+  const loser = m.box.state.sent[0]?.text === "First" ? second : first;
+  await giveMail(m, account.id, "read_write");
+  expect(await reply(loser, "One more try")).toMatchObject({
+    type: "result",
+    output: { isError: true, content: expect.stringContaining("overlapping task") },
+  });
+  expect(await m.f.db.select().from(schema.approvals)).toHaveLength(0);
+  expect(await reply(loser, "Different email", "other")).toMatchObject({ type: "approval" });
+  expect(await reply(await runContext(m.f), "A later follow-up")).toMatchObject({ type: "approval" });
+});
+
+test("two approvals for the same original still give only one send at execution", async () => {
+  m = await mailSetup();
+  const account = await imapAccount(m);
+  await giveMail(m, account.id, "read_write");
+  m.box.add({ id: "original", from: { address: "ana@acme.com" }, subject: "Question", date: daysAgo(1) });
+  const prepare = async (body: string) => {
+    const ctx = await runContext(m.f);
+    const request = await m.tools.invoke(ctx, {
+      name: "mail_support_reply",
+      toolUseId: Bun.randomUUIDv7(),
+      input: { message_id: "original", body, why: "The customer asked a question and the person asked me to answer." },
+    });
+    if (request.type !== "approval") throw new Error("expected approval");
+    return () => m.tools.executeApproved(ctx, { ...request.approval, status: "approved" });
+  };
+  const first = await prepare("First");
+  const second = await prepare("Revised");
+  const results = await Promise.all([first(), second()]);
+  expect(results.filter((result) => result.isError)).toHaveLength(1);
+  expect(m.box.state.sent).toHaveLength(1);
+  expect(await m.f.db.select().from(schema.mailSends)).toHaveLength(1);
+});
+
+test("an approved reply blocks a competing card before dispatch, a failed attempt releases it", async () => {
+  m = await mailSetup();
+  const account = await imapAccount(m);
+  await giveMail(m, account.id, "read_write");
+  m.box.add({ id: "original", from: { address: "ana@acme.com" }, subject: "Question", date: daysAgo(1) });
+  const first = await runContext(m.f);
+  const other = await runContext(m.f);
+  const ask = (ctx: typeof first) =>
+    m.tools.invoke(ctx, {
+      name: "mail_support_reply",
+      toolUseId: Bun.randomUUIDv7(),
+      input: {
+        message_id: "original",
+        body: "Answer",
+        why: "The customer asked a question and the person asked me to answer.",
+      },
+    });
+  const request = await ask(first);
+  if (request.type !== "approval") throw new Error("expected approval");
+  await m.f.db
+    .update(schema.approvals)
+    .set({ status: "approved", decidedAt: new Date() })
+    .where(eq(schema.approvals.id, request.approval.id));
+  expect(await ask(other)).toMatchObject({ type: "result", output: { isError: true } });
+  expect(await m.f.db.select().from(schema.approvals)).toHaveLength(1);
+  m.box.provider.send = async () => {
+    throw new Error("Rejected before sending");
+  };
+  const output = await m.tools.executeApproved(first, { ...request.approval, status: "approved" });
+  expect(output.isError).toBe(true);
+  expect(output.content).toContain("Rejected before sending");
+  expect(await m.f.db.select().from(schema.mailSends)).toHaveLength(0);
+  expect(await ask(other)).toMatchObject({ type: "approval" });
+});
+
 test("recipients outside the list are refused, including reply-all's computed ones and after approval", async () => {
   m = await mailSetup();
   const account = await imapAccount(m);

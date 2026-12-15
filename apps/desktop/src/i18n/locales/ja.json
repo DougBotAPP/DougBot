@@ -203,6 +203,11 @@
     "addCloud": "DougBotでワークスペースを作成"
   },
   "start": {
+    "browser": "ブラウザで Google 登録を完了してください",
+    "google": "Google で登録して mydoug.app で公開",
+    "local": "ローカルアカウントを使う",
+    "publish": "Google へのログイン前に、HTTPS を処理する Cloudflare を通じてインターネットから DougBot にアクセスできるようになります。",
+    "googleFailed": "mydoug.app で Google 登録を開始できませんでした。再試行するか、ローカルアカウントを使ってください。",
     "title": "AIチームをつくろう",
     "lead": "この{{device}}でワークスペースとエージェントが動作します。",
     "sleep": "このコンピューターでDougBotを実行します。スリープ中はルーティンが一時停止します。",
@@ -284,7 +289,7 @@
     "email": "あなたのメールアドレス",
     "emailNeeded": "メールアドレスを入力してください（例: ana@example.com）。",
     "reach": "スマートフォンやチームメイトからアクセスする",
-    "reachText": "Tailscaleはあなたのデバイス用のプライベートネットワークです。あなたのスマートフォンと招待した人だけが参加でき、ほかの誰もDougBotにアクセスできません。",
+    "reachText": "接続方法を選んでアクセスを有効にします。アドレスを変えるには、先にアクセスを無効にしてください。",
     "reachOff": "Tailscaleが接続されていません。",
     "reachOffTerminal": "Tailscaleが接続されていません。ターミナルで接続してください:",
     "reachTray": "Tailscaleが接続されていません。時計の横のアイコンから接続してください。",
@@ -294,7 +299,8 @@
       "sharing": "Tailscaleに共有を依頼しています…",
       "approve": "TailscaleがネットワークでのHTTPSの有効化を求めています。Tailscaleのページで有効にしてください。残りは自動で進みます。",
       "restarting": "新しいアドレスでDougBotを再起動しています…",
-      "signingIn": "新しいアドレスで再ログインしています…"
+      "signingIn": "新しいアドレスで再ログインしています…",
+      "tunnel": "DougBotのHTTPSアドレスを確認中…"
     },
     "approveOpen": "Tailscaleのページを開く",
     "approveStop": "待つのをやめる",
@@ -329,10 +335,14 @@
       "https": "TailscaleネットワークでHTTPSがオフになっています",
       "serve": "この{{device}}のTailscaleでは共有できません",
       "operator": "先にTailscaleへの許可が必要です",
-      "stopped": "HTTPSが有効になるのを待つのをやめました",
+      "stopped": "アドレスを待つのをやめました",
       "start": "新しいアドレスでDougBotが応答しませんでした",
       "notConnected": "この{{device}}でTailscaleが接続されていません",
-      "back": "デバイスからのアクセスをオフにした後、この{{device}}のDougBotが再び応答しませんでした。"
+      "back": "デバイスからのアクセスをオフにした後、この{{device}}のDougBotが再び応答しませんでした。",
+      "unavailable": "DougBotのアドレスから応答がありません。接続を確認して再試行してください。",
+      "capacity": "現在、利用できるDougBotのアドレスがありません。後で再試行してください。",
+      "suspended": "DougBotがこのアドレスを停止しました。サポートに連絡してください。",
+      "owner_required": "アクセスを有効にする前に、このパソコンでサーバー所有者のアカウントを作成してください。"
     },
     "serveFix": "tailscale.comからTailscaleをインストールしてください。",
     "connectTray": "時計の近くにあるアイコンから接続してください。",
@@ -350,7 +360,11 @@
     "notRunningText": "ターミナルから{{path}}にインストールされています。起動するには、ターミナルでこれを実行してから、もう一度お試しください。",
     "running": "この{{device}}ではすでにDougBotが動いています",
     "runningText": "このアプリが動かしています。開いてサインインしてください。",
-    "openIt": "開く"
+    "openIt": "開く",
+    "managed": "どこからでも · DougBotのドメイン",
+    "managedText": "Tailscaleも独自ドメインも不要です。接続はCloudflareを経由し、HTTPSはCloudflareが処理します。",
+    "privateNetwork": "自分のTailscaleネットワーク内のみ",
+    "privateNetworkText": "通信はお使いのデバイス間だけで行われます。各デバイスにTailscaleが必要です。"
   },
   "link": {
     "question": "このワークスペースをアプリで開きますか？",
@@ -398,7 +412,8 @@
     "signedOutDone": "{{host}} からサインアウトしました",
     "removeFromApp": "このアプリから削除",
     "newsOne": "新しい通知が1件",
-    "newsMany": "新しい通知が{{n}}件"
+    "newsMany": "新しい通知が{{n}}件",
+    "hereManaged": "ここで実行中 · DougBotのドメイン"
   },
   "server": {
     "title": "この{{device}}のDougBot",
@@ -508,7 +523,9 @@
     "keepAwake": "稼働中はスリープしない",
     "keepAwakeText": "DougBot がここで動いている間、この{{device}}はスリープしません。DougBot を起動すると起きたままになります。",
     "keepOn": "完了",
-    "keepOff": "未設定"
+    "keepOff": "未設定",
+    "fromAnywhere": "実行中 · どこからでもアクセス可能",
+    "tunnelDown": "実行中 · DougBotのアドレスは利用不可"
   },
   "moveToApps": {
     "title": "DougBot を「アプリケーション」に移動しますか？",

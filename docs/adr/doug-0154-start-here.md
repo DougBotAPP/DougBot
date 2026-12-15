@@ -21,8 +21,8 @@ anyone or offers DougBot's site as the place to sign up.
 ## Decision
 
 **The first screen starts here.** When the desktop app can run the server on this computer and no other mode was asked
-for, its first screen is "Monte seu time de IA." (`desktop.start`): the name, email and password of the owner, the
-usage switch and **Começar**, which starts the server on this computer as Run here always did (`RunHere` with `first`
+for, its first screen is "Monte seu time de IA." (`desktop.start`): the owner's name and email, an optional DougBot
+address (off by default, doug-0146), the usage switch and **Começar**, which starts the server here (`RunHere` with `first`
 in `apps/desktop/src/windows/FirstRun.tsx`). Under it, two quiet ways out: "Já tem um servidor? Entrar pelo endereço"
 (the Connect screen) and the sign-in on DougBot's site for whoever has an account there. Reaching the computer from the
 phone through Tailscale left this screen and stays in Preferências › Servidores. Adding a server from inside the app

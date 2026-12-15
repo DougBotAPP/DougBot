@@ -1,9 +1,39 @@
+import type { ComposerVoice } from "../src/components/Composer";
+
+export const composerVoiceLabels = {
+  record: "Gravar áudio",
+  recording: "Gravando áudio",
+  finish: "Concluir gravação",
+  attachment: "Mensagem de voz",
+  pause: "Pausar",
+  resume: "Continuar gravando",
+  discard: "Apagar gravação",
+  send: "Enviar áudio",
+  listen: "Ouvir sua gravação",
+  stopListening: "Parar de ouvir",
+  player: {
+    play: "Ouvir",
+    pause: "Pausar",
+    seek: "Posição do áudio",
+    speed: (speed) => `Velocidade ${speed}×`,
+    expired: "Áudio expirado",
+    showText: "Ver texto",
+    hideText: "Ocultar texto",
+    cantPlay: "Não deu para tocar o áudio.",
+    retry: "Tentar de novo",
+  },
+  left: (seconds) => `faltam ${seconds} s`,
+  askDiscard: "Apagar o áudio? O texto fica.",
+  askDelete: "Apagar",
+  askKeep: "Manter",
+} satisfies ComposerVoice["labels"];
+
 /**
  * A microphone for tests that record (happy-dom has none): `getUserMedia`, `AudioContext` and `MediaRecorder`, enough
  * for the kit's recorder to record, pause, go on and stop. On `window` and on the globals alike (the DOM's are copies
  * there, `testing/dom.ts`). Returns the way back to what was there.
  */
-export function fakeMicrophone() {
+export function fakeMicrophone(stopTrack = () => {}) {
   class Recorder {
     static isTypeSupported = () => true;
     state: "inactive" | "recording" | "paused" = "inactive";
@@ -37,7 +67,7 @@ export function fakeMicrophone() {
     createAnalyser = () => ({ fftSize: 1024, getFloatTimeDomainData: (buf: Float32Array) => buf.fill(0.2) });
     createMediaStreamSource = () => ({ connect: () => {} });
   }
-  const devices = { getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }) };
+  const devices = { getUserMedia: async () => ({ getTracks: () => [{ stop: stopTrack }] }) };
   const fakes: [object, string, unknown][] = [
     ...[window, globalThis].flatMap((on): [object, string, unknown][] => [
       [on, "MediaRecorder", Recorder],

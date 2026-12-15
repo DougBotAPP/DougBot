@@ -302,7 +302,8 @@ html:not([data-pointer]) .frun__me:focus-visible {
 }
 
 html:not([data-pointer]) .frun__card:focus-visible,
-html:not([data-pointer]) .frun__tpl:focus-visible {
+html:not([data-pointer]) .frun__tpl:focus-visible,
+html:not([data-pointer]) .frun__pick:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
 }
@@ -365,6 +366,34 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 .frun__fields {
   display: grid;
   gap: var(--space-4);
+}
+
+.frun__shortcut {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.frun__shortcut-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frun__shortcut-row > span {
+  display: flex;
+  flex: 1 1 220px;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frun__shortcut-row input {
+  min-width: 0;
+}
+
+.frun__shortcut-row b {
+  white-space: nowrap;
 }
 
 /* The ready-made teams: cards in a grid, as many a row as fit. */
@@ -461,9 +490,9 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 }
 
 .frun__picks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: var(--space-3) 0 0;
+  margin: var(--space-6) 0 0;
   border: 0;
   padding: 0;
 }
@@ -497,19 +526,63 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   font-size: var(--text-sm);
 }
 
-.frun__pick-mark {
+.frun__picks > .ac-btn {
+  place-self: center;
+}
+
+.frun__pick-row {
   display: grid;
-  place-items: center;
-  flex: none;
-  width: calc(var(--space-4) + var(--space-1));
-  aspect-ratio: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.frun__pick {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.frun__pick:disabled {
+  cursor: default;
+}
+
+.frun__pick-info {
+  place-self: center end;
+  color: var(--muted);
+  margin-inline-end: var(--space-2);
+}
+
+.frun__brief .frun__tpl-text {
+  gap: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.frun__pick-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
 }
 
-.frun__pick[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--agent) 72%, var(--line));
-  background: linear-gradient(var(--db-verde-suave), var(--db-verde-suave)), var(--frun-plate);
+.frun__pick-row:has(.frun__pick[aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--agent) 55%, var(--line));
+  background: color-mix(in srgb, var(--agent) 4%, var(--raised));
+}
+
+.frun__pick-row:has(.frun__pick[aria-pressed="true"]:hover:not(:disabled)) {
+  border-color: var(--agent);
 }
 
 .frun__pick[aria-pressed="true"] .frun__pick-mark {
@@ -532,9 +605,34 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   margin-inline-end: auto;
 }
 
-/* Already on the team: shown, never pressed again. */
-.frun__pick[data-here]:disabled {
-  opacity: 1;
+.frun__brief {
+  gap: var(--space-2);
+}
+
+.frun__brief p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.frun__brief h3 {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+.frun__brief ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.frun__brief li {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-2);
+}
+
+.frun__brief li .frun__tpl-text {
+  flex: 1;
 }
 
 /* What a step borrows from the app (the plan, the AI's choices, the invitations): its own left-aligned column. */

@@ -59,7 +59,10 @@ test("tools on demand: core and loaded groups as they are, the rest behind find_
     "use_tool",
   ]);
   const find = shown.find((t) => t.name === "find_tools");
-  expect(find?.description).toContain("Organization wiki (writing) (1), Browser (1), Sentry (1)");
+  const groups = "Organization wiki (writing) (1), Browser (1), Sentry (1)";
+  expect(describeCapabilities(shown)).toContain(groups);
+  expect(find?.description).not.toContain("Organization wiki (writing)");
+  expect(find?.description).toContain("`use_tool`");
   // Everything loaded: no directory.
   expect(
     presentTools(tools(), undefined, ["issues", "wiki", "browser", "sentry"]).some((t) => t.name === "find_tools"),

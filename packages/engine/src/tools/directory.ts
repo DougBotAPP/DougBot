@@ -447,6 +447,8 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
+  if (tool.name && STRATEGY_TOOLS.has(tool.name) && !tool.connectionId) return STRATEGY_GROUP;
+  if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return LOCAL_APPS_GROUP;
   if (tool.name && DRIVE_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "drive";
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
@@ -480,6 +482,8 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
+  // Interactive web apps: create_app is offered up front when LOCAL_APPS is enabled; editing/data tools load on demand.
+  "create_app",
 ]);
 
 /**
@@ -583,6 +587,24 @@ export const LIVE_FILE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 export const LIVE_FILES_GROUP = "files";
 
+/** Interactive web apps (`local-apps/tools.ts`): built in when `LOCAL_APPS` is on; editing/data tools load on demand. */
+export const LOCAL_APPS_TOOLS: ReadonlySet<string> = new Set([
+  "create_app",
+  "write_app",
+  "edit_app",
+  "read_app",
+  "query_app_data",
+  "write_app_data",
+]);
+export const LOCAL_APPS_GROUP = "apps";
+
+/**
+ * A client's strategy (docs/adr/doug-0173-strategy-in-force.md): named in every run (`persistenceLine`) and loaded when
+ * the message is about one (`aboutStrategy`), so a greeting doesn't carry their schemas.
+ */
+export const STRATEGY_TOOLS: ReadonlySet<string> = new Set(["set_strategy", "show_strategy"]);
+export const STRATEGY_GROUP = "strategy";
+
 /**
  * Built-in tools with no scope that go with the Drive's group, loaded when a run works on files: `request_signature`
  * (docs/adr/doug-0171-draw-to-sign.md), whose definition up front in every run would outweigh the DM's size ceiling.
@@ -603,11 +625,13 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or a message by its link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, the agents' line on commits, feedback on this app)",
+    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, commit credit, feedback on this app)",
   drive: "Files (Drive)",
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
+  [LOCAL_APPS_GROUP]: "Interactive web apps (create, edit, inspect and query app collections)",
   issues: "Issues",
+  [STRATEGY_GROUP]: "Client strategies",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
   [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
@@ -664,8 +688,8 @@ export const listsEveryTool = (ctx: { loadedGroups?: readonly string[] | null })
 /**
  * The directory of a run's tools not loaded yet: `find_tools` searches them
  * (BM25, no model call) and `use_tool` runs one by its name, through the
- * gateway like any direct call. Its description names every group, so the
- * model knows what it can reach. The search ranks the run's `loaded` tools
+ * gateway like any direct call. describeCapabilities lists the groups and
+ * counts once in the system prompt. The search ranks the run's `loaded` tools
  * too: a model that searches for a tool it already has is told to call it,
  * never ahead of a better match. And the `blocked` ones: a missing permission
  * then reads as one, not as a missing capability.
@@ -679,7 +703,6 @@ function onDemandTools(
   every?: string[],
 ): ToolDefinition[] {
   const groups = deferrableGroups(tools);
-  const areas = groups.map((g) => `${g.label} (${g.tools.length})`);
   const label = "other";
   // Its search lists a person's own connection's tools (only ever in that person's runs): its call is theirs to read.
   const personal = [...tools, ...loaded].find((t) => t.ownerUserId)?.ownerUserId;
@@ -687,7 +710,7 @@ function onDemandTools(
     name: ON_DEMAND_FIND,
     description: every
       ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : `More tools you have, loaded when you need them: ${areas.join(", ")}. Find them by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Then call one with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`,
+      : `Search on-demand and loaded tools by task before saying you can't do something. Returns names, inputs, approval requirements and how to request missing permissions. Run a match with \`${ON_DEMAND_USE}\`.`,
     inputSchema: {
       type: "object",
       properties: {

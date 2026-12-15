@@ -31,6 +31,7 @@ import {
   installCommand,
   isHandheld,
   isPaused,
+  isSignInCode,
   isUrlWithoutCode,
   LOGIN_RECONNECT_MS,
   LoginReadError,
@@ -38,6 +39,7 @@ import {
   loginFailureLine,
   loginRead,
   loginReadPasses,
+  looksLikeSignInCode,
   machineReasonText,
   normalizeUserCode,
   oneClickTerminal,
@@ -539,6 +541,54 @@ describe("the shared folder (ADR 0115)", () => {
     ]) {
       expect(isUrlWithoutCode(ok)).toBe(false);
     }
+  });
+
+  test("Claude's sign-in code accepts both legacy ?state= links and Claude Code's short authorize links", () => {
+    const legacy = "https://claude.ai/oauth/authorize?code=true&state=st4te";
+    expect(isSignInCode("c0de-from-claude#st4te", legacy)).toBe(true);
+    expect(looksLikeSignInCode("c0de-from-claude#st4te", legacy)).toBe(true);
+    expect(isSignInCode("c0de-from-claude#other", legacy)).toBe(false);
+    expect(looksLikeSignInCode("c0de-from-claude#other", legacy)).toBe(false);
+    expect(isSignInCode("https://claude.ai/cb#st4te", legacy)).toBe(false);
+    expect(looksLikeSignInCode("hunter2-password", legacy)).toBe(false);
+
+    const shortLogin =
+      "https://claude.ai/oauth/authorize?z-t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0&login_hint=ana%40acme.com";
+    const shortSetup = "https://claude.ai/oauth/authorize?INoWDwT8EdmRNjXCZgDVs7bBZmEt3R6tonokUdZttQvI";
+    const realCodeWithOtherState =
+      "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#otherStateToken1234567890abcdef1234567890";
+    const realCodeNoHash = "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a";
+    const codeMatchingShort =
+      "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0";
+    const codeMatchingSetup =
+      "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#INoWDwT8EdmRNjXCZgDVs7bBZmEt3R6tonokUdZttQvI";
+
+    // Matching the opaque query handle auto-sends; other valid Claude code shapes avoid the false warning and wait for Send.
+    expect(isSignInCode(codeMatchingShort, shortLogin)).toBe(true);
+    expect(isSignInCode(codeMatchingSetup, shortSetup)).toBe(true);
+    expect(isSignInCode(realCodeWithOtherState, shortLogin)).toBe(false);
+    expect(isSignInCode(realCodeNoHash, shortLogin)).toBe(false);
+    expect(looksLikeSignInCode(realCodeWithOtherState, shortLogin)).toBe(true);
+    expect(looksLikeSignInCode(realCodeNoHash, shortLogin)).toBe(true);
+    expect(looksLikeSignInCode(realCodeNoHash, shortSetup)).toBe(true);
+
+    // URLs, API/setup keys, passwords, spaces and malformed strings still warn.
+    for (const bad of [
+      "",
+      "hunter2-password",
+      "123456",
+      "meu codigo do claude",
+      shortLogin,
+      "https://platform.claude.com/oauth/code/callback",
+      `sk-ant-api03-${"x".repeat(32)}`,
+      `sk-ant-oat01-${"x".repeat(32)}`,
+      "c0de#",
+      "#t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0",
+    ]) {
+      expect(isSignInCode(bad, shortLogin)).toBe(false);
+      expect(looksLikeSignInCode(bad, shortLogin)).toBe(false);
+    }
+    expect(looksLikeSignInCode(realCodeNoHash, "not-a-url")).toBe(false);
   });
 });
 

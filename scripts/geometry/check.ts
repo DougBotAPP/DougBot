@@ -3,7 +3,8 @@
  * `rules.js` on them. No dev server. Fails on an offender that isn't in `baseline.json`.
  *
  *   GEOMETRY_OUT=<states dir> bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui
- *   bun run check:geometry <states dir> [--report <file>] [--update] [--text-size xs,xl]
+ *   bun run check:geometry <states dir> [--report <file>] [--update] [--text-size xs,xl] [--shard 1/4]
+ *   bun run check:geometry <states dir> --list  # the selected filenames, for CI's archive
  *
  * `--update` rewrites the baseline: after fixing offenders, or to accept one the rules got wrong. `--text-size` lays a
  * screen with messages out again at those steps of Tamanho do texto (`html[data-text-size]`), the only screens it
@@ -96,6 +97,15 @@ export function coverage(names: string[], read: (name: string) => string) {
   });
 }
 
+/** Split only after the global coverage pass, so a parallel run measures exactly the same screens as a local one. */
+export function geometryShard(selected: string[], shard: string) {
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(shard);
+  const part = Number(match?.[1]);
+  const total = Number(match?.[2]);
+  if (!match || part > total || total > selected.length) throw new Error(`Invalid or empty geometry shard: ${shard}`);
+  return selected.filter((_, i) => i % total === part - 1);
+}
+
 /** A Chromium Playwright installed, newest first: a Mac without Chrome may still have one. */
 export function playwrightChromes() {
   const home = process.env.HOME ?? "";
@@ -138,7 +148,8 @@ export function cssSheets(order: "app" | "reverse" = "app") {
   const main = readFileSync(join(WEB, "src/styles.css"), "utf8");
   const inMain = (file: string) => main.includes(`"./${file.replace(/^src\//, "")}"`);
   const rest = [...new Bun.Glob("src/**/*.css").scanSync(WEB)]
-    .filter((f) => f !== "src/styles.css" && !inMain(f))
+    // The standalone published app has its own HTML entry and :root palette, never linked by the workspace.
+    .filter((f) => f !== "src/styles.css" && f !== "src/app-shell/shell.css" && !inMain(f))
     .sort();
   return order === "app" ? ["src/styles.css", ...rest] : [...rest.reverse(), "src/styles.css"];
 }
@@ -460,6 +471,20 @@ async function main() {
   const dir = args[0];
   if (!dir) throw new Error("Usage: check.ts <states dir> [--report <file>] [--update] [--text-size xs,xl]");
   const textSizes = value("--text-size")?.split(",").filter(Boolean) ?? [];
+  const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
+  if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
+  const read = (name: string) => readFileSync(join(dir, name), "utf8");
+  const selected = coverage(captured, read);
+  if (!selected.length) throw new Error("No layouts to measure");
+  if (flag("--list")) {
+    console.log(selected.join("\n"));
+    return;
+  }
+  const partial = flag("--shard");
+  if (partial && flag("--update")) throw new Error("A shard cannot update the geometry baseline");
+  const queue = partial ? geometryShard(selected, value("--shard") ?? "") : selected;
+  const measured = queue.length;
+  console.log(`Measuring ${measured} of ${selected.length} layouts with ${BROWSERS} browsers`);
 
   const out = mkdtempSync(join(tmpdir(), "geometry-"));
   const browsers = await Promise.all(
@@ -473,11 +498,7 @@ async function main() {
     );
     await selfTest(...(pairs[0] as (typeof pairs)[number]));
 
-    const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
-    if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
-    const read = (name: string) => readFileSync(join(dir, name), "utf8");
-    const queue = coverage(captured, read);
-    const measured = queue.length;
+    let completed = 0;
     const hits: Hit[] = [];
     await Promise.all(
       pairs.map(async ([tab, reverse]) => {
@@ -503,6 +524,7 @@ async function main() {
               for (const finding of await findingsAt(tab, width)) hits.push({ width, screen, finding });
             }
           }
+          if (++completed % 100 === 0) console.log(`Measured ${completed}/${measured} layouts`);
         }
       }),
     );
@@ -517,9 +539,10 @@ async function main() {
     const report = value("--report");
     if (report) writeReport(report, hits, measured, fresh);
     console.log(
-      `${captured.length} screens captured, ${measured} laid out, ${found.size} offenders, ${fresh.length} new, ${gone.length} gone from the baseline`,
+      `${captured.length} screens captured, ${measured} laid out, ${found.size} offenders, ${fresh.length} new` +
+        (partial ? "" : `, ${gone.length} gone from the baseline`),
     );
-    for (const key of gone) console.log(`  fixed, drop with --update: ${key}`);
+    if (!partial) for (const key of gone) console.log(`  fixed, drop with --update: ${key}`);
     for (const key of fresh) {
       const h = hits.find((x) => keyOf(x.finding, x.width) === key) as Hit;
       console.error(`NEW ${key}\n    on "${h.screen}": ${JSON.stringify(h.finding)}`);

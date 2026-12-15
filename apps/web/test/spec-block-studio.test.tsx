@@ -5,7 +5,7 @@ setupDom();
 
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -16,6 +16,7 @@ async function renderSpecBlock(title: string, spec: Record<string, unknown>) {
   const api = createFakeApi(state);
   const blockStates = new Map<string, { state: Record<string, unknown>; rev: number }>();
   const replies: string[] = [];
+  const openings: { version: number; index: number }[] = [];
 
   api.artifacts.blockState = async (_orgId, id, version) => {
     const entry = blockStates.get(`${id}@${version}`) ?? { state: {}, rev: 0 };
@@ -28,8 +29,9 @@ async function renderSpecBlock(title: string, spec: Record<string, unknown>) {
     blockStates.set(key, next);
     return { id, version, state: { ...next.state }, changes: {}, rev: next.rev };
   };
-  api.artifacts.reply = async (_orgId, _id, text) => {
+  api.artifacts.reply = async (_orgId, _id, text, _clientId, opening) => {
     replies.push(text);
+    if (opening) openings.push(opening);
     return { id: `msg-${replies.length}` };
   };
 
@@ -54,8 +56,154 @@ async function renderSpecBlock(title: string, spec: Record<string, unknown>) {
   await settle(10);
   const block = document.querySelector<HTMLElement>(".live-block");
   if (!block) throw new Error("SpecBlock card did not render");
-  return { block, replies };
+  return { block, replies, openings, blockStates };
 }
+
+const ice = { artifactId: "8686acda-3991-4ba7-836a-54988cea9701", sourceInMs: 200, sourceOutMs: 1450, label: "Gelo" };
+const coffee = {
+  artifactId: "e526cfcb-4112-478e-9af0-26018ae65e82",
+  sourceInMs: 2500,
+  sourceOutMs: 4400,
+  label: "Café",
+  zoom: 1.4,
+};
+const openingsSpec = {
+  parts: [
+    {
+      type: "hooks",
+      name: "gancho",
+      label: "Escolha a abertura",
+      items: [
+        { angle: "Preparo", text: "Primeiro, o gelo.", cuts: [ice, coffee] },
+        { angle: "Detalhe", text: "Parece caramelo?", cuts: [coffee, { ...ice, caption: "É um latte." }] },
+        { angle: "Resultado", text: "Café ou sobremesa?", cuts: [{ ...ice, sourceInMs: 800, zoom: 1.2 }, ice] },
+      ],
+    },
+  ],
+};
+
+test("switching hooks previews real source cuts locally and sends just the confirmed edit", async () => {
+  const restore = onScreen(".sb-opening");
+  try {
+    const { block, replies, openings, blockStates } = await renderSpecBlock("Latte", openingsSpec);
+    const scope = within(block);
+    const tap = async (name: RegExp) => {
+      fireEvent.click(scope.getByRole("button", { name }));
+      await settle();
+    };
+    const videos = Array.from(block.querySelectorAll("video"));
+    expect(videos.length).toBe(2);
+    const [first, second] = videos;
+    if (!first || !second) throw new Error("Missing footage");
+    expect(first.getAttribute("src")).toContain(`/artifacts/${ice.artifactId}/file?version=1`);
+    for (const video of videos) {
+      Object.defineProperties(video, { duration: { value: 8 }, readyState: { value: 1 } });
+      fireEvent.loadedMetadata(video);
+    }
+    await settle();
+    expect(first.currentTime).toBe(0.2);
+    expect(first.paused).toBe(true);
+    await tap(/Detalhe/);
+    expect(block.querySelector("video")).toBe(second);
+    expect(second.currentTime).toBe(2.5);
+    expect(second.style.transform).toBe("scale(1.4)");
+    expect(second.paused).toBe(true);
+    await tap(/^Tocar$|^Play$/);
+    expect(second.paused).toBe(false);
+    await tap(/^Pausar$|^Pause$/);
+    expect(second.paused).toBe(true);
+    await tap(/^Tocar$|^Play$/);
+    second.currentTime = 4.4;
+    fireEvent.timeUpdate(second);
+    await settle();
+    expect(second.paused).toBe(true);
+    expect(first.paused).toBe(false);
+    expect(scope.getByText("É um latte.")).toBeTruthy();
+    fireEvent.ended(first);
+    await settle();
+    expect(first.paused).toBe(true);
+    await tap(/Resultado/);
+    expect(block.querySelectorAll("video")).toHaveLength(1);
+    expect(first.currentTime).toBe(0.8);
+    await tap(/^2\. Gelo/);
+    expect(first.currentTime).toBe(0.2);
+    expect(replies).toEqual([]);
+    expect(blockStates.size).toBe(0);
+    await tap(/Usar esta abertura|Use this opening/);
+    expect(openings).toEqual([{ version: 1, index: 2 }]);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toContain("Café ou sobremesa?");
+    expect(replies[0]).not.toContain(ice.artifactId);
+    expect(first.paused).toBe(true);
+  } finally {
+    restore();
+  }
+});
+
+test("a short, unavailable source stops the preview and allows a different hook without a reply", async () => {
+  const restore = onScreen(".sb-opening");
+  try {
+    const { block, replies } = await renderSpecBlock("Latte", openingsSpec);
+    const video = block.querySelector("video");
+    if (!video) throw new Error("Missing preview");
+    Object.defineProperty(video, "duration", { value: 0.1 });
+    fireEvent.loadedMetadata(video);
+    await settle();
+    const scope = within(block);
+    const use = scope.getByRole("button", { name: /Usar esta abertura|Use this opening/ });
+    expect(use.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(scope.getByRole("button", { name: /Detalhe/ }));
+    await settle();
+    expect(use.hasAttribute("disabled")).toBe(false);
+    expect(replies).toEqual([]);
+  } finally {
+    restore();
+  }
+});
+
+test("what-if in a reply: tap cups, change price, try two scenarios and reset without sending", async () => {
+  const { block, replies } = await renderSpecBlock("Café Aurora", {
+    compute: { saldo: "vagas*(preco-15)-360" },
+    parts: [
+      { type: "stat", label: "Saldo", value: "saldo", format: "brl" },
+      { type: "slider", name: "vagas", label: "Vagas", min: 0, max: 12, value: 10, pictogram: "cup" },
+      { type: "slider", name: "preco", label: "Preço", min: 35, max: 95, step: 5, value: 60, format: "brl" },
+    ],
+    whatIf: [
+      { label: "E se vierem só 6?", set: { vagas: 6 } },
+      { label: "E se cobrar R$ 75?", set: { preco: 75 } },
+    ],
+  });
+  const scope = within(block);
+  const button = (name: string | RegExp) => scope.getByRole("button", { name });
+  const tap = async (name: string | RegExp) => {
+    fireEvent.click(button(name));
+    await settle(4);
+  };
+  const filled = () => scope.getAllByRole("button", { pressed: true, name: /^Vagas:/ }).length;
+  expect(filled()).toBe(10);
+  expect(scope.getByText("R$ 90")).toBeTruthy();
+  expect(scope.queryByRole("button", { name: /Restaurar|Reset/ })).toBeNull();
+  await tap("E se vierem só 6?");
+  expect(filled()).toBe(6);
+  expect(scope.getByText("R$ -90")).toBeTruthy();
+  await tap("E se cobrar R$ 75?");
+  expect(scope.getByText("R$ 0")).toBeTruthy();
+  await tap("Vagas: 12");
+  expect(filled()).toBe(12);
+  expect(button("Vagas + 1").hasAttribute("disabled")).toBe(true);
+  await tap("Vagas − 1");
+  expect(filled()).toBe(11);
+  fireEvent.change(scope.getByRole("slider"), { target: { value: "55" } });
+  await settle(4);
+  expect(scope.getByText("R$ 80")).toBeTruthy();
+  await tap(/Restaurar|Reset/);
+  expect(scope.queryByRole("button", { name: /Restaurar|Reset/ })).toBeNull();
+  expect(scope.getByText("R$ 90")).toBeTruthy();
+  expect(filled()).toBe(10);
+  expect(scope.getByRole("slider").getAttribute("aria-valuetext")).toBe("R$ 60");
+  expect(replies).toEqual([]);
+});
 
 describe("CHESS creative studio UI in Web SpecBlock", () => {
   test("IdeasDeck filters by format, toggles card selection and dispatches selected handoff", async () => {

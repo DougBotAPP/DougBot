@@ -1,7 +1,7 @@
 /**
  * DougBot's welcome window (docs/adr/doug-0154-start-here.md): where this build carries the server, it starts on this
- * computer at once (name, email, Start), with a link to sign in to an existing server below.
- * When adding a workspace or without a bundled server, it asks where to run instead.
+ * computer with Google or a local account. Connect also offers the hosted service and existing servers.
+ * Adding a workspace or using a build without the server asks where to run instead.
  * Existing servers and connect/pair links stay available; choosing one opens the main window there and closes this
  * window.
  */
@@ -14,7 +14,8 @@ import {
   type ServerCheck,
 } from "@dougbot/client/lib/server";
 import { isEmail } from "@dougbot/client/lib/text";
-import { Avatar, BotFace, Button, Chip, Field, Icon, Input, OptionList, Switch, useNow } from "@dougbot/ui";
+import { isAppLocale } from "@dougbot/i18n/locale";
+import { Avatar, BotFace, Button, Chip, Field, Icon, Input, OptionList, Select, Switch, useNow } from "@dougbot/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -39,9 +40,12 @@ import {
   FAIL_TEXT,
   failedStep,
   hereView,
+  isTunnelFailure,
   type LocalServerStatus,
   ownerless,
+  type ReachChoice,
   type ReachStage,
+  reachChoice,
   type SetupStep,
   type StepChange,
   setupProgressPercent,
@@ -52,7 +56,8 @@ import {
 } from "../control/local-server";
 import { parsePairLink } from "../control/pair";
 import { serverKind, serverName } from "../control/server";
-import { useOnShown, useTailnet, writePref } from "../hooks";
+import { readPref, useOnShown, useTailnet, writePref } from "../hooks";
+import { LOCALE_PREF, locales, switchDesktopLocale } from "../i18n/runtime";
 import { BrandFace, CommandCopy, PlaceArt, Spinner, SystemPortrait } from "../ui/bits";
 import { CopyDetails, ReachProblem, ReachProgress, ReachRow, ServerTile } from "../ui/here";
 import { hintFor, PrefRow } from "../ui/settings";
@@ -64,6 +69,7 @@ const PROBLEM_HOSTLESS: ReadonlySet<ConnectProblem> = new Set(["invalid"]);
 // Tests may open a specific screen with the place choices behind it.
 export function FirstRun({ start }: { start?: FirstScreen } = {}) {
   const host = useHost();
+  const { t, i18n } = useTranslation();
   const [screen, setScreen] = useState<FirstScreen>(start ?? "choose");
   // Opened by the site's "Add a workspace" (ADR 0154): its first screen says so.
   const [adding, setAdding] = useState(false);
@@ -251,6 +257,21 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
 
   return (
     <div className="dk-fr" data-screen={screen}>
+      {screen === "choose" && (
+        <div className="dk-fr__language">
+          <Select
+            size="sm"
+            align="end"
+            aria-label={t("shell.language")}
+            value={isAppLocale(i18n.language) ? i18n.language : "en"}
+            options={locales.map((locale) => ({ value: locale.code, label: locale.label }))}
+            onValueChange={(language) => {
+              writePref(LOCALE_PREF, language);
+              switchDesktopLocale(i18n, language, host.platform);
+            }}
+          />
+        </div>
+      )}
       <div className="dk-fr__body" key={`${screen}:${fresh}`}>
         {screen === "choose" && localRead && startsHere && (
           <RunHere
@@ -779,7 +800,7 @@ function Connect({
 
 /**
  * DougBot on this computer, inside the app: the owner's name and email (until the owner exists), reach
- * through Tailscale (off), usage statistics (on; as they were, for one that ran here before), then Start, and the
+ * (off), usage statistics (on; as they were, for one that ran here before), then Start, and the
  * steps as the app runs them, each problem on its own step. One installed from the terminal already runs here:
  * Use it (its owner page while it waits for one); installed but not running: it starts there. The app runs it
  * already: open it.
@@ -807,12 +828,12 @@ function RunHere({
   const [status, setStatus] = useState<LocalServerStatus | null>(null);
   // A server (a Docker install) answering on this computer when the app doesn't run one: checked once.
   const [answering, setAnswering] = useState<string | null | undefined>(undefined);
-  const tailnet = useTailnet();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [reach, setReach] = useState(false);
+  const [reach, setReach] = useState<ReachChoice>(false);
   const [usage, setUsage] = useState(true);
   // Start was pressed with a field missing: each one says what it needs.
+  const [localForm, setLocalForm] = useState(false);
   const [tried, setTried] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [problem, setProblem] = useState<{ problem: ConnectProblem; host: string } | null>(null);
@@ -839,7 +860,7 @@ function RunHere({
         setStatus(s);
         if (s.systemName) setName((n) => n || (s.systemName ?? ""));
         // One that ran here before starts again as it was.
-        setReach(s.reach);
+        setReach(reachChoice(s));
         setUsage(s.usage);
       })
       .catch(() => {});
@@ -1003,16 +1024,25 @@ function RunHere({
       .then(setStatus)
       .catch(() => {});
   };
-  const start = async () => {
-    const choice = view.ask ? { name: name.trim(), email: email.trim(), reach, usage } : { reach, usage };
-    setSetup({ steps: setupSteps(reach), changes: [], activeAt: Date.now(), end: "running" });
+  const googleOffer = first && status.installed === "none" && !status.erased && !status.keptDb && !localForm;
+  const start = async (google = false) => {
+    const language = readPref<unknown>(LOCALE_PREF, null);
+    const choice = google
+      ? { google: true, reach: "managed" as const, usage, ...(isAppLocale(language) ? { language } : {}) }
+      : view.ask
+        ? { name: name.trim(), email: email.trim(), reach, usage }
+        : { reach, usage };
+    setSetup({ google, steps: setupSteps(!!choice.reach, google), changes: [], activeAt: Date.now(), end: "running" });
     warned.current = false;
     try {
       await host.installLocalServer(choice);
       setSetup((s) => s && { ...s, end: "done" });
       if (!warned.current) await host.hideWindow("welcome").catch(() => {});
     } catch (e) {
-      if (e === "cancelled") return backToForm();
+      if (e === "cancelled") {
+        if (google) setLocalForm(true);
+        return backToForm();
+      }
       // Another build's database stopped it: its question takes the setup's place.
       const now = await host.localServer().catch(() => null);
       if (now?.otherBuild) {
@@ -1023,7 +1053,10 @@ function RunHere({
   };
   const cancel = () => {
     // After a failure the app has put everything back already.
-    if (setup?.end === "failed") return backToForm();
+    if (setup?.end === "failed") {
+      if (setup.google) setLocalForm(true);
+      return backToForm();
+    }
     setSetup((s) => s && { ...s, end: "stopping" });
     void host.cancelLocalSetup().catch(() => {});
   };
@@ -1033,7 +1066,7 @@ function RunHere({
       <HereSetup
         {...setup}
         onCancel={cancel}
-        onRetry={() => void start()}
+        onRetry={() => void start(setup.google)}
         onContinue={() => void host.hideWindow("welcome").catch(() => {})}
       />
     );
@@ -1084,7 +1117,7 @@ function RunHere({
     />
   );
 
-  // The local server starts only on submit. Existing accounts, including dougbot.app, go through Connect.
+  // The local server starts only after an explicit Google or local sign-up action.
   if (onConnect) {
     return (
       <div className="dk-choose dk-start">
@@ -1103,12 +1136,35 @@ function RunHere({
           <h1>{t("desktop.start.title")}</h1>
           <p className="dk-lead">{lead}</p>
           <form className="dk-fr__here" onSubmit={submit} noValidate>
-            {who}
-            <div className="dk-card">{usageRow}</div>
-            <Button type="submit" variant="primary" size="lg" block autoFocus={!view.ask}>
-              {t("desktop.start.go")}
-              <Icon name="arrowRight" size={16} />
-            </Button>
+            {googleOffer ? (
+              <>
+                <p className="dk-help">{t("desktop.start.publish")}</p>
+                <div className="dk-card">{usageRow}</div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="dk-btn-lg dk-choose__go"
+                  onClick={() => void start(true)}
+                >
+                  {t("desktop.start.google")}
+                </Button>
+                <Button type="button" onClick={() => setLocalForm(true)}>
+                  {t("desktop.start.local")}
+                </Button>
+              </>
+            ) : (
+              <>
+                {who}
+                <div className="dk-card">
+                  <ReachRow firstRun on={reach} onChange={setReach} />
+                  {usageRow}
+                </div>
+                <Button type="submit" variant="primary" className="dk-btn-lg dk-choose__go" autoFocus={!view.ask}>
+                  {t("desktop.start.go")}
+                  <Icon name="arrowRight" size={16} />
+                </Button>
+              </>
+            )}
           </form>
           <button type="button" className="ac-link dk-link dk-start__connect" onClick={onConnect}>
             {t("desktop.start.haveServer")}
@@ -1126,7 +1182,7 @@ function RunHere({
       <form className="dk-fr__here" onSubmit={submit} noValidate>
         {who}
         <div className="dk-card">
-          <ReachRow tailnet={tailnet} on={reach} onChange={setReach} />
+          <ReachRow on={reach} onChange={setReach} />
           {usageRow}
         </div>
         <p className="dk-fr__rest">
@@ -1147,6 +1203,7 @@ function RunHere({
 type SetupEnd = "running" | "stopping" | "failed" | "done";
 
 interface Setup {
+  google: boolean;
   steps: SetupStep[];
   changes: StepChange[];
   /** When the step under way began. */
@@ -1160,6 +1217,7 @@ interface Setup {
  * step says what happened, with Copy details. Cancel works at every step, and Esc presses it.
  */
 function HereSetup({
+  google,
   steps,
   changes,
   activeAt,
@@ -1182,6 +1240,7 @@ function HereSetup({
   const [stage, setStage] = useState<ReachStage | null>(null);
   useEffect(() => host.onLocalReach(setStage), [host]);
   const reachProblem = changes.find((c) => c.step === "reach" && c.state === "warn")?.reason;
+  const localOnly = end === "done" && isTunnelFailure(reachProblem?.reason);
   const clock = stepClock(now - activeAt);
   // Opens in the window's middle, then stays where it opened: a slow step's line or a failure's words grow the
   // column downward instead of moving the title and Cancel. The room above is pinned once (the window keeps its size)
@@ -1227,7 +1286,7 @@ function HereSetup({
         )}
       </div>
       <h1 ref={title} className="dk-fr__h1sm" tabIndex={-1}>
-        {t("desktop.here.setting")}
+        {t(localOnly ? "desktop.here.running" : "desktop.here.setting")}
       </h1>
       <div className="dk-fr__run">
         <ol className="dk-fr__steps" aria-live="polite">
@@ -1250,7 +1309,9 @@ function HereSetup({
                 </span>
                 <span className="dk-fr__steptext">
                   <span className="dk-fr__stepname">
-                    <b className={state === "active" ? "dk-shimmer" : undefined}>{t(`desktop.here.step.${step}`)}</b>
+                    <b className={state === "active" ? "dk-shimmer" : undefined}>
+                      {t(google && step === "account" ? "desktop.start.browser" : `desktop.here.step.${step}`)}
+                    </b>
                     {step === "database" && <small>{t("desktop.here.step.databaseNote")}</small>}
                     {/* The marks are drawn: screen readers hear the state as words. The time is silent. */}
                     {state !== "todo" && (
@@ -1270,7 +1331,8 @@ function HereSetup({
                   )}
                   {state === "failed" && (
                     <span className="dk-honest">
-                      {t(FAIL_TEXT[step])} <CopyDetails as="link" />
+                      {t(google && step === "reach" ? "desktop.start.googleFailed" : FAIL_TEXT[step])}{" "}
+                      <CopyDetails as="link" />
                     </span>
                   )}
                   {step === "reach" && state === "active" && stage && stage.stage !== "signingIn" && (
@@ -1291,21 +1353,21 @@ function HereSetup({
           aria-valuetext={
             activeStep ? `${t(`desktop.here.step.${activeStep}`)} — ${t("desktop.here.stepState.active")}` : undefined
           }
-          aria-label={t("desktop.here.setting")}
+          aria-label={t(localOnly ? "desktop.here.running" : "desktop.here.setting")}
         >
           <span style={{ width: `${progress}%` }} />
         </div>
         <div className="dk-fr__runacts">
           {end === "done" ? (
             <Button variant="primary" autoFocus onClick={onContinue}>
-              {t("desktop.common.continue")}
+              {t(localOnly ? "desktop.cover.onlyHere" : "desktop.common.continue")}
             </Button>
           ) : (
             <>
               <Button loading={end === "stopping"} onClick={onCancel}>
-                {t("desktop.common.cancel")}
+                {t(google && end === "failed" ? "desktop.start.local" : "desktop.common.cancel")}
               </Button>
-              {end === "failed" && (
+              {end === "failed" && !(google && failed === "account") && (
                 <Button variant="primary" icon="refresh" autoFocus onClick={onRetry}>
                   {t("desktop.common.retry")}
                 </Button>

@@ -57,7 +57,11 @@ export function Receipts({
   // A workspace change's card says what was applied and has its own Undo.
   const onCard = actionCardOf(m.meta)?.kind === "workspace_action";
   const list = (m.actions ?? []).filter(
-    (a) => !(a.kind === "issue.created" && handed.has(a.target.id)) && !(onCard && a.kind === "workspace.changed"),
+    (a) =>
+      !(a.kind === "issue.created" && handed.has(a.target.id)) &&
+      !(onCard && a.kind === "workspace.changed") &&
+      // A swapped strategy has its own card, in every mode (`StrategyCards`).
+      a.kind !== "strategy.changed",
   );
   const layout = receiptLayout(list);
   // A card under the message's words: the body's card gap above it, as every card in a message.

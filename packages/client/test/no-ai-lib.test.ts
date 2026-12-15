@@ -155,6 +155,16 @@ describe("planGate: what a plan's panel can do now", () => {
     });
   });
 
+  test("paused computer returns paused gate (live pause state overrides cached view)", () => {
+    expect(gate({ brain: brain({ computer: { machineId: "m1", name: "Mac", online: true, paused: true } }) })).toEqual({
+      state: "paused",
+    });
+    expect(gate({ paused: true })).toEqual({ state: "paused" });
+    expect(
+      gate({ brain: brain({ computer: { machineId: "m1", name: "Mac", online: true, paused: true } }), paused: false }),
+    ).toEqual({ state: "ready" });
+  });
+
   test("behindComputer: the Cloud's computer ready and the view has none", () => {
     const ready = setup({ state: "ready", machineId: "m1" });
     const none = brain({ computer: null });
@@ -428,6 +438,21 @@ describe("planGateWithoutAgent: a plan connected before its owner has any agent"
   test("a computer that never connected is offline, not a runner to update", () => {
     const paired = { ...MAC, online: false, canAdd: false };
     expect(at({ computers: [paired] })).toEqual({ gate: { state: "offline" }, computer: paired });
+  });
+
+  test("skips a paused computer when another online unpaused computer is ready, and reports paused when none else is", () => {
+    const pausedMac: AiComputer = { ...MAC, paused: true };
+    expect(at({ computers: [pausedMac, SERVER] })).toEqual({ gate: { state: "ready" }, computer: SERVER });
+    expect(at({ computers: [pausedMac] })).toEqual({ gate: { state: "paused" }, computer: pausedMac });
+    expect(
+      at({
+        computers: [MAC, SERVER],
+        machines: [
+          { id: MAC.machineId, pairedBy: null, paused: { until: null } },
+          { id: SERVER.machineId, pairedBy: null, paused: null },
+        ],
+      }),
+    ).toEqual({ gate: { state: "ready" }, computer: SERVER });
   });
 });
 

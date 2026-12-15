@@ -558,6 +558,14 @@ export function alwaysRoutineName(t: TFunction, approval: Pick<Approval, "approv
   return (origin?.kind === "routine" && origin.routineName) || t("approval.always.thisRoutine");
 }
 
+export function approvalGranted(t: TFunction, agentName: string) {
+  return {
+    title: t("approval.always.done", agentGrammar(agentName || t("channel.unknownAgent"))),
+    subtitle: t("approval.always.repeat"),
+    label: t("agentPage.tabs.access"),
+  };
+}
+
 /**
  * The line under "Aprovar sempre", on the card's face: exactly what approving for good covers (with any values, one
  * branch, or only the reads of one project) and where to undo it.

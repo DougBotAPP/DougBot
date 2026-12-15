@@ -79,19 +79,23 @@ const limitsOf = (row: {
 
 /** The workspace's limits and when one last changed; none for an unknown id. */
 export async function getOrgLimits(db: Executor, orgId: string): Promise<OrgLimits & { updatedAt: Date | null }> {
-  const [row] = await db.select(LIMIT_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
-  return row
-    ? limitsOf(row)
-    : {
-        members: null,
-        membersMax: null,
-        payerUserId: null,
-        storageBytes: null,
-        uploadBytesPerDay: null,
-        platformUsdPerMonth: null,
-        connectorUsdPerMonth: null,
-        updatedAt: null,
-      };
+  const load = async () => {
+    const [row] = await db.select(LIMIT_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
+    return row
+      ? limitsOf(row)
+      : {
+          members: null,
+          membersMax: null,
+          payerUserId: null,
+          storageBytes: null,
+          uploadBytesPerDay: null,
+          platformUsdPerMonth: null,
+          connectorUsdPerMonth: null,
+          updatedAt: null,
+        };
+  };
+  if ("rollback" in db) return load();
+  return (await caches.orgLimits.getOrLoad(`${orgId}:limits`, load)) as OrgLimits & { updatedAt: Date | null };
 }
 
 /**
@@ -129,6 +133,7 @@ export async function setOrgLimits(
     .where(eq(organizations.id, orgId))
     .returning(LIMIT_COLUMNS);
   caches.platformSpend.delete(`${orgId}:`);
+  caches.orgLimits.delete(`${orgId}:limits`);
   return row ? limitsOf(row) : null;
 }
 
@@ -163,7 +168,7 @@ export async function storageUsage(
   db: Executor,
   orgId: string,
 ): Promise<{ usedBytes: number; uploadBytes24h: number }> {
-  const [stored, [files], [skills], [pictures]] = await Promise.all([
+  const [stored, [files], [skills], [pictures], [collections]] = await Promise.all([
     storedBytes(db, orgId),
     db
       .select({ day: sql<string>`coalesce(sum(${artifactVersions.size}), 0)` })
@@ -191,9 +196,13 @@ export async function storageUsage(
       .select({ day: sql<string>`coalesce(sum(${liveAssets.size}), 0)` })
       .from(liveAssets)
       .where(and(eq(liveAssets.orgId, orgId), isNull(liveAssets.storageConfigId), gt(liveAssets.createdAt, LAST_DAY))),
+    db
+      .select({ bytes: sql<string>`coalesce(sum(${schema.localAppCollections.bytesUsed}),0)` })
+      .from(schema.localAppCollections)
+      .where(eq(schema.localAppCollections.orgId, orgId)),
   ]);
   const day = Number(files?.day ?? 0) + Number(skills?.day ?? 0) + Number(pictures?.day ?? 0);
-  return { usedBytes: stored.platformBytes, uploadBytes24h: day };
+  return { usedBytes: stored.platformBytes + Number(collections?.bytes ?? 0), uploadBytes24h: day };
 }
 
 /**

@@ -727,6 +727,11 @@ body[data-window="popover"] {
   flex-direction: column;
   background: var(--bg);
 }
+.dk-fr__language {
+  align-self: flex-end;
+  margin: var(--space-2) var(--space-4) 0;
+  -webkit-app-region: no-drag;
+}
 .dk-fr__body {
   flex: 1;
   min-height: 0;
@@ -838,6 +843,11 @@ body[data-window="popover"] {
   align-self: center;
   margin-top: var(--space-4);
   font-size: var(--control-fs-sm);
+}
+.dk-start .dk-choose__go {
+  margin-top: 0;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .dk-fr__back {

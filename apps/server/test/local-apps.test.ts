@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { eq, schema } from "@dougbot/db";
 import { createApiKeyConnection, createArtifact, STARTER_APPS } from "@dougbot/engine";
 import { fakeGithubMcp } from "../../../packages/engine/test/fake-mcp";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
@@ -6,8 +7,8 @@ import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type Test
 let t: TestServer;
 afterEach(() => t?.close());
 
-test("disabled by default: auth-config reports localApps=false and local-apps routes return 404", async () => {
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+test("enabled by default; disabled when LOCAL_APPS=false reports localApps=false and local-apps routes return 404", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "false" } });
 
   const owner = browser(t);
   await signUp(owner, "owner-off@example.com");
@@ -47,7 +48,7 @@ test("disabled by default: auth-config reports localApps=false and local-apps ro
 
 test("HTTP CRUD, auth/CSRF, Cache-Control on /document, starter restore, and RPC state & connectors", async () => {
   const fakeMcp = fakeGithubMcp();
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "true" }, mcpConnect: fakeMcp.connect });
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, mcpConnect: fakeMcp.connect });
 
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -179,4 +180,250 @@ test("HTTP CRUD, auth/CSRF, Cache-Control on /document, starter restore, and RPC
     },
   });
   expect(deniedRes.status).toBe(403);
+});
+
+test("private OpenAPI routes: slug-check, scan, publish authority & hash verification, rollback, access, pause, preview DB, users/invites/sessions, errors, and bindings", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "true" } });
+
+  const owner = browser(t);
+  await signUp(owner, "publisher@example.com");
+  const authConfig = (await (await owner("/api/app/auth-config")).json()) as {
+    localApps: boolean;
+    appsHosting: boolean;
+    appsDomain: string | null;
+    appsHostPrefix: string | null;
+  };
+  expect(authConfig.localApps).toBe(true);
+  expect(authConfig.appsHosting).toBe(true);
+  expect(authConfig.appsDomain).toBeNull();
+  expect(authConfig.appsHostPrefix).toBeNull();
+
+  const { orgId, channelId, agentId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "teammate@example.com");
+  const meMember = (await (await member("/api/app/me")).json()) as { user: { id: string } };
+  const base = `/api/app/organizations/${orgId}/local-apps`;
+
+  const art = await createArtifact(t.engine.artifacts, { type: "agent", agentId, channelId }, orgId, {
+    title: "Customer Feedback",
+    channelId,
+    content: {
+      kind: "html",
+      html: "<!doctype html><h1>Feedback v1</h1>",
+      uses: ["state"],
+    },
+  });
+  const savedRes = await owner(base, {
+    json: {
+      artifactId: art.id,
+      name: "Customer Feedback",
+      manifest: {
+        version: 1,
+        uses: ["state"],
+        collections: [
+          {
+            name: "entries",
+            preset: "shared",
+            fields: { title: "string", score: "number" },
+          },
+        ],
+      },
+    },
+  });
+  expect(savedRes.status).toBe(201);
+  const { app } = (await savedRes.json()) as { app: { id: string; canPublish: boolean } };
+  expect(app.canPublish).toBe(true);
+
+  // Slug availability checks.
+  const okSlug = await (await owner(`${base}/slug-check?slug=feedback-hub&appId=${app.id}`)).json();
+  expect(okSlug).toEqual({ slug: "feedback-hub", available: true, reason: null });
+  const badSlug = await (await owner(`${base}/slug-check?slug=api`)).json();
+  expect(badSlug).toEqual({ slug: "api", available: false, reason: "invalid" });
+
+  // Security preflight scan returns sha256.
+  const scanRes = await owner(`${base}/${app.id}/scan`, { json: { rev: 1, visibility: "public" } });
+  expect(scanRes.status).toBe(200);
+  const { report } = (await scanRes.json()) as { report: { ok: boolean; htmlSha256: string } };
+  expect(report.ok).toBe(true);
+  expect(report.htmlSha256).toMatch(/^[0-9a-f]{64}$/);
+
+  // Non-owner/non-admin member cannot publish (403).
+  const memberPub = await member(`${base}/${app.id}/publish`, {
+    json: { rev: 1, htmlSha256: report.htmlSha256, slug: "feedback-hub", visibility: "public" },
+  });
+  expect(memberPub.status).toBe(403);
+
+  // Mismatched htmlSha256 is rejected with 409 hash_mismatch.
+  const wrongHash = await owner(`${base}/${app.id}/publish`, {
+    json: { rev: 1, htmlSha256: "0".repeat(64), slug: "feedback-hub", visibility: "public" },
+  });
+  expect(wrongHash.status).toBe(409);
+
+  t.config.APPS_HOSTING = false;
+  expect((await owner(`${base}/${app.id}/publish`, { json: { rev: 1, htmlSha256: "0".repeat(64) } })).status).toBe(404);
+  t.config.APPS_HOSTING = true;
+  // Owner publishes release #1.
+  const pub1 = await owner(`${base}/${app.id}/publish`, {
+    json: {
+      rev: 1,
+      htmlSha256: report.htmlSha256,
+      slug: "feedback-hub",
+      visibility: "public",
+      authPolicy: "optional",
+      acknowledgeWarnings: true,
+    },
+  });
+  expect(pub1.status).toBe(200);
+  const pub1Json = (await pub1.json()) as { release: { n: number; rev: number }; app: { site: { slug: string } } };
+  expect(pub1Json.release.n).toBe(1);
+  expect(pub1Json.app.site.slug).toBe("feedback-hub");
+
+  // Publish release #2 then rollback to release #1.
+  const pub2 = await owner(`${base}/${app.id}/publish`, {
+    json: {
+      rev: 1,
+      htmlSha256: report.htmlSha256,
+      slug: "feedback-hub",
+      visibility: "public",
+      acknowledgeWarnings: true,
+    },
+  });
+  expect(pub2.status).toBe(200);
+
+  const rels = (await (await owner(`${base}/${app.id}/releases`)).json()) as { releases: Array<{ n: number }> };
+  expect(rels.releases.map((r) => r.n)).toEqual([2, 1]);
+
+  const rb = await owner(`${base}/${app.id}/rollback`, { json: { releaseN: 1 } });
+  expect(rb.status).toBe(200);
+  expect(((await rb.json()) as { release: { n: number } }).release.n).toBe(1);
+
+  // Access update + readback.
+  const patchAccess = await owner(`${base}/${app.id}/access`, {
+    method: "PATCH",
+    json: { entries: [{ subjectType: "user", subjectId: meMember.user.id, role: "use" }] },
+  });
+  expect(patchAccess.status).toBe(200);
+  const gotAccess = (await (await owner(`${base}/${app.id}/access`)).json()) as {
+    entries: Array<{ subjectType: string; subjectId: string }>;
+  };
+  expect(gotAccess.entries).toHaveLength(1);
+  expect(gotAccess.entries[0]?.subjectId).toBe(meMember.user.id);
+
+  // Pause & resume.
+  const paused = (await (
+    await owner(`${base}/${app.id}/pause`, { method: "PATCH", json: { paused: true } })
+  ).json()) as {
+    site: { pausedAt: string | null };
+  };
+  expect(paused.site.pausedAt).not.toBeNull();
+  const resumed = (await (
+    await owner(`${base}/${app.id}/pause`, { method: "PATCH", json: { paused: false } })
+  ).json()) as {
+    site: { pausedAt: string | null };
+  };
+  expect(resumed.site.pausedAt).toBeNull();
+
+  expect(
+    (await member(`${base}/${app.id}/preview/db/list`, { json: { collection: "entries", env: "live" } })).status,
+  ).toBe(403);
+  // Collections & preview DB CRUD + aggregate.
+  const cols = (await (await owner(`${base}/${app.id}/collections?env=draft`)).json()) as {
+    collections: Array<{ name: string }>;
+  };
+  expect(cols.collections.map((c) => c.name)).toEqual(["entries"]);
+
+  const createdRec = (await (
+    await owner(`${base}/${app.id}/preview/db/create`, {
+      json: { collection: "entries", data: { title: "Great UX", score: 5 } },
+    })
+  ).json()) as { ok: true; result: { id: string; version: number } };
+  expect(createdRec.ok).toBe(true);
+
+  const listed = (await (
+    await owner(`${base}/${app.id}/preview/db/list`, { json: { collection: "entries" } })
+  ).json()) as { ok: true; result: { records: Array<{ id: string }> } };
+  expect(listed.result.records).toHaveLength(1);
+
+  const updatedRec = (await (
+    await owner(`${base}/${app.id}/preview/db/update`, {
+      json: { collection: "entries", id: createdRec.result.id, ifVersion: 1, data: { score: 10 } },
+    })
+  ).json()) as { ok: true; result: { version: number; data: { score: number } } };
+  expect(updatedRec.result.data.score).toBe(10);
+
+  const agg = (await (
+    await owner(`${base}/${app.id}/preview/db/aggregate`, {
+      json: { collection: "entries", aggregate: { op: "sum", field: "score" } },
+    })
+  ).json()) as { ok: true; result: { value: number } };
+  expect(agg.result.value).toBe(10);
+
+  const del = await owner(`${base}/${app.id}/preview/db/delete`, {
+    json: { collection: "entries", id: createdRec.result.id, ifVersion: 2 },
+  });
+  expect(del.status).toBe(200);
+
+  // Invites, users, and session revocation.
+  const invRes = await owner(`${base}/${app.id}/invites`, { json: { email: "guest@partner.com" } });
+  expect(invRes.status).toBe(201);
+  const invJson = (await invRes.json()) as { invite: { email: string }; token: string };
+  expect(invJson.invite.email).toBe("guest@partner.com");
+  expect(invJson.token.length).toBeGreaterThan(10);
+
+  const appUserId = crypto.randomUUID();
+  await t.db.insert(schema.localAppUsers).values({ orgId, appId: app.id, id: appUserId, kind: "external" });
+  const [site] = await t.db.select().from(schema.localAppSites).where(eq(schema.localAppSites.appId, app.id));
+  if (!site) throw new Error("Missing published site");
+  const active = crypto.randomUUID();
+  for (const [id, epoch, ttl] of [
+    [active, site.accessEpoch, 60_000],
+    [crypto.randomUUID(), site.accessEpoch - 1, 60_000],
+    [crypto.randomUUID(), site.accessEpoch, -60_000],
+  ] as const) {
+    await t.db.insert(schema.localAppSessions).values({
+      orgId,
+      appId: app.id,
+      id,
+      appUserId,
+      tokenHash: crypto.randomUUID(),
+      accessEpoch: epoch,
+      expiresAt: new Date(Date.now() + ttl),
+    });
+  }
+  const usersJson = (await (await owner(`${base}/${app.id}/users`)).json()) as {
+    users: unknown[];
+    invites: Array<{ email: string }>;
+    sessions: unknown[];
+  };
+  expect(usersJson.invites).toHaveLength(1);
+  expect(usersJson.sessions).toMatchObject([{ id: active }]);
+  expect(await (await owner(`${base}/${app.id}/sessions/${active}`, { method: "DELETE" })).json()).toEqual({
+    revoked: true,
+  });
+
+  const revokeRes = await owner(`${base}/${app.id}/sessions/${crypto.randomUUID()}`, { method: "DELETE" });
+  expect(revokeRes.status).toBe(200);
+  expect(await revokeRes.json()).toEqual({ revoked: false });
+
+  // Errors report + listing.
+  expect(
+    (
+      await owner(`${base}/${app.id}/errors`, {
+        json: { rev: 1, message: "ReferenceError: chart is not defined", stack: "at app:12:4" },
+      })
+    ).status,
+  ).toBe(200);
+  const errsJson = (await (await owner(`${base}/${app.id}/errors`)).json()) as {
+    errors: Array<{ message: string; occurrences: number }>;
+  };
+  expect(errsJson.errors).toHaveLength(1);
+  expect(errsJson.errors[0]?.message).toContain("chart is not defined");
+
+  // Bindings list (empty initially).
+  const bindingsJson = (await (await owner(`${base}/${app.id}/bindings`)).json()) as { bindings: unknown[] };
+  expect(bindingsJson.bindings).toEqual([]);
+
+  // Unpublish takes app offline.
+  const unpub = await owner(`${base}/${app.id}/unpublish`, { json: {} });
+  expect(unpub.status).toBe(200);
+  expect(await unpub.json()).toEqual({ unpublished: true });
 });

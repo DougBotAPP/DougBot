@@ -1,6 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { type Brain, type BrainTurn, CONTEXT_UPDATE_HEAD, createJobHandlers, drainOutbox } from "../src";
+import {
+  type Brain,
+  type BrainTurn,
+  CONTEXT_UPDATE_HEAD,
+  createJobHandlers,
+  drainOutbox,
+  insertContextItem,
+  recordTeamAction,
+} from "../src";
 import { cliAgent, post, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 
@@ -40,7 +48,24 @@ for (const kind of ["codex", "opencode"] as const) {
     });
     const question = await post(f, "@dev oi");
     await drainOutbox(f.db, handlers);
-    await post(f, "@dev de novo", question.id);
+    const orgId = f.org.id;
+    await insertContextItem(f.db, {
+      orgId,
+      kind: "decision",
+      scopeType: "org",
+      content: "Contrato PO-5801 requer duas assinaturas.",
+    });
+    await recordTeamAction(f.db, {
+      orgId,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      runId: null,
+      source: "tool",
+      tool: "send_mail",
+      summary: "Recibo PO-5801 entregue ontem",
+      targets: [],
+    });
+    await post(f, "@dev Quem assina PO-5801?", question.id);
     await drainOutbox(f.db, handlers);
     await f.db
       .update(schema.agents)
@@ -50,6 +75,11 @@ for (const kind of ["codex", "opencode"] as const) {
     await drainOutbox(f.db, handlers);
 
     expect(seen).toHaveLength(3);
+    // No context search tool in this fixture. Shared decisions still arrive, activity stays out.
+    expect(seen[1]?.session?.resume).toBe(true);
+    expect(seen[1]?.thisTurn).toContain("duas assinaturas");
+    expect(seen[1]?.thisTurn).not.toContain("entregue ontem");
+    expect(seen[1]?.system).not.toContain("duas assinaturas");
     expect(seen[2]?.session).toMatchObject({ id: seen[1]?.session?.id, resume: true });
     expect(seen[2]?.system).toBe(seen[1]?.system ?? "");
     expect(seen[2]?.thisTurn).toContain(CONTEXT_UPDATE_HEAD);

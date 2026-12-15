@@ -157,6 +157,9 @@ describe("worst cases: facts", () => {
     expect(rule(".ac-facts")).toContain("clip-path: inset(0 0 0 1px)");
     expect(rule(".ac-facts__item")).toContain("flex: 0 1 auto");
     expect(rule(".ac-facts__item")).toContain("max-width: 100%");
+    // A long repository name can continue underneath the icon, even in a narrow pane on a wide screen.
+    expect(rule(".ac-facts__value")).toContain("margin-inline-start: calc(-1 * var(--fact-gutter))");
+    expect(rule(".ac-facts__value")).toContain("text-indent: var(--fact-gutter)");
     const { container } = render(
       <FactStrip
         facts={[

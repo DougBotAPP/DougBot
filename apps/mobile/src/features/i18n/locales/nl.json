@@ -311,8 +311,6 @@
     "refused": "Geweigerd",
     "refusedSubF": "{{name}} onthoudt het voor de volgende keer.",
     "refusedSubM": "{{name}} onthoudt het voor de volgende keer.",
-    "alwaysUndoF": "Om het ongedaan te maken, open je haar profiel, bij Altijd goedgekeurd.",
-    "alwaysUndoM": "Om het ongedaan te maken, open je zijn profiel, bij Altijd goedgekeurd.",
     "via": "Via",
     "why": "{{name}} zei eerder: “{{text}}”",
     "saidText": "“{{text}}”",

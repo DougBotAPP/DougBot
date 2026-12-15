@@ -154,6 +154,7 @@ import {
 } from "@dougbot/modules";
 import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers";
 import { createApp } from "./app";
+import { createAppsSite } from "./apps-site";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
 import {
@@ -172,6 +173,7 @@ import { createLogger, type Logger } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { isLoopbackUrl, peopleUrl } from "./people-url";
+import { preparePublicTunnel } from "./public-tunnel";
 import { apnsKeyGaps, createServerPushSenders, liveActivitySender } from "./push-senders";
 import { createLiveSockets } from "./realtime/live";
 import { createMachineSockets } from "./realtime/machines";
@@ -180,6 +182,7 @@ import { createRealtime, type SocketData } from "./realtime/ws";
 import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
+import { tunnelService } from "./routes/tunnel-relay/service";
 import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
 import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
@@ -426,6 +429,7 @@ async function boot(
   );
   if (
     config.NODE_ENV === "production" &&
+    config.PUBLIC_TUNNEL === "off" &&
     config.PUBLIC_URL === "http://localhost:3000" &&
     !config.EXTRA_TRUSTED_ORIGINS?.length
   ) {
@@ -492,6 +496,7 @@ async function boot(
   // Browser push's VAPID key is sealed with the installation's key wrappers, read once modules had their
   // say (`resolved`, ADR 0071).
   const localKeyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const publicTunnel = await preparePublicTunnel({ db: database.db, config, key: localKeyWrapper, log });
   let resolved: Adapters | null = null;
   // The push relay's credentials are sealed the same way (ADR 0152).
   const keyWrappers = () => [resolved?.keyWrapper ?? localKeyWrapper, ...(resolved?.legacyKeyWrappers ?? [])];
@@ -1043,6 +1048,9 @@ async function boot(
       firecrawlLocal,
       // Native mode alone answers only its own loopback names: it is a person's computer (doug-0154).
       personalComputer: ownHostsOnly,
+      publicTunnelStatus: publicTunnel?.status,
+      publicTunnelAlias: publicTunnel?.alias,
+      reserveTunnelAlias: publicTunnel?.reserve,
       extras: {
         embed: engine.gateway.embed,
         storage: engine.storage,
@@ -1119,6 +1127,13 @@ async function boot(
     ...(walletRelayVoice ? { walletRelayVoice } : {}),
     typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
   });
+  const appsSite = createAppsSite({
+    db: database.db,
+    config,
+    adapters,
+    webDir: existsSync(webDir) ? webDir : undefined,
+    log,
+  });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly
     ? new Set([`127.0.0.1:${config.PORT}`, `localhost:${config.PORT}`, publicUrl.host])
@@ -1158,6 +1173,9 @@ async function boot(
         // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
         maxRequestBodySize: SERVER_BODY_BYTES,
         fetch: (req, srv) => {
+          // A published app's address (docs/adr/doug-0191-published-apps.md): all of it answered there, so no route, page
+          // or socket of the workspace is ever at it.
+          if (appsSite.ownsHost(req)) return appsSite.fetch(req);
           // A conversation's file of up to 2 GB or a portal send streaming a large video can outlast the idle limit.
           const pathname = new URL(req.url).pathname;
           if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {
@@ -1165,7 +1183,7 @@ async function boot(
           }
           // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
           if (req.method === "PUT" && MACHINE_UPLOAD_PATH.test(pathname)) srv.timeout(req, 0);
-          return ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
+          return publicTunnel?.guard(req) ?? ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
         },
         websocket: realtime.websocket,
         // What the HTTP app doesn't answer itself: a WebSocket upgrade that failed before the socket opened.
@@ -1177,6 +1195,23 @@ async function boot(
   log.info(worker ? "running jobs only, answering /api/health alone (SERVER_ROLE=worker)" : "listening", {
     url: `http://${config.HOST}:${config.PORT}`,
   });
+  const relay = !worker && config.TUNNEL_RELAY_SERVE === "on" ? tunnelService(database.db, config) : null;
+  let sweeping = false;
+  const sweepTimer = relay
+    ? setInterval(() => {
+        if (sweeping || stopping) return;
+        sweeping = true;
+        void relay
+          .sweep()
+          .then((failed) => {
+            if (failed) log.warn("tunnel cleanup will be retried", { failed });
+          })
+          .catch(() => log.warn("could not check inactive tunnels"))
+          .finally(() => {
+            sweeping = false;
+          });
+      }, 60_000)
+    : null;
   // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
   void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
   const operator = worker
@@ -1234,6 +1269,8 @@ async function boot(
     if (stopping) return;
     stopping = true;
     clearInterval(meetingPoller);
+    if (sweepTimer) clearInterval(sweepTimer);
+    await publicTunnel?.stop().catch(() => log.warn("could not stop the public address connector"));
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
@@ -1310,6 +1347,7 @@ async function boot(
     log.error("uncaught exception", { error, stack: error.stack, unhandled: true }),
   );
 
+  void publicTunnel?.start();
   return { server, config };
 }
 

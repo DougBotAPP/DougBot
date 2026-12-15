@@ -8,6 +8,8 @@ import {
   isCore,
   LIVE_FILE_TOOLS,
   LIVE_FILES_GROUP,
+  LOCAL_APPS_GROUP,
+  LOCAL_APPS_TOOLS,
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
   turnMeans,
@@ -39,10 +41,12 @@ const GROUPS: Record<string, string> = {
   linear: "Linear",
   // Live files' tools (ADR 0196 §6): under the Drive's scopes, named apart (`LIVE_FILE_TOOLS`).
   [LIVE_FILES_GROUP]: "Spreadsheets, presentations and canvases",
+  [LOCAL_APPS_GROUP]: "Apps",
 };
 
 const groupOf = (tool: Pick<ToolDefinition, "scope"> & { name?: string; connectionId?: string | null }) => {
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LIVE_FILES_GROUP] as string;
+  if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LOCAL_APPS_GROUP] as string;
   const prefix = tool.scope.split(":")[0] ?? "";
   if (prefix in GROUPS) return GROUPS[prefix] as string;
   if (prefix.startsWith("custom")) return "Organization tools";
@@ -274,6 +278,7 @@ function fullGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>, n
     );
   }
   if (loaded.has("show_block")) out.push(SHOW_BLOCK_GUIDANCE);
+  if (names.has("create_app")) out.push(LOCAL_APPS_GUIDANCE);
   if (loaded.has("run_code")) {
     out.push(
       "- If a command fails because of the network (DNS, connection refused), say exactly what the tool says about it; don't blame permissions.",
@@ -355,6 +360,7 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
       `- PDF or Word: create_artifact (\`document\`, its card has "Download PDF")${names.has("upload_file") ? "; a visual piece: HTML to Chrome PDF + upload_file" : ""}.`,
     );
   if (loaded.has("show_block")) out.push(SHOW_BLOCK_GUIDANCE);
+  if (names.has("create_app")) out.push(LOCAL_APPS_COMPACT_GUIDANCE);
   if (loaded.has("run_code"))
     out.push("- A command failing on the network (DNS, refused): say what the tool says; don't blame permissions.");
   if (names.has("git_clone") || [...names].some((n) => n.startsWith("github_")))
@@ -407,7 +413,13 @@ export const DELIVERABLE_RULE = "Work to keep is a file (# Follow through), with
 
 /** When a live block fits better than Markdown (ADR 0113), said only where `show_block` is offered. */
 export const SHOW_BLOCK_GUIDANCE =
-  "- A message draft to review or send (email, WhatsApp, LinkedIn, Instagram, Slack), an A/B or before/after, a checklist or post-meeting actions: `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 intro lines, never Markdown headers (Para:/De:/Assunto:).";
+  "- A message draft to review or send (email, WhatsApp, LinkedIn, Instagram, Slack), an A/B or before/after, a checklist or post-meeting actions: `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 intro lines, never Markdown headers (Para:/De:/Assunto:).\n- When varying quantities, prices, conversion or staffing helps a decision, give the answer and use `show_block` with `whatIf`, sliders and `compute` to test alternatives without messaging. Not for plain arithmetic.\n- For Reel openings from uploaded footage, use `show_block` with `hooks` and `cuts` to preview edits. Render only the chosen one.";
+
+/** Interactive web apps (`local-apps/tools.ts`): human-only publishing in V1. */
+export const LOCAL_APPS_GUIDANCE =
+  "- Interactive web apps (`create_app`, `write_app`, `edit_app`, `read_app`, `query_app_data`, `write_app_data`): build and refine drafts, then present the inline preview card so the person can review and click Publish themselves (publishing is human-only).";
+const LOCAL_APPS_COMPACT_GUIDANCE =
+  "- Interactive web apps: create_app, write_app, edit_app, read_app, query_app_data, write_app_data. Present the inline preview card and let the person click Publish (publishing is human-only).";
 
 /**
  * The cards that ask, by the words `# Approvals` and `# Security & data` use for them (a question card, an approval
@@ -467,6 +479,7 @@ function persistenceLine(names: ReadonlySet<string>, compact: boolean): string {
   const q = (n: string) => (compact ? n : `\`${n}\``);
   const parts: string[] = [];
   if (names.has("remember")) parts.push(`a lasting fact, or a person's preference about you → ${q("remember")}`);
+  if (names.has("set_strategy")) parts.push(`a client's strategy a person decided or changed → ${q("set_strategy")}`);
   if (names.has("update_skill") || names.has("create_skill"))
     parts.push(
       `a person's rule for how one task is done (format, order, sections) → that task's skill, in their words, now (${[

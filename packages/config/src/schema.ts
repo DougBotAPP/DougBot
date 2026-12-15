@@ -90,12 +90,33 @@ export const envVars = {
     description: "Port the HTTP and WebSocket server listens on.",
     section: "Server",
   },
+  HOST_PORT: {
+    schema: z.coerce.number().int().min(1).max(65535).optional(),
+    description:
+      "Port published on the Docker host. If the managed address cannot be restored, the local address uses this port rather than the container's internal PORT.",
+    section: "Server",
+  },
   PUBLIC_URL: {
     schema: z.url().default("http://localhost:3000"),
     description:
       "Public base URL of this instance, without a trailing slash. Used for sign-in callbacks, invitation links and the allowed browser origin.",
     section: "Server",
     example: "https://chat.example.com",
+  },
+  PUBLIC_TUNNEL: {
+    schema: z.enum(["off", "on"]).default("off"),
+    description:
+      "Give this server a managed HTTPS address through DougBot instead of needing Tailscale or your own domain. Cloudflare terminates HTTPS. Requires an existing owner or a protected owner link/key. The installer and desktop app set this only when you choose access from anywhere.",
+    section: "Server",
+  },
+  TUNNEL_RELAY_URL: {
+    schema: z
+      .string()
+      .refine((value) => value.startsWith("https://") && isOrigin(value), "must be an HTTPS origin")
+      .default("https://dougbot.app"),
+    description:
+      "The trusted service that manages this installation's address when PUBLIC_TUNNEL=on. No path or trailing slash.",
+    section: "Server",
   },
   DOUG_COMPOSE_SERVICE: {
     schema: z
@@ -2052,6 +2073,52 @@ export const envVars = {
       "Off by default. Lets agents with Desktop (`desktop:use`) and Run code inspect and operate apps on a person's connected computer via `agent-desktop` (ADR 0258: `apps_list`, `apps_read`, `apps_act`). While off, those tools are not offered and no agent can drive the person's desktop apps.",
     section: "Sandbox",
   },
+  TUNNEL_RELAY_SERVE: {
+    schema: z.enum(["off", "on"]).default("off"),
+    description:
+      "Run the address service for other installations. For the operator of DougBot's relay only; never needed to use an address.",
+    section: "Operator",
+  },
+  TUNNEL_DOMAIN: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,63}$/, "must be a dedicated two-label DNS zone")
+      .optional(),
+    description:
+      "Relay only. A dedicated Cloudflare zone with wildcard HTTPS, separate from the product and relay websites.",
+    section: "Operator",
+  },
+  TUNNEL_RELAY_CAPACITY: {
+    schema: z.coerce.number().int().min(1).max(10000).default(500),
+    description:
+      "Maximum simultaneous addresses issued by this relay. Set below the available tunnel and DNS record limits of the account.",
+    section: "Operator",
+  },
+  CLOUDFLARE_ACCOUNT_ID: {
+    schema: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
+    description: "Relay only. Cloudflare account that owns the managed tunnels.",
+    section: "Operator",
+  },
+  CLOUDFLARE_TUNNEL_ZONE_ID: {
+    schema: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
+    description: "Relay only. Cloudflare zone ID for TUNNEL_DOMAIN.",
+    section: "Operator",
+  },
+  CLOUDFLARE_TUNNEL_API_TOKEN: {
+    schema: z.string().trim().min(1).optional(),
+    description:
+      "Relay only. A Cloudflare API token with Cloudflare Tunnel Edit on the account and DNS Edit only on the dedicated zone. Never distribute it to installations.",
+    section: "Operator",
+    secret: true,
+  },
   OPERATOR_API_TOKEN: {
     schema: z
       .string()
@@ -2240,10 +2307,42 @@ export const envVars = {
     section: "Operator",
   },
   LOCAL_APPS: {
-    schema: z.stringbool().default(false),
+    schema: z.stringbool().default(true),
     description:
-      "Off by default. Lets workspace members save HTML pages and HTML Live Blocks as installable Mini-Apps, run workspace starter apps, and call server-gated state/connector RPCs (docs/adr/doug-0133-mini-apps.md). Turn on only where you want installable Mini-Apps available.",
+      "On by default. Lets workspace members create, preview, and publish HTML DougBot Apps, run workspace starter apps, and call server-gated RPCs (docs/adr/doug-0133-mini-apps.md, docs/adr/doug-0191-published-apps.md). Set `LOCAL_APPS=false` to turn off.",
     section: "Operator",
+  },
+  APPS_HOSTING: {
+    schema: z.stringbool().default(true),
+    description:
+      "On by default, and nothing is served until a person publishes an app. `false` turns published apps off at once, everywhere: their own addresses, `/a/<name>` on this server, and the certificate check (docs/adr/doug-0191-published-apps.md).",
+    section: "Operator",
+  },
+  APPS_DOMAIN: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .transform((v) => v.replace(/^\*\./, "").replace(/\.$/, ""))
+      .optional(),
+    description:
+      "The domain published apps get their own addresses under, `https://<name>.<domain>` (for example `example.net`), with a wildcard DNS record and certificate pointing at this server (`deploy/apps-domain`). Best a registered domain of its own. Never `PUBLIC_URL`'s host, nor a name above or under it. Unset: apps are served at `<PUBLIC_URL>/a/<name>`.",
+    section: "Operator",
+  },
+  APPS_HOST_PREFIX: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9][a-z0-9-]{0,15}$/,
+        "must be 1-16 lowercase letters, digits or hyphens, starting with a letter or digit",
+      )
+      .optional(),
+    description:
+      "Optional subdomain label prefix for published apps when sharing `APPS_DOMAIN` (`https://<prefix><name>.<domain>`, for example `app-`), so app names sit under a distinct prefix under one wildcard certificate without colliding with another service on the same zone. Unset (default): `https://<name>.<domain>`.",
+    section: "Operator",
+    example: "app-",
   },
   MACHINE_PROVISIONING: {
     schema: z.enum(["off", "external", "server"]).default("off"),

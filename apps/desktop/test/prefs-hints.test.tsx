@@ -321,6 +321,9 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       (el) => row(el, "Reach it from your phone and teammates"),
       async (el) => {
         const reach = () => row(el, "Reach it from your phone and teammates");
+        expect(answers).toHaveLength(0);
+        expect(el.querySelector("#here-reach")?.hasAttribute("disabled")).toBe(false);
+        await act(async () => el.querySelector<HTMLButtonElement>('[role="radio"][value="tailscale"]')?.click());
         expect(reach()?.line).toBe("Checking whether Tailscale is connected…");
         expect(el.querySelector("#here-reach")?.hasAttribute("disabled")).toBe(true);
         await act(async () => {

@@ -219,6 +219,11 @@ export const desktopEn = {
   },
   /** The first screen where this build carries the server (docs/adr/doug-0154-start-here.md): a new team here. */
   start: {
+    browser: "Finish signing up with Google in your browser",
+    google: "Sign up with Google and publish on mydoug.app",
+    local: "Use a local account",
+    publish: "Before Google sign-in, your DougBot goes online through Cloudflare, which handles HTTPS.",
+    googleFailed: "Couldn’t open Google sign-up at a mydoug.app address. Try again or use a local account.",
     title: "Build your AI team",
     lead: "Your workspace and agents will run on this {{device}}.",
     sleep: "This computer hosts DougBot. Routines pause when it sleeps.",
@@ -318,8 +323,11 @@ export const desktopEn = {
     email: "Your email",
     emailNeeded: "Write your email, like ana@example.com.",
     reach: "Reach it from your phone and teammates",
-    reachText:
-      "With Tailscale, a private network for your devices: your phone and the people you invite join it, and nobody else can reach DougBot.",
+    reachText: "Choose how to connect, then turn on access. To change the address, turn access off first.",
+    managed: "From anywhere · DougBot domain",
+    managedText: "No Tailscale or domain of your own needed. Traffic goes through Cloudflare, which handles HTTPS.",
+    privateNetwork: "Only on my Tailscale network",
+    privateNetworkText: "Traffic stays between your devices. Each device needs Tailscale.",
     reachOff: "Tailscale isn't connected.",
     reachOffTerminal: "Tailscale isn't connected. Connect it in the terminal:",
     reachTray: "Tailscale isn't connected. Connect it from its icon by the clock.",
@@ -327,6 +335,7 @@ export const desktopEn = {
     reachChecking: "Checking whether Tailscale is connected…",
     /** What turning access on or off is doing while it takes. */
     reachStage: {
+      tunnel: "Checking the DougBot HTTPS address…",
       sharing: "Asking Tailscale to share it…",
       approve:
         "Tailscale asks for HTTPS to be turned on in your network. Turn it on in its page: the rest goes on by itself.",
@@ -366,10 +375,14 @@ export const desktopEn = {
       retry: "Try again in Preferences",
     },
     reason: {
+      unavailable: "The DougBot address didn't respond. Check your connection and try again.",
+      capacity: "No DougBot addresses are available right now. Try again later.",
+      suspended: "DougBot suspended this address. Contact support.",
+      owner_required: "Set up the server owner’s account on this computer before turning on access.",
       https: "HTTPS is off on your Tailscale network",
       serve: "Tailscale on this {{device}} can't share it",
       operator: "Tailscale needs your permission first",
-      stopped: "you stopped waiting for HTTPS to be turned on",
+      stopped: "you stopped waiting for the address",
       start: "DougBot didn't answer again at its new address",
       notConnected: "Tailscale isn't connected on this {{device}}",
       /** Turning access off failed: a whole sentence (never after "didn't turn on"). */
@@ -425,6 +438,7 @@ export const desktopEn = {
     ownHere: "Your server · on this {{device}}",
     hereOnly: "Runs here · only on this {{device}}",
     hereTailnet: "Runs here · on your Tailscale network",
+    hereManaged: "Runs here · DougBot domain",
     open: "Open",
     openNow: "Open now",
     openNewWindow: "Open in a new window",
@@ -462,6 +476,8 @@ export const desktopEn = {
     restarting: "Restarting",
     onlyHere: "Running · only on this {{device}}",
     onTailnet: "Running · on your Tailscale network",
+    fromAnywhere: "Running · reachable from anywhere",
+    tunnelDown: "Running · DougBot address unavailable",
     tailnetDown: "Running · Tailscale isn't connected on this {{device}}",
     address: "Address",
     data: "Data",

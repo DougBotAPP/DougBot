@@ -24,6 +24,7 @@ import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } fro
 import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
+import { amendChecks, CHECKS_PROPERTY } from "./ronda-checks";
 import type { RoutineBrief } from "./routine-brief";
 import { endedItsRoutine, personCanPost, tellRoutineFinished } from "./routine-state";
 import { goalOf } from "./run-goal";
@@ -86,12 +87,12 @@ const REPORT_LIST = {
 
 const REPORT_PROPERTY = {
   type: "object",
-  description: "Shown before `message` (still the full text): short items in their language.",
+  description: "Brief summary before the full message.",
   properties: {
     metrics: {
       type: "array",
       maxItems: REPORT_METRICS,
-      description: "The 2-4 numbers read this run that matter most, shown first as tiles.",
+      description: "Top 2-4 observed numbers.",
       items: {
         type: "object",
         properties: {
@@ -110,7 +111,7 @@ const REPORT_PROPERTY = {
     blocked: {
       type: "string",
       maxLength: REPORT_LINE,
-      description: "What you need and can't reach (an access, a file), in one sentence.",
+      description: "Missing access or file.",
     },
     nothing_new: { type: "boolean", description: "Nothing changed since the last report." },
     headline: {
@@ -128,8 +129,7 @@ const ALERT_KEY = 80;
 const ALERTS_PROPERTY = {
   type: "array",
   maxItems: ALERTS_MAX,
-  description:
-    "Everything that needs a person now (to decide, fix or know before a deadline), the whole list each time: each is an item on their Início they resolve, never a chat message. One left out of the list is resolved; [] once nothing needs them. Never what is fine or what you checked.",
+  description: "All issues needing a person now on Início. Omitted entries resolve. [] clears all.",
   items: {
     type: "object",
     properties: {
@@ -137,23 +137,22 @@ const ALERTS_PROPERTY = {
         type: "string",
         minLength: 1,
         maxLength: ALERT_KEY,
-        description: "Short and stable: the same thing found again keeps its key (e.g. empty-week).",
+        description: "Reuse the same short key.",
       },
       title: {
         type: "string",
         minLength: 1,
         maxLength: 160,
-        description: 'What, in their words, as a person would say it: "A semana está sem posts".',
+        description: "In their words.",
       },
       text: {
         type: "string",
         maxLength: 280,
-        description: "Why it matters and what settles it, in one line.",
+        description: "Impact and resolution.",
       },
       due_at: {
         type: "string",
-        description:
-          "When it must be dealt with (YYYY-MM-DD or ISO 8601). One due further than a day and a half away waits on Início without ringing their phone.",
+        description: "YYYY-MM-DD or ISO 8601. No push until due within 36h.",
       },
     },
     required: ["key", "title"],
@@ -196,8 +195,7 @@ export function routineAlertsOf(input: unknown): { alerts: RoutineAlert[] | unde
   return { alerts: out };
 }
 
-const REPORT_HELP =
-  " A message that reports work also gives `report`. Rules the routine follows (what not to send, what not to treat as done) stay out of it.";
+const REPORT_HELP = " Include `report` for work reported. Omit rules.";
 
 /** `hand_off`'s `report`, cleaned: trimmed, credentials masked, empty parts left out. Null: none worth showing. */
 export function routineReportParts(input: unknown): RoutineReportParts | null {
@@ -288,22 +286,40 @@ export type RoutineProposal =
       priority?: "low" | "normal" | "high" | "urgent";
       assigneeId?: string;
       assigneeType?: "person" | "agent";
+    }
+  | {
+      kind: "action";
+      title: string;
+      summary?: string;
+      /** Concrete instruction executed under the person's authority once approved. */
+      instruction: string;
+      /** Short button label (e.g. "Subir na Pasta 2", "Reorganizar quadro"). */
+      actionLabel?: string;
     };
 
 const PROPOSALS_MAX = 4;
+const ARTIFACT_IDS_MAX = 10;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ARTIFACT_IDS_PROPERTY = {
+  type: "array",
+  maxItems: ARTIFACT_IDS_MAX,
+  description: "Attach files fetched or created this run by ID.",
+  items: { type: "string", minLength: 1, maxLength: 64 },
+} as const;
 
 const PROPOSALS_PROPERTY = {
   type: "array",
   maxItems: PROPOSALS_MAX,
   // Each kind's fields named once here, not described one by one: a call missing one is told which (`routineProposals`).
   description:
-    "Cards under `message` the person approves or dismisses; nothing runs before. calendar_event: start_at (ISO 8601), end_at. draft_message: channel, to, body, subject (email), account_id, chat_id. move_kanban_card: card_id, to_list_id, board_id. create_task: description, due_date (YYYY-MM-DD), priority, assignee_id, assignee_type.",
+    "Require approval under `message`. calendar_event: start_at (ISO), end_at. draft_message: channel, to, body, subject, account_id, chat_id. move_kanban_card: card_id, to_list_id, board_id. create_task: description, due_date, priority, assignee_id, assignee_type. action: exact instruction, optional action_label.",
   items: {
     type: "object",
     properties: {
       kind: {
         type: "string",
-        enum: ["calendar_event", "draft_message", "move_kanban_card", "create_task"],
+        enum: ["calendar_event", "draft_message", "move_kanban_card", "create_task", "action"],
       },
       title: { type: "string", minLength: 1, maxLength: 160 },
       summary: { type: "string", maxLength: 300 },
@@ -323,14 +339,15 @@ const PROPOSALS_PROPERTY = {
       priority: { type: "string", enum: ["low", "normal", "medium", "high", "urgent"] },
       assignee_id: { type: "string" },
       assignee_type: { type: "string", enum: ["person", "agent"] },
+      instruction: { type: "string", maxLength: 1500 },
+      action_label: { type: "string", maxLength: 40 },
     },
     required: ["kind", "title"],
     additionalProperties: false,
   },
 } as const;
 
-const PROPOSALS_HELP =
-  " A concrete next action ready for the person's 1-click approval (an event, a drafted WhatsApp or email reply, a board card's move, a task) goes in `proposals`.";
+const PROPOSALS_HELP = " Use `proposals` for approval.";
 
 export function routineProposals(input: unknown): { proposals: RoutineProposal[] } | { error: string } {
   if (input === undefined || input === null) return { proposals: [] };
@@ -422,13 +439,38 @@ export function routineProposals(input: unknown): { proposals: RoutineProposal[]
         ...(assigneeId ? { assigneeId } : {}),
         ...(assigneeType ? { assigneeType } : {}),
       });
+    } else if (kind === "action") {
+      const instruction = str(r.instruction, 1500);
+      if (!instruction) {
+        return { error: `action proposal "${title}" requires a non-empty \`instruction\`.` };
+      }
+      const actionLabel = str(r.action_label ?? r.actionLabel, 40) || undefined;
+      out.push({
+        kind,
+        title,
+        ...(summary ? { summary } : {}),
+        instruction,
+        ...(actionLabel ? { actionLabel } : {}),
+      });
     } else {
       return {
-        error: `Unknown proposal kind "${String(kind)}". Use calendar_event, draft_message, move_kanban_card or create_task.`,
+        error: `Unknown proposal kind "${String(kind)}". Use calendar_event, draft_message, move_kanban_card, create_task or action.`,
       };
     }
   }
   return { proposals: out };
+}
+
+function routineArtifactIds(input: unknown): { artifactIds: string[] } | { error: string } {
+  if (input === undefined || input === null) return { artifactIds: [] };
+  if (!Array.isArray(input)) return { error: "`artifact_ids` must be an array of artifact IDs." };
+  const out: string[] = [];
+  for (const item of input.slice(0, ARTIFACT_IDS_MAX)) {
+    const id = typeof item === "string" ? item.trim() : "";
+    if (!id || !UUID_RE.test(id)) return { error: `Invalid artifact id "${String(item)}" in \`artifact_ids\`.` };
+    if (!out.includes(id)) out.push(id);
+  }
+  return { artifactIds: out };
 }
 
 const { agentRuns, blockActions, messages, routines, routineRuns } = schema;
@@ -539,7 +581,7 @@ export async function routineDeliveryBlock(tx: Executor, brief: RoutineBrief): P
 export async function deliverRoutineReport(
   tx: Executor,
   input: {
-    run: Pick<AgentRun, "id" | "orgId" | "agentId">;
+    run: Pick<AgentRun, "id" | "orgId" | "agentId"> & { channelId?: string };
     brief: RoutineBrief;
     text: string;
     code?: string | null;
@@ -552,6 +594,8 @@ export async function deliverRoutineReport(
     proposals?: RoutineProposal[];
     /** Conversation block artifacts created for `proposals`, attached to `meta.artifacts`. */
     proposalArtifacts?: { id: string; version: number; title: string }[];
+    /** Artifact IDs created in the routine room during this run to promote and deliver to `brief.deliverTo`. */
+    artifactIds?: string[];
   },
 ): Promise<{ message: Message; runs: AgentRun[]; added?: true } | null> {
   const { run, brief } = input;
@@ -568,7 +612,10 @@ export async function deliverRoutineReport(
         isNull(routineRuns.finishedAt),
       ),
     )
-    .returning({ id: routineRuns.id });
+    .returning({
+      id: routineRuns.id,
+      urgent: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'urgent' = 'true'`,
+    });
   if (!open) return null;
   const relays = await runReadOutsideById(tx, run.orgId, run.id);
   // A routine's report is what its people read of the run: it says which pages hid instructions from it.
@@ -584,14 +631,55 @@ export async function deliverRoutineReport(
       handedTo: run.id,
     });
     const missed = await unreachedPeople(tx, { orgId: run.orgId, channelId: brief.deliverTo.channelId, body: text });
+    // Promote explicitly requested by-product files created in the routine's private room during this run
+    // (such as downloaded email attachments) into the delivery channel so `filesOfRun` attaches them to the message.
+    if (input.artifactIds && input.artifactIds.length > 0 && run.channelId) {
+      const owned = await tx
+        .selectDistinct({ id: schema.artifacts.id })
+        .from(schema.artifacts)
+        .innerJoin(schema.artifactVersions, eq(schema.artifactVersions.artifactId, schema.artifacts.id))
+        .where(
+          and(
+            eq(schema.artifacts.orgId, run.orgId),
+            eq(schema.artifacts.channelId, run.channelId),
+            eq(schema.artifactVersions.runId, run.id),
+            inArray(schema.artifacts.id, input.artifactIds),
+            isNull(schema.artifacts.deletedAt),
+          ),
+        );
+      if (owned.length > 0) {
+        await tx
+          .update(schema.artifacts)
+          .set({
+            channelId: brief.deliverTo.channelId,
+            threadId: brief.deliverTo.threadId ?? null,
+            inDrive: true,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(schema.artifacts.orgId, run.orgId),
+              inArray(
+                schema.artifacts.id,
+                owned.map((r) => r.id),
+              ),
+            ),
+          );
+      }
+    }
     // Its saved files come with it, as a reply's do: no other card of the run reaches the people.
     const files = await filesOfRun(tx, run.orgId, run.id, brief.deliverTo.channelId);
     const attached = [...files, ...(input.proposalArtifacts ?? [])];
     // Said again in the same place the same day: added to its post of today, which notifies nobody and counts as
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone, carries a
-    // GIF, or carries structured proposals/report is a message of its own.
+    // GIF, carries files, or carries structured proposals/report is a message of its own.
     const today =
-      input.gif || input.proposals?.length || input.report || parseMentionHandles(text).length > 0
+      open.urgent ||
+      input.gif ||
+      input.proposals?.length ||
+      input.report ||
+      files.length > 0 ||
+      parseMentionHandles(text).length > 0
         ? null
         : await postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length });
     if (today) {
@@ -751,14 +839,24 @@ function artifactDepsOf(deps: HandOffDeps, db: Database): ArtifactDeps {
 
 function proposalBlockSpec(proposal: RoutineProposal): {
   spec: { parts: Record<string, unknown>[] };
-  kind: "propose_calendar_event" | "propose_draft_message" | "propose_move_kanban_card" | "propose_create_task";
+  kind:
+    | "propose_calendar_event"
+    | "propose_draft_message"
+    | "propose_move_kanban_card"
+    | "propose_create_task"
+    | "propose_action";
   payload: Record<string, unknown>;
 } {
   const parts: Record<string, unknown>[] = [{ type: "heading", text: proposal.title }];
   if (proposal.summary) parts.push({ type: "text", text: proposal.summary });
   let approveLabel = "Aprovar";
   let approvedNote = "Proposta aprovada.";
-  let kind: "propose_calendar_event" | "propose_draft_message" | "propose_move_kanban_card" | "propose_create_task";
+  let kind:
+    | "propose_calendar_event"
+    | "propose_draft_message"
+    | "propose_move_kanban_card"
+    | "propose_create_task"
+    | "propose_action";
   let payload: Record<string, unknown>;
 
   if (proposal.kind === "calendar_event") {
@@ -806,6 +904,15 @@ function proposalBlockSpec(proposal: RoutineProposal): {
       cardId: proposal.cardId,
       toListId: proposal.toListId,
       ...(proposal.boardId ? { boardId: proposal.boardId } : {}),
+    };
+  } else if (proposal.kind === "action") {
+    approveLabel = proposal.actionLabel ?? "Aprovar e fazer";
+    approvedNote = "Aprovação enviada para o agente.";
+    kind = "propose_action";
+    parts.push({ type: "copy", label: "Instrução para o agente", text: proposal.instruction });
+    payload = {
+      title: proposal.title,
+      text: proposal.instruction,
     };
   } else {
     approveLabel = "Criar tarefa";
@@ -1294,7 +1401,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
   const tool: ToolDefinition = {
     name: HAND_OFF_TOOL,
     description:
-      "Hand off what this routine found, once per run. What needs a person goes in `alerts`: items on their Início, never in the chat. `message` is posted in the conversation as your own message and is rare: only when its instructions ask for a message there (a greeting, a digest, a reminder they asked to get), never for findings, status or what you checked; write the message itself in the people's language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside hears nothing (tell_agent reaches it). `wake_me` only when what you found needs you to act or decide there: `message` is then a note to you (you are woken with it and tell the people yourself), not posted. Without hand_off nothing changes." +
+      "Once per run. For rondas or requested updates, post `message` in their language. Omit routine mechanics. @mentions wake agents here only (tell_agent elsewhere). Use `wake_me` only to act or decide there yourself. It turns the message into a private wake note. For silent monitoring send `alerts`." +
       REPORT_HELP +
       PROPOSALS_HELP,
     scope: "",
@@ -1306,6 +1413,8 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         wake_me: { type: "boolean" },
         report: REPORT_PROPERTY,
         proposals: PROPOSALS_PROPERTY,
+        artifact_ids: ARTIFACT_IDS_PROPERTY,
+        checks: CHECKS_PROPERTY,
       },
       additionalProperties: false,
     },
@@ -1323,7 +1432,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
       const parsedAlerts = routineAlertsOf(input.alerts);
       if ("error" in parsedAlerts) return { content: parsedAlerts.error, isError: true };
       const alerts = parsedAlerts.alerts;
-      if (!text && alerts === undefined)
+      if (!text && alerts === undefined && input.checks === undefined)
         return {
           content:
             "Give `alerts`: everything that needs a person now ([] once nothing does). A `message` only when its instructions ask for one in the chat.",
@@ -1332,10 +1441,16 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
       const parsedProposals = routineProposals(input.proposals);
       if ("error" in parsedProposals) return { content: parsedProposals.error, isError: true };
       const proposals = parsedProposals.proposals;
-      if (!text && (proposals.length > 0 || input.report !== undefined || input.wake_me === true))
+      const parsedArtifacts = routineArtifactIds(input.artifact_ids);
+      if ("error" in parsedArtifacts) return { content: parsedArtifacts.error, isError: true };
+      const artifactIds = parsedArtifacts.artifactIds;
+      if (
+        !text &&
+        (proposals.length > 0 || artifactIds.length > 0 || input.report !== undefined || input.wake_me === true)
+      )
         return {
           content:
-            "`proposals`, `report` and `wake_me` go with a `message`: hand off `alerts` alone, or add the message.",
+            "`proposals`, `artifact_ids`, `report` and `wake_me` go with a `message`: hand off `alerts` alone, or add the message.",
           isError: true,
         };
       if (proposals.length > 0 && input.wake_me === true) {
@@ -1352,7 +1467,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           isError: true,
         };
       }
-      const held = await holdUntried(deps, ctx, text || alertsDetail(alerts));
+      const held = (text || alerts) && (await holdUntried(deps, ctx, text || alertsDetail(alerts)));
       if (held) return { content: held, data: { held: true } };
       // Searched outside the transaction below: the provider may take seconds, and the run's row stays locked there.
       let gif: GifMedia | null = null;
@@ -1360,6 +1475,27 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         const found = await handOffGif(deps.gif, ctx, input.gif);
         if ("error" in found) return { content: found.error, isError: true };
         gif = found.gif;
+      }
+      // Validate before creating buttons. Only a successful hand-off commits the edits under the run lock.
+      let changes: { id: string; patch: ReturnType<typeof amendChecks> } | undefined;
+      if (input.checks !== undefined) {
+        const current = await routineBriefOfRun(ctx.db, ctx);
+        if (!current) return { isError: true, content: "Only a ronda can manage checks." };
+        const [slot] = await ctx.db
+          .select({ event: routineRuns.event, id: routineRuns.id })
+          .from(routineRuns)
+          .where(
+            and(
+              eq(routineRuns.id, current.routineRunId),
+              eq(routineRuns.agentRunId, ctx.runId),
+              eq(routineRuns.orgId, ctx.orgId),
+            ),
+          );
+        if (slot?.event?.type !== "ronda.changes" || !slot.event.checkScope)
+          return { isError: true, content: "Only a ronda can manage checks." };
+        const result = amendChecks(slot.event.checks, input.checks, new Date());
+        if (result.error) return { isError: true, content: result.error };
+        changes = { id: slot.id, patch: result };
       }
       const proposalArtifacts = proposals.length > 0 ? await buildProposalArtifacts(deps, ctx, proposals) : [];
       const handed = await ctx.db.transaction(async (tx) => {
@@ -1373,16 +1509,20 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         if (run.status !== "running") return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         const brief = await routineBriefOfRun(tx, run);
         if (!brief) return { refused: `Nothing was delivered: ${BLOCKED.handoff_blocked}. Finish now.` };
-        const [already] = await tx
-          .select({ id: routineRuns.id })
+        const [slot] = await tx
+          .select({
+            status: routineRuns.status,
+            opening: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'opening' = 'true'`,
+          })
           .from(routineRuns)
-          .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.status, "reported")));
-        if (already) {
+          .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.orgId, run.orgId)));
+        if (slot?.status === "reported") {
           return {
             refused:
               "You already handed off this run's message; it was delivered and can't be changed. Finish now: nothing else is posted.",
           };
         }
+        if (slot?.opening && !text) return { refused: "Include the morning briefing in message." };
         const block = await routineDeliveryBlock(tx, brief);
         if (block) {
           const unheard = (await blockRoutineRun(tx, brief, run.orgId, block))
@@ -1390,10 +1530,25 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
             : null;
           return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.`, unheard };
         }
-        // Only what needs a person, and nothing in the chat: the run is reported, its record the alerts.
+        if (changes && changes.id !== brief.routineRunId) return { refused: "Check changes belong to another run." };
+        const saveChecks = async () => {
+          if (!changes) return;
+          await tx
+            .update(routineRuns)
+            .set({
+              event: sql`${routineRuns.event} || ${JSON.stringify(changes.patch)}::jsonb`,
+            })
+            .where(eq(routineRuns.id, brief.routineRunId));
+        };
         if (!text) {
-          const settled = await reportRoutineRunQuietly(tx, brief, run.orgId, alertsDetail(alerts));
+          const settled = await reportRoutineRunQuietly(
+            tx,
+            brief,
+            run.orgId,
+            alertsDetail(alerts) || "Updated private follow-ups.",
+          );
           if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+          await saveChecks();
           return { quiet: true as const, routineId: brief.routineId };
         }
         const report = routineReportParts(input.report);
@@ -1406,8 +1561,10 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           report,
           proposals,
           proposalArtifacts,
+          artifactIds,
         });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+        await saveChecks();
         return { delivered, routineId: brief.routineId };
       });
       if ("refused" in handed) {

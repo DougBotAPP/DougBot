@@ -73,6 +73,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import { QuickDecisions } from "@/components/QuickDecisions";
 import { useQueueDrag } from "@/components/queue-drag";
 import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { useReviewWords } from "@/components/video-review/words";
@@ -996,6 +997,7 @@ function WaitingTile({
         )}
       </div>
 
+      <QuickDecisions />
       {total > 0 ? (
         <ul className="lab-mural__list">
           {waitRows.map(({ item, place, count }) => {

@@ -206,6 +206,11 @@
     "addCloud": "DougBot'te çalışma alanı oluştur"
   },
   "start": {
+    "browser": "Google kaydını tarayıcıda tamamla",
+    "google": "Google ile kaydol ve mydoug.app’te yayımla",
+    "local": "Yerel hesap kullan",
+    "publish": "Google ile oturum açmadan önce DougBot, HTTPS trafiğini yöneten Cloudflare üzerinden internete açılır.",
+    "googleFailed": "mydoug.app üzerinde Google kaydı açılamadı. Tekrar deneyin veya yerel hesap kullanın.",
     "title": "Yapay zekâ ekibini kur",
     "lead": "Çalışma alanın ve ajanların bu cihazda ({{device}}) çalışacak.",
     "sleep": "DougBot bu bilgisayarda çalışır. Bilgisayar uyku moduna geçtiğinde rutinler duraklar.",
@@ -287,7 +292,7 @@
     "email": "E-postanız",
     "emailNeeded": "E-postanızı yazın, ör. ana@example.com.",
     "reach": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin",
-    "reachText": "Cihazlarınız için özel bir ağ olan Tailscale ile: telefonunuz ve davet ettiğiniz kişiler bu ağa katılır, başka hiç kimse DougBot'e ulaşamaz.",
+    "reachText": "Bağlantı yöntemini seçip erişimi açın. Adresi değiştirmek için önce erişimi kapatın.",
     "reachOff": "Tailscale bağlı değil.",
     "reachOffTerminal": "Tailscale bağlı değil. Terminalden bağlayın:",
     "reachTray": "Tailscale bağlı değil. Saatin yanındaki simgesinden bağlayın.",
@@ -297,7 +302,8 @@
       "sharing": "Tailscale'den paylaşması isteniyor…",
       "approve": "Tailscale, ağınızda HTTPS'nin açılmasını istiyor. Onun sayfasından açın: gerisi kendiliğinden devam eder.",
       "restarting": "DougBot yeni adresinde yeniden başlatılıyor…",
-      "signingIn": "Yeni adreste yeniden giriş yapılıyor…"
+      "signingIn": "Yeni adreste yeniden giriş yapılıyor…",
+      "tunnel": "DougBot HTTPS adresi kontrol ediliyor…"
     },
     "approveOpen": "Tailscale sayfasını aç",
     "approveStop": "Beklemeyi bırak",
@@ -332,10 +338,14 @@
       "https": "Tailscale ağınızda HTTPS kapalı",
       "serve": "Bu {{device}} üzerindeki Tailscale paylaşım yapamıyor",
       "operator": "Tailscale önce sizin izninizi istiyor",
-      "stopped": "HTTPS'nin açılmasını beklemeyi bıraktınız",
+      "stopped": "adresi beklemeyi bıraktınız",
       "start": "DougBot yeni adresinde yeniden yanıt vermedi",
       "notConnected": "Tailscale bu {{device}} üzerinde bağlı değil",
-      "back": "Cihazlarınızdan erişim kapatıldıktan sonra DougBot bu {{device}} üzerinde yeniden yanıt vermedi."
+      "back": "Cihazlarınızdan erişim kapatıldıktan sonra DougBot bu {{device}} üzerinde yeniden yanıt vermedi.",
+      "unavailable": "DougBot adresi yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
+      "capacity": "Şu anda kullanılabilir DougBot adresi yok. Daha sonra tekrar deneyin.",
+      "suspended": "DougBot bu adresi askıya aldı. Destek ekibiyle iletişime geçin.",
+      "owner_required": "Erişimi açmadan önce bu bilgisayarda sunucu sahibinin hesabını oluşturun."
     },
     "serveFix": "Tailscale'i tailscale.com adresinden yükleyin.",
     "connectTray": "Saatin yanındaki simgesinden bağlayın.",
@@ -353,7 +363,11 @@
     "notRunningText": "Terminalden kuruldu, konumu {{path}}. Başlatmak için bunu terminalde çalıştırın, sonra tekrar deneyin:",
     "running": "DougBot bu {{device}} üzerinde zaten çalışıyor",
     "runningText": "Onu bu uygulama çalıştırıyor. Giriş yapmak için açın.",
-    "openIt": "Aç"
+    "openIt": "Aç",
+    "managed": "Her yerden · DougBot alan adı",
+    "managedText": "Tailscale veya kendi alan adınız gerekmez. Bağlantı, HTTPS işlemlerini yürüten Cloudflare üzerinden geçer.",
+    "privateNetwork": "Yalnızca kendi Tailscale ağımda",
+    "privateNetworkText": "Bağlantı cihazlarınız arasında kalır. Her cihazda Tailscale gerekir."
   },
   "link": {
     "question": "Bu workspace uygulamada açılsın mı?",
@@ -402,7 +416,8 @@
     "signedOutDone": "{{host}} sunucusundan çıkış yaptın",
     "removeFromApp": "Bu uygulamadan kaldır",
     "newsOne": "1 yeni bildirim",
-    "newsMany": "{{n}} yeni bildirim"
+    "newsMany": "{{n}} yeni bildirim",
+    "hereManaged": "Burada çalışıyor · DougBot alan adı"
   },
   "server": {
     "title": "Bu {{device}} üzerindeki DougBot",
@@ -512,7 +527,9 @@
     "keepAwake": "Hizmet verirken uyumaz",
     "keepAwakeText": "DougBot burada çalıştığı sürece bu {{device}} uyanık kalır. Uyanık kalması için DougBot'i başlat.",
     "keepOn": "Tamam",
-    "keepOff": "Henüz değil"
+    "keepOff": "Henüz değil",
+    "fromAnywhere": "Çalışıyor · her yerden erişilebilir",
+    "tunnelDown": "Çalışıyor · DougBot adresi kullanılamıyor"
   },
   "moveToApps": {
     "title": "DougBot Uygulamalar’a taşınsın mı?",

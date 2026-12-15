@@ -65,8 +65,8 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "reach",
         heading: "From your phone and your team",
         blocks: [
-          "**Reach it from your phone and teammates** puts agentes.chat on Tailscale, a private network for your devices: your phone and the people you invite join it, and nobody else can reach agentes.chat. Tailscale is free: https://tailscale.com/download. With it off, agentes.chat works only on this computer.",
-          "If this computer already shares something else on Tailscale's port 443, agentes.chat takes 8443, and its address ends in `:8443`.",
+          "On the first screen, turn on **From anywhere · DougBot domain** before pressing **Start**. You can also turn it on later in **Preferences\u00a0›\u00a0Servers**. The server stays here and gets a public HTTPS address through Cloudflare. Invite teammates from the workspace. Each can sign in with Google, without a VPN. With access off, only this computer can connect.",
+          "Prefer a private network? Choose **Only on my Tailscale network** and connect each device to [Tailscale](https://tailscale.com/download). If Tailscale's port 443 is already in use, the address ends in `:8443`.",
         ],
       },
       {
@@ -744,7 +744,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "A server or VPS with 64-bit Linux, on x64 or arm64. For a small team, 2 CPUs, 4 GB of memory and 20 GB of disk are a good start. On a Mac or a PC, [the app runs agentes.chat](/help/run-on-your-computer) without Docker.",
               "Docker with Compose. On Linux the installer adds them when they're missing, after asking.",
-              "A way in: a free Tailscale account (private, with no domain and no open port), or a domain that points at the server, with ports 80 and 443 open.",
+              "For remote access, choose **From anywhere · DougBot domain** (`--network dougbot`). Cloudflare terminates HTTPS and forwards requests to your server. You don't need to buy a domain or open inbound ports.",
             ],
           },
         ],
@@ -769,7 +769,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "**Tailscale**: private HTTPS at `https://dougbot.<your-tailnet>.ts.net`, only for devices on your Tailscale network. Before you install, turn on MagicDNS and HTTPS at https://console.tailscale.com/admin/dns. The setup then shows a link and a QR code to sign in to Tailscale and add the server.",
-              "**A public domain**: anyone on the internet can open it, at `https://chat.example.com` for example. Point the domain at the server and open ports 80 and 443. The setup gets the certificate and renews it, and has you create your account before the domain goes live.",
+              "**A public domain**: use the HTTPS address DougBot verifies for you, without Tailscale. If you prefer your own domain, point it at the server and open ports 80 and 443. Setup gets the certificate and asks you to create an account before your domain goes live.",
               "**This machine only**, the default: `http://localhost:3000`, to try it on your own computer, or on a server through an SSH tunnel.",
             ],
           },
@@ -781,7 +781,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "owner",
         heading: "Your account",
         blocks: [
-          "Open your server's address and sign up: the first account becomes the owner. Sign-up then closes, and people join by invitation, from **Settings\u00a0›\u00a0Members\u00a0›\u00a0Invitations**.",
+          "With a DougBot domain, open the private owner link in `.env.owner-link` and continue with Google or use email and a password. Then delete the file. Never share that link. The first account becomes the owner. Invite others from **Settings\u00a0›\u00a0Members\u00a0›\u00a0Invitations**.",
           "On Tailscale, the people you invite need your tailnet too. Invite them first at https://console.tailscale.com/admin/users and then in agentes.chat.",
         ],
       },

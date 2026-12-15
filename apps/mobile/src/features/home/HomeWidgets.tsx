@@ -29,6 +29,7 @@ import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { SCREEN_X } from "@/ui/rhythm";
+import { QuickDecisions } from "../activity/QuickDecisions";
 import { usePortalOn } from "../portal/hooks";
 import { useOrgId } from "../shared/hooks";
 import { useWhatsAppShown } from "../whatsapp/logic";
@@ -200,6 +201,7 @@ export function HomeWidgets() {
         </Animated.ScrollView>
       )}
       {pages.length > 1 ? <PageDots count={pages.length} x={x} step={pageW + PAGE_GAP} /> : null}
+      {!editing && shown.includes("decisions") ? <QuickDecisions meetingOnly /> : null}
       <AddWidgetSheet
         open={adding}
         onClose={() => setAdding(false)}

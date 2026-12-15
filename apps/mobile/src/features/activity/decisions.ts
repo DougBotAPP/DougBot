@@ -1,5 +1,14 @@
-import type { AppNotification, PortalClientSummary } from "@dougbot/client";
+import type { AppNotification, PortalClientSummary, Proposal } from "@dougbot/client";
+import { matches } from "../search/logic";
 import { activitySections } from "./logic";
+
+/** A request may carry only the reason for a change, with its title on the linked proposal. */
+export function decisionSearch(query: string, proposals?: readonly Pick<Proposal, "id" | "title">[]) {
+  if (!query.trim()) return () => true;
+  const titles = new Map(proposals?.map((p) => [p.id, p.title]));
+  return ({ latest, source }: Pick<AppNotification, "latest" | "source">) =>
+    matches(query, latest.title, latest.text, latest.quote, source.proposalId ? titles.get(source.proposalId) : null);
+}
 
 /**
  * What waits on this person, read one way for every place that says it: the Decisões tab (its "Tudo" chip and its

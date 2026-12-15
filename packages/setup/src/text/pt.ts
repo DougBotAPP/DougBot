@@ -25,7 +25,8 @@ export const pt: Text = {
     unexpected: (message) => `Há um texto solto no comando (${message}). Rode com --help para ver as opções.`,
     lang: "--lang é pt ou en.",
     langEnv: "DOUGBOT_LANG é pt ou en.",
-    network: "--network é tailscale, domain ou local.",
+    mydoug: "--mydoug só funciona com --network dougbot.",
+    network: "--network é dougbot, domain, tailscale ou local.",
     email: "--email é skip, smtp ou api.",
     computer: "--computer é yes ou no.",
     computerCommands: "--computer-commands é yes ou no.",
@@ -44,13 +45,15 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
 
   --lang <pt|en>                      O idioma da instalação. Sem a opção: DOUGBOT_LANG, senão o
                                       idioma deste computador, e português quando ele não diz nenhum.
-  --network <tailscale|domain|local>  Como as pessoas acessam. local (o padrão): http://localhost, só
-                                      nesta máquina (num servidor, por um túnel SSH). tailscale:
-                                      endereço privado e seguro na sua rede do Tailscale, sem domínio
-                                      nem porta aberta. domain: um domínio público, com o Caddy nas
-                                      portas 80 e 443. Sem a opção, fica o que o .env já diz (um
-                                      PUBLIC_URL seu, de nginx ou túnel, também); com só a
-                                      --tailscale-key, tailscale.
+  --mydoug                            Instala sem perguntas com --network dougbot.
+  --network <dougbot|domain|tailscale|local>
+                                      dougbot: HTTPS público em um domínio do DougBot. A conexão passa
+                                      pela Cloudflare, onde termina o TLS. Não precisa de domínio próprio
+                                      nem de Tailscale. domain: seu domínio com Caddy nas portas 80 e 443.
+                                      tailscale: HTTPS privado na sua rede, sem abrir portas.
+                                      local (o padrão): só nesta máquina (num servidor, use SSH).
+                                      Sem a opção, mantém o endereço atual, inclusive um proxy seu.
+                                      Só com --tailscale-key, uma instalação nova usa tailscale.
   --tailscale-key <chave>             Chave de acesso (tskey-auth-…) ou segredo de cliente OAuth
                                       (tskey-client-…)
   --tailscale-tag <tag:nome>          A tag de um segredo de cliente OAuth (padrão ${tag})
@@ -88,10 +91,12 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
                                       dentro da imagem)
   --dry-run                           Mostra o plano e não muda nada
   --json                              Sem perguntas. O resultado em JSON na saída padrão, o andamento
-                                      na saída de erro
+                                      na saída de erro. Num domínio novo do DougBot, ownerLinkFile
+                                      indica o arquivo com o link privado da primeira conta. O link
+                                      não aparece na saída.
   -h, --help
 
-Toda opção também pode vir do ambiente: DOUGBOT_SETUP_<OPÇÃO>, como
+Exceto --mydoug, as opções também podem vir de DOUGBOT_SETUP_<OPÇÃO>, como
 DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Sem um terminal, as respostas são lidas uma por linha da
 entrada padrão, e uma linha vazia ou o fim da entrada fica com o padrão.
 
@@ -493,7 +498,8 @@ Guia: ${guide}`,
     phone: (phoneApp, scan) =>
       `Celular: ${phoneApp}. Depois aponte a câmera para o QR code acima, ou, na tela de entrada do app, ${scan}.`,
     localTunnel: (command) => `Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ${command}`,
-    localPhone: "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio.",
+    localPhone:
+      "Para entrar pelo celular, rode a instalação de novo e escolha um domínio do DougBot, um domínio seu ou Tailscale.",
   },
 
   plan: {
@@ -509,6 +515,9 @@ Guia: ${guide}`,
     envKeepAdd: (names) => `.env: manter e acrescentar só o que falta (${names})`,
     envCreate: (names) => `.env: criar, legível só por você, com ${names} gerados`,
     and: " e ",
+    publicTunnel: "rede: PUBLIC_TUNNEL=on, HTTPS público em um domínio do DougBot pela Cloudflare (o TLS termina lá)",
+    claimIfNeeded: "dono: se necessário, criar um link privado para a primeira conta e gravar só o SHA-256 no .env",
+    startTunnel: "ligar: docker compose up -d, esperar o servidor verificar o HTTPS e gravar o endereço em PUBLIC_URL",
     tailscale: (hostname) => `rede: Tailscale, COMPOSE_PROFILES=tailscale, nome do aparelho ${hostname}`,
     tailscaleGiven: "Tailscale: entrar na rede com a chave informada",
     tailscaleEnv: "Tailscale: entrar na rede com a chave do .env",
@@ -595,6 +604,8 @@ Guia: ${guide}`,
     envWritten: (keys) => `.env gravado: ${keys} (só você consegue ler)`,
     envKept: ".env mantido como estava (só você consegue ler)",
     reach: "Como você quer acessar o DougBot?",
+    reachDougbot:
+      "De qualquer lugar · domínio do DougBot. Sem domínio próprio nem Tailscale. A conexão pública passa pela Cloudflare, onde termina o TLS.",
     reachTailscale: "Tailscale: rede privada para você e sua equipe, sem domínio",
     reachDomain: "Domínio público próprio com HTTPS nas portas 80 e 443",
     reachLocal: "Só nesta máquina (http://localhost)",
@@ -657,6 +668,28 @@ Guia: ${guide}`,
     appNote: 'Abra o link "App" onde o app do DougBot estiver instalado, ou aponte a câmera do celular para cá.',
     afterwards: "Depois",
     now: "Faça isto agora",
+  },
+
+  publicTunnel: {
+    waiting: "Esperando o DougBot verificar o endereço HTTPS público",
+    unavailable:
+      "O DougBot não conseguiu verificar o endereço público. Confira a conexão de saída do servidor e a versão da imagem.",
+    capacity: "O DougBot está sem endereços públicos disponíveis. Tente de novo mais tarde.",
+    suspended: "O endereço público desta instalação está suspenso. Fale com o suporte do DougBot.",
+    owner_required: "Crie primeiro a conta do dono em acesso privado ou passe --owner-claim com o SHA-256 do código.",
+    timeout: "O endereço público não foi verificado a tempo. Tente de novo com um --timeout maior.",
+    fix: "Rode de novo com --network dougbot, --network tailscale para acesso privado ou --network local para usar só nesta máquina.",
+    restoring: "Restaurando o endereço anterior ou, num servidor novo, o acesso só nesta máquina",
+    restored: "O DougBot está no ar sem o novo endereço",
+    restoreFailed:
+      "Não consegui confirmar o endereço anterior. Rode docker compose up -d nesta pasta e confira docker compose logs.",
+    canceled: "A configuração anterior está de volta no .env. Para conferir o servidor, rode docker compose ps.",
+    finish: (command) =>
+      `Na máquina do Docker, rode a instalação nesta pasta para verificar o HTTPS, gravar o endereço e receber o link privado do dono, se necessário:\n$ ${command}`,
+    owner: "Link privado só para criar a primeira conta. Não compartilhe nem inclua em registros da instalação.",
+    register: "Abra o link privado, entre com o Google ou use uma senha e escolha o nome do servidor no navegador.",
+    ownerFile: (file) =>
+      `Abra o link privado do dono que está em ${file} neste servidor. Não compartilhe. Apague o arquivo depois de criar sua conta.`,
   },
 
   domain: {

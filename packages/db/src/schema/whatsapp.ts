@@ -285,6 +285,8 @@ export const whatsappMessages = pgTable(
      * one per person. Null: none.
      */
     reactions: jsonb().$type<Record<string, string>>(),
+    /** Who the message mentions with an @, by WhatsApp JID (phone or hidden id). Null: none. */
+    mentions: text().array(),
     at: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

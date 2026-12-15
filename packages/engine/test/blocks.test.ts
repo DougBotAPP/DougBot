@@ -5,10 +5,13 @@ import type { BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
   addChannelMember,
   BLOCK_MANUAL,
+  blockShows,
   buildRunContext,
   closePoll,
   createArtifact,
   createBlockToolSource,
+  createConversationArtifact,
+  createFileArtifact,
   drainOutbox,
   enqueue,
   getArtifact,
@@ -22,6 +25,7 @@ import {
   replyToBlock,
   type ToolContext,
   toolKind,
+  updateArtifact,
   ValidationError,
   validateContent,
   votePoll,
@@ -135,8 +139,25 @@ describe("the prompt", () => {
     ])
       expect(BLOCK_MANUAL).toContain(part);
     expect(BLOCK_MANUAL).toContain("you write no HTML, CSS or colors");
+    expect(BLOCK_MANUAL).toContain('"sourceInMs"');
     expect(BLOCK_MANUAL).toContain("runs only when a person presses it");
     expect(BLOCK_MANUAL.length).toBeLessThan(9500);
+  });
+
+  test("the manual's what-if block validates and gives the agent the same live numbers as the card", () => {
+    const example = BLOCK_MANUAL.split("\n").find((line) => line.startsWith("{") && line.includes('"whatIf"'));
+    if (!example) throw new Error("Missing what-if example");
+    const content = validateContent({ kind: "block", spec: JSON.parse(example) });
+    if (content.kind !== "block" || !content.spec) throw new Error("Expected a native block");
+    const { spec } = content;
+    const [fewer, higher] = spec.whatIf ?? [];
+    expect(blockShows(spec, {})).toMatchObject({ vendas: 600, kits: 150, saldo: 90, minimo: 8 });
+    expect(blockShows(spec, { ...fewer?.set })).toMatchObject({ saldo: -90, minimo: 8 });
+    expect(blockShows(spec, { ...fewer?.set, ...higher?.set })).toMatchObject({ saldo: 0, minimo: 6 });
+    expect(blockShows(spec, { n: 12, preco: 35 })).toMatchObject({
+      saldo: -120,
+      aviso: "Nem a turma cheia cobre os custos.",
+    });
   });
 
   test("show_block is short and says to show one unprompted; the manual comes with a call without html", async () => {
@@ -290,6 +311,73 @@ describe("live blocks", () => {
     expect(message.meta.blockReply).toEqual({ id: row.id, title: "Simulador" });
     const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, message.id));
     expect(run?.agentId).toBe(f.agent.id);
+  });
+
+  test("only the selected opening reaches the editor with immutable source times, never an arbitrary file", async () => {
+    f = await setup({ blockTools: true, reply: agent });
+    const deps = { ...f.artifactDeps, pubsub: f.pubsub };
+    const actor = { type: "agent" as const, agentId: f.agent.id, channelId: f.general.id };
+    const upload = (name: string, channelId: string | null) =>
+      createFileArtifact(deps, person(f.owner.id), f.org.id, {
+        title: name,
+        name,
+        channelId,
+        bytes: new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]),
+        contentType: name.endsWith("mp4") ? "video/mp4" : "text/plain",
+      });
+    const video = await upload("latte.mp4", f.general.id);
+    const other = await upload("other.mp4", null);
+    const note = await upload("brief.txt", f.general.id);
+    const content = (artifactId: string) => {
+      const cut = { artifactId, version: 1, label: "Copo", zoom: 1, sourceInMs: 0, sourceOutMs: 1100 };
+      return {
+        kind: "block" as const,
+        spec: {
+          parts: [
+            {
+              type: "hooks" as const,
+              name: "hook",
+              items: [
+                { angle: "Reveal", text: "Latte!", cuts: [cut] },
+                {
+                  angle: "Close",
+                  text: "Gelo?",
+                  cuts: [{ ...cut, label: "Gelo", sourceInMs: 3200, sourceOutMs: 4900, zoom: 1.5 }],
+                },
+              ],
+            },
+          ],
+        },
+      };
+    };
+    const make = (id: string) =>
+      createConversationArtifact(deps, actor, f.org.id, { title: "Reel", content: content(id) });
+    await expect(make(other.id)).rejects.toThrow();
+    await expect(make(note.id)).rejects.toThrow("videos uploaded");
+    const block = await make(video.id);
+    await expect(updateArtifact(deps, actor, f.org.id, block.id, { content: content(note.id) })).rejects.toThrow(
+      "videos uploaded",
+    );
+    const choose = (index: number, version = 1) =>
+      replyToBlock(deps, f.owner.id, f.org.id, block.id, {
+        text: "Use a abertura B: Gelo?",
+        opening: { version, index },
+      });
+    await expect(choose(1, 2)).rejects.toThrow("changed");
+    await expect(choose(0)).rejects.toThrow("Unknown video opening");
+    await expect(choose(4)).rejects.toThrow("Unknown video opening");
+    const message = await choose(1);
+    expect(message.body).not.toContain(video.id);
+    expect(message.meta.blockReply).toMatchObject({
+      opening: { index: 1, cuts: [{ caption: "Gelo?", zoom: 1.5, sourceInMs: 3200 }] },
+    });
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, message.id));
+    if (!run) throw new Error("No reply to the editor");
+    const context = await buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true, blocks: true });
+    const request = JSON.stringify(context.messages);
+    expect(request).toContain(video.id);
+    expect(request).toContain("3200");
+    expect(request).not.toContain("Latte!");
   });
 
   test("nobody outside can answer one, and a file is not a block", async () => {

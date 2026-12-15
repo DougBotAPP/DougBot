@@ -206,6 +206,11 @@
     "addCloud": "Workspace bei DougBot erstellen"
   },
   "start": {
+    "browser": "Schließe die Google-Registrierung im Browser ab",
+    "google": "Mit Google anmelden und auf mydoug.app teilen",
+    "local": "Lokales Konto verwenden",
+    "publish": "Vor der Google-Anmeldung wird dein DougBot über Cloudflare im Internet erreichbar. Cloudflare übernimmt HTTPS.",
+    "googleFailed": "Die Google-Registrierung auf mydoug.app ließ sich nicht öffnen. Versuche es erneut oder verwende ein lokales Konto.",
     "title": "Stell dein KI-Team zusammen",
     "lead": "Dein Arbeitsbereich und deine Agenten laufen auf diesem {{device}}.",
     "sleep": "Auf diesem Computer läuft DougBot. Im Ruhezustand pausieren die Routinen.",
@@ -287,7 +292,7 @@
     "email": "Deine E-Mail",
     "emailNeeded": "Schreib deine E-Mail, etwa ana@example.com.",
     "reach": "Von deinem Handy und deinem Team erreichbar",
-    "reachText": "Mit Tailscale, einem privaten Netzwerk für deine Geräte: Dein Handy und die Personen, die du einlädst, treten ihm bei, und sonst kann niemand DougBot erreichen.",
+    "reachText": "Wähle die Verbindung und aktiviere den Zugriff. Um die Adresse zu ändern, deaktiviere zuerst den Zugriff.",
     "reachOff": "Tailscale ist nicht verbunden.",
     "reachOffTerminal": "Tailscale ist nicht verbunden. Verbinde es im Terminal:",
     "reachTray": "Tailscale ist nicht verbunden. Verbinde es über sein Symbol neben der Uhr.",
@@ -297,7 +302,8 @@
       "sharing": "Tailscale wird gebeten, es freizugeben…",
       "approve": "Tailscale möchte, dass HTTPS in deinem Netzwerk eingeschaltet wird. Schalte es auf der Tailscale-Seite ein: Der Rest läuft von selbst.",
       "restarting": "DougBot startet unter der neuen Adresse neu…",
-      "signingIn": "Erneute Anmeldung unter der neuen Adresse…"
+      "signingIn": "Erneute Anmeldung unter der neuen Adresse…",
+      "tunnel": "HTTPS-Adresse von DougBot wird geprüft…"
     },
     "approveOpen": "Tailscale-Seite öffnen",
     "approveStop": "Nicht mehr warten",
@@ -332,10 +338,14 @@
       "https": "HTTPS ist in deinem Tailscale-Netzwerk aus",
       "serve": "Tailscale auf diesem {{device}} kann es nicht freigeben",
       "operator": "Tailscale braucht zuerst deine Erlaubnis",
-      "stopped": "du hast aufgehört zu warten, bis HTTPS eingeschaltet ist",
+      "stopped": "du hast nicht länger auf die Adresse gewartet",
       "start": "DougBot hat unter seiner neuen Adresse nicht mehr geantwortet",
       "notConnected": "Tailscale ist auf diesem {{device}} nicht verbunden",
-      "back": "DougBot hat auf diesem {{device}} nicht wieder geantwortet, nachdem der Zugriff von deinen Geräten ausgeschaltet wurde."
+      "back": "DougBot hat auf diesem {{device}} nicht wieder geantwortet, nachdem der Zugriff von deinen Geräten ausgeschaltet wurde.",
+      "unavailable": "Die DougBot-Adresse antwortet nicht. Prüfe deine Verbindung und versuche es erneut.",
+      "capacity": "Zurzeit sind keine DougBot-Adressen verfügbar. Versuche es später erneut.",
+      "suspended": "DougBot hat diese Adresse gesperrt. Wende dich an den Support.",
+      "owner_required": "Richte zuerst das Konto des Serverinhabers auf diesem Computer ein, bevor du den Zugriff aktivierst."
     },
     "serveFix": "Installiere Tailscale von tailscale.com.",
     "connectTray": "Verbinde es über sein Symbol neben der Uhr.",
@@ -353,7 +363,11 @@
     "notRunningText": "Es wurde über das Terminal in {{path}} installiert. Zum Starten führ das hier im Terminal aus und versuch es dann noch einmal:",
     "running": "DougBot läuft schon auf diesem {{device}}",
     "runningText": "Diese App führt es aus. Öffne es, um dich anzumelden.",
-    "openIt": "Öffnen"
+    "openIt": "Öffnen",
+    "managed": "Von überall · DougBot-Domain",
+    "managedText": "Du brauchst weder Tailscale noch eine eigene Domain. Die Verbindung läuft über Cloudflare, das HTTPS übernimmt.",
+    "privateNetwork": "Nur in meinem Tailscale-Netzwerk",
+    "privateNetworkText": "Die Verbindung bleibt zwischen deinen Geräten. Jedes Gerät braucht Tailscale."
   },
   "link": {
     "question": "Diesen Workspace in der App öffnen?",
@@ -402,7 +416,8 @@
     "signedOutDone": "Du hast dich von {{host}} abgemeldet",
     "removeFromApp": "Aus dieser App entfernen",
     "newsOne": "1 neue Benachrichtigung",
-    "newsMany": "{{n}} neue Benachrichtigungen"
+    "newsMany": "{{n}} neue Benachrichtigungen",
+    "hereManaged": "Läuft hier · DougBot-Domain"
   },
   "server": {
     "title": "DougBot auf diesem {{device}}",
@@ -512,7 +527,9 @@
     "keepAwake": "Schläft nicht, solange er bereitsteht",
     "keepAwakeText": "Dieser {{device}} bleibt wach, solange DougBot hier läuft. Starte DougBot, damit er wach bleibt.",
     "keepOn": "Erledigt",
-    "keepOff": "Noch nicht"
+    "keepOff": "Noch nicht",
+    "fromAnywhere": "Läuft · von überall erreichbar",
+    "tunnelDown": "Läuft · DougBot-Adresse nicht verfügbar"
   },
   "moveToApps": {
     "title": "DougBot in „Programme“ bewegen?",

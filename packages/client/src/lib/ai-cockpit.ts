@@ -1,5 +1,34 @@
 import { planState } from "@dougbot/ui/plan-state";
-import type { AiCockpitAgent, MachineAccount } from "../api/types";
+import type { AiAccounts, AiCockpitAgent, MachineAccount } from "../api/types";
+
+export const MAX_ASSIGNMENTS = 100;
+
+export function canAssignAccount(account: MachineAccount) {
+  return (
+    account.mine &&
+    account.status === "active" &&
+    account.accountRole !== "paused" &&
+    (account.policy?.allowedOrigins?.includes("chat") ?? true) &&
+    (account.shared === true || (!account.usedBy.length && !account.usedByIds?.length))
+  );
+}
+
+export function accountAgents(account: AiAccounts["accounts"][number], agents: readonly AiCockpitAgent[]) {
+  if (!canAssignAccount(account)) return [];
+  const allowed = account.policy?.allowedAgentIds;
+  return agents.filter(
+    (agent) =>
+      agent.canEdit &&
+      agent.canUsePlans &&
+      agent.account !== account.id &&
+      !account.usedByIds?.includes(agent.agentId) &&
+      (!allowed || allowed.includes(agent.agentId)) &&
+      (agent.rightHand && !agent.computer
+        ? !agent.account
+        : agent.computer?.machineId === account.machineId &&
+          agent.options.some((option) => option.kind === account.kind && option.available)),
+  );
+}
 
 export interface SlottedAccount<T extends MachineAccount = MachineAccount> {
   account: T;

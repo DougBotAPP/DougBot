@@ -534,6 +534,13 @@ the mail tools. `hand_off`, `create_issue` and `update_issue`, listed directly i
 always loaded now. No vain search happened (`toolHunt.vain` 0 in every run): the "hunt" counted before was the key
 `transcript.toolHunt`, which every API run with tool calls writes.
 
+## Addendum 2026-12-15 — Recall in a bound session
+
+Keep the executor's authorized recall block on the first turn of each request, including resumed sessions.
+Use block metadata to select it so text in outside records cannot select additional sections. Keep it out of the
+cached system and binding. A turn continuing the same request already has that evidence. The rules for activity
+and outside apps in ADR 0167 still apply.
+
 ## Addendum 2026-12-15: a ToolSearch that misses says where the tool is
 
 **Context.** A session on Claude Code has two searches. Ours, `tool_search` (§4), reads every tool of the run. Claude

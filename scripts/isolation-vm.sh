@@ -86,7 +86,9 @@ if [ "$distro" = debian13 ]; then
   $apt install -y --no-install-recommends bpftool > /dev/null
 else
   # Chrome as people install it, for the test that runs it as an agent.
-  curl -fsSL --retry 3 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+  # A reset HTTP/2 stream (curl 92) during the package transfer used to abort the guest before the tests.
+  curl -fsSL --http1.1 --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 \
+    -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
   $apt install -y /tmp/chrome.deb > /dev/null
   google-chrome --version
 fi
@@ -108,7 +110,7 @@ genisoimage -quiet -output "$work/seed.iso" -volid cidata -rational-rock "$seed"
 
 accel=tcg cpu=max
 if [ -e /dev/kvm ]; then
-  sudo chmod 666 /dev/kvm
+  if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
   accel=kvm cpu=host
 fi
 echo "QEMU with $accel"

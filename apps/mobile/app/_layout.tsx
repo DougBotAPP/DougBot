@@ -91,7 +91,9 @@ function Gate() {
     void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {});
   }, [colors.bg]);
   const navigationTheme = useNavigationTheme();
-  const signedIn = session.signedIn;
+  const pathname = usePathname();
+  const choosing = session.choosingServer && ["/sign-in", "/server", "/scan"].includes(pathname);
+  const signedIn = session.signedIn && !choosing;
   const inApp = signedIn || session.pending;
   // The server down or out of reach (a self-hosted one, often): the splash stays and says so, never the first run.
   const down = useServerDown(signedIn && !session.pending);
@@ -111,7 +113,6 @@ function Gate() {
   // A workspace being deleted opens as ever, read-only, under its notice (ADR 0088 §7): only a suspension covers it.
   const suspended = ready && signedIn && org.state ? suspendedOf(org.state.orgs, org.state.orgId) : null;
   // Apagar conta opened from that screen goes over it: the screen steps aside while it is open.
-  const pathname = usePathname();
   // Every screen the person opens, as its route's pattern: what a report (or the file a crashed build leaves) is read
   // beside when its stack says nothing (ADR 0104, addendum of 2026-11-29; `lib/breadcrumbs.ts`).
   useEffect(() => recordScreen(pathname), [pathname]);

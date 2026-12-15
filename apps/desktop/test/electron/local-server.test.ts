@@ -87,6 +87,7 @@ describe("a new folder", () => {
     expect(f.envGet(env, "OWNER_KEY_SHA256")).toBe(f.sha256Hex(key));
     expect(f.envGet(env, "PORT")).toBe("4317");
     expect(f.envGet(env, "PUBLIC_URL")).toBe("http://127.0.0.1:4317");
+    expect(f.envGet(env, "PUBLIC_TUNNEL")).toBe("off");
     expect(f.envGet(env, "TELEMETRY")).toBe("on");
     expect(f.envGet(env, "INSTALL_MODE")).toBe("desktop");
     expect(f.envGet(env, "HOST_COMPUTER_TOKEN")).toBe(readFileSync(dir.hostToken(), "utf8"));

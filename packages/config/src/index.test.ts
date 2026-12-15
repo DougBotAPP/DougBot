@@ -529,3 +529,56 @@ describe("cross-platform absolute paths", () => {
     }
   });
 });
+
+describe("published apps' domain (doug-0191)", () => {
+  const at = (APPS_DOMAIN: string, PUBLIC_URL = "https://dougbot.example.com") =>
+    loadConfig({ ...valid, PUBLIC_URL, APPS_DOMAIN });
+
+  test("hosting is on and needs no domain", () => {
+    const config = loadConfig(valid);
+    expect(config.APPS_HOSTING).toBe(true);
+    expect(config.APPS_DOMAIN).toBeUndefined();
+    expect(loadConfig({ ...valid, APPS_HOSTING: "false" }).APPS_HOSTING).toBe(false);
+  });
+
+  test("takes a registered domain, or a name under one, however it is written", () => {
+    expect(at("example.net").APPS_DOMAIN).toBe("example.net");
+    expect(at("*.Example.net.").APPS_DOMAIN).toBe("example.net");
+    expect(at("apps.example.org").APPS_DOMAIN).toBe("apps.example.org");
+    // On the public suffix list's private part, as an apps' domain should be: still a domain somebody registered.
+    expect(at("github.io").APPS_DOMAIN).toBe("github.io");
+  });
+
+  test("refuses what isn't a registered domain", () => {
+    for (const domain of [
+      "localhost",
+      "co.uk",
+      "10.0.0.1",
+      "https://example.net",
+      "example.net:8443",
+      "my doug.app",
+      "*.",
+      ".",
+      "   ",
+      "-foo.net",
+      "foo-.net",
+      "a..example.net",
+    ])
+      expect(() => at(domain)).toThrow("APPS_DOMAIN");
+  });
+
+  test("refuses PUBLIC_URL's host and any name above or under it", () => {
+    for (const domain of ["dougbot.example.com", "example.com", "apps.dougbot.example.com"])
+      expect(() => at(domain)).toThrow("share its cookies");
+    expect(at("notexample.com").APPS_DOMAIN).toBe("notexample.com");
+  });
+
+  test("validates APPS_HOST_PREFIX when set", () => {
+    expect(loadConfig(valid).APPS_HOST_PREFIX).toBeUndefined();
+    expect(loadConfig({ ...valid, APPS_HOST_PREFIX: "app-" }).APPS_HOST_PREFIX).toBe("app-");
+    expect(loadConfig({ ...valid, APPS_HOST_PREFIX: " App- " }).APPS_HOST_PREFIX).toBe("app-");
+    for (const bad of ["-app", "app.sub", "app_", "a".repeat(17)]) {
+      expect(() => loadConfig({ ...valid, APPS_HOST_PREFIX: bad })).toThrow("APPS_HOST_PREFIX");
+    }
+  });
+});

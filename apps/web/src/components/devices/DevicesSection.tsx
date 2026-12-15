@@ -164,14 +164,10 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
             )}
           </EmptyState>
         ))}
-      {/* The person's own computers from their other workspaces (docs/adr/doug-0160-cross-machine-agent-channels.md). */}
-      <AccountComputersCard />
-      {edition === "selfhost" && (
-        <>
-          <HostComputerCard onlyOff />
-          <AgentComputersCard />
-        </>
-      )}
+      {edition === "selfhost" && <HostComputerCard onlyOff />}
+      {(edition === "selfhost" ||
+        (edition === "cloud" && list.some((device) => device.machineKind === "connected"))) && <AgentComputersCard />}
+      <AccountComputersCard onUse={(existing) => setConnect({ step: "computer", existing })} />
       <p className="page__note">
         <HelpLink slug="computers">{t("devices.how")}</HelpLink>
       </p>

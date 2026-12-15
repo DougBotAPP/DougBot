@@ -74,8 +74,12 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   const extraCatalog = [
     ...ALL,
     tool("image_search", "Find web pictures (photos, illustrations, logos)."),
+    tool("show_strategy", "Show the current client strategy."),
     tool("browser_screenshot", "Take a screenshot of the current browser page."),
   ];
+  for (const query of ["estratégia", "estratégias", "verba", "orçamento"]) {
+    expect(searchTools(extraCatalog, { query })[0]?.name).toBe("show_strategy");
+  }
   expect(searchTools(extraCatalog, { query: "buscar imagem" }).map((t) => t.name)).toContain("image_search");
   expect(searchTools(extraCatalog, { query: "subir arquivo" }).map((t) => t.name)).toContain("drive_search");
   expect(searchTools(extraCatalog, { query: "captura tela navegador" }).map((t) => t.name)).toContain(

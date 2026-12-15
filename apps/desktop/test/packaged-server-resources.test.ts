@@ -132,6 +132,8 @@ describe("packaged server node_modules resources", () => {
 
     // login-check must run against the packaged app's resources across all 3 OSes, never the pre-pack staging dir.
     expect(yml).not.toMatch(/login-check\.ts[^\n]*apps\/desktop\/resources\/native/);
+    expect(yml).toContain('bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner" "$RES"');
+    expect(yml).toContain('bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner.exe" "$RES"');
     expect(yml).toMatch(/login-check\.ts\s+"\$RES\/bin\/agentes-runner"\s+"\$RES"\s+"\$APP\/Contents\/MacOS\/DougBot"/);
     expect(yml).toMatch(
       /login-check\.ts\s+"\$RES\/bin\/agentes-runner\.exe"\s+"\$RES"[\s\\]+apps\/desktop\/release\/win-unpacked\/DougBot\.exe --pointer/,
@@ -169,6 +171,8 @@ describe("packaged server node_modules resources", () => {
       expect(src).toContain("BUN_INSTALL_CACHE_DIR");
       expect(src).toContain("USERPROFILE");
       expect(src).toContain("cwd: data");
+      expect(src).toContain('WALLET_RELAY_URL: "off"');
+      expect(src).toContain('TELEMETRY: "off"');
     }
 
     // Prove directly that with isolated env + --install=disable, Bun cannot mask missing server/node_modules.

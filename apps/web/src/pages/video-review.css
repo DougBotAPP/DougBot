@@ -489,6 +489,26 @@ html:not([data-pointer]) .vr-ask:focus-visible {
   .vr-ask__acts > * {
     flex: 1;
   }
+  .vr-decide__acts > .ac-btn {
+    flex-basis: auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, max-content);
+    place-content: center;
+    align-items: start;
+    min-height: var(--control-h-md);
+    height: auto;
+    padding-block: var(--space-2);
+    white-space: normal;
+    text-align: start;
+  }
+  .vr-decide__acts > .ac-btn > .ac-icon {
+    translate: 0 calc(11px - var(--cap-mid) - 50%);
+  }
+  @supports (top: 1lh) {
+    .vr-decide__acts > .ac-btn > .ac-icon {
+      translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+    }
+  }
 }
 
 .vr-notes {

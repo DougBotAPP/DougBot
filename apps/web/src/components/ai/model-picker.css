@@ -56,6 +56,14 @@
   flex: none;
   color: var(--muted);
 }
+@media (min-width: 561px) {
+  .channel__acts:has(.mp-trigger) {
+    flex-wrap: wrap;
+  }
+  .channel__acts > .mp-trigger.channel__brain {
+    flex: none;
+  }
+}
 
 /* The popover: wider than a menu, never past the window, scrolling inside past its room. */
 .ac-popover.mp {

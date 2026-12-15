@@ -63,11 +63,12 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
     "image_search",
     "place_search",
   ],
-  "context:read": ["search_context", "get_summary", "expand", "product_help"],
-  "memory:write": ["remember", "update_memory", "forget", "save_how_to", "propose_instruction_change"],
+  "context:read": ["search_context", "get_summary", "expand", "product_help", "show_strategy"],
+  "memory:write": ["remember", "update_memory", "forget", "save_how_to", "propose_instruction_change", "set_strategy"],
   "drive:read": [
     "read_artifact",
     "list_artifacts",
+    "trace_change",
     "share_artifact",
     "drive_folders",
     "read_spreadsheet",
@@ -232,6 +233,14 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
     label: "Save how-to",
     description: "Saves how it did something that took figuring out, to reuse next time.",
   },
+  set_strategy: {
+    label: "Change the strategy",
+    description: "Puts a client's strategy in force when someone decides it, and keeps the one before in the history.",
+  },
+  show_strategy: {
+    label: "Show the strategy",
+    description: "Shows which strategy is in force for a client, and the ones before it.",
+  },
   propose_instruction_change: {
     label: "Propose an instruction change",
     description:
@@ -239,6 +248,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   read_artifact: { label: "Read file", description: "Reads a Drive file." },
   list_artifacts: { label: "List files", description: "Lists the Drive files it can see." },
+  trace_change: {
+    label: "Trace a change",
+    description: "Finds where an old price or time is still used: files, schedules and what was already sent.",
+  },
   share_artifact: {
     label: "Share file",
     description:

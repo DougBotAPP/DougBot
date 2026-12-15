@@ -62,7 +62,9 @@ function Root() {
   // so none of the signed-in app is asked for — no `useMe`, no push listener, no desktop bridge. It is only its own
   // page and its own `/p/api/<token>` data.
   const isPortal = useRouterState({
-    select: (s) => s.location.pathname === "/p" || s.location.pathname.startsWith("/p/"),
+    // A scroll test's feed (`/f/<token>`, docs/adr/doug-0191-scroll-test.md) is the same: a page of its own, no account.
+    select: (s) =>
+      s.location.pathname === "/p" || s.location.pathname.startsWith("/p/") || s.location.pathname.startsWith("/f/"),
   });
   if (isPortal) return <Outlet />;
   return <SignedIn />;

@@ -8,6 +8,7 @@ import { keys } from "../src/api/keys";
 import type { ComputerSetup, Me } from "../src/api/types";
 import {
   agentsWaitingForComputer,
+  bulkComputerPlan,
   computerName,
   computerNameOf,
   GIVEN_COMPUTER_NAMES,
@@ -251,6 +252,56 @@ describe("the workspace's own computer (ADR 0056 §10)", () => {
     // A list that carries only the name reads the same.
     expect(computerNameOf(t, "Oficina", "Oficina's computer")).toBe(ours);
     expect(computerNameOf(t, "Oficina", "MacBook Air")).toBe("MacBook Air");
+  });
+
+  test("bulkComputerPlan: offers computers assignable to at least two agents, skips right hand and respects ownership", () => {
+    const mkMachine = (
+      id: string,
+      opts: { kind?: "connected" | "host" | "managed"; pairedBy?: string | null; agents?: string[] } = {},
+    ) =>
+      ({
+        id,
+        name: id,
+        kind: opts.kind ?? "connected",
+        os: "linux",
+        online: true,
+        pairedBy: opts.pairedBy ? { id: opts.pairedBy, name: opts.pairedBy } : null,
+        agents: (opts.agents ?? []).map((aid) => ({ id: aid, name: aid, handle: aid })),
+      }) as never;
+    const agents = [
+      { id: "doug", ownerUserId: null, builtin: "right_hand" as const },
+      { id: "rosa", ownerUserId: "u1", builtin: null },
+      { id: "mark", ownerUserId: "u2", builtin: null },
+      { id: "copy", ownerUserId: "u2", builtin: null },
+    ];
+    const srv = mkMachine("srv", { pairedBy: "u1", agents: ["rosa"] });
+    const bia = mkMachine("bia", { pairedBy: "u2", agents: [] });
+
+    // Admin sees both machines for the 3 assignable agents (right hand excluded).
+    const asAdmin = bulkComputerPlan({ agents, meId: "u1", admin: true, machines: [srv, bia], setup: null });
+    expect(asAdmin.canMove).toBe(true);
+    expect(asAdmin.choices.map((c) => ({ id: c.machine.id, move: c.toMoveIds }))).toEqual([
+      { id: "srv", move: ["mark", "copy"] },
+      { id: "bia", move: ["rosa", "mark", "copy"] },
+    ]);
+
+    // Non-admin member owning 2 agents only gets the computer they paired.
+    const asOwner = bulkComputerPlan({ agents, meId: "u2", admin: false, machines: [srv, bia], setup: null });
+    expect(asOwner.canMove).toBe(true);
+    expect(asOwner.choices.map((c) => ({ id: c.machine.id, move: c.toMoveIds }))).toEqual([
+      { id: "bia", move: ["mark", "copy"] },
+    ]);
+
+    // Member owning 1 agent gets no bulk action.
+    const single = bulkComputerPlan({ agents, meId: "u1", admin: false, machines: [srv], setup: null });
+    expect(single.canMove).toBe(false);
+    expect(single.choices).toEqual([]);
+
+    // All assignable agents already on the only computer: nothing to move.
+    const allOnSrv = mkMachine("srv", { pairedBy: "u1", agents: ["rosa", "mark", "copy"] });
+    const done = bulkComputerPlan({ agents, meId: "u1", admin: true, machines: [allOnSrv], setup: null });
+    expect(done.canMove).toBe(false);
+    expect(done.choices).toHaveLength(1);
   });
 
   test("a personal workspace's own computer is its person's agents', under either mode's given name (ADR 0159)", () => {

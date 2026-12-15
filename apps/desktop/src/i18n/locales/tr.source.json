@@ -533,6 +533,21 @@
   "first.addCloud": {
     "value": "Create a workspace on DougBot"
   },
+  "start.browser": {
+    "value": "Finish signing up with Google in your browser"
+  },
+  "start.google": {
+    "value": "Sign up with Google and publish on mydoug.app"
+  },
+  "start.local": {
+    "value": "Use a local account"
+  },
+  "start.publish": {
+    "value": "Before Google sign-in, your DougBot goes online through Cloudflare, which handles HTTPS."
+  },
+  "start.googleFailed": {
+    "value": "Couldn’t open Google sign-up at a mydoug.app address. Try again or use a local account."
+  },
   "start.title": {
     "value": "Build your AI team"
   },
@@ -753,7 +768,7 @@
     "value": "Reach it from your phone and teammates"
   },
   "here.reachText": {
-    "value": "With Tailscale, a private network for your devices: your phone and the people you invite join it, and nobody else can reach DougBot."
+    "value": "Choose how to connect, then turn on access. To change the address, turn access off first."
   },
   "here.reachOff": {
     "value": "Tailscale isn't connected."
@@ -861,7 +876,7 @@
     "value": "Tailscale needs your permission first"
   },
   "here.reason.stopped": {
-    "value": "you stopped waiting for HTTPS to be turned on"
+    "value": "you stopped waiting for the address"
   },
   "here.reason.start": {
     "value": "DougBot didn't answer again at its new address"
@@ -2788,5 +2803,41 @@
   },
   "menu.downloaded": {
     "value": "Download complete"
+  },
+  "here.managed": {
+    "value": "From anywhere · DougBot domain"
+  },
+  "here.managedText": {
+    "value": "No Tailscale or domain of your own needed. Traffic goes through Cloudflare, which handles HTTPS."
+  },
+  "here.privateNetwork": {
+    "value": "Only on my Tailscale network"
+  },
+  "here.privateNetworkText": {
+    "value": "Traffic stays between your devices. Each device needs Tailscale."
+  },
+  "here.reachStage.tunnel": {
+    "value": "Checking the DougBot HTTPS address…"
+  },
+  "here.reason.unavailable": {
+    "value": "The DougBot address didn't respond. Check your connection and try again."
+  },
+  "here.reason.capacity": {
+    "value": "No DougBot addresses are available right now. Try again later."
+  },
+  "here.reason.suspended": {
+    "value": "DougBot suspended this address. Contact support."
+  },
+  "here.reason.owner_required": {
+    "value": "Set up the server owner’s account on this computer before turning on access."
+  },
+  "servers.hereManaged": {
+    "value": "Runs here · DougBot domain"
+  },
+  "server.fromAnywhere": {
+    "value": "Running · reachable from anywhere"
+  },
+  "server.tunnelDown": {
+    "value": "Running · DougBot address unavailable"
   }
 }

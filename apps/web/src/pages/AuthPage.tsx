@@ -166,7 +166,7 @@ export function AuthPage({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const config = useAuthConfig();
-  const [step, setStep] = useState<Step>("email");
+  const [requestedStep, setStep] = useState<Step>("email");
   const [email, setEmail] = useState(initialEmail ?? "");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -197,9 +197,17 @@ export function AuthPage({
   const [passFocus, setPassFocus] = useState(false);
   const [wink, setWink] = useState(false);
   const header = useRef<HTMLElement>(null);
-  const human = useHumanCheck(config.data?.ownerClaim ? null : (STEP_ACTIONS[step] ?? null));
   const linkedProviders = useSocialProviders(options?.providers);
   const allProviders = useSocialProviders();
+  const step =
+    requestedStep === "social" && !linkedProviders.length
+      ? config.isPending
+        ? "email"
+        : canReset
+          ? "forgot"
+          : "forgotHere"
+      : requestedStep;
+  const human = useHumanCheck(config.data?.ownerClaim ? null : (STEP_ACTIONS[step] ?? null));
   const ownOrigin = window.location.origin;
   const termsUrl = config.data?.termsUrl
     ? legalLinkFor(config.data.termsUrl, "terms", i18n.language, ownOrigin)
@@ -545,7 +553,10 @@ export function AuthPage({
       t("auth.desktop.browser"),
       t("auth.desktop.browserLead", { provider: browser ? t(`auth.provider.${browser.provider}`) : "" }),
     ],
-    ownerWaits: [t("auth.flow.ownerWaits"), t("auth.flow.ownerWaitsLead")],
+    ownerWaits: [
+      t("auth.flow.ownerWaits"),
+      refusal && config.data?.ownerGoogle ? t("auth.owner.retry") : t("auth.flow.ownerWaitsLead"),
+    ],
   };
   // No account yet, and only the installer's owner link makes the first one: nothing to sign in to here.
   const shown: Step = config.data?.ownerClaim ? "ownerWaits" : step;
@@ -679,6 +690,12 @@ export function AuthPage({
           </div>
         </header>
 
+        {shown === "ownerWaits" && refusal && (
+          <p className="auth__error ac-iconline" role="alert">
+            <Icon name="alert" size={14} />
+            {refusal}
+          </p>
+        )}
         {shown !== "ownerWaits" && (
           <div className="auth__step" key={shown} style={noEntranceStyle}>
             <Locked when={pending || ownerPending}>

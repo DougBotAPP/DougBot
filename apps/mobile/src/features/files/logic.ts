@@ -179,6 +179,18 @@ export function videoClock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+/**
+ * Gives `player` the speed picked, only while it plays: on an iPhone setting the rate of a paused video starts it. One
+ * picked while it is stopped is given as it starts. `playing` is the caller's: the player tells that it started a moment
+ * before its own `playing` says so.
+ */
+export function applySpeed(player: { playbackRate: number }, playing: boolean, speed: number) {
+  if (playing && player.playbackRate !== speed) player.playbackRate = speed;
+}
+
+/** Under this width an inline video's bar has no sound button: the timeline keeps its room (the phone has its keys). */
+export const VIDEO_SOUND_MIN_W = 300;
+
 /** A lone picture's height for `width`: one box (4:3), the picture whole inside it, for the video's reason. */
 export const singleImageHeight = (width: number) => Math.round(width * 0.75);
 

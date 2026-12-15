@@ -99,6 +99,19 @@ export function CollapsibleSection({
   const chevron = useAnimatedStyle(() => ({
     transform: [{ rotate: withTiming(collapsed ? "-90deg" : "0deg", { duration: reduced ? 0 : 200 }) }],
   }));
+  const heading = (
+    <Text
+      variant={mark ? "label" : "small"}
+      tone="ink"
+      style={[styles.title, panel ? [styles.panelTitle, { color: glassInk(scheme).ink3 }] : null]}
+      accessibilityRole="header"
+      numberOfLines={mark ? undefined : 1}
+    >
+      {panel ? title.toUpperCase() : title}
+    </Text>
+  );
+  const activity = collapsed && summary ? summary.node : null;
+  const label = mark ? `${title}, ${count}` : title;
   return (
     <View>
       <Pressable
@@ -114,25 +127,32 @@ export function CollapsibleSection({
             }
           : {})}
         accessibilityRole="button"
-        accessibilityLabel={collapsed && summary ? `${title}, ${summary.label}` : title}
+        accessibilityLabel={collapsed && summary ? `${label}, ${summary.label}` : label}
         accessibilityState={{ expanded: !collapsed }}
-        style={({ pressed }) => [styles.head, panel ? styles.panelHead : null, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.head,
+          mark ? styles.partHead : null,
+          panel ? styles.panelHead : null,
+          pressed && styles.pressed,
+        ]}
       >
-        {mark}
-        <Text
-          variant="small"
-          tone="ink"
-          style={[styles.title, panel ? [styles.panelTitle, { color: glassInk(scheme).ink3 }] : null]}
-          accessibilityRole="header"
-          numberOfLines={1}
-        >
-          {panel ? title.toUpperCase() : title}
-        </Text>
-        {/* The redesign's label (`.lbl`) is the word alone: no count and no chevron beside it. A tap still folds the
-            section, and its menu stays on the long press. */}
-        {panel ? null : <Count value={count} size={15} weight={weights.medium} color={c.faint} />}
-        <View style={styles.grow} />
-        {collapsed && summary ? summary.node : null}
+        {mark ? (
+          <View style={styles.partContent}>
+            <View style={styles.partTitle}>
+              {mark}
+              {heading}
+              <Count value={count} size={11} inverted fill={glassInk(scheme).hair} color={c.muted} />
+            </View>
+            {activity}
+          </View>
+        ) : (
+          <>
+            {heading}
+            {panel ? null : <Count value={count} size={15} weight={weights.medium} color={c.faint} />}
+            <View style={styles.grow} />
+            {activity}
+          </>
+        )}
         {menu && menuDots && !panel ? (
           <View style={styles.menu}>
             <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
@@ -184,6 +204,16 @@ const styles = StyleSheet.create({
   },
   // The redesign's label (`.sec`): 22 from the side like every label, 14 above and 4 below.
   panelHead: { paddingTop: 14, paddingHorizontal: 22, paddingBottom: 4 },
+  partHead: { paddingTop: 12, paddingBottom: 12 },
+  partContent: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  partTitle: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "100%" },
   pressed: { opacity: 0.6 },
   panel: { overflow: "hidden" },
   panelTitle: { fontFamily: DB_FONTES.texto500, fontWeight: "500", fontSize: 10.5, letterSpacing: 1.5 },

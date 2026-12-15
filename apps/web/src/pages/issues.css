@@ -2440,7 +2440,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   font-weight: 700;
 }
 /* Mentions of me not read there: the sidebar's red count (`.sidebar__unread`), on the button, a card and a row. */
-.task-talk__mentions {
+.ac-count.task-talk__mentions {
   flex: none;
   min-width: 18px;
   height: 18px;

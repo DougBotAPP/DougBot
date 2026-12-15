@@ -35,7 +35,6 @@ import { approvalLeadRest } from "@dougbot/client/lib/approval-lead";
 import { approvalWhy } from "@dougbot/client/lib/approval-origin";
 import { approvalChange } from "@dougbot/client/lib/approval-review";
 import {
-  alwaysRoutineName,
   approvalAskLine,
   approvalGroupWaitsFor,
   approvalWaitsFor,
@@ -66,6 +65,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { openAgentPermissions } from "../agents/elsewhere";
 import { ApprovalDraftPreview, useMobileDraftButton } from "../approvals/ApprovalDraftSheet";
 import { approvalAction, approvalRisk, approveAlwaysToast } from "../approvals/logic";
 import { PostDraftsAsk } from "../approvals/PostDraftCards";
@@ -264,7 +264,10 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
           asks?.settle(a.id);
           const also = approveAlwaysAlso(items, a);
           if (also.length) all.mutate({ ids: also, decision: "approve" }, { onSuccess: () => settle(also) });
-          toast({ ...approveAlwaysToast(t, name, alwaysRoutineName(t, a)), agentId: a.agentId });
+          toast({
+            ...approveAlwaysToast(t, a, dir.agentById.get(a.agentId), openAgentPermissions),
+            agentId: a.agentId,
+          });
         },
         onError: failed,
       },
@@ -622,7 +625,7 @@ function ApprovalGroupItem({
  * reads who it waits for. Decided, it folds to its title and how it ended in that state's color, with when: the card's
  * one time then.
  */
-function ApprovalAsk({ approval: a }: { approval: Approval }) {
+export function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const asks = useAskStore();

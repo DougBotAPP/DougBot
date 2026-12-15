@@ -158,6 +158,12 @@ export type EmailTemplate =
    */
   | { kind: "join_code"; locale?: EmailLocale; orgName: string; code: string; url: string; personal?: true }
   /**
+   * A code to sign in to a published app (docs/adr/doug-0191-published-apps.md): the app's name is its author's, so it
+   * is shortened, made inert and kept out of the subject, and the email has no link. Its outbox row goes like
+   * `join_code`'s.
+   */
+  | { kind: "app_code"; locale?: EmailLocale; appName: string; code: string; url: string }
+  /**
    * A code to type before deleting (ADR 0088 §2): the workspace `orgName`, or without it the account `email`. No
    * button: the dialog is already open. `support`: whom to write to if it wasn't them, as `account_deleted`'s. Its
    * outbox row goes like `join_code`'s.
@@ -958,6 +964,17 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         c.headline,
         [{ p: c.body(org) }, { code: t.code }, { small: c.small }],
         c.why(org),
+      );
+    }
+    case "app_code": {
+      const c = w.appCode;
+      const app = inertText(t.appName, 40);
+      return doc(
+        c.subject(t.code),
+        c.preheader,
+        c.headline,
+        [{ p: c.body(app) }, { code: t.code }, { small: c.small }],
+        c.why(app),
       );
     }
     case "deletion_code": {

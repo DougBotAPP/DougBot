@@ -5,6 +5,7 @@
  * directory and prints the commands that finish the job.
  */
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import type { EventEmitter } from "node:events";
 import {
@@ -15,6 +16,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -79,6 +81,7 @@ import {
   ISSUES_URL,
   installedCommands,
   isComposeFile,
+  isLocalUrl,
   isPublicAddress,
   isTailnetUrl,
   type JevChoice,
@@ -94,11 +97,13 @@ import {
   type Network,
   namesUpstreamImage,
   networkOf,
+  newOwnerClaim,
   normalizeDomain,
   noSpaceProblem,
   type OnOff,
   type Options,
   OVERRIDE_MARK,
+  OWNER_LINK_FILE,
   onTailnet,
   operatorOverride,
   optionEnv,
@@ -112,6 +117,7 @@ import {
   plainStep,
   planSteps,
   portBusy,
+  privateOwnerLink,
   privateStart,
   qrCode,
   quoteEnvValue,
@@ -153,6 +159,7 @@ import {
   tailscaleUpArgs,
   testflightOf,
   theEnd,
+  tunnelOrigin,
   upsertEnv,
   upstreamFolderProblem,
   versionAtLeast,
@@ -190,6 +197,9 @@ type Result = { ok: boolean } & Record<string, unknown>;
 type App = {
   health: { status?: string; version?: string } & Record<string, unknown>;
   firstRun: boolean;
+  ownerClaim?: boolean;
+  url?: string;
+  publicTunnel?: { status: "starting" | "ready" | "unavailable" | "capacity" | "suspended" | "owner_required" };
   /** Why the server can't offer the Doug team for now (`GET /api/instance`'s `dougTeamUnavailable`). */
   dougTeam?: string;
   /** Where its texts stand (`houseTexts.state`); absent: a server never given the team, or an older one. */
@@ -320,7 +330,8 @@ function createUi(opts: Options) {
   const stream = opts.json ? process.stderr : process.stdout;
   const term = createTerm({ out: stream, words: t().term, stopping: stopped });
   /** A person at a terminal, who can be asked again and waited for. */
-  const interactive = !opts.json && stream.isTTY === true && process.stdin.isTTY === true;
+  const terminal = !opts.json && stream.isTTY === true && process.stdin.isTTY === true;
+  const interactive = terminal && !opts.mydoug;
   /** Arrow-key questions where the terminal can draw them; typed lines otherwise. */
   const keys = !opts.json && term.interactive;
 
@@ -352,8 +363,9 @@ function createUi(opts: Options) {
 
   const ui = {
     interactive,
+    terminal,
     /** Answers come from a terminal or from piped lines; never with --json, and not from a piped `tailscale status`. */
-    canAsk: !opts.json && !opts.dryRun && opts.tailscaleStatus !== "-",
+    canAsk: !opts.mydoug && !opts.json && !opts.dryRun && opts.tailscaleStatus !== "-",
     /** The installer's frame is around this run: it showed the folder and Docker just before. */
     inherited: term.inherited,
     /** How a run that went well ends: "Done", or nothing when what's left is for the person to run. */
@@ -712,32 +724,38 @@ const inTailscale = (args: string[], timeoutMs = 20_000) =>
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Health, and whether an account exists yet, asked inside the app's container whatever port it's published on. */
-const APP_PROBE = `const p = process.env.PORT || 3000;
-const get = (path) => fetch("http://127.0.0.1:" + p + path).then((r) => r.json());
+const APP_PROBE = `const port = process.env.PORT || 3000;
+const get = (path) => fetch("http://127.0.0.1:" + port + path, { redirect: "error" }).then((response) => response.json());
 Promise.all([get("/api/health"), get("/api/app/auth-config"), get("/api/instance").catch(() => ({}))]).then(
   ([health, auth, instance]) =>
-    console.log(JSON.stringify({ health, firstRun: auth.firstRun, dougTeam: instance.dougTeamUnavailable, house: instance.houseTexts?.state })),
+    console.log(JSON.stringify({ health, firstRun: auth.firstRun, ownerClaim: instance.ownerClaim ?? auth.ownerClaim,
+      url: instance.url, publicTunnel: instance.publicTunnel, dougTeam: instance.dougTeamUnavailable, house: instance.houseTexts?.state })),
   () => process.exit(1),
 );`;
 
 /** The app's service in the compose file this run uses (`appServiceOf`): set once the file is there. */
 let appService = APP_SERVICE;
 
+async function probeApp(): Promise<App | null> {
+  const probe = await exec("docker", ["compose", "exec", "-T", appService, "bun", "-e", APP_PROBE], 20_000);
+  if (probe.code !== 0) return null;
+  try {
+    const app = JSON.parse(probe.stdout) as App;
+    if (app.ownerClaim) app.firstRun = true;
+    return app;
+  } catch {
+    return null;
+  }
+}
+
 /** Waits for /api/health, and for `until`; `notYet` is the failure when the app answers but `until` never holds. */
 async function waitForApp(timeoutS: number, until: (app: App) => boolean = () => true, notYet?: Problem): Promise<App> {
   const deadline = Date.now() + timeoutS * 1000;
   for (;;) {
-    let healthy = false;
-    const probe = await exec("docker", ["compose", "exec", "-T", appService, "bun", "-e", APP_PROBE], 20_000);
-    if (probe.code === 0) {
-      try {
-        const app = JSON.parse(probe.stdout) as App;
-        healthy = app.health.status === "ok";
-        if (healthy && until(app)) return app;
-      } catch {
-        // Not answering JSON yet.
-      }
-    } else {
+    const app = await probeApp();
+    const healthy = app?.health?.status === "ok";
+    if (healthy && until(app)) return app;
+    if (!app) {
       const problem = diagnoseAppLogs(await logsOf(appService), appService, process.platform);
       if (problem) throw new SetupError(problem);
     }
@@ -824,7 +842,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
 
   // A dry run asks nothing: it lists what the real run would ask.
   const ask = ui.canAsk;
-  const listQuestions = opts.dryRun && !opts.json && opts.tailscaleStatus !== "-";
+  const listQuestions = !opts.mydoug && opts.dryRun && !opts.json && opts.tailscaleStatus !== "-";
   const questions: string[] = [];
   const current = networkOf(content);
   // This machine alone needs no account anywhere, so nothing stands between a first run and a server that's up. A
@@ -833,23 +851,27 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   if (listQuestions && !opts.network) {
     questions.push(t().plan.reach(byDefault));
   }
+  const reach = t().ui;
+  const dougbot = { value: "dougbot", label: reach.reachDougbot } as const;
+  const tailnet = { value: "tailscale", label: reach.reachTailscale } as const;
+  const ownDomain = { value: "domain", label: reach.reachDomain } as const;
+  const local = { value: "local", label: reach.reachLocalMenu } as const;
+  const proxy =
+    current === "proxy"
+      ? [{ value: "proxy" as const, label: reach.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]
+      : [];
   const network: Network =
     opts.network ??
     (ask
       ? await ui.choose<Network>(
-          t().ui.reach,
-          [
-            { value: "tailscale", label: t().ui.reachTailscale },
-            { value: "domain", label: t().ui.reachDomain },
-            { value: "local", label: t().ui.reachLocalMenu },
-            // Last, so that piped answers 1 to 3 mean the same whatever the .env holds.
-            ...(current === "proxy"
-              ? [{ value: "proxy" as const, label: t().ui.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]
-              : []),
-          ],
+          reach.reach,
+          ui.interactive
+            ? [dougbot, ownDomain, tailnet, local, ...proxy]
+            : [tailnet, ownDomain, local, ...proxy, dougbot],
           byDefault,
         )
       : byDefault);
+  if (network === "dougbot" && (opts.network || !ask) && !opts.dryRun) ui.note(reach.reachDougbot);
 
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
@@ -921,7 +943,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     if (!domain && !opts.dryRun) throw new SetupError(missing);
   }
   const way = wayIn(hostPort ? upsertEnv(content ?? "", { HOST_PORT: hostPort }) : content, network, domain);
-  Object.assign(entries, way.entries);
+  if (network !== "dougbot") Object.assign(entries, way.entries, { PUBLIC_TUNNEL: "off" });
   const stop = stopCommand(content, way.profile);
 
   const preset = emailPreset(opts, content);
@@ -991,6 +1013,12 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     const tunnel = plan.indexOf(t().plan.owner);
     if (tunnel >= 0) plan.splice(tunnel, 1);
     plan.push(t().plan.ownerClaim);
+  } else if (
+    network === "dougbot" &&
+    !envValue(content, "OWNER_CLAIM_SHA256") &&
+    !envValue(content, "OWNER_KEY_SHA256")
+  ) {
+    plan.push(t().plan.claimIfNeeded);
   }
   if (opts.invite) plan.push(t().plan.invite);
   if (opts.operatorPort) {
@@ -1003,7 +1031,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     return { ok: true, dryRun: true, network, ...results(choices), plan };
   }
 
-  const wanted = upsertEnv(withNetworkProfile(content ?? envHeader(), way.profile), entries);
+  const base = content ?? envHeader();
+  const wanted = upsertEnv(network === "dougbot" ? base : withNetworkProfile(base, way.profile), entries);
   // A Tailscale that isn't the way in yet is tried before .env says it.
   if (newTailscale && opts.start && !image) trial = tailscaleTrial(env, wanted);
   else env.save(wanted);
@@ -1030,6 +1059,9 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   appService = appServiceOf(readOrNull(join(dir, composeFile ?? "docker-compose.yml")));
   if (opts.operatorPort) publishOperator(ui, dir, composeFile ?? "docker-compose.yml", opts.operatorPort, env.read());
 
+  if (network === "dougbot") {
+    return startPublicTunnel(opts, ui, env, choices, way.entries, stop, image, current !== null);
+  }
   if (image || !opts.start) return printCommands(opts, ui, image, network, domain, content, stop, choices);
   ui.gap();
   await checkDiskSpace(ui);
@@ -1042,19 +1074,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       throw error;
     }
   }
-  if (stop) {
-    const command = stop.join(" ");
-    ui.wait(t().ui.removing(command));
-    const removed = await exec("docker", stop, 120_000);
-    if (removed.code !== 0) {
-      throw new SetupError({
-        check: "compose",
-        error: t().ui.removeError(command, removed.stderr.trim().split("\n").pop() ?? ""),
-        fix: t().ui.removeFix(command),
-      });
-    }
-    ui.ok(t().ui.removed(command));
-  }
+  await removePrevious(ui, stop);
   if (network === "tailscale") return startTailscale(opts, ui, env, choices, trial, before, settled);
   if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before, senderWas);
   ui.wait(t().app.starting, t().app.startingDetail);
@@ -1062,6 +1082,21 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const app = await waitForApp(opts.timeout);
   ui.ok(t().app.up(app.health.version ?? ""));
   return finish(ui, network, envValue(env.read(), "PUBLIC_URL") ?? `http://localhost:${port}`, app, null, choices);
+}
+
+async function removePrevious(ui: Ui, stop: string[] | null) {
+  if (!stop) return;
+  const command = stop.join(" ");
+  ui.wait(t().ui.removing(command));
+  const removed = await exec("docker", stop, 120_000);
+  if (removed.code !== 0) {
+    throw new SetupError({
+      check: "compose",
+      error: t().ui.removeError(command, removed.stderr.trim().split("\n").pop() ?? ""),
+      fix: t().ui.removeFix(command),
+    });
+  }
+  ui.ok(t().ui.removed(command));
 }
 
 /** The way in and the sender of before a run whose domain didn't go live, where there were any. */
@@ -1143,6 +1178,21 @@ function saveSecret(file: string, content: string) {
   }
 }
 
+function saveOwnerLink(link: string) {
+  const temporary = `${OWNER_LINK_FILE}.${randomUUID()}`;
+  try {
+    writeFileSync(temporary, `${link}\n`, { flag: "wx", mode: 0o600 });
+    renameSync(temporary, OWNER_LINK_FILE);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw new SetupError({
+      check: "owner.link",
+      error: t().ui.envWriteError(OWNER_LINK_FILE, (error as Error).message),
+      fix: t().ui.envWriteFix,
+    });
+  }
+}
+
 /** A yes/no question's answer: asked on a terminal, listed in a dry run's plan, else its default. */
 async function yesOrNo(ui: Ui, questions: string[] | null, listed: string, yes: boolean, ask: () => Promise<boolean>) {
   if (questions) {
@@ -1162,7 +1212,8 @@ async function chooseComputer(
     entries: Record<string, string>;
   },
 ): Promise<ComputerPlan> {
-  const answers: { on?: boolean; commands?: boolean } = {};
+  // A new VPS runs just the server. Keep an existing computer or an explicit --computer choice.
+  const answers: { on?: boolean; commands?: boolean } = opts.mydoug ? { on: false } : {};
   for (;;) {
     const next = decideComputer({ ...c, computer: opts.computer, commands: opts.computerCommands, answers });
     if ("problem" in next) throw new SetupError(next.problem);
@@ -1417,24 +1468,167 @@ function printCommands(
           ),
           words.startWithAddress,
         ]
-      : image && network === "domain"
+      : network === "dougbot"
         ? [
             "docker compose up -d",
-            ...privateStart({ domain: domain as string, port, ssh: sshTarget(process.env) }).steps,
-            words.thenDomain(String(domain)),
+            t().publicTunnel.finish(`curl -fsSL ${INSTALL_URL} | sh -s -- --dir "$PWD"${language} --network dougbot`),
           ]
-        : [
-            "docker compose up -d",
-            ...(image ? [] : [choices.computer.state === "on" ? words.againComputer : words.again]),
-          ];
+        : image && network === "domain"
+          ? [
+              "docker compose up -d",
+              ...privateStart({ domain: domain as string, port, ssh: sshTarget(process.env) }).steps,
+              words.thenDomain(String(domain)),
+            ]
+          : [
+              "docker compose up -d",
+              ...(image ? [] : [choices.computer.state === "on" ? words.againComputer : words.again]),
+            ];
   const commands = [...(stop ? [words.stopCommand(stop.join(" "))] : []), ...start];
   ui.list(words.commandsTitle, commands, "numbered");
   ui.ending = "";
   return { ok: true, network, started: false, ...results(choices), nextSteps: commands };
 }
 
+function tunnelProblem(reason: "unavailable" | "capacity" | "suspended" | "owner_required" | "timeout"): Problem {
+  const words = t().publicTunnel;
+  return { check: `publicTunnel.${reason}`, error: words[reason], fix: words.fix };
+}
+
+async function tunnelAnswer(opts: Options, ui: Ui) {
+  ui.wait(t().publicTunnel.waiting);
+  const answer = await waitForApp(
+    opts.timeout,
+    (app) => (app.publicTunnel ? app.publicTunnel.status !== "starting" : Boolean(app.url)),
+    tunnelProblem("timeout"),
+  );
+  return answer.publicTunnel?.status === "ready" ? dougTeamNow(answer) : answer;
+}
+
+function verifiedTunnel(app: App, ui: Ui, env: Env) {
+  const status = app.publicTunnel?.status;
+  if (status === "capacity" || status === "suspended" || status === "owner_required") {
+    throw new SetupError(tunnelProblem(status));
+  }
+  const url = app.url;
+  if (status !== "ready" || !tunnelOrigin(url)) throw new SetupError(tunnelProblem("unavailable"));
+  if (app.firstRun && (app.ownerClaim === false || !envValue(env.read(), "OWNER_CLAIM_SHA256"))) {
+    throw new SetupError(tunnelProblem("owner_required"));
+  }
+  env.save(upsertEnv(env.read() ?? "", { PUBLIC_URL: url }));
+  ui.ok(`.env: PUBLIC_URL=${url}`);
+  return { app, url };
+}
+
+function failedTunnel(app: App) {
+  const status = app.publicTunnel?.status;
+  return status === "suspended" || status === "capacity" || status === "unavailable";
+}
+
+async function restoredAddress(opts: Options, ui: Ui, env: Env) {
+  const port = envValue(env.read(), "HOST_PORT") || "3000";
+  const url = envValue(env.read(), "PUBLIC_URL") || `http://localhost:${port}`;
+  const network = isLocalUrl(url) ? "local" : (networkOf(env.read()) ?? "local");
+  if (network === "dougbot") {
+    const app = await tunnelAnswer(opts, ui);
+    const local = new URL(`http://localhost:${port}`).origin;
+    if (app.url === local && failedTunnel(app)) return { network: "local" as const, url: local, app };
+    return { network, ...verifiedTunnel(app, ui, env) };
+  }
+  const origin = new URL(url).origin;
+  const app = await waitForApp(
+    opts.timeout,
+    (answer) => !answer.publicTunnel && (!answer.url || answer.url === origin),
+  );
+  return { network, url, app };
+}
+
+async function startPublicTunnel(
+  opts: Options,
+  ui: Ui,
+  env: Env,
+  choices: Choices,
+  entries: Record<string, string>,
+  stop: string[] | null,
+  image: boolean,
+  existing: boolean,
+): Promise<Result> {
+  const previous = env.read() ?? "";
+  const current = envValue(previous, "PUBLIC_URL");
+  const managed = networkOf(previous) === "dougbot" && tunnelOrigin(current);
+  const local = `http://localhost:${envValue(previous, "HOST_PORT") || "3000"}`;
+  const fallback = managed ? previous : upsertEnv(previous, { PUBLIC_TUNNEL: "off", PUBLIC_URL: current || local });
+  const start = opts.start && !image;
+  const protectedOwner = envValue(previous, "OWNER_CLAIM_SHA256") || envValue(previous, "OWNER_KEY_SHA256");
+  const running = start && existing && !protectedOwner && !managed ? await probeApp() : null;
+  const owned = running?.health?.status === "ok" && running.firstRun === false;
+  const claim = !protectedOwner && !managed && !owned ? newOwnerClaim() : null;
+  const words = t().publicTunnel;
+  if (start) {
+    await checkDiskSpace(ui);
+    ui.wait(t().app.starting, t().app.startingDetail);
+    await pullApp(ui);
+  }
+  const target = upsertEnv(withNetworkProfile(previous, null), entries);
+  if (claim) saveOwnerLink(claim.path);
+  env.save(claim ? upsertEnv(target, { OWNER_CLAIM_SHA256: claim.hash }) : target);
+  const written = claim ? [...Object.keys(entries), "OWNER_CLAIM_SHA256"] : Object.keys(entries);
+  ui.ok(t().ui.envWritten(written.join(", ")));
+  if (!start) return printCommands(opts, ui, image, "dougbot", null, env.read(), stop, choices);
+
+  const restore = () => {
+    env.save(claim ? upsertEnv(fallback, { OWNER_CLAIM_SHA256: claim.hash }) : fallback);
+    if (claim && isLocalUrl(current || local)) saveOwnerLink(`${new URL(current || local).origin}${claim.path}`);
+  };
+  const settled = ifStopped(ui, () => {
+    restore();
+    const restored = docker(["compose", "up", "-d", "--remove-orphans"], 120_000);
+    if (restored.code !== 0) return [words.restoreFailed];
+    return claim ? [words.canceled, words.ownerFile(join(process.cwd(), OWNER_LINK_FILE))] : [words.canceled];
+  });
+  let ready: { app: App; url: string };
+  try {
+    await removePrevious(ui, stop);
+    ui.wait(words.waiting);
+    await composeUp(ui);
+    let app = await tunnelAnswer(opts, ui);
+    if (networkOf(previous) === "dougbot" && failedTunnel(app)) {
+      const retry = await exec("docker", ["compose", "restart", "--no-deps", appService], 75_000);
+      if (retry.code === 0) app = await tunnelAnswer(opts, ui);
+    }
+    ready = verifiedTunnel(app, ui, env);
+    if (claim && ready.app.firstRun === false && ready.app.ownerClaim === false) {
+      env.save(upsertEnv(target, { PUBLIC_URL: ready.url }));
+      rmSync(OWNER_LINK_FILE, { force: true });
+    }
+  } catch (error) {
+    const problem = error instanceof SetupError ? error.problem : tunnelProblem("unavailable");
+    ui.warn(words.restoring);
+    restore();
+    let restored: Awaited<ReturnType<typeof restoredAddress>>;
+    try {
+      await composeUp(ui);
+      restored = await restoredAddress(opts, ui, env);
+      if (claim && restored.app.firstRun === false && restored.app.ownerClaim === false) {
+        env.save(fallback);
+        rmSync(OWNER_LINK_FILE, { force: true });
+      }
+    } catch {
+      throw new SetupError({ ...problem, fix: `${words.restoreFailed} ${problem.fix}` });
+    }
+    settled();
+    ui.ok(t().app.up(restored.app.health.version ?? ""));
+    const result = await finish(ui, restored.network, restored.url, restored.app, null, choices);
+    ui.fail(problem);
+    ui.endingFailed = words.restored;
+    return { ...result, ok: false, ...problem };
+  } finally {
+    settled();
+  }
+  return finish(ui, "dougbot", ready.url, ready.app, null, choices);
+}
+
 /** The .env lines that make Tailscale the way in, and what joins it. */
-const TAILSCALE_WAY = ["COMPOSE_PROFILES", "DOMAIN", "TS_AUTHKEY", "TS_EXTRA_ARGS"];
+const TAILSCALE_WAY = ["COMPOSE_PROFILES", "DOMAIN", "PUBLIC_TUNNEL", "TS_AUTHKEY", "TS_EXTRA_ARGS"];
 
 type Trial = Env & { keep(): void; drop(): void };
 
@@ -1569,11 +1763,8 @@ async function withoutTailscale(
   settled();
   ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
-  const app = await waitForApp(opts.timeout);
+  const { network, url, app } = await restoredAddress(opts, ui, env);
   ui.ok(t().app.up(app.health.version ?? ""));
-  const port = envValue(env.read(), "HOST_PORT") || "3000";
-  const url = envValue(env.read(), "PUBLIC_URL") || `http://localhost:${port}`;
-  const network: Network = networkOf(env.read()) ?? "local";
   const result = await finish(ui, network, url, app, null, choices);
   ui.fail(problem);
   const words = t().tailscale;
@@ -1599,7 +1790,13 @@ function setupCommand(opts: Options, flags = ""): string {
 /** PUBLIC_URL is the address Tailscale gives; the key goes, since the state volume keeps the node logged in. */
 function savePublicUrl(ui: Ui, env: Env, url: string) {
   const current = env.read() ?? "";
-  env.save(upsertEnv(current, { PUBLIC_URL: url, ...(envValue(current, "TS_AUTHKEY") ? { TS_AUTHKEY: "" } : {}) }));
+  env.save(
+    upsertEnv(current, {
+      PUBLIC_URL: url,
+      PUBLIC_TUNNEL: "off",
+      ...(envValue(current, "TS_AUTHKEY") ? { TS_AUTHKEY: "" } : {}),
+    }),
+  );
   ui.ok(`.env: PUBLIC_URL=${url}`);
 }
 
@@ -1987,10 +2184,7 @@ async function withoutDomain(
   await exec("docker", ["compose", "--profile", "https", "rm", "-sf", "caddy"], 120_000);
   putBack(ui, env, before, senderWas);
   await composeUp(ui);
-  const app = await waitForApp(opts.timeout);
-  const port = envValue(env.read(), "HOST_PORT") || "3000";
-  const url = before?.PUBLIC_URL ?? `http://localhost:${port}`;
-  const network: Network = before ? (networkOf(env.read()) ?? "local") : "local";
+  const { network, url, app } = await restoredAddress(opts, ui, env);
   const result = await finish(ui, network, url, app, null, choices);
   ui.fail(problem);
   // One ending, not two: it just said DougBot is up, so it doesn't close with "Stopped".
@@ -2319,12 +2513,16 @@ async function finish(
     }
   }
   const envNow = readOrNull(join(process.cwd(), ".env"));
-  const opened = app ? await dougTeamNow(app) : null;
+  const opened = app && network !== "dougbot" ? await dougTeamNow(app) : app;
   const dougTeam = dougTeamEnd(opened?.house, opened?.dougTeam);
+  const claimHash = envValue(envNow, "OWNER_CLAIM_SHA256");
+  const ownerLink =
+    opened?.firstRun && claimHash ? privateOwnerLink(readOrNull(OWNER_LINK_FILE), claimHash, url) : null;
+  if (ownerLink) saveOwnerLink(ownerLink);
   const end = theEnd({
     network,
     url,
-    app: app ? { ...app, dougTeam: opened?.dougTeam } : null,
+    app: opened,
     keyExpiry,
     choices: choices ? results(choices) : null,
     first,
@@ -2333,7 +2531,8 @@ async function finish(
     ssh: sshTarget(process.env),
     testflight: testflightOf(envNow),
     androidApk: androidApkOf(envNow),
-    claimed: Boolean(envValue(envNow, "OWNER_CLAIM_SHA256")),
+    claimed: Boolean(claimHash),
+    ownerLinkFile: ownerLink ? join(process.cwd(), OWNER_LINK_FILE) : null,
   });
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? t().ui.isUp : t().ui.address);
@@ -2350,5 +2549,10 @@ async function finish(
   const [now, ...later] = end.steps;
   if (later.length) ui.list(t().ui.afterwards, later, "numbered");
   if (now) ui.list(t().ui.now, [now], "plain");
+  if (ownerLink && ui.terminal && !process.env.CI) {
+    if (network === "dougbot") ui.note(t().publicTunnel.register);
+    ui.heading(t().publicTunnel.owner);
+    ui.command(ownerLink);
+  }
   return end.result;
 }

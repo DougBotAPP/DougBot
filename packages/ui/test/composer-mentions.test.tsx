@@ -81,3 +81,48 @@ test("the # list too: Enter on a name typed in full picks it first", async () =>
   expect(sent).toEqual([]);
   expect(box.value).toBe("veja #eng ");
 });
+
+test("consume: true removes the @ or [[ trigger token and calls onPick without inserting text", async () => {
+  const picked: string[] = [];
+  function ConsumeBox() {
+    const [value, setValue] = useState("");
+    return (
+      <Composer
+        value={value}
+        onChange={setValue}
+        onSend={() => {}}
+        label="Mensagem"
+        sendLabel="Enviar"
+        mentions={{
+          search: () => [{ key: "file:1", insert: "relatorio.pdf", label: "relatorio.pdf", consume: true }],
+          onPick: (item) => picked.push(item.key),
+          listLabel: "Pessoas e arquivos",
+        }}
+        links={{
+          search: () => [{ key: "file:2", insert: "proposta.pdf", label: "proposta.pdf", consume: true }],
+          onPick: (item) => picked.push(item.key),
+          listLabel: "Arquivos",
+        }}
+      />
+    );
+  }
+  render(<ConsumeBox />);
+  const box = screen.getByLabelText("Mensagem") as HTMLTextAreaElement;
+  await act(async () => {
+    fireEvent.change(box, { target: { value: "segue @rel", selectionStart: 10, selectionEnd: 10 } });
+  });
+  await act(async () => {
+    fireEvent.keyDown(box, { key: "Enter" });
+  });
+  expect(box.value).toBe("segue ");
+  expect(picked).toEqual(["file:1"]);
+
+  await act(async () => {
+    fireEvent.change(box, { target: { value: "segue [[prop", selectionStart: 12, selectionEnd: 12 } });
+  });
+  await act(async () => {
+    fireEvent.keyDown(box, { key: "Enter" });
+  });
+  expect(box.value).toBe("segue ");
+  expect(picked).toEqual(["file:1", "file:2"]);
+});

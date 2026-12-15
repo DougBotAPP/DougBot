@@ -28,6 +28,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { finishOnboarding, isRightHand } from "@dougbot/client/lib/right-hand";
 import { browserTimezone } from "@dougbot/client/lib/routines";
 import { aboutContext, teamFailureText } from "@dougbot/client/lib/team-plan";
+import { suggestTunnelName, validTunnelName } from "@dougbot/client/lib/tunnel-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, Button, Field, Icon, Input, Locked, Logo, Menu, MenuItem, Textarea } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ import { usePlanOffer } from "@/lib/plan-offer";
 import { returnPlace } from "@/lib/return-to";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { AiHost, AiStep } from "./onboarding/AiStep";
+import { AiHost, AiStep, FirstComputer } from "./onboarding/AiStep";
 import {
   BackButton,
   BusinessSelect,
@@ -158,6 +159,12 @@ export function OnboardingPage() {
   const context = settings.data?.context?.trim() ?? "";
   const company = companyTyped ?? companyOf(t, context);
   const name = nameTyped ?? mine?.name ?? "";
+  const [customLabel, setCustomLabel] = useState<string | null>(null);
+  const shortcut = customLabel ?? suggestTunnelName(name);
+  const reserve = useMutation({
+    meta: { silent: true },
+    mutationFn: (label: string) => api.account.reserveTunnelAlias(label),
+  });
   const passed = mine?.onboarding?.step;
   const held = billingHoldOf(mine?.standing) === "payment";
   const paid = usePaidReturn(orgId ?? "", held);
@@ -186,7 +193,7 @@ export function OnboardingPage() {
     team: team.length,
     picked: null,
     personal,
-    funnel: { thinks, passed },
+    funnel: { thinks, passed, localOnly: !authConfig || authConfig.localOnly },
   });
   const loaded =
     orgId === null ||
@@ -284,7 +291,7 @@ export function OnboardingPage() {
       const existingId = orgId ?? createdRef.current?.orgId ?? null;
       if (!existingId) {
         const res = await api.orgs.create({
-          name: mode === "personal" ? t("onboarding.personal.name") : name.trim(),
+          name: mode === "personal" ? name.trim() || t("onboarding.personal.name") : name.trim(),
           ...(mode === "personal" ? { mode: "personal" as const } : {}),
           timezone: zone ?? "UTC",
           memberTimezone: zone ?? undefined,
@@ -405,7 +412,7 @@ export function OnboardingPage() {
     refused instanceof ApiError && refused.code === "org.create_unpaid" && typeof refused.params?.orgId === "string"
       ? refused.params.orgId
       : null;
-  const busy = create.isPending || open.isPending || keep.isPending || applying !== null;
+  const busy = create.isPending || open.isPending || keep.isPending || applying !== null || reserve.isPending;
 
   const failed =
     orgId === null
@@ -430,9 +437,13 @@ export function OnboardingPage() {
   if (screen === "open" || open.isPending || open.isSuccess) return <FirstRunLaunch />;
 
   // The screens after the first, as the desktop's dots: a company's five (six with the plan), a personal one's fewer.
-  const flow: Screen[] = personal
-    ? ["type", "template", ...(rail.steps.includes("plan") ? (["plan"] as const) : []), "ai"]
-    : ["type", "company", "template", ...(rail.steps.includes("plan") ? (["plan"] as const) : []), "ai", "people"];
+  const invitePeople = rail.steps.includes("people");
+  const flow: Screen[] = ["type"];
+  if (!personal) flow.push("company");
+  flow.push("template");
+  if (rail.steps.includes("plan")) flow.push("plan");
+  flow.push("ai");
+  if (invitePeople) flow.push("people");
   const at = flow.indexOf(screen);
   const dots =
     screen === "type"
@@ -462,6 +473,70 @@ export function OnboardingPage() {
     if (reached !== "template") setReview(null);
     else if (orgId) keep.mutate({ id: orgId, step: "agents" });
   };
+  const workspaceFields = (
+    <>
+      <Field label={screen === "type" ? t("settings.namePersonal") : t("onboarding.first.name")} id="frun-name">
+        <Input
+          id="frun-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("onboarding.workspace.namePlaceholder")}
+          spellCheck={false}
+          maxLength={80}
+          autoFocus={screen === "company"}
+        />
+      </Field>
+      {authConfig?.tunnelDomain && (name.trim() || reserve.data) && (
+        <div className="frun__shortcut">
+          {reserve.data ? (
+            <div role="status" className="ac-iconline">
+              <Icon name="check" size={16} />
+              <a href={reserve.data.url} target="_blank" rel="noreferrer">
+                {new URL(reserve.data.url).hostname}
+              </a>
+            </div>
+          ) : (
+            <Field label={t("onboarding.first.shortcut")} id="frun-shortcut">
+              <div className="frun__shortcut-row">
+                <span>
+                  <Input
+                    id="frun-shortcut"
+                    value={shortcut}
+                    maxLength={40}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    onChange={(event) => {
+                      reserve.reset();
+                      setCustomLabel(event.target.value.toLowerCase());
+                    }}
+                  />
+                  <b>.{authConfig.tunnelDomain}</b>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  loading={reserve.isPending}
+                  disabled={!validTunnelName(shortcut) || busy}
+                  onClick={() => reserve.mutate(shortcut)}
+                >
+                  {t("onboarding.first.reserve")}
+                </Button>
+              </div>
+              <span className="small muted" aria-live="polite">
+                {reserve.isError && reserve.variables === shortcut
+                  ? errorCode(reserve.error) === "tunnel.taken"
+                    ? t("onboarding.first.taken")
+                    : t("onboarding.first.unavailable")
+                  : !validTunnelName(shortcut)
+                    ? t("onboarding.first.unavailable")
+                    : t("onboarding.first.shortcutHint")}
+              </span>
+            </Field>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="frun">
@@ -506,6 +581,11 @@ export function OnboardingPage() {
       <main className="frun__main" key={screen} data-dir={moved.current.dir}>
         {screen === "type" && (
           <FirstRunStep title={t("onboarding.first.title")} lead={t("onboarding.first.lead")} big titleRef={titleRef}>
+            {authConfig?.tunnelDomain && !inviteOnly && (
+              <Locked when={busy}>
+                <div className="frun__fields frun__form">{workspaceFields}</div>
+              </Locked>
+            )}
             <TypeCards
               disabled={busy || inviteOnly}
               pending={create.isPending ? "personal" : null}
@@ -578,17 +658,7 @@ export function OnboardingPage() {
             >
               <Locked when={busy}>
                 <div className="frun__fields">
-                  <Field label={t("onboarding.first.name")} id="frun-name">
-                    <Input
-                      id="frun-name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder={t("onboarding.workspace.namePlaceholder")}
-                      spellCheck={false}
-                      maxLength={80}
-                      autoFocus
-                    />
-                  </Field>
+                  {workspaceFields}
                   <Field label={t("onboarding.company.does")}>
                     <BusinessSelect
                       value={company.business}
@@ -653,6 +723,11 @@ export function OnboardingPage() {
             wide
             titleRef={titleRef}
           >
+            {mine && (
+              <AiHost org={mine} me={me.data}>
+                <FirstComputer />
+              </AiHost>
+            )}
             <IncludedDoug />
             {!canChoose ? (
               <p className="frun__note">{t("onboarding.setup.cannotCreate")}</p>
@@ -755,12 +830,12 @@ export function OnboardingPage() {
               done={connected}
               leaving={busy}
               picked={picked}
-              next={!personal}
+              next={invitePeople}
               onConnected={setPicked}
               onBack={backToTeam}
               onLater={() => {
                 setPicked(null);
-                if (personal) open.mutate("later");
+                if (!invitePeople) open.mutate("later");
                 else if (reached === "people") setReview(null);
                 else keep.mutate({ id: orgId, step: "ai" });
               }}
