@@ -1972,6 +1972,9 @@ export const EXTRA_COLUMNS = [
   // synthetic failure marker, handled tracking, and concurrent task limit (`backup_models` is added above for ADR doug-0094).
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "expects_reply" boolean NOT NULL DEFAULT true`,
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "lane_key" text`,
+  // Isolated delegation threads inside the agents' DM (docs/adr/doug-0196-delegation-threads.md).
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "delegation_root_id" uuid`,
+  `CREATE INDEX IF NOT EXISTS "agent_consultations_delegation_root_idx" ON "agent_consultations" ("org_id", "channel_id", "delegation_root_id") WHERE "delegation_root_id" IS NOT NULL`,
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "synthetic_failure" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_by_run_id" uuid`,
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_at" timestamp with time zone`,

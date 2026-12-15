@@ -19,6 +19,7 @@ import {
 } from "@dougbot/db";
 import { waitSinceIn } from "./agent-work";
 import { currentHandles } from "./agents";
+import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { canTalkTo, speakerFor, viaAgent } from "./audience";
 import { runAuthorityById } from "./authority";
@@ -26,6 +27,7 @@ import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
 import { hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
+import { sessionKeyAt } from "./conversation-sessions";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm } from "./dms";
@@ -128,6 +130,219 @@ const ASYNC_WAIT = "async:";
 export type AgentConsultationRow = typeof agentConsultations.$inferSelect;
 
 const refuse = (content: string): ToolOutput => ({ content, isError: true });
+
+/**
+ * Computes the origin workstream lane key for a delegating run (docs/adr/doug-0196-delegation-threads.md):
+ * - Task/issue runs: `issue:<issueId>`
+ * - Background routines: `<channelId>:<threadRootId>` (isolated per firing)
+ * - Threaded conversations, panel sessions, or nested delegations: `<channelId>:<threadRootId>`
+ * - Flat timelines (e.g. 1:1 person↔agent DM): `<channelId>:session:<sessionKey>` (continuous until "Nova sessão")
+ */
+export async function originLaneKeyOf(
+  tx: Executor,
+  orgId: string,
+  run: Pick<
+    AgentRun,
+    "id" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "issueId" | "background" | "createdAt"
+  >,
+): Promise<string> {
+  if (run.issueId) return `issue:${run.issueId}`;
+  const [trigger] = await tx
+    .select({ meta: messages.meta })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerMessageId)))
+    .limit(1);
+  const metaIssue = (trigger?.meta as { issueId?: unknown } | null)?.issueId;
+  if (typeof metaIssue === "string" && UUID_RE.test(metaIssue)) return `issue:${metaIssue}`;
+  if (run.background) return `${run.channelId}:${run.threadRootId}`;
+  const thread = replyThreadOf(run);
+  if (thread) return `${run.channelId}:${thread}`;
+  const sessionKey = await sessionKeyAt(tx, orgId, run.channelId, run.createdAt);
+  return `${run.channelId}:session:${sessionKey}`;
+}
+
+/** Validates mutually exclusive `thread_id` / `new_thread` options on `ask_agent` and `tell_agent` (ADR doug-0196). */
+function parseThreadOption(
+  input: Record<string, unknown>,
+): { threadId: string | null; newThread: boolean } | { refused: ToolOutput } {
+  const rawThread = typeof input.thread_id === "string" ? input.thread_id.trim() : "";
+  const newThread = input.new_thread === true;
+  if (rawThread && newThread) {
+    return { refused: refuse("Specify either thread_id or new_thread, not both.") };
+  }
+  if (rawThread && !UUID_RE.test(rawThread)) {
+    return { refused: refuse("Invalid thread_id: pass the UUID returned by a previous delegation.") };
+  }
+  return { threadId: rawThread || null, newThread };
+}
+
+type ResolvedDelegationThread =
+  | { rootId: string; isNew: false; branch: boolean }
+  | { rootId: null; isNew: true; branch: boolean }
+  | { refused: ToolOutput };
+
+/**
+ * Resolves the isolated private thread inside `dmChannelId` for a delegation (ADR doug-0196):
+ * - Explicit `threadId`: verifies org, DM pair, delegation root marker, ownership, and reader authority.
+ * - Explicit `newThread`: starts a new branch root without replacing the default lane thread.
+ * - Default: atomically (under advisory lock) reuses the latest non-branch root for `(org, dm, asker, reader, laneKey)`
+ *   or signals that the new message is the root of a fresh isolated thread.
+ */
+async function resolveDelegationThread(
+  tx: Executor,
+  params: {
+    orgId: string;
+    dmChannelId: string;
+    askerAgentId: string;
+    targetAgentId: string;
+    targetHandle?: string;
+    reader: string | null;
+    laneKey: string | null;
+    threadId?: string | null;
+    newThread?: boolean;
+  },
+): Promise<ResolvedDelegationThread> {
+  const { orgId, dmChannelId, askerAgentId, targetAgentId, reader, laneKey, threadId, newThread } = params;
+  if (threadId) {
+    const [root] = await tx
+      .select({
+        id: messages.id,
+        authorAgentId: messages.authorAgentId,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.channelId, dmChannelId),
+          eq(messages.id, threadId),
+          isNull(messages.threadId),
+          isNull(messages.deletedAt),
+          sql`${messages.meta}->>'delegationThread' = 'true'`,
+        ),
+      )
+      .limit(1);
+    const label = params.targetHandle ? `@${params.targetHandle}` : "that agent";
+    if (!root) {
+      return { refused: refuse(`Unknown delegation thread_id for ${label}. Omit thread_id or set new_thread: true.`) };
+    }
+    const delMeta = (root.meta?.delegation ?? null) as {
+      askerAgentId?: unknown;
+      reader?: unknown;
+      branch?: unknown;
+    } | null;
+    const ownerMatches =
+      delMeta?.askerAgentId === askerAgentId ||
+      root.authorAgentId === askerAgentId ||
+      Boolean(
+        (
+          await tx
+            .select({ id: agentConsultations.id })
+            .from(agentConsultations)
+            .where(
+              and(
+                eq(agentConsultations.orgId, orgId),
+                eq(agentConsultations.channelId, dmChannelId),
+                eq(agentConsultations.delegationRootId, threadId),
+                eq(agentConsultations.askerAgentId, askerAgentId),
+                eq(agentConsultations.targetAgentId, targetAgentId),
+              ),
+            )
+            .limit(1)
+        )[0],
+      );
+    const rootReader =
+      delMeta && "reader" in delMeta
+        ? typeof delMeta.reader === "string"
+          ? delMeta.reader
+          : null
+        : await readerOfMessage(tx, orgId, threadId);
+    if (!ownerMatches || rootReader !== reader) {
+      return {
+        refused: refuse(`Delegation thread_id does not belong to this requester or conversation for ${label}.`),
+      };
+    }
+    return { rootId: root.id, isNew: false, branch: delMeta?.branch === true };
+  }
+  if (newThread) {
+    return { rootId: null, isNew: true, branch: true };
+  }
+  if (!laneKey) {
+    return { rootId: null, isNew: true, branch: false };
+  }
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`delegation_thread:${orgId}:${dmChannelId}:${askerAgentId}:${reader ?? ""}:${laneKey}`}))`,
+  );
+  const [existing] = await tx
+    .select({ rootId: agentConsultations.delegationRootId })
+    .from(agentConsultations)
+    .innerJoin(
+      messages,
+      and(eq(messages.id, agentConsultations.delegationRootId), eq(messages.orgId, agentConsultations.orgId)),
+    )
+    .where(
+      and(
+        eq(agentConsultations.orgId, orgId),
+        eq(agentConsultations.channelId, dmChannelId),
+        eq(agentConsultations.askerAgentId, askerAgentId),
+        eq(agentConsultations.targetAgentId, targetAgentId),
+        eq(agentConsultations.laneKey, laneKey),
+        isNotNull(agentConsultations.delegationRootId),
+        isNull(messages.deletedAt),
+        sql`${messages.meta}->>'delegationThread' = 'true'`,
+        sql`coalesce(${messages.meta}->'delegation'->>'branch', 'false') <> 'true'`,
+        reader === null
+          ? sql`(${messages.meta}->'delegation'->>'reader') is null`
+          : sql`(${messages.meta}->'delegation'->>'reader') = ${reader}`,
+      ),
+    )
+    .orderBy(desc(agentConsultations.createdAt))
+    .limit(1);
+  if (existing?.rootId) {
+    return { rootId: existing.rootId, isNew: false, branch: false };
+  }
+  return { rootId: null, isNew: true, branch: false };
+}
+
+/** Finds the latest non-branch delegation root for `(org, dm, asker, target, reader, laneKey)`, or null. */
+export async function activeDelegationRootOf(
+  db: Executor,
+  params: {
+    orgId: string;
+    dmChannelId: string;
+    askerAgentId: string;
+    targetAgentId: string;
+    reader: string | null;
+    laneKey: string;
+  },
+): Promise<string | null> {
+  const [existing] = await db
+    .select({ rootId: agentConsultations.delegationRootId })
+    .from(agentConsultations)
+    .innerJoin(
+      messages,
+      and(eq(messages.id, agentConsultations.delegationRootId), eq(messages.orgId, agentConsultations.orgId)),
+    )
+    .where(
+      and(
+        eq(agentConsultations.orgId, params.orgId),
+        eq(agentConsultations.channelId, params.dmChannelId),
+        eq(agentConsultations.askerAgentId, params.askerAgentId),
+        eq(agentConsultations.targetAgentId, params.targetAgentId),
+        eq(agentConsultations.laneKey, params.laneKey),
+        isNotNull(agentConsultations.delegationRootId),
+        isNull(messages.deletedAt),
+        sql`${messages.meta}->>'delegationThread' = 'true'`,
+        sql`coalesce(${messages.meta}->'delegation'->>'branch', 'false') <> 'true'`,
+        params.reader === null
+          ? sql`(${messages.meta}->'delegation'->>'reader') is null`
+          : sql`(${messages.meta}->'delegation'->>'reader') = ${params.reader}`,
+      ),
+    )
+    .orderBy(desc(agentConsultations.createdAt))
+    .limit(1);
+  return existing?.rootId ?? null;
+}
 
 /**
  * Which computer takes a consultation or a hand-off (docs/adr/doug-0160-cross-machine-agent-channels.md §2): always in
@@ -250,6 +465,16 @@ export function createAskAgentToolSource(
         agent: { type: "string", minLength: 2, maxLength: 33, description: "The agent's handle, e.g. @infra." },
         question: { type: "string", minLength: 1, maxLength: 16000 },
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
+        new_thread: {
+          type: "boolean",
+          description:
+            "Start a fresh independent parallel thread with this agent instead of continuing the default thread for this conversation.",
+        },
+        thread_id: {
+          type: "string",
+          description:
+            "Continue a specific prior delegation thread returned as thread_id (mutually exclusive with new_thread).",
+        },
       },
       required: ["agent", "question"],
       additionalProperties: false,
@@ -258,6 +483,8 @@ export function createAskAgentToolSource(
     async execute(input, ctx) {
       const rawQuestion = String(input.question).trim();
       if (!rawQuestion) return refuse("Write the question.");
+      const threadOpt = parseThreadOption(input);
+      if ("refused" in threadOpt) return threadOpt.refused;
       const { db } = ctx;
       const question = await appendArtifacts(db, ctx.orgId, rawQuestion, input.artifact_ids);
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
@@ -282,7 +509,9 @@ export function createAskAgentToolSource(
       // The answering run is one more that agents start on their own (ADR 0089).
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
-      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
+      const authority = await runAuthorityById(db, ctx.orgId, ctx.runId);
+      const personWaiting = authority.kind === "person";
+      const reader = readerOf(authority);
       const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
       if (cap.blocked) {
         return refuse(
@@ -299,19 +528,47 @@ export function createAskAgentToolSource(
 
       const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
       const consultationId = Bun.randomUUIDv7();
-      const laneKey = `${ctx.channelId}:${ctx.threadRootId}`;
       const relays = await runReadOutsideById(db, ctx.orgId, ctx.runId);
-      const created = await db.transaction(async (tx) => {
+      const outcome = await db.transaction(async (tx) => {
         const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
+        const laneKey = await originLaneKeyOf(tx, ctx.orgId, reached.run);
+        const resolved = await resolveDelegationThread(tx, {
+          orgId: ctx.orgId,
+          dmChannelId: channel.id,
+          askerAgentId: ctx.agentId,
+          targetAgentId: target.id,
+          targetHandle: handle,
+          reader,
+          laneKey,
+          threadId: threadOpt.threadId,
+          newThread: threadOpt.newThread,
+        });
+        if ("refused" in resolved) return { refused: resolved.refused };
         const message = await insertMessage(tx, {
           orgId: ctx.orgId,
           channelId: channel.id,
+          ...(resolved.rootId ? { threadId: resolved.rootId } : {}),
           author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: reached.hop },
           body: question,
-          meta: { consultation: { id: consultationId, laneKey }, ...(relays ? { readOutside: true } : {}) },
+          meta: {
+            ...(resolved.isNew
+              ? {
+                  delegationThread: true,
+                  delegation: {
+                    laneKey,
+                    askerAgentId: ctx.agentId,
+                    reader,
+                    ...(resolved.branch ? { branch: true } : {}),
+                  },
+                }
+              : {}),
+            consultation: { id: consultationId, laneKey },
+            ...(relays ? { readOutside: true } : {}),
+          },
         });
-        // A run of the consulted agent still active in this DM for the same person and lane reads the question at
-        // its next step: the consultation waits on that run then. Another person's or thread's run never takes it.
+        const delegationRootId = resolved.rootId ?? message.id;
+        // A run of the consulted agent still active in this delegation thread reads the question at its next step;
+        // another person's or delegation thread's run never takes it (ADR doug-0196).
         const started = await startOrJoinRun(tx, message, target.id, "dm", { park: 1 });
         const targetRunId = started ? ("created" in started ? started.created.id : started.joined) : null;
         const [row] = await tx
@@ -329,11 +586,14 @@ export function createAskAgentToolSource(
             question,
             chain,
             laneKey,
+            delegationRootId,
             expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
           })
           .returning();
-        return row;
+        return { row };
       });
+      if ("refused" in outcome && outcome.refused) return outcome.refused;
+      const created = "row" in outcome ? outcome.row : undefined;
       if (!created) return refuse(`Could not reach @${handle}. Go on without it.`);
       markOrgResource(ctx.orgId, "consultations");
       await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
@@ -346,14 +606,20 @@ export function createAskAgentToolSource(
         consultationId: created.id,
       });
       const computer = await targetComputer(ctx, target.id, handle);
+      const threadNote = created.delegationRootId ? ` (thread_id: ${created.delegationRootId})` : "";
       return {
         content: `${
           between
-            ? `Asked @${handle}. Your answer goes back once @${handle} has answered, together with it: do your own part now, then end your turn saying what you asked.`
-            : `Asked @${handle}. Its answer will reach you as a message in this conversation, even after this turn ends. Meanwhile do what you can yourself and tell the person what you asked and what you found so far; if there's nothing else to do now, say so and end your turn.`
+            ? `Asked @${handle}${threadNote}. Your answer goes back once @${handle} has answered, together with it: do your own part now, then end your turn saying what you asked.`
+            : `Asked @${handle}${threadNote}. Its answer will reach you as a message in this conversation, even after this turn ends. Meanwhile do what you can yourself and tell the person what you asked and what you found so far; if there's nothing else to do now, say so and end your turn.`
         }${computer.note}`,
         data: {
-          consultation: { id: created.id, agentId: target.id },
+          consultation: {
+            id: created.id,
+            agentId: target.id,
+            ...(created.delegationRootId ? { threadId: created.delegationRootId } : {}),
+          },
+          ...(created.delegationRootId ? { threadId: created.delegationRootId } : {}),
           ...(computer.machine ? { machine: computer.machine } : {}),
         },
       };
@@ -535,6 +801,16 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
         // What it means is told only where it counts: the agents' DM's "Where you are" (`buildRunContext`).
         heads_up: { type: "boolean" },
+        new_thread: {
+          type: "boolean",
+          description:
+            "Start a fresh independent parallel thread with this agent instead of continuing the default thread for this conversation.",
+        },
+        thread_id: {
+          type: "string",
+          description:
+            "Continue a specific prior delegation thread returned as thread_id (mutually exclusive with new_thread).",
+        },
       },
       required: ["agent", "message"],
       additionalProperties: false,
@@ -543,6 +819,8 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
     async execute(input, ctx) {
       const rawBody = String(input.message).trim();
       if (!rawBody) return refuse("Write the note.");
+      const threadOpt = parseThreadOption(input);
+      if ("refused" in threadOpt) return threadOpt.refused;
       const { db } = ctx;
       const body = await appendArtifacts(db, ctx.orgId, rawBody, input.artifact_ids);
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
@@ -571,7 +849,9 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       if (same) return same;
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
-      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
+      const authority = await runAuthorityById(db, ctx.orgId, ctx.runId);
+      const personWaiting = authority.kind === "person";
+      const reader = readerOf(authority);
       const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
       if (cap.blocked) {
         return refuse(
@@ -585,11 +865,26 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
           `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
         );
       }
+      if (threadOpt.threadId) {
+        const dm = await openAgentDm(db, ctx.orgId, ctx.agentId, target.id);
+        const check = await resolveDelegationThread(db, {
+          orgId: ctx.orgId,
+          dmChannelId: dm.id,
+          askerAgentId: ctx.agentId,
+          targetAgentId: target.id,
+          targetHandle: handle,
+          reader,
+          laneKey: null,
+          threadId: threadOpt.threadId,
+        });
+        if ("refused" in check) return check.refused;
+      }
       let waitsForRoom = false;
       // Nobody asked for it directly: the note meets the brakes on unrequested work before it wakes anyone (ADR 0131).
       const braked = !personWaiting;
       const inDm = Boolean(here && isAgentOnlyDm(here) && !isRoutineRoomKey(here.dmKey));
       const headsUp = input.heads_up === true;
+      const laneKey = await originLaneKeyOf(db, ctx.orgId, reached.run);
       const sent = await sendNote(db, {
         orgId: ctx.orgId,
         agentId: ctx.agentId,
@@ -600,7 +895,9 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
         chain,
         deferStart: braked,
         headsUp,
-        laneKey: `${ctx.channelId}:${ctx.threadRootId}`,
+        laneKey,
+        threadId: threadOpt.threadId,
+        newThread: threadOpt.newThread,
       });
       if (!sent) {
         return {
@@ -639,15 +936,16 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
         consultationId: sent.consultationId,
         kind: "note",
       });
+      const threadNote = sent.delegationRootId ? ` (thread_id: ${sent.delegationRootId})` : "";
       const handed = ctx.background
-        ? `Handed to @${handle}. What comes of it reaches the people where this routine reports, by itself, and wakes you there: don't wait for it. Do your own part now, and say in hand_off who has what.`
+        ? `Handed to @${handle}${threadNote}. What comes of it reaches the people where this routine reports, by itself, and wakes you there: don't wait for it. Do your own part now, and say in hand_off who has what.`
         : headsUp
           ? inDm
-            ? `Told @${handle}. Your answer goes back without waiting for it: do your own part now, then end your turn.`
-            : `Sent heads-up to @${handle} (no reply expected; it will not wake you back). Carry on with your turn.`
+            ? `Told @${handle}${threadNote}. Your answer goes back without waiting for it: do your own part now, then end your turn.`
+            : `Sent heads-up to @${handle}${threadNote} (no reply expected; it will not wake you back). Carry on with your turn.`
           : inDm
-            ? `Handed to @${handle}. Your answer goes back once @${handle} is done, together with what came of it: do your own part now, then end your turn saying what you handed on.`
-            : `Handed to @${handle}; it's on it, and the people here can see that. What comes of it reaches you here by itself once everything you handed off this turn is back. Tell the people in a line who has it, without promising a time, then do your own part or end your turn.`;
+            ? `Handed to @${handle}${threadNote}. Your answer goes back once @${handle} is done, together with what came of it: do your own part now, then end your turn saying what you handed on.`
+            : `Handed to @${handle}${threadNote}; it's on it, and the people here can see that. What comes of it reaches you here by itself once everything you handed off this turn is back. Tell the people in a line who has it, without promising a time, then do your own part or end your turn.`;
       const computer = await targetComputer(ctx, target.id, handle);
       return {
         content: `${
@@ -656,8 +954,17 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
             : handed
         }${computer.note}`,
         data: {
-          agentNote: { messageId: sent.message.id, agentId: target.id },
-          consultation: { id: sent.consultationId, agentId: target.id },
+          agentNote: {
+            messageId: sent.message.id,
+            agentId: target.id,
+            ...(sent.delegationRootId ? { threadId: sent.delegationRootId } : {}),
+          },
+          consultation: {
+            id: sent.consultationId,
+            agentId: target.id,
+            ...(sent.delegationRootId ? { threadId: sent.delegationRootId } : {}),
+          },
+          ...(sent.delegationRootId ? { threadId: sent.delegationRootId } : {}),
           ...(computer.machine ? { machine: computer.machine } : {}),
         },
       };
@@ -729,22 +1036,58 @@ export async function sendNote(
     deferStart?: boolean;
     /** News from a run answering another agent: that answer neither waits for it nor carries its reply. */
     headsUp?: boolean;
-    /** Origin conversation/thread lane isolating distinct user threads in the agents' DM (ADR doug-0090). */
+    /** Origin conversation/thread lane isolating distinct user threads in the agents' DM (ADR doug-0090, doug-0196). */
     laneKey?: string | null;
+    /** Explicit existing delegation thread root in the agents' DM to continue (ADR doug-0196). */
+    threadId?: string | null;
+    /** Start an isolated parallel branch thread without replacing the default lane thread (ADR doug-0196). */
+    newThread?: boolean;
   },
 ) {
   const consultationId = Bun.randomUUIDv7();
   return db.transaction(async (tx) => {
     const channel = await openAgentDm(tx, input.orgId, input.agentId, input.targetAgentId);
-    if (await sameNoteSent(tx, input, channel.id, input.body)) return null;
-    const laneKey = input.laneKey ?? null;
+    const reader = readerOf(await runAuthorityById(tx, input.orgId, input.runId));
+    let laneKey = input.laneKey ?? null;
+    if (input.laneKey === undefined) {
+      const [senderRun] = await tx
+        .select()
+        .from(agentRuns)
+        .where(and(eq(agentRuns.orgId, input.orgId), eq(agentRuns.id, input.runId)))
+        .limit(1);
+      if (senderRun) laneKey = await originLaneKeyOf(tx, input.orgId, senderRun);
+    }
+    const resolved = await resolveDelegationThread(tx, {
+      orgId: input.orgId,
+      dmChannelId: channel.id,
+      askerAgentId: input.agentId,
+      targetAgentId: input.targetAgentId,
+      reader,
+      laneKey,
+      threadId: input.threadId,
+      newThread: input.newThread,
+    });
+    if ("refused" in resolved) return null;
+    if (resolved.rootId && (await sameNoteSent(tx, input, channel.id, input.body, resolved.rootId))) return null;
     const message = await insertMessage(tx, {
       orgId: input.orgId,
       channelId: channel.id,
+      ...(resolved.rootId ? { threadId: resolved.rootId } : {}),
       author: { type: "agent", agentId: input.agentId, runId: input.runId, hop: input.hop },
       body: input.body,
       // `agentNote`: the run it came from (the same-note check, `peopleRun`); `consultation`: its row.
       meta: {
+        ...(resolved.isNew
+          ? {
+              delegationThread: true,
+              delegation: {
+                laneKey,
+                askerAgentId: input.agentId,
+                reader,
+                ...(resolved.branch ? { branch: true } : {}),
+              },
+            }
+          : {}),
         agentNote: {
           runId: input.runId,
           ...(input.fromMention ? { mention: true } : {}),
@@ -754,7 +1097,8 @@ export async function sendNote(
         ...((await runReadOutsideById(tx, input.orgId, input.runId)) ? { readOutside: true } : {}),
       },
     });
-    // A run of the other agent at work in this DM for the same person and lane takes it: the row waits on that run.
+    const delegationRootId = resolved.rootId ?? message.id;
+    // A run of the other agent at work in this delegation thread takes it: the row waits on that run.
     const started = input.deferStart ? null : await startOrJoinRun(tx, message, input.targetAgentId, "dm", { park: 1 });
     // A mention's copy that run already answers an open note of this chain for: no row of its own, so what comes of
     // both goes back once (ADR 0032 "Calm wakes").
@@ -771,7 +1115,7 @@ export async function sendNote(
           ),
         )
         .limit(1);
-      if (open) return { message, consultationId: open.id };
+      if (open) return { message, consultationId: open.id, delegationRootId };
     }
     await tx.insert(agentConsultations).values({
       id: consultationId,
@@ -788,10 +1132,11 @@ export async function sendNote(
       chain: input.chain,
       expectsReply: !input.headsUp,
       laneKey,
+      delegationRootId,
       expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
     });
     markOrgResource(input.orgId, "consultations");
-    return { message, consultationId };
+    return { message, consultationId, delegationRootId };
   });
 }
 
@@ -843,6 +1188,7 @@ async function sameNoteSent(
   ctx: Pick<ToolContext, "orgId" | "agentId" | "runId">,
   channelId: string,
   body: string,
+  delegationRootId: string | null = null,
 ): Promise<boolean> {
   const since = new Date(Date.now() - NOTE_DEDUPE_MS);
   const [sender] = await tx
@@ -859,6 +1205,7 @@ async function sameNoteSent(
         eq(messages.authorAgentId, ctx.agentId),
         gte(messages.createdAt, since),
         sql`${messages.meta} ? 'agentNote'`,
+        delegationRootId ? or(eq(messages.id, delegationRootId), eq(messages.threadId, delegationRootId)) : undefined,
         sender?.background ? sql`${messages.meta} -> 'agentNote' ->> 'runId' = ${ctx.runId}` : undefined,
       ),
     )
@@ -1039,7 +1386,7 @@ export function consultationNotice(
   c: Pick<
     AgentConsultationRow,
     "id" | "kind" | "status" | "answer" | "question" | "askerRunId" | "askerAgentId" | "targetAgentId"
-  > & { syntheticFailure?: boolean },
+  > & { syntheticFailure?: boolean; delegationRootId?: string | null },
   handle: string,
   options: {
     wake?: boolean;
@@ -1054,8 +1401,9 @@ export function consultationNotice(
 ): Notice {
   const quoted = `"${c.question.slice(0, 300)}${c.question.length > 300 ? "…" : ""}"`;
   const note = c.kind === "note";
-  const asked = `you asked: ${quoted}`;
-  const handed = `you handed it: ${quoted}`;
+  const threadTag = c.delegationRootId ? `; thread_id: ${c.delegationRootId}` : "";
+  const asked = `you asked: ${quoted}${threadTag}`;
+  const handed = `you handed it: ${quoted}${threadTag}`;
   const said = c.answer ? answerText(c.answer, handle, options.readOutside === true) : "";
   const isFailure = c.status === "failed" || c.status === "expired";
   const failureReason =
@@ -1100,6 +1448,7 @@ export function consultationNotice(
       ...(options.unanswered ? { unanswered: options.unanswered } : {}),
       ...(options.batch && options.batch > 1 ? { batch: String(options.batch) } : {}),
       ...(options.consultationIds?.length ? { consultationIds: options.consultationIds.join(",") } : {}),
+      ...(c.delegationRootId ? { threadId: c.delegationRootId } : {}),
       ...(isSynthetic ? { syntheticFailure: "1" } : {}),
     },
   };
@@ -3275,6 +3624,7 @@ export async function isHandledDuplicateWake(
       id: agentConsultations.id,
       askerRunId: agentConsultations.askerRunId,
       targetAgentId: agentConsultations.targetAgentId,
+      delegationRootId: agentConsultations.delegationRootId,
     })
     .from(agentConsultations)
     .where(and(eq(agentConsultations.orgId, run.orgId), inArray(agentConsultations.id, targetIds)));
@@ -3285,6 +3635,7 @@ export async function isHandledDuplicateWake(
     .select({
       askerRunId: agentConsultations.askerRunId,
       targetAgentId: agentConsultations.targetAgentId,
+      delegationRootId: agentConsultations.delegationRootId,
     })
     .from(agentConsultations)
     .where(
@@ -3295,8 +3646,10 @@ export async function isHandledDuplicateWake(
         eq(agentConsultations.syntheticFailure, false),
       ),
     );
-  const handledPairs = new Set(handled.map((h) => `${h.askerRunId}:${h.targetAgentId}`));
-  return referenced.every((r) => handledPairs.has(`${r.askerRunId}:${r.targetAgentId}`));
+  const keyOfRow = (r: { askerRunId: string; targetAgentId: string; delegationRootId: string | null }) =>
+    `${r.askerRunId}:${r.targetAgentId}:${r.delegationRootId ?? ""}`;
+  const handledKeys = new Set(handled.map(keyOfRow));
+  return referenced.every((r) => handledKeys.has(keyOfRow(r)));
 }
 
 /**

@@ -164,6 +164,21 @@ export async function sessionClosedSince(db: Executor, orgId: string, channelId:
 }
 
 /**
+ * The stable session tab key active at `at` (docs/adr/doug-0196-delegation-threads.md): `"default"` before any
+ * "Nova sessão", else the session's root tab id (`tabOf`), so flat-DM delegations stay continuous across follow-ups
+ * and reset cleanly on "Nova sessão".
+ */
+export async function sessionKeyAt(db: Executor, orgId: string, channelId: string, at: Date): Promise<string> {
+  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  let row: Row | undefined;
+  for (const r of rows) if (r.startedAt.getTime() <= at.getTime()) row = r;
+  if (!row) return "default";
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const tab = tabOf(row, byId);
+  return tab === FIRST_TAB ? "default" : tab;
+}
+
+/**
  * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
  * boundary then: everything is in its context, as before sessions existed.
  */

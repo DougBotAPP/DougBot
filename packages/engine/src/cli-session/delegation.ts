@@ -27,6 +27,16 @@ export function delegationTools(all: readonly BrainTool[]): BrainTool[] {
           to: { type: "string", description: "The agent's handle, e.g. @infra." },
           text: { type: "string", minLength: 1, maxLength: 4000 },
           expect_reply: { type: "boolean" },
+          new_thread: {
+            type: "boolean",
+            description:
+              "Start a fresh independent parallel thread with this agent instead of continuing the default thread for this conversation.",
+          },
+          thread_id: {
+            type: "string",
+            description:
+              "Continue a specific prior delegation thread returned as thread_id (mutually exclusive with new_thread).",
+          },
         },
         required: ["to", "text"],
       },
@@ -49,9 +59,13 @@ export function sendMessageCall(
   const to = typeof input.to === "string" ? input.to.trim() : "";
   const text = typeof input.text === "string" ? input.text.trim() : "";
   if (!to || !text) return { ok: false, error: "Invalid input: send_message needs `to` and `text`." };
+  const threadOpts: Record<string, unknown> = {
+    ...(input.new_thread === true ? { new_thread: true } : {}),
+    ...(typeof input.thread_id === "string" && input.thread_id.trim() ? { thread_id: input.thread_id.trim() } : {}),
+  };
   return input.expect_reply === false
-    ? { ok: true, name: "tell_agent", input: { agent: to, message: text } }
-    : { ok: true, name: "ask_agent", input: { agent: to, question: text } };
+    ? { ok: true, name: "tell_agent", input: { agent: to, message: text, ...threadOpts } }
+    : { ok: true, name: "ask_agent", input: { agent: to, question: text, ...threadOpts } };
 }
 
 /** The run's consultations: open ones it waits on, and answered ones, newest first. */

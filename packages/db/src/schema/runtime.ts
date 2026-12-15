@@ -1009,8 +1009,10 @@ export const agentConsultations = pgTable(
     reportedAt: timestamp({ withTimezone: true }),
     /** False for silent heads-up notes (`heads_up: true`): no reply is expected or joined (ADR doug-0090). */
     expectsReply: boolean().notNull().default(true),
-    /** Origin conversation lane (`${channelId}:${threadRootId}`) isolating parallel delegated threads (ADR doug-0090). */
+    /** Origin conversation lane isolating parallel delegated threads (ADR doug-0090, doug-0196). */
     laneKey: text(),
+    /** Root message id of the isolated thread in the agents' DM for this delegation (ADR doug-0196). */
+    delegationRootId: uuid(),
     /** True when the answer is a server-generated failure note rather than a colleague's own reply (ADR doug-0090). */
     syntheticFailure: boolean().notNull().default(false),
     /** Requester run that finished consuming a real reply for this consultation (ADR doug-0090). */
@@ -1030,6 +1032,8 @@ export const agentConsultations = pgTable(
     index().on(t.orgId, t.askerAgentId, t.createdAt),
     // The hand-over of a task, found by the task's conversation.
     index().on(t.orgId, t.channelId),
+    // Lookup of isolated delegation threads inside the agents' DM (ADR doug-0196).
+    index().on(t.orgId, t.channelId, t.delegationRootId),
   ],
 );
 

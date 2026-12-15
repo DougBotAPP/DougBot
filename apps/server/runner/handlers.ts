@@ -58,6 +58,7 @@ import { agentWorkspace, hiddenIn, isInside, resolveForAgent } from "./paths";
 import type { PhoneManager, PhoneRequest } from "./phones";
 import { pullFile } from "./pull";
 import { type FetchLike, pushPath } from "./push";
+import { type CheckoutLockPool, defaultCheckoutLocks, isWriteCapableTurn } from "./repo-lock";
 import { openDesktopStream } from "./rfb";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets, handleSecret, holdsSecretFile } from "./secrets";
@@ -308,6 +309,8 @@ export interface HandlerContext {
   fetch?: FetchLike;
   /** Where each agent's secrets live (ADR 0027); without it the machine keeps none. */
   secretsDir?: string;
+  /** Per-checkout write mutex for parallel write-capable brain turns (ADR doug-0196). */
+  checkoutLocks?: CheckoutLockPool;
   /** Background tasks (protocol 4); without it the runner refuses `task.*`. */
   tasks?: TaskManager;
   /**
@@ -1526,6 +1529,23 @@ async function handleAccess(ctx: HandlerContext, req: AccessRequestOp | AccessRe
   return ctx.accessOps.reduce(req);
 }
 
+/** Resolves the folder a brain turn will run in for checkout locking (falls back to workspaceReal on error). */
+async function turnCheckoutDir(
+  ctx: HandlerContext,
+  req: Extract<MachineRequest, { op: "brain.turn" }>,
+): Promise<string> {
+  if (req.permissions?.mode === "chat" || typeof req.cwd !== "string" || req.cwd.trim() === "") {
+    return ctx.workspaceReal;
+  }
+  try {
+    const resolved = await resolveForAgent(ctx.workspaceReal, ctx.grants, req.cwd);
+    if (resolved.exists) return resolved.abs;
+  } catch {
+    // Let the brain handler itself report access or path errors.
+  }
+  return ctx.workspaceReal;
+}
+
 /**
  * `brain.turn` (protocol 8, ADR 0032): streams `brain.event` frames, the
  * final one included, then `brain.done`; the result repeats the final event.
@@ -1547,24 +1567,33 @@ async function doBrainTurn(
       : null;
   requireTool(ctx, cli ?? "claude");
   if (!req.agent) throw new RunnerError("bad_request", "A brain turn belongs to an agent");
+  const agent = req.agent;
   const runId = requireString(req.runId, "runId");
   // A locked-down turn (protocol 41) gets neither the agent's secrets nor its folders, and stops at the first tool
   // that isn't our bridge's.
   const chat = req.permissions?.mode === "chat";
-  if (cli) return doCodexTurn(ctx, req, scope, runId, chat);
-  if (!ctx.brains) throw new RunnerError("bad_request", "This runner runs no brain turns");
-  const final = await ctx.brains.turn(req, {
-    agent: req.agent,
-    folder: ctx.workspaceReal,
-    secrets: secrets && !chat ? { env: secrets.env, redact: secrets.redact, hold: secrets.hold } : null,
-    signal: scope.signal,
-    emit: (event) => scope.emit?.({ type: "brain.event", runId, event }),
-    ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
-    ...(ctx.grant ? { grant: ctx.grant } : {}),
-  });
-  signedOut(ctx, req, final);
-  scope.emit?.({ type: "brain.done", runId });
-  return { runId, final };
+  const lockDir = await turnCheckoutDir(ctx, req);
+  const locks = ctx.checkoutLocks ?? defaultCheckoutLocks;
+  return locks.withCheckoutLock(
+    lockDir,
+    { writeCapable: isWriteCapableTurn(req.permissions), signal: scope.signal },
+    async () => {
+      if (cli) return doCodexTurn(ctx, req, scope, runId, chat);
+      if (!ctx.brains) throw new RunnerError("bad_request", "This runner runs no brain turns");
+      const final = await ctx.brains.turn(req, {
+        agent,
+        folder: ctx.workspaceReal,
+        secrets: secrets && !chat ? { env: secrets.env, redact: secrets.redact, hold: secrets.hold } : null,
+        signal: scope.signal,
+        emit: (event) => scope.emit?.({ type: "brain.event", runId, event }),
+        ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
+        ...(ctx.grant ? { grant: ctx.grant } : {}),
+      });
+      signedOut(ctx, req, final);
+      scope.emit?.({ type: "brain.done", runId });
+      return { runId, final };
+    },
+  );
 }
 
 /** `brain.turn` on a Claude sign-in several agents share: root runs its CLI (`account-brains.ts`). */
@@ -1576,13 +1605,22 @@ async function doHostedTurn(
 ): Promise<MachineReplies["brain.turn"]> {
   requireTool(ctx, "claude");
   if (!req.agent) throw new RunnerError("bad_request", "A brain turn belongs to an agent");
+  const agent = req.agent;
   const runId = requireString(req.runId, "runId");
-  const final = await hosted.turn(req, req.agent, scope, (event) =>
-    scope.emit?.({ type: "brain.event", runId, event }),
+  const lockDir = await turnCheckoutDir(ctx, req);
+  const locks = ctx.checkoutLocks ?? defaultCheckoutLocks;
+  return locks.withCheckoutLock(
+    lockDir,
+    { writeCapable: isWriteCapableTurn(req.permissions), signal: scope.signal },
+    async () => {
+      const final = await hosted.turn(req, agent, scope, (event) =>
+        scope.emit?.({ type: "brain.event", runId, event }),
+      );
+      signedOut(ctx, req, final);
+      scope.emit?.({ type: "brain.done", runId });
+      return { runId, final };
+    },
   );
-  signedOut(ctx, req, final);
-  scope.emit?.({ type: "brain.done", runId });
-  return { runId, final };
 }
 
 /**

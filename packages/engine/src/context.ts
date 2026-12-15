@@ -103,7 +103,7 @@ import {
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { agentGoalBlock, agentGoalOf } from "./run-goal";
 import { othersHere } from "./run-inbox";
-import { inChannelRun, panelSessionRootSql } from "./run-scope";
+import { inChannelRun, isIsolatedThread, isolatedThreadRootSql } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
@@ -988,8 +988,8 @@ export async function buildRunContext(
               and(
                 scope,
                 sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
-                // A panel session reads only its own thread (doug-0079, addendum 2026-12-11).
-                sql`not ${panelSessionRootSql(run.orgId, run.threadRootId)}`,
+                // A panel session or delegation thread reads only its own thread (doug-0079, doug-0196).
+                sql`not ${isolatedThreadRootSql(run.orgId, run.threadRootId)}`,
                 postedBySql(messages, { createdAt: rootTime, id: run.threadRootId }),
                 ne(messages.id, run.threadRootId),
                 session ? inSessionSql(session, run.id) : undefined,
@@ -1046,8 +1046,10 @@ export async function buildRunContext(
   // A quote reply ("why did the clone hang?"): what the run behind the quoted message did counts as here.
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
+  const isolatedThread = isIsolatedThread(root?.meta as Record<string, unknown> | null | undefined);
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
-  const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  const sameConversation =
+    flat && !isolatedThread ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
   const [
     names,
     members,
@@ -1094,7 +1096,7 @@ export async function buildRunContext(
             session ? sql`and r.created_at >= ${session.from.toISOString()}::timestamptz` : sql``
           }
           ${
-            channel.kind !== "channel"
+            channel.kind !== "channel" && !isolatedThread
               ? sql``
               : quotedId
                 ? sql`and (${sameConversation} or r.id = (select q.agent_run_id from messages q
@@ -1118,7 +1120,7 @@ export async function buildRunContext(
           )})
           and coalesce((s.data->>'isError')::boolean, false) = false
           and not (r.channel_id = ${run.channelId}::uuid
-            ${channel.kind !== "channel" ? sql`` : sql`and ${sameConversation}`})
+            ${channel.kind !== "channel" && !isolatedThread ? sql`` : sql`and ${sameConversation}`})
           and exists (select 1 from channel_members m
             where m.channel_id = r.channel_id and m.user_id = ${workedFor ?? ""})
           -- Everyone who reads here reads the reply (administrators outside a channel too): what stayed in a DM or a

@@ -230,7 +230,11 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     }
   }
 
-  const dmReads = agentsDm ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority)) : null;
+  const dmReads = agentsDm
+    ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority), {
+        threadRootId: run.threadRootId,
+      })
+    : null;
 
   // Always read the fresh sessionWindow from DB (clearing the cache entry so concurrent resets in tests/other
   // connections are seen immediately).

@@ -3446,7 +3446,9 @@ async function executeRunInner(
         );
       }
       const dm = found
-        ? await agentsDmReads(db, run.orgId, run.channelId, () => readerOfRun(db, run.orgId, run.id))
+        ? await agentsDmReads(db, run.orgId, run.channelId, () => readerOfRun(db, run.orgId, run.id), {
+            threadRootId: run.threadRootId,
+          })
         : null;
       const summary = found && (!dm || (await dm.item(found))) ? found : null;
       if (summary)
