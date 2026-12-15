@@ -109,6 +109,21 @@ describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet 
     expect(await browser.eval("new URL(location.href).searchParams.get('hl')")).toBe("en");
   });
 
+  for (const account of ["asks", "joins"] as const) {
+    test(`signed in to its own account, where the room ${account}`, async () => {
+      expect(await join({ account })).toEqual({ ok: true });
+      expect(await state()).toMatchObject({ admitted: true, name: "Account", microphone: false, wrongClicks: [] });
+      await postedOnce();
+    });
+  }
+
+  for (const scenario of [{ onLoad: "blocked" }, { reply: "blocked" }] as const) {
+    test(`a server whose guests were just turned down knocks once: ${JSON.stringify(scenario)}`, async () => {
+      expect(await join(scenario, { knockOnce: true })).toEqual({ ok: false, reason: "bot_blocked" });
+      expect(visits).toBe(1);
+    });
+  }
+
   for (const guestPrompt of ["beforeName", "withName"] as const) {
     test(`Continue as guest with an arrow icon ${guestPrompt}`, async () => {
       await admitted({ guestPrompt });

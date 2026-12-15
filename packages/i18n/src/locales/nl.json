@@ -26140,7 +26140,7 @@
     },
     "failure": {
       "captcha": "Het platform toonde een CAPTCHA, en de bot omzeilt die nooit.",
-      "bot_blocked": "Het platform heeft de bot zelf geweigerd, voordat iemand in de vergadering het verzoek zag. Wacht een paar minuten en stuur hem opnieuw.",
+      "bot_blocked": "Het platform heeft de bot zelf geweigerd, voordat iemand in de vergadering het verzoek zag. Hem nu opnieuw sturen maakt het erger: neem de vergadering op in je eigen browser.",
       "signin_required": "De vergadering vraagt om in te loggen.",
       "lobby_timeout": "De tijd in de wachtruimte is om (10 min).",
       "denied": "De host heeft de toegang geweigerd.",

@@ -25972,7 +25972,7 @@
     },
     "failure": {
       "captcha": "Die Plattform hat ein CAPTCHA gezeigt, und der Bot umgeht nie eines.",
-      "bot_blocked": "Die Plattform hat den Bot von sich aus abgelehnt, bevor jemand im Meeting die Anfrage gesehen hat. Warte ein paar Minuten und schick ihn noch einmal.",
+      "bot_blocked": "Die Plattform hat den Bot von sich aus abgelehnt, bevor jemand im Meeting die Anfrage gesehen hat. Ihn jetzt noch einmal zu schicken macht es schlimmer: Nimm das Meeting in deinem eigenen Browser auf.",
       "signin_required": "Das Meeting verlangt eine Anmeldung zum Beitreten.",
       "lobby_timeout": "Die Zeit im Warteraum ist abgelaufen (10 Min.).",
       "denied": "Der Gastgeber hat den Beitritt abgelehnt.",

@@ -185,6 +185,9 @@ services:
       - PORT=8092
       - MEETING_EGRESS_PROXY_URL=http://meeting-egress:8091
       - MEETING_WORKER_ID=${MEETING_WORKER_ID:-meeting-bot-1}
+    volumes:
+      # The bot's own Google sign-in, when a person gave it one (README, "Optional services"). Empty, it joins as a guest.
+      - meeting-account:/account
     networks: [meeting-media]
     shm_size: 512m
     cpus: ${MEETING_BOT_CPUS:-2}
@@ -209,3 +212,4 @@ volumes:
   pgdata:
   files:
   whatsapp-data:
+  meeting-account:

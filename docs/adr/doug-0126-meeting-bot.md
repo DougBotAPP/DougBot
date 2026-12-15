@@ -201,7 +201,7 @@ real Chrome. What no code here settles is Meet's own gate for guests. From one s
 entered within eight knocks; after some 45 knocks in 12 minutes, the next 30, in three new meetings over half an hour,
 were all refused. So a busy server, or one whose address Google thinks little of, can be turned down every time. Two
 ways don't pass through that gate: a Google account for the bot, admitted like any invited person, and recording on the
-person's own computer, with nobody in the room.
+person's own computer, with nobody in the room. Both are below.
 
 Knocking again, the English pin and the structural reading of the chat follow what Vexa does
 (https://github.com/Vexa-ai/vexa, Apache-2.0); no code was copied, and its browser disguise was left out on purpose.
@@ -236,3 +236,29 @@ a bot that didn't get in) records it from their own browser:
 Recording on one's own computer, with the voices kept apart, is how Meetily does it
 (https://github.com/Zackriya-Solutions/meetily, MIT). No code was copied. Its separate program, which hears any app's
 sound, was left out: it would be one more thing to install.
+
+## Addendum 2026-12-15: A Google account for the bot
+
+Hours after the fixes above, with nobody knocking in between, Meet still turned down every guest from that same server,
+in new rooms and in a room open to anyone with the link. A browser on the same server, signed in to an account, opened
+the same calls. So the gate is for guests, and the bot may now have an account of its own:
+
+- **A person signs in, once.** `deploy/meeting-bot/sign-in.ts` opens the image's own Chromium and shows it on a page
+  that passes on clicks and keys, second step and all. Nothing automates the sign-in and no debugger is attached to
+  that browser. The page answers on the server's loopback, behind a key printed in the terminal. What is typed goes
+  from the page to the browser and is never logged or kept.
+- **Only cookies stay** (`account.ts`): one file, 0600, in the volume `meeting-account`. Each Meet call copies it into
+  that call's throwaway profile, and copies back what Google renewed. A profile that ended signed out never replaces a
+  good sign-in, and one that expired leaves the bot a guest. Teams never sees it.
+- **Still no disguise** (§3 stands). It is an account that says what it is, admitted as any account is: at once where it
+  belongs to the room's organization or was invited, otherwise by someone in the call. Nothing about the browser changes.
+- **One account per server**, as there is one bot. The bot's browser runs without Chrome's sandbox (§2), so a page that
+  broke it could read that file: the account must be the bot's alone, with nothing else in it. On a server used by more
+  than one company it must belong to no organization: inside one, it would walk into that company's calls for anybody on
+  the server who has a link.
+- **Less knocking.** Once Meet has turned this server's guests down through every try, the next call in the hour knocks
+  once and says so, in seconds rather than two minutes. The card then points at recording from the browser, and no longer
+  says to send the bot again: each refused knock makes the next calls' harder.
+
+`account.test.ts` signs in by hand on a page standing for Google's, at Google's address, in a real Chrome, and opens two
+calls with what was kept.
