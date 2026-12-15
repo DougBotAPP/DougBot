@@ -189,3 +189,46 @@ test("deleting an organization permanently retires a claim even if the cascade c
   expect(claim?.retiredAt).toBeTruthy();
   expect((await checkSlugAvailability(f.db, "no-reuse", f.org.id, "app")).available).toBe(false);
 });
+
+test("a release is the page that was reviewed, byte for byte", async () => {
+  const { deps, orgId, userId, appId, release } = await install({ version: 1 });
+  const args = [deps, userId, orgId, appId] as const;
+  await expect(publishAppRelease(...args, { rev: 1, htmlSha256: "0".repeat(64) })).rejects.toMatchObject({
+    code: "local_app.hash_mismatch",
+  });
+  const again = await publishAppRelease(...args, { rev: 1, htmlSha256: release.htmlSha256.toUpperCase() });
+  expect(again.n).toBe(2);
+  await f.db.update(schema.localAppVersions).set({ html: "<p>Changed under the review</p>" });
+  await expect(publishAppRelease(...args, { rev: 1, htmlSha256: release.htmlSha256 })).rejects.toMatchObject({
+    code: "local_app.hash_mismatch",
+  });
+  expect(await listAppReleases(...args)).toHaveLength(2);
+});
+test("an edit in the Drive reaches an app whose own edits ran ahead, and keeps what it may use", async () => {
+  const { deps, orgId, userId, appId, src, actor } = await install({ version: 1, uses: ["state"] });
+  const args = [deps, userId, orgId, appId] as const;
+  await f.db.update(schema.localAppVersions).set({ sourceVersion: 9 });
+  const edit = (html: string, uses?: string[]) =>
+    updateArtifact(f.artifactDeps, actor, orgId, src.id, { content: { kind: "html", html, ...(uses && { uses }) } });
+  await edit("<p>Two</p>");
+  let app = await getLocalApp(...args);
+  expect([app.versions.length, app.uses]).toEqual([2, ["state"]]);
+  await edit("<p>Two</p>");
+  expect((await getLocalApp(...args)).versions).toHaveLength(2);
+  expect(
+    await syncLocalAppFromArtifact(f.db, undefined, orgId, src.id, 1, { kind: "html", html: "<p>Stale</p>" }),
+  ).toBe(false);
+  await edit('<!-- dougbot-uses:["state","github:pull_request_read"] --><p>Three</p>');
+  expect((await getLocalApp(...args)).uses).toEqual(["state", "github:pull_request_read"]);
+  await edit("<p>Four</p>");
+  app = await getLocalApp(...args);
+  expect([app.versions.length, app.uses]).toEqual([4, []]);
+});
+test("a manifest that names no uses is no new revision by itself", async () => {
+  const { deps, orgId, userId, appId, src } = await install({ version: 1 });
+  await f.db.update(schema.localAppVersions).set({ manifest: { version: 1 }, uses: [] });
+  expect(await syncLocalAppFromArtifact(f.db, undefined, orgId, src.id, 2, { kind: "html", html: "<p>App</p>" })).toBe(
+    false,
+  );
+  expect((await getLocalApp(deps, userId, orgId, appId)).versions).toHaveLength(1);
+});

@@ -9,7 +9,7 @@ import { appHtmlHash, validateAppManifest, versionManifest } from "./scan";
 import type { AppManifestV1, AppScanReport } from "./types";
 import { LOCAL_APP_HTML_MAX_BYTES, LOCAL_APP_VERSIONS, validateUses } from "./types";
 
-const { localApps, localAppVersions } = schema;
+const { artifacts, localApps, localAppVersions } = schema;
 
 const USES_COMMENT_RE = /<!--\s*dougbot-uses:(\[[\s\S]*?\])\s*-->/i;
 const USES_META_RE = /<meta\s+name=["']dougbot-uses["']\s+content=(["'])(.*?)\1/i;
@@ -44,6 +44,8 @@ export function parseUsesFromHtml(html: string): string[] {
   }
   return [];
 }
+
+const marksUses = (html: string) => USES_COMMENT_RE.test(html) || USES_META_RE.test(html);
 
 /** Extracts saveable HTML + declared `uses` from an HTML artifact or an HTML Live Block. */
 export function extractArtifactPage(content: ArtifactContent): { html: string; uses: string[] } | null {
@@ -105,11 +107,20 @@ export async function syncLocalAppInTransaction(
     .where(and(eq(localAppVersions.orgId, orgId), eq(localAppVersions.appId, app.id)))
     .orderBy(desc(localAppVersions.rev))
     .limit(1);
-  if (latest?.sourceVersion && sourceVersion < latest.sourceVersion) return false;
-  const prior = versionManifest(latest?.manifest, latest?.uses ?? []);
+  if (latest?.sourceVersion && sourceVersion < latest.sourceVersion) {
+    // An app's own edits number their source ahead, so only the file itself says this version is behind.
+    const [source] = await tx
+      .select({ version: artifacts.currentVersion })
+      .from(artifacts)
+      .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId)));
+    if (!source || sourceVersion < source.version) return false;
+  }
+  const stored = versionManifest(latest?.manifest, latest?.uses ?? []);
+  const prior = { ...stored, uses: stored.uses ?? [] };
+  const says = ("uses" in content && !!content.uses) || marksUses(extracted.html) || marksUses(latest?.html ?? "");
   const manifest = validateAppManifest({
     ...(options.manifest ?? prior),
-    uses: options.manifest?.uses ?? extracted.uses,
+    uses: options.manifest?.uses ?? (says ? extracted.uses : prior.uses),
   });
   const htmlSha256 = appHtmlHash(extracted.html);
   const securityReport = options.securityReport ?? options.security_report ?? null;

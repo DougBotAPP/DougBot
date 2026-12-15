@@ -30107,6 +30107,7 @@
     "findings": {
       "external_script": "Gli script esterni non sono consentiti. Usa le librerie integrate.",
       "external_stylesheet": "I fogli di stile esterni non sono consentiti. Inserisci gli stili inline.",
+      "external_request": "L'app accede da sola a Internet e non può essere pubblicata.",
       "dynamic_code": "La valutazione dinamica del codice è disattivata.",
       "document_access": "La scrittura diretta sul documento e l'accesso ai cookie sono disattivati.",
       "frame_navigation": "La navigazione nella finestra superiore è disattivata.",

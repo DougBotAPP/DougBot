@@ -15,6 +15,9 @@ const eventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("app.agent_trigger"), appId: z.string(), actionName: label, requestId: z.uuid() }),
 ]);
 type Signal = z.infer<typeof eventSchema>;
+const DAY = 86_400_000,
+  GAP = 300_000,
+  PER_DAY = 24;
 const key = (orgId: string, e: Signal) =>
   [orgId, e.appId, e.type, e.type === "app.record_created" ? e.recordId : `${e.actionName}:${e.requestId}`].join(":");
 function matches(orgId: string, e: Signal) {
@@ -27,6 +30,16 @@ function matches(orgId: string, e: Signal) {
       : and(eq(B.triggerKind, "agent_trigger"), eq(B.actionName, e.actionName)),
   );
 }
+const runnable = (e: Signal) =>
+  and(
+    eq(T.orgId, B.orgId),
+    eq(T.id, B.routineId),
+    eq(T.agentId, B.agentId),
+    eq(T.event, e.type),
+    eq(T.triggerType, "event"),
+    eq(T.active, true),
+    isNull(T.deletedAt),
+  );
 function bindingView({ orgId: _, ...b }: typeof B.$inferSelect): AppBindingView {
   return {
     ...b,
@@ -96,6 +109,7 @@ export async function emitAppEvent(tx: Executor, input: Signal & { orgId: string
   const [binding] = await tx
     .select({ id: B.id })
     .from(B)
+    .innerJoin(T, runnable(e))
     .where(matches(input.orgId, e))
     .orderBy(sql`${B.lastTriggeredAt} asc nulls first`, B.id)
     .limit(1);
@@ -144,27 +158,28 @@ export async function processAppEventJob(deps: LocalAppsDeps, orgId: string, pay
     // Lock the site across all bindings. Keep the sliding window and the routine enqueue atomic on retry.
     const site = await liveApp(db, orgId, e.appId);
     if (!site || !declared(site.manifest as AppManifestV1, e)) return false;
-    const now = Date.now();
-    const recent = site.wakeups.filter((t) => t > now - 86400000);
-    if (recent.length >= 24 || recent.some((t) => t > now - 300000)) return false;
     const [target] = await db
       .select({ binding: B.id, routine: T.id })
       .from(B)
-      .innerJoin(
-        T,
-        and(
-          eq(T.orgId, B.orgId),
-          eq(T.id, B.routineId),
-          eq(T.agentId, B.agentId),
-          eq(T.event, e.type),
-          eq(T.triggerType, "event"),
-          eq(T.active, true),
-          isNull(T.deletedAt),
-        ),
-      )
+      .innerJoin(T, runnable(e))
       .where(and(matches(orgId, e), eq(B.id, bindingId)))
       .limit(1);
     if (!target) return false;
+    const now = Date.now();
+    const recent = site.wakeups.filter((t) => t > now - DAY).sort((a, b) => a - b);
+    const last = recent.at(-1);
+    const nextAt = Math.max(last === undefined ? 0 : last + GAP, (recent.at(-PER_DAY) ?? -DAY) + DAY);
+    if (nextAt > now) {
+      // What arrives inside the window shares one later wake, or nobody would look at it until the next arrival.
+      await enqueue(db, {
+        orgId,
+        kind: "local_app.event",
+        dedupeKey: `${orgId}:${e.appId}:app.later:${bindingId}:${last}`,
+        payload: { ...e, bindingId },
+        runAt: new Date(nextAt + 1000),
+      });
+      return false;
+    }
     const summary =
       e.type === "app.record_created"
         ? `New records in ${e.collection}. Check the collection for all recent submissions.`

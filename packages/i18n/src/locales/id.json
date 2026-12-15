@@ -28587,6 +28587,7 @@
     "findings": {
       "external_script": "Skrip eksternal tidak diizinkan. Gunakan pustaka bawaan.",
       "external_stylesheet": "Stylesheet eksternal tidak diizinkan. Gunakan gaya sebaris.",
+      "external_request": "Aplikasi mengakses internet dengan sendirinya, jadi tidak bisa dipublikasikan.",
       "dynamic_code": "Evaluasi kode dinamis dinonaktifkan.",
       "document_access": "Penulisan dokumen langsung dan akses cookie dinonaktifkan.",
       "frame_navigation": "Navigasi jendela induk dinonaktifkan.",

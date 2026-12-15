@@ -182,3 +182,95 @@ test("opaque anonymous inbox receipts, nested secret refusal, row and byte caps 
   await expect(createAppRecord(deps, c, {})).rejects.toBeInstanceOf(ConflictError);
   expect((await listAppRecords(deps, { ...c, principal })).records).toHaveLength(1);
 });
+
+test("every preset answers each kind of visitor the same way on all six operations, and no other workspace", async () => {
+  const { orgId, appId, deps } = await install(manifest);
+  const people = { team: principal, guest: other, anonymous: null };
+  const ops = ["create", "list", "get", "aggregate", "update", "delete"] as const;
+  const rules = {
+    personal: { team: ops, guest: ops, anonymous: [] },
+    shared: { team: ops, guest: ops, anonymous: [] },
+    team: { team: ops, guest: [], anonymous: [] },
+    published: { team: ops, guest: ["list", "get", "aggregate"], anonymous: ["list", "get", "aggregate"] },
+    inbox: { team: ops, guest: ["create"], anonymous: ["create"] },
+  } as Record<string, Record<keyof typeof people, readonly string[]>>;
+  for (const [collection, allowed] of Object.entries(rules)) {
+    for (const who of ["team", "guest", "anonymous"] as const) {
+      const c = { orgId, appId, env: "live" as const, collection, principal: people[who] };
+      const seed = await createAppRecord(
+        deps,
+        { ...c, principal: collection === "personal" && who === "guest" ? other : principal },
+        { title: "x" },
+      );
+      if (!("id" in seed)) throw new Error();
+      const calls = {
+        create: () => createAppRecord(deps, c, { title: "y" }),
+        list: () => listAppRecords(deps, c),
+        get: () => getAppRecord(deps, c, seed.id),
+        aggregate: () => aggregateAppRecords(deps, c, { op: "count" }),
+        update: () => updateAppRecord(deps, c, seed.id, { title: "z" }, 1),
+        delete: () => deleteAppRecord(deps, c, seed.id),
+      };
+      for (const op of ops) {
+        const outcome = await calls[op]().then(
+          () => "ok",
+          (e) => (e instanceof ForbiddenError ? "no" : String(e)),
+        );
+        expect(`${collection} ${who} ${op} ${outcome}`).toBe(
+          `${collection} ${who} ${op} ${allowed[who].includes(op) ? "ok" : "no"}`,
+        );
+      }
+    }
+  }
+  const foreign = { orgId: crypto.randomUUID(), appId, env: "live" as const, collection: "shared", principal };
+  await expect(listAppRecords(deps, foreign)).rejects.toBeInstanceOf(NotFoundError);
+  await expect(aggregateAppRecords(deps, foreign, { op: "count" })).rejects.toBeInstanceOf(NotFoundError);
+  await expect(createAppRecord(deps, foreign, { title: "x" })).rejects.toBeInstanceOf(NotFoundError);
+}, 30_000);
+test("what the database cannot hold is refused as a bad request, in records, filters and cursors", async () => {
+  const { orgId, appId, deps } = await install(manifest);
+  const c = { orgId, appId, env: "live" as const, collection: "shared", principal };
+  let deep: unknown = 1;
+  for (let i = 0; i < 3000; i++) deep = [deep];
+  for (const data of [{ title: "a\0b" }, { title: "\ud800" }, { meta: { "k\0": 1 } }, { meta: deep }])
+    await expect(createAppRecord(deps, c, data)).rejects.toBeInstanceOf(ValidationError);
+  for (const value of ["\0", "\udc00"])
+    await expect(listAppRecords(deps, c, { filters: [{ field: "title", op: "eq", value }] })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+  await createAppRecord(deps, c, { title: "one 😀" });
+  await createAppRecord(deps, c, { title: "two" });
+  const sort = { field: "title", direction: "asc" as const };
+  const { nextCursor } = await listAppRecords(deps, c, { sort, limit: 1 });
+  const mark = JSON.parse(Buffer.from(nextCursor ?? "", "base64url").toString());
+  for (const patch of [
+    { at: "1" },
+    { at: "Dec 1, 2026" },
+    { at: "2026-02-31 00:00:00+00" },
+    { at: "2026-02-01 00:00:00+99" },
+    { value: "\0" },
+    { value: 4 },
+    { asc: false },
+  ])
+    await expect(
+      listAppRecords(deps, c, {
+        sort,
+        cursor: Buffer.from(JSON.stringify({ ...mark, ...patch })).toString("base64url"),
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  expect((await listAppRecords(deps, c, { sort, cursor: nextCursor })).records).toHaveLength(1);
+});
+test("a numeric code under a secret's name is refused, and ordinary words and scores are kept", async () => {
+  const { orgId, appId, deps } = await install(manifest);
+  const c = { orgId, appId, env: "live" as const, collection: "inbox", principal: null };
+  for (const meta of [{ cvv: 123 }, { a: [{ password: 12345 }] }, { senha: { pin: 9911 } }])
+    await expect(createAppRecord(deps, c, { meta })).rejects.toMatchObject({ code: "secret_refused" });
+  for (const data of [
+    { title: "The Basic equipment. I want the Basic subscription" },
+    { meta: { cartao_amarelo: 300, passwordTries: 2 } },
+  ])
+    expect(await createAppRecord(deps, c, data)).toEqual({ receipt: expect.any(String) });
+  await expect(createAppRecord(deps, c, { title: "Basic dXNlcjpwYXNz" })).rejects.toMatchObject({
+    code: "secret_refused",
+  });
+});

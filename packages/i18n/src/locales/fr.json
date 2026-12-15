@@ -30098,6 +30098,7 @@
     "findings": {
       "external_script": "Les scripts externes sont interdits. Utilisez les bibliothèques intégrées.",
       "external_stylesheet": "Les feuilles de style externes sont interdites. Intégrez les styles.",
+      "external_request": "L'app accède d'elle-même à Internet et ne peut pas être publiée.",
       "dynamic_code": "L'évaluation dynamique de code est désactivée.",
       "document_access": "L'écriture directe dans le document et les cookies sont désactivés.",
       "frame_navigation": "La navigation dans la fenêtre parente est désactivée.",

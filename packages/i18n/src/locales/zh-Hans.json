@@ -28670,6 +28670,7 @@
     "findings": {
       "external_script": "不允许使用外部脚本。请使用内置库。",
       "external_stylesheet": "不允许使用外部样式表。请内联样式。",
+      "external_request": "应用会自行访问互联网，因此无法发布。",
       "dynamic_code": "已禁用动态代码求值。",
       "document_access": "已禁用直接写入文档和访问 Cookie。",
       "frame_navigation": "已禁用父窗口导航。",

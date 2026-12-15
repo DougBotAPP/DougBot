@@ -29441,6 +29441,7 @@
     "findings": {
       "external_script": "Externe scripts zijn niet toegestaan. Gebruik gebundelde bibliotheken.",
       "external_stylesheet": "Externe stylesheets zijn niet toegestaan. Plaats stijlen inline.",
+      "external_request": "De app maakt zelf verbinding met internet en kan daarom niet worden gepubliceerd.",
       "dynamic_code": "Dynamische code-uitvoering is uitgeschakeld.",
       "document_access": "Direct schrijven naar het document en cookies zijn uitgeschakeld.",
       "frame_navigation": "Navigatie in het bovenliggende venster is uitgeschakeld.",

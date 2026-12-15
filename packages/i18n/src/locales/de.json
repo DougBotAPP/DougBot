@@ -29257,6 +29257,7 @@
     "findings": {
       "external_script": "Externe Skripte sind nicht erlaubt. Nutze gebündelte Bibliotheken.",
       "external_stylesheet": "Externe Stylesheets sind nicht erlaubt. Bette Stile inline ein.",
+      "external_request": "Die App greift selbst auf das Internet zu und kann deshalb nicht veröffentlicht werden.",
       "dynamic_code": "Dynamische Code-Ausführung ist deaktiviert.",
       "document_access": "Direkte Dokumentzugriffe und Cookies sind deaktiviert.",
       "frame_navigation": "Navigation im übergeordneten Fenster ist deaktiviert.",

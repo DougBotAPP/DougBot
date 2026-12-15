@@ -5,7 +5,7 @@ import { actingFor } from "../audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishListChanged } from "../events";
 import { syncAppCollections } from "./records";
-import { scanApp, validateAppManifest, versionManifest } from "./scan";
+import { appHtmlHash, scanApp, validateAppManifest, versionManifest } from "./scan";
 import { appReleaseView, type LocalAppsDeps, requireAppPublisher } from "./service";
 import { pruneRevisions } from "./sync";
 import { type AppAuthPolicy, type AppManifestV1, type AppVisibility, isValidSlug, normalizeAppSlug } from "./types";
@@ -36,6 +36,8 @@ export async function reserveSlug(tx: Executor, orgId: string, appId: string, ra
 export interface PublishAppInput {
   slug?: string;
   rev?: number;
+  /** The page the person reviewed: anything else under that revision is refused. */
+  htmlSha256?: string;
   visibility?: AppVisibility;
   authPolicy?: AppAuthPolicy;
   allowAnonInbox?: boolean;
@@ -77,6 +79,9 @@ export async function publishAppRelease(
       .orderBy(desc(versions.rev))
       .limit(1);
     if (!v) throw new NotFoundError("Version not found", "local_app.version_not_found");
+    const hash = appHtmlHash(v.html);
+    if ((v.htmlSha256 ?? hash) !== hash || (input.htmlSha256?.toLowerCase() ?? hash) !== hash)
+      throw new ConflictError("App revision HTML does not match scanned htmlSha256", "local_app.hash_mismatch");
     const base = versionManifest(v.manifest, v.uses);
     const manifest = validateAppManifest(
       input.manifest ? { ...input.manifest, uses: input.manifest.uses ?? base.uses } : base,

@@ -28484,6 +28484,7 @@
     "findings": {
       "external_script": "外部スクリプトは使用できません。同梱ライブラリを使用してください。",
       "external_stylesheet": "外部スタイルシートは使用できません。インラインスタイルにしてください。",
+      "external_request": "アプリがインターネットに直接アクセスするため、公開できません。",
       "dynamic_code": "動的なコード評価は無効です。",
       "document_access": "ドキュメントへの直接書き込みとCookieアクセスは無効です。",
       "frame_navigation": "親ウィンドウの遷移は無効です。",

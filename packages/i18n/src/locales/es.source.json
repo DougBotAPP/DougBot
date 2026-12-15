@@ -70609,6 +70609,7 @@
     "findings": {
       "external_script": "External scripts are not allowed. Use bundled libraries.",
       "external_stylesheet": "External stylesheets are not allowed. Inline styles instead.",
+      "external_request": "The app reaches the internet on its own, so it can't be published.",
       "dynamic_code": "Dynamic code evaluation is disabled.",
       "document_access": "Direct document writes and cookie access are disabled.",
       "frame_navigation": "Navigating the parent window is disabled.",

@@ -29185,6 +29185,7 @@
     "findings": {
       "external_script": "Harici betiklere izin verilmez. Yerleşik kütüphaneleri kullan.",
       "external_stylesheet": "Harici stil sayfalarına izin verilmez. Stilleri satır içi yaz.",
+      "external_request": "Uygulama internete kendi başına erişiyor, bu yüzden yayınlanamaz.",
       "dynamic_code": "Dinamik kod değerlendirmesi devre dışı.",
       "document_access": "Doğrudan belge yazma ve çerez erişimi devre dışı.",
       "frame_navigation": "Üst pencere yönlendirmesi devre dışı.",

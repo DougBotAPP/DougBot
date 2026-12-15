@@ -637,6 +637,7 @@ export function localAppRoutes(deps: AppDeps) {
       }
       const release = await publishAppRelease(localAppsDeps(), userId, orgId, appId, {
         rev: input.rev,
+        htmlSha256: input.htmlSha256,
         slug: input.slug,
         visibility: input.visibility,
         authPolicy: input.authPolicy,

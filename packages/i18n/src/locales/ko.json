@@ -28476,6 +28476,7 @@
     "findings": {
       "external_script": "외부 스크립트는 허용되지 않습니다. 내장 라이브러리를 사용하세요.",
       "external_stylesheet": "외부 스타일시트는 허용되지 않습니다. 인라인 스타일을 사용하세요.",
+      "external_request": "앱이 인터넷에 직접 접근하므로 게시할 수 없습니다.",
       "dynamic_code": "동적 코드 실행이 비활성화되어 있습니다.",
       "document_access": "문서 직접 쓰기 및 쿠키 접근이 비활성화되어 있습니다.",
       "frame_navigation": "상위 창 이동이 비활성화되어 있습니다.",

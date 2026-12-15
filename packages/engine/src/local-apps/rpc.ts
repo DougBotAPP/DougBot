@@ -25,6 +25,7 @@ import type { ResolveHost } from "../net-guard";
 import { carriesCredential, maskValues, redactCredentials } from "../tool-detail";
 import { ALL_TOOLS, CONNECTOR_ALL, grantedScopeKeys, grantKey, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
+import { withoutPlainBasic } from "./scan";
 import { getLocalApp } from "./service";
 import {
   LOCAL_APP_STATE_BYTES,
@@ -52,6 +53,8 @@ const RPC_WINDOW_MS = 60_000;
 const STATE_KEY = /^[A-Za-z0-9_.:-]{1,64}$/;
 const SECRET_NAME =
   /password|passwd|senha|contrase|secret|api[_-]?key|(access|auth)[_-]?token|cvv|cvc|card[_-]?number|cart[aã]o|tarjeta/i;
+/** A number under one of these names is a code of its own, unlike a count or a score. */
+const SECRET_NUMBER_NAME = /password|passwd|senha|contrase|cvv|cvc|card[_-]?number/i;
 const MASK_MIN = 8;
 
 const fallbackLimiter = createMemoryRateLimiter();
@@ -63,10 +66,19 @@ function textsOf(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
+function numberOf(value: unknown): boolean {
+  if (typeof value === "number") return Math.abs(value) >= 100;
+  if (Array.isArray(value)) return value.some(numberOf);
+  return !!value && typeof value === "object" && Object.values(value).some(numberOf);
+}
+
 export function appValueHoldsSecret(key: string, value: unknown): boolean {
+  if (SECRET_NUMBER_NAME.test(key) && numberOf(value)) return true;
   if (SECRET_NAME.test(key) && textsOf(value).some((t) => t.trim() !== "")) return true;
   if (carriesCredential(value)) return true;
-  return textsOf(value).some((t) => redactCommon(t) !== t || redactCredentials(t) !== t);
+  return textsOf(value)
+    .map(withoutPlainBasic)
+    .some((t) => redactCommon(t) !== t || redactCredentials(t) !== t);
 }
 
 function cleanText(text: string, secrets: readonly string[]): string {

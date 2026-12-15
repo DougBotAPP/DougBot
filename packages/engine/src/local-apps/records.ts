@@ -174,6 +174,17 @@ function fieldType(col: Collection, key: string): AppFieldType {
   if (!value) throw invalid();
   return value;
 }
+/** PostgreSQL keeps neither a null character nor half of a surrogate pair. Bounds nesting before anything recurses. */
+function checkStorable(value: unknown, depth = 0) {
+  if (depth > 13) throw invalid("Record nested too deeply");
+  if (typeof value === "string") {
+    if (value.includes("\0") || /\p{Surrogate}/u.test(value)) throw invalid("Invalid characters");
+  } else if (value && typeof value === "object")
+    for (const [key, item] of Object.entries(value)) {
+      checkStorable(key, depth + 1);
+      checkStorable(item, depth + 1);
+    }
+}
 function checkValue(type: AppFieldType, value: unknown) {
   if (value === null) return;
   if (type === "json") return;
@@ -198,7 +209,9 @@ const json = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`;
 const field = (key: string) => sql`coalesce(${R.data}->${key}::text,'null'::jsonb)`;
 const operators = { eq: sql`=`, neq: sql`<>`, lt: sql`<`, lte: sql`<=`, gt: sql`>`, gte: sql`>=` };
 function filters(col: Collection, input: AppDbFilter[] = []) {
-  if (!Array.isArray(input) || input.length > 12 || JSON.stringify(input).length > 16384) throw invalid();
+  if (!Array.isArray(input) || input.length > 12) throw invalid();
+  checkStorable(input);
+  if (JSON.stringify(input).length > 16384) throw invalid();
   return input.map((f) => {
     if (!f || f.value === undefined) throw invalid();
     const type = fieldType(col, f.field);
@@ -217,8 +230,12 @@ const keyset = z.object({
   id: z.uuid(),
   at: z
     .string()
-    .max(64)
-    .refine((v) => Number.isFinite(Date.parse(v))),
+    .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?[+-](?:0\d|1[0-4])(?::[0-5]\d){0,2}$/)
+    .refine((v) => {
+      const utc = v.slice(0, 19).replace(" ", "T");
+      const at = new Date(`${utc}Z`);
+      return Number.isFinite(at.getTime()) && at.toISOString().startsWith(utc);
+    }),
   field: z.string().nullable(),
   asc: z.boolean(),
   value: z.unknown(),
@@ -254,6 +271,7 @@ export async function listAppRecords(
   let seek: SQL | undefined;
   if (input.cursor) {
     const mark = decodeCursor(input.cursor);
+    checkStorable(mark.value);
     if (mark.field !== name || mark.asc !== asc) throw invalid();
     const values = [sql`${mark.at}::timestamptz`, sql`${mark.id}::uuid`];
     if (name) {
@@ -346,7 +364,9 @@ function checkSecrets(key: string, v: unknown, depth = 0) {
   if (v && typeof v === "object") for (const [k, item] of Object.entries(v)) checkSecrets(k, item, depth + 1);
 }
 function checkWrite(col: Collection, data: Data, agent: boolean) {
-  if (!data || typeof data !== "object" || Array.isArray(data) || bytes(data) > 32768) throw invalid();
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw invalid();
+  checkStorable(data);
+  if (bytes(data) > 32768) throw invalid();
   if (carriesCredential(data) || holdsSecret(Buffer.from(JSON.stringify(data))))
     throw new ForbiddenError("Secrets cannot be stored", "secret_refused");
   for (const [key, value] of Object.entries(data)) {

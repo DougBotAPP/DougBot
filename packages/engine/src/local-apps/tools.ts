@@ -200,8 +200,10 @@ async function syncArtifactHtml(
       },
     );
     return { id: updated.id, version: updated.version, title: updated.title };
-  } catch {
+  } catch (error) {
     // Source artifact may have been deleted in Drive while the app stays editable.
+    if (!(error instanceof NotFoundError))
+      console.warn("[local-apps] the app's Drive file was not updated", { orgId: ctx.orgId, artifactId, error });
     return null;
   }
 }

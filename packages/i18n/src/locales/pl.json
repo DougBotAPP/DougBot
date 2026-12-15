@@ -30815,6 +30815,7 @@
     "findings": {
       "external_script": "Zewnętrzne skrypty są niedozwolone. Użyj wbudowanych bibliotek.",
       "external_stylesheet": "Zewnętrzne arkusze stylów są niedozwolone. Wstaw style liniowo.",
+      "external_request": "Aplikacja sama łączy się z internetem, więc nie można jej opublikować.",
       "dynamic_code": "Dynamiczne wykonywanie kodu jest wyłączone.",
       "document_access": "Bezpośredni zapis do dokumentu i dostęp do ciasteczek są wyłączone.",
       "frame_navigation": "Nawigacja w oknie nadrzędnym jest wyłączona.",

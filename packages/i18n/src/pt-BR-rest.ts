@@ -28107,6 +28107,7 @@ export const ptBRRest = {
     findings: {
       external_script: "Scripts externos não são permitidos. Use as bibliotecas integradas.",
       external_stylesheet: "Folhas de estilo externas não são permitidas. Use estilos inline.",
+      external_request: "O app acessa a internet por conta própria e não pode ser publicado.",
       dynamic_code: "Execução dinâmica de código está desativada.",
       document_access: "Escrita direta no documento e acesso a cookies estão desativados.",
       frame_navigation: "Navegar na janela principal está desativado.",
