@@ -4,7 +4,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -12,12 +11,21 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { recordAction } from "@/lib/breadcrumbs";
 import { Glass } from "./Glass";
 import { hintBackOr } from "./hints";
+import { useLightMotion } from "./motion/light";
 import { useTheme } from "./theme";
 
 export interface SheetProps {
@@ -49,6 +57,24 @@ const GONE_MS = 80;
 
 /** How far the grabber must be dragged down to close (points), as on the web. */
 const CLOSE_DRAG = 90;
+/** A flick down faster than this (points per second) closes the sheet however short the drag. */
+const CLOSE_FLICK = 850;
+/** The spring the sheet settles back on when a drag lets go short of closing. */
+const SNAP_BACK = { damping: 24, stiffness: 320, mass: 1, reduceMotion: ReduceMotion.Never } as const;
+
+/**
+ * Where the sheet stands for a drag of `dy` points: down it follows the finger, up it resists and never goes past
+ * 28 points (the system's rubberband), so a pull the wrong way still answers. Not a number, it stays put.
+ */
+export function sheetDrag(dy: number): number {
+  "worklet";
+  if (!Number.isFinite(dy)) return 0;
+  if (dy >= 0) return dy;
+  const up = -dy;
+  const limit = 28;
+  return -limit * (up / (up + limit));
+}
+
 /** The sheet's top corners (the mockups' `.sheet`: edge to edge, only its top rounded). */
 const RADIUS = 32;
 /** The sheet's width with the phone sideways: a form as wide as the phone is hard to read. */
@@ -62,6 +88,11 @@ const WIDE_WIDTH = 560;
  */
 export function Sheet({ open, onClose, children, solid = false, onGone, header, maxHeight }: SheetProps) {
   const { colors, shadows, reducedMotion, motion, scheme } = useTheme();
+  const lightMotion = useLightMotion();
+  // Android glides in and out even while the app keeps still (`CALM`): a sheet that snaps reads as a glitch there.
+  const glide = Platform.OS === "android" && lightMotion;
+  const still = reducedMotion && !glide;
+  const reduceMotion = glide ? ReduceMotion.Never : ReduceMotion.System;
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -71,6 +102,8 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
   const [mounted, setMounted] = useState(open);
   const y = useSharedValue(height);
   const scrim = useSharedValue(0);
+  // Whether the sheet is open, for the drag on the UI thread: a drag on a sheet sliding out would stop it there.
+  const live = useSharedValue(open ? 1 : 0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const goneRef = useRef(onGone);
@@ -101,7 +134,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
   };
 
   const ease = Easing.bezier(0.32, 0.72, 0, 1);
-  const ms = reducedMotion ? 0 : 420;
+  const ms = still ? 0 : 420;
 
   // Only `open` drives the animation; the rest is read at that moment.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only `open` drives the animation
@@ -112,40 +145,40 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       if (!mounted) Keyboard.dismiss();
       recordAction("Sheet", "sheet_open");
       setMounted(true);
+      live.value = 1;
       y.value = height;
-      y.value = withTiming(0, { duration: ms, easing: ease });
-      scrim.value = withTiming(1, { duration: reducedMotion ? 0 : motion.panel });
+      y.value = withTiming(0, { duration: ms, easing: ease, reduceMotion });
+      scrim.value = withTiming(1, { duration: still ? 0 : motion.panel, reduceMotion });
     } else if (mounted) {
-      scrim.value = withTiming(0, { duration: reducedMotion ? 0 : motion.base });
+      live.value = 0;
+      scrim.value = withTiming(0, { duration: still ? 0 : motion.base, reduceMotion });
       // Whether or not it finished: a slide out cut short (reopened, the screen turned) used to leave the sheet mounted
       // and never gone, and what waited for it (a GIF to send) never ran.
-      y.value = withTiming(height, { duration: reducedMotion ? 0 : motion.panel, easing: ease }, () => {
+      y.value = withTiming(height, { duration: still ? 0 : motion.panel, easing: ease, reduceMotion }, () => {
         scheduleOnRN(settle);
       });
     }
   }, [open]);
 
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        // A tap goes to what is under the finger (the header's buttons and field); a move down takes the sheet.
-        onStartShouldSetPanResponder: () => false,
-        // Only while open: a drag on a sheet sliding out would stop its slide where the finger is.
-        onMoveShouldSetPanResponder: (_e, g) => openRef.current && g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderMove: (_e, g) => {
-          if (openRef.current) y.value = Math.max(0, g.dy);
-        },
-        onPanResponderRelease: (_e, g) => {
-          if (!openRef.current) return;
-          if (g.dy > CLOSE_DRAG || g.vy > 1.2) closeRef.current();
-          else y.value = withTiming(0, { duration: 220, easing: Easing.bezier(0.2, 0.8, 0.2, 1) });
-        },
-        onPanResponderTerminate: () => {
-          if (openRef.current) y.value = withTiming(0, { duration: 220 });
-        },
-      }),
-    [y],
-  );
+  // The drag runs on the UI thread: the sheet follows the finger even while JavaScript is busy. A tap still goes to
+  // what is under the finger (the header's buttons and field); only a vertical move takes the sheet.
+  const pan = useMemo(() => {
+    const close = () => closeRef.current();
+    return Gesture.Pan()
+      .activeOffsetY([-6, 6])
+      .failOffsetX([-16, 16])
+      .onUpdate((e) => {
+        if (live.value !== 1) return;
+        y.value = sheetDrag(e.translationY);
+      })
+      .onEnd((e, success) => {
+        if (live.value !== 1) return;
+        const dy = Number.isFinite(e.translationY) ? e.translationY : 0;
+        const vy = Number.isFinite(e.velocityY) ? e.velocityY : 0;
+        if (success && (dy > CLOSE_DRAG || vy > CLOSE_FLICK)) scheduleOnRN(close);
+        else y.value = lightMotion ? withSpring(0, SNAP_BACK) : withTiming(0, { duration: 0 });
+      });
+  }, [lightMotion, live, y]);
 
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
@@ -161,62 +194,72 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       supportedOrientations={["portrait", "landscape"]}
       onRequestClose={hintBackOr(onClose)}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
-        <Glass intensity={16} tint={veil} opaque={veil} style={StyleSheet.absoluteFill}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={onClose}
-            accessibilityLabel={t("mobile.a11y.closeSheet")}
-          />
-        </Glass>
-      </Animated.View>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={[styles.dock, { paddingTop: insets.top + 8 }]}
-        pointerEvents="box-none"
-      >
-        <Animated.View
-          accessibilityViewIsModal
-          style={[
-            styles.sheet,
-            wide,
-            { maxHeight: Math.min(maxHeight ?? height, height * 0.86), boxShadow: shadows.e3 },
-            sheetStyle,
-          ]}
-        >
-          <Glass
-            liquid
-            interactive={false}
-            solid={solid}
-            intensity={70}
-            style={[
-              styles.surface,
-              {
-                borderTopColor: scheme === "dark" ? EDGE_DARK : EDGE_LIGHT,
-                borderLeftColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
-                borderRightColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
-              },
-            ]}
-          >
-            <View
-              {...pan.panHandlers}
-              style={styles.grab}
-              accessibilityRole="adjustable"
-              accessibilityLabel={t("mobile.a11y.grabber")}
-            >
-              <View style={[styles.grabBar, { backgroundColor: colors.grabber }]} />
-            </View>
-            {header ? <View {...pan.panHandlers}>{header}</View> : null}
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 + insets.bottom }}
-            >
-              {children}
-            </ScrollView>
+      {/* A modal is its own window on Android: its gestures need a root of their own. */}
+      <GestureHandlerRootView style={styles.root}>
+        <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
+          <Glass intensity={16} tint={veil} opaque={veil} style={StyleSheet.absoluteFill}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={onClose}
+              accessibilityLabel={t("mobile.a11y.closeSheet")}
+            />
           </Glass>
         </Animated.View>
-      </KeyboardAvoidingView>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={[styles.dock, { paddingTop: insets.top + 8 }]}
+          pointerEvents="box-none"
+        >
+          <Animated.View
+            accessibilityViewIsModal
+            style={[
+              styles.sheet,
+              wide,
+              // Android draws its lit top edge instead: a shadow there renders offscreen on every frame of the slide.
+              {
+                maxHeight: Math.min(maxHeight ?? height, height * 0.86),
+                boxShadow: Platform.OS === "android" ? undefined : shadows.e3,
+              },
+              sheetStyle,
+            ]}
+          >
+            <Glass
+              liquid
+              interactive={false}
+              solid={solid}
+              intensity={70}
+              style={[
+                styles.surface,
+                {
+                  borderTopColor: scheme === "dark" ? EDGE_DARK : EDGE_LIGHT,
+                  borderLeftColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
+                  borderRightColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
+                },
+              ]}
+            >
+              <GestureDetector gesture={pan}>
+                <View>
+                  <View
+                    style={styles.grab}
+                    accessibilityRole="adjustable"
+                    accessibilityLabel={t("mobile.a11y.grabber")}
+                  >
+                    <View style={[styles.grabBar, { backgroundColor: colors.grabber }]} />
+                  </View>
+                  {header ?? null}
+                </View>
+              </GestureDetector>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24 + insets.bottom }}
+              >
+                {children}
+              </ScrollView>
+            </Glass>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -231,6 +274,7 @@ const EDGE_SIDE_DARK = "rgba(255, 255, 255, 0.1)";
 const EDGE_SIDE_LIGHT = "rgba(255, 255, 255, 0.72)";
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   dock: { flex: 1, justifyContent: "flex-end" },
   // Shrinks to the room above the keyboard (its content scrolls), never past the status bar.
   sheet: { borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS, flexShrink: 1 },

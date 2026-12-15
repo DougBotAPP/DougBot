@@ -1896,7 +1896,25 @@
     "value": "Show the agents in the notch"
   },
   "prefs.general.notchDesc": {
-    "value": "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser."
+    "value": "Who is working shows around the camera or, on a Mac without a notch, at the edge of the screen. It also tells you when an agent uses the computer or the browser."
+  },
+  "prefs.general.islandSpotTitle": {
+    "value": "Position on the screen"
+  },
+  "prefs.general.islandSpotDesc": {
+    "value": "On a side, it only shows when there is something for you."
+  },
+  "prefs.general.islandSpotBar": {
+    "value": "In the menu bar"
+  },
+  "prefs.general.islandSpotBelow": {
+    "value": "Below the menu bar"
+  },
+  "prefs.general.islandSpotLeft": {
+    "value": "On the left side"
+  },
+  "prefs.general.islandSpotRight": {
+    "value": "On the right side"
   },
   "prefs.general.compatTitle": {
     "value": "Compatibility mode"

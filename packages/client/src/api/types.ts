@@ -543,6 +543,16 @@ export interface Instance {
   houseTexts?: HouseTexts;
 }
 
+/** Where to download the Android APK and which build is live (`GET /api/android/latest`, doug-0170). */
+export interface AndroidLatest {
+  url: string;
+  packageName: string;
+  versionCode: number;
+  versionName: string;
+  sizeBytes: number | null;
+  updatedAt: string | null;
+}
+
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
 export interface ClientBrand {
   /** What its apps call the product; null: the product's own name. */
@@ -3361,6 +3371,11 @@ export interface GitHubAppSetup {
    * they're ticked. Absent when it has them all, or GitHub didn't answer.
    */
   events?: { missing: string[]; url: string };
+  /**
+   * The app has no logo on GitHub, so what agents write there wears its owner's photo: its page there where one is
+   * uploaded. Absent when it has one, or GitHub didn't answer.
+   */
+  logo?: { url: string };
 }
 
 /** `GET …/github-app`: whether the app can be installed here, the organization's installations, the server's app. */

@@ -11,6 +11,7 @@ import {
   githubAppManifest,
   issueManifestState,
   missingGitHubAppEvents,
+  missingGitHubAppLogo,
   readManifestState,
   startGitHubAppInstall,
 } from "../src";
@@ -103,6 +104,28 @@ describe("the server's GitHub App (ADR 0156)", () => {
     });
     expect(await elsewhere.view()).toMatchObject({ source: "settings", slug: MADE.slug, state: "invalid" });
     expect(elsewhere.current()).toBeNull();
+  });
+
+  test("renamed on GitHub, the saved app follows its name; one made anew meanwhile, or from env, stays", async () => {
+    f = await setup();
+    const settings = settingsOf(f);
+    await settings.save(MADE, f.owner.id);
+    const stale = settingsOf(f);
+    await stale.ready();
+    const page = "https://github.com/apps/acme-agents";
+    await settings.followName({ slug: "acme-agents", htmlUrl: page });
+    expect(settings.current()).toEqual({ ...MADE, slug: "acme-agents", htmlUrl: page });
+    const reread = settingsOf(f);
+    expect(await reread.view()).toEqual({ source: "settings", slug: "acme-agents", htmlUrl: page, state: "ok" });
+    expect(reread.current()?.privateKey).toBe(MADE.privateKey);
+    // A process that still holds the old row changes nothing.
+    await stale.followName({ slug: "another-name", htmlUrl: null });
+    expect((await settingsOf(f).view()).slug).toBe("acme-agents");
+
+    const env = { ...MADE, slug: "env-app" };
+    const set = settingsOf(f, { env });
+    await set.followName({ slug: "renamed", htmlUrl: null });
+    expect(set.current()).toBe(env);
   });
 
   test("a changed app forgets the tokens the last one minted", async () => {
@@ -227,6 +250,28 @@ describe("GitHub's manifest flow", () => {
     // GitHub didn't answer: nothing to say.
     const down = { fetch: (async () => new Response("down", { status: 502 })) as unknown as typeof fetch, apiUrl: API };
     expect(await missingGitHubAppEvents(MADE, down)).toBeNull();
+  });
+
+  test("an app with no logo wears its owner's photo: where to upload one, and nothing once it has its own", async () => {
+    const seen: string[] = [];
+    const bot = (avatar: string | null) => ({
+      fetch: (async (input: string | URL | Request) => {
+        seen.push(String(input));
+        return avatar ? Response.json({ avatar_url: avatar }) : new Response("down", { status: 502 });
+      }) as unknown as typeof fetch,
+      apiUrl: API,
+    });
+    const app = { slug: SLUG, htmlUrl: PAGE, events: [], owner: { login: "ana-gh", type: "User" } };
+    const photo = "https://avatars.githubusercontent.com/u/50?v=4";
+    expect(await missingGitHubAppLogo(app, bot(photo))).toEqual({ url: `https://github.com/settings/apps/${SLUG}` });
+    expect(seen).toEqual([`${API}/users/${SLUG}%5Bbot%5D`]);
+    expect(await missingGitHubAppLogo({ ...app, owner: { login: "acme", type: "Organization" } }, bot(photo))).toEqual({
+      url: `https://github.com/organizations/acme/settings/apps/${SLUG}`,
+    });
+    expect(await missingGitHubAppLogo(app, bot("https://avatars.githubusercontent.com/in/777?v=4"))).toBeNull();
+    // GitHub didn't answer: nothing to say.
+    expect(await missingGitHubAppLogo(app, bot(null))).toBeNull();
+    expect(await missingGitHubAppLogo(null, bot(photo))).toBeNull();
   });
 
   test("its state: the person and the landing, signed, for an hour", () => {

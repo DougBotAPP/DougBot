@@ -149,6 +149,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "compat_get",
     "compat_set",
     "notch_set",
+    "notch_info",
     "autostart_get",
     "autostart_set",
     "background_service_get",

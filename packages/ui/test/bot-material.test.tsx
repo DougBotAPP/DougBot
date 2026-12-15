@@ -97,6 +97,32 @@ describe("a face at rest keeps its material (BotPortrait)", () => {
     expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
   });
 
+  test("a face takes the picture of its own size, never a larger one another face left ready", () => {
+    const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
+    const at = (px: number) =>
+      portraitKey(bot, { estado: "ok", px, fundo: "escuro", material: "vidro", dpr: window.devicePixelRatio || 1 });
+    // The header's face of 36 was drawn first; the message's box is 24 (its picture drew over the gap to the bubble).
+    seedBotPortrait(at(36), { src: "data:image/png;base64,BIG", left: -9, top: -9, width: 54, height: 54 });
+    seedBotPortrait(at(24), { src: "data:image/png;base64,SMALL", left: -6, top: -6, width: 36, height: 36 });
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 24 });
+    try {
+      const view = render(createElement(BotPortrait, { bot }));
+      const img = view.container.querySelector<HTMLImageElement>(".ac-bot__retrato > img");
+      expect(img?.getAttribute("src")).toBe("data:image/png;base64,SMALL");
+      // Laid in shares of its box, so a box that changes size scales it.
+      expect([img?.style.left, img?.style.top, img?.style.width, img?.style.height]).toEqual([
+        "-25%",
+        "-25%",
+        "150%",
+        "150%",
+      ]);
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, "clientWidth", own);
+      else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+    }
+  });
+
   test("until the picture is drawn (or where the kit can't draw) the face is the same figure in SVG", () => {
     const view = render(createElement(BotPortrait, { bot: { bot: "sony" } }));
     expect(view.container.querySelector(".ac-bot--retrato .ac-bot")).toBeTruthy();

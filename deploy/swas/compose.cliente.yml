@@ -203,9 +203,12 @@ services:
       PORT: "8092"
       MEETING_EGRESS_PROXY_URL: "http://meeting-egress:8091"
       MEETING_WORKER_ID: "doug-${DOUG_CLIENT_CODE}-meeting-bot"
+    volumes:
+      # A conta Google do bot, quando alguém entrou com uma (README: O bot de reuniões). Vazio, ele entra como convidado.
+      - meeting-account:/account
     networks: [meeting-media]
     shm_size: 512m
-    cpus: "${DOUG_MEETING_BOT_CPUS:-1}"
+    cpus: "${DOUG_MEETING_BOT_CPUS:-2}"
     mem_limit: "${DOUG_MEETING_BOT_MEMORY:-2g}"
     memswap_limit: "${DOUG_MEETING_BOT_MEMORY:-2g}"
     restart: unless-stopped
@@ -219,6 +222,10 @@ services:
       - /tmp:size=256m
       - /run/pulse:size=32m
     logging: *logs
+
+volumes:
+  meeting-account:
+    name: "doug-${DOUG_CLIENT_CODE}-meeting-account"
 
 networks:
   # A rede é só deste cliente: nenhum outro cliente enxerga o Postgres dele. A sub-rede é fixa,

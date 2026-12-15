@@ -17980,9 +17980,12 @@
       "line": {
         "env": "Ustawiona w ustawieniach tego serwera (`GITHUB_APP_ID`).",
         "invalid": "Ten serwer nie może otworzyć zapisanej aplikacji. Usuń ją i utwórz ponownie.",
-        "events": "Aby agenci słyszeli, co dzieje się w GitHub, zaznacz w aplikacji te zdarzenia: {{events}}."
+        "events": "Aby agenci słyszeli, co dzieje się w GitHub, zaznacz w aplikacji te zdarzenia: {{events}}.",
+        "logo": "Pull requesty agentów pokazują Twoje zdjęcie, dopóki aplikacja nie ma logo. Pobierz nasze i prześlij je w GitHub."
       },
       "events": "Zaznacz zdarzenia",
+      "logoDownload": "Pobierz logo",
+      "logoUpload": "Prześlij w GitHub",
       "open": "Otwórz w GitHub",
       "remove": "Usuń aplikację",
       "removeTitle": "Usunąć aplikację GitHub tego serwera?",
@@ -27346,6 +27349,29 @@
       "namePlaceholder": "Np. synchronizacja produktu",
       "submit": "Dołącz do spotkania"
     },
+    "capture": {
+      "action": "Nagraj spotkanie",
+      "text": "DougBot słyszy kartę spotkania i Twój mikrofon. Nikt nie dołącza do pokoju.",
+      "noticeLabel": "Informacja na czat spotkania",
+      "notice": "Nagrywam i transkrybuję to spotkanie z DougBotem, aby przygotować notatki. Jeśli wolisz, żebym przestał(a), daj znać.",
+      "pick": "W oknie, które się otworzy, wybierz kartę spotkania i zostaw włączony dźwięk.",
+      "submit": "Skopiuj informację i nagrywaj",
+      "defaultTitle": "Spotkanie {{when}}",
+      "unsupported": "Otwórz DougBota w Chrome lub Edge na komputerze, pod adresem https.",
+      "noAudio": "Karta nie ma dźwięku. Wybierz kartę spotkania i włącz jej dźwięk w tym samym oknie.",
+      "noSpeech": "Transkrypcja nie jest jeszcze skonfigurowana w Ustawienia › Głos.",
+      "recording": "Nagrywanie",
+      "saving": "Zapisywanie nagrania",
+      "waiting": "Serwer nie odpowiada. Nagrywanie trwa na tym komputerze.",
+      "paste": "Informacja skopiowana. Wklej ją na czacie spotkania.",
+      "micOn": "Mikrofon włączony",
+      "micOff": "Mikrofon wyłączony",
+      "noMic": "Bez Twojego mikrofonu",
+      "stop": "Zatrzymaj nagrywanie",
+      "done": "Nagrywanie zakończone. Notatki pojawią się w rozmowie.",
+      "over": "Nagrywanie zostało zakończone. Notatki pojawią się w rozmowie.",
+      "origin": "Nagrane w przeglądarce"
+    },
     "card": {
       "leave": "Opuść spotkanie",
       "noticeConfirmed": "Informacja potwierdzona na czacie",
@@ -27375,7 +27401,7 @@
     },
     "failure": {
       "captcha": "Platforma pokazała CAPTCHA, a bot nigdy ich nie obchodzi.",
-      "bot_blocked": "Zasady spotkania zablokowały boty z zewnątrz.",
+      "bot_blocked": "Platforma sama odrzuciła bota, zanim ktokolwiek na spotkaniu zobaczył prośbę. Wysłanie go teraz ponownie pogorszy sprawę: nagraj spotkanie z własnej przeglądarki.",
       "signin_required": "Spotkanie wymaga zalogowania, aby dołączyć.",
       "lobby_timeout": "Minął czas w poczekalni (10 min).",
       "denied": "Gospodarz odmówił wpuszczenia.",

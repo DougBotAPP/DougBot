@@ -1,0 +1,357 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { type BrowserHandle, launchMeetingBrowser } from "./chrome";
+import { createGoogleMeetDriver, MEET_TIMINGS, type MeetTimings } from "./drivers/google-meet";
+import type { DriverJoinInput } from "./drivers/types";
+import { type MeetPage, meetPage } from "./fixtures/meet-page";
+
+const input: DriverJoinInput = {
+  meetingUrl: "https://meet.google.com/abc-defg-hij",
+  displayName: "DougBot Notes",
+  transparencyNotice: "DougBot Notes entrou para transcrever esta reunião. Para encerrar, envie: notes stop [a1b2c3]",
+  sessionCode: "a1b2c3",
+  lobbyTimeoutSec: 2,
+  useLogoCamera: true,
+};
+
+const timings: MeetTimings = {
+  prejoinMs: 1200,
+  pollMs: 20,
+  settleMs: 80,
+  refusalRetryDelaysMs: [60, 100],
+  throttledRetryDelaysMs: [80],
+  chatMs: 600,
+  confirmMs: 500,
+  noticeTries: 2,
+  sendErrorMs: 120,
+};
+const driver = createGoogleMeetDriver(timings);
+
+describe.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))("Google Meet guest in Chrome", () => {
+  let browser: BrowserHandle;
+  let page: (attempt: number) => MeetPage;
+  let visits: number;
+  let states: string[];
+  let joinedAt: number;
+
+  beforeAll(async () => {
+    const slot = process.pid % 10000;
+    browser = await launchMeetingBrowser({
+      proxyUrl: "http://127.0.0.1:1",
+      proxyUser: "u",
+      proxyPass: "p",
+      displayNum: 200 + slot,
+      debugPort: 20000 + slot,
+      fixturePages(url) {
+        if (url.split("?")[0] === input.meetingUrl) return meetPage(page(++visits));
+        if (url === "https://accounts.google.com/") return "<!doctype html><body>Sign in</body>";
+        return null;
+      },
+    });
+  }, 20_000);
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  async function join(
+    scenario: MeetPage | ((attempt: number) => MeetPage) = {},
+    options: Partial<DriverJoinInput> = {},
+    cancelled = () => false,
+  ) {
+    page = typeof scenario === "function" ? scenario : () => scenario;
+    visits = 0;
+    states = [];
+    const result = await driver.joinAndWaitLobby(
+      browser,
+      { ...input, ...options },
+      (state) => states.push(state),
+      cancelled,
+    );
+    joinedAt = Date.now();
+    return result;
+  }
+
+  const post = () => driver.postAndConfirmNotice(browser, input.transparencyNotice, input.sessionCode);
+  const observe = () => driver.observeRoom(browser, input.sessionCode, joinedAt);
+  const state = () => browser.eval("window.meet.state");
+
+  async function admitted(scenario: MeetPage = {}) {
+    expect(await join(scenario)).toEqual({ ok: true });
+    expect(await state()).toMatchObject({
+      admitted: true,
+      name: input.displayName,
+      microphone: false,
+      camera: true,
+      wrongClicks: [],
+    });
+    expect(states.at(-1)).toBe("gating");
+  }
+
+  async function postedOnce() {
+    const result = await post();
+    expect(await state()).toMatchObject({
+      wrongClicks: [],
+      attempts: [input.transparencyNotice],
+      sent: [input.transparencyNotice],
+    });
+    expect(result).toEqual({ ok: true });
+    expect(await browser.eval(`document.querySelector("#g-recaptcha-response").value`)).toBe("");
+    expect(await browser.eval(`document.querySelector("aside textarea").value`)).toBe("");
+  }
+
+  test("waits for a slow guest form and mutes the mic before asking", async () => {
+    expect(MEET_TIMINGS.prejoinMs).toBeGreaterThan(8000);
+    await admitted({ formMs: 400, micOn: true });
+  });
+
+  test("asks for the English page and waits for delayed send errors by default", async () => {
+    expect(MEET_TIMINGS.sendErrorMs).toBeGreaterThanOrEqual(3000);
+    await admitted();
+    expect(await browser.eval("new URL(location.href).searchParams.get('hl')")).toBe("en");
+  });
+
+  for (const account of ["asks", "joins"] as const) {
+    test(`signed in to its own account, where the room ${account}`, async () => {
+      expect(await join({ account })).toEqual({ ok: true });
+      expect(await state()).toMatchObject({ admitted: true, name: "Account", microphone: false, wrongClicks: [] });
+      await postedOnce();
+    });
+  }
+
+  for (const scenario of [{ onLoad: "blocked" }, { reply: "blocked" }] as const) {
+    test(`a server whose guests were just turned down knocks once: ${JSON.stringify(scenario)}`, async () => {
+      expect(await join(scenario, { knockOnce: true })).toEqual({ ok: false, reason: "bot_blocked" });
+      expect(visits).toBe(1);
+    });
+  }
+
+  for (const guestPrompt of ["beforeName", "withName"] as const) {
+    test(`Continue as guest with an arrow icon ${guestPrompt}`, async () => {
+      await admitted({ guestPrompt });
+    });
+  }
+
+  test("turns off the camera when the logo is unavailable", async () => {
+    expect(await join({}, { useLogoCamera: false })).toEqual({ ok: true });
+    expect(await state()).toMatchObject({ microphone: false, camera: false });
+  });
+
+  for (const language of ["en", "pt", "es", "fr"] as const) {
+    test(`immediate admission, notice, chat and exit in ${language}`, async () => {
+      await admitted({ language });
+      await postedOnce();
+      expect(await observe()).toMatchObject({ inCall: true, chat: { chatReadable: true, stopRequested: false } });
+      await driver.leaveCall(browser);
+      expect(await state()).toMatchObject({ admitted: false });
+    });
+  }
+
+  for (const waitingText of [
+    "Asking to be let in...",
+    "You'll join the call when someone lets you in",
+    "Please wait until a meeting host brings you into the call",
+  ]) {
+    test(`Leave call and Chat with everyone are both present while waiting: ${waitingText}`, async () => {
+      await admitted({ waitingText, lobbyMs: 500 });
+      expect(states).toEqual(["joining", "in_lobby", "gating"]);
+      expect(visits).toBe(1);
+    });
+  }
+
+  for (const joinNotice of ["beforeLobby", "afterLobby"] as const) {
+    test(`accepts the note-taking dialog ${joinNotice} and waits for admission`, async () => {
+      await admitted({ joinNotice, lobbyMs: 250 });
+      expect(states).toEqual(["joining", "in_lobby", "gating"]);
+      expect(visits).toBe(1);
+    }, 8000);
+  }
+
+  test("a one-on-one room counts the bot but lists only the other participant", async () => {
+    await admitted();
+    const room = await observe();
+    expect(room.totalCount).toBe(2);
+    expect(room.participants).toEqual([{ id: "spaces/x/devices/406", name: "Host" }]);
+  });
+
+  test("when everyone leaves, the bot alone counts as one", async () => {
+    await admitted();
+    await browser.eval(
+      `document.querySelector('[data-participant-id="spaces/x/devices/406"]').remove(); meet.people.textContent = "1"`,
+    );
+    const room = await observe();
+    expect(room.inCall).toBe(true);
+    expect(room.totalCount).toBe(1);
+    expect(room.participants ?? []).toEqual([]);
+  });
+
+  test("People counts attendees whose tiles are off screen", async () => {
+    await admitted();
+    await browser.eval('meet.people.textContent = "12"');
+    expect((await observe()).totalCount).toBe(12);
+    await browser.eval('meet.people.textContent = "1"');
+    expect((await observe()).totalCount).toBe(2);
+  });
+
+  for (const [scenario, reason] of [
+    [{ reply: "deny", lobbyMs: 220 }, "denied"],
+    [{ reply: "noAnswer", lobbyMs: 220 }, "lobby_timeout"],
+    [{ reply: "pending" }, "lobby_timeout"],
+    [{ onLoad: "captcha" }, "captcha"],
+    [{ onLoad: "signin" }, "signin_required"],
+    [{ onLoad: "unknown" }, "platform_changed"],
+  ] as const) {
+    test(`${JSON.stringify(scenario)} ends with ${reason} without retrying or gating`, async () => {
+      expect(await join(scenario, { lobbyTimeoutSec: 1 })).toEqual({ ok: false, reason });
+      expect(states).not.toContain("gating");
+      expect(visits).toBe(1);
+    });
+  }
+
+  test("cancellation during the wait never opens the gate", async () => {
+    expect(await join({ reply: "pending" }, {}, () => states.includes("in_lobby"))).toEqual({
+      ok: false,
+      reason: "denied",
+    });
+    expect(states).toEqual(["joining", "in_lobby"]);
+    expect(visits).toBe(1);
+  });
+
+  test("does not schedule another attempt beyond the lobby deadline", async () => {
+    const driver = createGoogleMeetDriver({ ...timings, throttledRetryDelaysMs: [2000] });
+    visits = 0;
+    page = () => ({ onLoad: "blocked" });
+    expect(
+      await driver.joinAndWaitLobby(
+        browser,
+        { ...input, lobbyTimeoutSec: 1 },
+        () => {},
+        () => false,
+      ),
+    ).toEqual({ ok: false, reason: "bot_blocked" });
+    expect(visits).toBe(1);
+  });
+
+  test("Google refuses once and a fresh attempt reaches the room", async () => {
+    expect(await join((attempt) => ({ reply: attempt === 1 ? "blocked" : "admit" }))).toEqual({ ok: true });
+    expect(visits).toBe(2);
+    expect(await state()).toMatchObject({ admitted: true, name: input.displayName });
+  });
+
+  for (const scenario of [{ onLoad: "blocked" }, { reply: "blocked" }] as const) {
+    test(`Google refusal ${JSON.stringify(scenario)} exhausts only the configured retries`, async () => {
+      expect(await join(scenario)).toEqual({ ok: false, reason: "bot_blocked" });
+      expect(visits).toBe(
+        1 + ("onLoad" in scenario ? timings.throttledRetryDelaysMs : timings.refusalRetryDelaysMs).length,
+      );
+      expect(states).not.toContain("gating");
+    });
+  }
+
+  for (const scenario of [{ chatMs: 280 }, { noticeMs: 300 }, { dialog: true }] as const) {
+    test(`posts once despite ${JSON.stringify(scenario)}`, async () => {
+      await admitted(scenario);
+      // The worker seeds its roster before the gate. Chat may still be opening when the notice is ready.
+      await observe();
+      await postedOnce();
+    });
+  }
+
+  for (const chat of ["absent", "disabled"] as const) {
+    test(`${chat} chat is unreadable even with reCAPTCHA in the DOM`, async () => {
+      await admitted({ chat });
+      expect(await post()).toEqual({ ok: false, reason: "chat_closed" });
+      if (chat === "disabled")
+        expect(await browser.eval('document.querySelector("aside textarea").disabled')).toBe(true);
+      expect((await observe()).chat.chatReadable).toBe(false);
+      expect(await state()).toMatchObject({ wrongClicks: [], attempts: [] });
+    });
+  }
+
+  test("a failed send may be retried", async () => {
+    await admitted({ send: "failOnce" });
+    expect(await post()).toEqual({ ok: true });
+    expect(await state()).toMatchObject({
+      wrongClicks: [],
+      attempts: [input.transparencyNotice, input.transparencyNotice],
+      sent: [input.transparencyNotice],
+    });
+  });
+
+  for (const send of ["keepDraft", "noEcho", "lateError", "immediateError", "unrelated"] as const) {
+    test(`${send} cannot confirm delivery`, async () => {
+      await admitted({ send });
+      expect(await post()).toEqual({ ok: false, reason: "notice_unconfirmed" });
+      expect(await state()).toMatchObject({
+        wrongClicks: [],
+        attempts: expect.arrayContaining([input.transparencyNotice]),
+        sent: [],
+      });
+    });
+  }
+
+  test("a late arrival gets a fresh notice even when the panel was closed", async () => {
+    await admitted();
+    await postedOnce();
+    const before = await observe();
+    await browser.eval('meet.addParticipant("Guest")');
+    expect((await observe()).totalCount).toBe(before.totalCount + 1);
+    await browser.eval(`document.querySelector('[data-panel-id="2"]').click()`);
+    expect(await browser.eval('document.querySelector("aside") === null')).toBe(true);
+    // A real repost comes at least a minute later. Allow the initial panel click's cooldown here.
+    const repost = createGoogleMeetDriver({ ...timings, chatMs: 4000 });
+    expect(await repost.postAndConfirmNotice(browser, input.transparencyNotice, input.sessionCode)).toEqual({
+      ok: true,
+    });
+    expect(await state()).toMatchObject({
+      wrongClicks: [],
+      attempts: [input.transparencyNotice, input.transparencyNotice],
+      sent: [input.transparencyNotice, input.transparencyNotice],
+    });
+  }, 8000);
+
+  test("a previous notice with the same code cannot confirm a lost repost", async () => {
+    await admitted();
+    await postedOnce();
+    await browser.eval('meet.scenario.send = "noEcho"');
+    expect(await post()).toEqual({ ok: false, reason: "notice_unconfirmed" });
+    expect(await state()).toMatchObject({ sent: [input.transparencyNotice] });
+  });
+
+  test("notes stop in a chat line stops the meeting, the notice itself does not", async () => {
+    await admitted();
+    await postedOnce();
+    await browser.eval('meet.message("please notes stop now")');
+    expect((await observe()).chat.stopRequested).toBe(false);
+    await browser.eval('meet.message("notes stop")');
+    expect((await observe()).chat.stopRequested).toBe(true);
+  });
+
+  test("a participant's display name is not a stop command", async () => {
+    await admitted();
+    await postedOnce();
+    await browser.eval('meet.addParticipant("notes stop")');
+    expect((await observe()).chat.stopRequested).toBe(false);
+  });
+
+  test("quoting the waiting room in chat cannot end the call", async () => {
+    await admitted();
+    await postedOnce();
+    await browser.eval('meet.message("Asking to be let in...")');
+    expect((await observe()).inCall).toBe(true);
+  });
+
+  test("a feedback field cannot take the place of chat", async () => {
+    await admitted({ chat: "absent" });
+    await browser.eval(
+      `document.body.insertAdjacentHTML("beforeend", '<textarea aria-label="Share feedback"></textarea>')`,
+    );
+    expect((await observe()).chat.chatReadable).toBe(false);
+    expect(await post()).toEqual({ ok: false, reason: "chat_closed" });
+  });
+
+  test("removal ends observation even though the hidden textarea stays", async () => {
+    await admitted();
+    expect((await observe()).inCall).toBe(true);
+    await browser.eval("meet.remove()");
+    expect(await observe()).toMatchObject({ inCall: false, chat: { chatReadable: false } });
+  });
+});

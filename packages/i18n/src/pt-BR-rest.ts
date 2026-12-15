@@ -14727,9 +14727,13 @@ export const ptBRRest = {
         invalid: "Este servidor não consegue abrir o app salvo. Remova e crie de novo.",
         /** O app não assina o que os agentes ouvem no GitHub: `events` são os nomes que o próprio GitHub dá a eles. */
         events: "Para os agentes ouvirem o que acontece no GitHub, marque estes eventos no app: {{events}}.",
+        /** O app não tem logo no GitHub: o bot dele usa a foto da conta dona. */
+        logo: "Os pull requests dos agentes mostram a sua foto até o app ter um logo. Baixe o nosso e coloque no GitHub.",
       },
       /** Abre a página Permissions & events do app no GitHub. */
       events: "Marcar os eventos",
+      logoDownload: "Baixar o logo",
+      logoUpload: "Colocar no GitHub",
       open: "Abrir no GitHub",
       remove: "Remover o app",
       removeTitle: "Remover o app do GitHub deste servidor?",
@@ -24977,6 +24981,31 @@ export const ptBRRest = {
       namePlaceholder: "Ex.: Sync de Produto",
       submit: "Entrar na reunião",
     },
+    /** A meeting recorded by the person's browser, with no bot in the room. */
+    capture: {
+      action: "Gravar reunião",
+      text: "O DougBot ouve a aba da reunião e o seu microfone. Ninguém entra na sala.",
+      noticeLabel: "Aviso para o chat da reunião",
+      notice:
+        "Estou gravando e transcrevendo esta reunião com o DougBot para fazer a ata. Se preferir que eu pare, é só avisar.",
+      pick: "Na janela que abre, escolha a aba da reunião e deixe o áudio dela ligado.",
+      submit: "Copiar aviso e gravar",
+      defaultTitle: "Reunião de {{when}}",
+      unsupported: "Abra o DougBot no Chrome ou no Edge do computador, em um endereço https.",
+      noAudio: "A aba veio sem áudio. Escolha a aba da reunião e ligue o áudio dela na mesma janela.",
+      noSpeech: "Falta ligar a transcrição em Configurações › Voz.",
+      recording: "Gravando",
+      saving: "Guardando a gravação",
+      waiting: "Sem resposta do servidor. A gravação continua neste computador.",
+      paste: "Aviso copiado. Cole no chat da reunião.",
+      micOn: "Microfone ligado",
+      micOff: "Microfone desligado",
+      noMic: "Sem o seu microfone",
+      stop: "Parar gravação",
+      done: "Gravação encerrada. A ata chega na conversa.",
+      over: "A gravação foi encerrada. A ata chega na conversa.",
+      origin: "Gravada no navegador",
+    },
     card: {
       leave: "Sair da reunião",
       noticeConfirmed: "Aviso confirmado no chat",
@@ -25007,7 +25036,8 @@ export const ptBRRest = {
     },
     failure: {
       captcha: "A plataforma exibiu CAPTCHA, e o bot nunca contorna um.",
-      bot_blocked: "A política da reunião bloqueou bots externos.",
+      bot_blocked:
+        "A plataforma recusou o bot sozinha, antes de alguém na reunião ver o pedido. Mandar de novo agora piora: grave a reunião pelo seu navegador.",
       signin_required: "A reunião exige login para entrar.",
       lobby_timeout: "Tempo limite na sala de espera (10 min).",
       denied: "Entrada recusada pelo anfitrião.",

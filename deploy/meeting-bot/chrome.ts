@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { keepAccount, lendAccount } from "./account";
+import { PULSE_ENV } from "./audio";
 
 /**
  * Chromium launcher & CDP client for `meeting-bot` (docs/adr/doug-0126-meeting-bot.md).
@@ -42,6 +44,12 @@ export function isAllowedNavigationUrl(
   return ALLOWED_PLATFORM_HOSTS[platform].some((re) => re.test(u.hostname));
 }
 
+/**
+ * The language the platforms' pages are read in. Chrome ignored `--lang=pt-BR` in the container (no such system locale)
+ * and Meet came in English anyway; asking for it makes the labels the drivers match the same on every server.
+ */
+export const MEETING_PAGE_LANG = "en-US";
+
 export function buildMeetingChromeFlags(opts: {
   userDataDir: string;
   debugPort: number;
@@ -58,6 +66,8 @@ export function buildMeetingChromeFlags(opts: {
     "--proxy-bypass-list=<-loopback>",
     ...(opts.allowLocalUdpForTest ? [] : ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]),
     "--no-sandbox",
+    // One way of keeping cookies wherever it runs, so a sign-in made in one container opens in the next.
+    "--password-store=basic",
     "--disable-dev-shm-usage",
     "--use-fake-ui-for-media-stream",
     "--use-fake-device-for-media-stream",
@@ -68,7 +78,7 @@ export function buildMeetingChromeFlags(opts: {
     "--no-default-browser-check",
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
-    `--lang=${opts.lang ?? "pt-BR"}`,
+    `--lang=${opts.lang ?? MEETING_PAGE_LANG}`,
     "--window-size=1280,720",
     "about:blank",
   ];
@@ -82,6 +92,9 @@ export function buildMeetingChromeFlags(opts: {
   }
   return flags;
 }
+
+/** Longer than any page script the drivers run. */
+const CDP_TIMEOUT_MS = 30_000;
 
 export class CdpClient {
   private ws: WebSocket;
@@ -109,6 +122,13 @@ export class CdpClient {
         for (const fn of this.listeners.get(msg.method) ?? []) fn(msg.params);
       }
     });
+    // A page or a Chrome that goes away never answers: what was waiting on it fails now, or the bot stays busy for good.
+    ws.addEventListener("close", () => this.fail());
+  }
+
+  private fail() {
+    for (const p of this.pending.values()) p.reject(new Error("CDP closed"));
+    this.pending.clear();
   }
 
   static async connect(wsUrl: string): Promise<CdpClient> {
@@ -123,7 +143,21 @@ export class CdpClient {
   send<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const id = ++this.id;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      if (this.ws.readyState !== WebSocket.OPEN) return reject(new Error("CDP closed"));
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout: ${method}`));
+      }, CDP_TIMEOUT_MS);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v as T);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -153,6 +187,7 @@ export class CdpClient {
     try {
       this.ws.close();
     } catch {}
+    this.fail();
   }
 }
 
@@ -184,7 +219,12 @@ export async function getProcessTreePssMb(rootPid: number): Promise<number> {
   return Math.round((totalPssKb / 1024) * 10) / 10;
 }
 
+/** How long Chrome gets to write its cookies and go before it is ended. */
+const CLOSE_MS = 5000;
+
 export interface BrowserHandle {
+  /** Whether it opened with the bot's own Google account. */
+  signedIn?: boolean;
   eval<T = unknown>(expression: string): Promise<T>;
   navigate(url: string): Promise<void>;
   reload(): Promise<void>;
@@ -218,7 +258,11 @@ export async function launchMeetingBrowser(opts: {
   pulseSink?: string;
   logoY4mPath?: string | null;
   preloadScript?: string;
+  /** The bot's Google sign-in, for a Meet call. A file that isn't there or has expired leaves the bot a guest. */
+  accountFile?: string;
   allowLocalUdpForTest?: boolean;
+  /** Test-only: the page to answer a URL with, so a fixture runs at the platform's own address. Never in production. */
+  fixturePages?: (url: string) => string | null;
 }): Promise<BrowserHandle> {
   const userDataDir = mkdtempSync(join(tmpdir(), "dougbot-meeting-"));
   const defaultProfile = join(userDataDir, "Default");
@@ -235,10 +279,13 @@ export async function launchMeetingBrowser(opts: {
               nonproxied_udp_enabled: false,
             },
           }),
+      intl: { accept_languages: `${MEETING_PAGE_LANG},en`, selected_languages: `${MEETING_PAGE_LANG},en` },
       download: { prompt_for_download: false, directory_upgrade: false },
       protocol_handler: { excluded_schemes: { msteams: true, ms_teams: true } },
     }),
   );
+
+  const signedIn = opts.accountFile ? lendAccount(userDataDir, opts.accountFile) : false;
 
   const xvfb = Bun.spawn(["Xvfb", `:${opts.displayNum}`, "-screen", "0", "1280x720x24", "-nolisten", "tcp"], {
     stdout: "ignore",
@@ -260,10 +307,10 @@ export async function launchMeetingBrowser(opts: {
       PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
       HOME: userDataDir,
       DISPLAY: `:${opts.displayNum}`,
-      LANG: "pt_BR.UTF-8",
+      LANG: "C.UTF-8",
       XDG_CONFIG_HOME: join(userDataDir, "config"),
       XDG_CACHE_HOME: join(userDataDir, "cache"),
-      ...(opts.pulseSink ? { PULSE_SINK: opts.pulseSink } : {}),
+      ...(opts.pulseSink ? { ...PULSE_ENV, PULSE_SINK: opts.pulseSink } : {}),
     },
     stdout: "ignore",
     stderr: "ignore",
@@ -279,23 +326,36 @@ export async function launchMeetingBrowser(opts: {
     await client.send("Network.enable");
     await client.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
     await client.send("Fetch.enable", { handleAuthRequests: true });
+    // A request the page gave up on meanwhile has no answer to take: nothing to do about it, and nothing to crash for.
+    const answer = (method: string, params: Record<string, unknown>) =>
+      void client.send(method, params).catch(() => {});
     client.on("Fetch.authRequired", (params) => {
       const p = params as { requestId: string; authChallenge?: { source?: string } };
       if (p.authChallenge?.source === "Proxy") {
-        void client.send("Fetch.continueWithAuth", {
+        answer("Fetch.continueWithAuth", {
           requestId: p.requestId,
           authChallengeResponse: { response: "ProvideCredentials", username: opts.proxyUser, password: opts.proxyPass },
         });
       } else {
-        void client.send("Fetch.continueWithAuth", {
+        answer("Fetch.continueWithAuth", {
           requestId: p.requestId,
           authChallengeResponse: { response: "CancelAuth" },
         });
       }
     });
     client.on("Fetch.requestPaused", (params) => {
-      const p = params as { requestId: string };
-      void client.send("Fetch.continueRequest", { requestId: p.requestId });
+      const p = params as { requestId: string; request: { url: string } };
+      if (opts.fixturePages) {
+        const page = opts.fixturePages(p.request.url);
+        answer("Fetch.fulfillRequest", {
+          requestId: p.requestId,
+          responseCode: page === null ? 404 : 200,
+          responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }],
+          body: Buffer.from(page ?? "").toString("base64"),
+        });
+        return;
+      }
+      answer("Fetch.continueRequest", { requestId: p.requestId });
     });
     if (opts.preloadScript) {
       await client.send("Page.addScriptToEvaluateOnNewDocument", { source: opts.preloadScript });
@@ -307,6 +367,7 @@ export async function launchMeetingBrowser(opts: {
   await attach();
 
   return {
+    signedIn,
     async eval<T = unknown>(expression: string): Promise<T> {
       try {
         return await cdp!.eval<T>(expression);
@@ -328,13 +389,29 @@ export async function launchMeetingBrowser(opts: {
       return getProcessTreePssMb(chrome.pid);
     },
     async close() {
+      // Asked to close, Chrome writes its cookies down first. Told to end, it doesn't.
+      if (signedIn) {
+        await Promise.race([cdp?.send("Browser.close").catch(() => {}), Bun.sleep(CLOSE_MS)]);
+        await Promise.race([chrome.exited, Bun.sleep(CLOSE_MS)]);
+      }
       cdp?.close();
       try {
         chrome.kill();
+        await Promise.race([chrome.exited, Bun.sleep(CLOSE_MS)]);
+        if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
       } catch {}
       try {
         xvfb.kill();
       } catch {}
+      if (signedIn) {
+        try {
+          keepAccount(userDataDir, opts.accountFile);
+        } catch (error) {
+          console.error(
+            `meeting-bot: the account's sign-in wasn't kept (${(error as { code?: string }).code ?? "error"})`,
+          );
+        }
+      }
       await Bun.sleep(250);
       rmSync(userDataDir, { recursive: true, force: true });
     },

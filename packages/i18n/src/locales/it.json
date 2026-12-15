@@ -17451,9 +17451,12 @@
       "line": {
         "env": "Impostata nelle impostazioni di questo server (`GITHUB_APP_ID`).",
         "invalid": "Questo server non riesce ad aprire l'app salvata. Rimuovila e creala di nuovo.",
-        "events": "Perché gli agenti sentano cosa succede su GitHub, spunta questi eventi nell'app: {{events}}."
+        "events": "Perché gli agenti sentano cosa succede su GitHub, spunta questi eventi nell'app: {{events}}.",
+        "logo": "Le pull request degli agenti mostrano la tua foto finché l'app non ha un logo. Scarica il nostro e caricalo su GitHub."
       },
       "events": "Spunta gli eventi",
+      "logoDownload": "Scarica il logo",
+      "logoUpload": "Caricalo su GitHub",
       "open": "Apri su GitHub",
       "remove": "Rimuovi l'app",
       "removeTitle": "Rimuovere l'app GitHub di questo server?",
@@ -26696,6 +26699,29 @@
       "namePlaceholder": "Es.: sync di prodotto",
       "submit": "Entra nella riunione"
     },
+    "capture": {
+      "action": "Registra riunione",
+      "text": "DougBot ascolta la scheda della riunione e il tuo microfono. Nessuno entra nella stanza.",
+      "noticeLabel": "Avviso per la chat della riunione",
+      "notice": "Sto registrando e trascrivendo questa riunione con DougBot per fare il verbale. Se preferisci che smetta, dimmelo.",
+      "pick": "Nella finestra che si apre, scegli la scheda della riunione e lascia attivo il suo audio.",
+      "submit": "Copia l'avviso e registra",
+      "defaultTitle": "Riunione del {{when}}",
+      "unsupported": "Apri DougBot in Chrome o Edge su un computer, a un indirizzo https.",
+      "noAudio": "La scheda è arrivata senza audio. Scegli la scheda della riunione e attiva il suo audio nella stessa finestra.",
+      "noSpeech": "La trascrizione non è ancora configurata in Impostazioni › Voce.",
+      "recording": "Registrazione in corso",
+      "saving": "Salvataggio della registrazione",
+      "waiting": "Il server non risponde. La registrazione continua su questo computer.",
+      "paste": "Avviso copiato. Incollalo nella chat della riunione.",
+      "micOn": "Microfono acceso",
+      "micOff": "Microfono spento",
+      "noMic": "Senza il tuo microfono",
+      "stop": "Ferma registrazione",
+      "done": "Registrazione terminata. Il verbale arriverà nella conversazione.",
+      "over": "La registrazione è stata terminata. Il verbale arriverà nella conversazione.",
+      "origin": "Registrata nel browser"
+    },
     "card": {
       "leave": "Esci dalla riunione",
       "noticeConfirmed": "Avviso confermato in chat",
@@ -26725,7 +26751,7 @@
     },
     "failure": {
       "captcha": "La piattaforma ha mostrato un CAPTCHA, e il bot non li aggira mai.",
-      "bot_blocked": "La regola della riunione ha bloccato i bot esterni.",
+      "bot_blocked": "La piattaforma ha rifiutato il bot da sola, prima che qualcuno nella riunione vedesse la richiesta. Inviarlo di nuovo adesso peggiora le cose: registra la riunione dal tuo browser.",
       "signin_required": "La riunione richiede l’accesso per entrare.",
       "lobby_timeout": "Tempo scaduto in sala d’attesa (10 min).",
       "denied": "L’organizzatore ha rifiutato l’ingresso.",

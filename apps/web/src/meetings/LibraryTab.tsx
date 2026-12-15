@@ -1,4 +1,4 @@
-import type { MeetingLibraryItem, MeetingSessionItem } from "@dougbot/client";
+import type { MeetingLibraryItem, MeetingPlatformId, MeetingSessionItem } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Chip, EmptyState, Icon, SearchField, Segmented, Skeleton, Toolbar } from "@dougbot/ui";
@@ -7,10 +7,10 @@ import { Link } from "@tanstack/react-router";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { dateTime, type MeetingFocus, minutesLabel, msStamp, PLATFORM_NAMES, sessionStatusName } from "./hub-format";
+import { dateTime, type MeetingFocus, minutesLabel, msStamp, platformName, sessionStatusName } from "./hub-format";
 import { SummaryPanel } from "./SummaryPanel";
 
-type PlatformFilter = "all" | "google_meet" | "microsoft_teams";
+type PlatformFilter = "all" | MeetingPlatformId;
 
 /**
  * Transcrições & Atas (docs/adr/doug-0127-meetings-hub.md): every meeting the bot was in, in the conversations the
@@ -75,6 +75,7 @@ export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
               { value: "all", label: t("meetings.hub.library.all") },
               { value: "google_meet", label: "Meet" },
               { value: "microsoft_teams", label: "Teams" },
+              { value: "computer", label: t("meetings.capture.origin") },
             ]}
           />
         </Toolbar>
@@ -121,7 +122,7 @@ export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
                   <span className="mh-session__title">{s.title || s.urlLabel}</span>
                   <span className="mh-meeting__meta">
                     <span>{dateTime(s.startedAt ?? s.createdAt, i18n.language)}</span>
-                    <span>{PLATFORM_NAMES[s.platform]}</span>
+                    <span>{platformName(t, s.platform)}</span>
                     {s.durationSeconds > 0 && <span>{minutesLabel(s.durationSeconds)}</span>}
                     <span>{t("meetings.hub.library.lines", { count: s.segmentCount })}</span>
                     <span>{sessionStatusName(t, s.status)}</span>
@@ -223,7 +224,7 @@ function SessionDetail({
           <h2 className="mh-detail__title">{head.title}</h2>
           <div className="mh-meeting__meta">
             <span>{dateTime(head.startedAt, i18n.language)}</span>
-            <span>{PLATFORM_NAMES[head.platform]}</span>
+            <span>{platformName(t, head.platform)}</span>
             <span>{head.urlLabel}</span>
             {head.durationSeconds > 0 && <span>{minutesLabel(head.durationSeconds)}</span>}
           </div>

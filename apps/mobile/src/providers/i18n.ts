@@ -4,7 +4,7 @@ import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
 import { getLocales } from "expo-localization";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import { FEATURES } from "@/features/i18n/locales";
+import { loadFeatureLocale } from "@/features/i18n/locales";
 import { DEFAULT_LOCALE, pickLocale, withMobileKeys } from "@/i18n/merge";
 import { readValueSync, writeValue } from "@/lib/storage";
 
@@ -30,8 +30,10 @@ const SHARED: Record<AppLocale, () => LocaleStrings> = {
 };
 
 const bundle = (code: AppLocale) =>
-  withMobileKeys({ [code]: { translation: fillPluralGaps(code, SHARED[code]()) } }, { [code]: FEATURES[code] })[code] ??
-  {};
+  withMobileKeys(
+    { [code]: { translation: fillPluralGaps(code, SHARED[code]()) } },
+    { [code]: loadFeatureLocale(code) },
+  )[code] ?? {};
 
 /** The phone's language mapped to ours (English when it is none the app speaks). */
 export function deviceLocale(): AppLocale {

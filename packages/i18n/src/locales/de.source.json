@@ -40810,8 +40810,17 @@
   "githubApp.server.line.events": {
     "value": "For agents to hear what happens on GitHub, tick these events on the app: {{events}}."
   },
+  "githubApp.server.line.logo": {
+    "value": "Agents' pull requests show your photo until the app has a logo. Download ours and upload it on GitHub."
+  },
   "githubApp.server.events": {
     "value": "Tick the events"
+  },
+  "githubApp.server.logoDownload": {
+    "value": "Download the logo"
+  },
+  "githubApp.server.logoUpload": {
+    "value": "Upload it on GitHub"
   },
   "githubApp.server.open": {
     "value": "Open on GitHub"
@@ -62645,6 +62654,69 @@
   "meetings.join.submit": {
     "value": "Join meeting"
   },
+  "meetings.capture.action": {
+    "value": "Record meeting"
+  },
+  "meetings.capture.text": {
+    "value": "DougBot hears the meeting's tab and your microphone. Nobody joins the room."
+  },
+  "meetings.capture.noticeLabel": {
+    "value": "Notice for the meeting's chat"
+  },
+  "meetings.capture.notice": {
+    "value": "I'm recording and transcribing this meeting with DougBot to write the minutes. If you'd rather I stopped, just say so."
+  },
+  "meetings.capture.pick": {
+    "value": "In the window that opens, pick the meeting's tab and leave its audio on."
+  },
+  "meetings.capture.submit": {
+    "value": "Copy notice and record"
+  },
+  "meetings.capture.defaultTitle": {
+    "value": "Meeting of {{when}}"
+  },
+  "meetings.capture.unsupported": {
+    "value": "Open DougBot in Chrome or Edge on a computer, at an https address."
+  },
+  "meetings.capture.noAudio": {
+    "value": "The tab came without audio. Pick the meeting's tab and turn its audio on in the same window."
+  },
+  "meetings.capture.noSpeech": {
+    "value": "Transcription isn't set up yet in Settings › Voice."
+  },
+  "meetings.capture.recording": {
+    "value": "Recording"
+  },
+  "meetings.capture.saving": {
+    "value": "Saving the recording"
+  },
+  "meetings.capture.waiting": {
+    "value": "No answer from the server. The recording goes on in this computer."
+  },
+  "meetings.capture.paste": {
+    "value": "Notice copied. Paste it in the meeting's chat."
+  },
+  "meetings.capture.micOn": {
+    "value": "Microphone on"
+  },
+  "meetings.capture.micOff": {
+    "value": "Microphone off"
+  },
+  "meetings.capture.noMic": {
+    "value": "Without your microphone"
+  },
+  "meetings.capture.stop": {
+    "value": "Stop recording"
+  },
+  "meetings.capture.done": {
+    "value": "Recording ended. The minutes will arrive in the conversation."
+  },
+  "meetings.capture.over": {
+    "value": "The recording was ended. The minutes will arrive in the conversation."
+  },
+  "meetings.capture.origin": {
+    "value": "Recorded in the browser"
+  },
   "meetings.card.leave": {
     "value": "Leave meeting"
   },
@@ -62718,7 +62790,7 @@
     "value": "The platform showed a CAPTCHA, and the bot never gets around one."
   },
   "meetings.failure.bot_blocked": {
-    "value": "The meeting's policy blocked outside bots."
+    "value": "The platform refused the bot by itself, before anyone in the meeting saw the request. Sending it again now makes it worse: record the meeting from your own browser."
   },
   "meetings.failure.signin_required": {
     "value": "The meeting asks for a sign-in to join."
