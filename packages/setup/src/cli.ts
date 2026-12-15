@@ -107,6 +107,7 @@ import {
   onTailnet,
   operatorOverride,
   optionEnv,
+  outdatedComposeService,
   outOfSpace,
   outputLine,
   overrideFileOf,
@@ -1412,13 +1413,13 @@ async function testSmtp(ui: Ui, url: string): Promise<Problem | null> {
 }
 
 async function ensureComposeFile(ui: Ui, dir: string, file: string | null, network: Network) {
-  const service = network === "tailscale" ? "tailscale" : network === "domain" ? "caddy" : null;
   const content = file ? readFileSync(join(dir, file), "utf8") : null;
-  if (file && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
-  if (file) {
+  const missing = file ? outdatedComposeService(content, network) : null;
+  if (file && !missing) return;
+  if (file && missing) {
     const outdated = {
       check: "compose",
-      error: t().ui.outdatedError(file, String(service)),
+      error: t().ui.outdatedError(file, missing),
       fix: t().ui.outdatedFix(COMPOSE_URL),
     };
     if (!ui.interactive) throw new SetupError(outdated);

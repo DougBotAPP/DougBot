@@ -302,6 +302,11 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: deploy/whatsapp-local/go.mod
+          cache-dependency-path: deploy/whatsapp-local/go.sum
+
       - run: bun install --frozen-lockfile
 
       # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
@@ -323,6 +328,25 @@ jobs:
           test -s native/web/index.html
           du -sh native/server native/web native/licenses/npm
 
+      - name: Build dougbot-whatsapp for all platforms
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd deploy/whatsapp-local
+          CGO_ENABLED=0 go test ./...
+          mkdir -p "$GITHUB_WORKSPACE/whatsapp-bins"
+          for target in darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64; do
+            os=${target%/*}
+            arch=${target#*/}
+            ext=""
+            [ "$os" = "windows" ] && ext=".exe"
+            out="$GITHUB_WORKSPACE/whatsapp-bins/${os}-${arch}/dougbot-whatsapp${ext}"
+            mkdir -p "$(dirname "$out")"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o "$out" .
+            ls -lh "$out"
+          done
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-server
@@ -330,6 +354,13 @@ jobs:
             native/server
             native/web
             native/licenses/npm
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-whatsapp
+          path: whatsapp-bins
           if-no-files-found: error
           retention-days: 1
 
@@ -485,6 +516,19 @@ jobs:
           name: desktop-server
           path: apps/desktop/resources/native
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-whatsapp
+          path: ${{ runner.temp }}/whatsapp-bins
+
+      - name: Stage dougbot-whatsapp
+        shell: bash
+        run: |
+          cp "$RUNNER_TEMP/whatsapp-bins/darwin-arm64/dougbot-whatsapp" "$BIN_DIR/arm64/dougbot-whatsapp"
+          cp "$RUNNER_TEMP/whatsapp-bins/darwin-amd64/dougbot-whatsapp" "$BIN_DIR/x64/dougbot-whatsapp"
+          chmod +x "$BIN_DIR/arm64/dougbot-whatsapp" "$BIN_DIR/x64/dougbot-whatsapp"
+          file "$BIN_DIR/arm64/dougbot-whatsapp" "$BIN_DIR/x64/dougbot-whatsapp"
+
       - name: Check the server's files
         shell: bash
         run: |
@@ -597,16 +641,19 @@ jobs:
             codesign --verify --strict --verbose=2 "$RES/bin/agent-browser"
             codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop"
             codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop-macos-helper"
-            for bin in agentes-runner agent-browser agent-desktop agent-desktop-macos-helper; do
+            codesign --verify --strict --verbose=2 "$RES/bin/dougbot-whatsapp"
+            for bin in agentes-runner agent-browser agent-desktop agent-desktop-macos-helper dougbot-whatsapp; do
               [ "$(lipo -archs "$RES/bin/$bin")" = "$macho" ] \
                 || { echo "::error::$arch $bin expected arch $macho, got $(lipo -archs "$RES/bin/$bin")"; exit 1; }
             done
             if [ "$arch" = arm64 ]; then
               "$RES/bin/agent-browser" --version
               "$RES/bin/agent-desktop" --version
+              "$RES/bin/dougbot-whatsapp" --version
             fi
             test -s "$RES/licenses/agent-browser/LICENSE"
             test -s "$RES/licenses/agent-desktop/LICENSE"
+            test -s "$RES/licenses/dougbot-whatsapp/LICENSE"
             test -s "$RES/licenses/bun/LICENSE.md"
             test -s "$RES/LICENSE"
             test -s "$RES/NOTICE"
@@ -853,6 +900,18 @@ jobs:
           name: desktop-server
           path: apps/desktop/resources/native
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-whatsapp
+          path: ${{ runner.temp }}/whatsapp-bins
+
+      - name: Stage dougbot-whatsapp
+        run: |
+          cp "$RUNNER_TEMP/whatsapp-bins/windows-amd64/dougbot-whatsapp.exe" "$BIN_DIR/x64/dougbot-whatsapp.exe"
+          cp "$RUNNER_TEMP/whatsapp-bins/windows-arm64/dougbot-whatsapp.exe" "$BIN_DIR/arm64/dougbot-whatsapp.exe"
+          test -s "$BIN_DIR/x64/dougbot-whatsapp.exe"
+          test -s "$BIN_DIR/arm64/dougbot-whatsapp.exe"
+
       - name: Check the server's files
         run: |
           test -s apps/desktop/resources/native/server/native.js
@@ -948,6 +1007,7 @@ jobs:
             test -s "$R/app.asar.unpacked/node_modules/@koromix/koffi-win32-${arch}/win32_${arch}/koffi.node"
             test -s "$R/bin/agentes-runner.exe"
             test -s "$R/bin/agent-browser.exe"
+            test -s "$R/bin/dougbot-whatsapp.exe"
             test -s "$R/server/native.js"
             test -s "$R/server/node_modules/@electric-sql/pglite/package.json"
             test -s "$R/server/node_modules/@electric-sql/pglite-pgvector/package.json"
@@ -957,11 +1017,13 @@ jobs:
             test -s "$R/web/index.html"
             test -s "$R/licenses/bun/LICENSE.md"
             test -s "$R/licenses/agent-browser/LICENSE"
+            test -s "$R/licenses/dougbot-whatsapp/LICENSE"
             test -s "$R/icons/tray/color.png"
             test -s "$R/app.asar"
           done
-          # Each build has its own runner (built for its architecture).
+          # Each build has its own runner and gateway (built for its architecture).
           ! cmp -s apps/desktop/release/win-unpacked/resources/bin/agentes-runner.exe apps/desktop/release/win-arm64-unpacked/resources/bin/agentes-runner.exe
+          ! cmp -s apps/desktop/release/win-unpacked/resources/bin/dougbot-whatsapp.exe apps/desktop/release/win-arm64-unpacked/resources/bin/dougbot-whatsapp.exe
 
       # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships INSIDE the
       # packaged app runs here (the x64 runner as Bun, without Bun global cache), the unpacked x64 app opens on it,
@@ -1189,6 +1251,20 @@ jobs:
           name: desktop-server
           path: apps/desktop/resources/native
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-whatsapp
+          path: ${{ runner.temp }}/whatsapp-bins
+
+      - name: Stage dougbot-whatsapp
+        shell: bash
+        run: |
+          goarch=amd64
+          if [ "${{ matrix.arch }}" = arm64 ]; then goarch=arm64; fi
+          cp "$RUNNER_TEMP/whatsapp-bins/linux-${goarch}/dougbot-whatsapp" "$BIN_DIR/dougbot-whatsapp"
+          chmod +x "$BIN_DIR/dougbot-whatsapp"
+          "$BIN_DIR/dougbot-whatsapp" --version
+
       - name: Check the server's files
         shell: bash
         run: |
@@ -1304,7 +1380,7 @@ jobs:
         shell: bash
         run: |
           dpkg-deb -c "out/DougBot_${VERSION}_${{ matrix.pkg }}.deb" > deb.txt
-          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/bin/agent-desktop /resources/server/native.js /resources/server/node_modules/@electric-sql/pglite/package.json /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/licenses/agent-desktop/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
+          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/bin/agent-desktop /resources/bin/dougbot-whatsapp /resources/server/native.js /resources/server/node_modules/@electric-sql/pglite/package.json /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/licenses/agent-desktop/LICENSE /resources/licenses/dougbot-whatsapp/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
             grep -q -- "$f\$" deb.txt || { echo "::error::$f is not in the deb"; exit 1; }
           done
 
@@ -1316,12 +1392,13 @@ jobs:
           dir=$(mktemp -d)
           trap 'rm -rf "$dir"' EXIT
           (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
-          for name in agentes-runner agent-browser agent-desktop; do
+          for name in agentes-runner agent-browser agent-desktop dougbot-whatsapp; do
             cmp "$BIN_DIR/$name" "$dir/squashfs-root/resources/bin/$name" \
               || { echo "::error::The AppImage's $name isn't the one built"; exit 1; }
           done
           test -s "$dir/squashfs-root/resources/server/node_modules/@electric-sql/pglite/package.json"
           "$dir/squashfs-root/resources/bin/agentes-runner" --version
+          "$dir/squashfs-root/resources/bin/dougbot-whatsapp" --version
           bun apps/desktop/scripts/server-smoke.ts "$dir/squashfs-root/resources/bin/agentes-runner" "$dir/squashfs-root/resources"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

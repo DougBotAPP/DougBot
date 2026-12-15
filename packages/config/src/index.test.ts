@@ -35,10 +35,14 @@ describe("loadConfig", () => {
       "off",
     ]);
     expect([config.FIRECRAWL_LOCAL_BIN, config.FIRECRAWL_CHROME_PATH]).toEqual([undefined, undefined]);
+    expect([config.WHATSAPP_LOCAL, config.WHATSAPP_LOCAL_PORT]).toEqual(["off", 0]);
+    expect([config.WHATSAPP_LOCAL_BIN, config.WHATSAPP_LOCAL_DIR]).toEqual([undefined, undefined]);
     for (const wrong of [
       { FIRECRAWL_LOCAL: "maybe" },
       { FIRECRAWL_LOCAL_PORT: "70000" },
       { FIRECRAWL_LOCAL_CLOUD: "all" },
+      { WHATSAPP_LOCAL: "maybe" },
+      { WHATSAPP_LOCAL_PORT: "70000" },
     ])
       expect(() => loadConfig({ ...valid, ...wrong })).toThrow(ConfigError);
     expect(config.S3_PATH_STYLE).toBe(false);
@@ -519,6 +523,8 @@ describe("cross-platform absolute paths", () => {
       "SERVER_BROWSER_DIR",
       "FIRECRAWL_LOCAL_BIN",
       "FIRECRAWL_CHROME_PATH",
+      "WHATSAPP_LOCAL_BIN",
+      "WHATSAPP_LOCAL_DIR",
       "FFMPEG_PATH",
     ] as const;
     for (const key of vars) {

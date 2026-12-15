@@ -877,6 +877,10 @@ jobs:
       - *setup-bun
       - *cache-bun
       - *install
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: deploy/whatsapp-local/go.mod
+          cache-dependency-path: deploy/whatsapp-local/go.sum
       # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
       # 2026-12-06): a server without Docker has no /usr/local/share/dougbot, so they go in its server/ folder.
       - name: Take the Doug team's sealed texts

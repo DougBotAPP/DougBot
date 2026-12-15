@@ -11,7 +11,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const [runnerArg, nativeArg] = process.argv.slice(2);
 if (!runnerArg || !nativeArg) {
@@ -153,8 +153,32 @@ async function checkFallback(origin: string) {
     .join("; ");
   if (!response.ok || !cookie || cookie.includes("__Host-")) fail("local session missing or still HTTPS-only");
   const me = await fetch(`${origin}/api/app/me`, { headers: { cookie }, redirect: "error" });
-  const { user } = (await me.json()) as { user?: { email: string; id: string } };
+  const { user, organizations } = (await me.json()) as {
+    user?: { email: string; id: string };
+    organizations?: Array<{ id: string }>;
+  };
   if (!me.ok || !userId || user?.id !== userId || user.email !== email) fail("wrong owner after fallback");
+  const waBin = join(dirname(runner), process.platform === "win32" ? "dougbot-whatsapp.exe" : "dougbot-whatsapp");
+  if (existsSync(waBin)) {
+    const created = await fetch(`${origin}/api/app/organizations`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Smoke" }),
+      redirect: "error",
+    });
+    const orgBody = (await created.json()) as { organization?: { id: string }; id?: string };
+    const orgId = organizations?.[0]?.id ?? orgBody.organization?.id ?? orgBody.id;
+    if (!orgId) fail(`bundled dougbot-whatsapp check: could not create organization (${created.status})`);
+    const wa = await fetch(`${origin}/api/app/organizations/${orgId}/whatsapp`, {
+      headers: { cookie },
+      redirect: "error",
+    });
+    const overview = (await wa.json()) as { qr?: boolean };
+    if (!wa.ok || overview.qr !== true) {
+      fail(`bundled dougbot-whatsapp did not enable QR code (status ${wa.status}, qr=${String(overview.qr)})`);
+    }
+    console.log("server smoke: bundled dougbot-whatsapp local gateway verified (qr=true)");
+  }
   if ((await handover()).ok) fail("a one-time handover worked twice");
   const pairing = await fetch(`${origin}/api/app/phone-sign-in`, {
     method: "POST",

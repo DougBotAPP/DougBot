@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchEnv } from "../../electron/main/local-server";
-import { agentBrowserBinary, configurePaths, firecrawlLocalBinary } from "../../electron/main/paths";
+import {
+  agentBrowserBinary,
+  configurePaths,
+  firecrawlLocalBinary,
+  whatsappLocalBinary,
+} from "../../electron/main/paths";
 
 /** The server here's environment: the app's programs first and named, and nothing of the app's own beyond the system's. */
 
@@ -24,23 +29,26 @@ const ship = (...names: string[]) => {
 };
 
 describe("the programs the app carries", () => {
-  test("agent-browser and firecrawl-local, with .exe on Windows, only when the build has them", () => {
+  test("agent-browser, firecrawl-local and dougbot-whatsapp, with .exe on Windows, only when the build has them", () => {
     configurePaths({ home: "/Users/ana", platform: "darwin", env: {}, resources });
     expect(agentBrowserBinary()).toBeNull();
     expect(firecrawlLocalBinary()).toBeNull();
-    ship("agent-browser", "firecrawl-local", "agent-browser.exe");
+    expect(whatsappLocalBinary()).toBeNull();
+    ship("agent-browser", "firecrawl-local", "dougbot-whatsapp", "agent-browser.exe", "dougbot-whatsapp.exe");
     expect(agentBrowserBinary()).toBe(join(bin, "agent-browser"));
     expect(firecrawlLocalBinary()).toBe(join(bin, "firecrawl-local"));
+    expect(whatsappLocalBinary()).toBe(join(bin, "dougbot-whatsapp"));
     configurePaths({ home: "C:\\Users\\ana", platform: "win32", env: {}, resources });
     expect(agentBrowserBinary()).toBe(join(bin, "agent-browser.exe"));
     expect(firecrawlLocalBinary()).toBeNull();
+    expect(whatsappLocalBinary()).toBe(join(bin, "dougbot-whatsapp.exe"));
   });
 });
 
 describe("launchEnv", () => {
   test("a Mac: the app's bin/ and Homebrew's first on the PATH, the programs named, nothing else of the app's", () => {
     configurePaths({ home: "/Users/ana", platform: "darwin", env: {}, resources });
-    ship("agent-browser", "firecrawl-local");
+    ship("agent-browser", "firecrawl-local", "dougbot-whatsapp");
     const env = launchEnv({
       PATH: "/usr/bin:/usr/local/bin",
       HOME: "/Users/ana",
@@ -53,6 +61,7 @@ describe("launchEnv", () => {
       PATH: `${bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin`,
       SERVER_BROWSER_BIN: join(bin, "agent-browser"),
       FIRECRAWL_LOCAL_BIN: join(bin, "firecrawl-local"),
+      WHATSAPP_LOCAL_BIN: join(bin, "dougbot-whatsapp"),
     });
   });
 
@@ -64,7 +73,7 @@ describe("launchEnv", () => {
 
   test("Windows: `;` between folders, `Path` read as PATH, the system's own variables, the browser in Windows' temp", () => {
     configurePaths({ home: "C:\\Users\\ana", platform: "win32", env: {}, resources });
-    ship("agent-browser.exe");
+    ship("agent-browser.exe", "dougbot-whatsapp.exe");
     const env = launchEnv({
       Path: "C:\\Windows\\system32;C:\\Windows",
       SystemRoot: "C:\\Windows",
@@ -79,6 +88,7 @@ describe("launchEnv", () => {
       USERPROFILE: "C:\\Users\\ana",
       TEMP: "C:\\Users\\ana\\AppData\\Local\\Temp",
       SERVER_BROWSER_BIN: join(bin, "agent-browser.exe"),
+      WHATSAPP_LOCAL_BIN: join(bin, "dougbot-whatsapp.exe"),
       SERVER_BROWSER_DIR: join(tmpdir(), "dougbot-browser"),
     });
   });

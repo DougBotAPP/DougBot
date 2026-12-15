@@ -2208,30 +2208,36 @@ export function WhatsAppPage({
     );
   }
   const manage = overview.data.manage;
+  // Keep ConnectDialog at the same tree slot across the empty -> first-number transition so creating the very first
+  // number never unmounts the dialog before the QR code (or Meta webhook setup) is shown.
+  const connectModal =
+    dialog === "connect" ? (
+      <ConnectDialog
+        onClose={(id) => {
+          setDialog(null);
+          if (id) onPick({ account: id });
+        }}
+      />
+    ) : null;
   if (!overview.data.on || !account) {
     return (
-      <div className="wa wa--blank">
-        <EmptyState
-          title={overview.data.on ? w.empty.noneTitle : w.empty.offTitle}
-          actions={
-            overview.data.on && manage ? (
-              <Button variant="primary" onClick={() => setDialog("connect")}>
-                {w.empty.connect}
-              </Button>
-            ) : undefined
-          }
-        >
-          {overview.data.on ? (manage ? w.empty.noneText : w.empty.noneAsk) : undefined}
-        </EmptyState>
-        {dialog === "connect" && (
-          <ConnectDialog
-            onClose={(id) => {
-              setDialog(null);
-              if (id) onPick({ account: id });
-            }}
-          />
-        )}
-      </div>
+      <>
+        <div className="wa wa--blank">
+          <EmptyState
+            title={overview.data.on ? w.empty.noneTitle : w.empty.offTitle}
+            actions={
+              overview.data.on && manage ? (
+                <Button variant="primary" onClick={() => setDialog("connect")}>
+                  {w.empty.connect}
+                </Button>
+              ) : undefined
+            }
+          >
+            {overview.data.on ? (manage ? w.empty.noneText : w.empty.noneAsk) : undefined}
+          </EmptyState>
+        </div>
+        {connectModal}
+      </>
     );
   }
 
@@ -2299,284 +2305,279 @@ export function WhatsAppPage({
   );
   const grouped = waitingRows.length > 0;
   return (
-    <div className="wa" data-open={chatId ? "chat" : "list"} data-dossier={showDossier ? "open" : undefined}>
-      <aside className="wa-side" aria-label={w.title}>
-        <header className="wa-side__head">
-          {/* The number is the column's title: its name says where the person is, and its menu holds the other
+    <>
+      <div className="wa" data-open={chatId ? "chat" : "list"} data-dossier={showDossier ? "open" : undefined}>
+        <aside className="wa-side" aria-label={w.title}>
+          <header className="wa-side__head">
+            {/* The number is the column's title: its name says where the person is, and its menu holds the other
               numbers and what is done with this one. */}
-          <h1 className="wa-side__title">
-            <span className="ac-visually-hidden">{w.title}</span>
-            {numberMenu ? (
-              <Menu
-                className="wa-number-menu"
-                align="start"
-                label={w.numberMenu}
-                trigger={
-                  <button type="button" className="wa-side__number" aria-label={`${w.account}: ${account.label}`}>
-                    {numberName}
-                    <Icon name="chevronDown" size={16} inline />
-                  </button>
-                }
-              >
-                {accounts.map((a) => (
-                  <MenuItem
-                    key={a.id}
-                    leading={<StatusDot status={a.status} />}
-                    description={
-                      a.shared && a.sharedFromOrgName
-                        ? `Compartilhado de ${a.sharedFromOrgName}`
-                        : a.status === "connected"
-                          ? showPhone(a.phone)
-                          : w.status[a.status]
-                    }
-                    current={a.id === account.id}
-                    onSelect={() => {
-                      if (a.id !== account.id) onPick({ account: a.id });
-                    }}
-                  >
-                    {a.label}
-                  </MenuItem>
-                ))}
-                {(canNew || canSwitchAgent || canAutoReply || account.manage || manage) && <MenuSeparator />}
-                {canNew && (
-                  <MenuItem icon="edit" onSelect={() => setDialog("newChat")}>
-                    {w.newChat}
-                  </MenuItem>
-                )}
-                {canSwitchAgent && (
-                  <MenuItem
-                    icon="agent"
-                    onSelect={() =>
-                      update.mutate(
-                        { accountId: account.id, agentOn: !account.agentOn },
-                        {
-                          onSuccess: (saved) => toast.show(saved.agentOn ? w.agent.turnedOn : w.agent.turnedOff),
-                          onError: (e) => toast.show(say(e), "error"),
-                        },
-                      )
-                    }
-                  >
-                    {account.agentOn ? w.agent.turnOff : w.agent.turnOn}
-                  </MenuItem>
-                )}
-                {canAutoReply && (
-                  <MenuItem icon="bolt" onSelect={() => setDialog("autoReply")}>
-                    {w.autoReplyMenu}
-                  </MenuItem>
-                )}
-                {account.manage && (
-                  <MenuItem icon="settings" onSelect={() => setDialog("settings")}>
-                    {w.manage}
-                  </MenuItem>
-                )}
-                {manage && (
-                  <MenuItem icon="plus" onSelect={() => setDialog("connect")}>
-                    {w.connectAnother}
-                  </MenuItem>
-                )}
-              </Menu>
-            ) : (
-              <span className="wa-side__number">{numberName}</span>
-            )}
-          </h1>
-        </header>
-        {account.shared && <SharedNumberBar orgId={org.id} account={account} manage={manage} />}
-        <div className="wa-side__tools">
-          <SearchInput
-            value={filter}
-            // As long as the server takes a search.
-            maxLength={200}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={w.search}
-            aria-label={w.search}
-            end={
-              <Menu
-                align="end"
-                label={w.filters.label}
-                trigger={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon="filter"
-                    aria-label={filterOn ? `${w.filters.label}: ${w.filters[chatFilter]}` : w.filters.label}
-                    title={w.filters.label}
-                    data-on={filterOn ? "" : undefined}
-                  />
-                }
-              >
-                <MenuRadioGroup
+            <h1 className="wa-side__title">
+              <span className="ac-visually-hidden">{w.title}</span>
+              {numberMenu ? (
+                <Menu
+                  className="wa-number-menu"
+                  align="start"
+                  label={w.numberMenu}
+                  trigger={
+                    <button type="button" className="wa-side__number" aria-label={`${w.account}: ${account.label}`}>
+                      {numberName}
+                      <Icon name="chevronDown" size={16} inline />
+                    </button>
+                  }
+                >
+                  {accounts.map((a) => (
+                    <MenuItem
+                      key={a.id}
+                      leading={<StatusDot status={a.status} />}
+                      description={
+                        a.shared && a.sharedFromOrgName
+                          ? `Compartilhado de ${a.sharedFromOrgName}`
+                          : a.status === "connected"
+                            ? showPhone(a.phone)
+                            : w.status[a.status]
+                      }
+                      current={a.id === account.id}
+                      onSelect={() => {
+                        if (a.id !== account.id) onPick({ account: a.id });
+                      }}
+                    >
+                      {a.label}
+                    </MenuItem>
+                  ))}
+                  {(canNew || canSwitchAgent || canAutoReply || account.manage || manage) && <MenuSeparator />}
+                  {canNew && (
+                    <MenuItem icon="edit" onSelect={() => setDialog("newChat")}>
+                      {w.newChat}
+                    </MenuItem>
+                  )}
+                  {canSwitchAgent && (
+                    <MenuItem
+                      icon="agent"
+                      onSelect={() =>
+                        update.mutate(
+                          { accountId: account.id, agentOn: !account.agentOn },
+                          {
+                            onSuccess: (saved) => toast.show(saved.agentOn ? w.agent.turnedOn : w.agent.turnedOff),
+                            onError: (e) => toast.show(say(e), "error"),
+                          },
+                        )
+                      }
+                    >
+                      {account.agentOn ? w.agent.turnOff : w.agent.turnOn}
+                    </MenuItem>
+                  )}
+                  {canAutoReply && (
+                    <MenuItem icon="bolt" onSelect={() => setDialog("autoReply")}>
+                      {w.autoReplyMenu}
+                    </MenuItem>
+                  )}
+                  {account.manage && (
+                    <MenuItem icon="settings" onSelect={() => setDialog("settings")}>
+                      {w.manage}
+                    </MenuItem>
+                  )}
+                  {manage && (
+                    <MenuItem icon="plus" onSelect={() => setDialog("connect")}>
+                      {w.connectAnother}
+                    </MenuItem>
+                  )}
+                </Menu>
+              ) : (
+                <span className="wa-side__number">{numberName}</span>
+              )}
+            </h1>
+          </header>
+          {account.shared && <SharedNumberBar orgId={org.id} account={account} manage={manage} />}
+          <div className="wa-side__tools">
+            <SearchInput
+              value={filter}
+              // As long as the server takes a search.
+              maxLength={200}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={w.search}
+              aria-label={w.search}
+              end={
+                <Menu
+                  align="end"
                   label={w.filters.label}
-                  value={chatFilter}
-                  onValueChange={(key) => setChatFilter(key as WhatsAppChatFilter)}
-                  options={CHAT_FILTERS.map((key) => ({
-                    value: key,
-                    label: w.filters[key],
-                    hint: filterCount(key) > 0 ? shownCount(filterCount(key)) : undefined,
-                  }))}
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon="filter"
+                      aria-label={filterOn ? `${w.filters.label}: ${w.filters[chatFilter]}` : w.filters.label}
+                      title={w.filters.label}
+                      data-on={filterOn ? "" : undefined}
+                    />
+                  }
+                >
+                  <MenuRadioGroup
+                    label={w.filters.label}
+                    value={chatFilter}
+                    onValueChange={(key) => setChatFilter(key as WhatsAppChatFilter)}
+                    options={CHAT_FILTERS.map((key) => ({
+                      value: key,
+                      label: w.filters[key],
+                      hint: filterCount(key) > 0 ? shownCount(filterCount(key)) : undefined,
+                    }))}
+                  />
+                </Menu>
+              }
+            />
+          </div>
+          {waiting && (
+            <div className="wa-side__notice" role="status">
+              <StatusDot status={account.status} />
+              <span>{w.status[account.status]}</span>
+              {account.manage && (
+                <Button variant="link" onClick={() => setDialog("qr")}>
+                  {w.settings.reconnect}
+                </Button>
+              )}
+            </div>
+          )}
+          <div className="wa-side__list" data-groups={grouped || filterOn ? "" : undefined}>
+            {!account.mine ? (
+              <EmptyState size="inline" title={w.empty.notMineTitle}>
+                {w.empty.notMineText}
+              </EmptyState>
+            ) : chats.isError && !chats.data ? (
+              <ErrorState error={chats.error} onRetry={() => void chats.refetch()} />
+            ) : chats.isPending ? (
+              <span className="wa-side__wait" role="status">
+                <Spinner />
+              </span>
+            ) : grouped ? (
+              <>
+                {/* What waits on the person first: a conversation the agent left to them, or a reply ready to send. */}
+                <section className="wa-group" aria-labelledby="wa-group-waiting">
+                  <GroupHeading id="wa-group-waiting" title={w.sections.waiting} count={waitingRows.length} />
+                  <div className="wa-group__rows">{waitingRows.map((chat) => row(chat, "turn"))}</div>
+                  {(turn.hasNextPage || ready.hasNextPage) && (
+                    <Button
+                      className="wa-side__more"
+                      variant="ghost"
+                      size="sm"
+                      loading={turn.isFetchingNextPage || ready.isFetchingNextPage}
+                      onClick={() => {
+                        if (turn.hasNextPage) void turn.fetchNextPage();
+                        if (ready.hasNextPage) void ready.fetchNextPage();
+                      }}
+                    >
+                      {w.loadMoreChats}
+                    </Button>
+                  )}
+                </section>
+                {(restRows.length > 0 || moreChats) && (
+                  <section className="wa-group" aria-labelledby="wa-group-rest">
+                    <GroupHeading id="wa-group-rest" title={w.sections.rest} />
+                    <div className="wa-group__rows">{restRows.map((chat) => row(chat))}</div>
+                    {moreChats}
+                  </section>
+                )}
+              </>
+            ) : filterOn ? (
+              // A filter stays said over what it left, with the way out of it.
+              <section className="wa-group" aria-labelledby="wa-group-filter">
+                <GroupHeading
+                  id="wa-group-filter"
+                  title={w.filters[chatFilter]}
+                  count={listed}
+                  aside={
+                    <Button variant="link" onClick={() => setChatFilter("all")}>
+                      {w.filters.clear}
+                    </Button>
+                  }
                 />
-              </Menu>
-            }
-          />
-        </div>
-        {waiting && (
-          <div className="wa-side__notice" role="status">
-            <StatusDot status={account.status} />
-            <span>{w.status[account.status]}</span>
-            {account.manage && (
-              <Button variant="link" onClick={() => setDialog("qr")}>
-                {w.settings.reconnect}
-              </Button>
+                {shown.length === 0 ? (
+                  <EmptyState size="inline" title={w.empty.noMatch} />
+                ) : (
+                  <div className="wa-group__rows">{shown.map((chat) => row(chat, filterSays))}</div>
+                )}
+                {moreChats}
+              </section>
+            ) : shown.length === 0 ? (
+              <EmptyState size="inline" title={needle ? w.empty.noMatch : w.empty.noChatsTitle}>
+                {needle ? undefined : w.empty.noChatsText}
+              </EmptyState>
+            ) : (
+              <>
+                <div className="wa-group__rows">{shown.map((chat) => row(chat))}</div>
+                {moreChats}
+              </>
             )}
           </div>
-        )}
-        <div className="wa-side__list" data-groups={grouped || filterOn ? "" : undefined}>
-          {!account.mine ? (
-            <EmptyState size="inline" title={w.empty.notMineTitle}>
-              {w.empty.notMineText}
-            </EmptyState>
-          ) : chats.isError && !chats.data ? (
-            <ErrorState error={chats.error} onRetry={() => void chats.refetch()} />
-          ) : chats.isPending ? (
-            <span className="wa-side__wait" role="status">
-              <Spinner />
-            </span>
-          ) : grouped ? (
-            <>
-              {/* What waits on the person first: a conversation the agent left to them, or a reply ready to send. */}
-              <section className="wa-group" aria-labelledby="wa-group-waiting">
-                <GroupHeading id="wa-group-waiting" title={w.sections.waiting} count={waitingRows.length} />
-                <div className="wa-group__rows">{waitingRows.map((chat) => row(chat, "turn"))}</div>
-                {(turn.hasNextPage || ready.hasNextPage) && (
-                  <Button
-                    className="wa-side__more"
-                    variant="ghost"
-                    size="sm"
-                    loading={turn.isFetchingNextPage || ready.isFetchingNextPage}
-                    onClick={() => {
-                      if (turn.hasNextPage) void turn.fetchNextPage();
-                      if (ready.hasNextPage) void ready.fetchNextPage();
-                    }}
-                  >
-                    {w.loadMoreChats}
-                  </Button>
-                )}
-              </section>
-              {(restRows.length > 0 || moreChats) && (
-                <section className="wa-group" aria-labelledby="wa-group-rest">
-                  <GroupHeading id="wa-group-rest" title={w.sections.rest} />
-                  <div className="wa-group__rows">{restRows.map((chat) => row(chat))}</div>
-                  {moreChats}
-                </section>
-              )}
-            </>
-          ) : filterOn ? (
-            // A filter stays said over what it left, with the way out of it.
-            <section className="wa-group" aria-labelledby="wa-group-filter">
-              <GroupHeading
-                id="wa-group-filter"
-                title={w.filters[chatFilter]}
-                count={listed}
-                aside={
-                  <Button variant="link" onClick={() => setChatFilter("all")}>
-                    {w.filters.clear}
-                  </Button>
-                }
-              />
-              {shown.length === 0 ? (
-                <EmptyState size="inline" title={w.empty.noMatch} />
-              ) : (
-                <div className="wa-group__rows">{shown.map((chat) => row(chat, filterSays))}</div>
-              )}
-              {moreChats}
-            </section>
-          ) : shown.length === 0 ? (
-            <EmptyState size="inline" title={needle ? w.empty.noMatch : w.empty.noChatsTitle}>
-              {needle ? undefined : w.empty.noChatsText}
-            </EmptyState>
+        </aside>
+        <div className="wa-main">
+          {chatId && account.mine ? (
+            <Conversation
+              key={chatId}
+              account={account}
+              chatId={chatId}
+              text={composerText}
+              onTextChange={setComposerText}
+              showPixBar={showPixBar}
+              onShowPixBarChange={setShowPixBar}
+              dossierOpen={showDossier}
+              onToggleDossier={toggleDossier}
+              crmOpen={crmOpen}
+              onToggleCrm={toggleCrm}
+              onBack={() => onPick({ account: account.id })}
+              w={w}
+            />
           ) : (
-            <>
-              <div className="wa-group__rows">{shown.map((chat) => row(chat))}</div>
-              {moreChats}
-            </>
+            <EmptyState title={w.empty.pickTitle} />
           )}
         </div>
-      </aside>
-      <div className="wa-main">
-        {chatId && account.mine ? (
-          <Conversation
-            key={chatId}
-            account={account}
-            chatId={chatId}
-            text={composerText}
-            onTextChange={setComposerText}
-            showPixBar={showPixBar}
-            onShowPixBarChange={setShowPixBar}
-            dossierOpen={showDossier}
-            onToggleDossier={toggleDossier}
-            crmOpen={crmOpen}
-            onToggleCrm={toggleCrm}
-            onBack={() => onPick({ account: account.id })}
+        {showDossier && activeChat && (
+          <>
+            <button
+              type="button"
+              className="wa-dossier-backdrop"
+              aria-label={w.dossier.backdropClose}
+              onClick={toggleDossier}
+            />
+            <ContactDossierPanel
+              key={activeChat.id}
+              account={account}
+              chat={activeChat}
+              onInsertText={(inserted) =>
+                setComposerText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${inserted}` : inserted))
+              }
+              onOpenPix={() => setShowPixBar(true)}
+              onOpenMedia={(item, items) => setDossierMedia({ id: item.id, items })}
+              onClose={toggleDossier}
+              w={w}
+            />
+          </>
+        )}
+        {dossierMedia && account && (
+          <Viewer
+            items={dossierMedia.items}
+            messageId={dossierMedia.id}
+            fileUrlOf={(m) => whatsappFileUrl(org.id, account.id, m.id)}
+            thumbUrlOf={(m) => whatsappThumbUrl(org.id, account.id, m.id)}
+            onShow={(id) => setDossierMedia((cur) => (cur ? { ...cur, id } : null))}
+            onClose={() => setDossierMedia(null)}
             w={w}
           />
-        ) : (
-          <EmptyState title={w.empty.pickTitle} />
+        )}
+        {dialog === "qr" && <ConnectDialog accountId={account.id} onClose={() => setDialog(null)} />}
+        {dialog === "settings" && <NumberDialog account={account} onClose={() => setDialog(null)} />}
+        {dialog === "autoReply" && <AutoReplyDialog account={account} onClose={() => setDialog(null)} />}
+        {dialog === "newChat" && (
+          <NewChatDialog
+            accountId={account.id}
+            onClose={(id) => {
+              setDialog(null);
+              if (id) onPick({ account: account.id, chat: id });
+            }}
+          />
         )}
       </div>
-      {showDossier && activeChat && (
-        <>
-          <button
-            type="button"
-            className="wa-dossier-backdrop"
-            aria-label={w.dossier.backdropClose}
-            onClick={toggleDossier}
-          />
-          <ContactDossierPanel
-            key={activeChat.id}
-            account={account}
-            chat={activeChat}
-            onInsertText={(inserted) =>
-              setComposerText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${inserted}` : inserted))
-            }
-            onOpenPix={() => setShowPixBar(true)}
-            onOpenMedia={(item, items) => setDossierMedia({ id: item.id, items })}
-            onClose={toggleDossier}
-            w={w}
-          />
-        </>
-      )}
-      {dossierMedia && account && (
-        <Viewer
-          items={dossierMedia.items}
-          messageId={dossierMedia.id}
-          fileUrlOf={(m) => whatsappFileUrl(org.id, account.id, m.id)}
-          thumbUrlOf={(m) => whatsappThumbUrl(org.id, account.id, m.id)}
-          onShow={(id) => setDossierMedia((cur) => (cur ? { ...cur, id } : null))}
-          onClose={() => setDossierMedia(null)}
-          w={w}
-        />
-      )}
-      {dialog === "connect" && (
-        <ConnectDialog
-          onClose={(id) => {
-            setDialog(null);
-            if (id) onPick({ account: id });
-          }}
-        />
-      )}
-      {dialog === "qr" && <ConnectDialog accountId={account.id} onClose={() => setDialog(null)} />}
-      {dialog === "settings" && <NumberDialog account={account} onClose={() => setDialog(null)} />}
-      {dialog === "autoReply" && <AutoReplyDialog account={account} onClose={() => setDialog(null)} />}
-      {dialog === "newChat" && (
-        <NewChatDialog
-          accountId={account.id}
-          onClose={(id) => {
-            setDialog(null);
-            if (id) onPick({ account: account.id, chat: id });
-          }}
-        />
-      )}
-    </div>
+      {connectModal}
+    </>
   );
 }
 

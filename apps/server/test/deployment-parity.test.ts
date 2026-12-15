@@ -581,25 +581,28 @@ async function desktopServer(platform: NodeJS.Platform, source: NodeJS.ProcessEn
 }
 
 describe("the desktop app's server on a Mac (native.ts + launchEnv)", () => {
-  test("production with every relay, Firecrawl Local, the app's programs named and Homebrew on the PATH", async () => {
+  test("production with every relay, Firecrawl Local, WhatsApp Local, the app's programs named and Homebrew on the PATH", async () => {
     const { bin, launched, env, config } = await desktopServer(
       "darwin",
       { PATH: "/usr/bin:/bin", HOME: "/Users/ana", DOUGBOT_SECRET: "the-app-s-own", ANTHROPIC_API_KEY: "sk-leak" },
-      ["agentes-runner", "agent-browser", "firecrawl-local", "ffmpeg"],
+      ["agentes-runner", "agent-browser", "firecrawl-local", "dougbot-whatsapp", "ffmpeg"],
     );
     expect(launched.PATH?.split(":").slice(0, 3)).toEqual([bin, "/opt/homebrew/bin", "/usr/local/bin"]);
     expect(launched.SERVER_BROWSER_BIN).toBe(join(bin, "agent-browser"));
     expect(launched.FIRECRAWL_LOCAL_BIN).toBe(join(bin, "firecrawl-local"));
+    expect(launched.WHATSAPP_LOCAL_BIN).toBe(join(bin, "dougbot-whatsapp"));
     expect(launched.ANTHROPIC_API_KEY).toBeUndefined();
     expect(launched.DOUGBOT_SECRET).toBeUndefined();
     expect(config.NODE_ENV).toBe("production");
     expect(config.HOST).toBe("127.0.0.1");
     expect(relaysOn(config)).toEqual(ALL_RELAYS);
     expect(config.FIRECRAWL_LOCAL).toBe("on");
+    expect(config.WHATSAPP_LOCAL).toBe("on");
+    expect(config.WHATSAPP_LOCAL_BIN).toBe(join(bin, "dougbot-whatsapp"));
+    expect(config.WHATSAPP_HOOK_URL).toBe(`http://127.0.0.1:${config.PORT}`);
     // ffmpeg, which the app doesn't name, is found beside the server's own program.
     expect(env.FFMPEG_PATH).toBe(join(bin, "ffmpeg"));
     expect(config.SERVER_BROWSER_BIN).toBe(join(bin, "agent-browser"));
-    // No Evolution gateway on a computer: WhatsApp goes through Meta's Cloud API.
     expect(config.WHATSAPP_GATEWAY_URL).toBeUndefined();
   });
 

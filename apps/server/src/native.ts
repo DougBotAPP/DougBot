@@ -104,6 +104,7 @@ export function nativeFiles(dir: string) {
     env: join(dir, ".env"),
     db: join(dir, "db"),
     files: join(dir, "files"),
+    whatsapp: join(dir, "whatsapp"),
     log: join(dir, "logs", "server.log"),
     ready: join(dir, "server.json"),
     backups: join(dir, "backups"),
@@ -162,6 +163,8 @@ export async function nativeEnv(
   env.WEB_DIR ??= join(PACKAGE, "web");
   env.DATABASE_URL = pgliteUrl(files.db);
   env.FILES_DIR = files.files;
+  env.WHATSAPP_LOCAL_DIR ??= files.whatsapp;
+  env.WHATSAPP_HOOK_URL ??= `http://127.0.0.1:${env.PORT}`;
   env.HOST = "127.0.0.1";
   env.NODE_ENV = "production";
   nativeSidecars(env, sidecars);
@@ -189,6 +192,7 @@ export function nativeSidecars(
   const exists = sources.exists ?? existsSync;
   const p = platform === "win32" ? win32 : { join };
   env.FIRECRAWL_LOCAL ??= "on";
+  env.WHATSAPP_LOCAL ??= "on";
   if (platform === "win32") env.SERVER_BROWSER_DIR ??= p.join(sources.tmp ?? os.tmpdir(), "dougbot-browser");
   const dirs = sidecarDirs({
     platform,
@@ -207,9 +211,11 @@ export function nativeSidecars(
   };
   const browser = found("agent-browser");
   const firecrawl = found("firecrawl-local");
+  const whatsapp = found("dougbot-whatsapp");
   const ffmpeg = found("ffmpeg");
   if (browser) env.SERVER_BROWSER_BIN ??= browser;
   if (firecrawl) env.FIRECRAWL_LOCAL_BIN ??= firecrawl;
+  if (whatsapp) env.WHATSAPP_LOCAL_BIN ??= whatsapp;
   if (ffmpeg) env.FFMPEG_PATH ??= ffmpeg;
   if (!folder) return;
   const sep = platform === "win32" ? ";" : ":";

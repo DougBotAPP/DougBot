@@ -690,10 +690,32 @@ configs:
 
       # The WhatsApp gateway, on in every install (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10), comes up
       # after the app in a pass of its own: a gateway that doesn't start never sends the app back to the version before.
+      # `up` alone starts the image already here, so a new one is pulled first; a failed start is retried at the next look.
       update_whatsapp() {
         if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
-        docker compose up --detach whatsapp >/dev/null 2>&1 ||
+        : >"$$STATE/whatsapp"
+        docker compose pull --quiet whatsapp >/dev/null 2>&1 || true
+        if docker compose up --detach whatsapp >/dev/null 2>&1; then
+          rm -f "$$STATE/whatsapp"
+        else
           say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
+        fi
+      }
+
+      check_whatsapp() {
+        if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
+        sidecar=$$(docker compose ps --quiet whatsapp 2>/dev/null)
+        if [ -n "$$sidecar" ]; then
+          sidecar_ref=$$(docker inspect --format '{{.Config.Image}}' "$$sidecar" 2>/dev/null) || sidecar_ref=
+          if [ -n "$$sidecar_ref" ]; then
+            docker pull --quiet "$$sidecar_ref" >/dev/null 2>&1 || true
+            sidecar_new=$$(docker image inspect --format '{{.Id}}' "$$sidecar_ref" 2>/dev/null) || sidecar_new=
+            if [ -n "$$sidecar_new" ] && [ "$$(docker inspect --format '{{.Image}}' "$$sidecar" 2>/dev/null)" != "$$sidecar_new" ]; then
+              : >"$$STATE/whatsapp"
+            fi
+          fi
+        fi
+        if [ -e "$$STATE/whatsapp" ]; then update_whatsapp; fi
       }
 
       # Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
@@ -868,6 +890,7 @@ configs:
         fi
         new=$$(docker image inspect --format '{{.Id}}' "$$REF") || return
         if [ "$$new" = "$$running" ]; then
+          check_whatsapp
           check_meetings
           return
         fi
