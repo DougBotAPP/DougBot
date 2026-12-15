@@ -347,7 +347,7 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
               label={t("localApps.view.switchVersion")}
               align="center"
               trigger={
-                <button type="button" className="la-center-pill" data-testid="local-app-status-pill">
+                <button type="button" className="la-center-pill ac-iconline" data-testid="local-app-status-pill">
                   <Icon name="globe" size={16} />
                   <h1 className="la-bar__title">{app.name}</h1>
                   <span className="la-center-pill__sep" aria-hidden="true">

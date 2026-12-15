@@ -197,13 +197,13 @@ export function MeetingSettingsCard() {
 
         <div
           className="ac-list__row"
-          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+          style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}
         >
           <div>
             <b>{t("meetings.settings.platforms")}</b>
             <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.platformsHint")}</small>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <Button
               size="sm"
               variant={settings.platforms.google_meet ? "primary" : "ghost"}

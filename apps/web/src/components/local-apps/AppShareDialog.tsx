@@ -241,7 +241,7 @@ export function AppShareDialog({
                   data-selected={visibility === "workspace" || undefined}
                   onClick={() => setVisibility("workspace")}
                 >
-                  <span className="la-share-choice__head">
+                  <span className="la-share-choice__head ac-iconline">
                     <Icon name="members" size={18} />
                     <span className="la-share-choice__title">{t("localApps.share.teammatesTitle")}</span>
                   </span>
@@ -255,7 +255,7 @@ export function AppShareDialog({
                   data-selected={visibility === "public" || undefined}
                   onClick={() => setVisibility("public")}
                 >
-                  <span className="la-share-choice__head">
+                  <span className="la-share-choice__head ac-iconline">
                     <Icon name="globe" size={18} />
                     <span className="la-share-choice__title">{t("localApps.share.worldTitle")}</span>
                   </span>
@@ -269,7 +269,7 @@ export function AppShareDialog({
                   data-selected={visibility === "invited" || undefined}
                   onClick={() => setVisibility("invited")}
                 >
-                  <span className="la-share-choice__head">
+                  <span className="la-share-choice__head ac-iconline">
                     <Icon name="mail" size={18} />
                     <span className="la-share-choice__title">{t("localApps.share.invitedOption")}</span>
                   </span>

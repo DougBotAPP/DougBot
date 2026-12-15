@@ -372,7 +372,7 @@ html:not([data-pointer]) .lightbox__thumb:focus-visible {
 .lightbox__frame--picture {
   --rail: calc(var(--control-h-md) + var(--space-6));
   --options: clamp(132px, 12vw, 184px);
-  --glass: rgb(255 255 255 / 0.075);
+  --picture-glass: rgb(255 255 255 / 0.075);
   background: var(--vd-ground-art), radial-gradient(ellipse at 40% 15%, #292d31, #0d0f0f 78%);
   isolation: isolate;
 }
@@ -441,7 +441,7 @@ html:not([data-pointer]) .lightbox__thumb:focus-visible {
 }
 .picture-crop .ac-btn {
   flex: none;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding-inline: var(--space-4);
   background: var(--vd-pill);
   border-radius: var(--radius-md);
@@ -508,7 +508,7 @@ html:not([data-pointer]) .lightbox__thumb:focus-visible {
   }
   .lightbox__frame--picture .lightbox__close {
     order: -1;
-    background: var(--glass);
+    background: var(--picture-glass);
     border: 0;
   }
   .lightbox__frame--picture .lightbox__close svg {
@@ -559,7 +559,7 @@ html:not([data-pointer]) .lightbox__thumb:focus-visible {
     height: 20px;
   }
   .lightbox__frame--picture .lightbox__tools .ac-btn:is([aria-pressed="true"], :hover) {
-    background: var(--glass);
+    background: var(--picture-glass);
     color: white;
   }
   .lightbox__frame--picture .lightbox__tools .ac-btn[aria-pressed="true"] {

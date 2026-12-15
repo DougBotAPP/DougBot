@@ -9,15 +9,28 @@
 }
 
 .account-summary,
-.account-question,
 .account-agent {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
   overflow-wrap: anywhere;
 }
 
+.account-summary {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.account-summary > .ac-brand {
+  width: 24px;
+  height: 24px;
+}
+
 .account-question {
+  display: flex;
+  align-items: center;
+  column-gap: var(--space-3);
+  overflow-wrap: anywhere;
   flex-wrap: wrap;
   justify-content: space-between;
   row-gap: var(--space-1);
@@ -63,8 +76,18 @@ html:not([data-pointer]) .account-agent:has(:focus-visible) {
 }
 
 .account-agent__name {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
+  display: contents;
+}
+
+.account-agent__name > strong {
+  line-height: 24px;
+}
+
+.account-agent__name > .small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.account-agent > :last-child {
+  grid-area: 1 / 3;
 }

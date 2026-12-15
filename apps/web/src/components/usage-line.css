@@ -32,7 +32,7 @@ html:not([data-pointer]) .usage-line:focus-visible {
 }
 .composer-usage__trigger.ac-btn:not(.ac-btn--icon) {
   width: fit-content;
-  padding-inline-end: var(--space-2);
+  padding-inline: var(--space-2);
 }
 .composer-usage__context {
   display: flex;
@@ -176,6 +176,15 @@ html:not([data-pointer]) .usage-line:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(65%);
   column-gap: var(--space-3);
+}
+@media (max-width: 360px) {
+  .usage-card__row:not([data-kind]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .usage-card__row:not([data-kind]) dd {
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
 }
 .usage-card__row[data-kind] dt {
   display: flex;

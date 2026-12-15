@@ -82,6 +82,19 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
   height: var(--line);
 }
 /* The name's 22px line on the mark's middle. Room above it only: under its last line the row's padding is whole. */
+.plan-row__head > .plan-acct__name:has(.plan-row__owner + .plan-row__owner) {
+  display: contents;
+}
+.plan-row__head > .plan-acct__name:has(.plan-row__owner + .plan-row__owner) .plan-row__title {
+  grid-area: 1 / 2;
+  margin-top: calc((var(--line) - 22px) / 2);
+  overflow-wrap: anywhere;
+}
+.plan-row__head .plan-row__facts:has(.plan-row__owner + .plan-row__owner) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  overflow-wrap: anywhere;
+}
 .plan-row__head > .plan-acct__name {
   grid-column: 2;
   margin-top: calc((var(--line) - 22px) / 2);
@@ -103,17 +116,12 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
   gap: var(--space-2);
   min-height: var(--line);
 }
-/* "de Ana" moves to the next line whole. */
+/* A long computer name, like an email, must fit on a phone. */
 .plan-row__owner {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: 13.5px;
   font-weight: 400;
   color: var(--muted);
-}
-/* An email is one long word: it breaks where it must rather than leave the row on a narrow screen. */
-.plan-row__owner[data-login] {
-  white-space: normal;
-  overflow-wrap: break-word;
 }
 /* Its own column, also on a row with no meter, on the middle of the first line: `--glyph` is the size the icon is
    drawn at, which its own style sets and a height here could not change. */
