@@ -208,7 +208,7 @@ function showSignIn(origin: string) {
       "div",
       { className: "view" },
       el("h1", {}, t("signInTitle")),
-      el("p", { className: "lead" }, t("signInLead")),
+      el("p", { className: "lead" }, t("signInLeadAt", host(origin))),
       el(
         "button",
         { type: "button", className: "primary", onclick: () => void chrome.tabs.create({ url: `${origin}/login` }) },

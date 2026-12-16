@@ -1,5 +1,6 @@
 import { chosenMessage } from "./lang";
-import { originPattern, serverOrigin } from "./protocol";
+import { serverOrigin } from "./protocol";
+import { connectTyped, openServers } from "./server-check";
 
 /** The person's theme from the panel's "···": light or dark for good; absent, the system's. */
 export const THEME_KEY = "uiTheme";
@@ -51,46 +52,88 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** DougBot's own servers: the first choice of someone who isn't running theirs. */
+export const DOUGBOT_SERVER = "https://dougbot.app";
+
 /**
- * "Conectar ao DougBot": the server's address, and Chrome's permission to reach it, asked on the click (a request needs
- * the person's gesture). Saved once allowed; `onSaved` gets the origin.
+ * "Conectar ao DougBot" (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-16): dougbot.app, a DougBot already
+ * open in one of the person's tabs (a self-hosted one first, as the likelier), or any address typed. Saved only once
+ * it answers as DougBot, with Chrome's access asked on the click; `onSaved` gets the origin.
  */
 export function setupForm(current: string | null, onSaved: (origin: string) => void): HTMLElement {
-  const input = el("input", {
-    type: "url",
-    id: "server",
-    value: current ?? "https://dougbot.app",
-    spellcheck: false,
-  });
   const note = el("p", { className: "note", role: "alert" } as Partial<HTMLParagraphElement>);
-  const button = el("button", { type: "submit", className: "primary" }, t("setupConnect"));
-  const form = el(
-    "form",
-    { className: "view" },
-    el("h1", {}, t("setupTitle")),
-    el("p", { className: "lead" }, t("setupLead")),
-    el("label", { htmlFor: "server" }, t("setupField")),
-    input,
-    note,
-    button,
+  const input = el("input", {
+    type: "text",
+    id: "server",
+    value: current && current !== DOUGBOT_SERVER ? current : "",
+    placeholder: "http://192.168.0.10:3000",
+    spellcheck: false,
+    inputMode: "url",
+  });
+  const connect = el("button", { type: "submit", className: "secondary" }, t("setupConnect"));
+  const cloud: HTMLButtonElement = el(
+    "button",
+    { type: "button", className: "primary", onclick: () => go(DOUGBOT_SERVER, cloud) },
+    t("setupUseHost", "dougbot.app"),
   );
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const origin = serverOrigin(input.value);
-    if (!origin) {
+  const found = el("div", { className: "found" });
+  let busy = false;
+
+  function go(typed: string, button: HTMLButtonElement) {
+    if (busy) return;
+    const attempt = connectTyped(typed);
+    if (!attempt) {
       note.textContent = t("setupBadAddress");
       return;
     }
+    busy = true;
     note.textContent = "";
-    // Asked straight from the click: Chrome refuses a request made after an await.
-    void chrome.permissions.request({ origins: [originPattern(origin)] }).then(async (granted) => {
-      if (!granted) {
-        note.textContent = t("setupDenied");
-        return;
+    const label = button.textContent;
+    button.textContent = t("setupChecking");
+    void attempt.found.then(async (result) => {
+      busy = false;
+      button.textContent = label;
+      if (result === "denied") note.textContent = t("setupDenied");
+      else if (!result.ok)
+        note.textContent = t(result.why === "not-dougbot" ? "setupNotDougbot" : "setupUnreachable", result.host);
+      else {
+        await chrome.storage.local.set({ [SERVER_KEY]: result.origin });
+        onSaved(result.origin);
       }
-      await chrome.storage.local.set({ [SERVER_KEY]: origin });
-      onSaved(origin);
     });
+  }
+
+  // A DougBot open in a tab (their own server, usually) goes first, and dougbot.app steps back.
+  void openServers(DOUGBOT_SERVER).then((origins) => {
+    if (origins.length === 0) return;
+    cloud.className = "secondary";
+    found.replaceChildren(
+      ...origins.map((origin, i) => {
+        const b = el("button", { type: "button", className: i === 0 ? "primary" : "secondary" });
+        b.textContent = t("setupUseHost", new URL(origin).host);
+        b.onclick = () => go(origin, b);
+        return b;
+      }),
+    );
+  });
+
+  const form = el(
+    "form",
+    { className: "view", noValidate: true },
+    el("h1", {}, t("setupTitle")),
+    el("p", { className: "lead" }, t("setupLead")),
+    found,
+    cloud,
+    el("p", { className: "or" }, t("setupOwnServer")),
+    el("label", { htmlFor: "server" }, t("setupField")),
+    input,
+    el("p", { className: "hint" }, t("setupExample")),
+    note,
+    connect,
+  );
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    go(input.value, connect);
   });
   return form;
 }

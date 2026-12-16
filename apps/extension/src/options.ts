@@ -1,5 +1,5 @@
 import { loadLanguage, reloadOnLanguageChange } from "./lang";
-import { originPattern, serverOrigin } from "./protocol";
+import { connectTyped } from "./server-check";
 import {
   AGENT_GROUP_COLLAPSE_KEY,
   AGENT_GROUPING_KEY,
@@ -11,11 +11,12 @@ import {
   SERVER_KEY,
   type WorkerSnapshot,
 } from "./settings";
-import { el, followTheme, t } from "./setup";
+import { DOUGBOT_SERVER, el, followTheme, t } from "./setup";
 import {
   brandHeader,
   createStatusRelay,
   flashButtonLabel,
+  holdCaret,
   openSidePanelFromCurrentWindow,
   segmentedControl,
   settingRow,
@@ -151,50 +152,57 @@ function statusHeading(snapshot: WorkerSnapshot): { title: string; subtitle: str
   };
 }
 
+/** The address being typed, kept while the page is drawn again. */
+let typedServer: string | null = null;
+let serverInput: HTMLInputElement | null = null;
+
 function buildServerSection(snapshot: WorkerSnapshot): HTMLElement {
-  const input = el("input", {
-    type: "url",
+  const input: HTMLInputElement = el("input", {
+    type: "text",
     className: "text-input",
-    value: snapshot.server ?? "https://dougbot.app",
-    placeholder: "https://dougbot.app",
+    value: typedServer ?? snapshot.server ?? DOUGBOT_SERVER,
+    placeholder: "http://192.168.0.10:3000",
     spellcheck: false,
+    inputMode: "url",
+    oninput: () => {
+      typedServer = input.value;
+    },
   });
+  serverInput = input;
   const note = el("p", { className: "note" }, serverFeedback);
   note.dataset.tone = serverFeedbackTone;
+  const say = (text: string, tone: "neutral" | "ok" | "warn") => {
+    serverFeedback = text;
+    serverFeedbackTone = tone;
+    note.textContent = text;
+    note.dataset.tone = tone;
+  };
 
   const form = el(
     "form",
-    {},
+    { noValidate: true },
     el(
       "div",
       { className: "inline-form" },
       input,
       el("button", { type: "submit", className: "btn btn--secondary" }, t("settingsSaveServer")),
     ),
+    el("p", { className: "hint" }, t("setupExample")),
     note,
   );
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const origin = serverOrigin(input.value);
-    if (!origin) {
-      serverFeedback = t("setupBadAddress");
-      serverFeedbackTone = "warn";
-      note.textContent = serverFeedback;
-      note.dataset.tone = "warn";
-      return;
-    }
-    void chrome.permissions.request({ origins: [originPattern(origin)] }).then(async (granted) => {
-      if (!granted) {
-        serverFeedback = t("setupDenied");
-        serverFeedbackTone = "warn";
-        note.textContent = serverFeedback;
-        note.dataset.tone = "warn";
-        return;
-      }
-      serverFeedback = t("settingsServerSaved");
-      serverFeedbackTone = "ok";
-      await chrome.storage.local.set({ [SERVER_KEY]: origin });
+    const attempt = connectTyped(input.value);
+    if (!attempt) return say(t("setupBadAddress"), "warn");
+    say(t("setupChecking"), "neutral");
+    void attempt.found.then(async (result) => {
+      if (result === "denied") return say(t("setupDenied"), "warn");
+      if (!result.ok)
+        return say(t(result.why === "not-dougbot" ? "setupNotDougbot" : "setupUnreachable", result.host), "warn");
+      say(t("settingsServerSaved"), "ok");
+      typedServer = null;
+      await chrome.storage.local.set({ [SERVER_KEY]: result.origin });
       relay.send({ type: "refresh" });
     });
   });
@@ -384,6 +392,7 @@ function buildAdvancedSection(snapshot: WorkerSnapshot): HTMLElement {
 }
 
 function render(snapshot: WorkerSnapshot) {
+  const putCaret = holdCaret(serverInput);
   const status = statusHeading(snapshot);
   const dot = el("span", { className: "status-dot" });
   dot.dataset.state = snapshot.connection;
@@ -423,4 +432,5 @@ function render(snapshot: WorkerSnapshot) {
     card,
     ...sourceLine(snapshot.server),
   );
+  putCaret(serverInput);
 }
