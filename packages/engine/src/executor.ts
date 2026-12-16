@@ -455,7 +455,7 @@ import { runOriginOf, withRoutineBrain } from "./routine-brain";
 import { routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
-import { learnScript, type RoutineScript, runScript, scriptFor } from "./routine-script";
+import { learnScript, type RoutineScript, runScript, SCRIPT_STALE_MS, SCRIPT_TITLE, scriptFor } from "./routine-script";
 import { type RunGoal, SET_GOAL_TOOL } from "./run-goal";
 import {
   personAmong,
@@ -972,8 +972,8 @@ export interface Transcript {
   /** A routine run's record of the turns before a continue: its ledger and report keep what they found. */
   routineRecord?: string;
   routineScript?: RoutineScript;
-  /** Checkpoint even a partial attempt so a retry never repeats it. */
-  routineScriptRun?: { reuses: number; complete: boolean };
+  /** Checkpoint even a partial attempt so a retry never repeats it; made again only once `at` is too long ago. */
+  routineScriptRun?: { reuses: number; complete: boolean; reads: number; at: string };
   /** Tool calls the run made so far, every brain and turn (the controller's progress check reads it). */
   executedCalls?: number;
   /** Whether a 0-step empty reply already triggered its single recovery retry (ADR doug-0090, ADR doug-0094). */
@@ -1705,6 +1705,10 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
     if (prof.run) await kickParkedWakes(deps.db, prof.run.orgId, prof.run.agentId).catch(() => {});
   }
 }
+
+/** The calls the run itself made: a routine script's reads, made before any model answered, are nobody's work yet. */
+const ownCalls = (t: Pick<Transcript, "executedCalls" | "routineScriptRun"> | null | undefined) =>
+  (t?.executedCalls ?? 0) - (t?.routineScriptRun?.reads ?? 0);
 
 async function executeRunInner(
   deps: EngineDeps,
@@ -2824,7 +2828,7 @@ async function executeRunInner(
   const atClaim = run.transcript as unknown as Transcript | null;
   /** Catching up before it did anything: what it was asked may have been handled meanwhile, so it may pass. A run
    * cut mid-work still reads what it missed, but owes what it started. */
-  const catchUpMayPass = catchUpSince !== undefined && !atClaim?.executedCalls && !atClaim?.interruptedTurn;
+  const catchUpMayPass = catchUpSince !== undefined && ownCalls(atClaim) <= 0 && !atClaim?.interruptedTurn;
   const policy = replyPolicyFor(run, triggerMessage, {
     followUp: await routedAsFollowUp(db, run).catch(() => false),
     answerOwed: Boolean(atClaim?.answerOwed),
@@ -7245,10 +7249,20 @@ async function executeRunInner(
           admitted = { machineId: askOn, fromLine: transcript.roomWaitSince !== undefined };
         }
       }
+      // Reads made before a wait (a spent quota, a computer away) are old news when the model finally answers: gone,
+      // and made again now.
+      const readAt = transcript.routineScriptRun?.at;
+      const aged =
+        readAt !== undefined && ownCalls(transcript) <= 0 && Date.now() - Date.parse(readAt) > SCRIPT_STALE_MS;
+      if (aged) {
+        transcript.system = transcript.system.filter((b) => !b.text.startsWith(SCRIPT_TITLE));
+        transcript.executedCalls = 0;
+        transcript.routineScriptRun = undefined;
+      }
       if (
         scriptBrief?.scriptKey &&
         toolScope &&
-        run.turns === 0 &&
+        (run.turns === 0 || aged) &&
         !transcript.executedCalls &&
         !transcript.routineScriptRun &&
         !transcript.interruptedTurn &&
@@ -7263,7 +7277,8 @@ async function executeRunInner(
             await absorbToolOutcome(use, outcome);
             return outcome.type === "result" ? outcome.output : null;
           });
-          const progress = { complete: reads.complete, reuses: script.reuses };
+          const at = new Date().toISOString();
+          const progress = { complete: reads.complete, reuses: script.reuses, reads: reads.count, at };
           transcript.routineScriptRun = progress;
           if (reads.count) {
             hadTools = true;
@@ -7272,7 +7287,7 @@ async function executeRunInner(
             transcript.system.push(note);
           }
           await saveTranscript(db, transcript);
-          await addRunStep(db, run, "context", { routineScript: { ...progress, reads: reads.count } });
+          await addRunStep(db, run, "context", { routineScript: progress });
           if (await isCanceled()) return stopCanceled("");
         }
       }
@@ -8405,7 +8420,7 @@ async function executeRunInner(
             noteOverloadedModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
             transcript.modelSwap = true;
           }
-          const modelWorked = (transcript.executedCalls ?? 0) > 0;
+          const modelWorked = ownCalls(transcript) > 0;
           // A model refused outright answered nothing: what the run did before stays, whatever the cause reads as.
           if ((lacks || isFailoverEligible(turnCause, modelWorked)) && (await failoverModelBrain(turnCause))) {
             continue;

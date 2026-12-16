@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { systemText } from "@dougbot/providers";
+import { ProviderError, systemText } from "@dougbot/providers";
 import { createIssue, drainOutbox, openDm, type ToolDefinition, updateIssue, updateRoutine } from "../src";
 import { updateGuardrailPolicies } from "../src/guardrails";
 import { rightHandId } from "../src/right-hand";
-import { compileScript, readPrefix, routineReadKey, runScript } from "../src/routine-script";
+import { compileScript, datesMove, readPrefix, routineReadKey, runScript } from "../src/routine-script";
 import { type Fixture, setup } from "./fixtures";
 import { agentRunRow, channelRoutine, fire, messagesIn, minutesFromNow, routineDeps } from "./routine-fixtures";
 
@@ -74,7 +74,7 @@ test("two successful runs compile a script, fresh reads precede the very first t
     { name: "list_boards", scripted: true },
     { name: "read_board", scripted: true },
   ]);
-  expect(fast.row.transcript?.routineScriptRun).toEqual({ complete: true, reuses: 1 });
+  expect(fast.row.transcript?.routineScriptRun).toMatchObject({ complete: true, reuses: 1, reads: 2 });
   const script = prompts.at(-1)?.split("# Routine script")[1] ?? "";
   expect(script).toContain("boards-v3");
   expect(script).toContain("cards-v3 [marker removed]");
@@ -102,7 +102,7 @@ test("a new mandatory approval stops the script, leaving the decision to the reg
   learn = false;
   await updateGuardrailPolicies(f.db, f.owner.id, f.org.id, { requireApproval: { tools: ["list_boards"] } });
   const blocked = await run(routine.id, -10);
-  expect(blocked.row.transcript?.routineScriptRun).toEqual({ complete: false, reuses: 1 });
+  expect(blocked.row.transcript?.routineScriptRun).toMatchObject({ complete: false, reuses: 1 });
   expect(blocked.row.transcript?.routineScript).toBeUndefined();
   expect(blocked.row.status).toBe("done");
   expect(reads).toBe(2);
@@ -214,6 +214,20 @@ test("the script computes a moving calendar window only when both days demonstra
   expect(compileScript(forDay("2026-12-31", "2026-12-30", "2026-12-31"), prior, true, next)).toBeNull();
 });
 
+test("date bounds move only on the rhythm the last two runs showed", () => {
+  const day = (d: string) => new Date(`${d}T11:00:00Z`);
+  const tz = "America/Sao_Paulo";
+  expect(datesMove(day("2026-12-17"), day("2026-12-16"), day("2026-12-15"), tz)).toBe(true);
+  // A weekday job on Monday, after Thursday and Friday: yesterday was not the last working day.
+  expect(datesMove(day("2026-12-21"), day("2026-12-18"), day("2026-12-17"), tz)).toBe(false);
+  // Every day: the weekend's rule isn't shown by the weekdays before it.
+  expect(datesMove(day("2026-12-19"), day("2026-12-18"), day("2026-12-17"), tz)).toBe(false);
+  expect(datesMove(day("2026-12-21"), day("2026-12-14"), day("2026-12-07"), tz)).toBe(true);
+  // The clock changed on 2026-11-01 in New York: local midnight is another UTC hour.
+  expect(datesMove(day("2026-11-03"), day("2026-10-27"), day("2026-10-20"), "America/New_York")).toBe(false);
+  expect(datesMove(day("2026-12-17"), day("2026-12-16"), day("2026-12-15"), "Not/AZone")).toBe(false);
+});
+
 test("a native search is tied to one account and cannot resolve to a different connector", () => {
   const tool: ToolDefinition = {
     ...read("google_gmail_search", () => ""),
@@ -312,4 +326,64 @@ test("Doug delivers both current task values exactly once with the same provider
     prompt: "Procure nas tarefas os números da fatura e do contrato e me envie ambos.",
   });
   await check(-10, "Fatura 854 e contrato 163.", false);
+}, 60000);
+
+/** A digest that reads one board, whose third run is scripted and meets `down` on its first request. */
+async function scriptedOutage(down: () => Error) {
+  let version = 0;
+  let scripted = 0;
+  const seen: { model: string; system: string }[] = [];
+  f = await setup({
+    toolSources: [{ name: "boards", tools: async () => [read("list_boards", () => `boards-v${++version}`)] }],
+    reply: (req) => {
+      const system = systemText(req.system);
+      if (!system.includes("# This is a routine run")) return { chunks: ["ok"] };
+      if (system.includes("# Routine script")) {
+        seen.push({ model: req.model, system });
+        if (++scripted === 1) throw down();
+        return { chunks: ["Tudo em ordem."] };
+      }
+      if (!JSON.stringify(req.messages).includes("boards-v"))
+        return { chunks: [], toolUses: [{ name: "list_boards", input: {} }] };
+      return { chunks: ["Tudo em ordem."] };
+    },
+  });
+  const routine = await channelRoutine(f, { prompt: "Confira as tarefas do quadro." });
+  await run(routine.id, -40);
+  await run(routine.id, -30);
+  return { routine, seen };
+}
+
+test("a scripted read is nobody's work: a model out of credit still gives way to the backup", async () => {
+  const { routine, seen } = await scriptedOutage(
+    () => new ProviderError("[code=insufficient_balance] wallet balance is insufficient", false, 402),
+  );
+  await f.db
+    .update(schema.agents)
+    .set({ backupModels: [{ model: "claude-haiku-5-5" }] })
+    .where(eq(schema.agents.id, f.agent.id));
+  const { row, calls } = await run(routine.id, -20);
+  expect(row.status).toBe("done");
+  expect(seen.map((c) => c.model)).toEqual([f.agent.model, "claude-haiku-5-5"]);
+  expect(calls).toHaveLength(1);
+}, 60000);
+
+test("reads made before a long wait are made again when the model finally answers", async () => {
+  const { routine, seen } = await scriptedOutage(() => new ProviderError("Overloaded", true, 529));
+  const { row } = await run(routine.id, -20);
+  expect(row.status).toBe("running");
+  expect(seen[0]?.system).toContain("boards-v3");
+  // Two hours later the provider answers again.
+  const transcript = structuredClone(row.transcript) as { routineScriptRun: { at: string } };
+  transcript.routineScriptRun.at = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  await f.db.update(schema.agentRuns).set({ transcript }).where(eq(schema.agentRuns.id, row.id));
+  await f.db
+    .update(schema.outbox)
+    .set({ nextAttemptAt: new Date(0) })
+    .where(eq(schema.outbox.status, "pending"));
+  await drainOutbox(f.db, f.handlers);
+  expect((await agentRunRow(f, row.id)).status).toBe("done");
+  expect(seen).toHaveLength(2);
+  expect(seen[1]?.system).toContain("boards-v4");
+  expect(seen[1]?.system).not.toContain("boards-v3");
 }, 60000);

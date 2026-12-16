@@ -19,3 +19,8 @@ their own context and keep their current execution paths.
 
 The run trace marks scripted calls and records the number of reads completed. Compare
 model calls and actual usage records for equivalent jobs to measure the effect.
+
+Three limits keep a replay honest. The reads say when they were made, and a run that waited more than ten minutes before
+any model answered makes them again. They never count as the run's own work, so a model that can't answer still gives way
+to another. A date window moves with the slot only on the rhythm the last two runs showed: the same days apart, all on
+weekdays or all on a weekend, and with no clock change between them.
