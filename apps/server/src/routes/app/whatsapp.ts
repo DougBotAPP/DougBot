@@ -30,6 +30,7 @@ import {
   listWhatsAppQuickReplies,
   listWhatsAppStickers,
   makeWhatsAppLinkCode,
+  mayUseVoice,
   pauseWhatsAppChatAgent,
   reactToWhatsAppMessage,
   readWhatsAppChat,
@@ -60,6 +61,7 @@ import {
   updateWhatsAppAccount,
   updateWhatsAppChatMeta,
   updateWhatsAppQuickReply,
+  voicesFor,
   WHATSAPP_AGENT_MODES,
   WHATSAPP_AGENT_STYLE_BOUNDS,
   WHATSAPP_BRAIN_KINDS,
@@ -1186,7 +1188,7 @@ export function whatsappRoutes(deps: AppDeps) {
       if (!wa.voiceOut || !spoken) return c.json(none, 200);
       try {
         const [voices, male, female] = await Promise.all([
-          wa.voiceOut.voices(),
+          voicesFor(wa, orgId),
           wa.voiceOut.defaultVoice("male"),
           wa.voiceOut.defaultVoice("female"),
         ]);
@@ -1206,7 +1208,8 @@ export function whatsappRoutes(deps: AppDeps) {
       return apiError(c, 400, "invalid_request", "Not a voice");
     }
     await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
-    const sample = await wa.voiceOut?.preview(voiceId, orgId).catch(() => null);
+    const allowed = wa.voiceOut && (await mayUseVoice(wa, orgId, voiceId));
+    const sample = allowed ? await wa.voiceOut?.preview(voiceId, orgId).catch(() => null) : null;
     if (!sample) return apiError(c, 404, "not_found", "This voice has no sample");
     return new Response(sample.bytes, {
       headers: {

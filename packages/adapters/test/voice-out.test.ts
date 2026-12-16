@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import {
   createElevenLabsVoiceOut,
   DEFAULT_VOICE_OUT,
@@ -124,4 +124,25 @@ test("a model the account or the voice doesn't take gives way to the one before 
     expect(await refused.voiceOut.speak({ voice: VOICE, text: "oi" }).catch((e) => e.status)).toBe(status);
     expect(refused.models).toEqual(["eleven_v4"]);
   }
+});
+
+test("a list the provider fails to give again is the last one it gave", async () => {
+  let up = true;
+  const http = (async () =>
+    up
+      ? Response.json({ voices: [{ voice_id: VOICE, name: "Adam" }] })
+      : new Response("busy", { status: 503 })) as unknown as typeof fetch;
+  const voiceOut = createElevenLabsVoiceOut("key-1", { fetch: http });
+  const before = await voiceOut.voices();
+  up = false;
+  const now = Date.now();
+  setSystemTime(new Date(now + 11 * 60_000));
+  try {
+    expect(await voiceOut.voices()).toEqual(before);
+  } finally {
+    setSystemTime();
+  }
+  // With none given yet, whoever asked is told.
+  const never = createElevenLabsVoiceOut("key-1", { fetch: http });
+  expect(await never.voices().catch((e) => e)).toBeInstanceOf(VoiceOutError);
 });

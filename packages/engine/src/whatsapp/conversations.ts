@@ -49,6 +49,7 @@ import {
 import { buildPixPayload, formatPixWhatsAppMessage } from "./pix";
 import { resolveSharedGroupOrg } from "./shared";
 import { sendVoiceNote } from "./voice-notes";
+import { mayUseVoice } from "./voices";
 
 export const WHATSAPP_PAGE = 50;
 export const WHATSAPP_PAGE_MAX = 100;
@@ -2014,7 +2015,9 @@ export async function sendWhatsAppVoiceText(
   if (text.length > VOICE_OUT_MAX_CHARS) {
     throw new ValidationError(`A voice message has at most ${VOICE_OUT_MAX_CHARS} characters`);
   }
-  if (input.voice && !isVoiceOutId(input.voice)) throw new ValidationError("Not a voice");
+  if (input.voice && !(isVoiceOutId(input.voice) && (await mayUseVoice(deps, orgId, input.voice)))) {
+    throw new ValidationError("Not a voice");
+  }
   // The provider's own failure is told apart from WhatsApp's.
   const spoken: typeof voiceOut = {
     ...voiceOut,
@@ -2130,7 +2133,9 @@ export async function sendWhatsAppSuggestion(
     if (spoken.length > VOICE_OUT_MAX_CHARS) {
       throw new ValidationError(`A voice message has at most ${VOICE_OUT_MAX_CHARS} characters`);
     }
-    if (input.voice && !isVoiceOutId(input.voice)) throw new ValidationError("Not a voice");
+    if (input.voice && !(isVoiceOutId(input.voice) && (await mayUseVoice(deps, orgId, input.voice)))) {
+      throw new ValidationError("Not a voice");
+    }
   }
   const previous = chat.suggestion;
   if (previous) {

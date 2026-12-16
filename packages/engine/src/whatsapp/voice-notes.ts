@@ -15,6 +15,7 @@ import {
 } from "./accounts";
 import { storeWhatsAppMessage } from "./inbound";
 import { completeAudioRaw, probeAudioFacts } from "./media";
+import { mayUseVoice, voicesFor } from "./voices";
 
 /**
  * The number's agent speaking (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-15): a voice note in its voice,
@@ -97,8 +98,10 @@ export async function numberVoices(
 ) {
   const voiceOut = deps.voiceOut;
   if (!voiceOut || (voiceOut.availableFor && !(await voiceOut.availableFor(account.orgId)))) return null;
-  const all = await voiceOut.voices().catch(() => [] as VoiceOutOption[]);
-  const id = account.agentVoice ?? (await voiceOut.defaultVoice(await genderOf(deps, account.agentId)));
+  const all = await voicesFor(deps, account.orgId).catch(() => [] as VoiceOutOption[]);
+  const picked = account.agentVoice;
+  const kept = picked && (await mayUseVoice(deps, account.orgId, picked)) ? picked : null;
+  const id = kept ?? (await voiceOut.defaultVoice(await genderOf(deps, account.agentId)));
   return { all, offered: all.filter((v) => v.group !== "other"), now: all.find((v) => v.id === id) ?? null };
 }
 
@@ -148,8 +151,10 @@ export async function sendVoiceNote(
   const voiceOut = deps.voiceOut;
   if (!voiceOut) throw new Error("no voice on this server");
   const words = sayable(text);
+  // A voice that isn't this workspace's to use (the server's owner left it) gives way to the usual one.
+  const picked = voice && (await mayUseVoice(deps, account.orgId, voice)) ? voice : null;
   const speaker =
-    voice ?? (await voiceOut.defaultVoice(await genderOf(deps, typeof by === "string" ? by : account.agentId)));
+    picked ?? (await voiceOut.defaultVoice(await genderOf(deps, typeof by === "string" ? by : account.agentId)));
   const audio = await voiceOut.speak({ voice: speaker, text: words, orgId: account.orgId });
   let sendBytes = audio.bytes;
   let sendMime = audio.mimeType;

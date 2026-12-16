@@ -622,6 +622,43 @@ describe("beside a conversation", () => {
   }, 30_000);
 });
 
+describe("the voices a workspace picks from", () => {
+  test("a voice cloned in the server's account is its owner's: another workspace neither lists nor hears it", async () => {
+    const [cloned, library] = ["c".repeat(20), "e".repeat(20)];
+    const http = globalThis.fetch;
+    const sample = (id: string) => `https://storage.googleapis.com/x/${id}.mp3`;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith("/v1/voices")) {
+        return Response.json({
+          voices: [
+            { voice_id: cloned, name: "Rui", category: "cloned", preview_url: sample(cloned) },
+            { voice_id: library, name: "Lia", category: "premade", preview_url: sample(library) },
+          ],
+        });
+      }
+      if (url.startsWith("https://storage.googleapis.com/x/")) return new Response(new Uint8Array([1, 2, 3]));
+      return http(input, init);
+    }) as typeof fetch;
+    try {
+      const f = await start({ env: { ELEVENLABS_API_KEY: "key-1", ALLOW_SIGNUP: "true" } });
+      const seen = async (who: Browser, orgId: string) => {
+        const at = `/api/app/organizations/${orgId}/whatsapp/voices`;
+        const list = (await (await who(at)).json()) as { voices: { id: string }[] };
+        const heard = await Promise.all([cloned, library].map(async (id) => (await who(`${at}/${id}/preview`)).status));
+        return { voices: list.voices.map((v) => v.id), heard };
+      };
+      const other = browser(f.server);
+      await signUp(other, "other@example.com");
+      const theirs = await seedOrg(other);
+      expect(await seen(f.owner, f.orgId)).toEqual({ voices: [cloned, library], heard: [200, 200] });
+      expect(await seen(other, theirs.orgId)).toEqual({ voices: [library], heard: [404, 200] });
+    } finally {
+      globalThis.fetch = http;
+    }
+  }, 30_000);
+});
+
 describe("what the AI is asked for", () => {
   test("a try, a suggestion and a dossier: outside text as data, nothing sent", async () => {
     const prompts: string[] = [];

@@ -151,7 +151,13 @@ export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: type
   let listed: { at: number; voices: Listed[] } | null = null;
   const list = async () => {
     if (listed && Date.now() - listed.at < 10 * 60_000) return listed.voices;
-    const body = (await (await call("/v1/voices")).json().catch(() => null)) as { voices?: unknown } | null;
+    const answer = await call("/v1/voices").catch((error: unknown) => {
+      // Who may speak in which voice is read from this list: a slip of the provider's keeps the last one.
+      if (listed) return null;
+      throw error;
+    });
+    if (!answer && listed) return listed.voices;
+    const body = (await answer?.json().catch(() => null)) as { voices?: unknown } | null;
     const voices = Array.isArray(body?.voices) ? (body.voices as Listed[]) : [];
     listed = { at: Date.now(), voices };
     return voices;
