@@ -154,7 +154,7 @@ export function runPlace(
 }
 
 /** The list's filters, as WhatsApp's own row of them, and the conversations waiting for a person ("Sua vez"). */
-export type ChatFilter = "all" | "suggestions" | "needs_person" | "unread" | "groups";
+export type ChatFilter = "all" | "suggestions" | "needs_person" | "unread" | "groups" | "ignored";
 
 /** A conversation the agent left to a person. A server that doesn't say so apart tells it by where the agent stands. */
 const needsPerson = (chat: Pick<WhatsAppChat, "agent" | "needsPerson">) => chat.needsPerson ?? chat.agent === "person";
@@ -165,6 +165,7 @@ const keeps: Record<ChatFilter, (chat: WhatsAppChat) => boolean> = {
   needs_person: needsPerson,
   unread: (chat) => chat.unread > 0,
   groups: (chat) => chat.group,
+  ignored: (chat) => Boolean(chat.ignored),
 };
 
 /** Whether a conversation's words hold every word searched for (its name, number or last line), any case or accent. */
@@ -183,7 +184,9 @@ export function filterChats(
   query: string,
   w: WhatsAppWords,
 ): WhatsAppChat[] {
-  return chats.filter((chat) => keeps[filter](chat) && matches(chat, query, w));
+  return chats.filter(
+    (chat) => (filter === "ignored" || !chat.ignored) && keeps[filter](chat) && matches(chat, query, w),
+  );
 }
 
 /** How many conversations have a pending reply suggestion. */

@@ -344,6 +344,60 @@ describe("LabHome (Meu Mural Clean)", () => {
     expect(within(screen().getByRole("region", { name: "Esperando você" })).queryByText("Semana sem posts")).toBeNull();
   });
 
+  test("an alert opens its own words when it has no message, never the routine's instructions", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-alert",
+            kind: "routine_alert",
+            waiting: true,
+            actors: [{ type: "agent", id: ATLAS_ID }],
+            source: { routineId: "r-fila", label: "Conferência da fila", agentId: ATLAS_ID },
+            latest: { title: "Semana sem posts", text: "Nada agendado de 15 a 19/12." },
+            createdAt: ago(30),
+          }),
+        ],
+      }),
+      {},
+    );
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = screen().getByRole("region", { name: "Esperando você" });
+    await click(within(tile).getByRole("button", { name: /Semana sem posts/ }), 12);
+    const dialog = screen().getByRole("dialog", { name: "Semana sem posts" });
+    expect(dialog.textContent).toContain("Nada agendado de 15 a 19/12.");
+    expect(within(dialog).getByRole("link", { name: "Conferência da fila" })).toBeTruthy();
+    await click(within(dialog).getByRole("button", { name: "Feito" }), 12);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(screen().queryByText("Semana sem posts")).toBeNull();
+  });
+
+  test("an alert opens the message the routine posted, and is the only row for it", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-alert",
+            kind: "routine_alert",
+            waiting: true,
+            actors: [{ type: "agent", id: ATLAS_ID }],
+            source: { routineId: "r-fila", label: "Conferência da fila", channelId: ENG_ID, messageId: "m-fila" },
+            latest: { title: "Semana sem posts" },
+            createdAt: ago(30),
+          }),
+        ],
+      }),
+      {},
+    );
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = screen().getByRole("region", { name: "Esperando você" });
+    await click(within(tile).getByRole("button", { name: /Semana sem posts/ }), 8);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(router.state.location.search).toMatchObject({ m: "m-fila" });
+  });
+
   test("review tile caps preview at 4 rows, shows total count, avoids redundant status text, and filters by client", async () => {
     const state = withChatPrefs(seedState(), {});
     const reviews: VideoReviewSummary[] = [

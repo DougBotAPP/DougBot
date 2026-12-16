@@ -1574,12 +1574,19 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         return { content: handed.refused ?? "", isError: true };
       }
       const { routineId } = handed;
+      // The message people read, where its alerts open; a `wake_me` notice is only the agent's.
+      const posted = !handed.quiet && input.wake_me !== true ? handed.delivered.message : null;
       const filed =
         alerts === undefined
           ? null
           : await notifyRoutineAlerts(
               { db: ctx.db, pubsub: deps.pubsub },
-              { orgId: ctx.orgId, routineId, alerts },
+              {
+                orgId: ctx.orgId,
+                routineId,
+                alerts,
+                said: posted && { channelId: posted.channelId, threadId: posted.threadId, messageId: posted.id },
+              },
             ).catch(() => null);
       const alertNote = alertsNote(alerts, filed);
       if (handed.quiet)

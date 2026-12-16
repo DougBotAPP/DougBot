@@ -22,8 +22,10 @@ import type { ModelGateway } from "../gateway";
 import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
+  automaticChatMessages,
   gatewayForAccount,
   gatewayOrNull,
+  inReplyTurn,
   inSendTurn,
   type WhatsAppAccountRow,
   whatsappFiles,
@@ -313,7 +315,7 @@ export async function seeWhatsAppFiles(
       .from(messages)
       .where(
         and(
-          eq(messages.chatId, chat.id),
+          automaticChatMessages(chat.id),
           eq(messages.fromMe, false),
           inArray(messages.kind, ["image", "sticker", "video", "document"]),
           isNull(messages.seen),
@@ -444,7 +446,7 @@ export async function deliverWhatsAppFile(
       const mentions = kind !== "audio" && file.mentions?.length ? file.mentions : undefined;
       const token = await accountToken(deps, account);
       const gateway = gatewayForAccount(deps, account);
-      const sent = await inSendTurn(account, chat.jid, () =>
+      const send = () =>
         gateway.sendFile(token, {
           to: chat.jid,
           kind,
@@ -456,8 +458,11 @@ export async function deliverWhatsAppFile(
           ...(mentions?.length ? { mentions } : {}),
           ...(ready.gif ? { gif: true } : {}),
           ...(file.voice ? { voice: true } : {}),
-        }),
-      );
+        });
+      const sent = by.agentId
+        ? await inReplyTurn(deps.db, account, chat, send)
+        : await inSendTurn(account, chat.jid, send);
+      if (!sent) throw new Error("Conversation ignored");
       const audioOut =
         kind === "audio"
           ? await completeAudioRaw(sent.message, tools, ready.path, {

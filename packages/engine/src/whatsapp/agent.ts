@@ -67,8 +67,9 @@ import { untrustedBlock } from "../untrusted";
 import { checkUsageCap } from "../usage-caps";
 import {
   accountToken,
+  automaticChatMessages,
   gatewayOrNull,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   teamDougHere,
@@ -150,10 +151,11 @@ export function whatsappAgentState(
   account: Pick<WhatsAppAccountRow, "agentId" | "agentOn" | "agentQuietMinutes"> &
     Partial<Pick<WhatsAppAccountRow, "teamDoug" | "agentMode">>,
   chat: Pick<ChatRow, "group" | "agentOff" | "needsPerson" | "personAt"> &
-    Partial<Pick<ChatRow, "memberUserId" | "pausedUntil">>,
+    Partial<Pick<ChatRow, "memberUserId" | "pausedUntil" | "ignored">>,
   now = new Date(),
 ): { state: WhatsAppAgentState; quietUntil: Date | null } {
-  if (!teamDougHere(account, chat) && (!account.agentId || !account.agentOn)) return { state: null, quietUntil: null };
+  if (chat.ignored || (!teamDougHere(account, chat) && (!account.agentId || !account.agentOn)))
+    return { state: null, quietUntil: null };
   if (chat.agentOff) return { state: "off", quietUntil: null };
   if (chat.needsPerson) return { state: "person", quietUntil: null };
   // In suggest mode a person sends every reply, so `personAt` must not pause the agent for the next inbound message.
@@ -993,7 +995,7 @@ async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
   const [row] = await deps.db
     .select({ id: messages.id, fromMe: messages.fromMe })
     .from(messages)
-    .where(and(eq(messages.chatId, chatId), sql`${messages.raw}->>'_autoRule' is distinct from 'welcome'`))
+    .where(and(automaticChatMessages(chatId), sql`${messages.raw}->>'_autoRule' is distinct from 'welcome'`))
     .orderBy(desc(messages.at), desc(messages.createdAt))
     .limit(1);
   return row ?? null;
@@ -1002,7 +1004,10 @@ async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
 /** Whether the number said something in the conversation after this message (the agent or a person on the phone). */
 async function answeredSince(deps: Pick<WhatsAppDeps, "db">, chatId: string, messageId: string) {
   const messages = schema.whatsappMessages;
-  const [trigger] = await deps.db.select({ at: messages.at }).from(messages).where(eq(messages.id, messageId));
+  const [trigger] = await deps.db
+    .select({ at: messages.at })
+    .from(messages)
+    .where(and(automaticChatMessages(chatId), eq(messages.id, messageId)));
   if (!trigger) return true;
   const [later] = await deps.db
     .select({ id: messages.id })
@@ -1034,10 +1039,13 @@ async function handOver(
   note: string,
 ) {
   const chatId = chat.id;
-  await deps.db
-    .update(schema.whatsappChats)
+  const chats = schema.whatsappChats;
+  const [changed] = await deps.db
+    .update(chats)
     .set({ needsPerson: true, agentNote: note.slice(0, 300), suggestion: null })
-    .where(eq(schema.whatsappChats.id, chatId));
+    .where(and(eq(chats.id, chatId), eq(chats.ignored, false)))
+    .returning({ id: chats.id });
+  if (!changed) return;
   await publishWhatsAppChanged(deps, account, { chatId });
   await needsPerson(deps, account, chat, agentId, "handoff");
   await fireRoutineEvent(
@@ -1130,7 +1138,8 @@ export async function answerWhatsAppChat(
   const standing = async () => {
     const found = await load(deps, input.chatId);
     if (!found) return "gone" as const;
-    if (!gatewayOrNull(deps, found.account) || found.account.status !== "connected") return "not_on" as const;
+    if (found.chat.ignored || !gatewayOrNull(deps, found.account) || found.account.status !== "connected")
+      return "not_on" as const;
     // A group with its own settings (docs/adr/doug-0161-whatsapp-group-autopilot.md): its mode, quiet and trigger;
     // the autopilot answers through its own job, never here.
     const config = found.chat.group ? await groupConfigOf(deps.db, found.chat.id) : null;
@@ -1230,7 +1239,7 @@ export async function answerWhatsAppChat(
       })
       .from(messages)
       // What never left was never said to them.
-      .where(and(eq(messages.chatId, chat.id), ne(messages.status, "failed")))
+      .where(and(automaticChatMessages(chat.id), ne(messages.status, "failed")))
       .orderBy(desc(messages.at), desc(messages.createdAt))
       .limit(WHATSAPP_AGENT_HISTORY)
       .then((rows) => rows.reverse().map((row) => whatsappLine(row, chat.group)));
@@ -1287,6 +1296,7 @@ export async function answerWhatsAppChat(
     answer.messages = spokenLike(account, answer.messages);
   } catch (error) {
     if (!options.finalAttempt && !(error instanceof PermanentJobError)) throw error;
+    if (typeof (await standing()) === "string") return "interrupted";
     // An AI that couldn't answer is no reason to leave the conversation (docs/adr/doug-0002-whatsapp-agent.md,
     // addendum 2026-12-08): it tries once more a little later, and the next message is answered as ever. Only when
     // the later try fails too do the number's people hear it, the conversation still the agent's. Why, in the
@@ -1399,7 +1409,8 @@ export async function answerWhatsAppChat(
     typed += wait;
     await gateway.setTyping(token, { chat: chat.jid, typing: true }).catch(() => {});
     await sleep(wait);
-    const sent = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
+    const sent = await inReplyTurn(deps.db, account, chat, () => gateway.sendText(token, { to: chat.jid, text }));
+    if (!sent) return "interrupted";
     const message: WhatsAppMessage = {
       id: sent.id,
       chat: bareJid(chat.jid),
@@ -1440,7 +1451,7 @@ export async function answerWhatsAppChat(
   if (answer.gif && deps.gifs?.video) {
     const gif = await findGifVideo(deps.gifs, answer.gif).catch(() => null);
     const sent = gif
-      ? await inSendTurn(account, chat.jid, () =>
+      ? await inReplyTurn(deps.db, account, chat, () =>
           gateway.sendFile(token, {
             to: chat.jid,
             kind: "video",
