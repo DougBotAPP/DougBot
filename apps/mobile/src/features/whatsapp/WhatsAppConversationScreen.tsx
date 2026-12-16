@@ -11,6 +11,7 @@ import {
   useRetryWhatsAppMessage,
   useSendWhatsApp,
   useSendWhatsAppSuggestion,
+  useUpdateWhatsAppChatMeta,
   useWhatsApp,
   useWhatsAppChatAgent,
   useWhatsAppMessages,
@@ -36,6 +37,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   type FlatListInstance,
   type NativeScrollEvent,
@@ -174,6 +176,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const read = useReadWhatsAppChat(orgId, accountId);
   const older = useWhatsAppOlderHistory(orgId, accountId);
   const setAgent = useWhatsAppChatAgent(orgId, accountId);
+  const setMeta = useUpdateWhatsAppChatMeta(orgId, accountId);
   const react = useReactWhatsApp(orgId, accountId);
   const remove = useDeleteWhatsAppMessage(orgId, accountId);
   const forward = useForwardWhatsApp(orgId, accountId);
@@ -444,7 +447,24 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   };
 
   const title = chat ? chatTitle(chat, w) : "";
-  const sub = chat ? (chat.group ? w.group : chat.name && chat.phone ? showPhone(chat.phone) : "") : "";
+  const ignoreLabel = group ? w.ignore.group : w.ignore.chat;
+  const toggleIgnored = () => {
+    const save = () => setMeta.mutate({ chatId, ignored: !chat?.ignored }, { onError: failed });
+    if (chat?.ignored) return save();
+    Alert.alert(ignoreLabel, w.ignore.detail, [
+      { text: t("mobile.common.cancel"), style: "cancel" },
+      { text: w.ignore.confirm, onPress: save },
+    ]);
+  };
+  const sub = chat?.ignored
+    ? w.ignore.status
+    : chat
+      ? chat.group
+        ? w.group
+        : chat.name && chat.phone
+          ? showPhone(chat.phone)
+          : ""
+      : "";
   const photo = chat?.photo === true ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
   const complete = !query.hasNextPage;
   const phone = chat && !chat.group ? chat.phone : null;
@@ -534,7 +554,15 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
             </RNText>
           ) : null}
         </View>
-        {group ? <GroupAutopilotButton orgId={orgId} chatId={chatId} /> : null}
+        {account && !account.shared && chat?.ignored !== undefined ? (
+          <IconButton
+            icon={chat.ignored ? "undo" : "archive"}
+            label={chat.ignored ? w.ignore.restore : ignoreLabel}
+            disabled={setMeta.isPending}
+            onPress={toggleIgnored}
+          />
+        ) : null}
+        {group && !chat?.ignored ? <GroupAutopilotButton orgId={orgId} chatId={chatId} /> : null}
         {phone ? (
           <Pressable
             onPress={() => openLink(`tel:+${phone}`)}

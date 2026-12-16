@@ -13,6 +13,7 @@ import {
   handlePhoneCallEvent,
   handlePhoneCallReport,
   handlePhoneVerifyReport,
+  hasOwnerPhoneLine,
   issuePhoneRelayTicket,
   myPhoneProfile,
   openDm,
@@ -988,6 +989,7 @@ describe("review fixes (docs/adr/doug-0035-phone-calls.md)", () => {
     // 134 credits a minute at the default price (US$ 0.116 × 1,000 × 1.15, rounded up).
     const rich = wallet(1340);
     const d: PhoneDeps = { ...deps(mock.fetch, rich.media), houseLine: house };
+    await setPhoneEngine(d, f.owner.id, f.org.id, "gpt-live");
     const placed = await ask(d);
     const sent = dialed()[0]?.body as { engine: string; maxSeconds: number; report: string };
     expect(sent).toMatchObject({ engine: "gpt-live", maxSeconds: 600 });
@@ -1081,5 +1083,54 @@ describe("review fixes (docs/adr/doug-0035-phone-calls.md)", () => {
     );
     (upstreamClose as unknown as (code?: number, reason?: string) => void)(1006, "");
     expect(closes).toEqual([1011]);
+  });
+
+  test("house line shows per-minute credits for both GPT-Live and Qwen, and honors the Doug Wallet switch on direct servers", async () => {
+    f = await setup({ rightHand: true });
+    const mock = richService();
+    const house = { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN };
+    const rich = wallet(1340);
+    let enabled = true;
+    const d: PhoneDeps = {
+      ...deps(mock.fetch, rich.media),
+      houseLine: house,
+      walletOn: async () => enabled,
+    };
+
+    expect(await hasOwnerPhoneLine(d, f.org.id)).toBe(false);
+    // Built-in house line defaults to Qwen (cheaper house voice), and switching to GPT-Live updates the per-minute price.
+    const defaultView = await phoneLineView(d, f.owner.id, f.org.id);
+    expect(defaultView).toMatchObject({
+      state: "ok",
+      source: "house",
+      engine: "qwen",
+      credits: { perMinute: 100, balance: 1340 },
+    });
+
+    const gptView = await setPhoneEngine(d, f.owner.id, f.org.id, "gpt-live");
+    expect(gptView).toMatchObject({
+      source: "house",
+      engine: "gpt-live",
+      credits: { perMinute: 134, balance: 1340 },
+    });
+
+    // Switching off `phone-call` in Doug Wallet blocks the house line on direct servers too.
+    enabled = false;
+    await expect(
+      requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550199", about: "Bloqueada" }),
+    ).rejects.toMatchObject({ code: "phone.no_wallet" });
+
+    // An owner's own line on GPT-Live still works regardless of the wallet switch and reports no wallet credits.
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    await setPhoneEngine(d, f.owner.id, f.org.id, "gpt-live");
+    expect(await hasOwnerPhoneLine(d, f.org.id)).toBe(true);
+    const ownerView = await phoneLineView(d, f.owner.id, f.org.id);
+    expect(ownerView).toMatchObject({ source: "owner", engine: "gpt-live", credits: null });
+    const placed = await requestPhoneCall(d, f.owner.id, f.org.id, {
+      target: "other",
+      to: "+14155550199",
+      about: "Linha própria",
+    });
+    expect(placed.call.status).toBe("calling");
   });
 });

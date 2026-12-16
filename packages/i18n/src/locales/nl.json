@@ -906,6 +906,7 @@
       "tomorrow": "Morgen · {{day}}",
       "wasDue": "Was voor {{when}}",
       "due": "Klaar op {{when}}",
+      "by": "Uiterlijk {{when}}",
       "todayShort": "vandaag",
       "tomorrowShort": "morgen",
       "nowCount_one": "{{count}} nu",

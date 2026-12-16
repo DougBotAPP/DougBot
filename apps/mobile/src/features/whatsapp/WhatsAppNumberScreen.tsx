@@ -4,11 +4,14 @@ import {
   useUpdateWhatsApp,
   useWhatsApp,
   useWhatsAppBrain,
+  useWhatsAppVoices,
   type WhatsAppAccount,
   type WhatsAppAgentMode,
+  whatsappVoicePreviewUrl,
 } from "@dougbot/client";
 import { brainLine } from "@dougbot/client/lib/brain";
-import { useEffect, useState } from "react";
+import { defaultVoiceOf, groupedVoices, voiceSounds } from "@dougbot/client/lib/whatsapp-voices";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import {
@@ -27,7 +30,8 @@ import { filePart } from "../review/media";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { useWhatsAppSay } from "./logic";
+import { playingId, startPlayback, stopPlayback, subscribePlayback } from "../voice/playback";
+import { ownFile, useWhatsAppSay } from "./logic";
 import { useWhatsAppTake } from "./recorder";
 import {
   changed,
@@ -114,6 +118,8 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
         models.data?.models.find((m) => m.id === brain.data?.apiModel)?.label ?? brain.data.apiModel,
       ).text
     : "";
+
+  const voiceRows = useVoiceRows(draft.style.voice ?? null, agentName, (voice) => setStyle({ voice }));
 
   const pick = async <T extends string | number>(
     title: string,
@@ -294,6 +300,7 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
                 toggle={draft.style.voiceNotes ?? true}
                 onPress={() => setStyle({ voiceNotes: !(draft.style.voiceNotes ?? true) })}
               />
+              {(draft.style.voiceNotes ?? true) ? voiceRows : null}
             </GroupedList>
           </View>
         ) : null}
@@ -335,6 +342,74 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
       </View>
     </PushedLargeTitle>
   );
+}
+
+/** The sample that plays in this screen, among the app's one-at-a-time sounds. */
+const SAMPLE = "whatsapp-voice-sample";
+
+/**
+ * The voice of the agent's voice notes, as the web's settings: the recommended ones first, and its sample to hear.
+ * Null while the server has no voice. Rows, not a component of its own: the list draws a line between its children.
+ */
+function useVoiceRows(voice: string | null, agentName: string, onPick: (voice: string | null) => void) {
+  const w = useWhatsAppWords();
+  const orgId = useOrgId();
+  const toast = useToast();
+  const voices = useWhatsAppVoices(orgId);
+  const playing = useSyncExternalStore(subscribePlayback, playingId) === SAMPLE;
+  useEffect(
+    () => () => {
+      if (playingId() === SAMPLE) stopPlayback();
+    },
+    [],
+  );
+  if (!voices.data?.on) return null;
+  const list = voices.data.voices;
+  const usual = defaultVoiceOf(voices.data, agentName);
+  const nameOf = (id: string) => list.find((v) => v.id === id)?.name;
+  const unheard = () => toast({ title: w.style.noSample, icon: "x" });
+  const listen = () => {
+    if (playing) return stopPlayback();
+    void startPlayback({
+      id: SAMPLE,
+      source: ownFile((base) => whatsappVoicePreviewUrl(orgId, voice ?? usual, base)),
+      durationMs: 0,
+      from: 0,
+      speed: 1,
+      onProgress: () => {},
+      onEnd: () => {},
+      onError: unheard,
+    }).catch(unheard);
+  };
+  return [
+    <GroupedRow
+      key="voice"
+      label={w.style.voice}
+      value={voice ? (nameOf(voice) ?? voice) : w.style.voiceDefault(nameOf(usual) ?? "")}
+      chevron
+      onPress={async () => {
+        const picked = await pickOne({
+          title: w.style.voice,
+          value: voice ?? "default",
+          options: [
+            { key: "default", label: w.style.voiceDefault(nameOf(usual) ?? "") },
+            ...groupedVoices(list).map(({ group, voice: v }) => ({
+              key: v.id,
+              label: v.name,
+              // How it sounds, and the group only where it isn't the first: every row would repeat it.
+              sub: [voiceSounds(v, w.style.voiceWords), group === "recommended" ? "" : w.style.voiceGroups[group]]
+                .filter(Boolean)
+                .join(" · "),
+            })),
+          ],
+        });
+        if (picked === null) return;
+        if (playing) stopPlayback();
+        onPick(picked === "default" ? null : picked);
+      }}
+    />,
+    <GroupedRow key="listen" label={w.style.listen} icon={playing ? "pause" : "play"} onPress={listen} />,
+  ];
 }
 
 /**

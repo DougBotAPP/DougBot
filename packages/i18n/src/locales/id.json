@@ -877,6 +877,7 @@
       "tomorrow": "Besok · {{day}}",
       "wasDue": "Tenggat {{when}}",
       "due": "Tenggat {{when}}",
+      "by": "Paling lambat {{when}}",
       "todayShort": "hari ini",
       "tomorrowShort": "besok",
       "nowCount_other": "{{count}} sekarang",

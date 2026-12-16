@@ -112,6 +112,36 @@ export function routineReportOf(meta: Record<string, unknown> | null | undefined
   return empty ? null : parts;
 }
 
+/** What a report's opening says at least, in characters: more than the one line a conversation's preview shows. */
+const OPENING_MIN = 80;
+/** A rest shorter than this isn't worth a button: it goes with the opening. */
+const REST_MIN = 120;
+const LIST_ITEM = /^\s*(?:[-*+•]|\d+[.)])\s/;
+const spokenLength = (text: string) => text.replace(/[*_#>`~]/g, "").trim().length;
+
+/**
+ * A report's words in two: the `opening`, said in the conversation as any message of its agent (the lists and the
+ * notifications announce a message by its first words, so whoever opens it must find them there), and the `rest`, which
+ * the report's card opens on demand. Cut only between paragraphs or list items. A report that opens with a table or
+ * code, or with little after its opening, is all opening.
+ */
+export function reportWords(body: string): { opening: string; rest: string } {
+  const text = body.trim();
+  const lines = text.split("\n");
+  let end = 0;
+  let said = 0;
+  while (end < lines.length) {
+    const line = lines[end] as string;
+    if (/^\s*(?:```|~~~|\|)/.test(line)) break;
+    if (said >= OPENING_MIN && (!line.trim() || LIST_ITEM.test(line))) break;
+    said += spokenLength(line);
+    end++;
+  }
+  const opening = lines.slice(0, end).join("\n").trim();
+  const rest = lines.slice(end).join("\n").trim();
+  return !opening || spokenLength(rest) < REST_MIN ? { opening: text, rest: "" } : { opening, rest };
+}
+
 /** A routine report's three lists, in the order they show, each with its own label and mark. */
 export const ROUTINE_REPORT_SECTIONS = ["checked", "missing", "next"] as const;
 

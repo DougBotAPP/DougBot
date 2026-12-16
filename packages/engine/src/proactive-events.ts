@@ -3,6 +3,7 @@ import { sweepKanbanRoutineEvents } from "./kanban-events";
 import { can, getMembership } from "./organizations";
 import { RONDA_KANBAN_STALE_HOURS, RONDA_WHATSAPP_UNANSWERED_MS } from "./ronda-changes";
 import { fireRoutineEvent } from "./routines";
+import { activeWhatsAppChat } from "./whatsapp/auto-reply";
 
 const { calendarEvents, issues, routines, whatsappAccounts, whatsappChats } = schema;
 
@@ -222,6 +223,7 @@ export async function sweepProactiveRoutineEvents(
         and(
           inArray(whatsappChats.orgId, waOrgs),
           eq(whatsappChats.lastFromMe, false),
+          activeWhatsAppChat,
           eq(whatsappChats.needsPerson, false),
           isNotNull(whatsappChats.lastAt),
           lte(whatsappChats.lastAt, thresholdDate),

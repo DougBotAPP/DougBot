@@ -931,6 +931,7 @@
       "tomorrow": "Domani · {{day}}",
       "wasDue": "Era per il {{when}}",
       "due": "Scadenza {{when}}",
+      "by": "Entro {{when}}",
       "todayShort": "oggi",
       "tomorrowShort": "domani",
       "nowCount_one": "{{count}} adesso",

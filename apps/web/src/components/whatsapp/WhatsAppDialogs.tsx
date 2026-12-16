@@ -27,6 +27,7 @@ import {
 import { agentThinks } from "@dougbot/client/lib/brain";
 import { freeHandle, handleForName } from "@dougbot/client/lib/new-agent";
 import { whatsappQr } from "@dougbot/client/lib/whatsapp-shown";
+import { defaultVoiceOf, groupedVoices, voiceLine } from "@dougbot/client/lib/whatsapp-voices";
 import {
   AccessDialog,
   type AccessSubject,
@@ -42,8 +43,10 @@ import {
   FormStack,
   Icon,
   Input,
+  SearchSelect,
   Segmented,
   Select,
+  type SelectOption,
   SettingRow,
   Spinner,
   Switch,
@@ -750,6 +753,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
             <VoiceNotes
               on={style.voiceNotes ?? true}
               voice={style.voice ?? null}
+              agentName={chosen?.name ?? ""}
               onChange={(next) => setStyle((s) => ({ ...s, ...next }))}
             />
           )}
@@ -1160,29 +1164,49 @@ const NUMBER_KINDS = ["model", "claude_code", "codex", "antigravity"] as const;
 function VoiceNotes({
   on,
   voice,
+  agentName,
   onChange,
 }: {
   on: boolean;
   voice: string | null;
+  /** Whose notes they are: with no voice picked, the one that goes with the name. */
+  agentName: string;
   onChange: (next: { voiceNotes?: boolean; voice?: string | null }) => void;
 }) {
   const w = useWords();
   const { org } = useOrg();
   const voices = useWhatsAppVoices(org.id);
+  const toast = useToast();
   const sample = useRef<HTMLAudioElement | null>(null);
+  useEffect(
+    () => () => {
+      const playing = sample.current;
+      sample.current = null;
+      playing?.pause();
+    },
+    [],
+  );
   if (!voices.data?.on) return null;
   const list = voices.data.voices;
-  const chosen = voice ?? "default";
-  const options = [
-    { value: "default", label: w.style.voiceDefault },
-    ...list.map((v) => ({ value: v.id, label: v.labels.length ? `${v.name} · ${v.labels.join(", ")}` : v.name })),
+  const usual = defaultVoiceOf(voices.data, agentName);
+  const options: SelectOption[] = [
+    { value: "default", label: w.style.voiceDefault(list.find((v) => v.id === usual)?.name ?? "") },
+    ...groupedVoices(list).map(({ group, voice: v }) => ({
+      value: v.id,
+      label: voiceLine(v, w.style.voiceWords),
+      group: w.style.voiceGroups[group],
+    })),
   ];
+  // One picked before that the account no longer has still shows as what is picked.
   if (voice && !list.some((v) => v.id === voice)) options.push({ value: voice, label: voice });
   const listen = () => {
     sample.current?.pause();
-    const audio = new Audio(whatsappVoicePreviewUrl(org.id, voice ?? voices.data?.default ?? ""));
+    const audio = new Audio(whatsappVoicePreviewUrl(org.id, voice ?? usual));
     sample.current = audio;
-    void audio.play().catch(() => {});
+    void audio.play().catch(() => {
+      // Another one started, or the dialog closed, is no failure.
+      if (sample.current === audio) toast.show(w.style.noSample, "error");
+    });
   };
   return (
     <>
@@ -1196,9 +1220,11 @@ function VoiceNotes({
       {on && (
         <Field label={w.style.voice}>
           <div className="wa-voice">
-            <Select
+            <SearchSelect
               className="wa-voice__pick"
-              value={chosen}
+              aria-label={w.style.voice}
+              labels={w.style.voiceSearch}
+              value={voice ?? "default"}
               onValueChange={(next) => onChange({ voice: next === "default" ? null : next })}
               options={options}
             />

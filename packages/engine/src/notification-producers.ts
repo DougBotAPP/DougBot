@@ -18,6 +18,7 @@ import { isMediaAfterReply } from "./media";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { isAutoMovedWork, isQuietNotice } from "./notices";
 import {
+  type AlertPlace,
   dropRunFailure,
   joinRunFailure,
   type NotificationActor,
@@ -25,6 +26,7 @@ import {
   type NotificationSource,
   notificationSnippet,
   notify,
+  placeRoutineAlerts,
   remindNotifications,
   resolveNotifications,
   retargetNotifications,
@@ -1033,15 +1035,40 @@ export async function openRoutineAlerts(
   });
 }
 
+/** Where an alert opens for `userId`: the run's message in a channel or DM they read, else nowhere. */
+async function alertPlace(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  said: { channelId: string; threadId: string | null; messageId: string },
+): Promise<AlertPlace | null> {
+  const channel = await getChannelCached(deps.db, orgId, said.channelId);
+  if (channel?.kind !== "channel" && channel?.kind !== "dm") return null;
+  if (!(await readableChannelIds(deps.db, orgId, userId, [said.channelId])).has(said.channelId)) return null;
+  return {
+    channelId: said.channelId,
+    ...(said.threadId ? { threadId: said.threadId } : {}),
+    messageId: said.messageId,
+    ...(channel.kind === "dm" ? { dmId: said.channelId } : {}),
+  };
+}
+
 /**
  * A routine's alerts as it hands them off: the whole list of what needs a person now. Each reaches who hears about the
  * routine (its creator, else its agent's owner) in "Esperando você", never in the chat. One already open with the same
  * words changes nothing (no second sound); with new words its row is updated. What was open and isn't listed any more
  * is resolved for everyone; one a person resolved keeps resolved for them while its words stay the same.
+ * `said`: the message the same run posted, where the alert opens (addendum 2026-12-16); without it, or for someone who
+ * can't read that conversation, the alert opens as its own words.
  */
 export async function notifyRoutineAlerts(
   deps: NotificationDeps,
-  input: { orgId: string; routineId: string; alerts: readonly RoutineAlert[] },
+  input: {
+    orgId: string;
+    routineId: string;
+    alerts: readonly RoutineAlert[];
+    said?: { channelId: string; threadId: string | null; messageId: string } | null;
+  },
 ): Promise<{ raised: number; resolved: number }> {
   const r = await routineAudience(deps, input.orgId, input.routineId);
   if (!r || r.draft) return { raised: 0, resolved: 0 };
@@ -1055,6 +1082,7 @@ export async function notifyRoutineAlerts(
     });
   const to = r.creator ?? r.owner;
   if (!to) return { raised: 0, resolved };
+  const place = input.said ? await alertPlace(deps, input.orgId, to, input.said) : null;
   const same = (a: RoutineAlert, b: RoutineAlert | undefined) =>
     b !== undefined && a.title === b.title && (a.text ?? "") === (b.text ?? "") && (a.dueAt ?? "") === (b.dueAt ?? "");
   let raised = 0;
@@ -1072,8 +1100,10 @@ export async function notifyRoutineAlerts(
         alert,
         open.find((o) => o.key === alert.key),
       )
-    )
+    ) {
+      if (place) await placeRoutineAlerts(deps, input.orgId, { userId: to, groupKey }, place);
       continue;
+    }
     // Resolved by the person with these same words: still resolved for them.
     const [settled] = await deps.db
       .select({ id: notifications.id })
@@ -1096,7 +1126,12 @@ export async function notifyRoutineAlerts(
       groupKey,
       waiting: true,
       actor: agent(r.agentId),
-      source: { routineId: input.routineId, label: r.name, ...(r.agentId ? { agentId: r.agentId } : {}) },
+      source: {
+        routineId: input.routineId,
+        label: r.name,
+        ...(r.agentId ? { agentId: r.agentId } : {}),
+        ...place,
+      },
       latest: {
         title: alert.title,
         ...(alert.text ? { text: alert.text } : {}),

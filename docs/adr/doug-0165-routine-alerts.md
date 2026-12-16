@@ -60,3 +60,18 @@ background, and never pushed once it was read there.
    watching a conversation; an open connection says nothing about a routine's news, which nobody sat in front of the
    app for. Routine and mission kinds, and a message posted by a routine, a reminder or `send_dm` (`unattendedNews` in
    `push.ts`), push at once whether or not a socket is open.
+
+## Addendum 2026-12-16: an alert opens what it says, never the routine
+
+A person tapped an alert on Início and got the routine's page: its instructions, written for the agent, and nowhere
+the alert itself. The row had no better place to go, since a run that only alerts posts no message (§5).
+
+1. **With a message, the alert opens the message.** A hand-off that posts and alerts ties the two: the alert's `source`
+   keeps the channel, thread and message the person can read (`notifyRoutineAlerts`, `said` in `hand-off.ts`). Saying
+   the same thing again moves it to the newest message without ringing. A channel the person leaves, or that goes away,
+   takes the place off the alert and leaves the alert (`placeRoutineAlerts`): what it found is still true.
+2. **With none, the alert opens itself**: its title, text whole, deadline, the agent and when, with Feito, Amanhã às 9h
+   and the agent to talk to, its words already quoted (`RoutineAlertDialog` on the web, `/alert/{id}` on the phone).
+   This replaces "opening the routine" above; the routine is a link there, by its name.
+3. It is the same everywhere a notice opens: Início, the inbox, a push, the desktop's banner (`openTarget`).
+4. A conversation stands for an alert on Início only while the alert's message is its last one (`askStandsFor`).

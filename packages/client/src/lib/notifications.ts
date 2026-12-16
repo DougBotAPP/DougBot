@@ -15,6 +15,7 @@ import type {
 } from "../api/types";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
 import { billingHoldOf } from "./billing";
+import { alertAlone } from "./routine-alerts";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
 
@@ -468,6 +469,7 @@ export type OpenTarget =
   | { to: "/org/$orgId/drive/$fileId"; params: { fileId: string }; search?: { m: string } }
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/proposals" }
+  | { to: "/org/$orgId/notifications"; search: { open: string } }
   | { to: "/org/$orgId/ai" }
   | { to: "/org/$orgId/wallet"; search?: { add: 1 } }
   | { to: "/org/$orgId/whatsapp"; search: { account?: string; chat?: string } }
@@ -683,13 +685,11 @@ export function openTarget(
   if (s.artifactId) return { to: "/org/$orgId/drive/$fileId", params: { fileId: s.artifactId }, ...at };
   // A routine that failed, paused or waits for its computer: the routine in Rotinas (its state and fix).
   // What a routine found opens the agent's message in its conversation (below); without one, the routine.
-  // What a routine found (doug-0165) opens the routine, where its last run says what it checked.
-  if (
-    ROUTINE_TROUBLE.has(n.kind) ||
-    n.kind === "routine_alert" ||
-    (n.kind === "routine_finished" && !s.messageId && !s.threadId)
-  )
+  if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
+  // What a routine found that needs me (doug-0165) opens the message it posted (below); with none, its own words, in
+  // the inbox's dialog (`alertAlone`). Never the routine: its instructions aren't what the person came to read.
+  if (alertAlone(n)) return { to: "/org/$orgId/notifications", search: { open: n.id } };
   // An agent's answer or request in my DM with it opens that DM (a DM has no channel page of its own); one in a thread
   // there opens the thread, the only place its message is.
   if (s.dmId && n.actors[0]?.type === "agent" && !s.threadId)

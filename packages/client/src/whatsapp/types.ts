@@ -13,6 +13,7 @@ export type WhatsAppChatFilter =
   | "needs_person"
   | "unread"
   | "awaiting_reply"
+  | "ignored"
   | "groups"
   | "clients";
 
@@ -146,6 +147,7 @@ export interface WhatsAppAccount {
   needsPersonCount?: number;
   /** Conversations with a pending reply suggestion on this number. Absent on older servers. */
   suggestionsCount?: number;
+  ignoredCount?: number;
   /** The person is on its list. */
   mine: boolean;
   /** The person may change or remove it. */
@@ -193,6 +195,7 @@ export interface WhatsAppChat {
   /** Outside text; empty until WhatsApp tells one. */
   name: string;
   group: boolean;
+  ignored?: boolean;
   lastAt: string | null;
   lastText: string;
   lastKind: string;
@@ -377,7 +380,20 @@ export function whatsappPhotoUrl(
 export interface WhatsAppVoices {
   on: boolean;
   default: string;
-  voices: { id: string; name: string; labels: string[] }[];
+  /** The default of an agent with a feminine name; absent from a server of before 2026-12-16, which had one voice. */
+  defaultFemale?: string;
+  voices: WhatsAppVoice[];
+}
+
+export interface WhatsAppVoice {
+  id: string;
+  name: string;
+  labels: string[];
+  /** Absent, as what follows, from a server of before 2026-12-16. */
+  group?: "recommended" | "own" | "other";
+  gender?: "male" | "female";
+  language?: string;
+  tone?: "natural" | "calm" | "clear" | "lively" | "confident";
 }
 
 /** Where a voice's sample loads from (our server fetches it from the provider). */

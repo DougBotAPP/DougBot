@@ -26,7 +26,6 @@ import {
   usePortalToSchedule,
   useRoutines,
   useSetChatPrefs,
-  useSettleAlert,
   useTeamAgenda,
   useVideoReviews,
   useWaitingOnMe,
@@ -38,6 +37,7 @@ import { askStandsFor } from "@dougbot/client/lib/home";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalWhen } from "@dougbot/client/lib/portal";
+import { alertDue, nearDay } from "@dougbot/client/lib/routine-alerts";
 import {
   type AgendaItem,
   type AgendaPerson,
@@ -51,6 +51,7 @@ import {
   tasksByDay,
 } from "@dougbot/client/lib/team-agenda";
 import { looksUnread } from "@dougbot/client/lib/unread";
+import { waitingNotification } from "@dougbot/client/lib/waiting";
 import { dayPart } from "@dougbot/client/lib/welcome";
 import {
   Avatar,
@@ -72,6 +73,7 @@ import { type KeyboardEvent, lazy, type ReactNode, Suspense, useRef, useState } 
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
 import { QuickDecisions } from "@/components/QuickDecisions";
 import { useQueueDrag } from "@/components/queue-drag";
@@ -92,9 +94,9 @@ const LazyWidgetPanel = lazy(() =>
   import("@/components/widgets/WidgetPanel").then((m) => ({ default: m.WidgetPanel })),
 );
 
+import { useAlertActs } from "@/hooks/useAlertActs";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenParam } from "@/lib/open-param";
-import { useToast } from "@/lib/toast";
 import "@/pages/portal.css";
 import "./lab-home.css";
 
@@ -109,14 +111,12 @@ const GHOST_LANES = ["64%", "52%", "70%"];
 
 type Dir = ReturnType<typeof useDirectory>;
 type Go = { to: string; params?: Record<string, string>; search?: Record<string, string> };
-type WaitEntry = { item: WaitingItem; place: Go; count: number };
+/** `place` is null for a routine's alert, which opens as its notice does (`useNotificationOpener`). */
+type WaitEntry = { item: WaitingItem; place: Go | null; count: number };
 
 /** Where an item waiting on me is answered: its thread, the agent's DM, or its channel. */
 function placeOf(item: WaitingItem): Go | null {
   const s = item.source;
-  // What a routine found (doug-0165): the routine, where its last run says what it checked.
-  if (item.kind === "routine_alert")
-    return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
   const agent = item.asker?.type === "agent" ? item.asker.id : null;
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId } };
   if (s.dmId && agent)
@@ -142,13 +142,6 @@ const dateOf = (day: string) => {
 
 function shortDay(locale: string, day: string) {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(dateOf(day));
-}
-
-function dayLabel(t: TFunction, locale: string, day: string, today: string) {
-  const away = daysBetween(today, day);
-  if (away === 0) return t("home.agenda.todayShort");
-  if (away === 1) return t("home.agenda.tomorrowShort");
-  return new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(dateOf(day));
 }
 
 function chipDay(t: TFunction, locale: string, day: string, today: string) {
@@ -220,10 +213,14 @@ export function LabHome() {
   // Deduplicate waiting asks by destination conversation/thread.
   const asks = new Map<string, WaitEntry>();
   for (const item of waiting.data?.items ?? []) {
+    // Each thing a routine found is its own row; asks of one conversation are one.
+    if (item.kind === "routine_alert") {
+      asks.set(item.id, { item, place: null, count: 1 });
+      continue;
+    }
     const place = placeOf(item);
     if (!place) continue;
-    // Each thing a routine found is its own row; asks of one conversation are one.
-    const key = item.kind === "routine_alert" ? item.id : `${place.to}:${Object.values(place.params ?? {}).join()}`;
+    const key = `${place.to}:${Object.values(place.params ?? {}).join()}`;
     const had = asks.get(key);
     if (had) had.count += 1;
     else asks.set(key, { item, place, count: 1 });
@@ -747,7 +744,7 @@ function AgendaTaskRow({
       : kind === "now"
         ? { text: t(`home.agenda.status.${task.status as "in_progress" | "in_review"}`), tone: "now" as const }
         : showDue && task.dueDate
-          ? { text: t("home.agenda.due", { when: dayLabel(t, i18n.language, task.dueDate, today) }), tone: null }
+          ? { text: t("home.agenda.due", { when: nearDay(t, i18n.language, task.dueDate, today) }), tone: null }
           : null;
 
   const extraFlags = [
@@ -1001,8 +998,7 @@ function WaitingTile({
       {total > 0 ? (
         <ul className="lab-mural__list">
           {waitRows.map(({ item, place, count }) => {
-            if (item.kind === "routine_alert")
-              return <AlertRow key={item.id} orgId={orgId} item={item} dir={dir} onOpen={() => onOpen(place)} />;
+            if (item.kind === "routine_alert") return <AlertRow key={item.id} orgId={orgId} item={item} dir={dir} />;
             const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
             const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
             const ch = item.source.channelId ? channelById.get(item.source.channelId) : undefined;
@@ -1010,7 +1006,7 @@ function WaitingTile({
             const question = item.question.trim();
             return (
               <li key={item.id}>
-                <button type="button" className="lab-mural__row" onClick={() => onOpen(place)}>
+                <button type="button" className="lab-mural__row" onClick={() => place && onOpen(place)}>
                   {(agent || person) && (
                     <span className="lab-mural__lead">
                       {agent ? (
@@ -1069,40 +1065,19 @@ function WaitingTile({
 
 /**
  * What a routine found that needs me (docs/adr/doug-0165-routine-alerts.md): its words, why, by when and which routine,
- * and what I do right here: Feito (for everyone it reached, with Desfazer) or Amanhã às 9h. The row opens the routine.
+ * and what I do right here: Feito (for everyone it reached, with Desfazer) or Amanhã às 9h. The row opens the message
+ * the routine posted about it, or its own words whole, as its notice does anywhere else.
  */
-function AlertRow({ orgId, item, dir, onOpen }: { orgId: string; item: WaitingItem; dir: Dir; onOpen: () => void }) {
+function AlertRow({ orgId, item, dir }: { orgId: string; item: WaitingItem; dir: Dir }) {
   const { t, i18n } = useTranslation();
-  const settle = useSettleAlert(orgId);
-  const toast = useToast();
+  const open = useNotificationOpener();
+  const acts = useAlertActs(orgId, item.id);
   const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
-  const today = localDay(new Date());
-  const dueDay = item.dueAt ? localDay(new Date(item.dueAt)) : null;
-  const due = dueDay
-    ? t(dueDay < today ? "home.agenda.wasDue" : "home.agenda.due", {
-        when: dayLabel(t, i18n.language, dueDay, today),
-      })
-    : null;
-  const detail = [due, item.detail, item.source.label].filter(Boolean).join(" · ");
-  const done = () =>
-    settle.mutate(
-      { id: item.id, how: "done" },
-      {
-        onSuccess: () =>
-          toast.show(t("notifications.toast.done"), "info", {
-            label: t("notifications.toast.undo"),
-            run: () => settle.mutate({ id: item.id, how: "undo" }),
-          }),
-      },
-    );
-  const later = () =>
-    settle.mutate(
-      { id: item.id, how: "tomorrow" },
-      { onSuccess: () => toast.show(t("notifications.snoozeMenu.toastTomorrow")) },
-    );
+  const due = alertDue(t, i18n.language, item.dueAt);
+  const detail = [due?.text, item.detail, item.source.label].filter(Boolean).join(" · ");
   return (
     <li className="lab-mural__alert">
-      <button type="button" className="lab-mural__row" onClick={onOpen}>
+      <button type="button" className="lab-mural__row" onClick={() => open(waitingNotification(item), orgId)}>
         {agent ? (
           <span className="lab-mural__lead">
             <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
@@ -1118,15 +1093,10 @@ function AlertRow({ orgId, item, dir, onOpen }: { orgId: string; item: WaitingIt
         </span>
       </button>
       <span className="lab-mural__alert-acts">
-        <Button
-          size="sm"
-          variant="primary"
-          loading={settle.isPending && settle.variables?.how === "done"}
-          onClick={done}
-        >
+        <Button size="sm" variant="primary" loading={acts.doing === "done"} onClick={acts.done}>
           {t("notifications.done")}
         </Button>
-        <Button size="sm" loading={settle.isPending && settle.variables?.how === "tomorrow"} onClick={later}>
+        <Button size="sm" loading={acts.doing === "tomorrow"} onClick={acts.later}>
           {t("notifications.snoozeMenu.tomorrow")}
         </Button>
       </span>

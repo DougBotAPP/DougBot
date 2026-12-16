@@ -3,9 +3,10 @@ import {
   createFfmpegSpeechAudio,
   DEFAULT_VOICE_OUT,
   firstWords,
-  isVoiceOutId,
+  isRecommendedVoice,
   isVoiceOutModel,
   maxSecondsOfBytes,
+  PREMADE_VOICE_OUT,
   type SpeechAudio,
   type SpeechEngine,
   VOICE_OUT_MAX_CHARS,
@@ -65,6 +66,7 @@ const TERM_MAX_CHARS = 49;
 export const WALLET_SPEECH_LIMITS = {
   transcribe: { limit: 60, windowMs: 60_000 },
   speak: { limit: 30, windowMs: 60_000 },
+  preview: { limit: 60, windowMs: 60_000 },
 } as const;
 /**
  * Decoding a recording is the relay host's own work, so it is bounded here (docs/adr/doug-0135-doug-wallet.md §8.6,
@@ -316,8 +318,8 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
       return relayError(c, 400, "unknown_model", "Not a model this relay speaks with");
     }
     const model: VoiceOutModel = (body?.model as VoiceOutModel | undefined) ?? VOICE_OUT_MODEL;
-    const voice = body?.voice === undefined || body.voice === null ? DEFAULT_VOICE_OUT : body.voice;
-    if (!isVoiceOutId(voice) || !(await voiceKnown(voiceOut, voice))) {
+    const voice = voiceAsked(body?.voice);
+    if (!voice) {
       return relayError(c, 400, "unknown_voice", "Not a voice of this relay");
     }
     const tooMany = await limited(c, "speak");
@@ -357,6 +359,21 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     }
   });
 
+  // A recommended voice's sample, to hear before picking it: the provider's own file, which costs nothing to send.
+  app.get("/speech/voices/:voice/preview", async (c) => {
+    const voice = c.req.param("voice");
+    const voiceOut = slot?.voiceOut ?? null;
+    if (!voiceOut) return relayError(c, 404, "service_off", "This relay has no voice");
+    if (!isRecommendedVoice(voice)) return relayError(c, 400, "unknown_voice", "Not a voice of this relay");
+    const tooMany = await limited(c, "preview");
+    if (tooMany) return tooMany;
+    const sample = await voiceOut.preview(voice).catch(() => null);
+    if (!sample) return relayError(c, 404, "not_found", "This voice has no sample");
+    return new Response(sample.bytes as Uint8Array<ArrayBuffer>, {
+      headers: { "content-type": sample.mimeType, "content-length": String(sample.bytes.byteLength) },
+    });
+  });
+
   return app;
 }
 
@@ -375,11 +392,14 @@ function termsOf(raw: string | Blob | null | undefined): string[] | null {
   return cleanTerms(parsed as string[], WALLET_SPEECH_MAX_TERMS, 6);
 }
 
-/** Only the voices this relay's account has, and the default one. */
-async function voiceKnown(voiceOut: VoiceOut, voice: string): Promise<boolean> {
-  if (voice === DEFAULT_VOICE_OUT) return true;
-  const voices = await voiceOut.voices().catch(() => []);
-  return voices.some((v) => v.id === voice);
+/**
+ * The voice asked for, when this relay speaks in it: a recommended one, and never one of the relay's own account (the
+ * people cloned there are theirs). With none, or with the default an installation not updated yet still sends, today's
+ * default; null for any other.
+ */
+function voiceAsked(voice: unknown): string | null {
+  if (voice === undefined || voice === null || voice === PREMADE_VOICE_OUT.male) return DEFAULT_VOICE_OUT;
+  return typeof voice === "string" && isRecommendedVoice(voice) ? voice : null;
 }
 
 /**

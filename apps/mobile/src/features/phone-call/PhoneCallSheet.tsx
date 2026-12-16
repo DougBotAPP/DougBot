@@ -24,6 +24,7 @@ import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { chatHref } from "../links/logic";
 import { useDirectory } from "../shared/hooks";
+import { useOpenCredits } from "../wallet/hooks";
 import { askAsMessage, type CallForm, callProblemOf, callRequestOf, callRouteMissing } from "./logic";
 
 type Mode = CallForm["mode"];
@@ -59,6 +60,8 @@ export function PhoneCallSheet() {
   const [about, setAbout] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [needsCredits, setNeedsCredits] = useState(false);
+  const openCredits = useOpenCredits();
 
   // The person's own number: the one the server keeps, else (an older server) the one this phone kept.
   const kept = ready.data?.myNumber ?? null;
@@ -108,6 +111,7 @@ export function PhoneCallSheet() {
 
   const submit = async () => {
     setProblem(null);
+    setNeedsCredits(false);
     const formed = callRequestOf({ mode, mine, number, name, about, channelId: params.channelId ?? null });
     if ("problem" in formed) return setProblem(t(`mobile.vidro.phone.${formed.problem}`));
     // An older server keeps no number: "Me ligue" needs one typed, kept on this phone.
@@ -123,7 +127,9 @@ export function PhoneCallSheet() {
       const placed = await request.mutateAsync(formed.request);
       done(t("mobile.vidro.phone.asked"), placed.channelId);
     } catch (e) {
-      setProblem(t(`mobile.vidro.phone.${callProblemOf(e)}`));
+      const key = callProblemOf(e);
+      setNeedsCredits(key === "noCredits");
+      setProblem(t(`mobile.vidro.phone.${key}`));
     } finally {
       setBusy(false);
     }
@@ -201,6 +207,17 @@ export function PhoneCallSheet() {
             ) : null}
             {problem ? (
               <RNText style={[styles.problem, { color: scheme === "dark" ? "#FF8A8A" : "#C42B30" }]}>{problem}</RNText>
+            ) : null}
+            {needsCredits && openCredits ? (
+              <Button
+                variant="secondary"
+                label={t("liveVoice.phoneLine.addCredits")}
+                onPress={() => {
+                  goBack();
+                  setTimeout(() => openCredits(), 0);
+                }}
+                wide
+              />
             ) : null}
             <Button
               variant="primary"

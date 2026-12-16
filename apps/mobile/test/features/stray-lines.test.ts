@@ -25,6 +25,6 @@ describe("an agent's stray answer line on the phone", () => {
 
   test("never shows in the posted message: the row reads an agent's words without it", () => {
     const row = readFileSync(join(import.meta.dir, "../../src/features/chat/MessageRow.tsx"), "utf8");
-    expect(row).toContain("const body = withoutReviewLinks(isAgent ? withoutStrayDirectives(fullBody) : fullBody);");
+    expect(row).toContain("const spoken = withoutReviewLinks(isAgent ? withoutStrayDirectives(fullBody) : fullBody);");
   });
 });

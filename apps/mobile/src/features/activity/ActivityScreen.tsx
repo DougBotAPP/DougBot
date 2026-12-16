@@ -450,6 +450,11 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       router.push(`/approval/${n.source.approvalId}`);
       return;
     }
+    // What a routine found (doug-0165): the message it posted, or its own sheet, with what to do there.
+    if (n.kind === "routine_alert" && href) {
+      router.push(href);
+      return;
+    }
     sheet.open(<DecisionDetailSheet item={n} title={title || kind.label} href={href} web={web} openLabel={button} />);
   };
   // A person who asks leads with their face; the people asking to join with theirs; anything else the kind's square.
