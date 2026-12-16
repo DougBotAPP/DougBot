@@ -875,6 +875,7 @@
       "tomorrow": "내일 · {{day}}",
       "wasDue": "마감 {{when}}",
       "due": "마감 {{when}}",
+      "by": "{{when}}까지",
       "todayShort": "오늘",
       "tomorrowShort": "내일",
       "nowCount_other": "지금 {{count}}개",

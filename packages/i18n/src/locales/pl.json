@@ -956,6 +956,7 @@
       "tomorrow": "Jutro · {{day}}",
       "wasDue": "Termin był {{when}}",
       "due": "Termin {{when}}",
+      "by": "Termin: {{when}}",
       "todayShort": "dziś",
       "tomorrowShort": "jutro",
       "nowCount_one": "{{count}} teraz",

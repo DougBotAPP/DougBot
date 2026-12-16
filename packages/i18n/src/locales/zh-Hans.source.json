@@ -2306,6 +2306,9 @@
   "home.agenda.due": {
     "value": "Due {{when}}"
   },
+  "home.agenda.by": {
+    "value": "By {{when}}"
+  },
   "home.agenda.todayShort": {
     "value": "today"
   },
