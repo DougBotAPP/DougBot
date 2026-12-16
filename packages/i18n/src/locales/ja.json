@@ -875,6 +875,7 @@
       "tomorrow": "明日 · {{day}}",
       "wasDue": "期限 {{when}}",
       "due": "期限 {{when}}",
+      "by": "{{when}}まで",
       "todayShort": "今日",
       "tomorrowShort": "明日",
       "nowCount_other": "今 {{count}} 件",

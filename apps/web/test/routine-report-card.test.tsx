@@ -13,11 +13,16 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 const REPORT = {
-  checked: ["Gmail desde 26/11: nada do Studio"],
+  checked: ["Gmail desde 26/11: nada de novo"],
   missing: ["Comprovante de protocolo", "Passaportes completos"],
   next: ["Te mando as 3 pendências na DM"],
   blocked: "Não consigo abrir o checklist privado.",
 };
+
+const OPENING =
+  "Fechei a conferência das notas de novembro: onze das doze estão certas e falta só a da gráfica, que pedi agora.";
+const REST =
+  "Abri cada pasta de novo e comparei com a lista que você mandou na semana passada: só os dois itens de cima ainda não chegaram.";
 
 const agentMessage = (id: string, meta: Record<string, unknown>, body: string): Message =>
   ({
@@ -60,7 +65,7 @@ describe("a routine's report in parts", () => {
       agentMessage(
         "m1",
         { routine: { id, name: "Documentos do mês", runId: "rr1" }, routineReport: REPORT },
-        "Relatório completo de hoje.",
+        `${OPENING}\n\n${REST}`,
       ),
     ]);
     expect(card()).toBeTruthy();
@@ -78,11 +83,17 @@ describe("a routine's report in parts", () => {
       REPORT.missing,
     );
     expect(card().querySelector(".rrc__blocked")?.textContent).toContain("checklist privado");
-    // Its words and the old tag stay out until asked for.
+    // What the list announces it by is said in the conversation, over the card; the old tag and the rest stay out.
+    const row = document.querySelector('[data-message-id="m1"]') as HTMLElement;
+    const said = row.querySelector(".ac-msg__text") as HTMLElement;
+    expect(said.textContent).toContain(OPENING);
+    expect(said.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector(".msg-reminder--link")).toBeNull();
-    expect(screen().queryByText("Relatório completo de hoje.")).toBeNull();
+    expect(screen().queryByText(REST)).toBeNull();
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /Ver relatório completo/ })));
-    expect(screen().getByText("Relatório completo de hoje.")).toBeTruthy();
+    expect(screen().getByText(REST)).toBeTruthy();
+    // Said once: the card opens what comes after the opening.
+    expect(screen().getAllByText(OPENING)).toHaveLength(1);
     expect(screen().getByText("Ver rotina")).toBeTruthy();
   });
 
@@ -114,7 +125,7 @@ describe("a routine's report in parts", () => {
     expect(order.indexOf("rrc__headline")).toBeLessThan(order.indexOf("rrc__parts"));
   });
 
-  test("nothing new: one line with its headline, no parts", async () => {
+  test("nothing new: its agent's words are the one line, over a card with no parts", async () => {
     await open((id) => [
       agentMessage(
         "m2",
@@ -126,7 +137,8 @@ describe("a routine's report in parts", () => {
       ),
     ]);
     expect(card().classList.contains("rrc--quiet")).toBe(true);
-    expect(card().querySelector(".rrc__headline")?.textContent).toBe("Nada novo desde ontem.");
+    expect(screen().getByText("Conferi tudo de novo.")).toBeTruthy();
+    expect(card().querySelector(".rrc__headline")).toBeNull();
     expect(card().querySelector(".rrc__parts")).toBeNull();
     expect(card().querySelector(".rrc__link")?.textContent).toContain("Ver rotina");
   });
@@ -145,7 +157,7 @@ describe("a routine's report in parts", () => {
               blocked: long,
             },
           },
-          `Texto da entrega ${index}`,
+          `${OPENING}\n\nTexto da entrega ${index}. ${REST}`,
         ),
       ),
     );
@@ -163,8 +175,8 @@ describe("a routine's report in parts", () => {
     await act(async () => fireEvent.click(second));
     expect(second.getAttribute("aria-controls")).not.toBe(first.getAttribute("aria-controls"));
     await act(async () => fireEvent.click(first));
-    expect(screen().queryByText("Texto da entrega 0")).toBeNull();
-    expect(screen().getByText("Texto da entrega 1")).toBeTruthy();
+    expect(screen().queryByText(/Texto da entrega 0/)).toBeNull();
+    expect(screen().getByText(/Texto da entrega 1/)).toBeTruthy();
   });
 
   test("a report that woke the agent shows the same card in place of the notice's line", async () => {

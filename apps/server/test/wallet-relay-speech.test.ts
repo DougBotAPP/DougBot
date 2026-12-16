@@ -7,6 +7,9 @@ import {
   createMemoryBlobStore,
   createMemoryPubSub,
   DEFAULT_VOICE_OUT,
+  DEFAULT_VOICE_OUT_FEMALE,
+  PREMADE_VOICE_OUT,
+  RECOMMENDED_VOICES,
   type SpeechEngine,
   SpeechError,
   VOICE_OUT_FAST_MODEL,
@@ -550,6 +553,26 @@ describe("POST speech/speak", () => {
     expect(row?.costNanoUsd).toBe(8 * VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_FAST_MODEL]);
   });
 
+  test("speaks only in the recommended voices: never one of its own account's, and the old default as today's", async () => {
+    const { pair: p, voiceOut } = await relayPair({ credits: 100 });
+    const own = "CLONEDPERSON00000000";
+    voiceOut.voices = async () => [{ id: own, name: "A person", labels: [], group: "own" }];
+    const say = (voice: string) =>
+      p.installation.client.request("speech/speak", {
+        method: "POST",
+        org: ORG,
+        body: JSON.stringify({ text: "oi", voice }),
+      });
+    expect((await WalletRelayError.from(await say(own))).code).toBe("unknown_voice");
+    expect((await say(PREMADE_VOICE_OUT.male)).status).toBe(200);
+    expect((await say(DEFAULT_VOICE_OUT_FEMALE)).status).toBe(200);
+    expect(voiceOut.spoken.map((s) => s.voice)).toEqual([DEFAULT_VOICE_OUT, DEFAULT_VOICE_OUT_FEMALE]);
+    const sample = (voice: string) => p.installation.client.request(`speech/voices/${voice}/preview`, { org: ORG });
+    expect((await sample(own)).status).toBe(400);
+    const heard = await sample(DEFAULT_VOICE_OUT);
+    expect([heard.status, heard.headers.get("content-type")]).toEqual([200, "audio/mpeg"]);
+  });
+
   test("refuses an unknown voice or model, a text too long, and a wallet that can't pay", async () => {
     const { pair: p, voiceOut } = await relayPair({ credits: 100 });
     const say = (body: unknown, org = ORG) =>
@@ -696,6 +719,10 @@ describe("voice notes through the relay", () => {
     expect(voiceOut.spoken[0]?.model).toBe(VOICE_OUT_MODEL);
     expect((await charges(p))[0]?.costNanoUsd).toBe(15 * VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_MODEL]);
     await expect(out.speak({ voice: DEFAULT_VOICE_OUT, text: "oi", orgId: OTHER_ORG })).rejects.toThrow();
+    // It offers the recommended voices, each with its sample, and no other.
+    expect((await out.voices()).map((v) => v.id)).toEqual(RECOMMENDED_VOICES.map((v) => v.id));
+    expect((await out.preview(DEFAULT_VOICE_OUT, ORG))?.bytes).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await out.preview(PREMADE_VOICE_OUT.male, ORG)).toBeNull();
     // A direct server's wallet never makes this voice: its key is its own.
     expect(whatsappVoiceOut(undefined, { ...wallet, mode: "direct" } as DougWallet)).toBeNull();
     expect(createWalletVoiceOut(wallet).id).toBe("elevenlabs");

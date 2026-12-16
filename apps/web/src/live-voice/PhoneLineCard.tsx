@@ -68,6 +68,7 @@ export function PhoneLineCard() {
   const id = useId();
   if (!view) return null;
   const on = view.state === "ok";
+  const paidByCredits = view.engine === "qwen" || view.source === "house";
   const supportsCallerId = (view.capabilities ?? []).includes("caller_id");
   const close = () => {
     setOpen(false);
@@ -193,7 +194,10 @@ export function PhoneLineCard() {
                     setEngineError(null);
                     setEngine.mutate(engine, { onError: (e) => setEngineError(errorText(t, e)) });
                   }}
-                  options={view.engines.map((engine) => ({
+                  options={(view.source === "house"
+                    ? [...view.engines].sort((a, b) => Number(b === "qwen") - Number(a === "qwen"))
+                    : view.engines
+                  ).map((engine) => ({
                     value: engine,
                     label: t(engine === "qwen" ? "liveVoice.phoneLine.qwen" : "liveVoice.phoneLine.gptLive"),
                   }))}
@@ -201,7 +205,7 @@ export function PhoneLineCard() {
               </Locked>
               <span className={engineError ? "small ac-field__error" : "small muted"}>
                 {engineError ??
-                  (view.engine === "qwen"
+                  (paidByCredits
                     ? view.credits
                       ? t("liveVoice.phoneLine.qwenCredits", {
                           perMinute: view.credits.perMinute,
@@ -211,7 +215,7 @@ export function PhoneLineCard() {
                       : t("liveVoice.phoneLine.qwenNoWallet")
                     : t("liveVoice.phoneLine.gptLiveHint"))}
               </span>
-              {view.engine === "qwen" && view.credits && (
+              {paidByCredits && view.credits && (
                 <CreditsLink className="small">{t("liveVoice.phoneLine.addCredits")}</CreditsLink>
               )}
             </div>
@@ -368,7 +372,7 @@ export function PhoneLineCard() {
         )}
         {open && <div className="ac-list__row jev__body">{form}</div>}
       </List>
-      {view.editable && <CardFooter>{t("liveVoice.phoneLine.footer")}</CardFooter>}
+      {view.editable && (view.mine || open) && <CardFooter>{t("liveVoice.phoneLine.footer")}</CardFooter>}
       <Dialog
         open={removing}
         onOpenChange={setRemoving}

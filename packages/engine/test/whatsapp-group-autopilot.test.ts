@@ -22,6 +22,7 @@ import {
   setWhatsAppContact,
   setWhatsAppGroupConfig,
   updateWhatsAppAccount,
+  updateWhatsAppChatMeta,
   WHATSAPP_AGENT_JOB,
   WHATSAPP_GROUP_AUTOPILOT_JOB,
   WHATSAPP_GROUP_LOOP_PER_HOUR,
@@ -286,6 +287,22 @@ describe("rules in code", () => {
 });
 
 describe("in a configured group", () => {
+  test("ignoring a group overrides autopilot, including an already queued mention", async () => {
+    f = await setup();
+    const { deps, account, hears, groupId } = await number();
+    await setWhatsAppGroupConfig(deps, f.owner.id, f.org.id, groupId, { autopilotMode: "autopilot" });
+    const called = await hears(`${f.agent.name}, tudo certo?`);
+    expect(called.kinds).toContain(WHATSAPP_GROUP_AUTOPILOT_JOB);
+    const ignore = (ignored: boolean) =>
+      updateWhatsAppChatMeta(deps, f.owner.id, f.org.id, account.id, groupId, { ignored });
+    await ignore(true);
+    expect(await runGroupAutopilot(deps, called)).toBe("not_on");
+    expect((await hears(`${f.agent.name}, e agora?`)).kinds).toEqual([]);
+    await ignore(false);
+    expect(await runGroupAutopilot(deps, called)).toBe("stale");
+    expect((await hears(`${f.agent.name}, voltou?`)).kinds).toContain(WHATSAPP_GROUP_AUTOPILOT_JOB);
+  });
+
   test("a group with no settings keeps the number's way; 'off' keeps the agent out", async () => {
     f = await setup();
     const { deps, hears, groupId } = await number();

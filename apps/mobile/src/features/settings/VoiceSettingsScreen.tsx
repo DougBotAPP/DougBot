@@ -1,13 +1,16 @@
 import {
   type Agent,
   type LiveVoiceEngine,
+  type PhoneEngine,
   useAgents,
   useLiveVoice,
+  usePhoneLine,
   useRemoveLiveVoiceKey,
   useSaveCallNotes,
   useSaveLiveVoiceKey,
   useSetLiveVoiceEngine,
   useSetLiveVoiceLimit,
+  useSetPhoneEngine,
   useUpdateAgent,
 } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
@@ -37,7 +40,7 @@ import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { voiceOptions } from "../shared/voice-options";
-import { useWalletService } from "../wallet/hooks";
+import { useOpenCredits, useWalletService } from "../wallet/hooks";
 import { priceWords, voiceWallet, WALLET_HREF } from "../wallet/logic";
 import { confirmAction, Gap, SettingsPage } from "./parts";
 
@@ -478,8 +481,92 @@ export function VoiceSettingsScreen() {
             </GroupedList>
           </>
         ) : null}
+
+        <PhoneLineSection />
       </Loaded>
     </SettingsPage>
+  );
+}
+
+/** Configurações › Voz › Ligações por telefone (docs/adr/doug-0035-phone-calls.md): line status and call voice choice. */
+function PhoneLineSection() {
+  const { t, i18n } = useTranslation();
+  const { orgId } = useOrg();
+  const view = usePhoneLine(orgId).data;
+  const setPhoneEngine = useSetPhoneEngine(orgId);
+  const openCredits = useOpenCredits();
+  const [phoneEngineError, setPhoneEngineError] = useState<string | null>(null);
+  if (!view) return null;
+  const on = view.state === "ok";
+  const paidByCredits = view.engine === "qwen" || view.source === "house";
+  const engines =
+    view.source === "house"
+      ? [...view.engines].sort((a, b) => Number(b === "qwen") - Number(a === "qwen"))
+      : view.engines;
+  const change = (next: PhoneEngine) => {
+    if (!view.canChoose || next === view.engine || setPhoneEngine.isPending) return;
+    setPhoneEngineError(null);
+    setPhoneEngine.mutate(next, {
+      onSuccess: () => successHaptic(),
+      onError: (err) => {
+        errorHaptic();
+        setPhoneEngineError(errorText(t, err, i18n.language));
+      },
+    });
+  };
+  const hint = paidByCredits
+    ? view.credits
+      ? t("liveVoice.phoneLine.qwenCredits", {
+          perMinute: view.credits.perMinute,
+          balance: view.credits.balance,
+          minutes: Math.floor(view.credits.balance / view.credits.perMinute),
+        })
+      : t("liveVoice.phoneLine.qwenNoWallet")
+    : t("liveVoice.phoneLine.gptLiveHint");
+
+  return (
+    <>
+      <GroupedHeader>{t("liveVoice.phoneLine.title")}</GroupedHeader>
+      <GroupedList>
+        <GroupedRow
+          icon="phone"
+          label={t("liveVoice.phoneLine.title")}
+          value={t(on ? "liveVoice.phoneLine.on" : "liveVoice.phoneLine.off")}
+          {...(on && view.source === "house"
+            ? {
+                sub: view.fromNumber
+                  ? t("liveVoice.phoneLine.fromHere", { number: view.fromNumber })
+                  : t("liveVoice.phoneLine.houseReady"),
+              }
+            : on && view.fromNumber
+              ? { sub: t("liveVoice.phoneLine.fromHere", { number: view.fromNumber }) }
+              : {})}
+        />
+        {on
+          ? engines.map((eng) => (
+              <GroupedRow
+                key={eng}
+                label={t(eng === "qwen" ? "liveVoice.phoneLine.qwen" : "liveVoice.phoneLine.gptLive")}
+                checked={view.engine === eng}
+                disabled={!view.canChoose || setPhoneEngine.isPending}
+                onPress={() => change(eng)}
+              />
+            ))
+          : null}
+        {on && paidByCredits && view.credits && openCredits ? (
+          <GroupedRow icon="coin" label={t("liveVoice.phoneLine.addCredits")} chevron onPress={openCredits} />
+        ) : null}
+      </GroupedList>
+      {phoneEngineError ? (
+        <View style={styles.note}>
+          <Note icon="x">{phoneEngineError}</Note>
+        </View>
+      ) : on ? (
+        <GroupedFooter>{hint}</GroupedFooter>
+      ) : (
+        <GroupedFooter>{t("liveVoice.phoneLine.lead")}</GroupedFooter>
+      )}
+    </>
   );
 }
 
