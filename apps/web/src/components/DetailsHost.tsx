@@ -8,6 +8,9 @@ const RoutineDetailsDialog = lazy(() =>
 const ApprovalDetailsDialog = lazy(() =>
   import("@/pages/ApprovalsPage").then((m) => ({ default: m.ApprovalDetailsDialog })),
 );
+const RoutineAlertDialog = lazy(() =>
+  import("@/components/RoutineAlertDialog").then((m) => ({ default: m.RoutineAlertDialog })),
+);
 const UsageQueueDialog = lazy(() => import("@/components/UsageQueue").then((m) => ({ default: m.UsageQueueDialog })));
 
 /**
@@ -27,6 +30,7 @@ export function DetailsHost({ children }: { children: ReactNode }) {
       <Suspense fallback={null}>
         {item?.kind === "routine" && <RoutineDetailsDialog key={item.id} routineId={item.id} onClose={close} />}
         {item?.kind === "approval" && <ApprovalDetailsDialog key={item.id} approvalId={item.id} onClose={close} />}
+        {item?.kind === "alert" && <RoutineAlertDialog key={item.id} notice={item.notice} onClose={close} />}
         {item?.kind === "usage_queue" && (
           <UsageQueueDialog
             key={item.id}

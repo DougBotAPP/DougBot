@@ -901,6 +901,7 @@
       "tomorrow": "Morgen · {{day}}",
       "wasDue": "Fällig am {{when}}",
       "due": "Fällig {{when}}",
+      "by": "Bis {{when}}",
       "todayShort": "heute",
       "tomorrowShort": "morgen",
       "nowCount_one": "{{count}} jetzt",
@@ -8939,6 +8940,7 @@
       "getGit": "Git for Windows herunterladen",
       "cantStart": "{{program}} ist auf {{computer}}, startet aber nicht: {{message}}",
       "outdated": "Aktualisiere die DougBot-App auf {{computer}}, um von hier zu installieren.",
+      "serverCommand": "Führe das im Terminal von {{computer}} aus. Unter Linux als root:",
       "asked": "Anfrage gesendet. {{name}} bekommt einen Button zum Installieren."
     },
     "titleFor": "Eine KI für {{name}} verbinden",
@@ -28475,8 +28477,8 @@
     "hide": "Vorerst ausblenden",
     "dialogTitle": "Diesen Server aktualisieren",
     "fromTo": "Von {{from}} auf {{to}}",
-    "run": "Führe auf dem Server im DougBot-Ordner (dem mit docker-compose.yml und .env) den Befehl unten aus. Meldet er „permission denied“, setze `sudo` vor jedes `docker compose`.",
-    "runPinned": "Dieser Server ist auf eine Version festgesetzt (`DOUGBOT_IMAGE` in .env). Meldet er „permission denied“, setze `sudo` vor `sed` und vor jedes `docker compose`. Im DougBot-Ordner entfernt dies die Zeile und aktualisiert:",
+    "run": "Füge den Befehl unten im Terminal des Servers ein. Er findet den DougBot-Ordner selbst (`/opt/dougbot` bei einer Installation als root, sonst `~/dougbot`). Meldet er „permission denied“, führe `sudo -i` aus und füge ihn noch einmal ein.",
+    "runPinned": "Dieser Server ist auf eine Version festgesetzt (`DOUGBOT_IMAGE` in .env). Im Terminal des Servers eingefügt, findet dies den DougBot-Ordner, entfernt die Zeile und aktualisiert. Meldet es „permission denied“, führe `sudo -i` aus und füge es noch einmal ein:",
     "kept": "Deine Einstellungen bleiben in .env, nichts geht verloren.",
     "news": "Neuerungen",
     "guide": "Vollständige Anleitung"

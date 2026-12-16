@@ -810,7 +810,8 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
             actors: mergeActors(input.actor, open.actors),
             count: sql`${notifications.count} + 1`,
             latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
-            source: { ...open.source, ...source },
+            // A routine's alert opens the message of the run that found it: new words never keep the last run's message.
+            source: input.kind === "routine_alert" ? source : { ...open.source, ...source },
             readAt: null,
             updatedAt: now,
           })
@@ -1190,9 +1191,48 @@ export async function dropRunFailure(deps: NotificationDeps, orgId: string, key:
   }
 }
 
+/** A routine alert's place: where the message of the run that found it is. */
+export type AlertPlace = Pick<NotificationSource, "channelId" | "threadId" | "messageId" | "dmId">;
+
+/**
+ * Where a routine's alerts open, changed with nothing said again (no badge, no push): a run that posted once more about
+ * what is already open moves its rows to the new message (`groupKey`), and one whose channel a person lost (`channelId`)
+ * keeps its words and loses the place (`place` null).
+ */
+export async function placeRoutineAlerts(
+  deps: NotificationDeps,
+  orgId: string,
+  match: { userId: string; groupKey: string } | { userId: string; channelId: string },
+  place: AlertPlace | null,
+) {
+  const kept = sql`${notifications.source} - 'channelId' - 'threadId' - 'messageId' - 'dmId'`;
+  const rows = await deps.db
+    .update(notifications)
+    .set({ source: sql`(${kept}) || ${JSON.stringify(compact(place ?? {}))}::jsonb` })
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, match.userId),
+        eq(notifications.kind, "routine_alert"),
+        "groupKey" in match
+          ? and(eq(notifications.groupKey, match.groupKey), isNull(notifications.doneAt))
+          : sql`${notifications.source}->>'channelId' = ${match.channelId}`,
+      ),
+    )
+    .returning();
+  for (const row of rows)
+    if (!row.doneAt)
+      await publishUserEvent(deps.pubsub, orgId, row.userId, {
+        type: "notification.upserted",
+        notification: notificationView(row),
+        alert: false,
+      });
+}
+
 /**
  * Access lost: a person's notifications from a channel they left go for good, snippets included. Approvals stay:
- * who is told is `notifiedIds` and who keeps one is who may decide it (`stillDecides`), not the channel.
+ * who is told is `notifiedIds` and who keeps one is who may decide it (`stillDecides`), not the channel. A routine's
+ * alert stays too, without its place: it is the person's own (`notifyRoutineAlerts`) and opens as its own words.
  */
 export async function clearChannelNotifications(
   deps: NotificationDeps,
@@ -1200,6 +1240,7 @@ export async function clearChannelNotifications(
   userId: string,
   channelId: string,
 ): Promise<number> {
+  await placeRoutineAlerts(deps, orgId, { userId, channelId }, null);
   const rows = await deps.db
     .delete(notifications)
     .where(

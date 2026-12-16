@@ -149,3 +149,10 @@ server had no source, so it had no trouble to report.
   wallet relay hands the installation, as for any sealed bundle; without the relay the team is not offered.
 - **What this accepts.** The sealed bundle is as public as the image it comes from, and each app or package carries
   the texts of the image published when it was built.
+
+## Addendum 2026-12-16: an image without the team isn't published by accident
+
+"Publishing" in the addendum of 2026-12-03 published either way, with a warning. A run by hand went out without the
+texts, and self-hosted servers, which take `latest` within minutes, lost the team until the next one. So
+`deploy/publish-image.sh` now stops before building when the texts are missing or refused; `WITHOUT_TEAM=yes` publishes
+all the same, with the same warnings. `--dry-run` and the Dockerfile are unchanged.

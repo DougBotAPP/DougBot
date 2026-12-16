@@ -10,7 +10,7 @@ import {
   inDecisionFilter,
   matchesQuery,
 } from "../src/lib/decisions";
-import { openTarget, replyTarget } from "../src/lib/notifications";
+import { openTarget, replyTarget, routineAlertRunTarget } from "../src/lib/notifications";
 
 const n = (kind: AppNotification["kind"], reason?: string) => ({ kind, latest: reason ? { reason } : {} });
 
@@ -147,7 +147,7 @@ describe("routine_alert routing and direct reply (doug-0165 addendum)", () => {
     expect(replyTarget(alert({ routineId: "r1" }, []))).toBeNull();
   });
 
-  test("openTarget opens validated refs first, else opens the routine on Execuções at source.runId", () => {
+  test("openTarget opens validated refs first, else its own alert dialog; routineAlertRunTarget opens Execuções at runId", () => {
     expect(openTarget(alert({ routineId: "r1", runId: "run-9", approvalId: "ap-1" }))).toEqual({
       to: "/org/$orgId/approvals",
       search: { open: "ap-1" },
@@ -157,6 +157,10 @@ describe("routine_alert routing and direct reply (doug-0165 addendum)", () => {
       params: { number: "42" },
     });
     expect(openTarget(alert({ routineId: "r1", runId: "run-9" }))).toEqual({
+      to: "/org/$orgId/notifications",
+      search: { open: "n-alert" },
+    });
+    expect(routineAlertRunTarget(alert({ routineId: "r1", runId: "run-9" }))).toEqual({
       to: "/org/$orgId/routines",
       search: { open: "r1", tab: "runs", run: "run-9" },
     });
@@ -165,8 +169,6 @@ describe("routine_alert routing and direct reply (doug-0165 addendum)", () => {
   test("mechanical guard: waiting routine_alert never lands on bare routine settings", () => {
     const target = openTarget(alert({ routineId: "r1" }));
     expect(target).not.toBeNull();
-    if (target && target.to === "/org/$orgId/routines") {
-      expect(target.search?.tab).toBe("runs");
-    }
+    expect(target?.to).not.toBe("/org/$orgId/routines");
   });
 });

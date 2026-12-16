@@ -955,6 +955,7 @@
       "tomorrow": "Завтра · {{day}}",
       "wasDue": "Срок был {{when}}",
       "due": "Срок {{when}}",
+      "by": "Срок: {{when}}",
       "todayShort": "сегодня",
       "tomorrowShort": "завтра",
       "nowCount_one": "{{count}} сейчас",
@@ -9688,6 +9689,7 @@
       "getGit": "Скачать Git for Windows",
       "cantStart": "{{program}} есть на {{computer}}, но не запускается: {{message}}",
       "outdated": "Обновите приложение DougBot на {{computer}}, чтобы устанавливать отсюда.",
+      "serverCommand": "Выполните это в терминале {{computer}}. В Linux от имени root:",
       "asked": "Запрос отправлен. {{name}} получит кнопку для установки."
     },
     "titleFor": "Подключить ИИ для {{name}}",
@@ -29937,8 +29939,8 @@
     "hide": "Скрыть пока",
     "dialogTitle": "Обновить этот сервер",
     "fromTo": "С {{from}} на {{to}}",
-    "run": "На сервере, в папке DougBot (где лежат docker-compose.yml и .env), выполните команду ниже. Если появится «permission denied», добавьте `sudo` перед каждым `docker compose`.",
-    "runPinned": "Этот сервер закреплён на одной версии (`DOUGBOT_IMAGE` в .env). Если появится «permission denied», добавьте `sudo` перед `sed` и перед каждым `docker compose`. В папке DougBot эта команда убирает строку и обновляет:",
+    "run": "Вставьте команду ниже в терминал сервера. Она сама найдёт папку DougBot (`/opt/dougbot`, если установка шла от root, иначе `~/dougbot`). Если появится «permission denied», выполните `sudo -i` и вставьте её ещё раз.",
+    "runPinned": "Этот сервер закреплён на одной версии (`DOUGBOT_IMAGE` в .env). Вставленная в его терминал, эта команда находит папку DougBot, убирает строку и обновляет. Если появится «permission denied», выполните `sudo -i` и вставьте её ещё раз:",
     "kept": "Настройки остаются в .env, ничего не теряется.",
     "news": "Что нового",
     "guide": "Полное руководство"

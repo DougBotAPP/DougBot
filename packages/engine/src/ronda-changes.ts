@@ -14,6 +14,7 @@ import { can, getMembership } from "./organizations";
 import { rondaMail } from "./ronda-mail";
 import { isRoutineRoomKey } from "./routine-brief";
 import { untrustedBlock } from "./untrusted";
+import { activeWhatsAppChat } from "./whatsapp/auto-reply";
 
 export type GoogleCalendarReader = (
   db: Database,
@@ -776,6 +777,7 @@ async function whatsappChanges(
     .where(
       and(
         eq(whatsappChats.orgId, q.orgId),
+        activeWhatsAppChat,
         or(
           eq(whatsappChats.needsPerson, true),
           and(eq(whatsappChats.lastFromMe, false), lt(whatsappChats.lastAt, new Date(q.now.getTime() - unansweredMs))),

@@ -223,6 +223,18 @@ describe("inbox items", () => {
     }
   });
 
+  test("a routine's alert opens its message, or its own words in a sheet, never the routine (doug-0165)", () => {
+    const n = notification({ id: "n1", kind: "routine_alert", waiting: true, source: { routineId: "r1" } });
+    expect(notificationHref(n)).toBe("/alert/n1");
+    expect(notificationHref({ ...n, source: { routineId: "r1", channelId: "c1", messageId: "m1" } })).toBe(
+      "/chat/c1?m=m1",
+    );
+    expect(hrefForPush({ orgId: "o", kind: "routine_alert", notificationId: "n1", routineId: "r1" })).toBe("/alert/n1");
+    expect(
+      hrefForPush({ orgId: "o", kind: "routine_alert", notificationId: "n1", channelId: "c1", messageId: "m1" }),
+    ).toBe("/chat/c1?m=m1");
+  });
+
   test("a routine that couldn't call an agent opens the agent's page (who talks to it), not the report", () => {
     const n = notification({
       id: "n",

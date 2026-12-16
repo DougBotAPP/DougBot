@@ -98,3 +98,18 @@ test("the tray's per-agent Stop on Computer Use is its own, additive protocol st
   expect(p.MIN_RUNNER_PROTOCOL).toBeLessThan(p.COMPUTER_USE_STOP_PROTOCOL);
   expect(p.COMPUTER_USE_STOPPED).toContain("Don't try again");
 });
+
+test("a computer says which coding CLIs it installs from the apps: by its runner, its system and its mode", async () => {
+  const {
+    CLI_INSTALL_ALL_PROTOCOL: all,
+    CLI_INSTALL_PROTOCOL: first,
+    cliInstallsOn,
+  } = await import("../src/machine-protocol");
+  const on = (protocol: number, os = "linux", system = false) => cliInstallsOn({ protocol, os, system });
+  expect(on(first - 1)).toEqual([]);
+  expect(on(all - 1)).toEqual(["claude", "codex"]);
+  expect(on(all)).toEqual(["claude", "codex", "opencode", "antigravity"]);
+  expect(on(all - 1, "linux", true)).toEqual([]);
+  expect(on(all, "linux", true)).toEqual(["claude", "codex", "opencode", "antigravity"]);
+  expect(on(all, "windows")).toEqual(["claude"]);
+});

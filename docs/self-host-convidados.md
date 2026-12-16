@@ -85,6 +85,15 @@ seu servidor.
 Os agentes trabalham num computador: o próprio servidor (o instalador oferece isso), uma outra VPS sua ou o seu Mac. Para
 conectar outro, vá em **Configurações › Computadores › Conectar computador** e rode o comando que aparece.
 
+Para pensar com um plano (Claude, ChatGPT, Gemini) ou com os modelos grátis do OpenCode, o agente precisa do programa
+desse plano no computador dele. O instalador oferece os quatro, e o DougBot instala depois com **Instalar para mim**, na
+hora de conectar a IA. Num servidor, não instale como root com o comando do fabricante: ele vai para a pasta do root,
+que os agentes não enxergam. No terminal, como root, use o do seu servidor:
+
+```sh
+curl -fsSL https://SEU-ENDERECO/api/machines/install.sh | sh -s -- --requirements opencode,antigravity
+```
+
 ## 4. Atualizar
 
 O dougbot.app roda sempre a versão mais nova, e a imagem que você baixa é a mesma depois de ela já estar funcionando lá.

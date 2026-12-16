@@ -4646,6 +4646,8 @@ export const ptBRRest = {
       /** It is there and its own check of its version fails: `message` is its error. */
       cantStart: "O {{program}} está no {{computer}}, mas não abre: {{message}}",
       outdated: "Atualize o app do DougBot no {{computer}} para instalar daqui.",
+      /** The server's own computer, whose runner is too old to install from here: a command to copy comes right under. */
+      serverCommand: "Rode isto no terminal do {{computer}}. No Linux, como root:",
       asked: "Pedido enviado. {{name}} recebe um botão para instalar.",
     },
     titleFor: "Conectar uma IA para o {{name}}",
@@ -14127,7 +14129,7 @@ export const ptBRRest = {
       no_computer: "Escolha o computador do agente em Computador para usar.",
       exec_off: "O computador foi conectado sem permissão para rodar programas.",
       runner_old: "Atualize o programa do DougBot no computador para usar.",
-      /** `program`: "Claude Code" or "Codex" (`brain.card`). */
+      /** `program`: a coding CLI's name (`brain.card`). */
       tool_off:
         "O {{program}} está desligado no {{computer}}. Ligue lá, no app do DougBot: Preferências → Ferramentas.",
       tool_offLinux: "O {{program}} está desligado no {{computer}}. Ligue lá, no app do DougBot ou com {{command}}.",
@@ -27563,9 +27565,9 @@ export const ptBRRest = {
     hide: "Esconder por agora",
     dialogTitle: "Atualizar este servidor",
     fromTo: "De {{from}} para {{to}}",
-    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode o comando abaixo. Se responder “permission denied”, ponha `sudo` antes de cada `docker compose`.",
+    run: "No terminal do servidor, cole o comando abaixo. Ele acha sozinho a pasta do DougBot (`/opt/dougbot` se foi instalado como root, `~/dougbot` se não). Se responder “permission denied”, rode `sudo -i` e cole de novo.",
     runPinned:
-      "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Se responder “permission denied”, ponha `sudo` antes do `sed` e de cada `docker compose`. Na pasta do DougBot, isto tira essa linha e atualiza:",
+      "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Colado no terminal dele, isto acha a pasta do DougBot, tira essa linha e atualiza. Se responder “permission denied”, rode `sudo -i` e cole de novo:",
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",

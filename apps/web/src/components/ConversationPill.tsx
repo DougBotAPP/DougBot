@@ -1,5 +1,6 @@
 import type { ConversationSession, LateReply, Message } from "@dougbot/client";
 import {
+  ApiError,
   sessionOfRun,
   sessionTitle,
   useApi,
@@ -41,6 +42,7 @@ import { useToast } from "@/lib/toast";
 import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
 import { MeetingJoinDialog } from "@/meetings/MeetingJoinDialog";
 import { useOrg } from "./org-context";
+import { CreditsLink } from "./wallet/wallet-links";
 
 /**
  * The conversation's glass pill at the header's right end (docs/adr/doug-0055-redesign-vidro.md), as in a chat app: the
@@ -495,7 +497,17 @@ export function PhoneCallDialog({
                   : t("places.call.callerIdMine", { number: ready.data.myNumber })}
               </p>
             )}
-            {request.error && <Alert tone="danger">{errorText(t, request.error)}</Alert>}
+            {request.error && (
+              <Alert tone="danger">
+                {errorText(t, request.error)}
+                {request.error instanceof ApiError && request.error.code === "phone.no_credits" && (
+                  <>
+                    {" "}
+                    <CreditsLink onClick={onClose}>{t("liveVoice.phoneLine.addCredits")}</CreditsLink>
+                  </>
+                )}
+              </Alert>
+            )}
           </div>
         )}
       </DialogBody>

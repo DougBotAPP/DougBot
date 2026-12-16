@@ -877,6 +877,7 @@
       "tomorrow": "Besok · {{day}}",
       "wasDue": "Tenggat {{when}}",
       "due": "Tenggat {{when}}",
+      "by": "Paling lambat {{when}}",
       "todayShort": "hari ini",
       "tomorrowShort": "besok",
       "nowCount_other": "{{count}} sekarang",
@@ -8627,6 +8628,7 @@
       "getGit": "Unduh Git for Windows",
       "cantStart": "{{program}} ada di {{computer}}, tetapi tidak mau berjalan: {{message}}",
       "outdated": "Perbarui aplikasi DougBot di {{computer}} untuk memasang dari sini.",
+      "serverCommand": "Jalankan ini di terminal {{computer}}. Di Linux, sebagai root:",
       "asked": "Permintaan terkirim. {{name}} mendapat tombol untuk memasangnya."
     },
     "titleFor": "Hubungkan AI untuk {{name}}",
@@ -27805,8 +27807,8 @@
     "hide": "Sembunyikan dulu",
     "dialogTitle": "Perbarui server ini",
     "fromTo": "Dari {{from}} ke {{to}}",
-    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan perintah di bawah. Jika muncul “permission denied”, tambahkan `sudo` sebelum setiap `docker compose`.",
-    "runPinned": "Server ini dikunci pada satu versi (`DOUGBOT_IMAGE` di .env). Jika muncul “permission denied”, tambahkan `sudo` sebelum `sed` dan setiap `docker compose`. Di folder DougBot, ini menghapus baris itu lalu memperbarui:",
+    "run": "Di terminal server, tempel perintah di bawah. Perintah ini menemukan sendiri folder DougBot (`/opt/dougbot` jika dipasang sebagai root, selain itu `~/dougbot`). Jika muncul “permission denied”, jalankan `sudo -i` lalu tempel lagi.",
+    "runPinned": "Server ini dikunci pada satu versi (`DOUGBOT_IMAGE` di .env). Jika ditempel di terminalnya, perintah ini menemukan folder DougBot, menghapus baris itu, lalu memperbarui. Jika muncul “permission denied”, jalankan `sudo -i` lalu tempel lagi:",
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
     "guide": "Panduan lengkap"

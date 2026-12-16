@@ -956,6 +956,7 @@
       "tomorrow": "Jutro · {{day}}",
       "wasDue": "Termin był {{when}}",
       "due": "Termin {{when}}",
+      "by": "Termin: {{when}}",
       "todayShort": "dziś",
       "tomorrowShort": "jutro",
       "nowCount_one": "{{count}} teraz",
@@ -9657,6 +9658,7 @@
       "getGit": "Pobierz Git for Windows",
       "cantStart": "{{program}} jest na {{computer}}, ale się nie uruchamia: {{message}}",
       "outdated": "Zaktualizuj aplikację DougBot na {{computer}}, żeby instalować stąd.",
+      "serverCommand": "Uruchom to w terminalu na {{computer}}. Na Linuksie jako root:",
       "asked": "Prośba wysłana. {{name}} dostanie przycisk do instalacji."
     },
     "titleFor": "Połącz AI dla: {{name}}",
@@ -30024,8 +30026,8 @@
     "hide": "Ukryj na razie",
     "dialogTitle": "Zaktualizuj ten serwer",
     "fromTo": "Z {{from}} do {{to}}",
-    "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom poniższe polecenie. Jeśli pojawi się „permission denied”, dodaj `sudo` przed każdym `docker compose`.",
-    "runPinned": "Ten serwer jest przypięty do wersji (`DOUGBOT_IMAGE` w .env). Jeśli pojawi się „permission denied”, dodaj `sudo` przed `sed` i przed każdym `docker compose`. W folderze DougBot to polecenie usuwa tę linię i aktualizuje:",
+    "run": "Wklej poniższe polecenie w terminalu serwera. Samo znajdzie folder DougBota (`/opt/dougbot` przy instalacji jako root, w innym razie `~/dougbot`). Jeśli pojawi się „permission denied”, uruchom `sudo -i` i wklej je ponownie.",
+    "runPinned": "Ten serwer jest przypięty do wersji (`DOUGBOT_IMAGE` w .env). Wklejone w jego terminalu, to polecenie znajduje folder DougBota, usuwa tę linię i aktualizuje. Jeśli pojawi się „permission denied”, uruchom `sudo -i` i wklej je ponownie:",
     "kept": "Ustawienia zostają w .env, nic nie przepada.",
     "news": "Nowości",
     "guide": "Pełny przewodnik"

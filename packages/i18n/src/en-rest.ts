@@ -4732,6 +4732,8 @@ export const enRest = {
       /** It is there and its own check of its version fails: `message` is its error. */
       cantStart: "{{program}} is on {{computer}}, but it won't start: {{message}}",
       outdated: "Update the DougBot app on {{computer}} to install from here.",
+      /** The server's own computer, whose runner is too old to install from here: a command to copy comes right under. */
+      serverCommand: "Run this in {{computer}}'s terminal. On Linux, as root:",
       asked: "Request sent. {{name}} gets a button to install it.",
     },
     titleFor: "Connect an AI for {{name}}",
@@ -14094,7 +14096,7 @@ export const enRest = {
       no_computer: "Choose the agent's computer under Computer to use it.",
       exec_off: "The computer was connected without permission to run programs.",
       runner_old: "Update the DougBot program on the computer to use it.",
-      /** `program`: "Claude Code" or "Codex" (`brain.card`). */
+      /** `program`: a coding CLI's name (`brain.card`). */
       tool_off: "{{program}} is turned off on {{computer}}. Turn it on there, in the DougBot app: Preferences → Tools.",
       tool_offLinux:
         "{{program}} is turned off on {{computer}}. Turn it on there, in the DougBot app or with {{command}}.",
@@ -27808,10 +27810,10 @@ export const enRest = {
     hide: "Hide for now",
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
-    run: 'On the server, in DougBot\'s folder (the one with docker-compose.yml and .env), run the command below. If it answers "permission denied", put `sudo` before each `docker compose`.',
+    run: "In the server's terminal, paste the command below. It finds DougBot's folder by itself (`/opt/dougbot` when installed as root, `~/dougbot` otherwise). If it answers \"permission denied\", run `sudo -i` and paste it again.",
     /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
     runPinned:
-      'This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers "permission denied", put `sudo` before the `sed` and before each `docker compose`. In DougBot\'s folder, this takes that line out and updates:',
+      'This server is held on a version (`DOUGBOT_IMAGE` in .env). Pasted in its terminal, this finds DougBot\'s folder, takes that line out and updates. If it answers "permission denied", run `sudo -i` and paste it again:',
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",

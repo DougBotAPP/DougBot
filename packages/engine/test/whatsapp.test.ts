@@ -17,6 +17,7 @@ import {
   sendWhatsAppText,
   typingInWhatsAppChat,
   updateWhatsAppAccount,
+  updateWhatsAppChatMeta,
   type WhatsAppDeps,
   whatsappChatPhoto,
   whatsappMessageFile,
@@ -467,6 +468,22 @@ describe("one person, two addresses", () => {
     expect(chats.map((c) => [c.phone, c.name, c.lastText])).toEqual([["5511999990000", "Ana", "obrigada"]]);
     const page = await listWhatsAppMessages(deps, f.owner.id, f.org.id, account.id, chats[0]?.id as string);
     expect(page.messages.map((m) => m.body)).toEqual(["obrigada", "respondi do celular", "bom dia"]);
+  });
+
+  test("when two addresses become one, ignoring the hidden one also keeps the number quiet", async () => {
+    f = await setup();
+    const { deps, account, post } = await connected();
+    const args = [deps, f.owner.id, f.org.id, account.id] as const;
+    await post(text("A1", "telefone"));
+    await post(text("L1", "oculto", { Chat: LID, Sender: LID }));
+    const hidden = (await listWhatsAppChats(...args)).chats.find((c) => c.lastText === "oculto");
+    if (!hidden) throw new Error("no hidden chat");
+    await updateWhatsAppChatMeta(...args, hidden.id, { ignored: true });
+    await post(text("A3", "agora com os dois", { SenderAlt: LID }));
+    expect((await listWhatsAppChats(...args)).chats).toEqual([]);
+    expect((await listWhatsAppChats(...args, { filter: "ignored" })).chats).toMatchObject([
+      { phone: "5511999990000", ignored: true, unread: 0 },
+    ]);
   });
 
   test("two conversations made before the pair was told become one, with every message", async () => {

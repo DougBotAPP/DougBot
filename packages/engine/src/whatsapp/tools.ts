@@ -1,4 +1,4 @@
-import { bareJid, WHATSAPP_POLL_OPTIONS_MAX, type WhatsAppMessage } from "@dougbot/adapters";
+import { bareJid, type VoiceOutOption, WHATSAPP_POLL_OPTIONS_MAX, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
@@ -12,7 +12,7 @@ import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
   gatewayOrNull,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   updateWhatsAppAccount,
   type WhatsAppAccountRow,
@@ -28,6 +28,7 @@ import { mergeWhatsAppDirection } from "./instructions";
 import { makeWhatsAppLinkCode, WHATSAPP_LINK_CODE_MINUTES } from "./link-me";
 import { whatsappSendCard } from "./send-card";
 import { listSharedWhatsAppAccountsForOrg } from "./shared";
+import { numberVoices, voiceNamed } from "./voice-notes";
 
 /**
  * The tools' deps: the Drive too, for files both ways (docs/adr/doug-0034-whatsapp-files.md), and the count of
@@ -135,6 +136,7 @@ async function chatIn(ctx: ToolContext, numbers: WhatsAppAccountRow[], chatId: s
     .where(
       and(
         eq(schema.whatsappChats.id, chatId),
+        eq(schema.whatsappChats.ignored, false),
         inArray(
           schema.whatsappChats.accountId,
           numbers.map((n) => n.id),
@@ -252,6 +254,7 @@ function listTool(): ToolDefinition {
                 numbers.map((n) => n.id),
               ),
               isNotNull(chats.lastAt),
+              eq(chats.ignored, false),
               who
                 ? or(
                     ilike(chats.name, `%${who.replace(/[%_\\]/g, "\\$&")}%`),
@@ -381,6 +384,7 @@ function searchTool(): ToolDefinition {
                 messages.accountId,
                 numbers.map((n) => n.id),
               ),
+              eq(chats.ignored, false),
               ...words.map((w) => ilike(messages.body, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
             ),
           )
@@ -472,6 +476,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
             .from(schema.whatsappChats)
             .where(and(eq(schema.whatsappChats.accountId, account.id), eq(schema.whatsappChats.jid, jid)))
             .limit(1);
+          if (known?.ignored) return { content: "This conversation is ignored.", isError: true };
           if (known) found = { chat: known, account };
           else {
             // A conversation the number starts: a text opens it, then any file goes into it.
@@ -564,9 +569,10 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           if (!text.includes(tag)) text = `${tag} ${text}`;
         }
         const token = await accountToken(deps, account);
-        const sent = await inSendTurn(account, chat.jid, () =>
+        const sent = await inReplyTurn(deps.db, account, chat, () =>
           gateway.sendText(token, { to: chat.jid, text, ...(mentions.length > 0 ? { mentions } : {}) }),
         );
+        if (!sent) return { content: "This conversation is ignored.", isError: true };
         const stored = await storeWhatsAppMessage(
           ctx.db,
           account,
@@ -701,7 +707,7 @@ function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
         if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         const token = await accountToken(deps, account);
         const selectableCount = input.multiple === true ? options.length : 1;
-        const sent = await inSendTurn(account, chat.jid, () =>
+        const sent = await inReplyTurn(deps.db, account, chat, () =>
           (gateway.sendPoll as NonNullable<typeof gateway.sendPoll>)(token, {
             to: chat.jid,
             name: question,
@@ -709,6 +715,7 @@ function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
             selectableCount,
           }),
         );
+        if (!sent) return { content: "This conversation is ignored.", isError: true };
         const message: WhatsAppMessage = {
           ...textMessage(account, chat, sent, question),
           kind: "poll",
@@ -794,7 +801,8 @@ function openFileTool(deps: WhatsAppToolDeps): ToolDefinition {
             ),
           );
         const account = row ? numbers.find((n) => n.id === row.accountId) : undefined;
-        if (!row || !account) return { content: "No such message on a number you may see.", isError: true };
+        if (!row || !account || !(await chatIn(ctx, numbers, row.chatId)))
+          return { content: "No such message on a number you may see.", isError: true };
         if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         const file = await fetchWhatsAppFile(deps, account, row);
         if (!file) return { content: "That message carries no file.", isError: true };
@@ -1063,6 +1071,16 @@ function contactMemberTool(deps: WhatsAppToolDeps): ToolDefinition {
 
 const AGENT_MODES = ["auto", "suggest"] as const;
 
+/** The voices as a line the agent reads, and says in the person's language. */
+const voiceList = (voices: VoiceOutOption[]) =>
+  voices
+    .slice(0, 30)
+    .map((v) => {
+      const how = [v.gender, v.tone].filter(Boolean).join(", ");
+      return how ? `${v.name} (${how})` : v.name;
+    })
+    .join("; ");
+
 /**
  * `whatsapp_number_rules`: how the agent behaves on a number, read or changed by the person behind the run, as the
  * number's settings in the app (`updateWhatsAppAccount`: who manages connectors).
@@ -1071,7 +1089,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_number_rules",
     description:
-      "Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp (\"quero falar com você pelo WhatsApp\"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number's agent for that, since the number's agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number's instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, and how long it stays quiet after a person writes from the phone. With nothing to change, it reads them. Only someone who manages connectors changes them.",
+      'Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp ("quero falar com você pelo WhatsApp"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number\'s agent for that, since the number\'s agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number\'s instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, how long it stays quiet after a person writes from the phone, and its voice notes: the voice they are spoken in ("muda a sua voz no WhatsApp", "está robótica": `voice`, one of the names this tool lists) and whether it sends any. With nothing to change, it reads them. Only someone who manages connectors changes them.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -1091,6 +1109,12 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
         },
         teamDoug: { type: "boolean", description: "Whether team members who write to it talk with the Doug." },
         quietMinutes: { type: "integer", minimum: 0, description: "Quiet after a person writes from the phone." },
+        voiceNotes: { type: "boolean", description: "Whether its agent sends voice notes." },
+        voice: {
+          type: "string",
+          description:
+            'The voice of its voice notes: a name this tool lists, "male" or "female" for another of that gender, "default" for the one that goes with the agent\'s name.',
+        },
       },
       additionalProperties: false,
     },
@@ -1125,12 +1149,28 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           );
         }
         const instructions = typeof input.instructions === "string" ? input.instructions : merged;
+        const asked = str(input.voice);
+        let voice: string | null | undefined;
+        if (asked) {
+          const voices = await numberVoices(deps, account);
+          if (!voices) return { content: "This server has no voice for voice notes now.", isError: true };
+          const found = asked.toLowerCase() === "default" ? null : voiceNamed(voices, asked);
+          if (found === undefined) {
+            return { content: `No voice called "${asked}". There are: ${voiceList(voices.offered)}.`, isError: true };
+          }
+          voice = found?.id ?? null;
+        }
+        const style = {
+          ...(typeof input.quietMinutes === "number" ? { quietMinutes: input.quietMinutes } : {}),
+          ...(typeof input.voiceNotes === "boolean" ? { voiceNotes: input.voiceNotes } : {}),
+          ...(voice !== undefined ? { voice } : {}),
+        };
         const patch = {
           ...(instructions !== null ? { instructions } : {}),
           ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
           ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
           ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
-          ...(typeof input.quietMinutes === "number" ? { agentStyle: { quietMinutes: input.quietMinutes } } : {}),
+          ...(Object.keys(style).length > 0 ? { agentStyle: style } : {}),
         };
         const changed = Object.keys(patch).length > 0;
         if (changed) {
@@ -1141,6 +1181,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
             .where(eq(schema.whatsappAccounts.id, account.id));
           if (row) account = row;
         }
+        const voices = await numberVoices(deps, account);
         const lines = [
           ...(merged !== null
             ? [
@@ -1152,6 +1193,12 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,
           `- team members talk with the Doug: ${account.teamDoug ? "yes" : "no"}`,
           `- quiet after a person writes from the phone: ${account.agentQuietMinutes} minutes`,
+          ...(voices
+            ? [
+                `- voice notes: ${account.agentVoiceNotes ? "on" : "off"}, in the voice ${voices.now?.name ?? "it has"}${account.agentVoice ? "" : " (the default)"}`,
+                `- voices to pick from: ${voiceList(voices.offered)}`,
+              ]
+            : []),
           "- instructions:",
           account.instructions || "(none)",
         ];

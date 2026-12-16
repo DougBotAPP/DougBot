@@ -82,7 +82,7 @@ test("the answer says how to update by hand, taking out the pin of a server held
   const howTo = async (as: typeof owner) =>
     ((await (await as("/api/app/server-update")).json()) as { howTo: unknown }).howTo;
   expect(await howTo(owner)).toEqual({
-    command: "docker compose pull && docker compose up -d",
+    command: `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && docker compose pull && docker compose up -d`,
     guideUrl: "https://dougbot.app/docs/install-on-a-server#upgrades",
   });
   await t?.close();
@@ -90,7 +90,7 @@ test("the answer says how to update by hand, taking out the pin of a server held
 
   const held = await server({ DOUGBOT_IMAGE: "ghcr.io/dougbotapp/dougbot:1.2.3" });
   expect(await howTo(held.owner)).toMatchObject({
-    command: "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d",
+    command: `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d`,
     pinned: true,
   });
 });

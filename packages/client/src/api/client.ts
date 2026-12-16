@@ -3823,6 +3823,7 @@ export interface ApiClient {
       accountId: string,
       chatId: string,
       patch: {
+        ignored?: boolean;
         tags?: string[];
         notes?: string;
         checklist?: WhatsAppChatChecklistItem[];

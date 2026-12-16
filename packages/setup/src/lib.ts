@@ -1515,7 +1515,7 @@ export const computerCommand = (install: ComputerInstall) =>
 // ── What the agents need on this machine ───────────────────────────────────
 
 /** What the requirements step can install (the computers' installer's `--requirements`, ADR 0153 §6). */
-export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "box"] as const;
+export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "opencode", "antigravity", "box"] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
 /** `--requirements`: `all`, `none`, or a comma-separated list; null when it isn't one of those. */
@@ -1539,10 +1539,10 @@ export interface RequirementCheck {
 
 /**
  * What the agents need on this Linux machine and whether it's there, where the runner looks for each: the browser
- * (Google Chrome, or Chromium on ARM), the packages for their screens, Claude Code and Codex on an agent's PATH
- * (/usr/local/bin or /usr/bin), and, in simple mode only (system mode keeps each agent as a user of its own), the
+ * (Google Chrome, or Chromium on ARM), the packages for their screens, the coding CLIs on an agent's PATH
+ * (/usr/local/bin or /usr/bin; root's own home is none), and, in simple mode only (system mode keeps each agent as a user of its own), the
  * three tools the runner's box is made of: its coding CLIs then work with full access inside it, safely. On a Mac,
- * Claude Code and Codex alone, where the runner finds them there (`home`'s ~/.local/bin, where the installer puts
+ * the coding CLIs alone, where the runner finds them there (`home`'s ~/.local/bin, where the installer puts
  * them, or Homebrew's): the agents run as the person, with their browser.
  */
 export function checkRequirements(m: {
@@ -1575,6 +1575,18 @@ export function checkRequirements(m: {
         present: any(at("codex")),
         withComputer: false,
       },
+      {
+        id: "opencode",
+        label: words.opencode,
+        present: any(at("opencode")),
+        withComputer: false,
+      },
+      {
+        id: "antigravity",
+        label: words.antigravity,
+        present: any(at("agy")),
+        withComputer: false,
+      },
     ];
   }
   const arm = m.arch === "arm64";
@@ -1601,6 +1613,18 @@ export function checkRequirements(m: {
       id: "codex",
       label: words.codex,
       present: any(["/usr/local/bin/codex", "/usr/bin/codex"]),
+      withComputer: false,
+    },
+    {
+      id: "opencode",
+      label: words.opencode,
+      present: any(["/usr/local/bin/opencode", "/usr/bin/opencode"]),
+      withComputer: false,
+    },
+    {
+      id: "antigravity",
+      label: words.antigravity,
+      present: any(["/usr/local/bin/agy", "/usr/bin/agy"]),
       withComputer: false,
     },
     ...(m.simple

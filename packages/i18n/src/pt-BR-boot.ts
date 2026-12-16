@@ -952,6 +952,7 @@ export const ptBRBoot = {
       tomorrow: "Amanhã · {{day}}",
       wasDue: "Era para {{when}}",
       due: "Entrega {{when}}",
+      by: "Até {{when}}",
       todayShort: "hoje",
       tomorrowShort: "amanhã",
       nowCount_one: "{{count}} agora",

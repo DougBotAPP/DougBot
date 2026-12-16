@@ -49,7 +49,7 @@ const LIST_FRESH_MS = 20_000;
 /** WhatsApp's row: 76 tall, the photo 52, 14 between it and the words. */
 const ROW_H = 76;
 const PHOTO = 52;
-const FILTERS: ChatFilter[] = ["all", "suggestions", "needs_person", "unread", "groups"];
+const FILTERS: ChatFilter[] = ["all", "suggestions", "needs_person", "unread", "groups", "ignored"];
 
 /**
  * A number's conversations (docs/adr/doug-0001-whatsapp-numbers.md) drawn as the phone's WhatsApp: the number at
@@ -69,17 +69,21 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const overview = useWhatsApp(orgId);
   const account = overview.data?.accounts.find((a) => a.id === accountId);
   const mine = account?.mine ?? false;
-  const chats = useWhatsAppChats(orgId, mine ? accountId : null);
+  const [filter, setFilter] = useState<ChatFilter>("all");
+  const inbox = useWhatsAppChats(orgId, mine ? accountId : null);
+  const ignored = useWhatsAppChats(orgId, mine && filter === "ignored" ? accountId : null, { filter: "ignored" });
+  const chats = filter === "ignored" ? ignored : inbox;
   useWhatsAppKeepFresh(mine ? keys.whatsappChats(orgId, accountId) : null, LIST_FRESH_MS);
   const pull = usePullRefresh(() => Promise.all([overview.refetch(), mine ? chats.refetch() : null]));
-  const [filter, setFilter] = useState<ChatFilter>("all");
   const [query, setQuery] = useState("");
   const all = useMemo(() => chats.data?.pages.flatMap((page) => page.chats) ?? [], [chats.data]);
   const list = useMemo(() => filterChats(all, filter, query, w), [all, filter, query, w]);
+  const active = filter === "ignored" ? (inbox.data?.pages.flatMap((page) => page.chats) ?? []) : all;
   const counts: Partial<Record<ChatFilter, number>> = {
-    suggestions: suggestedChats(all),
-    needs_person: needsPersonChats(all),
-    unread: unreadChats(all),
+    suggestions: suggestedChats(active),
+    needs_person: needsPersonChats(active),
+    unread: unreadChats(active),
+    ignored: account?.ignoredCount ?? 0,
   };
   const agentId = account?.agentOn ? account.agentId : null;
   const agentName = agentId ? dir.nameOf({ type: "agent", id: agentId }) || w.chat.theAi : "";
@@ -143,6 +147,7 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
             accessibilityRole="tablist"
           >
             {FILTERS.map((f) => {
+              if (f === "ignored" && account.ignoredCount === undefined) return null;
               const on = f === filter;
               const count = counts[f] ?? 0;
               return (
@@ -192,6 +197,15 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
     <SkeletonList rows={6} />
   ) : chats.isError && !chats.data ? (
     retry(chats.refetch)
+  ) : all.length === 0 && filter === "ignored" ? (
+    <EmptyState size="page" icon="archive" title={w.ignore.empty} />
+  ) : all.length === 0 && (account.ignoredCount ?? 0) > 0 ? (
+    <EmptyState
+      size="page"
+      icon="archive"
+      title={w.ignore.allIgnored}
+      action={<Button variant="secondary" label={w.ignore.show} onPress={() => setFilter("ignored")} />}
+    />
   ) : all.length === 0 ? (
     <EmptyState size="page" icon="message" title={w.empty.noChatsTitle} subtitle={w.empty.noChatsText} />
   ) : list.length === 0 ? (

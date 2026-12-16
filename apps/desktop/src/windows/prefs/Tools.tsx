@@ -2,6 +2,7 @@ import {
   CLI_GIT_MISSING,
   CLI_INSTALL_PROTOCOL,
   type CliInstall,
+  cliInstallsOn,
   type InstallableCli,
   isInstallableCli,
   type RunnerExecutorInfo,
@@ -142,7 +143,8 @@ export function Tools() {
     const info = executors[cli];
     const said = executors.broken?.[cli];
     const name = t(`desktop.tools.${cli}Name`);
-    const installable = isInstallableCli(cli) && !(cli === "codex" && host.platform === "windows") && installHome;
+    const offered = cliInstallsOn({ protocol: installHome?.status?.protocol ?? 0, os: host.platform, system: false });
+    const installable = isInstallableCli(cli) && offered.includes(cli);
     const command = !installable && cli in CLI_INSTALL ? CLI_INSTALL[cli as keyof typeof CLI_INSTALL] : undefined;
     const ran = installs[cli];
     const gitMissing =

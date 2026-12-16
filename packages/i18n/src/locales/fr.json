@@ -931,6 +931,7 @@
       "tomorrow": "Demain · {{day}}",
       "wasDue": "Prévue le {{when}}",
       "due": "À rendre {{when}}",
+      "by": "Pour {{when}}",
       "todayShort": "aujourd'hui",
       "tomorrowShort": "demain",
       "nowCount_one": "{{count}} maintenant",
@@ -9307,6 +9308,7 @@
       "getGit": "Télécharger Git for Windows",
       "cantStart": "{{program}} est sur {{computer}}, mais ne démarre pas : {{message}}",
       "outdated": "Mettez à jour l'app DougBot sur {{computer}} pour installer d'ici.",
+      "serverCommand": "Lancez ceci dans le terminal de {{computer}}. Sous Linux, en root :",
       "asked": "Demande envoyée. {{name}} reçoit un bouton pour l'installer."
     },
     "titleFor": "Connecter une IA pour {{name}}",
@@ -29306,8 +29308,8 @@
     "hide": "Masquer pour l'instant",
     "dialogTitle": "Mettre à jour ce serveur",
     "fromTo": "De {{from}} à {{to}}",
-    "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez la commande ci-dessous. Si elle répond « permission denied », mettez `sudo` devant chaque `docker compose`.",
-    "runPinned": "Ce serveur est figé sur une version (`DOUGBOT_IMAGE` dans .env). S’il répond « permission denied », mettez `sudo` devant `sed` et devant chaque `docker compose`. Dans le dossier de DougBot, ceci retire la ligne et met à jour :",
+    "run": "Dans le terminal du serveur, collez la commande ci-dessous. Elle trouve seule le dossier de DougBot (`/opt/dougbot` pour une installation en root, `~/dougbot` sinon). Si elle répond « permission denied », lancez `sudo -i` et collez-la à nouveau.",
+    "runPinned": "Ce serveur est figé sur une version (`DOUGBOT_IMAGE` dans .env). Collée dans son terminal, cette commande trouve le dossier de DougBot, retire la ligne et met à jour. Si elle répond « permission denied », lancez `sudo -i` et collez-la à nouveau :",
     "kept": "Vos réglages restent dans .env, rien n'est perdu.",
     "news": "Nouveautés",
     "guide": "Guide complet"

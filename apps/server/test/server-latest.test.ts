@@ -52,7 +52,7 @@ test("DougBot's own site answers what it runs, with what changed since the askin
     behind: null,
     howTo: {
       guideUrl: "https://dougbot.app/docs/install-on-a-server#upgrades",
-      command: "docker compose pull && docker compose up -d",
+      command: `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && docker compose pull && docker compose up -d`,
     },
   });
   const from = await (await t.app.request(`/api/server/latest?from=${OLD}`)).json();

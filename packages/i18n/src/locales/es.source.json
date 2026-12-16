@@ -2306,6 +2306,9 @@
   "home.agenda.due": {
     "value": "Due {{when}}"
   },
+  "home.agenda.by": {
+    "value": "By {{when}}"
+  },
   "home.agenda.todayShort": {
     "value": "today"
   },
@@ -22011,6 +22014,9 @@
   },
   "connectAi.cli.outdated": {
     "value": "Update the agentes.chat app on {{computer}} to install from here."
+  },
+  "connectAi.cli.serverCommand": {
+    "value": "Run this in {{computer}}'s terminal. On Linux, as root:"
   },
   "connectAi.cli.asked": {
     "value": "Request sent. {{name}} gets a button to install it."
@@ -69101,10 +69107,10 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
+    "value": "In the server's terminal, paste the command below. It finds DougBot's folder by itself (`/opt/dougbot` when installed as root, `~/dougbot` otherwise). If it answers \"permission denied\", run `sudo -i` and paste it again."
   },
   "serverOutdated.runPinned": {
-    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
+    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). Pasted in its terminal, this finds DougBot's folder, takes that line out and updates. If it answers \"permission denied\", run `sudo -i` and paste it again:"
   },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."

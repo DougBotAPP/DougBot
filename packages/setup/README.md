@@ -66,9 +66,9 @@ removes the old one's container.
 6. **The agents' computer:** this machine, by default where it can be (Linux as root with systemd built
    with `BPF_FRAMEWORK`, apt-get and 4 GB of memory or more, each agent a user of its own with a screen; on
    Linux without `BPF_FRAMEWORK`, such as Ubuntu, simple mode: every agent as one user, `agentes`, without
-   sudo; a Mac, agents working as you with a browser, Claude Code and Codex, commands on unless you say no).
+   sudo; a Mac, agents working as you with a browser and the coding CLIs, commands on unless you say no).
    Then **what the agents need there**: it checks for their browser (Google Chrome, or Chromium on ARM), the
-   packages for their screens, Claude Code and Codex, says what's there, and asks once whether to install
+   packages for their screens, Claude Code, Codex, OpenCode and the Antigravity CLI, says what's there, and asks once whether to install
    what's missing (yes by default; `--requirements all|none|<list>` answers for all). In simple mode, once the
    computer answers, it says whether the agents' box is really on (`dougbot-runner box status`), and otherwise why
    and what to type.

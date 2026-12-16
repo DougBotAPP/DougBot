@@ -335,6 +335,8 @@ async function waitsOn(
         isNull(notifications.doneAt),
         eq(notifications.waiting, true),
         sql`${notifications.source}->>'channelId' = ${issue.conversationChannelId}`,
+        // What a routine found (doug-0165) opens its message there, but nobody asked it in the task's work.
+        sql`${notifications.kind} <> 'routine_alert'`,
       ),
     )
     .limit(20);

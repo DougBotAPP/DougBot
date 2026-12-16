@@ -16,6 +16,7 @@ import type {
 } from "../api/types";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
 import { billingHoldOf } from "./billing";
+import { alertAlone } from "./routine-alerts";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
 
@@ -474,6 +475,7 @@ export type OpenTarget =
   | { to: "/org/$orgId/drive/$fileId"; params: { fileId: string }; search?: { m: string } }
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/proposals" }
+  | { to: "/org/$orgId/notifications"; search: { open: string } }
   | { to: "/org/$orgId/ai" }
   | { to: "/org/$orgId/wallet"; search?: { add: 1 } }
   | { to: "/org/$orgId/whatsapp"; search: { account?: string; chat?: string } }
@@ -505,8 +507,10 @@ export type OpenTarget =
   | { to: "/org/$orgId/dashboards/$dashboardId"; params: { dashboardId: string }; search?: { widget: string } }
   | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string } };
 
-/** Resolved object target for a `routine_alert` when the server validated a `ref` (doug-0165 addendum). */
-export function routineAlertRefTarget(n: Pick<AppNotification, "source">): OpenTarget | null {
+/** Resolved object target for a `routine_alert` when the server validated a `ref` or posted message (doug-0165). */
+export function routineAlertRefTarget(
+  n: Pick<AppNotification, "source"> & { actors?: AppNotification["actors"] },
+): OpenTarget | null {
   const s = n.source;
   const at = s.messageId ? { search: { m: s.messageId } } : {};
   if (s.approvalId) return { to: "/org/$orgId/approvals", search: { open: s.approvalId } };
@@ -520,6 +524,8 @@ export function routineAlertRefTarget(n: Pick<AppNotification, "source">): OpenT
     };
   if (s.artifactId) return { to: "/org/$orgId/drive/$fileId", params: { fileId: s.artifactId }, ...at };
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId }, ...at };
+  if (s.dmId && n.actors?.[0]?.type === "agent")
+    return { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: n.actors[0].id }, ...at };
   if (s.channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId: s.channelId }, ...at };
   return null;
 }
@@ -555,9 +561,17 @@ export function messageAlertRef(meta: Record<string, unknown> | undefined): Aler
   };
 }
 
-/** Where a `routine_alert` opens: its validated object ref first, else the routine's Execuções tab. */
-export function openRoutineAlertTarget(n: Pick<AppNotification, "source">): OpenTarget {
-  return routineAlertRefTarget(n) ?? routineAlertRunTarget(n);
+/**
+ * Where a `routine_alert` opens: its validated object ref or posted message first, else its own words dialog
+ * (`alertAlone`, never the routine's raw instructions).
+ */
+export function openRoutineAlertTarget(
+  n: Pick<AppNotification, "source"> & { id?: string; actors?: AppNotification["actors"] },
+): OpenTarget {
+  const ref = routineAlertRefTarget(n);
+  if (ref) return ref;
+  if (n.id) return { to: "/org/$orgId/notifications", search: { open: n.id } };
+  return routineAlertRunTarget(n);
 }
 
 /** A routine's trouble (ADR 0053): it opens in Rotinas, where its state says what happened and how to fix it. */
@@ -605,7 +619,7 @@ export function openTarget(
   }
   if (n.kind === "approval")
     return { to: "/org/$orgId/approvals", ...(s.approvalId ? { search: { open: s.approvalId } } : {}) };
-  // What a routine found (doug-0165 addendum): open its validated reference first, else the routine's Execuções tab.
+  // What a routine found (doug-0165): open its validated ref or posted message first, else its own words dialog.
   if (n.kind === "routine_alert") return openRoutineAlertTarget(n);
   // A change someone sent to whoever decides (ADR 0137) is decided on its card in the row: the DM it came from is theirs.
   if (n.kind === "change_request") return null;
@@ -746,9 +760,11 @@ export function openTarget(
   if (s.artifactId) return { to: "/org/$orgId/drive/$fileId", params: { fileId: s.artifactId }, ...at };
   // A routine that failed, paused or waits for its computer: the routine in Rotinas (its state and fix).
   // What a routine found opens the agent's message in its conversation (below); without one, the routine.
-  // What a routine found (doug-0165) opens the routine, where its last run says what it checked.
   if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
+  // What a routine found that needs me (doug-0165) opens the message it posted (below); with none, its own words, in
+  // the inbox's dialog (`alertAlone`). Never the routine: its instructions aren't what the person came to read.
+  if (alertAlone(n)) return { to: "/org/$orgId/notifications", search: { open: n.id } };
   // An agent's answer or request in my DM with it opens that DM (a DM has no channel page of its own); one in a thread
   // there opens the thread, the only place its message is.
   if (s.dmId && n.actors[0]?.type === "agent" && !s.threadId)

@@ -101,6 +101,7 @@ async function whatsapp(q: SectorInput): Promise<SectorCard | null> {
           accounts.map((a) => a.id),
         ),
         gt(chats.unread, 0),
+        eq(chats.ignored, false),
       ),
     )
     .orderBy(desc(chats.lastAt))

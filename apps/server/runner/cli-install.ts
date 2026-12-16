@@ -9,7 +9,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import { killTree } from "./exec";
 import { envValue, findOnWindowsPath, isFile } from "./executors";
-import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CODEX_RELEASES } from "./install-script";
+import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CLI_TO_SH, CODEX_RELEASES, installScript } from "./install-script";
 import { mergePathWith } from "./login-path";
 import { type ChildProcess, spawn } from "./spawn";
 
@@ -17,10 +17,13 @@ import { type ChildProcess, spawn } from "./spawn";
  * A coding CLI installed on this computer from the apps (`cli.install`), as the person the runner runs as: the
  * vendor's own installer, fetched over https from the address held here. Nothing in a request reaches a shell: it
  * names a program from `INSTALLABLE_CLIS`, and each one's script is fixed below. One install at a time; it outlives
- * the request that started it and ends with the runner.
+ * the request that started it and ends with the runner. A Linux computer in system mode, whose runner is root and
+ * whose agents are users of their own, gets it for all of them in `/usr/local/bin`, through this runner's own copy of
+ * the computers' installer (`--requirements`), never one downloaded
+ * (docs/adr/doug-0196-every-plan-installs-its-program.md).
  */
 
-/** A slow connection downloads Claude Code's ~200 MB in minutes. */
+/** A slow connection downloads Claude Code's ~200 MB, or the Antigravity CLI's, in minutes. */
 export const CLI_INSTALL_RUN_MS = 15 * 60_000;
 
 /**
@@ -76,6 +79,16 @@ export function cliInstaller(
     };
   }
   if (platform !== "darwin" && platform !== "linux") return null;
+  if (tool === "opencode" || tool === "antigravity") {
+    const [put, exe] = tool === "opencode" ? ["opencode_to", "opencode"] : ["agy_to", "agy"];
+    const script = [
+      `download() { curl -fsSL --proto '=https' --retry 3 --retry-delay 2 "$1" -o "$2"; }`,
+      `sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }`,
+      CLI_TO_SH,
+      `${put} "$0"`,
+    ].join("\n");
+    return { file: "/bin/bash", args: ["-c", script, path.join(cliInstallDir(platform, env), exe)] };
+  }
   const script =
     tool === "claude"
       ? `set -o pipefail; curl -fsSL --proto '=https' "$0" | bash`
@@ -90,6 +103,19 @@ export function cliInstaller(
           `cp "$D/codex-$BUILD" "$HOME/.local/bin/codex.new" && chmod 755 "$HOME/.local/bin/codex.new" && mv -f "$HOME/.local/bin/codex.new" "$HOME/.local/bin/codex"`,
         ].join("\n");
   return { file: "/bin/bash", args: ["-c", script, tool === "claude" ? CLAUDE_INSTALL_URL : CODEX_RELEASES] };
+}
+
+/** The same for every agent of a Linux computer whose runner is root: the computers' installer, `--requirements` alone. */
+export function systemCliInstaller(
+  tool: InstallableCli,
+  platform: NodeJS.Platform,
+): { file: string; args: string[] } | null {
+  if (platform !== "linux") return null;
+  // The address is only where the installer would fetch the runner, which `--requirements` never does.
+  return {
+    file: "/bin/sh",
+    args: ["-c", installScript("https://dougbot.app"), "install.sh", "--requirements", tool],
+  };
 }
 
 export interface CliInstallerOptions {
@@ -131,8 +157,9 @@ export class CliInstaller {
     const platform = this.opts.platform ?? process.platform;
     const env = this.opts.env ?? process.env;
     const uid = this.opts.uid ?? process.getuid?.() ?? -1;
-    // Root (system mode) installs for itself, not for the agents' users: the computer's setup installs those.
-    const installer = uid === 0 ? null : (this.opts.installer ?? cliInstaller)(tool, platform, env);
+    // Root (system mode) installs for every agent's user, never in its own home, which none of them can read.
+    const pick = this.opts.installer ?? (uid === 0 ? systemCliInstaller : cliInstaller);
+    const installer = pick(tool, platform, env);
     if (!installer) {
       this.install = { tool, state: "unsupported" };
       return { ...this.install };
@@ -145,7 +172,8 @@ export class CliInstaller {
     let child: ChildProcess;
     try {
       child = spawn(installer.file, installer.args, {
-        env,
+        // A system service has no HOME, which the installers read.
+        env: uid === 0 && !env.HOME ? { ...env, HOME: "/root" } : env,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
         detached: platform !== "win32",

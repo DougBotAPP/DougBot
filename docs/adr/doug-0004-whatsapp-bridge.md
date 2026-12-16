@@ -163,3 +163,36 @@ on demand, so a message like that often didn't even list them.
   `instructions` still replaces the whole text. The server wires the AIs as the tool's `minds`; without them the agent
   is told to send the whole text.
 - A task for now (send this message, read that conversation) stays a task, not a direction.
+
+## Addendum 2026-12-16: a natural voice, and picking one anywhere
+
+The voice of a number that picked none was ElevenLabs' Adam, an American voice, on Multilingual v2: in Portuguese it
+sounded like a machine. Changing it was only on the web, in a list of every voice of the account described in English,
+and a server whose voice Doug Wallet pays had that one voice alone.
+
+- **The default is Brazilian and goes with the agent's name**: a woman's for a feminine one, else a man's
+  (`VoiceOut.defaultVoice`, `isFeminineName` in `@dougbot/i18n/names`, the rule the apps' sentences already used). Our
+  seven recommended voices (`RECOMMENDED_VOICES`) are from ElevenLabs' public library, at its plain price, made by
+  people talking rather than announcing. An account without them speaks in a Portuguese voice of its own list, never a
+  person's cloned voice nor one that costs more, and only then in the premade ones.
+- **The model is v4**, at Multilingual v2's price. An account or a voice it refuses (400, 403, 422) is said once more on
+  Multilingual v2. A number that picked its voice keeps it, on the new model.
+- **Picking one**: the web's settings and the phone's list the recommended first, then the account's own, Portuguese
+  and the rest, in the reader's words, with a sample; or by telling an agent ("muda a sua voz no WhatsApp"),
+  `voice` and `voiceNotes` of `whatsapp_number_rules`, by name, by gender or back to the default.
+
+## Addendum 2026-12-16 (2): whose a cloned voice is
+
+The ElevenLabs key is the installation's, and the list it gives has the people cloned in that account. Whoever could
+set up a number in any workspace of the server saw them, heard them and could answer a client in them.
+
+- **The account's own voices (`group` `own`: cloned, designed, owned) are for the workspaces the installation's owner
+  owns** (`pinnedOwner`, as the installation's other settings), and for the only workspace of a server that has one.
+  Every other workspace has the recommended voices and the provider's library. One rule for every installation, with
+  nothing to switch on: `packages/engine/src/whatsapp/voices.ts`.
+- **It holds wherever a voice is named**: the list and the samples, the number's settings on every app and by talking,
+  a person's words sent as a voice note, and the note itself as it is spoken, so a number that had one before, or that
+  the owner left, answers in the usual voice that goes with its agent's name.
+- **A voice nobody can tell about is refused** outside the owner's workspaces (the list didn't come, an id it doesn't
+  have). The last list the provider gave is kept through a failure, so a number keeps its voice then.
+- A server whose voice Doug Wallet pays never had them: its relay speaks only in the recommended ones (doug-0135).
