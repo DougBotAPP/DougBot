@@ -74,3 +74,20 @@ Routes: `POST /api/app/organizations/{orgId}/blocks/{artifactId}/pipeline/plan`,
   the person could have talked to.
 - The block's state carries a little more (`_pipeline`), within `BLOCK_STATE_BYTES`.
 - The decision cache is per process: two replicas may each ask Jev once for the same block.
+
+## Addendum (2026-12-16): Human producers, assignment history, alternative producers and existing cards
+
+- **People beside agents.** A Gestão card's responsible producer (`card.members[0]`) can be a human workspace member as
+  well as an AI agent. `content-pipeline.ts` loads active workspace members (with their custom `org_roles` names) beside
+  eligible agents, marks each option with `kind: "agent" | "person"`, accepts either id on `…/pipeline/execute`, syncs
+  the card's task to the person, and only starts an agent run (`startPortalAgent`) when `kind === "agent"`.
+- **Assignment history and runner-up choices.** `rankSpecialists` weighs real Gestão card leadership (`card.members[0]`
+  on non-material, non-finance cards for the same client and post type, then the same post type across clients) beside
+  house templates and role/name keywords, and passes that history to Jev's `target_agent` question (using `person:<handle>`
+  keys for members so they never collide with agent handles). When multiple producers fit the content (for example two
+  editors), `recommendation.alternativeAgents` returns up to two runner-up matches so web, desktop and mobile can offer
+  each matching producer as a one-press choice alongside "Criar card na Gestão".
+- **Putting approved copy into an existing card.** When a client already has open cards in Gestão, both web/desktop and
+  mobile show "Colocar no card já existente" directly in the next-step panel for copy and script approvals. Picking an
+  existing card updates it in place (either handing it to the selected producer or keeping its current owner), preserves
+  its week, title and existing briefing notes when not explicitly overridden, and links the block to that card.

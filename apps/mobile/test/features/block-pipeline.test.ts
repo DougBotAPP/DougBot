@@ -194,4 +194,11 @@ describe("the phone's rules for the panel", () => {
     expect(panel).toContain("request.current?.said !== said");
     expect(panel).not.toContain("requestId.current ??=");
   });
+
+  test("offers runner-up matching producers and putting approved copy into an existing card", () => {
+    expect(panel).toContain("rec.alternativeAgents");
+    expect(panel).toContain("w.fields.putInExistingCard");
+    expect(panel).toContain("w.fields.onlyPutInCard");
+    expect(panel).toContain("w.actions.put_in_existing_card");
+  });
 });

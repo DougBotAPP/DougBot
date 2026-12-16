@@ -10,7 +10,7 @@ import {
   useBlockPipelinePlan,
 } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Checkbox, Field, Icon, Input, Select, type SelectOption, Spinner } from "@dougbot/ui";
+import { Avatar, Button, Checkbox, Field, Icon, Input, Select, type SelectOption, Spinner } from "@dougbot/ui";
 import {
   type BlockOpen,
   type BlockSpec,
@@ -26,8 +26,9 @@ import {
 } from "@dougbot/ui/blocks/spec";
 import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -201,6 +202,10 @@ interface Form {
   title: string;
   /** The person chose "Novo card": nothing goes on a card already there. */
   newCard: boolean;
+  /** The person opened "Colocar no card já existente" to pick an existing card inline. */
+  existingOpen: boolean;
+  /** Filter text for the inline existing-card list. */
+  cardQuery: string;
   files: string[];
   sendToClient: boolean;
   more: boolean;
@@ -234,6 +239,8 @@ function seedOf(plan: BlockPipelinePlan): Form {
     cardId: r.cardId ?? plan.linkedCard?.id ?? plan.persisted?.cardId ?? "",
     title: plan.cardPreview.title.slice(0, 120),
     newCard: false,
+    existingOpen: false,
+    cardQuery: "",
     files: plan.options.attachableFiles.filter((f) => f.preselected).map((f) => f.id),
     // The client's approval is always the person's own choice, never ticked for them.
     sendToClient: false,
@@ -357,8 +364,11 @@ function Stepper({ steps, label }: { steps: PipelineStepView[]; label: string })
   );
 }
 
-/** An agent's face from the plan's own look, never a generic icon. */
+/** A producer's face: an agent's own look, or a team member's photo or initials. */
 function AgentFace({ agent }: { agent: BlockPipelineAgentOption }) {
+  if (agent.kind === "person") {
+    return <Avatar kind="person" name={agent.name} imageUrl={agent.avatarUrl ?? undefined} size="xs" />;
+  }
   return (
     <AgentAvatar
       agent={{ name: agent.name, handle: agent.handle, role: agent.role, appearance: agent.look ?? undefined }}
@@ -464,9 +474,31 @@ function Decision({
   const picksAgent = AGENT_ACTIONS.includes(form.mode) || (form.mode === "attach_to_card" && !form.cardId);
   const cards = plan.options.existingCards;
   const picksCard = action === "attach_to_card" || (form.mode === "attach_to_card" && cards.length > 0);
+  const canPutExisting = usable && makesCard && cards.length > 0;
+  const inExisting = canPutExisting && form.existingOpen;
+  const clientCards = form.client ? cards.filter((c) => c.client === form.client) : cards;
+  const existingPool = clientCards.length > 0 ? clientCards : cards;
+  const normalizedQuery = form.cardQuery
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const filteredCards = normalizedQuery
+    ? existingPool.filter((c) => {
+        const hay = `${c.title} ${c.listName ?? ""}`
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        return hay.includes(normalizedQuery);
+      })
+    : existingPool;
+  const chosenExisting = inExisting ? (cards.find((c) => c.id === form.cardId) ?? null) : null;
+  const altProducers =
+    !inExisting && makesCard && usable ? (r.alternativeAgents ?? []).filter((alt) => alt.id !== form.agentId) : [];
   const files = plan.options.attachableFiles;
 
   const label = (() => {
+    if (inExisting) return w.actions.put_in_existing_card(agent?.name ?? null);
     switch (action) {
       case "handoff_and_card":
         return agent ? x.handAndCard(agent.name) : w.actions.handoff_and_card(null);
@@ -502,41 +534,54 @@ function Decision({
     return client && form.client && client !== form.client ? null : id;
   })();
 
-  const newList = form.newListOpen ? form.newListName.trim() : "";
+  const newList = !inExisting && form.newListOpen ? form.newListName.trim() : "";
   const ready =
     !execute.isPending &&
     label !== null &&
-    !(form.newListOpen && !newList) &&
-    !(picksBoard && !form.client) &&
+    !(inExisting && !chosenExisting) &&
+    !(!inExisting && form.newListOpen && !newList) &&
+    !(picksBoard && !inExisting && !form.client) &&
     !(action === "attach_to_card" && (!form.cardId || form.files.length === 0)) &&
     !(action === "send_to_client_portal" && !(form.cardId || plan.linkedCard?.id || persisted?.cardId)) &&
     !(action === "handoff_agent_only" && !form.agentId);
 
-  const run = () => {
-    if (!ready) return;
-    const input: Omit<BlockPipelineExecuteInput, "clientRequestId"> = { version: pipe.version, action };
-    if (action === "handoff_and_card" || action === "handoff_agent_only") input.agentId = form.agentId || null;
+  const runWith = (override?: { action?: PipelineAction; agentId?: string | null }) => {
+    const nextAction = override?.action ?? action;
+    const nextAgentId = override?.agentId !== undefined ? override.agentId : form.agentId;
+    if (execute.isPending) return;
+    if (inExisting && !chosenExisting) return;
+    if (!inExisting && form.newListOpen && !newList) return;
+    if (picksBoard && !inExisting && !form.client) return;
+    if (nextAction === "attach_to_card" && (!form.cardId || form.files.length === 0)) return;
+    if (nextAction === "send_to_client_portal" && !(form.cardId || plan.linkedCard?.id || persisted?.cardId)) return;
+    if ((nextAction === "handoff_agent_only" || nextAction === "handoff_and_card") && !nextAgentId) return;
+    const isCardStep = CARD_ACTIONS.includes(nextAction);
+    const input: Omit<BlockPipelineExecuteInput, "clientRequestId"> = { version: pipe.version, action: nextAction };
+    if (nextAction === "handoff_and_card" || nextAction === "handoff_agent_only") input.agentId = nextAgentId || null;
     // A week's grid with no producer picked: each post goes to the agent its own line names, on the server.
-    if (action === "batch_schedule_cards" && form.agentId) input.agentId = form.agentId;
-    if (makesCard || action === "batch_schedule_cards") {
+    if (nextAction === "batch_schedule_cards" && nextAgentId) input.agentId = nextAgentId;
+    if (inExisting && chosenExisting && isCardStep) {
+      input.cardId = chosenExisting.id;
+      input.client = chosenExisting.client;
+    } else if (isCardStep || nextAction === "batch_schedule_cards") {
       input.client = form.client || null;
       if (newList) {
         input.listId = null;
         input.newListName = newList;
       } else input.listId = form.listId || null;
     }
-    if (makesCard) {
+    if (isCardStep && !inExisting) {
       if (reusedCard) input.cardId = reusedCard;
       input.title = form.title.trim().slice(0, 120) || null;
       if (form.produceOn) input.produceOn = form.produceOn;
       if (form.postDate) input.postDate = form.postDate;
     }
-    if (action === "attach_to_card") {
+    if (nextAction === "attach_to_card") {
       input.cardId = form.cardId;
       input.artifactIds = form.files;
       input.sendToClient = form.sendToClient;
     }
-    if (action === "send_to_client_portal")
+    if (nextAction === "send_to_client_portal")
       input.cardId = form.cardId || persisted?.cardId || plan.linkedCard?.id || null;
     if (form.note.trim()) input.note = form.note.trim();
     const said = JSON.stringify(input);
@@ -553,11 +598,15 @@ function Decision({
       },
     );
   };
+  const run = () => {
+    if (!ready) return;
+    runWith();
+  };
 
   const agentOptions: SelectOption[] = [
     ...agents.map((a) => ({
       value: a.id,
-      label: a.role ? `${a.name} · ${a.role}` : a.name,
+      label: a.role ? `${a.name} · ${a.role}` : a.kind === "person" ? `${a.name} · ${w.fields.personTag}` : a.name,
       leading: <AgentFace agent={a} />,
     })),
     { value: "", label: usable && form.mode !== "handoff_agent_only" ? x.noAgentCard : x.noAgent },
@@ -634,14 +683,19 @@ function Decision({
               value={form.client}
               onValueChange={(v) => {
                 const next = plan.options.listsByClient[v] ?? [];
-                edit({ client: v, listId: next.find((l) => l.isCurrentWeek)?.id ?? next[0]?.id ?? "" });
+                const keepCard = form.cardId && clientOfCard(form.cardId) === v ? form.cardId : "";
+                edit({
+                  client: v,
+                  listId: next.find((l) => l.isCurrentWeek)?.id ?? next[0]?.id ?? "",
+                  ...(inExisting ? { cardId: keepCard } : {}),
+                });
               }}
               options={clientOptions}
             />
           </Field>
         )}
 
-        {picksBoard && form.client && (
+        {picksBoard && form.client && !inExisting && (
           <Field label={w.fields.list}>
             <div className="sb-pipe__inline">
               {form.newListOpen ? (
@@ -724,7 +778,7 @@ function Decision({
         )}
       </div>
 
-      {makesCard && usable && (
+      {makesCard && usable && !inExisting && (
         <div className="sb-pipe__preview">
           <span className="sb-pipe__eyebrow">{x.preview}</span>
           <div className="sb-pipe__meta">
@@ -772,7 +826,60 @@ function Decision({
         </div>
       )}
 
-      {(makesCard || action === "handoff_agent_only" || action === "batch_schedule_cards") && (
+      {inExisting && (
+        <div className="sb-pipe__existing">
+          <div className="sb-pipe__existing-head">
+            <span className="sb-pipe__eyebrow">{w.fields.pickExistingCard}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => edit({ existingOpen: false, cardId: "", newCard: true, cardQuery: "" })}
+            >
+              {w.fields.newCard}
+            </Button>
+          </div>
+          {existingPool.length > 5 && (
+            <Input
+              value={form.cardQuery}
+              placeholder={w.fields.searchCards}
+              aria-label={w.fields.searchCards}
+              onChange={(e) => edit({ cardQuery: e.target.value })}
+            />
+          )}
+          {filteredCards.length > 0 ? (
+            <fieldset className="sb-pipe__existing-list">
+              <legend className="sb-pipe__existing-legend">{w.fields.pickExistingCard}</legend>
+              {filteredCards.map((c) => {
+                const selected = form.cardId === c.id;
+                const meta = [x.formats[c.type], c.listName, w.linked[c.state]].filter(Boolean).join(" · ");
+                return (
+                  <label key={c.id} className="sb-pipe__existing-item" data-selected={selected ? "true" : undefined}>
+                    <input
+                      type="radio"
+                      name={`${uid}-existing-card`}
+                      value={c.id}
+                      checked={selected}
+                      className="sb-pipe__existing-radio"
+                      onChange={() => edit({ cardId: c.id, newCard: false, client: c.client })}
+                    />
+                    <span className="sb-pipe__existing-check" aria-hidden="true">
+                      {selected && <Icon name="check" size={14} />}
+                    </span>
+                    <span className="sb-pipe__existing-body">
+                      <span className="sb-pipe__existing-title">{c.title}</span>
+                      {meta && <span className="sb-pipe__existing-meta">{meta}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : (
+            <p className="sb-pipe__note">{w.fields.noExistingCards}</p>
+          )}
+        </div>
+      )}
+
+      {(makesCard || action === "handoff_agent_only" || action === "batch_schedule_cards") && !inExisting && (
         <div className="sb-pipe__more">
           <Button
             variant="ghost"
@@ -804,7 +911,22 @@ function Decision({
       )}
 
       <div className="ac-acts sb-pipe__acts">
-        {action === "handoff_and_card" ? (
+        {inExisting ? (
+          agent ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={execute.isPending || !chosenExisting}
+              onClick={() => runWith({ action: "create_card_only", agentId: null })}
+            >
+              {w.fields.onlyPutInCard}
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" disabled={execute.isPending} onClick={pipe.close}>
+              {w.cancel}
+            </Button>
+          )
+        ) : action === "handoff_and_card" ? (
           <Button variant="ghost" size="sm" disabled={execute.isPending} onClick={() => edit({ agentId: "" })}>
             {x.onlyCard}
           </Button>
@@ -813,12 +935,37 @@ function Decision({
             {w.cancel}
           </Button>
         )}
+        {altProducers.map((alt) => (
+          <Button
+            key={alt.id}
+            variant="default"
+            size="sm"
+            disabled={execute.isPending || !form.client || (form.newListOpen && !newList)}
+            onClick={() => runWith({ action: "handoff_and_card", agentId: alt.id })}
+          >
+            {w.actions.handoff_and_card(alt.name)}
+          </Button>
+        ))}
         {label && (
           <Button variant="primary" size="sm" loading={execute.isPending} disabled={!ready} onClick={run}>
             {label}
           </Button>
         )}
       </div>
+
+      {canPutExisting && !inExisting && (
+        <div className="sb-pipe__existing-trigger">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="layers"
+            disabled={execute.isPending}
+            onClick={() => edit({ existingOpen: true, cardId: "", cardQuery: "" })}
+          >
+            {w.fields.putInExistingCard}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
@@ -840,6 +987,7 @@ function LinkedCard({
   open: (to: BlockOpen) => void;
 }) {
   const { org } = useOrg();
+  const dir = useDirectory(org.id);
   const toast = useToast();
   const execute = useBlockPipelineExecute(pipe.orgId, pipe.id);
   const cardId = persisted?.cardId ?? null;
@@ -893,7 +1041,13 @@ function LinkedCard({
             {agentOption ? (
               <AgentFace agent={agentOption} />
             ) : (
-              persisted?.agentId && <AgentAvatar agentId={persisted.agentId} name={agentName} size="xs" />
+              persisted?.agentId && (
+                <ActorAvatar
+                  actor={{ type: dir.memberById.has(persisted.agentId) ? "person" : "agent", id: persisted.agentId }}
+                  name={agentName}
+                  size="xs"
+                />
+              )
             )}
             {w.handedTo(agentName)}
           </span>

@@ -87,6 +87,9 @@ interface Picks {
   /** "Sem lista": the card goes on no week. */
   noList?: boolean;
   newListName?: string;
+  existingOpen?: boolean;
+  existingCardId?: string | null;
+  cardQuery?: string;
   title?: string;
   files?: string[];
   sendToClient?: boolean;
@@ -413,7 +416,7 @@ function NextStep({
   }
 
   const rec = plan.recommendation;
-  const { agents, clients, listsByClient, attachableFiles } = plan.options;
+  const { agents, clients, listsByClient, existingCards, attachableFiles } = plan.options;
   const agentId = picks.agentId !== undefined ? picks.agentId : rec.agentId;
   const agent = agents.find((a) => a.id === agentId) ?? null;
   let action: BlockPipelineAction = rec.action;
@@ -443,10 +446,15 @@ function NextStep({
   const files = picks.files ?? attachableFiles.filter((f) => f.preselected).map((f) => f.id);
   // The client's approval is always the person's own choice, never ticked for them.
   const sendToClient = picks.sendToClient ?? false;
-  const cardId = rec.cardId ?? persisted?.cardId ?? plan.linkedCard?.id ?? null;
+  const cardId =
+    (picks.existingCardId && existingCards.some((x) => x.id === picks.existingCardId) ? picks.existingCardId : null) ??
+    rec.cardId ??
+    persisted?.cardId ??
+    plan.linkedCard?.id ??
+    null;
   /** The client a card is on, as far as this screen knows it. */
   const clientOfCard = (cid: string) =>
-    [plan.linkedCard, ...plan.options.existingCards].find((x) => x?.id === cid)?.client ??
+    [plan.linkedCard, ...existingCards].find((x) => x?.id === cid)?.client ??
     (persisted?.cardId === cid ? persisted.client : null) ??
     null;
   /**
@@ -454,53 +462,91 @@ function NextStep({
    * suggests, so approving again never makes a second card. Only on the client chosen.
    */
   const reusedCard = (() => {
+    if (picks.existingOpen) return null;
     const cid = persisted?.cardId ?? rec.cardId ?? plan.linkedCard?.id ?? null;
     if (!cid) return null;
     const on = clientOfCard(cid);
     return on && client && on !== client ? null : cid;
   })();
   const makesCard = CARD_ACTIONS.has(action);
+  const isSingleCardAction = action === "handoff_and_card" || action === "create_card_only";
+  const canPutExisting = gestao && isSingleCardAction && existingCards.length > 0;
+  const inExisting = canPutExisting && !!picks.existingOpen;
+  const clientCards = client ? existingCards.filter((x) => x.client === client) : existingCards;
+  const existingPool = clientCards.length > 0 ? clientCards : existingCards;
+  const cardQuery = picks.cardQuery ?? "";
+  const normalizedQuery = cardQuery
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const filteredCards = normalizedQuery
+    ? existingPool.filter((x) => {
+        const hay = `${x.title} ${x.listName ?? ""}`
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        return hay.includes(normalizedQuery);
+      })
+    : existingPool;
+  const chosenExisting = inExisting ? (existingCards.find((x) => x.id === picks.existingCardId) ?? null) : null;
+  const altProducers =
+    !inExisting && isSingleCardAction && gestao
+      ? (rec.alternativeAgents ?? []).filter((alt) => alt.id !== agent?.id)
+      : [];
   const showFiles = FILE_ACTIONS.has(action) && attachableFiles.length > 0;
 
   /** Why the step can't be done now, said on the card; null when it can. */
-  const blocked = (a: BlockPipelineAction): string | null => {
+  const blocked = (a: BlockPipelineAction, overrideAgentId?: string | null): string | null => {
+    const pickedAgentId = overrideAgentId !== undefined ? overrideAgentId : (agent?.id ?? null);
     if (!doable(a)) return w.actions.none();
     if (CARD_ACTIONS.has(a) || FILE_ACTIONS.has(a)) {
       if (!plan.portalEnabled) return w.portalOff;
       if (!plan.canAssignWork) return w.cannotAssign;
     }
+    if (inExisting && (a === "handoff_and_card" || a === "create_card_only")) {
+      if (!chosenExisting) return w.fields.pickExistingCard;
+      if (a === "handoff_and_card" && !pickedAgentId) return w.noAgents;
+      return null;
+    }
     if (CARD_ACTIONS.has(a)) {
       if (!client) return w.noClients;
       if (!listId && !noList && !newListName.trim()) return w.noLists;
     }
-    if (a === "handoff_agent_only" && !agent) return w.noAgents;
+    if ((a === "handoff_agent_only" || a === "handoff_and_card") && !pickedAgentId) return w.noAgents;
     if (FILE_ACTIONS.has(a) && !cardId) return w.actions.none();
     return null;
   };
 
-  const run = (a: BlockPipelineAction) => {
-    if (execute.isPending || blocked(a)) return;
+  const run = (a: BlockPipelineAction, overrideAgentId?: string | null) => {
+    if (execute.isPending || blocked(a, overrideAgentId)) return;
     tapHaptic();
+    const pickedAgentId = overrideAgentId !== undefined ? overrideAgentId : (agent?.id ?? null);
     const cardStep = CARD_ACTIONS.has(a);
+    const intoExisting = inExisting && chosenExisting && (a === "handoff_and_card" || a === "create_card_only");
     const body: Omit<BlockPipelineExecuteInput, "clientRequestId"> = {
       version,
       action: a,
       // A week's grid with no producer picked: each post goes to the agent its own line names, on the server.
       ...(a === "batch_schedule_cards"
-        ? agent
-          ? { agentId: agent.id }
+        ? pickedAgentId
+          ? { agentId: pickedAgentId }
           : {}
-        : { agentId: AGENT_ACTIONS.has(a) ? (agent?.id ?? null) : null }),
-      ...(cardStep
-        ? {
-            client,
-            listId: listId ?? undefined,
-            ...(listId || noList ? {} : { newListName: newListName.trim().slice(0, 80) }),
-            title: (title.trim() || plan.cardPreview.title).slice(0, 120),
-          }
-        : {}),
+        : { agentId: AGENT_ACTIONS.has(a) ? (pickedAgentId ?? null) : null }),
+      ...(intoExisting
+        ? { client: chosenExisting.client, cardId: chosenExisting.id }
+        : cardStep
+          ? {
+              client,
+              listId: listId ?? undefined,
+              ...(listId || noList ? {} : { newListName: newListName.trim().slice(0, 80) }),
+              title: (title.trim() || plan.cardPreview.title).slice(0, 120),
+            }
+          : {}),
       ...((a === "handoff_and_card" || a === "create_card_only") && reusedCard ? { cardId: reusedCard } : {}),
-      ...(FILE_ACTIONS.has(a) ? { cardId, client: plan.linkedCard?.client ?? rec.client, artifactIds: files } : {}),
+      ...(FILE_ACTIONS.has(a)
+        ? { cardId, client: clientOfCard(cardId ?? "") ?? plan.linkedCard?.client ?? rec.client, artifactIds: files }
+        : {}),
       ...(a === "attach_to_card" ? { sendToClient } : {}),
     };
     const said = JSON.stringify(body);
@@ -584,53 +630,127 @@ function NextStep({
                       key={x.client}
                       label={x.name}
                       on={x.client === client}
-                      onPress={() => pick({ client: x.client, listId: undefined, newList: undefined })}
+                      onPress={() =>
+                        pick({
+                          client: x.client,
+                          listId: undefined,
+                          newList: undefined,
+                          ...(inExisting ? { existingCardId: null } : {}),
+                        })
+                      }
                     />
                   ))}
                 </Chips>
               </Field>
             ) : null}
-            <Field label={w.fields.list}>
-              <Chips>
-                {lists.map((l) => (
+            {!inExisting ? (
+              <Field label={w.fields.list}>
+                <Chips>
+                  {lists.map((l) => (
+                    <Choice
+                      key={l.id}
+                      label={l.label}
+                      hint={l.isCurrentWeek ? w.currentWeek : w.cardsInList(l.cardCount)}
+                      on={!newList && !noList && l.id === listId}
+                      onPress={() => pick({ listId: l.id, newList: false, noList: false })}
+                    />
+                  ))}
                   <Choice
-                    key={l.id}
-                    label={l.label}
-                    hint={l.isCurrentWeek ? w.currentWeek : w.cardsInList(l.cardCount)}
-                    on={!newList && !noList && l.id === listId}
-                    onPress={() => pick({ listId: l.id, newList: false, noList: false })}
+                    label={`+ ${w.fields.newList}`}
+                    on={newList}
+                    onPress={() => pick({ newList: !newList, noList: false })}
                   />
-                ))}
-                <Choice
-                  label={`+ ${w.fields.newList}`}
-                  on={newList}
-                  onPress={() => pick({ newList: !newList, noList: false })}
-                />
-                <Choice label={board.noList} on={noList} onPress={() => pick({ noList: true, newList: false })} />
-              </Chips>
-              {lists.length === 0 ? (
-                <Text variant="footnote" tone="muted">
-                  {w.noLists}
-                </Text>
-              ) : null}
-              {newList ? (
-                <TextInput
-                  value={newListName}
-                  onChangeText={(next) => setPicks((old) => ({ ...old, newListName: next }))}
-                  placeholder={w.fields.newListName}
-                  placeholderTextColor={c.faint}
-                  maxLength={80}
-                  accessibilityLabel={w.fields.newListName}
-                  style={[
-                    styles.field,
-                    fieldText("body"),
-                    { color: c.ink, backgroundColor: c.bg, borderColor: c.line2 },
-                  ]}
-                />
-              ) : null}
-            </Field>
+                  <Choice label={board.noList} on={noList} onPress={() => pick({ noList: true, newList: false })} />
+                </Chips>
+                {lists.length === 0 ? (
+                  <Text variant="footnote" tone="muted">
+                    {w.noLists}
+                  </Text>
+                ) : null}
+                {newList ? (
+                  <TextInput
+                    value={newListName}
+                    onChangeText={(next) => setPicks((old) => ({ ...old, newListName: next }))}
+                    placeholder={w.fields.newListName}
+                    placeholderTextColor={c.faint}
+                    maxLength={80}
+                    accessibilityLabel={w.fields.newListName}
+                    style={[
+                      styles.field,
+                      fieldText("body"),
+                      { color: c.ink, backgroundColor: c.bg, borderColor: c.line2 },
+                    ]}
+                  />
+                ) : null}
+              </Field>
+            ) : null}
           </>
         )
+      ) : null}
+
+      {inExisting ? (
+        <Field label={w.fields.pickExistingCard}>
+          {existingPool.length > 5 ? (
+            <TextInput
+              value={cardQuery}
+              onChangeText={(next) => setPicks((old) => ({ ...old, cardQuery: next }))}
+              placeholder={w.fields.searchCards}
+              placeholderTextColor={c.faint}
+              accessibilityLabel={w.fields.searchCards}
+              style={[styles.field, fieldText("body"), { color: c.ink, backgroundColor: c.bg, borderColor: c.line2 }]}
+            />
+          ) : null}
+          {filteredCards.length ? (
+            <View style={styles.cardList}>
+              {filteredCards.map((item) => {
+                const on = picks.existingCardId === item.id;
+                const meta = [types[item.type], item.listName, w.linked[item.state]].filter(Boolean).join(" · ");
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on, checked: on }}
+                    onPress={() => pick({ existingCardId: item.id, client: item.client })}
+                    style={({ pressed }) => [
+                      styles.fileRow,
+                      { borderColor: on ? c.greenGlow : c.line2, backgroundColor: on ? c.chosen : c.bg },
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
+                    <Icon name={on ? "checkc" : "issue"} size={18} color={on ? c.greenText : c.muted} />
+                    <View style={styles.grow}>
+                      <Text variant="subhead" style={on ? styles.bold : null}>
+                        {item.title}
+                      </Text>
+                      {meta ? (
+                        <Text variant="caption" tone="muted">
+                          {meta}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <Note text={w.fields.noExistingCards} />
+          )}
+        </Field>
+      ) : null}
+
+      {showFiles && gestao && existingCards.length > 1 ? (
+        <Field label={w.fields.card}>
+          <Chips>
+            {existingCards.slice(0, 12).map((item) => (
+              <Choice
+                key={item.id}
+                label={item.listName ? `${item.title} · ${item.listName}` : item.title}
+                on={item.id === cardId}
+                onPress={() => pick({ existingCardId: item.id })}
+              />
+            ))}
+          </Chips>
+        </Field>
       ) : null}
 
       {showFiles && gestao ? (
@@ -662,7 +782,7 @@ function NextStep({
         </Field>
       ) : null}
 
-      {makesCard && gestao && clients.length > 0 ? (
+      {makesCard && !inExisting && gestao && clients.length > 0 ? (
         <View style={[styles.preview, { borderColor: c.line2, backgroundColor: c.bg }]}>
           <Text variant="caption" tone="muted" style={styles.eyebrow}>
             {w.preview.title.toUpperCase()}
@@ -697,23 +817,72 @@ function NextStep({
           <Button
             variant="primary"
             wide
-            label={actionLabel(w, action, agent?.name ?? null)}
+            label={
+              inExisting
+                ? w.actions.put_in_existing_card(agent?.name ?? null)
+                : actionLabel(w, action, agent?.name ?? null)
+            }
             disabled={!!why}
             loading={execute.isPending && execute.variables?.action === action}
             onPress={() => run(action)}
           />
         ) : null}
-        {secondary ? (
-          <Button
-            variant="secondary"
-            wide
-            label={actionLabel(w, secondary, agent?.name ?? null)}
-            disabled={!!blocked(secondary) || execute.isPending}
-            loading={execute.isPending && execute.variables?.action === secondary}
-            onPress={() => run(secondary)}
-          />
+        {inExisting ? (
+          <>
+            {agent ? (
+              <Button
+                variant="secondary"
+                wide
+                label={w.fields.onlyPutInCard}
+                disabled={!!blocked("create_card_only", null) || execute.isPending}
+                loading={execute.isPending && execute.variables?.action === "create_card_only"}
+                onPress={() => run("create_card_only", null)}
+              />
+            ) : null}
+            <Button
+              variant="ghost"
+              wide
+              label={w.fields.newCard}
+              onPress={() => pick({ existingOpen: false, existingCardId: null, cardQuery: "" })}
+            />
+          </>
         ) : (
-          <Button variant="ghost" wide label={w.cancel} onPress={close} />
+          <>
+            {altProducers.map((alt) => (
+              <Button
+                key={alt.id}
+                variant="secondary"
+                wide
+                label={actionLabel(w, "handoff_and_card", alt.name)}
+                disabled={!!blocked("handoff_and_card", alt.id) || execute.isPending}
+                loading={execute.isPending && execute.variables?.agentId === alt.id}
+                onPress={() => run("handoff_and_card", alt.id)}
+              />
+            ))}
+            {secondary ? (
+              <Button
+                variant="secondary"
+                wide
+                label={actionLabel(w, secondary, agent?.name ?? null)}
+                disabled={
+                  !!blocked(secondary, secondary === "create_card_only" ? null : undefined) || execute.isPending
+                }
+                loading={execute.isPending && execute.variables?.action === secondary}
+                onPress={() => run(secondary, secondary === "create_card_only" ? null : undefined)}
+              />
+            ) : null}
+            {canPutExisting ? (
+              <Button
+                variant="secondary"
+                wide
+                icon="layers"
+                label={w.fields.putInExistingCard}
+                disabled={execute.isPending}
+                onPress={() => pick({ existingOpen: true, existingCardId: null, cardQuery: "" })}
+              />
+            ) : null}
+            {!secondary && !canPutExisting ? <Button variant="ghost" wide label={w.cancel} onPress={close} /> : null}
+          </>
         )}
       </View>
     </>,
@@ -730,9 +899,11 @@ function NextStep({
   );
 }
 
-/** Why an agent is suggested, or its role, said under its name for a screen reader. */
+/** Why a producer is suggested, or its role, said under its name for a screen reader. */
 const agentHint = (a: BlockPipelineAgentOption, w: PipelineWords) =>
-  a.suggestedReason ? `${w.suggested}, ${calm(a.suggestedReason)}` : a.role;
+  a.suggestedReason
+    ? `${w.suggested}, ${calm(a.suggestedReason)}`
+    : a.role || (a.kind === "person" ? w.fields.personTag : "");
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -839,5 +1010,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   preview: { gap: 8, padding: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  cardList: { gap: 8 },
   acts: { gap: 8 },
 });

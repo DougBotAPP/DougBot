@@ -1246,3 +1246,145 @@ describe("9. what the block records, who it may hand to, and what can't take it 
     expect(await portal.cards()).toHaveLength(0);
   });
 });
+
+describe("10. human producers, assignment history, alternative producers and existing cards", () => {
+  test("a human editor who leads reel cards in Gestão ranks ahead of an unused editor agent and is offered beside it", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, portal } = s;
+    const editorPerson = await addMember(t.db, t.org.id, "member", "Editor Humano");
+    await portal.createCard(
+      "cafe-aurora",
+      {
+        title: "Reels anterior 1",
+        type: "reel",
+        state: "doing",
+        list: s.lists.thisWeek.id,
+        members: [editorPerson.id],
+      },
+      t.owner.id,
+    );
+    await portal.createCard(
+      "cafe-aurora",
+      {
+        title: "Reels anterior 2",
+        type: "reel",
+        state: "doing",
+        list: s.lists.thisWeek.id,
+        members: [editorPerson.id],
+      },
+      t.owner.id,
+    );
+
+    const block = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Roteiro do café gelado", [
+      { type: "tags", items: ["Reels", "Instagram"] },
+      {
+        type: "timeline",
+        name: "roteiro",
+        items: [{ time: "0-3s", stage: "Gancho", text: "Nunca faça café gelado assim", note: "Close", screen: "" }],
+      },
+      { type: "copy", name: "legenda", text: "Receita rápida de cold brew." },
+    ]);
+
+    const plan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, block.id);
+    expect(plan.recommendation).toMatchObject({
+      action: "handoff_and_card",
+      agentId: editorPerson.id,
+      agentName: "Editor Humano",
+    });
+    expect(plan.recommendation.alternativeAgents?.map((a) => a.id)).toContain(s.team.editor.id);
+    const personOption = plan.options.agents.find((a) => a.id === editorPerson.id);
+    expect(personOption).toMatchObject({ kind: "person", name: "Editor Humano" });
+
+    // Executing with the human member assigns the card and syncs the Gestão task to that person, without starting an agent run.
+    const done = await executeBlockPipeline(s.deps, t.owner.id, t.org.id, block.id, {
+      version: 1,
+      clientRequestId: "human-editor-01",
+      action: "handoff_and_card",
+      agentId: editorPerson.id,
+      client: "cafe-aurora",
+      listId: s.lists.thisWeek.id,
+    });
+    expect(done.execution).toMatchObject({ agentId: editorPerson.id, agentName: "Editor Humano" });
+    const createdCard = (await portal.cards("cafe-aurora")).find((c) => c.id === done.execution.cardId);
+    expect(createdCard?.members[0]).toBe(editorPerson.id);
+    expect(createdCard?.state).toBe("doing");
+    const runs = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, t.org.id));
+    expect(runs).toHaveLength(0);
+  });
+
+  test("putting approved copy into an existing card updates it in place and preserves its week, title and prior notes", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, portal } = s;
+    const editorPerson = await addMember(t.db, t.org.id, "member", "Editor Humano");
+    const existing = await portal.createCard(
+      "cafe-aurora",
+      {
+        title: "Post 03 da pauta semanal",
+        type: "carousel",
+        state: "todo",
+        list: s.lists.nextWeek.id,
+        description: "Briefing original da reunião com o cliente.",
+        members: [editorPerson.id],
+      },
+      t.owner.id,
+    );
+
+    const block = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Carrossel do café", CAROUSEL);
+    const plan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, block.id);
+    expect(plan.options.existingCards.map((c) => c.id)).toContain(existing.id);
+
+    // Put approved copy straight into the existing card without changing producer, week or title.
+    const done = await executeBlockPipeline(s.deps, t.owner.id, t.org.id, block.id, {
+      version: 1,
+      clientRequestId: "put-existing-01",
+      action: "create_card_only",
+      client: "cafe-aurora",
+      cardId: existing.id,
+    });
+    expect(done.execution).toMatchObject({
+      cardId: existing.id,
+      client: "cafe-aurora",
+      listId: s.lists.nextWeek.id,
+      listName: s.lists.nextWeek.name,
+    });
+    const cards = await portal.cards("cafe-aurora");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      id: existing.id,
+      title: "Post 03 da pauta semanal",
+      list: s.lists.nextWeek.id,
+      state: "todo",
+      members: [editorPerson.id],
+    });
+    expect(cards[0]?.description).toContain("Briefing original da reunião com o cliente.");
+    expect(cards[0]?.description).toContain(`[Bloco: ${block.id}]`);
+    expect(cards[0]?.caption).toContain("Legenda original do post");
+  });
+
+  test("two matching agents both appear as primary and alternative options", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, portal } = s;
+    const secondEditor = await teamAgent(t, t.org.id, t.owner.id, "Editor Dois", "editor-dois", "Editor de vídeo");
+    await addChannelMember(t.db, t.owner.id, t.org.id, s.channel.id, { agentId: secondEditor.id });
+    // Assign two reel cards to Editor Dois so real history promotes Editor Dois over the default Sony template.
+    for (const title of ["Reel 1", "Reel 2"]) {
+      await portal.createCard(
+        "cafe-aurora",
+        { title, type: "reel", state: "doing", list: s.lists.thisWeek.id, members: [secondEditor.id] },
+        t.owner.id,
+      );
+    }
+
+    const block = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Roteiro novo", [
+      { type: "tags", items: ["Reels"] },
+      {
+        type: "timeline",
+        name: "roteiro",
+        items: [{ time: "0-3s", stage: "Gancho", text: "Olha isso", note: "", screen: "" }],
+      },
+    ]);
+    const plan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, block.id);
+    expect(plan.recommendation.agentId).toBe(secondEditor.id);
+    expect(plan.recommendation.alternativeAgents?.map((a) => a.id)).toEqual([s.team.editor.id]);
+  });
+});
