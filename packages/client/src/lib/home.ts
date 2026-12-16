@@ -81,13 +81,16 @@ export const stepPermissions = (
 /**
  * Whether an ask waiting on me already stands for an unread conversation, so "Esperando você" lists it once, as the ask:
  * the same conversation, asked at its top level, or in a thread whose asked message is the conversation's latest.
- * An ask in a thread leaves the conversation's other unread words on their own row.
+ * An ask in a thread leaves the conversation's other unread words on their own row, and so does a routine's alert
+ * (doug-0165), which stands only for the message it opens.
  */
 export const askStandsFor = (
-  ask: Pick<WaitingItem, "source">,
+  ask: Pick<WaitingItem, "source" | "kind">,
   conversation: { channelId: string; lastMessageId?: string | null | undefined },
 ) => {
   const { channelId, dmId, threadId, messageId } = ask.source;
   if ((dmId ?? channelId) !== conversation.channelId) return false;
-  return !threadId || (messageId !== undefined && messageId === conversation.lastMessageId);
+  return (
+    (!threadId && ask.kind !== "routine_alert") || (messageId !== undefined && messageId === conversation.lastMessageId)
+  );
 };

@@ -4,8 +4,10 @@ import {
   createFakeVoiceOut,
   createFakeWhatsAppGateway,
   DEFAULT_VOICE_OUT,
+  DEFAULT_VOICE_OUT_FEMALE,
   GEMINI_ROUTE_PROTOCOL,
   ROUTE_LIMITS,
+  recommendedVoices,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
@@ -17,11 +19,13 @@ import {
   handleWhatsAppEvent,
   listWhatsAppChats,
   listWhatsAppMessages,
+  mayUseVoice,
   sendWhatsAppSuggestion,
   sendWhatsAppText,
   setWhatsAppChatAgent,
   updateWhatsAppAccount,
   updateWhatsAppChatMeta,
+  voicesFor,
   WHATSAPP_AGENT_JOB,
   WHATSAPP_AGENT_LATE_MS,
   type WhatsAppAgentAnswer,
@@ -29,7 +33,7 @@ import {
   whatsappAgentState,
 } from "../src";
 import { forgetHouseBalances, HOUSE_AI_MODEL, type HouseAi, setHouseAi } from "../src/house-ai";
-import { type Fixture, setup } from "./fixtures";
+import { addUser, type Fixture, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 
 /** The number's agent answering its conversations: when it answers, when it stays quiet, when it hands over. */
@@ -862,6 +866,90 @@ describe("voice notes", () => {
     expect(voiceOut.spoken).toEqual([{ voice: DEFAULT_VOICE_OUT, text: "Oi! Fazemos sim.", orgId: f.org.id }]);
     const [mine] = await f.db.select().from(schema.whatsappMessages).where(eq(schema.whatsappMessages.fromMe, true));
     expect([mine?.kind, mine?.body, mine?.sentByAgentId]).toEqual(["audio", "Oi! Fazemos sim.", f.agent.id]);
+  });
+
+  test("with no voice picked it speaks in the one that goes with the agent's name, and in the number's once picked", async () => {
+    f = await setup({ reply: () => answerOf(next)() });
+    const { deps, hears, account } = await answering();
+    const { deps: withVoice, voiceOut } = voiceDeps(deps);
+    const heard = async () => {
+      const job = await hears("", {}, voiceMessage);
+      if (!job) throw new Error("no job queued");
+      expect(await answerWhatsAppChat(withVoice, job)).toBe("reply");
+      return voiceOut.spoken.at(-1)?.voice;
+    };
+    next = { messages: ["Oi! Fazemos sim."] };
+    await f.db.update(schema.agents).set({ name: "Sofia" }).where(eq(schema.agents.id, f.agent.id));
+    expect(await heard()).toBe(DEFAULT_VOICE_OUT_FEMALE);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, {
+      agentStyle: { voice: "oKjhFXrxXZ8tn8QugsEI" },
+    });
+    expect(await heard()).toBe("oKjhFXrxXZ8tn8QugsEI");
+  });
+
+  test("the server key's own voices are its owner's: elsewhere they are neither listed, set nor spoken in", async () => {
+    f = await setup({ reply: () => answerOf(next)() });
+    const { deps, hears, account } = await answering();
+    const { deps: withVoice, voiceOut } = voiceDeps(deps);
+    const [cloned, other, library] = ["c".repeat(20), "d".repeat(20), "e".repeat(20)] as const;
+    const own = (id: string, name: string) => ({ id, name, labels: [], group: "own" as const });
+    let answers = true;
+    voiceOut.voices = async () => {
+      if (!answers) throw new Error("no list");
+      return [
+        ...recommendedVoices(),
+        own(cloned, "Rui"),
+        own(other, "Bia"),
+        { ...own(library, "Lia"), group: "other" },
+      ];
+    };
+    const pick = (voice: string) =>
+      updateWhatsAppAccount(withVoice, f.owner.id, f.org.id, account.id, { agentStyle: { voice } }).then(
+        () => "set",
+        (error: Error) => error.message,
+      );
+    const heard = async () => {
+      const job = await hears("", {}, voiceMessage);
+      if (!job) throw new Error("no job queued");
+      expect(await answerWhatsAppChat(withVoice, job)).toBe("reply");
+      return voiceOut.spoken.at(-1)?.voice;
+    };
+    const listed = async () => (await voicesFor(withVoice, f.org.id)).map((v) => v.id);
+    const pin = (ownerUserId: string) =>
+      f.db
+        .insert(schema.instanceTelemetry)
+        .values({ ownerUserId })
+        .onConflictDoUpdate({ target: schema.instanceTelemetry.id, set: { ownerUserId } });
+    next = { messages: ["Oi! Fazemos sim."] };
+
+    // The server's only workspace.
+    expect(await listed()).toContain(cloned);
+    expect(await pick(cloned)).toBe("set");
+    expect(await heard()).toBe(cloned);
+
+    // A workspace of somebody else's on a server with others: the one it had gives way too.
+    const dono = await addUser(f.db, "Dono");
+    await f.db.insert(schema.organizations).values({ name: "Outra" });
+    await pin(dono.id);
+    expect(await listed()).toEqual([...recommendedVoices().map((v) => v.id), library]);
+    expect(await heard()).toBe(DEFAULT_VOICE_OUT);
+    // Saving the settings as they were still works, another person's voice doesn't.
+    expect([await pick(cloned), await pick(other)]).toEqual(["set", "Not a voice"]);
+    // Nor for the owner of the server as a plain member here.
+    await f.db.insert(schema.organizationMembers).values({ orgId: f.org.id, userId: dono.id, role: "member" });
+    expect(await mayUseVoice(withVoice, f.org.id, other)).toBe(false);
+    expect(await pick(library)).toBe("set");
+    expect(await heard()).toBe(library);
+    // With no list to tell whose a voice is, only the recommended ones are sure.
+    answers = false;
+    expect([await pick(other), await pick(DEFAULT_VOICE_OUT_FEMALE)]).toEqual(["Not a voice", "set"]);
+    answers = true;
+
+    // The owner's own workspaces, however many the server has.
+    await pin(f.owner.id);
+    expect(await listed()).toContain(cloned);
+    expect(await pick(other)).toBe("set");
+    expect(await heard()).toBe(other);
   });
 
   test("its own choice now and then, never twice in a row; a link, or voice notes off, is written", async () => {

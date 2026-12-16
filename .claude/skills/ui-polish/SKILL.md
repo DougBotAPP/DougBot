@@ -147,6 +147,10 @@ Said once (a self-hosted test of 5 December 2026)
 64. A sheet never stands empty: closing its last content, or that content being over, closes it.
     `apps/mobile/test/features/stopped-sheet.test.ts` holds it.
 
+64a. A notice opens what it says: its message, or its own words whole where it has none, never the machinery that made
+    it (a routine's instructions). The routine is a link there, by its name. `packages/client/test/routine-alerts.test.ts`,
+    `apps/web/test/lab-home.test.tsx` and `apps/mobile/test/features/links.test.ts` hold it.
+
 Type (the email pane, 7 December 2026)
 65. Inter's tabular figures ("tnum") take the hyphen too, at a figure's width ("E - mail"): the body's text never asks
     for them, only a number that changes in place does (`tabular-nums` on its own class). Words beside a chip are the

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeWhatsAppGateway } from "@dougbot/adapters";
+import { createFakeVoiceOut, createFakeWhatsAppGateway, DEFAULT_VOICE_OUT_FEMALE } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   answerWhatsAppChat,
@@ -905,6 +905,36 @@ describe("who you are and the rules, by talking (doug-0043 addendum 2026-12-08)"
     const rui = await addMember(f.db, f.org.id, "member", "Rui");
     expect(await createWhatsAppToolSource(deps).tools(await runBy(rui.id))).toEqual([]);
     expect(await createWhatsAppToolSource(deps).tools({ ...ctx, background: true })).toEqual([]);
+  });
+
+  test("the voice of a number's voice notes is changed by talking: by name, by gender, or back to the usual one", async () => {
+    f = await setup({ reply });
+    const { deps, account } = await number();
+    const ctx = await runBy(f.owner.id);
+    const voiceOut = createFakeVoiceOut();
+    const tools = await createWhatsAppToolSource({ ...deps, voiceOut }).tools(ctx);
+    const rules = tools.find((t) => t.name === "whatsapp_number_rules");
+    if (!rules) throw new Error("no whatsapp_number_rules");
+    const now = async () => {
+      const [row] = await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, account.id));
+      return [row?.agentVoice, row?.agentVoiceNotes];
+    };
+    const read = await rules.execute({}, ctx);
+    expect(read.content).toContain("(the default)");
+    expect(read.content).toContain("Ana Alice (female, natural)");
+    expect((await rules.execute({ voice: "ana alice" }, ctx)).content).toContain("in the voice Ana Alice");
+    expect(await now()).toEqual([DEFAULT_VOICE_OUT_FEMALE, true]);
+    // "Outra voz feminina": the next one, never the one it already has.
+    await rules.execute({ voice: "female" }, ctx);
+    expect((await now())[0]).not.toBe(DEFAULT_VOICE_OUT_FEMALE);
+    const unknown = await rules.execute({ voice: "Ninguém" }, ctx);
+    expect([unknown.isError, unknown.content.includes("Bruno")]).toEqual([true, true]);
+    await rules.execute({ voice: "default", voiceNotes: false }, ctx);
+    expect(await now()).toEqual([null, false]);
+    // A server with no voice says so and lists none.
+    const mute = await toolOf(deps, ctx, "whatsapp_number_rules");
+    expect((await mute.execute({}, ctx)).content).not.toContain("voice notes:");
+    expect((await mute.execute({ voice: "Bruno" }, ctx)).isError).toBe(true);
   });
 
   test("a direction told in a chat is merged into the number's instructions and saved", async () => {

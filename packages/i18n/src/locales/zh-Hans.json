@@ -880,6 +880,7 @@
       "tomorrow": "明天 · {{day}}",
       "wasDue": "截止 {{when}}",
       "due": "截止 {{when}}",
+      "by": "{{when}}截止",
       "todayShort": "今天",
       "tomorrowShort": "明天",
       "nowCount_other": "现在 {{count}} 项",

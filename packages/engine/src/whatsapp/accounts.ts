@@ -22,6 +22,7 @@ import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
 import { buildPixPayload } from "./pix";
 import { enqueueWhatsAppSend } from "./send-queue";
 import { isAccountAvailableToOrg, listSharedWhatsAppAccountsForOrg, sharedOrgIdsByAccount } from "./shared";
+import { mayUseVoice } from "./voices";
 
 /**
  * WhatsApp numbers of a workspace. Who may do what:
@@ -603,7 +604,7 @@ export async function reconnectWhatsAppAccount(deps: WhatsAppDeps, userId: strin
 
 /** Its name, its people (members of the workspace) and the agent that answers it (null: nobody but people). */
 export async function updateWhatsAppAccount(
-  deps: Pick<WhatsAppDeps, "db" | "pubsub">,
+  deps: Pick<WhatsAppDeps, "db" | "pubsub" | "voiceOut">,
   userId: string,
   orgId: string,
   accountId: string,
@@ -716,6 +717,10 @@ export async function updateWhatsAppAccount(
     }
     if (style.voice !== undefined) {
       if (style.voice !== null && !isVoiceOutId(style.voice)) throw new ValidationError("Not a voice");
+      // Saving the rest of the settings sends the voice back as it was: only a new one is checked.
+      if (style.voice && style.voice !== current.agentVoice && deps.voiceOut) {
+        if (!(await mayUseVoice(deps, orgId, style.voice))) throw new ValidationError("Not a voice");
+      }
       set.agentVoice = style.voice;
     }
     if (style.pace !== undefined) {

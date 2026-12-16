@@ -901,6 +901,7 @@
       "tomorrow": "Yarın · {{day}}",
       "wasDue": "Son gün {{when}}",
       "due": "Son gün {{when}}",
+      "by": "En geç {{when}}",
       "todayShort": "bugün",
       "tomorrowShort": "yarın",
       "nowCount_one": "Şimdi {{count}}",

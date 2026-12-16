@@ -1,0 +1,47 @@
+/* A routine's alert opened as its own words (docs/adr/doug-0165-routine-alerts.md, addendum 2026-12-16). */
+.routine-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.routine-alert p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.routine-alert__due {
+  font-size: 13px;
+  font-weight: 600;
+}
+.routine-alert__due--late {
+  color: var(--danger);
+}
+.routine-alert__text {
+  white-space: pre-line;
+}
+.routine-alert__from {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.routine-alert__link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html:not([data-pointer]) .routine-alert__link:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--focus-ring);
+}
+/* Three buttons don't fit a phone's row: the main one leads whole, the other two share the row under it. */
+@media (max-width: 640px) {
+  .routine-alert__acts {
+    flex-wrap: wrap;
+  }
+  .routine-alert__acts > * {
+    flex: 1 1 auto;
+  }
+  .routine-alert__acts > .ac-btn--primary {
+    flex-basis: 100%;
+    order: -1;
+  }
+}

@@ -901,6 +901,7 @@
       "tomorrow": "Morgen · {{day}}",
       "wasDue": "Fällig am {{when}}",
       "due": "Fällig {{when}}",
+      "by": "Bis {{when}}",
       "todayShort": "heute",
       "tomorrowShort": "morgen",
       "nowCount_one": "{{count}} jetzt",

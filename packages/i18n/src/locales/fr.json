@@ -931,6 +931,7 @@
       "tomorrow": "Demain · {{day}}",
       "wasDue": "Prévue le {{when}}",
       "due": "À rendre {{when}}",
+      "by": "Pour {{when}}",
       "todayShort": "aujourd'hui",
       "tomorrowShort": "demain",
       "nowCount_one": "{{count}} maintenant",
