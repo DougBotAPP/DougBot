@@ -123,7 +123,8 @@ describe("worklets, compiled as the app is built", () => {
   });
 
   test("no worklet reaches a symbol its closure doesn't hold", () => {
-    // The names a worklet may read without a closure entry: its parameters and its own `const`s. Every other module
+    // The names a worklet may read without a closure entry: its parameters and its own `const`s (the transform
+    // writes `let` since react-native-worklets 0.13.3). Every other module
     // symbol it names must be unpacked from `this.__closure`; one that isn't would be a free variable on the UI thread.
     const bad: string[] = [];
     for (const { file, worklets } of withWorklets) {
@@ -136,7 +137,7 @@ describe("worklets, compiled as the app is built", () => {
       for (const literal of worklets) {
         const declared = new Set<string>();
         const unpacked = new Set<string>();
-        for (const group of literal.matchAll(/const\s*\[([^\]]*)\]\s*=\s*this\.__closure/g))
+        for (const group of literal.matchAll(/(?:const|let)\s*\[([^\]]*)\]\s*=\s*this\.__closure/g))
           for (const name of (group[1] ?? "")
             .split(",")
             .map((s) => s.trim().split(/[:=]/)[0]?.trim() ?? "")
@@ -144,8 +145,8 @@ describe("worklets, compiled as the app is built", () => {
             declared.add(name);
             unpacked.add(name);
           }
-        for (const group of literal.matchAll(/const\s*([A-Za-z_$][\w$]*)\s*=/g)) declared.add(group[1] ?? "");
-        for (const group of literal.matchAll(/const\s*\{([^}]*)\}\s*=/g))
+        for (const group of literal.matchAll(/(?:const|let)\s*([A-Za-z_$][\w$]*)\s*=/g)) declared.add(group[1] ?? "");
+        for (const group of literal.matchAll(/(?:const|let)\s*\{([^}]*)\}\s*=/g))
           for (const name of (group[1] ?? "").split(",")) declared.add(name.trim().split(":")[0]?.trim() ?? "");
         for (const param of paramsOf(literal)) declared.add(param.split("=")[0]?.trim() ?? "");
         for (const name of constants) {
