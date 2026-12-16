@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { routineReportOf } from "../src/lib/routines";
+import { reportWords, routineReportOf } from "../src/lib/routines";
 
 describe("routineReportOf", () => {
   test("reads the parts, leaving out empty items, and nothing new only with a headline", () => {
@@ -38,5 +38,36 @@ describe("routineReportOf", () => {
     expect(routineReportOf({})).toBeNull();
     expect(routineReportOf({ routineReport: { checked: [], headline: "  " } })).toBeNull();
     expect(routineReportOf(null)).toBeNull();
+  });
+});
+
+describe("reportWords", () => {
+  const more =
+    "O resto do relatório, com o que foi conferido em cada pasta e o que cada pessoa ainda deve mandar. ".repeat(2);
+
+  test("the opening is the first paragraph, the one the conversation's preview announces; the rest is for the card", () => {
+    const first =
+      "Fechei a conferência das notas de novembro: onze das doze estão certas e falta só a da gráfica, que pedi agora.";
+    expect(reportWords(`${first}\n\n${more}`)).toEqual({ opening: first, rest: more.trim() });
+  });
+
+  test("a short greeting or title never stands alone: the next words come with it", () => {
+    const next = "Entraram mais dois vídeos da série na tua lista, com os roteiros já aprovados pela cliente.";
+    expect(reportWords(`Ana, duas novidades:\n\n${next}\n\n${more}`).opening).toBe(`Ana, duas novidades:\n\n${next}`);
+  });
+
+  test("a list is cut between its items, and nothing is lost", () => {
+    const items = Array.from({ length: 6 }, (_, i) =>
+      `- Item ${i + 1}: ${"conferido na caixa de entrada ".repeat(3)}`.trim(),
+    );
+    const { opening, rest } = reportWords(items.join("\n"));
+    expect(opening).toBe(items[0] as string);
+    expect(`${opening}\n${rest}`).toBe(items.join("\n"));
+  });
+
+  test("a short report, or one that opens with a table or code, is said whole", () => {
+    expect(reportWords("Conferi tudo de novo.")).toEqual({ opening: "Conferi tudo de novo.", rest: "" });
+    const table = `| Dia | Vendas |\n| --- | --- |\n| 1 | 2 |\n\n${more}`.trim();
+    expect(reportWords(table)).toEqual({ opening: table, rest: "" });
   });
 });

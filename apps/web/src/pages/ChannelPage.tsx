@@ -204,7 +204,13 @@ import {
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { editing, useRewriteFrame, useRewriteRows } from "@dougbot/client/lib/rewrite";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
+import {
+  isReminderMessage,
+  reminderBody,
+  reportWords,
+  routineReplyOf,
+  routineReportOf,
+} from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
 import { fileDigest, groupUploads, reuseOrUpload, type SameUploadRef } from "@dougbot/client/lib/same-upload";
@@ -770,6 +776,12 @@ export interface ChannelChrome {
   emptyText?: string;
   /** Composer label/placeholder target, e.g. "Ada" instead of "#eng". */
   composerTarget?: string;
+  /**
+   * A direct message, known from its address: who it is with (`dmAgentId`, `dmPersonId`) comes with the directory, which
+   * may land after the messages. Opened as a group until then, it landed on the person's own last message and stayed
+   * there, away from its end.
+   */
+  dm?: boolean;
   /** A DM with this agent: it answers every message (optimistic "pensando…" is allowed). */
   dmAgentId?: string;
   /** A DM with this person: their face on my latest message once they read it. */
@@ -1407,8 +1419,8 @@ function ChannelView({
   const [offer, setOffer] = useState<string | null>(null);
   const mentionSearch = useMentionSearch(
     chrome?.task ? undefined : members.data,
-    chrome?.dmAgentId || chrome?.dmPersonId ? "dm" : "channel",
-    offersEveryone(org, Boolean(chrome?.dmAgentId || chrome?.dmPersonId)),
+    chrome?.dm ? "dm" : "channel",
+    offersEveryone(org, Boolean(chrome?.dm)),
   );
   const channelSearch = useChannelSearch();
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -1864,6 +1876,10 @@ function ChannelView({
   // drawn late), at most `OPEN_DECIDE_MS`: what loads late never races the decision. A gesture of the person's ends it.
   const deciding = useRef(opensAtEnd);
   const groupOpening = useRef(true);
+  // Opening at the first unread message while the end still shows it: looked at again as late pieces grow (a report's
+  // card, a file's details), so what grows under its words never pushes them off the top (`landAtLine`). Until then,
+  // at most `OPEN_DECIDE_MS`, and over with a gesture of the person's.
+  const openLine = useRef<{ key: string; id: string; until: number } | null>(null);
   const lastScrollTop = useRef<number | null>(null);
   // A smooth scroll in progress: its intermediate positions don't mean "the person scrolled up".
   const autoScrollUntil = useRef(0);
@@ -2109,6 +2125,33 @@ function ChannelView({
   };
   const followRef = useRef(follow);
   followRef.current = follow;
+  /**
+   * Opening at the first unread message: at its "Novas" line, unless the end shows it too (false then, and looked at
+   * again while `openLine` holds). The line fades once seen, so the message itself stands for it.
+   */
+  const landAtLine = () => {
+    const el = scroller.current;
+    const at = openLine.current;
+    if (!el || !at) return false;
+    const place = () =>
+      el.querySelector<HTMLElement>(".channel__unread") ??
+      el.querySelector<HTMLElement>(`[data-message-id="${at.id}"]`);
+    const target = place();
+    // Without layout (no size) there is nothing to measure: the end.
+    if (!target || target.offsetHeight === 0) return false;
+    const top = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    if (el.scrollHeight - top <= el.clientHeight) return false;
+    openLine.current = null;
+    stick.current = false;
+    markUnseen(at.key);
+    // Rows off screen have an estimated height until drawn (`content-visibility`): as `highlightMessage`.
+    const land = () => place()?.scrollIntoView?.({ block: "start" });
+    land();
+    requestAnimationFrame(() => setTimeout(land, 0));
+    return true;
+  };
+  const landAtLineRef = useRef(landAtLine);
+  landAtLineRef.current = landAtLine;
   // Pinned to the bottom: anything that grows (an agent's words, images, cards, the skeleton turning
   // into messages, fonts) keeps the latest message in view until the person scrolls. A ResizeObserver
   // on the rows does it (at most once a frame, after layout), not a loop per streaming delta.
@@ -2126,6 +2169,10 @@ function ChannelView({
     let ownGlide = 0;
     const pin = (afterGlide = false) => {
       if (!stick.current) return;
+      if (openLine.current) {
+        if (Date.now() > openLine.current.until) openLine.current = null;
+        else if (landAtLineRef.current()) return;
+      }
       const wait = autoScrollUntil.current - Date.now();
       clearTimeout(later);
       if (wait > 0) later = setTimeout(() => pin(true), wait);
@@ -2184,6 +2231,10 @@ function ChannelView({
     const done = () => {
       deciding.current = false;
     };
+    const byPerson = () => {
+      done();
+      openLine.current = null;
+    };
     const cap = setTimeout(done, OPEN_DECIDE_MS);
     // Still coming: a picture in or near view that hasn't loaded (a cold load's covers, faces), or the fonts. The
     // decision doesn't settle while they come; each one that loads decides again (`load` below).
@@ -2217,7 +2268,7 @@ function ChannelView({
     // Anything the person does on the page (a press, a key, the wheel, a finger: "Ver mais", a message sent) ends the
     // decision there: from then on the list is theirs.
     const PERSON = ["pointerdown", "keydown", "wheel", "touchstart", "click"] as const;
-    for (const type of PERSON) window.addEventListener(type, done, { capture: true, passive: true });
+    for (const type of PERSON) window.addEventListener(type, byPerson, { capture: true, passive: true });
     const ro = new ResizeObserver((entries) => {
       keep();
       hold(entries);
@@ -2243,7 +2294,7 @@ function ChannelView({
       clearTimeout(cap);
       el.removeEventListener("load", loaded, true);
       el.removeEventListener("error", loaded, true);
-      for (const type of PERSON) window.removeEventListener(type, done, { capture: true });
+      for (const type of PERSON) window.removeEventListener(type, byPerson, { capture: true });
       ro.disconnect();
       mo?.disconnect();
     };
@@ -2312,6 +2363,7 @@ function ChannelView({
         )
       : null;
     const key = unread ? items.find((i) => i.message.id === unread)?.key : undefined;
+    openLine.current = key && unread ? { key, id: unread, until: Date.now() + OPEN_DECIDE_MS } : null;
     if (key) {
       stick.current = false;
       landingAtRead.current = true;
@@ -2457,7 +2509,7 @@ function ChannelView({
   // A phone's composer says "Fale com o grupo" in a group: its name, cut, read "Fale com Café Aur…".
   const narrow = useMediaQuery(COMPACT_QUERY);
   const look = useConversationLook(
-    Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
+    Boolean(chrome?.dm || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,
   );
   const namedLook = useMemo(() => ({ ...look, names: true, faces: true }), [look]);
@@ -3534,21 +3586,14 @@ function ChannelView({
     pillWriting.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
     unseenSummary.mentionsMe,
   );
-  /** A catch-up while away: to the "Novas" divider when it is far up, else to the end. On opening: no glide. */
-  const openUnseen = (glide = true) => {
+  /** A catch-up while away: to the "Novas" divider when it is far up, else to the end. */
+  const openUnseen = () => {
     const el = scroller.current;
     const line = el?.querySelector<HTMLElement>(".channel__unread");
     // Without layout (no size) there is nothing to measure: the end.
     if (el && line && line.offsetHeight > 0) {
       const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
       if (dividerIsFar(top, el.scrollHeight, el.clientHeight)) {
-        if (!glide) {
-          // Rows off screen have an estimated height until drawn (`content-visibility`): as `highlightMessage`.
-          const land = () => line.scrollIntoView?.({ block: "start" });
-          land();
-          requestAnimationFrame(() => setTimeout(land, 0));
-          return;
-        }
         autoScrollUntil.current = Date.now() + 600;
         if (!reducedMotion && typeof el.scrollTo === "function") el.scrollTo({ top: top - 12, behavior: "smooth" });
         else el.scrollTop = top - 12;
@@ -3556,15 +3601,18 @@ function ChannelView({
         return;
       }
     }
-    toBottom(glide);
+    toBottom(true);
   };
   const landingAtRead = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the divider a catch-up asked for is drawn
   useLayoutEffect(() => {
     if (!catchUp.current || unseenFrom === null) return;
     catchUp.current = false;
-    openUnseen(!landingAtRead.current);
+    const opening = landingAtRead.current;
     landingAtRead.current = false;
+    // On opening: no glide.
+    if (!opening) openUnseen();
+    else if (!landAtLine()) toBottom();
   }, [unseenFrom]);
   // Opening at the last read message: the line goes before the first unread one, once the messages are in.
   const atReadDone = useRef(!readFrom);
@@ -3578,7 +3626,7 @@ function ChannelView({
       me.user.id,
     );
     const key = items.find((i) => i.message.id === id)?.key;
-    if (!key) {
+    if (!id || !key) {
       // A page kept from an earlier visit has none of them: the end, until the fresh one lands.
       atReadDone.current = !messages.isFetching;
       stick.current = true;
@@ -3586,6 +3634,7 @@ function ChannelView({
       return;
     }
     atReadDone.current = true;
+    openLine.current = { key, id, until: Date.now() + OPEN_DECIDE_MS };
     stick.current = false;
     landingAtRead.current = true;
     catchUp.current = true;
@@ -3935,7 +3984,7 @@ function ChannelView({
                               orgId: org.id,
                               channelId: channel.id,
                               rightHandId,
-                              dm: Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
+                              dm: Boolean(chrome?.dm || thread?.channelKind === "dm"),
                             }}
                           >
                             <section
@@ -6687,7 +6736,7 @@ const TimelineRow = memo(function TimelineRow({
   // What a routine found, told by its agent (`meta.routine`): a tag that opens the routine, and the report
   // it answers on demand (that report's own line folds into this message).
   const routine = routineReplyOf(m);
-  // Its report in parts (`meta.routineReport`): a card in place of the tag and the text, the text behind it.
+  // Its report in parts (`meta.routineReport`): a card in place of the tag, under the words it opens with.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(false);
   // The other message it shows a piece of: its routine's report.
@@ -6717,7 +6766,10 @@ const TimelineRow = memo(function TimelineRow({
       : said;
   // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
   // included (docs/adr/doug-0054-rich-answers.md).
-  const body = m.author.type === "agent" ? withoutStrayDirectives(words) : words;
+  const spoken = m.author.type === "agent" ? withoutStrayDirectives(words) : words;
+  // A routine's report in parts says its opening here, the words the lists announce it by; its card holds the rest.
+  const reported = routineParts ? reportWords(spoken) : null;
+  const body = reported ? reported.opening : spoken;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // The person's pick on a choice card (ADR 0124): one compact line.
   const choiceReply = Boolean(m.meta?.choiceReply);
@@ -7033,8 +7085,6 @@ const TimelineRow = memo(function TimelineRow({
   const bodyShown = live
     ? false
     : !missionCard &&
-      // A routine's report in parts shows its text inside its card.
-      !routineParts &&
       // A request says its action itself ("Pedido de aprovação: …" would repeat it).
       !approvalId &&
       // A secret request's card names the key itself: its fallback text ("Theo asked for a key") is for pushes.
@@ -7402,11 +7452,6 @@ const TimelineRow = memo(function TimelineRow({
           <RequestHeadContext.Provider value={requestHead}>
             <Parts resetKey={m}>
               {routine && report && reportOpen && <RoutineReport text={report} />}
-              {routine && routineParts && (
-                <Suspense fallback={null}>
-                  <LazyRoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={body} />
-                </Suspense>
-              )}
               {bodyShown && (
                 <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
                   {responseTime && (
@@ -7445,6 +7490,17 @@ const TimelineRow = memo(function TimelineRow({
                     </RewriteText>
                   )}
                 </MessageText>
+              )}
+              {routine && routineParts && reported && (
+                <Suspense fallback={null}>
+                  <LazyRoutineReportCard
+                    routineId={routine.id}
+                    name={routine.name}
+                    parts={routineParts}
+                    text={reported.rest}
+                    spoken={bodyShown}
+                  />
+                </Suspense>
               )}
               {sources.length > 0 && (
                 <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />

@@ -27,11 +27,15 @@ export function RoutineReportCard({
   name,
   parts,
   text,
+  spoken = false,
 }: {
   routineId: string;
   name: string;
   parts: RoutineReportParts;
+  /** The report's words the card opens on demand: all of them, or what comes after the ones said above it. */
   text: string;
+  /** Its opening words stand above the card, as its agent's message: with nothing new they are the one line. */
+  spoken?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -84,9 +88,11 @@ export function RoutineReportCard({
     return (
       <View style={[frame, styles.quiet]}>
         <Head title={title} routine={routine} />
-        <Text variant="subhead" tone="ink2">
-          {parts.headline}
-        </Text>
+        {spoken ? null : (
+          <Text variant="subhead" tone="ink2">
+            {parts.headline}
+          </Text>
+        )}
         {full || details ? (
           <View style={styles.acts}>
             {full}
