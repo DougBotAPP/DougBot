@@ -88,6 +88,21 @@
   IC.pencil = '<path d="M4 20l1-4.2L16.4 4.4a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19z"/><path d="m14.6 6.2 3.2 3.2"/>';
   IC.wave = '<path d="M4 12h2M8 8v8M12 5v14M16 8v8M20 12h0"/>';
   IC.hand = '<path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V10m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a5 5 0 0 1-3.8-1.8L4.6 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>';
+  IC.heart = '<path d="M12 20.2 4.9 13a4.6 4.6 0 0 1 6.5-6.5L12 7l.6-.5a4.6 4.6 0 0 1 6.5 6.5z"/>';
+  IC.star = '<path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>';
+  IC.bell = '<path d="M6.4 16.4h11.2l-1.4-2.2V10a4.2 4.2 0 0 0-8.4 0v4.2zM10 19a2 2 0 0 0 4 0"/>';
+  IC.fire = '<path d="M12 3.6c1.2 2.8 4.4 4.4 4.4 8.6a4.4 4.4 0 0 1-8.8 0c0-1.8.8-3.1 1.8-4.4.2 1.6.8 2.4 1.4 2.8.6-2.2.7-4.5 1.2-7z"/>';
+  IC.target = '<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>';
+  IC.coffee = '<path d="M4.4 8.6h11.2v5.2a4.4 4.4 0 0 1-4.4 4.4H8.8a4.4 4.4 0 0 1-4.4-4.4zM15.6 10h1.6a2.2 2.2 0 0 1 0 4.4h-1.6M7.4 3.6v2M11.4 3.6v2"/>';
+  IC.gift = '<rect x="3.6" y="8.4" width="16.8" height="4" rx="1.4"/><path d="M5.2 12.4v7.2h13.6v-7.2M12 8.4v11.2M12 8.4c-3.4 0-4.4-4.8-1.2-4.8 1.2 0 1.2 2.6 1.2 4.8zm0 0c3.4 0 4.4-4.8 1.2-4.8-1.2 0-1.2 2.6-1.2 4.8z"/>';
+  IC.book = '<path d="M4 5.4c2.6-.6 5.2-.2 8 1.8 2.8-2 5.4-2.4 8-1.8v13.2c-2.6-.6-5.2-.2-8 1.8-2.8-2-5.4-2.4-8-1.8zM12 7.2v13.2"/>';
+  IC.chart = '<path d="M4.4 19.4h15.2M6.8 16V9.6M12 16V5.4M17.2 16v-4.2"/>';
+  IC.music = '<path d="M9.4 17.6V6l9-1.8v11.2"/><circle cx="7" cy="17.6" r="2.4"/><circle cx="16" cy="15.4" r="2.4"/>';
+  IC.smile = '<circle cx="12" cy="12" r="8.4"/><path d="M8.4 14.2a4.2 4.2 0 0 0 7.2 0M9 9.4v.01M15 9.4v.01"/>';
+  IC.leaf = '<path d="M5 19c0-8 5-13 14-14 1 9-4 14-12 14M5 19c2-4 5-7 9-9"/>';
+  IC.mail = '<rect x="3.4" y="5.6" width="17.2" height="12.8" rx="2.6"/><path d="m4.2 7.4 7.8 5.8 7.8-5.8"/>';
+  IC.dumbbell = '<path d="M4 9v6M7 7.6v8.8M17 7.6v8.8M20 9v6M7 12h10"/>';
+  IC.plane = '<path d="m3.8 11.4 16-6.2-4.8 14-2.4-5.4-4.4 2.6.6-4.2z"/>';
 
   function logo() {
     return '<span class="logo" role="img" aria-label="DougBot"><img class="logo__mark logo__mark--sig" src="assets/logo.svg" width="31" height="31" alt="" aria-hidden="true" draggable="false"><span class="logo__word" aria-hidden="true"><b>Doug</b>Bot</span></span>';
@@ -552,6 +567,8 @@
       kind: w.kind || 'local',
       template: w.tpl || 'custom',
       skin: w.skin || 'paper',
+      ...(w.visual ? { visual: deep(w.visual) } : {}),
+      ...(w.animation ? { animation: deep(w.animation) } : {}),
       ...(w.density === 'detailed' ? { density: 'detailed' } : {}),
       example: w.example === true,
       connector: w.connector ? (function () {
@@ -2293,15 +2310,18 @@
 
   function blockHTML(b, w, size, inter, opts) {
     var off = !!opts.offline;
+    var align = (b.align === 'left' || b.align === 'center' || b.align === 'right') ? ' w-' + b.type + '--' + b.align : '';
+    var tone = (b.tone && ['ok', 'warn', 'danger', 'accent'].indexOf(b.tone) >= 0) ? ' w-tone--' + b.tone : '';
     if (b.type === 'text') {
-      return '<div class="w-block w-text w-text--' + (b.style || 'body') + '">' + esc(resolveText(b, w)) + '</div>';
+      var tstyle = String(b.style || 'body').replace(/[^a-z0-9_-]/gi, '') || 'body';
+      return '<div class="w-block w-text w-text--' + tstyle + align + tone + '">' + esc(resolveText(b, w)) + '</div>';
     }
     if (b.type === 'number') {
       var val;
       if (b.compute === 'countdown') val = daysLeft();
       else if (b.bind) val = (w.state && w.state[b.bind]) != null ? w.state[b.bind] : (w.data && w.data[b.bind]) || 0;
       else val = b.value != null ? b.value : 0;
-      return '<div class="w-block w-number"><span class="w-label">' + esc(b.label || '') + '</span><span class="w-num">' + esc(String(val)) + '</span></div>';
+      return '<div class="w-block w-number' + align + tone + '"><span class="w-label">' + esc(b.label || '') + '</span><span class="w-num">' + esc(String(val)) + '</span></div>';
     }
     if (b.type === 'list') {
       var items = b.bindItems ? ((w.data && w.data[b.bindItems]) || []) : (b.items || []);
@@ -2309,7 +2329,7 @@
       else if (size === 'm') items = items.slice(0, 3);
       else items = items.slice(0, 4);
       if (!items.length) items = [{ t: 'Sem itens por enquanto', s: '', tone: '' }];
-      return '<div class="w-block w-list">' + (b.label ? '<span class="w-label">' + esc(b.label) + '</span>' : '') +
+      return '<div class="w-block w-list' + align + tone + '">' + (b.label ? '<span class="w-label">' + esc(b.label) + '</span>' : '') +
         '<ul>' + items.map(function (it) {
           return '<li class="w-list__row"><span class="w-list__t">' + esc(it.t) + '</span>' +
             (it.s ? '<span class="w-tag' + (it.tone ? ' w-tag--' + it.tone : '') + '">' + esc(it.s) + '</span>' : '') + '</li>';
@@ -2360,6 +2380,16 @@
       return '<div class="w-block w-progress"><div class="w-progress__head"><span class="w-label">' + esc(plabel) + '</span><span class="w-progress__val">' + pv + ' de ' + pm + '</span></div>' +
         '<div class="w-bar" role="progressbar" aria-label="' + esc(plabel) + '" aria-valuemin="0" aria-valuemax="' + pm + '" aria-valuenow="' + pv + '"><span style="width:' + pct + '%"></span></div></div>';
     }
+    if (b.type === 'badge') {
+      var badgeText = b.bindText ? ((w.data && w.data[b.bindText]) || b.text || '') : (b.text || b.label || '');
+      return '<span class="w-block wz-chip' + tone + '">' + esc(badgeText) + '</span>';
+    }
+    if (b.type === 'icon') {
+      var iconName = IC[b.icon] ? b.icon : 'widgets';
+      return '<div class="w-block w-icon' + tone + '">' + icon(iconName) + (b.label ? '<span>' + esc(b.label) + '</span>' : '') + '</div>';
+    }
+    if (b.type === 'divider') return '<div class="w-block w-divider" role="presentation"></div>';
+    if (b.type === 'spacer') return '<div class="w-block w-spacer" aria-hidden="true"></div>';
     return '';
   }
 
@@ -2449,13 +2479,95 @@
   }
   function wzDetailed(w) { return w.density === 'detailed' || !!(w.spec && w.spec.density === 'detailed'); }
 
+  var WZ_SKINS = ['paper', 'ink', 'agent', 'ok', 'warn', 'danger', 'glass', 'neon', 'sunset'];
+  var WZ_ACCENTS = ['lime', 'blue', 'green', 'teal', 'amber', 'violet', 'pink', 'orange', 'red', 'ink', 'paper'];
+  var WZ_SURFACES = ['glass', 'solid', 'outline'];
+  var WZ_RADII = ['soft', 'round', 'sharp'];
+  var WZ_PATTERNS = ['none', 'glow', 'dots', 'grid', 'stripes'];
+  var WZ_ALIGNS = ['left', 'center', 'right'];
+  var WZ_ANIMS = ['none', 'pulse', 'glow', 'shimmer', 'slide', 'bounce', 'border', 'count'];
+  var WZ_SPEEDS = ['slow', 'normal', 'fast'];
+  var WZ_COUNTED = {};
+  function wzToken(v, list, fallback) { return list.indexOf(v) >= 0 ? v : fallback; }
+  function wzReduceMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+  function countTextNode(el, done) {
+    if (!el || !el.firstChild || el.getAttribute('data-wz-counted') === '1') return;
+    var tn = null;
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var n = el.childNodes[i];
+      if (n.nodeType === 3 && /\d/.test(n.nodeValue || '')) { tn = n; break; }
+    }
+    if (!tn) return;
+    var original = tn.nodeValue || '';
+    var m = /^(\D*?)(\d[\d.,]*)(\D*)$/.exec(original);
+    if (!m) return;
+    var rawNum = m[2];
+    var frac = 0;
+    var decimalSep = '';
+    var comma = /,(\d{1,2})$/.exec(rawNum);
+    if (comma) { frac = comma[1].length; decimalSep = ','; }
+    else {
+      var dot = /\.(\d{1,2})$/.exec(rawNum);
+      if (dot && (rawNum.match(/\./g) || []).length === 1) { frac = dot[1].length; decimalSep = '.'; }
+    }
+    var digits = rawNum.replace(/[.,]/g, '');
+    var target = parseInt(digits, 10) / Math.pow(10, frac);
+    if (!isFinite(target) || target <= 0) return;
+    el.setAttribute('data-wz-counted', '1');
+    if (wzReduceMotion() || !window.requestAnimationFrame || done) { tn.nodeValue = original; return; }
+    function fmt(v) {
+      try {
+        return v.toLocaleString(decimalSep === '.' ? 'en-US' : 'pt-BR', { minimumFractionDigits: frac, maximumFractionDigits: frac });
+      } catch (e) { return String(v); }
+    }
+    var start = null;
+    tn.nodeValue = m[1] + fmt(0) + m[3];
+    function step(ts) {
+      if (start === null) start = ts;
+      var p = Math.min(1, (ts - start) / 720);
+      var eased = 1 - Math.pow(1 - p, 3);
+      tn.nodeValue = m[1] + fmt(target * eased) + m[3];
+      if (p < 1) window.requestAnimationFrame(step); else tn.nodeValue = original;
+    }
+    window.requestAnimationFrame(step);
+  }
+  function animateWzCounters(root, w) {
+    if (!root || !root.querySelectorAll) return;
+    var scopes = [];
+    if (root.classList && root.classList.contains('wz--anim-count')) scopes.push(root);
+    var found = root.querySelectorAll('.wz--anim-count');
+    for (var i = 0; i < found.length; i++) scopes.push(found[i]);
+    scopes.forEach(function (scope) {
+      var id = scope.getAttribute('data-widget-id') || (w && w.id) || '';
+      var rev = scope.getAttribute('data-widget-rev') || (w && w.rev ? String(w.rev) : '');
+      var key = id ? (id + ':' + rev) : '';
+      var done = key ? !!WZ_COUNTED[key] : false;
+      scope.querySelectorAll('.wz-hero__val, .wz-tile__val, .wz-count b, .wz-pbig b, .wz-pct b, .wz-cups, .wz-flip__n, .w-num').forEach(function (el) {
+        countTextNode(el, done);
+      });
+      if (key && !done) WZ_COUNTED[key] = true;
+    });
+  }
   function renderW(w, opts) {
     opts = opts || {};
     var size = opts.size || 'm';
     var inter = opts.interactive !== false;
-    var skin = w.skin || 'paper';
+    var skin = wzToken(w.skin || 'paper', WZ_SKINS, 'paper');
+    var accent = wzToken(w.accent || 'lime', WZ_ACCENTS, 'lime');
+    var visual = (w.visual && typeof w.visual === 'object') ? w.visual : ((w.spec && w.spec.visual && typeof w.spec.visual === 'object') ? w.spec.visual : {});
+    var anim = (w.animation && typeof w.animation === 'object') ? w.animation : ((w.spec && w.spec.animation && typeof w.spec.animation === 'object') ? w.spec.animation : null);
+    var animPreset = anim ? wzToken(anim.preset, WZ_ANIMS, 'none') : 'none';
+    var animSpeed = anim ? wzToken(anim.speed, WZ_SPEEDS, 'normal') : 'normal';
     var permOk = currentPerm(w) === 'granted';
-    var cls = 'wz wz--' + size + ' wz--skin-' + skin + ' wz--tpl-' + w.tpl;
+    var safeTpl = String(w.tpl || 'custom').replace(/[^a-z0-9_-]/gi, '');
+    var cls = 'wz wz--' + size + ' wz--skin-' + skin + ' wz--accent-' + accent + ' wz--tpl-' + safeTpl;
+    if (visual.surface && WZ_SURFACES.indexOf(visual.surface) >= 0) cls += ' wz--surface-' + visual.surface;
+    if (visual.radius && WZ_RADII.indexOf(visual.radius) >= 0) cls += ' wz--radius-' + visual.radius;
+    if (visual.pattern && WZ_PATTERNS.indexOf(visual.pattern) >= 0) cls += ' wz--pattern-' + visual.pattern;
+    if (visual.align && WZ_ALIGNS.indexOf(visual.align) >= 0) cls += ' wz--align-' + visual.align;
+    if (animPreset && animPreset !== 'none') cls += ' wz--anim-' + animPreset + ' wz--speed-' + animSpeed;
     var aria = ' role="group" aria-label="' + esc('Widget ' + w.name + (w.example ? ' · exemplo' : '')) + '"';
     var body;
     if (!permOk) body = wzLocked(w);
@@ -2468,7 +2580,7 @@
     else if (w.tpl === 'contagem') body = wzContagem(w, size, inter);
     else if (w.blocks && w.blocks.length) body = '<div class="w" data-theme="dark">' + w.blocks.map(function (b) { return blockHTML(b, w, size === 'p' ? 's' : size === 'm' ? 'm' : 'g', inter, { offline: !navigator.onLine || HW.offline }); }).join('') + '</div>';
     else body = '<div class="wz-head"><span class="wz-name">' + esc(w.name) + '</span></div>';
-    return '<div class="' + cls + '" data-widget-id="' + esc(w.id) + '"' + aria + '>' + body + '</div>';
+    return '<div class="' + cls + '" data-widget-id="' + esc(w.id) + '" data-widget-rev="' + esc(String(w.rev || 1)) + '"' + aria + '>' + body + '</div>';
   }
 
   function wSlot(w, size, opts) {
@@ -2491,6 +2603,7 @@
       var w = widgetById(slot.dataset.wId); if (!w) return;
       slot.innerHTML = renderW(w, { size: slot.dataset.wSize, interactive: slot.dataset.wInter === '1' });
       localizeDom(slot);
+      animateWzCounters(slot, w);
     });
     if (finfo && finfo.slotIdx >= 0) {
       var slots = $$('[data-w-slot]');
@@ -3084,6 +3197,22 @@
       w.density = 'visual'; addHistory(w, 'Visual compacto pelo chat'); res.changed = true;
       if (w.spec) delete w.spec.density;
       res.reply = 'Feito — agora o widget está no visual compacto, com ícones e detalhes sob demanda.';
+      return res;
+    }
+    var animHit = null;
+    if (/(sem anima|parado|estatic|estatico|sem efeito|sem movimento)/.test(t)) animHit = ['none', 'sem animação'];
+    else if (/(pulsar|pulsando|pulse)/.test(t)) animHit = ['pulse', 'pulsando'];
+    else if (/(brilhar|brilhando|brilho|glow)/.test(t)) animHit = ['glow', 'brilhando'];
+    else if (/(shimmer|varredura de luz|faixa de luz)/.test(t)) animHit = ['shimmer', 'com shimmer'];
+    else if (/(deslizar|deslizando|deslize|slide)/.test(t)) animHit = ['slide', 'deslizando'];
+    else if (/(quicar|quicando|pulando|bounce)/.test(t)) animHit = ['bounce', 'quicando'];
+    else if (/(borda animada|arco.?iris|rainbow|borda girando|borda colorida|border)/.test(t)) animHit = ['border', 'com borda animada'];
+    else if (/(contar subindo|contador animado|contagem animada|count)/.test(t)) animHit = ['count', 'contando subindo'];
+    if (animHit) {
+      w.animation = { preset: animHit[0] };
+      if (w.spec) w.spec.animation = deep(w.animation);
+      addHistory(w, 'Animação ' + animHit[1] + ' pelo chat'); res.changed = true;
+      res.reply = animHit[0] === 'none' ? 'Feito — animação desligada.' : 'Feito — widget agora está ' + animHit[1] + '.';
       return res;
     }
     var colorHit = null;
@@ -5090,6 +5219,7 @@
     store.renderedRaw = r.raw;
     if (HW.booted) cacheState();
     applyLocale();
+    animateWzCounters(document.getElementById('app'));
   }
 
   function go(hash) {

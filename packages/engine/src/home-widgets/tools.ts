@@ -63,7 +63,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
       {
         name: "create_home_widget",
         description:
-          "Create a private Douggy Widget for the person behind this run from a built-in template (placar, reuniao, agua, pedidos, mercado, contagem, habitos) or an explicit HomeWidgetSpec v1. On a one-shot request without layout details, pass only template (and title): the template is the modern default with more icons, short labels and details on demand. When the person explicitly asks for a specific layout, full product names, a detailed list, exact rows or custom text, honor their request with an explicit spec (template omitted or custom) or density detailed; their words win over the default. When they ask for a color, set both skin and the matching accent (azul: agent/blue, verde: ok/green, vermelho: danger/red, laranja: warn/orange, amarelo: warn/amber, claro: paper/paper, escuro: ink/ink). Validates the spec, enforces the 5-widget limit and records version 1. Limit 5 per person; no sharing.",
+          "Create a private Douggy Widget for the person behind this run from a built-in template (placar, reuniao, agua, pedidos, mercado, contagem, habitos) or an explicit HomeWidgetSpec v1. On a one-shot request without layout details, pass only template (and title): the template is the modern default with more icons, short labels and details on demand. When the person explicitly asks for a specific layout, full product names, a detailed list, exact rows or custom text, honor their request with an explicit spec (template omitted or custom) or density detailed; their words win over the default. Visual freedom lives in safe, offline spec fields: skin (paper, ink, agent, ok, warn, danger, glass, neon, sunset), accent (lime, blue, green, teal, amber, violet, pink, orange, red, ink, paper), visual ({ surface: glass|solid|outline, radius: soft|round|sharp, pattern: none|glow|dots|grid|stripes, align: left|center|right }), animation ({ preset: none|pulse|glow|shimmer|slide|bounce|border|count, speed: slow|normal|fast }) and icon (closed list HOME_WIDGET_ICONS such as trophy, calendar, counter, table, checkbox, clock, drop, cart, package, wallet, heart, star, bolt, fire, target, coffee, gift, book, chart, music, leaf, plane). Animation presets are built-in CSS/JS motions (pulse = pulsar, glow = brilhar, shimmer = varredura de luz, slide = deslizar, bounce = quicar, border = borda animada/arco-íris, count = contar subindo) and automatically respect prefers-reduced-motion; specs never accept arbitrary HTML, CSS, scripts or network resources. When they ask for a common color, set both skin and the matching accent (azul: agent/blue, verde: ok/green, vermelho: danger/red, laranja: warn/orange, amarelo: warn/amber, claro: paper, escuro: ink). Validates the spec, enforces the 5-widget limit and records version 1. Limit 5 per person; no sharing.",
         scope: "",
         inputSchema: {
           type: "object",
@@ -73,6 +73,11 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
               enum: ["placar", "reuniao", "agua", "pedidos", "mercado", "contagem", "habitos"],
             },
             title: { type: "string" },
+            icon: {
+              type: "string",
+              description:
+                "Optional icon from HOME_WIDGET_ICONS (trophy, calendar, counter, table, checkbox, clock, drop, cart, heart, star, bolt, fire, target, coffee, gift, book, chart, music, leaf, plane...).",
+            },
             prompt: { type: "string" },
             schedule: { type: "string", enum: ["quarter", "half", "hour", "day", "week", "manual"] },
             density: {
@@ -84,7 +89,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
             spec: {
               type: "object",
               description:
-                "A HomeWidgetSpec v1; validated by the server. Use only when the person asked for an explicit layout or set density to detailed.",
+                "A HomeWidgetSpec v1; validated by the server. Supports skin, accent, icon, visual {surface,radius,pattern,align}, animation {preset,speed}, stateSchema, actions and blocks (text, number, list, badge, icon, button, counter, check, toggle, input, progress, divider, spacer, card/vstack/hstack). Use it for an explicit layout, density detailed, colors, styles or animation/effects.",
             },
           },
           additionalProperties: false,
@@ -102,6 +107,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
                 title: typeof input.title === "string" ? input.title : undefined,
                 prompt: typeof input.prompt === "string" ? input.prompt : undefined,
                 schedule: typeof input.schedule === "string" ? input.schedule : undefined,
+                icon: typeof input.icon === "string" ? input.icon : undefined,
                 density: input.density === "detailed" || input.density === "visual" ? input.density : undefined,
                 spec: input.spec,
                 example: false,
@@ -133,13 +139,17 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
       {
         name: "change_home_widget",
         description:
-          "Change a Douggy Widget's spec, title or prompt for the person behind this run. Keep the person's explicit layout/density request when they asked for detailed names or a list; otherwise keep the template's visual default. When they ask for a color, set both skin and the matching accent (azul: agent/blue, verde: ok/green, vermelho: danger/red, laranja: warn/orange, amarelo: warn/amber, claro: paper/paper, escuro: ink/ink). Saving creates a new revision (history keeps 20); state and data are preserved. Widening the manifest (new connector, host, AI or write action) waits for the person's permission and keeps the previous revision active until they allow it; narrowing applies at once.",
+          "Change a Douggy Widget's spec, title or prompt for the person behind this run. Use patch to change only the aspects the person asked for (layout blocks, icon, skin/accent color, visual style, animation preset, text) without resending or losing the rest of the spec; state and data are preserved. Visual fields: skin (paper, ink, agent, ok, warn, danger, glass, neon, sunset), accent (lime, blue, green, teal, amber, violet, pink, orange, red, ink, paper), icon (HOME_WIDGET_ICONS: trophy, calendar, counter, table, checkbox, clock, drop, cart, package, wallet, heart, star, bolt, fire, target, coffee, gift, book, chart, music, leaf, plane...), visual ({ surface: glass|solid|outline, radius: soft|round|sharp, pattern: none|glow|dots|grid|stripes, align: left|center|right }), animation ({ preset: none|pulse|glow|shimmer|slide|bounce|border|count, speed: slow|normal|fast }). Presets map to Portuguese requests: pulsar=pulse, brilhar=glow, shimmer=shimmer, deslizar=slide, quicar=bounce, borda animada/arco-íris=border, contar subindo=count. Animations are safe offline presets and respect prefers-reduced-motion; no arbitrary HTML, CSS, scripts or network resources are accepted. Keep the person's explicit layout/density request; otherwise keep the template's visual default. When they ask for a common color, set both skin and the matching accent (azul: agent/blue, verde: ok/green, vermelho: danger/red, laranja: warn/orange, amarelo: warn/amber, claro: paper, escuro: ink). Saving creates a new revision (history keeps 20). Widening the manifest (new connector, host, AI or write action) waits for the person's permission and keeps the previous revision active until they allow it; narrowing applies at once.",
         scope: "",
         inputSchema: {
           type: "object",
           properties: {
             widget_id: { type: "string" },
             title: { type: "string" },
+            icon: {
+              type: "string",
+              description: "Optional new icon from HOME_WIDGET_ICONS for the widget (keeps the rest of the spec).",
+            },
             prompt: { type: "string" },
             schedule: { type: "string", enum: ["quarter", "half", "hour", "day", "week", "manual"] },
             density: {
@@ -149,10 +159,15 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
                 "Use detailed only when the person asked for full names or a detailed list; default is visual.",
             },
             note: { type: "string" },
+            patch: {
+              type: "object",
+              description:
+                "Partial HomeWidgetSpec v1 merged onto the current spec, preserving the rest of the layout and all state/data. Examples: { animation: { preset: 'pulse', speed: 'slow' } }, { accent: 'blue', skin: 'agent' }, { icon: 'trophy' }, { visual: { pattern: 'glow', radius: 'round' } }, { title: 'Novo nome' }, { blocks: [...] }. Use patch instead of spec when only some aspects change; do not send both.",
+            },
             spec: {
               type: "object",
               description:
-                "A HomeWidgetSpec v1. Set density to detailed (or provide explicit blocks with template custom) when the person asked for full names or a detailed list.",
+                "A full HomeWidgetSpec v1 replacing the current spec. Set density to detailed (or provide explicit blocks with template custom) when the person asked for full names or a detailed list. Prefer patch for partial changes so nothing else is lost.",
             },
           },
           required: ["widget_id"],
@@ -171,12 +186,42 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
               );
             if (!current) throw new NotFoundError("Widget not found", HOME_WIDGET_ERRORS.notFound);
             const isBackground = c.background === true;
-            const nextSpec = input.spec ?? current.spec;
+            if (input.spec !== undefined && input.patch !== undefined) {
+              return refusal("Use spec ou patch, não os dois: patch muda só o que foi pedido e preserva o resto.");
+            }
+            if (
+              input.patch !== undefined &&
+              (typeof input.patch !== "object" || input.patch === null || Array.isArray(input.patch))
+            ) {
+              return refusal("patch precisa ser um objeto com os campos do spec a mudar.");
+            }
+            const currentSpec = (current.spec ?? {}) as Record<string, unknown>;
+            let nextSpec: unknown = input.spec ?? currentSpec;
+            if (input.patch !== undefined) {
+              const patch = input.patch as Record<string, unknown>;
+              const merged: Record<string, unknown> = { ...currentSpec, ...patch };
+              for (const key of ["visual", "animation"] as const) {
+                const base = currentSpec[key];
+                const incoming = patch[key];
+                if (
+                  base &&
+                  incoming &&
+                  typeof base === "object" &&
+                  typeof incoming === "object" &&
+                  !Array.isArray(base) &&
+                  !Array.isArray(incoming)
+                ) {
+                  merged[key] = { ...(base as Record<string, unknown>), ...(incoming as Record<string, unknown>) };
+                }
+              }
+              nextSpec = merged;
+            }
             if (!isBackground) {
               const view = await updateHomeWidgetSpec({ ...deps, db: c.db }, userId, c.orgId, widgetId, {
                 spec: nextSpec,
                 density: input.density === "detailed" || input.density === "visual" ? input.density : undefined,
                 title: typeof input.title === "string" ? input.title : undefined,
+                icon: typeof input.icon === "string" ? input.icon : undefined,
                 prompt: typeof input.prompt === "string" ? input.prompt : undefined,
                 schedule: typeof input.schedule === "string" ? input.schedule : undefined,
                 note: typeof input.note === "string" ? input.note : "Mudado pelo agente",

@@ -128,6 +128,8 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   const currentAnswer = state.answer ?? snapshot.answer;
   const prevAnswerAt = useRef<string | null>(currentAnswer?.at ?? null);
   const answerRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const countKeyRef = useRef<string>("");
   const askInputRef = useRef<HTMLInputElement | null>(null);
   const addInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -138,6 +140,79 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   const st = state.state ?? {};
   const size = state.size;
   const offline = state.offline || state.status === "offline";
+
+  useEffect(() => {
+    if (snapshot.spec.animation?.preset !== "count") return;
+    const key = `${snapshot.id}:${snapshot.specRev}:${JSON.stringify(snapshot.spec.animation)}`;
+    if (countKeyRef.current === key) return;
+    countKeyRef.current = key;
+    const root = bodyRef.current;
+    if (!root) return;
+    const reduce =
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || typeof window.requestAnimationFrame !== "function") return;
+    const frames: number[] = [];
+    const nodes = root.querySelectorAll(
+      ".wz-hero__val, .wz-tile__val, .wz-count b, .wz-pbig b, .wz-pct b, .wz-cups, .wz-flip__n, .w-num",
+    );
+    nodes.forEach((el) => {
+      let tn: Text | null = null;
+      for (const child of Array.from(el.childNodes)) {
+        if (child.nodeType === 3 && /\d/.test(child.nodeValue ?? "")) {
+          tn = child as Text;
+          break;
+        }
+      }
+      if (!tn) return;
+      const textNode: Text = tn;
+      const original = textNode.nodeValue ?? "";
+      const match = /^(\D*?)(\d[\d.,]*)(\D*)$/.exec(original);
+      if (!match) return;
+      const rawNum = match[2] ?? "";
+      let frac = 0;
+      let decimalSep = "";
+      const comma = /,(\d{1,2})$/.exec(rawNum);
+      if (comma) {
+        frac = comma[1]?.length ?? 0;
+        decimalSep = ",";
+      } else {
+        const dot = /\.(\d{1,2})$/.exec(rawNum);
+        if (dot && (rawNum.match(/\./g) ?? []).length === 1) {
+          frac = dot[1]?.length ?? 0;
+          decimalSep = ".";
+        }
+      }
+      const digits = rawNum.replace(/[.,]/g, "");
+      const target = parseInt(digits, 10) / 10 ** frac;
+      if (!Number.isFinite(target) || target <= 0) return;
+      const prefix = match[1] ?? "";
+      const suffix = match[3] ?? "";
+      const fmt = (v: number) => {
+        try {
+          return v.toLocaleString(decimalSep === "." ? "en-US" : "pt-BR", {
+            minimumFractionDigits: frac,
+            maximumFractionDigits: frac,
+          });
+        } catch {
+          return String(v);
+        }
+      };
+      let start: number | null = null;
+      textNode.nodeValue = `${prefix}${fmt(0)}${suffix}`;
+      const step = (ts: number) => {
+        if (start === null) start = ts;
+        const p = Math.min(1, (ts - start) / 720);
+        const eased = 1 - (1 - p) ** 3;
+        textNode.nodeValue = `${prefix}${fmt(target * eased)}${suffix}`;
+        if (p < 1) frames.push(window.requestAnimationFrame(step));
+        else textNode.nodeValue = original;
+      };
+      frames.push(window.requestAnimationFrame(step));
+    });
+    return () => {
+      for (const frame of frames) window.cancelAnimationFrame(frame);
+    };
+  }, [snapshot.id, snapshot.specRev, snapshot.spec.animation]);
 
   useEffect(() => {
     const at = currentAnswer?.at ?? null;
@@ -502,7 +577,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   else content = renderGeneric();
 
   return (
-    <div className="widget-body">
+    <div className="widget-body" ref={bodyRef}>
       {banner}
       {errorBanner}
       {confirmBox}
@@ -1644,6 +1719,10 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
 
   function renderBlock(block: HomeWidgetLayoutNode, key: string): ReactNode {
     const type = block.type;
+    const alignCls =
+      block.align === "left" || block.align === "center" || block.align === "right" ? ` w-${type}--${block.align}` : "";
+    const toneCls =
+      block.tone && ["ok", "warn", "danger", "accent"].includes(block.tone) ? ` w-tone--${block.tone}` : "";
     if (type === "vstack" || type === "card" || type === "hstack") {
       const children = (block.children ?? []).map((child, i) => renderBlock(child, `${key}-${i}`));
       return (
@@ -1655,7 +1734,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     if (type === "text") {
       const text = block.bindText ? str(data[block.bindText], block.text ?? "") : str(block.text);
       return (
-        <div key={key} className={`w-text w-text--${block.style || "body"}`}>
+        <div key={key} className={`w-text w-text--${block.style || "body"}${alignCls}${toneCls}`}>
           {text}
         </div>
       );
@@ -1669,7 +1748,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         value = st[block.bind] != null ? num(st[block.bind]) : num(data[block.bind], 0);
       } else if (block.value != null) value = str(block.value);
       return (
-        <div key={key} className="w-number">
+        <div key={key} className={`w-number${alignCls}${toneCls}`}>
           {block.label ? <span className="w-label">{block.label}</span> : null}
           <span className="w-num">{str(value, "0")}</span>
         </div>
@@ -1682,7 +1761,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       else if (size === "m") items = items.slice(0, 4);
       else items = items.slice(0, 6);
       return (
-        <div key={key} className="w-list">
+        <div key={key} className={`w-list${alignCls}${toneCls}`}>
           {block.label ? <span className="w-label">{block.label}</span> : null}
           {items.length === 0 ? (
             <span className="wt-note">Sem itens por enquanto</span>
@@ -1855,9 +1934,17 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         </div>
       );
     }
+    if (type === "icon") {
+      return (
+        <div key={key} className={`w-icon${toneCls}`}>
+          <Icon name={str(block.icon, "widgets")} />
+          {block.label ? <span>{str(block.label)}</span> : null}
+        </div>
+      );
+    }
     if (type === "badge") {
       return (
-        <span className="wz-chip" key={key}>
+        <span className={`wz-chip${toneCls}`} key={key}>
           {block.bindText ? str(data[block.bindText], block.text ?? "") : str(block.text ?? block.label)}
         </span>
       );

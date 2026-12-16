@@ -103,3 +103,126 @@ test("agent tools: list, create from template, refuse the sixth, change spec, re
   expect(background.isError).toBe(true);
   expect(background.content).toContain("rotina de fundo");
 });
+
+test("agent can set visual style and animation through patch and create, preserving state and data", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const owner = browser(t);
+  await signUp(owner, "animated@example.com");
+  const { orgId, agentId, channelId } = await seedOrg(owner);
+  const ctx = {
+    db: t.db,
+    orgId,
+    agentId,
+    runId: "00000000-0000-4000-8000-000000000002",
+    channelId,
+    threadRootId: "",
+    triggerMessageId: "",
+  };
+  const source = createHomeWidgetToolSource({ db: t.db });
+  const tools = await source.tools(ctx);
+  const byName = new Map(tools.map((entry) => [entry.name, entry]));
+  const call = (name: string, input: Record<string, unknown>) => {
+    const found = byName.get(name);
+    if (!found) throw new Error(`missing tool ${name}`);
+    return found.execute(input, ctx);
+  };
+
+  const created = await call("create_home_widget", {
+    title: "Treino",
+    spec: {
+      version: 1,
+      title: "Treino",
+      icon: "dumbbell",
+      accent: "violet",
+      skin: "neon",
+      visual: { surface: "solid", radius: "round", pattern: "dots", align: "center" },
+      animation: { preset: "pulse", speed: "slow" },
+      stateSchema: { feitos: { type: "counter", initial: 0, min: 0, max: 99 } },
+      actions: { add: { kind: "state", ops: [{ op: "inc", path: "feitos", by: 1 }] } },
+      blocks: [
+        { id: "t", type: "text", style: "display", text: "Treino", align: "center", tone: "accent" },
+        { id: "n", type: "number", label: "Feitos", bind: "feitos", align: "center" },
+      ],
+    },
+  });
+  expect(created.isError).toBeUndefined();
+  const widget = (created.data as { widget: { id: string; spec: Record<string, unknown> } }).widget;
+  expect(widget.spec.animation).toEqual({ preset: "pulse", speed: "slow" });
+  expect(widget.spec.visual).toEqual({ surface: "solid", radius: "round", pattern: "dots", align: "center" });
+  expect(widget.spec.icon).toBe("dumbbell");
+
+  // Produce real state and data.
+  const stateRes = await owner(`/api/app/organizations/${orgId}/home-widgets/${widget.id}/state`, {
+    json: { ops: [{ opId: "op-a", path: "feitos", op: "inc", by: 3 }] },
+  });
+  expect(stateRes.status).toBe(200);
+  const refreshed = await call("update_home_widget", {
+    widget_id: widget.id,
+    data: { treino: "força", series: 4 },
+    summary: "Dados do treino",
+  });
+  expect(refreshed.isError).toBeUndefined();
+
+  // Patch only the visual/animation aspects: layout, blocks, state schema and data stay.
+  const patched = await call("change_home_widget", {
+    widget_id: widget.id,
+    patch: {
+      title: "Treino novo",
+      icon: "fire",
+      accent: "orange",
+      skin: "sunset",
+      visual: { pattern: "glow", radius: "sharp" },
+      animation: { speed: "fast" },
+      blocks: [
+        { id: "t", type: "text", style: "title", text: "Treino novo", align: "center", tone: "accent" },
+        { id: "n", type: "number", label: "Feitos", bind: "feitos", align: "center" },
+      ],
+    },
+    note: "Mais vibrante e rápida",
+  });
+  expect(patched.isError).toBeUndefined();
+  if (!patched.data) throw new Error("missing patched widget data");
+  const view = (
+    patched.data as {
+      widget: {
+        title: string;
+        specRev: number;
+        spec: Record<string, unknown>;
+        state: Record<string, unknown>;
+        data: Record<string, unknown>;
+      };
+    }
+  ).widget;
+  expect(view.title).toBe("Treino novo");
+  expect(view.specRev).toBe(2);
+  expect(view.spec.icon).toBe("fire");
+  expect(view.spec.accent).toBe("orange");
+  expect(view.spec.skin).toBe("sunset");
+  expect(view.spec.visual).toEqual({ surface: "solid", radius: "sharp", pattern: "glow", align: "center" });
+  // Nested animation patch keeps the previous preset and changes speed.
+  expect(view.spec.animation).toEqual({ preset: "pulse", speed: "fast" });
+  expect(view.state.feitos).toBe(3);
+  expect(view.data).toEqual({ treino: "força", series: 4 });
+
+  // Invalid preset is refused without bumping the revision or touching state.
+  const bad = await call("change_home_widget", {
+    widget_id: widget.id,
+    patch: { animation: { preset: "explodir" } },
+  });
+  expect(bad.isError).toBe(true);
+  expect(bad.content).toContain("Invalid widget spec");
+  const afterBad = await call("list_home_widgets", {});
+  const listed = (
+    afterBad.data as { widgets: Array<{ id: string; specRev: number; state: Record<string, unknown> }> }
+  ).widgets.find((w) => w.id === widget.id);
+  expect(listed?.specRev).toBe(2);
+  expect(listed?.state.feitos).toBe(3);
+
+  const conflict = await call("change_home_widget", {
+    widget_id: widget.id,
+    patch: { icon: "star" },
+    spec: widget.spec,
+  });
+  expect(conflict.isError).toBe(true);
+  expect(conflict.content).toContain("spec ou patch");
+});

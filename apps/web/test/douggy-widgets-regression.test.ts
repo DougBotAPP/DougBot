@@ -858,6 +858,45 @@ test("C-1 chat color edit aligns skin and accent; detailed request sets density"
   expect(views.find((w) => w.id === EDIT_ID)!.spec.density).toBe("detailed");
 });
 
+test("C-2 animation request saves a safe preset, renders classes, and CSS respects reduced motion", async () => {
+  preparedOrders(false, EDIT_ID);
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.querySelector(".side"));
+  go("#/chat?c=c-edit");
+  await flushUntil(() => !!appDocument.querySelector("[data-chat-input]"));
+  const input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+  input.value = "Deixe o widget pulsando.";
+  appDocument
+    .querySelector("[data-chat-form]")!
+    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await flushUntil(() => {
+    const spec = views.find((w) => w.id === EDIT_ID)!.spec as { animation?: { preset?: string } };
+    return spec.animation?.preset === "pulse";
+  });
+  const put = calls.filter((c) => c.url.endsWith(`/${EDIT_ID}/spec`) && c.method === "PUT").at(-1) as {
+    body?: { spec?: { animation?: { preset?: string }; accent?: string; skin?: string } };
+  };
+  expect(put.body?.spec?.animation).toEqual({ preset: "pulse" });
+  expect(put.body?.spec?.skin).toBe("agent");
+  expect(put.body?.spec?.accent).toBe("blue");
+  go(`#/widget/${EDIT_ID}`);
+  await flushUntil(() => !!appDocument.querySelector(".artpane .wz.wz--anim-pulse"));
+  const widget = appDocument.querySelector(".artpane .wz.wz--anim-pulse")!;
+  expect(widget.className).toContain("wz--speed-normal");
+  expect(widget.className).toContain("wz--accent-blue");
+  expect(widget.className).toContain("wz--skin-agent");
+  // Static proof offline/reduced-motion contract for the web renderer too.
+  const css = readFileSync(join(import.meta.dir, "../public/douggy-widgets/assets/app.css"), "utf8");
+  expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+  expect(css).toContain("animation: none !important");
+  for (const preset of ["pulse", "glow", "shimmer", "slide", "bounce", "border"]) {
+    expect(css).toContain(`.wz--anim-${preset}`);
+  }
+  expect(css).toContain(".wz.wz--skin-sunset");
+  expect(css).toContain(".wz.wz--pattern-stripes");
+  expect(css).not.toMatch(/url\(\s*['"]?https?:/i);
+});
+
 test("P-3 chat one-shot creates for web directly, without platform prompt or Exemplo flag", async () => {
   // The fixture starts above the 5-widget cap; delete two widgets through the chat first.
   go("#/chat?c=c-edit");

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import {
   ALL_HOME_WIDGET_TEMPLATES,
   applyHomeWidgetStateOps,
+  HOME_WIDGET_ANIMATION_PRESETS,
+  HOME_WIDGET_ICONS,
   HOME_WIDGET_TEMPLATES,
   type HomeWidgetSpec,
   manifestOfSpec,
@@ -195,4 +197,87 @@ test("private state is masked when the device is locked", () => {
     note: "hello",
     count: 0,
   });
+});
+
+test("visual and animation fields: safe presets accepted, unknown values rejected, extra unsafe fields stripped", () => {
+  for (const preset of HOME_WIDGET_ANIMATION_PRESETS) {
+    const checked = validateHomeWidgetSpec({ ...base(), animation: { preset, speed: "fast" } });
+    expect(checked.ok ? null : checked.errors).toBeNull();
+    if (checked.ok) expect(checked.value.animation).toEqual({ preset, speed: "fast" });
+  }
+  const full = validateHomeWidgetSpec({
+    ...base(),
+    icon: "heart",
+    skin: "neon",
+    accent: "violet",
+    visual: { surface: "outline", radius: "round", pattern: "glow", align: "center" },
+    animation: { preset: "bounce", speed: "slow" },
+    blocks: [
+      { id: "t", type: "text", style: "display", text: "Oi", align: "center", tone: "accent" },
+      { id: "c", type: "counter", key: "wins", align: "center" },
+      { id: "i", type: "icon", icon: "star", label: "Meta" },
+      {
+        id: "x",
+        type: "text",
+        text: "Extra",
+        animation: { preset: "pulse", css: "position:fixed;background:url(https://evil.test/x)" },
+        html: "<script>alert(1)</script>",
+        url: "https://evil.test/",
+      },
+    ],
+  });
+  expect(full.ok ? null : full.errors).toBeNull();
+  if (full.ok) {
+    expect(full.value.icon).toBe("heart");
+    expect(full.value.skin).toBe("neon");
+    expect(full.value.accent).toBe("violet");
+    expect(full.value.visual).toEqual({ surface: "outline", radius: "round", pattern: "glow", align: "center" });
+    expect(full.value.animation).toEqual({ preset: "bounce", speed: "slow" });
+    const node = full.value.blocks?.[3] as Record<string, unknown>;
+    expect(node.animation).toBeUndefined();
+    expect(node.html).toBeUndefined();
+    expect(node.url).toBeUndefined();
+    expect(JSON.stringify(full.value)).not.toContain("evil.test");
+    expect(JSON.stringify(full.value)).not.toContain("<script");
+  }
+  // Animation normalizes away unknown extra keys, never passes them to the renderer.
+  const stripped = validateHomeWidgetSpec({
+    ...base(),
+    animation: {
+      preset: "shimmer",
+      speed: "slow",
+      keyframes: "@import url(https://evil.test/a.css)",
+      html: "<b>x</b>",
+    },
+  });
+  expect(stripped.ok).toBe(true);
+  if (stripped.ok) {
+    expect(stripped.value.animation).toEqual({ preset: "shimmer", speed: "slow" });
+    expect(JSON.stringify(stripped.value)).not.toContain("evil.test");
+  }
+  const invalidPreset = validateHomeWidgetSpec({ ...base(), animation: { preset: "spin3d" } });
+  expect(invalidPreset.ok).toBe(false);
+  if (!invalidPreset.ok) expect(invalidPreset.errors.some((e) => e.path === "animation.preset")).toBe(true);
+  const invalidSpeed = validateHomeWidgetSpec({ ...base(), animation: { preset: "pulse", speed: "turbo" } });
+  expect(invalidSpeed.ok).toBe(false);
+  if (!invalidSpeed.ok) expect(invalidSpeed.errors.some((e) => e.path === "animation.speed")).toBe(true);
+  const invalidSkin = validateHomeWidgetSpec({ ...base(), skin: "url(https://evil.test)" });
+  expect(invalidSkin.ok).toBe(false);
+  if (!invalidSkin.ok) expect(invalidSkin.errors.some((e) => e.path === "skin")).toBe(true);
+  const invalidVisual = validateHomeWidgetSpec({ ...base(), visual: { surface: "iframe" } });
+  expect(invalidVisual.ok).toBe(false);
+  if (!invalidVisual.ok) expect(invalidVisual.errors.some((e) => e.path === "visual.surface")).toBe(true);
+  const invalidIcon = validateHomeWidgetSpec({ ...base(), icon: "<svg onload=alert(1)>" });
+  expect(invalidIcon.ok).toBe(false);
+  if (!invalidIcon.ok) expect(invalidIcon.errors.some((e) => e.code === "invalid_icon")).toBe(true);
+  const invalidBlockIcon = validateHomeWidgetSpec({ ...base(), blocks: [{ type: "icon", icon: "not-an-icon" }] });
+  expect(invalidBlockIcon.ok).toBe(false);
+  if (!invalidBlockIcon.ok) expect(invalidBlockIcon.errors.some((e) => e.code === "invalid_icon")).toBe(true);
+  const invalidBlockAlign = validateHomeWidgetSpec({
+    ...base(),
+    blocks: [{ type: "text", text: "x", align: "justify" }],
+  });
+  expect(invalidBlockAlign.ok).toBe(false);
+  expect(HOME_WIDGET_ICONS).toContain("heart");
+  expect(HOME_WIDGET_ICONS).toContain("trophy");
 });

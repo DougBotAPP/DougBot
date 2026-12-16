@@ -58,6 +58,117 @@ export const HOME_WIDGET_ACCENTS = [
 ] as const;
 export type HomeWidgetAccent = (typeof HOME_WIDGET_ACCENTS)[number];
 
+export const HOME_WIDGET_SKINS = ["paper", "ink", "agent", "ok", "warn", "danger", "glass", "neon", "sunset"] as const;
+export type HomeWidgetSkin = (typeof HOME_WIDGET_SKINS)[number];
+
+export const HOME_WIDGET_ANIMATION_PRESETS = [
+  "none",
+  "pulse",
+  "glow",
+  "shimmer",
+  "slide",
+  "bounce",
+  "border",
+  "count",
+] as const;
+export type HomeWidgetAnimationPreset = (typeof HOME_WIDGET_ANIMATION_PRESETS)[number];
+
+export const HOME_WIDGET_ANIMATION_SPEEDS = ["slow", "normal", "fast"] as const;
+export type HomeWidgetAnimationSpeed = (typeof HOME_WIDGET_ANIMATION_SPEEDS)[number];
+
+export const HOME_WIDGET_SURFACES = ["glass", "solid", "outline"] as const;
+export type HomeWidgetSurface = (typeof HOME_WIDGET_SURFACES)[number];
+
+export const HOME_WIDGET_RADII = ["soft", "round", "sharp"] as const;
+export type HomeWidgetRadius = (typeof HOME_WIDGET_RADII)[number];
+
+export const HOME_WIDGET_PATTERNS = ["none", "glow", "dots", "grid", "stripes"] as const;
+export type HomeWidgetPattern = (typeof HOME_WIDGET_PATTERNS)[number];
+
+export const HOME_WIDGET_ALIGNS = ["left", "center", "right"] as const;
+export type HomeWidgetAlign = (typeof HOME_WIDGET_ALIGNS)[number];
+
+/**
+ * Closed list of offline vector icons every renderer knows how to draw. Agents may pick any of these; no inline SVG
+ * or remote image URL is ever accepted from a spec.
+ */
+export const HOME_WIDGET_ICONS = [
+  "widgets",
+  "home",
+  "shield",
+  "alert",
+  "sun",
+  "moon",
+  "calendar",
+  "trophy",
+  "clock",
+  "table",
+  "check",
+  "checkbox",
+  "list",
+  "type",
+  "hash",
+  "button",
+  "counter",
+  "progress",
+  "sparkle",
+  "bolt",
+  "chat",
+  "image",
+  "grid",
+  "heart",
+  "star",
+  "bell",
+  "fire",
+  "target",
+  "coffee",
+  "gift",
+  "book",
+  "chart",
+  "music",
+  "smile",
+  "leaf",
+  "mail",
+  "dumbbell",
+  "plane",
+  "globe",
+  "lock",
+  "pause",
+  "play",
+  "refresh",
+  "eye",
+  "info",
+  "layers",
+  "phone",
+  "camera",
+  "monitor",
+  "pencil",
+  "pin",
+  "package",
+  "wallet",
+  "truck",
+  "drop",
+  "cart",
+  "settings",
+  "trash",
+  "link",
+  "inbox",
+  "send",
+] as const;
+export type HomeWidgetIcon = (typeof HOME_WIDGET_ICONS)[number];
+
+export interface HomeWidgetAnimation {
+  preset: HomeWidgetAnimationPreset;
+  speed?: HomeWidgetAnimationSpeed;
+}
+
+export interface HomeWidgetVisual {
+  surface?: HomeWidgetSurface;
+  radius?: HomeWidgetRadius;
+  pattern?: HomeWidgetPattern;
+  align?: HomeWidgetAlign;
+}
+
 export const HOME_WIDGET_STATE_TYPES = ["counter", "bool", "text", "list"] as const;
 export type HomeWidgetStateType = (typeof HOME_WIDGET_STATE_TYPES)[number];
 
@@ -139,7 +250,8 @@ export interface HomeWidgetLayoutNode {
   compute?: string;
   format?: string;
   icon?: string;
-  tone?: "ok" | "warn" | "danger" | "";
+  tone?: "ok" | "warn" | "danger" | "accent" | "";
+  align?: HomeWidgetAlign;
   items?: unknown[];
   [key: string]: unknown;
 }
@@ -157,7 +269,11 @@ export interface HomeWidgetSpec {
   kind?: "local" | "live";
   /** Built-in renderer family (`placar`, `reuniao`, `agua`, `pedidos`, `mercado`, `contagem`) or custom. */
   template?: string;
-  skin?: string;
+  skin?: HomeWidgetSkin;
+  /** Safe visual language beyond skin/accent: surface, corner radius, background pattern and alignment. */
+  visual?: HomeWidgetVisual;
+  /** Safe offline CSS/JS motion preset; renderers disable it under prefers-reduced-motion. */
+  animation?: HomeWidgetAnimation;
   /** Default `visual` keeps one-shot widgets icon-led and short; `detailed` shows full labels and lists on demand. */
   density?: HomeWidgetDensity;
   example?: boolean;
@@ -491,6 +607,17 @@ function walkNodes(
       ctx.errors.push(issue(`${at}.type`, "unknown_primitive", "Unknown layout primitive"));
       continue;
     }
+    if (raw.align !== undefined) {
+      if (typeof raw.align !== "string" || !(HOME_WIDGET_ALIGNS as readonly string[]).includes(raw.align)) {
+        ctx.errors.push(issue(`${at}.align`, "invalid", "align must be left, center or right"));
+      }
+    }
+    if (raw.tone !== undefined && !["", "ok", "warn", "danger", "accent"].includes(String(raw.tone))) {
+      ctx.errors.push(issue(`${at}.tone`, "invalid", "tone must be ok, warn, danger, accent or empty"));
+    }
+    if (raw.icon !== undefined && !isKnownIcon(raw.icon)) {
+      ctx.errors.push(issue(`${at}.icon`, "invalid_icon", "Icon must be one from HOME_WIDGET_ICONS"));
+    }
     if (raw.type === "text" && typeof raw.text === "string" && raw.text.length > HOME_WIDGET_LIMITS.text) {
       ctx.errors.push(issue(`${at}.text`, "too_long", `Text exceeds ${HOME_WIDGET_LIMITS.text} characters`));
     }
@@ -525,6 +652,123 @@ function walkNodes(
       walkNodes(raw.children, `${at}.children`, depth + 1, state, ctx);
     }
   }
+}
+
+function checkAnimation(raw: unknown, errors: SpecIssue[]): HomeWidgetAnimation | undefined {
+  if (raw === undefined) return undefined;
+  if (!isPlainObject(raw)) {
+    errors.push(issue("animation", "invalid", "animation must be an object like { preset, speed? }"));
+    return undefined;
+  }
+  const preset = raw.preset;
+  if (typeof preset !== "string" || !(HOME_WIDGET_ANIMATION_PRESETS as readonly string[]).includes(preset)) {
+    errors.push(
+      issue(
+        "animation.preset",
+        "invalid",
+        `animation.preset must be one of ${HOME_WIDGET_ANIMATION_PRESETS.join(", ")}`,
+      ),
+    );
+    return undefined;
+  }
+  const speed = raw.speed;
+  if (
+    speed !== undefined &&
+    (typeof speed !== "string" || !(HOME_WIDGET_ANIMATION_SPEEDS as readonly string[]).includes(speed))
+  ) {
+    errors.push(issue("animation.speed", "invalid", "animation.speed must be slow, normal or fast"));
+    return undefined;
+  }
+  return {
+    preset: preset as HomeWidgetAnimationPreset,
+    ...(speed ? { speed: speed as HomeWidgetAnimationSpeed } : {}),
+  };
+}
+
+function checkVisual(raw: unknown, errors: SpecIssue[]): HomeWidgetVisual | undefined {
+  if (raw === undefined) return undefined;
+  if (!isPlainObject(raw)) {
+    errors.push(issue("visual", "invalid", "visual must be an object"));
+    return undefined;
+  }
+  const out: HomeWidgetVisual = {};
+  const pick = <T extends string>(field: keyof HomeWidgetVisual, list: readonly T[]) => {
+    const value = raw[field as string];
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" || !(list as readonly string[]).includes(value)) {
+      errors.push(
+        issue(`visual.${String(field)}`, "invalid", `visual.${String(field)} must be one of ${list.join(", ")}`),
+      );
+      return undefined;
+    }
+    return value as T;
+  };
+  const surface = pick("surface", HOME_WIDGET_SURFACES);
+  const radius = pick("radius", HOME_WIDGET_RADII);
+  const pattern = pick("pattern", HOME_WIDGET_PATTERNS);
+  const align = pick("align", HOME_WIDGET_ALIGNS);
+  if (surface) out.surface = surface;
+  if (radius) out.radius = radius;
+  if (pattern) out.pattern = pattern;
+  if (align) out.align = align;
+  return out;
+}
+
+function isKnownIcon(value: unknown): value is HomeWidgetIcon {
+  return typeof value === "string" && (HOME_WIDGET_ICONS as readonly string[]).includes(value);
+}
+
+/** Keeps only renderer fields on layout nodes, so arbitrary HTML/CSS/URLs never reach a device. */
+function sanitizeNode(raw: Record<string, unknown>): HomeWidgetLayoutNode {
+  const out: HomeWidgetLayoutNode = { type: String(raw.type) };
+  const strField = (key: string, max = HOME_WIDGET_LIMITS.text) => {
+    if (typeof raw[key] === "string") out[key] = (raw[key] as string).slice(0, max);
+  };
+  if (typeof raw.id === "string") out.id = raw.id.slice(0, 80);
+  for (const key of [
+    "text",
+    "label",
+    "style",
+    "bind",
+    "bindText",
+    "bindItems",
+    "key",
+    "action",
+    "actionKey",
+    "compute",
+    "format",
+  ]) {
+    strField(key);
+  }
+  if (typeof raw.icon === "string" && isKnownIcon(raw.icon)) out.icon = raw.icon;
+  if (raw.tone === "" || raw.tone === "ok" || raw.tone === "warn" || raw.tone === "danger" || raw.tone === "accent")
+    out.tone = raw.tone;
+  if (raw.align === "left" || raw.align === "center" || raw.align === "right") out.align = raw.align;
+  if (raw.action === "open_url" && typeof raw.url === "string" && SAFE_URL.test(raw.url)) out.url = raw.url;
+  if (typeof raw.max === "number" && Number.isFinite(raw.max))
+    out.max = Math.max(1, Math.min(9999, Math.trunc(raw.max)));
+  if (typeof raw.value === "number" && Number.isFinite(raw.value)) out.value = raw.value;
+  else if (typeof raw.value === "string") out.value = raw.value.slice(0, 80);
+  if (Array.isArray(raw.bindChecks)) {
+    out.bindChecks = raw.bindChecks.filter((k): k is string => typeof k === "string" && SAFE_KEY.test(k)).slice(0, 32);
+  }
+  if (Array.isArray(raw.items)) {
+    out.items = raw.items.slice(0, HOME_WIDGET_LIMITS.listItems).map((item) => {
+      if (typeof item === "string") return item.slice(0, 200);
+      if (isPlainObject(item)) {
+        const row: Record<string, string> = {};
+        for (const key of ["t", "s", "tone"]) {
+          if (typeof item[key] === "string") row[key] = (item[key] as string).slice(0, 160);
+        }
+        return row;
+      }
+      return "";
+    });
+  }
+  if (Array.isArray(raw.children)) {
+    out.children = raw.children.filter(isPlainObject).map(sanitizeNode);
+  }
+  return out;
 }
 
 /** Validates an unknown value as `HomeWidgetSpec` v1 and returns a normalized copy. */
@@ -562,6 +806,20 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     if (typeof raw.accent !== "string" || !(HOME_WIDGET_ACCENTS as readonly string[]).includes(raw.accent)) {
       errors.push(issue("accent", "invalid", "Accent must be a design-system token"));
     } else accent = raw.accent as HomeWidgetAccent;
+  }
+  let skin: HomeWidgetSkin | undefined;
+  if (raw.skin !== undefined) {
+    if (typeof raw.skin !== "string" || !(HOME_WIDGET_SKINS as readonly string[]).includes(raw.skin)) {
+      errors.push(issue("skin", "invalid", `skin must be one of ${HOME_WIDGET_SKINS.join(", ")}`));
+    } else skin = raw.skin as HomeWidgetSkin;
+  }
+  const visual = checkVisual(raw.visual, errors);
+  const animation = checkAnimation(raw.animation, errors);
+  let icon: HomeWidgetIcon | undefined;
+  if (raw.icon !== undefined) {
+    if (!isKnownIcon(raw.icon)) {
+      errors.push(issue("icon", "invalid_icon", "Icon must be one from HOME_WIDGET_ICONS"));
+    } else icon = raw.icon;
   }
   let density: HomeWidgetDensity | undefined;
   if (raw.density !== undefined) {
@@ -619,6 +877,18 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     }
   }
   if (errors.length > 0) return { ok: false, errors };
+  const safeBlocks = Array.isArray(blocks)
+    ? blocks.filter(isPlainObject).slice(0, HOME_WIDGET_LIMITS.nodes).map(sanitizeNode)
+    : undefined;
+  let safeLayout: HomeWidgetSpec["layout"];
+  if (isPlainObject(raw.layout) && isPlainObject(raw.layout.sizes)) {
+    const sizesOut: Partial<Record<HomeWidgetSize, HomeWidgetLayoutNode>> = {};
+    for (const key of HOME_WIDGET_SIZES) {
+      const node = (raw.layout.sizes as Record<string, unknown>)[key];
+      if (isPlainObject(node)) sizesOut[key] = sanitizeNode(node);
+    }
+    safeLayout = { sizes: sizesOut };
+  }
   const value: HomeWidgetSpec = {
     version: HOME_WIDGET_VERSION,
     title,
@@ -626,16 +896,18 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     platforms,
     stateSchema: state,
     actions,
-    ...(typeof raw.icon === "string" ? { icon: raw.icon.slice(0, 40) } : {}),
+    ...(icon ? { icon } : {}),
     ...(raw.kind === "live" || raw.kind === "local" ? { kind: raw.kind } : {}),
     ...(typeof raw.template === "string" ? { template: raw.template.slice(0, 40) } : {}),
-    ...(typeof raw.skin === "string" ? { skin: raw.skin.slice(0, 40) } : {}),
+    ...(skin ? { skin } : {}),
+    ...(visual && Object.keys(visual).length ? { visual } : {}),
+    ...(animation ? { animation } : {}),
     ...(density ? { density } : {}),
     ...(raw.example === true ? { example: true } : {}),
     ...(connector ? { connector } : {}),
     ...(isPlainObject(raw.dataSchema) ? { dataSchema: raw.dataSchema } : {}),
-    ...(blocks !== undefined ? { blocks: blocks as HomeWidgetLayoutNode[] } : {}),
-    ...(raw.layout !== undefined ? { layout: raw.layout as HomeWidgetSpec["layout"] } : {}),
+    ...(safeBlocks !== undefined ? { blocks: safeBlocks } : {}),
+    ...(safeLayout !== undefined ? { layout: safeLayout } : {}),
     manifest: manifest ?? manifestOfSpec({ connector, actions, blocks: blocks as HomeWidgetLayoutNode[] | undefined }),
   };
   // The effective manifest also includes what connector/actions/blocks ask for.

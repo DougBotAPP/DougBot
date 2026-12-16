@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyHomeWidgetStateOps } from "@dougbot/ui/home-widgets";
+import { applyHomeWidgetStateOps, HOME_WIDGET_ANIMATION_PRESETS, HOME_WIDGET_ICONS } from "@dougbot/ui/home-widgets";
 import { setCookieJar } from "../../electron/main/cookies";
 import * as manager from "../../electron/main/home-widgets/manager";
 import { WidgetStore } from "../../electron/main/home-widgets/store";
@@ -661,4 +661,50 @@ test("this_mac home widget requests accept only validated ids and booleans", () 
   });
   expect(() => checked({ kind: "homeWidgetAddToDesktop", orgId: ORG, widgetId: "../bad" })).toThrow("bad widget id");
   expect(() => checked({ kind: "homeWidgetList", orgId: "not an org" })).toThrow("bad organization id");
+});
+
+test("widget renderer supports safe visual styles and animation presets, with reduced motion and no remote assets", () => {
+  const desktop = readFileSync(new URL("../../src/widget/widget.css", import.meta.url), "utf8");
+  const web = readFileSync(new URL("../../../web/public/douggy-widgets/assets/app.css", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../../../web/public/douggy-widgets/assets/app.js", import.meta.url), "utf8");
+  const surface = readFileSync(new URL("../../src/widget/WidgetSurface.tsx", import.meta.url), "utf8");
+  const body = readFileSync(new URL("../../src/widget/WidgetBody.tsx", import.meta.url), "utf8");
+  for (const css of [desktop, web]) {
+    for (const preset of HOME_WIDGET_ANIMATION_PRESETS.filter((p) => p !== "none" && p !== "count")) {
+      expect(css).toContain(`.wz--anim-${preset}`);
+    }
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(css).toContain("animation: none !important");
+    expect(css).toContain(".wz--anim-border::before");
+    expect(css).toContain(".wz.wz--skin-glass");
+    expect(css).toContain(".wz.wz--skin-neon");
+    expect(css).toContain(".wz.wz--skin-sunset");
+    expect(css).toContain(".wz.wz--accent-blue");
+    expect(css).toContain(".wz.wz--surface-outline");
+    expect(css).toContain(".wz.wz--pattern-glow");
+    expect(css).not.toMatch(/url\(\s*['"]?https?:/i);
+    expect(css).not.toMatch(/@import\s+url/i);
+  }
+  const appClasses = ["wz--surface-", "wz--radius-", "wz--pattern-", "wz--align-", "wz--anim-", "wz--speed-"];
+  for (const token of appClasses) {
+    expect(surface).toContain(token);
+    expect(app).toContain(token);
+  }
+  expect(surface).toContain("wz--accent-");
+  expect(app).toContain("wz--accent-");
+  expect(app).toContain("prefers-reduced-motion: reduce");
+  expect(body).toContain("prefers-reduced-motion: reduce");
+  expect(body).toContain('snapshot.spec.animation?.preset !== "count"');
+  expect(app).toContain("wz--anim-count");
+  expect(app).toContain("animateWzCounters");
+  expect(body).toContain(".wz-tile__val");
+  expect(app).toContain(".wz-tile__val");
+  expect(body).toContain("toLocaleString");
+  expect(app).toContain("toLocaleString");
+  // Every icon the spec allows exists in both renderers, offline.
+  const icons = readFileSync(new URL("../../src/widget/icons.tsx", import.meta.url), "utf8");
+  for (const name of HOME_WIDGET_ICONS) {
+    expect(new RegExp(`\\b${name}:`).test(icons)).toBe(true);
+    expect(new RegExp(`(\\b${name}:|IC\\.${name}\\s*=)`).test(app)).toBe(true);
+  }
 });

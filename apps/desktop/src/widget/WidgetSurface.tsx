@@ -6,6 +6,17 @@ import { Icon } from "./icons";
 import logoUrl from "./logo.svg";
 import { WidgetBody } from "./WidgetBody";
 
+const SHELL_SKINS = ["paper", "ink", "agent", "ok", "warn", "danger", "glass", "neon", "sunset"];
+const SHELL_ACCENTS = ["lime", "blue", "green", "teal", "amber", "violet", "pink", "orange", "red", "ink", "paper"];
+const SHELL_SURFACES = ["glass", "solid", "outline"];
+const SHELL_RADII = ["soft", "round", "sharp"];
+const SHELL_PATTERNS = ["none", "glow", "dots", "grid", "stripes"];
+const SHELL_ALIGNS = ["left", "center", "right"];
+const SHELL_ANIMS = ["none", "pulse", "glow", "shimmer", "slide", "bounce", "border", "count"];
+const SHELL_SPEEDS = ["slow", "normal", "fast"];
+const tokenOf = (value: unknown, list: readonly string[], fallback: string): string =>
+  typeof value === "string" && list.includes(value) ? value : fallback;
+
 const SIZES: Array<[WidgetSizePreset, string]> = [
   ["p", WIDGET_SIZES.p.label],
   ["m", WIDGET_SIZES.m.label],
@@ -39,14 +50,34 @@ function Shell({
   notice?: ReactNode;
   footer?: ReactNode;
 }) {
-  const skin = state?.snapshot?.spec.skin || "paper";
-  const template = state?.snapshot?.spec.template || "custom";
+  const spec = state?.snapshot?.spec;
+  const skin = tokenOf(spec?.skin, SHELL_SKINS, "paper");
+  const accent = tokenOf(spec?.accent, SHELL_ACCENTS, "lime");
+  const template = String(spec?.template || "custom").replace(/[^a-z0-9_-]/gi, "");
+  const visual: Record<string, unknown> =
+    spec?.visual && typeof spec.visual === "object" ? (spec.visual as unknown as Record<string, unknown>) : {};
+  const animation: Record<string, unknown> | null =
+    spec?.animation && typeof spec.animation === "object"
+      ? (spec.animation as unknown as Record<string, unknown>)
+      : null;
+  const animPreset = animation ? tokenOf(animation.preset, SHELL_ANIMS, "none") : "none";
+  const animSpeed = animation ? tokenOf(animation.speed, SHELL_SPEEDS, "normal") : "normal";
   const theme = state?.theme || "dark";
   const size = state?.size || "m";
   const pinned = state?.pinned === true;
+  const classes = ["widget-shell", "wz", `wz--skin-${skin}`, `wz--accent-${accent}`, `wz--tpl-${template}`];
+  const surface = tokenOf(visual.surface, SHELL_SURFACES, "");
+  const radius = tokenOf(visual.radius, SHELL_RADII, "");
+  const pattern = tokenOf(visual.pattern, SHELL_PATTERNS, "");
+  const align = tokenOf(visual.align, SHELL_ALIGNS, "");
+  if (surface) classes.push(`wz--surface-${surface}`);
+  if (radius) classes.push(`wz--radius-${radius}`);
+  if (pattern) classes.push(`wz--pattern-${pattern}`);
+  if (align) classes.push(`wz--align-${align}`);
+  if (animPreset && animPreset !== "none") classes.push(`wz--anim-${animPreset}`, `wz--speed-${animSpeed}`);
   return (
     <div className="widget-root">
-      <div className={`widget-shell wz wz--skin-${skin} wz--tpl-${template}`} data-size={size} data-theme={theme}>
+      <div className={classes.join(" ")} data-size={size} data-theme={theme}>
         <div className="widget-grip">
           <div className="widget-grip__brand">
             <img className="widget-grip__logo" src={logoUrl} alt="" aria-hidden="true" draggable={false} />
