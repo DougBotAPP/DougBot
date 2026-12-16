@@ -66,6 +66,8 @@ export interface HomeWidgetInput {
   schedule?: string;
   note?: string;
   platform?: HomeWidgetPlatform;
+  /** True only for sample widgets from the template gallery; chat/tool creations are real widgets. */
+  example?: boolean;
   agentId?: string | null;
   runId?: string | null;
 }

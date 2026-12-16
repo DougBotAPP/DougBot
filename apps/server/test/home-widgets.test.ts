@@ -289,6 +289,16 @@ test("one-shot template defaults are visual and keep complete data; detailed den
   expect(spec.density).toBeUndefined();
   expect((widget.data as { week?: number[]; p_items?: unknown[] }).week).toEqual([5, 7, 6, 8, 9, 7, 4]);
   expect((widget.data as { p_items?: unknown[] }).p_items).toHaveLength(5);
+  expect(widget.example).toBe(true);
+
+  const realCreated = await owner(base(orgId), {
+    json: { template: "pedidos", title: "Pedidos reais", example: false, platform: "web", note: "Criado pelo chat" },
+  });
+  expect(realCreated.status).toBe(201);
+  const realWidget = ((await realCreated.json()) as { widget: Record<string, unknown> }).widget;
+  expect(realWidget.example).toBe(false);
+  expect((realWidget.spec as Record<string, unknown>).example).toBeUndefined();
+  expect(realWidget.title).toBe("Pedidos reais");
 
   const updated = await owner(`${base(orgId)}/${id}/spec`, {
     method: "PUT",

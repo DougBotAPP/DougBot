@@ -448,6 +448,11 @@ export async function createHomeWidget(
   }
   const title = text(input.title, HOME_WIDGET_LIMITS.title) || spec.title;
   if (title !== spec.title) spec = specOrThrow({ ...spec, title });
+  const example = input.example === undefined ? spec.example === true : input.example === true;
+  if (!example && spec.example === true) {
+    const { example: _drop, ...realSpec } = spec;
+    spec = specOrThrow(realSpec);
+  }
   const manifest = manifestOfSpec(spec);
   const schedule = scheduleOrThrow(input.schedule, defaultScheduleFor(spec));
   const prompt = text(input.prompt, HOME_WIDGET_LIMITS.prompt);
@@ -455,7 +460,6 @@ export async function createHomeWidget(
   const initialState = initialStateOf(spec.stateSchema);
   const data = initialTemplateData(template?.id ?? spec.template, spec);
   const note = text(input.note, 160) || (template ? `Criado do modelo ${template.name}` : "Criado");
-  const example = spec.example === true;
   const status = "ok";
   const id = Bun.randomUUIDv7();
 

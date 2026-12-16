@@ -288,6 +288,22 @@ beforeAll(async () => {
     if (url.pathname === `/api/app/organizations/${ORG}/home-widgets` && method === "GET") {
       return response(200, { widgets: views });
     }
+    if (url.pathname === `/api/app/organizations/${ORG}/home-widgets` && method === "POST") {
+      const payload = (body ?? {}) as { template?: string; example?: boolean };
+      const made = widget(`new-${views.length}`, "Pedidos novo", "pedidos");
+      if (payload.example === false) {
+        made.example = false;
+        const { example: _drop, ...spec } = made.spec;
+        made.spec = spec;
+      }
+      views.push(made);
+      return response(201, { widget: made });
+    }
+    const delMatch = url.pathname.match(new RegExp(`/organizations/${ORG}/home-widgets/([^/]+)$`));
+    if (delMatch && method === "DELETE") {
+      views = views.filter((x) => x.id !== delMatch[1]);
+      return response(200, {});
+    }
     const specMatch = url.pathname.match(new RegExp(`/organizations/${ORG}/home-widgets/([^/]+)/spec$`));
     if (specMatch && method === "PUT") {
       const w = views.find((x) => x.id === specMatch[1]);
@@ -825,4 +841,57 @@ test("C-1 chat color edit aligns skin and accent; detailed request sets density"
     () => views.find((w) => w.id === EDIT_ID)!.spec.density === "detailed",
   );
   expect(views.find((w) => w.id === EDIT_ID)!.spec.density).toBe("detailed");
+});
+
+test("P-3 chat one-shot creates for web directly, without platform prompt or Exemplo flag", async () => {
+  // The fixture starts above the 5-widget cap; delete two widgets through the chat first.
+  go("#/chat?c=c-edit");
+  await flushUntil(() => !!appDocument.querySelector("[data-chat-input]"));
+  let input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+  input.value = "Apague o widget.";
+  appDocument
+    .querySelector("[data-chat-form]")!
+    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await flushUntil(() => appDocument.body.textContent?.includes("apagado"), 2000);
+  expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith(`/${EDIT_ID}`))).toBe(true);
+  go("#/chat?c=c-pedidos");
+  await flushUntil(() => !!appDocument.querySelector("[data-chat-input]"));
+  input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+  input.value = "Apague o widget.";
+  appDocument
+    .querySelector("[data-chat-form]")!
+    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await flushUntil(() => calls.some((c) => c.method === "DELETE" && c.url.endsWith("/p-b")), 2000);
+  await flushUntil(() => appDocument.body.textContent?.includes("Widget “Pedidos novo” apagado"), 2000);
+  expect(views.some((x) => x.id === EDIT_ID) || views.some((x) => x.id === "p-b")).toBe(false);
+  const beforeCreate = views.length;
+
+  go("#/chat");
+  await flushUntil(() => !!appDocument.querySelector("[data-act='new-chat']"));
+  click(appDocument.querySelector("[data-act='new-chat']"));
+  await flushUntil(() => window.location.hash === "#/chat" && !!appDocument.querySelector("[data-chat-input]"));
+  input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+  input.value = "Crie um widget para acompanhar os pedidos e as vendas de hoje da planilha do time.";
+  appDocument
+    .querySelector("[data-chat-form]")!
+    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  expect(appDocument.querySelector(".quick[data-act='quick-phone']")).toBeNull();
+  await flushUntil(
+    () =>
+      calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.url === `/api/app/organizations/${ORG}/home-widgets` &&
+          (c.body as { template?: string; example?: boolean }).template === "pedidos" &&
+          (c.body as { example?: boolean }).example === false,
+      ) && views.length === beforeCreate + 1,
+    4000,
+  );
+  const created = views.at(-1)!;
+  expect(created.example).toBe(false);
+  expect(created.spec.example).toBeUndefined();
+  await flushUntil(() => !!appDocument.querySelector(".chat-widget .wz"), 3000);
+  expect(appDocument.querySelector(".chat-widget .wz")?.textContent).toContain("Pedidos novo");
+  expect(appDocument.querySelector(".chat-widget .wz")?.textContent).not.toContain("Exemplo");
+  views.pop();
 });

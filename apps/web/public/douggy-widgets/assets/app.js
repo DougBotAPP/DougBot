@@ -799,6 +799,7 @@
   async function apiCreateTemplate(tpl, opts) {
     opts = opts || {};
     var body = { template: tpl, platform: opts.platform || 'web', note: opts.note || ('Criado do modelo ' + ((HW.templates[tpl] && HW.templates[tpl].name) || tpl)) };
+    if (opts.example === false) body.example = false;
     var res = await api(hwBase(), { method: 'POST', body: body });
     return mapView(res.widget);
   }
@@ -2460,7 +2461,7 @@
     var skin = w.skin || 'paper';
     var permOk = currentPerm(w) === 'granted';
     var cls = 'wz wz--' + size + ' wz--skin-' + skin + ' wz--tpl-' + w.tpl;
-    var aria = ' role="group" aria-label="' + esc('Widget ' + w.name + ' · exemplo') + '"';
+    var aria = ' role="group" aria-label="' + esc('Widget ' + w.name + (w.example ? ' · exemplo' : '')) + '"';
     var body;
     if (!permOk) body = wzLocked(w);
     else if (w.tpl === 'placar') body = wzPlacar(w, size, inter);
@@ -2708,10 +2709,12 @@
     var vals = week.slice(0, 7);
     var days = ['T', 'Q', 'Q', 'S', 'S', 'D', 'S'];
     var max = Math.max.apply(null, vals.concat([1]));
-    return '<div class="wz-minibars" role="img" aria-label="Vendas da semana em barras">' +
+    return '<div class="wz-panel wz-panel--week">' +
+      '<div class="wz-panel__head"><span class="wz-lbl">' + icon('calendar') + 'Últimos 7 dias</span></div>' +
+      '<div class="wz-minibars" role="img" aria-label="Vendas da semana em barras">' +
       vals.map(function (v, i) {
-        return '<span class="wz-mbcol"><span class="wz-mbbar' + (i === 5 ? ' is-hi' : '') + '" style="height:' + Math.round(18 + 82 * v / max) + '%"></span><span class="wz-mblbl">' + days[i] + '</span></span>';
-      }).join('') + '</div>';
+        return '<span class="wz-mbcol"><span class="wz-mbtrack"><span class="wz-mbbar' + (i === 5 ? ' is-hi' : '') + '" style="height:' + Math.max(8, Math.round(100 * v / max)) + '%"></span></span><span class="wz-mblbl">' + days[i] + '</span></span>';
+      }).join('') + '</div></div>';
   }
   function pedidoRows(w, max) {
     return '<ul class="wz-orders">' + (w.p_items || []).slice(0, max || 99).map(function (it) {
@@ -2758,23 +2761,23 @@
         '<div class="wz-chiprow"><span class="wz-chip">' + icon('wallet') + 'R$ ' + esc(money) + '</span><span class="wz-chip' + (stats.pending > 0 ? ' wz-chip--warn' : ' wz-chip--ok') + '">' + icon('truck') + stats.pending + ' a enviar</span></div>' +
         answer;
     }
+    var sent = pedidoSent(w);
+    var label = sent ? 'Pedido #1043 enviado' : ((w.actions && w.actions.mark_sent && w.actions.mark_sent.label) || 'Marcar #1043 como enviado');
     var out = wzIconHead(w, 'package', wzAskBtn(w, inter)) +
-      '<div class="wz-tiles">' +
+      '<div class="wz-tiles wz-tiles--kpi">' +
+        '<div class="wz-tile wz-tile--lead"><span class="wz-tile__top">' + icon('wallet') + 'vendas hoje</span><b class="wz-tile__val">R$ ' + esc(money) + '</b></div>' +
         '<div class="wz-tile"><span class="wz-tile__top">' + icon('package') + 'pedidos</span><b class="wz-tile__val">' + stats.count + '</b></div>' +
-        '<div class="wz-tile"><span class="wz-tile__top">' + icon('wallet') + 'vendas</span><b class="wz-tile__val">R$ ' + esc(money) + '</b></div>' +
         '<div class="wz-tile ' + (stats.pending > 0 ? 'wz-tile--warn' : 'wz-tile--ok') + '"><span class="wz-tile__top">' + icon('truck') + 'a enviar</span><b class="wz-tile__val">' + stats.pending + '</b></div>' +
-      '</div>' +
-      weekBars(w.data && w.data.week);
+      '</div>';
+    if (inter) out += '<button type="button" class="wz-btn wz-btn--sm wz-btn--block ' + (sent ? 'wz-btn--done' : 'wz-btn--cta') + '" data-w-act="write" data-w-id="' + esc(w.id) + '" data-k="mark_sent"' + (sent ? ' disabled' : '') + '>' + icon('check') + esc(label) + '</button>';
+    else out += '<span class="wz-btn wz-btn--sm wz-btn--block wz-btn--static ' + (sent ? 'wz-btn--done' : 'wz-btn--cta') + '">' + icon('check') + esc(label) + '</span>';
+    out += weekBars(w.data && w.data.week);
     if (detailed) {
       out += '<div class="wz-scroll">' + pedidoRows(w, 99) + '</div>';
     } else {
-      out += pedidoCompact(w, size === 'g' || size === 'xl' ? 6 : 2);
+      out += pedidoCompact(w, size === 'xl' ? 6 : size === 'g' ? 4 : 2);
       if ((w.p_items || []).length) out += wzDetails('Ver os pedidos', stats.count, pedidoRows(w, 99), detailed);
     }
-    var sent = pedidoSent(w);
-    var label = sent ? 'Pedido #1043 enviado' : ((w.actions && w.actions.mark_sent && w.actions.mark_sent.label) || 'Marcar #1043 como enviado');
-    if (inter) out += '<button type="button" class="wz-btn wz-btn--sm ' + (sent ? 'wz-btn--done' : 'wz-btn--cta') + '" data-w-act="write" data-w-id="' + esc(w.id) + '" data-k="mark_sent"' + (sent ? ' disabled' : '') + '>' + icon('check') + esc(label) + '</button>';
-    else out += '<span class="wz-btn wz-btn--sm wz-btn--static ' + (sent ? 'wz-btn--done' : 'wz-btn--cta') + '">' + icon('check') + esc(label) + '</span>';
     out += answer;
     return out;
   }
@@ -2857,7 +2860,7 @@
     var hero = '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--accent">' + icon('clock') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + days + '</span><span class="wz-hero__lbl">dias restantes</span></div></div>';
     var dateChip = '<span class="wz-chip">' + icon('calendar') + esc(shortDate) + '</span>';
     if (size === 'p') return head + hero + '<div class="wz-chiprow">' + dateChip + '</div>';
-    var out = head + '<div class="wz-head">' + hero + dateChip + '</div>' +
+    var out = head + '<div class="wz-statrow">' + hero + dateChip + '</div>' +
       '<div class="wz-progress" role="progressbar" aria-label="Progresso até a data" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>';
     var marcos = w.marcos || [];
     if (marcos.length) {
@@ -3304,7 +3307,7 @@
         '<span class="artifact__txt"><b>' + esc(w.name) + '</b><span>Widget · Só você</span></span>' +
         icon('right') +
       '</button>' +
-      '<p class="result__line">Criei seu widget <b>' + esc(w.name) + '</b>. <span class="chip chip--ghost">Exemplo</span></p>';
+      '<p class="result__line">Criei seu widget <b>' + esc(w.name) + '</b>.' + (w.example ? ' <span class="chip chip--ghost">Exemplo</span>' : '') + '</p>';
     var pendPerm = w.connector && currentPerm(w) !== 'granted';
     if (m.instructions !== false && !pendPerm) {
       if (plat === 'android') {
@@ -3451,12 +3454,9 @@
     render(); scrollChatToBottom();
   }
 
-  function choosePhone(conv, platform) {
-    if (!conv.pending || conv.building) return;
-    var reqType = conv.pending.reqType;
-    conv.msgs.push({ role: 'user', text: platform === 'android' ? 'Android' : platform === 'iphone' ? 'iPhone' : 'Só quero ver na web' });
-    conv.pending = null;
-    conv.building = { reqType: reqType, platform: platform, step: 0 };
+  function beginCreation(conv, reqType, platform) {
+    if (conv.building) return;
+    conv.building = { reqType: reqType, platform: platform || 'web', step: 0 };
     store.scrollChat = true;
     render(); scrollChatToBottom();
     clearTimeout(store.buildTimer1); clearTimeout(store.buildTimer2);
@@ -3466,6 +3466,13 @@
       render(); scrollChatToBottom();
       store.buildTimer2 = setTimeout(function () { finalizeCreation(conv); }, 850);
     }, 750);
+  }
+  function choosePhone(conv, platform) {
+    if (!conv.pending || conv.building) return;
+    var reqType = conv.pending.reqType;
+    conv.msgs.push({ role: 'user', text: platform === 'android' ? 'Android' : platform === 'iphone' ? 'iPhone' : 'Só quero ver na web' });
+    conv.pending = null;
+    beginCreation(conv, reqType, platform);
   }
 
   async function finalizeCreation(conv) {
@@ -3484,7 +3491,7 @@
     }
     store.scrollChat = true; render(); scrollChatToBottom();
     try {
-      var w = await apiCreateTemplate(b.reqType, { platform: b.platform, note: 'Criado pelo chat' });
+      var w = await apiCreateTemplate(b.reqType, { platform: b.platform, note: 'Criado pelo chat', example: false });
       if (b.platform === 'android') w.androidSize = '4x2';
       store.widgets.push(w);
       conv.widgetId = w.id;
@@ -3552,7 +3559,8 @@
     if (wantsCreate) {
       if (!conv.widgetId) {
         conv.msgs.push({ role: 'user', text: text });
-        startCreation(conv, reqType);
+        var askedPlatform = /\b(android)\b/.test(t) ? 'android' : /\b(iphone|ios)\b/.test(t) ? 'iphone' : 'web';
+        beginCreation(conv, reqType, askedPlatform);
         return;
       }
       var convs = store.chat.convs, nid = 'c' + (store.seq++);

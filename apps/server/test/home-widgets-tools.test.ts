@@ -41,7 +41,9 @@ test("agent tools: list, create from template, refuse the sixth, change spec, re
   expect(created.isError).toBeUndefined();
   if (!created.data) throw new Error("missing created widget data");
   const widgetId = String((created.data.widget as { id: string }).id);
-  expect((created.data.widget as { spec?: { density?: string } }).spec?.density).toBe("detailed");
+  expect((created.data.widget as { spec?: { density?: string }; example?: boolean }).spec?.density).toBe("detailed");
+  expect((created.data.widget as { example?: boolean }).example).toBe(false);
+  expect((created.data.widget as { spec?: { example?: boolean } }).spec?.example).toBeUndefined();
   expect(created.content).toContain("Placar do jogo");
 
   for (let i = 0; i < 4; i++) {

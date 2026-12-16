@@ -122,7 +122,6 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   const [addText, setAddText] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState<{ actionKey: string; message: string } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [localMessage, setLocalMessage] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<Array<{ wins: number; losses: number; hist: string[] }>>([]);
   const [detailOpen, setDetailOpen] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(() => Date.now());
@@ -162,7 +161,15 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   }, [template]);
 
   useEffect(() => {
-    if (askOpen) askInputRef.current?.focus();
+    if (!askOpen) return;
+    askInputRef.current?.focus();
+    const timer = setTimeout(() => {
+      const input = askInputRef.current;
+      if (input && typeof input.scrollIntoView === "function") {
+        input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }, 50);
+    return () => clearTimeout(timer);
   }, [askOpen]);
 
   useEffect(() => {
@@ -174,7 +181,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     void widgetApi
       .op(ops as unknown as Record<string, unknown>[])
       .then(() => {
-        if (message) setLocalMessage(message);
+        if (message) toast(message);
       })
       .catch((error: unknown) => toast(msgOf(error)));
   };
@@ -193,12 +200,9 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       }
       setPendingConfirm(null);
       if (result.status === "done") {
-        const msg = result.message || "Ação concluída";
-        setLocalMessage(msg);
-        toast(msg);
+        toast(result.message || "Ação concluída");
       } else if (result.status === "pending_approval") {
-        setLocalMessage(result.message);
-        toast(result.message);
+        toast(result.message || "Aguardando aprovação");
       } else {
         toast(result.message || "Ação recusada");
       }
@@ -229,7 +233,6 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     try {
       await widgetApi.ask(clean);
       setQuestion("");
-      setLocalMessage(null);
       close();
       toast("Pergunta respondida");
     } catch (error) {
@@ -468,7 +471,6 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       </div>
     ) : null;
 
-  const clearLocalMessage = () => setLocalMessage(null);
   const detailSection = (key: string, label: string, count: ReactNode, children: ReactNode) => {
     const open = detailOpen[key] ?? detailed;
     return (
@@ -504,11 +506,6 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       {banner}
       {errorBanner}
       {confirmBox}
-      {localMessage ? (
-        <button type="button" className="wt-localnote" onClick={clearLocalMessage}>
-          {localMessage} · toque para fechar
-        </button>
-      ) : null}
       {content}
       {answerBlock}
     </div>
@@ -1270,20 +1267,21 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
             {askLimit ? "Limite hoje" : "Perguntar"}
           </button>
         </div>
-        <div className="wz-tiles">
+        {askOpen ? <div className="wz-askpanel">{askBlock(askPlaceholder, false)}</div> : null}
+        <div className="wz-tiles wz-tiles--kpi">
+          <div className="wz-tile wz-tile--lead">
+            <span className="wz-tile__top">
+              <Icon name="wallet" size={13} />
+              vendas hoje
+            </span>
+            <b className="wz-tile__val">R$ {money}</b>
+          </div>
           <div className="wz-tile">
             <span className="wz-tile__top">
               <Icon name="package" size={13} />
               pedidos
             </span>
             <b className="wz-tile__val">{totalCount}</b>
-          </div>
-          <div className="wz-tile">
-            <span className="wz-tile__top">
-              <Icon name="wallet" size={13} />
-              vendas
-            </span>
-            <b className="wz-tile__val">R$ {money}</b>
           </div>
           <div className={`wz-tile ${pending > 0 ? "wz-tile--warn" : "wz-tile--ok"}`}>
             <span className="wz-tile__top">
@@ -1292,35 +1290,13 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
             <b className="wz-tile__val">{pending}</b>
           </div>
         </div>
-        {week.length >= 2 ? (
-          <div className="wz-minibars" role="img" aria-label="Vendas da semana em barras">
-            {week.slice(0, 7).map((v, i) => (
-              <span className="wz-mbcol" key={i}>
-                <span
-                  className={`wz-mbbar${i === 5 ? " is-hi" : ""}`}
-                  style={{ height: `${Math.round(18 + (82 * v) / maxWeek)}%` }}
-                />
-                <span className="wz-mblbl">{days[i] ?? ""}</span>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {detailed ? (
-          <div className="wz-scroll">{orderRows(99)}</div>
-        ) : (
-          <>
-            {pItems.length > 0 ? compactOrders(size === "g" || size === "xl" ? 6 : 2) : null}
-            {pItems.length > 0 ? detailSection("pedidos-all", "Ver os pedidos", totalCount, orderRows(99)) : null}
-          </>
-        )}
-        {askOpen ? <div className="wz-reuniao-foot">{askBlock(askPlaceholder, false)}</div> : null}
         {writeEntries.map(([key, action]) => {
           const done = targetSent && (key === "mark_sent" || /marcar.*enviado/i.test(`${key} ${action.label ?? ""}`));
           return (
             <button
               key={key}
               type="button"
-              className={`wz-btn wz-btn--sm ${done ? "wz-btn--done" : "wz-btn--cta"}`}
+              className={`wz-btn wz-btn--sm wz-btn--block ${done ? "wz-btn--done" : "wz-btn--cta"}`}
               disabled={busyAction !== null || offline || done}
               onClick={() => void runAction(key, false)}
             >
@@ -1330,6 +1306,37 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
           );
         })}
         {offline && writeEntries.length > 0 ? <span className="wt-note">Esta ação precisa de internet</span> : null}
+        {week.length >= 2 ? (
+          <div className="wz-panel wz-panel--week">
+            <div className="wz-panel__head">
+              <span className="wz-lbl">
+                <Icon name="calendar" size={13} />
+                Últimos 7 dias
+              </span>
+            </div>
+            <div className="wz-minibars" role="img" aria-label="Vendas da semana em barras">
+              {week.slice(0, 7).map((v, i) => (
+                <span className="wz-mbcol" key={i}>
+                  <span className="wz-mbtrack">
+                    <span
+                      className={`wz-mbbar${i === 5 ? " is-hi" : ""}`}
+                      style={{ height: `${Math.max(8, Math.round((100 * v) / maxWeek))}%` }}
+                    />
+                  </span>
+                  <span className="wz-mblbl">{days[i] ?? ""}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {detailed ? (
+          <div className="wz-scroll">{orderRows(99)}</div>
+        ) : (
+          <>
+            {pItems.length > 0 ? compactOrders(size === "xl" ? 6 : size === "g" ? 4 : 2) : null}
+            {pItems.length > 0 ? detailSection("pedidos-all", "Ver os pedidos", totalCount, orderRows(99)) : null}
+          </>
+        )}
       </>
     );
   }
@@ -1577,7 +1584,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     return (
       <>
         {head}
-        <div className="wz-head">
+        <div className="wz-statrow">
           {hero}
           {dateChip}
         </div>

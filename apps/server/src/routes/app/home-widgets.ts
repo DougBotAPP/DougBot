@@ -139,6 +139,7 @@ export function homeWidgetRoutes(deps: AppDeps) {
         schedule: typeof body.schedule === "string" ? body.schedule : undefined,
         note: typeof body.note === "string" ? body.note : undefined,
         platform: typeof body.platform === "string" ? (body.platform as "ios" | "android" | "web") : undefined,
+        example: typeof body.example === "boolean" ? body.example : undefined,
       });
       return c.json({ widget }, 201);
     }),

@@ -104,6 +104,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
                 schedule: typeof input.schedule === "string" ? input.schedule : undefined,
                 density: input.density === "detailed" || input.density === "visual" ? input.density : undefined,
                 spec: input.spec,
+                example: false,
                 agentId: c.agentId,
                 runId: c.runId,
                 note: "Criado pelo agente",
