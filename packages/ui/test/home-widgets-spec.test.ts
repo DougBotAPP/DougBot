@@ -1,0 +1,186 @@
+import { expect, test } from "bun:test";
+import {
+  ALL_HOME_WIDGET_TEMPLATES,
+  applyHomeWidgetStateOps,
+  HOME_WIDGET_TEMPLATES,
+  type HomeWidgetSpec,
+  manifestOfSpec,
+  manifestWidens,
+  maskPrivateState,
+  validateHomeWidgetSpec,
+} from "../src/home-widgets";
+
+const base = (): HomeWidgetSpec => ({
+  version: 1,
+  title: "Teste",
+  accent: "lime",
+  platforms: ["ios", "android", "web"],
+  kind: "local",
+  stateSchema: { wins: { type: "counter", initial: 1, min: 0, max: 9 } },
+  actions: { win: { kind: "state", ops: [{ op: "inc", path: "wins", by: 1 }] } },
+  blocks: [
+    { id: "t", type: "text", style: "title", text: "Teste" },
+    { id: "c", type: "counter", key: "wins", label: "Vitórias" },
+  ],
+});
+
+test("every built-in template and the blank spec pass the HomeWidgetSpec v1 validator", () => {
+  for (const template of ALL_HOME_WIDGET_TEMPLATES) {
+    const checked = validateHomeWidgetSpec(template.spec);
+    expect(checked.ok ? null : checked.errors).toBeNull();
+  }
+  const ids = HOME_WIDGET_TEMPLATES.map((t) => t.id);
+  expect(ids).toContain("placar");
+  expect(ids).toContain("reuniao");
+  expect(ids).toContain("agua");
+  expect(ids).toContain("pedidos");
+  expect(ids).toContain("contagem");
+  expect(ids).toContain("mercado");
+  expect(HOME_WIDGET_TEMPLATES.map((t) => t.id)).toContain("habitos");
+  expect(ALL_HOME_WIDGET_TEMPLATES.map((t) => t.id)).toContain("habitos");
+  const agua = HOME_WIDGET_TEMPLATES.find((t) => t.id === "agua");
+  const progress = agua?.spec.blocks?.find((b) => b.type === "progress");
+  expect(progress && "max" in progress ? progress.max : null).toBe(8);
+});
+
+test("spec validation rejects bad fields, unknown primitives, missing state keys, unsafe URLs and oversized payloads", () => {
+  const missingTitle = validateHomeWidgetSpec({ ...base(), title: "  " });
+  expect(missingTitle.ok).toBe(false);
+  if (!missingTitle.ok) expect(missingTitle.errors[0]?.path).toBe("title");
+
+  const badVersion = validateHomeWidgetSpec({ ...base(), version: 2 });
+  expect(badVersion.ok).toBe(false);
+
+  const badType = validateHomeWidgetSpec({ ...base(), stateSchema: { x: { type: "object" } } });
+  expect(badType.ok).toBe(false);
+
+  const unknownPrimitive = validateHomeWidgetSpec({ ...base(), blocks: [{ type: "iframe" }] });
+  expect(unknownPrimitive.ok).toBe(false);
+
+  const unknownKey = validateHomeWidgetSpec({ ...base(), blocks: [{ id: "c", type: "counter", key: "missing" }] });
+  expect(unknownKey.ok).toBe(false);
+  if (!unknownKey.ok) expect(unknownKey.errors.some((e) => e.code === "unknown_state")).toBe(true);
+
+  const httpUrl = validateHomeWidgetSpec({
+    ...base(),
+    actions: { open: { kind: "open_url", url: "http://example.com" } },
+  });
+  expect(httpUrl.ok).toBe(false);
+
+  const badHost = validateHomeWidgetSpec({
+    ...base(),
+    connector: { id: "c", scope: "read", hosts: ["http://exemplo.com/path"] },
+  });
+  expect(badHost.ok).toBe(false);
+
+  const tooMany = validateHomeWidgetSpec({
+    ...base(),
+    blocks: Array.from({ length: 70 }, (_, i) => ({ id: `b${i}`, type: "text", text: "x" })),
+  });
+  expect(tooMany.ok).toBe(false);
+  if (!tooMany.ok) expect(tooMany.errors.some((e) => e.code === "too_many")).toBe(true);
+
+  const tooLong = validateHomeWidgetSpec({ ...base(), blocks: [{ type: "text", text: "x".repeat(161) }] });
+  expect(tooLong.ok).toBe(false);
+
+  const tooBig = validateHomeWidgetSpec({ ...base(), dataSchema: { pad: "x".repeat(30_000) } });
+  expect(tooBig.ok).toBe(false);
+  if (!tooBig.ok) expect(tooBig.errors.some((e) => e.code === "too_large")).toBe(true);
+});
+
+test("state ops: counters add deltas and clamp; bool/text/list last value wins; one invalid op rejects the batch", () => {
+  const schema = {
+    wins: { type: "counter" as const, initial: 0, min: 0, max: 5 },
+    done: { type: "bool" as const, initial: false },
+    note: { type: "text" as const, initial: "", maxLength: 8 },
+    items: { type: "list" as const, initial: [], maxItems: 2 },
+  };
+  const first = applyHomeWidgetStateOps(schema, { wins: 4, done: false, note: "a", items: [] }, [
+    { opId: "a", path: "wins", op: "inc", by: 3 },
+    { opId: "b", path: "done", op: "toggle" },
+    { opId: "c", path: "note", op: "set", value: "ok" },
+    { opId: "d", path: "items", op: "push", value: "leite" },
+  ]);
+  expect(first.ok).toBe(true);
+  if (first.ok) expect(first.state).toEqual({ wins: 5, done: true, note: "ok", items: ["leite"] });
+
+  const dec = applyHomeWidgetStateOps(schema, { wins: 0, done: true, note: "", items: [] }, [
+    { opId: "e", path: "wins", op: "dec", by: 2 },
+  ]);
+  expect(dec.ok && dec.state.wins).toBe(0);
+
+  const invalid = applyHomeWidgetStateOps(schema, { wins: 1, done: false, note: "", items: [] }, [
+    { opId: "f", path: "wins", op: "inc", by: 1 },
+    { opId: "g", path: "wins", op: "set", value: 99 },
+  ]);
+  expect(invalid.ok).toBe(false);
+
+  const tooLong = applyHomeWidgetStateOps(schema, { wins: 0, done: false, note: "", items: [] }, [
+    { opId: "h", path: "note", op: "set", value: "123456789" },
+  ]);
+  expect(tooLong.ok).toBe(false);
+
+  const full = applyHomeWidgetStateOps(schema, { wins: 0, done: false, note: "", items: ["a", "b"] }, [
+    { opId: "i", path: "items", op: "push", value: "c" },
+  ]);
+  expect(full.ok).toBe(false);
+
+  const unknown = applyHomeWidgetStateOps(schema, { wins: 0, done: false, note: "", items: [] }, [
+    { opId: "j", path: "nope", op: "inc" },
+  ]);
+  expect(unknown.ok).toBe(false);
+});
+
+test("manifest widens on new connector, host, read_write, AI or write action; narrowing does not widen", () => {
+  const local = validateHomeWidgetSpec(base());
+  expect(local.ok).toBe(true);
+  if (!local.ok) return;
+  const prev = manifestOfSpec(local.value);
+  expect(prev.uses).toEqual([]);
+  expect(prev.ai).toBe(false);
+
+  const live = validateHomeWidgetSpec({
+    ...base(),
+    kind: "live",
+    connector: { id: "agenda", scope: "read", hosts: ["agenda.exemplo.com"] },
+  });
+  expect(live.ok).toBe(true);
+  if (!live.ok) return;
+  const next = manifestOfSpec(live.value);
+  expect(manifestWidens(prev, next)).toBe(true);
+
+  const write = validateHomeWidgetSpec({
+    ...base(),
+    kind: "live",
+    connector: { id: "agenda", scope: "read_write", hosts: ["agenda.exemplo.com"] },
+  });
+  expect(write.ok).toBe(true);
+  if (!write.ok) return;
+  expect(manifestWidens(next, manifestOfSpec(write.value))).toBe(true);
+  expect(manifestWidens(manifestOfSpec(write.value), next)).toBe(false);
+
+  const ai = validateHomeWidgetSpec({
+    ...base(),
+    actions: { ask: { kind: "ask" }, win: { kind: "state", ops: [{ op: "inc", path: "wins", by: 1 }] } },
+  });
+  expect(ai.ok).toBe(true);
+  if (ai.ok) expect(manifestWidens(prev, manifestOfSpec(ai.value))).toBe(true);
+});
+
+test("private state is masked when the device is locked", () => {
+  const schema = {
+    secret: { type: "text" as const, initial: "x", private: true },
+    note: { type: "text" as const, initial: "hello" },
+    count: { type: "counter" as const, initial: 3, private: true },
+  };
+  expect(maskPrivateState(schema, { secret: "senha", note: "hello", count: 3 }, false)).toEqual({
+    secret: "senha",
+    note: "hello",
+    count: 3,
+  });
+  expect(maskPrivateState(schema, { secret: "senha", note: "hello", count: 3 }, true)).toEqual({
+    secret: "••••••",
+    note: "hello",
+    count: 0,
+  });
+});

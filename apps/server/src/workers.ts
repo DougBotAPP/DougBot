@@ -104,6 +104,7 @@ import {
   renewGoogleMailWatches,
   revisitOpenWork,
   runAutomatically,
+  runHomeWidgetRoutines,
   sendForgottenMarks,
   settleHouseAiCharges,
   signCheckpoints,
@@ -874,6 +875,16 @@ export function startWorkers(deps: WorkerDeps) {
   every("widgetDrafts", WORKER_INTERVALS_MS.widgetDrafts, async () => {
     const swept = await sweepWidgetDrafts({ db, pubsub: deps.pubsub });
     if (swept > 0) log.info("unconfirmed widget tests deleted", { swept });
+  });
+
+  // Douggy Widgets routines (docs/adr/doug-0191-douggy-widgets.md): due refreshes only; paused and deleted ones skip.
+  every("homeWidgets", 60_000, async () => {
+    const result = await runHomeWidgetRoutines({
+      db,
+      pubsub: deps.pubsub,
+      log: (event) => log.info("home widgets routine", event),
+    });
+    if (result.ran > 0 || result.failed > 0) log.info("home widgets refreshed", result);
   });
 
   every("autonomyDigest", WORKER_INTERVALS_MS.autonomyDigest, async () => {

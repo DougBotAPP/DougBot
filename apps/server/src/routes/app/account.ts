@@ -559,6 +559,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`), or null.",
             }),
+            homeWidgets: z.boolean().openapi({
+              description:
+                "Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md): the apps show Widgets and its routes answer. Off by default.",
+            }),
             billingUrl: z.string().nullable().openapi({
               description:
                 "The billing service (BILLING_URL, ADR 0079): owners and admins open a workspace's plan and billing there through `POST …/billing-link`. Null: no billing.",
@@ -640,6 +644,7 @@ export function accountRoutes(deps: AppDeps) {
           appsHosting: config.APPS_HOSTING,
           appsDomain: config.APPS_DOMAIN ?? null,
           appsHostPrefix: config.APPS_HOST_PREFIX ?? null,
+          homeWidgets: config.HOME_WIDGETS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,
           landingPage: landingPageOn(config),

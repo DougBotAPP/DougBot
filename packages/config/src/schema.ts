@@ -2344,6 +2344,12 @@ export const envVars = {
     section: "Operator",
     example: "app-",
   },
+  HOME_WIDGETS: {
+    schema: z.stringbool().default(false),
+    description:
+      "Off by default. Turns on Douggy Widgets (docs/adr/doug-0191-douggy-widgets.md): the private home widgets, their agent tools, state sync, questions, actions and runtime token routes. The only launch switch; when on, every member of every workspace sees it.",
+    section: "Operator",
+  },
   MACHINE_PROVISIONING: {
     schema: z.enum(["off", "external", "server"]).default("off"),
     description:

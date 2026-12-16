@@ -128,7 +128,7 @@ import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
 import { openPalette, useSidebarCollapsed } from "../shell-events";
-import { useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
+import { useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
 import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
@@ -1754,6 +1754,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const portalOn = usePortalOn();
   const mediaOn = useMediaOn();
   const localAppsOn = useLocalAppsOn();
+  const homeWidgetsOn = useHomeWidgetsOn();
   const reviews = useVideoReviews(orgId);
   const reviewWords = useReviewWords();
   const localAppsWords = useLocalAppsWords();
@@ -1782,6 +1783,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", !inline && !compact, [
     hiddenTools.length,
     portalOn,
+    homeWidgetsOn,
     whatsappHere,
     railChoice?.join(),
   ]);
@@ -1833,6 +1835,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...page("calendar", "/org/$orgId/meetings", "video", "Reuniões").map((p) => ({ ...p, id: "meetings" })),
     ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
     ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
+    ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", "Widgets") : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
   const { bar: pages, more } = railSplit(allPages, railChoice);
