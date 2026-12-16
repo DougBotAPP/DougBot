@@ -237,6 +237,15 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     only in its card. The card says what the session cost, and each model's own
     amount when one of them has no known price. `apps/web/test/composer-usage.test.tsx` holds it.
 
+What the list announced (16 December 2026)
+81. What a conversation's row or a notification announces is what the conversation shows on opening: the words of the
+    preview stand in the message itself, never only inside a card's fold (`reportWords`).
+    `packages/client/test/routine-report.test.ts` and `apps/web/test/routine-report-card.test.tsx` hold it.
+82. How a conversation opens is decided by what its address says, never by a list that may land later: a DM is a DM
+    before the directory answers (`ChannelChrome.dm`). Opened as a group for an instant, it stayed away from its end.
+    Where it lands on an unread message is looked at again while late pieces grow: a card loaded under its words never
+    pushes them off the top (`landAtLine`). `apps/web/test/dm-open.test.tsx` holds both.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
