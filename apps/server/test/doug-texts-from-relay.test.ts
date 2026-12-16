@@ -64,6 +64,30 @@ describe("GET craft/bundle", () => {
     expect(Buffer.from(bytes).equals(await readFile(join(dir, "relay-texts.enc")))).toBe(true);
   });
 
+  test("a relay that reads its own texts from a plain file sends its image's sealed ones, as dougbot.app", async () => {
+    const plain = join(dir, "own-texts.json");
+    const image = join(dir, "image-texts.enc");
+    await writeFile(plain, JSON.stringify({ agents: {}, skills: {} }));
+    await writeFile(image, sealHouseBundle(texts, KEY));
+    pair = await createWalletRelayPair({
+      env: { DOUG_TEAM_TEXTS: plain, DOUG_CRAFT_RELAY_KEY: KEY },
+      bundledTexts: image,
+    });
+    const res = await pair.installation.client.request("craft/bundle", { org: ORG });
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer()).equals(await readFile(image))).toBe(true);
+  });
+
+  test("a relay told to have no texts sends none, even with the image's there", async () => {
+    const image = join(dir, "image-texts.enc");
+    await writeFile(image, sealHouseBundle(texts, KEY));
+    pair = await createWalletRelayPair({
+      env: { DOUG_TEAM_TEXTS: "off", DOUG_CRAFT_RELAY_KEY: KEY },
+      bundledTexts: image,
+    });
+    expect((await pair.installation.client.request("craft/bundle", { org: ORG })).status).toBe(404);
+  });
+
   test("needs the installation's credentials and a workspace", async () => {
     pair = await relayWithBundle();
     expect((await pair.relay.app.request("/craft/bundle")).status).toBe(401);

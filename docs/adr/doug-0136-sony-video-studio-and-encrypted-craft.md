@@ -220,3 +220,14 @@ nothing: no source, no trouble, and the first run showed the basic teams kept in
   nothing said.
 - The bundle a server keeps is the one of the relay's image when it was fetched; a newer one comes with the next boot
   that reaches the relay. `dougTextsState`, `houseTexts` in `/api/instance` and the operator's contract are unchanged.
+
+## Addendum 2026-12-16: the relay always has a sealed bundle to send
+
+An image was published without the texts for eleven minutes. Servers that updated meanwhile asked `craft/bundle`, as
+the addendum of 2026-12-06 meant them to, and every one was refused: DougBot's own site reads its texts from a plain
+`DOUG_TEAM_TEXTS` file, and the route looked only there, never at the sealed file its image carries.
+
+- `craft/bundle` sends `DOUG_TEAM_TEXTS` when that file is sealed, else the sealed file of the relay's image. Plain
+  texts still never leave, and `DOUG_TEAM_TEXTS=off` still sends nothing.
+- `deploy/publish-image.sh` no longer publishes an image without the team (docs/adr/doug-0063-protected-house-material.md,
+  addendum 2026-12-16).

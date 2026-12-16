@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { dougTeamTextsSource, isSealedBundle, noteCraftUnlock } from "@dougbot/engine";
+import { BUNDLED_DOUG_TEAM_TEXTS_ENC, dougTeamTextsSource, isSealedBundle, noteCraftUnlock } from "@dougbot/engine";
 import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
 import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
@@ -38,13 +38,14 @@ export const WALLET_RELAY_CRAFT_TTL_MS = 86_400_000;
 export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
   app.use("/craft/*", requireOrg);
-  const sealed = sealedBundleReader(deps.config.DOUG_TEAM_TEXTS);
+  const sealed = sealedBundleReader(deps.config.DOUG_TEAM_TEXTS, deps.bundledTexts);
 
   /**
    * The sealed bundle itself (doug-0136 addendum 2026-12-06): a server built from the repository carries no texts, so
    * it fetches here the same sealed file this relay's image carries, then asks `craft/unlock` for the key like any
-   * image. Only the sealed bytes ever leave: a relay whose texts are plain JSON, a folder or an address, or that has no
-   * key to hand out (so nobody could open them), answers `craft_unavailable`.
+   * image. Only the sealed bytes ever leave: a relay that reads its own texts from plain JSON, a folder or an address
+   * sends its image's sealed file, and one with no sealed file, or with no key to hand out (so nobody could open it),
+   * answers `craft_unavailable`.
    */
   app.get("/craft/bundle", async (c) => {
     const installation = c.get("installation").id;
@@ -95,20 +96,32 @@ export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
 }
 
 /**
- * The sealed file this relay's own texts come from (the image's `.enc`, or a `DOUG_TEAM_TEXTS` file that is sealed),
- * read again only when it changed on disk; null when there is none or it isn't sealed.
+ * The sealed file this relay hands out: its own `DOUG_TEAM_TEXTS` when that is sealed, else the one its image carries.
+ * dougbot.app reads its own texts from a plain file, so without the second every server asking was refused. Read again
+ * only when it changed on disk; null when there is none, or when `DOUG_TEAM_TEXTS` is `off`.
  */
-function sealedBundleReader(configured: string | undefined) {
-  let cached: { path: string; mtimeMs: number; size: number; bytes: Uint8Array | null } | null = null;
+function sealedBundleReader(configured: string | undefined, bundled = BUNDLED_DOUG_TEAM_TEXTS_ENC) {
+  const own = dougTeamTextsSource(configured);
+  const readers = own ? [...new Set([own, bundled])].map(sealedFileReader) : [];
   return async (): Promise<Uint8Array | null> => {
-    const path = dougTeamTextsSource(configured);
-    if (!path || /^https:\/\//i.test(path)) return null;
+    for (const read of readers) {
+      const bytes = await read();
+      if (bytes) return bytes;
+    }
+    return null;
+  };
+}
+
+function sealedFileReader(path: string) {
+  let cached: { mtimeMs: number; size: number; bytes: Uint8Array | null } | null = null;
+  return async (): Promise<Uint8Array | null> => {
+    if (/^https:\/\//i.test(path)) return null;
     try {
       const info = await stat(path);
       if (!info.isFile()) return null;
-      if (cached?.path === path && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.bytes;
+      if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached.bytes;
       const read = new Uint8Array(await readFile(path));
-      cached = { path, mtimeMs: info.mtimeMs, size: info.size, bytes: isSealedBundle(read) ? read : null };
+      cached = { mtimeMs: info.mtimeMs, size: info.size, bytes: isSealedBundle(read) ? read : null };
       return cached.bytes;
     } catch {
       return null;
