@@ -15,9 +15,10 @@ import {
   type ComputerHandle,
   type SandboxDeps,
   SandboxUnavailableError,
+  shellQuote,
+  toolPath,
   withSandbox,
 } from "./sandbox";
-import { shellQuote, toolPath } from "./sandbox-tools";
 import { secretFilePaths } from "./secrets";
 import { maskCredentials, scrubSignIns } from "./tool-detail";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -1034,7 +1035,7 @@ export function checkStageLoop(
 // ── Tool source ─────────────────────────────────────────────────────────────
 
 export async function hasPendingWaits(db: ToolContext["db"], orgId: string, runId: string): Promise<boolean> {
-  const { approvals, agentQuestions, secretRequests } = schema;
+  const { approvals, agentQuestions, secretRequests, browserHandoffs } = schema;
   const [approval] = await db
     .select({ id: approvals.id })
     .from(approvals)
@@ -1052,7 +1053,20 @@ export async function hasPendingWaits(db: ToolContext["db"], orgId: string, runI
     .from(secretRequests)
     .where(and(eq(secretRequests.orgId, orgId), eq(secretRequests.runId, runId), eq(secretRequests.status, "pending")))
     .limit(1);
-  return Boolean(secret);
+  if (secret) return true;
+  const [handoff] = await db
+    .select({ id: browserHandoffs.id })
+    .from(browserHandoffs)
+    .where(
+      and(
+        eq(browserHandoffs.orgId, orgId),
+        eq(browserHandoffs.runId, runId),
+        eq(browserHandoffs.kind, "ask"),
+        sql`${browserHandoffs.status} in ('pending', 'active')`,
+      ),
+    )
+    .limit(1);
+  return Boolean(handoff);
 }
 
 async function isEligibleForStages(ctx: ToolContext): Promise<{ ok: true; executedCalls: number; stages: RunStage[]; hasPendingInTurn: boolean } | { ok: false; reason: string }> {
@@ -1088,6 +1102,10 @@ async function isEligibleForStages(ctx: ToolContext): Promise<{ ok: true; execut
     return { ok: false, reason: `Cannot finish a stage while the run is ${run.status}.` };
   }
   const t = (run.transcript ?? {}) as Record<string, unknown>;
+  const pending = (t.pending ?? null) as { calls?: unknown[] } | null;
+  if (Array.isArray(pending?.calls) && pending.calls.length > 0) {
+    return { ok: false, reason: "Cannot finish a stage while tool calls are still pending." };
+  }
   const bridgeEffects = (t.bridgeEffects ?? {}) as Record<string, unknown>;
   const executedCalls =
     (typeof t.executedCalls === "number" ? t.executedCalls : 0) +

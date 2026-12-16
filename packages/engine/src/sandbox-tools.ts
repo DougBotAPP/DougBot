@@ -116,9 +116,12 @@ import {
   SANDBOX_LIMITS,
   SANDBOX_SCOPE,
   type SandboxDeps,
+  shellQuote,
+  toolPath,
   truncateOutput,
   withSandbox,
 } from "./sandbox";
+export { shellQuote, toolPath };
 import { friendlyLabel, requestSecretTool } from "./secret-request-tool";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL, secretFilePaths } from "./secrets";
 import { agentSkillByName, type SkillDeps, skillFilesOf, skillFilesOver, skillFolderFiles } from "./skills";
@@ -363,7 +366,6 @@ const heldForApproval = (error: unknown, verb: string): ToolOutput | null =>
   (error.code === "approval_needed" || (error.code === "not_allowed" && policyRefusal(error.message)))
     ? { content: `${verb}: ${error.message}`, isError: true, data: { code: `command.${error.code}` } }
     : null;
-export const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const quote = shellQuote;
 
 const RUNNERS = {
@@ -489,18 +491,6 @@ export function computerSentence(info: ComputerInfo) {
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-/**
- * A file tool's path: relative to the agent's folder, or absolute on a
- * connected computer that grants folders (protocol 10), where the runner
- * checks it against the folders allowed for this agent (`not_allowed`).
- */
-export function toolPath(raw: string, info: ComputerInfo, hasComputer = false): string {
-  return (
-    ((hasComputer || (info.kind === "machine" && info.protocol >= ACCESS_PROTOCOL)) && fullMachinePath(raw)) ||
-    workspacePath(raw)
-  );
 }
 
 /** What the model sees from a command: exit code first (it is the line kept in "Recent actions"). */
