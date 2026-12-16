@@ -345,3 +345,18 @@ list, opened the conversation and found those words nowhere.
 3. **It opens on those words.** An unread report opens at its "Novas" line, its opening at the top. The web judged where
    to land before the card, loaded apart, had a size: the list stuck to its end and the card pushed the words off the
    top. It looks again while late pieces grow (`landAtLine` in `ChannelPage.tsx`), until the person does something.
+
+## Addendum 2026-12-16: the contents choose a delivery's layout
+
+The same routine can report sales today and need access tomorrow. The web and phone use `routineDelivery` in
+`packages/client/src/lib/routine-delivery.ts` on the existing parts and attachments, with no new tool input or saved
+preference. A small mirrored mark derived from the routine id stays with its name across deliveries.
+
+1. A block comes first, with next steps ahead of the other lists. Files use the message's existing viewer and controls
+   once, inside the delivery. With neither, a no-change report keeps the quiet line of the preceding addendum.
+2. With numbers, the first observed value leads and the others sit below. With missing items, separate counts describe
+   the two lists. A checked observation need not be a completed task, so those counts give no completion percentage.
+3. When every item of a next or checked list starts with a clock time, the list becomes a timeline in the supplied
+   order. Otherwise the summary leads. Long lists open independently after three entries.
+4. The choice needs no routine lookup. The schedule, creator and management controls still depend on visibility.
+   The opening stays in the message and repeated summary sentences are omitted from the card.

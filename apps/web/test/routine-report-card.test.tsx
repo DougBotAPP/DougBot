@@ -69,15 +69,16 @@ describe("a routine's report in parts", () => {
       ),
     ]);
     expect(card()).toBeTruthy();
+    expect(card().dataset.delivery).toBe("alert");
     expect(card().querySelector(".rrc__title b")?.textContent).toBe("Documentos do mês");
     expect(card().querySelector(".rrc__mark")).toBeTruthy();
     // Why it came: who set it up (me here), and when it runs.
     expect(card().querySelector(".rrc__why")?.textContent).toMatch(/^Você criou em /);
     expect(card().querySelector(".rrc__when")?.textContent).toBeTruthy();
     expect([...card().querySelectorAll(".rrc__part dt")].map((d) => d.textContent)).toEqual([
-      "Conferido",
-      "Falta",
       "Próximo",
+      "Falta",
+      "Conferido",
     ]);
     expect([...card().querySelectorAll('[data-part="missing"] li')].map((li) => li.textContent)).toEqual(
       REPORT.missing,
@@ -109,11 +110,16 @@ describe("a routine's report in parts", () => {
         "m1",
         {
           routine: { id, name: "Documentos do mês", runId: "rr1" },
-          routineReport: { ...REPORT, metrics, headline: "Sem venda hoje: 2 cartões recusados e 2 Pix expirados." },
+          routineReport: {
+            checked: REPORT.checked,
+            metrics,
+            headline: "Sem venda hoje: 2 cartões recusados e 2 Pix expirados.",
+          },
         },
         "Relatório completo de hoje.",
       ),
     ]);
+    expect(card().dataset.delivery).toBe("numbers");
     const tiles = [...card().querySelectorAll(".rrc__metric")];
     expect(tiles.map((t) => t.querySelector("dt")?.textContent)).toEqual(metrics.map((m) => m.label));
     expect(tiles.map((t) => t.querySelector(".rrc__value")?.textContent)).toEqual(metrics.map((m) => m.value));
@@ -205,5 +211,49 @@ describe("a routine's report in parts", () => {
     ]);
     expect(card()).toBeNull();
     expect(screen().getByText("Relatório antigo.")).toBeTruthy();
+  });
+});
+
+describe("a composition for the facts in each report", () => {
+  function show(routineReport: unknown, body = "Aqui está.", files = false) {
+    return open((id) => [
+      agentMessage(
+        "rr",
+        {
+          routine: { id, name: "Rotina", runId: "run" },
+          routineReport,
+          ...(files ? { artifacts: [{ id: "old", deleted: true, title: "Capa" }] } : {}),
+        },
+        body,
+      ),
+    ]);
+  }
+  test("agenda: one entry per explicit time, no duplicate checked list", async () => {
+    await show({ checked: ["9h Reunião", "11:30 • Almoço"] });
+    expect(card().dataset.delivery).toBe("agenda");
+    expect([...card().querySelectorAll(".rrc__agenda b")].map((e) => e.textContent)).toEqual(["9h", "11:30"]);
+    expect(card().querySelector(".rrc__parts")).toBeNull();
+  });
+  test("a follow-up keeps missing items first and opens one long group at a time", async () => {
+    await show({ checked: ["A", "B", "C", "D"], missing: ["E", "F", "G", "H", "I"] });
+    expect(card().dataset.delivery).toBe("followUp");
+    expect(card().querySelector(".rrc__part dt b")?.textContent).toBe("5");
+    expect(card().querySelectorAll("li")).toHaveLength(6);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver mais (2)" })));
+    expect(card().querySelectorAll("li")).toHaveLength(8);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Mostrar menos" })));
+    expect(card().querySelectorAll("li")).toHaveLength(6);
+  });
+  test("an attached file keeps its normal renderer once, even after removal", async () => {
+    await show({ headline: "Capa para sexta." }, "A capa ficou pronta.", true);
+    expect(card().dataset.delivery).toBe("piece");
+    expect(document.querySelectorAll(".artifact-cards")).toHaveLength(1);
+    expect(card().querySelector(".artifact-cards")).toBeTruthy();
+  });
+  test("summary: the agent already said the headline", async () => {
+    await show({ headline: "Tudo pronto.", checked: ["Banco"] }, "Tudo pronto.");
+    expect(card().dataset.delivery).toBe("summary");
+    expect(card().querySelector(".rrc__headline")).toBeNull();
+    expect(card().textContent).toContain("Banco");
   });
 });

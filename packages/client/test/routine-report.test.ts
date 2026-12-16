@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { routineDelivery, routineStamp } from "../src/lib/routine-delivery";
 import { reportWords, routineReportOf } from "../src/lib/routines";
 
 describe("routineReportOf", () => {
@@ -69,5 +70,68 @@ describe("reportWords", () => {
     expect(reportWords("Conferi tudo de novo.")).toEqual({ opening: "Conferi tudo de novo.", rest: "" });
     const table = `| Dia | Vendas |\n| --- | --- |\n| 1 | 2 |\n\n${more}`.trim();
     expect(reportWords(table)).toEqual({ opening: table, rest: "" });
+  });
+});
+
+describe("routine delivery (ADR 0053)", () => {
+  function delivery(routineReport: unknown, opening = "", files = false) {
+    const parts = routineReportOf({ routineReport });
+    return parts && routineDelivery(parts, opening, files);
+  }
+
+  test("old reports choose by evidence, ignoring malformed values and unknown hints", () => {
+    expect(delivery(null)).toBeNull();
+    expect(delivery({ metrics: [null, {}], next: 42, blocked: [], nothingNew: true })).toBeNull();
+    expect(delivery({ kind: "chart", metrics: [{ label: "Total", value: 0 }], headline: "Hello" })?.kind).toBe(
+      "summary",
+    );
+    const numbers = { metrics: [{ label: "Total", value: "0" }] };
+    expect(delivery(numbers)?.kind).toBe("numbers");
+    expect(delivery({ ...numbers, blocked: "Private" })?.kind).toBe("alert");
+    expect(delivery({ headline: "Draft" }, "", true)?.kind).toBe("piece");
+    expect(delivery({ headline: "Nothing", nothingNew: true }, "Already said")?.headline).toBeNull();
+    expect(delivery({ headline: "Nothing", nothingNew: true })?.headline).toBe("Nothing");
+    expect(delivery({ missing: ["Invoice"] })?.kind).toBe("followUp");
+  });
+
+  test("only a whole timed section becomes an agenda, preserving the original order and other sections", () => {
+    const plan = delivery({ checked: ["Mail"], next: ["9h • Revisão", "11h30 Almoço", "2:00 pm Meeting"] });
+    expect(plan?.kind).toBe("agenda");
+    expect(delivery({ next: ["9 AM Breakfast"] })?.timeline?.events[0]).toEqual({ time: "9 AM", title: "Breakfast" });
+    expect(delivery({ next: ["9h Reunião", "11h Almoço"] }, "9h Reunião")?.timeline?.events).toEqual([
+      { time: "11h", title: "Almoço" },
+    ]);
+    expect(plan?.timeline?.events).toEqual([
+      { time: "9h", title: "Revisão" },
+      { time: "11h30", title: "Almoço" },
+      { time: "2:00 pm", title: "Meeting" },
+    ]);
+    expect(plan?.sections.map((s) => s.key)).toEqual(["checked"]);
+    for (const bad of [
+      "9h de vendas",
+      "13:00 pm Meeting",
+      "25:10 Lunch",
+      "08:99 Coffee",
+      "8.15",
+      "At 9h",
+      "9h",
+      "09:00",
+    ]) {
+      expect(delivery({ checked: ["09:00 Primeiro", bad] })?.kind).toBe("summary");
+    }
+  });
+
+  test("a sentence already spoken is left out and long groups disclose independently", () => {
+    const report = delivery(
+      { headline: "Olá, equipe!", checked: ["A", "B", "C", "D", "E"], missing: ["F", "G", "H", "I"] },
+      "**Olá, equipe!** Tudo certo.",
+    );
+    expect(report?.headline).toBeNull();
+    expect(report?.sections.map((s) => [s.key, s.hidden])).toEqual([
+      ["missing", 1],
+      ["checked", 2],
+    ]);
+    expect(routineStamp("one")).toBe(routineStamp("one"));
+    expect(routineStamp("one")).not.toBe(routineStamp("two"));
   });
 });

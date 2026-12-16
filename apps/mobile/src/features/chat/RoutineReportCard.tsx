@@ -1,9 +1,13 @@
 import { type Routine, useRoutineById } from "@dougbot/client";
-import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
-import { useState } from "react";
+import { routineDelivery, routineStamp } from "@dougbot/client/lib/routine-delivery";
+import type { ROUTINE_REPORT_SECTIONS, RoutineMetric, RoutineReportParts } from "@dougbot/client/lib/routines";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 import { Button, CARD_PAD, Icon, type IconName, Text, TOOL_H, useTheme } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { routineHref } from "../links/logic";
 import { useRoutineControls, useWhenText } from "../routines/hooks";
@@ -17,17 +21,13 @@ const SECTION_MARK: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], IconName> =
   next: "right",
 };
 
-/**
- * A routine's report as a card (`meta.routineReport`), the web's `RoutineReportCard`: what it is about and why it came
- * (who set it up, when it runs), its numbers first as tiles, what it checked, what is missing and what comes next, what is out of its reach, and
- * the full text on demand. Nothing new since the last report: one line. "Ver rotina" opens its screen.
- */
 export function RoutineReportCard({
   routineId,
   name,
   parts,
   text,
-  spoken = false,
+  opening = "",
+  files,
 }: {
   routineId: string;
   name: string;
@@ -35,37 +35,42 @@ export function RoutineReportCard({
   /** The report's words the card opens on demand: all of them, or what comes after the ones said above it. */
   text: string;
   /** Its opening words stand above the card, as its agent's message: with nothing new they are the one line. */
-  spoken?: boolean;
+  opening?: string;
+  files?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const routine = useRoutineById(useOrgId(), routineId).data ?? null;
+  const reveal = useOpenMotion().slide;
   const [open, setOpen] = useState(false);
+  const { kind, sections, timeline, headline, blocked } = routineDelivery(parts, opening, Boolean(files));
+  const [expanded, setExpanded] = useState<Partial<Record<(typeof ROUTINE_REPORT_SECTIONS)[number], boolean>>>({});
   const title = routine?.name.trim() || name;
   const mark: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], string> = {
     checked: colors.greenText,
     missing: colors.warn,
     next: colors.inkMuted,
   };
-  const full = text.trim() ? (
-    <Pressable
-      onPress={() => setOpen((o) => !o)}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      hitSlop={6}
-      style={styles.toggle}
-    >
-      <Text variant="subhead" style={styles.strong}>
-        {open
-          ? t("channel.routineCard.hideFull")
-          : parts.nothingNew
-            ? t("channel.routineCard.details")
-            : t("channel.routineCard.full")}
-      </Text>
-    </Pressable>
-  ) : null;
+  const full =
+    text.trim() && text.trim() !== headline ? (
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={6}
+        style={styles.toggle}
+      >
+        <Text variant="subhead" style={styles.strong}>
+          {open
+            ? t("channel.routineCard.hideFull")
+            : kind === "quiet"
+              ? t("channel.routineCard.details")
+              : t("channel.routineCard.full")}
+        </Text>
+      </Pressable>
+    ) : null;
   const fullText = open ? (
-    <View style={[styles.report, { borderLeftColor: colors.line }]}>
+    <View style={[styles.report, { borderTopColor: colors.line }]}>
       <MessageText body={text} />
     </View>
   ) : null;
@@ -84,85 +89,119 @@ export function RoutineReportCard({
     </Pressable>
   ) : null;
 
-  if (parts.nothingNew)
-    return (
-      <View style={[frame, styles.quiet]}>
-        <Head title={title} routine={routine} />
-        {spoken ? null : (
-          <Text variant="subhead" tone="ink2">
-            {parts.headline}
-          </Text>
-        )}
-        {full || details ? (
-          <View style={styles.acts}>
-            {full}
-            {details}
-          </View>
-        ) : null}
-        {fullText}
-      </View>
-    );
-
+  const quiet = kind === "quiet";
+  const follow = kind === "followUp";
   return (
-    <View style={frame}>
-      <Head title={title} routine={routine} />
-      {routine ? <Why routine={routine} /> : null}
-      {parts.metrics.length > 0 ? <Metrics metrics={parts.metrics} /> : null}
-      {parts.headline ? (
-        <Text variant="callout" style={styles.strong}>
-          {parts.headline}
+    <View style={quiet ? styles.quiet : frame}>
+      <Head title={title} routine={routine} routineId={routineId} quiet={quiet} />
+      {blocked ? (
+        <View style={[styles.blocked, { backgroundColor: colors.warnSoft }]}>
+          <Icon name="info" size={20} color={colors.warn} />
+          <Text variant="title" style={styles.grow}>
+            {blocked}
+          </Text>
+        </View>
+      ) : null}
+      {files}
+      {!quiet && parts.metrics.length ? <Metrics metrics={parts.metrics} /> : null}
+      {headline ? (
+        <Text variant={kind === "summary" ? "title2" : "callout"} style={styles.strong}>
+          {headline}
         </Text>
       ) : null}
-      {ROUTINE_REPORT_SECTIONS.filter((k) => parts[k].length > 0).map((k) => (
-        <View key={k} style={styles.part}>
-          <View style={styles.label}>
-            <Icon name={SECTION_MARK[k]} size={14} color={mark[k]} />
-            <Text variant="subhead" style={styles.strong}>
-              {t(`channel.routineCard.${k}`)}
-            </Text>
-          </View>
-          {parts[k].map((item) => (
-            <Text key={item} variant="subhead" tone="ink2">
-              {item}
-            </Text>
+      {timeline ? (
+        <View>
+          {timeline.events.map(({ time, title }, i) => (
+            <View key={time + title} style={styles.event}>
+              <Text variant="subhead" style={styles.time}>
+                {time}
+              </Text>
+              <View style={styles.track}>
+                {i > 0 ? <View style={[styles.rail, { backgroundColor: colors.line, top: 0, height: 8 }]} /> : null}
+                {i < timeline.events.length - 1 ? (
+                  <View style={[styles.rail, { backgroundColor: colors.line, top: 8 }]} />
+                ) : null}
+                <View style={[styles.dot, { backgroundColor: colors.greenText }]} />
+              </View>
+              <Text variant="callout" style={[styles.grow, i < timeline.events.length - 1 && styles.eventTitle]}>
+                {title}
+              </Text>
+            </View>
           ))}
         </View>
-      ))}
-      {parts.blocked ? (
-        <View style={[styles.blocked, { backgroundColor: colors.warnSoft }]} accessibilityRole="text">
-          <Icon name="info" size={16} color={colors.warn} />
-          <Text variant="footnote" style={styles.grow}>
-            {parts.blocked}
-          </Text>
+      ) : null}
+      {!quiet
+        ? sections.map(({ key: k, items, hidden }) => (
+            <View
+              key={k}
+              style={follow && k !== "next" ? [styles.group, { backgroundColor: colors.sunken }] : styles.part}
+            >
+              {follow && k !== "next" ? (
+                <Text variant="display2" style={{ color: mark[k] }}>
+                  {items.length}
+                </Text>
+              ) : null}
+              <Animated.View layout={hidden ? reveal : undefined} style={styles.part}>
+                <View style={styles.label}>
+                  {follow && k !== "next" ? null : <Icon name={SECTION_MARK[k]} size={16} color={mark[k]} />}
+                  <Text variant="subhead" style={styles.strong}>
+                    {t(`channel.routineCard.${k}`)}
+                  </Text>
+                </View>
+                {items.slice(0, expanded[k] ? undefined : items.length - hidden).map((item) => (
+                  <Text key={item} variant="subhead" tone="ink2">
+                    {item}
+                  </Text>
+                ))}
+                {hidden ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: Boolean(expanded[k]) }}
+                    style={styles.toggle}
+                    onPress={() => setExpanded((old) => ({ ...old, [k]: !old[k] }))}
+                  >
+                    <Text variant="subhead" style={styles.strong}>
+                      {expanded[k] ? t("folded.less") : `${t("channel.long.more")} (${hidden})`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </Animated.View>
+            </View>
+          ))
+        : null}
+      {!quiet && routine?.createdByUserId ? <Why routine={routine} /> : null}
+      {full || details ? (
+        <View style={styles.acts}>
+          {full}
+          {details}
+          {!quiet && routine?.canManage && routine.active ? <PauseButton routine={routine} /> : null}
         </View>
       ) : null}
-      <View style={styles.acts}>
-        {full}
-        {details}
-        {routine?.canManage && routine.active ? <PauseButton routine={routine} /> : null}
-      </View>
       {fullText}
     </View>
   );
 }
 
-/** The report's scoreboard, the web's `Metrics`: two tiles to a row, what each counts, its value and its note. */
+/** The leading figure gets its own line. */
 function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
   const { colors } = useTheme();
   const tone = { good: "ok", bad: "danger" } as const;
   return (
     <View style={styles.metrics}>
-      {metrics.map((m) => (
+      {metrics.map((m, i) => (
         <View
-          key={m.label}
-          style={[styles.metric, { backgroundColor: colors.sunken, borderColor: colors.line }]}
+          key={m.label + m.value}
+          style={i === 0 ? styles.hero : [styles.metric, { backgroundColor: colors.sunken }]}
           accessible
           accessibilityLabel={[m.label, m.value, m.note].filter(Boolean).join(", ")}
         >
           <Text variant="caption" tone="muted">
             {m.label}
           </Text>
-          <Text variant="title2" style={styles.value}>
+          <Text
+            variant={i === 0 && m.value.length < 14 ? "display" : m.value.length > 16 ? "callout" : "title2"}
+            style={styles.value}
+          >
             {m.value}
           </Text>
           {m.note ? (
@@ -177,20 +216,32 @@ function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
 }
 
 /** The routine's mark, what it is about and when it runs. */
-function Head({ title, routine }: { title: string; routine: Routine | null }) {
+function Head({
+  title,
+  routine,
+  routineId,
+  quiet,
+}: {
+  routineId: string;
+  quiet: boolean;
+  title: string;
+  routine: Routine | null;
+}) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const when = useWhenText(routine?.trigger.type === "email");
   return (
     <View style={styles.head}>
       <View style={styles.markLine}>
-        <Icon name="routines" size={16} color={colors.agent} />
+        <Svg width={18} height={18} viewBox="0 0 19 19" accessible={false}>
+          <Path d={routineStamp(routineId)} fill={quiet ? colors.inkMuted : colors.greenText} />
+        </Svg>
       </View>
       <View style={styles.grow}>
         <Text variant="callout" style={styles.title}>
           {title}
         </Text>
-        {routine ? (
+        {routine && (!quiet || routine.state === "paused") ? (
           <Text variant="footnote" tone="muted">
             {routine.state === "paused" ? `${t("routines.paused")} · ` : ""}
             {when(routine)}
@@ -234,30 +285,28 @@ function PauseButton({ routine }: { routine: Routine }) {
 
 const styles = StyleSheet.create({
   card: { gap: 12, padding: CARD_PAD, borderRadius: 22, borderWidth: 1, alignSelf: "stretch" },
-  quiet: { gap: 8 },
-  head: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
+  quiet: { gap: 4, flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
+  head: { flexShrink: 1, flexGrow: 1, flexBasis: "auto", flexDirection: "row", gap: 8, alignItems: "flex-start" },
   // The mark in the middle of the title's first line.
   markLine: { height: 22, justifyContent: "center" },
   grow: { flex: 1, minWidth: 0 },
   title: { fontWeight: "650" as "600" },
   strong: { fontWeight: "600" },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  // Two to a row: half the row less half the gap between them.
-  metric: {
-    flexBasis: "47%",
-    flexGrow: 1,
-    minWidth: 0,
-    gap: 2,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  value: { fontWeight: "650" as "600", fontVariant: ["tabular-nums"] },
-  part: { gap: 2 },
-  label: { flexDirection: "row", alignItems: "center", gap: 6 },
-  blocked: { flexDirection: "row", gap: 8, alignItems: "flex-start", padding: 10, borderRadius: 12 },
+  hero: { flexBasis: "100%", gap: 4, paddingVertical: 8 },
+  metric: { flexBasis: 92, flexGrow: 1, minWidth: 0, gap: 4, padding: 12, borderRadius: 12 },
+  value: { fontWeight: "700" },
+  part: { gap: 4, flexShrink: 1 },
+  group: { flexDirection: "row", alignItems: "flex-start", gap: 16, padding: 12, borderRadius: 12 },
+  label: { flexDirection: "row", alignItems: "center", gap: 8 },
+  blocked: { flexDirection: "row", gap: 12, padding: 16, borderRadius: 12 },
+  eventTitle: { paddingBottom: 16 },
+  event: { flexDirection: "row", gap: 12, alignItems: "stretch" },
+  time: { width: 64, fontWeight: "700", textAlign: "right" },
+  track: { width: 8, alignItems: "center", paddingTop: 8 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  rail: { position: "absolute", width: 2, height: "100%" },
   acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 4 },
   toggle: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: TOOL_H },
-  report: { borderLeftWidth: 2, paddingLeft: 10 },
+  report: { borderTopWidth: 1, paddingTop: 12 },
 });

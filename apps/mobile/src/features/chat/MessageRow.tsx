@@ -1113,6 +1113,22 @@ function RowBody({
       </View>
     ) : null;
 
+  const attachments =
+    files.length > 0 ? (
+      <MessageFiles
+        files={files}
+        {...(isAgent
+          ? {
+              // Options only when it marked one (`offersOptions`): several files alone are a delivery.
+              ...(offersOptions(meta) ? { pick: pickOf(meta) } : {}),
+              saved: savedFilesOf(meta),
+              ...(offer?.messageId === m.id
+                ? { onUse: (n: number) => offer.use(m, n), onChange: () => offer.change(m) }
+                : {}),
+            }
+          : {})}
+      />
+    ) : null;
   const quoteAbove = Boolean(quote && !inBubble);
   const nameOrWords = Boolean(
     inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || relayQuote || words,
@@ -1243,7 +1259,8 @@ function RowBody({
                 name={routine.name}
                 parts={routineParts}
                 text={reported.rest}
-                spoken={Boolean(body)}
+                opening={body ? reported.opening : ""}
+                files={attachments}
               />
             ) : null}
             {sources.length > 0 ? <AnswerSources sources={sources} /> : null}
@@ -1276,21 +1293,7 @@ function RowBody({
             {isAgent ? <ReachLines message={m} /> : null}
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} replyCount={thread?.replyCount ?? 0} /> : null}
-            {files.length > 0 ? (
-              <MessageFiles
-                files={files}
-                {...(isAgent
-                  ? {
-                      // Options only when it marked one (`offersOptions`): several files alone are a delivery.
-                      ...(offersOptions(meta) ? { pick: pickOf(meta) } : {}),
-                      saved: savedFilesOf(meta),
-                      ...(offer?.messageId === m.id
-                        ? { onUse: (n: number) => offer.use(m, n), onChange: () => offer.change(m) }
-                        : {}),
-                    }
-                  : {})}
-              />
-            ) : null}
+            {routine && routineParts && reported ? null : attachments}
             {/* What it is still making holds its place, then is the file (ADR doug-0011). */}
             {isAgent ? <GenerationsInReply message={m} /> : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line

@@ -246,6 +246,10 @@ What the list announced (16 December 2026)
     Where it lands on an unread message is looked at again while late pieces grow: a card loaded under its words never
     pushes them off the top (`landAtLine`). `apps/web/test/dm-open.test.tsx` holds both.
 
+83. The same routine keeps its mark while the layout follows each delivery. A checked list alone gives no percentage.
+    `packages/client/test/routine-report.test.ts`, `apps/web/test/routine-report-card.test.tsx` and
+    `apps/mobile/test/features/chat-cards.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
