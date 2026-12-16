@@ -45,6 +45,8 @@ export interface WalletRelayDeps {
   /** The wallet service's routes for the passthrough; absent: signed with `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`. */
   transport?: ZimMediaTransport;
   trustedProxies?: readonly string[];
+  /** The sealed Doug team texts in this server's image (tests give a file of their own). */
+  bundledTexts?: string;
   /** What each service's router needs beyond the above; a router without its slot serves nothing. */
   services?: WalletRelayServiceDeps;
 }
