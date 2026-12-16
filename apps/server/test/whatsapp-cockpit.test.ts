@@ -609,6 +609,7 @@ describe("beside a conversation", () => {
         },
         speak: async () => ({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" }),
         voices: async () => [],
+        defaultVoice: async () => "nLSNxtDmAgEDCV5VA6oz",
         preview: async () => null,
       },
     };

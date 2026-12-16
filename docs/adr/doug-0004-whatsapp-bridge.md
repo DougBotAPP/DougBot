@@ -163,3 +163,20 @@ on demand, so a message like that often didn't even list them.
   `instructions` still replaces the whole text. The server wires the AIs as the tool's `minds`; without them the agent
   is told to send the whole text.
 - A task for now (send this message, read that conversation) stays a task, not a direction.
+
+## Addendum 2026-12-16: a natural voice, and picking one anywhere
+
+The voice of a number that picked none was ElevenLabs' Adam, an American voice, on Multilingual v2: in Portuguese it
+sounded like a machine. Changing it was only on the web, in a list of every voice of the account described in English,
+and a server whose voice Doug Wallet pays had that one voice alone.
+
+- **The default is Brazilian and goes with the agent's name**: a woman's for a feminine one, else a man's
+  (`VoiceOut.defaultVoice`, `isFeminineName` in `@dougbot/i18n/names`, the rule the apps' sentences already used). Our
+  seven recommended voices (`RECOMMENDED_VOICES`) are from ElevenLabs' public library, at its plain price, made by
+  people talking rather than announcing. An account without them speaks in a Portuguese voice of its own list, never a
+  person's cloned voice nor one that costs more, and only then in the premade ones.
+- **The model is v4**, at Multilingual v2's price. An account or a voice it refuses (400, 403, 422) is said once more on
+  Multilingual v2. A number that picked its voice keeps it, on the new model.
+- **Picking one**: the web's settings and the phone's list the recommended first, then the account's own, Portuguese
+  and the rest, in the reader's words, with a sample; or by telling an agent ("muda a sua voz no WhatsApp"),
+  `voice` and `voiceNotes` of `whatsapp_number_rules`, by name, by gender or back to the default.

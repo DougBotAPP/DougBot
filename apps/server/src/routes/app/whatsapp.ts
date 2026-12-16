@@ -1,4 +1,10 @@
-import { DEFAULT_VOICE_OUT, isVoiceOutId, VOICE_OUT_MAX_CHARS, WhatsAppGatewayError } from "@dougbot/adapters";
+import {
+  DEFAULT_VOICE_OUT,
+  DEFAULT_VOICE_OUT_FEMALE,
+  isVoiceOutId,
+  VOICE_OUT_MAX_CHARS,
+  WhatsAppGatewayError,
+} from "@dougbot/adapters";
 import {
   clearWhatsAppBrain,
   createKanbanCardFromWhatsAppChat,
@@ -1146,14 +1152,25 @@ export function whatsappRoutes(deps: AppDeps) {
       security,
       summary: "The voices a number's agent may speak in (whoever manages connectors)",
       description:
-        "`on`: the server has a voice (ElevenLabs). `default`: the one used until a number picks another. 502 when the provider doesn't answer.",
+        "`on`: the server has a voice (ElevenLabs). `default`: the one used until a number picks another, `defaultFemale` in its place for an agent with a feminine name. Voices come recommended first, then the account's own, then the rest (`group`). 502 when the provider doesn't answer.",
       request: { params: OrgParams },
       responses: {
         200: json(
           z.object({
             on: z.boolean(),
             default: z.string(),
-            voices: z.array(z.object({ id: z.string(), name: z.string(), labels: z.array(z.string()) })),
+            defaultFemale: z.string(),
+            voices: z.array(
+              z.object({
+                id: z.string(),
+                name: z.string(),
+                labels: z.array(z.string()),
+                group: z.enum(["recommended", "own", "other"]),
+                gender: z.enum(["male", "female"]).optional(),
+                language: z.string().optional(),
+                tone: z.enum(["natural", "calm", "clear", "lively", "confident"]).optional(),
+              }),
+            ),
           }),
         ),
         ...gatewayDown,
@@ -1165,9 +1182,15 @@ export function whatsappRoutes(deps: AppDeps) {
       await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
       // A voice paid by the workspace's Doug Wallet is on only while it can pay (docs/adr/doug-0135-doug-wallet.md §8.6).
       const spoken = wa.voiceOut && (!wa.voiceOut.availableFor || (await wa.voiceOut.availableFor(orgId)));
-      if (!wa.voiceOut || !spoken) return c.json({ on: false, default: DEFAULT_VOICE_OUT, voices: [] }, 200);
+      const none = { on: false, default: DEFAULT_VOICE_OUT, defaultFemale: DEFAULT_VOICE_OUT_FEMALE, voices: [] };
+      if (!wa.voiceOut || !spoken) return c.json(none, 200);
       try {
-        return c.json({ on: true, default: DEFAULT_VOICE_OUT, voices: await wa.voiceOut.voices() }, 200);
+        const [voices, male, female] = await Promise.all([
+          wa.voiceOut.voices(),
+          wa.voiceOut.defaultVoice("male"),
+          wa.voiceOut.defaultVoice("female"),
+        ]);
+        return c.json({ on: true, default: male, defaultFemale: female, voices }, 200);
       } catch (error) {
         deps.log?.warn("Voice list failed", { error: String(error) });
         return apiError(c, 502, "whatsapp.voice_unavailable", "The voice provider isn't answering right now");
@@ -1183,7 +1206,7 @@ export function whatsappRoutes(deps: AppDeps) {
       return apiError(c, 400, "invalid_request", "Not a voice");
     }
     await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
-    const sample = await wa.voiceOut?.preview(voiceId).catch(() => null);
+    const sample = await wa.voiceOut?.preview(voiceId, orgId).catch(() => null);
     if (!sample) return apiError(c, 404, "not_found", "This voice has no sample");
     return new Response(sample.bytes, {
       headers: {

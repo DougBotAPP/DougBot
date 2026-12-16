@@ -1,8 +1,9 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bareJid, DEFAULT_VOICE_OUT, VOICE_OUT_MAX_CHARS, type WhatsAppMessage } from "@dougbot/adapters";
+import { bareJid, VOICE_OUT_MAX_CHARS, type VoiceOutOption, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, schema } from "@dougbot/db";
+import { isFeminineName } from "@dougbot/i18n/names";
 import {
   accountToken,
   gatewayForAccount,
@@ -76,8 +77,62 @@ export function sayable(text: string) {
     .slice(0, VOICE_OUT_MAX_CHARS);
 }
 
+/** Who speaks, as the voice nobody picked goes by: the agent of that id, else a man's. */
+async function genderOf(deps: Pick<WhatsAppDeps, "db">, agentId: string | null) {
+  if (!agentId) return "male" as const;
+  const [agent] = await deps.db
+    .select({ name: schema.agents.name })
+    .from(schema.agents)
+    .where(eq(schema.agents.id, agentId));
+  return agent && isFeminineName(agent.name) ? ("female" as const) : ("male" as const);
+}
+
 /**
- * Sends `text` as a voice note in the number's voice, stored as the agent's message with the words as its body (the
+ * The voices a person picks a number's from by talking (`whatsapp_number_rules`): the recommended ones and the
+ * account's own, as the app's list opens; `now` is the one it speaks in, null for the default of `agentId`'s name.
+ */
+export async function numberVoices(
+  deps: Pick<WhatsAppDeps, "db" | "voiceOut">,
+  account: Pick<WhatsAppAccountRow, "agentVoice" | "agentId" | "orgId">,
+) {
+  const voiceOut = deps.voiceOut;
+  if (!voiceOut || (voiceOut.availableFor && !(await voiceOut.availableFor(account.orgId)))) return null;
+  const all = await voiceOut.voices().catch(() => [] as VoiceOutOption[]);
+  const id = account.agentVoice ?? (await voiceOut.defaultVoice(await genderOf(deps, account.agentId)));
+  return { all, offered: all.filter((v) => v.group !== "other"), now: all.find((v) => v.id === id) ?? null };
+}
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/**
+ * The voice a person named: by its id or name, or only a man's or a woman's ("male", "female"), which is the first
+ * offered of that gender that isn't the one speaking now. Undefined when none is.
+ */
+export function voiceNamed(
+  voices: NonNullable<Awaited<ReturnType<typeof numberVoices>>>,
+  named: string,
+): VoiceOutOption | undefined {
+  const asked = plain(named);
+  if (asked === "male" || asked === "female") {
+    return voices.offered.find((v) => v.gender === asked && v.id !== voices.now?.id);
+  }
+  return (
+    voices.all.find((v) => v.id === named.trim()) ??
+    voices.offered.find((v) => plain(v.name) === asked) ??
+    voices.all.find((v) => plain(v.name) === asked) ??
+    voices.offered.find((v) => plain(v.name).startsWith(asked)) ??
+    voices.all.find((v) => plain(v.name).startsWith(asked))
+  );
+}
+
+/**
+ * Sends `text` as a voice note in the number's voice (with none picked, a natural one that goes with the speaking
+ * agent's name), stored as the agent's message with the words as its body (the
  * app shows them under the recording, the agent reads them as "[audio] …"), or as a person's (`userId`). Throws when the voice or the gateway
  * fails: the caller writes instead.
  */
@@ -93,7 +148,9 @@ export async function sendVoiceNote(
   const voiceOut = deps.voiceOut;
   if (!voiceOut) throw new Error("no voice on this server");
   const words = sayable(text);
-  const audio = await voiceOut.speak({ voice: voice ?? DEFAULT_VOICE_OUT, text: words, orgId: account.orgId });
+  const speaker =
+    voice ?? (await voiceOut.defaultVoice(await genderOf(deps, typeof by === "string" ? by : account.agentId)));
+  const audio = await voiceOut.speak({ voice: speaker, text: words, orgId: account.orgId });
   let sendBytes = audio.bytes;
   let sendMime = audio.mimeType;
   let sendName = "audio.mp3";

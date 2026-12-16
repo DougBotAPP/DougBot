@@ -114,7 +114,7 @@ export function RoutineAlertSheet({ id, onClose }: { id: string; onClose: () => 
           <GroupedRow
             key="routine"
             icon="routines"
-            label={n.source.label ?? t("activity.kinds.routine")}
+            label={n.source.label ?? t("notifications.source.routine")}
             chevron
             onPress={() => closeSheetsAndOpen(routineHref(n.source.routineId))}
           />

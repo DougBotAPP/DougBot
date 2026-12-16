@@ -11,6 +11,7 @@ import type {
   WhatsAppChatDetails,
   WhatsAppMessage,
   WhatsAppQuickReply,
+  WhatsAppVoice,
 } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fillQuickReply, parsePixAmount, quickReplyFor } from "@/components/whatsapp/composer-rules";
@@ -117,6 +118,14 @@ const replyOf = (over: Partial<WhatsAppQuickReply> = {}): WhatsAppQuickReply => 
   ...over,
 });
 
+/** The server's voices: the recommended first, one of the account's own with a name that has no room, and the rest. */
+const VOICES: WhatsAppVoice[] = [
+  { id: "bruno", name: "Bruno", labels: [], group: "recommended", gender: "male", language: "pt", tone: "natural" },
+  { id: "ana", name: "Ana Alice", labels: [], group: "recommended", gender: "female", language: "pt", tone: "natural" },
+  { id: "own", name: "Locução institucional de fim de ano, versão aprovada", labels: [], group: "own" },
+  { id: "sarah", name: "Sarah", labels: ["american"], group: "other", gender: "female", language: "en" },
+];
+
 interface Setup {
   account?: Partial<WhatsAppAccount>;
   /** The workspace's other numbers, after this one. */
@@ -195,7 +204,7 @@ async function go(setup: Setup = {}) {
     clients: async () => ({ clients: ["acme"] }),
     read: async () => ({ read: 0 }),
     typing: async () => ({ told: true }),
-    voices: async () => ({ on: true, default: "v1", voices: [] }),
+    voices: async () => ({ on: true, default: "bruno", defaultFemale: "ana", voices: VOICES }),
     brain: async () => {
       throw new Error("no brain here");
     },
@@ -1185,6 +1194,28 @@ describe("a number's rules and settings", () => {
     expect(app.of("connectMeta")).toEqual([
       [{ label: "Oficial", phoneNumberId: "123456789", accessToken: "EAAG-token" }],
     ]);
+  });
+
+  test("the voice of the agent's voice notes: the usual one goes with its name, the list says how each sounds", async () => {
+    const app = await go({ open: false, account: { agentId: ADA_ID } });
+    await menu(numberMenu(), "Configurar número");
+    const settings = () => dialog("Configurar número");
+    const picker = () => settings().getByRole("combobox", { name: "Voz" });
+    expect(picker().textContent).toContain("Padrão (Ana Alice)");
+    await click(picker());
+    const options = screen()
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(options).toEqual([
+      "Padrão (Ana Alice)",
+      "Bruno, masculina, natural",
+      "Ana Alice, feminina, natural",
+      "Locução institucional de fim de ano, versão aprovada",
+      "Sarah, feminina",
+    ]);
+    await click(screen().getByRole("option", { name: /^Bruno/ }));
+    await click(settings().getByRole("button", { name: "Salvar" }));
+    expect(app.of("update")).toMatchObject([[{ agentStyle: { voice: "bruno" } }]]);
   });
 
   test("a direction rewrites the instructions and is undone; the Pix key and the board are saved", async () => {

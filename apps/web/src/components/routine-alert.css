@@ -32,3 +32,16 @@ html:not([data-pointer]) .routine-alert__link:focus-visible {
   border-radius: 4px;
   box-shadow: var(--focus-ring);
 }
+/* Three buttons don't fit a phone's row: the main one leads whole, the other two share the row under it. */
+@media (max-width: 640px) {
+  .routine-alert__acts {
+    flex-wrap: wrap;
+  }
+  .routine-alert__acts > * {
+    flex: 1 1 auto;
+  }
+  .routine-alert__acts > .ac-btn--primary {
+    flex-basis: 100%;
+    order: -1;
+  }
+}

@@ -322,7 +322,24 @@ const en = {
     voiceNotesHint:
       "It answers a voice message with one, and now and then sends a short one on its own. Never with a link, a number or a list: those it writes.",
     voice: "Voice",
-    voiceDefault: "Default",
+    voiceDefault: (name: string) => (name ? `Default (${name})` : "Default"),
+    voiceGroups: {
+      recommended: "Recommended",
+      own: "Your voices",
+      portuguese: "Portuguese",
+      other: "Other languages",
+    },
+    voiceWords: {
+      genders: { male: "male", female: "female" },
+      tones: { natural: "natural", calm: "calm", clear: "clear", lively: "lively", confident: "confident" },
+    },
+    voiceSearch: {
+      search: "Search voices",
+      searchPlaceholder: "Name or gender",
+      noResults: "No voice found",
+      list: "Voices",
+    },
+    noSample: "This voice's sample didn't play. Try again.",
     listen: "Listen",
     voiceOff: "There is no voice on this server: it needs an ElevenLabs key.",
     minutes: (n: number) => (n < 60 ? `${n} minutes` : n === 60 ? "1 hour" : `${n / 60} hours`),
@@ -738,7 +755,24 @@ const ptBR: typeof en = {
     voiceNotesHint:
       "Responde áudio com áudio e, de vez em quando, manda um áudio curto por conta própria. Nunca com link, número ou lista: isso ele escreve.",
     voice: "Voz",
-    voiceDefault: "Padrão",
+    voiceDefault: (name: string) => (name ? `Padrão (${name})` : "Padrão"),
+    voiceGroups: {
+      recommended: "Recomendadas",
+      own: "Suas vozes",
+      portuguese: "Em português",
+      other: "Em outros idiomas",
+    },
+    voiceWords: {
+      genders: { male: "masculina", female: "feminina" },
+      tones: { natural: "natural", calm: "calma", clear: "clara", lively: "animada", confident: "firme" },
+    },
+    voiceSearch: {
+      search: "Buscar vozes",
+      searchPlaceholder: "Nome ou gênero",
+      noResults: "Nenhuma voz encontrada",
+      list: "Vozes",
+    },
+    noSample: "A amostra desta voz não tocou. Tente de novo.",
     listen: "Ouvir",
     voiceOff: "Este servidor não tem voz: falta uma chave do ElevenLabs.",
     minutes: (n: number) => (n < 60 ? `${n} minutos` : n === 60 ? "1 hora" : `${n / 60} horas`),

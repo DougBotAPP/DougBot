@@ -4,6 +4,7 @@ import {
   createFakeVoiceOut,
   createFakeWhatsAppGateway,
   DEFAULT_VOICE_OUT,
+  DEFAULT_VOICE_OUT_FEMALE,
   GEMINI_ROUTE_PROTOCOL,
   ROUTE_LIMITS,
 } from "@dougbot/adapters";
@@ -841,6 +842,25 @@ describe("voice notes", () => {
     expect(voiceOut.spoken).toEqual([{ voice: DEFAULT_VOICE_OUT, text: "Oi! Fazemos sim.", orgId: f.org.id }]);
     const [mine] = await f.db.select().from(schema.whatsappMessages).where(eq(schema.whatsappMessages.fromMe, true));
     expect([mine?.kind, mine?.body, mine?.sentByAgentId]).toEqual(["audio", "Oi! Fazemos sim.", f.agent.id]);
+  });
+
+  test("with no voice picked it speaks in the one that goes with the agent's name, and in the number's once picked", async () => {
+    f = await setup({ reply: () => answerOf(next)() });
+    const { deps, hears, account } = await answering();
+    const { deps: withVoice, voiceOut } = voiceDeps(deps);
+    const heard = async () => {
+      const job = await hears("", {}, voiceMessage);
+      if (!job) throw new Error("no job queued");
+      expect(await answerWhatsAppChat(withVoice, job)).toBe("reply");
+      return voiceOut.spoken.at(-1)?.voice;
+    };
+    next = { messages: ["Oi! Fazemos sim."] };
+    await f.db.update(schema.agents).set({ name: "Sofia" }).where(eq(schema.agents.id, f.agent.id));
+    expect(await heard()).toBe(DEFAULT_VOICE_OUT_FEMALE);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, {
+      agentStyle: { voice: "oKjhFXrxXZ8tn8QugsEI" },
+    });
+    expect(await heard()).toBe("oKjhFXrxXZ8tn8QugsEI");
   });
 
   test("its own choice now and then, never twice in a row; a link, or voice notes off, is written", async () => {

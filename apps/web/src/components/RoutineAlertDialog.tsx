@@ -52,7 +52,7 @@ export function RoutineAlertDialog({ notice: n, onClose }: { notice: AppNotifica
           {relativeTime(t, i18n.language, n.updatedAt)}
         </p>
       </DialogBody>
-      <DialogFooter>
+      <DialogFooter className="routine-alert__acts">
         {/* It answers there with what it found already quoted, so nobody types it again. */}
         {agent && (
           <AskAgentButton agent={agent} draft={`> ${title}\n\n`} label={t("team.sectors.ask", { name: agent.name })} />

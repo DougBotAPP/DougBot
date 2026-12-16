@@ -377,7 +377,20 @@ export function whatsappPhotoUrl(
 export interface WhatsAppVoices {
   on: boolean;
   default: string;
-  voices: { id: string; name: string; labels: string[] }[];
+  /** The default of an agent with a feminine name; absent from a server of before 2026-12-16, which had one voice. */
+  defaultFemale?: string;
+  voices: WhatsAppVoice[];
+}
+
+export interface WhatsAppVoice {
+  id: string;
+  name: string;
+  labels: string[];
+  /** Absent, as what follows, from a server of before 2026-12-16. */
+  group?: "recommended" | "own" | "other";
+  gender?: "male" | "female";
+  language?: string;
+  tone?: "natural" | "calm" | "clear" | "lively" | "confident";
 }
 
 /** Where a voice's sample loads from (our server fetches it from the provider). */

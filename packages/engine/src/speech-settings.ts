@@ -1,8 +1,10 @@
 import {
   cleanTerms,
   createSpeechEngine,
-  DEFAULT_VOICE_OUT,
+  defaultVoiceFor,
+  isRecommendedVoice,
   type KeyWrapper,
+  recommendedVoices,
   SPEECH_KEY_PROVIDERS,
   type SpeechCredentials,
   type SpeechEngine,
@@ -299,7 +301,8 @@ export const WALLET_SPEECH_MAX_TERMS = 100;
  * The WhatsApp agent's voice notes paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.6), on a
  * server with no ElevenLabs key of its own that reaches the wallet through DougBot's relay: `POST speech/speak` makes
  * the note with the relay's key and charges the wallet by its characters. It speaks only for a workspace whose wallet
- * is ready for `tts` (`availableFor`); its one voice is the default, since the voices are the relay's account's.
+ * is ready for `tts` (`availableFor`), in the recommended voices alone: the relay's account's own are never another
+ * installation's.
  */
 export function createWalletVoiceOut(wallet: DougWallet): VoiceOut {
   const ready = async (orgId: string) => (await wallet.ready(orgId, "tts").catch(() => "unavailable")) === "ready";
@@ -307,7 +310,10 @@ export function createWalletVoiceOut(wallet: DougWallet): VoiceOut {
     id: "elevenlabs",
     availableFor: ready,
     async voices() {
-      return [{ id: DEFAULT_VOICE_OUT, name: "Doug", labels: [] }];
+      return recommendedVoices();
+    },
+    async defaultVoice(gender) {
+      return defaultVoiceFor(gender);
     },
     async speak({ voice, text, model, orgId }) {
       const relay = wallet.relay;
@@ -339,8 +345,16 @@ export function createWalletVoiceOut(wallet: DougWallet): VoiceOut {
       // Calls speak through their own voice (the house voice or GPT-Live), never this one.
       throw new VoiceOutError(501, "Doug Wallet's voice makes whole notes only");
     },
-    async preview() {
-      return null;
+    async preview(voice, orgId) {
+      const relay = wallet.relay;
+      if (!relay || !orgId || !isRecommendedVoice(voice)) return null;
+      const res = await relay.request(`speech/voices/${voice}/preview`, { org: orgId, timeoutMs: 30_000 });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return bytes.byteLength > 0 ? { bytes, mimeType: "audio/mpeg" } : null;
     },
   };
 }
