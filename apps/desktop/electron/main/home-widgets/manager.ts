@@ -12,16 +12,21 @@ import type {
   WidgetAskResponse,
   WidgetBounds,
   WidgetDisplayStatus,
+  WidgetOpacity,
+  WidgetOpacityMode,
   WidgetSizePreset,
   WidgetSnapshot,
   WidgetSurfaceState,
   WidgetUserOp,
 } from "../../shared/home-widgets";
 import {
+  DEFAULT_WIDGET_OPACITY,
+  normalizeWidgetOpacity,
   WIDGET_MAX_HEIGHT,
   WIDGET_MAX_WIDTH,
   WIDGET_MIN_HEIGHT,
   WIDGET_MIN_WIDTH,
+  WIDGET_OPACITY_LIMITS,
   WIDGET_SIZES,
 } from "../../shared/home-widgets";
 import { goodId } from "../ids";
@@ -179,6 +184,7 @@ export function surfaceState(runtime: Runtime): WidgetSurfaceState {
     size: entry.size,
     theme: entry.theme,
     pinned: entry.pinned,
+    opacity: { ...entry.opacity },
     answer: entry.answer,
     questionCount: entry.questionCount,
     questionLimit: entry.questionLimit,
@@ -591,6 +597,7 @@ function infoOf(entry: StoredWidget): DesktopWidgetInfo {
     size: entry.size,
     theme: entry.theme,
     pinned: entry.pinned,
+    opacity: { ...entry.opacity },
     pausedAt: entry.pausedAt,
   };
 }
@@ -659,6 +666,7 @@ export async function addToDesktop(origin: string, orgId: string, widgetId: stri
     size: "m",
     theme: "dark",
     pinned: false,
+    opacity: { ...DEFAULT_WIDGET_OPACITY },
     bounds: null,
     snapshot: null,
     etag: null,
@@ -1105,6 +1113,12 @@ export interface ManagementResult {
   routineResumed?: boolean;
 }
 
+function parseOpacityNumber(raw: unknown, label: string, min: number, max: number, fallback: number): number {
+  if (raw === undefined) return fallback;
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < min || raw > max) throw `${label} inválida`;
+  return Math.round(raw * 100) / 100;
+}
+
 export async function manageWidget(
   key: string,
   rawAction: unknown,
@@ -1185,6 +1199,43 @@ export async function manageWidget(
         orgId: entry.orgId,
         widgetId: entry.widgetId,
         pinned: entry.pinned,
+      });
+      return { widget: infoOf(entry) };
+    }
+    case "setOpacity": {
+      const patch: Record<string, unknown> = isRecord(args.opacity) ? args.opacity : args;
+      const current = entry.opacity ?? DEFAULT_WIDGET_OPACITY;
+      let mode: WidgetOpacityMode;
+      if (patch.mode === undefined) mode = current.mode;
+      else if (patch.mode === "normal" || patch.mode === "smart" || patch.mode === "manual") mode = patch.mode;
+      else throw "Modo de opacidade inválido";
+      const next: WidgetOpacity = normalizeWidgetOpacity({
+        mode,
+        value: parseOpacityNumber(
+          patch.value,
+          "Opacidade manual",
+          WIDGET_OPACITY_LIMITS.manualMin,
+          WIDGET_OPACITY_LIMITS.manualMax,
+          current.value,
+        ),
+        smartIdle: parseOpacityNumber(
+          patch.smartIdle,
+          "Opacidade em repouso",
+          WIDGET_OPACITY_LIMITS.smartIdleMin,
+          WIDGET_OPACITY_LIMITS.smartIdleMax,
+          current.smartIdle,
+        ),
+      });
+      entry.opacity = next;
+      getStore().save();
+      push(runtime);
+      logWidget({
+        event: "home_widget.desktop_opacity_changed",
+        orgId: entry.orgId,
+        widgetId: entry.widgetId,
+        action: next.mode,
+        opacityValue: next.value,
+        smartIdle: next.smartIdle,
       });
       return { widget: infoOf(entry) };
     }

@@ -6,6 +6,59 @@ import type { HomeWidgetSpec, StateFieldDef } from "@dougbot/ui/home-widgets";
 
 export type WidgetSizePreset = "p" | "m" | "g" | "xl";
 
+export type WidgetOpacityMode = "normal" | "smart" | "manual";
+
+export interface WidgetOpacity {
+  mode: WidgetOpacityMode;
+  /** Manual mode opacity, 0.3..1. */
+  value: number;
+  /** Smart mode resting opacity, 0.3..0.85; interacting always shows 100%. */
+  smartIdle: number;
+}
+
+export const WIDGET_OPACITY_LIMITS = {
+  manualMin: 0.3,
+  manualMax: 1,
+  smartIdleMin: 0.3,
+  smartIdleMax: 0.85,
+  smartIdleDefault: 0.55,
+  smartDelayMs: 350,
+  transitionMs: 140,
+} as const;
+
+export const DEFAULT_WIDGET_OPACITY: WidgetOpacity = {
+  mode: "normal",
+  value: 1,
+  smartIdle: WIDGET_OPACITY_LIMITS.smartIdleDefault,
+};
+
+const clampHundredths = (value: number, min: number, max: number): number =>
+  Math.round(Math.min(max, Math.max(min, value)) * 100) / 100;
+
+/** Reads older or hand-edited configs safely: old files without opacity become Normal 100%. */
+export function normalizeWidgetOpacity(raw: unknown): WidgetOpacity {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ...DEFAULT_WIDGET_OPACITY };
+  const record = raw as Record<string, unknown>;
+  const mode: WidgetOpacityMode =
+    record.mode === "smart" || record.mode === "manual" || record.mode === "normal" ? record.mode : "normal";
+  const value =
+    typeof record.value === "number" && Number.isFinite(record.value)
+      ? clampHundredths(record.value, WIDGET_OPACITY_LIMITS.manualMin, WIDGET_OPACITY_LIMITS.manualMax)
+      : DEFAULT_WIDGET_OPACITY.value;
+  const smartIdle =
+    typeof record.smartIdle === "number" && Number.isFinite(record.smartIdle)
+      ? clampHundredths(record.smartIdle, WIDGET_OPACITY_LIMITS.smartIdleMin, WIDGET_OPACITY_LIMITS.smartIdleMax)
+      : DEFAULT_WIDGET_OPACITY.smartIdle;
+  return { mode, value, smartIdle };
+}
+
+/** Effective card opacity for the current interaction/resting state. */
+export function effectiveWidgetOpacity(opacity: WidgetOpacity, interacting: boolean, resting: boolean): number {
+  if (opacity.mode === "normal") return 1;
+  if (opacity.mode === "manual") return opacity.value;
+  return interacting || !resting ? 1 : opacity.smartIdle;
+}
+
 export interface WidgetSize {
   width: number;
   height: number;
@@ -88,6 +141,7 @@ export interface WidgetSurfaceState {
   size: WidgetSizePreset;
   theme: "dark" | "light";
   pinned: boolean;
+  opacity: WidgetOpacity;
   answer: WidgetAnswer | null;
   questionCount: number;
   questionLimit: number;
@@ -126,6 +180,7 @@ export interface DesktopWidgetInfo {
   size: WidgetSizePreset;
   theme: "dark" | "light";
   pinned: boolean;
+  opacity: WidgetOpacity;
   pausedAt?: string | null;
 }
 

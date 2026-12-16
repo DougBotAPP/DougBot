@@ -9,7 +9,13 @@ import { WidgetStore } from "../../electron/main/home-widgets/store";
 import { widgetPlace, widgetResizeSize } from "../../electron/main/home-widgets/windows";
 import { checked } from "../../electron/main/main-window";
 import { configurePaths } from "../../electron/main/paths";
-import { WIDGET_SIZES, type WidgetSurfaceState } from "../../electron/shared/home-widgets";
+import {
+  DEFAULT_WIDGET_OPACITY,
+  effectiveWidgetOpacity,
+  normalizeWidgetOpacity,
+  WIDGET_SIZES,
+  type WidgetSurfaceState,
+} from "../../electron/shared/home-widgets";
 
 const ORIGIN = "http://127.0.0.1:8487";
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -707,4 +713,143 @@ test("widget renderer supports safe visual styles and animation presets, with re
     expect(new RegExp(`\\b${name}:`).test(icons)).toBe(true);
     expect(new RegExp(`(\\b${name}:|IC\\.${name}\\s*=)`).test(app)).toBe(true);
   }
+});
+test("opacity defaults to normal 100%, updates through management, validates limits, persists and restores", async () => {
+  await manager.addToDesktop(ORIGIN, ORG, WIDGET);
+  const key = manager.widgetKey(ORG, WIDGET);
+  await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+  expect(manager.getSurfaceState(key).opacity).toEqual(DEFAULT_WIDGET_OPACITY);
+  expect(manager.listDesktopWidgets(ORG)[0]?.opacity).toEqual(DEFAULT_WIDGET_OPACITY);
+  expect(new WidgetStore().get(ORG, WIDGET)?.opacity).toEqual(DEFAULT_WIDGET_OPACITY);
+
+  const manual = await manager.manageWidget(key, "setOpacity", {
+    opacity: { mode: "manual", value: 0.4 },
+  });
+  expect(manual.widget?.opacity).toEqual({ mode: "manual", value: 0.4, smartIdle: 0.55 });
+  expect(manager.getSurfaceState(key).opacity).toEqual({ mode: "manual", value: 0.4, smartIdle: 0.55 });
+  expect(rec.pushes.at(-1)?.opacity).toEqual({ mode: "manual", value: 0.4, smartIdle: 0.55 });
+  expect(new WidgetStore().get(ORG, WIDGET)?.opacity).toEqual({ mode: "manual", value: 0.4, smartIdle: 0.55 });
+
+  const smart = await manager.manageWidget(key, "setOpacity", { mode: "smart", smartIdle: 0.62 });
+  expect(smart.widget?.opacity).toEqual({ mode: "smart", value: 0.4, smartIdle: 0.62 });
+  const normal = await manager.manageWidget(key, "setOpacity", { mode: "normal" });
+  expect(normal.widget?.opacity).toEqual({ mode: "normal", value: 0.4, smartIdle: 0.62 });
+  const smartAgain = await manager.manageWidget(key, "setOpacity", { opacity: { mode: "smart" } });
+  expect(smartAgain.widget?.opacity).toEqual({ mode: "smart", value: 0.4, smartIdle: 0.62 });
+
+  await expect(manager.manageWidget(key, "setOpacity", { mode: "blurry" })).rejects.toBe("Modo de opacidade inválido");
+  await expect(manager.manageWidget(key, "setOpacity", { value: 0.29 })).rejects.toBe("Opacidade manual inválida");
+  await expect(manager.manageWidget(key, "setOpacity", { value: 1.01 })).rejects.toBe("Opacidade manual inválida");
+  await expect(manager.manageWidget(key, "setOpacity", { value: "0.5" })).rejects.toBe("Opacidade manual inválida");
+  await expect(manager.manageWidget(key, "setOpacity", { smartIdle: 0.29 })).rejects.toBe(
+    "Opacidade em repouso inválida",
+  );
+  await expect(manager.manageWidget(key, "setOpacity", { smartIdle: 0.86 })).rejects.toBe(
+    "Opacidade em repouso inválida",
+  );
+  expect(manager.getSurfaceState(key).opacity).toEqual({ mode: "smart", value: 0.4, smartIdle: 0.62 });
+
+  // A restart (the same path used by --autostart) reopens the active widget with its saved opacity.
+  manager.resetHomeWidgetsForTests();
+  rec = recordingAdapter();
+  manager.setWidgetWindowAdapter(rec.adapter);
+  manager.restoreActiveWidgets();
+  expect(rec.opened).toEqual([key]);
+  await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+  expect(manager.getSurfaceState(key).opacity).toEqual({ mode: "smart", value: 0.4, smartIdle: 0.62 });
+  const raw = JSON.parse(
+    readFileSync(join(dir, ".config", "app.dougbot.desktop", "home-widgets-desktop.json"), "utf8"),
+  ) as { widgets: Record<string, { opacity?: unknown }> };
+  expect(raw.widgets[`${ORG}:${WIDGET}`]?.opacity).toEqual({ mode: "smart", value: 0.4, smartIdle: 0.62 });
+});
+
+test("opacity normalization reads old configs as Normal 100% and clamps corrupted values", () => {
+  expect(normalizeWidgetOpacity(undefined)).toEqual(DEFAULT_WIDGET_OPACITY);
+  expect(normalizeWidgetOpacity({})).toEqual(DEFAULT_WIDGET_OPACITY);
+  expect(normalizeWidgetOpacity({ mode: "smart", value: 0.1, smartIdle: 0.99 })).toEqual({
+    mode: "smart",
+    value: 0.3,
+    smartIdle: 0.85,
+  });
+  expect(normalizeWidgetOpacity({ mode: "manual", value: 5, smartIdle: 0.1 })).toEqual({
+    mode: "manual",
+    value: 1,
+    smartIdle: 0.3,
+  });
+  expect(normalizeWidgetOpacity({ mode: "weird", value: "x", smartIdle: Number.NaN })).toEqual(DEFAULT_WIDGET_OPACITY);
+
+  const compat = join(dir, "compat-opacity");
+  mkdirSync(compat, { recursive: true });
+  const raw = {
+    version: 1,
+    deviceId: "desktop-old-config",
+    widgets: {
+      [`${ORG}:${WIDGET}`]: {
+        orgId: ORG,
+        widgetId: WIDGET,
+        origin: ORIGIN,
+        title: "Antigo",
+        icon: "counter",
+        installId: "install-1",
+        token: TOKEN,
+        active: true,
+        size: "m",
+        theme: "dark",
+        bounds: null,
+        snapshot: null,
+        etag: null,
+        state: {},
+        stateRev: 0,
+        queue: [],
+        answer: null,
+        questionCount: 0,
+        questionLimit: 30,
+        pausedAt: null,
+        addedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        syncedAt: null,
+      },
+    },
+  };
+  writeFileSync(join(compat, "home-widgets-desktop.json"), JSON.stringify(raw));
+  expect(new WidgetStore(compat).get(ORG, WIDGET)?.opacity).toEqual(DEFAULT_WIDGET_OPACITY);
+});
+
+test("effective opacity: normal is always 1, manual is fixed, smart is 1 while interacting and smartIdle at rest", () => {
+  const normal = { mode: "normal" as const, value: 0.4, smartIdle: 0.55 };
+  const manual = { mode: "manual" as const, value: 0.4, smartIdle: 0.55 };
+  const smart = { mode: "smart" as const, value: 0.4, smartIdle: 0.55 };
+  expect(effectiveWidgetOpacity(normal, false, true)).toBe(1);
+  expect(effectiveWidgetOpacity(manual, false, true)).toBe(0.4);
+  expect(effectiveWidgetOpacity(manual, true, false)).toBe(0.4);
+  expect(effectiveWidgetOpacity(smart, true, true)).toBe(1);
+  expect(effectiveWidgetOpacity(smart, false, false)).toBe(1);
+  expect(effectiveWidgetOpacity(smart, false, true)).toBe(0.55);
+});
+
+test("widget opacity uses a CSS card variable, smart-only transition and reduced-motion override (never window.setOpacity)", () => {
+  const css = readFileSync(new URL("../../src/widget/widget.css", import.meta.url), "utf8");
+  expect(css).toContain("opacity: var(--widget-opacity, 1);");
+  expect(css).toContain('.widget-shell.wz[data-opacity-mode="smart"]');
+  expect(css).toContain("transition: opacity 140ms cubic-bezier(0.2, 0.8, 0.2, 1);");
+  expect(css).toContain("transition: none !important;");
+  expect(css).not.toContain("win.setOpacity");
+  const surface = readFileSync(new URL("../../src/widget/WidgetSurface.tsx", import.meta.url), "utf8");
+  expect(surface).toContain("data-opacity-mode={opacity.mode}");
+  expect(surface).toContain('"--widget-opacity"');
+  expect(surface).toContain("WIDGET_OPACITY_LIMITS.smartDelayMs");
+  expect(surface).toContain('management("setOpacity"');
+  expect(surface).toContain('id="opacity-manual"');
+  expect(surface).toContain('id="opacity-smart-idle"');
+  expect(surface).toContain("opacity-preview__ghost");
+  expect(surface).toContain("effectiveWidgetOpacity");
+  expect(css).toMatch(/\.widget-shell \.manage__mode \{[^}]*min-height: 44px;/);
+  expect(css).toMatch(/\.widget-shell \.opacity-range \{[^}]*height: 44px;[^}]*min-height: 44px;/);
+  expect(css).toMatch(
+    /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.widget-shell\.wz\[data-opacity-mode\][^}]*transition: none !important;/,
+  );
+  const windows = readFileSync(new URL("../../electron/main/home-widgets/windows.ts", import.meta.url), "utf8");
+  expect(windows).not.toContain("setOpacity(");
+  const body = readFileSync(new URL("../../src/widget/WidgetBody.tsx", import.meta.url), "utf8");
+  expect(body).toContain("onInteractingChange");
 });

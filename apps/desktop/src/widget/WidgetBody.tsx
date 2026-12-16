@@ -20,6 +20,8 @@ interface BodyProps {
   state: WidgetSurfaceState;
   snapshot: WidgetSnapshot;
   toast: (message: string) => void;
+  /** Tells the surface when an inline interaction (ask form, details, confirmation) is open. */
+  onInteractingChange?: (active: boolean) => void;
 }
 
 const msgOf = (error: unknown): string =>
@@ -113,7 +115,7 @@ function resolveActionUrl(
   return raw;
 }
 
-export function WidgetBody({ state, snapshot, toast }: BodyProps) {
+export function WidgetBody({ state, snapshot, toast, onInteractingChange }: BodyProps) {
   const [askOpen, setAskOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -124,6 +126,12 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<Array<{ wins: number; losses: number; hist: string[] }>>([]);
   const [detailOpen, setDetailOpen] = useState<Record<string, boolean>>({});
+
+  const inlineInteraction = askOpen || addOpen || pendingConfirm !== null || Object.values(detailOpen).some(Boolean);
+  useEffect(() => {
+    onInteractingChange?.(inlineInteraction);
+  }, [inlineInteraction, onInteractingChange]);
+  useEffect(() => () => onInteractingChange?.(false), [onInteractingChange]);
   const [now, setNow] = useState(() => Date.now());
   const currentAnswer = state.answer ?? snapshot.answer;
   const prevAnswerAt = useRef<string | null>(currentAnswer?.at ?? null);

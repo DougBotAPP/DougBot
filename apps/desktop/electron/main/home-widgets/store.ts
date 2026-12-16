@@ -7,12 +7,14 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type {
-  DesktopWidgetInfo,
-  WidgetAnswer,
-  WidgetBounds,
-  WidgetSizePreset,
-  WidgetSnapshot,
+import {
+  type DesktopWidgetInfo,
+  normalizeWidgetOpacity,
+  type WidgetAnswer,
+  type WidgetBounds,
+  type WidgetOpacity,
+  type WidgetSizePreset,
+  type WidgetSnapshot,
 } from "../../shared/home-widgets";
 import { appConfigDir } from "../paths";
 
@@ -37,6 +39,7 @@ export interface StoredWidget {
   size: WidgetSizePreset;
   theme: "dark" | "light";
   pinned: boolean;
+  opacity: WidgetOpacity;
   bounds: WidgetBounds | null;
   snapshot: WidgetSnapshot | null;
   etag: string | null;
@@ -119,6 +122,7 @@ function parseConfig(raw: unknown): DesktopWidgetConfig {
       size,
       theme: value.theme === "light" ? "light" : "dark",
       pinned: value.pinned === true,
+      opacity: normalizeWidgetOpacity(value.opacity),
       bounds,
       snapshot: isRecord(value.snapshot) ? (value.snapshot as unknown as WidgetSnapshot) : null,
       etag: typeof value.etag === "string" ? value.etag : null,
@@ -178,6 +182,7 @@ export class WidgetStore {
         size: entry.size,
         theme: entry.theme,
         pinned: entry.pinned,
+        opacity: { ...entry.opacity },
         pausedAt: entry.pausedAt,
       }));
   }

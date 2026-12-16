@@ -5868,3 +5868,186 @@ button.w-check:hover {
     display: none !important;
   }
 }
+
+/* ===== DW-01 0.8.52: controllable opacity on the floating widget card ===== */
+.widget-shell.wz[data-opacity-mode] {
+  opacity: var(--widget-opacity, 1);
+}
+.widget-shell.wz[data-opacity-mode="smart"] {
+  transition: opacity 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.widget-shell .manage__value {
+  margin-left: auto;
+  color: var(--w-mut);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.widget-shell .manage__modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 2px;
+  flex: none;
+}
+.widget-shell .manage__mode {
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--w-line);
+  background: var(--w-plate);
+  color: var(--w-fg);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.widget-shell .manage__mode:hover {
+  background: var(--w-plate-2);
+}
+.widget-shell .manage__mode.is-sel {
+  background-color: var(--db-verde);
+  background-image: var(--db-verde-botao);
+  color: var(--db-verde-tinta);
+  border-color: transparent;
+}
+.widget-shell .manage__mode:focus-visible,
+.widget-shell .opacity-range:focus-visible {
+  box-shadow: var(--dw-focus);
+  outline: none;
+}
+.widget-shell .opacity-note {
+  margin: 2px 4px 0;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--w-mut);
+}
+.widget-shell .opacity-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 2px 0;
+  flex: none;
+}
+.widget-shell .opacity-field__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.widget-shell .opacity-value {
+  font-family: var(--db-f-codigo);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  color: var(--w-fg);
+  font-variant-numeric: tabular-nums;
+}
+.widget-shell .opacity-range {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  accent-color: var(--db-verde-acento);
+  border-radius: 10px;
+}
+.widget-shell .opacity-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--w-plate-2);
+}
+.widget-shell .opacity-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 999px;
+  border: 2px solid var(--w-bg);
+  background: var(--w-accent-strong, var(--db-verde-acento));
+  box-shadow: 0 0 0 1px var(--w-line-strong);
+}
+.widget-shell .opacity-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--w-plate-2);
+}
+.widget-shell .opacity-range::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid var(--w-bg);
+  background: var(--w-accent-strong, var(--db-verde-acento));
+}
+.widget-shell .opacity-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin: 2px 2px 0;
+  border-radius: 12px;
+  border: 1px solid var(--w-line);
+  background: var(--w-plate);
+  flex: none;
+}
+.widget-shell .opacity-preview__stage {
+  width: 58px;
+  height: 42px;
+  flex: none;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background-color: var(--db-palco-3);
+  background-image:
+    linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--w-fg) 12%, transparent) 25%,
+      transparent 25%,
+      transparent 75%,
+      color-mix(in srgb, var(--w-fg) 12%, transparent) 75%
+    ),
+    linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--w-fg) 12%, transparent) 25%,
+      transparent 25%,
+      transparent 75%,
+      color-mix(in srgb, var(--w-fg) 12%, transparent) 75%
+    );
+  background-size: 12px 12px;
+  background-position:
+    0 0,
+    6px 6px;
+  overflow: hidden;
+}
+.widget-shell .opacity-preview__ghost {
+  width: 46px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--w-bg);
+  border: 1px solid var(--w-accent-line);
+  color: var(--w-fg);
+  font-family: var(--db-f-titulo);
+  font-size: 12px;
+  font-weight: 800;
+}
+.widget-shell .opacity-preview__txt {
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+  color: var(--w-mut);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-shell.wz[data-opacity-mode],
+  .widget-shell.wz[data-opacity-mode="smart"] {
+    transition: none !important;
+  }
+}
