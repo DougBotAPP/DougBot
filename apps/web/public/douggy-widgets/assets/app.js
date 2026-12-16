@@ -227,23 +227,18 @@
     if (!desktopBridge()) return '';
     var dw = desktopWidgetFor(w.id);
     var busy = !!HW.desktopBusy[w.id];
+    var id = esc(w.id);
     var body;
     if (dw) {
-      body = '<div class="chiprow"><span class="chip chip--ok">' + icon('monitor') + 'Na área de trabalho</span>' +
-        (dw.active ? '<span class="chip">' + icon('check') + 'Ativo</span>' : '<span class="chip chip--warn">' + icon('pause') + 'Desativado</span>') + '</div>' +
-        '<div class="added">' +
-          '<button type="button" class="dw-btn dw-btn--outline" data-act="dw-toggle" data-id="' + esc(w.id) + '" data-active="' + (dw.active ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + icon(dw.active ? 'pause' : 'play') + (dw.active ? 'Desativar' : 'Ativar') + '</button>' +
-          '<button type="button" class="dw-btn dw-btn--outline" data-act="dw-focus" data-id="' + esc(w.id) + '" data-active="' + (dw.active ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + icon('monitor') + 'Abrir no desktop</button>' +
-          '<button type="button" class="dw-btn dw-btn--ghost" data-act="dw-remove" data-id="' + esc(w.id) + '"' + (busy ? ' disabled' : '') + '>' + icon('x') + 'Remover da área de trabalho</button>' +
-        '</div>' +
-        '<p class="addbox__note">' + icon('info') + '<span>Fica na área de trabalho do DougBot e sincroniza com o chat. Desativar ou remover pausa a rotina quando for a última instalação ativa.</span></p>';
+      body = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-focus" data-id="' + id + '" data-active="' + (dw.active ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + icon('monitor') + 'Abrir no desktop</button>' +
+        '<details class="ovm"><summary class="iconbtn ovm__trigger" aria-label="Mais opções do desktop" title="Mais opções">' + icon('more') + '</summary><div class="ovm__body" role="menu">' +
+        '<button type="button" class="ovm__item" role="menuitem" data-act="dw-toggle" data-id="' + id + '" data-active="' + (dw.active ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' + icon(dw.active ? 'pause' : 'play') + (dw.active ? 'Desativar no desktop' : 'Ativar no desktop') + '</button>' +
+        '<button type="button" class="ovm__item" role="menuitem" data-act="dw-remove" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + icon('x') + 'Remover do desktop</button>' +
+        '</div></details>';
     } else {
-      body = '<p class="addbox__note">' + icon('monitor') + '<span>Use este widget numa janela própria do DougBot no desktop, com estado sincronizado.</span></p>' +
-        '<div class="added"><button type="button" class="dw-btn dw-btn--primary" data-act="dw-add" data-id="' + esc(w.id) + '"' + (busy ? ' disabled' : '') + '>' + icon('monitor') + (busy ? 'Adicionando…' : 'Adicionar à área de trabalho') + '</button></div>';
+      body = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-add" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + icon('monitor') + (busy ? 'Adicionando…' : 'Adicionar ao desktop') + '</button>';
     }
-    return '<section class="homecard desktopcard" aria-label="Área de trabalho do computador">' +
-      '<div class="homecard__head"><span class="homecard__ico">' + icon('monitor') + '</span><div><h3 class="homecard__title">Área de trabalho do computador</h3><p class="homecard__sub">App DougBot no desktop · ' + (dw ? (dw.active ? 'ativo' : 'desativado') : 'não adicionado') + '</p></div><span class="scope-tag">Desktop</span></div>' +
-      body + '</section>';
+    return '<div class="desktop-row" role="group" aria-label="Desktop">' + body + '</div>';
   }
   function readJSON(key, fallback) {
     try {
@@ -3170,40 +3165,20 @@
 
   // ---------- casca r4: sidebar, topbar, chat, página do widget ----------
   function sidebarHTML() {
-    var convs = store.chat.convs;
-    var active = store.chat.active;
     var path = parseHash().path;
-    var items = [
-      { id: 'placar', label: 'Placar do jogo', icon: 'trophy' },
-      { id: 'reuniao', label: 'Próxima reunião', icon: 'calendar' },
-      { id: 'agua', label: 'Contador de água', icon: 'counter' },
-      { id: 'pedidos', label: 'Pedidos da planilha', icon: 'table' },
-      { id: 'mercado', label: 'Mercado por corredor', icon: 'checkbox' }
-    ];
-    var rows = items.map(function (it) {
-      var c = convs[it.id]; if (!c) return '';
-      var on = (path === '/chat' || path === '/widget' || path === '/permitir') && active === it.id && ITEM_CONV[it.id];
-      if (path === '/permitir') on = store.permitW === it.id;
-      return '<a class="convlink' + (on ? ' is-active' : '') + '" href="#/chat?c=' + it.id + '"' + (on ? ' aria-current="page"' : '') + '>' + icon(it.icon) + '<span class="convlink__txt">' + esc(c.title) + '</span>' + (c.widgetId ? '<span class="convlink__dot" title="Tem widget"></span>' : '') + '</a>';
-    }).join('');
-    function footLink(href, ic, label, extra) {
+    function footLink(href, ic, label) {
       var on = path === href.replace('#', '');
-      return '<a class="footlink' + (on ? ' is-active' : '') + '" href="' + href + '"' + (on ? ' aria-current="page"' : '') + '>' + icon(ic) + '<span>' + label + '</span>' + (extra || '') + '</a>';
+      return '<a class="footlink' + (on ? ' is-active' : '') + '" href="' + href + '"' + (on ? ' aria-current="page"' : '') + '>' + icon(ic) + '<span>' + label + '</span></a>';
     }
     return '<aside class="side' + (store.drawerOpen ? ' is-open' : '') + '" aria-label="Navegação do DougBot">' +
       '<div class="side__brand">' + logo() + '<button type="button" class="iconbtn side__close" data-act="close-drawer" aria-label="Fechar menu">' + icon('x') + '</button></div>' +
       '<button type="button" class="newchat" data-act="new-chat">' + icon('plus') + '<span>Nova conversa</span></button>' +
-      '<div class="side__label">Conversas de exemplo</div>' +
-      '<nav class="side__nav" aria-label="Conversas de exemplo">' + rows + '</nav>' +
       '<div class="side__sp"></div>' +
       '<div class="side__foot">' +
-        '<nav class="side__more" aria-label="Mais seções">' +
+        '<nav class="side__more" aria-label="Seções">' +
           footLink('#/widgets', 'widgets', 'Widgets') +
-          footLink('#/ajustes', 'settings', 'Ajustes · Widgets') +
-          footLink('#/estados', 'alert', 'Estados e erros') +
-          footLink('#/atalhos', 'bolt', 'Atalhos Android', '<span class="pill">app</span>') +
+          footLink('#/ajustes', 'settings', 'Modelos') +
         '</nav>' +
-        '<p class="side__note"><span class="chip chip--ghost">' + icon('info') + 'Só você vê · exemplo</span></p>' +
       '</div>' +
     '</aside>';
   }
@@ -3306,8 +3281,7 @@
         '<span class="artifact__ico">' + icon(w.icon || 'widgets') + '</span>' +
         '<span class="artifact__txt"><b>' + esc(w.name) + '</b><span>Widget · Só você</span></span>' +
         icon('right') +
-      '</button>' +
-      '<p class="result__line">Criei seu widget <b>' + esc(w.name) + '</b>.' + (w.example ? ' <span class="chip chip--ghost">Exemplo</span>' : '') + '</p>';
+      '</button>';
     var pendPerm = w.connector && currentPerm(w) !== 'granted';
     if (m.instructions !== false && !pendPerm) {
       if (plat === 'android') {
@@ -3315,13 +3289,22 @@
       } else if (plat === 'iphone') {
         out += '<div class="ios-card"><div class="ios-card__txt"><b>Adicionar ao iPhone</b><span>Adicione \'Widgets\' do DougBot à Tela de Início e escolha este widget.</span></div><a class="dw-btn dw-btn--outline dw-btn--sm" href="#/ios/' + esc(w.id) + '">' + icon('phone') + 'Ver os passos no iPhone</a></div>' +
           '<span class="scope-tag">App · referência</span>';
-      } else {
-        out += '<p class="result__help">' + icon('check') + '<span>Pronto na web e no desktop.</span><span class="chip chip--ghost">' + icon('widgets') + 'Abra o cartão</span></p>';
       }
     }
     if (desktopBridge()) {
       var dwRes = desktopWidgetFor(w.id);
-      out += '<div class="ios-card desktop-result"><div class="ios-card__txt"><b>' + (dwRes ? 'Na área de trabalho' : 'Área de trabalho do computador') + '</b><span>' + (dwRes ? (dwRes.active ? 'Ativo neste computador' : 'Desativado neste computador') : 'Use o widget numa janela própria do DougBot.') + '</span></div><button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="' + (dwRes ? 'dw-focus' : 'dw-add') + '" data-id="' + esc(w.id) + '" data-active="' + (dwRes && dwRes.active ? '1' : '0') + '"' + (HW.desktopBusy[w.id] ? ' disabled' : '') + '>' + icon('monitor') + (dwRes ? (dwRes.active ? 'Abrir no desktop' : 'Ativar no desktop') : 'Adicionar à área de trabalho') + '</button></div>';
+      var busyW = !!HW.desktopBusy[w.id];
+      var wid = esc(w.id);
+      if (dwRes) {
+        out += '<div class="desktop-inline" role="group" aria-label="Desktop">' +
+          '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-focus" data-id="' + wid + '" data-active="' + (dwRes.active ? '1' : '0') + '"' + (busyW ? ' disabled' : '') + '>' + icon('monitor') + 'Abrir no desktop</button>' +
+          '<details class="ovm"><summary class="iconbtn ovm__trigger" aria-label="Mais opções do desktop" title="Mais opções">' + icon('more') + '</summary><div class="ovm__body" role="menu">' +
+          '<button type="button" class="ovm__item" role="menuitem" data-act="dw-toggle" data-id="' + wid + '" data-active="' + (dwRes.active ? '1' : '0') + '"' + (busyW ? ' disabled' : '') + '>' + icon(dwRes.active ? 'pause' : 'play') + (dwRes.active ? 'Desativar no desktop' : 'Ativar no desktop') + '</button>' +
+          '<button type="button" class="ovm__item" role="menuitem" data-act="dw-remove" data-id="' + wid + '"' + (busyW ? ' disabled' : '') + '>' + icon('x') + 'Remover do desktop</button>' +
+          '</div></details></div>';
+      } else {
+        out += '<div class="desktop-inline" role="group" aria-label="Desktop"><button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-add" data-id="' + wid + '"' + (busyW ? ' disabled' : '') + '>' + icon('monitor') + (busyW ? 'Adicionando…' : 'Adicionar ao desktop') + '</button></div>';
+      }
     }
     return out + '</div>';
   }
@@ -3937,40 +3920,40 @@
   function wcardHTML(w) {
     var live = w.kind === 'live';
     var perm = live && w.connector ? currentPerm(w) : 'granted';
-    var kindChip = live
-      ? '<span class="chip">' + icon('globe') + 'Ao vivo · ' + esc(w.schedule || '1 h') + '</span><span class="chip chip--ghost">' + icon('link') + esc(w.connector.app) + '</span>'
-      : '<span class="chip">' + icon('wifi') + 'Estado local</span>';
-    var permChip = '';
-    if (live && perm === 'pending') permChip = '<span class="chip chip--warn">' + icon('lock') + 'Aguardando permissão</span>';
-    else if (live && perm === 'refused') permChip = '<span class="chip">' + icon('lock') + 'Sem permissão</span>';
-    else if (live && perm === 'revoked') permChip = '<span class="chip">' + icon('lock') + 'Permissão revogada</span>';
-    else if (live) permChip = '<span class="chip chip--ok">' + icon('check') + 'Permissão concedida</span>';
     var failInfo = failureInfo(w);
-    var failChip = failInfo ? '<span class="chip chip--warn">' + icon('alert') + esc(failInfo.title) + '</span>' : '';
+    var statusChip = '';
+    if (failInfo) statusChip = '<span class="chip chip--warn">' + icon('alert') + esc(failInfo.title) + '</span>';
+    else if (live && perm === 'pending') statusChip = '<span class="chip chip--warn">' + icon('lock') + 'Aguardando permissão</span>';
+    else if (live && perm === 'refused') statusChip = '<span class="chip">' + icon('lock') + 'Sem permissão</span>';
+    else if (live && perm === 'revoked') statusChip = '<span class="chip">' + icon('lock') + 'Permissão revogada</span>';
     var dwCard = desktopBridge() ? desktopWidgetFor(w.id) : null;
     var busyCard = !!HW.desktopBusy[w.id];
-    var desktopActions = '';
+    var id = esc(w.id);
+    var desktopBtn = '';
     if (desktopBridge()) {
       if (dwCard) {
-        desktopActions = '<button type="button" class="dw-btn dw-btn--ghost dw-btn--sm" data-act="dw-toggle" data-id="' + esc(w.id) + '" data-active="' + (dwCard.active ? '1' : '0') + '"' + (busyCard ? ' disabled' : '') + '>' + icon(dwCard.active ? 'pause' : 'play') + (dwCard.active ? 'Desativar' : 'Ativar') + '</button>' +
-          '<button type="button" class="dw-btn dw-btn--ghost dw-btn--sm" data-act="dw-remove" data-id="' + esc(w.id) + '"' + (busyCard ? ' disabled' : '') + '>' + icon('x') + 'Remover da área de trabalho</button>';
+        desktopBtn = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-focus" data-id="' + id + '" data-active="' + (dwCard.active ? '1' : '0') + '"' + (busyCard ? ' disabled' : '') + '>' + icon('monitor') + (busyCard ? 'Abrindo…' : 'Abrir no desktop') + '</button>';
       } else {
-        desktopActions = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-add" data-id="' + esc(w.id) + '"' + (busyCard ? ' disabled' : '') + '>' + icon('monitor') + (busyCard ? 'Adicionando…' : 'Adicionar à área de trabalho') + '</button>';
+        desktopBtn = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="dw-add" data-id="' + id + '"' + (busyCard ? ' disabled' : '') + '>' + icon('monitor') + (busyCard ? 'Adicionando…' : 'Adicionar ao desktop') + '</button>';
       }
     }
-    var deleteAction = desktopBridge()
-      ? '<button type="button" class="dw-btn dw-btn--danger dw-btn--sm" data-act="ask-delete" data-id="' + esc(w.id) + '">' + icon('trash') + 'Apagar de vez</button>'
-      : '<button type="button" class="iconbtn iconbtn--danger" data-act="ask-delete" data-id="' + esc(w.id) + '" aria-label="Apagar ' + esc(w.name) + '">' + icon('trash') + '</button>';
-    return '<article class="wcard wcard--r4" aria-labelledby="wn-' + esc(w.id) + '">' +
+    var menuItems = '';
+    var conv = convForWidget(w.id);
+    if (conv) menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="open-conv" data-id="' + esc(conv.id) + '">' + icon('chat') + 'Conversa</button>';
+    menuItems += '<a class="ovm__item" role="menuitem" href="#/editor/' + id + '">' + icon('pencil') + 'Editar visualmente</a>';
+    if (desktopBridge() && dwCard) {
+      menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="dw-toggle" data-id="' + id + '" data-active="' + (dwCard.active ? '1' : '0') + '"' + (busyCard ? ' disabled' : '') + '>' + icon(dwCard.active ? 'pause' : 'play') + (dwCard.active ? 'Desativar no desktop' : 'Ativar no desktop') + '</button>' +
+        '<button type="button" class="ovm__item" role="menuitem" data-act="dw-remove" data-id="' + id + '"' + (busyCard ? ' disabled' : '') + '>' + icon('x') + 'Remover do desktop</button>';
+    }
+    menuItems += '<button type="button" class="ovm__item ovm__item--danger" role="menuitem" data-act="ask-delete" data-id="' + id + '">' + icon('trash') + 'Apagar de vez</button>';
+    return '<article class="wcard wcard--r4" aria-labelledby="wn-' + id + '">' +
       '<div class="wcard__preview"><div class="wcard__stage">' + wSlot(w, 'p', { interactive: true }) + '</div></div>' +
       '<div class="wcard__body">' +
-        '<div class="wcard__top"><h3 class="h3" id="wn-' + esc(w.id) + '">' + esc(w.name) + '</h3>' + (desktopBridge() && dwCard ? '<span class="chip chip--ok">' + icon('monitor') + (dwCard.active ? 'Na área de trabalho' : 'Desativado no desktop') + '</span>' : '<span class="chip chip--ghost">' + icon('info') + 'Exemplo</span>') + '</div>' +
-        '<div class="wcard__chips">' + kindChip + permChip + failChip + '<span class="chip">' + icon('layers') + 'v' + w.rev + ' · ' + (w.history || []).length + '/20</span>' + (live && w.connector && w.connector.id !== 'reuniao' ? '<span class="chip chip--ghost">' + icon('sparkle') + '30/dia</span>' : '') + '</div>' +
+        '<div class="wcard__top"><h3 class="h3" id="wn-' + id + '">' + esc(w.name) + '</h3>' + statusChip + '</div>' +
         '<div class="wcard__actions">' +
-          '<a class="dw-btn dw-btn--outline" href="#/widget/' + esc(w.id) + '">' + icon('eye') + 'Abrir página</a>' +
-          (convForWidget(w.id) ? '<button type="button" class="dw-btn dw-btn--ghost" data-act="open-conv" data-id="' + esc(convForWidget(w.id).id) + '">' + icon('chat') + 'Conversa</button>' : '') +
-          '<a class="dw-btn dw-btn--ghost" href="#/editor/' + esc(w.id) + '">' + icon('pencil') + 'Editar visualmente</a>' +
-          desktopActions + deleteAction +
+          '<a class="dw-btn dw-btn--outline" href="#/widget/' + id + '">' + icon('eye') + 'Abrir página</a>' +
+          desktopBtn +
+          '<details class="ovm"><summary class="iconbtn ovm__trigger" aria-label="Mais opções de ' + esc(w.name) + '" title="Mais opções">' + icon('more') + '</summary><div class="ovm__body" role="menu">' + menuItems + '</div></details>' +
         '</div>' +
       '</div></article>';
   }
@@ -3981,14 +3964,13 @@
     var head = '<div class="ed-crumb"><a class="link-inline" href="#/chat">' + icon('back') + 'Voltar ao chat</a><span class="eyebrow">Secundário</span></div>' +
       '<div class="pagehead"><div><p class="eyebrow">DougBot</p><h1 class="h1">Widgets</h1><p class="lede">Seus widgets. O jeito principal de criar e mudar é pelo chat.</p></div>' +
       '<div class="pagehead__actions"><a class="dw-btn dw-btn--outline" href="#/editor/novo">' + icon('pencil') + 'Criar do zero</a><a class="dw-btn dw-btn--primary" href="#/chat" data-focus-list>' + icon('plus') + 'Criar pelo chat</a></div></div>';
-    var demoRow = '<div class="demo-row"><div class="demo-row__txt"><span class="chip chip--ghost">' + icon('eye') + 'Exemplo</span></div><button type="button" class="sw-wrap" data-act="toggle-empty" role="switch" aria-checked="' + store.emptyDemo + '"><span class="sw-label">Estado vazio</span><span class="sw' + (store.emptyDemo ? ' is-on' : '') + '"><span class="sw__thumb"></span></span></button></div>';
     var list;
     if (!ws.length) {
-      list = '<div class="empty"><span class="empty__ico">' + icon('widgets') + '</span><h2 class="h2">Nenhum widget ainda</h2><div class="chiprow"><span class="chip">' + icon('trophy') + 'Placar</span><span class="chip">' + icon('counter') + 'Água</span><span class="chip">' + icon('checkbox') + 'Mercado</span></div><a class="dw-btn dw-btn--primary" href="#/chat">' + icon('chat') + 'Criar primeiro widget pelo chat</a><a class="dw-btn dw-btn--outline" href="#/editor/novo">' + icon('pencil') + 'Criar do zero no editor</a><a class="dw-btn dw-btn--ghost" href="#/ajustes">' + icon('settings') + 'Ver modelos em Ajustes › Widgets</a></div>';
+      list = '<div class="empty"><span class="empty__ico">' + icon('widgets') + '</span><h2 class="h2">Nenhum widget ainda</h2><a class="dw-btn dw-btn--primary" href="#/chat">' + icon('chat') + 'Criar primeiro widget pelo chat</a><a class="dw-btn dw-btn--outline" href="#/editor/novo">' + icon('pencil') + 'Criar do zero no editor</a></div>';
     } else {
       list = '<div class="listhead"><h2 class="h2">Seus widgets</h2><span class="chip' + (full ? ' chip--warn' : '') + '">' + icon('layers') + total + ' de 5</span>' + (full ? '<span class="chip chip--warn">' + icon('lock') + 'Limite atingido</span>' : '') + '</div><div class="wlist">' + ws.map(wcardHTML).join('') + '</div>';
     }
-    return '<div class="page">' + head + demoRow + list + '<p class="footnote footnote--plain"><span class="chip chip--ghost">' + icon('info') + 'Exemplo</span><a class="link-inline" href="#/ajustes">' + icon('settings') + 'Ajustes › Widgets</a><a class="link-inline" href="#/estados">' + icon('alert') + 'Estados e erros</a></p></div>';
+    return '<div class="page">' + head + list + '</div>';
   }
 
   // ---------- Ajustes > Widgets (modelos prontos) ----------

@@ -631,6 +631,14 @@ test("desktop bridge: add from chat, manage from page/list, live notify and forg
     },
   };
   try {
+    const sideText = appDocument.querySelector(".side")?.textContent ?? "";
+    expect(sideText).toContain("Widgets");
+    expect(sideText).toContain("Modelos");
+    expect(sideText).not.toContain("Conversas de exemplo");
+    expect(sideText).not.toContain("Estados e erros");
+    expect(sideText).not.toContain("Atalhos Android");
+    expect(sideText).not.toContain("Só você vê · exemplo");
+    expect(appDocument.querySelectorAll(".side .footlink").length).toBe(2);
     window.dispatchEvent(
       new MessageEvent("message", { data: { __dougbotDesktop: true, type: "home-widgets-changed" } }),
     );
@@ -648,9 +656,15 @@ test("desktop bridge: add from chat, manage from page/list, live notify and forg
       widgetId: "g-b",
     });
     await flushUntil(() => !!appDocument.querySelector(".result [data-act='dw-focus']"));
+    expect(appDocument.querySelector(".result .desktop-result")).toBeNull();
+    expect(appDocument.querySelector(".result")?.textContent).not.toContain("Área de trabalho do computador");
+    expect(appDocument.querySelector(".result")?.textContent).not.toContain("Ativo neste computador");
 
     go("#/widget/g-b");
     await flushUntil(() => !!appDocument.querySelector(".artpane [data-act='dw-toggle']"));
+    expect(appDocument.querySelector(".artpane .desktopcard")).toBeNull();
+    expect(appDocument.querySelector(".artpane .desktop-row .ovm__trigger")).toBeTruthy();
+    expect(appDocument.querySelector(".artpane")?.textContent).not.toContain("Área de trabalho do computador");
     expect(appDocument.querySelector(".artpane [data-act='dw-toggle']")?.textContent).toContain("Desativar");
     click(appDocument.querySelector(".artpane [data-act='dw-toggle']"));
     await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetSetActive" && c.active === false));
@@ -666,9 +680,10 @@ test("desktop bridge: add from chat, manage from page/list, live notify and forg
 
     go("#/widgets");
     await flushUntil(() => !!appDocument.querySelector(".wcard [data-act='dw-toggle']"));
-    expect(appDocument.querySelector(".wcard [data-act='dw-remove']")?.textContent).toContain(
-      "Remover da área de trabalho",
-    );
+    expect(appDocument.querySelector(".wcard .ovm__trigger")).toBeTruthy();
+    expect(appDocument.querySelector(".wcard [data-act='dw-remove']")?.textContent).toContain("Remover do desktop");
+    expect(appDocument.querySelector('[aria-labelledby="wn-g-b"] [data-act="dw-add"]')).toBeNull();
+    expect(appDocument.querySelector('[aria-labelledby="wn-g-a"] [data-act="dw-add"]')).toBeTruthy();
     expect(appDocument.querySelector(".wcard [data-act='ask-delete']")?.textContent).toContain("Apagar de vez");
     click(appDocument.querySelector(".wcard [data-act='dw-remove']"));
     await flushUntil(() => desktopCalls.some((c) => c.kind === "homeWidgetRemoveFromDesktop"));
