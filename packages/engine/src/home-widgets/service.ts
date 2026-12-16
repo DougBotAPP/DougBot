@@ -109,12 +109,13 @@ function platformOrDefault(platform: unknown): HomeWidgetPlatform[] {
 
 function withOverrides(
   spec: HomeWidgetSpec,
-  input: { title?: string; icon?: string; platform?: string },
+  input: { title?: string; icon?: string; platform?: string; density?: "visual" | "detailed" },
 ): HomeWidgetSpec {
   const next: Record<string, unknown> = { ...spec };
   if (input.title?.trim()) next.title = text(input.title, HOME_WIDGET_LIMITS.title);
   if (input.icon?.trim()) next.icon = text(input.icon, 40);
   if (input.platform?.trim()) next.platforms = platformOrDefault(input.platform);
+  if (input.density === "visual" || input.density === "detailed") next.density = input.density;
   return specOrThrow(next);
 }
 
@@ -212,19 +213,28 @@ function answerOf(row: {
   return { text: row.answer, at: row.createdAt.toISOString(), expiresAt: row.answerExpiresAt.toISOString() };
 }
 
-/** Light display normalization for older example water widgets whose saved progress block still said 16 while the goal is 8. */
+/**
+ * Light display normalization: older example water widgets whose saved progress block still said 16 while the goal
+ * is 8, and older chat-coloured widgets whose skin said agent while accent stayed amber.
+ */
 function displaySpecOf(row: { example: boolean; spec: unknown }): HomeWidgetSpec {
-  const spec = row.spec as unknown as HomeWidgetSpec;
-  if (!row.example || spec.template !== "agua" || !Array.isArray(spec.blocks)) return spec;
+  let spec = row.spec as unknown as HomeWidgetSpec;
   let changed = false;
-  const blocks = spec.blocks.map((block) => {
-    if (block && block.type === "progress" && typeof block.max === "number" && block.max > 8) {
-      changed = true;
-      return { ...block, max: 8 };
-    }
-    return block;
-  });
-  return changed ? { ...spec, blocks } : spec;
+  if (spec.skin === "agent" && spec.accent !== undefined && spec.accent !== "blue") {
+    spec = { ...spec, accent: "blue" };
+    changed = true;
+  }
+  if (row.example && spec.template === "agua" && Array.isArray(spec.blocks)) {
+    const blocks = spec.blocks.map((block) => {
+      if (block && block.type === "progress" && typeof block.max === "number" && block.max > 8) {
+        changed = true;
+        return { ...block, max: 8 };
+      }
+      return block;
+    });
+    if (blocks.some((block, i) => block !== spec.blocks?.[i])) spec = { ...spec, blocks };
+  }
+  return changed ? spec : (row.spec as unknown as HomeWidgetSpec);
 }
 
 function installViewOf(i: typeof homeWidgetInstalls.$inferSelect): HomeWidgetInstallView {

@@ -43,6 +43,18 @@ test("every built-in template and the blank spec pass the HomeWidgetSpec v1 vali
   expect(progress && "max" in progress ? progress.max : null).toBe(8);
 });
 
+test("spec validation accepts visual and detailed density and rejects unknown values", () => {
+  const visual = validateHomeWidgetSpec({ ...base(), density: "visual" });
+  expect(visual.ok).toBe(true);
+  if (visual.ok) expect(visual.value.density).toBe("visual");
+  const detailed = validateHomeWidgetSpec({ ...base(), density: "detailed" });
+  expect(detailed.ok).toBe(true);
+  if (detailed.ok) expect(detailed.value.density).toBe("detailed");
+  const invalid = validateHomeWidgetSpec({ ...base(), density: "compact" });
+  expect(invalid.ok).toBe(false);
+  if (!invalid.ok) expect(invalid.errors.some((e) => e.path === "density")).toBe(true);
+});
+
 test("spec validation rejects bad fields, unknown primitives, missing state keys, unsafe URLs and oversized payloads", () => {
   const missingTitle = validateHomeWidgetSpec({ ...base(), title: "  " });
   expect(missingTitle.ok).toBe(false);

@@ -37,10 +37,11 @@ test("agent tools: list, create from template, refuse the sixth, change spec, re
   const empty = await tool("list_home_widgets").execute({}, ctx);
   expect(empty.content).toContain("ainda não tem Douggy Widgets");
 
-  const created = await tool("create_home_widget").execute({ template: "placar" }, ctx);
+  const created = await tool("create_home_widget").execute({ template: "placar", density: "detailed" }, ctx);
   expect(created.isError).toBeUndefined();
   if (!created.data) throw new Error("missing created widget data");
   const widgetId = String((created.data.widget as { id: string }).id);
+  expect((created.data.widget as { spec?: { density?: string } }).spec?.density).toBe("detailed");
   expect(created.content).toContain("Placar do jogo");
 
   for (let i = 0; i < 4; i++) {

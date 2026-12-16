@@ -278,6 +278,48 @@ test("CRUD, templates, limit 5, invalid spec 422, state sync (sum + idempotency 
   expect(versionRows.length).toBe(20);
 });
 
+test("one-shot template defaults are visual and keep complete data; detailed density persists", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const { owner, orgId } = await setup();
+  const created = await create(owner, orgId, "pedidos");
+  expect(created.status).toBe(201);
+  const widget = ((await created.json()) as { widget: Record<string, unknown> }).widget;
+  const id = String(widget.id);
+  const spec = widget.spec as Record<string, unknown>;
+  expect(spec.density).toBeUndefined();
+  expect((widget.data as { week?: number[]; p_items?: unknown[] }).week).toEqual([5, 7, 6, 8, 9, 7, 4]);
+  expect((widget.data as { p_items?: unknown[] }).p_items).toHaveLength(5);
+
+  const updated = await owner(`${base(orgId)}/${id}/spec`, {
+    method: "PUT",
+    json: { spec: { ...spec, density: "detailed" }, note: "Detalhado pelo chat" },
+  });
+  expect(updated.status).toBe(200);
+  const after = ((await updated.json()) as { widget: { spec: Record<string, unknown>; specRev: number } }).widget;
+  expect(after.spec.density).toBe("detailed");
+  expect(after.specRev).toBe(2);
+
+  const blue = await owner(base(orgId), {
+    json: {
+      spec: {
+        version: 1,
+        title: "Azul",
+        accent: "amber",
+        skin: "agent",
+        platforms: ["desktop"],
+        kind: "local",
+        stateSchema: {},
+        actions: {},
+        blocks: [{ id: "b1", type: "text", text: "Azul" }],
+      },
+    },
+  });
+  expect(blue.status).toBe(201);
+  const blueView = ((await blue.json()) as { widget: { spec: Record<string, unknown> } }).widget;
+  expect(blueView.spec.skin).toBe("agent");
+  expect(blueView.spec.accent).toBe("blue");
+});
+
 test("permissions, snapshot token/ETag, private masking, asks (30/day + TTL + no text), actions, routine, isolation", async () => {
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
   const { owner, orgId } = await setup();

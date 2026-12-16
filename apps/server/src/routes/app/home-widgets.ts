@@ -134,6 +134,7 @@ export function homeWidgetRoutes(deps: AppDeps) {
         title: typeof body.title === "string" ? body.title : undefined,
         icon: typeof body.icon === "string" ? body.icon : undefined,
         spec: body.spec,
+        density: body.density === "visual" || body.density === "detailed" ? body.density : undefined,
         prompt: typeof body.prompt === "string" ? body.prompt : undefined,
         schedule: typeof body.schedule === "string" ? body.schedule : undefined,
         note: typeof body.note === "string" ? body.note : undefined,
@@ -168,6 +169,7 @@ export function homeWidgetRoutes(deps: AppDeps) {
       const body = await bodyOf(c);
       const widget = await updateHomeWidgetSpec(wd(), userIdOf(c), orgIdOf(c), widgetIdOf(c), {
         spec: body.spec,
+        density: body.density === "visual" || body.density === "detailed" ? body.density : undefined,
         prompt: typeof body.prompt === "string" ? body.prompt : undefined,
         schedule: typeof body.schedule === "string" ? body.schedule : undefined,
         note: typeof body.note === "string" ? body.note : undefined,

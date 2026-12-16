@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyHomeWidgetStateOps } from "@dougbot/ui/home-widgets";
 import { setCookieJar } from "../../electron/main/cookies";
 import * as manager from "../../electron/main/home-widgets/manager";
 import { WidgetStore } from "../../electron/main/home-widgets/store";
-import { widgetPlace } from "../../electron/main/home-widgets/windows";
+import { widgetPlace, widgetResizeSize } from "../../electron/main/home-widgets/windows";
 import { checked } from "../../electron/main/main-window";
 import { configurePaths } from "../../electron/main/paths";
-import type { WidgetSurfaceState } from "../../electron/shared/home-widgets";
+import { WIDGET_SIZES, type WidgetSurfaceState } from "../../electron/shared/home-widgets";
 
 const ORIGIN = "http://127.0.0.1:8487";
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -221,6 +221,7 @@ function recordingAdapter() {
   const closed: string[] = [];
   const focused: string[] = [];
   const resized: Array<{ key: string; width: number; height: number }> = [];
+  const pinned: Array<{ key: string; pinned: boolean }> = [];
   const pages: string[] = [];
   const notices: Array<{ origin: string; type: string; orgId: string; widgetId: string }> = [];
   const adapter: manager.WidgetWindowAdapter = {
@@ -229,11 +230,12 @@ function recordingAdapter() {
     close: (key) => void closed.push(key),
     focus: (key) => void focused.push(key),
     resize: (key, width, height) => void resized.push({ key, width, height }),
+    setPinned: (key, value) => void pinned.push({ key, pinned: value }),
     openPage: (url) => void pages.push(url),
     openExternal: () => {},
     notifyMainPages: (origin, payload) => void notices.push({ origin, ...payload }),
   };
-  return { adapter, opened, pushes, closed, focused, resized, pages, notices };
+  return { adapter, opened, pushes, closed, focused, resized, pinned, pages, notices };
 }
 
 async function waitFor(ready: () => boolean, ms = 1500): Promise<void> {
@@ -487,6 +489,123 @@ describe("desktop widget surfaces", () => {
     expect(manager.listDesktopWidgets(ORG)[0]?.active).toBe(false);
     const raw = readFileSync(join(dir, ".config", "app.dougbot.desktop", "home-widgets-desktop.json"), "utf8");
     expect(raw).toContain(TOKEN);
+  });
+
+  test("pinned toggles, persists per widget and restores in surface state", async () => {
+    await manager.addToDesktop(ORIGIN, ORG, WIDGET);
+    const key = manager.widgetKey(ORG, WIDGET);
+    await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+    expect(manager.getSurfaceState(key).pinned).toBe(false);
+    expect(manager.listDesktopWidgets(ORG)[0]?.pinned).toBe(false);
+
+    const pinned = await manager.manageWidget(key, "setPinned", { pinned: true });
+    expect(pinned.widget?.pinned).toBe(true);
+    expect(manager.getSurfaceState(key).pinned).toBe(true);
+    expect(rec.pinned.at(-1)).toEqual({ key, pinned: true });
+    expect(new WidgetStore().get(ORG, WIDGET)?.pinned).toBe(true);
+
+    manager.resetHomeWidgetsForTests();
+    rec = recordingAdapter();
+    manager.setWidgetWindowAdapter(rec.adapter);
+    manager.restoreActiveWidgets();
+    expect(rec.opened).toEqual([key]);
+    await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+    expect(manager.getSurfaceState(key).pinned).toBe(true);
+
+    const unpinned = await manager.manageWidget(key, "setPinned", { pinned: false });
+    expect(unpinned.widget?.pinned).toBe(false);
+    expect(manager.getSurfaceState(key).pinned).toBe(false);
+    expect(rec.pinned.at(-1)).toEqual({ key, pinned: false });
+    expect(new WidgetStore().get(ORG, WIDGET)?.pinned).toBe(false);
+    await expect(manager.manageWidget(key, "setPinned", { pinned: "yes" })).rejects.toBe("Estado de fixação inválido");
+  });
+
+  test("all labeled size presets resize and persist bounds", async () => {
+    await manager.addToDesktop(ORIGIN, ORG, WIDGET);
+    const key = manager.widgetKey(ORG, WIDGET);
+    await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+    const presets: Array<["p" | "m" | "g" | "xl", string]> = [
+      ["p", "Pequeno"],
+      ["m", "Médio"],
+      ["g", "Grande"],
+      ["xl", "Extra grande"],
+    ];
+    for (const [preset, label] of presets) {
+      expect(WIDGET_SIZES[preset].label).toBe(label);
+      const result = await manager.manageWidget(key, "setSize", { size: preset });
+      expect(result.widget?.size).toBe(preset);
+      expect(new WidgetStore().get(ORG, WIDGET)?.size).toBe(preset);
+      expect(manager.getSurfaceState(key).size).toBe(preset);
+      expect(rec.resized.at(-1)).toEqual({
+        key,
+        width: WIDGET_SIZES[preset].width,
+        height: WIDGET_SIZES[preset].height,
+      });
+    }
+    expect(rec.resized).toHaveLength(4);
+  });
+});
+
+test("store reads older configs without pinned as false and keeps pinned per widget", () => {
+  const compat = join(dir, "compat");
+  mkdirSync(compat, { recursive: true });
+  const raw = {
+    version: 1,
+    deviceId: "desktop-12345678",
+    widgets: {
+      [manager.widgetKey(ORG, WIDGET)]: {
+        orgId: ORG,
+        widgetId: WIDGET,
+        origin: ORIGIN,
+        title: "Antigo",
+        icon: "counter",
+        installId: "install-1",
+        token: TOKEN,
+        active: true,
+        size: "m",
+        theme: "dark",
+        bounds: null,
+        snapshot: null,
+        etag: null,
+        state: {},
+        stateRev: 0,
+        queue: [],
+        answer: null,
+        questionCount: 0,
+        questionLimit: 30,
+        pausedAt: null,
+        addedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        syncedAt: null,
+      },
+    },
+  };
+  writeFileSync(join(compat, "home-widgets-desktop.json"), JSON.stringify(raw));
+  const migrated = new WidgetStore(compat).get(ORG, WIDGET);
+  expect(migrated?.pinned).toBe(false);
+  if (!migrated) throw new Error("missing migrated widget");
+  const store = new WidgetStore(compat);
+  store.put({ ...migrated, pinned: true });
+  expect(new WidgetStore(compat).get(ORG, WIDGET)?.pinned).toBe(true);
+});
+
+test("widgetResizeSize clamps drags in logical pixels to limits and the display work area", () => {
+  const area = { x: 0, y: 0, width: 1440, height: 900 };
+  expect(widgetResizeSize({ width: 384, height: 430 }, { dx: 50, dy: 40 }, { x: 100, y: 100 }, area)).toEqual({
+    width: 434,
+    height: 470,
+  });
+  expect(widgetResizeSize({ width: 384, height: 430 }, { dx: -500, dy: -500 }, { x: 100, y: 100 }, area)).toEqual({
+    width: 224,
+    height: 236,
+  });
+  expect(widgetResizeSize({ width: 384, height: 430 }, { dx: 5000, dy: 5000 }, { x: 100, y: 100 }, area)).toEqual({
+    width: 840,
+    height: 800,
+  });
+  expect(widgetResizeSize({ width: 384, height: 430 }, { dx: 500, dy: 500 }, { x: 1200, y: 100 }, area)).toEqual({
+    width: 240,
+    height: 800,
   });
 });
 

@@ -36,6 +36,7 @@ export interface StoredWidget {
   active: boolean;
   size: WidgetSizePreset;
   theme: "dark" | "light";
+  pinned: boolean;
   bounds: WidgetBounds | null;
   snapshot: WidgetSnapshot | null;
   etag: string | null;
@@ -117,6 +118,7 @@ function parseConfig(raw: unknown): DesktopWidgetConfig {
       active: value.active === true,
       size,
       theme: value.theme === "light" ? "light" : "dark",
+      pinned: value.pinned === true,
       bounds,
       snapshot: isRecord(value.snapshot) ? (value.snapshot as unknown as WidgetSnapshot) : null,
       etag: typeof value.etag === "string" ? value.etag : null,
@@ -175,6 +177,7 @@ export class WidgetStore {
         icon: entry.icon,
         size: entry.size,
         theme: entry.theme,
+        pinned: entry.pinned,
         pausedAt: entry.pausedAt,
       }));
   }

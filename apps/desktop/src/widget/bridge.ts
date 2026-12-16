@@ -28,4 +28,6 @@ export const widgetApi = {
       ...args,
     }),
   resize: (width: number, height: number) => callWidget<Record<string, never>>("resize", { width, height }),
+  resizeStart: () => callWidget<Record<string, never>>("resizeStart", {}),
+  resizeEnd: () => callWidget<Record<string, never>>("resizeEnd", {}),
 };

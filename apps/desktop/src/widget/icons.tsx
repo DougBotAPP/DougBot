@@ -214,6 +214,45 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   resize: <path d="M19 13v6h-6M19 19l-6-6M13 5h6v6" />,
+  pin: (
+    <>
+      <path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.3V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.7a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </>
+  ),
+  pinOff: (
+    <>
+      <path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.3V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.7a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
+  package: (
+    <>
+      <path d="m12 3.6 8 4.4v8L12 20.4 4 16V8z" />
+      <path d="m4 8 8 4.4L20 8M12 12.4v8M8 5.8l8 4.4" />
+    </>
+  ),
+  wallet: (
+    <>
+      <rect x="3.4" y="6" width="17.2" height="13.4" rx="2.8" />
+      <path d="M3.4 9.6h17.2M15.4 14h2.2" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M3.4 6.4h10.2v9.8H3.4zM13.6 10h3.6l3.4 3.6v2.6h-7z" />
+      <circle cx="7.4" cy="17.6" r="1.8" />
+      <circle cx="16.8" cy="17.6" r="1.8" />
+    </>
+  ),
+  drop: <path d="M12 3.6c3.5 4.4 5.4 7.5 5.4 10.2a5.4 5.4 0 0 1-10.8 0c0-2.7 1.9-5.8 5.4-10.2z" />,
+  cart: (
+    <>
+      <path d="M3.4 4.8h2.4l2.1 10.4h9.6l1.9-7.2H7.2" />
+      <circle cx="9.4" cy="19" r="1.3" />
+      <circle cx="17" cy="19" r="1.3" />
+    </>
+  ),
+  chevronDown: <path d="m6.4 9.6 5.6 5.6 5.6-5.6" />,
 };
 
 export function Icon({ name, className, size = 20 }: { name: string; className?: string; size?: number }) {

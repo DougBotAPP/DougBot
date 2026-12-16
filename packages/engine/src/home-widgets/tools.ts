@@ -63,7 +63,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
       {
         name: "create_home_widget",
         description:
-          "Create a private Douggy Widget for the person behind this run from a built-in template (placar, reuniao, agua, pedidos, mercado, contagem, habitos) or an explicit HomeWidgetSpec v1. Validates the spec, enforces the 5-widget limit and records version 1. Limit 5 per person; no sharing.",
+          "Create a private Douggy Widget for the person behind this run from a built-in template (placar, reuniao, agua, pedidos, mercado, contagem, habitos) or an explicit HomeWidgetSpec v1. On a one-shot request without layout details, pass only template (and title): the template is the modern default with more icons, short labels and details on demand. When the person explicitly asks for a specific layout, full product names, a detailed list, exact rows or custom text, honor their request with an explicit spec (template omitted or custom) or density detailed; their words win over the default. When they ask for a color, set both skin and the matching accent (azul: agent/blue, verde: ok/green, vermelho: danger/red, laranja: warn/orange, amarelo: warn/amber, claro: paper/paper, escuro: ink/ink). Validates the spec, enforces the 5-widget limit and records version 1. Limit 5 per person; no sharing.",
         scope: "",
         inputSchema: {
           type: "object",
@@ -75,7 +75,17 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
             title: { type: "string" },
             prompt: { type: "string" },
             schedule: { type: "string", enum: ["quarter", "half", "hour", "day", "week", "manual"] },
-            spec: { type: "object", description: "A HomeWidgetSpec v1; validated by the server." },
+            density: {
+              type: "string",
+              enum: ["visual", "detailed"],
+              description:
+                "Use detailed only when the person asked for full names or a detailed list; default is visual.",
+            },
+            spec: {
+              type: "object",
+              description:
+                "A HomeWidgetSpec v1; validated by the server. Use only when the person asked for an explicit layout or set density to detailed.",
+            },
           },
           additionalProperties: false,
         },
@@ -92,6 +102,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
                 title: typeof input.title === "string" ? input.title : undefined,
                 prompt: typeof input.prompt === "string" ? input.prompt : undefined,
                 schedule: typeof input.schedule === "string" ? input.schedule : undefined,
+                density: input.density === "detailed" || input.density === "visual" ? input.density : undefined,
                 spec: input.spec,
                 agentId: c.agentId,
                 runId: c.runId,
@@ -121,17 +132,27 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
       {
         name: "change_home_widget",
         description:
-          "Change a Douggy Widget's spec, title or prompt for the person behind this run. Saving creates a new revision (history keeps 20); state and data are preserved. Widening the manifest (new connector, host, AI or write action) waits for the person's permission and keeps the previous revision active until they allow it; narrowing applies at once.",
+          "Change a Douggy Widget's spec, title or prompt for the person behind this run. Keep the person's explicit layout/density request when they asked for detailed names or a list; otherwise keep the template's visual default. When they ask for a color, set both skin and the matching accent (azul: agent/blue, verde: ok/green, vermelho: danger/red, laranja: warn/orange, amarelo: warn/amber, claro: paper/paper, escuro: ink/ink). Saving creates a new revision (history keeps 20); state and data are preserved. Widening the manifest (new connector, host, AI or write action) waits for the person's permission and keeps the previous revision active until they allow it; narrowing applies at once.",
         scope: "",
         inputSchema: {
           type: "object",
           properties: {
             widget_id: { type: "string" },
-            spec: { type: "object", description: "A HomeWidgetSpec v1." },
             title: { type: "string" },
             prompt: { type: "string" },
             schedule: { type: "string", enum: ["quarter", "half", "hour", "day", "week", "manual"] },
+            density: {
+              type: "string",
+              enum: ["visual", "detailed"],
+              description:
+                "Use detailed only when the person asked for full names or a detailed list; default is visual.",
+            },
             note: { type: "string" },
+            spec: {
+              type: "object",
+              description:
+                "A HomeWidgetSpec v1. Set density to detailed (or provide explicit blocks with template custom) when the person asked for full names or a detailed list.",
+            },
           },
           required: ["widget_id"],
           additionalProperties: false,
@@ -153,6 +174,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
             if (!isBackground) {
               const view = await updateHomeWidgetSpec({ ...deps, db: c.db }, userId, c.orgId, widgetId, {
                 spec: nextSpec,
+                density: input.density === "detailed" || input.density === "visual" ? input.density : undefined,
                 title: typeof input.title === "string" ? input.title : undefined,
                 prompt: typeof input.prompt === "string" ? input.prompt : undefined,
                 schedule: typeof input.schedule === "string" ? input.schedule : undefined,

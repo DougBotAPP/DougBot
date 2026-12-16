@@ -41,6 +41,7 @@ export interface WidgetWindowAdapter {
   close(key: string): void;
   focus(key: string): void;
   resize(key: string, width: number, height: number): void;
+  setPinned(key: string, pinned: boolean): void;
   openPage(url: string): void | Promise<void>;
   openExternal(url: string): void | Promise<void>;
   /** Tell the open app pages that a widget on the desktop changed. */
@@ -53,6 +54,7 @@ const noopAdapter: WidgetWindowAdapter = {
   close: () => {},
   focus: () => {},
   resize: () => {},
+  setPinned: () => {},
   openPage: () => {},
   openExternal: () => {},
   notifyMainPages: () => {},
@@ -176,6 +178,7 @@ export function surfaceState(runtime: Runtime): WidgetSurfaceState {
     syncedAt: entry.syncedAt,
     size: entry.size,
     theme: entry.theme,
+    pinned: entry.pinned,
     answer: entry.answer,
     questionCount: entry.questionCount,
     questionLimit: entry.questionLimit,
@@ -587,6 +590,7 @@ function infoOf(entry: StoredWidget): DesktopWidgetInfo {
     icon: entry.icon,
     size: entry.size,
     theme: entry.theme,
+    pinned: entry.pinned,
     pausedAt: entry.pausedAt,
   };
 }
@@ -654,6 +658,7 @@ export async function addToDesktop(origin: string, orgId: string, widgetId: stri
     active: true,
     size: "m",
     theme: "dark",
+    pinned: false,
     bounds: null,
     snapshot: null,
     etag: null,
@@ -1167,6 +1172,20 @@ export async function manageWidget(
       entry.theme = args.theme === "light" ? "light" : "dark";
       getStore().save();
       push(runtime);
+      return { widget: infoOf(entry) };
+    }
+    case "setPinned": {
+      if (typeof args.pinned !== "boolean") throw "Estado de fixação inválido";
+      entry.pinned = args.pinned;
+      adapter.setPinned(key, entry.pinned);
+      getStore().save();
+      push(runtime);
+      logWidget({
+        event: "home_widget.desktop_pin_changed",
+        orgId: entry.orgId,
+        widgetId: entry.widgetId,
+        pinned: entry.pinned,
+      });
       return { widget: infoOf(entry) };
     }
     default:

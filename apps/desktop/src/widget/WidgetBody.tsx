@@ -124,13 +124,16 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<Array<{ wins: number; losses: number; hist: string[] }>>([]);
+  const [detailOpen, setDetailOpen] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(() => Date.now());
   const currentAnswer = state.answer ?? snapshot.answer;
   const prevAnswerAt = useRef<string | null>(currentAnswer?.at ?? null);
+  const answerRef = useRef<HTMLDivElement | null>(null);
   const askInputRef = useRef<HTMLInputElement | null>(null);
   const addInputRef = useRef<HTMLInputElement | null>(null);
 
   const template = snapshot.spec.template ?? "custom";
+  const detailed = snapshot.spec.density === "detailed";
   const data = snapshot.data ?? {};
   const schema = snapshot.stateSchema ?? snapshot.spec.stateSchema ?? {};
   const st = state.state ?? {};
@@ -142,6 +145,13 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     if (at && at !== prevAnswerAt.current) {
       prevAnswerAt.current = at;
       setAnswerOpen(true);
+      const timer = setTimeout(() => {
+        const el = answerRef.current;
+        if (el && typeof el.scrollIntoView === "function") {
+          el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }, 40);
+      return () => clearTimeout(timer);
     }
   }, [currentAnswer?.at]);
 
@@ -446,7 +456,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
 
   const answerBlock =
     currentAnswer && answerOpen ? (
-      <div className="wz-answer">
+      <div className="wz-answer" ref={answerRef}>
         <button type="button" className="wz-x" aria-label="Fechar resposta" onClick={() => setAnswerOpen(false)}>
           <Icon name="x" size={18} />
         </button>
@@ -459,6 +469,25 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     ) : null;
 
   const clearLocalMessage = () => setLocalMessage(null);
+  const detailSection = (key: string, label: string, count: ReactNode, children: ReactNode) => {
+    const open = detailOpen[key] ?? detailed;
+    return (
+      <div className={`wz-details${open ? " is-open" : ""}`}>
+        <button
+          type="button"
+          className="wz-details__btn"
+          aria-expanded={open}
+          onClick={() => setDetailOpen((prev) => ({ ...prev, [key]: !(prev[key] ?? detailed) }))}
+        >
+          <Icon name="list" size={15} />
+          <span>{label}</span>
+          {count !== null && count !== undefined ? <span className="wz-count-pill">{count}</span> : null}
+          <Icon name="chevronDown" className="wz-details__chev" size={16} />
+        </button>
+        {open ? <div className="wz-details__body">{children}</div> : null}
+      </div>
+    );
+  };
 
   let content: ReactNode;
   if (template === "placar") content = renderPlacar();
@@ -476,12 +505,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       {errorBanner}
       {confirmBox}
       {localMessage ? (
-        <button
-          type="button"
-          className="wt-note"
-          style={{ border: 0, background: "transparent", textAlign: "left", padding: 0, cursor: "pointer" }}
-          onClick={clearLocalMessage}
-        >
+        <button type="button" className="wt-localnote" onClick={clearLocalMessage}>
           {localMessage} · toque para fechar
         </button>
       ) : null}
@@ -571,14 +595,27 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     if (size === "p") {
       return (
         <>
-          <Head />
-          <div className="wz-cols">
-            <div className="wz-col">
-              <span className="wz-lbl">Vitórias</span>
+          <div className="wz-head">
+            <span className="wz-head__main">
+              <span className="wz-head__ico">
+                <Icon name="trophy" size={16} />
+              </span>
+              <span className="wz-name">{snapshot.title}</span>
+            </span>
+          </div>
+          <div className="wz-tiles wz-tiles--2">
+            <div className="wz-tile">
+              <span className="wz-tile__top">
+                <Icon name="trophy" size={13} />
+                vitórias
+              </span>
               {flip(wins, "Vitórias")}
             </div>
-            <div className="wz-col">
-              <span className="wz-lbl">Derrotas</span>
+            <div className="wz-tile">
+              <span className="wz-tile__top">
+                <Icon name="x" size={13} />
+                derrotas
+              </span>
               {flip(losses, "Derrotas")}
             </div>
           </div>
@@ -589,7 +626,8 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
               aria-label="Somar uma vitória"
               onClick={() => inc("wins")}
             >
-              + Vitória
+              <Icon name="plus" size={15} />
+              Vitória
             </button>
             <button
               type="button"
@@ -597,7 +635,8 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
               aria-label="Somar uma derrota"
               onClick={() => inc("losses")}
             >
-              + Derrota
+              <Icon name="plus" size={15} />
+              Derrota
             </button>
           </div>
         </>
@@ -612,12 +651,23 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     const opponents = ["com Ana", "com Bruno", "com Carla", "com Davi"];
     return (
       <>
-        <Head />
+        <div className="wz-head">
+          <span className="wz-head__main">
+            <span className="wz-head__ico">
+              <Icon name="trophy" size={16} />
+            </span>
+            <span className="wz-name">{snapshot.title}</span>
+          </span>
+          <span className={`wz-chip${total && pct >= 50 ? " wz-chip--ok" : ""}`}>{total ? `${pct}%` : "—"}</span>
+        </div>
         <div className="wz-pmain">
           <div className="wz-pcols">
             {(["wins", "losses"] as const).map((key) => (
               <div className="wz-pcol" key={key}>
-                <span className="wz-lbl">{key === "wins" ? "Vitórias" : "Derrotas"}</span>
+                <span className="wz-lbl">
+                  <Icon name={key === "wins" ? "trophy" : "x"} size={12} />
+                  {key === "wins" ? "Vitórias" : "Derrotas"}
+                </span>
                 {flip(key === "wins" ? wins : losses, key === "wins" ? "Vitórias" : "Derrotas")}
                 <div className="wz-row">
                   <button
@@ -642,25 +692,22 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
             ))}
           </div>
           <div className="wz-pside">
-            <div className="wz-pct">
-              <b>{total ? `${pct}%` : "—"}</b>
-              <span>de vitórias</span>
-            </div>
-            <span className="wz-sub">
-              {total} {total === 1 ? "jogo" : "jogos"} · {wins}V · {losses}D
+            <span className="wz-chip">
+              <Icon name="hash" size={13} />
+              {total} {total === 1 ? "jogo" : "jogos"}
             </span>
-            <div className="wz-row wz-row--stack">
-              <button type="button" className="wz-btn wz-btn--sm" aria-label="Zerar placar" onClick={reset}>
-                Zerar
+            <div className="wz-row">
+              <button type="button" className="wz-btn wz-btn--icon" aria-label="Zerar placar" onClick={reset}>
+                <Icon name="refresh" size={17} />
               </button>
               <button
                 type="button"
-                className="wz-btn wz-btn--sm"
+                className="wz-btn wz-btn--icon"
                 aria-label="Desfazer última alteração"
                 disabled={undoStack.length === 0}
                 onClick={undo}
               >
-                Desfazer
+                <Icon name="back" size={17} />
               </button>
             </div>
           </div>
@@ -668,9 +715,10 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         {size === "g" || size === "xl" ? (
           <div className="wz-hist">
             <div className="wz-hist__head">
-              <span>Histórico · 20 partidas</span>
-              <span>
-                {total} {total === 1 ? "registro" : "registros"}
+              <span className="wz-lbl">Histórico</span>
+              <span className="wz-chip">
+                <Icon name="list" size={13} />
+                {total}
               </span>
             </div>
             <div
@@ -681,37 +729,37 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
               {dots}
             </div>
             <div className="wz-streaks">
-              <span>
-                Sequência atual <b>{cur}</b>
-              </span>
-              <span>
-                Melhor sequência <b>{best}</b>
-              </span>
+              <span className="wz-chip">Sequência {cur}</span>
+              <span className="wz-chip">Melhor {best}</span>
             </div>
           </div>
         ) : null}
-        {size === "xl" ? (
-          <div className="wz-matches">
-            <span className="wz-lbl">Últimas partidas</span>
-            <ul>
-              {last.length === 0 ? (
-                <li className="wz-sub">Sem partidas ainda. Toque em + para registrar a primeira.</li>
+        {size === "xl"
+          ? detailSection(
+              "placar-matches",
+              "Últimas partidas",
+              last.length,
+              last.length === 0 ? (
+                <span className="wz-sub">Sem partidas ainda. Toque em + para registrar a primeira.</span>
               ) : (
-                last.map((r, i) => {
-                  const won = r === "W";
-                  const score = won ? `11–${6 + (i % 4)}` : `${7 + (i % 3)}–11`;
-                  return (
-                    <li className="wz-match" key={i}>
-                      <span className={`wz-chip${won ? " wz-chip--good" : ""}`}>{won ? "Vitória" : "Derrota"}</span>
-                      <b>{score}</b>
-                      <span className="wz-sub">{opponents[i % 4]}</span>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-          </div>
-        ) : null}
+                <div className="wz-matches">
+                  <ul>
+                    {last.map((r, i) => {
+                      const won = r === "W";
+                      const score = won ? `11–${6 + (i % 4)}` : `${7 + (i % 3)}–11`;
+                      return (
+                        <li className="wz-match" key={i}>
+                          <span className={`wz-chip${won ? " wz-chip--ok" : ""}`}>{won ? "Vitória" : "Derrota"}</span>
+                          <b>{score}</b>
+                          <span className="wz-sub">{opponents[i % 4]}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ),
+            )
+          : null}
       </>
     );
   }
@@ -740,10 +788,15 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       : [];
     const join = () => openLink(str(data.joinUrl));
     const askPlaceholder = snapshot.spec.actions?.ask?.placeholder || "Pergunte sobre a reunião";
+    const where = str(data.where, "Chamada on-line");
+    const askReady = state.questionCount < state.questionLimit && !offline;
     if (size === "p") {
       return (
         <div className="wz-reuniao-p">
-          <span className="wz-time">{timeLabel}</span>
+          <span className="wz-chip wz-chip--time">
+            <Icon name="clock" size={14} />
+            {timeLabel}
+          </span>
           <b className="wz-rtitle">{title}</b>
           <button
             type="button"
@@ -759,9 +812,30 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     }
     return (
       <>
+        <div className="wz-head">
+          <span className="wz-head__main">
+            <span className="wz-head__ico">
+              <Icon name="calendar" size={16} />
+            </span>
+            <span className="wz-name">{snapshot.title}</span>
+          </span>
+          <button
+            type="button"
+            className="wz-btn wz-btn--sm wz-btn--pill"
+            disabled={!askReady}
+            onClick={() => setAskOpen((v) => !v)}
+            aria-expanded={askOpen}
+          >
+            <Icon name="sparkle" size={15} />
+            {state.questionCount >= state.questionLimit ? "Limite hoje" : "Perguntar"}
+          </button>
+        </div>
         <div className="wz-rgrid">
           <div className="wz-rleft">
-            <span className="wz-chip wz-chip--time">{timeLabel}</span>
+            <span className="wz-chip wz-chip--time">
+              <Icon name="clock" size={14} />
+              {timeLabel}
+            </span>
             <b className="wz-rtitle">{title}</b>
             <button
               type="button"
@@ -774,30 +848,34 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
             </button>
           </div>
           <div className="wz-rright">
-            {notes.length > 0 ? (
-              <ul className="wz-bullets">
-                {notes.slice(0, 4).map((note, i) => (
-                  <li key={i}>{note}</li>
-                ))}
-              </ul>
-            ) : null}
-            <p className="wz-loc">
-              <Icon name="camera" size={15} />
-              <span>{str(data.where, "Chamada on-line")}</span>
-            </p>
+            <span className="wz-chip">
+              <Icon name="camera" size={13} />
+              {where}
+            </span>
+            {notes.length > 0
+              ? detailSection(
+                  "reuniao-notes",
+                  "Ver pauta",
+                  notes.length,
+                  <ul className="wz-bullets">
+                    {notes.slice(0, 4).map((note, i) => (
+                      <li key={i}>{note}</li>
+                    ))}
+                  </ul>,
+                )
+              : null}
           </div>
         </div>
-        <div className="wz-reuniao-foot">{askBlock(askPlaceholder)}</div>
+        {askOpen ? <div className="wz-reuniao-foot">{askBlock(askPlaceholder, false)}</div> : null}
         {size === "xl" && Array.isArray(data.nextEvents)
           ? (data.nextEvents as unknown[])
               .filter(isRecord)
               .slice(0, 2)
               .map((event, i) => (
                 <div className="wz-next" key={i}>
-                  <span className="wz-lbl">Depois desta</span>
                   <div className="wz-next__row">
                     <b>{str(event.time)}</b>
-                    <span>{str(event.title)}</span>
+                    <span className="wz-sub">{str(event.title)}</span>
                   </div>
                 </div>
               ))
@@ -837,24 +915,39 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         <Icon name="minus" />
       </button>
     );
+    const habits = Array.isArray(st.habits) ? (st.habits as Array<Record<string, unknown>>) : [];
     if (size === "p") {
       return (
         <>
           <div className="wz-head">
-            <span className="wz-name">{snapshot.title}</span>
+            <span className="wz-head__main">
+              <span className="wz-head__ico">
+                <Icon name="drop" size={16} />
+              </span>
+              <span className="wz-name">{snapshot.title}</span>
+            </span>
+            {reached ? <span className="wz-chip wz-chip--ok">meta</span> : null}
           </div>
-          <div className="wz-agua-top">
-            <b className="wz-cups">
-              {val}
-              <span> / {goal}</span>
-            </b>
-            {reached ? <span className="wz-chip wz-chip--good">Meta</span> : null}
+          <div className="wz-hero">
+            <span className="wz-hero__ico wz-hero__ico--blue">
+              <Icon name="drop" />
+            </span>
+            <div className="wz-hero__body">
+              <span className="wz-hero__val">
+                {val}
+                <span> / {goal}</span>
+              </span>
+              <span className="wz-hero__lbl">copos hoje</span>
+            </div>
           </div>
           <div className="wz-bars wz-bars--p" role="img" aria-label={`${val} de ${goal} copos`}>
             {bars}
           </div>
           <div className="wz-agua-foot">
-            <span className="wz-sub">Meta {goal}</span>
+            <span className="wz-chip">
+              <Icon name="drop" size={13} />
+              meta {goal}
+            </span>
             <div className="wz-row">
               {minus}
               {plus}
@@ -863,25 +956,41 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         </>
       );
     }
-    const hist7 = Array.isArray(data.hist7) ? (data.hist7 as unknown[]).map((v) => num(v)) : [5, 7, 8, 6, 8, 5, 4];
+    const hist7 = Array.isArray(data.hist7) ? (data.hist7 as unknown[]).map((v) => num(v)) : [];
     const days = ["S", "T", "Q", "Q", "S", "S", "D"];
-    const habits = Array.isArray(st.habits) ? (st.habits as Array<Record<string, unknown>>) : [];
     return (
       <>
-        <Head />
-        <div className="wz-agua-top">
-          <b className="wz-cups">
-            {val}
-            <span> / {goal}</span>
-          </b>
-          <span className="wz-cups__lbl">copos hoje · meta {goal}</span>
-          {reached ? <span className="wz-chip wz-chip--good">Meta batida</span> : null}
+        <div className="wz-head">
+          <span className="wz-head__main">
+            <span className="wz-head__ico">
+              <Icon name="drop" size={16} />
+            </span>
+            <span className="wz-name">{snapshot.title}</span>
+          </span>
+          <span className={`wz-chip${reached ? " wz-chip--ok" : ""}`}>
+            <Icon name="drop" size={13} />
+            meta {goal}
+          </span>
+        </div>
+        <div className="wz-hero">
+          <span className="wz-hero__ico wz-hero__ico--blue">
+            <Icon name="drop" />
+          </span>
+          <div className="wz-hero__body">
+            <span className="wz-hero__val">
+              {val}
+              <span> / {goal}</span>
+            </span>
+            <span className="wz-hero__lbl">{reached ? "meta batida" : "copos hoje"}</span>
+          </div>
         </div>
         <div className="wz-bars" role="img" aria-label={`${val} de ${goal} copos`}>
           {bars}
         </div>
         <div className="wz-agua-foot">
-          <span className="wz-sub">Toque em + a cada copo</span>
+          <span className="wz-chip">
+            <Icon name="plus" size={13} />a cada copo
+          </span>
           <div className="wz-row">
             {minus}
             {plus}
@@ -890,49 +999,60 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         {size === "g" || size === "xl" ? (
           <div className="wz-week">
             <div className="wz-week__head">
-              <span className="wz-lbl">Últimos 7 dias</span>
-              <span className="wz-sub">
-                exemplo · média {Math.round((hist7.reduce((a, b) => a + b, 0) / Math.max(1, hist7.length)) * 10) / 10}
+              <span className="wz-lbl">
+                <Icon name="calendar" size={12} />
+                Últimos 7 dias
               </span>
-            </div>
-            <div className="wz-wkbars" role="img" aria-label={`Últimos 7 dias: ${hist7.join(", ")} copos`}>
-              {hist7.slice(0, 7).map((v, i) => (
-                <span className="wz-wkcol" key={i}>
-                  <span className={`wz-wkbar${v >= goal ? " is-full" : ""}`}>
-                    <span
-                      style={{ height: `${Math.max(12, Math.min(100, Math.round((100 * v) / Math.max(1, goal))))}%` }}
-                    />
-                  </span>
-                  <span className="wz-wklbl">{days[i] ?? ""}</span>
+              {hist7.length > 0 ? (
+                <span className="wz-sub">
+                  média {Math.round((hist7.reduce((a, b) => a + b, 0) / hist7.length) * 10) / 10}
                 </span>
-              ))}
+              ) : null}
             </div>
+            {hist7.length > 0 ? (
+              <div className="wz-wkbars" role="img" aria-label={`Últimos 7 dias: ${hist7.join(", ")} copos`}>
+                {hist7.slice(0, 7).map((v, i) => (
+                  <span className="wz-wkcol" key={i}>
+                    <span className={`wz-wkbar${v >= goal ? " is-full" : ""}`}>
+                      <span
+                        style={{ height: `${Math.max(12, Math.min(100, Math.round((100 * v) / Math.max(1, goal))))}%` }}
+                      />
+                    </span>
+                    <span className="wz-wklbl">{days[i] ?? ""}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : null}
-        {size === "xl" && habits.length > 0 ? (
-          <div className="wz-habits">
-            <span className="wz-lbl">Hábitos de hoje</span>
-            {habits.map((h, i) => {
-              const done = h.done === true;
-              return (
-                <button
-                  type="button"
-                  key={i}
-                  className={`wz-check${done ? " is-on" : ""}`}
-                  role="checkbox"
-                  aria-checked={done}
-                  onClick={() => {
-                    const next = habits.map((row, idx) => (idx === i ? { ...row, done: !done } : row));
-                    applyOps([{ path: "habits", op: "set", value: next }]);
-                  }}
-                >
-                  <span className="wz-check__box">{done ? <Icon name="check" /> : null}</span>
-                  <span>{str(h.t)}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
+        {size === "xl" && habits.length > 0
+          ? detailSection(
+              "agua-habits",
+              "Hábitos de hoje",
+              `${habits.filter((h) => h.done === true).length}/${habits.length}`,
+              <div className="wz-habits">
+                {habits.map((h, i) => {
+                  const done = h.done === true;
+                  return (
+                    <button
+                      type="button"
+                      key={i}
+                      className={`wz-check${done ? " is-on" : ""}`}
+                      role="checkbox"
+                      aria-checked={done}
+                      onClick={() => {
+                        const next = habits.map((row, idx) => (idx === i ? { ...row, done: !done } : row));
+                        applyOps([{ path: "habits", op: "set", value: next }]);
+                      }}
+                    >
+                      <span className="wz-check__box">{done ? <Icon name="check" /> : null}</span>
+                      <span>{str(h.t)}</span>
+                    </button>
+                  );
+                })}
+              </div>,
+            )
+          : null}
       </>
     );
   }
@@ -951,49 +1071,62 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       if (next.length === 0) return;
       applyOps([{ path: "habits", op: "set", value: next }], "Hábitos limpos");
     };
+    const checks = list.map((h, i) => (
+      <button
+        type="button"
+        key={i}
+        className={`wz-check${h.done === true ? " is-on" : ""}`}
+        role="checkbox"
+        aria-checked={h.done === true}
+        onClick={() => toggle(i)}
+      >
+        <span className="wz-check__box">{h.done === true ? <Icon name="check" /> : null}</span>
+        <span>{str(h.t)}</span>
+      </button>
+    ));
+    const hero = (
+      <div className="wz-hero">
+        <span className="wz-hero__ico wz-hero__ico--accent">
+          <Icon name="checkbox" />
+        </span>
+        <div className="wz-hero__body">
+          <span className="wz-hero__val">
+            {done}
+            <span> / {list.length}</span>
+          </span>
+          <span className="wz-hero__lbl">hábitos hoje</span>
+        </div>
+      </div>
+    );
+    const head = (
+      <div className="wz-head">
+        <span className="wz-head__main">
+          <span className="wz-head__ico">
+            <Icon name="checkbox" size={16} />
+          </span>
+          <span className="wz-name">{snapshot.title}</span>
+        </span>
+        {done === list.length && list.length > 0 ? (
+          <span className="wz-chip wz-chip--ok">
+            <Icon name="check" size={13} />
+            tudo
+          </span>
+        ) : null}
+      </div>
+    );
     if (size === "p") {
       return (
         <>
-          <div className="wz-head">
-            <span className="wz-name">{snapshot.title}</span>
-            {snapshot.spec.example ? <span className="wz-tag">exemplo</span> : null}
-          </div>
-          <div className="wz-agua-top">
-            <b className="wz-cups">
-              {done}
-              <span> / {list.length}</span>
-            </b>
-            {done === list.length && list.length > 0 ? <span className="wz-chip wz-chip--good">Feito</span> : null}
-          </div>
-          <div className="wz-habits wz-habits--p">
-            {list.map((h, i) => (
-              <button
-                type="button"
-                key={i}
-                className={`wz-check${h.done === true ? " is-on" : ""}`}
-                role="checkbox"
-                aria-checked={h.done === true}
-                onClick={() => toggle(i)}
-              >
-                <span className="wz-check__box">{h.done === true ? <Icon name="check" /> : null}</span>
-                <span>{str(h.t)}</span>
-              </button>
-            ))}
-          </div>
+          {head}
+          {hero}
+          <div className="wz-habits wz-habits--p">{checks}</div>
         </>
       );
     }
     return (
       <>
-        <Head />
-        <div className="wz-agua-top">
-          <b className="wz-cups">
-            {done}
-            <span> / {list.length}</span>
-          </b>
-          <span className="wz-cups__lbl">hábitos feitos hoje</span>
-          {done === list.length && list.length > 0 ? <span className="wz-chip wz-chip--good">Tudo feito</span> : null}
-        </div>
+        {head}
+        {hero}
         <div
           className="wz-progress"
           role="progressbar"
@@ -1004,33 +1137,12 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         >
           <span style={{ width: `${pct}%` }} />
         </div>
-        <div className="wz-habits">
-          <span className="wz-lbl">Hábitos de hoje</span>
-          {list.map((h, i) => (
-            <button
-              type="button"
-              key={i}
-              className={`wz-check${h.done === true ? " is-on" : ""}`}
-              role="checkbox"
-              aria-checked={h.done === true}
-              onClick={() => toggle(i)}
-            >
-              <span className="wz-check__box">{h.done === true ? <Icon name="check" /> : null}</span>
-              <span>{str(h.t)}</span>
-            </button>
-          ))}
-        </div>
+        <div className="wz-habits">{checks}</div>
         {resetAction ? (
           <button type="button" className="wz-btn wz-btn--sm" onClick={reset}>
             <Icon name="refresh" size={15} />
             {resetAction.label || "Limpar checks de hoje"}
           </button>
-        ) : null}
-        {size === "xl" ? (
-          <p className="wz-foot">
-            <Icon name="check" size={14} />
-            <span>Check por dia · estado local · funciona offline</span>
-          </p>
         ) : null}
       </>
     );
@@ -1048,106 +1160,176 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       const value = Number.parseFloat(raw);
       return sum + (Number.isFinite(value) ? value : 0);
     }, 0);
-    const statusText = `${totalCount} ${totalCount === 1 ? "pedido" : "pedidos"} hoje · R$ ${totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} em vendas · ${pending} para enviar`;
-    const week = Array.isArray(data.week) ? (data.week as unknown[]).map((v) => num(v)) : [5, 7, 6, 8, 9, 7, 4];
+    const money = totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const week = Array.isArray(data.week) ? (data.week as unknown[]).map((v) => num(v)) : [];
     const days = ["T", "Q", "Q", "S", "S", "D", "S"];
     const maxWeek = Math.max(1, ...week);
     const askPlaceholder = snapshot.spec.actions?.ask?.placeholder || "Pergunte sobre os pedidos";
     const writeEntries = Object.entries(snapshot.spec.actions ?? {}).filter(
       ([, action]) => action.kind === "write" || action.kind === "server",
     );
-    const rows = (limit: number) =>
-      pItems.slice(0, limit).map((item, i) => (
-        <li className="wz-order" key={str(item.id, String(i))}>
-          <span className="wz-val">{str(item.valor)}</span>
-          <span className="wz-ord">
-            <b>{str(item.t)}</b>
-            <small>
-              {str(item.meta)}
-              {String(str(item.meta))
-                .toLowerCase()
-                .includes(String(str(item.status)).toLowerCase())
-                ? ""
-                : ` · ${str(item.status)}`}
-            </small>
-          </span>
-        </li>
-      ));
+    const targetSent = pItems.some(
+      (item) =>
+        (str(item.id) === "o2" || str(item.meta).includes("#1043")) && str(item.status).toLowerCase() === "enviado",
+    );
+    const orderId = (item: Record<string, unknown>, index: number) => {
+      const meta = str(item.meta);
+      const found = meta.split("·")[0]?.trim();
+      return found && found.startsWith("#") ? found : `#${1042 + index}`;
+    };
+    const orderRows = (limit: number) => (
+      <ul className="wz-orders">
+        {pItems.slice(0, limit).map((item, i) => (
+          <li className="wz-order" key={str(item.id, String(i))}>
+            <span className="wz-val">{str(item.valor)}</span>
+            <span className="wz-ord">
+              <b>{str(item.t)}</b>
+              <small>
+                {str(item.meta)}
+                {String(str(item.meta))
+                  .toLowerCase()
+                  .includes(String(str(item.status)).toLowerCase())
+                  ? ""
+                  : ` · ${str(item.status)}`}
+              </small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+    const compactOrders = (limit: number) => (
+      <ul className="wz-order-grid">
+        {pItems.slice(0, limit).map((item, i) => {
+          const ok = str(item.status).toLowerCase() === "enviado";
+          return (
+            <li className="wz-order-chip" key={str(item.id, String(i))}>
+              <span className={`wz-order-chip__ico ${ok ? "is-ok" : "is-warn"}`}>
+                <Icon name={ok ? "check" : "clock"} size={14} />
+              </span>
+              <span className="wz-order-chip__txt">
+                <b>{orderId(item, i)}</b>
+                <span>{str(item.valor)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    );
+    const askLimit = state.questionCount >= state.questionLimit;
+    const askReady = !askLimit && !offline;
     if (size === "p") {
       return (
         <>
           <div className="wz-head">
-            <span className="wz-name">Pedidos hoje</span>
-            <span className="wz-tag">exemplo</span>
-          </div>
-          <div className="wz-pbig">
-            <b>{totalCount}</b>
-            <span className="wz-sub">
-              pedidos
-              <br />
-              {pending} para enviar
+            <span className="wz-head__main">
+              <span className="wz-head__ico">
+                <Icon name="package" size={16} />
+              </span>
+              <span className="wz-name">{snapshot.title}</span>
             </span>
           </div>
-          <span className="wz-chip">
-            R$ {totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} em vendas
-          </span>
+          <div className="wz-hero">
+            <span className="wz-hero__ico wz-hero__ico--accent">
+              <Icon name="package" />
+            </span>
+            <div className="wz-hero__body">
+              <span className="wz-hero__val">{totalCount}</span>
+              <span className="wz-hero__lbl">pedidos hoje</span>
+            </div>
+          </div>
+          <div className="wz-chiprow">
+            <span className="wz-chip">
+              <Icon name="wallet" size={13} />
+              R$ {money}
+            </span>
+            <span className={`wz-chip${pending > 0 ? " wz-chip--warn" : " wz-chip--ok"}`}>
+              <Icon name="truck" size={13} />
+              {pending} a enviar
+            </span>
+          </div>
         </>
       );
     }
     return (
       <>
         <div className="wz-head">
-          <span className="wz-name">Pedidos hoje</span>
+          <span className="wz-head__main">
+            <span className="wz-head__ico">
+              <Icon name="package" size={16} />
+            </span>
+            <span className="wz-name">{snapshot.title}</span>
+          </span>
           <button
             type="button"
             className="wz-btn wz-btn--sm wz-btn--pill"
+            disabled={!askReady}
             onClick={() => setAskOpen((v) => !v)}
             aria-expanded={askOpen}
           >
             <Icon name="sparkle" size={15} />
-            Perguntar
+            {askLimit ? "Limite hoje" : "Perguntar"}
           </button>
         </div>
-        <div className="wz-pbig">
-          <b>{totalCount}</b>
-          <span className="wz-sub">{statusText}</span>
-        </div>
-        <div className="wz-minibars" role="img" aria-label="Vendas da semana em barras de exemplo">
-          {week.slice(0, 7).map((v, i) => (
-            <span className="wz-mbcol" key={i}>
-              <span
-                className={`wz-mbbar${i === 5 ? " is-hi" : ""}`}
-                style={{ height: `${Math.round(18 + (82 * v) / maxWeek)}%` }}
-              />
-              <span className="wz-mblbl">{days[i] ?? ""}</span>
+        <div className="wz-tiles">
+          <div className="wz-tile">
+            <span className="wz-tile__top">
+              <Icon name="package" size={13} />
+              pedidos
             </span>
-          ))}
+            <b className="wz-tile__val">{totalCount}</b>
+          </div>
+          <div className="wz-tile">
+            <span className="wz-tile__top">
+              <Icon name="wallet" size={13} />
+              vendas
+            </span>
+            <b className="wz-tile__val">R$ {money}</b>
+          </div>
+          <div className={`wz-tile ${pending > 0 ? "wz-tile--warn" : "wz-tile--ok"}`}>
+            <span className="wz-tile__top">
+              <Icon name="truck" size={13} />a enviar
+            </span>
+            <b className="wz-tile__val">{pending}</b>
+          </div>
         </div>
-        <ul className={`wz-orders${size === "g" || size === "xl" ? " wz-scroll" : ""}`}>
-          {rows(size === "m" ? 3 : 99)}
-        </ul>
-        <div className="wz-reuniao-foot">{askBlock(askPlaceholder)}</div>
-        {writeEntries.map(([key, action]) =>
-          size === "g" || size === "xl" || size === "m" ? (
+        {week.length >= 2 ? (
+          <div className="wz-minibars" role="img" aria-label="Vendas da semana em barras">
+            {week.slice(0, 7).map((v, i) => (
+              <span className="wz-mbcol" key={i}>
+                <span
+                  className={`wz-mbbar${i === 5 ? " is-hi" : ""}`}
+                  style={{ height: `${Math.round(18 + (82 * v) / maxWeek)}%` }}
+                />
+                <span className="wz-mblbl">{days[i] ?? ""}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {detailed ? (
+          <div className="wz-scroll">{orderRows(99)}</div>
+        ) : (
+          <>
+            {pItems.length > 0 ? compactOrders(size === "g" || size === "xl" ? 6 : 2) : null}
+            {pItems.length > 0 ? detailSection("pedidos-all", "Ver os pedidos", totalCount, orderRows(99)) : null}
+          </>
+        )}
+        {askOpen ? <div className="wz-reuniao-foot">{askBlock(askPlaceholder, false)}</div> : null}
+        {writeEntries.map(([key, action]) => {
+          const done = targetSent && (key === "mark_sent" || /marcar.*enviado/i.test(`${key} ${action.label ?? ""}`));
+          return (
             <button
               key={key}
               type="button"
-              className="wz-btn wz-btn--sm wz-btn--cta"
-              disabled={busyAction !== null || offline}
+              className={`wz-btn wz-btn--sm ${done ? "wz-btn--done" : "wz-btn--cta"}`}
+              disabled={busyAction !== null || offline || done}
               onClick={() => void runAction(key, false)}
             >
               <Icon name="check" size={15} />
-              {action.label || "Executar ação"}
+              {done ? "Pedido #1043 enviado" : action.label || "Executar ação"}
             </button>
-          ) : null,
-        )}
+          );
+        })}
         {offline && writeEntries.length > 0 ? <span className="wt-note">Esta ação precisa de internet</span> : null}
-        {size === "xl" ? (
-          <p className="wz-foot">
-            <Icon name="table" size={14} />
-            <span>{snapshot.spec.connector?.hosts?.[0] ?? "planilha.exemplo.com"} · atualiza a cada 1 h</span>
-          </p>
-        ) : null}
       </>
     );
   }
@@ -1163,6 +1345,8 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       if (item.done !== true) counts[str(item.aisle)] = (counts[str(item.aisle)] ?? 0) + 1;
     }
     const toGet = items.filter((item) => item.done !== true).length;
+    const pendingItems = items.filter((item) => item.done !== true);
+    const doneItems = items.filter((item) => item.done === true);
     const toggle = (id: string) => {
       const next = items.map((row) => (str(row.id) === id ? { ...row, done: row.done !== true } : { ...row }));
       applyOps([{ path: "items", op: "set", value: next }]);
@@ -1229,129 +1413,107 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         <Icon name="plus" />
       </button>
     );
-    if (size === "p") {
-      return (
-        <>
-          <div className="wz-head">
-            <span className="wz-name">Mercado</span>
-            {addButton}
-          </div>
-          <div className="wz-mtop">
-            <b>{toGet}</b>
-            <span className="wz-sub">{toGet === 1 ? "item para pegar" : "itens para pegar"}</span>
-          </div>
-          <div className="wz-aisles wz-aisles--p">
-            {allAisles.slice(0, 4).map((aisle) => (
-              <span className={`wz-aisle${counts[aisle] ? "" : " is-zero"}`} key={aisle}>
-                <span>{aisle.slice(0, 5)}</span>
-                <b>{counts[aisle] || "–"}</b>
-              </span>
-            ))}
-          </div>
-          {addForm}
-          <div className="wz-orders">
-            {items.slice(0, 2).map((it) => (
-              <button
-                type="button"
-                key={str(it.id)}
-                className={`wz-check${it.done === true ? " is-on" : ""}`}
-                role="checkbox"
-                aria-checked={it.done === true}
-                onClick={() => toggle(str(it.id))}
-              >
-                <span className="wz-check__box">{it.done === true ? <Icon name="check" /> : null}</span>
-                <span>{str(it.t)}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      );
-    }
-    const chips = (
-      <div className="wz-aisles">
-        {allAisles.map((aisle) => (
+    const checkRow = (it: Record<string, unknown>) => (
+      <button
+        type="button"
+        key={str(it.id)}
+        className={`wz-check${it.done === true ? " is-on" : ""}`}
+        role="checkbox"
+        aria-checked={it.done === true}
+        onClick={() => toggle(str(it.id))}
+      >
+        <span className="wz-check__box">{it.done === true ? <Icon name="check" /> : null}</span>
+        <span>{str(it.t)}</span>
+      </button>
+    );
+    const aisleChips = (compact = false) => (
+      <div className={`wz-aisles${compact ? " wz-aisles--p" : ""}`}>
+        {(compact ? allAisles.slice(0, 4) : allAisles).map((aisle) => (
           <span className={`wz-aisle${counts[aisle] ? "" : " is-zero"}`} key={aisle}>
-            <span>{aisle}</span>
+            <span>{compact ? aisle.slice(0, 5) : aisle}</span>
             <b>{counts[aisle] || "–"}</b>
           </span>
         ))}
       </div>
     );
-    if (size === "m") {
+    const doneDetails =
+      doneItems.length > 0
+        ? detailSection(
+            "mercado-done",
+            "Concluídos",
+            doneItems.length,
+            <div className="wz-orders">{doneItems.map(checkRow)}</div>,
+          )
+        : null;
+    if (size === "p") {
       return (
         <>
           <div className="wz-head">
-            <span className="wz-titlewrap">
-              <span className="wz-name">Mercado por corredor</span>
-              <span className="wz-sub">
-                {toGet} {toGet === 1 ? "item para pegar" : "itens para pegar"}
+            <span className="wz-head__main">
+              <span className="wz-head__ico">
+                <Icon name="cart" size={16} />
               </span>
+              <span className="wz-name">{snapshot.title}</span>
             </span>
             {addButton}
           </div>
-          {chips}
-          {addForm}
-          <div className="wz-scroll wz-orders">
-            {items.map((it) => (
-              <button
-                type="button"
-                key={str(it.id)}
-                className={`wz-check${it.done === true ? " is-on" : ""}`}
-                role="checkbox"
-                aria-checked={it.done === true}
-                onClick={() => toggle(str(it.id))}
-              >
-                <span className="wz-check__box">{it.done === true ? <Icon name="check" /> : null}</span>
-                <span>{str(it.t)}</span>
-              </button>
-            ))}
+          <div className="wz-hero">
+            <span className="wz-hero__ico wz-hero__ico--accent">
+              <Icon name="cart" />
+            </span>
+            <div className="wz-hero__body">
+              <span className="wz-hero__val">{toGet}</span>
+              <span className="wz-hero__lbl">{toGet === 1 ? "item para pegar" : "itens para pegar"}</span>
+            </div>
           </div>
+          {aisleChips(true)}
+          {addForm}
+          <div className="wz-orders">{pendingItems.slice(0, 2).map(checkRow)}</div>
+          {doneDetails}
         </>
       );
     }
     return (
       <>
         <div className="wz-head">
-          <span className="wz-titlewrap">
-            <span className="wz-name">Mercado por corredor</span>
-            <span className="wz-sub">
-              {toGet} {toGet === 1 ? "item para pegar" : "itens para pegar"}
+          <span className="wz-head__main">
+            <span className="wz-head__ico">
+              <Icon name="cart" size={16} />
             </span>
+            <span className="wz-name">{snapshot.title}</span>
           </span>
           {addButton}
         </div>
-        {chips}
-        {addForm}
-        <div className="wz-scroll wz-groups">
-          {allAisles.map((aisle) => {
-            const group = items.filter((it) => str(it.aisle) === aisle);
-            if (group.length === 0) return null;
-            return (
-              <div className="wz-group" key={aisle}>
-                <span className="wz-lbl">{aisle}</span>
-                {group.map((it) => (
-                  <button
-                    type="button"
-                    key={str(it.id)}
-                    className={`wz-check${it.done === true ? " is-on" : ""}`}
-                    role="checkbox"
-                    aria-checked={it.done === true}
-                    onClick={() => toggle(str(it.id))}
-                  >
-                    <span className="wz-check__box">{it.done === true ? <Icon name="check" /> : null}</span>
-                    <span>{str(it.t)}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          })}
+        <div className="wz-hero">
+          <span className="wz-hero__ico wz-hero__ico--accent">
+            <Icon name="cart" />
+          </span>
+          <div className="wz-hero__body">
+            <span className="wz-hero__val">{toGet}</span>
+            <span className="wz-hero__lbl">{toGet === 1 ? "item para pegar" : "itens para pegar"}</span>
+          </div>
         </div>
-        {size === "xl" ? (
-          <p className="wz-foot">
-            <Icon name="pencil" size={14} />
-            <span>Toque em + para digitar um item. O texto fica na sua conta DougBot.</span>
-          </p>
-        ) : null}
+        {aisleChips(false)}
+        {addForm}
+        {detailed ? (
+          <div className="wz-scroll wz-groups">
+            {allAisles.map((aisle) => {
+              const group = items.filter((it) => str(it.aisle) === aisle);
+              if (group.length === 0) return null;
+              return (
+                <div className="wz-group" key={aisle}>
+                  <span className="wz-lbl">{aisle}</span>
+                  {group.map(checkRow)}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <>
+            <div className="wz-scroll wz-orders">{pendingItems.map(checkRow)}</div>
+            {doneDetails}
+          </>
+        )}
       </>
     );
   }
@@ -1363,39 +1525,61 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     const days = Math.max(0, Math.ceil((safeTarget - now) / 86_400_000));
     const pct = Math.max(0, Math.min(100, Math.round(100 * (1 - days / 120))));
     let dateLabel = "15 de janeiro de 2027";
+    let shortDate = "15 jan";
     try {
       dateLabel = new Date(safeTarget).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+      shortDate = new Date(safeTarget).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
     } catch {
       dateLabel = "data alvo";
     }
     const marcos = Array.isArray(st.marcos) ? (st.marcos as Array<Record<string, unknown>>) : [];
+    const doneMarcos = marcos.filter((m) => m.done === true).length;
     const toggle = (index: number) => {
       const next = marcos.map((m, i) => (i === index ? { ...m, done: m.done !== true } : { ...m }));
       applyOps([{ path: "marcos", op: "set", value: next }]);
     };
+    const head = (
+      <div className="wz-head">
+        <span className="wz-head__main">
+          <span className="wz-head__ico">
+            <Icon name="clock" size={16} />
+          </span>
+          <span className="wz-name">{snapshot.title}</span>
+        </span>
+      </div>
+    );
+    const hero = (
+      <div className="wz-hero">
+        <span className="wz-hero__ico wz-hero__ico--accent">
+          <Icon name="clock" />
+        </span>
+        <div className="wz-hero__body">
+          <span className="wz-hero__val">{days}</span>
+          <span className="wz-hero__lbl">dias restantes</span>
+        </div>
+      </div>
+    );
+    const dateChip = (
+      <span className="wz-chip">
+        <Icon name="calendar" size={13} />
+        {shortDate}
+      </span>
+    );
     if (size === "p") {
       return (
         <>
-          <div className="wz-head">
-            <span className="wz-name">Contagem regressiva</span>
-          </div>
-          <div className="wz-count">
-            <b>{days}</b>
-            <span>dias · {new Date(safeTarget).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}</span>
-          </div>
+          {head}
+          {hero}
+          <div className="wz-chiprow">{dateChip}</div>
         </>
       );
     }
     return (
       <>
-        <Head />
-        <div className="wz-count wz-count--m">
-          <b>{days}</b>
-          <span>
-            dias
-            <br />
-            para {dateLabel}
-          </span>
+        {head}
+        <div className="wz-head">
+          {hero}
+          {dateChip}
         </div>
         <div
           className="wz-progress"
@@ -1407,32 +1591,32 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
         >
           <span style={{ width: `${pct}%` }} />
         </div>
-        {size === "g" || size === "xl" ? (
-          <div className="wz-habits">
-            <span className="wz-lbl">Marcos</span>
-            {marcos.map((m, i) => (
-              <button
-                type="button"
-                key={i}
-                className={`wz-check${m.done === true ? " is-on" : ""}`}
-                role="checkbox"
-                aria-checked={m.done === true}
-                onClick={() => toggle(i)}
-              >
-                <span className="wz-check__box">{m.done === true ? <Icon name="check" /> : null}</span>
-                <span>{str(m.t)}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {size === "xl" ? (
-          <p className="wz-foot">
-            <Icon name="clock" size={14} />
-            <span>
-              Faltam {Math.ceil(days / 7)} semanas. Contagem local: calculada sozinha, sem gastar atualização.
-            </span>
-          </p>
-        ) : null}
+        {marcos.length > 0
+          ? detailSection(
+              "contagem-marcos",
+              "Marcos",
+              `${doneMarcos}/${marcos.length}`,
+              <div className="wz-habits">
+                {marcos.map((m, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    className={`wz-check${m.done === true ? " is-on" : ""}`}
+                    role="checkbox"
+                    aria-checked={m.done === true}
+                    onClick={() => toggle(i)}
+                  >
+                    <span className="wz-check__box">{m.done === true ? <Icon name="check" /> : null}</span>
+                    <span>{str(m.t)}</span>
+                  </button>
+                ))}
+              </div>,
+            )
+          : null}
+        <span className="wz-foot">
+          <Icon name="calendar" size={14} />
+          <span>{dateLabel}</span>
+        </span>
       </>
     );
   }

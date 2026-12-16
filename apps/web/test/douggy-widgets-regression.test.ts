@@ -11,6 +11,7 @@ setupDom();
  */
 const APP = readFileSync(join(import.meta.dir, "../public/douggy-widgets/assets/app.js"), "utf8");
 const ORG = "org1";
+const EDIT_ID = "33333333-3333-4333-8333-333333333333";
 const CONNECTOR_AGENDA = {
   id: "agenda",
   app: "Agenda do trabalho",
@@ -211,6 +212,7 @@ beforeAll(async () => {
     widget("g-b", "Próxima reunião nova", "reuniao"),
     widget("p-a", "Pedidos base", "pedidos"),
     widget("p-b", "Pedidos novo", "pedidos"),
+    widget(EDIT_ID, "Pedidos editável", "pedidos"),
     localAgua(),
   ];
   const convs = {
@@ -237,6 +239,17 @@ beforeAll(async () => {
         { role: "user", text: "Crie outro widget de pedidos." },
         { role: "bot", type: "result", widgetId: "p-b", platform: "web" },
         { role: "bot", type: "perm", connector: "pedidos", widgetId: "p-b", mode: "bg" },
+      ],
+    },
+    "c-edit": {
+      id: "c-edit",
+      title: "Pedidos editável",
+      widgetId: EDIT_ID,
+      pending: null,
+      building: null,
+      msgs: [
+        { role: "user", text: "Crie um widget de pedidos." },
+        { role: "bot", type: "result", widgetId: EDIT_ID, platform: "web" },
       ],
     },
   };
@@ -274,6 +287,18 @@ beforeAll(async () => {
     }
     if (url.pathname === `/api/app/organizations/${ORG}/home-widgets` && method === "GET") {
       return response(200, { widgets: views });
+    }
+    const specMatch = url.pathname.match(new RegExp(`/organizations/${ORG}/home-widgets/([^/]+)/spec$`));
+    if (specMatch && method === "PUT") {
+      const w = views.find((x) => x.id === specMatch[1]);
+      if (!w) return response(404, { error: { code: "home_widget.not_found", message: "not found" } });
+      const payload = body as { spec?: Record<string, unknown>; title?: string; note?: string } | undefined;
+      if (payload?.spec) {
+        w.spec = payload.spec;
+        if (payload.title) w.title = payload.title;
+        w.specRev = Number(w.specRev || 1) + 1;
+      }
+      return response(200, { widget: w });
     }
     return response(200, {});
   }) as typeof fetch;
@@ -654,4 +679,150 @@ test("desktop bridge: add from chat, manage from page/list, live notify and forg
     delete win.__agentesDesktop;
     delete win.__TAURI_INTERNALS__;
   }
+});
+
+const P_ITEMS = [
+  {
+    id: "o1",
+    t: "Toalhas de algodão, jogo de banho",
+    meta: "#1042 · Vancouver · Enviado",
+    valor: "R$ 178,20",
+    status: "Enviado",
+    tone: "ok",
+  },
+  {
+    id: "o2",
+    t: "Tapete de juta x2, jogo de sala",
+    meta: "#1043 · San Diego · A separar",
+    valor: "R$ 254,88",
+    status: "A separar",
+    tone: "warn",
+  },
+  {
+    id: "o3",
+    t: "Jogo de cama, manta de linho",
+    meta: "#1044 · Leeds · A separar",
+    valor: "R$ 169,56",
+    status: "A separar",
+    tone: "warn",
+  },
+  {
+    id: "o4",
+    t: "Manta de linho, caneca de cerâmica",
+    meta: "#1045 · Montreal · Enviado",
+    valor: "R$ 135,00",
+    status: "Enviado",
+    tone: "ok",
+  },
+  {
+    id: "o5",
+    t: "Cesto de palha, copos de vidro",
+    meta: "#1046 · Lisboa · A separar",
+    valor: "R$ 96,40",
+    status: "A separar",
+    tone: "warn",
+  },
+];
+
+function preparedOrders(sent = false, id = "p-b") {
+  const w = views.find((x) => x.id === id)!;
+  w.permission = "granted";
+  w.status = "ok";
+  w.failureCode = "";
+  w.failureDetail = "";
+  w.spec = {
+    ...w.spec,
+    title: "Pedidos da semana",
+    skin: "warn",
+    accent: "amber",
+    actions: {
+      ask: { kind: "ask", label: "Perguntar aos pedidos", placeholder: "Pergunte sobre os pedidos" },
+      mark_sent: { kind: "write", label: "Marcar #1043 como enviado", requiresConfirm: true },
+    },
+  };
+  w.data = {
+    updatedAt: "14:00",
+    week: [5, 7, 6, 8, 9, 7, 4],
+    p_items: sent
+      ? P_ITEMS.map((it) =>
+          it.id === "o2" ? { ...it, status: "Enviado", tone: "ok", meta: "#1043 · San Diego · Enviado" } : it,
+        )
+      : P_ITEMS,
+  };
+  return w;
+}
+
+test("P-1 preview and real widget show the same order data, not hardcoded totals", async () => {
+  preparedOrders(false);
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.querySelector(".side"));
+  go("#/chat?c=c-pedidos");
+  await flushUntil(() => !!appDocument.querySelector(".chat-widget .wz")?.textContent?.includes("R$ 834,04"));
+  const preview = appDocument.querySelector(".chat-widget .wz")!;
+  expect(preview.textContent).toContain("Pedidos novo");
+  expect(preview.textContent).toContain("R$ 834,04");
+  expect(preview.textContent).not.toContain("1.640");
+  expect(preview.textContent).toContain("3");
+  expect(preview.querySelectorAll(".wz-order-chip").length).toBe(2);
+  expect(preview.querySelector(".wz-details")?.textContent).toContain("Toalhas de algodão");
+  go("#/widget/p-b");
+  const medium = () =>
+    [...appDocument.querySelectorAll(".artpane .wsize")].find(
+      (s) => s.querySelector(".wsize__label")?.textContent === "Médio",
+    );
+  await flushUntil(
+    () =>
+      !!medium()?.querySelector(".wz")?.textContent?.includes("R$ 834,04") &&
+      medium()?.querySelectorAll(".wz-order-chip").length === 2,
+  );
+  const real = medium()!.querySelector(".wz")!;
+  expect(real.textContent).toContain("R$ 834,04");
+  expect(real.textContent).not.toContain("1.640");
+  expect(real.querySelectorAll(".wz-order-chip").length).toBe(2);
+});
+
+test("P-2 sent order disables the write button and shows the sent state", async () => {
+  preparedOrders(true);
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.querySelector(".side"));
+  go("#/widget/p-b");
+  await flushUntil(() => {
+    const b = appDocument.querySelector(".artpane [data-w-act='write']") as HTMLButtonElement | null;
+    return !!b && b.disabled && (b.textContent ?? "").includes("Pedido #1043 enviado");
+  });
+  const button = appDocument.querySelector(".artpane [data-w-act='write']") as HTMLButtonElement | null;
+  expect(button).toBeTruthy();
+  expect(button!.disabled).toBe(true);
+  expect(button!.textContent).toContain("Pedido #1043 enviado");
+  expect(appDocument.querySelector(".artpane .wz")?.textContent).toContain("2");
+});
+
+test("C-1 chat color edit aligns skin and accent; detailed request sets density", async () => {
+  preparedOrders(false, EDIT_ID);
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.querySelector(".side"));
+  go("#/chat?c=c-edit");
+  await flushUntil(() => !!appDocument.querySelector("[data-chat-form] [data-chat-input]"));
+  const send = async (text: string, until: () => boolean) => {
+    const input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+    input.value = text;
+    appDocument
+      .querySelector("[data-chat-form]")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushUntil(until);
+  };
+  await send("Deixe o widget azul.", () => views.find((w) => w.id === EDIT_ID)!.spec.accent === "blue");
+  const blueSpec = views.find((w) => w.id === EDIT_ID)!.spec;
+  expect(blueSpec.skin).toBe("agent");
+  expect(blueSpec.accent).toBe("blue");
+  const blueCall = calls.filter((c) => c.url.endsWith(`/${EDIT_ID}/spec`) && c.method === "PUT").at(-1)!;
+  expect((blueCall.body as { spec: { accent?: string; skin?: string } }).spec).toMatchObject({
+    accent: "blue",
+    skin: "agent",
+  });
+  await send(
+    "Quero uma lista detalhada com os nomes completos.",
+    () => views.find((w) => w.id === EDIT_ID)!.spec.density === "detailed",
+  );
+  expect(views.find((w) => w.id === EDIT_ID)!.spec.density).toBe("detailed");
 });

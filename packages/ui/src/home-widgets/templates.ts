@@ -85,7 +85,8 @@ const rawTemplates: HomeWidgetTemplate[] = [
       when: "Hoje · 15:00–15:30",
       startsAt: "2026-12-15T15:00:00-03:00",
       joinUrl: "https://agenda.exemplo.com/chamada/123",
-      notes: ["Orçamento Q1", "Cedar + vídeo"],
+      notes: ["Orçamento Q1", "Decidir o offsite"],
+      where: "Cedar + vídeo",
       updatedAt: "14:00",
     },
     spec: {
@@ -105,6 +106,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
         startsAt: "datetime",
         joinUrl: "url?",
         notes: "string[]",
+        where: "string",
         updatedAt: "string",
       },
       stateSchema: {},
@@ -173,6 +175,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
     example: true,
     initialData: {
       updatedAt: "14:00",
+      week: [5, 7, 6, 8, 9, 7, 4],
       items: [
         { t: "#1042 · Ana P. · R$ 178,20", s: "Enviado", tone: "ok" },
         { t: "#1043 · Bruno L. · R$ 254,88", s: "A separar", tone: "warn" },

@@ -1,28 +1,16 @@
-import {
-  type ReactNode,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { WidgetSizePreset, WidgetSurfaceState } from "../../electron/shared/home-widgets";
-import {
-  WIDGET_MAX_HEIGHT,
-  WIDGET_MAX_WIDTH,
-  WIDGET_MIN_HEIGHT,
-  WIDGET_MIN_WIDTH,
-} from "../../electron/shared/home-widgets";
+import { WIDGET_SIZES } from "../../electron/shared/home-widgets";
 import { widgetApi, widgetBridge } from "./bridge";
 import { Icon } from "./icons";
 import logoUrl from "./logo.svg";
 import { WidgetBody } from "./WidgetBody";
 
 const SIZES: Array<[WidgetSizePreset, string]> = [
-  ["p", "P"],
-  ["m", "M"],
-  ["g", "G"],
-  ["xl", "XL"],
+  ["p", WIDGET_SIZES.p.label],
+  ["m", WIDGET_SIZES.m.label],
+  ["g", WIDGET_SIZES.g.label],
+  ["xl", WIDGET_SIZES.xl.label],
 ];
 
 const msgOf = (error: unknown): string =>
@@ -37,18 +25,25 @@ function Shell({
   children,
   onOpenMenu,
   menuButtonRef,
+  onTogglePin,
+  pinBusy,
+  notice,
   footer,
 }: {
   state: WidgetSurfaceState | null;
   children: ReactNode;
   onOpenMenu?: () => void;
   menuButtonRef?: RefObject<HTMLButtonElement | null>;
+  onTogglePin?: () => void;
+  pinBusy?: boolean;
+  notice?: ReactNode;
   footer?: ReactNode;
 }) {
   const skin = state?.snapshot?.spec.skin || "paper";
   const template = state?.snapshot?.spec.template || "custom";
   const theme = state?.theme || "dark";
   const size = state?.size || "m";
+  const pinned = state?.pinned === true;
   return (
     <div className="widget-root">
       <div className={`widget-shell wz wz--skin-${skin} wz--tpl-${template}`} data-size={size} data-theme={theme}>
@@ -65,6 +60,19 @@ function Shell({
             ) : null}
           </div>
           <div className="widget-grip__acts">
+            {onTogglePin ? (
+              <button
+                type="button"
+                className={`icon-btn pin-btn${pinned ? " is-on" : ""}`}
+                aria-label={pinned ? "Desafixar do topo" : "Fixar no topo"}
+                aria-pressed={pinned}
+                title={pinned ? "Desafixar do topo" : "Fixar no topo"}
+                disabled={pinBusy || !state?.active}
+                onClick={onTogglePin}
+              >
+                <Icon name={pinned ? "pinOff" : "pin"} />
+              </button>
+            ) : null}
             {onOpenMenu ? (
               <button
                 ref={menuButtonRef}
@@ -79,6 +87,7 @@ function Shell({
             ) : null}
           </div>
         </div>
+        {notice}
         {children}
         {footer}
       </div>
@@ -95,15 +104,27 @@ export function WidgetSurface() {
   const [localNotice, setLocalNotice] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const backButtonRef = useRef<HTMLButtonElement | null>(null);
-  const resizeRef = useRef<{
-    startX: number;
-    startY: number;
-    startW: number;
-    startH: number;
-    targetW: number;
-    targetH: number;
-    raf: number | null;
-  } | null>(null);
+  const resizeActive = useRef(false);
+
+  useEffect(() => {
+    const finish = () => {
+      if (!resizeActive.current) return;
+      resizeActive.current = false;
+      void widgetApi.resizeEnd().catch(() => {});
+    };
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+    window.addEventListener("blur", finish);
+    return () => {
+      window.removeEventListener("pointerup", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+      window.removeEventListener("blur", finish);
+      if (resizeActive.current) {
+        resizeActive.current = false;
+        void widgetApi.resizeEnd().catch(() => {});
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -177,6 +198,8 @@ export function WidgetSurface() {
         setPanel("none");
       } else if (action === "setTheme") {
         setLocalNotice(args.theme === "light" ? "Tema claro" : "Tema escuro");
+      } else if (action === "setPinned") {
+        setLocalNotice(args.pinned === true ? "Fixado no topo" : "Desafixado");
       }
       return result;
     } catch (error) {
@@ -187,33 +210,11 @@ export function WidgetSurface() {
     }
   };
 
-  const resizeMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const r = resizeRef.current;
-    if (!r) return;
-    r.targetW = Math.max(WIDGET_MIN_WIDTH, Math.min(WIDGET_MAX_WIDTH, Math.round(r.startW + event.clientX - r.startX)));
-    r.targetH = Math.max(
-      WIDGET_MIN_HEIGHT,
-      Math.min(WIDGET_MAX_HEIGHT, Math.round(r.startH + event.clientY - r.startY)),
-    );
-    if (r.raf !== null) return;
-    r.raf = requestAnimationFrame(() => {
-      const current = resizeRef.current;
-      if (!current) return;
-      current.raf = null;
-      void widgetApi.resize(current.targetW, current.targetH).catch(() => {});
-    });
-  };
-  const resizeUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const r = resizeRef.current;
-    if (!r) return;
-    if (r.raf !== null) cancelAnimationFrame(r.raf);
-    resizeRef.current = null;
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Pointer already gone.
-    }
-    void widgetApi.resize(r.targetW, r.targetH).catch(() => {});
+  const togglePin = () => {
+    if (!state) return;
+    const next = !state.pinned;
+    setState({ ...state, pinned: next });
+    void manage("setPinned", { pinned: next });
   };
 
   if (!state) {
@@ -236,34 +237,45 @@ export function WidgetSurface() {
   const footer = (
     <div className="widget-foot">
       <FooterStatus state={state} />
-      <button
-        type="button"
-        className="resize-grip"
-        aria-label="Redimensionar widget"
-        title="Arraste para redimensionar"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          try {
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            // Synthetic events in tests have no capture.
-          }
-          resizeRef.current = {
-            startX: event.clientX,
-            startY: event.clientY,
-            startW: window.innerWidth,
-            startH: window.innerHeight,
-            targetW: window.innerWidth,
-            targetH: window.innerHeight,
-            raf: null,
-          };
-        }}
-        onPointerMove={resizeMove}
-        onPointerUp={resizeUp}
-        onPointerCancel={resizeUp}
-      >
-        <Icon name="resize" size={16} />
-      </button>
+      <div className="widget-foot__tools">
+        <label className="size-pick" title="Tamanho do widget">
+          <Icon name="resize" size={14} />
+          <select
+            className="size-pick__select"
+            aria-label="Tamanho do widget"
+            value={state.size}
+            disabled={busy !== null}
+            onChange={(event) => void manage("setSize", { size: event.currentTarget.value as WidgetSizePreset })}
+          >
+            {SIZES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevronDown" className="size-pick__chev" size={12} />
+        </label>
+        <button
+          type="button"
+          className="resize-grip"
+          aria-label="Redimensionar widget: arraste o canto"
+          title="Arraste o canto para redimensionar"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            resizeActive.current = true;
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+              // Synthetic events in tests have no capture.
+            }
+            void widgetApi.resizeStart().catch(() => {
+              resizeActive.current = false;
+            });
+          }}
+        >
+          <Icon name="resize" size={18} />
+        </button>
+      </div>
     </div>
   );
 
@@ -317,6 +329,15 @@ export function WidgetSurface() {
         <Icon name={state.theme === "dark" ? "sun" : "moon"} />
         {state.theme === "dark" ? "Usar tema claro" : "Usar tema escuro"}
       </button>
+      <button
+        type="button"
+        className="manage__item"
+        disabled={busy !== null}
+        onClick={() => void manage("setPinned", { pinned: !state.pinned })}
+      >
+        <Icon name={state.pinned ? "pinOff" : "pin"} />
+        {state.pinned ? "Desafixar do topo" : "Fixar no topo"}
+      </button>
       <span className="manage__label">Tamanho</span>
       {/* biome-ignore lint/a11y/useSemanticElements: size choices are toggle buttons in a labelled group */}
       <div className="manage__sizes" role="group" aria-label="Tamanho do widget">
@@ -333,6 +354,7 @@ export function WidgetSurface() {
           </button>
         ))}
       </div>
+      <span className="manage__hint">Arraste o canto do widget para ajustar livremente.</span>
       <button
         type="button"
         className="manage__item manage__item--danger"
@@ -449,26 +471,27 @@ export function WidgetSurface() {
     );
   }
 
+  const notice =
+    toast || localNotice ? (
+      <div className="widget-toast" role="status" aria-live="polite">
+        <span className="widget-toast__ico">
+          <Icon name="info" size={16} />
+        </span>
+        <span className="widget-toast__txt">{toast ?? localNotice}</span>
+      </div>
+    ) : null;
+
   return (
-    <Shell state={state} onOpenMenu={openMenu} menuButtonRef={menuButtonRef} footer={footer}>
+    <Shell
+      state={state}
+      onOpenMenu={openMenu}
+      menuButtonRef={menuButtonRef}
+      onTogglePin={togglePin}
+      pinBusy={busy === "setPinned"}
+      notice={notice}
+      footer={footer}
+    >
       {body}
-      {toast || localNotice ? (
-        <div
-          className="w-alert w-alert--warn"
-          role="status"
-          aria-live="polite"
-          style={{ position: "absolute", left: 14, right: 14, bottom: 54, zIndex: 20 }}
-        >
-          <div className="w-alert__top">
-            <span className="w-alert__ico">
-              <Icon name="info" />
-            </span>
-            <div className="w-alert__txt">
-              <span>{toast ?? localNotice}</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </Shell>
   );
 }
@@ -505,7 +528,7 @@ function FooterStatus({ state }: { state: WidgetSurfaceState }) {
   return (
     <span className={`widget-foot__status ${cls}`} title={state.error ?? text}>
       <Icon name={icon} className={spin ? "spin" : undefined} size={13} />
-      <span>{text}</span>
+      <span className="widget-foot__label">{text}</span>
       {state.queueCount > 0 && !state.syncing ? (
         <span className="widget-foot__queue">{state.queueCount} na fila</span>
       ) : null}

@@ -61,7 +61,14 @@
     send: '<path d="M4.2 11.4 19.8 4.4l-4.4 15.2-3.8-5.2-7.4-3z"/><path d="m11.6 14.4 4.2-4.4"/>',
     bolt: '<path d="M13.2 3.6 5.8 13.4h5.4l-.6 7 7.6-10h-5.4z"/>',
     settings: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
-    image: '<rect x="3.4" y="4.6" width="17.2" height="14.8" rx="2.6"/><circle cx="8.4" cy="9.4" r="1.6"/><path d="m4 17 4.8-4.4 3.6 3 2.6-2.2 5 4"/>'
+    image: '<rect x="3.4" y="4.6" width="17.2" height="14.8" rx="2.6"/><circle cx="8.4" cy="9.4" r="1.6"/><path d="m4 17 4.8-4.4 3.6 3 2.6-2.2 5 4"/>',
+    package: '<path d="m12 3.6 8 4.4v8L12 20.4 4 16V8z"/><path d="m4 8 8 4.4L20 8M12 12.4v8M8 5.8l8 4.4"/>',
+    wallet: '<rect x="3.4" y="6" width="17.2" height="13.4" rx="2.8"/><path d="M3.4 9.6h17.2M15.4 14h2.2"/>',
+    truck: '<path d="M3.4 6.4h10.2v9.8H3.4zM13.6 10h3.6l3.4 3.6v2.6h-7z"/><circle cx="7.4" cy="17.6" r="1.8"/><circle cx="16.8" cy="17.6" r="1.8"/>',
+    drop: '<path d="M12 3.6c3.5 4.4 5.4 7.5 5.4 10.2a5.4 5.4 0 0 1-10.8 0c0-2.7 1.9-5.8 5.4-10.2z"/>',
+    cart: '<path d="M3.4 4.8h2.4l2.1 10.4h9.6l1.9-7.2H7.2"/><circle cx="9.4" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/>',
+    chevronDown: '<path d="m6.4 9.6 5.6 5.6 5.6-5.6"/>',
+    pin: '<path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.3V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.7a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'
   };
 
   function icon(name, cls) {
@@ -454,6 +461,7 @@
       connector: connector,
       skin: spec.skin || 'paper',
       accent: spec.accent || 'lime',
+      density: spec.density === 'detailed' ? 'detailed' : 'visual',
       permission: view.permission || (connector ? 'pending' : 'none'),
       permissionRev: view.permissionRev || 0,
       permissionRequired: !!view.permissionRequired,
@@ -549,6 +557,7 @@
       kind: w.kind || 'local',
       template: w.tpl || 'custom',
       skin: w.skin || 'paper',
+      ...(w.density === 'detailed' ? { density: 'detailed' } : {}),
       example: w.example === true,
       connector: w.connector ? (function () {
         var out = {};
@@ -1965,9 +1974,17 @@
   function seedReuniao() {
     return {
       id: 'reuniao', name: 'Próxima reunião', tpl: 'reuniao', icon: 'calendar', kind: 'live', rev: 3, schedule: '1 h', status: 'ok',
-      connector: CONNECTORS.reuniao, skin: 'paper', askOpen: false,
+      connector: CONNECTORS.reuniao, skin: 'paper', accent: 'lime', askOpen: false,
       stateFields: [], state: {},
-      data: { eventTitle: 'Revisão de orçamento', when: 'Hoje · 15:00–15:30', updatedAt: '14:00' },
+      data: {
+        eventTitle: 'Revisão de orçamento',
+        when: 'Hoje · 15:00–15:30',
+        startsAt: '2026-12-15T15:00:00-03:00',
+        joinUrl: 'https://agenda.exemplo.com/chamada/123',
+        notes: ['Orçamento Q1', 'Decidir o offsite'],
+        where: 'Cedar + vídeo',
+        updatedAt: '14:00'
+      },
       blocks: [
         { id: 'r1', type: 'text', style: 'title', text: 'Próxima reunião' },
         { id: 'r2', type: 'text', style: 'body', text: 'Revisão de orçamento', bindText: 'eventTitle' },
@@ -1985,7 +2002,7 @@
   function seedPlacar() {
     return {
       id: 'placar', name: 'Placar do jogo', tpl: 'placar', icon: 'trophy', kind: 'local', rev: 1, schedule: null, status: 'ok', connector: null,
-      skin: 'ink', wins: 4, losses: 2, p_hist: ['W', 'W', 'L', 'W', 'L', 'W'], undos: [],
+      skin: 'ink', accent: 'lime', wins: 4, losses: 2, p_hist: ['W', 'W', 'L', 'W', 'L', 'W'], undos: [],
       stateFields: [{ key: 'wins', kind: 'counter', min: 0, max: 99 }, { key: 'losses', kind: 'counter', min: 0, max: 99 }],
       state: { wins: 4, losses: 2 }, data: null,
       blocks: [
@@ -2000,9 +2017,9 @@
   function seedAgua() {
     return {
       id: 'agua', name: 'Contador de água', tpl: 'agua', icon: 'counter', kind: 'local', rev: 2, schedule: null, status: 'ok', connector: null,
-      skin: 'paper', value: 3, goal: 8, w_hist7: [5, 7, 8, 6, 8, 5, 4],
+      skin: 'paper', accent: 'blue', value: 3, goal: 8, w_hist7: [5, 7, 8, 6, 8, 5, 4],
       habits: [{ t: 'Alongar 5 min', done: true }, { t: 'Caminhar 20 min', done: false }, { t: 'Dormir 8 h', done: false }],
-      stateFields: [{ key: 'agua', kind: 'counter' }], state: { agua: 3 }, data: null,
+      stateFields: [{ key: 'agua', kind: 'counter' }], state: { agua: 3 }, data: { hist7: [5, 7, 8, 6, 8, 5, 4] },
       blocks: [
         { id: 'a1', type: 'text', style: 'title', text: 'Contador de água' },
         { id: 'a2', type: 'number', label: 'Copos hoje', bind: 'agua' },
@@ -2017,10 +2034,15 @@
   function seedPedidos() {
     return {
       id: 'pedidos', name: 'Pedidos da planilha', tpl: 'pedidos', icon: 'table', kind: 'live', rev: 2, schedule: '1 h', status: 'ok',
-      connector: CONNECTORS.pedidos, skin: 'warn', askOpen: false,
+      connector: CONNECTORS.pedidos, skin: 'warn', accent: 'amber', askOpen: false,
+      actions: {
+        ask: { kind: 'ask', label: 'Perguntar aos pedidos', placeholder: 'Pergunte sobre os pedidos' },
+        mark_sent: { kind: 'write', label: 'Marcar #1043 como enviado', placeholder: '', tool: 'planilha.mark_sent', requiresConfirm: true }
+      },
       stateFields: [], state: {},
       data: {
         updatedAt: '14:00',
+        week: [5, 7, 6, 8, 9, 7, 4],
         items: [
           { t: '#1042 · Ana P. · R$ 178,20', s: 'Enviado', tone: 'ok' },
           { t: '#1043 · Bruno L. · R$ 254,88', s: 'A separar', tone: 'warn' },
@@ -2075,9 +2097,9 @@
   function seedContagem() {
     return {
       id: 'contagem', name: 'Contagem regressiva', tpl: 'contagem', icon: 'clock', kind: 'local', rev: 1, schedule: null, status: 'ok', connector: null,
-      skin: 'ink',
+      skin: 'ink', accent: 'lime',
       marcos: [{ t: 'Reservar hospedagem', done: true }, { t: 'Comprar passagem', done: false }, { t: 'Fazer as malas', done: false }],
-      stateFields: [], state: {}, data: null,
+      stateFields: [], state: {}, data: { targetDate: '2027-01-15T12:00:00-03:00' },
       blocks: [
         { id: 'c1', type: 'text', style: 'title', text: 'Lançamento do app' },
         { id: 'c2', type: 'number', label: 'Faltam (dias)', compute: 'countdown' },
@@ -2415,6 +2437,22 @@
     return '<div class="wz-head"><span class="wz-name">' + esc(w.name) + '</span>' + (right || '<span class="wz-tag">exemplo</span>') + '</div>';
   }
 
+  function wzIconHead(w, iconName, right) {
+    return '<div class="wz-head"><span class="wz-head__main"><span class="wz-head__ico">' + icon(iconName) + '</span><span class="wz-name">' + esc(w.name) + '</span></span>' + (right || '') + '</div>';
+  }
+  function wzAskBtn(w, inter) {
+    var q = store.questions[w.id] || 0;
+    var limit = q >= 30;
+    if (!inter) return '<span class="wz-btn wz-btn--sm wz-btn--pill wz-btn--static">' + icon('sparkle') + (limit ? 'Limite hoje' : 'Perguntar') + '</span>';
+    return '<button type="button" class="wz-btn wz-btn--sm wz-btn--pill' + (w.askOpen ? ' is-open' : '') + '" data-w-act="ask" data-w-id="' + esc(w.id) + '" aria-expanded="' + (!!w.askOpen) + '"' + (limit && !w.askOpen ? ' disabled' : '') + '>' + icon('sparkle') + (limit && !w.askOpen ? 'Limite hoje' : 'Perguntar') + '</button>';
+  }
+  function wzDetails(label, count, body, open) {
+    return '<details class="wz-details"' + (open ? ' open' : '') + '>' +
+      '<summary>' + icon('list') + '<span>' + esc(label) + '</span>' + (count != null ? '<span class="wz-count-pill">' + esc(String(count)) + '</span>' : '') + icon('chevronDown', 'wz-details__chev') + '</summary>' +
+      '<div class="wz-details__body">' + body + '</div></details>';
+  }
+  function wzDetailed(w) { return w.density === 'detailed' || !!(w.spec && w.spec.density === 'detailed'); }
+
   function renderW(w, opts) {
     opts = opts || {};
     var size = opts.size || 'm';
@@ -2493,32 +2531,32 @@
   function wzPlacar(w, size, inter) {
     var s = placarStats(w);
     var hasUndo = (w.undos || []).length > 0;
+    var detailed = wzDetailed(w);
     if (size === 'p') {
-      return '<div class="wz-head"><span class="wz-name">Placar do jogo</span></div>' +
-        '<div class="wz-cols">' +
-          '<div class="wz-col"><span class="wz-lbl">Vitórias</span>' + flip(s.wins, 'Vitórias') + '</div>' +
-          '<div class="wz-col"><span class="wz-lbl">Derrotas</span>' + flip(s.losses, 'Derrotas') + '</div>' +
+      return wzIconHead(w, 'trophy') +
+        '<div class="wz-tiles wz-tiles--2">' +
+          '<div class="wz-tile"><span class="wz-tile__top">' + icon('trophy') + 'vitórias</span>' + flip(s.wins, 'Vitórias') + '</div>' +
+          '<div class="wz-tile"><span class="wz-tile__top">' + icon('x') + 'derrotas</span>' + flip(s.losses, 'Derrotas') + '</div>' +
         '</div>' +
         '<div class="wz-row wz-row--fill">' +
-          wb(inter, 'p-inc', w, 'wins', 'Somar uma vitória', '+ Vitória', 'wz-btn--cta wz-btn--sm') +
-          wb(inter, 'p-inc', w, 'losses', 'Somar uma derrota', '+ Derrota', 'wz-btn--sm') +
+          wb(inter, 'p-inc', w, 'wins', 'Somar uma vitória', icon('plus') + 'Vitória', 'wz-btn--cta wz-btn--sm') +
+          wb(inter, 'p-inc', w, 'losses', 'Somar uma derrota', icon('plus') + 'Derrota', 'wz-btn--sm') +
         '</div>';
     }
     var cols = '<div class="wz-pcols">' +
-      '<div class="wz-pcol"><span class="wz-lbl">Vitórias</span>' + flip(s.wins, 'Vitórias') +
-        '<div class="wz-row">' + wb(inter, 'p-dec', w, 'wins', 'Subtrair uma vitória', '−', 'wz-btn--icon') + wb(inter, 'p-inc', w, 'wins', 'Somar uma vitória', '+', 'wz-btn--icon wz-btn--cta') + '</div></div>' +
-      '<div class="wz-pcol"><span class="wz-lbl">Derrotas</span>' + flip(s.losses, 'Derrotas') +
-        '<div class="wz-row">' + wb(inter, 'p-dec', w, 'losses', 'Subtrair uma derrota', '−', 'wz-btn--icon') + wb(inter, 'p-inc', w, 'losses', 'Somar uma derrota', '+', 'wz-btn--icon wz-btn--cta') + '</div></div>' +
+      '<div class="wz-pcol"><span class="wz-lbl">' + icon('trophy') + 'Vitórias</span>' + flip(s.wins, 'Vitórias') +
+        '<div class="wz-row">' + wb(inter, 'p-dec', w, 'wins', 'Subtrair uma vitória', icon('minus'), 'wz-btn--icon') + wb(inter, 'p-inc', w, 'wins', 'Somar uma vitória', icon('plus'), 'wz-btn--icon wz-btn--cta') + '</div></div>' +
+      '<div class="wz-pcol"><span class="wz-lbl">' + icon('x') + 'Derrotas</span>' + flip(s.losses, 'Derrotas') +
+        '<div class="wz-row">' + wb(inter, 'p-dec', w, 'losses', 'Subtrair uma derrota', icon('minus'), 'wz-btn--icon') + wb(inter, 'p-inc', w, 'losses', 'Somar uma derrota', icon('plus'), 'wz-btn--icon wz-btn--cta') + '</div></div>' +
     '</div>';
     var side = '<div class="wz-pside">' +
-      '<div class="wz-pct"><b>' + (s.total ? s.pct + '%' : '—') + '</b><span>de vitórias</span></div>' +
-      '<span class="wz-sub">' + s.total + ' ' + plural(s.total, 'jogo', 'jogos') + ' · ' + s.wins + 'V · ' + s.losses + 'D</span>' +
-      '<div class="wz-row wz-row--stack">' +
-        wb(inter, 'p-reset', w, '', 'Zerar placar', 'Zerar', 'wz-btn--sm') +
-        wb(inter, 'p-undo', w, '', 'Desfazer última alteração', 'Desfazer', 'wz-btn--sm', hasUndo ? '' : ' disabled') +
+      '<span class="wz-chip">' + icon('hash') + s.total + ' ' + plural(s.total, 'jogo', 'jogos') + '</span>' +
+      '<div class="wz-row">' +
+        wb(inter, 'p-reset', w, '', 'Zerar placar', icon('refresh'), 'wz-btn--icon') +
+        wb(inter, 'p-undo', w, '', 'Desfazer última alteração', icon('back'), 'wz-btn--icon', hasUndo ? '' : ' disabled') +
       '</div>' +
     '</div>';
-    var out = wzHead(w) + '<div class="wz-pmain">' + cols + side + '</div>';
+    var out = wzIconHead(w, 'trophy', '<span class="wz-chip' + (s.total && s.pct >= 50 ? ' wz-chip--ok' : '') + '">' + (s.total ? s.pct + '%' : '—') + '</span>') + '<div class="wz-pmain">' + cols + side + '</div>';
     if (size === 'g' || size === 'xl') {
       var dots = '';
       for (var i = 0; i < 20; i++) {
@@ -2527,22 +2565,26 @@
         dots += '<span class="wz-dot' + (r === 'W' ? ' is-w' : r === 'L' ? ' is-l' : '') + '"></span>';
       }
       out += '<div class="wz-hist">' +
-        '<div class="wz-hist__head"><span>Histórico · 20 partidas</span><span>' + s.total + ' ' + plural(s.total, 'registro', 'registros') + '</span></div>' +
+        '<div class="wz-hist__head"><span class="wz-lbl">Histórico</span><span class="wz-chip">' + icon('list') + s.total + '</span></div>' +
         '<div class="wz-dots" role="img" aria-label="' + esc(s.total + ' partidas registradas: ' + s.wins + ' vitórias e ' + s.losses + ' derrotas') + '">' + dots + '</div>' +
-        '<div class="wz-streaks"><span>Sequência atual <b>' + s.cur + '</b></span><span>Melhor sequência <b>' + s.best + '</b></span></div>' +
+        '<div class="wz-streaks"><span class="wz-chip">Sequência ' + s.cur + '</span><span class="wz-chip">Melhor ' + s.best + '</span></div>' +
       '</div>';
     }
     if (size === 'xl') {
-      var rows = '';
       var last = s.hist.slice(-4).reverse();
-      if (!last.length) rows = '<li class="wz-sub">Sem partidas ainda. Toque em + para registrar a primeira.</li>';
-      else last.forEach(function (r, i) {
-        var won = r === 'W';
-        var score = won ? '11–' + (6 + (i % 4)) : (7 + (i % 3)) + '–11';
-        var opp = ['com Ana', 'com Bruno', 'com Carla', 'com Davi'][i % 4];
-        rows += '<li class="wz-match"><span class="wz-chip' + (won ? ' wz-chip--good' : '') + '">' + (won ? 'Vitória' : 'Derrota') + '</span><b>' + score + '</b><span class="wz-sub">' + opp + '</span></li>';
-      });
-      out += '<div class="wz-matches"><span class="wz-lbl">Últimas partidas</span><ul>' + rows + '</ul></div>';
+      var body;
+      if (!last.length) body = '<span class="wz-sub">Sem partidas ainda. Toque em + para registrar a primeira.</span>';
+      else {
+        var rows = '';
+        last.forEach(function (r, i) {
+          var won = r === 'W';
+          var score = won ? '11–' + (6 + (i % 4)) : (7 + (i % 3)) + '–11';
+          var opp = ['com Ana', 'com Bruno', 'com Carla', 'com Davi'][i % 4];
+          rows += '<li class="wz-match"><span class="wz-chip' + (won ? ' wz-chip--ok' : '') + '">' + (won ? 'Vitória' : 'Derrota') + '</span><b>' + score + '</b><span class="wz-sub">' + opp + '</span></li>';
+        });
+        body = '<div class="wz-matches"><ul>' + rows + '</ul></div>';
+      }
+      out += wzDetails('Últimas partidas', last.length, body, detailed);
     }
     return out;
   }
@@ -2550,30 +2592,44 @@
   // ----- 2. Próxima reunião -----
   function wzReuniao(w, size, inter) {
     var askLimit = (store.questions[w.id] || 0) >= 30;
+    var d = w.data || {};
+    var title = d.eventTitle || w.name || 'Reunião';
+    var when = d.when || 'Próximo compromisso';
+    var timeLabel = when;
+    var target = Date.parse(d.startsAt || '');
+    if (isFinite(target)) {
+      var diff = Math.max(0, target - Date.now());
+      if (diff > 0 && diff < 86400000) {
+        var totalSec = Math.floor(diff / 1000), hh = Math.floor(totalSec / 3600), mm = Math.floor((totalSec % 3600) / 60), ss = totalSec % 60;
+        timeLabel = hh > 0 ? 'Em ' + hh + ':' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss : 'Em ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
+      }
+    }
+    var notes = Array.isArray(d.notes) ? d.notes.map(function (n) { return typeof n === 'string' ? n : (n && n.t) || ''; }).filter(Boolean) : [];
+    var where = d.where || 'Chamada on-line';
+    var detailed = wzDetailed(w);
     var answer = w.askOpen
-      ? '<div class="wz-answer">' + '<button type="button" class="wz-x" data-w-act="ask-close" data-w-id="' + esc(w.id) + '" aria-label="Fechar resposta">' + icon('x') + '</button>' +
-          '<span class="wz-answer__tag">' + icon('sparkle') + 'Resposta do DougBot</span>' +
-          '<p>' + esc(w.answerText || 'É hoje às 15:00, na chamada da Agenda do trabalho. Leve os números do 1º trimestre e a proposta do offsite.') + '</p></div>'
+      ? '<div class="wz-answer"><button type="button" class="wz-x" data-w-act="ask-close" data-w-id="' + esc(w.id) + '" aria-label="Fechar resposta">' + icon('x') + '</button>' +
+        '<span class="wz-answer__tag">' + icon('sparkle') + 'Resposta do DougBot</span><p>' + esc(w.answerText || 'É hoje às 15:00, na chamada da Agenda do trabalho.') + '</p></div>'
       : '';
-    var askBtn = inter
-      ? '<button type="button" class="wz-btn wz-btn--sm wz-btn--pill' + (w.askOpen ? ' is-open' : '') + '" data-w-act="ask" data-w-id="' + esc(w.id) + '" aria-expanded="' + (!!w.askOpen) + '"' + (askLimit && !w.askOpen ? ' disabled' : '') + '>' + icon('sparkle') + (askLimit && !w.askOpen ? 'Limite de 30 hoje' : 'Perguntar ao DougBot') + '</button>'
-      : '<span class="wz-btn wz-btn--sm wz-btn--pill wz-btn--static">' + icon('sparkle') + 'Perguntar ao DougBot</span>';
+    var join = inter
+      ? '<button type="button" class="wz-btn wz-btn--cta wz-btn--block" data-w-act="r-join" data-w-id="' + esc(w.id) + '" aria-label="Entrar na chamada">' + icon('camera') + (size === 'p' ? 'Entrar' : 'Entrar na chamada') + '</button>'
+      : '<span class="wz-btn wz-btn--cta wz-btn--block wz-btn--static">' + icon('camera') + (size === 'p' ? 'Entrar' : 'Entrar na chamada') + '</span>';
     if (size === 'p') {
-      return '<div class="wz-reuniao-p"><span class="wz-time">Em ' + mmss() + '</span><b class="wz-rtitle">Revisão de orçamento</b>' +
-        wb(inter, 'r-join', w, '', 'Entrar na chamada', icon('camera') + 'Entrar', 'wz-btn--cta wz-btn--block') + '</div>';
+      return '<div class="wz-reuniao-p"><span class="wz-chip wz-chip--time">' + icon('clock') + esc(timeLabel) + '</span><b class="wz-rtitle">' + esc(title) + '</b>' + join + '</div>' + answer;
     }
-    var bullets = '<ul class="wz-bullets"><li>Levar os números do 1º trimestre</li><li>Decidir sobre o offsite do time</li></ul>' +
-      '<p class="wz-loc">' + icon('camera') + '<span>Cedar + vídeo</span></p>';
-    var left = '<div class="wz-rleft"><span class="wz-chip wz-chip--time">Em ' + mmss() + '</span><b class="wz-rtitle">Revisão de orçamento</b>' +
-      wb(inter, 'r-join', w, '', 'Entrar na chamada', icon('camera') + 'Entrar', 'wz-btn--cta wz-btn--block') + '</div>';
-    var out = '<div class="wz-rgrid">' + left + '<div class="wz-rright">' + bullets + '</div></div>';
-    if (size !== 'p') {
-      out += '<div class="wz-rfoot">' + askBtn + '<span class="wz-sub">' + (store.questions[w.id] || 0) + ' de 30 perguntas hoje</span></div>' + answer;
-    }
-    if (size === 'xl') {
-      out += '<div class="wz-next"><span class="wz-lbl">Depois desta</span>' +
-        '<div class="wz-next__row"><b>16:30</b><span>Alinhamento de sexta</span></div>' +
-        '<div class="wz-next__row"><b>Amanhã 09:00</b><span>Planejamento semanal</span></div></div>';
+    var askBtn = inter
+      ? '<button type="button" class="wz-btn wz-btn--sm wz-btn--pill' + (w.askOpen ? ' is-open' : '') + '" data-w-act="ask" data-w-id="' + esc(w.id) + '" aria-expanded="' + (!!w.askOpen) + '"' + (askLimit && !w.askOpen ? ' disabled' : '') + '>' + icon('sparkle') + (askLimit && !w.askOpen ? 'Limite hoje' : 'Perguntar') + '</button>'
+      : '<span class="wz-btn wz-btn--sm wz-btn--pill wz-btn--static">' + icon('sparkle') + 'Perguntar</span>';
+    var left = '<div class="wz-rleft"><span class="wz-chip wz-chip--time">' + icon('clock') + esc(timeLabel) + '</span><b class="wz-rtitle">' + esc(title) + '</b>' + join + '</div>';
+    var right = '<div class="wz-rright"><span class="wz-chip">' + icon('camera') + esc(where) + '</span>' +
+      (notes.length ? wzDetails('Ver pauta', notes.length, '<ul class="wz-bullets">' + notes.slice(0, 4).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>', detailed) : '') +
+      '</div>';
+    var out = wzIconHead(w, 'calendar', askBtn) + '<div class="wz-rgrid">' + left + right + '</div>' + answer;
+    if (size === 'xl' && Array.isArray(d.nextEvents)) {
+      d.nextEvents.slice(0, 2).forEach(function (ev) {
+        if (!ev) return;
+        out += '<div class="wz-next"><div class="wz-next__row"><b>' + esc(ev.time || '') + '</b><span class="wz-sub">' + esc(ev.title || '') + '</span></div></div>';
+      });
     }
     return out;
   }
@@ -2581,40 +2637,45 @@
   // ----- 3. Contador de água (+ hábitos) -----
   function wzAgua(w, size, inter) {
     var goal = Math.max(1, Math.min(16, w.goal || 8));
-    var val = w.value || 0;
+    var val = Math.max(0, w.value || 0);
     var filled = Math.min(val, goal);
     var bars = '';
     for (var i = 0; i < goal; i++) bars += '<span class="wz-bar' + (i < filled ? ' is-on' : '') + '"></span>';
     var reached = val >= goal;
     var round = wb(inter, 'a-inc', w, '', 'Somar um copo de água', icon('plus'), 'wz-btn--icon wz-btn--cta wz-btn--round');
     var minus = wb(inter, 'a-dec', w, '', 'Subtrair um copo de água', icon('minus'), 'wz-btn--icon');
+    var detailed = wzDetailed(w);
     if (size === 'p') {
-      return '<div class="wz-head"><span class="wz-name">Contador de água</span></div>' +
-        '<div class="wz-agua-top"><b class="wz-cups">' + val + '<span> / ' + goal + '</span></b>' + (reached ? '<span class="wz-chip wz-chip--good">Meta</span>' : '') + '</div>' +
+      return wzIconHead(w, 'drop', reached ? '<span class="wz-chip wz-chip--ok">meta</span>' : '') +
+        '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--blue">' + icon('drop') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + val + '<span> / ' + goal + '</span></span><span class="wz-hero__lbl">copos hoje</span></div></div>' +
         '<div class="wz-bars wz-bars--p" role="img" aria-label="' + esc(val + ' de ' + goal + ' copos') + '">' + bars + '</div>' +
-        '<div class="wz-agua-foot"><span class="wz-sub">Meta ' + goal + '</span>' + round + '</div>';
+        '<div class="wz-agua-foot"><span class="wz-chip">' + icon('drop') + 'meta ' + goal + '</span><div class="wz-row">' + minus + round + '</div></div>';
     }
-    var out = wzHead(w) +
-      '<div class="wz-agua-top"><b class="wz-cups">' + val + '<span> / ' + goal + '</span></b>' +
-        '<span class="wz-cups__lbl">copos hoje · meta ' + goal + '</span>' +
-        (reached ? '<span class="wz-chip wz-chip--good">Meta batida</span>' : '') + '</div>' +
+    var out = wzIconHead(w, 'drop', '<span class="wz-chip' + (reached ? ' wz-chip--ok' : '') + '">' + icon('drop') + 'meta ' + goal + '</span>') +
+      '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--blue">' + icon('drop') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + val + '<span> / ' + goal + '</span></span><span class="wz-hero__lbl">' + (reached ? 'meta batida' : 'copos hoje') + '</span></div></div>' +
       '<div class="wz-bars" role="img" aria-label="' + esc(val + ' de ' + goal + ' copos') + '">' + bars + '</div>' +
-      '<div class="wz-agua-foot"><span class="wz-sub">Toque em + a cada copo</span>' +
-        (inter ? '<div class="wz-row">' + minus + round + '</div>' : '') + '</div>';
+      '<div class="wz-agua-foot"><span class="wz-chip">' + icon('plus') + 'a cada copo</span><div class="wz-row">' + minus + round + '</div></div>';
     if (size === 'g' || size === 'xl') {
-      var wk = w.w_hist7 || [5, 7, 8, 6, 8, 5, 4];
-      var days = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
-      var wbars = wk.map(function (v, i) {
-        return '<span class="wz-wkcol"><span class="wz-wkbar' + (v >= goal ? ' is-full' : '') + '"><span style="height:' + Math.max(12, Math.min(100, Math.round(100 * v / 10))) + '%"></span></span><span class="wz-wklbl">' + days[i] + '</span></span>';
-      }).join('');
-      out += '<div class="wz-week"><div class="wz-week__head"><span class="wz-lbl">Últimos 7 dias</span><span class="wz-sub">média 6,4 copos</span></div><div class="wz-wkbars" role="img" aria-label="Últimos 7 dias: 5, 7, 8, 6, 8, 5 e 4 copos">' + wbars + '</div></div>';
+      var wk = Array.isArray((w.data || {}).hist7) ? w.data.hist7 : (w.w_hist7 || []);
+      if (wk.length) {
+        var days = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+        var wbars = wk.slice(0, 7).map(function (v, i) {
+          return '<span class="wz-wkcol"><span class="wz-wkbar' + (v >= goal ? ' is-full' : '') + '"><span style="height:' + Math.max(12, Math.min(100, Math.round(100 * v / Math.max(1, goal)))) + '%"></span></span><span class="wz-wklbl">' + days[i] + '</span></span>';
+        }).join('');
+        out += '<div class="wz-week"><div class="wz-week__head"><span class="wz-lbl">' + icon('calendar') + 'Últimos 7 dias</span></div><div class="wz-wkbars" role="img" aria-label="' + esc('Últimos 7 dias: ' + wk.join(', ') + ' copos') + '">' + wbars + '</div></div>';
+      }
     }
     if (size === 'xl') {
-      var hab = (w.habits || []).map(function (h, i) {
-        if (inter) return '<button type="button" class="wz-check' + (h.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + h.done + '" data-w-act="a-check" data-w-id="' + esc(w.id) + '" data-k="' + i + '"><span class="wz-check__box">' + (h.done ? icon('check') : '') + '</span><span>' + esc(h.t) + '</span></button>';
-        return '<span class="wz-check' + (h.done ? ' is-on' : '') + '"><span class="wz-check__box">' + (h.done ? icon('check') : '') + '</span><span>' + esc(h.t) + '</span></span>';
-      }).join('');
-      out += '<div class="wz-habits"><span class="wz-lbl">Hábitos de hoje</span>' + hab + '</div>';
+      var hab = w.habits || [];
+      if (hab.length) {
+        var doneH = hab.filter(function (h) { return h && h.done; }).length;
+        var habHtml = hab.map(function (h) {
+          var box = '<span class="wz-check__box">' + (h.done ? icon('check') : '') + '</span><span>' + esc(h.t) + '</span>';
+          if (inter) return '<button type="button" class="wz-check' + (h.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + !!h.done + '" data-w-act="a-check" data-w-id="' + esc(w.id) + '" data-k="' + hab.indexOf(h) + '">' + box + '</button>';
+          return '<span class="wz-check' + (h.done ? ' is-on' : '') + '">' + box + '</span>';
+        }).join('');
+        out += wzDetails('Hábitos de hoje', doneH + '/' + hab.length, '<div class="wz-habits">' + habHtml + '</div>', detailed);
+      }
     }
     return out;
   }
@@ -2623,68 +2684,98 @@
   function wzHabitos(w, size, inter) {
     var list = Array.isArray(w.habits) ? w.habits : [];
     var done = list.filter(function (h) { return h && h.done; }).length;
-    var max = size === 'p' ? 1 : list.length;
-    var checks = list.slice(0, max).map(function (h, i) {
+    var pct = list.length ? Math.round(100 * done / list.length) : 0;
+    var checks = list.map(function (h, i) {
       var box = '<span class="wz-check__box">' + (h.done ? icon('check') : '') + '</span><span>' + esc(h.t) + '</span>';
       if (inter) return '<button type="button" class="wz-check' + (h.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + !!h.done + '" data-w-act="a-check" data-w-id="' + esc(w.id) + '" data-k="' + i + '">' + box + '</button>';
       return '<span class="wz-check' + (h.done ? ' is-on' : '') + '">' + box + '</span>';
     }).join('');
+    var head = wzIconHead(w, 'checkbox', done === list.length && list.length ? '<span class="wz-chip wz-chip--ok">' + icon('check') + 'tudo</span>' : '');
+    var hero = '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--accent">' + icon('checkbox') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + done + '<span> / ' + list.length + '</span></span><span class="wz-hero__lbl">hábitos hoje</span></div></div>';
     if (size === 'p') {
-      return '<div class="wz-head"><span class="wz-name">Hábitos</span></div>' +
-        '<div class="wz-agua-top"><b class="wz-cups">' + done + '<span> / ' + list.length + '</span></b>' + (done === list.length && list.length ? '<span class="wz-chip wz-chip--good">Feito</span>' : '') + '</div>' +
-        '<div class="wz-habits wz-habits--p">' + checks + '</div>';
+      return head + hero + '<div class="wz-habits wz-habits--p">' + checks + '</div>';
     }
-    var pct = list.length ? Math.round(100 * done / list.length) : 0;
-    var out = wzHead(w) +
-      '<div class="wz-agua-top"><b class="wz-cups">' + done + '<span> / ' + list.length + '</span></b>' +
-      '<span class="wz-cups__lbl">hábitos feitos hoje</span>' +
-      (done === list.length && list.length ? '<span class="wz-chip wz-chip--good">Tudo feito</span>' : '') + '</div>' +
+    var out = head + hero +
       '<div class="wz-progress" role="progressbar" aria-label="Hábitos feitos hoje" aria-valuemin="0" aria-valuemax="' + list.length + '" aria-valuenow="' + done + '"><span style="width:' + pct + '%"></span></div>' +
-      '<div class="wz-habits"><span class="wz-lbl">Hábitos de hoje</span>' + checks + '</div>';
-    if (size === 'xl') out += '<p class="wz-foot">' + icon('check') + '<span>Check por dia · estado local · funciona offline</span></p>';
+      '<div class="wz-habits">' + checks + '</div>';
+    if (inter) out += wb(inter, 'a-reset', w, '', 'Limpar checks de hoje', icon('refresh') + 'Limpar', 'wz-btn--sm');
     return out;
   }
 
   // ----- 4. Pedidos da planilha -----
-  function weekBars() {
-    var vals = [5, 7, 6, 8, 9, 7, 4];
+  function weekBars(week) {
+    if (!Array.isArray(week) || week.length < 2) return '';
+    var vals = week.slice(0, 7);
     var days = ['T', 'Q', 'Q', 'S', 'S', 'D', 'S'];
-    var max = 9;
-    return '<div class="wz-minibars" role="img" aria-label="Vendas da semana em barras: terça a domingo, com destaque no sábado">' +
+    var max = Math.max.apply(null, vals.concat([1]));
+    return '<div class="wz-minibars" role="img" aria-label="Vendas da semana em barras">' +
       vals.map(function (v, i) {
         return '<span class="wz-mbcol"><span class="wz-mbbar' + (i === 5 ? ' is-hi' : '') + '" style="height:' + Math.round(18 + 82 * v / max) + '%"></span><span class="wz-mblbl">' + days[i] + '</span></span>';
       }).join('') + '</div>';
   }
   function pedidoRows(w, max) {
-    return (w.p_items || []).slice(0, max || 99).map(function (it) {
-      return '<li class="wz-order"><span class="wz-val">' + esc(it.valor) + '</span><span class="wz-ord"><b>' + esc(it.t) + '</b><small>' + esc(it.meta) + ' · ' + esc(it.status) + '</small></span></li>';
-    }).join('');
+    return '<ul class="wz-orders">' + (w.p_items || []).slice(0, max || 99).map(function (it) {
+      return '<li class="wz-order"><span class="wz-val">' + esc(it.valor) + '</span><span class="wz-ord"><b>' + esc(it.t) + '</b><small>' + esc(it.meta) + (String(it.meta || '').toLowerCase().indexOf(String(it.status || '').toLowerCase()) >= 0 ? '' : ' · ' + esc(it.status)) + '</small></span></li>';
+    }).join('') + '</ul>';
   }
+  function pedidoCompact(w, limit) {
+    var items = (w.p_items || []).slice(0, limit || 2);
+    if (!items.length) return '';
+    return '<ul class="wz-order-grid">' + items.map(function (it, i) {
+      var ok = String(it.status || '').toLowerCase() === 'enviado';
+      var head = String(it.meta || '').split('·')[0].trim();
+      var id = /^#/.test(head) ? head : '#' + (1042 + i);
+      return '<li class="wz-order-chip"><span class="wz-order-chip__ico ' + (ok ? 'is-ok' : 'is-warn') + '">' + icon(ok ? 'check' : 'clock') + '</span><span class="wz-order-chip__txt"><b>' + esc(id) + '</b><span>' + esc(it.valor) + '</span></span></li>';
+    }).join('') + '</ul>';
+  }
+  function pedidoStats(w) {
+    var items = Array.isArray(w.p_items) ? w.p_items : [];
+    var pending = items.filter(function (it) { return String(it.status || '').toLowerCase() !== 'enviado'; }).length;
+    var total = items.reduce(function (sum, it) {
+      var raw = String(it.valor || '').replace(/[^\d,.-]/g, '').replace('.', '').replace(',', '.');
+      var n = parseFloat(raw);
+      return sum + (isFinite(n) ? n : 0);
+    }, 0);
+    return { count: items.length, pending: pending, total: total };
+  }
+  function pedidoSent(w) {
+    return (w.p_items || []).some(function (it) {
+      return (String(it.id || '') === 'o2' || String(it.meta || '').indexOf('#1043') >= 0) && String(it.status || '').toLowerCase() === 'enviado';
+    });
+  }
+
   function wzPedidos(w, size, inter) {
-    var askLimit = (store.questions[w.id] || 0) >= 30;
-    var askBtn = '<button type="button" class="wz-btn wz-btn--sm wz-btn--pill' + (w.askOpen ? ' is-open' : '') + '" data-w-act="ask" data-w-id="' + esc(w.id) + '" aria-expanded="' + (!!w.askOpen) + '"' + (askLimit && !w.askOpen ? ' disabled' : '') + '>' + icon('sparkle') + (askLimit && !w.askOpen ? 'Limite de 30 hoje' : 'Perguntar') + '</button>';
+    var stats = pedidoStats(w);
+    var money = stats.total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var detailed = wzDetailed(w);
     var answer = w.askOpen
-      ? '<div class="wz-answer">' + '<button type="button" class="wz-x" data-w-act="ask-close" data-w-id="' + esc(w.id) + '" aria-label="Fechar resposta">' + icon('x') + '</button>' +
-          '<span class="wz-answer__tag">' + icon('sparkle') + 'Resposta do DougBot</span>' +
-          '<p>' + esc(w.answerText || 'O item que mais vendeu hoje foi Manta de linho, com 7 unidades; depois Jogo de cama e Caneca de cerâmica, com 4 cada.') + '</p></div>'
+      ? '<div class="wz-answer"><button type="button" class="wz-x" data-w-act="ask-close" data-w-id="' + esc(w.id) + '" aria-label="Fechar resposta">' + icon('x') + '</button>' +
+        '<span class="wz-answer__tag">' + icon('sparkle') + 'Resposta do DougBot</span><p>' + esc(w.answerText || 'O item que mais vendeu hoje foi Manta de linho, com 7 unidades; depois Jogo de cama e Caneca de cerâmica, com 4 cada.') + '</p></div>'
       : '';
     if (size === 'p') {
-      return '<div class="wz-head"><span class="wz-name">Pedidos hoje</span></div>' +
-        '<div class="wz-pbig"><b>12</b><span class="wz-sub">pedidos<br>3 para enviar</span></div>' +
-        '<span class="wz-chip">R$ 1.640 em vendas</span>';
+      return wzIconHead(w, 'package') +
+        '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--accent">' + icon('package') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + stats.count + '</span><span class="wz-hero__lbl">pedidos hoje</span></div></div>' +
+        '<div class="wz-chiprow"><span class="wz-chip">' + icon('wallet') + 'R$ ' + esc(money) + '</span><span class="wz-chip' + (stats.pending > 0 ? ' wz-chip--warn' : ' wz-chip--ok') + '">' + icon('truck') + stats.pending + ' a enviar</span></div>' +
+        answer;
     }
-    var head = '<div class="wz-head"><span class="wz-name">Pedidos hoje</span>' +
-      (size !== 'p' ? (inter ? askBtn : '<span class="wz-btn wz-btn--sm wz-btn--pill wz-btn--static">' + icon('sparkle') + 'Perguntar</span>') : '<span class="wz-tag">exemplo</span>') + '</div>';
-    var top = '<div class="wz-pbig"><b>12</b><span class="wz-sub">pedidos hoje<br>R$ 1.640 em vendas · 3 para enviar</span></div>';
-    var out = head + top + weekBars() + answer;
-    if (size === 'm') {
-      out += '<ul class="wz-orders">' + pedidoRows(w, 2) + '</ul>';
+    var out = wzIconHead(w, 'package', wzAskBtn(w, inter)) +
+      '<div class="wz-tiles">' +
+        '<div class="wz-tile"><span class="wz-tile__top">' + icon('package') + 'pedidos</span><b class="wz-tile__val">' + stats.count + '</b></div>' +
+        '<div class="wz-tile"><span class="wz-tile__top">' + icon('wallet') + 'vendas</span><b class="wz-tile__val">R$ ' + esc(money) + '</b></div>' +
+        '<div class="wz-tile ' + (stats.pending > 0 ? 'wz-tile--warn' : 'wz-tile--ok') + '"><span class="wz-tile__top">' + icon('truck') + 'a enviar</span><b class="wz-tile__val">' + stats.pending + '</b></div>' +
+      '</div>' +
+      weekBars(w.data && w.data.week);
+    if (detailed) {
+      out += '<div class="wz-scroll">' + pedidoRows(w, 99) + '</div>';
     } else {
-      out += '<ul class="wz-orders wz-scroll" data-aw-scroll>' + pedidoRows(w, 99) + '</ul>';
+      out += pedidoCompact(w, size === 'g' || size === 'xl' ? 6 : 2);
+      if ((w.p_items || []).length) out += wzDetails('Ver os pedidos', stats.count, pedidoRows(w, 99), detailed);
     }
-    if (size === 'xl') out += '<p class="wz-foot">' + icon('table') + '<span>Planilha de pedidos · planilha.exemplo.com · atualiza a cada 1 h</span></p>';
-    if ((size === 'g' || size === 'xl') && askLimit) out += '<p class="wz-sub">Limite de 30 perguntas hoje · renova amanhã às 00:00</p>';
-    if (size === 'xl' && inter) out += '<div class="wz-row" style="margin-top:8px"><button type="button" class="wz-btn wz-btn--sm wz-btn--primary" data-w-act="write" data-w-id="' + esc(w.id) + '" data-k="mark_sent">' + icon('check') + 'Marcar #1043 como enviado</button></div>';
+    var sent = pedidoSent(w);
+    var label = sent ? 'Pedido #1043 enviado' : ((w.actions && w.actions.mark_sent && w.actions.mark_sent.label) || 'Marcar #1043 como enviado');
+    if (inter) out += '<button type="button" class="wz-btn wz-btn--sm ' + (sent ? 'wz-btn--done' : 'wz-btn--cta') + '" data-w-act="write" data-w-id="' + esc(w.id) + '" data-k="mark_sent"' + (sent ? ' disabled' : '') + '>' + icon('check') + esc(label) + '</button>';
+    else out += '<span class="wz-btn wz-btn--sm wz-btn--static ' + (sent ? 'wz-btn--done' : 'wz-btn--cta') + '">' + icon('check') + esc(label) + '</span>';
+    out += answer;
     return out;
   }
 
@@ -2713,53 +2804,72 @@
     }).join('');
   }
   function wzMercado(w, size, inter) {
-    var toGet = (w.items || []).filter(function (it) { return !it.done; }).length;
+    var items = Array.isArray(w.items) ? w.items : [];
+    var pending = items.filter(function (it) { return !it.done; });
+    var done = items.filter(function (it) { return it.done; });
+    var toGet = pending.length;
+    var detailed = wzDetailed(w);
+    var checkRow = function (it) {
+      var box = '<span class="wz-check__box">' + (it.done ? icon('check') : '') + '</span><span>' + esc(it.t) + '</span>';
+      if (inter) return '<button type="button" class="wz-check' + (it.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + !!it.done + '" data-w-act="m-check" data-w-id="' + esc(w.id) + '" data-k="' + esc(it.id) + '">' + box + '</button>';
+      return '<span class="wz-check' + (it.done ? ' is-on' : '') + '">' + box + '</span>';
+    };
+    var addForm = '';
+    var doneHtml = done.length ? wzDetails('Concluídos', done.length, '<div class="wz-orders">' + done.map(checkRow).join('') + '</div>', detailed) : '';
     if (size === 'p') {
-      return '<div class="wz-head"><span class="wz-name">Mercado</span></div>' +
-        '<div class="wz-mtop"><b>' + toGet + '</b><span class="wz-sub">' + plural(toGet, 'item para pegar', 'itens para pegar') + '</span></div>' +
-        '<div class="wz-aisles wz-aisles--p">' + AISLES.slice(0, 4).map(function (a) { var c = aisleCounts(w); return '<span class="wz-aisle' + (c[a] ? '' : ' is-zero') + '"><span>' + a.slice(0, 5) + '</span><b>' + (c[a] || '–') + '</b></span>'; }).join('') + '</div>';
+      return wzIconHead(w, 'cart', addBtn(w, inter)) +
+        '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--accent">' + icon('cart') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + toGet + '</span><span class="wz-hero__lbl">' + (toGet === 1 ? 'item para pegar' : 'itens para pegar') + '</span></div></div>' +
+        aisleChips(w, true) +
+        '<div class="wz-orders">' + pending.slice(0, 2).map(checkRow).join('') + '</div>' + doneHtml;
     }
-    var head = '<div class="wz-head"><span class="wz-titlewrap"><span class="wz-name">Mercado por corredor</span><span class="wz-sub">' + toGet + ' ' + plural(toGet, 'item para pegar', 'itens para pegar') + '</span></span>' + addBtn(w, inter) + '</div>';
-    var out = head + aisleChips(w);
-    if (size === 'm') {
-      out += '<div class="wz-orders">' + mercadoRows(w, inter, 3) + '</div>';
-    } else {
+    var out = wzIconHead(w, 'cart', addBtn(w, inter)) +
+      '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--accent">' + icon('cart') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + toGet + '</span><span class="wz-hero__lbl">' + (toGet === 1 ? 'item para pegar' : 'itens para pegar') + '</span></div></div>' +
+      aisleChips(w, false);
+    if (detailed) {
       var groups = '';
       AISLES.forEach(function (a) {
-        var items = (w.items || []).filter(function (it) { return it.aisle === a; });
-        if (!items.length) return;
-        groups += '<div class="wz-group"><span class="wz-lbl">' + a + '</span>' + items.map(function (it) {
-          var box = '<span class="wz-check__box">' + (it.done ? icon('check') : '') + '</span><span>' + esc(it.t) + '</span>';
-          if (inter) return '<button type="button" class="wz-check' + (it.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + it.done + '" data-w-act="m-check" data-w-id="' + esc(w.id) + '" data-k="' + esc(it.id) + '">' + box + '</button>';
-          return '<span class="wz-check' + (it.done ? ' is-on' : '') + '">' + box + '</span>';
-        }).join('') + '</div>';
+        var list = items.filter(function (it) { return it.aisle === a; });
+        if (!list.length) return;
+        groups += '<div class="wz-group"><span class="wz-lbl">' + a + '</span>' + list.map(checkRow).join('') + '</div>';
       });
-      out += '<div class="wz-scroll wz-groups" data-aw-scroll>' + groups + '</div>';
+      out += '<div class="wz-scroll wz-groups">' + groups + '</div>';
+    } else {
+      out += '<div class="wz-scroll wz-orders">' + pending.map(checkRow).join('') + '</div>' + doneHtml;
     }
-    if (size === 'xl') out += '<p class="wz-foot">' + icon('pencil') + '<span>Toque em + para digitar um item. No Android, o texto fica na sua conta DougBot.</span></p>';
     return out;
   }
 
   // ----- 6. Contagem regressiva -----
   function wzContagem(w, size, inter) {
-    var d = daysLeft();
-    var pct = Math.max(0, Math.min(100, Math.round(100 * (1 - d / 120))));
-    if (size === 'p') {
-      return '<div class="wz-head"><span class="wz-name">Contagem regressiva</span></div>' +
-        '<div class="wz-count"><b>' + d + '</b><span>dias · 15 jan</span></div>';
-    }
-    var out = wzHead(w) +
-      '<div class="wz-count wz-count--m"><b>' + d + '</b><span>dias<br>para 15 de janeiro de 2027</span></div>' +
+    var d = w.data || {};
+    var target = Date.parse(d.targetDate || COUNTDOWN_TARGET);
+    var safe = isFinite(target) ? target : Date.now();
+    var days = Math.max(0, Math.ceil((safe - Date.now()) / 86400000));
+    var pct = Math.max(0, Math.min(100, Math.round(100 * (1 - days / 120))));
+    var shortDate = '15 jan';
+    var fullDate = '15 de janeiro de 2027';
+    try {
+      shortDate = new Date(safe).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+      fullDate = new Date(safe).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+    } catch (e) {}
+    var detailed = wzDetailed(w);
+    var head = wzIconHead(w, 'clock');
+    var hero = '<div class="wz-hero"><span class="wz-hero__ico wz-hero__ico--accent">' + icon('clock') + '</span><div class="wz-hero__body"><span class="wz-hero__val">' + days + '</span><span class="wz-hero__lbl">dias restantes</span></div></div>';
+    var dateChip = '<span class="wz-chip">' + icon('calendar') + esc(shortDate) + '</span>';
+    if (size === 'p') return head + hero + '<div class="wz-chiprow">' + dateChip + '</div>';
+    var out = head + '<div class="wz-head">' + hero + dateChip + '</div>' +
       '<div class="wz-progress" role="progressbar" aria-label="Progresso até a data" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>';
-    if (size === 'g' || size === 'xl') {
-      var ms = (w.marcos || []).map(function (m, i) {
+    var marcos = w.marcos || [];
+    if (marcos.length) {
+      var doneCount = marcos.filter(function (m) { return m.done; }).length;
+      var list = marcos.map(function (m, i) {
         var box = '<span class="wz-check__box">' + (m.done ? icon('check') : '') + '</span><span>' + esc(m.t) + '</span>';
-        if (inter) return '<button type="button" class="wz-check' + (m.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + m.done + '" data-w-act="c-check" data-w-id="' + esc(w.id) + '" data-k="' + i + '">' + box + '</button>';
+        if (inter) return '<button type="button" class="wz-check' + (m.done ? ' is-on' : '') + '" role="checkbox" aria-checked="' + !!m.done + '" data-w-act="c-check" data-w-id="' + esc(w.id) + '" data-k="' + i + '">' + box + '</button>';
         return '<span class="wz-check' + (m.done ? ' is-on' : '') + '">' + box + '</span>';
       }).join('');
-      out += '<div class="wz-habits"><span class="wz-lbl">Marcos</span>' + ms + '</div>';
+      out += wzDetails('Marcos', doneCount + '/' + marcos.length, '<div class="wz-habits">' + list + '</div>', detailed);
     }
-    if (size === 'xl') out += '<p class="wz-foot">' + icon('clock') + '<span>Faltam ' + Math.ceil(d / 7) + ' semanas. Contagem nativa do sistema: calculada sozinha, sem gastar atualização.</span></p>';
+    out += '<span class="wz-foot">' + icon('calendar') + '<span>' + esc(fullDate) + '</span></span>';
     return out;
   }
 
@@ -2843,6 +2953,11 @@
       var hi = (w.habits || []).map(function (h) { return Object.assign({}, h); });
       var h = hi[+k]; if (h) { h.done = !h.done; w.habits = hi; syncFromTop(w); queueOps(w, [{ path: 'habits', op: 'set', value: hi }]); refreshWidgets(el); cacheState(); }
       return;
+    }
+    if (act === 'a-reset') {
+      var hreset = (w.habits || []).map(function (h) { return Object.assign({}, h, { done: false }); });
+      w.habits = hreset; syncFromTop(w); queueOps(w, [{ path: 'habits', op: 'set', value: hreset }]);
+      refreshWidgets(el); cacheState(); return;
     }
     if (act === 'write') {
       runWidgetAction(w, k || 'mark_sent', false);
@@ -2935,7 +3050,12 @@
     w.rev = (w.rev || 1) + 1;
     w.history = (w.history || []).concat([{ rev: w.rev, at: 'agora', note: note }]).slice(-20);
   }
-  var SKIN_COLORS = { azul: ['agent', 'azul'], verde: ['ok', 'verde'], vermelho: ['danger', 'vermelho'], laranja: ['warn', 'laranja'], amarelo: ['warn', 'laranja'], papel: ['paper', 'claro'], branco: ['paper', 'claro'], claro: ['paper', 'claro'], preto: ['ink', 'escuro'], escuro: ['ink', 'escuro'], retro: ['ink', 'retrô'], tinta: ['ink', 'escuro'] };
+  var SKIN_COLORS = {
+    azul: ['agent', 'azul', 'blue'], verde: ['ok', 'verde', 'green'], vermelho: ['danger', 'vermelho', 'red'],
+    laranja: ['warn', 'laranja', 'orange'], amarelo: ['warn', 'amarelo', 'amber'], papel: ['paper', 'claro', 'paper'],
+    branco: ['paper', 'claro', 'paper'], claro: ['paper', 'claro', 'paper'], preto: ['ink', 'escuro', 'ink'],
+    escuro: ['ink', 'escuro', 'ink'], retro: ['ink', 'retrô', 'ink'], tinta: ['ink', 'escuro', 'ink']
+  };
   function applyEdit(w, raw) {
     var res = { changed: false, reply: '' };
     if (!w) { res.reply = 'Não encontrei esse widget para mudar.'; return res; }
@@ -2956,10 +3076,24 @@
       res.reply = 'Feito — combinei o widget com o papel de parede.';
       return res;
     }
+    if (/(lista detalhada|layout detalhado|mostrar os nomes|mostre os nomes|nomes completos|todos os detalhes|mais detalhes|mais texto|listar todos|sem esconder)/.test(t)) {
+      w.density = 'detailed'; addHistory(w, 'Detalhes completos pelo chat'); res.changed = true;
+      if (w.spec) w.spec.density = 'detailed';
+      res.reply = 'Feito — agora o widget mostra os detalhes completos.';
+      return res;
+    }
+    if (/(mais visual|menos texto|resumido|compacto|so icones|só ícones|padrao visual|padrão visual|esconder detalhes)/.test(t)) {
+      w.density = 'visual'; addHistory(w, 'Visual compacto pelo chat'); res.changed = true;
+      if (w.spec) delete w.spec.density;
+      res.reply = 'Feito — agora o widget está no visual compacto, com ícones e detalhes sob demanda.';
+      return res;
+    }
     var colorHit = null;
     Object.keys(SKIN_COLORS).some(function (name) { if (new RegExp('\\b' + name + '\\b').test(t)) { colorHit = SKIN_COLORS[name]; return true; } return false; });
     if (colorHit && /(deixe|deixa|cor|fique|pinte|azul|verde|vermelho|papel|branco|claro|preto|escuro|retro|tinta|laranja|amarelo)/.test(t)) {
-      w.skin = colorHit[0]; addHistory(w, 'Cor ' + colorHit[1] + ' pelo chat'); res.changed = true;
+      w.skin = colorHit[0];
+      w.accent = colorHit[2];
+      addHistory(w, 'Cor ' + colorHit[1] + ' pelo chat'); res.changed = true;
       res.reply = 'Feito — o widget agora está ' + colorHit[1] + '.';
       return res;
     }

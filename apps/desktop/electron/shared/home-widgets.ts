@@ -87,6 +87,7 @@ export interface WidgetSurfaceState {
   syncedAt: string | null;
   size: WidgetSizePreset;
   theme: "dark" | "light";
+  pinned: boolean;
   answer: WidgetAnswer | null;
   questionCount: number;
   questionLimit: number;
@@ -124,6 +125,7 @@ export interface DesktopWidgetInfo {
   icon: string;
   size: WidgetSizePreset;
   theme: "dark" | "light";
+  pinned: boolean;
   pausedAt?: string | null;
 }
 
@@ -132,7 +134,17 @@ export const WIDGET_CHANNELS = {
   state: "home-widgets:state",
 } as const;
 
-export const WIDGET_BRIDGE_COMMANDS = ["state", "op", "ask", "action", "openExternal", "management", "resize"] as const;
+export const WIDGET_BRIDGE_COMMANDS = [
+  "state",
+  "op",
+  "ask",
+  "action",
+  "openExternal",
+  "management",
+  "resize",
+  "resizeStart",
+  "resizeEnd",
+] as const;
 
 export type WidgetBridgeCommand = (typeof WIDGET_BRIDGE_COMMANDS)[number];
 

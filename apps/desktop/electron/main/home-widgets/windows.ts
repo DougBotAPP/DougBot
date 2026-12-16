@@ -31,11 +31,119 @@ const windows = new Map<string, BrowserWindow>();
 const contentsToKey = new Map<number, string>();
 const closing = new Set<string>();
 const boundsTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const pinnedWindows = new Map<string, boolean>();
+interface ActiveResize {
+  win: BrowserWindow;
+  timer: ReturnType<typeof setInterval>;
+  startCursor: { x: number; y: number };
+  startW: number;
+  startH: number;
+  position: { x: number; y: number };
+  workArea: { x: number; y: number; width: number; height: number };
+  lastW: number;
+  lastH: number;
+  startAt: number;
+}
+const activeResizes = new Map<string, ActiveResize>();
 let shuttingDown = false;
 let ipcInstalled = false;
 let adapterInstalled = false;
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
+
+/** Content size after a bottom-right resize, clamped to the widget limits and the display's work area (all in DIP). */
+export function widgetResizeSize(
+  start: { width: number; height: number },
+  delta: { dx: number; dy: number },
+  position: { x: number; y: number },
+  workArea: { x: number; y: number; width: number; height: number },
+): { width: number; height: number } {
+  const maxWidth = Math.min(
+    WIDGET_MAX_WIDTH,
+    Math.max(WIDGET_MIN_WIDTH, Math.round(workArea.x + workArea.width - position.x)),
+  );
+  const maxHeight = Math.min(
+    WIDGET_MAX_HEIGHT,
+    Math.max(WIDGET_MIN_HEIGHT, Math.round(workArea.y + workArea.height - position.y)),
+  );
+  return {
+    width: Math.round(clamp(start.width + delta.dx, WIDGET_MIN_WIDTH, maxWidth)),
+    height: Math.round(clamp(start.height + delta.dy, WIDGET_MIN_HEIGHT, maxHeight)),
+  };
+}
+
+function clearResize(key: string): void {
+  const active = activeResizes.get(key);
+  if (!active) return;
+  clearInterval(active.timer);
+  activeResizes.delete(key);
+}
+
+function startResize(key: string): void {
+  const win = windows.get(key);
+  if (!win || win.isDestroyed() || activeResizes.has(key)) return;
+  const { screen } = api();
+  const cursor = screen.getCursorScreenPoint();
+  const size = win.getContentSize();
+  const width = size[0] ?? WIDGET_SIZES.m.width;
+  const height = size[1] ?? WIDGET_SIZES.m.height;
+  const bounds = win.getBounds();
+  const workArea = screen.getDisplayMatching(bounds).workArea;
+  const position = { x: bounds.x, y: bounds.y };
+  const active: ActiveResize = {
+    win,
+    timer: setInterval(() => {
+      if (win.isDestroyed()) {
+        clearResize(key);
+        return;
+      }
+      if (Date.now() - active.startAt > 30_000) {
+        endResize(key);
+        return;
+      }
+      const point = screen.getCursorScreenPoint();
+      const next = widgetResizeSize(
+        { width, height },
+        { dx: point.x - cursor.x, dy: point.y - cursor.y },
+        position,
+        workArea,
+      );
+      if (next.width === active.lastW && next.height === active.lastH) return;
+      try {
+        win.setContentSize(next.width, next.height, false);
+        active.lastW = next.width;
+        active.lastH = next.height;
+      } catch {
+        clearResize(key);
+      }
+    }, 16),
+    startCursor: { x: cursor.x, y: cursor.y },
+    startW: width,
+    startH: height,
+    position,
+    workArea,
+    lastW: width,
+    lastH: height,
+    startAt: Date.now(),
+  };
+  active.timer.unref?.();
+  activeResizes.set(key, active);
+}
+
+function endResize(key: string): void {
+  const active = activeResizes.get(key);
+  if (!active) return;
+  clearResize(key);
+  if (active.win.isDestroyed()) return;
+  if (pinnedWindows.get(key) === true) {
+    try {
+      active.win.setAlwaysOnTop(true, "floating");
+    } catch {
+      // Window went meanwhile.
+    }
+  }
+  captureBounds(key, active.win);
+}
 
 /** Where a new surface opens: the saved frame, or the top-right corner of the work area, cascaded per open widget. */
 export function widgetPlace(
@@ -87,6 +195,7 @@ function captureBounds(key: string, win: BrowserWindow): void {
 }
 
 function scheduleBounds(key: string, win: BrowserWindow): void {
+  if (activeResizes.has(key)) return;
   const pending = boundsTimers.get(key);
   if (pending) clearTimeout(pending);
   const timer = setTimeout(() => {
@@ -99,9 +208,11 @@ function scheduleBounds(key: string, win: BrowserWindow): void {
 
 function closeWindowFor(key: string): void {
   const win = windows.get(key);
+  clearResize(key);
   const timer = boundsTimers.get(key);
   if (timer) clearTimeout(timer);
   boundsTimers.delete(key);
+  pinnedWindows.delete(key);
   if (!win) return;
   closing.add(key);
   const id = win.webContents.id;
@@ -173,7 +284,8 @@ function openWindow(key: string, entry: StoredWidget, state: WidgetSurfaceState,
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    alwaysOnTop: false,
+    alwaysOnTop: entry.pinned === true,
+    thickFrame: true,
     acceptFirstMouse: true,
     useContentSize: true,
     title: entry.title || "Douggy Widget",
@@ -190,6 +302,14 @@ function openWindow(key: string, entry: StoredWidget, state: WidgetSurfaceState,
     },
   });
   windows.set(key, win);
+  pinnedWindows.set(key, entry.pinned === true);
+  if (entry.pinned === true) {
+    try {
+      win.setAlwaysOnTop(true, "floating");
+    } catch {
+      // The constructor option already asked for it.
+    }
+  }
   const contents = win.webContents;
   contentsToKey.set(contents.id, key);
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -230,11 +350,13 @@ function openWindow(key: string, entry: StoredWidget, state: WidgetSurfaceState,
   win.on("move", () => scheduleBounds(key, win));
   win.on("resize", () => scheduleBounds(key, win));
   win.on("closed", () => {
+    clearResize(key);
     const timer = boundsTimers.get(key);
     if (timer) clearTimeout(timer);
     boundsTimers.delete(key);
     windows.delete(key);
     contentsToKey.delete(contents.id);
+    pinnedWindows.delete(key);
     const intentional = closing.delete(key) || shuttingDown;
     if (!intentional) manager.windowClosedExternally(key);
   });
@@ -276,8 +398,29 @@ function installAdapter(): void {
       const win = windows.get(key);
       if (!win || win.isDestroyed()) return;
       try {
-        win.setContentSize(Math.round(width), Math.round(height), true);
+        const w = Math.round(width);
+        const h = Math.round(height);
+        win.setContentSize(w, h, true);
+        const { screen } = api();
+        const bounds = win.getBounds();
+        const area = screen.getDisplayMatching(bounds).workArea;
+        const x = clamp(bounds.x, area.x - w + 80, Math.max(area.x - w + 80, area.x + area.width - 80));
+        const y = clamp(bounds.y, area.y, Math.max(area.y, area.y + area.height - 80));
+        if (Math.round(x) !== bounds.x || Math.round(y) !== bounds.y) {
+          win.setPosition(Math.round(x), Math.round(y), false);
+        }
+        if (pinnedWindows.get(key) === true) win.setAlwaysOnTop(true, "floating");
         captureBounds(key, win);
+      } catch {
+        // Ignore a window that went meanwhile.
+      }
+    },
+    setPinned: (key, pinned) => {
+      pinnedWindows.set(key, pinned);
+      const win = windows.get(key);
+      if (!win || win.isDestroyed()) return;
+      try {
+        win.setAlwaysOnTop(pinned, pinned ? "floating" : "normal");
       } catch {
         // Ignore a window that went meanwhile.
       }
@@ -341,6 +484,12 @@ async function dispatch(key: string, cmd: string, args: Record<string, unknown>)
       manager.resizeWidgetWindow(key, width, height);
       return {};
     }
+    case "resizeStart":
+      startResize(key);
+      return {};
+    case "resizeEnd":
+      endResize(key);
+      return {};
     default:
       throw "Comando desconhecido";
   }
@@ -375,6 +524,8 @@ export function restoreHomeWidgets(): void {
 /** The app is leaving: close the surfaces without losing their place or configuration. */
 export function shutdownHomeWidgets(): void {
   shuttingDown = true;
+  for (const key of [...activeResizes.keys()]) clearResize(key);
+  pinnedWindows.clear();
   manager.suspendHomeWidgets();
   for (const key of [...windows.keys()]) closeWindowFor(key);
   windows.clear();

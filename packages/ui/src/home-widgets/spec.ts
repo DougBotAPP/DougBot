@@ -144,6 +144,9 @@ export interface HomeWidgetLayoutNode {
   [key: string]: unknown;
 }
 
+export type HomeWidgetTemplateDensity = "visual" | "detailed";
+export type HomeWidgetDensity = HomeWidgetTemplateDensity;
+
 export interface HomeWidgetSpec {
   version: typeof HOME_WIDGET_VERSION;
   title: string;
@@ -155,6 +158,8 @@ export interface HomeWidgetSpec {
   /** Built-in renderer family (`placar`, `reuniao`, `agua`, `pedidos`, `mercado`, `contagem`) or custom. */
   template?: string;
   skin?: string;
+  /** Default `visual` keeps one-shot widgets icon-led and short; `detailed` shows full labels and lists on demand. */
+  density?: HomeWidgetDensity;
   example?: boolean;
   connector?: HomeWidgetConnector | null;
   dataSchema?: Record<string, unknown>;
@@ -558,6 +563,12 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
       errors.push(issue("accent", "invalid", "Accent must be a design-system token"));
     } else accent = raw.accent as HomeWidgetAccent;
   }
+  let density: HomeWidgetDensity | undefined;
+  if (raw.density !== undefined) {
+    if (raw.density !== "visual" && raw.density !== "detailed") {
+      errors.push(issue("density", "invalid", "density must be visual or detailed"));
+    } else density = raw.density;
+  }
   const blocks = raw.blocks;
   if (blocks !== undefined) {
     if (!Array.isArray(blocks)) errors.push(issue("blocks", "invalid", "blocks must be an array"));
@@ -619,6 +630,7 @@ export function validateHomeWidgetSpec(raw: unknown): SpecValidation {
     ...(raw.kind === "live" || raw.kind === "local" ? { kind: raw.kind } : {}),
     ...(typeof raw.template === "string" ? { template: raw.template.slice(0, 40) } : {}),
     ...(typeof raw.skin === "string" ? { skin: raw.skin.slice(0, 40) } : {}),
+    ...(density ? { density } : {}),
     ...(raw.example === true ? { example: true } : {}),
     ...(connector ? { connector } : {}),
     ...(isPlainObject(raw.dataSchema) ? { dataSchema: raw.dataSchema } : {}),

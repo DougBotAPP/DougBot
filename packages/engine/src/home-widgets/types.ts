@@ -61,6 +61,7 @@ export interface HomeWidgetInput {
   title?: string;
   icon?: string;
   spec?: unknown;
+  density?: "visual" | "detailed";
   prompt?: string;
   schedule?: string;
   note?: string;
@@ -71,6 +72,7 @@ export interface HomeWidgetInput {
 
 export interface HomeWidgetSpecInput {
   spec: unknown;
+  density?: "visual" | "detailed";
   prompt?: string;
   schedule?: string;
   note?: string;
