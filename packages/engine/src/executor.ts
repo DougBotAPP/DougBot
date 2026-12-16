@@ -455,6 +455,7 @@ import { runOriginOf, withRoutineBrain } from "./routine-brain";
 import { routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
+import { learnScript, type RoutineScript, runScript, scriptFor } from "./routine-script";
 import { type RunGoal, SET_GOAL_TOOL } from "./run-goal";
 import {
   personAmong,
@@ -970,6 +971,9 @@ export interface Transcript {
   continuation?: ContinuationState;
   /** A routine run's record of the turns before a continue: its ledger and report keep what they found. */
   routineRecord?: string;
+  routineScript?: RoutineScript;
+  /** Checkpoint even a partial attempt so a retry never repeats it. */
+  routineScriptRun?: { reuses: number; complete: boolean };
   /** Tool calls the run made so far, every brain and turn (the controller's progress check reads it). */
   executedCalls?: number;
   /** Whether a 0-step empty reply already triggered its single recovery retry (ADR doug-0090, ADR doug-0094). */
@@ -2797,6 +2801,7 @@ async function executeRunInner(
   // Started by a routine: its answer carries the routine (the app shows a small tag on the
   // agent's message, since the routine's own call isn't shown), and it may end in silence.
   const triggerMessage = trigger ?? topTrigger ?? (await getMessage(db, run.orgId, run.triggerMessageId));
+  const scriptBrief = run.background ? routineBriefOf(triggerMessage?.meta) : null;
   finishedTriggerMeta = triggerMessage?.meta;
   // The routine that called it (`viaRoutine`) and whether the router brought it in after another agent
   // spoke (`joined`, ADR 0034): every message it posts says so, cards included (`runMessageMeta`).
@@ -3229,7 +3234,7 @@ async function executeRunInner(
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
     const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
-    const brief = run.background ? routineBriefOf(trigger?.meta) : null;
+    const brief = scriptBrief;
     const rondaText =
       brief && contextDeps && !appRun
         ? rondaRecall(db, run.orgId, run.id, brief.routineRunId).catch(() => {
@@ -4659,6 +4664,14 @@ async function executeRunInner(
   const finishBackground = async (text: string) => {
     await deferred;
     const t = transcript as Transcript;
+    if (scriptBrief?.scriptKey && t.executedCalls && t.routineScriptRun?.complete !== false) {
+      t.routineScript = await learnScript(
+        ctx,
+        scriptBrief.scriptKey,
+        scriptBrief.dueAt,
+        t.routineScriptRun?.reuses ?? 0,
+      ).catch(() => undefined);
+    }
     await closeRoutineRun({ db, pubsub: deps.pubsub }, run, { status: "done", text }).catch((error) =>
       addRunStep(db, run, "error", { reason: "background_finish", message: String(error) }),
     );
@@ -7230,6 +7243,37 @@ async function executeRunInner(
         } else {
           transcript.roomAsk = { machineId: askOn, at: Date.now() };
           admitted = { machineId: askOn, fromLine: transcript.roomWaitSince !== undefined };
+        }
+      }
+      if (
+        scriptBrief?.scriptKey &&
+        toolScope &&
+        run.turns === 0 &&
+        !transcript.executedCalls &&
+        !transcript.routineScriptRun &&
+        !transcript.interruptedTurn &&
+        !steered
+      ) {
+        const script = await scriptFor(ctx, scriptBrief, transcript.standingKey).catch(() => null);
+        if (script) {
+          await deferred;
+          const reads = await runScript(script, signal, async ({ name, input, key }) => {
+            const use = { id: Bun.randomUUIDv7(), name, input };
+            const outcome = await invokeWithChip({ ...toolScope, ctx: { ...ctx, routineRead: key } }, use);
+            await absorbToolOutcome(use, outcome);
+            return outcome.type === "result" ? outcome.output : null;
+          });
+          const progress = { complete: reads.complete, reuses: script.reuses };
+          transcript.routineScriptRun = progress;
+          if (reads.count) {
+            hadTools = true;
+            transcript.executedCalls = reads.count;
+            const note: ContextBlock = { turn: true, found: true, recall: true, text: reads.text };
+            transcript.system.push(note);
+          }
+          await saveTranscript(db, transcript);
+          await addRunStep(db, run, "context", { routineScript: { ...progress, reads: reads.count } });
+          if (await isCanceled()) return stopCanceled("");
         }
       }
       const turn = run.turns + 1;
